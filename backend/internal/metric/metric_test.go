@@ -1,0 +1,283 @@
+package metric
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func one(v float64) Reader { return One(func(*Host) (float64, error) { return v, nil }) }
+
+func TestCheckRefusesBadDefinitions(t *testing.T) {
+	yes := func(*Host) (bool, error) { return true, nil }
+	name := func(*Host) (string, error) { return "a", nil }
+	rows := func(*Host) ([]Row, error) { return nil, nil }
+	often := Every(time.Second)
+	good := Timeseries{Name: "a.b", Unit: Count, Every: time.Second, Read: one(1), Keep: LatestOnly()}
+	table := Table{Name: "a.b", Columns: []Column{TextColumn("id"), FlagColumn("on")}, Key: "id", On: often, Read: rows}
+	for _, d := range []Definition{
+		good, table, Fact{"a.b", name}, Toggle{"a.b", Service("x.y"), yes, NoHistory},
+		Choice{"a.b", []string{"a", "b"}, often, name, 5}, Level{"a.b", Percent, 0, 1, often, func(*Host) (float64, error) { return 0, nil }, 5},
+	} {
+		if err := Check(d.metric()); err != nil {
+			t.Error(err)
+		}
+	}
+	but := func(change func(*Timeseries)) Definition { d := good; change(&d); return d }
+	columns := func(key string, c ...Column) Definition { d := table; d.Key, d.Columns = key, c; return d }
+	shared := Share(func(*Host) (map[string]Counter, error) { return nil, nil })
+	rated := Rate(func(*Host) (map[string]float64, error) { return nil, nil })
+	hour := time.Hour
+	for _, c := range []struct {
+		want string
+		d    Definition
+	}{
+		{"lower-case words", but(func(d *Timeseries) { d.Name = "CPU" })},
+		{"no unit", but(func(d *Timeseries) { d.Unit = Unit{} })},
+		{"no interval", but(func(d *Timeseries) { d.Every = 0 })},
+		{"no callback", but(func(d *Timeseries) { d.Read = Reader{} })},
+		{"no pruning", but(func(d *Timeseries) { d.Keep = Keep{} })},
+		{"but only reads", but(func(d *Timeseries) { d.Keep = Record(time.Millisecond, hour) })},
+		{"at least one", but(func(d *Timeseries) { d.Keep = Record(hour, time.Second) })},
+		{"no longer than", but(func(d *Timeseries) { d.Keep = Record(time.Minute, hour).ThenAverage(time.Second, 2*hour) })},
+		{"expire before", but(func(d *Timeseries) { d.Keep = Record(time.Second, hour).ThenAverage(time.Minute, time.Minute) })},
+		{"Share gives", but(func(d *Timeseries) { d.Read = shared })},
+		{"Rate gives", but(func(d *Timeseries) { d.Read = rated })},
+		{"no callback", Toggle{Name: "a.b", On: often, Keep: 1}},
+		{"nothing says when", Toggle{Name: "a.b", Read: yes, Keep: 1}},
+		{"no service", Toggle{Name: "a.b", On: Service(""), Read: yes, Keep: 1}},
+		{"no pruning", Toggle{Name: "a.b", On: often, Read: yes}},
+		{"different options", Choice{"a.b", []string{"a", "a"}, often, name, 1}},
+		{"above Min", Level{Name: "a.b", Unit: Percent, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: 1}},
+		{"no callback", Fact{Name: "a.b"}},
+		{"no callback", Table{Name: "a.b", On: often}},
+		{"same name", columns("id", TextColumn("id"), TextColumn("id"))},
+		{"Key must", columns("nope", TextColumn("id"))},
+		{"Key must", columns("id", TextColumn("id").Optional())},
+		{"Key must", columns("on", FlagColumn("on"))},
+		{"a column is", columns("id", TextColumn("id"), TextColumn("Bad Name"))},
+	} {
+		if err := Check(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("want an error with %q, got %v", c.want, err)
+		}
+	}
+}
+
+// What a callback returns must be what the definition says.
+func TestVerify(t *testing.T) {
+	choice := Metric{Kind: KindChoice, Options: []string{"a", "b"}}
+	table := Metric{Kind: KindTable, Key: "id", Columns: []Column{TextColumn("id"), NumberColumn("n", Count).Optional()}}
+	value := func(v any) sample { return sample{values: Values{"": v}} }
+	for _, c := range []struct {
+		m    Metric
+		s    sample
+		good bool
+	}{
+		{Metric{Kind: KindToggle}, value(true), true},
+		{Metric{Kind: KindToggle}, value(1.0), false},
+		{Metric{Kind: KindLevel}, value(math.Inf(1)), false},
+		{choice, value("b"), true},
+		{choice, value("c"), false},
+		{table, sample{rows: []Row{{"id": "x", "n": 1.0}, {"id": "y"}}}, true},
+		{table, sample{rows: []Row{{"n": 1.0}}}, false},
+		{table, sample{rows: []Row{{"id": "x"}, {"id": "x"}}}, false},
+		{table, sample{rows: []Row{{"id": "x", "n": "1"}}}, false},
+		{table, sample{rows: []Row{{"id": "x", "extra": true}}}, false},
+	} {
+		if err := c.m.verify(c.s); (err == nil) != c.good {
+			t.Errorf("%s %v gave %v", c.m.Kind, c.s, err)
+		}
+	}
+}
+
+func TestShareAndRate(t *testing.T) {
+	counters := []map[string]Counter{
+		{"a": {10, 100}, "b": {50, 100}},
+		{"a": {35, 200}, "b": {40, 200}, "new": {1, 2}},
+		{"a": {35, 200}, "b": {40, 200}},
+	}
+	i := -1
+	r := Share(func(*Host) (map[string]Counter, error) { i++; return counters[i], nil }).start()
+	if _, err := r(NewHost("", time.Now())); !errors.Is(err, errPending) {
+		t.Fatalf("the first sample gave %v", err)
+	}
+	got, err := r(NewHost("", time.Now()))
+	// b went backwards, as idle time can: 0, not a negative share.
+	if err != nil || len(got.values) != 2 || got.values["a"] != 25.0 || got.values["b"] != 0.0 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if got, err := r(NewHost("", time.Now())); err == nil {
+		t.Fatalf("counters that stood still gave %v", got)
+	}
+
+	bytes := []map[string]float64{{"x": 1000, "reset": 900}, {"x": 5000, "reset": 3, "new": 7}}
+	i = -1
+	start := time.Now()
+	r = Rate(func(*Host) (map[string]float64, error) { i++; return bytes[i], nil }).start()
+	_, _ = r(NewHost("", start))
+	got, err = r(NewHost("", start.Add(2*time.Second)))
+	if err != nil || len(got.values) != 1 || got.values["x"] != 2000.0 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
+func TestAfterNeverInventsAValue(t *testing.T) {
+	at := time.UnixMilli(5000)
+	pending := Reading{Name: "a.b", State: Pending}
+	for want, err := range map[State]error{
+		Unavailable: &fs.PathError{Err: fs.ErrNotExist}, Denied: &fs.PathError{Err: fs.ErrPermission}, Failed: errors.New("odd"),
+	} {
+		if r := after(pending, at, outcome{err: err}); r.State != want || r.Values != nil || r.Reason == "" || r.At != 0 {
+			t.Errorf("%v gave %+v", err, r)
+		}
+	}
+	good := after(pending, at, outcome{sample: sample{values: Values{"": 4.0}}})
+	if r := after(pending, at, outcome{err: Absent("none here")}); r.State != Unavailable || r.Reason != "none here" {
+		t.Errorf("absent gave %+v", r)
+	}
+	r := after(good, at.Add(time.Second), outcome{err: errors.New("odd")})
+	if r.State != Stale || r.Values[""] != 4.0 || r.At != 5000 || r.Reason != "odd" {
+		t.Errorf("a failure after a value gave %+v", r)
+	}
+	if r := after(r, at.Add(2*time.Second), outcome{sample: sample{values: Values{"": 5.0}}}); r.State != OK || r.Reason != "" {
+		t.Errorf("recovering gave %+v", r)
+	}
+}
+
+func TestAFileIsReadOncePerRound(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("1")
+	h := NewHost(dir, time.Now())
+	first, _ := h.File("/f")
+	write("2")
+	again, _ := h.File("/f")
+	next, _ := NewHost(dir, time.Now()).File("/f")
+	if string(first)+string(again)+string(next) != "112" {
+		t.Fatalf("got %s %s %s", first, again, next)
+	}
+}
+
+func engine(t *testing.T, timeout time.Duration, all ...Metric) *Engine {
+	e := NewEngine(all, "", nil)
+	e.timeout = timeout
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	go e.Run(ctx)
+	return e
+}
+
+// until waits for a reading in the wanted state.
+func until(t *testing.T, readings chan Reading, want State) Reading {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case r := <-readings:
+			if r.State == want {
+				return r
+			}
+		case <-deadline:
+			t.Fatalf("no %s reading", want)
+		}
+	}
+}
+
+func TestReadsOnlyWhileWatchedAndStartsOver(t *testing.T) {
+	var reads atomic.Int64
+	m := Metric{Name: "a.b", Unit: Percent, When: Every(10 * time.Millisecond), Read: Share(func(*Host) (map[string]Counter, error) {
+		n := float64(reads.Add(1))
+		return map[string]Counter{"": {n, 2 * n}}, nil
+	})}
+	e := engine(t, time.Second, m)
+	time.Sleep(50 * time.Millisecond)
+	if n := reads.Load(); n != 0 {
+		t.Fatalf("read %d times with nobody watching", n)
+	}
+	for range 2 {
+		readings := make(chan Reading, 1000)
+		cancel, err := e.Watch([]string{"a.b"}, func(r Reading) { readings <- r })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first := <-readings; first.State != Pending {
+			t.Fatalf("watching began with %+v", first)
+		}
+		if r := until(t, readings, OK); r.Values[""] != 50.0 {
+			t.Fatalf("got %+v", r)
+		}
+		cancel()
+		time.Sleep(30 * time.Millisecond)
+		n := reads.Load()
+		time.Sleep(50 * time.Millisecond)
+		if reads.Load() != n {
+			t.Fatal("still reading after the last watcher left")
+		}
+	}
+	if _, err := e.Watch([]string{"no.such"}, func(Reading) {}); err == nil {
+		t.Fatal("watched an unknown metric")
+	}
+}
+
+func TestBadCallbacksAreReportedAndDoNotSpread(t *testing.T) {
+	release := make(chan struct{})
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	fast := func(name string, read func(*Host) (float64, error)) Metric {
+		return Metric{Name: name, Unit: Count, When: Every(10 * time.Millisecond), Read: One(read)}
+	}
+	e := engine(t, 50*time.Millisecond,
+		fast("it.crashes", func(*Host) (float64, error) { panic("boom") }),
+		fast("it.nans", func(*Host) (float64, error) { return math.NaN(), nil }),
+		fast("it.hangs", func(*Host) (float64, error) { <-release; return 1, nil }),
+		fast("it.works", func(*Host) (float64, error) { return 1, nil }))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	got, err := e.Get(ctx, []string{"it.crashes", "it.nans", "it.hangs", "it.works"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"failed boom", "failed NaN", "failed no answer", "ok"} {
+		state, reason, _ := strings.Cut(want, " ")
+		if string(got[i].State) != state || !strings.Contains(got[i].Reason, reason) {
+			t.Errorf("want %s, got %+v", want, got[i])
+		}
+	}
+	// A callback that answers late is asked again.
+	readings := make(chan Reading, 1000)
+	stop, _ := e.Watch([]string{"it.hangs"}, func(r Reading) { readings <- r })
+	defer stop()
+	until(t, readings, Failed)
+	once.Do(func() { close(release) })
+	until(t, readings, OK)
+}
+
+func TestNextDueKeepsTheBeat(t *testing.T) {
+	base := time.Unix(1000, 0)
+	for offset, want := range map[time.Duration]time.Duration{0: time.Second, 200 * time.Millisecond: time.Second, 700 * time.Millisecond: 2 * time.Second} {
+		if got := nextDue(base.Add(offset), time.Second); !got.Equal(base.Add(want)) {
+			t.Errorf("at +%v the next is %v", offset, got.Sub(base))
+		}
+	}
+}
+
+func ExampleFingerprint() {
+	a := []Metric{{Name: "a.b", Unit: Bytes, When: Every(time.Second)}}
+	b := []Metric{{Name: "a.b", Unit: Count, When: Every(time.Second)}}
+	fmt.Println(Fingerprint(a) == Fingerprint(a), Fingerprint(a) == Fingerprint(b))
+	// Output: true false
+}

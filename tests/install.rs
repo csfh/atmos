@@ -1,0 +1,288 @@
+//! `atmos` on the command line, run as a program in a home directory of its own. A stand-in for
+//! systemctl keeps the tests away from the real session.
+
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+/// Notes what it was asked and does the little that counts: `start` runs the unit's program.
+const SYSTEMCTL: &str = r#"#!/bin/sh
+shift
+echo "$*" >> "$HOME/systemctl"
+unit="$XDG_CONFIG_HOME/systemd/user/atmosd.service"
+case "$1" in
+start) eval "$(sed -n 's/^ExecStart=//p' "$unit") >/dev/null 2>&1 &" ;;
+enable) touch "$HOME/enabled" ;;
+disable) rm "$HOME/enabled" ;;
+is-enabled) test -e "$HOME/enabled" ;;
+esac
+"#;
+
+struct Home(PathBuf);
+
+impl Home {
+    fn new(name: &str) -> Home {
+        let home = Home(std::env::temp_dir().join(format!("atmos-install-{name}-{}", std::process::id())));
+        fs::create_dir_all(home.0.join("fake")).unwrap();
+        fs::create_dir_all(home.0.join("run")).unwrap();
+        let systemctl = home.0.join("fake/systemctl");
+        fs::write(&systemctl, SYSTEMCTL).unwrap();
+        fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+        home
+    }
+
+    fn run(&self, program: &Path, args: &[&str]) -> Output {
+        let path = format!("{}:{}", self.0.join("fake").display(), std::env::var("PATH").unwrap());
+        Command::new(program)
+            .args(args)
+            .env("PATH", path)
+            .env("HOME", &self.0)
+            .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+            .env("XDG_RUNTIME_DIR", self.0.join("run"))
+            .env("XDG_CONFIG_HOME", self.0.join(".config"))
+            .env("XDG_DATA_HOME", self.0.join(".local/share"))
+            .env("XDG_STATE_HOME", self.0.join(".local/state"))
+            .output()
+            .unwrap()
+    }
+
+    /// What `atmos ARGS` prints. It must succeed.
+    fn atmos(&self, args: &[&str]) -> String {
+        let out = self.run(Path::new(env!("CARGO_BIN_EXE_atmos")), args);
+        assert!(out.status.success(), "atmos {args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn refused(&self, args: &[&str]) -> String {
+        let out = self.run(Path::new(env!("CARGO_BIN_EXE_atmos")), args);
+        assert!(!out.status.success(), "atmos {args:?}: {out:?}");
+        String::from_utf8(out.stderr).unwrap()
+    }
+
+    /// Every file that isn't the test's own, a history or a runtime file.
+    fn installed(&self) -> Vec<String> {
+        fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+            for path in fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()) {
+                if path.is_dir() && !path.is_symlink() { walk(&path, found) } else { found.push(path) }
+            }
+        }
+        let mut found = Vec::new();
+        for dir in [".local/bin", ".local/share", ".config"] {
+            walk(&self.0.join(dir), &mut found);
+        }
+        let mut found: Vec<_> =
+            found.iter().map(|p| p.strip_prefix(&self.0).unwrap().display().to_string()).collect();
+        found.sort();
+        found
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        // Only the atmosd of this home keeps its history there.
+        let own = format!("--state {}/", self.0.display());
+        let _ = Command::new("pkill").args(["-KILL", "-f", "--", &own]).status();
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn expected(name: &str) -> Vec<String> {
+    let mut all = vec![
+        ".config/systemd/user/atmosd.service".to_string(),
+        format!(".local/bin/{name}"),
+        format!(".local/share/applications/{name}.desktop"),
+        ".local/share/atmos/bin/atmos".to_string(),
+        ".local/share/atmos/bin/atmosd".to_string(),
+    ];
+    all.sort();
+    all
+}
+
+#[test]
+fn install_use_and_uninstall() {
+    let home = Home::new("life");
+    assert!(home.atmos(&["service"]).contains("not installed"));
+    assert!(home.refused(&["service", "pause"]).contains("not running"));
+    assert!(home.refused(&["service", "start"]).contains("atmos service install"));
+
+    let said = home.atmos(&["install"]);
+    assert!(said.contains("starts at login") && said.contains("not on your PATH"), "{said}");
+    assert_eq!(home.installed(), expected("atmos"));
+    let status = home.atmos(&["service", "status"]);
+    for want in ["installed, starts at login", "atmosd    running", "recording in the background"] {
+        assert!(status.contains(want), "{status}");
+    }
+    home.atmos(&["service", "pause"]);
+    assert!(home.atmos(&["service", "restart"]).contains("is running"));
+    assert!(home.atmos(&["service"]).contains("paused"), "a restart forgot the pause");
+    home.atmos(&["service", "resume"]);
+    assert!(home.atmos(&["service", "stop"]).contains("is stopped"));
+    assert!(home.atmos(&["service"]).contains("not running"));
+    assert!(home.atmos(&["service", "stop"]).contains("is not running"));
+    home.atmos(&["service", "start"]);
+    assert!(home.atmos(&["service", "start"]).contains("already running"));
+    let model = home.atmos(&["get", "hardware.model", "history.collecting"]);
+    assert!(model.contains("hardware.model\t") && model.contains("history.collecting\tOn"), "{model}");
+    assert!(home.refused(&["get", "no.such"]).contains("no.such"));
+
+    // Again, from the installed copy: a repair. Then under another name, which takes the first away.
+    let installed = home.0.join(".local/bin/atmos");
+    fs::remove_file(home.0.join(".local/share/applications/atmos.desktop")).unwrap();
+    assert!(home.run(&installed, &["install"]).status.success());
+    assert_eq!(home.installed(), expected("atmos"));
+    home.atmos(&["install", "--as", "atmos-next"]);
+    assert_eq!(home.installed(), expected("atmos-next"));
+
+    let said = home.atmos(&["uninstall"]);
+    assert!(said.contains("are kept"), "{said}");
+    assert_eq!(home.installed(), Vec::<String>::new());
+    assert!(home.0.join(".local/state/atmos/history.db").is_file(), "the history was removed");
+    assert!(!home.0.join("enabled").exists() && home.atmos(&["service"]).contains("not running"));
+    assert!(home.atmos(&["uninstall"]).contains("not installed"));
+}
+
+/// The service alone, for an Atmos that something else installed.
+#[test]
+fn the_service_can_be_installed_alone() {
+    let home = Home::new("alone");
+    home.atmos(&["service", "install"]);
+    let unit = ".config/systemd/user/atmosd.service";
+    assert_eq!(home.installed(), [unit]);
+    let program = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/atmosd");
+    let text = fs::read_to_string(home.0.join(unit)).unwrap();
+    assert!(text.contains(&format!("ExecStart=\"{}\"", program.display())), "{text}");
+    assert!(home.atmos(&["service"]).contains("atmosd    running"));
+    home.atmos(&["service", "uninstall"]);
+    assert_eq!(home.installed(), Vec::<String>::new());
+    assert!(home.atmos(&["service"]).contains("not running"));
+    assert!(home.atmos(&["service", "uninstall"]).contains("not installed"));
+}
+
+/// `uninstall` with nothing installed leaves an atmosd from a source folder running.
+#[test]
+fn uninstalling_nothing_stops_nothing() {
+    let home = Home::new("none");
+    home.atmos(&["service", "install"]);
+    fs::remove_file(home.0.join(".config/systemd/user/atmosd.service")).unwrap();
+    assert!(home.atmos(&["uninstall"]).contains("not installed"));
+    assert!(home.atmos(&["service", "uninstall"]).contains("not installed"));
+    assert!(home.atmos(&["service"]).contains("atmosd    running"));
+}
+
+#[test]
+fn what_belongs_to_something_else_is_left_alone() {
+    let home = Home::new("other");
+    let (bin, apps) = (home.0.join(".local/bin"), home.0.join(".local/share/applications"));
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(&apps).unwrap();
+    symlink("/opt/other/atmos", bin.join("atmos")).unwrap();
+    let before = home.installed();
+    let said = home.refused(&["install"]);
+    assert!(said.contains(".local/bin/atmos belongs to something else") && said.contains("--as NAME"), "{said}");
+    fs::write(apps.join("taken.desktop"), "[Desktop Entry]\nName=Taken\n").unwrap();
+    assert!(home.refused(&["install", "--as", "taken"]).contains("taken.desktop"));
+    fs::remove_file(apps.join("taken.desktop")).unwrap();
+    assert!(home.refused(&["install", "--as", "../x"]).contains("can't be a command name"));
+    assert_eq!(home.installed(), before, "a refused install changed something");
+    assert!(!home.0.join("systemctl").exists(), "a refused install reached systemd");
+
+    home.atmos(&["install", "--as", "atmos-next"]);
+    home.atmos(&["uninstall"]);
+    assert_eq!(home.installed(), before);
+}
+
+/// The original Atmos has the same names for everything.
+#[test]
+fn the_original_is_not_mixed_with_this_one() {
+    let home = Home::new("original");
+    let unit = home.0.join(".config/systemd/user/atmosd.service");
+    let app = home.0.join(".local/share/atmos");
+    for dir in [app.join("bin").as_path(), unit.parent().unwrap(), &home.0.join(".local/bin")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    fs::write(app.join("shell.qml"), "").unwrap();
+    fs::write(app.join("bin/atmos"), "#!/bin/bash\n").unwrap();
+    symlink(app.join("bin/atmos"), home.0.join(".local/bin/atmos")).unwrap();
+    fs::write(&unit, "[Unit]\nDescription=Atmos sampler\n").unwrap();
+    let before = home.installed();
+    for command in ["install", "uninstall"] {
+        assert!(home.refused(&[command]).contains("the original Atmos is installed"), "{command}");
+    }
+    assert!(home.refused(&["service", "install"]).contains("belongs to something else"));
+    assert!(home.atmos(&["service", "uninstall"]).contains("not installed"));
+    assert_eq!(home.installed(), before);
+    assert!(fs::read_to_string(&unit).unwrap().contains("sampler"));
+}
+
+#[test]
+fn reset_takes_back_only_what_is_atmos() {
+    let home = Home::new("reset");
+    let put = |path: &str, text: &str| {
+        let path = home.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
+    let read = |path: &str| fs::read_to_string(home.0.join(path)).unwrap();
+    assert!(home.atmos(&["reset", "--yes"]).contains("Nothing to reset"));
+
+    let block = |name: &str| format!("-- atmos:{name} begin\nhl.config({{}})\n-- atmos:{name} end\n");
+    let main = "require(\"hypr.atmos_layout\")\nrequire(\"default.hypr.omarchy\")\nrequire(\"hypr.atmos\")\nrequire(\"mine\")\n";
+    let window = "-- Tile it.\no.window(\"dev.csfh.atmos\", { tile = true })\n\n";
+    put(".config/hypr/hyprland.lua", main);
+    put(".config/hypr/atmos.lua", &(window.to_string() + &block("workspaces")));
+    put(".config/hypr/atmos_layout.lua", "-- layout\n");
+    // As a dotfile manager keeps it.
+    put("dotfiles/input.lua", &format!("-- mine\n\n{}", block("input")));
+    symlink(home.0.join("dotfiles/input.lua"), home.0.join(".config/hypr/input.lua")).unwrap();
+    put(".config/hypr/bindings.lua", "mine()\n");
+    put(".config/environment.d/10-atmos.conf", "# atmos:env begin\nA=1\n# atmos:env end\n");
+    put(".config/atmos/settings.json", "{\"volume\": 1}");
+    put(".config/hypr/input.lua.atmos.lock", "");
+    put(".config/hypr/notes.atmos.lock", "mine");
+    put(".local/state/omarchy/toggles/hypr/gaps.lua.atmos.lock", "");
+    put(".local/state/atmos/history.db", "history");
+
+    // Without a terminal it only tells.
+    let before = home.installed();
+    let out = home.run(Path::new(env!("CARGO_BIN_EXE_atmos")), &["reset"]);
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert!(!out.status.success() && said.contains("input.lua: take out the Atmos settings for input"), "{said}");
+    assert_eq!((home.installed(), read(".config/hypr/hyprland.lua").as_str()), (before, main));
+
+    // One file it can't make sense of stops all of it.
+    put(".config/hypr/looknfeel.lua", "-- atmos:look begin\nmine()\n");
+    assert!(home.refused(&["reset", "--yes"]).contains("looknfeel.lua"));
+    assert_eq!(read(".config/hypr/hyprland.lua"), main);
+    fs::remove_file(home.0.join(".config/hypr/looknfeel.lua")).unwrap();
+
+    let said = home.atmos(&["reset", "--yes"]);
+    let left = ["bindings.lua", "hyprland.lua", "input.lua", "notes.atmos.lock"].map(|f| format!(".config/hypr/{f}"));
+    assert_eq!(home.installed(), left);
+    assert_eq!(read(".config/hypr/hyprland.lua"), "require(\"default.hypr.omarchy\")\nrequire(\"mine\")\n");
+    assert_eq!(read("dotfiles/input.lua"), "-- mine\n");
+    assert!(home.0.join(".config/hypr/input.lua").is_symlink());
+    assert!(!home.0.join(".local/state/omarchy/toggles/hypr/gaps.lua.atmos.lock").exists());
+    assert_eq!(read(".local/state/atmos/history.db"), "history");
+    let backup = said.lines().find_map(|line| line.strip_prefix("The files as they were are in ")).unwrap();
+    let backup = Path::new(backup.trim_end_matches('.'));
+    assert_eq!(fs::read_to_string(backup.join(".config/hypr/hyprland.lua")).unwrap(), main);
+    assert!(fs::read_to_string(backup.join(".config/hypr/atmos.lua")).unwrap().contains("workspaces begin"));
+    assert!(home.atmos(&["reset", "--yes"]).contains("Nothing to reset"));
+
+    // Lines the user added to atmos.lua keep it, and keep it loaded.
+    put(".config/hypr/hyprland.lua", main);
+    put(".config/hypr/atmos.lua", &format!("{window}mine()\n\n{}", block("windows")));
+    home.atmos(&["reset", "--yes"]);
+    assert_eq!(read(".config/hypr/atmos.lua"), format!("{window}mine()\n"));
+    assert!(read(".config/hypr/hyprland.lua").contains("require(\"hypr.atmos\")\n"));
+}
+
+#[test]
+fn mistakes_are_told_and_help_is_there() {
+    let home = Home::new("help");
+    assert!(home.refused(&["instal"]).contains("no such command or page: atmos instal"));
+    assert!(home.refused(&["service", "begin"]).contains("no such command or page: atmos service begin"));
+    assert!(home.atmos(&["help"]).contains("atmos uninstall"));
+    assert_eq!(home.atmos(&["version"]).trim(), env!("CARGO_PKG_VERSION"));
+}

@@ -1,0 +1,165 @@
+//! `atmos install` and `atmos uninstall`: both programs, the command, the launcher entry and the
+//! login service ([`service`]), for this user only.
+//!
+//! It touches nothing it didn't put there. What is its own is known by pointing at the installed
+//! program, so an earlier install is found under any name.
+
+use std::fs;
+use std::io;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::paths::{self, APP_ID};
+use crate::service;
+
+struct Places {
+    programs: PathBuf,
+    /// The installed window, which everything else points at.
+    atmos: PathBuf,
+    commands: PathBuf,
+    launchers: PathBuf,
+}
+
+impl Places {
+    fn find() -> Result<Places, String> {
+        let find = || {
+            let programs = paths::programs()?;
+            Some(Places {
+                atmos: programs.join("atmos"),
+                programs,
+                commands: paths::commands()?,
+                launchers: paths::launchers()?,
+            })
+        };
+        let places = find().ok_or("HOME is not set")?;
+        // Its command, launcher entry and programs have the same names as these.
+        match places.programs.parent() {
+            Some(dir) if dir.join("shell.qml").exists() => Err(format!(
+                "the original Atmos is installed in {}. Remove that first, and its {} and {}",
+                dir.display(),
+                places.commands.join("atmos").display(),
+                places.launchers.join("atmos.desktop").display(),
+            )),
+            _ => Ok(places),
+        }
+    }
+
+    fn owns_command(&self, path: &Path) -> bool {
+        fs::read_link(path).is_ok_and(|target| target == self.atmos)
+    }
+
+    fn owns_launcher(&self, path: &Path) -> bool {
+        let own = format!("TryExec={}", self.atmos.display());
+        path.extension().is_some_and(|e| e == "desktop")
+            && fs::read_to_string(path).is_ok_and(|text| text.lines().any(|line| line == own))
+    }
+
+    /// The commands and launcher entries of this install, under whatever name.
+    fn entries(&self) -> Vec<PathBuf> {
+        let list = |dir: &Path| fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path());
+        let commands = list(&self.commands).filter(|path| self.owns_command(path));
+        commands.chain(list(&self.launchers).filter(|path| self.owns_launcher(path))).collect()
+    }
+}
+
+/// Says which path an error is about.
+pub fn at<T>(path: &Path, result: io::Result<T>) -> Result<T, String> {
+    result.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn install(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.starts_with('-') || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)) {
+        return Err(format!("`{name}` can't be a command name: use letters, digits, - and _"));
+    }
+    let places = Places::find()?;
+    let command = places.commands.join(name);
+    let launcher = places.launchers.join(format!("{name}.desktop"));
+    let installed_atmosd = places.programs.join("atmosd");
+    service::unit(&installed_atmosd)?;
+
+    // Everything that can refuse does so before anything changes.
+    for (path, own) in [(&command, places.owns_command(&command)), (&launcher, places.owns_launcher(&launcher))] {
+        if path.symlink_metadata().is_ok() && !own {
+            return Err(format!(
+                "{} belongs to something else, so nothing was installed. Remove it, or use another name: atmos install --as NAME",
+                path.display(),
+            ));
+        }
+    }
+    let window = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
+    let atmosd = crate::backend::atmosd_bin().ok_or("atmosd is missing. It belongs next to atmos")?;
+    if !Command::new(&atmosd).arg("version").stdout(Stdio::null()).status().is_ok_and(|s| s.success()) {
+        return Err(format!("{} doesn't run on this machine", atmosd.display()));
+    }
+
+    for dir in [&places.programs, &places.commands, &places.launchers] {
+        at(dir, fs::create_dir_all(dir))?;
+    }
+    put(&window, &places.atmos)?;
+    put(&atmosd, &installed_atmosd)?;
+    for old in places.entries() {
+        at(&old, fs::remove_file(&old))?;
+    }
+    at(&command, symlink(&places.atmos, &command))?;
+    at(&launcher, fs::write(&launcher, desktop_entry(name, &places.atmos)))?;
+    println!("Installed as `{name}` in {}.", places.programs.display());
+    if !std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir == places.commands)) {
+        println!("{} is not on your PATH, so the shell won't find `{name}` yet.", places.commands.display());
+    }
+
+    service::install(&installed_atmosd).map_err(|e| format!("Atmos is installed, but its service is not: {e}"))
+}
+
+pub fn uninstall() -> Result<(), String> {
+    let places = Places::find()?;
+    let mut files = places.entries();
+    files.extend([places.atmos.clone(), places.programs.join("atmosd")]);
+    files.retain(|path| path.symlink_metadata().is_ok());
+    let service = service::uninstall()?;
+    if files.is_empty() && !service {
+        println!("Atmos is not installed.");
+        return Ok(());
+    }
+    service::end()?; // one that a window started, without the service
+    for path in &files {
+        at(path, fs::remove_file(path))?;
+        println!("Removed {}", path.display());
+    }
+    // Only when empty: anything else in there isn't ours.
+    let _ = fs::remove_dir(&places.programs);
+    let _ = places.programs.parent().map(fs::remove_dir);
+    let kept = paths::state().map(|dir| dir.display().to_string()).unwrap_or_default();
+    println!("Your settings are kept, and the history in {kept}.");
+    Ok(())
+}
+
+/// Puts a program in place whole, so one that is running keeps its file.
+fn put(from: &Path, to: &Path) -> Result<(), String> {
+    if from.canonicalize().ok() == to.canonicalize().ok() {
+        return Ok(()); // the installed copy, repairing itself
+    }
+    let new = to.with_extension("new");
+    at(&new, fs::copy(from, &new))?;
+    at(to, fs::rename(&new, to))
+}
+
+fn desktop_entry(name: &str, atmos: &Path) -> String {
+    let shown = if name == "atmos" { "Atmos".to_string() } else { format!("Atmos ({name})") };
+    let path = atmos.display();
+    format!(
+        "[Desktop Entry]
+Type=Application
+Name={shown}
+Comment=Preferences for Omarchy
+Exec=\"{path}\"
+TryExec={path}
+Icon=preferences-system
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=atmos;omarchy;settings;preferences;
+StartupNotify=true
+StartupWMClass={APP_ID}
+"
+    )
+}

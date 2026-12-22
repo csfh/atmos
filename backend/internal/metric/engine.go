@@ -1,0 +1,414 @@
+package metric
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"sync"
+	"time"
+)
+
+type State string
+
+const (
+	// OK: the values were read at At.
+	OK State = "ok"
+	// Pending: nothing has been read yet.
+	Pending State = "pending"
+	// Stale: the last reading failed; the values are the good ones from At.
+	Stale State = "stale"
+	// Unavailable: this machine doesn't have it.
+	Unavailable State = "unavailable"
+	// Denied: atmosd isn't allowed to read it.
+	Denied State = "denied"
+	// Failed: reading it went wrong, and no earlier value exists.
+	Failed State = "failed"
+)
+
+// Reading is the answer for one metric. Values and Rows are only set when they were really read:
+// a failure never comes with a made-up value.
+type Reading struct {
+	Name   string `json:"name"`
+	State  State  `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	// At is when it was read, in Unix milliseconds.
+	At     int64  `json:"at,omitempty"`
+	Values Values `json:"values,omitzero"`
+	// Rows is a Table's. It is empty, not missing, when there are none.
+	Rows []Row `json:"rows,omitzero"`
+}
+
+const (
+	// answerWithin is how long a callback may take before its metric is reported as failing.
+	answerWithin = 2 * time.Second
+	// secondSample is how soon a Rate or Share gets the sample that gives its first value.
+	secondSample = 250 * time.Millisecond
+	// retry is how soon a failed reading that no clock would repeat is tried again.
+	retry = 5 * time.Second
+	// settle lets a burst of signals become one reading, and breathe keeps a service that never
+	// stops signalling to a few readings a second.
+	settle  = 20 * time.Millisecond
+	breathe = 250 * time.Millisecond
+	// never is far enough: something else will ask first.
+	never = 1000 * time.Hour
+)
+
+// Engine reads metrics while a window watches them, and those with a history also in the
+// background while it is collecting.
+type Engine struct {
+	root    string
+	metrics map[string]Metric
+	kick    chan struct{}
+	timeout time.Duration
+	bus     *bus
+	store   *Store
+
+	// switching orders Collect calls, which write to disk and so can't hold mu.
+	switching sync.Mutex
+	pause     func()
+
+	mu    sync.Mutex
+	slots map[string]*slot
+}
+
+// slot is a metric being read. It is dropped with its last watcher, and its sampler's memory
+// with it.
+type slot struct {
+	metric   Metric
+	sample   sampler
+	watchers map[*watcher]struct{}
+	began    time.Time
+	due      time.Time
+	busy     bool
+	last     Reading
+}
+
+type watcher struct {
+	deliver    func(Reading)
+	background bool
+}
+
+// NewEngine reads all under root, which is "" outside tests. store may be nil, for no history.
+func NewEngine(all []Metric, root string, store *Store) *Engine {
+	e := &Engine{
+		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin,
+		store: store, slots: map[string]*slot{},
+	}
+	e.bus = newBus(func(s Service) { e.changed(s) })
+	for _, m := range all {
+		e.metrics[m.Name] = m
+	}
+	if collecting, err := store.Collecting(); err == nil && collecting {
+		e.resume()
+	}
+	return e
+}
+
+// Collect turns reading in the background on or off, and remembers it. Windows still get live
+// readings while it is off, but nothing is added to the history.
+func (e *Engine) Collect(on bool) error {
+	e.switching.Lock()
+	defer e.switching.Unlock()
+	if err := e.store.setCollecting(on); err != nil {
+		return err
+	}
+	switch {
+	case on && e.pause == nil:
+		e.resume()
+	case !on && e.pause != nil:
+		e.pause()
+		e.pause = nil
+	}
+	e.changed(Collecting)
+	return nil
+}
+
+// Save writes the waiting history to disk. When that starts or stops failing, whoever watches
+// Collecting hears of it.
+func (e *Engine) Save() error {
+	_, before := e.store.Collecting()
+	err := e.store.Flush()
+	if _, now := e.store.Collecting(); (now == nil) != (before == nil) {
+		e.changed(Collecting)
+	}
+	return err
+}
+
+func (e *Engine) resume() {
+	var recorded []string
+	for name, m := range e.metrics {
+		if m.Keep.recorded() {
+			recorded = append(recorded, name)
+		}
+	}
+	e.pause, _ = e.watch(recorded, &watcher{background: true, deliver: func(Reading) {}})
+}
+
+// Watch calls deliver with what is known of each metric now, and again after every reading, until
+// cancel. deliver runs under the engine's lock: it must return at once and not call the engine.
+func (e *Engine) Watch(names []string, deliver func(Reading)) (cancel func(), err error) {
+	return e.watch(names, &watcher{deliver: deliver})
+}
+
+func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, name := range names {
+		if _, ok := e.metrics[name]; !ok {
+			return nil, fmt.Errorf("unknown metric: %s", name)
+		}
+	}
+	now := time.Now()
+	for _, name := range names {
+		s := e.slots[name]
+		if s == nil {
+			m := e.metrics[name]
+			s = &slot{
+				metric: m, sample: m.Read.start(), watchers: map[*watcher]struct{}{},
+				last: Reading{Name: name, State: Pending},
+			}
+			e.slots[name] = s
+		}
+		if _, repeated := s.watchers[w]; repeated {
+			continue
+		}
+		s.watchers[w] = struct{}{}
+		w.deliver(s.last)
+		// A window wants it sooner than the background did.
+		if beat := s.interval(); beat > 0 {
+			if sooner := nextDue(now, beat); sooner.Before(s.due) {
+				s.due = sooner
+			}
+		}
+	}
+	e.wake()
+	return func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		for _, name := range names {
+			if s := e.slots[name]; s != nil {
+				delete(s.watchers, w)
+				if len(s.watchers) == 0 {
+					delete(e.slots, name)
+				}
+			}
+		}
+	}, nil
+}
+
+// interval is how often to read on a clock. In the background that is only as often as the
+// history needs.
+func (s *slot) interval() time.Duration {
+	beat := s.metric.Beat()
+	for w := range s.watchers {
+		if !w.background {
+			return beat
+		}
+	}
+	if beat == 0 {
+		return 0
+	}
+	return max(beat, s.metric.Keep.step)
+}
+
+// Get returns one reading of each metric, waiting for those not read yet until ctx ends.
+func (e *Engine) Get(ctx context.Context, names []string) ([]Reading, error) {
+	var mu sync.Mutex
+	got := map[string]Reading{}
+	news := make(chan struct{}, 1)
+	cancel, err := e.Watch(names, func(r Reading) {
+		mu.Lock()
+		got[r.Name] = r
+		mu.Unlock()
+		select {
+		case news <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	for {
+		mu.Lock()
+		out, waiting := make([]Reading, 0, len(names)), false
+		for _, name := range names {
+			out = append(out, got[name])
+			waiting = waiting || got[name].State == Pending
+		}
+		mu.Unlock()
+		if !waiting {
+			return out, nil
+		}
+		select {
+		case <-news:
+		case <-ctx.Done():
+			return out, nil
+		}
+	}
+}
+
+// Run reads what is watched until ctx ends.
+func (e *Engine) Run(ctx context.Context) {
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	for {
+		timer.Reset(e.round())
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		case <-e.kick:
+		}
+	}
+}
+
+func (e *Engine) wake() {
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
+}
+
+// round starts every reading that is due and returns how long until the next.
+func (e *Engine) round() time.Duration {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := time.Now()
+	host := NewHost(e.root, now)
+	host.bus, host.collecting = e.bus, e.store.Collecting
+	wait := time.Hour
+	for _, s := range e.slots {
+		if s.busy {
+			continue // finishing wakes Run
+		}
+		if !s.due.After(now) {
+			s.began, s.due, s.busy = now, now.Add(never), true
+			if beat := s.interval(); beat > 0 {
+				s.due = nextDue(now, beat)
+			} else if _, signals := s.metric.When.(Service); signals && e.root != "" {
+				s.due = now.Add(time.Second) // a fixture can't signal
+			}
+			go e.collect(s, host)
+			continue
+		}
+		wait = min(wait, s.due.Sub(now))
+	}
+	return wait
+}
+
+// changed makes everything that waits for source due.
+func (e *Engine) changed(source Source) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	soon := time.Now().Add(settle)
+	for _, s := range e.slots {
+		if s.metric.When != source {
+			continue
+		}
+		due := soon
+		if rested := s.began.Add(breathe); rested.After(due) {
+			due = rested
+		}
+		if due.Before(s.due) {
+			s.due = due
+		}
+	}
+	e.wake()
+}
+
+// nextDue puts metrics with the same interval on the same beat, so they share a round. A beat
+// closer than half an interval is skipped: it would measure too short a time.
+func nextDue(now time.Time, every time.Duration) time.Time {
+	due := now.Truncate(every).Add(every).Sub(now)
+	if due < every/2 {
+		due += every
+	}
+	return now.Add(due)
+}
+
+type outcome struct {
+	sample
+	err error
+}
+
+func (e *Engine) collect(s *slot, host *Host) {
+	done := make(chan outcome, 1)
+	go func() {
+		var o outcome
+		defer func() {
+			if p := recover(); p != nil {
+				o = outcome{err: fmt.Errorf("the callback crashed: %v", p)}
+			}
+			done <- o
+		}()
+		if service, ok := s.metric.When.(Service); ok && e.root == "" {
+			if o.err = e.bus.follow(service); o.err != nil {
+				return
+			}
+		}
+		if o.sample, o.err = s.sample(host); o.err == nil {
+			o.err = s.metric.verify(o.sample)
+		}
+	}()
+
+	late := time.NewTimer(e.timeout)
+	defer late.Stop()
+	select {
+	case o := <-done:
+		e.finish(s, host.Now, o, true)
+	case <-late.C:
+		e.finish(s, host.Now, outcome{err: fmt.Errorf("no answer within %v", e.timeout)}, false)
+		<-done // too late to report, but the next reading can't start before it
+		e.mu.Lock()
+		s.busy = false
+		e.mu.Unlock()
+		e.wake()
+	}
+}
+
+func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if idle {
+		s.busy = false
+		defer e.wake()
+	}
+	if errors.Is(o.err, errPending) {
+		s.due = at.Add(min(secondSample, s.metric.Beat()))
+		return
+	}
+	s.last = after(s.last, at, o)
+	var missing absent
+	if o.err == nil {
+		if e.store != nil && s.metric.Keep.recorded() {
+			e.store.add(s.metric, s.last)
+		}
+	} else if again := at.Add(retry); s.metric.Beat() == 0 && !errors.As(o.err, &missing) && again.Before(s.due) {
+		s.due = again
+	}
+	for w := range s.watchers {
+		w.deliver(s.last)
+	}
+}
+
+// after is the reading that follows last. Values are never changed once delivered.
+func after(last Reading, at time.Time, o outcome) Reading {
+	if o.err == nil {
+		return Reading{Name: last.Name, State: OK, At: at.UnixMilli(), Values: maps.Clone(o.values), Rows: o.rows}
+	}
+	next := last
+	next.State, next.Reason = Failed, o.err.Error()
+	var missing absent
+	switch {
+	case last.At != 0:
+		next.State = Stale
+	case errors.Is(o.err, fs.ErrNotExist), errors.As(o.err, &missing):
+		next.State = Unavailable
+	case errors.Is(o.err, fs.ErrPermission):
+		next.State = Denied
+	}
+	return next
+}

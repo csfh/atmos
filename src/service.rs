@@ -1,0 +1,213 @@
+//! `atmos service`: atmosd as a systemd user service that starts at login.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
+use crate::cli::Atmosd;
+use crate::install::at;
+use crate::metrics::{CATALOGUE, Metric};
+use crate::paths::{self, UNIT};
+
+/// How the unit file begins.
+const WRITTEN: &str = "# Written by `atmos service install`.";
+
+pub fn run(args: &[&str]) -> Option<Result<(), String>> {
+    Some(match args {
+        ["install"] => crate::backend::atmosd_bin()
+            .and_then(|bin| bin.canonicalize().ok())
+            .ok_or("atmosd is missing. It belongs next to atmos".into())
+            .and_then(|bin| install(&bin)),
+        ["uninstall"] => uninstall().map(|done| if !done { println!("The service is not installed.") }),
+        ["start"] => start(),
+        ["stop"] => stop(),
+        ["restart"] => installed().and_then(|()| end()).and_then(|()| begin()).map(|()| println!("atmosd is running.")),
+        [] | ["status"] => status(),
+        ["pause"] => collect(false),
+        ["resume"] => collect(true),
+        ["logs"] => logs(),
+        _ => return None,
+    })
+}
+
+/// Makes `atmosd` start at login, and now.
+pub fn install(atmosd: &Path) -> Result<(), String> {
+    let file = paths::service().ok_or("HOME is not set")?;
+    let unit = unit(atmosd)?;
+    if file.exists() && installed().is_err() {
+        return Err(format!("{} belongs to something else. Remove it first", file.display()));
+    }
+    systemctl(&["--version"])?;
+    if let Some(dir) = file.parent() {
+        at(dir, fs::create_dir_all(dir))?;
+    }
+    at(&file, fs::write(&file, unit))?;
+    end()?;
+    systemctl(&["daemon-reload"])?;
+    systemctl(&["enable", UNIT])?;
+    begin()?;
+    println!("atmosd is running and starts at login.");
+    Ok(())
+}
+
+/// Stops and removes the service. False when there was none.
+pub fn uninstall() -> Result<bool, String> {
+    let Some(file) = paths::service().filter(|_| installed().is_ok()) else {
+        return Ok(false);
+    };
+    if let Err(e) = systemctl(&["disable", UNIT]) {
+        eprintln!("atmos: the service was not disabled: {e}");
+    }
+    end()?;
+    at(&file, fs::remove_file(&file))?;
+    println!("Removed {}", file.display());
+    let _ = systemctl(&["daemon-reload"]);
+    Ok(true)
+}
+
+/// The unit of the original Atmos has the same name, so the file has to be one of these.
+pub fn installed() -> Result<(), String> {
+    match paths::service() {
+        Some(file) if fs::read_to_string(&file).is_ok_and(|text| text.starts_with(WRITTEN)) => Ok(()),
+        _ => Err("the service is not installed. Run `atmos service install`".into()),
+    }
+}
+
+fn start() -> Result<(), String> {
+    installed()?;
+    if Atmosd::connect().is_some() {
+        println!("atmosd is already running.");
+        return Ok(());
+    }
+    begin()?;
+    println!("atmosd is running.");
+    Ok(())
+}
+
+fn stop() -> Result<(), String> {
+    if Atmosd::connect().is_none() {
+        println!("atmosd is not running.");
+        return Ok(());
+    }
+    end()?;
+    println!("atmosd is stopped. An Atmos window or your next login starts it again.");
+    Ok(())
+}
+
+fn collect(on: bool) -> Result<(), String> {
+    Atmosd::running()?.ask(json!({"op": "metrics.collect", "value": on}))?;
+    println!("{}", if on { "Recording history in the background." } else { "Paused. Open pages stay live." });
+    Ok(())
+}
+
+fn status() -> Result<(), String> {
+    let service = match (installed().is_ok(), systemctl(&["is-enabled", UNIT]).is_ok()) {
+        (false, _) => "not installed",
+        (true, true) => "installed, starts at login",
+        (true, false) => "installed, does not start at login",
+    };
+    println!("Service   {service}");
+    let Some(mut atmosd) = Atmosd::connect() else {
+        println!("atmosd    not running");
+        return Ok(());
+    };
+    println!("atmosd    running, {}", atmosd.hello["version"].as_str().unwrap_or("unknown version"));
+    let recording = match atmosd.readings(&[Metric::HistoryCollecting.name()])?.pop() {
+        Some((_, r)) => match r.flag() {
+            Some(true) => "recording in the background".into(),
+            Some(false) => "paused".into(),
+            None => format!("not available: {}", r.reason.unwrap_or_default()),
+        },
+        None => "not reported".into(),
+    };
+    println!("History   {recording}");
+    Ok(())
+}
+
+fn logs() -> Result<(), String> {
+    let shown = Command::new("journalctl").args(["--user", "--unit", UNIT, "--lines", "100", "--no-pager"]).status();
+    match shown {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("journalctl failed".into()),
+        Err(e) => Err(format!("journalctl: {e}")),
+    }
+}
+
+/// Starts the service and waits until it answers.
+fn begin() -> Result<(), String> {
+    systemctl(&["start", UNIT])?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match Atmosd::connect() {
+            Some(atmosd) if atmosd.hello["catalogue"] == CATALOGUE => return Ok(()),
+            Some(_) => return Err("it is from a different build. Run `atmos install`".into()),
+            None if Instant::now() > deadline => {
+                return Err(format!("it did not answer. See `journalctl --user -u {UNIT}`"));
+            }
+            None => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+}
+
+/// Ends whichever atmosd is running, the service or one a window started, and waits until it has
+/// saved its history.
+pub fn end() -> Result<(), String> {
+    let _ = systemctl(&["stop", UNIT]);
+    if let Some(mut atmosd) = Atmosd::connect() {
+        atmosd.ask(json!({"op": "daemon.stop"})).map_err(|e| format!("the running atmosd did not stop: {e}"))?;
+    }
+    let Some(lock) = paths::socket().and_then(|s| fs::File::open(s.with_extension("sock.lock")).ok()) else {
+        return Ok(());
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while lock.try_lock().is_err() {
+        if Instant::now() > deadline {
+            return Err("the running atmosd did not stop".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Ok(())
+}
+
+fn systemctl(args: &[&str]) -> Result<(), String> {
+    let out = Command::new("systemctl").arg("--user").args(args).output().map_err(|e| format!("systemctl: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    Err(format!("systemctl {}: {}", args.join(" "), said.lines().next().unwrap_or("failed")))
+}
+
+/// The unit file for `atmosd`.
+pub fn unit(atmosd: &Path) -> Result<String, String> {
+    let state = paths::state().ok_or("HOME is not set")?;
+    Ok(format!(
+        "{WRITTEN}
+[Unit]
+Description=Atmos: live readings and history of this machine
+
+[Service]
+Type=exec
+ExecStart={} --state {} daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+",
+        quoted(atmosd)?,
+        quoted(&state)?,
+    ))
+}
+
+/// A path for ExecStart. The few characters that systemd and launchers each escape their own way
+/// are refused rather than guessed at.
+fn quoted(path: &Path) -> Result<String, String> {
+    match path.to_str() {
+        Some(p) if !p.contains(['"', '\\', '%', '$', '`', '\n']) => Ok(format!("\"{p}\"")),
+        _ => Err(format!("{} has a character that a service file can't hold", path.display())),
+    }
+}

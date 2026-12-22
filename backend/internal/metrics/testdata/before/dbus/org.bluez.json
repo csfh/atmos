@@ -1,0 +1,10 @@
+{
+  "/org/bluez": {"org.bluez.AgentManager1": {}},
+  "/org/bluez/hci1": {"org.bluez.Adapter1": {"Powered": true}},
+  "/org/bluez/hci1/dev_1": {"org.bluez.Device1": {"Address": "00:00:00:00:00:01", "Alias": "Keyboard", "Paired": true, "Connected": false}},
+  "/org/bluez/hci1/dev_2": {
+    "org.bluez.Device1": {"Address": "00:00:00:00:00:02", "Alias": "Headset", "Paired": true, "Connected": true},
+    "org.bluez.Battery1": {"Percentage": 80}
+  },
+  "/org/bluez/hci1/dev_3": {"org.bluez.Device1": {"Address": "00:00:00:00:00:03", "Alias": "Somebody's phone", "Paired": false, "Connected": false}}
+}

@@ -1,0 +1,16 @@
+{
+  "audio.microphone_muted": {"values": {"": false}},
+  "audio.muted": {"values": {"": true}},
+  "audio.volume": {"values": {"": 125}},
+  "bluetooth.devices": {"rows": [
+    {"address": "00:00:00:00:00:02", "name": "Headset", "connected": true, "battery": 80},
+    {"address": "00:00:00:00:00:01", "name": "Keyboard", "connected": false}
+  ]},
+  "bluetooth.powered": {"values": {"": true}},
+  "cpu.thread.usage": {"values": {"0": 0, "1": 25, "2": 55, "10": 100}},
+  "cpu.usage": {"values": {"": 25}},
+  "hardware.bios": {"values": {"": "03.06 (07/13/2026)"}},
+  "hardware.model": {"values": {"": "Framework Laptop 13"}},
+  "history.collecting": {"values": {"": true}},
+  "power.profile": {"values": {"": "power-saver"}}
+}

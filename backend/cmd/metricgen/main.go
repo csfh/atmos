@@ -1,0 +1,17 @@
+// Command metricgen writes src/metrics/generated.rs. Run it from the backend directory.
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/csfh/atmos/backend/internal/metric"
+	_ "github.com/csfh/atmos/backend/internal/metrics"
+	"github.com/csfh/atmos/backend/internal/rustgen"
+)
+
+func main() {
+	if err := os.WriteFile(rustgen.Path, []byte(rustgen.Source(metric.All())), 0o644); err != nil {
+		log.Fatal(err)
+	}
+}

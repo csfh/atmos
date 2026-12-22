@@ -1,0 +1,356 @@
+// Package daemon serves metrics to every Atmos window over one Unix socket, so all of them share
+// one set of readings, and keeps collecting history when there is no window. It speaks the same
+// JSON lines as `atmosd serve`.
+//
+// It leaves settings alone: they go through one-shot `atmosd request` processes, and a second
+// long-lived copy of settings.json here would overwrite what those save.
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/protocol"
+)
+
+var (
+	// ErrRunning means another atmosd already serves the socket.
+	ErrRunning = errors.New("atmosd is already running")
+	// ErrReplaced means the program on disk is no longer the one that is running.
+	ErrReplaced = errors.New("atmosd was replaced by another build")
+)
+
+const (
+	// answerWithin is how long metrics.get waits for a first reading.
+	answerWithin = 5 * time.Second
+	// backlog is how many lines a client may fall behind before it is dropped.
+	backlog = 64
+	// pulse is how often clients hear that atmosd is alive, and how often it looks whether it
+	// has been replaced or its socket is gone.
+	pulse = 5 * time.Second
+	// saveEvery and pruneEvery trade what a crash loses against writing to disk.
+	saveEvery  = 5 * time.Minute
+	pruneEvery = time.Hour
+)
+
+type Daemon struct {
+	Metrics  []metric.Metric
+	Root     string
+	Platform protocol.Platform
+	// Store is the history, or nil for none. Run closes it.
+	Store *metric.Store
+	// Program is the running executable. When another takes its place, Run ends with
+	// ErrReplaced. Empty for no check.
+	Program string
+	// Pulse replaces the usual one in tests.
+	Pulse time.Duration
+
+	engine   *metric.Engine
+	stop     context.CancelCauseFunc
+	mu       sync.Mutex
+	sessions map[*session]struct{}
+}
+
+// SocketPath is where windows look.
+func SocketPath() (string, error) {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		return "", errors.New("XDG_RUNTIME_DIR is not set")
+	}
+	return filepath.Join(dir, "atmos", "atmosd.sock"), nil
+}
+
+// Lock makes this the only atmosd on socket until the file is closed. Take it before opening the
+// history, which only one atmosd should write.
+func Lock(socket string) (*os.File, error) {
+	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(socket+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrRunning
+		}
+		return nil, fmt.Errorf("lock %s: %w", lock.Name(), err)
+	}
+	return lock, nil
+}
+
+// Run serves socket until ctx ends, the socket is taken away or the program is replaced. It
+// doesn't end for want of windows. The caller holds the Lock.
+func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
+	defer func() { err = errors.Join(err, d.Store.Close()) }()
+	// Whoever holds the lock owns the socket, so a file left by a crash is safe to remove.
+	if err := os.Remove(socket); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		return err
+	}
+	if err := os.Chmod(socket, 0o600); err != nil {
+		ln.Close()
+		return err
+	}
+
+	ctx, stop := context.WithCancelCause(ctx)
+	var running sync.WaitGroup
+	defer running.Wait()
+	defer stop(nil)
+	context.AfterFunc(ctx, func() { ln.Close() })
+	d.engine = metric.NewEngine(d.Metrics, d.Root, d.Store)
+	d.sessions, d.stop = map[*session]struct{}{}, stop
+	running.Go(func() { d.engine.Run(ctx) })
+	running.Go(func() { d.keepHistory(ctx) })
+	running.Go(func() { d.watchOver(ctx, stop, ln, socket) })
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			if ctx.Err() == nil {
+				return err
+			}
+			if cause := context.Cause(ctx); errors.Is(cause, ErrReplaced) {
+				return cause
+			}
+			return nil
+		}
+		running.Go(func() { d.serve(ctx, conn) })
+	}
+}
+
+// keepHistory saves and prunes. Closing the store saves the rest.
+func (d *Daemon) keepHistory(ctx context.Context) {
+	if d.Store == nil {
+		return
+	}
+	complain := func(err error) {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "atmosd: history:", err)
+		}
+	}
+	complain(d.Store.Prune(time.Now()))
+	save, prune := time.NewTicker(saveEvery), time.NewTicker(pruneEvery)
+	defer save.Stop()
+	defer prune.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-save.C:
+			complain(d.engine.Save())
+		case <-prune.C:
+			complain(errors.Join(d.engine.Save(), d.Store.Prune(time.Now())))
+		}
+	}
+}
+
+// watchOver ends a daemon that nobody could reach or that should be a newer one.
+func (d *Daemon) watchOver(ctx context.Context, stop context.CancelCauseFunc, ln *net.UnixListener, socket string) {
+	program, _ := os.Stat(d.Program)
+	own, _ := os.Lstat(socket)
+	every := d.Pulse
+	if every == 0 {
+		every = pulse
+	}
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		if now, err := os.Lstat(socket); err != nil || !os.SameFile(own, now) {
+			ln.SetUnlinkOnClose(false) // what is there now is somebody else's
+			stop(nil)
+			return
+		}
+		if program != nil && replaced(d.Program, program) {
+			d.broadcast("restarting")
+			time.Sleep(50 * time.Millisecond) // for it to be written
+			stop(ErrReplaced)
+			return
+		}
+		d.broadcast("alive")
+	}
+}
+
+// replaced is whether another build that works has taken the program's place.
+func replaced(path string, was os.FileInfo) bool {
+	now, err := os.Stat(path)
+	if err != nil || os.SameFile(was, now) && was.ModTime().Equal(now.ModTime()) {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, path, "version").Run() == nil
+}
+
+func (d *Daemon) broadcast(event string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for s := range d.sessions {
+		s.send(protocol.Event{Event: event})
+	}
+}
+
+// session is one connected client.
+type session struct {
+	daemon *Daemon
+	conn   net.Conn
+	out    chan []byte
+	// unwatch releases what the client watches. Only the session's reader touches it.
+	unwatch func()
+}
+
+func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
+	ctx, stop := context.WithCancel(ctx)
+	s := &session{daemon: d, conn: conn, out: make(chan []byte, backlog), unwatch: func() {}}
+	context.AfterFunc(ctx, func() { conn.Close() })
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		for {
+			select {
+			case line := <-s.out:
+				if _, err := conn.Write(line); err != nil {
+					stop()
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	defer func() { <-written }()
+	defer stop()
+	defer func() { s.unwatch() }()
+	d.mu.Lock()
+	d.sessions[s] = struct{}{}
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		delete(d.sessions, s)
+	}()
+
+	s.send(protocol.Event{Event: "hello", Result: map[string]any{
+		"version":   protocol.Version,
+		"catalogue": metric.Fingerprint(d.Metrics),
+	}})
+	lines := bufio.NewScanner(conn)
+	for lines.Scan() {
+		if len(lines.Bytes()) == 0 {
+			continue
+		}
+		var req protocol.Request
+		if err := json.Unmarshal(lines.Bytes(), &req); err != nil {
+			s.send(protocol.Err(nil, d.Platform, "bad_request", "invalid JSON: "+err.Error(), nil))
+			continue
+		}
+		s.handle(ctx, req)
+	}
+}
+
+// send queues a line. It never blocks: a client that has stopped reading is hung up on, so it
+// can't hold up the others.
+func (s *session) send(v any) {
+	line, err := json.Marshal(v)
+	if err != nil {
+		s.conn.Close()
+		return
+	}
+	select {
+	case s.out <- append(line, '\n'):
+	default:
+		s.conn.Close()
+	}
+}
+
+func (s *session) handle(ctx context.Context, req protocol.Request) {
+	d := s.daemon
+	bad := func(code, message string) { s.send(protocol.Err(req.ID, d.Platform, code, message, nil)) }
+	switch req.Op {
+	case "version":
+		s.send(protocol.OK(req.ID, d.Platform, protocol.Version))
+	case "daemon.stop":
+		s.send(protocol.OK(req.ID, d.Platform, nil))
+		time.AfterFunc(50*time.Millisecond, func() { d.stop(nil) }) // for it to be written
+	case "metrics.list":
+		s.send(protocol.OK(req.ID, d.Platform, map[string]any{"metrics": d.Metrics}))
+	case "metrics.get":
+		go func() {
+			ctx, cancel := context.WithTimeout(ctx, answerWithin)
+			defer cancel()
+			readings, err := d.engine.Get(ctx, req.Names)
+			if err != nil {
+				bad("bad_request", err.Error())
+				return
+			}
+			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"readings": readings}))
+		}()
+	case "metrics.watch":
+		// Take the new set before releasing the old one, so what is in both keeps its place.
+		next, err := d.engine.Watch(req.Names, func(r metric.Reading) {
+			s.send(protocol.Event{Event: "metric", Result: r})
+		})
+		if err != nil {
+			bad("bad_request", err.Error())
+			return
+		}
+		s.unwatch()
+		s.unwatch = next
+		s.send(protocol.OK(req.ID, d.Platform, map[string]any{"watching": len(req.Names)}))
+	case "metrics.history":
+		go func() {
+			if len(req.Names) != 1 {
+				bad("bad_request", "metrics.history takes one name")
+				return
+			}
+			to := time.Now()
+			if req.Until != 0 {
+				to = time.UnixMilli(req.Until)
+			}
+			points := req.Points
+			if points == 0 {
+				points = 300
+			}
+			found, err := d.Store.History(req.Names[0], time.UnixMilli(req.Since), to, min(points, 2000))
+			if err != nil {
+				bad("unavailable", err.Error())
+				return
+			}
+			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"history": found}))
+		}()
+	case "metrics.collect":
+		on, ok := req.Value.(bool)
+		if !ok {
+			bad("bad_request", "metrics.collect takes a value of true or false")
+			return
+		}
+		go func() {
+			if err := d.engine.Collect(on); err != nil {
+				bad("unavailable", err.Error())
+				return
+			}
+			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"collecting": on}))
+		}()
+	default:
+		bad("bad_request", "atmosd has no such operation: "+req.Op)
+	}
+}

@@ -39,19 +39,19 @@ pub fn run(sure: bool) -> Result<(), String> {
     let changes = plan(&config, &state)?;
     let locks = locks(&config, &state);
     if changes.is_empty() && locks.is_empty() {
-        println!("Nothing to reset.");
+        say!("Nothing to reset.");
         return Ok(());
     }
-    println!("This will:");
+    say!("This will:");
     for change in &changes {
-        println!("  {}: {}", change.path.display(), change.what);
+        say!("  {}: {}", change.path.display(), change.what);
     }
     if !locks.is_empty() {
-        println!("  remove {} empty lock files", locks.len());
+        say!("  remove {} empty lock files", locks.len());
     }
-    println!("Recorded history and the installed programs stay.");
+    say!("Recorded history and the installed programs stay.");
     if !sure && !confirmed()? {
-        println!("Nothing was changed.");
+        say!("Nothing was changed.");
         return Ok(());
     }
 
@@ -69,9 +69,9 @@ pub fn run(sure: bool) -> Result<(), String> {
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
         let _ = Command::new("hyprctl").arg("reload").stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
-    println!("Done. Reopen Atmos if it is open.");
+    say!("Done. Reopen Atmos if it is open.");
     if let Some(backup) = backup {
-        println!("The files as they were are in {}.", backup.display());
+        say!("The files as they were are in {}.", backup.display());
     }
     Ok(())
 }

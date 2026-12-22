@@ -37,11 +37,11 @@ pub fn run(args: &[String]) -> Option<i32> {
     let done = match args[..] {
         [] => return None,
         ["help" | "--help" | "-h", ..] => {
-            print!("{HELP}");
+            say!("{}", HELP.trim_end());
             Ok(())
         }
         ["version" | "--version" | "-V"] => {
-            println!("{}", env!("CARGO_PKG_VERSION"));
+            say!("{}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         ["install"] => install::install("atmos"),
@@ -128,7 +128,7 @@ fn get(names: &[&str]) -> Result<(), String> {
     let all: Vec<_> = Metric::ALL.iter().map(|m| m.name()).collect();
     for (name, reading) in Atmosd::running()?.readings(if names.is_empty() { &all } else { names })? {
         for line in lines(&name, &reading) {
-            println!("{line}");
+            say!("{line}");
         }
     }
     Ok(())

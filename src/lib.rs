@@ -1,3 +1,11 @@
+/// `println!` that carries on when nobody reads any more, as in `atmos install | head -1`.
+macro_rules! say {
+    ($($text:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($text)*);
+    }};
+}
+
 pub mod backend;
 pub mod cli;
 mod install;

@@ -21,10 +21,10 @@ pub fn run(args: &[&str]) -> Option<Result<(), String>> {
             .and_then(|bin| bin.canonicalize().ok())
             .ok_or("atmosd is missing. It belongs next to atmos".into())
             .and_then(|bin| install(&bin)),
-        ["uninstall"] => uninstall().map(|done| if !done { println!("The service is not installed.") }),
+        ["uninstall"] => uninstall().map(|done| if !done { say!("The service is not installed.") }),
         ["start"] => start(),
         ["stop"] => stop(),
-        ["restart"] => installed().and_then(|()| end()).and_then(|()| begin()).map(|()| println!("atmosd is running.")),
+        ["restart"] => installed().and_then(|()| end()).and_then(|()| begin()).map(|()| say!("atmosd is running.")),
         [] | ["status"] => status(),
         ["pause"] => collect(false),
         ["resume"] => collect(true),
@@ -49,7 +49,7 @@ pub fn install(atmosd: &Path) -> Result<(), String> {
     systemctl(&["daemon-reload"])?;
     systemctl(&["enable", UNIT])?;
     begin()?;
-    println!("atmosd is running and starts at login.");
+    say!("atmosd is running and starts at login.");
     Ok(())
 }
 
@@ -63,7 +63,7 @@ pub fn uninstall() -> Result<bool, String> {
     }
     end()?;
     at(&file, fs::remove_file(&file))?;
-    println!("Removed {}", file.display());
+    say!("Removed {}", file.display());
     let _ = systemctl(&["daemon-reload"]);
     Ok(true)
 }
@@ -79,27 +79,27 @@ pub fn installed() -> Result<(), String> {
 fn start() -> Result<(), String> {
     installed()?;
     if Atmosd::connect().is_some() {
-        println!("atmosd is already running.");
+        say!("atmosd is already running.");
         return Ok(());
     }
     begin()?;
-    println!("atmosd is running.");
+    say!("atmosd is running.");
     Ok(())
 }
 
 fn stop() -> Result<(), String> {
     if Atmosd::connect().is_none() {
-        println!("atmosd is not running.");
+        say!("atmosd is not running.");
         return Ok(());
     }
     end()?;
-    println!("atmosd is stopped. An Atmos window or your next login starts it again.");
+    say!("atmosd is stopped. An Atmos window or your next login starts it again.");
     Ok(())
 }
 
 fn collect(on: bool) -> Result<(), String> {
     Atmosd::running()?.ask(json!({"op": "metrics.collect", "value": on}))?;
-    println!("{}", if on { "Recording history in the background." } else { "Paused. Open pages stay live." });
+    say!("{}", if on { "Recording history in the background." } else { "Paused. Open pages stay live." });
     Ok(())
 }
 
@@ -109,12 +109,12 @@ fn status() -> Result<(), String> {
         (true, true) => "installed, starts at login",
         (true, false) => "installed, does not start at login",
     };
-    println!("Service   {service}");
+    say!("Service   {service}");
     let Some(mut atmosd) = Atmosd::connect() else {
-        println!("atmosd    not running");
+        say!("atmosd    not running");
         return Ok(());
     };
-    println!("atmosd    running, {}", atmosd.hello["version"].as_str().unwrap_or("unknown version"));
+    say!("atmosd    running, {}", atmosd.hello["version"].as_str().unwrap_or("unknown version"));
     let recording = match atmosd.readings(&[Metric::HistoryCollecting.name()])?.pop() {
         Some((_, r)) => match r.flag() {
             Some(true) => "recording in the background".into(),
@@ -123,7 +123,7 @@ fn status() -> Result<(), String> {
         },
         None => "not reported".into(),
     };
-    println!("History   {recording}");
+    say!("History   {recording}");
     Ok(())
 }
 

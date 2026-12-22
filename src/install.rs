@@ -103,9 +103,9 @@ pub fn install(name: &str) -> Result<(), String> {
     }
     at(&command, symlink(&places.atmos, &command))?;
     at(&launcher, fs::write(&launcher, desktop_entry(name, &places.atmos)))?;
-    println!("Installed as `{name}` in {}.", places.programs.display());
+    say!("Installed as `{name}` in {}.", places.programs.display());
     if !std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|dir| dir == places.commands)) {
-        println!("{} is not on your PATH, so the shell won't find `{name}` yet.", places.commands.display());
+        say!("{} is not on your PATH, so the shell won't find `{name}` yet.", places.commands.display());
     }
 
     service::install(&installed_atmosd).map_err(|e| format!("Atmos is installed, but its service is not: {e}"))
@@ -118,19 +118,19 @@ pub fn uninstall() -> Result<(), String> {
     files.retain(|path| path.symlink_metadata().is_ok());
     let service = service::uninstall()?;
     if files.is_empty() && !service {
-        println!("Atmos is not installed.");
+        say!("Atmos is not installed.");
         return Ok(());
     }
     service::end()?; // one that a window started, without the service
     for path in &files {
         at(path, fs::remove_file(path))?;
-        println!("Removed {}", path.display());
+        say!("Removed {}", path.display());
     }
     // Only when empty: anything else in there isn't ours.
     let _ = fs::remove_dir(&places.programs);
     let _ = places.programs.parent().map(fs::remove_dir);
     let kept = paths::state().map(|dir| dir.display().to_string()).unwrap_or_default();
-    println!("Your settings are kept, and the history in {kept}.");
+    say!("Your settings are kept, and the history in {kept}.");
     Ok(())
 }
 

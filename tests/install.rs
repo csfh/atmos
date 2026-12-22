@@ -278,6 +278,19 @@ fn reset_takes_back_only_what_is_atmos() {
     assert!(read(".config/hypr/hyprland.lua").contains("require(\"hypr.atmos\")\n"));
 }
 
+/// Whoever reads the output may stop early. The work is done all the same.
+#[test]
+fn output_that_nobody_reads_stops_nothing() {
+    let home = Home::new("pipe");
+    let atmos = env!("CARGO_BIN_EXE_atmos");
+    // `true` has gone before atmos writes a word.
+    let script = format!("set -o pipefail; {{ sleep 0.2; {atmos} install; }} | true");
+    let out = home.run(Path::new("bash"), &["-c", &script]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(home.installed(), expected("atmos"));
+    home.atmos(&["uninstall"]);
+}
+
 #[test]
 fn mistakes_are_told_and_help_is_there() {
     let home = Home::new("help");

@@ -374,19 +374,23 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
     };
     // They come with the bar.
     let line = |words: String, key| text(words).key(key).transition(Transition::none()).a11y_hidden();
-    row()
+    let card = row()
         .key(safe(&format!("trial-{}", trial.name)))
         .w_full()
-        .px(space::S6)
+        .max_w(crate::ui::page::PAGE)
+        .px(ROW_PAD)
         .py(space::S3)
         .gap(space::S3)
         .center_y()
+        .radius(p.corner(radius::CARD))
         .fill(p.accent.alpha(0.14))
+        .border(p.hair, p.accent.alpha(0.4))
         .child(
             col()
                 .key("labels")
                 .grow(1.0)
                 .min_w(0.0)
+                .gap(2.0)
                 .role("alert")
                 .label(told)
                 .child(line(what.into(), "what").font(type_::STRONG).color(p.t.text))
@@ -403,7 +407,16 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
                 .children(failed.map(El::a11y_hidden)),
         )
         .child(choice("trial-undo", "Undo", Weight::Plain, undo, false))
-        .child(choice("trial-keep", "Keep", Weight::Strong, keep, true))
+        .child(choice("trial-keep", "Keep", Weight::Strong, keep, true));
+    // As wide as the page, like [`gone`].
+    col()
+        .key(safe(&format!("row-{}", trial.name)))
+        .transition(Transition::none())
+        .w_full()
+        .px(space::S6)
+        .pb(space::S3)
+        .items_center()
+        .child(card)
 }
 
 /// Says that atmosd is gone, over every page: nothing on them can be relied on or changed.

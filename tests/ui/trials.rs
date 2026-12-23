@@ -338,3 +338,16 @@ fn the_bar_fades_in_as_one() {
         assert!((of(&end) - bar).abs() < 0.01, "{part}: {} is not {bar}", of(&end));
     }
 }
+
+/// The question is as wide as the page above it, also in a window that is wider than that.
+#[test]
+fn the_question_is_in_line_with_the_page() {
+    for width in [560.0, 1040.0, 1800.0] {
+        let mut s = machine(Hub::Input);
+        on_trial(&mut s);
+        let rt = app(s, (width, 900.0));
+        let (bar, row) = (rect_of(&rt, "/trial-input.layout"), rect_of(&rt, "/input.layout"));
+        assert!(bar[0] <= row[0] && bar[0] + bar[2] >= row[0] + row[2], "{width}: {bar:?} and {row:?}");
+        assert!(bar[2] <= 720.5 && bar[1] + bar[3] < 900.0, "{width}: {bar:?}");
+    }
+}

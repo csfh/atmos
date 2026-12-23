@@ -373,7 +373,7 @@ fn the_sidebar_says_what_it_is() {
         assert_eq!((list["role"].as_str(), list["name"].as_str()), (Some("tab-list"), Some("Pages")));
         let groups = list["children"].as_array().unwrap();
         let names: Vec<_> = groups.iter().filter_map(|group| group["name"].as_str()).collect();
-        assert_eq!(names, ["Overview", "Look", "Input", "Device", "Apps", "Admin"]);
+        assert_eq!(names, ["Overview", "Desktop", "Input", "Devices", "Apps", "Admin"]);
         let tabs: Vec<_> = groups.iter().flat_map(|group| group["children"].as_array().unwrap()).collect();
         assert_eq!(tabs.len(), Hub::ALL.len(), "there is more in it than pages");
         for tab in tabs {

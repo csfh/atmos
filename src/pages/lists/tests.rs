@@ -26,7 +26,7 @@ fn what_was_taken_back_says_so() {
     ];
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let all: Vec<_> = changes(&s).into_iter().map(|e| (e.detail, e.buttons.len())).collect();
-    let want = [("8 px → 5 px", 1), ("5 px → 8 px · taken back", 0), ("On → Off", 1), ("3 px → 5 px", 1), ("sshd", 0)];
+    let want = [("8 px → 5 px", 1), ("5 px → 8 px · undone", 0), ("On → Off", 1), ("3 px → 5 px", 1), ("sshd", 0)];
     assert_eq!(all, want.map(|(detail, buttons)| (detail.to_string(), buttons)));
 }
 
@@ -127,7 +127,7 @@ fn a_problem_is_called_what_its_page_calls_it() {
     let rows: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::DiagnosticsProblems, rows);
     let titles: Vec<_> = titles(&s).into_iter().map(|(title, _)| title).collect();
-    assert_eq!(titles, ["Hyprland 1", "Disks: Drives", "Idle: Lock after"]);
+    assert_eq!(titles, ["Hyprland 1", "Disks: Drives", "Idle: Lock the screen after"]);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn what_is_chosen_by_its_looks_has_a_name_too() {
     for (metric, name) in [
         (Metric::AppearanceTheme, "Appearance: Theme"),
         (Metric::AppearanceWallpaper, "Appearance: Wallpaper"),
-        (Metric::AppearanceAccent, "Appearance: Accent of apps"),
+        (Metric::AppearanceAccent, "Appearance: Accent color"),
     ] {
         assert_eq!(setting(metric.name()), name);
     }
@@ -187,9 +187,9 @@ fn changes_are_told_in_the_words_of_the_pages() {
         ("9", "40% → 55%"),
         ("6", "10% → 40%"),
         ("5", "10 min → 5 min"),
-        ("4", "5 min → 10 min · taken back"),
+        ("4", "5 min → 10 min · undone"),
         ("3", "Off → On"),
-        ("2", "On → Off · taken back"),
+        ("2", "On → Off · undone"),
         ("1", "Chromium → Brave Origin"),
         ("0", "The Sea → 42"),
     ];
@@ -252,7 +252,7 @@ fn changes_of_a_display_can_be_taken_back() {
         ("Dell (DP-2): 60% → 40%", run("brightness", json!({"display": "DP-2", "brightness": 60.0}))),
         ("Built-in: 80% → 70%", run("brightness", json!({"display": "eDP-1", "brightness": 80.0}))),
         ("Dell (DP-1): taken back", String::new()),
-        ("Dell (DP-1): 2× → 1.5× · taken back", String::new()),
+        ("Dell (DP-1): 2× → 1.5× · undone", String::new()),
         ("Dell (DP-1): 1× → 2×", run("scale", json!({"display": "DP-1", "scale": "1"}))),
         (
             "Built-in: 1920 × 1080 at 60 Hz → 3840 × 2160 at 60 Hz",
@@ -577,14 +577,14 @@ fn what_was_switched_can_be_switched_back() {
         .collect();
     let want = [
         r#"Agentic: Disconnected | Grok | {"id":"grok","on":true}"#,
-        "Agentic: Connected | Grok · taken back | ",
+        "Agentic: Connected | Grok · undone | ",
         "Agentic: Connected | Pi | ",
         r#"Applications: Starts at login | Tray | {"id":"tray","on":false}"#,
         r#"Applications: No longer starts at login | Firefox | {"id":"firefox","on":true}"#,
         "Applications: Starts at login | Twice | ",
-        r#"Hooks: Switched off | Show | {"on":true,"path":"font-set.d/20-show.sh.sample"}"#,
-        "Hooks: Switched on | Show · taken back | ",
-        "Environment: Set | MODE: On | ",
+        r#"Hooks: Turned off | Show | {"on":true,"path":"font-set.d/20-show.sh.sample"}"#,
+        "Hooks: Turned on | Show · undone | ",
+        "Environment: Variable set | MODE: On | ",
     ];
     assert_eq!(said, want);
 }

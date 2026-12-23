@@ -103,8 +103,8 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let end = Button::run("End", Call::new(Action::SystemEndProcess).with("pid", r.pid.clone()));
         let kill = Button::run("Force quit", Call::new(Action::SystemKillProcess).with("pid", r.pid.clone()));
         entry
-            .button(end.confirm(format!("{asked}. What it hasn't saved may be lost.")))
-            .button(kill.confirm(format!("{stopped}. What it hasn't saved is lost.")))
+            .button(end.confirm(format!("{asked}. Unsaved work may be lost.")))
+            .button(kill.confirm(format!("{stopped}. Unsaved work is lost.")))
     })
 }
 
@@ -165,7 +165,7 @@ pub fn sensors(s: &AppState) -> Vec<Entry> {
     let of = |metric: Metric, what: &'static str| {
         let unit = metric.unit().unwrap_or(Unit::Count);
         s.metrics.get(metric).numbers().map(move |(name, v)| {
-            let value = if unit == Unit::Rpm && v == 0.0 { "Not turning".into() } else { unit.format(v) };
+            let value = if unit == Unit::Rpm && v == 0.0 { "Stopped".into() } else { unit.format(v) };
             Entry::new(format!("{} {name}", metric.name()), name).detail(what).value(value)
         })
     };

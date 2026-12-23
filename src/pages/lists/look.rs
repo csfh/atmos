@@ -22,7 +22,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
             label: "Brightness",
             value: s.level(&lever),
             lever,
-            none: "This display doesn't say",
+            none: "Not reported by this display",
         });
         let title = if r.title.is_empty() { r.name.clone() } else { r.title };
         let entry = Entry::new(r.name.clone(), title).detail(joined(&[&r.name, if r.on { "" } else { "Off" }]));
@@ -98,7 +98,7 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
                 None if display.is_empty() => "Kept open".into(),
                 None => display.into(),
             };
-            return entry.value(format!("{place}, in your own configuration"));
+            return entry.value(format!("{place}, set in your own configuration"));
         }
         let mut options = vec![Offered::new(ANYWHERE, "Any display")];
         options.extend(displays.iter().map(|d| Offered::new(d.name.clone(), display_name(d, &displays))));
@@ -121,7 +121,7 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
         if display.is_empty() {
             return entry;
         }
-        entry.switch("Keep it when empty", persistent, assign(&name, display, !persistent))
+        entry.switch("Keep open when empty", persistent, assign(&name, display, !persistent))
     };
     names.into_iter().map(entry).collect()
 }
@@ -149,7 +149,7 @@ pub fn profiles(s: &AppState) -> Vec<Entry> {
             true => entry.value("In use"),
             false => entry.button(Button::run("Use", call(Action::ProfilesUse))).button(
                 Button::run("Update", call(Action::ProfilesUpdate))
-                    .confirm("The profile gets your settings as they are now, in place of its own."),
+                    .confirm("Replaces the settings in this profile with your current ones."),
             ),
         };
         entry.button(

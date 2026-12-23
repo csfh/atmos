@@ -227,7 +227,7 @@ fn the_span_is_beside_its_title() {
         text_size(&mut s, size);
         let rt = app(s, (width, 2400.0));
         let all = rt.elements();
-        let title = all.iter().find(|e| e.text.as_deref() == Some("Over time")).unwrap().rect;
+        let title = all.iter().find(|e| e.text.as_deref() == Some("Usage history")).unwrap().rect;
         let span = all.iter().find(|e| e.key.as_deref() == Some("span-options")).unwrap().rect;
         assert!(
             (title[1] + title[3] / 2.0 - span[1] - span[3] / 2.0).abs() < 1.0,

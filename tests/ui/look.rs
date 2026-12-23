@@ -365,7 +365,7 @@ fn an_added_wallpaper_can_be_removed() {
     key(&mut rt, Key::Escape);
     press(&mut rt, &of(2));
     assert!(texts(&rt).contains(&"Remove Number 2?".into()));
-    assert!(texts(&rt).contains(&"The file goes to the trash.".into()));
+    assert!(texts(&rt).contains(&"The file is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_wallpaper", "value": {"file": "/w/2.jpg"}});
     assert_eq!(asked(&mut rt), want);
@@ -480,7 +480,7 @@ fn each_display_has_its_own_brightness() {
     rt.state.overlay = None;
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.find(second).is_none() && texts(&rt).contains(&"This display doesn't say".into()));
+    assert!(rt.find(second).is_none() && texts(&rt).contains(&"Not reported by this display".into()));
     assert!((card(&rt, "DP-2")[3] - height).abs() < 0.6);
 }
 

@@ -23,12 +23,12 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
     match (now.state, &now.reason) {
         (State::Ok | State::Stale, _) => {}
         (State::Pending, _) if s.alone() => {
-            return (None, "Problems can't be looked for".into(), "Not connected".into());
+            return (None, "Couldn't check for problems".into(), "Not connected".into());
         }
-        (State::Pending, _) => return (None, "Looking for problems".into(), WATCHED.into()),
+        (State::Pending, _) => return (None, "Checking for problems".into(), WATCHED.into()),
         (_, reason) => {
             let why = reason.as_deref().unwrap_or("atmosd gave no reason");
-            return (None, "Problems can't be looked for".into(), crate::ui::kit::sentence(why));
+            return (None, "Couldn't check for problems".into(), crate::ui::kit::sentence(why));
         }
     }
     let (alert, quiet): (Vec<_>, Vec<_>) =

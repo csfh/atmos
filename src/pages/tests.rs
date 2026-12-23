@@ -131,9 +131,13 @@ fn texts_are_written_alike() {
     };
     for &hub in Hub::ALL {
         named(hub.label(), hub.slug());
-        named(hub.description(), hub.slug());
+        told(hub.description(), hub.slug());
         for section in of(hub).iter().filter(|section| !section.title.is_empty()) {
             named(section.title, hub.slug());
+            // It is read by itself, also in the search: what it is about is named, not pointed at.
+            let vague = ["they", "them", "these", "it", "you", "yours", "here", "now", "everything"];
+            let pointed = section.title.to_lowercase().split(' ').any(|word| vague.contains(&word));
+            assert!(!pointed, "{}: “{}” says too little", hub.slug(), section.title);
         }
     }
     for (hub, item) in items() {

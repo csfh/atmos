@@ -18,9 +18,9 @@ impl NavGroup {
     pub fn label(self) -> &'static str {
         match self {
             NavGroup::Overview => "Overview",
-            NavGroup::Look => "Look",
+            NavGroup::Look => "Desktop",
             NavGroup::Input => "Input",
-            NavGroup::Device => "Device",
+            NavGroup::Device => "Devices",
             NavGroup::Apps => "Apps",
             NavGroup::Admin => "Admin",
         }
@@ -56,43 +56,43 @@ macro_rules! hubs {
 }
 
 hubs! {
-    Home          Overview "home"          "Home"          "This machine at a glance, and what you change most"
-    Monitor       Overview "monitor"       "Monitor"       "Load, memory, traffic, and temperatures, now and over time"
-    Sentinel      Overview "sentinel"      "Sentinel"      "Heavy programs, open ports, and anything that needs attention"
-    Favorites     Overview "favorites"     "Favorites"     "Pages you added with the star"
-    Appearance    Look     "appearance"    "Appearance"    "Theme, wallpaper, colors, and type"
-    Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light"
-    Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling"
-    Workspaces    Look     "workspaces"    "Workspaces"    "Which display a workspace opens on, and how you move between them"
-    Bar           Look     "bar"           "Bar"           "Where the bar sits and how it looks"
-    Notifications Look     "notifications" "Notifications" "Banners and Do Not Disturb"
-    Profiles      Look     "profiles"      "Profiles"      "Sets of settings to switch between"
-    Input         Input    "input"         "Input"         "Mouse, touchpad, and keyboard"
-    Keybindings   Input    "keybindings"   "Keybindings"   "Every shortcut that works on this desktop"
-    Accessibility Input    "accessibility" "Accessibility" "Motion, contrast, cursor size, and zoom"
-    Sound         Device   "sound"         "Sound"         "Volume, speakers, and microphones"
-    Capture       Device   "capture"       "Capture"       "Screenshots and screen recordings"
-    Hardware      Device   "hardware"      "Hardware"      "What this machine is made of"
-    Drivers       Device   "drivers"       "Drivers"       "Graphics drivers and firmware updates"
-    Disks         Device   "disks"         "Disks"         "Space, drives, and their health"
-    Network       Device   "network"       "Network"       "Wi-Fi, addresses, DNS, and VPN"
-    Bluetooth     Device   "bluetooth"     "Bluetooth"     "Pair and connect devices"
-    Power         Device   "power"         "Power"         "Power profile, battery, and shutting down"
-    Idle          Device   "idle"          "Idle"          "Dimming, screensaver, lock, and suspending"
-    Defaults      Apps     "defaults"      "Defaults"      "Which app opens what"
-    Agentic       Apps     "agentic"       "Agentic"       "Let coding agents read and change these settings"
-    Applications  Apps     "applications"  "Applications"  "Installed apps, and what starts at login"
-    Software      Apps     "software"      "Software"      "Packages and updates"
-    Hooks         Apps     "hooks"         "Hooks"         "Scripts Omarchy runs when something happens"
-    Environment   Apps     "environment"   "Environment"   "Variables that programs start with"
-    System        Admin    "system"        "System"        "Name, time, region, and updates"
-    Tweaks        Admin    "tweaks"        "Tweaks"        "Kernel and memory settings"
-    Omafile       Admin    "omafile"       "Omafile"       "Save your settings to a file, or use one"
-    Accounts      Admin    "accounts"      "Accounts"      "Your name, picture, and password"
-    Security      Admin    "security"      "Security"      "Firewall, remote access, and ways to sign in"
-    Services      Admin    "services"      "Services"      "Programs that run in the background"
-    Diagnostics   Admin    "diagnostics"   "Diagnostics"   "What is wrong, and a report to share"
-    Changes       Admin    "changes"       "Changes"       "What was changed in Atmos, and how to take it back"
+    Home          Overview "home"          "Home"          "This machine at a glance, and the settings you change most."
+    Monitor       Overview "monitor"       "Monitor"       "Load, memory, traffic, and temperatures, live and over time."
+    Sentinel      Overview "sentinel"      "Sentinel"      "Heavy programs, open ports, and anything that needs attention."
+    Favorites     Overview "favorites"     "Favorites"     "Pages you added with the star."
+    Appearance    Look     "appearance"    "Appearance"    "Theme, wallpaper, colors, and text."
+    Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light."
+    Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling."
+    Workspaces    Look     "workspaces"    "Workspaces"    "Choose a display for each workspace, and how to switch between them."
+    Bar           Look     "bar"           "Bar"           "Position, size, and background of the bar."
+    Notifications Look     "notifications" "Notifications" "Notification banners and Do Not Disturb."
+    Profiles      Look     "profiles"      "Profiles"      "Saved sets of settings you can switch between."
+    Input         Input    "input"         "Input"         "Mouse, touchpad, and keyboard."
+    Keybindings   Input    "keybindings"   "Keybindings"   "Every keyboard shortcut on this desktop."
+    Accessibility Input    "accessibility" "Accessibility" "Motion, contrast, cursor size, and zoom."
+    Sound         Device   "sound"         "Sound"         "Volume, speakers, and microphones."
+    Capture       Device   "capture"       "Capture"       "Screenshots and screen recordings."
+    Hardware      Device   "hardware"      "Hardware"      "Processor, memory, graphics, and other parts of this machine."
+    Drivers       Device   "drivers"       "Drivers"       "Graphics drivers and firmware updates."
+    Disks         Device   "disks"         "Disks"         "Disk space, drives, and drive health."
+    Network       Device   "network"       "Network"       "Wi-Fi, addresses, DNS, and VPN."
+    Bluetooth     Device   "bluetooth"     "Bluetooth"     "Pair and connect Bluetooth devices."
+    Power         Device   "power"         "Power"         "Power profile, battery, and shutting down."
+    Idle          Device   "idle"          "Idle"          "Screen dimming, screensaver, locking, and suspending."
+    Defaults      Apps     "defaults"      "Defaults"      "Choose which apps open links, files, and terminals."
+    Agentic       Apps     "agentic"       "Agentic"       "Let coding agents read and change these settings."
+    Applications  Apps     "applications"  "Applications"  "Installed apps, and apps that start at login."
+    Software      Apps     "software"      "Software"      "Installed packages and updates."
+    Hooks         Apps     "hooks"         "Hooks"         "Scripts that Omarchy runs on certain events."
+    Environment   Apps     "environment"   "Environment"   "Environment variables for the programs you start."
+    System        Admin    "system"        "System"        "Hostname, time, region, and updates."
+    Tweaks        Admin    "tweaks"        "Tweaks"        "Kernel and memory settings."
+    Omafile       Admin    "omafile"       "Omafile"       "Save your settings to a file, or load them from one."
+    Accounts      Admin    "accounts"      "Accounts"      "Your name, picture, and password."
+    Security      Admin    "security"      "Security"      "Firewall, remote access, and sign-in methods."
+    Services      Admin    "services"      "Services"      "Programs that run in the background."
+    Diagnostics   Admin    "diagnostics"   "Diagnostics"   "Problems on this machine, and a report to share."
+    Changes       Admin    "changes"       "Changes"       "Everything changed in Atmos, and how to undo it."
 }
 
 impl Hub {

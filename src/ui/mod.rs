@@ -764,9 +764,9 @@ fn changes(u: &Ui) -> Option<El> {
     }
     let button = |forth: bool, what: Option<String>| {
         let (key, glyph, word, shortcut) = if forth {
-            ("make-again", &icons::REDO, "Make again", "Ctrl + Shift + Z")
+            ("make-again", &icons::REDO, "Redo", "Ctrl + Shift + Z")
         } else {
-            ("take-back", &icons::UNDO, "Take back", "Ctrl + Z")
+            ("take-back", &icons::UNDO, "Undo", "Ctrl + Z")
         };
         let Some(what) = what else {
             let button =

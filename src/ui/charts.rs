@@ -233,7 +233,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         })
         .description(match &blank {
             Some(_) => String::new(),
-            None => format!("From 0 to {}. Left and Right tell its readings", tick(unit, top)),
+            None => format!("From 0 to {}. Use Left and Right to hear its values", tick(unit, top)),
         })
         .focusable(true)
         .focus_selected(s.charted == Some(metric))

@@ -156,10 +156,10 @@ fn a_time_that_comes_too_late_says_so() {
         all.into_iter().filter(|t| t.starts_with("Never ")).collect::<Vec<_>>()
     };
     assert!(said(60.0, 150.0, 300.0, 1800.0, true).is_empty());
-    assert_eq!(said(0.0, 600.0, 300.0, 0.0, true), ["Never shows, as the screen locks before."]);
+    assert_eq!(said(0.0, 600.0, 300.0, 0.0, true), ["Never starts, because the screen locks first."]);
     assert_eq!(
         said(900.0, 600.0, 0.0, 300.0, true),
-        ["Never dims, as the machine suspends before.", "Never shows, as the machine suspends before."]
+        ["Never dims, because the machine suspends first.", "Never starts, because the machine suspends first."]
     );
     // At the same time, or never, is no trouble, and a screensaver that is off has more to say.
     assert!(said(0.0, 300.0, 300.0, 0.0, true).is_empty());
@@ -225,7 +225,7 @@ fn a_missing_setting_leaves_out_its_hint() {
         s.metrics.put(Metric::BatteryChargeLimit, now);
         let rt = app(s, (480.0, 1200.0));
         let row = rect_of(&rt, "/battery.charge_limit");
-        let hint = texts(&rt).iter().any(|t| t.starts_with("Stops short of full"));
+        let hint = texts(&rt).iter().any(|t| t.starts_with("Stops charging before"));
         let why = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.contains("limit charging")));
         (hint, row[3], why.map(|e| e.rect[2]))
     };

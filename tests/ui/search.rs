@@ -115,7 +115,7 @@ fn search_results_say_what_they_are() {
 
     let rt = search("bluetooth");
     assert!(group(&rt, "Pages") && group(&rt, "Settings"));
-    assert!(texts(&rt).contains(&"Bluetooth / Adapter".into()));
+    assert!(texts(&rt).contains(&"Bluetooth / Bluetooth adapter".into()));
     assert!(said(&rt, &format!("{} results", rt.state.found().len())));
     assert!(!texts(&rt).iter().any(|t| t.contains("best matches")));
 

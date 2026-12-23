@@ -148,7 +148,7 @@ impl Drawing {
         Some(match self {
             Drawing::Themes => (Metric::AppearanceTheme, "Theme", "themes"),
             Drawing::Wallpapers => (Metric::AppearanceWallpaper, "Wallpaper", "wallpapers"),
-            Drawing::Accents => (Metric::AppearanceAccent, "Accent of apps", Metric::AppearanceAccent.name()),
+            Drawing::Accents => (Metric::AppearanceAccent, "Accent color", Metric::AppearanceAccent.name()),
             _ => return None,
         })
     }

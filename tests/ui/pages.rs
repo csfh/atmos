@@ -65,7 +65,7 @@ fn a_hook_says_when_it_runs() {
     let all = texts(&app(s, (1040.0, 1200.0)));
     for said in [
         "Setup agent",
-        "After an update of Omarchy",
+        "After an Omarchy update",
         "Sync",
         "When the theme changes",
         "Show",

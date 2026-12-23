@@ -198,7 +198,7 @@ pub fn toasts(u: &Ui) -> Option<El> {
         let toasts = col()
             .key("toasts")
             .role("region")
-            .label("What has finished")
+            .label("Notifications")
             .pin(None, None, Some(space::S6), Some(space::S6))
             .gap(space::S2)
             .on_hover_change(|s: &mut AppState, inside, _| s.toasts_held = inside)
@@ -339,7 +339,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
     let change = change.as_deref().filter(|change| !change.is_empty());
     // Told in one piece, and without the seconds, or it would be told again with each of them.
     let said = change.map_or(String::new(), |change| format!(" {}.", change.replace(" → ", " to ")));
-    let mut told = format!("{what}{said} It is taken back by itself unless you keep it.");
+    let mut told = format!("{what}{said} It is undone automatically unless you keep it.");
     if let Some(Work::Failed(reason)) = work {
         told = format!("{}. {told}", bare(&sentence(reason)).trim_end_matches('.'));
     }
@@ -354,7 +354,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
     };
     let (keep, undo) = (trial.name.clone(), trial.name.clone());
     let choice = |key: &str, label: &str, weight: Weight, name: String, keep: bool| {
-        // All have room for the keys: with them "Keep" would come to where "Take back" just was.
+        // All have room for the keys: with them "Keep" would come to where "Undo" just was.
         let (keys, ink, room) =
             if keep { ("Ctrl Enter", p.on_accent, 120.0) } else { ("Ctrl Z", p.text_raised, 128.0) };
         let shown = first && !u.narrow();
@@ -397,16 +397,13 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
                     }),
                 )
                 .child(
-                    line(
-                        format!("It is taken back in {left:.0} second{}.", if left == 1.0 { "" } else { "s" }),
-                        "left",
-                    )
-                    .font(type_::HINT)
-                    .color(p.t.text_secondary),
+                    line(format!("It is undone in {left:.0} second{}.", if left == 1.0 { "" } else { "s" }), "left")
+                        .font(type_::HINT)
+                        .color(p.t.text_secondary),
                 )
                 .children(failed.map(El::a11y_hidden)),
         )
-        .child(choice("trial-undo", "Take back", Weight::Plain, undo, false))
+        .child(choice("trial-undo", "Undo", Weight::Plain, undo, false))
         .child(choice("trial-keep", "Keep", Weight::Strong, keep, true))
 }
 

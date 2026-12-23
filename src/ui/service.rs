@@ -76,7 +76,7 @@ fn menu(u: &Ui) {
     let (s, p) = (u.s, u.p);
     let lost = s.metrics.lost();
     let about = match lost {
-        Some(_) if s.metrics.restarting() => "It is back in a moment.".into(),
+        Some(_) if s.metrics.restarting() => "It will be back in a moment.".into(),
         Some(reason) => format!("{}. Until it is back, changes fail.", sentence(reason).trim_end_matches('.')),
         None => "Reads this machine for these pages and makes your changes.".into(),
     };
@@ -107,9 +107,9 @@ fn menu(u: &Ui) {
         .color(if failed.is_some() { p.danger } else { p.t.text_secondary })
         .wrap_anywhere();
     let labels = col().key("labels").grow(1.0).min_w(0.0).gap(2.0);
-    let labels = labels.child(text("Collect in the background").key("name").font(type_::BODY).color(p.t.text));
+    let labels = labels.child(text("Record history in the background").key("name").font(type_::BODY).color(p.t.text));
     let can = lost.is_none() && on.is_some();
-    let collect = item(u, "service-collect", "Collect in the background", can)
+    let collect = item(u, "service-collect", "Record history in the background", can)
         .role("menuitemcheckbox")
         .checked(on == Some(true))
         .py(6.0)

@@ -123,8 +123,8 @@ impl Switched<'_> {
             (Action::AgentsConnect, false) => "Disconnected",
             (Action::AppsSetStartup, true) => "Starts at login",
             (Action::AppsSetStartup, false) => "No longer starts at login",
-            (_, true) => "Switched on",
-            (_, false) => "Switched off",
+            (_, true) => "Turned on",
+            (_, false) => "Turned off",
         }
     }
 
@@ -329,18 +329,18 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let detail = was.map_or_else(|| show(&r.now), |was| format!("{} → {}", show(was), show(&r.now)));
         // By its button here or in any other way. There is nothing more to take back then.
         let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
-        let detail = if undone { joined(&[&detail, "taken back"]) } else { detail };
+        let detail = if undone { joined(&[&detail, "undone"]) } else { detail };
         let deed = || Action::from_name(&r.name).and_then(crate::pages::deed).map(|(hub, _)| Found::page(hub));
         let home = metric.and_then(crate::pages::home_of).or_else(deed);
         let page = home.as_ref().map_or(Hub::Changes, |home| home.hub);
         let entry = Entry::new(r.id, title).detail(detail).value(Unit::Moment.format(r.at)).mark(Mark::Page(page));
         let entry = Entry { leads: home.map(|home| (home, String::new())), exact: r.when.unwrap_or_default(), ..entry };
         if let Some(call) = back {
-            return entry.button(Button::run("Take back", call));
+            return entry.button(Button::run("Undo", call));
         }
         match metric.filter(|m| m.writable() && !undone).and_then(|m| Some((m, logged(m, was?)?))) {
             Some((metric, value)) => entry.button(Button {
-                label: "Take back".into(),
+                label: "Undo".into(),
                 does: Does::Set(metric, value),
                 confirm: None,
                 title: None,

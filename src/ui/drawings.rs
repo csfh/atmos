@@ -120,7 +120,7 @@ fn vitals(u: &Ui) -> El {
     } else {
         let host = line(p, "hostname", read(u, Metric::SystemHostname), type_::BODY, p.t.text, 80.0);
         third(
-            "Running for",
+            "Uptime",
             read(u, Metric::SystemUptime),
             caption(u, Metric::SystemUptime, "Since startup".into()),
             row().key("host").h(HEIGHT).items_end().child(host.shrink().truncate()),
@@ -326,7 +326,7 @@ fn memory(u: &Ui) -> El {
         .flex_wrap()
         .child(entry("used", Some(p.level(share)), "In use", read(u, Metric::MemoryUsed)))
         .child(entry("free", Some(p.t.control_track), "Free", free))
-        .child(entry("swap", None, "In swap", read(u, Metric::MemorySwapUsed)));
+        .child(entry("swap", None, "Swap in use", read(u, Metric::MemorySwapUsed)));
     card(p)
         .key("memory-card")
         .padding(14.0)
@@ -341,7 +341,7 @@ pub fn span(u: &Ui) -> El {
     let choose = |s: &mut AppState, label: &str| {
         s.look_back(Span::ALL.into_iter().find(|span| span.label() == label).unwrap_or_default());
     };
-    segmented(u.p, "span", "How far back", &options, u.s.span.label(), choose)
+    segmented(u.p, "span", "Time range", &options, u.s.span.label(), choose)
 }
 
 // Look
@@ -493,7 +493,8 @@ fn wallpapers(u: &Ui) -> El {
     let more = |inner: El| row().key("more").w_full().justify_center().child(inner);
     let block = |cards: El, rest: Option<El>| {
         let hint =
-            prose(p, "From the theme, and what you add. Yours are in `~/.config/omarchy/backgrounds`.").key("hint");
+            prose(p, "Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.")
+                .key("hint");
         let hint = hint.font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().shrink().min_w(0.0);
         let hint = row().key("where").w_full().px(space::S1).child(hint);
         col().key("wallpapers-block").w_full().gap(space::S3).child(cards).children(rest).child(hint)
@@ -584,7 +585,7 @@ fn remove_button(u: &Ui, card: &str, name: &str, shown: bool, call: Call) -> El 
             let next = if shown { ", and another wallpaper is shown" } else { "" };
             s.ask(Dialog {
                 title: format!("Remove {about}?"),
-                body: format!("The file goes to the trash{next}."),
+                body: format!("The file is moved to the trash{next}."),
                 fields: Vec::new(),
                 button: "Remove".into(),
                 danger: true,
@@ -710,8 +711,8 @@ const ACCENTS: [(&str, &str); 9] = [
 pub fn accents(u: &Ui) -> El {
     const METRIC: Metric = Metric::AppearanceAccent;
     let (s, p) = (u.s, u.p);
-    let label = "Accent of apps";
-    let hint = "For apps built with GTK. This window follows the theme.";
+    let label = "Accent color";
+    let hint = "Used by GTK apps. This window uses the colors of the theme.";
     if u.reading(METRIC) {
         return setting_row(p, METRIC.name(), label, hint, &Progress::default(), skeleton(p, "reading", 258.0, 18.0));
     }
@@ -1035,7 +1036,9 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             let words = text(reason.clone()).font(type_::HINT).color(p.danger).truncate();
             told_whole(u, words, "arrangement failed", &reason, type_::HINT).live_region(rune::LiveRegion::Polite)
         }
-        None => text("Drag them to how they stand on your desk.").font(type_::HINT).color(p.t.text_secondary),
+        None => {
+            text("Drag the displays to match how they stand on your desk.").font(type_::HINT).color(p.t.text_secondary)
+        }
     };
     Some(framed(ground, hint))
 }

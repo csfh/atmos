@@ -14,8 +14,8 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
         Metric::IdleScreensaver if s.metrics.flag(Metric::IdleScreensaverEnabled) == Some(false) => {
             Some("Turn on Screensaver to change this.")
         }
-        Metric::BarHeight if upright() == Some(true) => Some("For a bar at the top or bottom."),
-        Metric::BarWidth if upright() == Some(false) => Some("For a bar at the left or right."),
+        Metric::BarHeight if upright() == Some(true) => Some("Only used when the bar is at the top or bottom."),
+        Metric::BarWidth if upright() == Some(false) => Some("Only used when the bar is on the left or right."),
         _ => None,
     }
 }
@@ -57,7 +57,7 @@ pub fn had_several_displays(s: &AppState) -> bool {
 pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);
-    too_late(s, metric).or(fixed.then_some("A fixed size now. Moving this makes it a share of memory."))
+    too_late(s, metric).or(fixed.then_some("Currently a fixed size. Changing this sets a percentage of memory."))
 }
 
 /// Why something never happens, for a time after which something else has long ended the wait:
@@ -68,9 +68,11 @@ fn too_late(s: &AppState, metric: Metric) -> Option<&'static str> {
     let own = time(metric)?;
     let before = |other| time(other).is_some_and(|v| v < own);
     match metric {
-        Metric::IdleScreensaver if before(Metric::IdleLock) => Some("Never shows, as the screen locks before."),
-        Metric::IdleScreensaver if before(Metric::IdleSuspend) => Some("Never shows, as the machine suspends before."),
-        Metric::IdleDim if before(Metric::IdleSuspend) => Some("Never dims, as the machine suspends before."),
+        Metric::IdleScreensaver if before(Metric::IdleLock) => Some("Never starts, because the screen locks first."),
+        Metric::IdleScreensaver if before(Metric::IdleSuspend) => {
+            Some("Never starts, because the machine suspends first.")
+        }
+        Metric::IdleDim if before(Metric::IdleSuspend) => Some("Never dims, because the machine suspends first."),
         _ => None,
     }
 }
@@ -85,7 +87,7 @@ pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
         Metric::IdleDim | Metric::IdleScreensaver | Metric::IdleLock | Metric::IdleSuspend
             if on(Metric::IdleStayAwake) =>
         {
-            Some("Not while Stay awake is on.")
+            Some("Turn off Stay awake to use this.")
         }
         // This one the page tells.
         _ => moot(s, metric).map(|_| ""),

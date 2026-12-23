@@ -88,7 +88,7 @@ pub fn packages(s: &AppState) -> Vec<Entry> {
             .version(version(&r.version))
             .amount(size)
             .weight(r.size)
-            .button(remove.confirm("It is removed in a window of its own, which asks for your password."))
+            .button(remove.confirm("Opens a terminal window that asks for your password and removes the package."))
     })
 }
 
@@ -98,7 +98,7 @@ fn happens(event: &str) -> String {
         "battery-low" => "When the battery is low".into(),
         "font-set" => "When the font changes".into(),
         "post-boot" => "When the desktop starts".into(),
-        "post-update" => "After an update of Omarchy".into(),
+        "post-update" => "After an Omarchy update".into(),
         "pre-refresh-pacman" => "When the package sources are reset".into(),
         "theme-set" => "When the theme changes".into(),
         // Other programs have events of their own.
@@ -144,7 +144,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
         let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
         entry.button(change.field(Field::new("value", "Value"))).button(
             Button::run("Remove", call(Action::EnvironmentRemove))
-                .confirm("Programs opened from now on won't have it."),
+                .confirm("Programs you open from now on won't have this variable."),
         )
     };
     all.into_iter().map(entry).collect()

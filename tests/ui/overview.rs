@@ -62,7 +62,7 @@ fn an_open_port_warns_without_a_firewall() {
             single(State::Ok, Value::Flag(on))
         });
         s.metrics.put(Metric::SecurityFirewall, firewall);
-        let section = atmos::pages::of(Hub::Sentinel).iter().find(|s| s.title == "Listening for connections").unwrap();
+        let section = atmos::pages::of(Hub::Sentinel).iter().find(|s| s.title == "Open ports").unwrap();
         let entries = section.items[0].reorders().unwrap().entries(&s);
         entries.iter().map(|e| (e.detail.clone(), e.value.clone(), e.alert)).collect::<Vec<_>>()
     };
@@ -126,7 +126,7 @@ fn open_ports_are_listed_by_reach() {
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 4000.0)));
-    let from = all.iter().position(|t| t == "Listening for connections").unwrap();
+    let from = all.iter().position(|t| t == "Open ports").unwrap();
     let said: Vec<_> = all[from + 1..from + 16].iter().map(String::as_str).collect();
     let want = [
         ["A system program", "Open to the network · TCP", "Port 9999"],
@@ -146,7 +146,7 @@ fn a_fan_that_rests_says_so() {
     s.metrics.put(Metric::SensorsFans, reading(State::Ok, fans));
     let all = texts(&app(s, (1040.0, 5000.0)));
     let after = |name: &str| all[all.iter().rposition(|t| t == name).unwrap() + 1..][..2].to_vec();
-    assert_eq!(after("Rear"), ["Fan", "Not turning"]);
+    assert_eq!(after("Rear"), ["Fan", "Stopped"]);
     assert_eq!(after("Front"), ["Fan", "900 RPM"]);
 }
 
@@ -202,7 +202,7 @@ fn a_program_is_one_row() {
     }
     press(&mut rt, "list system.processes 7 button 1");
     let said = texts(&rt);
-    let question = "All 13 of its processes are stopped at once. What it hasn't saved is lost.";
+    let question = "All 13 of its processes are stopped at once. Unsaved work is lost.";
     assert!(said.iter().any(|t| t == question), "{said:?}");
 }
 
@@ -233,7 +233,7 @@ fn home_has_the_battery_if_there_is_one() {
     assert!(low != fine && lowest != fine && low != lowest);
     assert_eq!(tile(at(6.0), "Charging", None).1, fine);
     let (said, level) = tile(reading(State::Unavailable, []), "Unknown", None);
-    assert_eq!((said.as_str(), level), ("Running for|1 h|laptop|Since startup", None));
+    assert_eq!((said.as_str(), level), ("Uptime|1 h|laptop|Since startup", None));
 }
 
 /// A running program has the icon of its app, and one that is no app a plain one in the same place.
@@ -363,14 +363,14 @@ fn home_tells_what_needs_attention() {
     let units: Vec<_> = units.iter().map(String::as_str).collect();
     let is = |what: &str, which: &str| (what.to_string(), which.to_string());
     let watched = "Disks, drives, services, and Hyprland's configuration";
-    assert_eq!(told(&open(Reading::default())), is("Looking for problems", watched));
+    assert_eq!(told(&open(Reading::default())), is("Checking for problems", watched));
     // Nobody looks while atmosd is gone.
     let mut rt = open(Reading::default());
     rt.state.metrics.lose(Some("atmosd was not found"));
     rt.state.gone = Some((0.0, true));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(told(&rt), is("Problems can't be looked for", "Not connected"));
+    assert_eq!(told(&rt), is("Couldn't check for problems", "Not connected"));
     assert_eq!(told(&of(&[])), is("Nothing needs attention", watched));
     // That a setting can't be read is told where it is.
     assert_eq!(told(&of(&["audio.volume"])), is("Nothing needs attention", watched));

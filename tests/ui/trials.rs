@@ -20,7 +20,7 @@ fn a_trial_asks_whether_to_keep_it() {
     let rows = vec![json!({"name": "input.layout", "until": until})];
     s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
-    assert!(texts(&rt).iter().any(|t| t == "It is taken back in 10 seconds." || t == "It is taken back in 9 seconds."));
+    assert!(texts(&rt).iter().any(|t| t == "It is undone in 10 seconds." || t == "It is undone in 9 seconds."));
     press(&mut rt, "trial-keep");
     assert_eq!(asked(&mut rt), json!({"op": "trials.keep", "key": "input.layout"}));
 }
@@ -70,11 +70,11 @@ fn a_trial_is_told_once_and_answered_once() {
     ends_in(&mut s, 19_500);
     let mut rt = app(s, (1040.0, 900.0));
     let told = announced(&rt);
-    assert_eq!(told, ["Keep the new keyboard layout? It is taken back by itself unless you keep it."]);
+    assert_eq!(told, ["Keep the new keyboard layout? It is undone automatically unless you keep it."]);
     ends_in(&mut rt.state, 500);
     rt.invalidate();
     settle(&mut rt);
-    assert!(texts(&rt).contains(&"It is taken back in 1 second.".into()));
+    assert!(texts(&rt).contains(&"It is undone in 1 second.".into()));
     assert_eq!(announced(&rt), told);
 
     press(&mut rt, "trial-keep");
@@ -163,7 +163,7 @@ fn a_trial_says_which_display_it_is() {
         let all = texts(&rt);
         assert!(all.contains(&own.into()) && all.contains(&dell.into()), "{all:?}");
         let told = announced(&rt).join(" ");
-        assert!(told.contains("Built-in display: 1.57× to 2×. It is taken back by itself"), "{told}");
+        assert!(told.contains("Built-in display: 1.57× to 2×. It is undone automatically"), "{told}");
         // Neither covers the other, and all of what changed can be read.
         let (first, second) =
             (rect_of(&rt, "/trial-displays.set_scale eDP-1"), rect_of(&rt, "/trial-displays.set_mode DP-2"));

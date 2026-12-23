@@ -588,7 +588,7 @@ mod tests {
         assert!(find("zzz").is_empty());
         // By what a button in its row does.
         assert_eq!(first("remove the fingerprint"), Some((Hub::Security, "Fingerprint")));
-        assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording now")));
+        assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording in progress")));
         assert_eq!(find("  ").len(), Hub::ALL.len());
     }
 
@@ -596,9 +596,9 @@ mod tests {
     fn search_knows_what_people_ask_for() {
         for (query, hub, label) in [
             ("slow", Hub::Sentinel, "Busiest programs"),
-            ("floating", Hub::Windows, "Tiling"),
+            ("floating", Hub::Windows, "Tiling layout"),
             ("dock", Hub::Bar, "Bar"),
-            ("mac address", Hub::Network, "Connection"),
+            ("mac address", Hub::Network, "Network connection"),
             ("problems", Hub::Sentinel, "Needs attention"),
             ("crash", Hub::Sentinel, "Needs attention"),
             ("health", Hub::Sentinel, "Needs attention"),
@@ -608,8 +608,8 @@ mod tests {
             ("test speakers", Hub::Sound, "Test the sound"),
             ("no sound", Hub::Sound, "Test the sound"),
             ("mic test", Hub::Sound, "Test the microphone"),
-            ("factory reset", Hub::Changes, "Take back everything"),
-            ("undo", Hub::Changes, "Take back everything"),
+            ("factory reset", Hub::Changes, "Undo all changes"),
+            ("undo", Hub::Changes, "Undo all changes"),
             ("bar bottom", Hub::Bar, "Position"),
         ] {
             let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
@@ -621,7 +621,7 @@ mod tests {
             ("clipboard", Hub::Keybindings, "Desktop shortcuts"),
             ("color picker", Hub::Keybindings, "Desktop shortcuts"),
             ("passkey", Hub::Security, "Security key"),
-            ("proxy", Hub::Environment, "Variables"),
+            ("proxy", Hub::Environment, "Environment variables"),
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}");
         }
@@ -643,10 +643,10 @@ mod tests {
             ("font size", Hub::Appearance, "Text size"),
             ("shortcuts", Hub::Keybindings, "Keybindings"),
             ("default browser", Hub::Defaults, "Browser"),
-            ("accent", Hub::Appearance, "Accent of apps"),
+            ("accent", Hub::Appearance, "Accent color"),
             // The page and what is on it.
             ("sound volume", Hub::Sound, "Sound"),
-            ("input speed", Hub::Input, "Speed"),
+            ("input speed", Hub::Input, "Pointer speed"),
             // A slip of the finger.
             ("voluem", Hub::Sound, "Sound"),
             ("blutooth", Hub::Bluetooth, "Bluetooth"),
@@ -769,16 +769,16 @@ mod tests {
             ("change wallpaper", Hub::Appearance, "Wallpaper"),
             ("own photo", Hub::Appearance, "Add a wallpaper"),
             ("make text bigger", Hub::Appearance, "Text size"),
-            ("set my username", Hub::Accounts, "User"),
+            ("set my username", Hub::Accounts, "Username"),
             ("wifi password", Hub::Network, "Join another network"),
-            ("battery percentage", Hub::Power, "Charge"),
+            ("battery percentage", Hub::Power, "Battery level"),
             ("volume knob", Hub::Sound, "Volume"),
             ("shutdown", Hub::Power, "Shut down"),
             ("sign out", Hub::Power, "Log out"),
             ("reboot", Hub::Power, "Restart"),
             ("hide the bar", Hub::Bar, "Show the bar"),
-            ("lock after 5 minutes", Hub::Idle, "Lock after"),
-            ("start an app on boot", Hub::Applications, "Start at login"),
+            ("lock after 5 minutes", Hub::Idle, "Lock the screen after"),
+            ("start an app on boot", Hub::Applications, "Startup apps"),
         ] {
             assert!(
                 find(query).iter().take(3).any(|f| (f.hub, f.label) == (hub, label)),

@@ -434,7 +434,7 @@ fn no_word_is_left_alone() {
         let rt = app(machine(hub), (480.0, 2000.0));
         assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some(name)), "{name}");
     }
-    let words = "How much of memory may wait for the disk before writing begins.";
+    let words = "How much unwritten data can build up in memory before writing to disk starts.";
     for width in [200.0, 260.0, 320.0, 340.0] {
         let (before, after) = (height(words, width), height(&together(words), width));
         assert!(before > 20.0 && before == after, "{width}: {before} high, then {after}");

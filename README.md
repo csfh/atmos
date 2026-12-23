@@ -28,7 +28,7 @@ atmos help             # the rest
 
 Press `/` in the window to search pages and settings.
 
-- Changes to the display and the keyboard layout are taken back after 15 seconds unless you keep them.
+- Changes to the display and the keyboard layout are undone after 15 seconds unless you keep them.
 - What needs an administrator asks for your password in the system's own dialog. Atmos never sees it.
 - Hyprland settings go in one file, `~/.config/hypr/atmos.lua`. Your own files only get one line, which loads it.
 - The Changes page lists what was changed, and can take it back.

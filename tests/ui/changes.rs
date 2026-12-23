@@ -168,8 +168,8 @@ fn a_change_can_be_taken_back_with_the_mouse() {
         rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
         answer(&mut rt, 1);
         asked(&mut rt);
-        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
-        assert_eq!(label(&rt, "make-again"), "Make again");
+        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
+        assert_eq!(label(&rt, "make-again"), "Redo");
         assert_eq!(beside(&rt), was_beside, "they moved");
         let place = rect_of(&rt, "/take-back");
         let [way, live] = [was_beside[2], was_beside[0]];
@@ -189,14 +189,11 @@ fn a_change_can_be_taken_back_with_the_mouse() {
         assert_eq!(asked(&mut rt)["value"], json!(was));
         answer(&mut rt, 2);
         assert_eq!(rect_of(&rt, "/take-back"), place);
-        assert_eq!(
-            (label(&rt, "take-back"), label(&rt, "make-again")),
-            ("Take back".into(), "Make again: Firewall".into())
-        );
+        assert_eq!((label(&rt, "take-back"), label(&rt, "make-again")), ("Undo".into(), "Redo: Firewall".into()));
         press(&mut rt, "make-again");
         assert_eq!(asked(&mut rt)["value"], json!(!was));
         answer(&mut rt, 3);
-        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
+        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
 
         // What is on trial has a way back of its own.
         on_trial(&mut rt.state);
@@ -210,7 +207,7 @@ fn a_change_can_be_taken_back_with_the_mouse() {
     rt.state.flip(&call, "Runs", "Theme set");
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(label(&rt, "take-back"), "Take back: Theme set");
+    assert_eq!(label(&rt, "take-back"), "Undo: Theme set");
 }
 
 /// The tip of the button goes when that has nothing left to do, and doesn't come back by itself.
@@ -232,12 +229,12 @@ fn a_button_that_is_done_keeps_no_tip() {
     for _ in 0..90 {
         rt.frame(1.0 / 60.0);
     }
-    assert!(tip(&rt, "Take back: SSH server"), "{:?}", texts(&rt));
+    assert!(tip(&rt, "Undo: SSH server"), "{:?}", texts(&rt));
     press(&mut rt, "take-back");
     rt.state.metrics.answer(1_000_003, Ok(String::new()));
     rt.invalidate();
     settle(&mut rt);
-    assert!(tip(&rt, "Take back: Firewall"), "it doesn't say what is next");
+    assert!(tip(&rt, "Undo: Firewall"), "it doesn't say what is next");
     press(&mut rt, "take-back");
     rt.state.metrics.answer(1_000_004, Ok(String::new()));
     rt.invalidate();
@@ -247,7 +244,7 @@ fn a_button_that_is_done_keeps_no_tip() {
     rt.pointer_move(x, y);
     settle(&mut rt);
     press(&mut rt, "make-again");
-    assert!(!tip(&rt, "Take back: Firewall"));
+    assert!(!tip(&rt, "Undo: Firewall"));
 }
 
 /// Taking back a switch by its entry in the log is the same as flipping it: it can be made again, and what
@@ -278,20 +275,20 @@ fn the_log_takes_back_switches_like_their_rows() {
         s.metrics.answer(1_000_001, Ok(String::new()));
         s.metrics.unsent.clear();
         let mut rt = app(s, (1040.0, 900.0));
-        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
+        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
         press(&mut rt, "list atmos.changes 1 button 0");
         assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": action, "value": back}));
         rt.state.metrics.answer(1_000_002, Ok(String::new()));
         rt.invalidate();
         settle(&mut rt);
-        assert_eq!(label(&rt, "take-back"), format!("Take back: {forth}"));
+        assert_eq!(label(&rt, "take-back"), format!("Undo: {forth}"));
         press(&mut rt, "take-back");
         asked(&mut rt);
         rt.state.metrics.answer(1_000_003, Ok(String::new()));
         rt.state.tell(1.0);
         rt.invalidate();
         settle(&mut rt);
-        assert_eq!(label(&rt, "take-back"), "Take back: Firewall", "{name}: what was before it is gone");
+        assert_eq!(label(&rt, "take-back"), "Undo: Firewall", "{name}: what was before it is gone");
         let toast = rt.state.toasts.last().unwrap();
         assert!(toast.hub != Hub::Changes && toast.text.ends_with(&format!("is on again for {forth}")), "{toast:?}");
     }
@@ -369,7 +366,7 @@ fn a_variable_is_taken_back() {
         goes(&mut rt);
     }
     let left = rt.elements().iter().find(|e| e.key.as_deref() == Some("take-back")).and_then(|e| e.label.clone());
-    assert_eq!(left.as_deref(), Some("Take back: Firewall"));
+    assert_eq!(left.as_deref(), Some("Undo: Firewall"));
 }
 
 /// Closing the prompt for the password calls a change off. That is no failure to tell of: a switch goes
@@ -439,17 +436,20 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     let about = |rt: &Runtime<AppState>, key: &str| node(rt, key)["description"].as_str().unwrap_or("").to_string();
 
     let rt = app(machine(Hub::Network), (1040.0, 6000.0));
-    assert_eq!(about(&rt, "network.speed_test button"), "Downloads and uploads for a few seconds.");
-    assert_eq!(about(&rt, "network.dns-trigger"), "Who turns names into addresses. Asks for your password.");
+    assert_eq!(about(&rt, "network.speed_test button"), "Measures your download and upload speed.");
+    assert_eq!(
+        about(&rt, "network.dns-trigger"),
+        "The service that looks up website addresses. Asks for your password."
+    );
     assert_eq!(about(&rt, "list network.wifi_networks Cafe button 0"), "Weak · Open to anyone");
     assert_eq!(about(&rt, "open-security"), Hub::Security.description());
     let rt = app(machine(Hub::Appearance), (1040.0, 6000.0));
-    assert_eq!(about(&rt, "appearance.text_size-slider"), "In the bar, menus, and this window.");
-    assert_eq!(about(&rt, "swatches"), "For apps built with GTK. This window follows the theme.");
+    assert_eq!(about(&rt, "appearance.text_size-slider"), "Used in the bar, menus, and this window.");
+    assert_eq!(about(&rt, "swatches"), "Used by GTK apps. This window uses the colors of the theme.");
 
     // A switch is its whole row, whose words would be read a second time.
     let mut rt = app(machine(Hub::Workspaces), (1040.0, 6000.0));
-    let hint = "Move to the next workspace with three fingers.";
+    let hint = "Swipe with three fingers on the touchpad to switch workspaces.";
     assert_eq!(about(&rt, "workspaces.swipe"), hint);
     let inside = node(&rt, "workspaces.swipe")["children"].to_string().replace('\u{a0}', " ");
     assert!(!inside.contains(hint) && !inside.contains("Swipe on"), "{inside}");
@@ -778,7 +778,7 @@ fn a_switch_of_a_row_is_taken_back() {
                 ("services.disable", json!({"name": "a.service", "user": true})),
                 ("services.enable", json!({"name": "a.service", "user": true})),
             ],
-            "“Starts by itself” is on again for a",
+            "“Start automatically” is on again for a",
         ),
     ];
     for (hub, table, row, [there, back], said) in cases {

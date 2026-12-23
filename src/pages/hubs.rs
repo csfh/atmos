@@ -68,13 +68,13 @@ page! { HOME
 }
 
 page! { MONITOR
-    "Now" [Item::Draw(Drawing::Vitals, &[
+    "Current usage" [Item::Draw(Drawing::Vitals, &[
         M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemHostname,
         M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
     ])]
     "Processor threads" [Item::Draw(Drawing::Threads, &[M::CpuThreadUsage, M::CpuUsage, M::CpuFrequency])]
     "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemorySwapUsed])]
-    "Over time" [
+    "Usage history" [
         Item::Draw(Drawing::Span, &[]),
         Item::Chart(M::CpuUsage, "Processor"),
         Item::Chart(M::SystemLoad, "Load"),
@@ -90,12 +90,12 @@ page! { MONITOR
         Item::Chart(M::BatteryCharge, "Battery"),
     ]
     "Busiest programs" [list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory").item()]
-    "Sensors now" [
+    "Sensor readings" [
         list(&[M::SensorsTemperature, M::SensorsFans, M::GpuMemoryUsed], lists::sensors, "No sensors").item(),
     ]
-    "History" [
-        set(M::HistoryCollecting, "Collect in the background",
-            "Records history while Atmos is closed. Pausing leaves a gap; open pages stay live."),
+    "History recording" [
+        set(M::HistoryCollecting, "Record history in the background",
+            "Keeps recording while Atmos is closed. Turning this off leaves a gap in the charts."),
     ]
     "Related" [Item::Link(Hub::Sentinel)]
 }
@@ -103,68 +103,68 @@ page! { MONITOR
 page! { SENTINEL
     "Needs attention" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
     "Busiest programs" [list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory").item()]
-    "Listening for connections" [
-        list(&[M::NetworkListening, M::SecurityFirewall], lists::ports, "Nothing is listening").item(),
-        Item::Note("Programs that wait for others to connect. What is open to the network can be reached by other machines, unless the firewall refuses it."),
+    "Open ports" [
+        list(&[M::NetworkListening, M::SecurityFirewall], lists::ports, "No open ports").item(),
+        Item::Note("These programs accept connections. Other machines can reach the ones that are open to the network, unless the firewall blocks them."),
     ]
     "Related" [Item::Link(Hub::Security)]
 }
 
-page! { FAVORITES "Your pages" [Item::Draw(Drawing::Favorites, &[])] }
+page! { FAVORITES "Favorite pages" [Item::Draw(Drawing::Favorites, &[])] }
 
 // Look
 
 page! { APPEARANCE
     "Theme" [Item::Draw(Drawing::Themes, &[M::AppearanceTheme, M::AppearanceThemes])]
     "Wallpaper" [
-        run(Action::AppearanceAddWallpaper, "Add a wallpaper", "A picture or a video, for the theme you use now.", "Choose")
+        run(Action::AppearanceAddWallpaper, "Add a wallpaper", "Adds a picture or video to the current theme.", "Choose")
             .file(Asks::Open(&["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"]))
             .item(),
         Item::Draw(Drawing::Wallpapers, &[M::AppearanceWallpaper, M::AppearanceWallpapers]),
     ]
-    "Look" [
-        set(M::AppearanceDark, "Dark mode", "Tells apps to use their dark side. The theme sets it too."),
+    "Colors and icons" [
+        set(M::AppearanceDark, "Dark mode", "Asks apps to use their dark appearance. Changing the theme also sets this."),
         Item::Draw(Drawing::Accents, &[M::AppearanceAccent]),
         set(M::AppearanceIcons, "App icons", ""),
     ]
-    "Type" [
-        set(M::AppearanceFont, "Font", "In terminals, the bar, and menus."),
-        set(M::AppearanceTextSize, "Text size", "In the bar, menus, and this window."),
+    "Fonts and text" [
+        set(M::AppearanceFont, "Font", "Used in terminals, the bar, and menus."),
+        set(M::AppearanceTextSize, "Text size", "Used in the bar, menus, and this window."),
     ]
-    "Startup" [run(Action::SystemBootColors, "Boot and login screens", "Gives them the colors of the theme. Asks for your password.", "Apply colors").item()]
+    "Boot and login" [run(Action::SystemBootColors, "Boot and login screens", "Applies the theme's colors to them. Asks for your password.", "Apply colors").item()]
 }
 
 page! { DISPLAYS
-    "Displays" [
+    "Connected displays" [
         // The list below reads what it shows.
         Item::Draw(Drawing::Arrangement, &[]),
         list(&[M::DisplaysConnected, M::DisplaysLight], lists::displays, "No display was found").item(),
         run(Action::DisplaysIdentify, "Identify displays", "Shows each display's name on it.", "Identify").item(),
-        Item::Note("A change here is taken back after 15 seconds unless you keep it, in case the screen goes dark."),
+        Item::Note("Changes are undone after 15 seconds unless you keep them, in case the screen goes dark."),
     ]
-    "Light" [
+    "Brightness and night light" [
         set(M::DisplaysBrightness, "Brightness", ""),
         set(M::DisplaysNightLight, "Night light", "Warms the screen to ease your eyes in the evening."),
-        set(M::DisplaysNightLightTemperature, "Color temperature", "Lower is warmer."),
+        set(M::DisplaysNightLightTemperature, "Color temperature", "Lower values are warmer."),
     ]
 }
 
 page! { WINDOWS
     "Preview" [Item::Draw(Drawing::Desktop, DESKTOP)]
-    "Spacing" [
+    "Gaps, borders, and corners" [
         set(M::WindowsGapsIn, "Inner gaps", "Space between windows."),
         set(M::WindowsGapsOut, "Outer gaps", "Space between windows and the screen edge."),
         set(M::WindowsBorder, "Border", "Thickness of the window outline."),
         set(M::WindowsCorners, "Corners", ""),
     ]
     "Layout and effects" [
-        set(M::WindowsLayout, "Tiling", "Dwindle halves the space each time. Scrolling lines windows up in a strip."),
-        set(M::WindowsAnimations, "Animations", "Move and fade windows as they open, close, and tile."),
-        set(M::WindowsBlur, "Blur", "Blur what sits behind a transparent window."),
-        set(M::WindowsBlurSize, "Blur strength", "How far the blur spreads."),
+        set(M::WindowsLayout, "Tiling layout", "Dwindle splits the space in half for each new window. Scrolling places windows side by side in a strip."),
+        set(M::WindowsAnimations, "Animations", "Animates windows as they open, close, and move."),
+        set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
+        set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),
         set(M::WindowsShadow, "Shadows", ""),
-        set(M::WindowsDimInactive, "Dim other windows", "Darken every window but the one in use."),
-        set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is solid."),
+        set(M::WindowsDimInactive, "Dim other windows", "Darkens every window except the active one."),
+        set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is fully opaque."),
     ]
 }
 
@@ -188,41 +188,41 @@ const DESKTOP: &[M] = &[
 ];
 
 page! { WORKSPACES
-    "Where they open" [
+    "Display for each workspace" [
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").item(),
-        Item::Note("The switch keeps a workspace there while it is empty."),
+        Item::Note("Turn on the switch to keep a workspace open even when it is empty."),
     ]
-    "Moving between them" [
-        set(M::WorkspacesSwipe, "Swipe on the touchpad", "Move to the next workspace with three fingers."),
-        set(M::WorkspacesBackAndForth, "Back and forth", "Choosing the workspace you are on goes back to the last one."),
+    "Switching workspaces" [
+        set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
+        set(M::WorkspacesBackAndForth, "Return to the previous workspace", "Selecting the current workspace again takes you back to the previous one."),
     ]
 }
 
 page! { BAR
     "Preview" [Item::Draw(Drawing::Desktop, DESKTOP)]
-    "Layout" [
+    "Position and size" [
         set(M::BarVisible, "Show the bar", ""),
         set(M::BarPosition, "Position", ""),
         set(M::BarBackground, "Background", "How much of the wallpaper shows through."),
-        set(M::BarHeight, "Height", "At the top or bottom."),
-        set(M::BarWidth, "Width", "At the left or right."),
+        set(M::BarHeight, "Height", "Used when the bar is at the top or bottom."),
+        set(M::BarWidth, "Width", "Used when the bar is on the left or right."),
     ]
 }
 
 page! { NOTIFICATIONS
-    "Banners" [
-        set(M::NotificationsDoNotDisturb, "Do Not Disturb", "Holds banners back until you turn this off."),
-        run(Action::NotificationsTest, "Send a test banner", "Shows where banners land.", "Send").item(),
-        run(Action::NotificationsClear, "Clear all banners", "Dismisses every one on the screen.", "Clear").item(),
+    "Notification banners" [
+        set(M::NotificationsDoNotDisturb, "Do Not Disturb", "Hides notification banners until you turn this off."),
+        run(Action::NotificationsTest, "Send a test banner", "Shows where notifications appear on the screen.", "Send").item(),
+        run(Action::NotificationsClear, "Clear all banners", "Dismisses every notification on the screen.", "Clear").item(),
     ]
 }
 
 page! { PROFILES
-    "Saved" [
-        run(Action::ProfilesSave, "Save the current settings", "Look, windows, bar, input, idle, and default apps, as they are now.", "Save")
+    "Saved profiles" [
+        run(Action::ProfilesSave, "Save the current settings", "Creates a profile from your appearance, windows, bar, input, idle, and default app settings.", "Save")
             .fields(&[Field::new("name", "Name")]).item(),
         list(&[M::ProfilesSaved], lists::profiles, "No profiles yet").item(),
-        Item::Note("A profile leaves out what needs your password, such as the firewall."),
+        Item::Note("Profiles don't include settings that need your password, such as the firewall."),
     ]
 }
 
@@ -230,36 +230,36 @@ page! { PROFILES
 
 page! { INPUT
     "Pointer" [
-        set(M::InputSensitivity, "Speed", "Zero is the default."),
-        set(M::InputAcceleration, "Acceleration", "Flat moves the pointer the same however fast your hand is."),
-        set(M::InputNaturalScroll, "Natural scrolling", "Content moves with your fingers, the way a phone does."),
+        set(M::InputSensitivity, "Pointer speed", "0 is the default speed."),
+        set(M::InputAcceleration, "Pointer acceleration", "Flat keeps the pointer speed the same, however fast you move the mouse."),
+        set(M::InputNaturalScroll, "Natural scrolling", "Content moves in the same direction as your fingers, like on a phone."),
         set(M::InputScrollFactor, "Scroll distance", ""),
-        set(M::InputLeftHanded, "Left-handed", "Swaps the left and right buttons. That goes back unless you keep it."),
+        set(M::InputLeftHanded, "Left-handed mouse", "Swaps the left and right mouse buttons. Asks you to confirm."),
     ]
     "Touchpad" [
         set(M::InputTouchpadNaturalScroll, "Natural scrolling on the touchpad", ""),
         set(M::InputTapToClick, "Tap to click", "A light tap counts as a click."),
-        set(M::InputDisableWhileTyping, "Ignore while typing", ""),
+        set(M::InputDisableWhileTyping, "Disable touchpad while typing", ""),
         set(M::InputTouchpadScrollFactor, "Scroll distance on the touchpad", ""),
     ]
     "Keyboard" [
-        set(M::InputLayout, "Layout", "A new one goes back unless you keep it."),
+        set(M::InputLayout, "Keyboard layout", "Asks you to confirm a new layout."),
         set(M::InputCapsLock, "Caps Lock key", ""),
         set(M::InputRepeatDelay, "Repeat delay", "How long to hold a key before it repeats."),
         set(M::InputRepeatRate, "Repeat rate", "How often a held key repeats."),
-        set(M::InputNumlock, "Num Lock at start", ""),
+        set(M::InputNumlock, "Turn on Num Lock at startup", ""),
     ]
-    "Connected" [list(&[M::InputDevices], lists::devices, "No devices").item()]
+    "Connected devices" [list(&[M::InputDevices], lists::devices, "No devices").item()]
 }
 
 page! { KEYBINDINGS
-    "Shortcuts in Atmos" [list(&[], lists::own_shortcuts, "").item()]
+    "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").item()]
     "Desktop shortcuts" [list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").item()]
 }
 
 page! { ACCESSIBILITY
     "Vision and motion" [
-        set(M::AccessibilityReduceMotion, "Reduce motion", "Windows and controls change without moving."),
+        set(M::AccessibilityReduceMotion, "Reduce motion", "Turns off animations in windows and controls."),
         set(M::AccessibilityHighContrast, "High contrast", "Stronger text, borders, and outlines in apps that offer it."),
         set(M::AccessibilityCursorSize, "Cursor size", ""),
         set(M::AccessibilityZoom, "Zoom", "Enlarges the screen around the pointer."),
@@ -271,116 +271,116 @@ page! { ACCESSIBILITY
 
 page! { SOUND
     "Output" [
-        set(M::AudioOutput, "Play on", ""),
+        set(M::AudioOutput, "Output device", ""),
         set(M::AudioVolume, "Volume", ""),
         set(M::AudioMuted, "Mute", ""),
-        run(Action::AudioTest, "Test the sound", "A tone on the left, then one on the right.", "Play").item(),
+        run(Action::AudioTest, "Test the sound", "Plays a tone on the left, then one on the right.", "Play").item(),
     ]
     "Microphone" [
-        set(M::AudioInput, "Record from", ""),
+        set(M::AudioInput, "Input device", ""),
         set(M::AudioMicrophoneVolume, "Microphone volume", ""),
         set(M::AudioMicrophoneMuted, "Mute microphone", ""),
-        run(Action::AudioTestMicrophone, "Test the microphone", "Speak for 3 seconds, then listen. It isn't kept.", "Record").item(),
+        run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
     ]
 }
 
 page! { CAPTURE
-    "Screenshot" [
-        run(Action::CaptureScreenshot, "Part of the screen", "Drag over it, or press a window.", "Take")
+    "Screenshots" [
+        run(Action::CaptureScreenshot, "Capture part of the screen", "Drag to select an area, or click a window.", "Take")
             .args(&[("area", Arg::Text("smart"))]).item(),
-        run(Action::CaptureScreenshot, "The whole screen", "The one this window is on.", "Take").args(&[("area", Arg::Text("fullscreen"))]).item(),
+        run(Action::CaptureScreenshot, "Capture the whole screen", "Captures the screen that this window is on.", "Take").args(&[("area", Arg::Text("fullscreen"))]).item(),
         set(M::CaptureScreenshotFolder, "Save screenshots in", ""),
-        set(M::CaptureScreenshotFormat, "Screenshot format", "Other than PNG is converted right after, and the PNG is deleted a minute later."),
+        set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats are converted from a PNG, which is deleted after a minute."),
     ]
-    "Recording" [
-        run(Action::CaptureRecord, "Record part of the screen", "With sound.", "Record")
+    "Screen recordings" [
+        run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window. Includes sound.", "Record")
             .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(false))]).item(),
-        run(Action::CaptureRecord, "Record the whole screen", "The one this window is on, with sound.", "Record")
+        run(Action::CaptureRecord, "Record the whole screen", "Records the screen that this window is on. Includes sound.", "Record")
             .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(true))]).item(),
-        with(M::CaptureRecording, "Recording now", "", &[
+        with(M::CaptureRecording, "Recording in progress", "", &[
             (While::Is(true), run(Action::CaptureStop, "Stop recording", "", "Stop")),
         ]),
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
-        set(M::CaptureRecordingFormat, "Recording format", "Other than MP4 is converted afterwards. A GIF has no sound, so then the MP4 stays too."),
+        set(M::CaptureRecordingFormat, "Recording format", "Other formats are converted from an MP4. GIFs have no sound, so the MP4 is kept as well."),
     ]
 }
 
 page! { HARDWARE
     "" [Item::Draw(Drawing::Machine, &[M::HardwareForm, M::HardwareModel, M::SystemKernel, M::SystemHostname])]
-    "Machine" [
+    "Main components" [
         set(M::HardwareProcessor, "Processor", ""),
-        set(M::HardwareThreads, "Cores", ""),
+        set(M::HardwareThreads, "Processor cores", ""),
         set(M::MemoryTotal, "Memory", ""),
         set(M::HardwareMainboard, "Mainboard", ""),
         set(M::HardwareBios, "Firmware", ""),
     ]
-    "Graphics" [list(&[M::HardwareGraphics], lists::graphics, "No graphics card").item()]
-    "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No modules were reported").item()]
+    "Graphics cards" [list(&[M::HardwareGraphics], lists::graphics, "No graphics card").item()]
+    "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No memory modules found").item()]
     "Related" [Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::Monitor)]
 }
 
 page! { DRIVERS
-    "Graphics" [list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").item()]
-    "Firmware" [
-        run(Action::DriversUpdateFirmware, "Update firmware", "Runs in a window of its own.", "Update").item(),
-        list(&[M::DriversFirmware], lists::firmware, "Nothing here can be updated by Linux").item(),
+    "Graphics drivers" [list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").item()]
+    "Firmware updates" [
+        run(Action::DriversUpdateFirmware, "Update firmware", "Opens in a terminal window.", "Update").item(),
+        list(&[M::DriversFirmware], lists::firmware, "No devices support firmware updates").item(),
     ]
 }
 
 page! { DISKS
-    "Space" [list(&[M::DisksMounted], lists::mounts, "Nothing is mounted").item()]
+    "Disk space" [list(&[M::DisksMounted], lists::mounts, "No mounted disks").item()]
     "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
-    "Traffic" [set(M::DiskRead, "Reading", ""), set(M::DiskWritten, "Writing", "")]
+    "Disk activity" [set(M::DiskRead, "Read speed", ""), set(M::DiskWritten, "Write speed", "")]
     "Related" [Item::Link(Hub::Monitor)]
 }
 
 page! { NETWORK
     "Wi-Fi" [
         set(M::NetworkWifi, "Wi-Fi", ""),
-        run(Action::NetworkWifiScan, "Look for networks", "Networks come and go.", "Scan").item(),
+        run(Action::NetworkWifiScan, "Scan for networks", "Refreshes the list of nearby networks.", "Scan").item(),
         list(&[M::NetworkWifiNetworks], lists::wifi, "No networks nearby").item(),
-        run(Action::NetworkWifiJoin, "Join another network", "One that hides its name.", "Join")
+        run(Action::NetworkWifiJoin, "Join another network", "Connects to a network that hides its name.", "Join")
             .fields(&[Field::new("name", "Name"), Field::new("password", "Password").secret().optional()]).item(),
     ]
-    "Connection" [
+    "Network connection" [
         list(&[M::NetworkInterfaces], lists::interfaces, "No network adapters").item(),
-        set(M::NetworkAddress, "Address", ""),
-        set(M::NetworkGateway, "Router", ""),
-        set(M::NetworkReceived, "Receiving", ""),
-        set(M::NetworkSent, "Sending", ""),
+        set(M::NetworkAddress, "IP address", ""),
+        set(M::NetworkGateway, "Router address", ""),
+        set(M::NetworkReceived, "Download speed", ""),
+        set(M::NetworkSent, "Upload speed", ""),
     ]
-    "Names" [
-        set(M::NetworkDns, "DNS provider", "Who turns names into addresses. Asks for your password."),
-        set(M::NetworkDnsServers, "Servers in use", ""),
+    "DNS" [
+        set(M::NetworkDns, "DNS provider", "The service that looks up website addresses. Asks for your password."),
+        set(M::NetworkDnsServers, "DNS servers", ""),
     ]
     "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").item()]
-    "Speed" [run(Action::NetworkSpeedTest, "Speed test", "Downloads and uploads for a few seconds.", "Start").item()]
+    "Internet speed" [run(Action::NetworkSpeedTest, "Speed test", "Measures your download and upload speed.", "Start").item()]
     "Related" [Item::Link(Hub::Bluetooth), Item::Link(Hub::Security)]
 }
 
 page! { BLUETOOTH
-    "Adapter" [set(M::BluetoothPowered, "Bluetooth", "")]
-    "Your devices" [list(&[M::BluetoothDevices], lists::paired, "No paired devices").item()]
-    "Nearby" [
-        run(Action::BluetoothScan, "Look for devices", "Put the device in pairing mode first.", "Scan").item(),
-        list(&[M::BluetoothNearby], lists::nearby, "Nothing new nearby").item(),
+    "Bluetooth adapter" [set(M::BluetoothPowered, "Bluetooth", "")]
+    "Paired devices" [list(&[M::BluetoothDevices], lists::paired, "No paired devices").item()]
+    "Nearby devices" [
+        run(Action::BluetoothScan, "Scan for devices", "Put the device in pairing mode first.", "Scan").item(),
+        list(&[M::BluetoothNearby], lists::nearby, "No new devices nearby").item(),
     ]
 }
 
 /// What to know before a session ends.
-const CLOSES: &str = "Your programs are closed first. What they haven't saved may be lost.";
+const CLOSES: &str = "Your programs will be closed. Unsaved work may be lost.";
 
 page! { POWER
-    "Profile" [set(M::PowerProfile, "Power profile", "")]
+    "Performance" [set(M::PowerProfile, "Power profile", "")]
     "Battery" [
-        set(M::BatteryCharge, "Charge", ""),
-        set(M::BatteryState, "State", ""),
-        set(M::BatteryTimeLeft, "Time left", ""),
-        set(M::BatteryChargeLimit, "Limit charging", "Stops short of full, which makes the battery last more years."),
+        set(M::BatteryCharge, "Battery level", ""),
+        set(M::BatteryState, "Charging status", ""),
+        set(M::BatteryTimeLeft, "Time remaining", ""),
+        set(M::BatteryChargeLimit, "Limit charging", "Stops charging before the battery is full, which extends its life."),
     ]
-    "Now" [
-        run(Action::PowerLock, "Lock", "Your programs keep running.", "Lock").item(),
-        run(Action::PowerSuspend, "Suspend", "Your programs stay open, and the machine uses very little power.", "Suspend").item(),
+    "Lock, suspend, and shut down" [
+        run(Action::PowerLock, "Lock", "Locks the screen. Your programs keep running.", "Lock").item(),
+        run(Action::PowerSuspend, "Suspend", "Puts the machine to sleep. Your programs stay open.", "Suspend").item(),
         run(Action::PowerLogOut, "Log out", "Closes your programs. The machine stays on.", "Log out").confirm(CLOSES).item(),
         run(Action::PowerRestart, "Restart", "Closes your programs, and starts the machine again.", "Restart").confirm(CLOSES).item(),
         run(Action::PowerShutDown, "Shut down", "Closes your programs, and turns the machine off.", "Shut down").confirm(CLOSES).item(),
@@ -389,64 +389,64 @@ page! { POWER
 }
 
 page! { IDLE
-    "When nobody is here" [
-        set(M::IdleStayAwake, "Stay awake", "Nothing below happens while this is on."),
-        set(M::IdleDim, "Dim the screen after", "It is as bright as before once you are back."),
+    "When the machine is idle" [
+        set(M::IdleStayAwake, "Stay awake", "Prevents dimming, locking, and suspending while this is on."),
+        set(M::IdleDim, "Dim the screen after", "The brightness is restored when you return."),
         set(M::IdleScreensaverEnabled, "Screensaver", ""),
-        set(M::IdleScreensaver, "Start the screensaver after", "Counted from the last key or movement."),
-        set(M::IdleLock, "Lock after", ""),
-        set(M::IdleSuspend, "Suspend after", "Not while a program keeps the machine awake, such as a video or an update."),
+        set(M::IdleScreensaver, "Start the screensaver after", "Counted from when you last used the keyboard or mouse."),
+        set(M::IdleLock, "Lock the screen after", ""),
+        set(M::IdleSuspend, "Suspend after", "Waits while a program keeps the machine awake, such as a video or an update."),
     ]
-    "System menu" [set(M::IdleSuspendInMenu, "Offer Suspend", "Shows it in Omarchy's system menu.")]
+    "System menu" [set(M::IdleSuspendInMenu, "Show Suspend in the system menu", "Adds Suspend to Omarchy's system menu.")]
 }
 
 // Apps
 
 page! { DEFAULTS
-    "Open with" [
+    "Default apps" [
         set(M::DefaultsBrowser, "Browser", ""),
         set(M::DefaultsTerminal, "Terminal", ""),
         set(M::DefaultsEditor, "Editor", ""),
         set(M::DefaultsAgent, "Coding agent", ""),
-        Item::Note("Only what is installed is offered."),
+        Item::Note("Only installed apps are listed."),
     ]
     "Related" [Item::Link(Hub::Applications)]
 }
 
 page! { AGENTIC
-    "Agents on this machine" [
+    "Coding agents" [
         list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").item(),
-        Item::Note("A connected agent can read what these pages show and change the look, sound, input, and windows. It can't see environment variables, or touch security, accounts, or the kernel. They talk to an MCP server, which `atmos mcp` starts."),
+        Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
     ]
     "Related" [Item::Link(Hub::Changes), Item::Link(Hub::Defaults)]
 }
 
 page! { APPLICATIONS
-    "Start at login" [list(&[M::AppsStartup], lists::startup, "Nothing starts at login").item()]
-    "Installed" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").item()]
+    "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").item()]
+    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").item()]
 }
 
 page! { SOFTWARE
     "Updates" [
-        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package, in a window of its own.", "Update").item(),
+        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
         list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").item(),
     ]
-    "Installed" [
-        run(Action::SoftwareAdd, "Install something", "Opens Omarchy's package search.", "Browse").item(),
+    "Installed packages" [
+        run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search.", "Browse").item(),
         list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Name", "Size").long().item(),
     ]
 }
 
 page! { HOOKS
-    "Scripts" [
+    "Hook scripts" [
         list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").item(),
-        Item::Note("Omarchy runs these when their event happens. They are in `~/.config/omarchy/hooks`."),
+        Item::Note("Omarchy runs each script when its event happens. The scripts are in `~/.config/omarchy/hooks`."),
     ]
 }
 
 page! { ENVIRONMENT
-    "Variables" [
-        run(Action::EnvironmentSet, "Add a variable", "Programs opened from now on have it. Yours come first in the list.", "Add")
+    "Environment variables" [
+        run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Your own variables are listed first.", "Add")
             .fields(&[Field::new("name", "Name"), Field::new("value", "Value")]).item(),
         list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").item(),
     ]
@@ -455,91 +455,91 @@ page! { ENVIRONMENT
 // Admin
 
 page! { SYSTEM
-    "Identity" [
-        set(M::SystemHostname, "Hostname", "What other machines call this one. Asks for your password."),
-        set(M::SystemOmarchy, "Omarchy", ""),
-        set(M::SystemChannel, "Channel", ""),
-        set(M::SystemKernel, "Kernel", ""),
-        set(M::SystemUptime, "Running for", ""),
+    "About this machine" [
+        set(M::SystemHostname, "Hostname", "The name of this machine on the network. Asks for your password."),
+        set(M::SystemOmarchy, "Omarchy version", ""),
+        set(M::SystemChannel, "Update channel", ""),
+        set(M::SystemKernel, "Kernel version", ""),
+        set(M::SystemUptime, "Uptime", ""),
     ]
     "Time and region" [
         set(M::SystemTimezone, "Time zone", "Asks for your password."),
-        set(M::SystemNetworkTime, "Set the clock from the internet", "Asks for your password."),
-        set(M::SystemFormats, "Dates and numbers", ""),
+        set(M::SystemNetworkTime, "Set the time automatically", "Asks for your password."),
+        set(M::SystemFormats, "Date and number format", ""),
     ]
     "Updates" [
-        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package, in a window of its own.", "Update").item(),
-        set(M::SystemAutomaticUpdates, "Update automatically", "At night, or later if the machine was off, after a snapshot. Asks for your password now, and not again."),
-        set(M::SystemUpdateReminder, "Tell me about updates", "Looks once a day."),
+        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
+        set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and takes a snapshot first. Asks for your password only once."),
+        set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[
             (While::Says("Yes, the kernel was updated"), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
-        run(Action::SystemSnapshot, "Snapshot", "Keeps the system as it is now, to start from when an update goes wrong.", "Take").item(),
+        run(Action::SystemSnapshot, "Take a snapshot", "Saves the system as it is now, so you can return to it if an update goes wrong.", "Take").item(),
     ]
     "Related" [Item::Link(Hub::Software), Item::Link(Hub::Hardware), Item::Link(Hub::Diagnostics)]
 }
 
 page! { TWEAKS
-    "Memory" [
-        set(M::TweaksSwappiness, "Swappiness", "How readily memory moves to swap. Lower keeps programs in memory."),
-        set(M::TweaksCachePressure, "Cache pressure", "How readily the cache of file names is dropped. 100 is the default."),
-        set(M::TweaksDirtyBackground, "Start writing at", "How much of memory may wait for the disk before writing begins."),
-        set(M::TweaksDirtyRatio, "Hold programs at", "How much may wait before programs have to."),
+    "Memory and disk writes" [
+        set(M::TweaksSwappiness, "Swappiness", "How readily memory is moved to swap. Lower values keep programs in memory."),
+        set(M::TweaksCachePressure, "Cache pressure", "How readily the kernel clears cached file names. 100 is the default."),
+        set(M::TweaksDirtyBackground, "Background write threshold", "How much unwritten data can build up in memory before writing to disk starts."),
+        set(M::TweaksDirtyRatio, "Unwritten data limit", "How much unwritten data can build up before programs have to wait for the disk."),
     ]
-    "System" [
-        set(M::TweaksFileWatches, "File watches", "How many files programs such as editors may watch."),
-        set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free, which keeps them fast."),
-        set(M::TweaksCrashReports, "Tell me about crashes", ""),
-        Item::Note("Every setting on this page asks for your password, except the one about crashes."),
+    "Files and crash reports" [
+        set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch for changes."),
+        set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free once a week, which keeps them fast."),
+        set(M::TweaksCrashReports, "Notify me about crashes", ""),
+        Item::Note("Every setting on this page asks for your password, except crash notifications."),
     ]
 }
 
 page! { OMAFILE
-    "Your settings in a file" [
-        run(Action::OmafileSave, "Save to a file", "Writes your settings as Markdown, which you can read, keep, and share.", "Save as")
+    "Settings file" [
+        run(Action::OmafileSave, "Save settings to a file", "Writes your settings as Markdown, which you can read, keep, and share.", "Save as")
             .file(Asks::Save("omafile.md")).item(),
-        run(Action::OmafileUse, "Use a file", "Changes your settings to the ones in it.", "Choose")
+        run(Action::OmafileUse, "Load settings from a file", "Replaces your settings with the ones in the file.", "Choose")
             .file(Asks::Open(&["md"])).item(),
-        Item::Note("The file has no passwords, and nothing in it can change what needs one."),
+        Item::Note("The file contains no passwords, and can't change settings that need one."),
     ]
     "Related" [Item::Link(Hub::Profiles), Item::Link(Hub::Changes)]
 }
 
 page! { ACCOUNTS
-    "You" [
+    "Your account" [
         set(M::AccountsFullName, "Full name", "Asks for your password."),
-        set(M::AccountsUser, "User", ""),
-        with(M::AccountsPicture, "Picture", "Shown where you sign in.", &[
+        set(M::AccountsUser, "Username", ""),
+        with(M::AccountsPicture, "Picture", "Shown on the login screen.", &[
             (While::Always, run(Action::AccountsSetPicture, "Change the picture", "", "Choose")
                 .file(Asks::Open(&["png", "jpg", "jpeg", "webp"]))),
         ]),
         run(Action::AccountsPassword, "Password", "Changed in a terminal, so Atmos never sees it.", "Change").item(),
-        set(M::AccountsGroups, "Groups", "What you may use."),
+        set(M::AccountsGroups, "Groups", "The groups you belong to, which decide what you can access."),
     ]
     "Related" [Item::Link(Hub::Security)]
 }
 
 page! { SECURITY
-    "From the network" [
-        set(M::SecurityFirewall, "Firewall", "Refuses connections you have not allowed. Asks for your password."),
+    "Network access" [
+        set(M::SecurityFirewall, "Firewall", "Blocks incoming connections you haven't allowed. Asks for your password."),
         set(M::SecuritySshServer, "SSH server", "Lets other machines sign in to this one. Asks for your password."),
-        run(Action::SecuritySetUpSsh, "Set up SSH", "Chooses who may sign in, in a window of its own.", "Set up").item(),
+        run(Action::SecuritySetUpSsh, "Set up SSH", "Choose who can sign in over SSH. Opens in a terminal window.", "Set up").item(),
     ]
-    "Signing in" [
-        with(M::SecurityFingerprint, "Fingerprint", "In place of your password.", &[
+    "Sign-in methods" [
+        with(M::SecurityFingerprint, "Fingerprint", "Use your fingerprint instead of your password.", &[
             (While::Says("Not set up"), run(Action::SecuritySetUpFingerprint, "Set up a fingerprint", "", "Set up")),
             (While::Says("Set up"), run(Action::SecurityRemoveFingerprint, "Remove the fingerprint", "", "Remove")
                 .confirm("You will need your password again.")),
         ]),
-        with(M::SecurityKey, "Security key", "In place of your password.", &[
+        with(M::SecurityKey, "Security key", "Use a hardware key instead of your password.", &[
             (While::Says("Not set up"), run(Action::SecuritySetUpKey, "Set up a security key", "", "Set up")),
             (While::Says("Set up"), run(Action::SecurityRemoveKey, "Remove the security key", "", "Remove")
                 .confirm("You will need your password again.")),
         ]),
     ]
-    "Admin rights" [
-        with(M::SecurityPasswordlessSudo, "Skip the password", "For 15 minutes, for every program you run.", &[
+    "Administrator access" [
+        with(M::SecurityPasswordlessSudo, "Skip password prompts", "Lets every program you run make system changes for 15 minutes.", &[
             (While::Is(false), run(Action::SecurityPasswordlessMinutes, "Allow skipping the password", "", "Allow")
                 .confirm("Until it ends, any program you run can change the whole system without asking.")),
         ]),
@@ -548,31 +548,31 @@ page! { SECURITY
 }
 
 page! { SERVICES
-    "Yours" [
-        Item::Note("Services that are switched on start when you sign in."),
+    "Your services" [
+        Item::Note("Turned on, these services start when you sign in."),
         list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").item(),
     ]
-    "The system's" [
-        Item::Note("Switched on, these start with the machine. Changes ask for your password."),
+    "System services" [
+        Item::Note("These services start with the machine when turned on. Changes ask for your password."),
         list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").item(),
     ]
 }
 
 page! { DIAGNOSTICS
     "Problems" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
-    "Report" [
-        run(Action::DiagnosticsCopy, "Copy a report", "What this machine is and what is wrong, without your name or addresses.", "Copy").item(),
-        run(Action::DiagnosticsSave, "Save a report", "The same, as a file.", "Save as")
+    "Diagnostic report" [
+        run(Action::DiagnosticsCopy, "Copy a report", "Lists your hardware and any problems, without your name or addresses.", "Copy").item(),
+        run(Action::DiagnosticsSave, "Save a report", "Saves the same report as a file.", "Save as")
             .file(Asks::Save("atmos-report.md")).item(),
     ]
     "Related" [Item::Link(Hub::System), Item::Link(Hub::Sentinel)]
 }
 
 page! { CHANGES
-    "Latest" [
-        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "Nothing has been changed yet").find("Search changes").item(),
+    "Recent changes" [
+        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").item(),
     ]
-    "All at once" [
-        run(Action::AtmosReset, "Take back everything", "A window lists what Atmos has changed, and asks first.", "Review").item(),
+    "Undo" [
+        run(Action::AtmosReset, "Undo all changes", "Lists everything Atmos has changed, and asks before undoing it.", "Review").item(),
     ]
 }

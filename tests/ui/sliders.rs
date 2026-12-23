@@ -337,7 +337,7 @@ fn a_value_can_be_typed() {
 #[test]
 fn a_fixed_size_is_not_no_share() {
     let mut s = machine(Hub::Tweaks);
-    let fixed = "A fixed size now. Moving this makes it a share of memory.";
+    let fixed = "Currently a fixed size. Changing this sets a percentage of memory.";
     s.metrics.put(Metric::TweaksDirtyRatio, single(State::Ok, Value::Number(0.0)));
     let mut rt = app(s, (1040.0, 1200.0));
     let count = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
@@ -356,7 +356,7 @@ fn a_fixed_size_is_not_no_share() {
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 1200.0));
     assert_eq!(count(&rt, "Fixed → 15%"), 1);
-    let back = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Take back")).expect("a button");
+    let back = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Undo")).expect("a button");
     let (x, y) = (back.rect[0] + back.rect[2] / 2.0, back.rect[1] + back.rect[3] / 2.0);
     rt.pointer_down(x, y);
     rt.frame(1.0 / 60.0);

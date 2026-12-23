@@ -674,7 +674,7 @@ mod tests {
             ("slow", Hub::Sentinel, "Busiest programs"),
             ("floating", Hub::Windows, "Tiling layout"),
             ("dock", Hub::Bar, "Bar"),
-            ("mac address", Hub::Network, "Network connection"),
+            ("mac address", Hub::Network, "Network adapters"),
             ("problems", Hub::Sentinel, "Needs attention"),
             ("crash", Hub::Sentinel, "Needs attention"),
             ("health", Hub::Sentinel, "Needs attention"),

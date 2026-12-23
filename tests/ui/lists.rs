@@ -710,12 +710,10 @@ fn the_first_control_of_a_row_is_known() {
 /// What stands below a list of its own section stays under the pointer too, as others come into reach.
 #[test]
 fn a_row_below_a_list_stays() {
-    let cases = [
-        (Metric::NetworkWifiNetworks, "network.wifi_join button", 0.0),
-        (Metric::NetworkInterfaces, "network.address copy", -350.0),
-    ];
-    for (table, button, from) in cases {
-        for (more, scrolled) in [(1, from), (3, from), (3, from - 100.0)] {
+    let (table, button) = (Metric::NetworkWifiNetworks, "network.wifi_join button");
+    // The list in full, its beginning out of sight, and nearly all of it.
+    for scrolled in [0.0, -100.0, -200.0, -300.0] {
+        for more in [1, 3] {
             let s = machine(Hub::Network);
             let mut reading = s.metrics.get(table).clone();
             let one = reading.rows[0].clone();

@@ -344,7 +344,6 @@ page! { NETWORK
             .fields(&[Field::new("name", "Name"), Field::new("password", "Password").secret().optional()]).item(),
     ]
     "Network connection" [
-        list(&[M::NetworkInterfaces], lists::interfaces, "No network adapters").item(),
         set(M::NetworkAddress, "IP address", ""),
         set(M::NetworkGateway, "Router address", ""),
         set(M::NetworkReceived, "Download speed", ""),
@@ -356,6 +355,8 @@ page! { NETWORK
     ]
     "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").item()]
     "Internet speed" [run(Action::NetworkSpeedTest, "Speed test", "Measures your download and upload speed.", "Start").item()]
+    // Last, as containers add to it and take from it while they run.
+    "Network adapters" [list(&[M::NetworkInterfaces], lists::interfaces, "No network adapters").item()]
     "Related" [Item::Link(Hub::Bluetooth), Item::Link(Hub::Security)]
 }
 

@@ -468,3 +468,14 @@ fn no_firmware_updates_says_nothing_about_the_devices() {
     let all = texts(&app(machine(Hub::Drivers), (1040.0, 900.0)));
     assert!(!all.contains(&"No firmware updates available".into()) && all.iter().any(|t| t.contains(" → ")), "{all:?}");
 }
+
+/// Containers come and go, each with a network of its own. What the machine is connected with stays put.
+#[test]
+fn the_address_stands_above_the_adapters() {
+    let rt = app(machine(Hub::Network), (1040.0, 2400.0));
+    let shown = rt.elements();
+    let top = |text: &str| shown.iter().find(|e| e.text.as_deref() == Some(text)).expect(text).rect[1];
+    for text in ["IP address", "Router address", "Download speed", "DNS provider", "Speed test"] {
+        assert!(top(text) < top("Network adapters"), "{text}");
+    }
+}

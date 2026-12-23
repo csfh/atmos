@@ -3,18 +3,20 @@
 use rune::tok::{TextStyle, space};
 use rune::{El, LoopSpec, col, el, row, text};
 
-use super::rows::{ICON, ICON_GAP, Progress, TALL_ROW, setting_row};
+use super::rows::{ICON, ICON_GAP, LOW_ROW, Progress, TALL_ROW, setting_row};
 use super::segments::{segments, side_by_side};
+use super::surfaces::rows;
 use super::{CONTROL, ROW_PAD, SWITCH, Ui, safe};
 use crate::metrics::{Kind, Metric, Unit};
 use crate::prefs::Room;
 use crate::theme::{Paint, radius, type_};
 
 /// Makes `e` a placeholder for what is being read. Most readings are there at once, so it waits
-/// a moment before it shows.
+/// a moment before it shows. It begins at its strongest: most are gone before they would get there, and
+/// with less motion a loop stays as it begins.
 pub fn placeholder(p: Paint, e: El) -> El {
-    const PULSE: LoopSpec = LoopSpec::opacity(2.0, 0.0, 0.5, 1.0);
-    e.fill(p.t.control_track).role("image").label("Reading").looping(PULSE).enter_delay(0.15)
+    const PULSE: LoopSpec = LoopSpec::opacity(2.0, 0.0, 1.0, 0.5);
+    e.fill(p.blank).role("image").label("Reading").looping(PULSE).enter_delay(0.15)
 }
 
 /// A placeholder of this size.
@@ -92,4 +94,30 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
             .child(skeleton(p, "control", 56.0, 12.0).ml(space::S3))
     };
     field.into_iter().chain((0..room.rows).map(item)).collect()
+}
+
+/// Cards of a list that is being read, each with a heading and its settings, in the room they took the last
+/// time.
+pub fn skeleton_cards(p: Paint, key: &str, room: Option<Room>) -> Vec<El> {
+    const LABELS: [f32; 4] = [80.0, 48.0, 64.0, 72.0];
+    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 3.0 * (LOW_ROW + 1.0) });
+    let settings = (room.height / room.rows.max(1) as f32 - TALL_ROW).max(0.0);
+    let count = (settings / LOW_ROW).round() as usize;
+    let line = |i: usize| {
+        row()
+            .key(safe(&format!("{key} reading {i}")))
+            .w_full()
+            .h(settings / count as f32 - p.hair)
+            .px(ROW_PAD)
+            .center_y()
+            .justify_between()
+            .child(skeleton(p, "label", LABELS[i % LABELS.len()], 12.0))
+            .child(skeleton(p, "control", 120.0, CONTROL))
+    };
+    let card = |i: usize| {
+        let heading = col().key("heading").w_full().h(TALL_ROW).px(ROW_PAD).justify_center().gap(space::S2);
+        let heading = heading.child(skeleton(p, "label", 128.0, 12.0)).child(skeleton(p, "hint", 56.0, 10.0));
+        rows(p, std::iter::once(heading).chain((0..count).map(line)).collect()).key(format!("unread-{i}"))
+    };
+    (0..room.rows).map(card).collect()
 }

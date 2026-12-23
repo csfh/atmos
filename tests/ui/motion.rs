@@ -268,7 +268,10 @@ fn lists_being_read_stay_in_their_cards() {
                 s.metrics.put(metric, reading(State::Pending, []));
             }
             let all = app(s, (width, 1400.0)).elements();
-            for control in all.iter().filter(|e| e.path.contains(" reading ") && e.path.ends_with("/control")) {
+            // The cards of the displays are laid out in their own way.
+            let of_a_row =
+                |path: &str| path.contains(" reading ") && path.ends_with("/control") && !path.contains("/unread-");
+            for control in all.iter().filter(|e| of_a_row(&e.path)) {
                 let row = control.path.strip_suffix("/control").unwrap();
                 let of = |end: &str| all.iter().find(|e| e.path == format!("{row}{end}")).unwrap().rect;
                 let (card, labels, hint, control) = (of(""), of("/labels"), of("/labels/hint"), control.rect);
@@ -390,4 +393,40 @@ fn a_page_stays_where_it_is_pressed() {
         }
         assert_eq!(undo(&mut rt), start(false));
     }
+}
+
+/// Placeholders are at their strongest as they appear, as most are gone a moment later. With less motion they
+/// stay so.
+#[test]
+fn placeholders_are_seen_at_once() {
+    for still in [false, true] {
+        let mut rt = app(AppState { active_hub: Hub::Hardware, ..AppState::default() }, (1040.0, 900.0));
+        rt.reduced_motion = still;
+        rt.state.active_hub = Hub::Sound;
+        rt.invalidate();
+        for _ in 0..24 {
+            rt.frame(1.0 / 60.0);
+        }
+        let all = rt.elements();
+        let blank = all.iter().find(|e| !e.exiting && e.label.as_deref() == Some("Reading")).unwrap();
+        assert!(blank.opacity > 0.8, "{still}: {}", blank.opacity);
+    }
+}
+
+/// While displays are read, their cards have a heading and a line for each setting, and are as high as before.
+#[test]
+fn cards_of_displays_keep_their_shape() {
+    let read = app(machine(Hub::Displays), (1040.0, 1800.0));
+    let cards = |rt: &Runtime<AppState>, name: &str| -> Vec<[f32; 4]> {
+        let own = |path: &str| path.rsplit('/').next().is_some_and(|key| key.starts_with(name));
+        rt.elements().iter().filter(|e| own(&e.path)).map(|e| e.rect).collect()
+    };
+    let after = cards(&read, "card ");
+    let rt = app(unread(Hub::Displays, read.state.prefs.clone()), (1040.0, 1800.0));
+    let before = cards(&rt, "unread-");
+    assert!(!after.is_empty() && before.len() == after.len(), "{before:?} {after:?}");
+    let end = |all: &[[f32; 4]]| all.last().map(|[_, y, _, h]| y + h).unwrap();
+    assert!((end(&before) - end(&after)).abs() < 1.0, "{before:?} {after:?}");
+    let lines = rt.elements().iter().filter(|e| e.path.contains("/unread-0/") && e.path.ends_with("/control")).count();
+    assert_eq!(lines, 3, "resolution, scale and rotation");
 }

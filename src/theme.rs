@@ -151,6 +151,8 @@ pub struct Paint {
     pub danger_fill: Color,
     /// Text on a danger fill.
     pub on_danger: Color,
+    /// What stands in for a reading, at its strongest. It pulses down to half of that, which has to show too.
+    pub blank: Color,
     /// The shadow of what floats over the page.
     pub lift: Color,
     pub hair: f32,
@@ -347,6 +349,7 @@ impl Paint {
             danger,
             danger_fill,
             on_danger: label(danger_fill, Color::WHITE),
+            blank: ink.alpha(0.13),
             lift: Color::BLACK.alpha(if dark { 0.36 } else { 0.13 }),
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
@@ -459,6 +462,12 @@ mod tests {
                     }
                     let knob = contrast(p.t.knob, laid(off, p.t.card));
                     assert!(knob >= 3.0, "{theme} knob of a switch that is off: {knob:.2}");
+                }
+                for (when, blank, min) in
+                    [("first", p.blank, 1.2), ("at its faintest", p.blank.alpha(p.blank.a / 2.0), 1.09)]
+                {
+                    let got = contrast(laid(blank, p.t.card), p.t.card);
+                    assert!(got >= min, "{theme} placeholder {when}: {got:.3}");
                 }
                 let icon = contrast(p.icon_on_accent, p.accent);
                 assert!(icon >= 3.0, "{theme} icon on the accent: {icon:.2}");

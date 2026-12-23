@@ -16,8 +16,8 @@ use crate::ui::kit::{
     self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
     absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
     marked, meter, no_match, note_row, picker, problem_row, rows, safe, said_width, segmented, separator, setting_row,
-    shortcuts, side_by_side, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
-    together, toggle_switch, typed_value, value_row, value_text,
+    shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row,
+    switchable, tipped, together, toggle_switch, typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -182,10 +182,14 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
 
 /// A list with a card for each entry, as each has the same settings as the others.
 fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
+    let had = u.s.prefs.lists.get(&room_key(u.s.active_hub, &item.key())).copied();
+    if list.metrics.iter().any(|metric| u.reading(*metric)) && had.is_none_or(|room| room.rows > 0) {
+        return skeleton_cards(u.p, &item.key(), had);
+    }
     let mut all = row_of(u, item);
     let entries = list.entries(u.s);
     if entries.is_empty() {
-        // A note, or a row for each that was there the last time.
+        // A note.
         return all.into_iter().enumerate().map(|(i, row)| rows(u.p, vec![row]).key(format!("unread-{i}"))).collect();
     }
     let mut out: Vec<El> = Vec::new();

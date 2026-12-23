@@ -13,6 +13,8 @@ use crate::ui::{charts, page};
 
 /// How far back the recent samples of processor usage go, in milliseconds.
 pub const RECENT: i64 = 120_000;
+/// What one point of it stands for. atmosd reads the processor this often while no window is open.
+pub const STEP: i64 = 10_000;
 
 /// Seconds after which what says how long ago something was is written again.
 const AGES: f64 = 30.0;
@@ -372,8 +374,8 @@ fn sample(s: &mut AppState) -> bool {
             s.metrics.look_back(&Chart { metric: Metric::CpuUsage, span_ms: RECENT + GAP, points: 15 });
         }
         s.recent.push((at, v as f32));
-        // The last one that is too old says where the line comes from.
-        let old = s.recent.partition_point(|(then, _)| at - then > RECENT);
+        // The last one that is too old says where the line comes from, and all of its step are averaged.
+        let old = s.recent.partition_point(|(then, _)| at - then > RECENT + 2 * STEP);
         s.recent.drain(..old.saturating_sub(1));
         new = true;
     }

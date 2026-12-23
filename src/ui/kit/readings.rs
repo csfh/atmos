@@ -7,7 +7,7 @@ use super::skeletons::skeleton_line;
 use super::surfaces::{card, icon_badge};
 use super::tips::told_whole;
 use super::{ROW_PAD, Ui};
-use crate::live::RECENT;
+use crate::live::{RECENT, STEP};
 use crate::metrics::Metric;
 use crate::theme::{Paint, type_};
 
@@ -106,10 +106,11 @@ fn meter_in(p: Paint, label: &str, ratio: f64, color: Color) -> El {
 pub fn sparkline(p: Paint, label: &str, samples: &[(i64, f32)], height: f32) -> El {
     let ground = el().key("ground").absolute(0.0, height - 1.0).w_full().h(1.0).fill(p.t.control_track).a11y_hidden();
     let frame = el().key("sparkline").role("image").label(label).w_full().h(height).child(ground);
-    if samples.len() < 2 {
-        return frame; // one sample says nothing about how it went
+    let points = evened(samples);
+    if points.len() < 2 {
+        return frame; // one says nothing about how it went
     }
-    let line = trail(samples, height);
+    let line = trail(&points, height);
     let mut area = line.clone();
     area.extend([[line[line.len() - 1][0], height], [TRAIL, height]]);
     let shape = rune::shape::Shape::new().view_box(TRAIL, height);
@@ -118,6 +119,22 @@ pub fn sparkline(p: Paint, label: &str, samples: &[(i64, f32)], height: f32) -> 
 
 /// How wide the line of a [`sparkline`] is before it is stretched to its place.
 const TRAIL: f32 = 300.0;
+
+/// One point for each step of time, the average of what was read in it. What atmosd read before the window was
+/// open is like that already, and every second drawn by itself would be a jagged end on a smooth line. The
+/// newest is the average of the last such time, so that it doesn't jump as a step begins.
+fn evened(samples: &[(i64, f32)]) -> Vec<(i64, f32)> {
+    let Some(&(newest, _)) = samples.last() else { return Vec::new() };
+    let average = |of: &[(i64, f32)]| of.iter().map(|(_, v)| *v).sum::<f32>() / of.len() as f32;
+    let steps = samples.chunk_by(|(a, _), (b, _)| a.div_euclid(STEP) == b.div_euclid(STEP));
+    // The middle of what was read, not of the step, as it may have begun late.
+    let middle = |of: &[(i64, f32)]| (of[0].0 + of[of.len() - 1].0) / 2;
+    let mut points: Vec<_> = steps.map(|of| (middle(of), average(of))).collect();
+    points.pop();
+    let last = samples.partition_point(|(at, _)| newest - at >= STEP);
+    points.push((newest, average(&samples[last..])));
+    points
+}
 
 /// The line of a [`sparkline`] from its right end, where the newest sample is.
 fn trail(samples: &[(i64, f32)], height: f32) -> Vec<[f32; 2]> {
@@ -157,5 +174,24 @@ mod tests {
             assert!(line.is_sorted_by(|a, b| a[0] > b[0]), "{shift}: {line:?}");
             assert_eq!((line[0][0], line[line.len() - 1][0]), (TRAIL, 0.0), "{shift}");
         }
+    }
+
+    /// What was read each second is as calm as what was read every ten before.
+    #[test]
+    fn a_small_chart_is_as_smooth_at_its_end() {
+        let mut samples: Vec<_> = (0..6).map(|i| (i * STEP + 5000, 30.0)).collect();
+        // It goes up and down all the time, by 30 on average.
+        samples.extend((60..95).map(|i| (i * 1000, if i % 2 == 0 { 5.0 } else { 55.0 })));
+        let points = evened(&samples);
+        assert_eq!(points.len(), 6 + 3 + 1);
+        assert_eq!(points.last().unwrap().0, 94_000, "it goes on to the newest");
+        assert!(points.iter().all(|(_, v)| (v - 30.0).abs() < 0.1), "{points:?}");
+        assert!(points.is_sorted_by(|a, b| a.0 < b.0), "{points:?}");
+
+        // Only the end moves while a step goes on.
+        samples.push((95_000, 90.0));
+        assert_eq!(evened(&samples)[..9], points[..9]);
+        assert!(evened(&[]).is_empty());
+        assert_eq!(evened(&[(7, 4.0)]), [(7, 4.0)]);
     }
 }

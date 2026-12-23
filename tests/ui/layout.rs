@@ -802,3 +802,45 @@ fn all_that_is_pressed_is_large_enough_and_has_its_own_name() {
     }
     assert!(seen > 600, "only {seen} names");
 }
+
+/// A service of the same name may run for the machine and for the user. Neither the controls nor the question
+/// leave open which one is meant.
+#[test]
+fn services_of_one_name_are_told_apart() {
+    let mut s = machine(Hub::Services);
+    for (table, count) in [(Metric::ServicesUser, 30), (Metric::ServicesSystem, 40)] {
+        let mut read = s.metrics.get(table).clone();
+        let row = read.rows[0].clone();
+        read.rows = (0..count)
+            .map(|i| {
+                let mut row = row.clone();
+                row["name"] =
+                    json!(if i == 0 { "dbus-broker.service".into() } else { format!("{}-{i}.service", table.name()) });
+                (row["running"], row["failed"], row["state"]) = (json!(true), json!(false), json!("running"));
+                row
+            })
+            .collect();
+        s.metrics.put(table, read);
+        s.shown.insert(format!("list {}", table.name()), usize::MAX);
+    }
+    let mut rt = app(s, (1040.0, 8000.0));
+    let mut names = std::collections::BTreeSet::new();
+    let said = super::spoken(&rt).into_iter().filter(|(node, _)| node["role"] == "button");
+    for (node, _) in said {
+        let name = node["name"].as_str().unwrap_or_default().to_string();
+        assert!(names.insert(name.clone()), "“{name}” is there twice");
+    }
+    for name in ["Show fewer services", "Show fewer system services", "Stop: dbus-broker, system service"] {
+        assert!(names.contains(name), "{name}: {names:?}");
+    }
+    for (list, title) in [
+        ("services.user", "Restart your service dbus-broker?"),
+        ("services.system", "Restart the system service dbus-broker?"),
+    ] {
+        press(&mut rt, &format!("list {list} dbus-broker.service button 0"));
+        assert!(texts(&rt).contains(&title.into()), "{:?}", texts(&rt));
+        rt.state.overlay = None;
+        rt.invalidate();
+        settle(&mut rt);
+    }
+}

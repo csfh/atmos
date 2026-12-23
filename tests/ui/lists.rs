@@ -53,7 +53,7 @@ fn a_long_list_is_built_where_it_is_looked_at() {
         rt.wheel(700.0, 400.0, -100.0);
         settle(&mut rt);
     }
-    assert!(texts(&rt).contains(&format!("Show all {ALL}")));
+    assert!(texts(&rt).contains(&format!("Show all {ALL} packages")));
     press(&mut rt, "list software.packages more");
 
     let long = find(&rt, list).unwrap()[3];

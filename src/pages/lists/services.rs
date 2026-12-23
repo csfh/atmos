@@ -76,6 +76,12 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let about =
         if about.trim_end_matches(".service") == name.trim_end_matches(".service") { String::new() } else { about };
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
+    // Some are there twice, once for the machine and once for the user, and end something else.
+    let which = if user { "your service" } else { "the system service" };
+    let asks = |verb: &str| Some(format!("{verb} {which} {title}?"));
+    if !user {
+        entry.apart = "system service".into();
+    }
     // Atmos doesn't stop what it depends on.
     if user && name == "atmosd.service" {
         return entry;
@@ -86,12 +92,12 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let stop = || {
         let stop = Button::run("Stop", call(Action::ServicesStop));
         let asked = "Anything that depends on this service stops working until it is started again.";
-        stop.confirm(ends_with(user, &name).unwrap_or(asked))
+        Button { title: asks("Stop"), ..stop.confirm(ends_with(user, &name).unwrap_or(asked)) }
     };
     let restart = || {
         let restart = Button::run("Restart", call(Action::ServicesRestart));
         match ends_with(user, &name) {
-            Some(asked) => restart.confirm(asked),
+            Some(asked) => Button { title: asks("Restart"), ..restart.confirm(asked) },
             None => restart,
         }
     };

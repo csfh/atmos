@@ -286,9 +286,9 @@ page! { SOUND
 
 page! { CAPTURE
     "Screenshots" [
-        run(Action::CaptureScreenshot, "Capture part of the screen", "Drag to select an area, or click a window.", "Take")
+        run(Action::CaptureScreenshot, "Capture part of the screen", "Drag to select an area, or click a window.", "Capture")
             .args(&[("area", Arg::Text("smart"))]).item(),
-        run(Action::CaptureScreenshot, "Capture the whole screen", "Captures the screen that this window is on.", "Take").args(&[("area", Arg::Text("fullscreen"))]).item(),
+        run(Action::CaptureScreenshot, "Capture the whole screen", "Captures the screen that this window is on.", "Capture").args(&[("area", Arg::Text("fullscreen"))]).item(),
         set(M::CaptureScreenshotFolder, "Save screenshots in", ""),
         set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats are converted from a PNG, which is deleted after a minute."),
     ]

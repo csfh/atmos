@@ -15,7 +15,7 @@ use atmos::{AppState, Hub};
 #[test]
 fn code_in_a_failure_is_set_apart() {
     const WHY: &str = "Atmos needs this service to make changes. Use `atmos service stop` in a terminal";
-    let told = "Atmos needs this service to make changes. Use atmos service stop in a terminal";
+    let told = "Atmos needs this service to make changes. Use atmos service stop in a terminal.";
     let shown = |rt: &Runtime<AppState>, key: &str| {
         rt.elements().into_iter().find(|e| e.path.contains(key) && e.text.as_deref().is_some_and(|t| plain(t) == told))
     };
@@ -52,7 +52,7 @@ fn a_switch_asks_and_tells_how_it_went() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rt.state.metrics.flag(Metric::WindowsBlur), Some(was));
-    assert!(texts(&rt).contains(&"Hyprland refused it".into()));
+    assert!(texts(&rt).contains(&"Hyprland refused it.".into()));
     press(&mut rt, "nav-home");
     assert_eq!(rt.state.metrics.work("windows.blur"), None);
 }
@@ -73,7 +73,7 @@ fn a_service_says_why_it_failed() {
         settle(rt);
     };
     let says =
-        |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "A did not start: its program ended with an error");
+        |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "A did not start: its program ended with an error.");
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, table("running"));
     let mut rt = app(s, (1040.0, 1200.0));
@@ -462,13 +462,13 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(announced(&rt), ["Hyprland refused it"]);
+    assert_eq!(announced(&rt), ["Hyprland refused it."]);
     assert_eq!(about(&rt, "workspaces.swipe"), hint);
     // Whoever comes back to it is told.
     key(&mut rt, Key::Tab);
     assert_eq!(about(&rt, "workspaces.swipe"), hint, "it changes in the moment the focus leaves");
     (0..30).for_each(|_| _ = rt.frame(1.0 / 60.0));
-    assert_eq!(about(&rt, "workspaces.swipe"), "Hyprland refused it");
+    assert_eq!(about(&rt, "workspaces.swipe"), "Hyprland refused it.");
 
     // What a dialog asks about is read as it opens.
     let mut rt = app(machine(Hub::Network), (1040.0, 6000.0));
@@ -646,7 +646,7 @@ fn the_last_change_is_taken_back() {
     undo(&mut rt, false);
     assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);
     answer(&mut rt, Err("the microphone is gone".into()));
-    assert!(texts(&rt).iter().any(|t| t == "The microphone is gone"), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| t == "The microphone is gone."), "{:?}", texts(&rt));
     // That can be tried again.
     undo(&mut rt, false);
     assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);

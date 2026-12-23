@@ -116,7 +116,7 @@ fn a_failed_trial_leaves_room_for_the_page() {
             rt.pointer_move(why[0] + 5.0, why[1] + 5.0);
             settle(&mut rt);
             let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
-            assert!(tip.is_some_and(|tip| tip.ends_with("left on device")), "{window:?}");
+            assert!(tip.is_some_and(|tip| tip.ends_with("left on device.")), "{window:?}");
         }
     }
 }

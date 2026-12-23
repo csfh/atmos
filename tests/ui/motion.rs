@@ -53,7 +53,7 @@ fn nothing_moves_when_a_change_has_gone_through() {
                     rt.state.metrics.fail(&work, "It was refused".into());
                     rt.invalidate();
                     settle(&mut rt);
-                    told += usize::from(texts(&rt).contains(&"It was refused".into()));
+                    told += usize::from(texts(&rt).contains(&"It was refused.".into()));
                     for ((path, was), (_, now)) in before.iter().zip(places(&rt)) {
                         assert!(
                             (was - now).abs() < 0.6,

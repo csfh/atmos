@@ -90,7 +90,7 @@ fn only_what_makes_sense_is_offered() {
     rt.state.metrics.put(Metric::CaptureRecording, now("ok", json!(false)));
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.find("capture.stop button").is_none() && texts(&rt).contains(&"It goes on".into()));
+    assert!(rt.find("capture.stop button").is_none() && texts(&rt).contains(&"It goes on.".into()));
 }
 
 /// What has no known size says nothing about it, and not that it is empty.

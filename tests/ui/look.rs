@@ -38,8 +38,11 @@ fn a_theme_card_tells_how_picking_it_went() {
     rt.state.metrics.answer(1_000_001, Err(reason.into()));
     rt.invalidate();
     settle(&mut rt);
-    let told: Vec<_> =
-        rt.elements().into_iter().filter(|e| e.text.as_deref().is_some_and(|t| plain(t) == reason)).collect();
+    let told: Vec<_> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| e.text.as_deref().is_some_and(|t| plain(t) == format!("{reason}.")))
+        .collect();
     assert_eq!(told.len(), 1);
     assert!(told[0].path.contains("theme-catppuccin-latte/"));
     still(&rt, before, "refused");
@@ -218,7 +221,7 @@ fn displays_are_arranged_by_dragging() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rect_of(&rt, "display B"), b);
-    assert!(texts(&rt).contains(&"The displays did not move".into()), "{:?}", texts(&rt));
+    assert!(texts(&rt).contains(&"The displays did not move.".into()), "{:?}", texts(&rt));
 
     // A press alone, or a drag that ends where it began, changes nothing.
     rt.state.metrics.unsent.clear();
@@ -467,7 +470,7 @@ fn each_display_has_its_own_brightness() {
     assert!(texts(&rt).contains(&"Brightness: Dell U2720Q".into()), "{:?}", texts(&rt));
     write(&mut rt, "400");
     press(&mut rt, "dialog-accept");
-    assert!(rt.state.metrics.unsent.is_empty() && texts(&rt).contains(&"100% is the most".into()), "{:?}", texts(&rt));
+    assert!(rt.state.metrics.unsent.is_empty() && texts(&rt).contains(&"100% is the most.".into()), "{:?}", texts(&rt));
     write(&mut rt, "\u{8}");
     key(&mut rt, Key::Escape);
     press(&mut rt, "displays.brightness DP-2 type");
@@ -561,11 +564,11 @@ fn a_workspace_moves_with_all_it_has() {
 
     assert_eq!(choose(&mut rt, "-"), release);
     answer(&mut rt, Err("Hyprland is busy".into()));
-    assert!(says(&rt, "Hyprland is busy"), "{:?}", texts(&rt));
+    assert!(says(&rt, "Hyprland is busy."), "{:?}", texts(&rt));
     // It is no news once something else was chosen.
     assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
     answer(&mut rt, Ok(String::new()));
-    assert!(!says(&rt, "Hyprland is busy"));
+    assert!(!says(&rt, "Hyprland is busy."));
     assert_eq!(choose(&mut rt, "-"), release);
     answer(&mut rt, Ok(String::new()));
     undo(&mut rt);

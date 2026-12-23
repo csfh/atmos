@@ -15,7 +15,7 @@ use crate::metrics::{
 };
 use crate::pages::{Button, Does, Entry, Found, Mark, logged, write};
 use crate::state::AppState;
-use crate::ui::kit::sentence;
+use crate::ui::kit::capital;
 
 /// What a value is called where it is chosen.
 pub fn named(s: &AppState, metric: Metric, value: &Value) -> String {
@@ -321,7 +321,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
             None if r.name.starts_with("services.") => service_title(text),
             None if r.name == Action::DisplaysArrange.name() => {
                 let told = arrange::told_change(text, &s.metrics.table::<DisplaysConnectedRow>());
-                told.unwrap_or_else(|| sentence(text.strip_prefix("Displays: ").unwrap_or(text)))
+                told.unwrap_or_else(|| capital(text.strip_prefix("Displays: ").unwrap_or(text)))
             }
             None => text.to_string(),
         };

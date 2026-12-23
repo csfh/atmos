@@ -112,7 +112,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         press(&mut rt, if close { "toast-close" } else { "toast-show" });
         assert!(rt.state.toasts.is_empty());
         assert_eq!(rt.state.active_hub, if close { Hub::Sound } else { Hub::Network });
-        assert_eq!(texts(&rt).contains(&"No connection".into()), !close, "its page tells it once more");
+        assert_eq!(texts(&rt).contains(&"No connection.".into()), !close, "its page tells it once more");
     }
 
     // Somebody who came back in time reads it on the page.
@@ -156,7 +156,7 @@ fn a_toast_leads_to_its_row() {
         let [_, y, _, h] = rect_of(&rt, "/list services.user unit097.service");
         assert!(y > 50.0 && y + h < 770.0, "{now}: it is out of sight at {y}");
         // It says why once more, and the system's of the same name doesn't.
-        let said = texts(&rt).iter().filter(|t| *t == "A did not start: its program ended with an error").count();
+        let said = texts(&rt).iter().filter(|t| *t == "A did not start: its program ended with an error.").count();
         assert_eq!(said, 1, "{now}");
         // Tab goes on from there.
         key(&mut rt, Key::Tab);
@@ -185,7 +185,7 @@ fn long_toasts_leave_room_for_each_other() {
     rt.pointer_move(on[0] + 5.0, on[1] + 5.0);
     settle(&mut rt);
     let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text).unwrap();
-    assert!(tip.starts_with("Couldn't write") && tip.ends_with("left on device"), "{tip}");
+    assert!(tip.starts_with("Couldn't write") && tip.ends_with("left on device."), "{tip}");
 }
 
 /// Toasts stay on the page in a small window, too: beside the sidebar, and below the title bar,
@@ -246,7 +246,7 @@ fn an_announcement_is_told_once() {
     rt.state.metrics.answer(1_000_001, Err("no connection".into()));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(announced(&rt), ["Speed test: No connection"]);
+    assert_eq!(announced(&rt), ["Speed test: No connection."]);
     let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
     for button in ["Show: Speed test", "Close: Speed test"] {
         assert!(names.iter().any(|name| name == button), "{button}");

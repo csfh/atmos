@@ -80,6 +80,12 @@ pub fn bare(words: &str) -> String {
 
 /// What atmosd says went wrong, as a sentence of its own. It writes its reasons to follow a colon.
 pub fn sentence(reason: &str) -> String {
+    let said = capital(reason.trim_end());
+    if said.is_empty() || said.ends_with(['.', '!', '?', '…', ':']) { said } else { said + "." }
+}
+
+/// With a capital to begin with.
+pub fn capital(reason: &str) -> String {
     let first = reason.split(' ').next().unwrap_or_default();
     let mut rest = reason.chars();
     match rest.next() {

@@ -306,7 +306,7 @@ fn a_value_can_be_typed() {
     write(&mut rt, "2 h");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(says(&rt, "1 h is the most") && rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
+    assert!(says(&rt, "1 h is the most.") && rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
     for _ in 0..3 {
         key(&mut rt, Key::Backspace);
     }

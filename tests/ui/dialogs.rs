@@ -17,13 +17,13 @@ fn a_dialog_asks_for_what_is_missing() {
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "profiles.save button");
     assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
-    assert!(!says(&rt, "Enter a name"), "it complains before anything was done");
+    assert!(!says(&rt, "Enter a name."), "it complains before anything was done");
     press(&mut rt, "dialog-accept");
     assert!(rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty(), "it went on without a name");
-    assert!(says(&rt, "Enter a name"));
+    assert!(says(&rt, "Enter a name."));
     // The field has the keyboard, and typing takes the message away.
     write(&mut rt, "Evening!");
-    assert!(!says(&rt, "Enter a name"));
+    assert!(!says(&rt, "Enter a name."));
     key(&mut rt, Key::Enter);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
@@ -35,7 +35,7 @@ fn a_dialog_asks_for_what_is_missing() {
     rt.state.metrics.answer(1_000_001, Err(reason.into()));
     rt.invalidate();
     settle(&mut rt);
-    let shown = "A name can have up to 40 letters, digits, spaces, and dashes";
+    let shown = "A name can have up to 40 letters, digits, spaces, and dashes.";
     assert!(says(&rt, shown) && !says(&rt, "Working…"));
     assert_eq!(rt.state.typed("dialog-name"), "Evening!");
     key(&mut rt, Key::Backspace);
@@ -71,7 +71,7 @@ fn a_dialog_asks_for_what_is_missing() {
     rt.invalidate();
     settle(&mut rt);
     let row = rect_of(&rt, "/list profiles.saved Night");
-    let told = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("The disk is full")).map(|e| e.rect);
+    let told = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("The disk is full.")).map(|e| e.rect);
     let told: Vec<_> = told.collect();
     assert!(told.len() == 1 && told[0][1] >= row[1] && told[0][1] < row[1] + row[3], "{told:?} in {row:?}");
     assert!(rt.state.toasts.is_empty());
@@ -162,7 +162,7 @@ fn a_refusal_goes_once_it_is_corrected() {
     rt.state.metrics.fail("network.wifi_join Hidden", "the password is incorrect".into());
     rt.invalidate();
     settle(&mut rt);
-    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect".into());
+    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect.".into());
     let typed_in = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
     assert!(says(&rt));
     let (why, field) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-password-field"));
@@ -676,9 +676,9 @@ fn arrows_step_a_number_that_is_typed() {
     write(&mut rt, "999");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(texts(&rt).contains(&"40 px is the most".to_string()));
+    assert!(texts(&rt).contains(&"40 px is the most.".to_string()));
     step(&mut rt, Key::Down, false, "40 px");
-    assert!(!texts(&rt).contains(&"40 px is the most".to_string()));
+    assert!(!texts(&rt).contains(&"40 px is the most.".to_string()));
     write(&mut rt, "twelve");
     step(&mut rt, Key::Up, false, "6 px");
     key(&mut rt, Key::Enter);

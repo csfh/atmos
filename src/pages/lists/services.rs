@@ -1,14 +1,18 @@
 //! The services of systemd.
 
-use super::entries;
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
 use crate::pages::{Button, Entry};
 use crate::state::AppState;
 
 /// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
-/// is `print-applet`.
+/// is `print-applet`, and `dbus-:1.39-org.a11y.atspi.Registry@0.service`, with the numbers that it was
+/// started for, is `org.a11y.atspi.Registry`.
 pub(super) fn service_title(name: &str) -> String {
     let name = name.trim_end_matches(".service");
+    let called = |bus: &str| Some(bus.split_once('-')?.1.rsplit_once('@')?.0.to_string());
+    if let Some(name) = name.strip_prefix("dbus-:").and_then(called) {
+        return name;
+    }
     let name = name.strip_suffix("@autostart").map_or(name, |app| app.strip_prefix("app-").unwrap_or(app));
     let mut parts = name.split("\\x");
     let mut title = parts.next().unwrap_or_default().to_string();
@@ -84,13 +88,20 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
 }
 
 pub fn user_services(s: &AppState) -> Vec<Entry> {
-    entries(s, |r: ServicesUserRow| {
-        // The two tables have the same columns.
+    // The two tables have the same columns.
+    let same = |r: ServicesUserRow| {
         let ServicesUserRow { name, about, state, running, failed, at_start, can_enable } = r;
-        service(true, ServicesSystemRow { name, about, state, running, failed, at_start, can_enable })
-    })
+        ServicesSystemRow { name, about, state, running, failed, at_start, can_enable }
+    };
+    in_order(true, s.metrics.table().into_iter().map(same).collect())
 }
 
 pub fn system_services(s: &AppState) -> Vec<Entry> {
-    entries(s, |r: ServicesSystemRow| service(false, r))
+    in_order(false, s.metrics.table())
+}
+
+/// What failed comes first, and then what runs, each by the name that is shown.
+fn in_order(user: bool, mut all: Vec<ServicesSystemRow>) -> Vec<Entry> {
+    all.sort_by_cached_key(|r| (!r.failed, !r.running, service_title(&r.name).to_lowercase()));
+    all.into_iter().map(|r| service(user, r)).collect()
 }

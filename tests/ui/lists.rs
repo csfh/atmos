@@ -978,7 +978,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
         settle(rt);
     };
     let services = |count: usize| {
-        let row = |i: usize| json!({"name": format!("unit-{i}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
         Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) }
     };
     let (user, system) = ("list services.user", "list services.system");
@@ -1009,7 +1009,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     let field = rect_of(&rt, "/list services.system");
     assert!(field[1] > 48.0 && field[1] + field[3] < 700.0, "it is in sight: {field:?}");
     // So is some of what it finds.
-    let fourth = rect_of(&rt, "/list services.system unit-3.service");
+    let fourth = rect_of(&rt, "/list services.system unit-03.service");
     assert!(fourth[1] + fourth[3] < 700.0, "{fourth:?}");
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![], true));
@@ -1059,4 +1059,37 @@ fn ctrl_f_searches_the_list_of_the_page() {
     assert!(rt.state.overlay.is_some());
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![], false));
+}
+
+/// The order is that of the names on the page, not of what systemd calls them.
+#[test]
+fn services_are_in_the_order_of_their_names() {
+    let row = |(name, running, failed): (&str, bool, bool)| json!({"name": name, "about": "", "state": "running", "running": running, "failed": failed, "at_start": false, "can_enable": false});
+    let all = [
+        ("app-print\\x2dapplet@autostart.service", true, false),
+        ("at-spi-dbus-bus.service", true, false),
+        ("dbus-:1.39-org.a11y.atspi.Registry@0.service", true, false),
+        ("dbus-broker.service", true, false),
+        ("NetworkManager.service", true, false),
+        ("alsa.service", false, false),
+        ("zram.service", false, true),
+    ];
+    let mut s = machine(Hub::Services);
+    for (metric, list) in
+        [(Metric::ServicesUser, "list services.user"), (Metric::ServicesSystem, "list services.system")]
+    {
+        s.metrics.put(metric, Reading { rows: all.map(row).to_vec(), ..reading(State::Ok, []) });
+        let entries = atmos::pages::list_of(Hub::Services, list).unwrap().entries(&s);
+        let names: Vec<_> = entries.iter().map(|e| e.title.as_str()).collect();
+        let want = [
+            "zram",
+            "at-spi-dbus-bus",
+            "dbus-broker",
+            "NetworkManager",
+            "org.a11y.atspi.Registry",
+            "print-applet",
+            "alsa",
+        ];
+        assert_eq!(names, want);
+    }
 }

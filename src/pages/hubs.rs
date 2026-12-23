@@ -566,10 +566,12 @@ page! { SECURITY
 
 page! { SERVICES
     "Your services" [
+        // Most have none, and nothing else would say why.
+        Item::Note("Most services without a switch start when something needs them."),
         list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", Switches("Starts at login")).item(),
     ]
     "System services" [
-        Item::Note("Changes ask for your password."),
+        Item::Note("Changes ask for your password. Most services without a switch start when something needs them."),
         list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", Switches("Starts at boot")).item(),
     ]
 }

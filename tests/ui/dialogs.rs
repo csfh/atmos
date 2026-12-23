@@ -396,7 +396,7 @@ fn dialogs_say_what_they_are_for() {
     assert!(name.0.starts_with("Full name|Asks for your password.|") && !name.0.contains("New value"), "{name:?}");
     let volume = said(Hub::Sound, "audio.microphone_volume type");
     assert!(
-        volume.0.starts_with("Microphone volume|From 0% to 100%.") && volume.1 == "Microphone volume",
+        volume.0.starts_with("Microphone volume|Type a value from 0% to 100%.") && volume.1 == "Microphone volume",
         "{volume:?}"
     );
     let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
@@ -685,9 +685,9 @@ fn arrows_step_a_number_that_is_typed() {
     write(&mut rt, "999");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(texts(&rt).contains(&"40 px is the most.".to_string()));
+    assert!(texts(&rt).contains(&"The highest value is 40 px.".to_string()));
     step(&mut rt, Key::Down, false, "40 px");
-    assert!(!texts(&rt).contains(&"40 px is the most.".to_string()));
+    assert!(!texts(&rt).contains(&"The highest value is 40 px.".to_string()));
     write(&mut rt, "twelve");
     step(&mut rt, Key::Up, false, "6 px");
     key(&mut rt, Key::Enter);

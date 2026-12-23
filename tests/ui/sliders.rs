@@ -301,12 +301,16 @@ fn a_value_can_be_typed() {
     let says = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|t| t == words);
 
     press(&mut rt, "idle.lock type");
-    assert!(says(&rt, "Up to 1 h. 0 is never.") && rt.state.typed("dialog-value") == "5 min", "{:?}", texts(&rt));
+    assert!(
+        says(&rt, "Type a time up to 1 h, or 0 for never.") && rt.state.typed("dialog-value") == "5 min",
+        "{:?}",
+        texts(&rt)
+    );
     // What it has is selected, so typing replaces it.
     write(&mut rt, "2 h");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(says(&rt, "1 h is the most.") && rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
+    assert!(says(&rt, "The longest time is 1 h.") && rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
     for _ in 0..3 {
         key(&mut rt, Key::Backspace);
     }
@@ -326,7 +330,7 @@ fn a_value_can_be_typed() {
     }
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(says(&rt, "From 0 px to 40 px."));
+    assert!(says(&rt, "Type a value from 0 px to 40 px."));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());

@@ -473,7 +473,11 @@ fn each_display_has_its_own_brightness() {
     assert!(texts(&rt).contains(&"Brightness: Dell U2720Q".into()), "{:?}", texts(&rt));
     write(&mut rt, "400");
     press(&mut rt, "dialog-accept");
-    assert!(rt.state.metrics.unsent.is_empty() && texts(&rt).contains(&"100% is the most.".into()), "{:?}", texts(&rt));
+    assert!(
+        rt.state.metrics.unsent.is_empty() && texts(&rt).contains(&"The highest value is 100%.".into()),
+        "{:?}",
+        texts(&rt)
+    );
     write(&mut rt, "\u{8}");
     key(&mut rt, Key::Escape);
     press(&mut rt, "displays.brightness DP-2 type");

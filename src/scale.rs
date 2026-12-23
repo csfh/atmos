@@ -108,21 +108,24 @@ pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
     };
     // Not what is off by the last digit of what the page says.
     if value < scale.min - scale.step / 2.0 {
-        return Err(format!("{} is the least", write(scale.min)));
+        return Err(format!("The lowest value is {}", write(scale.min)));
     }
     if value > scale.max + scale.step / 2.0 {
-        return Err(format!("{} is the most", write(scale.max)));
+        let most = if metric.unit() == Some(Unit::Seconds) { "longest time" } else { "highest value" };
+        return Err(format!("The {most} is {}", write(scale.max)));
     }
     Ok(scale.snap(value))
 }
 
-/// Between what a slider goes, in words.
+/// What can be typed for a value of a slider.
 pub fn range(metric: Metric) -> String {
     let scale = Scale::of(metric);
     let write = |v: f64| pages::write(metric, &Value::Number(v));
     match metric.unit() {
-        Some(Unit::Seconds) if scale.min == 0.0 => format!("Up to {}. 0 is never", write(scale.max)),
-        _ => format!("From {} to {}", write(scale.min), write(scale.max)),
+        Some(Unit::Seconds) if scale.min == 0.0 => {
+            format!("Type a time up to {}, or 0 for never", write(scale.max))
+        }
+        _ => format!("Type a value from {} to {}", write(scale.min), write(scale.max)),
     }
 }
 
@@ -191,11 +194,11 @@ mod tests {
             (M::IdleLock, "soon", "Type a time, such as 7 min or 1 h 20 min"),
             (M::IdleLock, "5 px", "Type a time, such as 7 min or 1 h 20 min"),
             (M::IdleLock, "", "Type a time, such as 7 min or 1 h 20 min"),
-            (M::IdleLock, "2 h", "1 h is the most"),
+            (M::IdleLock, "2 h", "The longest time is 1 h"),
             (M::WindowsGapsIn, "5 min", "Type a number, such as 20 px"),
             (M::WindowsGapsIn, "NaN", "Type a number, such as 20 px"),
-            (M::WindowsGapsIn, "41", "40 px is the most"),
-            (M::WindowsGapsIn, "-3", "0 px is the least"),
+            (M::WindowsGapsIn, "41", "The highest value is 40 px"),
+            (M::WindowsGapsIn, "-3", "The lowest value is 0 px"),
         ] {
             assert_eq!(typed(metric, text), Err(why.into()), "{text}");
         }

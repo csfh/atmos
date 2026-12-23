@@ -4,7 +4,7 @@ use rune::TextEdit;
 
 use super::AppState;
 use super::visits::Landing;
-use crate::pages::{self, Found, Item};
+use crate::pages::{self, Found, Item, List};
 use crate::ui::kit::safe;
 
 impl AppState {
@@ -99,14 +99,11 @@ impl AppState {
     /// Goes to the search field of the first long list of the page, or of the one after `from`, with what
     /// was typed there selected. Where there is none, to the search in the sidebar.
     pub fn search_list(&mut self, from: Option<&str>) {
-        let items = pages::of(self.active_hub).iter().flat_map(|section| section.items);
-        let long = items.filter_map(|item| match item {
-            Item::List(list) if list.find.is_some() => Some((item.key(), list)),
-            _ => None,
-        });
-        let long = long.filter(|(_, list)| list.entries(self).len() > pages::SEARCHED).map(|(key, _)| key);
-        let mut after = long.skip_while(|key| from.is_some_and(|from| key != from)).skip(usize::from(from.is_some()));
-        let next = after.next();
+        let mut long = self.searched_lists().filter(|(_, list)| self.is_long(list)).map(|(key, _)| key);
+        let next = match from {
+            Some(from) => long.skip_while(|key| key != from).nth(1),
+            None => long.next(),
+        };
         if let Some(from) = from {
             self.field(from).focused = false;
         }
@@ -114,6 +111,24 @@ impl AppState {
         self.scroll_to = Some(safe(&key));
         let edit = self.field(&key);
         (edit.anchor, edit.focus, edit.focused) = (0, edit.text.len(), true);
+    }
+
+    /// The lists of the page that have a search once they are long.
+    fn searched_lists(&self) -> impl Iterator<Item = (String, &'static List)> + use<> {
+        let items = pages::of(self.active_hub).iter().flat_map(|section| section.items);
+        items.filter_map(|item| match item {
+            Item::List(list) if list.find.is_some() => Some((item.key(), list)),
+            _ => None,
+        })
+    }
+
+    fn is_long(&self, list: &List) -> bool {
+        list.entries(self).len() > pages::SEARCHED
+    }
+
+    /// Whether this long list is the one that Ctrl+F searches first.
+    pub fn is_searched_first(&self, key: &str) -> bool {
+        !self.searched_lists().take_while(|(own, _)| own != key).any(|(_, list)| self.is_long(list))
     }
 
     pub fn clear_search(&mut self) {

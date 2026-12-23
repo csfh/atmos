@@ -992,8 +992,15 @@ fn ctrl_f_searches_the_list_of_the_page() {
     let mut rt = app(s, (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
+    // It says so itself, until it is typed in.
+    let told = |rt: &Runtime<AppState>| {
+        let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
+        caps.map(|path| path.contains(user)).collect::<Vec<_>>()
+    };
+    assert_eq!(told(&rt), [true], "only the first");
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![user.into()], false));
+    assert!(told(&rt).is_empty());
     write(&mut rt, "unit-1");
     assert_eq!(rt.state.typed(user), "unit-1");
     find(&mut rt);

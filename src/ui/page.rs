@@ -16,10 +16,10 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::{
     self, CONTROL, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui,
     Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, field, find_box, good_row, heard,
-    icon_badge, item_row, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row,
-    rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
-    skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch,
-    typed_value, value_row, value_text,
+    icon_badge, item_row, key_cap, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker,
+    problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
+    skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
+    toggle_switch, typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -660,7 +660,14 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         });
         let count = (!query.is_empty()).then(|| format!("{} of {}", found.len(), all.len()));
         let clear = move |s: &mut AppState| s.empty_field(&clear);
-        let find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
+        let idle = s.typed(key).is_empty() && !s.fields.get(key).is_some_and(|edit| edit.focused);
+        let first = s.is_searched_first(key);
+        let input = if first { input.shortcut_hint("Ctrl+F") } else { input };
+        let mut find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
+        if first && idle {
+            let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
+            find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
+        }
         // Only as it is typed: a list of processes changes all the time.
         let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
         let said = match found.len() {

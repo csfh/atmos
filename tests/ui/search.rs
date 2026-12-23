@@ -1,0 +1,732 @@
+//! The search in the sidebar, and what it leads to.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+
+use super::{announced, app, key, machine, press, reading, rect_of, settle, single, spoken, texts, unread, write};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::state::{Landing, Ringed};
+use atmos::{AppState, Hub};
+
+#[test]
+fn search_opens_pages_and_settings() {
+    for width in [1040.0, 600.0] {
+        let mut rt = app(AppState::default(), (width, 720.0));
+        press(&mut rt, if width < 760.0 { "search-open" } else { "search" });
+        assert!(rt.state.search.focused, "at {width}");
+        write(&mut rt, "blueto");
+        assert!(rt.find("nav-bluetooth").is_some());
+        assert!(rt.find("nav-home").is_none());
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, Hub::Bluetooth);
+        assert!(rt.state.search_query.is_empty());
+    }
+
+    let mut rt = app(AppState::default(), (1040.0, 720.0));
+    press(&mut rt, "search");
+    write(&mut rt, "caps lock");
+    press(&mut rt, "found-input-input.caps_lock");
+    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
+    assert_eq!(rt.state.scroll_to.as_deref(), Some("input.caps_lock"));
+    assert!(rt.find("input.caps_lock").is_some());
+}
+
+/// One highlight moves through what search found, by the arrows or the pointer, and Enter opens it.
+/// Nothing opens on the way.
+#[test]
+fn search_results_are_chosen_from_the_keyboard() {
+    let search = |query: &str| {
+        let mut rt = app(AppState::default(), (1040.0, 480.0));
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        rt
+    };
+    let row = |rt: &Runtime<AppState>, i: usize| rt.state.found()[i].row();
+    let highlighted = |rt: &Runtime<AppState>| rt.state.highlighted(&rt.state.found());
+
+    let mut rt = search("s");
+    let last = rt.state.found().len() - 1;
+    assert!(last > 12, "too few results to scroll");
+    key(&mut rt, Key::Up);
+    assert_eq!(highlighted(&rt), 0);
+    (0..3).for_each(|_| key(&mut rt, Key::Down));
+    assert_eq!((highlighted(&rt), rt.state.active_hub), (3, Hub::Home));
+    (0..9).for_each(|_| key(&mut rt, Key::PageDown));
+    settle(&mut rt);
+    assert_eq!(highlighted(&rt), last);
+    let (all, end) = (rt.elements(), format!("/{}", row(&rt, last)));
+    let [_, y, _, h] = all.iter().find(|e| e.path.ends_with(&end)).unwrap().rect;
+    assert!(y >= 0.0 && y + h <= 480.0, "the highlight is out of view at {y}");
+    assert!(rt.state.search.focused);
+
+    // Results that scroll by under a pointer at rest don't take the highlight.
+    (0..9).for_each(|_| key(&mut rt, Key::PageUp));
+    settle(&mut rt);
+    let (x, y) = rt.find(&row(&rt, 4)).unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert_eq!(highlighted(&rt), 4);
+    (0..9).for_each(|_| key(&mut rt, Key::PageDown));
+    settle(&mut rt);
+    assert_eq!(highlighted(&rt), last);
+
+    // Typing on starts at the first result again. The pointer takes the highlight along.
+    write(&mut rt, "e");
+    assert_eq!(highlighted(&rt), 0);
+    let (x, y) = rt.find(&row(&rt, 2)).unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert_eq!(highlighted(&rt), 2);
+    let chosen = rt.state.found()[2].hub;
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!((rt.state.active_hub, rt.state.searching(), rt.state.search.focused), (chosen, false, false));
+
+    let mut rt = search("caps lock");
+    let at = rt.state.found().iter().position(|f| f.key.as_deref() == Some("input.caps_lock")).unwrap();
+    (0..at).for_each(|_| key(&mut rt, Key::Down));
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
+
+    // Nothing found, nothing to open.
+    let mut rt = search("zzz");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Home);
+}
+
+/// Results say whether they are a page or a setting and where it is, and how many there are.
+#[test]
+fn search_results_say_what_they_are() {
+    let search = |query: &str| {
+        let mut rt = app(AppState::default(), (1040.0, 720.0));
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        settle(&mut rt);
+        rt
+    };
+    let said = |rt: &Runtime<AppState>, what: &str| rt.accessibility_json().to_string().contains(what);
+    let group = |rt: &Runtime<AppState>, name: &str| {
+        rt.elements().iter().any(|e| e.path.ends_with(&format!("/found {name}")) && e.rect[3] > 20.0)
+    };
+
+    let rt = search("bluetooth");
+    assert!(group(&rt, "Pages") && group(&rt, "Settings"));
+    assert!(texts(&rt).contains(&"Bluetooth / Adapter".into()));
+    assert!(said(&rt, &format!("{} results", rt.state.found().len())));
+    assert!(!texts(&rt).iter().any(|t| t.contains("best matches")));
+
+    let rt = search("caps lock");
+    assert!(!group(&rt, "Pages") && group(&rt, "Settings"), "a heading over nothing");
+    let rt = search("zzz");
+    assert!(!group(&rt, "Pages") && !group(&rt, "Settings") && said(&rt, "Nothing matches"));
+    // It says so when there would be more.
+    assert!(texts(&search("s")).iter().any(|t| t.contains("best matches")));
+}
+
+/// Pressing a row takes focus from the empty search field, which must not fold the sidebar away
+/// before the release lands.
+#[test]
+fn a_page_opens_from_the_sidebar_search_unfolded() {
+    let mut rt = app(AppState::default(), (600.0, 720.0));
+    press(&mut rt, "search-open");
+    let [x, y, w, h] = rt.elements().into_iter().find(|e| e.path.ends_with("nav-windows")).unwrap().rect;
+    assert!(w > 150.0, "the sidebar did not unfold: {w}");
+    let (x, y) = (x + w * 0.75, y + h / 2.0);
+    rt.pointer_down(x, y);
+    settle(&mut rt);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Windows);
+}
+
+/// In a narrow window the search opens over the page, which stays as it is, and leaves it again when
+/// it is done, or when somebody goes on with the page.
+#[test]
+fn a_search_leaves_a_narrow_page_as_it_is() {
+    let places = |rt: &Runtime<AppState>| {
+        let of = rt.elements().into_iter().filter(|e| e.path.contains("/page-gutter/"));
+        of.map(|e| (e.path, e.rect)).collect::<Vec<_>>()
+    };
+    let bar = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.path.ends_with("/sidebar") && !e.exiting).unwrap().rect
+    };
+    let open = || {
+        let mut rt = app(machine(Hub::Home), (600.0, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let before = places(&rt);
+        press(&mut rt, "search-open");
+        write(&mut rt, "volume");
+        assert!(bar(&rt)[2] > 150.0 && rt.state.search.focused);
+        assert_eq!(places(&rt), before, "the page moved");
+        rt
+    };
+
+    let mut rt = open();
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(bar(&rt)[2] < 100.0 && rt.state.search_query.is_empty());
+
+    // A press beside it only closes it.
+    let mut rt = open();
+    let [x, y, w, h] = rt.elements().into_iter().find(|e| e.path.ends_with("quick audio.muted")).unwrap().rect;
+    rt.pointer_down(x + w - 8.0, y + h / 2.0);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x + w - 8.0, y + h / 2.0);
+    settle(&mut rt);
+    assert!(bar(&rt)[2] < 100.0 && rt.state.metrics.unsent.is_empty());
+
+    // So does Tab, when it reaches the page.
+    let mut rt = open();
+    for _ in 0..3 {
+        key(&mut rt, Key::Tab);
+        rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
+        settle(&mut rt);
+    }
+    assert!(bar(&rt)[2] < 100.0 && rt.elements().iter().any(|e| e.focused));
+}
+
+/// Whatever search leads to is there on its page.
+#[test]
+fn what_search_finds_is_on_its_page() {
+    for query in ["accent", "palette", "cpu", "wifi", "avatar", "uninstall", "gpu"] {
+        for found in atmos::pages::find(query) {
+            let Some(row) = found.place().map(|key| key.replace('/', "∕")) else { continue };
+            let rt = app(machine(found.hub), (1040.0, 900.0));
+            let there = rt.elements().iter().any(|e| e.path.ends_with(&format!("/{row}")));
+            assert!(there, "{query}: {:?} has no {row}", found.hub);
+        }
+    }
+}
+
+/// And to what they had searched a list for. A page that is opened anew has none of it.
+#[test]
+fn going_back_leads_to_the_search_in_a_list() {
+    let list = "list software.packages";
+    let row = |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
+    let rows: Vec<_> = (0..300).map(row).collect();
+    let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    let mut s = machine(Hub::Software);
+    s.metrics.put(Metric::SoftwarePackages, packages.clone());
+    let mut rt = app(s, (1040.0, 1000.0));
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
+
+    press(&mut rt, list);
+    write(&mut rt, "package-29");
+    settle(&mut rt);
+    assert!(says(&rt, "11 of 300"));
+    press(&mut rt, "nav-sound");
+    assert!(rt.state.fields.is_empty());
+    press(&mut rt, "back");
+    rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(says(&rt, "11 of 300") && says(&rt, "package-29"));
+    assert!(!rt.state.fields[list].focused, "the keyboard is not in it");
+    // It is taken back like any other.
+    press(&mut rt, "clear");
+    assert!(!says(&rt, "11 of 300"));
+
+    write(&mut rt, "package-29");
+    press(&mut rt, "nav-sound");
+    press(&mut rt, "nav-software");
+    assert_eq!(rt.state.typed(list), "");
+}
+
+/// What a search leaves is only seen, as the keyboard stays in the field. So it is announced.
+#[test]
+fn a_search_says_what_it_leaves() {
+    // Each once: neither as an announcement in several parts, nor written there as well.
+    let heard = |rt: &Runtime<AppState>, what: &str| {
+        assert_eq!(announced(rt), [what]);
+        let all = spoken(rt).into_iter().filter(|(node, _)| node["name"] == what || node["value"] == what).count();
+        assert_eq!(all, 1, "{what}");
+    };
+    let mut s = machine(Hub::System);
+    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    assert!(announced(&rt).is_empty(), "{:?}", announced(&rt));
+    for (query, what) in [("zone 3", "13 options"), ("7", "1 option"), ("x", "Nothing matches “zone 37x”")] {
+        write(&mut rt, query);
+        settle(&mut rt);
+        heard(&rt, what);
+    }
+
+    let mut rt = app(machine(Hub::Home), (1040.0, 1200.0));
+    rt.state.open_search();
+    rt.invalidate();
+    settle(&mut rt);
+    write(&mut rt, "qqq");
+    settle(&mut rt);
+    heard(&rt, "Nothing matches “qqq”");
+}
+
+/// A page opened for one of its rows ends up at it, also when the lists above come only afterwards.
+#[test]
+fn a_page_stays_at_what_it_was_opened_for() {
+    let place = |rt: &Runtime<AppState>, row: &str| {
+        let on_page = |path: &str| path.contains("/hub-") && path.ends_with(&format!("/{row}"));
+        rt.elements().into_iter().find(|e| on_page(&e.path)).map(|e| e.rect[1]).unwrap()
+    };
+    let opened = |s: AppState, row: &'static str| {
+        let mut rt = app(s, (1040.0, 700.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.update(move |s, _| s.scroll_to = Some(row.into()));
+        settle(&mut rt);
+        rt
+    };
+    let read = |rt: &mut Runtime<AppState>, hub: Hub| {
+        rt.update(move |s, _| s.metrics = machine(hub).metrics);
+        settle(rt);
+    };
+    let never = || AppState::default().prefs;
+    for (hub, row) in [
+        (Hub::Monitor, "history.collecting"),
+        (Hub::Workspaces, "workspaces.back_and_forth"),
+        (Hub::Sentinel, "section-2"),
+        (Hub::Appearance, "appearance.font"),
+    ] {
+        let mut rt = opened(unread(hub, never()), row);
+        read(&mut rt, hub);
+        let (at, end) = (place(&rt, row), 700.0 - 60.0);
+        assert!((0.0..end).contains(&at), "{row} is at {at}");
+        let page = rt.state.scrolled.get()[0];
+        assert!(page > 0.0, "{row} needs no scrolling");
+    }
+
+    // Whoever scrolls meanwhile stays where they are.
+    let mut rt = opened(unread(Hub::Monitor, never()), "history.collecting");
+    rt.wheel(700.0, 400.0, 2000.0);
+    settle(&mut rt);
+    let was = rt.state.scrolled.get()[0];
+    read(&mut rt, Hub::Monitor);
+    assert_eq!(rt.state.scrolled.get()[0], was);
+    assert_eq!(rt.state.scroll_to, None);
+}
+
+/// A search for a setting that this machine doesn't have leads to the line that says so.
+#[test]
+fn a_search_leads_to_what_is_missing() {
+    let list = |rt: &mut Runtime<AppState>| {
+        let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});
+        rt.state.metrics.put(Metric::InputDevices, serde_json::from_value(mouse).unwrap());
+        rt.invalidate();
+        (0..5).for_each(|_| settle(rt));
+    };
+    let mut rt = app(machine(Hub::Home), (1040.0, 420.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "search");
+    write(&mut rt, "tap to click");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    // The readings of a page come once it is open.
+    list(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Input);
+    let all = rt.elements();
+    let line = all.iter().find(|e| e.path.ends_with("/input.tap_to_click")).unwrap();
+    assert!(line.fill.a > 0.0, "it isn't marked");
+    assert!(line.rect[1] > 60.0 && line.rect[1] + line.rect[3] < 420.0, "out of view at {:?}", line.rect);
+    assert!(texts(&rt).contains(&"No touchpad.".into()));
+    // By itself it isn't marked.
+    rt.state.open(Hub::Home);
+    rt.state.open(Hub::Input);
+    settle(&mut rt);
+    list(&mut rt);
+    assert!(texts(&rt).contains(&"No touchpad.".into()));
+    assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
+}
+
+/// A search without results keeps what was typed and offers another, and one for a shortcut goes on
+/// in their list.
+#[test]
+fn a_search_is_no_dead_end() {
+    let s = machine(Hub::Home);
+    let row = |i: usize| json!({"id": format!("{i}"), "keys": "Super + V", "does": if i == 30 { "Clipboard manager".into() } else { format!("Thing {i}") }, "also": ""});
+    let rows: Vec<_> = (0..40).map(row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    let mut rt = app(s, (1040.0, 500.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "search");
+    write(&mut rt, "aword".repeat(9).as_str());
+    settle(&mut rt);
+    let (side, how) = (rect_of(&rt, "/sidebar"), rect_of(&rt, "/no-match/empty/words/how"));
+    assert!(how[0] >= side[0] && how[0] + how[2] <= side[0] + side[2], "{how:?} in {side:?}");
+    press(&mut rt, "search-again");
+    write(&mut rt, "printer");
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"No results".into()));
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.search_query, "printer");
+    press(&mut rt, "search-again");
+    assert!(rt.state.search_query.is_empty() && rt.state.search.focused);
+
+    write(&mut rt, "clipbo");
+    settle(&mut rt);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Keybindings);
+    assert_eq!(rt.state.typed("list keys.shortcuts"), "clipboard");
+    rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"Clipboard manager".into()) && !texts(&rt).contains(&"Thing 3".into()));
+    let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Clipboard manager")).unwrap().rect;
+    assert!(row[1] > 40.0 && row[1] + row[3] < 480.0, "{row:?}");
+}
+
+/// Search finds what has a name on this machine, and opens it where it is.
+#[test]
+fn search_finds_things_by_name() {
+    let mut s = machine(Hub::Home);
+    let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    s.metrics.put(Metric::ServicesUser, Reading { rows: (0..80).map(row).collect(), ..reading(State::Ok, []) });
+    let device = |name: &str, i: usize| json!({"address": format!("00:0{i}"), "name": name, "kind": "headset", "connected": false, "battery": null});
+    let rows = vec![device("Blue Sky", 1), device("Ann’s WH-1000XM4", 2)];
+    s.metrics.put(Metric::BluetoothDevices, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 700.0));
+    let search = |rt: &mut Runtime<AppState>, query: &str| {
+        press(rt, "search");
+        write(rt, query);
+        rt.state.found().iter().filter_map(|f| Some((f.hub, f.thing.as_ref()?.name.clone()))).collect::<Vec<_>>()
+    };
+    // It is written as one likes, and is told with where it is.
+    assert_eq!(search(&mut rt, "wh1000"), [(Hub::Bluetooth, "Ann’s WH-1000XM4".into())]);
+    assert!(texts(&rt).contains(&"On this machine".into()), "{:?}", texts(&rt));
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Bluetooth);
+    assert_eq!(rt.state.sought.as_deref(), Some("list bluetooth.devices 00:02"));
+
+    // One far down a long list is there too, and that list says why it is short.
+    assert_eq!(search(&mut rt, "unit-77"), [(Hub::Services, "unit-77".into())]);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.typed("list services.user"), "unit-77");
+    let [_, y, _, h] = rect_of(&rt, "/list services.user unit-77.service");
+    assert!(y > 0.0 && y + h < 700.0, "it is in sight");
+
+    // What has all the words comes before settings that have some.
+    rt.state.clear_search();
+    assert_eq!(atmos::pages::find("sky input").len().min(1), 1);
+    assert!(search(&mut rt, "sky input").is_empty() && !rt.state.found().is_empty());
+    rt.state.clear_search();
+    let apps =
+        vec![json!({"id": "a", "name": "Sky Input", "comment": "", "source": "", "icon": "", "at_login": false})];
+    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: apps, ..reading(State::Ok, []) });
+    assert_eq!(search(&mut rt, "sky input"), [(Hub::Applications, "Sky Input".into())]);
+    assert_eq!(rt.state.found().len(), 1);
+    // So does what is spelled like that: "latte" is no slip in "latest".
+    rt.state.clear_search();
+    assert!(!atmos::pages::find("latte").is_empty());
+    assert_eq!(search(&mut rt, "latte"), [(Hub::Appearance, "Catppuccin Latte".into())]);
+    assert_eq!(rt.state.found().len(), 1);
+
+    // One letter would find too many, and a page still comes first.
+    rt.state.clear_search();
+    assert!(search(&mut rt, "u").is_empty());
+    rt.state.clear_search();
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(search(&mut rt, "blue"), [(Hub::Bluetooth, "Blue Sky".into())]);
+    assert_eq!(rt.state.found()[0], atmos::pages::Found::page(Hub::Bluetooth));
+}
+
+/// The lists that search goes through are only read while somebody searches.
+#[test]
+fn a_search_reads_what_it_needs() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+    let reads = |rt: &Runtime<AppState>| rt.state.followed_metrics().contains(&Metric::ServicesSystem);
+    assert!(!reads(&rt));
+    press(&mut rt, "search");
+    assert!(reads(&rt), "from the moment it has the focus");
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(!reads(&rt));
+}
+
+/// Search finds a theme by its name, also one that the page doesn't show at first, and doesn't put
+/// it on by itself.
+#[test]
+fn search_finds_a_theme() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "search");
+    // From here on they are read.
+    let row = |i: usize| json!({"slug": format!("theme-{i}"), "name": format!("Number{i} Night"), "dark": true, "background": "#1a1b26", "foreground": "#a9b1d6", "accent": null});
+    let themes = Reading { rows: (0..30).map(row).collect(), ..reading(State::Ok, []) };
+    rt.state.metrics.put(Metric::AppearanceThemes, themes);
+    write(&mut rt, "number27");
+    let row = rt.state.found()[0].row();
+    assert!(rect_of(&rt, &format!("/{row}/icon/accent"))[2] > 0.0, "it shows its colors");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Appearance);
+    rt.state.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("theme-0".into())));
+    rt.invalidate();
+    settle(&mut rt);
+    let [_, y, _, h] = rect_of(&rt, "/theme-theme-27");
+    assert!(y > 0.0 && y + h < 700.0, "its card is in sight: {y}, {h}");
+    assert!(rt.state.metrics.attempt(Metric::AppearanceTheme).is_none());
+}
+
+/// What search opened can be changed right away with the keyboard, also when it has yet to be read.
+#[test]
+fn what_search_opens_has_the_focus() {
+    let focused = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string())
+    };
+    let opens = [
+        ("inner gaps", Hub::Windows, "windows.gaps_in-slider"),
+        ("sys-ok", Hub::Services, "list services.system sys-ok.service button 0"),
+        ("latte", Hub::Appearance, "theme-catppuccin-latte"),
+        ("dark mode", Hub::Appearance, "appearance.dark"),
+    ];
+    for (asked, hub, control) in opens {
+        for (width, read) in [(1040.0, true), (600.0, true), (1040.0, false), (600.0, false)] {
+            // On the page itself, all of it is known already.
+            let mut rt = app(machine(if read { hub } else { Hub::Home }), (width, 700.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            rt.poll = Some(atmos::live::poll);
+            let known = machine(hub);
+            let put = |rt: &mut Runtime<AppState>, metrics: &[Metric]| {
+                for metric in metrics {
+                    rt.state.metrics.put(*metric, known.metrics.get(*metric).clone());
+                }
+                rt.invalidate();
+                settle(rt);
+            };
+            key(&mut rt, Key::Text("/".into()));
+            settle(&mut rt);
+            put(&mut rt, &atmos::pages::THINGS);
+            write(&mut rt, asked);
+            let found = rt.state.found()[0].clone();
+            assert_eq!(found.hub, hub, "{asked}");
+            key(&mut rt, Key::Enter);
+            settle(&mut rt);
+            if !read {
+                // Nothing else on the page has to be there.
+                put(&mut rt, &found.metrics());
+            }
+            assert_eq!(focused(&rt).as_deref(), Some(control), "{asked} at {width}, read before: {read}");
+            assert_eq!((&rt.state.landing, rt.state.search.focused), (&Some(Landing::Start), false));
+            // Its ring shows once Return is let go, as Rune doesn't show it by itself.
+            assert_eq!(rt.state.ringed, None);
+            rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
+            settle(&mut rt);
+            assert_eq!(rt.state.ringed, Some(Ringed::Control(control.into())), "{asked}");
+            // It goes with Tab, and when the pointer takes over.
+            if read {
+                key(&mut rt, Key::Tab);
+                rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
+                assert_ne!(focused(&rt).as_deref(), Some(control));
+            } else {
+                rt.pointer_move(300.0, 300.0);
+            }
+            settle(&mut rt);
+            assert_eq!(rt.state.ringed, None, "{asked}");
+        }
+    }
+
+    // Of a page it is what is first, with Tab. Escape leaves the focus nowhere.
+    for (leaves, there, next) in [(Key::Escape, None, "search"), (Key::Enter, Some("landing"), "bluetooth.powered")] {
+        let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        key(&mut rt, Key::Text("/".into()));
+        settle(&mut rt);
+        write(&mut rt, "bluetooth");
+        key(&mut rt, leaves);
+        settle(&mut rt);
+        assert_eq!((focused(&rt).as_deref(), rt.state.search.focused), (there, false));
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        assert_eq!(focused(&rt).as_deref(), Some(next));
+    }
+}
+
+/// The row that search opened a page for stands out, whatever kind it is.
+#[test]
+fn what_search_opens_is_marked() {
+    use atmos::pages::{Drawing, Item};
+    let mut plain = Vec::new();
+    for hub in Hub::ALL {
+        let mut rt = app(machine(*hub), (1040.0, 700.0));
+        let rows = atmos::pages::of(*hub).iter().flat_map(|section| section.items).filter_map(|item| match item {
+            Item::Set(metric, ..) | Item::With(metric, ..) => Some(metric.name().to_string()),
+            Item::Run(run) => Some(run.call().key()),
+            Item::Draw(Drawing::Accents, _) => Some(Metric::AppearanceAccent.name().into()),
+            _ => None,
+        });
+        for key in rows {
+            let end = format!("/{}", key.replace('/', "∕"));
+            let filled = |rt: &Runtime<AppState>| {
+                rt.elements().into_iter().find(|e| e.path.ends_with(&end)).map(|e| format!("{:?}", e.fill))
+            };
+            // What this machine lacks has no row.
+            let Some(before) = filled(&rt) else { continue };
+            rt.state.sought = Some(key.clone());
+            rt.invalidate();
+            settle(&mut rt);
+            if filled(&rt).is_none_or(|now| now == before) {
+                plain.push(key);
+            }
+            rt.state.sought = None;
+            rt.invalidate();
+            settle(&mut rt);
+        }
+    }
+    assert!(plain.is_empty(), "{plain:?}");
+}
+
+/// What was looked for is marked, and nothing else: the row of what is wrong, or the title of a list
+/// that was found as a whole.
+#[test]
+fn only_what_was_looked_for_is_marked() {
+    let marked = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        let fill = |end: &str| all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).fill;
+        let rows = ["nvme0n1", "sda", "sdc"].map(|name| fill(&format!("/list disks.drives {name}")));
+        let title = fill("/section-1/heading");
+        (rows.map(|row| row != rows[0]), title.a > 0.0, rows[0].a > 0.0)
+    };
+    // atmosd answers what the page asks for as it opens.
+    let answer = |rt: &mut Runtime<AppState>| {
+        let all = machine(Hub::Disks);
+        for table in [Metric::DisksDrives, Metric::DisksMounted] {
+            rt.state.metrics.put(table, all.metrics.get(table).clone());
+        }
+        rt.invalidate();
+        settle(rt);
+    };
+    let mut rt = app(machine(Hub::Sentinel), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "list diagnostics.problems disk sda show");
+    answer(&mut rt);
+    assert_eq!(marked(&rt), ([false, true, false], false, false));
+
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.on_key = Some(atmos::ui::on_key);
+    let words = |rt: &Runtime<AppState>| rect_of(rt, "/section-1/heading");
+    let mut plain = app(machine(Hub::Disks), (1040.0, 900.0));
+    settle(&mut plain);
+    rt.state.open_search();
+    rt.invalidate();
+    settle(&mut rt);
+    write(&mut rt, "eject");
+    key(&mut rt, Key::Enter);
+    answer(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Disks);
+    assert_eq!(marked(&rt), ([false, false, false], true, false));
+    let (was, now) = (words(&plain), words(&rt));
+    assert!((was[0] - 6.0 - now[0]).abs() < 0.6 && now[2] < 80.0, "{was:?} {now:?}");
+    // The card below stays where it was.
+    let card = |rt: &Runtime<AppState>| rect_of(rt, "/section-1/body");
+    assert_eq!(card(&plain), card(&rt));
+}
+
+/// A space alone is no search: the field still says what it is for, and nothing moves. After a word it
+/// finds the same, so what is highlighted stays.
+#[test]
+fn a_space_is_no_search() {
+    let has = |rt: &Runtime<AppState>, key: &str| rt.elements().iter().any(|e| e.key.as_deref() == Some(key));
+    let mut rt = app(machine(Hub::Services), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let nav = |rt: &Runtime<AppState>| rect_of(rt, "/nav-services")[1];
+    let was = nav(&rt);
+    key(&mut rt, Key::Text("/".into()));
+    settle(&mut rt);
+    assert!(rt.state.search.focused);
+    write(&mut rt, " ");
+    assert_eq!((rt.state.search.text.as_str(), rt.state.search_query.as_str()), ("", ""));
+    assert!(rt.state.search.focused && !has(&rt, "clear"));
+    assert_eq!(nav(&rt), was, "the sidebar moved");
+    write(&mut rt, "s");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Down);
+    let on = rt.state.found_row.clone();
+    assert!(on.is_some());
+    write(&mut rt, " ");
+    assert_eq!((rt.state.search_query.as_str(), &rt.state.found_row), ("s ", &on));
+    write(&mut rt, "e");
+    assert_eq!(rt.state.found_row, None);
+
+    // In a list and in a menu.
+    let mut rt = app(machine(Hub::System), (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    settle(&mut rt);
+    write(&mut rt, " ");
+    assert!(rt.state.typed("menu-find").is_empty() && !has(&rt, "clear"));
+    let mut s = machine(Hub::Services);
+    let row = |i: usize| json!({"name": format!("unit{i:02}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let table = json!({"state": "ok", "at": 1, "rows": (0..40).map(row).collect::<Vec<_>>()});
+    s.metrics.put(Metric::ServicesUser, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "list services.user");
+    write(&mut rt, " ");
+    assert!(rt.state.typed("list services.user").is_empty() && !has(&rt, "clear"));
+    write(&mut rt, "7");
+    assert!(rt.state.typed("list services.user") == "7" && has(&rt, "clear"));
+}
+
+/// A slip of the finger still finds what has a name of its own, in the sidebar and in a long list. What fits
+/// as it was typed comes alone.
+#[test]
+fn a_typo_finds_names_too() {
+    let mut s = machine(Hub::Software);
+    let found = |s: &mut AppState, query: &str| {
+        s.search_query = query.into();
+        let all = s.found().into_iter();
+        all.map(|f| f.thing.map_or(f.label.to_string(), |thing| format!("*{}", thing.name))).collect::<Vec<_>>()
+    };
+    assert_eq!(found(&mut s, "firefox"), ["*Firefox"]);
+    assert_eq!(found(&mut s, "firefx"), ["*Firefox"]);
+    assert_eq!(found(&mut s, "fierfox"), ["*Firefox"]);
+    assert_eq!(found(&mut s, "catpuccin"), ["*Catppuccin Latte"]);
+    assert_eq!(found(&mut s, "firefox browser"), ["Browser", "*Firefox"]);
+    assert_eq!(found(&mut s, "fonts")[0], "Font");
+    // Two slips are another word, and what is found needs no guess.
+    assert!(found(&mut s, "fxrefax").is_empty());
+    assert!(found(&mut s, "volume").iter().all(|name| !name.starts_with('*')));
+    s.search_query.clear();
+
+    let names = [
+        "firefox",
+        "firewalld",
+        "gimp",
+        "htop",
+        "inkscape",
+        "jq",
+        "krita",
+        "less",
+        "mpv",
+        "nano",
+        "openssh-askpass",
+        "perl",
+    ];
+    let row = |name: &&str| json!({"name": name, "version": "1", "about": "", "size": 1.0, "source": ""});
+    let rows: Vec<_> = names.iter().map(row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 1600.0));
+    for (query, want) in [
+        ("fire", vec!["firefox", "firewalld"]),
+        ("inkscpae", vec!["inkscape"]),
+        ("opnessh-ask", vec!["openssh-askpass"]),
+        ("++", vec![]),
+        ("zzzzzz", vec![]),
+    ] {
+        *rt.state.field("list software.packages") = rune::TextEdit::new(query);
+        rt.invalidate();
+        settle(&mut rt);
+        let all = texts(&rt);
+        let shown: Vec<_> = names.iter().filter(|name| all.iter().any(|t| t == *name)).copied().collect();
+        assert_eq!(shown, want, "{query}");
+    }
+}

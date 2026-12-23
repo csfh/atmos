@@ -1,0 +1,550 @@
+//! Dialogs, their fields, and choosing files.
+
+use rune::{Key, Runtime};
+use serde_json::{Value as Json, json};
+
+use super::{
+    SMALL, app, asked, key, long_reason, machine, press, rect_of, settle, single, spoken, text_size, texts, write,
+};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::state::{Dialog, Overlay, Step, Target};
+use atmos::{AppState, Hub};
+
+#[test]
+fn a_dialog_asks_for_what_is_missing() {
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
+    let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "profiles.save button");
+    assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
+    assert!(!says(&rt, "Enter a name"), "it complains before anything was done");
+    press(&mut rt, "dialog-accept");
+    assert!(rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty(), "it went on without a name");
+    assert!(says(&rt, "Enter a name"));
+    // The field has the keyboard, and typing takes the message away.
+    write(&mut rt, "Evening!");
+    assert!(!says(&rt, "Enter a name"));
+    key(&mut rt, Key::Enter);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening!"}}));
+    assert!(rt.state.overlay.is_some() && says(&rt, "Working…"));
+
+    // What atmosd refuses can be put right.
+    let reason = "a name is up to 40 letters, digits, spaces and dashes";
+    rt.state.metrics.answer(1_000_001, Err(reason.into()));
+    rt.invalidate();
+    settle(&mut rt);
+    let shown = "A name is up to 40 letters, digits, spaces and dashes";
+    assert!(says(&rt, shown) && !says(&rt, "Working…"));
+    assert_eq!(rt.state.typed("dialog-name"), "Evening!");
+    key(&mut rt, Key::Backspace);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening"}}));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none() && rt.state.typed("dialog-name").is_empty());
+
+    // Without waiting for it, too.
+    press(&mut rt, "profiles.save button");
+    write(&mut rt, "Dusk");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    press(&mut rt, "dialog-cancel");
+    assert!(rt.state.overlay.is_none() && rt.state.typed("dialog-name").is_empty());
+    rt.state.metrics.answer(1_000_003, Err("the disk is full".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.toasts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["the disk is full"]);
+
+    // One that is there already has a row, which tells it.
+    rt.state.toasts.clear();
+    rt.state.metrics.unsent.clear();
+    press(&mut rt, "profiles.save button");
+    write(&mut rt, "Night");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    press(&mut rt, "dialog-cancel");
+    rt.state.metrics.answer(1_000_004, Err("the disk is full".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    let row = rect_of(&rt, "/list profiles.saved Night");
+    let told = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("The disk is full")).map(|e| e.rect);
+    let told: Vec<_> = told.collect();
+    assert!(told.len() == 1 && told[0][1] >= row[1] && told[0][1] < row[1] + row[3], "{told:?} in {row:?}");
+    assert!(rt.state.toasts.is_empty());
+}
+
+/// What takes something away asks in red, on a page as in a list, and says once what it is.
+#[test]
+fn a_confirmation_names_what_it_takes_away() {
+    let asks = |hub, open: &str| {
+        let mut s = machine(hub);
+        let set_up: Reading =
+            serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "Set up"}})).unwrap();
+        s.metrics.put(Metric::SecurityFingerprint, set_up);
+        let mut rt = app(s, (1040.0, 1400.0));
+        press(&mut rt, open);
+        match &rt.state.overlay {
+            Some(Overlay::Dialog(dialog)) => (dialog.title.clone(), dialog.danger),
+            other => panic!("{open} opened {other:?}"),
+        }
+    };
+    let fingerprint = "security.remove_fingerprint button";
+    assert_eq!(asks(Hub::Security, fingerprint), ("Remove the fingerprint?".into(), true));
+    assert_eq!(asks(Hub::Profiles, "profiles.save button"), ("Save the current settings".into(), false));
+}
+
+/// A press beside a dialog closes it only when nothing is lost by that. Escape always does.
+#[test]
+fn a_press_outside_loses_nothing() {
+    let outside = |rt: &mut Runtime<AppState>| {
+        rt.pointer_down(20.0, 700.0);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(20.0, 700.0);
+        settle(rt);
+        rt.state.overlay.is_none()
+    };
+    let escape = |rt: &mut Runtime<AppState>| {
+        key(rt, Key::Escape);
+        settle(rt);
+        rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty()
+    };
+    let open = |hub, button: &str| {
+        let mut rt = app(machine(hub), (1040.0, 720.0));
+        press(&mut rt, button);
+        assert!(rt.state.overlay.is_some(), "{button}");
+        rt
+    };
+    // A form as it was opened, empty or with what is there.
+    for (hub, button) in [(Hub::Network, "network.wifi_join button"), (Hub::System, "system.hostname button")] {
+        assert!(outside(&mut open(hub, button)), "{button}");
+        let mut rt = open(hub, button);
+        write(&mut rt, "x");
+        assert!(!outside(&mut rt), "{button}: what was typed is lost");
+        assert_eq!(rt.state.fields.values().filter(|edit| edit.text == "x").count(), 1);
+        assert!(escape(&mut rt), "{button}");
+    }
+    // A question.
+    let mut rt = open(Hub::Profiles, "list profiles.saved Night button 2");
+    assert!(!outside(&mut rt) && escape(&mut rt));
+    // A menu.
+    let mut rt = open(Hub::Sound, "audio.output-trigger");
+    assert!(outside(&mut rt));
+}
+
+/// Why a dialog was refused stays until something else is typed, and the field that was typed in
+/// keeps the keyboard.
+#[test]
+fn a_refusal_goes_once_it_is_corrected() {
+    let mut rt = app(machine(Hub::Network), (1040.0, 2400.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "network.wifi_join button");
+    write(&mut rt, "Hidden");
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "wrong");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    // While it is under way, nothing can be typed that would be lost with the dialog.
+    let read_only = |rt: &Runtime<AppState>| {
+        let all = spoken(rt);
+        let field = all.iter().find(|(node, _)| node["key"] == "dialog-password").unwrap();
+        field.0["states"].to_string().contains("read-only")
+    };
+    assert!(read_only(&rt));
+    write(&mut rt, "er");
+    key(&mut rt, Key::Backspace);
+    settle(&mut rt);
+    assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wrong"));
+    asked(&mut rt);
+    rt.state.metrics.fail("network.wifi_join Hidden", "the password was not accepted".into());
+    rt.invalidate();
+    settle(&mut rt);
+    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password was not accepted".into());
+    let typed_in = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
+    assert!(says(&rt));
+    let (why, field) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-password-field"));
+    assert!(why[1] > field[1] && why[1] < field[1] + field[3], "{why:?} is not at {field:?}");
+    assert_eq!(typed_in(&rt).as_deref(), Some("dialog-password"));
+    assert!(!read_only(&rt) && rt.state.sent.is_empty());
+    key(&mut rt, Key::Backspace);
+    settle(&mut rt);
+    assert!(!says(&rt), "it still says what was wrong with something else");
+    assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wron"));
+}
+
+/// The buttons of a dialog are there however much it has to say, and why it was refused is in view.
+#[test]
+fn a_dialog_fits_a_small_window() {
+    use atmos::state::{Dialog, Field, Step, Target};
+    for window in SMALL {
+        for fields in 1..=2 {
+            let mut s = machine(Hub::System);
+            text_size(&mut s, 20.0);
+            s.ask(Dialog {
+                title: "Add a variable to the environment of every program".into(),
+                body: "What is running already doesn't see it until it is started again.".into(),
+                fields: [Field::new("name", "Name"), Field::new("value", "Value")][..fields].to_vec(),
+                button: "Add".into(),
+                danger: false,
+                target: Target::Set(Metric::SystemHostname),
+                step: Step::Sent("system.hostname".into()),
+            });
+            s.metrics.fail("system.hostname", long_reason());
+            let mut rt = app(s, window);
+            rt.poll = Some(atmos::live::poll);
+            rt.invalidate();
+            settle(&mut rt);
+            let case = format!("{window:?} with {fields} fields");
+            let inside =
+                |[_, y, _, h]: [f32; 4], [_, top, _, tall]: [f32; 4]| y >= top - 0.5 && y + h <= top + tall + 0.5;
+            let (dialog, body) = (rect_of(&rt, "/dialog"), rect_of(&rt, "/dialog/body"));
+            assert!(inside(dialog, [0.0, 0.0, 0.0, window.1]), "{case}: {dialog:?}");
+            assert!(inside(rect_of(&rt, "/dialog-accept"), dialog), "{case}: the buttons are outside");
+            let why = rect_of(&rt, "/problem");
+            assert!(why[1] + why[3] <= body[1] + body[3] + 0.5, "{case}: {why:?} is below {body:?}");
+            // All of it can be read with the keyboard, from a field and from a button.
+            for tabs in [0, fields + 1] {
+                for _ in 0..tabs {
+                    key(&mut rt, Key::Tab);
+                }
+                settle(&mut rt);
+                for (way, part) in [(Key::PageUp, "/dialog/body/title"), (Key::PageDown, "/problem")] {
+                    for _ in 0..12 {
+                        key(&mut rt, way.clone());
+                        settle(&mut rt);
+                    }
+                    let (at, body) = (rect_of(&rt, part), rect_of(&rt, "/dialog/body"));
+                    let shown = if way == Key::PageUp {
+                        at[1] >= body[1] - 0.5
+                    } else {
+                        at[1] + at[3] <= body[1] + body[3] + 0.5
+                    };
+                    assert!(shown, "{case}, {tabs} tabs, {way:?}: {at:?} in {body:?}");
+                }
+            }
+        }
+    }
+}
+
+/// What ends the session asks first, whatever it is.
+#[test]
+fn a_session_does_not_end_by_a_slip() {
+    let cases = [
+        ("power.log_out", "Log out?", "Log out"),
+        ("power.restart", "Restart?", "Restart"),
+        ("power.shut_down", "Shut down?", "Shut down"),
+    ];
+    for (action, title, button) in cases {
+        let mut rt = app(machine(Hub::Power), (1040.0, 1400.0));
+        press(&mut rt, &format!("{action} button"));
+        let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("{action} didn't ask") };
+        assert_eq!((dialog.title.as_str(), dialog.button.as_str()), (title, button));
+        assert!(dialog.danger && dialog.body.contains("saved"), "{}", dialog.body);
+        assert!(rt.state.metrics.unsent.is_empty(), "{action} didn't wait for the answer");
+        // Escape is no.
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{action}");
+    }
+}
+
+/// A password can be looked at while it is typed, and is hidden again in the next dialog.
+#[test]
+fn a_password_can_be_shown() {
+    let mut rt = app(machine(Hub::Network), (1040.0, 2400.0));
+    let reveal = "dialog-password-reveal";
+    let name = |rt: &Runtime<AppState>| {
+        let all = spoken(rt);
+        let button = all.iter().find(|(node, _)| node["key"] == reveal).expect("a button that shows it");
+        button.0["name"].as_str().unwrap_or_default().to_string()
+    };
+    press(&mut rt, "network.wifi_join button");
+    assert!(rt.find("dialog-name-reveal").is_none(), "a name is no secret");
+    write(&mut rt, "Hidden");
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "corect");
+    settle(&mut rt);
+    let shown = |rt: &Runtime<AppState>| rt.state.fields["dialog-password"].is_revealed();
+    assert!(!shown(&rt) && name(&rt) == "Show password");
+    press(&mut rt, reveal);
+    assert!(shown(&rt) && name(&rt) == "Hide password");
+    // Whoever typed there goes on.
+    write(&mut rt, "!");
+    settle(&mut rt);
+    assert_eq!(rt.state.typed("dialog-password"), "corect!");
+    assert!(!spoken(&rt).iter().any(|(node, _)| node.to_string().contains("corect!")), "it is read out");
+    press(&mut rt, reveal);
+    assert!(!shown(&rt) && name(&rt) == "Show password");
+    // By key, and not in the next one.
+    key(&mut rt, Key::Tab);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert!(shown(&rt));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    press(&mut rt, "network.wifi_join button");
+    assert!(!shown(&rt) && name(&rt) == "Show password");
+}
+
+/// A folder is chosen in the desktop's own dialog, which starts where it is now. Only without one is
+/// it typed.
+#[test]
+fn a_folder_is_chosen_not_typed() {
+    let change = "capture.screenshot_folder button";
+    let folder = std::env::temp_dir().join(format!("atmos-folder-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = machine(Hub::Capture);
+    // It isn't there yet, but the one it would be in is.
+    let now = folder.join("Shots").display().to_string();
+    s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(now.clone())));
+    let mut rt = app(s, (1040.0, 900.0));
+    press(&mut rt, change);
+    let (kind, options) = rt.file_dialog().expect("it asks for a folder");
+    assert_eq!((kind, options.directory.as_ref()), (rune::FileDialogKind::Folder, Some(&folder)));
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(texts(&rt).iter().all(|t| t != "New value"));
+
+    // Another press does nothing while it is open.
+    press(&mut rt, change);
+    assert!(rt.state.overlay.is_none());
+    // Nor does the folder that it is already, or none.
+    for chosen in [Some(now.into()), None] {
+        rt.resolve_file_dialog(chosen).unwrap();
+        settle(&mut rt);
+        assert!(rt.state.metrics.attempt(Metric::CaptureScreenshotFolder).is_none());
+        press(&mut rt, change);
+    }
+    rt.resolve_file_dialog(Some("/data/my shots".into())).unwrap();
+    settle(&mut rt);
+    let want = json!({"op": "metrics.set", "key": "capture.screenshot_folder", "value": "/data/my shots"});
+    assert_eq!(asked(&mut rt), want);
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+
+    // The desktop refuses, as here a second one.
+    press(&mut rt, change);
+    rt.state.choosing = false;
+    press(&mut rt, change);
+    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.len() == 1));
+}
+
+/// A report goes where one likes. Where the desktop has no dialog for files, the path is typed.
+#[test]
+fn a_report_is_saved_where_one_likes() {
+    let save = "diagnostics.save button";
+    let mut rt = app(machine(Hub::Diagnostics), (1040.0, 900.0));
+    press(&mut rt, save);
+    let (kind, options) = rt.file_dialog().expect("it asks where");
+    assert_eq!((kind, options.file_name.as_deref()), (rune::FileDialogKind::Save, Some("atmos-report.md")));
+    rt.resolve_file_dialog(Some("/data/for Ann.md".into())).unwrap();
+    settle(&mut rt);
+    let want = |file: &str| json!({"op": "actions.run", "key": "diagnostics.save", "value": {"file": file}});
+    assert_eq!(asked(&mut rt), want("/data/for Ann.md"));
+    rt.state.metrics.answer(1_000_001, Ok("Saved to /data/for Ann.md".into()));
+
+    // The desktop refuses, as here a second one.
+    press(&mut rt, save);
+    rt.state.choosing = false;
+    press(&mut rt, save);
+    assert!(texts(&rt).contains(&"Path".into()), "{:?}", texts(&rt));
+    assert_eq!(rt.state.field("dialog-file").text, "~/atmos-report.md");
+    // The name that is there can be used as it is.
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), want("~/atmos-report.md"));
+}
+
+/// A name without spaces is whole where one is asked about it: it tells which one is meant.
+#[test]
+fn a_long_word_breaks_in_a_dialog() {
+    let word = "A".repeat(120);
+    let mut s = machine(Hub::Home);
+    s.ask(Dialog {
+        title: format!("Forget {word}?"),
+        body: format!("What needs {word} stops."),
+        fields: Vec::new(),
+        button: "Forget".into(),
+        danger: true,
+        target: Target::Set(Metric::SystemHostname),
+        step: Step::Asking,
+    });
+    let rt = app(s, (560.0, 700.0));
+    let dialog = rect_of(&rt, "/dialog");
+    for (end, font) in [("title", atmos::theme::type_::HEADING), ("text", atmos::theme::type_::BODY)] {
+        let within = |path: &str| path.contains("/dialog/") && path.ends_with(&format!("/{end}"));
+        let [x, _, w, h] = rt.elements().into_iter().find(|e| within(&e.path)).unwrap().rect;
+        assert!(x + w <= dialog[0] + dialog[2], "{end} is wider than the dialog");
+        let lines = (rune::text::advance(&word, font) / w).ceil();
+        assert!(h >= lines * font.size, "{end} is {h} high, which is too low for {lines} lines");
+    }
+}
+
+/// A dialog says what it is about to do, or which setting it is for, once.
+#[test]
+fn dialogs_say_what_they_are_for() {
+    let said = |hub, button: &str| {
+        let mut rt = app(machine(hub), (1040.0, 1400.0));
+        press(&mut rt, button);
+        let words = rt.elements().into_iter().filter(|e| e.path.contains("/dialog/body/")).filter_map(|e| e.text);
+        let words = words.collect::<Vec<_>>().join("|").replace('\u{a0}', " ");
+        let field = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.label).unwrap_or_default();
+        (words, field)
+    };
+    let name = said(Hub::Accounts, "accounts.full_name button");
+    assert_eq!(name.1, "Full name");
+    assert!(name.0.starts_with("Full name|Asks for your password.|") && !name.0.contains("New value"), "{name:?}");
+    let volume = said(Hub::Sound, "audio.microphone_volume type");
+    assert!(
+        volume.0.starts_with("Microphone volume|From 0% to 100%.") && volume.1 == "Microphone volume",
+        "{volume:?}"
+    );
+    let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
+    let joins =
+        |e: &&rune::ElementInfo| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Join");
+    let [x, y, w, h] = rt.elements().iter().find(joins).unwrap().rect;
+    rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Join ")));
+    let join = said(Hub::Network, "network.wifi_join button");
+    assert!(join.0.starts_with("Join another network|Name|") && join.1 == "Name", "{join:?}");
+}
+
+/// A variable that is there already isn't lost without a word when one of its name is added.
+#[test]
+fn adding_a_variable_says_what_it_replaces() {
+    let mut rt = app(machine(Hub::Environment), (1040.0, 720.0));
+    press(&mut rt, "environment.set button");
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    let replaces = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("which this replaces"));
+    write(&mut rt, "EDITO");
+    assert!(!replaces(&rt) && !says(&rt, "Replace"));
+    write(&mut rt, "R");
+    assert!(says(&rt, "Now “nvim”, which this replaces."), "{:?}", texts(&rt));
+    assert!(says(&rt, "Replace"));
+    // Another name is another variable.
+    write(&mut rt, "S");
+    assert!(!replaces(&rt) && !says(&rt, "Replace"));
+    key(&mut rt, Key::Escape);
+
+    // To change one is to replace it: that needs no word.
+    press(&mut rt, "list environment.variables OMARCHY_SCREENSHOT_DIR button 0");
+    assert!(!replaces(&rt) && !says(&rt, "Replace"));
+    key(&mut rt, Key::Escape);
+
+    // One that is new stays new, also when the list has it before the dialog is gone.
+    press(&mut rt, "environment.set button");
+    write(&mut rt, "NEW");
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "1");
+    press(&mut rt, "dialog-accept");
+    let table = json!({"state": "ok", "at": 2, "rows": [{"mine": true, "name": "NEW", "value": "1"}]});
+    rt.state.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("dialog-accept").is_some() && !replaces(&rt) && !says(&rt, "Replace"));
+}
+
+/// Saving under the name of a profile that is there updates that one, and says so first.
+#[test]
+fn saving_a_profile_again_replaces_it() {
+    let mut rt = app(machine(Hub::Profiles), (1040.0, 720.0));
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    let sent = |action: &str, name: &str| json!({"op": "actions.run", "key": action, "value": {"name": name}});
+    press(&mut rt, "profiles.save button");
+    write(&mut rt, "Days");
+    assert!(!says(&rt, "Replace"));
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), sent("profiles.save", "Days"));
+    rt.state.metrics.answer(1_000_001, Err("the disk is full".into()));
+    rt.state.settle_dialog();
+    rt.invalidate();
+    settle(&mut rt);
+
+    key(&mut rt, Key::End);
+    key(&mut rt, Key::Backspace);
+    settle(&mut rt);
+    assert!(says(&rt, "There is one already, which this replaces.") && says(&rt, "Replace"), "{:?}", texts(&rt));
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), sent("profiles.update", "Day"));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.settle_dialog();
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("dialog-accept").is_none(), "it is done, so the dialog is gone");
+}
+
+/// Why a dialog was refused stands at the field that it is about, which gets the keyboard.
+#[test]
+fn a_refusal_stands_at_its_field() {
+    let mut rt = app(machine(Hub::Environment), (1040.0, 720.0));
+    rt.poll = Some(atmos::live::poll);
+    let fields = ["dialog-name", "dialog-value"];
+    let red = |rt: &Runtime<AppState>| {
+        let wrong =
+            |(node, _): &(Json, bool)| node["states"].as_array().is_some_and(|all| all.contains(&json!("invalid")));
+        let all: Vec<_> = spoken(rt).into_iter().filter(wrong).map(|(node, _)| node["name"].clone()).collect();
+        ["Name", "Value"].map(|name| all.contains(&json!(name)))
+    };
+    let typed_in = |rt: &Runtime<AppState>| fields.map(|key| rt.state.fields[key].focused);
+    let cases = [
+        ("a name is letters, digits and underscores", [true, false]),
+        ("LD_PRELOAD is left alone: a wrong value could keep the desktop from starting", [true, false]),
+        ("the disk is full", [false, false]),
+        ("a namesake runs already", [false, false]),
+    ];
+    for (i, (reason, at)) in cases.into_iter().enumerate() {
+        press(&mut rt, "environment.set button");
+        write(&mut rt, "LD_PRELOAD");
+        key(&mut rt, Key::Tab);
+        write(&mut rt, "x");
+        key(&mut rt, Key::Enter);
+        rt.state.metrics.answer(1_000_001 + i as u32, Err(reason.into()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(red(&rt), at, "{reason}");
+        assert_eq!(typed_in(&rt), if at[0] { [true, false] } else { [false, true] }, "{reason}");
+        let (why, value) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-value-field"));
+        assert_eq!(why[1] < value[1], at[0], "{reason}: {why:?} and {value:?}");
+        // Typing goes on there, and takes it back.
+        write(&mut rt, "Y");
+        assert_eq!(rt.state.typed(fields[usize::from(!at[0])]), if at[0] { "LD_PRELOADY" } else { "xY" });
+        assert!(red(&rt) == [false, false] && !rt.elements().iter().any(|e| e.path.ends_with("/problem")));
+        press(&mut rt, "dialog-cancel");
+    }
+}
+
+/// Joining a network by its name leads to what has to be put right: the name, or the password.
+#[test]
+fn joining_says_which_field_is_wrong() {
+    let (name, password) = (Some("dialog-name"), Some("dialog-password"));
+    for (reason, about) in [
+        ("no network called My Home is in reach", name),
+        ("a password is 8 to 63 characters", password),
+        ("the password was not accepted", password),
+        ("a password is needed for this network", password),
+        ("no network called My Homes is in reach", None),
+        ("the network did not answer. It may be too far away", None),
+    ] {
+        let mut rt = app(machine(Hub::Network), (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        press(&mut rt, "network.wifi_join button");
+        write(&mut rt, "My Home");
+        key(&mut rt, Key::Tab);
+        write(&mut rt, "password");
+        key(&mut rt, Key::Enter);
+        rt.state.metrics.answer(1_000_001, Err(reason.into()));
+        rt.invalidate();
+        settle(&mut rt);
+        let wrong =
+            |(node, _): &(Json, bool)| node["states"].as_array().is_some_and(|all| all.contains(&json!("invalid")));
+        assert_eq!(spoken(&rt).iter().filter(|node| wrong(node)).count(), usize::from(about.is_some()), "{reason}");
+        // Whoever was in the password stays there if it is about neither.
+        let on = ["dialog-name", "dialog-password"].into_iter().find(|key| rt.state.fields[*key].focused);
+        assert_eq!(on, about.or(password), "{reason}");
+        let above = rect_of(&rt, "/problem")[1] < rect_of(&rt, "/dialog-password-field")[1];
+        assert_eq!(above, about == name, "{reason}");
+        assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("My Home", "password"));
+    }
+}

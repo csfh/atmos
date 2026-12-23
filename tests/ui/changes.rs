@@ -1,0 +1,840 @@
+//! Making changes, how they went, and taking them back.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value as Json, json};
+
+use super::{
+    announced, app, asked, key, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, texts, write,
+};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::state::{Lever, Toast};
+use atmos::{AppState, Hub};
+
+/// A command in what went wrong is set apart too, wherever that is told. In a row it can be copied, so
+/// nothing is put in between.
+#[test]
+fn code_in_a_failure_is_set_apart() {
+    const WHY: &str = "this is what does it. Use `atmos service stop` in a terminal";
+    let told = "This is what does it. Use atmos service stop in a terminal";
+    let shown = |rt: &Runtime<AppState>, key: &str| {
+        rt.elements().into_iter().find(|e| e.path.contains(key) && e.text.as_deref().is_some_and(|t| plain(t) == told))
+    };
+    let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
+    rt.state.metrics.set(Metric::BarVisible, Value::Flag(false));
+    rt.state.metrics.answer(1_000_001, Err(WHY.into()));
+    rt.state.know();
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(shown(&rt, "bar.visible").and_then(|e| e.text).as_deref(), Some(told));
+    let read_out = rt.accessibility_json().to_string();
+    assert!(read_out.contains(told) && !read_out.contains('`'), "{read_out}");
+
+    let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
+    rt.state.toasts =
+        vec![Toast { key: "services.stop".into(), hub: Hub::Services, text: WHY.into(), failed: true, until: None }];
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(shown(&rt, "/toasts").is_some(), "{:?}", texts(&rt));
+    assert!(!rt.accessibility_json().to_string().contains('`'));
+}
+
+#[test]
+fn a_switch_asks_and_tells_how_it_went() {
+    let mut rt = app(machine(Hub::Windows), (1040.0, 1600.0));
+    let was = rt.state.metrics.flag(Metric::WindowsBlur).unwrap();
+    press(&mut rt, "windows.blur");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.blur", "value": !was}));
+    // It shows the new value at once, and says that it is waiting.
+    assert_eq!(rt.state.metrics.flag(Metric::WindowsBlur), Some(!was));
+    assert!(texts(&rt).contains(&"Working…".into()));
+
+    rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.metrics.flag(Metric::WindowsBlur), Some(was));
+    assert!(texts(&rt).contains(&"Hyprland refused it".into()));
+    press(&mut rt, "nav-home");
+    assert_eq!(rt.state.metrics.work("windows.blur"), None);
+}
+
+/// Why something failed stays in its row when the button that was pressed goes with it, until something
+/// else is done there.
+#[test]
+fn a_service_says_why_it_failed() {
+    let table = |state: &str| -> Reading {
+        let (running, failed) = (state == "running", state == "failed");
+        let row = json!({"name": "a.service", "about": "", "state": state, "running": running,
+            "failed": failed, "at_start": true, "can_enable": true});
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
+    };
+    let put = |rt: &mut Runtime<AppState>, state: &str| {
+        rt.state.metrics.put(Metric::ServicesUser, table(state));
+        rt.invalidate();
+        settle(rt);
+    };
+    let says =
+        |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "A did not start: its program ended with an error");
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesUser, table("running"));
+    let mut rt = app(s, (1040.0, 1200.0));
+    // The first button of its row: Restart, and Log and Start once it has failed.
+    press(&mut rt, "list services.user a.service button 0");
+    assert_eq!(asked(&mut rt)["key"], "services.restart");
+    rt.state.metrics.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
+    put(&mut rt, "running");
+    assert!(says(&rt));
+    put(&mut rt, "failed");
+    assert!(says(&rt), "why it failed is gone with the button");
+    press(&mut rt, "list services.user a.service button 1");
+    assert_eq!(asked(&mut rt)["key"], "services.start");
+    assert!(!says(&rt), "it is no news any more");
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    put(&mut rt, "running");
+    assert!(!says(&rt), "it came back");
+}
+
+/// Readings that repeat the last don't draw the page, but what says how long ago something was
+/// has to keep up.
+#[test]
+fn how_long_ago_a_change_was_keeps_up() {
+    let drawn = |hub: Hub| {
+        let mut s = machine(hub);
+        let change = json!({"id": "1", "at": 1000.0, "name": "windows.blur", "now": "true"});
+        s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![change], ..reading(State::Ok, []) });
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        // The dot at the top doesn't beat then.
+        rt.state.away = true;
+        settle(&mut rt);
+        let before = rt.stats.commits;
+        (0..90).for_each(|_| _ = rt.frame(1.0));
+        rt.stats.commits - before
+    };
+    assert!((2..=4).contains(&drawn(Hub::Changes)), "{}", drawn(Hub::Changes));
+    assert_eq!(drawn(Hub::Software), 0, "nothing there grows old");
+}
+
+/// A dialog that changes something starts from what is there, which typing replaces, and leaves it
+/// alone when it wasn't changed: some changes ask for a password.
+#[test]
+fn a_change_starts_from_what_is_there() {
+    let change = "list environment.variables OMARCHY_SCREENSHOT_DIR button 0";
+    let variable = |value: &str| json!({"name": "OMARCHY_SCREENSHOT_DIR", "value": value});
+    for (hub, button, had, sent) in [
+        (Hub::System, "system.hostname button", "laptop", json!("desk")),
+        (Hub::Accounts, "accounts.full_name button", "Some Body", json!("desk")),
+        (Hub::Environment, change, "/home/user/Shots", variable("desk")),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 2400.0));
+        press(&mut rt, button);
+        assert_eq!(rt.state.typed("dialog-value"), had);
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{button}: nothing was changed");
+
+        press(&mut rt, button);
+        write(&mut rt, "desk");
+        assert_eq!(rt.state.typed("dialog-value"), "desk");
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(asked(&mut rt)["value"], sent, "{button}");
+    }
+    // Something new starts empty.
+    let mut rt = app(machine(Hub::Environment), (1040.0, 2400.0));
+    press(&mut rt, "environment.set button");
+    assert!(rt.state.typed("dialog-name").is_empty() && rt.state.typed("dialog-value").is_empty());
+}
+
+/// What Ctrl+Z does can be pressed too, in the bar at the top, which says what it would take back.
+#[test]
+fn a_change_can_be_taken_back_with_the_mouse() {
+    let has = |rt: &Runtime<AppState>, key: &str| rt.elements().iter().any(|e| e.key.as_deref() == Some(key));
+    let label = |rt: &Runtime<AppState>, key: &str| {
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label.clone()).unwrap_or_default()
+    };
+    let answer = |rt: &mut Runtime<AppState>, id: u32| {
+        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(rt);
+    };
+    for w in [560.0, 1040.0] {
+        let mut rt = app(machine(Hub::Security), (w, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        assert!(!has(&rt, "take-back") && !has(&rt, "make-again"), "nothing was changed yet");
+        let beside = |rt: &Runtime<AppState>| ["/live", "/favorite", "/breadcrumb"].map(|key| rect_of(rt, key));
+        let was_beside = beside(&rt);
+        let was = rt.state.metrics.flag(Metric::SecurityFirewall).unwrap();
+        rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
+        answer(&mut rt, 1);
+        asked(&mut rt);
+        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
+        assert_eq!(label(&rt, "make-again"), "Make again");
+        assert_eq!(beside(&rt), was_beside, "they moved");
+        let place = rect_of(&rt, "/take-back");
+        let [way, live] = [was_beside[2], was_beside[0]];
+        assert!(place[0] > way[0] + way[2] && place[0] + 2.0 * place[2] <= live[0], "{place:?}");
+        // Nothing is asked for by the one that has nothing to do.
+        press(&mut rt, "make-again");
+        assert!(rt.state.metrics.unsent.is_empty());
+
+        // Also from a search, where the key would take back what was typed. In a narrow window that lies
+        // over the page.
+        if w > 1000.0 {
+            rt.state.open_search();
+        }
+        rt.invalidate();
+        settle(&mut rt);
+        press(&mut rt, "take-back");
+        assert_eq!(asked(&mut rt)["value"], json!(was));
+        answer(&mut rt, 2);
+        assert_eq!(rect_of(&rt, "/take-back"), place);
+        assert_eq!(
+            (label(&rt, "take-back"), label(&rt, "make-again")),
+            ("Take back".into(), "Make again: Firewall".into())
+        );
+        press(&mut rt, "make-again");
+        assert_eq!(asked(&mut rt)["value"], json!(!was));
+        answer(&mut rt, 3);
+        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
+
+        // What is on trial has a way back of its own.
+        on_trial(&mut rt.state);
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(!has(&rt, "take-back"));
+    }
+    // Of a list it says which row.
+    let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
+    let call = atmos::metrics::Call::new(atmos::metrics::Action::HooksSet).with("path", "theme-set").with("on", false);
+    rt.state.flip(&call, "Runs", "Theme set");
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(label(&rt, "take-back"), "Take back: Theme set");
+}
+
+/// The tip of the button goes when that has nothing left to do, and doesn't come back by itself.
+#[test]
+fn a_button_that_is_done_keeps_no_tip() {
+    let mut rt = app(machine(Hub::Security), (1040.0, 900.0));
+    let set = |rt: &mut Runtime<AppState>, metric: Metric, id: u32| {
+        let on = rt.state.metrics.flag(metric).unwrap();
+        rt.state.metrics.set(metric, Value::Flag(!on));
+        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
+        rt.invalidate();
+        settle(rt);
+    };
+    let tip = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    set(&mut rt, Metric::SecurityFirewall, 1);
+    set(&mut rt, Metric::SecuritySshServer, 2);
+    let (x, y) = rt.find("take-back").unwrap();
+    rt.pointer_move(x, y);
+    for _ in 0..90 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(tip(&rt, "Take back: SSH server"), "{:?}", texts(&rt));
+    press(&mut rt, "take-back");
+    rt.state.metrics.answer(1_000_003, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(tip(&rt, "Take back: Firewall"), "it doesn't say what is next");
+    press(&mut rt, "take-back");
+    rt.state.metrics.answer(1_000_004, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.tip, None);
+    let (x, y) = rt.find("make-again").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    press(&mut rt, "make-again");
+    assert!(!tip(&rt, "Take back: Firewall"));
+}
+
+/// Taking back a switch by its entry in the log is the same as flipping it: it can be made again, and what
+/// was changed before can still be taken back.
+#[test]
+fn the_log_takes_back_switches_like_their_rows() {
+    let label = |rt: &Runtime<AppState>, key: &str| {
+        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label.clone()).unwrap_or_default()
+    };
+    for (name, now, action, back, forth) in [
+        ("hooks.set", "theme-set: On", "hooks.set", json!({"path": "theme-set", "on": false}), "Theme set"),
+        ("agents.connect", "Agent: On", "agents.connect", json!({"id": "a", "on": false}), "Agent"),
+    ] {
+        let mut s = machine(Hub::Changes);
+        let mut agents = s.metrics.get(Metric::AgentsInstalled).clone();
+        agents.rows.truncate(1);
+        for (of, value) in
+            [("id", json!("a")), ("name", json!("Agent")), ("connected", json!(true)), ("can_connect", json!(true))]
+        {
+            agents.rows[0][of] = value;
+        }
+        s.metrics.put(Metric::AgentsInstalled, agents);
+        let row = json!({"id": "1", "at": 1000, "name": name, "now": now});
+        s.metrics
+            .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+        let firewall = s.metrics.flag(Metric::SecurityFirewall).unwrap();
+        s.metrics.set(Metric::SecurityFirewall, Value::Flag(!firewall));
+        s.metrics.answer(1_000_001, Ok(String::new()));
+        s.metrics.unsent.clear();
+        let mut rt = app(s, (1040.0, 900.0));
+        assert_eq!(label(&rt, "take-back"), "Take back: Firewall");
+        press(&mut rt, "list atmos.changes 1 button 0");
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": action, "value": back}));
+        rt.state.metrics.answer(1_000_002, Ok(String::new()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(label(&rt, "take-back"), format!("Take back: {forth}"));
+        press(&mut rt, "take-back");
+        asked(&mut rt);
+        rt.state.metrics.answer(1_000_003, Ok(String::new()));
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(label(&rt, "take-back"), "Take back: Firewall", "{name}: what was before it is gone");
+        let toast = rt.state.toasts.last().unwrap();
+        assert!(toast.hub != Hub::Changes && toast.text.ends_with(&format!("is on again for {forth}")), "{toast:?}");
+    }
+}
+
+/// Adding, changing and removing a variable can be taken back, and leaves what was changed before.
+#[test]
+fn a_variable_is_taken_back() {
+    let mut s = machine(Hub::Environment);
+    let own = json!({"state": "ok", "at": 1, "rows": [
+        {"name": "EDITOR", "value": "vim", "mine": true},
+        {"name": "PAGER", "value": "less", "mine": false},
+    ]});
+    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(own).unwrap());
+    let set = |name: &str, value: &str| ("environment.set".to_string(), json!({"name": name, "value": value}));
+    let remove = |name: &str| ("environment.remove".to_string(), json!({"name": name}));
+    let asked = |rt: &mut Runtime<AppState>| {
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        assert_eq!(all.len(), 1, "{all:?}");
+        (all[0]["key"].as_str().unwrap().to_string(), all[0]["value"].clone())
+    };
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let mut id = 1_000_000;
+    let mut goes = |rt: &mut Runtime<AppState>| {
+        id += 1;
+        rt.state.metrics.answer(id, Ok("Programs that you open from now on have it.".into()));
+        rt.invalidate();
+        settle(rt);
+    };
+    let has = |rt: &Runtime<AppState>, said: &str| texts(rt).iter().any(|t| t == said);
+    // Something else, which can still be taken back in the end.
+    let firewall = rt.state.metrics.flag(Metric::SecurityFirewall).unwrap_or_default();
+    rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!firewall));
+    asked(&mut rt);
+    goes(&mut rt);
+
+    press(&mut rt, "list environment.variables EDITOR button 1");
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), remove("EDITOR"));
+    goes(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), set("EDITOR", "vim"));
+    goes(&mut rt);
+    assert!(has(&rt, "EDITOR is “vim” again"), "{:?}", texts(&rt));
+    press(&mut rt, "make-again");
+    assert_eq!(asked(&mut rt), remove("EDITOR"));
+    goes(&mut rt);
+    press(&mut rt, "take-back");
+    asked(&mut rt);
+    goes(&mut rt);
+
+    press(&mut rt, "list environment.variables EDITOR button 0");
+    write(&mut rt, "nano");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt), set("EDITOR", "nano"));
+    goes(&mut rt);
+    settle(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), set("EDITOR", "vim"));
+    goes(&mut rt);
+
+    // A new one, and one that covers what isn't theirs.
+    for name in ["FOO", "PAGER"] {
+        press(&mut rt, "environment.set button");
+        write(&mut rt, name);
+        key(&mut rt, Key::Tab);
+        write(&mut rt, "most");
+        key(&mut rt, Key::Enter);
+        assert_eq!(asked(&mut rt), set(name, "most"));
+        goes(&mut rt);
+        settle(&mut rt);
+        press(&mut rt, "take-back");
+        assert_eq!(asked(&mut rt), remove(name));
+        goes(&mut rt);
+    }
+    let left = rt.elements().iter().find(|e| e.key.as_deref() == Some("take-back")).and_then(|e| e.label.clone());
+    assert_eq!(left.as_deref(), Some("Take back: Firewall"));
+}
+
+/// Closing the prompt for the password calls a change off. That is no failure to tell of: a switch goes
+/// back, a dialog keeps what was typed, and taking a change back is still to be done.
+#[test]
+fn what_is_called_off_did_not_fail() {
+    let called_off = |rt: &mut Runtime<AppState>, id: u32| {
+        rt.state.metrics.dismissed(1_000_000 + id);
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(rt);
+    };
+    let undo = |rt: &mut Runtime<AppState>| {
+        rt.state.metrics.unsent.clear();
+        let mods = Mods { ctrl: true, cmd: true, ..Mods::default() };
+        rt.key(KeyEvent { key: Key::Command('z'), mods });
+        settle(rt);
+        rt.state.metrics.unsent.len()
+    };
+    // A switch.
+    let mut rt = app(machine(Hub::Security), (1040.0, 1200.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let was = rt.state.metrics.flag(Metric::SecurityFirewall).unwrap();
+    let before = texts(&rt);
+    rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.metrics.flag(Metric::SecurityFirewall), Some(!was));
+    called_off(&mut rt, 1);
+    assert_eq!(rt.state.metrics.flag(Metric::SecurityFirewall), Some(was));
+    assert_eq!(texts(&rt), before);
+    assert_eq!(undo(&mut rt), 0, "there is nothing to take back");
+
+    // Taking one back, from another page.
+    rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.open(Hub::Sound);
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(undo(&mut rt), 1);
+    called_off(&mut rt, 3);
+    assert!(rt.state.toasts.is_empty(), "{:?}", rt.state.toasts);
+    assert_eq!(undo(&mut rt), 1, "it can't be tried again");
+
+    // A dialog.
+    let mut rt = app(machine(Hub::Accounts), (1040.0, 1200.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "accounts.full_name button");
+    write(&mut rt, "desk");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    asked(&mut rt);
+    called_off(&mut rt, 1);
+    assert_eq!(rt.state.typed("dialog-value"), "desk");
+    assert!(rt.state.overlay.is_some(), "what was typed is lost");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["value"], json!("desk"), "it can't be sent again");
+}
+
+/// The focus goes from control to control, past the hints and errors written beside them.
+#[test]
+fn a_control_says_its_hint_and_how_its_change_went() {
+    let node = |rt: &Runtime<AppState>, key: &str| {
+        spoken(rt).into_iter().map(|(node, _)| node).find(|n| n["key"] == key).unwrap_or_else(|| panic!("no {key}"))
+    };
+    let about = |rt: &Runtime<AppState>, key: &str| node(rt, key)["description"].as_str().unwrap_or("").to_string();
+
+    let rt = app(machine(Hub::Network), (1040.0, 6000.0));
+    assert_eq!(about(&rt, "network.speed_test button"), "Downloads and uploads for a few seconds.");
+    assert_eq!(about(&rt, "network.dns-trigger"), "Who turns names into addresses. Asks for your password.");
+    assert_eq!(about(&rt, "list network.wifi_networks Cafe button 0"), "Weak · Open to anyone");
+    assert_eq!(about(&rt, "open-security"), Hub::Security.description());
+    let rt = app(machine(Hub::Appearance), (1040.0, 6000.0));
+    assert_eq!(about(&rt, "appearance.text_size-slider"), "In the bar, menus, and this window.");
+    assert_eq!(about(&rt, "swatches"), "For apps built with GTK. This window follows the theme.");
+
+    // A switch is its whole row, whose words would be read a second time.
+    let mut rt = app(machine(Hub::Workspaces), (1040.0, 6000.0));
+    let hint = "Move to the next workspace with three fingers.";
+    assert_eq!(about(&rt, "workspaces.swipe"), hint);
+    let inside = node(&rt, "workspaces.swipe")["children"].to_string().replace('\u{a0}', " ");
+    assert!(!inside.contains(hint) && !inside.contains("Swipe on"), "{inside}");
+
+    // It is announced as it fails. The switch, which has the focus, would be read out as well if
+    // its description changed with that.
+    rt.poll = Some(atmos::live::poll);
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "workspaces.swipe");
+    rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(announced(&rt), ["Hyprland refused it"]);
+    assert_eq!(about(&rt, "workspaces.swipe"), hint);
+    // Whoever comes back to it is told.
+    key(&mut rt, Key::Tab);
+    assert_eq!(about(&rt, "workspaces.swipe"), hint, "it changes in the moment the focus leaves");
+    (0..30).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert_eq!(about(&rt, "workspaces.swipe"), "Hyprland refused it");
+
+    // What a dialog asks about is read as it opens.
+    let mut rt = app(machine(Hub::Network), (1040.0, 6000.0));
+    press(&mut rt, "list network.wifi_networks Home: attic button 1");
+    let body = rt.elements().into_iter().find(|e| e.path.ends_with("/body/text")).and_then(|e| e.text).unwrap();
+    assert_eq!(about(&rt, "dialog"), body.replace('\u{a0}', " "));
+}
+
+/// Why a change failed goes below the row where there is no room beside the control, which stays
+/// where it is and keeps the focus.
+#[test]
+fn a_failed_change_has_room_to_say_why() {
+    let why = "hyprctl: the setting could not be written to ~/.config/hypr/atmos.lua: permission denied";
+    let mut seen = 0;
+    for hub in [Hub::Input, Hub::Displays, Hub::Power, Hub::Sound, Hub::Windows, Hub::System, Hub::Bar, Hub::Idle] {
+        let before = app(machine(hub), (480.0, 4000.0)).elements();
+        for metric in Metric::ALL.iter().filter(|m| m.writable()) {
+            let end = format!("/{}", metric.name());
+            let Some(row) = before.iter().find(|e| e.path.ends_with(&end)) else { continue };
+            seen += 1;
+            let mut s = machine(hub);
+            s.metrics.fail(metric.name(), why.into());
+            let after = app(s, (480.0, 4000.0)).elements();
+            let Some(line) = after.iter().find(|e| e.path == format!("{}/outcome", row.path)) else {
+                panic!("{end} doesn't say why below the row");
+            };
+            assert!(line.rect[2] > 300.0 && line.rect[3] < 40.0, "{end}: {:?}", line.rect);
+            // Everything else in the row is there still, beside each other as before.
+            for part in before.iter().filter(|e| e.path.starts_with(&format!("{}/", row.path))) {
+                let now = after.iter().find(|e| e.path == part.path).unwrap_or_else(|| panic!("{} is gone", part.path));
+                let same = (now.rect[0] - part.rect[0]).abs() < 1.0 && (now.rect[2] - part.rect[2]).abs() < 1.0;
+                assert!(same, "{}: {:?}, then {:?}", part.path, part.rect, now.rect);
+                assert!(now.rect[1] + now.rect[3] <= line.rect[1] + 0.5, "{} is in the way", part.path);
+            }
+        }
+    }
+    assert!(seen > 30, "only {seen} settings");
+
+    // The slider that was just moved can be moved again right away.
+    let mut rt = app(machine(Hub::Input), (480.0, 4000.0));
+    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path);
+    for _ in 0..80 {
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        if focused(&rt).is_some_and(|path| path.contains("/input.sensitivity/")) {
+            break;
+        }
+    }
+    let on = focused(&rt).filter(|path| path.contains("/input.sensitivity/")).expect("the slider has the focus");
+    rt.state.metrics.fail("input.sensitivity", why.into());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.path.ends_with("/input.sensitivity/outcome")));
+    assert_eq!(focused(&rt), Some(on));
+}
+
+/// A change leads to its setting, and what was done to the page it was done on.
+#[test]
+fn a_change_leads_to_its_setting() {
+    let open = || {
+        let mut s = machine(Hub::Changes);
+        let row = |id: &str, name: &str, was: Option<&str>, now: &str| json!({"id": id, "name": name, "was": was, "now": now, "at": 1.0});
+        let rows = [
+            row("1", "idle.lock", Some("300"), "600"),
+            row("2", "services.stop", None, "sshd.service"),
+            row("3", "gone.setting", Some("1"), "2"),
+        ];
+        let rows = rows.into_iter().map(|row| serde_json::from_value(row).unwrap()).collect();
+        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+        app(s, (1040.0, 900.0))
+    };
+    let mut rt = open();
+    press(&mut rt, "list atmos.changes 1 show");
+    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Idle, Some("idle.lock")));
+    let mut rt = open();
+    press(&mut rt, "list atmos.changes 2 show");
+    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Services, None));
+    // Of a later Atmos.
+    assert!(open().find("list atmos.changes 3 show").is_none());
+}
+
+/// How long ago a change was made is quick to read. When it was is told to whoever points at it.
+#[test]
+fn a_change_tells_its_exact_time() {
+    let mut s = machine(Hub::Changes);
+    let row = json!({"id": "1", "at": 1e12, "when": "Sun 9 Sep 2001, 03:46", "name": "windows.blur", "was": "true", "now": "false"});
+    let table = json!({"state": "ok", "at": 1, "rows": [row]});
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 900.0));
+    let exact = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Sun 9 Sep 2001, 03:46");
+    assert!(!exact(&rt));
+    let [x, y, w, h] = rect_of(&rt, "/list atmos.changes 1 value");
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    assert!(exact(&rt), "{:?}", rt.state.tip);
+
+    // It is found by its date and its time.
+    let mut s = machine(Hub::Changes);
+    let row = |i: u32| json!({"id": format!("{i}"), "at": 1e12, "when": format!("Sun {i} Sep 2001, 03:4{}", i % 10), "name": "windows.blur", "was": "true", "now": "false"});
+    let rows: Vec<_> = (1..13).map(row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 900.0));
+    press(&mut rt, "list atmos.changes");
+    for (query, count) in [("sun 12 sep", "1 of 12"), ("03:41", "2 of 12")] {
+        rt.state.empty_field("list atmos.changes");
+        rt.invalidate();
+        write(&mut rt, query);
+        assert!(texts(&rt).iter().any(|t| t == count), "{query}: {:?}", texts(&rt));
+    }
+}
+
+/// All that Atmos has changed is taken back from a window that asks, not by the press itself.
+#[test]
+fn everything_can_be_taken_back() {
+    let mut rt = app(machine(Hub::Changes), (1040.0, 900.0));
+    press(&mut rt, "atmos.reset button");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.reset", "value": {}}));
+    rt.state.metrics.answer(1_000_001, Ok("Answer in the window that opens.".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).iter().any(|t| t == "Answer in the window that opens."));
+}
+
+/// Ctrl+Z makes the last setting as it was, then the one before, and says so.
+#[test]
+fn the_last_change_is_taken_back() {
+    let undo = |rt: &mut Runtime<AppState>, shift: bool| {
+        let mods = Mods { ctrl: true, cmd: true, shift, ..Mods::default() };
+        rt.key(KeyEvent { key: Key::Command('z'), mods });
+        settle(rt);
+    };
+    let sent = |rt: &mut Runtime<AppState>| {
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        let of = |body: &Json| (body["key"].as_str().unwrap_or_default().to_string(), body["value"].clone());
+        all.iter().map(of).collect::<Vec<_>>()
+    };
+    let mut answered = 0;
+    let mut answer = |rt: &mut Runtime<AppState>, how: Result<String, String>| {
+        answered += 1;
+        rt.state.metrics.answer(1_000_000 + answered, how);
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(rt);
+    };
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    undo(&mut rt, false);
+    assert!(sent(&mut rt).is_empty(), "nothing was changed yet");
+
+    // A slider that is moved is one change, however many steps it takes.
+    for to in [50.0, 60.0, 70.0] {
+        rt.state.metrics.set(Metric::AudioMicrophoneVolume, Value::Number(to));
+        answer(&mut rt, Ok(String::new()));
+    }
+    let muted = rt.state.metrics.flag(Metric::AudioMicrophoneMuted).unwrap();
+    rt.state.metrics.set(Metric::AudioMicrophoneMuted, Value::Flag(!muted));
+    answer(&mut rt, Ok(String::new()));
+    // What failed changed nothing.
+    rt.state.metrics.set(Metric::AudioVolume, Value::Number(10.0));
+    answer(&mut rt, Err("no".into()));
+    rt.state.open(Hub::Power);
+    rt.invalidate();
+    settle(&mut rt);
+    sent(&mut rt);
+
+    undo(&mut rt, true);
+    assert!(sent(&mut rt).is_empty(), "nothing was taken back yet");
+    undo(&mut rt, false);
+    assert_eq!(sent(&mut rt), [("audio.microphone_muted".into(), json!(muted))]);
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("Back to")), "it isn't done yet");
+    answer(&mut rt, Ok(String::new()));
+    let said = if muted { "Back to On" } else { "Back to Off" };
+    assert!(texts(&rt).iter().any(|t| t == said), "{:?}", texts(&rt));
+    undo(&mut rt, false);
+    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);
+    answer(&mut rt, Err("the microphone is gone".into()));
+    assert!(texts(&rt).iter().any(|t| t == "The microphone is gone"), "{:?}", texts(&rt));
+    // That can be tried again.
+    undo(&mut rt, false);
+    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);
+    answer(&mut rt, Ok(String::new()));
+    undo(&mut rt, false);
+    assert!(sent(&mut rt).is_empty(), "there is nothing before that");
+
+    // With Shift it goes the other way, to where the slider was left.
+    undo(&mut rt, true);
+    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(70.0))]);
+    answer(&mut rt, Ok(String::new()));
+    assert!(texts(&rt).iter().any(|t| t == "Changed to 70% again"), "{:?}", texts(&rt));
+    undo(&mut rt, true);
+    assert_eq!(sent(&mut rt), [("audio.microphone_muted".into(), json!(!muted))]);
+    answer(&mut rt, Ok(String::new()));
+    undo(&mut rt, true);
+    assert!(sent(&mut rt).is_empty(), "there is nothing after that");
+    // Not after something else was changed.
+    undo(&mut rt, false);
+    answer(&mut rt, Ok(String::new()));
+    rt.state.metrics.put(Metric::AudioVolume, single(State::Ok, Value::Number(30.0)));
+    rt.state.metrics.set(Metric::AudioVolume, Value::Number(10.0));
+    answer(&mut rt, Ok(String::new()));
+    sent(&mut rt);
+    undo(&mut rt, true);
+    assert!(sent(&mut rt).is_empty(), "it goes another way now");
+}
+
+/// One display's brightness goes back as well. What no key takes back isn't passed over for an
+/// older change, and somebody who types takes back what was typed.
+#[test]
+fn only_the_last_change_is_taken_back() {
+    let undo = |rt: &mut Runtime<AppState>| {
+        rt.state.metrics.unsent.clear();
+        rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+        settle(rt);
+        std::mem::take(&mut rt.state.metrics.unsent)
+    };
+    let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let light = json!({"state": "ok", "at": 1, "rows": [{"name": "eDP-1", "brightness": 62.0}]});
+    rt.state.metrics.put(Metric::DisplaysLight, serde_json::from_value(light).unwrap());
+    let lever = Lever::of(Metric::DisplaysBrightness, "eDP-1");
+    for to in [70.0, 80.0] {
+        rt.state.set_level(&lever, to);
+    }
+    // Also from a page that knows neither the display nor its name.
+    rt.state.open(Hub::Power);
+    rt.state.metrics.watch(&[]);
+    let body = undo(&mut rt);
+    let said: Vec<_> = rt.state.taken.values().map(|(_, said)| said.as_str()).collect();
+    assert_eq!(said, ["Brightness of Built-in display is back to 62%"]);
+    assert_eq!(body.len(), 1);
+    assert_eq!((&body[0]["key"], &body[0]["value"]["brightness"]), (&json!("displays.set_brightness"), &json!(62.0)));
+    assert!(undo(&mut rt).is_empty());
+
+    let set = |rt: &mut Runtime<AppState>| rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(false));
+    rt.state.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(true)));
+    set(&mut rt);
+    rt.state.open_search();
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(undo(&mut rt).is_empty(), "while something is typed");
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    let stop = atmos::metrics::Call::new(atmos::metrics::Action::ServicesStop).with("name", "sshd.service");
+    rt.state.run(&stop);
+    assert!(undo(&mut rt).is_empty(), "a service was stopped after it");
+    rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(true));
+    set(&mut rt);
+    assert_eq!(undo(&mut rt).len(), 1, "one that comes after is taken back again");
+}
+
+/// The switch of a row is taken back too, whatever its page is, and doesn't make older changes forgotten.
+#[test]
+fn a_switch_of_a_row_is_taken_back() {
+    let undo = |rt: &mut Runtime<AppState>, shift: bool| {
+        rt.state.metrics.unsent.clear();
+        let mods = Mods { ctrl: true, cmd: true, shift, ..Mods::default() };
+        rt.key(KeyEvent { key: Key::Command('z'), mods });
+        settle(rt);
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        all.iter().map(|body| (body["key"].clone(), body["value"].clone())).collect::<Vec<_>>()
+    };
+    let service = |on: bool| json!({"name": "a.service", "about": "", "state": "running", "running": true, "failed": false, "at_start": on, "can_enable": true});
+    let cases = [
+        (
+            Hub::Applications,
+            Metric::AppsStartup,
+            json!({"id": "a", "name": "Firefox", "command": "", "icon": "", "on": true}),
+            [
+                ("apps.set_startup", json!({"id": "a", "on": false})),
+                ("apps.set_startup", json!({"id": "a", "on": true})),
+            ],
+            "“Starts at login” is on again for Firefox",
+        ),
+        (
+            Hub::Network,
+            Metric::NetworkVpns,
+            json!({"id": "0a", "name": "Work", "kind": "VPN", "on": false}),
+            [("network.vpn", json!({"id": "0a", "on": true})), ("network.vpn", json!({"id": "0a", "on": false}))],
+            "“Connected” is off again for Work",
+        ),
+        (
+            Hub::Hooks,
+            Metric::HooksScripts,
+            json!({"path": "font-set.d/show.sample", "name": "show", "event": "font-set", "on": false}),
+            [
+                ("hooks.set", json!({"path": "font-set.d/show.sample", "on": true})),
+                ("hooks.set", json!({"path": "font-set.d/show", "on": false})),
+            ],
+            "“Runs” is off again for Show",
+        ),
+        (
+            Hub::Hooks,
+            Metric::HooksScripts,
+            json!({"path": "theme-set", "name": "theme-set", "event": "theme-set", "on": true}),
+            [
+                ("hooks.set", json!({"path": "theme-set", "on": false})),
+                ("hooks.set", json!({"path": "theme-set.sample", "on": true})),
+            ],
+            "“Runs” is on again for Theme set",
+        ),
+        (
+            Hub::Services,
+            Metric::ServicesUser,
+            service(true),
+            [
+                ("services.disable", json!({"name": "a.service", "user": true})),
+                ("services.enable", json!({"name": "a.service", "user": true})),
+            ],
+            "“Starts by itself” is on again for a",
+        ),
+    ];
+    for (hub, table, row, [there, back], said) in cases {
+        let mut rt = app(machine(hub), (1040.0, 1600.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.state.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(true)));
+        rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(false));
+        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.put(table, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+        rt.invalidate();
+        settle(&mut rt);
+        rt.state.metrics.unsent.clear();
+        let list = format!("list {}", table.name());
+        let all = rt.elements();
+        let found = all.iter().find(|e| e.role == "switch" && e.path.contains(&list));
+        let [x, y, w, h] = found.unwrap_or_else(|| panic!("no switch in {list}")).rect;
+        rt.pointer_move(x + w - 20.0, y + h / 2.0);
+        rt.pointer_down(x + w - 20.0, y + h / 2.0);
+        rt.pointer_up(x + w - 20.0, y + h / 2.0);
+        settle(&mut rt);
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": there.0, "value": there.1}));
+        rt.state.metrics.answer(1_000_002, Ok(String::new()));
+
+        let sent = |(key, value): &(&str, Json)| vec![(json!(key), value.clone())];
+        rt.state.open(Hub::Power);
+        assert_eq!(undo(&mut rt, false), sent(&back));
+        rt.state.metrics.answer(1_000_003, Ok(String::new()));
+        rt.state.tell(1.0);
+        assert_eq!(rt.state.toasts.iter().map(|t| (t.hub, t.text.as_str())).collect::<Vec<_>>(), [(hub, said)]);
+        assert_eq!(undo(&mut rt, true), sent(&there), "it can be made again");
+        rt.state.metrics.answer(1_000_004, Ok(String::new()));
+        rt.state.tell(1.0);
+        assert_eq!(rt.state.toasts.len(), 1, "only how it is now: {:?}", rt.state.toasts);
+        // One that fails is still to be taken back.
+        assert_eq!(undo(&mut rt, false), sent(&back));
+        rt.state.metrics.answer(1_000_005, Err("no".into()));
+        assert_eq!(undo(&mut rt, false), sent(&back));
+        rt.state.metrics.answer(1_000_006, Ok(String::new()));
+        assert_eq!(undo(&mut rt, false), [(json!("displays.night_light"), json!(true))], "what was before it");
+    }
+}
+
+/// Whoever is asked to keep a new arrangement is told which it is, and not where each display is in points.
+#[test]
+fn a_new_arrangement_is_told_in_words() {
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Displays);
+        on_trial(&mut s);
+        let mut trial = s.metrics.get(Metric::AtmosTrials).clone();
+        trial.rows[0]["name"] = json!("displays.arrange");
+        trial.rows[0]["change"] = json!("Displays: DP-2=1440x0 eDP-1=0x0 → DP-2=0x0 eDP-1=9000x0");
+        s.metrics.put(Metric::AtmosTrials, trial);
+        let rt = app(s, (width, 1200.0));
+        let all = texts(&rt);
+        assert!(all.iter().any(|t| t == "Keep the displays like this?"), "{all:?}");
+        let change = all.iter().find(|t| t.contains(" → ")).expect("it says what changes");
+        assert!(change.contains(" left of ") && !change.contains("1440x0"), "{change}");
+    }
+}

@@ -1,0 +1,822 @@
+//! Lists: finding, sorting, and rows that stay where they are.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value as Json, json};
+
+use super::{announced, app, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
+use atmos::metrics::{Metric, Reading, State};
+use atmos::state::{Landing, Ringed};
+use atmos::{AppState, Hub, view};
+
+/// The quiet buttons of a list have room around their words that isn't seen. The words line up with
+/// the values and buttons of the other rows.
+#[test]
+fn the_buttons_of_a_list_line_up() {
+    let rt = app(machine(Hub::Network), (1040.0, 2000.0));
+    let all = rt.elements();
+    let end = |tail: &str| {
+        let e = all.iter().find(|e| e.path.ends_with(tail)).unwrap_or_else(|| panic!("no {tail}"));
+        e.rect[0] + e.rect[2]
+    };
+    let edge = end("/network.address value");
+    let joins: Vec<_> = all
+        .iter()
+        .filter(|e| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Join"))
+        .map(|e| e.rect[0] + e.rect[2])
+        .collect();
+    assert!(!joins.is_empty() && joins.iter().all(|x| (x - edge).abs() < 1.0), "{joins:?}, the values at {edge}");
+}
+
+/// A list shows whole on request. Only the rows around the window are there, but wherever the page
+/// is scrolled to, the window is full of them and the page is as long as with all.
+#[test]
+fn a_long_list_is_built_where_it_is_looked_at() {
+    const ALL: usize = 1500;
+    let mut s = machine(Hub::Software);
+    let rows: Vec<_> = (0..ALL)
+        .map(|i| {
+            // Every third has no line under its name, so rows aren't all as high.
+            let about = if i % 3 == 0 { "" } else { "What it is for" };
+            json!({"name": format!("package-{i}"), "version": "1", "about": about, "size": 1, "source": "Package"})
+        })
+        .collect();
+    let packages = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+    let mut rt = app(s, (1040.0, 720.0));
+    let find =
+        |rt: &Runtime<AppState>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
+    let list = "/list software.packages rows";
+    for _ in 0..20 {
+        if find(&rt, "list software.packages more").is_some_and(|[_, y, ..]| y < 600.0) {
+            break;
+        }
+        rt.wheel(700.0, 400.0, -100.0);
+        settle(&mut rt);
+    }
+    assert!(texts(&rt).contains(&format!("Show all {ALL}")));
+    press(&mut rt, "list software.packages more");
+
+    let long = find(&rt, list).unwrap()[3];
+    let hair = 1.0;
+    let whole = (0..ALL).map(|i| if i % 3 == 0 { 44.0 } else { 56.0 } + hair).sum::<f32>() - hair;
+    assert!((long - whole).abs() < 1.0, "{long} high, not {whole}");
+    let mut seen = std::collections::BTreeSet::new();
+    let steps = (whole / 500.0) as usize + 4;
+    for _ in 0..steps {
+        rt.wheel(700.0, 400.0, -500.0);
+        for _ in 0..3 {
+            rt.frame(1.0 / 60.0);
+        }
+        for room in ["/list software.packages rows/above", "/list software.packages rows/below"] {
+            if let Some([_, y, _, h]) = find(&rt, room) {
+                assert!(y + h <= 0.0 || y >= 720.0, "{room} is in view at {y}, {h} high");
+            }
+        }
+        let now = find(&rt, list).unwrap()[3];
+        assert!((now - long).abs() < 1.0, "from {long} to {now} high");
+        let built: Vec<_> = texts(&rt).into_iter().filter(|t| t.starts_with("package-")).collect();
+        assert!(built.len() < 80, "{} rows", built.len());
+        seen.extend(built);
+    }
+    assert_eq!(seen.len(), ALL);
+
+    // Not even a jump over most of it shows a hole.
+    for jump in [40_000.0, -30_000.0, 1_000_000.0] {
+        rt.wheel(700.0, 400.0, jump);
+        rt.frame(1.0 / 60.0);
+        for room in ["/list software.packages rows/above", "/list software.packages rows/below"] {
+            let [_, y, _, h] = find(&rt, room).unwrap_or([0.0, -1.0, 0.0, 0.0]);
+            assert!(y + h <= 0.0 || y >= 720.0, "{room} is in view after a jump of {jump}");
+        }
+    }
+    rt.wheel(700.0, 400.0, -40_000.0);
+    settle(&mut rt);
+
+    // A search that leaves a few shows those, though the page was far down.
+    rt.state.field("list software.packages").text = "package-77".into();
+    rt.invalidate();
+    settle(&mut rt);
+    let left = texts(&rt).into_iter().filter(|t| t.starts_with("package-77")).count();
+    assert_eq!(left, 12, "package-77 and 770 to 779, and what is typed");
+}
+
+/// The rows that a list's search finds show where, in the name and in the line under it, and stay as
+/// wide as they were.
+#[test]
+fn a_list_shows_what_was_found() {
+    let mut s = machine(Hub::Environment);
+    let row = |i| json!({"name": format!("NAME_{i}"), "value": "over there", "mine": false});
+    let rows: Vec<_> = (0..12).map(row).collect();
+    let variables = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
+    let mut rt = app(s, (1040.0, 1400.0));
+    let texts = |rt: &Runtime<AppState>| ["label", "hint"].map(|of| rect_of(rt, &format!("NAME_3 {of}")));
+    // Which letters of a text have another color than most of them.
+    let marked = |rt: &Runtime<AppState>, [x, y, w, h]: [f32; 4]| {
+        let within = |r: &[f32; 4]| r[0] >= x - 2.0 && r[0] < x + w && r[1] >= y - 4.0 && r[1] + r[3] <= y + h + 4.0;
+        let mut letters: Vec<_> =
+            rt.instances.iter().filter(|i| within(&i.rect)).map(|i| (i.rect[0], i.fill)).collect();
+        letters.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let count = |fill| letters.iter().filter(|letter| letter.1 == fill).count();
+        letters.iter().map(|letter| 2 * count(letter.1) <= letters.len()).collect::<Vec<_>>()
+    };
+    let none = |marks: Vec<bool>| marks.len() > 4 && !marks.contains(&true);
+    let before = texts(&rt);
+    assert!(before.iter().all(|&rect| none(marked(&rt, rect))));
+
+    press(&mut rt, "list environment.variables");
+    write(&mut rt, "am");
+    settle(&mut rt);
+    assert_eq!(texts(&rt).map(|rect| rect[2]), before.map(|rect| rect[2]));
+    assert_eq!(marked(&rt, texts(&rt)[0]), [false, true, true, false, false, false]);
+    key(&mut rt, Key::Escape);
+    write(&mut rt, "ove");
+    settle(&mut rt);
+    let [name, line] = texts(&rt);
+    assert_eq!([name[2], line[2]], [before[0][2], before[1][2]]);
+    assert!(none(marked(&rt, name)));
+    let marks = marked(&rt, line);
+    assert!(marks[..3] == [true; 3] && !marks[3..].contains(&true), "{marks:?}");
+}
+
+/// The keys of a shortcut and the value of a row show it too, as they are searched like the rest.
+#[test]
+fn a_list_shows_what_was_found_on_its_right() {
+    // The colors of the letters of a text, from left to right.
+    let letters = |rt: &Runtime<AppState>, end: &str| {
+        let [x, y, w, h] = rect_of(rt, end);
+        let within = |r: &[f32; 4]| r[0] >= x - 1.0 && r[0] < x + w && r[1] >= y - 1.0 && r[1] + r[3] <= y + h + 1.0;
+        let mut all: Vec<_> = rt.instances.iter().filter(|i| within(&i.rect)).map(|i| (i.rect[0], i.fill)).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.into_iter().map(|(_, color)| color).collect::<Vec<_>>()
+    };
+    let show = |hub, metric, rows: Vec<serde_json::Value>| {
+        let mut s = machine(hub);
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        app(s, (1040.0, 1600.0))
+    };
+
+    let row = |i| json!({"id": format!("row-{i}"), "does": "Something", "keys": format!("Super + F{i}"), "also": ""});
+    let mut rt = show(Hub::Keybindings, Metric::KeysShortcuts, (0..12).map(row).collect());
+    let caps = |rt: &Runtime<AppState>, row: &str| {
+        [0, 1].map(|i| letters(rt, &format!("{row}/control/keys/shortcut-0/cap-{i}/name")))
+    };
+    let plain = caps(&rt, "row-7");
+    assert_eq!(plain.each_ref().map(Vec::len), [5, 2]);
+    press(&mut rt, "list keys.shortcuts");
+    write(&mut rt, "super+f7");
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"1 of 12".into()));
+    let found = caps(&rt, "row-7");
+    assert!(found.iter().zip(&plain).all(|(now, was)| now.iter().zip(was).all(|(now, was)| now != was)));
+
+    let row = |i| json!({"name": format!("package-{i}"), "version": format!("1:1.2.{i}-1"), "about": "", "size": 24000, "source": "Package"});
+    let mut rt = show(Hub::Software, Metric::SoftwarePackages, (0..12).map(row).collect());
+    let value = "package-7 value";
+    let plain = letters(&rt, value);
+    press(&mut rt, "list software.packages");
+    write(&mut rt, "1.2.7");
+    settle(&mut rt);
+    let changed: Vec<_> = letters(&rt, value).iter().zip(&plain).map(|(now, was)| now != was).collect();
+    assert!(changed[..5] == [true; 5] && !changed[5..].contains(&true), "{changed:?}");
+}
+
+/// Every search can be taken back with its cross, and goes on in the same field. A list says how much
+/// it found, and what it was that nothing matched.
+#[test]
+fn a_search_can_be_taken_back() {
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
+    let mut s = machine(Hub::Environment);
+    let rows: Vec<_> = (0..12).map(|i| json!({"name": format!("VAR_{i}"), "value": "x", "mine": false})).collect();
+    let variables = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
+    let mut rt = app(s, (1040.0, 1400.0));
+    let list = "list environment.variables";
+    let typed = |rt: &Runtime<AppState>| (rt.state.typed(list).to_string(), rt.state.fields[list].focused);
+
+    press(&mut rt, list);
+    assert!(rt.find("clear").is_none(), "there is nothing to clear");
+    assert!(announced(&rt).is_empty());
+    write(&mut rt, "var_1");
+    assert!(says(&rt, "3 of 12"), "VAR_1, VAR_10 and VAR_11");
+    assert_eq!(announced(&rt), ["3 results"]);
+    press(&mut rt, "clear");
+    assert_eq!(typed(&rt), (String::new(), true));
+
+    write(&mut rt, "Nope");
+    assert!(says(&rt, "Nothing matches “Nope”") && says(&rt, "0 of 12"));
+    assert_eq!(announced(&rt), ["Nothing matches “Nope”"]);
+    press(&mut rt, "clear-search");
+    assert_eq!(typed(&rt), (String::new(), true));
+
+    // What is found once the field is left is no news.
+    write(&mut rt, "var_11");
+    assert_eq!(announced(&rt), ["1 result"]);
+    key(&mut rt, Key::Tab);
+    settle(&mut rt);
+    assert!(says(&rt, "1 of 12") && announced(&rt).is_empty());
+    press(&mut rt, "clear");
+
+    // Escape does the same, and then leaves the field.
+    write(&mut rt, "var");
+    key(&mut rt, Key::Escape);
+    assert_eq!(typed(&rt), (String::new(), true));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert_eq!(typed(&rt), (String::new(), false));
+
+    press(&mut rt, "search");
+    write(&mut rt, "zzz");
+    assert!(says(&rt, "Nothing matches “zzz”. Try another word."));
+    press(&mut rt, "clear");
+    assert!(rt.state.search.focused && rt.state.search_query.is_empty() && rt.find("nav-home").is_some());
+}
+
+/// Whoever scrolls a long list on and then goes on with the keyboard goes on where they were.
+#[test]
+fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
+    let focused = |rt: &Runtime<AppState>| {
+        let e = rt.elements().into_iter().find(|e| e.focused)?;
+        let row = e.path.split("rows/list software.packages ").nth(1)?.split('/').next()?.to_string();
+        Some((row, e.rect[1]))
+    };
+    let on = |rt: &Runtime<AppState>, row: &str| {
+        let (now, y) = focused(rt).unwrap_or_else(|| panic!("the focus is not in the list, but was on {row}"));
+        assert_eq!(now, row);
+        y
+    };
+    let shift_tab = |rt: &mut Runtime<AppState>| {
+        rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+        settle(rt);
+    };
+    for size in [12.0, 15.0] {
+        let mut s = machine(Hub::Software);
+        let rows: Vec<_> = (0..1500)
+            .map(|i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"}))
+            .collect();
+        let packages = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+        s.shown.insert("list software.packages".into(), usize::MAX);
+        text_size(&mut s, size);
+        let mut rt = app(s, (1040.0, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let mut tabs = 0;
+        while focused(&rt).is_none() {
+            key(&mut rt, Key::Tab);
+            settle(&mut rt);
+            tabs += 1;
+            assert!(tabs < 60, "Tab never reaches the list");
+        }
+        // On the first row, which Tab came to from outside the list, and then on others.
+        for (row, by) in [(0, -30_000.0), (1, -3000.0), (2, -1_000_000.0)] {
+            on(&rt, &format!("package-{row}"));
+            rt.wheel(700.0, 400.0, by);
+            settle(&mut rt);
+            assert!(on(&rt, &format!("package-{row}")) < 0.0, "still in view");
+            assert!(texts(&rt).iter().filter(|t| t.starts_with("package-")).count() < 80);
+            key(&mut rt, Key::Tab);
+            settle(&mut rt);
+            let y = on(&rt, &format!("package-{}", row + 1));
+            assert!((0.0..720.0).contains(&y), "the row with the focus is at {y}");
+        }
+        rt.wheel(700.0, 400.0, -30_000.0);
+        settle(&mut rt);
+        shift_tab(&mut rt);
+        on(&rt, "package-2");
+
+        // Pressed with the pointer, too.
+        rt.wheel(700.0, 400.0, -20_000.0);
+        settle(&mut rt);
+        let button = |e: &rune::ElementInfo| e.path.ends_with("button 0") && (200.0..500.0).contains(&e.rect[1]);
+        let e = rt.elements().into_iter().find(button).unwrap();
+        let row = e.path.split("rows/list software.packages ").nth(1).unwrap().split('/').next().unwrap().to_string();
+        let at = (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0);
+        rt.pointer_down(at.0, at.1);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(at.0, at.1);
+        settle(&mut rt);
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        on(&rt, &row);
+        rt.wheel(700.0, 400.0, 10_000.0);
+        settle(&mut rt);
+        on(&rt, &row);
+    }
+}
+
+/// Two processes of one program are two things to end.
+#[test]
+fn controls_of_things_with_one_title_are_told_apart() {
+    let process = |pid: &str, name: &str| json!({"pid": pid, "name": name, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "", "icon": ""});
+    let mut s = machine(Hub::Monitor);
+    let rows = [process("7", "firefox"), process("8", "firefox"), process("9", "waybar")];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
+    let rt = app(s, (1040.0, 6000.0));
+    let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
+    for name in ["End: firefox, process 7", "End: firefox, process 8", "Force quit: firefox, process 8", "End: waybar"]
+    {
+        assert_eq!(names.iter().filter(|other| *other == name).count(), 1, "{name}");
+    }
+}
+
+/// What the pointer only passes doesn't draw the page again: not as it moves, and not as a list
+/// scrolls under it. Where it comes to rest, a tooltip still tells the whole of a text cut off.
+#[test]
+fn passing_over_rows_draws_nothing_again() {
+    thread_local!(static VIEWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+    fn counted(s: &AppState, cx: &mut rune::Cx<AppState>) -> rune::El {
+        VIEWS.set(VIEWS.get() + 1);
+        view(s, cx)
+    }
+    let mut s = machine(Hub::Software);
+    let long = "What it is for, at a length that no row has room for. ".repeat(4);
+    let row =
+        |i: usize| json!({"name": format!("package-{i}"), "version": "1", "about": long, "size": 1, "source": "a"});
+    let rows: Vec<Json> = (0..200).map(row).collect();
+    let reading = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(reading).unwrap());
+    let mut rt = Runtime::new(s, counted, (1040.0, 720.0), Env::new(true, 1.0));
+    settle(&mut rt);
+
+    let first = rt.elements().into_iter().find(|e| e.path.ends_with("package-3 hint")).unwrap().rect;
+    let (x, y) = (first[0] + 20.0, first[1] + 5.0);
+    // The page notes which of its sections the pointer comes to.
+    rt.pointer_move(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.frame(1.0 / 60.0);
+    let before = VIEWS.get();
+    for i in 0..40 {
+        rt.pointer_move(x, y + 1.4 * i as f32);
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(VIEWS.get(), before, "the pointer moved");
+
+    // Rows come into reach now and then. That is all.
+    rt.pointer_move(x, 400.0);
+    for _ in 0..20 {
+        rt.wheel(x, 400.0, -30.0);
+        rt.frame(1.0 / 60.0);
+    }
+    let drawn = VIEWS.get() - before;
+    assert!(drawn <= 4, "drawn {drawn} times in 20 frames of scrolling");
+
+    settle(&mut rt);
+    let hint = rt.elements().into_iter().find(|e| e.path.ends_with(" hint") && e.rect[1] > 300.0).unwrap().rect;
+    rt.pointer_move(x, hint[1] + 5.0);
+    settle(&mut rt);
+    let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
+    assert_eq!(tip.as_deref().map(str::trim), Some(long.trim()));
+}
+
+/// Programs change places with every reading, but not while the pointer is on them: another one
+/// would be under it just as a button is pressed.
+#[test]
+fn rows_stay_in_place_under_the_pointer() {
+    let reading = |at: u64, busy: &[(&str, f64)]| {
+        let row = |(name, cpu): &(&str, f64)| json!({"pid": *name, "name": *name, "user": "me", "cpu": *cpu, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        let rows: Vec<_> = busy.iter().map(row).collect();
+        serde_json::from_value(json!({"state": "ok", "at": at, "rows": rows})).unwrap()
+    };
+    let order = |rt: &Runtime<AppState>, names: &[&str]| {
+        let mut all: Vec<_> = names.iter().map(|n| (rect_of(rt, &format!("{n} label"))[1], n.to_string())).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    let read = |rt: &mut Runtime<AppState>, table| {
+        rt.state.metrics.put(Metric::SystemProcesses, table);
+        rt.invalidate();
+        settle(rt);
+    };
+    let mut s = machine(Hub::Monitor);
+    s.metrics.put(Metric::SystemProcesses, reading(1, &[("one", 9.0), ("two", 5.0), ("three", 1.0)]));
+    let mut rt = app(s, (1040.0, 6000.0));
+    assert_eq!(order(&rt, &["one", "two", "three"]), ["one", "two", "three"]);
+
+    let [x, y, w, h] = rect_of(&rt, "two label");
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    read(&mut rt, reading(2, &[("new", 30.0), ("three", 20.0), ("two", 5.0), ("one", 1.0)]));
+    assert_eq!(order(&rt, &["one", "two", "three", "new"]), ["one", "two", "three", "new"]);
+    // One that has ended is gone all the same.
+    read(&mut rt, reading(3, &[("three", 20.0), ("two", 5.0)]));
+    assert_eq!(order(&rt, &["two", "three"]), ["two", "three"]);
+
+    rt.pointer_move(2.0, 2.0);
+    settle(&mut rt);
+    assert_eq!(order(&rt, &["two", "three"]), ["three", "two"]);
+}
+
+/// Nor do they leave the keyboard: a program that calms down would drop out of the first 20 with
+/// the focus on its button, and Tab would begin at the top again.
+#[test]
+fn rows_stay_in_place_under_the_keyboard() {
+    let reading = |calm: usize| {
+        let mut rows: Vec<_> = (10..50).map(|i| (i, if i == calm { 0.0 } else { 90.0 - i as f64 })).collect();
+        rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let row = |(i, cpu)| json!({"pid": format!("p{i}"), "name": format!("prog{i}"), "user": "me", "cpu": cpu, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        let rows: Vec<_> = rows.into_iter().map(row).collect();
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
+    };
+    let focus = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).map(|e| e.path.clone());
+    let has =
+        |rt: &Runtime<AppState>, row: &str| rt.elements().iter().any(|e| e.path.ends_with(&format!(" {row} label")));
+    let mut s = machine(Hub::Monitor);
+    s.metrics.put(Metric::SystemProcesses, reading(49));
+    let mut rt = app(s, (1040.0, 6000.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let tab = |rt: &mut Runtime<AppState>| {
+        key(rt, Key::Tab);
+        rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
+        settle(rt);
+    };
+    let on = |rt: &Runtime<AppState>, row: &str| focus(rt).is_some_and(|path| path.contains(&format!(" {row} button")));
+    for _ in 0..80 {
+        tab(&mut rt);
+        if on(&rt, "p12") {
+            break;
+        }
+    }
+    assert!(on(&rt, "p12"), "{:?}", focus(&rt));
+    rt.state.metrics.put(Metric::SystemProcesses, reading(12));
+    rt.state.hold_rows();
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(on(&rt, "p12"), "{:?}", focus(&rt));
+    tab(&mut rt);
+    tab(&mut rt);
+    assert!(on(&rt, "p13"), "{:?}", focus(&rt));
+
+    // The pointer takes over, and the list is in order again.
+    rt.pointer_move(2.0, 2.0);
+    settle(&mut rt);
+    assert!(!has(&rt, "p12") && has(&rt, "p13"));
+}
+
+/// The pointer may be there before the rows are, and new ones come and go while it is.
+#[test]
+fn rows_that_come_under_the_pointer_stay_there() {
+    let mut s = machine(Hub::Monitor);
+    let reading = |names: &[&str]| {
+        let row = |name: &&str| json!({"pid": *name, "name": *name, "user": "me", "cpu": 1.0, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        let rows: Vec<_> = names.iter().map(row).collect();
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
+    };
+    let list = atmos::pages::of(Hub::Monitor).iter().find(|section| section.title == "Busiest programs");
+    s.over = list;
+    assert!(s.over.is_some());
+    let mut read = |names: &[&str]| {
+        s.metrics.put(Metric::SystemProcesses, reading(names));
+        s.hold_rows();
+        s.steady["list system.processes"].join(" ")
+    };
+    assert_eq!(read(&[]), "");
+    assert_eq!(read(&["a", "b"]), "a b");
+    assert_eq!(read(&["c", "b", "a"]), "a b c");
+    assert_eq!(read(&["d", "c", "a"]), "a c d");
+}
+
+/// Rows that lead to another page line up with those of the lists above them.
+#[test]
+fn links_line_up_with_lists() {
+    let rt = app(machine(Hub::Diagnostics), (1040.0, 2400.0));
+    let all = rt.elements();
+    let first = |row: &str, end: &str| {
+        let found = all.iter().find(|e| e.path.contains(row) && e.path.ends_with(end));
+        found.unwrap_or_else(|| panic!("no {end} in {row}")).rect
+    };
+    let (listed, link) = ("list diagnostics.problems", "open-system");
+    let (theirs, ours) = (first(listed, "/icon"), first(link, "/badge"));
+    assert_eq!((theirs[0], theirs[2], theirs[3]), (ours[0], ours[2], ours[3]));
+    assert_eq!(first(listed, "/labels")[0], first(link, "/labels")[0]);
+    assert_eq!(first(listed, "disk sda")[3], first(link, link)[3]);
+}
+
+/// The versions in a list are all set in the letters of the page, also one that could be an address.
+#[test]
+fn versions_in_a_list_look_alike() {
+    let versions = ["5.1", "7.3.10", "7.1.2.36", "1.0rc2", "r2921+644251f25"];
+    let rows: Vec<Json> = versions
+        .iter()
+        .map(|v| json!({"name": format!("p{v}"), "version": format!("{v}-1"), "about": "", "size": 1, "source": ""}))
+        .collect();
+    let mut s = machine(Hub::Software);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    let rt = app(s, (1040.0, 1200.0));
+    for version in versions {
+        let all = rt.elements();
+        let shown = all.iter().find(|e| e.text.as_deref() == Some(version)).unwrap_or_else(|| panic!("no {version}"));
+        let width = rune::text::advance(version, atmos::theme::type_::HINT);
+        assert!((shown.rect[2] - width).abs() < 1.5, "{version} is {} wide, not {width}", shown.rect[2]);
+    }
+}
+
+/// A long list can be put in another order, which stays as its readings come and the pointer is on it.
+#[test]
+fn a_list_can_be_sorted_otherwise() {
+    let mut s = machine(Hub::Sentinel);
+    let row = |i: usize, cpu: f64, memory: f64| json!({"pid": format!("{i}"), "name": format!("prog{i}"), "app": "", "user": "me", "own": true, "cpu": cpu, "memory": memory, "parts": 1, "icon": ""});
+    let table = |heavy: usize| {
+        let rows: Vec<_> =
+            (0..12).map(|i| row(i, 50.0 - i as f64, if i == heavy { 9e9 } else { 1e6 * (i + 1) as f64 })).collect();
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
+    };
+    s.metrics.put(Metric::SystemProcesses, table(7));
+    let mut rt = app(s, (1040.0, 1600.0));
+    let first = |rt: &Runtime<AppState>| texts(rt).into_iter().find(|t| t.starts_with("prog")).unwrap();
+    assert_eq!(first(&rt), "prog0");
+    press(&mut rt, "list system.processes order-Memory");
+    assert_eq!(first(&rt), "prog7");
+    // While the pointer is there no row moves, whatever comes.
+    rt.state.metrics.put(Metric::SystemProcesses, table(4));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(first(&rt), "prog7");
+    rt.pointer_move(5.0, 5.0);
+    settle(&mut rt);
+    assert_eq!(first(&rt), "prog4");
+    press(&mut rt, "list system.processes order-Processor");
+    assert_eq!(first(&rt), "prog0");
+
+    // The largest packages, for a list that is made once for each reading.
+    let mut s = machine(Hub::Software);
+    let row = |i: usize| json!({"name": format!("prog{i:02}"), "version": "1", "about": "", "size": 1000 * (i % 7), "source": "Package"});
+    let rows: Vec<_> = (0..12).map(row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 1600.0));
+    assert_eq!(first(&rt), "prog00");
+    press(&mut rt, "list software.packages order-Size");
+    assert_eq!(first(&rt), "prog06");
+}
+
+/// A row of a list with nothing but a switch is that switch, by its name too, as a setting is.
+#[test]
+fn a_row_with_only_a_switch_is_one() {
+    let mut rt = app(machine(Hub::Applications), (1040.0, 900.0));
+    let row = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.role == "switch").map(|e| (e.key.clone().unwrap(), e.rect)).unwrap()
+    };
+    let (key, [x, y, w, h]) = row(&rt);
+    assert!(w > 400.0, "{key} is {w} wide");
+    // On the name, on the empty middle, and on the switch itself.
+    for at in [x + 70.0, x + w / 2.0, x + w - 30.0] {
+        let before = rt.state.metrics.unsent.len();
+        rt.pointer_move(at, y + h / 2.0);
+        rt.pointer_down(at, y + h / 2.0);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(at, y + h / 2.0);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.metrics.unsent.len() > before, "nothing at {at}");
+        rt.state = machine(Hub::Applications);
+        rt.invalidate();
+        settle(&mut rt);
+    }
+    // Its words are said once.
+    let node = spoken(&rt).into_iter().map(|(node, _)| node).find(|n| n["key"] == key.as_str()).unwrap();
+    assert!(node["name"].as_str().unwrap().starts_with("Starts at login: "));
+    let name = node["name"].as_str().unwrap().trim_start_matches("Starts at login: ").to_string();
+    assert!(!node["children"].to_string().contains(&name), "{}", node["children"]);
+
+    // Beside buttons, a switch is only itself.
+    let rt = app(machine(Hub::Services), (1040.0, 900.0));
+    assert!(rt.elements().iter().filter(|e| e.role == "switch").all(|e| e.rect[2] < 60.0));
+}
+
+/// What goes hands the focus on, to what is beside it, so that Tab goes on from there and not from
+/// the start of the window.
+#[test]
+fn what_is_removed_hands_on_the_focus() {
+    let focused = |rt: &Runtime<AppState>| {
+        let has = |node: &Json| node["states"].as_array().is_some_and(|all| all.iter().any(|state| state == "focused"));
+        let node = spoken(rt).into_iter().find(|(node, _)| has(node))?.0;
+        node["name"].as_str().map(str::to_string)
+    };
+    /// Has all of them but the one with this name.
+    fn put(s: &mut AppState, table: Metric, rows: &[Json], but: &str) {
+        let rows = rows.iter().filter(|row| row["name"] != but).map(|row| serde_json::from_value(row.clone()).unwrap());
+        s.metrics.put(table, Reading { rows: rows.collect(), ..reading(State::Ok, []) });
+    }
+    let remove = |hub: Hub, table: Metric, rows: &[Json], button: &str, name: &str| {
+        let mut s = machine(hub);
+        put(&mut s, table, rows, "");
+        let mut rt = app(s, (1040.0, 1400.0));
+        press(&mut rt, button);
+        press(&mut rt, "dialog-accept");
+        put(&mut rt.state, table, rows, name);
+        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.invalidate();
+        settle(&mut rt);
+        focused(&rt)
+    };
+    let variable = |name: &str| json!({"name": name, "value": "1", "mine": true});
+    let variables = ["A", "B", "C"].map(variable);
+    for (gone, then) in [("A", "Change: B"), ("B", "Change: C"), ("C", "Change: B")] {
+        let button = format!("list environment.variables {gone} button 1");
+        let next = remove(Hub::Environment, Metric::EnvironmentVariables, &variables, &button, gone);
+        assert_eq!((gone, next.as_deref()), (gone, Some(then)));
+    }
+    // Without another, it is the page.
+    let button = "list environment.variables A button 1";
+    let next = remove(Hub::Environment, Metric::EnvironmentVariables, &variables[..1], button, "A");
+    assert_eq!(next.as_deref(), Some("Add: Add a variable"));
+
+    let wallpaper =
+        |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": true});
+    let wallpapers: Vec<_> = (0..3).map(wallpaper).collect();
+    for (gone, then) in [(0, "Number 1"), (1, "Number 2"), (2, "Number 1")] {
+        let (button, name) = (format!("wallpaper-∕w∕{gone}.jpg remove"), format!("Number {gone}"));
+        let next = remove(Hub::Appearance, Metric::AppearanceWallpapers, &wallpapers, &button, &name);
+        assert_eq!((gone, next.as_deref()), (gone, Some(then)));
+    }
+
+    // A page that is no favorite any more stays listed for now, and so does the focus.
+    let mut s = machine(Hub::Home);
+    s.toggle_favorite(Hub::Disks);
+    s.open(Hub::Favorites);
+    let mut rt = app(s, (1040.0, 900.0));
+    press(&mut rt, "star-disks");
+    assert_eq!(focused(&rt).as_deref(), Some("Add to Favorites: Disks"));
+}
+
+/// A key may be let go before what it opened was read. Then the first control of the row is told from its
+/// key, and never another than has the focus.
+#[test]
+fn the_first_control_of_a_row_is_known() {
+    use atmos::pages::{Found, Item};
+    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    key(&mut rt, Key::Text("/".into()));
+    settle(&mut rt);
+    write(&mut rt, "inner gaps");
+    key(&mut rt, Key::Enter);
+    rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
+    settle(&mut rt);
+    assert_eq!(rt.state.ringed, None);
+    let gaps = machine(Hub::Windows).metrics.get(Metric::WindowsGapsIn).clone();
+    rt.state.metrics.put(Metric::WindowsGapsIn, gaps);
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.ringed, Some(Ringed::In("windows.gaps_in".into(), 0)));
+    key(&mut rt, Key::Tab);
+    rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
+    settle(&mut rt);
+    assert_eq!(rt.state.ringed, None, "it goes with the focus");
+
+    let (mut known, mut all) = (0, 0);
+    for hub in Hub::ALL {
+        let mut rt = app(machine(*hub), (1040.0, 700.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let mut rows = Vec::new();
+        for item in atmos::pages::of(*hub).iter().flat_map(|section| section.items) {
+            rows.push(item.key());
+            if let Item::List(list) = item {
+                rows.extend(list.entries(&rt.state).iter().map(|entry| format!("{} {}", item.key(), entry.key)));
+            }
+        }
+        if *hub == Hub::Appearance {
+            rows.push("theme-catppuccin-latte".into());
+        }
+        for row in rows {
+            let row = row.replace('/', "∕");
+            let found = Found { hub: *hub, key: Some(row.clone()), label: "", section: "", thing: None };
+            key(&mut rt, Key::Text("/".into()));
+            key(&mut rt, Key::Text("a".into()));
+            rt.update(move |s: &mut AppState, _| s.lead(&found, ""));
+            rt.frame(1.0 / 60.0);
+            // Now it has been read.
+            rt.state.landing = Some(Landing::Start);
+            rt.invalidate();
+            rt.frame(1.0 / 60.0);
+            let shown: Vec<_> = rt.elements().into_iter().map(|e| (e.path, e.focused, e.focusable)).collect();
+            let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_string();
+            let focused =
+                shown.iter().find(|(_, focused, _)| *focused).map(|(path, ..)| last(path)).unwrap_or_default();
+            let there = |key: &str| shown.iter().any(|(path, ..)| last(path) == key);
+            let told = atmos::ui::first_control(&rt.state, &row, there);
+            // What can't have the focus shows no ring, whatever its key.
+            let takes = |key: &String| shown.iter().any(|(path, _, focusable)| *focusable && last(path) == *key);
+            assert!(told.as_ref().is_none_or(|key| *key == focused || !takes(key)), "{told:?}, {focused}");
+            all += usize::from(focused != "landing");
+            known += usize::from(told.as_ref() == Some(&focused));
+        }
+    }
+    assert!(known * 10 > all * 8, "{known} of {all}");
+}
+
+/// What stands below a list of its own section stays under the pointer too, as others come into reach.
+#[test]
+fn a_row_below_a_list_stays() {
+    let cases = [
+        (Metric::NetworkWifiNetworks, "network.wifi_join button", 0.0),
+        (Metric::NetworkInterfaces, "network.address copy", -350.0),
+    ];
+    for (table, button, from) in cases {
+        for (more, scrolled) in [(1, from), (3, from), (3, from - 100.0)] {
+            let s = machine(Hub::Network);
+            let mut reading = s.metrics.get(table).clone();
+            let one = reading.rows[0].clone();
+            for i in 0..more {
+                let mut row = one.clone();
+                row["name"] = json!(format!("new{i}"));
+                reading.rows.push(row);
+            }
+            let mut rt = app(s, (1040.0, 760.0));
+            rt.poll = Some(atmos::live::poll);
+            settle(&mut rt);
+            rt.wheel(700.0, 400.0, scrolled);
+            settle(&mut rt);
+            let (x, y) = rt.find(button).unwrap_or_else(|| panic!("no {button}"));
+            rt.pointer_move(x, y);
+            settle(&mut rt);
+            assert!(rt.state.over_row.is_some(), "{button} is out of sight at {y}");
+            rt.state.metrics.put(table, reading);
+            for _ in 0..60 {
+                rt.frame(1.0 / 60.0);
+                let now = rt.find(button).unwrap().1;
+                assert!((now - y).abs() < 1.0, "{button}, {more} more, scrolled {scrolled}: from {y} to {now}");
+            }
+        }
+    }
+}
+
+/// A hook that is switched stays in its place and keeps the keyboard, though its file has another name then.
+#[test]
+fn a_hook_stays_where_it_is() {
+    let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
+    let put = |rt: &mut Runtime<AppState>, files: [&str; 2]| {
+        let row = |file: &&str| {
+            let name = file.trim_end_matches(".sample");
+            json!({"path": file, "name": name, "event": "theme-set", "on": name == *file})
+        };
+        let rows: Vec<_> = files.iter().map(row).collect();
+        rt.state
+            .metrics
+            .put(Metric::HooksScripts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        rt.invalidate();
+        settle(rt);
+        let all = rt.elements();
+        let switches = all.iter().filter(|e| e.role == "switch" && e.path.contains("list hooks.scripts"));
+        switches.map(|e| (e.key.clone(), e.rect, e.focused)).collect::<Vec<_>>()
+    };
+    let plain = put(&mut rt, ["one.sample", "two"]);
+    assert_eq!(plain.len(), 2);
+    for _ in 0..40 {
+        key(&mut rt, Key::Tab);
+        if rt.elements().iter().any(|e| e.focused && e.role == "switch" && e.path.contains("list hooks.scripts")) {
+            break;
+        }
+    }
+    let before = put(&mut rt, ["one.sample", "two"]);
+    assert!(before[0].2, "the first switch has the keyboard");
+    assert_eq!(put(&mut rt, ["one", "two"]), before);
+    // Both files of one hook are two rows.
+    assert_eq!(put(&mut rt, ["one", "one.sample"]).len(), 2);
+}
+
+/// Numbers that are compared stand below each other, also where a program can't be ended.
+#[test]
+fn numbers_of_a_list_line_up() {
+    let process = |pid: &str, own: bool, cpu: f64, memory: f64| json!({"pid": pid, "name": "some-program-with-a-long-name", "user": "me", "own": own, "cpu": cpu, "memory": memory, "parts": 1, "app": "", "icon": ""});
+    let rows =
+        [process("7", true, 1234.5, 999.0 * 1048576.0), process("8", false, 0.0, 0.0), process("9", true, 12.5, 1.5e9)];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    for width in [560.0, 760.0, 1040.0] {
+        let mut s = machine(Hub::Sentinel);
+        s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table.clone()).unwrap());
+        let rt = app(s, (width, 3000.0));
+        let all = rt.elements();
+        let ends = |text: &str| {
+            let of =
+                all.iter().find(|e| e.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("{width}: no {text}"));
+            of.rect[0] + of.rect[2]
+        };
+        for column in [["1234.5%", "0.0%", "12.5%"], ["999 MB", "0 B", "1.4 GB"]] {
+            let ends = column.map(ends);
+            assert!(ends.iter().all(|x| (x - ends[0]).abs() < 0.1), "{width}: {column:?} end at {ends:?}");
+        }
+    }
+}
+
+/// A service that can't be switched on has its buttons where others have theirs, not where their switch is.
+#[test]
+fn buttons_stand_before_the_place_of_a_switch() {
+    for (width, table) in [(560.0, "services.user"), (560.0, "services.system"), (1040.0, "services.user")] {
+        let rt = app(machine(Hub::Services), (width, 2000.0));
+        let all = rt.elements();
+        // Where the last button of each row ends.
+        let mut ends = std::collections::BTreeMap::new();
+        for e in &all {
+            let Some((row, _)) = e.key.as_deref().and_then(|key| key.split_once(" button ")) else { continue };
+            if row.starts_with(&format!("list {table}")) {
+                let end = ends.entry(row.to_string()).or_insert(0.0_f32);
+                *end = end.max(e.rect[0] + e.rect[2]);
+            }
+        }
+        let first = *ends.values().next().expect("there are services");
+        assert!(ends.len() >= 3 && ends.values().all(|x| (x - first).abs() < 0.1), "{width}: {ends:?}");
+    }
+}

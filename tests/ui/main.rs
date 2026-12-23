@@ -1,0 +1,166 @@
+//! Drives the window headlessly: pages, navigation, search, and that controls ask atmosd for the
+//! right thing.
+
+mod changes;
+mod charts;
+mod dialogs;
+mod focus;
+mod layout;
+mod lists;
+mod look;
+mod menus;
+mod motion;
+mod overview;
+mod pages;
+mod readings;
+mod search;
+mod service;
+mod sliders;
+mod toasts;
+mod trials;
+mod window;
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value as Json, json};
+
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::{AppState, Hub, view};
+
+fn app(state: AppState, size: (f32, f32)) -> Runtime<AppState> {
+    let mut rt = Runtime::new(state, view, size, Env::new(true, 1.0));
+    settle(&mut rt);
+    rt
+}
+
+fn settle(rt: &mut Runtime<AppState>) {
+    for _ in 0..90 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+fn press(rt: &mut Runtime<AppState>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    settle(rt);
+}
+
+fn key(rt: &mut Runtime<AppState>, key: Key) {
+    rt.key(KeyEvent { key, mods: Mods::default() });
+    rt.frame(1.0 / 60.0);
+}
+
+fn write(rt: &mut Runtime<AppState>, text: &str) {
+    for c in text.chars() {
+        key(rt, Key::Text(c.into()));
+    }
+    settle(rt);
+}
+
+/// The backend's own made-up machine, with every reading atmosd would send for it.
+fn machine(hub: Hub) -> AppState {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/backend/internal/metrics/testdata/expected.json");
+    let all: serde_json::Map<String, Json> = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let mut s = AppState { active_hub: hub, ..AppState::default() };
+    for (name, mut reading) in all {
+        reading["state"] = json!(if reading.get("reason").is_some() { "unavailable" } else { "ok" });
+        reading["at"] = json!(1);
+        s.metrics.put(Metric::from_name(&name).unwrap(), serde_json::from_value(reading).unwrap());
+    }
+    text_size(&mut s, 12.0);
+    s
+}
+
+/// Everything is drawn larger with a text size above 12.
+fn text_size(s: &mut AppState, size: f64) {
+    s.metrics.put(Metric::AppearanceTextSize, reading(State::Ok, [(String::new(), size)]));
+}
+
+fn reading(state: State, values: impl IntoIterator<Item = (String, f64)>) -> Reading {
+    let reason = (state != State::Ok).then(|| "it broke".to_string());
+    let values = values.into_iter().map(|(key, v)| (key, Value::Number(v))).collect();
+    Reading { state, reason, at: 1, values, ..Reading::default() }
+}
+
+fn single(state: State, value: Value) -> Reading {
+    Reading { values: [(String::new(), value)].into(), ..reading(state, []) }
+}
+
+/// What the last press asked atmosd for, without the request's number.
+fn asked(rt: &mut Runtime<AppState>) -> Json {
+    let mut last = rt.state.metrics.unsent.pop().expect("nothing was asked for");
+    assert!(rt.state.metrics.unsent.is_empty(), "more was asked for");
+    last.as_object_mut().unwrap().remove("id");
+    last
+}
+
+/// A text without what only decides how it is drawn.
+fn plain(text: &str) -> String {
+    text.replace('\u{a0}', " ").replace(['\u{202f}', '\u{2060}'], "")
+}
+
+fn texts(rt: &Runtime<AppState>) -> Vec<String> {
+    rt.elements().into_iter().filter_map(|e| e.text).map(|text| plain(&text)).collect()
+}
+
+fn placeholders(rt: &Runtime<AppState>) -> usize {
+    rt.elements().iter().filter(|e| e.label.as_deref() == Some("Reading")).count()
+}
+
+fn rect_of(rt: &Runtime<AppState>, end: &str) -> [f32; 4] {
+    rt.elements().into_iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).rect
+}
+
+/// Windows as low and as narrow as they get, with the largest text.
+const SMALL: [(f32, f32); 5] = [(560.0, 420.0), (700.0, 420.0), (1040.0, 420.0), (560.0, 300.0), (1040.0, 300.0)];
+
+fn long_reason() -> String {
+    format!("couldn't write /home/user/{}report.txt: no space left on device", "a-long-folder/".repeat(12))
+}
+
+/// Puts a change of the keyboard layout on trial.
+fn on_trial(s: &mut AppState) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    let trial = json!({"state": "ok", "at": 1, "rows": [{"name": "input.layout", "until": now + 20_000.0}]});
+    s.metrics.put(Metric::AtmosTrials, serde_json::from_value(trial).unwrap());
+}
+
+/// What a screen reader is given: every node with whether changes to it are announced, which goes
+/// for all that is inside an announced one, too.
+fn spoken(rt: &Runtime<AppState>) -> Vec<(Json, bool)> {
+    fn gather(node: &Json, live: bool, all: &mut Vec<(Json, bool)>) {
+        let states = node["states"].as_array().into_iter().flatten().filter_map(Json::as_str);
+        let live = live || states.into_iter().any(|state| state.starts_with("live-"));
+        all.push((node.clone(), live));
+        for child in node["children"].as_array().into_iter().flatten() {
+            gather(child, live, all);
+        }
+    }
+    let mut all = Vec::new();
+    gather(&rt.accessibility_json(), false, &mut all);
+    all
+}
+
+/// The names that are announced.
+fn announced(rt: &Runtime<AppState>) -> Vec<String> {
+    let live = spoken(rt).into_iter().filter(|(_, live)| *live);
+    live.filter_map(|(node, _)| Some(node["name"].as_str()?.to_string())).filter(|name| !name.is_empty()).collect()
+}
+
+/// The frames drawn until nothing moves.
+fn frames(rt: &mut Runtime<AppState>) -> usize {
+    (0..120).take_while(|_| rt.frame(1.0 / 60.0)).count()
+}
+
+/// The window as `machine` leaves it for the next start, with nothing read yet.
+fn unread(hub: Hub, prefs: atmos::prefs::Prefs) -> AppState {
+    let mut s = AppState { active_hub: hub, prefs, ..AppState::default() };
+    text_size(&mut s, 12.0);
+    s
+}
+
+/// Pictures of one pixel.
+const RED: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc8\xa0\xa0\x00\x00\x02\xa4\x01\x01\xe3L\xa7-\x00\x00\x00\x00IEND\xaeB`\x82";
+
+const BLUE: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9ccPP8\x00\x00\x01d\x01\x01\xa4\xa1\x91.\x00\x00\x00\x00IEND\xaeB`\x82";

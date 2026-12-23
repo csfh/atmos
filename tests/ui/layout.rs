@@ -1,0 +1,708 @@
+//! That everything fits, lines up, and grows with the text size.
+
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
+
+use super::{app, key, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, text_size, texts};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::{AppState, Hub};
+
+#[test]
+fn every_page_fits_its_window() {
+    for &hub in Hub::ALL {
+        for width in [560.0, 760.0, 1040.0, 1600.0] {
+            for known in [true, false] {
+                let state = if known { machine(hub) } else { AppState { active_hub: hub, ..AppState::default() } };
+                let rt = app(state, (width, 720.0));
+                for e in rt.elements() {
+                    let [x, _, w, _] = e.rect;
+                    let end = x + w;
+                    assert!(x >= -0.5 && end <= width + 0.5, "{hub:?} at {width}: {} spans {x}..{end}", e.path);
+                }
+            }
+        }
+    }
+}
+
+/// Names come from devices, programs and files, and can be anything. Nothing may leave its card,
+/// lie over what is beside it, or lose its name.
+#[test]
+fn rows_hold_whatever_things_are_called() {
+    let long = "averyveryverylongnamewithoutanyspaces".repeat(5);
+    let names =
+        [&long, "", "静かな部屋のワイヤレスイヤホン", "سماعة الرأس", "🎧👨‍👩‍👧 Pat's 🎉", "x", &"many words ".repeat(20)];
+    let free =
+        ["name", "about", "comment", "command", "value", "version", "reason", "state", "user", "device", "title"];
+    for &hub in Hub::ALL {
+        for width in [560.0, 1040.0] {
+            let mut s = machine(hub);
+            for metric in atmos::pages::metrics(hub) {
+                let mut now = s.metrics.get(metric).clone();
+                let named = matches!(now.values.get(""), Some(Value::Text(_))) && !metric.writable();
+                // A size is written by atmosd, whatever the machine.
+                if named && metric != Metric::MemoryTotal {
+                    now.values.insert(String::new(), Value::Text(long.clone()));
+                }
+                // The columns are what the page reads by name, so what isn't free stays.
+                let mut rows = serde_json::to_value(&now.rows).unwrap();
+                for (i, row) in rows.as_array_mut().into_iter().flatten().enumerate() {
+                    for (column, cell) in row.as_object_mut().unwrap() {
+                        let kind = metric == Metric::DiagnosticsProblems && column == "name";
+                        if cell.is_string() && free.contains(&column.as_str()) && !kind {
+                            *cell = json!(names[i % names.len()]);
+                        }
+                    }
+                }
+                now.rows = serde_json::from_value(rows).unwrap();
+                s.metrics.put(metric, now);
+            }
+            let rt = app(s, (width, 6000.0));
+            let all = rt.elements();
+            let page = all.iter().find(|e| e.path.ends_with("/page")).unwrap().rect;
+            for e in all.iter().filter(|e| e.path.contains("/page/")) {
+                let end = e.rect[0] + e.rect[2];
+                assert!(end <= page[0] + page[2] + 0.5, "{hub:?} at {width}: {} ends at {end}", e.path);
+                // What a row is about, and what is beside it.
+                let Some(row) = e.path.strip_suffix("/labels") else { continue };
+                assert!(e.rect[2] >= 100.0, "{hub:?} at {width}: {} has {}", e.path, e.rect[2]);
+                for beside in ["/control", "/value-box"] {
+                    let beside = format!("{row}{beside}");
+                    let Some(other) = all.iter().find(|e| e.path == beside) else { continue };
+                    assert!(other.rect[0] >= end, "{hub:?} at {width}: {beside} lies over the name");
+                }
+            }
+            for name in all.iter().filter(|e| e.path.ends_with(" label")) {
+                assert!(name.text.as_deref().is_none_or(|t| !t.trim().is_empty()), "{hub:?}: {} is blank", name.path);
+            }
+        }
+    }
+}
+
+/// Commands and paths are set apart, and nobody sees how.
+#[test]
+fn code_in_a_note_is_set_apart() {
+    for (hub, want) in [(Hub::Agentic, "which atmos mcp starts."), (Hub::Hooks, "in ~/.config/omarchy/hooks.")] {
+        let rt = app(machine(hub), (1040.0, 900.0));
+        assert!(texts(&rt).iter().any(|t| t.contains(want)), "{hub:?}");
+    }
+    // Neither is broken in two, and its fill has room beside the words around it.
+    for (hub, want) in [
+        (Hub::Agentic, "\u{202f}atmos\u{a0}mcp\u{202f}"),
+        (Hub::Hooks, "\u{202f}~/\u{2060}.config/\u{2060}omarchy/\u{2060}hooks\u{202f}."),
+    ] {
+        let rt = app(machine(hub), (560.0, 900.0));
+        assert!(rt.elements().iter().any(|e| e.text.as_deref().is_some_and(|t| t.contains(want))), "{hub:?}");
+        // Whoever has it read out gets the words alone.
+        let told = rt.accessibility_json().to_string();
+        assert!(told.contains(&plain(want).trim_end_matches(['.', ' ']).to_string()), "{hub:?}: {told}");
+        assert!(!told.contains(['\u{202f}', '\u{2060}']), "{hub:?}");
+    }
+    for &hub in Hub::ALL {
+        let rt = app(machine(hub), (1040.0, 900.0));
+        assert!(!texts(&rt).iter().any(|t| t.contains('`')), "{hub:?} shows a backtick");
+    }
+}
+
+/// Presses `key` and stops after the first frames, while what it opened is still on its way.
+fn half_open(rt: &mut Runtime<AppState>, key: &str) {
+    let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    for _ in 0..4 {
+        rt.frame(1.0 / 60.0);
+    }
+}
+
+/// Menus and dialogs grow and fade in as one piece.
+#[test]
+fn what_opens_comes_in_one_piece() {
+    for (hub, open, surface, inside) in [
+        (Hub::System, "system.formats-trigger", "system.formats-menu", "/options"),
+        (Hub::Profiles, "profiles.save button", "dialog-layer", "/dialog-cancel"),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 1400.0));
+        half_open(&mut rt, open);
+        let look = |rt: &Runtime<AppState>, end: &str| {
+            let all = rt.elements();
+            let e = all.iter().find(|e| e.path.contains(surface) && e.path.ends_with(end));
+            let e = e.unwrap_or_else(|| panic!("no {end} in {surface}"));
+            (e.opacity, e.scale)
+        };
+        let ((opacity, scale), (within, _)) = (look(&rt, surface), look(&rt, inside));
+        assert!((0.05..0.95).contains(&opacity) && (0.94..1.0).contains(&scale), "{surface}: {opacity} {scale}");
+        assert!((opacity - within).abs() < 0.01, "{surface} is at {opacity}, what is in it at {within}");
+        settle(&mut rt);
+        assert_eq!(look(&rt, surface), (1.0, 1.0));
+    }
+}
+
+/// The window goes with the text size of the desktop, and works the same at any of them.
+#[test]
+fn everything_grows_with_the_text_size() {
+    let rect = |rt: &Runtime<AppState>, end: &str| {
+        let all = rt.elements();
+        all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).rect
+    };
+    for size in [9.0, 12.0, 16.0, 20.0] {
+        let zoom = (size / 12.0) as f32;
+        let near = |a: f32, b: f32| (a - b).abs() < 1.0;
+        let mut s = machine(Hub::System);
+        text_size(&mut s, size);
+        let (w, h) = (1040.0, 1000.0 * zoom);
+        let mut rt = app(s, (w, h));
+        let [x, y, width, height] = rect(&rt, "/window-row");
+        assert!(near(x, 0.0) && near(y, 0.0) && near(width, w) && near(height, h), "{size}: {x} {y} {width} {height}");
+
+        // A menu belongs to its button, and its options can be hit.
+        let button = rect(&rt, "/system.formats-trigger");
+        assert!(near(button[3], 28.0 * zoom), "{size}: a button {} high", button[3]);
+        press(&mut rt, "system.formats-trigger");
+        settle(&mut rt);
+        let menu = rect(&rt, "system.formats-menu");
+        let gap = (menu[1] - button[1] - button[3]).max(button[1] - menu[1] - menu[3]);
+        assert!(near(gap, 4.0 * zoom), "{size}: a menu {gap} away");
+        assert!(near(menu[0] + menu[2], button[0] + button[2]), "{size}: {menu:?} beside {button:?}");
+        assert!(menu[1] >= 0.0 && menu[1] + menu[3] <= h, "{size}: {menu:?} leaves the window");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none());
+
+        // A slider goes where it is pressed.
+        press(&mut rt, "nav-sound");
+        settle(&mut rt);
+        let [x, y, w, h] = rect(&rt, "audio.microphone_volume-slider");
+        rt.pointer_down(x + w * 0.75, y + h / 2.0);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x + w * 0.75, y + h / 2.0);
+        settle(&mut rt);
+        let volume = rt.state.metrics.number(Metric::AudioMicrophoneVolume).unwrap();
+        assert!((74.0..=79.0).contains(&volume), "{size}: {volume}%");
+
+        // A dialog is in the middle.
+        press(&mut rt, "nav-profiles");
+        settle(&mut rt);
+        press(&mut rt, "profiles.save button");
+        settle(&mut rt);
+        let [x, y, w, h] = rect(&rt, "/dialog");
+        assert!(near(x + w / 2.0, 520.0) && near(y + h / 2.0, 500.0 * zoom), "{size}: {x} {y} {w} {h}");
+        assert!(near(w, 400.0 * zoom), "{size}: a dialog {w} wide");
+    }
+    // In a small window only as far as there is room: at the smallest there is, as usual.
+    for (window, high) in [((560.0, 420.0), 28.0), ((700.0, 600.0), 35.0)] {
+        let mut s = machine(Hub::Profiles);
+        text_size(&mut s, 20.0);
+        let button = rect(&app(s, window), "/profiles.save button");
+        assert!((button[3] - high).abs() < 0.5, "{window:?}: a button {} high", button[3]);
+    }
+    // Before atmosd has said anything, it is as large as last time.
+    let mut s = AppState::default();
+    assert_eq!(s.zoom(), 1.0);
+    s.prefs.text_size = Some(18.0);
+    assert_eq!(s.zoom(), 1.5);
+}
+
+/// Whatever else is in their rows, switches and bars stand in a line.
+#[test]
+fn what_is_alike_lines_up() {
+    let rights = |hub: Hub, end: &str| {
+        let rt = app(machine(hub), (1040.0, 2400.0));
+        let page = rt.elements().into_iter().filter(|e| e.path.ends_with(end));
+        let ends: Vec<_> = page.map(|e| (e.rect[0], e.rect[0] + e.rect[2])).collect();
+        assert!(ends.len() > 1, "{hub:?}: {} of {end}", ends.len());
+        ends
+    };
+    let (_, line) = rights(Hub::Accessibility, "/switch")[0];
+    for hub in [Hub::Accessibility, Hub::Applications, Hub::Services, Hub::Hooks, Hub::Workspaces, Hub::Security] {
+        for (_, right) in rights(hub, "/switch") {
+            assert!((right - line).abs() < 0.6, "{hub:?}: a switch ends at {right}, not {line}");
+        }
+    }
+    // On a narrow page the names of settings are whole, and on one line: they wrap rather than end
+    // in an ellipsis.
+    for hub in [Hub::Idle, Hub::Input] {
+        let rt = app(machine(hub), (560.0, 2400.0));
+        let all = rt.elements();
+        let names: Vec<_> =
+            all.iter().filter(|e| e.path.contains("/labels/title/") && e.path.ends_with("label")).collect();
+        assert!(names.len() > 5, "{hub:?}");
+        assert!(names.iter().all(|e| e.rect[3] < 24.0), "{hub:?}: a name takes two lines");
+    }
+    let bars = rights(Hub::Disks, "/level-box");
+    assert!(bars.iter().all(|bar| *bar == bars[0]), "{bars:?}");
+}
+
+/// What is cut off is told in full by the same tooltip as everything else, and only then.
+#[test]
+fn what_is_cut_off_is_told_in_full() {
+    let long = "A name so long that no row of any list in this window could ever hold all of it, whatever its width";
+    let told = |rt: &mut Runtime<AppState>, end: &str| {
+        let on = rt.elements().into_iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).rect;
+        rt.pointer_move(on[0] + 5.0, on[1] + on[3] / 2.0);
+        settle(rt);
+        assert!(rt.help_tooltip().is_none(), "Rune shows one of its own");
+        let tip = rt.elements().into_iter().find(|e| e.path.ends_with("/tip"))?.rect;
+        let middle = |r: [f32; 4]| r[0] + r[2] / 2.0;
+        assert!((middle(tip) - middle(on)).abs() < 1.0 || tip[0] + tip[2] > 1030.0, "{tip:?} isn't beside {on:?}");
+        assert!((on[1] - tip[1] - tip[3]).abs() < 12.0, "{tip:?} isn't above {on:?}");
+        rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text)
+    };
+    for size in [12.0, 16.0] {
+        let mut s = machine(Hub::Accounts);
+        text_size(&mut s, size);
+        s.metrics.put(Metric::AccountsFullName, single(State::Ok, Value::Text(long.into())));
+        let mut rt = app(s, (1040.0, 900.0));
+        let name = format!("/{} value", Metric::AccountsFullName.name());
+        assert_eq!(told(&mut rt, &name).as_deref(), Some(long), "{size}");
+        let user = format!("/{} value", Metric::AccountsUser.name());
+        assert_eq!(told(&mut rt, &user), None, "{size}: it is there in full");
+    }
+    // Rows of a list have the same parts, and each tells its own.
+    let mut s = machine(Hub::Software);
+    let row = |name: &str| json!({"name": name, "version": "1", "about": format!("{name}: {long}"), "size": 1.0, "source": "x"});
+    let rows = [row("one"), row("two")];
+    let rows = serde_json::from_value(json!(rows)).unwrap();
+    s.metrics.put(Metric::SoftwarePackages, Reading { state: State::Ok, at: 1, rows, ..Reading::default() });
+    let mut rt = app(s, (1040.0, 900.0));
+    for name in ["one", "two"] {
+        let hint = format!("/list software.packages {name} hint");
+        assert_eq!(told(&mut rt, &hint), Some(format!("{name}: {long}")));
+    }
+}
+
+/// An address or a version is one press away from the clipboard, and any value or error can be
+/// selected.
+#[test]
+fn what_is_needed_elsewhere_can_be_copied() {
+    let taken = |rt: &mut Runtime<AppState>| rt.copy_request.take().map(|copy| copy.content().text().to_string());
+    let mut s = machine(Hub::Network);
+    s.metrics.put(Metric::NetworkAddress, single(State::Ok, Value::Text("192.0.2.7".into())));
+    let mut rt = app(s, (1040.0, 2000.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let button = "network.address copy";
+    let icon =
+        |rt: &Runtime<AppState>, end: &str| rt.elements().iter().any(|e| e.path.ends_with(&format!("/{button}/{end}")));
+    assert!(icon(&rt, "icon"));
+    let (x, y) = rt.find(button).unwrap();
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    (0..10).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert_eq!(taken(&mut rt).as_deref(), Some("192.0.2.7"));
+    assert!(icon(&rt, "done"), "it doesn't say so");
+    (0..180).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert!(icon(&rt, "icon"), "it says so for good");
+    // From the keyboard, too.
+    let on = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.ends_with(button));
+    for _ in 0..90 {
+        if !on(&rt) {
+            key(&mut rt, Key::Tab);
+        }
+    }
+    assert!(on(&rt));
+    key(&mut rt, Key::Enter);
+    assert_eq!(taken(&mut rt).as_deref(), Some("192.0.2.7"));
+
+    // The values of all rows still end at the same edge.
+    let ends: Vec<_> = rt
+        .elements()
+        .iter()
+        .filter(|e| e.path.ends_with("network.address value") || e.path.ends_with("network.received value"))
+        .map(|e| (e.rect[0] + e.rect[2]).round())
+        .collect();
+    assert!(ends.len() == 2 && ends[0] == ends[1], "{ends:?}");
+
+    // A double click selects a word, and Ctrl+C copies it.
+    let (x, y) = rt.find("network.received value").unwrap();
+    for _ in 0..2 {
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+    }
+    rt.key(KeyEvent { key: Key::Command('c'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
+    settle(&mut rt);
+    let row = rt.elements().into_iter().find(|e| e.path.ends_with("network.received value")).unwrap();
+    let name = row.text.unwrap();
+    let copied = taken(&mut rt).expect("nothing was copied");
+    assert!(name.contains(&copied) && !copied.is_empty(), "{copied:?} of {name:?}");
+}
+
+/// The caption of the processor is whole at every width, as it leaves out what there is no room for.
+#[test]
+fn the_load_is_told_whole() {
+    let mut long = 0;
+    for size in [12.0, 16.0] {
+        for width in [560.0, 640.0, 700.0, 760.0, 840.0, 900.0, 1040.0] {
+            let mut s = machine(Hub::Home);
+            text_size(&mut s, size);
+            let rt = app(s, (width, 900.0));
+            let all = rt.elements();
+            let caption = all.iter().find(|e| e.text.as_deref().is_some_and(|t| t.starts_with("Load "))).unwrap();
+            let words = caption.text.as_deref().unwrap();
+            let needs = rune::text::advance(words, atmos::theme::type_::CAPTION) * size as f32 / 12.0;
+            assert!(needs <= caption.rect[2] + 1.0, "{width}, {size}: {words} takes {needs} of {}", caption.rect[2]);
+            long += usize::from(words.contains("threads"));
+        }
+    }
+    assert!((4..12).contains(&long), "{long} of 14 are long");
+}
+
+/// Whatever can be pressed shows that it is pointed at, and that it is held down. Only what is
+/// chosen already doesn't, as pressing it does nothing.
+#[test]
+fn controls_answer_the_pointer() {
+    let away = (1039.0, 2399.0);
+    let look = |rt: &Runtime<AppState>, path: &str| {
+        let of = rt.elements().into_iter().filter(|e| e.path.starts_with(path));
+        of.map(|e| (e.fill, e.text_color, e.hover, e.press, e.scale)).collect::<Vec<_>>()
+    };
+    let wait = |rt: &mut Runtime<AppState>| (0..8).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    let mut roles = std::collections::BTreeSet::new();
+    for hub in [Hub::Home, Hub::Bar, Hub::Capture, Hub::Workspaces, Hub::Bluetooth] {
+        let mut rt = app(machine(hub), (1040.0, 2400.0));
+        let all = rt.elements();
+        let chosen = all.iter().filter(|e| e.key.as_deref() == Some("thumb")).map(|e| e.rect[0]).collect::<Vec<_>>();
+        let controls =
+            all.iter().filter(|e| e.focusable && matches!(e.role, "button" | "radio" | "switch" | "combobox"));
+        for e in controls.filter(|e| e.role != "radio" || !chosen.contains(&e.rect[0])) {
+            let (x, y) = (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0);
+            rt.pointer_move(away.0, away.1);
+            wait(&mut rt);
+            let rest = look(&rt, &e.path);
+            rt.pointer_move(x, y);
+            wait(&mut rt);
+            let over = look(&rt, &e.path);
+            rt.pointer_down(x, y);
+            wait(&mut rt);
+            let held = look(&rt, &e.path);
+            rt.pointer_move(away.0, away.1);
+            rt.pointer_up(away.0, away.1);
+            assert!(rest != over, "{hub:?}: {} doesn't show that it is pointed at", e.path);
+            assert!(over != held, "{hub:?}: {} doesn't show that it is held", e.path);
+            roles.insert(e.role);
+        }
+    }
+    assert_eq!(roles.len(), 4, "{roles:?}");
+}
+
+/// What can be pressed in a row doesn't look like what the row tells.
+#[test]
+fn buttons_dont_look_like_values() {
+    for (hub, value, button) in
+        [(Hub::Profiles, "In use", "Remove"), (Hub::Network, "Connected", "Leave"), (Hub::Services, "Running", "Stop")]
+    {
+        let rt = app(machine(hub), (1040.0, 2400.0));
+        let all = rt.elements();
+        let color = |words: &str| {
+            let of = all.iter().find(|e| e.text.as_deref() == Some(words) && e.path.contains("/control/"));
+            of.unwrap_or_else(|| panic!("{hub:?}: no {words}")).text_color.unwrap()
+        };
+        assert_ne!(color(value), color(button), "{hub:?}");
+    }
+}
+
+/// Where a description wraps, its last line has more than a word.
+#[test]
+fn no_word_is_left_alone() {
+    use atmos::ui::kit::together;
+    assert_eq!(together("Lower keeps programs in memory."), "Lower keeps programs in\u{a0}memory.");
+    assert_eq!(together("Save screenshots in"), "Save screenshots\u{a0}in");
+    for same in [
+        "",
+        "One",
+        "Two words",
+        "Now three words",
+        "Not in /home/user/a/long/folder",
+        "It is in /home/user/a/long/folder now",
+    ] {
+        assert_eq!(together(same), same);
+    }
+    // Where it would be left alone, the line above gives it another.
+    type Words = (String, f32);
+    fn view(s: &Words, _: &mut rune::Cx<Words>) -> rune::El {
+        let words = rune::text(s.0.clone()).key("words").font(atmos::theme::type_::HINT).wrap();
+        rune::col().child(rune::row().w(s.1).child(words.grow(1.0).min_w(0.0)))
+    }
+    let height = |words: &str, width: f32| {
+        let mut rt = Runtime::new((words.to_string(), width), view, (1000.0, 400.0), Env::new(true, 1.0));
+        rt.frame(1.0 / 60.0);
+        rt.elements().into_iter().find(|e| e.path.ends_with("words")).unwrap().rect[3]
+    };
+    // Nor in the name of a setting.
+    for (hub, name) in [(Hub::Capture, "Save screenshots\u{a0}in"), (Hub::Idle, "Dim the screen\u{a0}after")] {
+        let rt = app(machine(hub), (480.0, 2000.0));
+        assert!(rt.elements().iter().any(|e| e.text.as_deref() == Some(name)), "{name}");
+    }
+    let words = "How much of memory may wait for the disk before writing begins.";
+    for width in [200.0, 260.0, 320.0, 340.0] {
+        let (before, after) = (height(words, width), height(&together(words), width));
+        assert!(before > 20.0 && before == after, "{width}: {before} high, then {after}");
+    }
+}
+
+/// The numbers at the top of a page say less in a narrow window, but no caption is cut off.
+#[test]
+fn the_captions_of_the_vitals_are_whole() {
+    let captions = |hub, width| {
+        let rt = app(machine(hub), (width, 1000.0));
+        ["vital-cpu", "vital-memory", "vital-third"].map(|tile| {
+            let all = rt.elements();
+            let caption = all.iter().find(|e| e.path.ends_with(&format!("{tile} caption"))).unwrap();
+            let words = caption.text.clone().unwrap();
+            let needs = rune::text::advance(&words, atmos::theme::type_::CAPTION);
+            assert!(caption.rect[2] >= needs - 0.5, "{words:?} is {} wide of {needs}", caption.rect[2]);
+            words
+        })
+    };
+    for hub in [Hub::Home, Hub::Monitor] {
+        assert_eq!(captions(hub, 1040.0), ["Load 1.50, 2 cores, 4 threads", "3.8 GB of 15.3 GB", "2 h left"]);
+        for width in [480.0, 620.0, 760.0, 800.0] {
+            captions(hub, width);
+        }
+        assert_eq!(captions(hub, 480.0), ["Load 1.50", "of 15.3 GB", "2 h left"]);
+    }
+}
+
+/// However narrow the window, values end where the switches and buttons of other rows do, and how
+/// full a disk is can be read beside its bar.
+#[test]
+fn values_stay_in_their_rows() {
+    for &hub in Hub::ALL {
+        for width in [480.0, 560.0, 640.0] {
+            let rt = app(machine(hub), (width, 3000.0));
+            let all = rt.elements();
+            for row in all.iter().filter_map(|e| e.path.strip_suffix("/labels")) {
+                let [x, _, w, _] = all.iter().find(|e| e.path == row).unwrap().rect;
+                let within =
+                    |e: &&rune::ElementInfo| e.path.starts_with(&format!("{row}/")) && e.path.ends_with("/value-box");
+                for value in all.iter().filter(within) {
+                    let end = value.rect[0] + value.rect[2];
+                    assert!(
+                        end <= x + w - atmos::ui::kit::ROW_PAD + 0.5,
+                        "{hub:?} at {width}: {} ends at {end} of {}",
+                        value.path,
+                        x + w
+                    );
+                }
+            }
+        }
+    }
+
+    let disk = json!({"path": "/", "device": "/dev/mapper/root", "kind": "btrfs", "used": 442.7e9, "free": 556.4e9, "size": 999.1e9});
+    for (width, bar) in [(480.0, None), (560.0, Some(80.0)), (1040.0, Some(120.0))] {
+        let mut s = machine(Hub::Disks);
+        let mut now = serde_json::to_value(&s.metrics.get(Metric::DisksMounted).rows).unwrap();
+        now[0].as_object_mut().unwrap().extend(disk.as_object().unwrap().clone());
+        let rows = json!({"state": "ok", "at": 1, "rows": now});
+        s.metrics.put(Metric::DisksMounted, serde_json::from_value(rows).unwrap());
+        let rt = app(s, (width, 1000.0));
+        let all = rt.elements();
+        let value = all.iter().find(|e| e.text.as_deref().is_some_and(|t| t.ends_with("GB free"))).unwrap();
+        let needs = rune::text::advance(value.text.as_deref().unwrap(), atmos::theme::type_::VALUE);
+        assert!(value.rect[2] >= needs - 0.5, "{:?} has {} of {needs} at {width}", value.text, value.rect[2]);
+        // The bar gives way, and goes when there would be next to nothing of it.
+        let drawn = all.iter().find(|e| e.path.ends_with("/level-box")).map(|e| e.rect[2]);
+        assert!(drawn.is_some() == bar.is_some() && drawn >= bar, "{drawn:?} at {width}");
+    }
+}
+
+/// In a narrow window a short name takes no more than it needs, so that the value beside it is whole.
+/// A long one keeps its share.
+#[test]
+fn a_short_name_leaves_room_for_its_value() {
+    let rt = app(machine(Hub::Services), (480.0, 1000.0));
+    let wide = app(machine(Hub::Services), (1040.0, 1000.0));
+    for end in ["usr-ok.service value", "usr-ok.service label"] {
+        assert!((rect_of(&rt, end)[2] - rect_of(&wide, end)[2]).abs() < 1.0, "{end} is cut off");
+    }
+
+    let hint = rune::text::advance("Fine", atmos::theme::type_::HINT);
+    assert!(rect_of(&rt, "usr-ok.service hint")[2] >= hint);
+
+    let long = json!({"name": "a-service-with-a-rather-long-name.service", "about": "", "state": "running",
+        "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let mut s = machine(Hub::Services);
+    let rows = json!({"state": "ok", "at": 1, "rows": [long]});
+    s.metrics.put(Metric::ServicesUser, serde_json::from_value(rows).unwrap());
+    let rt = app(s, (480.0, 1000.0));
+    let labels = rect_of(&rt, "a-service-with-a-rather-long-name.service/labels");
+    assert!((labels[2] - 120.0).abs() < 1.0, "{labels:?}");
+}
+
+/// A row that leads to another page says all of what is there, however narrow the window.
+#[test]
+fn a_link_is_told_whole() {
+    for (window, size) in [((560.0, 1600.0), 12.0), ((560.0, 1600.0), 20.0), ((1040.0, 1600.0), 12.0)] {
+        for (hub, to) in [(Hub::Security, Hub::Sentinel), (Hub::Disks, Hub::Monitor)] {
+            let mut s = machine(hub);
+            text_size(&mut s, size);
+            let rt = app(s, window);
+            let row = rect_of(&rt, &format!("/open-{}", to.slug()));
+            let all = rt.elements();
+            let hint = all.iter().find(|e| e.path.ends_with(&format!("/open-{}/labels/hint", to.slug()))).unwrap();
+            assert_eq!(hint.text.clone().map(|text| text.replace('\u{a0}', " ")).as_deref(), Some(to.description()));
+            let case = format!("{hub:?} at {window:?}, {size}: {:?} in {row:?}", hint.rect);
+            assert!(hint.rect[1] >= row[1] && hint.rect[1] + hint.rect[3] <= row[1] + row[3] - 4.0, "{case}");
+            // One line where there is room for it.
+            assert_eq!(hint.rect[3] < 20.0, window.0 > 1000.0 || hub == Hub::Disks, "{case}");
+        }
+    }
+}
+
+/// Without the row beside it, a name must say which of several things a control is for.
+#[test]
+fn no_two_controls_of_a_page_have_one_name() {
+    for &hub in Hub::ALL {
+        let mut names = std::collections::HashSet::new();
+        for (node, _) in spoken(&app(machine(hub), (1040.0, 6000.0))) {
+            if !node["actions"].as_array().is_some_and(|all| all.iter().any(|action| action == "focus")) {
+                continue;
+            }
+            let name = node["name"].as_str().unwrap_or("");
+            assert!(!name.is_empty(), "{hub:?}: {} has no name", node["key"]);
+            assert!(names.insert((node["role"].to_string(), name.to_string())), "{hub:?}: {name} twice");
+        }
+    }
+}
+
+/// Letters of an Arabic word are joined, also once a text with a symbol has been drawn, which has
+/// Rune load a font that has the letters one by one. Those are wider.
+#[test]
+fn a_symbol_leaves_arabic_joined() {
+    let (sans, mono) = atmos::theme::FAMILIES;
+    let _families = rune::text::with_families(sans, mono);
+    let word = "شبكة المنزل الرئيسية";
+    for font in [atmos::theme::type_::STRONG, atmos::theme::type_::HINT, atmos::theme::type_::CODE] {
+        // Another text each time, as a width is remembered.
+        let wide = |end: &str| rune::text::advance(&format!("{word}{end}"), font) - rune::text::advance(end, font);
+        let before = wide(" 1");
+        rune::text::advance("☕️ Café ← ⌘", font);
+        let after = wide(" 2");
+        assert!((before - after).abs() < 2.0, "{before} wide, then {after}");
+    }
+}
+
+/// The window goes by the text size of the desktop on every page, also when something else changes it.
+#[test]
+fn every_page_follows_the_text_size() {
+    for hub in Hub::ALL {
+        let mut rt = app(AppState { active_hub: *hub, ..AppState::default() }, (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        assert_eq!(rt.state.zoom(), 1.0);
+        text_size(&mut rt.state, 15.0);
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(rt.state.zoom(), 1.25, "{hub:?}");
+    }
+}
+
+/// A tiling desktop resizes a window in one step. What a page looks like then is no different from
+/// one that was opened at that size.
+#[test]
+fn a_page_looks_the_same_however_it_got_its_size() {
+    let seen = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().map(|e| (e.path, e.rect.map(f32::round), e.text)).collect::<Vec<_>>()
+    };
+    let mut wrong = Vec::new();
+    // With larger text a window has less room than its size says.
+    for (size, widths) in [(13.0, [520.0, 1040.0]), (15.0, [510.0, 720.0]), (20.0, [790.0, 1200.0])] {
+        for &hub in Hub::ALL {
+            let opened = |width| {
+                let mut s = machine(hub);
+                text_size(&mut s, size);
+                app(s, (width, 720.0))
+            };
+            let mut rt = opened(1600.0);
+            for width in widths {
+                rt.set_viewport((width, 720.0), 1.0);
+                settle(&mut rt);
+                let (got, want) = (seen(&rt), seen(&opened(width)));
+                if let Some((got, want)) = got.iter().zip(&want).find(|(got, want)| got != want) {
+                    wrong.push(format!("{hub:?} at {size} in {width}: {got:?}, not {want:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// How wide the page is said to be is how wide it is.
+#[test]
+fn the_width_of_the_page_is_known() {
+    for size in [(480.0, 720.0), (759.0, 720.0), (760.0, 720.0), (900.0, 720.0), (1600.0, 720.0)] {
+        let rt = app(machine(Hub::Home), size);
+        let (said, is) = (atmos::ui::page_width(size.0, 1.0), rect_of(&rt, "/page-gutter/page")[2]);
+        assert!((said - is).abs() < 0.1, "{size:?}: {said}, but it is {is}");
+    }
+}
+
+/// Every text on every page can be read on what is drawn under it, in themes that make it hard.
+#[test]
+fn every_text_can_be_read_on_what_is_under_it() {
+    use atmos::theme::{Paint, contrast, laid};
+    let mut poor = std::collections::BTreeMap::new();
+    for (theme, colors) in [
+        ("everforest", ["#2d353b", "#d3c6aa", "#7fbbb3"]),
+        ("starship", ["#1c1c1e", "#f5f5f7", "#ff9f0a"]),
+        ("vantablack", ["#000000", "#ffffff", "#8d8d8d"]),
+        ("latte", ["#eff1f5", "#4c4f69", "#1e66f5"]),
+        ("dazzle dawn", ["#f5f1ea", "#111111", "#00c2ee"]),
+    ] {
+        let themed = |hub: Hub| {
+            let mut s = machine(hub);
+            let names = ["background", "foreground", "accent"];
+            let rows = names.iter().zip(colors).map(|(name, value)| json!({"name": name, "value": value})).collect();
+            s.metrics.put(Metric::AppearanceColors, Reading { rows, ..reading(State::Ok, []) });
+            s
+        };
+        let mut look = |rt: &Runtime<AppState>, place: String| {
+            let all = rt.elements();
+            let page = Paint::new(rt.state.palette(), false, 1.0).t.bg;
+            for e in all.iter().filter(|e| e.opacity > 0.99 && !e.exiting) {
+                let (Some(words), Some(color)) = (&e.text, e.text_color) else { continue };
+                if words.trim().is_empty() {
+                    continue;
+                }
+                let mut fills = vec![e.fill];
+                let mut up = e.parent;
+                while let Some(i) = up {
+                    fills.push(all[i].fill);
+                    up = all[i].parent;
+                }
+                let under = fills.iter().rev().fold(page, |under, fill| laid(*fill, under));
+                let got = contrast(laid(color, under), under);
+                if got < 4.49 {
+                    poor.entry(format!(
+                        "{place}: {words:?} {}",
+                        e.path.split('/').rev().take(3).collect::<Vec<_>>().join("<")
+                    ))
+                    .or_insert_with(Vec::new)
+                    .push(format!("{theme} {got:.2}"));
+                }
+            }
+        };
+        for hub in Hub::ALL {
+            look(&app(themed(*hub), (1040.0, 4000.0)), format!("{hub:?}"));
+        }
+        let mut s = themed(Hub::Sound);
+        on_trial(&mut s);
+        look(&app(s, (1040.0, 900.0)), "bar".into());
+        let mut s = themed(Hub::Sound);
+        s.metrics.lose(Some("atmosd stopped"));
+        s.gone = Some((0.0, true));
+        look(&app(s, (1040.0, 900.0)), "strip".into());
+        let mut s = themed(Hub::Sound);
+        s.open_search();
+        look(&app(s, (1040.0, 900.0)), "search".into());
+        let mut rt = app(themed(Hub::Displays), (1040.0, 900.0));
+        press(&mut rt, "list displays.connected eDP-1 Scale-trigger");
+        look(&rt, "menu".into());
+        let mut rt = app(themed(Hub::System), (1040.0, 2400.0));
+        press(&mut rt, "system.hostname button");
+        look(&rt, "dialog".into());
+    }
+    let poor: Vec<_> = poor.iter().map(|(what, where_)| format!("{what}: {}", where_.join(", "))).collect();
+    assert!(poor.is_empty(), "\n{}", poor.join("\n"));
+}

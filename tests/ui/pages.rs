@@ -1,0 +1,430 @@
+//! Single pages: the parts of the machine, its programs, and who may use it.
+
+use rune::Runtime;
+use serde_json::json;
+
+use super::{BLUE, RED, app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts};
+use atmos::metrics::{Metric, State, Value};
+use atmos::state::Overlay;
+use atmos::{AppState, Hub};
+
+/// Where it says that a restart is needed it can be done, but not by a slip of the hand.
+#[test]
+fn a_needed_restart_is_one_press_and_an_answer_away() {
+    let narrow = app(machine(Hub::System), (480.0, 2000.0));
+    let all = narrow.elements();
+    let why = all.iter().find(|e| e.text.as_deref() == Some("Kernel updated")).unwrap();
+    assert!(why.rect[2] >= rune::text::advance("Kernel updated", atmos::theme::type_::VALUE) - 0.5, "{:?}", why.rect);
+
+    let mut s = machine(Hub::System);
+    let mut rt = app(s, (1040.0, 2000.0));
+    let has = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/power.restart button"));
+    assert!(has(&rt));
+    press(&mut rt, "power.restart button");
+    settle(&mut rt);
+    match &rt.state.overlay {
+        Some(Overlay::Dialog(dialog)) => {
+            assert_eq!((dialog.title.as_str(), dialog.button.as_str()), ("Restart now?", "Restart"));
+            assert!(dialog.danger && dialog.body.contains("saved"), "{}", dialog.body);
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(rt.state.metrics.work("power.restart").is_none(), "it asks first");
+
+    s = machine(Hub::System);
+    s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
+    assert!(!has(&app(s, (1040.0, 2000.0))));
+}
+
+/// A switch beside "Running" would seem to stop a service, so what it does is said before the first.
+#[test]
+fn the_switches_of_services_are_explained_first() {
+    for width in [480.0, 1040.0] {
+        let rt = app(machine(Hub::Services), (width, 3000.0));
+        let all = rt.elements();
+        let top = |section: usize, end: &str| {
+            let of = format!("/section-{section}/");
+            let tops = all.iter().filter(|e| e.path.contains(&of) && e.path.ends_with(end)).map(|e| e.rect[1]);
+            tops.fold(f32::MAX, f32::min)
+        };
+        for section in [0, 1] {
+            let (note, switch) = (top(section, "/note"), top(section, ".service switch"));
+            assert!(note < switch && switch < f32::MAX, "{section} at {width}: {note}, {switch}");
+        }
+    }
+}
+
+/// A script of Omarchy is told by when it runs, in words.
+#[test]
+fn a_hook_says_when_it_runs() {
+    let hook = |name: &str, event: &str| json!({"path": format!("{event}.d/{name}"), "name": name, "event": event, "on": true});
+    let rows = [hook("setup-agent.hook", "post-update"), hook("10-sync.sh", "theme-set"), hook("show", "my-app-start")];
+    let mut s = machine(Hub::Hooks);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());
+    let all = texts(&app(s, (1040.0, 1200.0)));
+    for said in [
+        "Setup agent",
+        "After an update of Omarchy",
+        "Sync",
+        "When the theme changes",
+        "Show",
+        "When “my-app-start” happens",
+    ] {
+        assert!(all.iter().any(|t| t == said), "{said}: {all:?}");
+    }
+}
+
+/// An agent that Atmos can't connect has no switch, and says what to do instead.
+#[test]
+fn an_agent_without_a_switch_says_what_to_do() {
+    let mut rt = app(machine(Hub::Agentic), (480.0, 1200.0));
+    rt.poll = Some(atmos::live::poll);
+    let all = rt.elements();
+    let switches: Vec<_> = all.iter().filter(|e| e.path.ends_with(" switch")).map(|e| e.path.as_str()).collect();
+    assert!(switches.iter().any(|path| path.contains("pi")), "{switches:?}");
+    assert!(!switches.iter().any(|path| path.contains("opencode")), "{switches:?}");
+    let says = "Add atmos mcp to its MCP servers yourself.";
+    assert!(texts(&rt).iter().any(|t| t == says), "{:?}", texts(&rt));
+    // The command is in a box, as in the note below, and is read out as it was written.
+    let line = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| plain(t) == says)).unwrap();
+    assert_ne!(line.text.as_deref(), Some(says), "it has no room for a box");
+    assert!(rt.accessibility_json().to_string().contains(says));
+    // The command is a press away, with a space that a terminal knows.
+    let copy = "list agents.installed opencode button 0";
+    let place = rect_of(&rt, &format!("/{copy}"));
+    let (x, y) = rt.find(copy).unwrap();
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    (0..10).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    let taken = rt.copy_request.take().map(|copy| copy.content().text().to_string());
+    assert_eq!(taken.as_deref(), Some("atmos mcp"));
+    assert!(texts(&rt).contains(&"Copied".into()) && rt.state.metrics.unsent.is_empty());
+    for _ in 0..180 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert_eq!(rect_of(&rt, &format!("/{copy}")), place);
+}
+
+/// Of what a machine with containers has, only what says something is listed, with its own first.
+#[test]
+fn connections_are_the_ones_that_matter() {
+    let row = |name: &str, kind: &str, state: &str, address: &str| json!({"name": name, "kind": kind, "state": state, "connection": name, "address": address, "hardware": "00"});
+    let rows = [
+        row("br-18b85740fde2", "Bridge", "connected", "172.18.0.1/16"),
+        row("enp1s0", "Ethernet", "connected", "192.0.2.7/24"),
+        row("eth0", "Ethernet", "unavailable", ""),
+        row("veth93ef7c4", "Ethernet", "unmanaged", ""),
+        row("wlan0", "Wi-Fi", "unavailable", ""),
+    ];
+    let mut s = machine(Hub::Network);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::NetworkInterfaces, serde_json::from_value(table).unwrap());
+    let all = texts(&app(s, (1040.0, 4000.0)));
+    let at = |said: &str| all.iter().position(|t| t == said).unwrap_or_else(|| panic!("{said}: {all:?}"));
+    assert!(at("Ethernet · enp1s0") < at("Docker network · br-18b85740fde2"));
+    let _ = (at("No cable"), at("Off"));
+    assert!(!all.iter().any(|t| t.contains("veth") || t.contains("Unmanaged")), "{all:?}");
+}
+
+/// Keys have the names that people know, and are found by them.
+#[test]
+fn keys_have_the_names_on_them() {
+    let rows = [
+        json!({"id": "a", "keys": "Alt + AudioRaiseVolume", "does": "Louder", "also": ""}),
+        json!({"id": "b", "keys": "Alt_R", "does": "Dictate", "also": ""}),
+    ];
+    let mut s = machine(Hub::Keybindings);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
+    let items = atmos::pages::of(Hub::Keybindings).iter().flat_map(|section| section.items);
+    let found: Vec<_> = items.filter_map(|item| item.reorders()).map(|list| list.entries(&s)).collect();
+    let by = |query: &str| found.iter().flat_map(|list| list.iter()).filter(|entry| entry.matches(query)).count();
+    assert_eq!((by("volume up"), by("right alt")), (1, 1));
+    let all = texts(&app(s, (1040.0, 2000.0)));
+    assert!(["Volume up", "Right Alt"].iter().all(|key| all.iter().any(|t| t == key)), "{all:?}");
+}
+
+/// The picture of the account is shown and not named, also a new one under the old name. One that
+/// can't be shown has its name at least.
+#[test]
+fn the_account_shows_its_picture() {
+    let folder = std::env::temp_dir().join(format!("atmos-picture-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("face");
+    let page = |rt: &mut Runtime<AppState>| {
+        // Decoding is done by threads of its own. Only that it is done draws the page again.
+        rt.invalidate();
+        for _ in 0..200 {
+            settle(rt);
+            let ends = |end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
+            if !ends("/picture/nobody") {
+                return (ends("/accounts.picture/control/picture"), ends("/accounts.picture value"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("the picture is never ready");
+    };
+    let mut s = machine(Hub::Accounts);
+    s.metrics.put(Metric::AccountsPicture, single(State::Ok, Value::Text(file.display().to_string())));
+    let mut rt = app(s, (560.0, 1000.0));
+    rt.poll = Some(atmos::live::poll);
+    assert_eq!(page(&mut rt), (false, true), "there is no such file");
+    let id = |rt: &Runtime<AppState>| rt.state.pictures.borrow_mut().of(&file).unwrap().id();
+
+    std::fs::write(&file, RED).unwrap();
+    assert_eq!(page(&mut rt), (true, false));
+    let (red, row) = (id(&rt), rect_of(&rt, "/accounts.picture"));
+    assert_eq!(row[3], 56.0, "it makes the row higher");
+    std::fs::write(&file, [BLUE, b"more"].concat()).unwrap();
+    assert_eq!(page(&mut rt), (true, false));
+    assert_ne!(id(&rt), red, "it is still the old one");
+
+    std::fs::write(&file, "RIFF, as a WebP has it").unwrap();
+    assert_eq!(page(&mut rt), (false, true));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Apps have their icons in front, and the names of those without one are in line with the rest,
+/// also while the list is being read.
+#[test]
+fn apps_have_their_icons() {
+    for window in [(1040.0, 1400.0), (480.0, 1400.0)] {
+        let rt = app(machine(Hub::Applications), window);
+        let all = rt.elements();
+        let of = |start: &str, end: &str| {
+            let of = all.iter().filter(|e| e.path.contains(start) && e.path.ends_with(end));
+            of.map(|e| e.rect).collect::<Vec<_>>()
+        };
+        for list in ["/list apps.installed ", "/list apps.startup "] {
+            let (icons, labels) = (of(list, "/icon"), of(list, "/labels"));
+            assert_eq!((icons.len(), labels.len()), (3, 3), "{list}");
+            for (icon, label) in icons.iter().zip(&labels) {
+                assert_eq!((icon[2], icon[3], label[0] - icon[0]), (28.0, 28.0, 40.0), "{list}");
+            }
+        }
+        // Pages without apps have none.
+        let services = app(machine(Hub::Services), window).elements();
+        assert!(!services.iter().any(|e| e.path.contains("/list ") && e.path.ends_with("/icon")));
+
+        let mut s = machine(Hub::Applications);
+        s.metrics.put(Metric::AppsInstalled, reading(State::Pending, []));
+        let rt = app(s, window);
+        let blank = rect_of(&rt, "/list apps.installed reading 0/labels");
+        assert_eq!(blank[0], of("/list apps.installed ", "/labels")[0][0]);
+    }
+}
+
+/// The waves of a network that aren't lit are still there, in the same place.
+#[test]
+fn networks_show_how_strong_they_are() {
+    let rt = app(machine(Hub::Network), (1040.0, 2000.0));
+    let all = rt.elements();
+    let of = |end: &str| {
+        let of = all.iter().filter(|e| e.path.contains("/list network.wifi_networks ") && e.path.ends_with(end));
+        of.map(|e| e.rect).collect::<Vec<_>>()
+    };
+    assert_eq!(of("/icon/glyph").len(), 3);
+    assert_eq!(of("/icon/glyph"), of("/icon/unlit"));
+}
+
+/// What ends or pauses the work on the machine says first what becomes of the open programs.
+#[test]
+fn the_power_buttons_say_what_becomes_of_programs() {
+    let rt = app(machine(Hub::Power), (1040.0, 1200.0));
+    let all = spoken(&rt);
+    for (name, closes) in
+        [("Lock", false), ("Suspend", false), ("Log out", true), ("Restart", true), ("Shut down", true)]
+    {
+        let (node, _) = all.iter().find(|(n, _)| n["role"] == "button" && n["name"] == name).unwrap();
+        let hint = node["description"].as_str().unwrap_or_default();
+        assert!(hint.contains("our programs") && hint.contains("Closes") == closes, "{name}: {hint}");
+        assert!(texts(&rt).iter().any(|t| t == hint), "{hint}");
+    }
+}
+
+/// A drive has the icon of its kind. What is kept on it hasn't: how much is free needs the room.
+#[test]
+fn drives_have_the_icon_of_their_kind() {
+    let icons =
+        [("NVMe SSD", "solid-state"), ("SSD", "solid-state"), ("Hard disk", "hard-drive-2-line"), ("USB", "usb-stick")];
+    for (kind, want) in icons {
+        assert_eq!(atmos::ui::icons::device(kind).unwrap().name, want);
+    }
+    let rt = app(machine(Hub::Disks), (560.0, 900.0));
+    let of = |list: &str| {
+        let all = rt.elements();
+        all.iter().filter(|e| e.path.contains(&format!("list {list} ")) && e.path.ends_with("/icon/glyph")).count()
+    };
+    assert_eq!((of("disks.drives"), of("disks.mounted")), (3, 0));
+}
+
+/// Keys that do several things at once say so with each of them.
+#[test]
+fn shared_shortcuts_say_what_else_they_do() {
+    let mut s = machine(Hub::Keybindings);
+    let row = |id: &str, does: &str, also: &str| json!({"id": id, "keys": "Alt + Tab", "does": does, "also": also});
+    let rows = [
+        row("1", "Focus on next window", "Raise it"),
+        row("2", "Raise it", "Focus on next window"),
+        row("3", "Alone", ""),
+    ];
+    s.metrics
+        .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let rt = app(s, (1040.0, 1200.0));
+    let said: Vec<_> = texts(&rt).into_iter().filter(|t| t.starts_with("Also: ")).collect();
+    assert_eq!(said, ["Also: Raise it", "Also: Focus on next window"]);
+}
+
+/// The desktop has one command to begin and to end a recording, so "Record" would end the one that runs.
+#[test]
+fn a_recording_is_not_ended_by_another() {
+    let recording = |on: bool| single(State::Ok, Value::Flag(on));
+    let mut s = machine(Hub::Capture);
+    s.metrics.put(Metric::CaptureRecording, recording(true));
+    let mut rt = app(s, (1040.0, 1400.0));
+    let first = "Stop the running recording first.";
+    let told = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == first).count();
+    let buttons = |rt: &Runtime<AppState>| {
+        let all: Vec<_> = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("Record")).collect();
+        all.iter().map(|e| (e.rect[0] + e.rect[2] / 2.0, e.rect[1] + e.rect[3] / 2.0)).collect::<Vec<_>>()
+    };
+    assert_eq!((told(&rt), buttons(&rt).len()), (2, 2));
+    for (x, y) in buttons(&rt) {
+        rt.pointer_down(x, y);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+    }
+    assert!(rt.state.metrics.unsent.is_empty(), "it would end the recording");
+    rt.state.metrics.put(Metric::CaptureRecording, recording(false));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(told(&rt), 0);
+    let (x, y) = buttons(&rt)[0];
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["key"], "capture.record");
+}
+
+/// Whether the right thing plays can be heard, and not while it is muted.
+#[test]
+fn the_sound_can_be_tested() {
+    let play = "audio.test button";
+    let muted = |on: bool| {
+        let mut s = machine(Hub::Sound);
+        s.metrics.put(Metric::AudioMuted, single(State::Ok, Value::Flag(on)));
+        app(s, (1040.0, 900.0))
+    };
+    let mut rt = muted(true);
+    press(&mut rt, play);
+    assert!(rt.state.metrics.unsent.is_empty() && texts(&rt).contains(&"Turn off Mute first.".into()));
+    let mut rt = muted(false);
+    press(&mut rt, play);
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "audio.test", "value": {}}));
+
+    // Each says what keeps it from being heard, by the name it has on the page. The microphone needs
+    // the sound too, and its own switch isn't the one that is meant then.
+    let of = |microphone: (bool, f64), sound: (bool, f64)| {
+        let mut s = machine(Hub::Sound);
+        let muted = [(Metric::AudioMicrophoneMuted, microphone.0), (Metric::AudioMuted, sound.0)];
+        let volumes = [(Metric::AudioMicrophoneVolume, microphone.1), (Metric::AudioVolume, sound.1)];
+        for (metric, on) in muted {
+            s.metrics.put(metric, single(State::Ok, Value::Flag(on)));
+        }
+        for (metric, volume) in volumes {
+            s.metrics.put(metric, single(State::Ok, Value::Number(volume)));
+        }
+        app(s, (560.0, 900.0))
+    };
+    let (fine, muted, silent) = ((false, 40.0), (true, 40.0), (false, 0.0));
+    let height = |rt: &Runtime<AppState>, action: &str| rect_of(rt, &format!("/{action}"))[3];
+    let usual = of(fine, fine);
+    for (microphone, sound, action, first) in [
+        (muted, fine, "audio.test_microphone", "Turn off Mute microphone first."),
+        (silent, fine, "audio.test_microphone", "Turn up Microphone volume first."),
+        (fine, muted, "audio.test_microphone", "Turn off Mute under Output first."),
+        (fine, silent, "audio.test_microphone", "Turn up Volume under Output first."),
+        (fine, muted, "audio.test", "Turn off Mute first."),
+        (fine, silent, "audio.test", "Turn up Volume first."),
+        (muted, fine, "audio.test", ""),
+        (fine, fine, "audio.test_microphone", ""),
+    ] {
+        let mut rt = of(microphone, sound);
+        press(&mut rt, &format!("{action} button"));
+        assert_eq!(rt.state.metrics.unsent.is_empty(), !first.is_empty(), "{first}");
+        assert!(first.is_empty() || texts(&rt).iter().any(|t| t == first), "{first}");
+        assert_eq!(height(&rt, action), height(&usual, action), "{first} makes the row higher");
+    }
+}
+
+/// The test of the microphone says when to speak, and when that is over.
+#[test]
+fn the_microphone_test_says_when_to_speak() {
+    let mut s = machine(Hub::Sound);
+    for muted in [Metric::AudioMicrophoneMuted, Metric::AudioMuted] {
+        s.metrics.put(muted, single(State::Ok, Value::Flag(false)));
+    }
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    let row = |rt: &Runtime<AppState>| rect_of(rt, "/audio.test_microphone");
+    let before = row(&rt);
+    // `press` lets a second and a half pass.
+    press(&mut rt, "audio.test_microphone button");
+    assert!(says(&rt, "Speak now…") && !says(&rt, "Working…"));
+    settle(&mut rt);
+    settle(&mut rt);
+    assert!(says(&rt, "Playing it back…") && !says(&rt, "Speak now…"));
+    assert_eq!(row(&rt), before);
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!says(&rt, "Playing it back…") && rt.state.listening.is_none());
+}
+
+/// Only what can be taken out is ejected. Its row goes with it, so a toast says that it is safe. Why
+/// it failed is told in the row, and nowhere else.
+#[test]
+fn a_stick_is_ejected() {
+    const EJECT: &str = "list disks.drives sdc button 0";
+    let toast = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.contains("/toast-"));
+    let start = || {
+        let mut rt = app(machine(Hub::Disks), (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.state.metrics.unsent.clear();
+        press(&mut rt, EJECT);
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "disks.eject", "value": {"device": "sdc"}}));
+        rt
+    };
+    let answer = |rt: &mut Runtime<AppState>, answer: Result<String, String>| {
+        let id = 1_000_000;
+        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, answer.clone()));
+        rt.invalidate();
+        settle(rt);
+    };
+    let without = |rt: &mut Runtime<AppState>| {
+        let mut drives = rt.state.metrics.get(Metric::DisksDrives).clone();
+        drives.rows.retain(|row| row["device"] != "sdc");
+        rt.state.metrics.put(Metric::DisksDrives, drives);
+        rt.invalidate();
+        settle(rt);
+    };
+    assert_eq!(texts(&start()).iter().filter(|t| *t == "Eject").count(), 1);
+
+    let good = "You can take out Ultra now.";
+    let mut rt = start();
+    answer(&mut rt, Ok(good.into()));
+    without(&mut rt);
+    assert!(toast(&rt) && texts(&rt).contains(&good.into()), "{:?}", texts(&rt));
+    assert!(rt.find("toast-show").is_none(), "this is its page");
+
+    let mut rt = start();
+    answer(&mut rt, Err("a program still uses it".into()));
+    assert!(texts(&rt).iter().any(|t| t.contains("still uses it")) && !toast(&rt), "{:?}", texts(&rt));
+    without(&mut rt);
+    assert!(!toast(&rt), "it was taken out all the same");
+}

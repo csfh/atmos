@@ -1,0 +1,490 @@
+//! The window itself: the sidebar, the bar at the top, favorites, and the way back.
+
+use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
+use serde_json::json;
+
+use super::{app, asked, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::state::Span;
+use atmos::{AppState, Hub};
+
+#[test]
+fn every_page_opens_from_the_sidebar() {
+    let mut rt = app(AppState::default(), (1040.0, 2000.0));
+    for &hub in Hub::ALL {
+        press(&mut rt, &format!("nav-{}", hub.slug()));
+        assert_eq!(rt.state.active_hub, hub);
+    }
+}
+
+#[test]
+fn favorites_are_pinned_with_the_star() {
+    let mut rt = app(AppState { active_hub: Hub::Sound, ..AppState::default() }, (1040.0, 900.0));
+    press(&mut rt, "favorite");
+    press(&mut rt, "nav-favorites");
+    press(&mut rt, "open-sound");
+    assert_eq!(rt.state.active_hub, Hub::Sound);
+}
+
+#[test]
+fn slugs_lead_to_pages() {
+    assert_eq!(Hub::from_slug("home"), Some(Hub::Home));
+    assert_eq!(Hub::from_slug("network/wifi"), Some(Hub::Network));
+    assert_eq!(Hub::from_slug("unknown-hub"), None);
+}
+
+/// Somebody who comes back from a terminal sees what they did there.
+#[test]
+fn coming_back_to_the_window_reads_again() {
+    let mut rt = app(machine(Hub::Security), (1040.0, 900.0));
+    rt.window_focus(true);
+    settle(&mut rt);
+    rt.state.metrics.unsent.clear();
+    rt.window_focus(false);
+    settle(&mut rt);
+    assert!(rt.state.metrics.unsent.is_empty(), "leaving asks for nothing");
+    rt.window_focus(true);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.refresh"}));
+}
+
+/// Icons without a name beside them tell it in a tooltip, which covers none of the others.
+#[test]
+fn an_icon_tells_its_name() {
+    let rect = |rt: &Runtime<AppState>, end: &str| rt.elements().iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
+    let shown = |rt: &Runtime<AppState>, name: &str| {
+        rect(rt, "/tip").is_some()
+            && rt.elements().iter().any(|e| e.path.contains("/tip/") && e.text.as_deref() == Some(name))
+    };
+    for size in [12.0, 16.0] {
+        let mut s = machine(Hub::Home);
+        text_size(&mut s, size);
+        let mut rt = app(s, (700.0, 900.0));
+        let icon = rect(&rt, "/nav-displays").unwrap();
+        rt.pointer_move(icon[0] + 10.0, icon[1] + 10.0);
+        settle(&mut rt);
+        assert!(shown(&rt, "Displays"), "{size}");
+        let [x, y, _, h] = rect(&rt, "/tip").unwrap();
+        assert!(x >= icon[0] + icon[2], "{size}: it lies over the icons");
+        assert!((y + h / 2.0 - icon[1] - icon[3] / 2.0).abs() < 1.0, "{size}: it isn't beside its icon");
+        // The next one takes over, and choosing it is enough of an answer.
+        let next = rect(&rt, "/nav-windows").unwrap();
+        rt.pointer_move(next[0] + 10.0, next[1] + 10.0);
+        settle(&mut rt);
+        assert!(shown(&rt, "Windows") && !shown(&rt, "Displays"));
+        press(&mut rt, "nav-windows");
+        settle(&mut rt);
+        assert!(rt.state.active_hub == Hub::Windows && rect(&rt, "/tip").is_none());
+    }
+    // With its name in sight an item needs none, and one that can be guessed takes a moment.
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let item = rect(&rt, "/nav-displays").unwrap();
+    rt.pointer_move(item[0] + 10.0, item[1] + 10.0);
+    settle(&mut rt);
+    assert!(rect(&rt, "/tip").is_none());
+    let star = rect(&rt, "/favorite").unwrap();
+    rt.pointer_move(star[0] + 10.0, star[1] + 10.0);
+    settle(&mut rt);
+    assert!(shown(&rt, "Add to Favorites"));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(rect(&rt, "/tip").is_none());
+}
+
+/// Without favorites, their page says how to get some, in its middle, and lists the first at once.
+#[test]
+fn a_page_without_favorites_says_how_to_get_some() {
+    for (window, size) in [((1040.0, 720.0), 12.0), ((560.0, 420.0), 20.0)] {
+        let mut s = machine(Hub::Favorites);
+        text_size(&mut s, size);
+        let mut rt = app(s, window);
+        let card = rect_of(&rt, "/nothing-yet");
+        for part in ["badge", "words/title", "words/how"] {
+            let [x, y, w, h] = rect_of(&rt, &format!("/nothing-yet/empty/{part}"));
+            assert!((x + w / 2.0 - card[0] - card[2] / 2.0).abs() < 1.0, "{window:?}: {part} is off the middle");
+            assert!(y > card[1] && y + h < card[1] + card[3], "{window:?}: {part}");
+        }
+        assert!(texts(&rt).contains(&"No favorites yet".into()));
+        press(&mut rt, "nav-monitor");
+        press(&mut rt, "favorite");
+        press(&mut rt, "nav-favorites");
+        // It can't be one itself, nor can Home, which lists them too.
+        assert!(rt.find("favorite").is_none(), "{window:?}");
+        assert!(rt.find("nothing-yet").is_none() && rt.find("open-monitor").is_some(), "{window:?}");
+    }
+}
+
+/// The window is called after the page that is open, however it was come to.
+#[test]
+fn the_window_is_called_after_its_page() {
+    let mut rt = app(machine(Hub::Sound), (1040.0, 720.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    let title = |rt: &mut Runtime<AppState>| {
+        settle(rt);
+        rt.accessibility_json().to_string()
+    };
+    assert!(title(&mut rt).contains("Sound – Atmos"), "{}", &title(&mut rt)[..400]);
+    press(&mut rt, "nav-displays");
+    assert!(title(&mut rt).contains("Displays – Atmos"));
+    rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+    assert!(title(&mut rt).contains("Sound – Atmos"));
+}
+
+/// A favorite can be taken off in the list, too. It stays there until the page is left, so that it
+/// can be put back where it was.
+#[test]
+fn a_favorite_is_taken_off_in_the_list() {
+    let mut s = machine(Hub::Home);
+    [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
+    s.open(Hub::Favorites);
+    let mut rt = app(s, (560.0, 720.0));
+    let kept = |rt: &Runtime<AppState>| rt.state.prefs.favorites().collect::<Vec<_>>();
+    let label = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.path.ends_with("/star-sound")).and_then(|e| e.label).unwrap()
+    };
+    let places = |rt: &Runtime<AppState>| ["sound", "bar", "input"].map(|of| rect_of(rt, &format!("/open-{of}")));
+    let before = places(&rt);
+    // The star is beside the link, not on it.
+    let star = rect_of(&rt, "/star-sound");
+    assert!(before[0][0] + before[0][2] <= star[0] + 0.5);
+
+    assert_eq!(label(&rt), "Remove from Favorites: Sound");
+    press(&mut rt, "star-sound");
+    assert_eq!((rt.state.active_hub, kept(&rt)), (Hub::Favorites, vec![Hub::Bar, Hub::Input]));
+    assert_eq!((label(&rt).as_str(), places(&rt)), ("Add to Favorites: Sound", before));
+    press(&mut rt, "star-sound");
+    assert_eq!(kept(&rt), [Hub::Sound, Hub::Bar, Hub::Input]);
+
+    press(&mut rt, "star-sound");
+    press(&mut rt, "open-bar");
+    assert_eq!(rt.state.active_hub, Hub::Bar);
+    rt.state.open(Hub::Favorites);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("open-sound").is_none() && rt.find("open-input").is_some());
+}
+
+/// For Tab the sidebar is one stop, at the open page. From there the arrows open the others, and the
+/// focus goes with them. However many they pass, going back is one step.
+#[test]
+fn the_sidebar_is_one_stop() {
+    for width in [560.0, 1040.0] {
+        let mut rt = app(machine(Hub::Sound), (width, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        let on = |rt: &Runtime<AppState>| {
+            rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default()
+        };
+        let mut go = |key: Key, alt: bool, shift: bool| {
+            rt.key(KeyEvent { key, mods: Mods { alt, shift, ..Mods::default() } });
+            settle(&mut rt);
+            (rt.state.active_hub, on(&rt), rt.state.behind.len())
+        };
+        go(Key::Tab, false, false);
+        assert_eq!(go(Key::Tab, false, false), (Hub::Sound, "nav-sound".into(), 0));
+        assert_eq!(go(Key::Tab, false, false).1, "favorite", "{width}");
+        assert_eq!(go(Key::Tab, false, true).1, "nav-sound");
+
+        let at = Hub::ALL.iter().position(|&hub| hub == Hub::Sound).unwrap();
+        for step in 1..=3 {
+            let to = Hub::ALL[at + step];
+            assert_eq!(go(Key::Down, false, false), (to, format!("nav-{}", to.slug()), 1));
+        }
+        assert_eq!(go(Key::Up, false, false).0, Hub::ALL[at + 2]);
+        assert_eq!(go(Key::Home, false, false), (Hub::ALL[0], format!("nav-{}", Hub::ALL[0].slug()), 1));
+        assert_eq!((go(Key::Left, true, false).0, go(Key::Right, true, false).0), (Hub::Sound, Hub::ALL[0]), "{width}");
+    }
+}
+
+/// Every way to step through the pages goes on from the last to the first, and back.
+#[test]
+fn the_pages_go_round() {
+    let (first, last) = (Hub::ALL[0], Hub::ALL[Hub::ALL.len() - 1]);
+    for in_sidebar in [false, true] {
+        let keys: &[(Key, Key)] = if in_sidebar {
+            &[(Key::Down, Key::Up), (Key::Right, Key::Left), (Key::Command('j'), Key::Command('k'))]
+        } else {
+            &[(Key::Down, Key::Up), (Key::Command('j'), Key::Command('k'))]
+        };
+        for (next, before) in keys {
+            let mut rt = app(machine(last), (1040.0, 720.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            if in_sidebar {
+                (0..2).for_each(|_| key(&mut rt, Key::Tab));
+                assert!(rt.elements().iter().any(|e| e.focused && e.path.ends_with(&format!("/nav-{}", last.slug()))));
+            }
+            for (way, to) in [(next, first), (next, Hub::ALL[1]), (before, first), (before, last)] {
+                key(&mut rt, way.clone());
+                settle(&mut rt);
+                assert_eq!(rt.state.active_hub, to, "{way:?}, in the sidebar {in_sidebar}");
+            }
+        }
+    }
+}
+
+/// Whoever follows a link comes back to where they were on the page.
+#[test]
+fn going_back_leads_to_where_one_was() {
+    let alt = |rt: &mut Runtime<AppState>, key: Key| {
+        rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::default() } });
+        settle(rt);
+    };
+    let at = |rt: &Runtime<AppState>| rt.state.scrolled.get()[0];
+    let mut s = machine(Hub::Software);
+    let rows: Vec<_> = (0..300)
+        .map(|i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"}))
+        .collect();
+    let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::SoftwarePackages, packages.clone());
+    s.shown.insert("list software.packages".into(), usize::MAX);
+    let mut rt = app(s, (1040.0, 720.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    assert!(rt.find("back").is_some(), "it keeps its place");
+    alt(&mut rt, Key::Left);
+    assert_eq!(rt.state.active_hub, Hub::Software, "there is nothing to go back to");
+
+    rt.wheel(700.0, 400.0, -4000.0);
+    settle(&mut rt);
+    let was = at(&rt);
+    assert!(was > 3000.0, "{was}");
+    // The sidebar is at the open page.
+    rt.wheel(100.0, 400.0, 4000.0);
+    settle(&mut rt);
+    press(&mut rt, "nav-sound");
+    assert_eq!((rt.state.active_hub, at(&rt)), (Hub::Sound, 0.0));
+
+    // The readings come a moment after the page does.
+    press(&mut rt, "back");
+    assert_eq!(rt.state.active_hub, Hub::Software);
+    rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
+    for metric in atmos::pages::metrics(Hub::Software) {
+        if rt.state.metrics.get(metric).state == State::Pending {
+            rt.state.metrics.put(metric, reading(State::Unavailable, []));
+        }
+    }
+    rt.invalidate();
+    settle(&mut rt);
+    assert!((at(&rt) - was).abs() < 1.0, "{} is not {was}", at(&rt));
+
+    alt(&mut rt, Key::Right);
+    assert_eq!(rt.state.active_hub, Hub::Sound);
+    // With a slider in focus, too, whose value stays.
+    rt.state.metrics.put(Metric::AudioVolume, reading(State::Ok, [(String::new(), 40.0)]));
+    rt.invalidate();
+    settle(&mut rt);
+    let on_slider = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.role == "slider");
+    for _ in 0..60 {
+        if !on_slider(&rt) {
+            key(&mut rt, Key::Tab);
+            settle(&mut rt);
+        }
+    }
+    assert!(on_slider(&rt));
+    rt.state.metrics.unsent.clear();
+    alt(&mut rt, Key::Left);
+    assert_eq!(rt.state.active_hub, Hub::Software);
+    assert!(rt.state.metrics.unsent.is_empty(), "the slider moved");
+
+    // The buttons at the side of a mouse.
+    for (button, hub) in [(PointerButton::Forward, Hub::Sound), (PointerButton::Back, Hub::Software)] {
+        rt.button_down(700.0, 300.0, button);
+        rt.frame(1.0 / 60.0);
+        rt.button_up(700.0, 300.0, button);
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, hub);
+    }
+
+    for (to, hub) in [("forward", Hub::Sound), ("back", Hub::Software)] {
+        for _ in 0..90 {
+            if !rt.elements().iter().any(|e| e.focused && e.path.ends_with(&format!("/{to}"))) {
+                key(&mut rt, Key::Tab);
+            }
+        }
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, hub, "Enter on {to}");
+    }
+
+    // Walking past pages with the keyboard is one way, not many.
+    let command = |rt: &mut Runtime<AppState>, c: char| {
+        rt.key(KeyEvent { key: Key::Command(c), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
+        settle(rt);
+    };
+    (0..3).for_each(|_| command(&mut rt, 'j'));
+    assert_ne!(rt.state.active_hub, Hub::Software);
+    alt(&mut rt, Key::Left);
+    assert_eq!(rt.state.active_hub, Hub::Software);
+}
+
+/// With all that the bar at the top can have in it, there is room for it in the smallest window.
+#[test]
+fn the_bar_at_the_top_has_room() {
+    for &hub in Hub::ALL {
+        let mut s = machine(hub);
+        let on = s.metrics.flag(Metric::SecurityFirewall).unwrap();
+        s.metrics.set(Metric::SecurityFirewall, Value::Flag(!on));
+        s.metrics.answer(1_000_001, Ok(String::new()));
+        s.metrics.lose(Some("atmosd stopped"));
+        s.gone = Some((-100.0, true));
+        let rt = app(s, (560.0, 700.0));
+        assert!(texts(&rt).contains(&"Not connected".into()));
+        let (path, tools) = (rect_of(&rt, "/active-hub-label"), rect_of(&rt, "/take-back"));
+        assert!(path[0] + path[2] + 16.0 <= tools[0], "{hub:?}: {path:?} and {tools:?}");
+    }
+}
+
+/// What the bar at the top has on several pages is in the same place on all of them.
+#[test]
+fn the_bar_at_the_top_stays_as_pages_change() {
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Home);
+        s.metrics.set(Metric::SecurityFirewall, Value::Flag(false));
+        s.metrics.answer(1_000_001, Ok(String::new()));
+        let mut rt = app(s, (width, 700.0));
+        let mut places = std::collections::BTreeMap::new();
+        for &hub in Hub::ALL {
+            rt.state.open(hub);
+            rt.invalidate();
+            settle(&mut rt);
+            for e in rt.elements().iter().filter(|e| ["/live", "/favorite"].iter().any(|key| e.path.ends_with(key))) {
+                let was = *places.entry(e.path.clone()).or_insert(e.rect);
+                assert_eq!(e.rect, was, "{hub:?} moves {}", e.path);
+            }
+        }
+        assert_eq!(places.len(), 2, "{places:?}");
+    }
+}
+
+/// The sidebar is one list of pages in named groups, folded or not, and says which page is open.
+#[test]
+fn the_sidebar_says_what_it_is() {
+    for width in [560.0, 1040.0] {
+        let rt = app(machine(Hub::Sound), (width, 2000.0));
+        let all = spoken(&rt);
+        let list = all.iter().map(|(node, _)| node).find(|n| n["key"] == "nav").unwrap();
+        assert_eq!((list["role"].as_str(), list["name"].as_str()), (Some("tab-list"), Some("Pages")));
+        let groups = list["children"].as_array().unwrap();
+        let names: Vec<_> = groups.iter().filter_map(|group| group["name"].as_str()).collect();
+        assert_eq!(names, ["Overview", "Look", "Input", "Device", "Apps", "Admin"]);
+        let tabs: Vec<_> = groups.iter().flat_map(|group| group["children"].as_array().unwrap()).collect();
+        assert_eq!(tabs.len(), Hub::ALL.len(), "there is more in it than pages");
+        for tab in tabs {
+            let open = tab["states"].as_array().into_iter().flatten().any(|state| state == "selected");
+            assert_eq!(open, tab["key"] == "nav-sound", "{tab}");
+        }
+    }
+}
+
+/// The sidebar shows which page is open: at the start, after a search, and when it folds.
+#[test]
+fn the_open_page_is_in_view_in_the_sidebar() {
+    let hub = Hub::Security;
+    let seen = |rt: &mut Runtime<AppState>, when: &str| {
+        settle(rt);
+        settle(rt);
+        let all = rt.elements();
+        let of = |end: &str| all.iter().find(|e| e.path.ends_with(end) && !e.exiting).unwrap().rect;
+        let (list, item) = (of("/nav-scroll"), of("/nav-security"));
+        // Clear of the fade at its edges, too.
+        let (from, to) = (list[1] + 12.0, list[1] + list[3] - 12.0);
+        assert!(item[1] >= from && item[1] + item[3] <= to, "{when}: {item:?} in {list:?}");
+    };
+    for width in [560.0, 1040.0] {
+        let mut rt = app(machine(hub), (width, 500.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        rt.invalidate();
+        seen(&mut rt, &format!("{width}: at the start"));
+        key(&mut rt, Key::Text("/".into()));
+        settle(&mut rt);
+        write(&mut rt, "volume");
+        settle(&mut rt);
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        key(&mut rt, Key::Escape);
+        assert!(!rt.state.searching());
+        seen(&mut rt, &format!("{width}: after a search"));
+        rt.set_viewport((1600.0 - width, 500.0), 1.0);
+        seen(&mut rt, &format!("{width}: folded or not"));
+    }
+}
+
+/// The sidebar tells on every page how much needs attention, and nothing while nothing does.
+#[test]
+fn the_sidebar_counts_what_needs_attention() {
+    let open = |names: &[&str], width: f32| {
+        let mut s = machine(Hub::Sound);
+        let rows = names.iter().map(|name| json!({"name": name, "reason": "it broke"})).collect();
+        s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
+        app(s, (width, 900.0))
+    };
+    let badge = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.into_iter().filter(|e| e.path.contains("nav-sentinel/trouble")).collect::<Vec<_>>()
+    };
+    let told = |rt: &Runtime<AppState>| {
+        let (node, _) = spoken(rt).into_iter().find(|(node, _)| node["name"] == "Sentinel").unwrap();
+        node["description"].as_str().unwrap_or_default().to_string()
+    };
+    // One of them is about a setting of the open page, which says so itself.
+    let rt = open(&["disk sda", "services.user a.service", "audio.volume"], 1040.0);
+    assert!(badge(&rt).iter().any(|e| e.text.as_deref() == Some("2")));
+    assert_eq!(told(&rt), "2 things need attention");
+    let (row, count) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble/count"));
+    assert!((row[0] + row[2] - count[0] - count[2] - 8.0).abs() < 1.0, "{row:?} {count:?}");
+    // Folded there is room for a dot.
+    let rt = open(&["Hyprland 1"], 600.0);
+    let (row, dot) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble"));
+    assert!(dot[0] > row[0] && dot[0] + dot[2] < row[0] + row[2] && badge(&rt).len() == 1, "{row:?} {dot:?}");
+    assert_eq!(told(&rt), "1 thing needs attention");
+    for width in [1040.0, 600.0] {
+        let rt = open(&["audio.volume"], width);
+        assert!(badge(&rt).is_empty() && told(&rt).is_empty());
+    }
+}
+
+/// The next window shows charts and lists the way they were left in the last one.
+#[test]
+fn a_window_opens_as_the_last_was_left() {
+    let mut rt = app(machine(Hub::Monitor), (1040.0, 900.0));
+    press(&mut rt, "span-Month");
+    let next = AppState::remembering(rt.state.prefs.clone());
+    assert_eq!((next.span, next.turned.len()), (Span::Month, 0));
+    rt.state.turn(Metric::SoftwarePackages, true);
+    let next = AppState::remembering(rt.state.prefs.clone());
+    assert_eq!((next.span, next.turned.as_slice()), (Span::Month, &[Metric::SoftwarePackages][..]));
+
+    // A list too short to have the control is in its usual order.
+    let mut s = machine(Hub::Software);
+    let usual = texts(&app(machine(Hub::Software), (1040.0, 900.0)));
+    s.turned = next.turned;
+    assert_eq!(texts(&app(s, (1040.0, 900.0))), usual);
+}
+
+/// A page that is chosen while it is open goes back to its top.
+#[test]
+fn the_open_page_goes_to_its_top() {
+    let mut rt = app(machine(Hub::Monitor), (1040.0, 700.0));
+    rt.poll = Some(atmos::live::poll);
+    let down = |rt: &mut Runtime<AppState>| {
+        rt.wheel(700.0, 400.0, -500.0);
+        settle(rt);
+        assert!(rt.state.scrolled.get()[0] > 400.0);
+    };
+    down(&mut rt);
+    press(&mut rt, "nav-monitor");
+    assert_eq!((rt.state.scrolled.get()[0], rt.state.active_hub), (0.0, Hub::Monitor));
+    // By the search too, but what it finds on the page is gone to instead.
+    down(&mut rt);
+    press(&mut rt, "search");
+    write(&mut rt, "monitor");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.scrolled.get()[0], 0.0);
+    // It isn't one more page to go back from.
+    assert!(rt.state.behind.is_empty());
+}

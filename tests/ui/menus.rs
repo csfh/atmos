@@ -1,0 +1,621 @@
+//! Pickers and their menus, and choices side by side.
+
+use rune::{Key, Runtime};
+use serde_json::json;
+
+use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, text_size, texts, write};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::state::Overlay;
+use atmos::{AppState, Hub};
+
+#[test]
+fn a_menu_opens_is_searched_and_chooses() {
+    let mut s = machine(Hub::System);
+    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    zones.values = [(String::new(), Value::Text("Zone/3".into()))].into();
+    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    assert!(matches!(&rt.state.overlay, Some(Overlay::Menu(key)) if key == "system.timezone"));
+    write(&mut rt, "zone 27");
+    assert!(rt.find("option-Zone∕3").is_none());
+    press(&mut rt, "option-Zone∕27");
+    assert!(rt.state.overlay.is_none());
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "system.timezone", "value": "Zone/27"}));
+
+    press(&mut rt, "system.timezone-trigger");
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+}
+
+/// Tab comes to what is chosen, not to what is first. Arrows look through the themes without
+/// applying any.
+#[test]
+fn choices_are_entered_at_the_chosen_one() {
+    let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
+    let focused =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path).unwrap_or_default();
+    press(&mut rt, "accent-green");
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    asked(&mut rt);
+    press(&mut rt, "nav-appearance");
+    let mut stops = Vec::new();
+    for _ in 0..80 {
+        key(&mut rt, Key::Tab);
+        let at = focused(&rt);
+        stops.push(at.rsplit('/').next().unwrap_or_default().to_string());
+        if at.ends_with("/theme-tokyo-night") {
+            key(&mut rt, Key::Right);
+            assert!(focused(&rt).ends_with("/theme-catppuccin-latte"));
+            assert!(rt.state.metrics.unsent.iter().all(|sent| sent["key"] != "appearance.theme"), "it was applied");
+            key(&mut rt, Key::Left);
+        }
+    }
+    let at = |start: &str| {
+        let mut all: Vec<_> = stops.iter().filter(|stop| stop.starts_with(start)).cloned().collect();
+        all.dedup();
+        all
+    };
+    assert_eq!(at("theme-"), ["theme-tokyo-night"], "{stops:?}");
+    assert_eq!(at("accent-"), ["accent-green"], "{stops:?}");
+}
+
+/// So do the options of a menu that is searched.
+#[test]
+fn a_menu_shows_what_was_found() {
+    let mut s = machine(Hub::System);
+    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    settle(&mut rt);
+    let colors = |rt: &Runtime<AppState>, name: &str| {
+        let all = rt.elements();
+        let of = all.iter().find(|e| e.path.contains("/listbox") && e.text.as_deref() == Some(name));
+        let [x, y, w, h] = of.unwrap_or_else(|| panic!("no {name}")).rect;
+        let within = |r: &[f32; 4]| r[0] >= x - 1.0 && r[0] < x + w && r[1] >= y - 1.0 && r[1] + r[3] <= y + h + 1.0;
+        let mut all: Vec<_> =
+            rt.instances.iter().filter(|i| within(&i.rect)).map(|i| i.fill.map(f32::to_bits)).collect();
+        all.sort();
+        all.dedup();
+        all.len()
+    };
+    assert_eq!(colors(&rt, "Zone 3"), 1);
+    // From the start of a word, and in the middle of one.
+    write(&mut rt, "9");
+    settle(&mut rt);
+    assert_eq!((colors(&rt, "Zone 9"), colors(&rt, "Zone 19")), (2, 2));
+}
+
+/// With no room below, a menu opens above and stays there while its options are searched.
+#[test]
+fn a_menu_keeps_its_side() {
+    let state = || {
+        let mut s = machine(Hub::System);
+        let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+        zones.options =
+            (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+        s.metrics.put(Metric::SystemTimezone, zones);
+        s
+    };
+    let place = |rt: &Runtime<AppState>, end: &str| {
+        rt.elements().into_iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).rect
+    };
+    let low = place(&app(state(), (1040.0, 1400.0)), "system.timezone-trigger")[1];
+    // The lower window has room below for what the search leaves, but not for all options.
+    for (height, up) in [(1400.0, false), (low + 170.0, true)] {
+        let mut rt = app(state(), (1040.0, height));
+        press(&mut rt, "system.timezone-trigger");
+        let mut at = None;
+        for query in ["", "zone 27", "mars"] {
+            write(&mut rt, query);
+            let ([_, y, _, h], [_, top, _, tall]) =
+                (place(&rt, "system.timezone-trigger"), place(&rt, "system.timezone-menu"));
+            let gap = if up { y - (top + tall) } else { top - (y + h) };
+            assert!((gap - 4.0).abs() < 0.6, "{height} {query:?}: trigger at {y}, menu {top} to {}", top + tall);
+            // The field that is typed in stays where it is.
+            let field = place(&rt, "/menu-find-box")[1];
+            assert!((*at.get_or_insert(field) - field).abs() < 0.6, "{height} {query:?}: the field moves to {field}");
+        }
+    }
+}
+
+/// A long menu is worked from its search field: it opens at the choice of now, and the arrows and
+/// the pointer move one highlight, which Enter chooses.
+#[test]
+fn a_searched_menu_is_worked_from_the_keyboard() {
+    let open = || {
+        let mut s = machine(Hub::System);
+        let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+        zones.options =
+            (0..400).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+        zones.values = [(String::new(), Value::Text("Zone/303".into()))].into();
+        s.metrics.put(Metric::SystemTimezone, zones);
+        let mut rt = app(s, (1040.0, 1200.0));
+        press(&mut rt, "system.timezone-trigger");
+        rt
+    };
+    let typing = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.ends_with("/menu-find"));
+    let in_view = |rt: &Runtime<AppState>, option: &str| {
+        let all = rt.elements();
+        let rect = |end: &str| all.iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
+        let [_, top, _, tall] = rect("/listbox").unwrap();
+        rect(&format!("/{option}")).is_some_and(|[_, y, _, h]| y >= top && y + h <= top + tall)
+    };
+    let chosen = |value: &str| json!({"op": "metrics.set", "key": "system.timezone", "value": value});
+
+    // It opens at the choice of now, builds little more than what is in view, and Enter keeps it.
+    let mut rt = open();
+    assert!(in_view(&rt, "option-Zone∕303") && typing(&rt));
+    let built = rt.elements().iter().filter(|e| e.role == "option").count();
+    assert!((8..100).contains(&built), "{built} options are built");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "Enter changed the time zone");
+
+    // The arrows move from there, and what they reach comes into view.
+    let mut rt = open();
+    key(&mut rt, Key::Up);
+    (0..3).for_each(|_| key(&mut rt, Key::PageDown));
+    settle(&mut rt);
+    assert!(in_view(&rt, "option-Zone∕329") && typing(&rt));
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt), chosen("Zone/329"));
+
+    // Options that scroll by under a pointer at rest don't take the highlight.
+    let mut rt = open();
+    let (x, y) = rt.find("option-Zone∕304").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/304"));
+    (0..3).for_each(|_| key(&mut rt, Key::PageDown));
+    settle(&mut rt);
+    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/331"));
+
+    // A search starts over at its first match, and stops at its last.
+    let mut rt = open();
+    write(&mut rt, "zone 27");
+    assert!(in_view(&rt, "option-Zone∕27"));
+    (0..40).for_each(|_| key(&mut rt, Key::Down));
+    settle(&mut rt);
+    assert!(in_view(&rt, "option-Zone∕279"));
+    (0..40).for_each(|_| key(&mut rt, Key::Up));
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt), chosen("Zone/27"));
+
+    // The pointer moves the same highlight, and the keyboard stays in the field.
+    let mut rt = open();
+    let (x, y) = rt.find("option-Zone∕305").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/305"));
+    assert!(typing(&rt), "the pointer took the keyboard from the field");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt), chosen("Zone/306"));
+}
+
+const LONG: &str = "Family 17h/19h HD Audio Controller Analog Stereo and Digital Surround 5.1 (IEC958)";
+
+/// A state whose time zone has these options, the chosen one among them.
+fn choices(labels: &[String], now: &str) -> AppState {
+    let mut s = machine(Hub::System);
+    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+    zones.options = labels.iter().map(|l| atmos::metrics::Offered::new(l.as_str(), l.as_str())).collect();
+    zones.values = [(String::new(), Value::Text(now.into()))].into();
+    s.metrics.put(Metric::SystemTimezone, zones);
+    s
+}
+
+/// A short menu has no search field: letters lead to an option, and so do the keys for the ends.
+#[test]
+fn a_short_menu_is_worked_from_the_keyboard() {
+    let names: Vec<_> = ["Alpha", "Beta", "Bravo", "Charlie", "Delta"].map(String::from).into();
+    let last = Key::Text("d".into());
+    for (keys, want) in [
+        (vec![last], "Delta"),
+        (vec![Key::Text("b".into())], "Beta"),
+        (vec![Key::Text("b".into()), Key::Text("r".into())], "Bravo"),
+        (vec![Key::Home], "Alpha"),
+        (vec![Key::End], "Delta"),
+        (vec![Key::PageUp], "Alpha"),
+        (vec![Key::PageDown], "Delta"),
+        (vec![Key::Down], "Delta"),
+        (vec![Key::Up, Key::Up], "Beta"),
+    ] {
+        let mut rt = app(choices(&names, "Charlie"), (1040.0, 1200.0));
+        press(&mut rt, "system.timezone-trigger");
+        keys.iter().for_each(|to| key(&mut rt, to.clone()));
+        settle(&mut rt);
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none(), "{keys:?} choose nothing");
+        assert_eq!(asked(&mut rt)["value"], want, "{keys:?}");
+    }
+}
+
+/// The keys for the ends lead to the first and the last option of a searched menu, and words are
+/// found in any order.
+#[test]
+fn a_searched_menu_has_ends_and_finds_words() {
+    let mut names: Vec<_> = (0..40).map(|i| format!("Zone {i}")).collect();
+    names[20] = "Europe/Copenhagen".into();
+    let open = || {
+        let mut rt = app(choices(&names, "Zone 5"), (1040.0, 1200.0));
+        press(&mut rt, "system.timezone-trigger");
+        rt
+    };
+    for (to, want) in [(Key::End, "Zone 39"), (Key::Home, "Zone 0")] {
+        let mut rt = open();
+        key(&mut rt, to);
+        settle(&mut rt);
+        let ([_, top, _, tall], [_, y, _, h]) = (rect_of(&rt, "/listbox"), rect_of(&rt, &format!("/option-{want}")));
+        assert!(y >= top && y + h <= top + tall, "{want} is out of view");
+        key(&mut rt, Key::Enter);
+        assert_eq!(asked(&mut rt)["value"], want);
+    }
+    let mut rt = open();
+    write(&mut rt, "copen  eur");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt)["value"], "Europe/Copenhagen");
+    // With a slip of the finger, too.
+    let mut rt = open();
+    write(&mut rt, "copenahgen");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt)["value"], "Europe/Copenhagen");
+    // Nothing found: it says so, and Enter chooses nothing.
+    let mut rt = open();
+    write(&mut rt, "mars");
+    assert!(texts(&rt).contains(&"Nothing matches “mars”".into()));
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
+}
+
+/// Long names can be read whole: short menus wrap them, and searched ones tell the highlighted
+/// one beside the menu, for the pointer and the keyboard alike.
+#[test]
+fn long_options_can_be_read_whole() {
+    let tip = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        let what = all.iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text.clone());
+        what.map(|what| (what, all.iter().find(|e| e.path.ends_with("/tip")).unwrap().rect))
+    };
+    for (w, size) in [(1040.0, 12.0), (560.0, 12.0), (1040.0, 19.0)] {
+        // A short menu.
+        let mut s = choices(&["One".into(), LONG.into(), "Three".into()], "One");
+        text_size(&mut s, size);
+        let mut rt = app(s, (w, 1200.0));
+        press(&mut rt, "system.timezone-trigger");
+        let menu = rect_of(&rt, "system.timezone-menu");
+        assert!(menu[0] >= 0.0 && menu[0] + menu[2] <= w, "{menu:?} leaves a window {w} wide");
+        let of = |name: &str| rect_of(&rt, &format!("option-{name}"));
+        let (one, long, three) = (of("One"), of(&LONG.replace('/', "∕")), of("Three"));
+        assert!(long[3] > one[3] * 1.4, "the long name is cut off: {long:?} and {one:?}");
+        assert!(long[1] >= one[1] + one[3] && three[1] >= long[1] + long[3]);
+
+        let mut names: Vec<_> = (0..40).map(|i| format!("Zone {i}")).collect();
+        names[2] = LONG.into();
+        let open = || {
+            let mut s = choices(&names, "Zone 1");
+            text_size(&mut s, size);
+            let mut rt = app(s, (w, 1200.0));
+            press(&mut rt, "system.timezone-trigger");
+            rt
+        };
+        let mut rt = open();
+        assert_eq!(tip(&rt), None, "nothing is cut off yet");
+        key(&mut rt, Key::Down);
+        settle(&mut rt);
+        let (what, [x, y, tw, th]) = tip(&rt).expect("the keyboard tells nothing");
+        assert_eq!(what, LONG);
+        assert!(x >= 0.0 && x + tw <= w);
+        let words = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).unwrap().rect;
+        assert!(words[2] <= tw && words[3] <= th, "the words {words:?} leave their box, {tw} by {th}");
+        let find = rect_of(&rt, "/menu-find-box");
+        let menu = rect_of(&rt, "system.timezone-menu");
+        let beside = x + tw <= menu[0] || x >= menu[0] + menu[2];
+        assert!(beside || y >= find[1] + find[3] || y + th <= find[1], "it covers the search field");
+        assert_eq!(beside, w > 1000.0 && size == 12.0);
+        key(&mut rt, Key::Down);
+        settle(&mut rt);
+        assert_eq!(tip(&rt), None, "it stays for an option that isn't cut off");
+
+        let mut rt = open();
+        let (x, y) = rt.find(&format!("option-{}", LONG.replace('/', "∕"))).unwrap();
+        rt.pointer_move(x, y);
+        settle(&mut rt);
+        assert_eq!(tip(&rt).map(|(what, _)| what).as_deref(), Some(LONG));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        settle(&mut rt);
+        assert_eq!((tip(&rt), asked(&mut rt)["value"].as_str()), (None, Some(LONG)));
+    }
+}
+
+/// The choices of a control stand apart as far as they are from its edge, and the thumb is on the chosen one.
+#[test]
+fn choices_side_by_side_do_not_touch() {
+    let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
+    let of = |rt: &Runtime<AppState>, value: &str| rect_of(rt, &format!("/bar.position-{value}"));
+    let (all, options) = (rect_of(&rt, "/bar.position-options"), rt.state.options(Metric::BarPosition));
+    let names: Vec<_> = options.iter().map(|o| o.value.clone()).collect();
+    let rects: Vec<_> = names.iter().map(|name| of(&rt, name)).collect();
+    assert!(rects.len() > 1);
+    assert_eq!(rects[0][0] - all[0], 2.0);
+    for pair in rects.windows(2) {
+        assert_eq!(pair[1][0] - pair[0][0] - pair[0][2], 2.0);
+    }
+    let last = rects.last().unwrap();
+    assert_eq!(all[0] + all[2] - last[0] - last[2], 2.0);
+    for (name, rect) in names.iter().zip(&rects) {
+        rt.state.metrics.put(
+            Metric::BarPosition,
+            Reading { options: options.clone(), ..single(State::Ok, Value::Text(name.clone())) },
+        );
+        rt.invalidate();
+        settle(&mut rt);
+        let thumb = rt
+            .elements()
+            .iter()
+            .find(|e| e.path.contains("/bar.position-options") && e.path.ends_with("/thumb"))
+            .unwrap()
+            .rect;
+        assert!((thumb[0] - rect[0]).abs() < 0.6 && (thumb[2] - rect[2]).abs() < 0.6, "{name}: {thumb:?} and {rect:?}");
+    }
+}
+
+/// The pickers of a list are below each other, though only some rows have a switch.
+#[test]
+fn the_pickers_of_workspaces_line_up() {
+    for width in [560.0, 1040.0] {
+        let rt = app(machine(Hub::Workspaces), (width, 2000.0));
+        let all = rt.elements();
+        let ends = |what: &str| {
+            let of = all
+                .iter()
+                .filter(|e| e.key.as_deref().is_some_and(|k| k.contains("workspaces.rules") && k.ends_with(what)));
+            of.map(|e| e.rect[0] + e.rect[2]).collect::<Vec<_>>()
+        };
+        let pickers = ends("-trigger");
+        assert!(pickers.len() >= 10 && !ends(" switch").is_empty(), "{pickers:?}");
+        assert!(pickers.iter().all(|end| (end - pickers[0]).abs() < 0.5), "{pickers:?}");
+    }
+}
+
+/// The control of a setting stays the same when what the machine offers for it changes.
+#[test]
+fn a_choice_keeps_its_control() {
+    use atmos::metrics::{Kind, Offered};
+    for (hub, metric) in [
+        (Hub::Sound, Metric::AudioOutput),
+        (Hub::Sound, Metric::AudioInput),
+        (Hub::System, Metric::SystemTimezone),
+        (Hub::Network, Metric::NetworkDns),
+        (Hub::Appearance, Metric::AppearanceFont),
+    ] {
+        assert!(metric.kind() == Kind::Choice && metric.options().is_none(), "{metric:?}");
+        for count in [1, 2, 4, 5, 20] {
+            let mut s = machine(hub);
+            let options = (0..count).map(|i| Offered::new(format!("o{i}"), format!("One {i}"))).collect();
+            s.metrics.put(metric, Reading { options, ..single(State::Ok, Value::Text("o0".into())) });
+            let rt = app(s, (1040.0, 2400.0));
+            let menu = rt.elements().iter().any(|e| e.key.as_deref() == Some(&format!("{}-trigger", metric.name())));
+            assert!(menu, "{metric:?} with {count} options is no menu");
+        }
+    }
+    // Options that are always the same are all in view.
+    let rt = app(machine(Hub::Bar), (1040.0, 2400.0));
+    assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("bar.position-options")));
+}
+
+/// The menu of an app to open things with has the apps' icons. One without gets a plain one, and a
+/// menu where none has any has no room for them.
+#[test]
+fn a_menu_of_apps_has_their_icons() {
+    let folder = std::env::temp_dir().join(format!("atmos-picture-menu-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("icon.png");
+    std::fs::write(&file, RED).unwrap();
+    let mut s = machine(Hub::Defaults);
+    let mut browser = s.metrics.get(Metric::DefaultsBrowser).clone();
+    browser.options.iter_mut().filter(|o| !o.icon.is_empty()).for_each(|o| o.icon = file.to_str().unwrap().into());
+    s.metrics.put(Metric::DefaultsBrowser, browser);
+    let mut rt = app(s, (1040.0, 900.0));
+    let under = |rt: &Runtime<AppState>, place: &str| {
+        rt.elements().iter().filter(|e| e.path.contains(place) && e.path.ends_with("/icon")).count()
+    };
+    assert_eq!(under(&rt, "defaults.browser-trigger"), 1);
+    assert_eq!(under(&rt, "defaults.agent-trigger"), 0);
+
+    press(&mut rt, "defaults.browser-trigger");
+    settle(&mut rt);
+    let glyphs = rt.elements().iter().filter(|e| e.path.contains("/option-") && e.path.ends_with("/glyph")).count();
+    assert_eq!((under(&rt, "/option-"), glyphs), (2, 1), "Firefox has its own, Chromium a plain one");
+    let left = |rt: &Runtime<AppState>, value: &str| rect_of(rt, &format!("option-{value} name"))[0];
+    assert_eq!(left(&rt, "firefox"), left(&rt, "chromium"));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    press(&mut rt, "defaults.agent-trigger");
+    settle(&mut rt);
+    assert_eq!(under(&rt, "/option-"), 0);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// Whatever was in use while the page is open stays in sight to go back to, and no card moves when
+/// one is chosen.
+#[test]
+fn the_last_wallpaper_stays_in_sight() {
+    fn put(s: &mut AppState, count: usize, now: usize) {
+        let row = |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": i > 7});
+        let rows = (0..count).map(row).collect();
+        s.metrics.put(Metric::AppearanceWallpapers, Reading { rows, ..reading(State::Ok, []) });
+        s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(format!("/w/{now}.jpg"))));
+    }
+    let mut rt = app(machine(Hub::Appearance), (1040.0, 2000.0));
+    rt.poll = Some(atmos::live::poll);
+    let now = |rt: &mut Runtime<AppState>, count, now| {
+        put(&mut rt.state, count, now);
+        rt.invalidate();
+        settle(rt);
+        let shown = texts(rt).into_iter().filter_map(|t| t.strip_prefix("Number ")?.parse().ok());
+        shown.collect::<Vec<usize>>()
+    };
+    assert_eq!(now(&mut rt, 9, 8), [8, 0, 1, 2, 3, 4]);
+    for chosen in [2, 4, 0, 8] {
+        assert_eq!(now(&mut rt, 9, chosen), [8, 0, 1, 2, 3, 4], "{chosen}");
+    }
+    // One that is added comes first, and the one from before is still there, also when it was the
+    // last that had room.
+    assert_eq!(now(&mut rt, 9, 4), [8, 0, 1, 2, 3, 4]);
+    let added = now(&mut rt, 10, 9);
+    assert!(added[0] == 9 && added.len() == 6 && [4, 8].iter().all(|used| added.contains(used)), "{added:?}");
+    assert_eq!(now(&mut rt, 10, 4), added);
+    assert_eq!(now(&mut rt, 10, 8), added);
+    // However many there were, the one in use shows.
+    for used in 0..10 {
+        let shown = now(&mut rt, 10, used);
+        assert!(shown.len() == 6 && shown.contains(&used), "{used}: {shown:?}");
+    }
+    // Next time only the one in use comes first.
+    rt.state.open(Hub::Sound);
+    rt.invalidate();
+    settle(&mut rt);
+    rt.state.open(Hub::Appearance);
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(now(&mut rt, 10, 9), [9, 0, 1, 2, 3, 4]);
+}
+
+/// Names in a short menu wrap, and one without spaces doesn't lie over the next.
+#[test]
+fn a_long_word_breaks_in_a_menu() {
+    let names = ["A".repeat(120), "many words ".repeat(12), "Short".into()];
+    let mut rt = app(choices(&names, "Short"), (560.0, 700.0));
+    press(&mut rt, "system.timezone-trigger");
+    let mut below = 0.0;
+    for name in &names {
+        let of = |end: &str| {
+            let end = format!("/option-{name}{end}");
+            rt.elements().into_iter().find(|e| e.path.ends_with(&end)).unwrap().rect
+        };
+        let ([_, y, _, h], [_, name_y, _, name_h]) = (of(""), of(&format!("/what/option-{name} name")));
+        assert!(y >= below, "an option lies over another");
+        assert!(name_y >= y && name_y + name_h <= y + h, "a name of {name_h} is in an option of {h}");
+        below = y + h;
+    }
+}
+
+/// A menu opens with the highlight on what is chosen, and the first arrow moves it, also when the
+/// pointer has opened it.
+#[test]
+fn the_first_arrow_moves_in_a_menu() {
+    let trigger = "list displays.connected eDP-1 Scale-trigger";
+    let open = || {
+        let mut rt = app(machine(Hub::Displays), (1040.0, 1200.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        press(&mut rt, trigger);
+        rt
+    };
+    let lit = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        let of = all.iter().filter(|e| e.role == "option" && e.fill.a > 0.0);
+        of.map(|e| e.path.rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let at = |rt: &Runtime<AppState>| {
+        rt.elements().iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap()
+    };
+    for (arrow, to) in [(Key::Down, "1.6"), (Key::Up, "1.33"), (Key::Text("2".into()), "2")] {
+        let mut rt = open();
+        assert_eq!((at(&rt), lit(&rt)), ("option-1.57".into(), vec!["option-1.57".to_string()]));
+        key(&mut rt, arrow.clone());
+        assert_eq!(at(&rt), format!("option-{to}"), "{arrow:?}");
+        assert!(!lit(&rt).contains(&"option-1.57".into()), "{arrow:?}: two are lit");
+        key(&mut rt, Key::Enter);
+        assert_eq!(asked(&mut rt)["value"]["scale"], json!(to));
+    }
+    // Enter keeps what is chosen, and closes the menu.
+    let mut rt = open();
+    key(&mut rt, Key::Enter);
+    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+
+    // The pointer takes the highlight along, and the arrows go on from there.
+    let mut rt = open();
+    for (over, lights) in [("option-1.57", "option-1.57"), ("option-2", "option-2"), ("option-1.57", "option-1.57")] {
+        let (x, y) = rt.find(over).unwrap();
+        rt.pointer_move(x, y);
+        settle(&mut rt);
+        assert_eq!(at(&rt), lights);
+    }
+    key(&mut rt, Key::Down);
+    assert_eq!(at(&rt), "option-1.6");
+}
+
+/// A letter opens the menu that has the focus where it leads. What follows goes on with the word, and
+/// only Enter chooses.
+#[test]
+fn a_menu_opens_where_typing_leads() {
+    let trigger = "system.timezone-trigger";
+    let few: Vec<_> = ["Alpha", "Beta", "Bravo", "Bronze", "Charlie", "Delta"].map(String::from).into();
+    let many: Vec<_> = (0..40).map(|i| format!("Zone {i}")).chain(["Harbour".into()]).collect();
+    let at = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap_or_default()
+    };
+    let on_trigger = |names: &[String], now: &str| {
+        let mut rt = app(choices(names, now), (1040.0, 1200.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        while at(&rt) != trigger {
+            key(&mut rt, Key::Tab);
+        }
+        rt
+    };
+    let lit = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        let of = all.iter().filter(|e| e.role == "option" && e.fill.a > 0.0 && !e.exiting);
+        of.map(|e| e.path.rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    for (typed, to) in [("d", "Delta"), ("b", "Beta"), ("br", "Bravo"), ("bro", "Bronze"), ("bb", "Bravo")] {
+        let mut rt = on_trigger(&few, "Charlie");
+        for letter in typed.chars() {
+            key(&mut rt, Key::Text(letter.to_string()));
+        }
+        settle(&mut rt);
+        assert_eq!(at(&rt), format!("option-{to}"), "{typed}");
+        assert_eq!(lit(&rt), [format!("option-{to}")], "{typed}");
+        assert!(rt.state.metrics.unsent.is_empty(), "{typed} chose it");
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(asked(&mut rt)["value"], to);
+        assert_eq!(at(&rt), trigger, "{typed}: the focus is lost");
+    }
+    // The arrows go on from there.
+    let mut rt = on_trigger(&few, "Charlie");
+    key(&mut rt, Key::Text("b".into()));
+    key(&mut rt, Key::Text("r".into()));
+    key(&mut rt, Key::Down);
+    settle(&mut rt);
+    assert_eq!(at(&rt), "option-Bronze");
+    assert!(!lit(&rt).contains(&"option-Bravo".into()), "two are lit");
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert_eq!(at(&rt), trigger);
+    // Nothing begins like that, and the slash is for the search of all settings.
+    for typed in ["x", "/"] {
+        let mut rt = on_trigger(&few, "Charlie");
+        key(&mut rt, Key::Text(typed.into()));
+        assert!(rt.state.overlay.is_none(), "{typed}");
+        assert_eq!(rt.state.search_open, typed == "/");
+    }
+    // A long one is searched.
+    let mut rt = on_trigger(&many, "Zone 3");
+    key(&mut rt, Key::Text("h".into()));
+    key(&mut rt, Key::Text("a".into()));
+    settle(&mut rt);
+    assert_eq!(rt.state.typed("menu-find"), "ha");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt)["value"], "Harbour");
+}

@@ -1,0 +1,409 @@
+//! Home, Monitor and Sentinel.
+
+use rune::Runtime;
+use serde_json::json;
+
+use super::{RED, app, asked, machine, press, reading, rect_of, settle, single, spoken, texts};
+use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::{AppState, Hub};
+
+#[test]
+fn home_flips_its_tiles() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    let was = rt.state.metrics.flag(Metric::AudioMuted).unwrap();
+    press(&mut rt, "quick audio.muted");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "audio.muted", "value": !was}));
+}
+
+/// Something wrong leads to where it can be dealt with: its list, searched for it when that is long.
+#[test]
+fn a_problem_leads_to_its_page() {
+    let open = |key: &str| {
+        let s = machine(Hub::Sentinel);
+        let service = |i: usize| json!({"name": if i == 30 { "sys-bad.service".into() } else { format!("fine-{i}.service") }, "about": "", "state": "running", "running": true, "failed": i == 30, "at_start": true, "can_enable": true});
+        let rows: Vec<_> = (0..40).map(service).collect();
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        press(&mut rt, &format!("list diagnostics.problems {key} show"));
+        settle(&mut rt);
+        // atmosd answers what the page asks for as it opens.
+        rt.state.metrics.put(Metric::ServicesSystem, Reading { rows, ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(&mut rt);
+        rt
+    };
+    let rt = open("services.system sys-bad.service");
+    assert_eq!(rt.state.active_hub, Hub::Services);
+    assert_eq!(rt.state.typed("list services.system"), "sys-bad");
+    assert!(texts(&rt).contains(&"1 of 40".into()) && !texts(&rt).contains(&"fine-1".into()));
+    let rt = open("disk sda");
+    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Disks, Some("list disks.drives sda")));
+
+    // The rows are like those of other lists, and no reason is cut off.
+    let mut s = machine(Hub::Sentinel);
+    let rows = vec![json!({"name": "Hyprland 1", "reason": "a long line ".repeat(40).trim()})];
+    s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
+    let rt = app(s, (700.0, 900.0));
+    let (name, why) = (rect_of(&rt, "Hyprland 1/labels/title"), rect_of(&rt, "/reason"));
+    assert!((why[1] - name[1] - name[3] - 2.0).abs() < 1.0 && why[3] > 60.0, "{name:?} {why:?}");
+    assert!(rt.find("list diagnostics.problems Hyprland 1 show").is_none());
+}
+
+/// A port that others can reach is only a warning when no firewall is in the way, and says why.
+#[test]
+fn an_open_port_warns_without_a_firewall() {
+    let ports = |on: Option<bool>| {
+        let mut s = machine(Hub::Sentinel);
+        let row = |id: &str, address: &str, open| json!({"id": id, "protocol": "TCP", "port": 22, "address": address, "program": id, "app": "", "open": open});
+        let rows = [row("sshd", "Everywhere", true), row("local", "This machine only", false)];
+        let table = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
+        let firewall = on.map_or(reading(State::Unavailable, std::iter::empty::<(String, f64)>()), |on| {
+            single(State::Ok, Value::Flag(on))
+        });
+        s.metrics.put(Metric::SecurityFirewall, firewall);
+        let section = atmos::pages::of(Hub::Sentinel).iter().find(|s| s.title == "Listening for connections").unwrap();
+        let entries = section.items[0].reorders().unwrap().entries(&s);
+        entries.iter().map(|e| (e.detail.clone(), e.value.clone(), e.alert)).collect::<Vec<_>>()
+    };
+    let row = |detail: &str, alert| (detail.to_string(), "Port 22".to_string(), alert);
+    let local = row("This machine only · TCP", false);
+    assert_eq!(ports(Some(true)), [row("Open to the network · TCP", false), local.clone()]);
+    assert_eq!(ports(None), [row("Open to the network · TCP", false), local.clone()]);
+    assert_eq!(ports(Some(false)), [row("Open to the network, and the firewall is off · TCP", true), local]);
+}
+
+/// That nothing is wrong looks like good news, but only if it is known, and only where it is some.
+#[test]
+fn good_news_has_a_check() {
+    let marked = |hub, metric: Metric, state: &str| {
+        let mut s = machine(hub);
+        let now = json!({"state": state, "at": 1, "rows": [], "reason": if state == "ok" { None } else { Some("no answer") }});
+        s.metrics.put(metric, serde_json::from_value(now).unwrap());
+        let row = format!("/list {}/check", metric.name());
+        app(s, (1040.0, 3000.0)).elements().iter().any(|e| e.path.ends_with(&row))
+    };
+    for hub in [Hub::Sentinel, Hub::Diagnostics] {
+        assert!(marked(hub, Metric::DiagnosticsProblems, "ok"), "{hub:?}");
+        assert!(!marked(hub, Metric::DiagnosticsProblems, "failed"), "{hub:?}");
+        assert!(!marked(hub, Metric::DiagnosticsProblems, "stale"), "{hub:?}");
+    }
+    assert!(marked(Hub::Software, Metric::SoftwareUpdates, "ok"));
+    assert!(!marked(Hub::Software, Metric::SoftwarePackages, "ok"));
+}
+
+/// The load is written alike on Home and on Monitor, and is as wide with every reading.
+#[test]
+fn the_load_is_written_alike() {
+    for (load, said) in [(1.5, "1.50"), (2.0, "2.00"), (0.126, "0.13")] {
+        for hub in [Hub::Home, Hub::Monitor] {
+            let mut s = machine(hub);
+            s.metrics.put(Metric::SystemLoad, single(State::Ok, Value::Number(load)));
+            let rt = app(s, (1040.0, 4000.0));
+            let there = texts(&rt).iter().any(|t| t.split([' ', ',']).any(|word| word == said));
+            assert!(there, "{said} on {}: {:?}", hub.slug(), texts(&rt));
+        }
+    }
+}
+
+/// What others can reach comes first, and one port is there once for every reach.
+#[test]
+fn open_ports_are_listed_by_reach() {
+    let row = |protocol: &str, port: u32, address: &str, program: &str| {
+        let id = format!("{protocol} {port} {address}");
+        let open = address != "This machine only";
+        json!({"id": id, "protocol": protocol, "port": port, "address": address, "program": program, "app": "", "open": open})
+    };
+    let rows = [
+        row("TCP", 53, "This machine only", ""),
+        row("UDP", 53, "This machine only", ""),
+        row("UDP", 53, "172.17.0.1", ""),
+        row("TCP", 3000, "This machine only", "node"),
+        row("TCP", 9999, "Everywhere", ""),
+        row("TCP", 22, "Everywhere", ""),
+    ];
+    let mut s = machine(Hub::Sentinel);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
+    let all = texts(&app(s, (1040.0, 4000.0)));
+    let from = all.iter().position(|t| t == "Listening for connections").unwrap();
+    let said: Vec<_> = all[from + 1..from + 16].iter().map(String::as_str).collect();
+    let want = [
+        ["A system program", "Open to the network · TCP", "Port 9999"],
+        ["A system program, usually SSH", "Open to the network · TCP", "Port 22"],
+        ["A system program, usually DNS", "172.17.0.1 · UDP", "Port 53"],
+        ["A system program, usually DNS", "This machine only · TCP and UDP", "Port 53"],
+        ["node", "This machine only · TCP", "Port 3000"],
+    ];
+    assert_eq!(said, want.concat());
+}
+
+/// What stands still is said in words. A zero could be a sensor that doesn't work.
+#[test]
+fn a_fan_that_rests_says_so() {
+    let mut s = machine(Hub::Monitor);
+    let fans = [("Rear".to_string(), 0.0), ("Front".to_string(), 900.0)];
+    s.metrics.put(Metric::SensorsFans, reading(State::Ok, fans));
+    let all = texts(&app(s, (1040.0, 5000.0)));
+    let after = |name: &str| all[all.iter().rposition(|t| t == name).unwrap() + 1..][..2].to_vec();
+    assert_eq!(after("Rear"), ["Fan", "Not turning"]);
+    assert_eq!(after("Front"), ["Fan", "900 RPM"]);
+}
+
+/// Home says what Wi-Fi and Bluetooth are connected to, and only while they are on.
+#[test]
+fn home_says_what_is_connected() {
+    let device = |name: &str, on: bool| json!({"address": name, "name": name, "kind": "", "connected": on});
+    let home = |on: bool, wifi: Reading, devices: Vec<serde_json::Value>| {
+        let mut s = machine(Hub::Home);
+        for metric in [Metric::NetworkWifi, Metric::BluetoothPowered] {
+            s.metrics.put(metric, single(State::Ok, Value::Flag(on)));
+        }
+        s.metrics.put(Metric::NetworkWifiName, wifi);
+        s.metrics.put(Metric::BluetoothDevices, Reading { rows: devices, ..reading(State::Ok, []) });
+        let rt = app(s, (1040.0, 900.0));
+        let told = |key: &str| {
+            let all = spoken(&rt);
+            let node = all.iter().map(|(node, _)| node).find(|n| n["key"] == key).unwrap();
+            node["description"].as_str().unwrap_or("").to_string()
+        };
+        let says = |key: &str| {
+            let all = rt.elements();
+            let state = all.iter().find(|e| e.path.contains(key) && e.path.contains("/labels/") && e.text.is_some());
+            assert_eq!(rect_of(&rt, key)[3], rect_of(&rt, "quick audio.muted")[3], "{key} has another height");
+            assert!(state.is_some());
+            let words = all.iter().filter(|e| e.path.contains(key) && e.path.contains("/labels/"));
+            (words.filter_map(|e| e.text.clone()).next_back().unwrap(), told(key))
+        };
+        [says("quick network.wifi"), says("quick bluetooth.powered")]
+    };
+    let attic = || single(State::Ok, Value::Text("Attic".into()));
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    let one = vec![device("Headset", true), device("Mouse", false)];
+    assert_eq!(home(true, attic(), one.clone()), [pair("Attic", "Attic"), pair("Headset", "Headset")]);
+    assert_eq!(home(false, attic(), one), [pair("Off", ""), pair("Off", "")]);
+    let two = vec![device("Headset", true), device("Mouse", true)];
+    let none = || reading(State::Unavailable, []);
+    assert_eq!(home(true, none(), two), [pair("On", ""), pair("2 devices", "2 devices")]);
+    assert_eq!(home(true, none(), vec![device("Mouse", false)]), [pair("On", ""), pair("On", "")]);
+}
+
+/// A program of many processes is one row, that says so and ends them all.
+#[test]
+fn a_program_is_one_row() {
+    let mut s = machine(Hub::Monitor);
+    let row = |pid: &str, name: &str, parts: u32| json!({"pid": pid, "name": name, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": parts, "app": "", "icon": ""});
+    let rows = vec![row("7", "browser", 13), row("8", "bar", 1)];
+    s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 6000.0));
+    let said = texts(&rt);
+    for line in ["me · 13 processes", "me · process 8"] {
+        assert!(said.iter().any(|t| t == line), "{line}: {said:?}");
+    }
+    press(&mut rt, "list system.processes 7 button 1");
+    let said = texts(&rt);
+    let question = "All 13 of its processes are stopped at once. What it hasn't saved is lost.";
+    assert!(said.iter().any(|t| t == question), "{said:?}");
+}
+
+/// Home says how the battery is doing, or on a machine without one how long it has been on.
+#[test]
+fn home_has_the_battery_if_there_is_one() {
+    let tile = |charge: Reading, state: &str, time: Option<f64>| {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::BatteryCharge, charge);
+        s.metrics.put(Metric::BatteryState, single(State::Ok, Value::Text(state.into())));
+        let none = || reading(State::Unavailable, []);
+        s.metrics.put(Metric::BatteryTimeLeft, time.map_or_else(none, |t| single(State::Ok, Value::Number(t))));
+        let rt = app(s, (1040.0, 900.0));
+        let all = rt.elements();
+        let tile: Vec<_> = all.iter().filter(|e| e.path.contains("/vital-third/")).collect();
+        let level = tile.iter().find(|e| e.path.ends_with("/meter/level")).map(|e| e.fill);
+        (tile.iter().filter_map(|e| e.text.clone()).collect::<Vec<_>>().join("|").replace('\u{a0}', " "), level)
+    };
+    let at = |percent: f64| single(State::Ok, Value::Number(percent));
+    let (said, fine) = tile(at(81.0), "Discharging", Some(7200.0));
+    assert_eq!(said, "Battery|81%|2 h left");
+    assert_eq!(tile(at(81.0), "Discharging", None).0, "Battery|81%|On battery");
+    assert_eq!(tile(at(60.0), "Charging", Some(3600.0)).0, "Battery|60%|Full in 1 h");
+    assert_eq!(tile(at(80.0), "Waiting to charge", None).0, "Battery|80%|Not charging");
+    assert_eq!(tile(at(100.0), "Full", None).0, "Battery|100%|Full");
+    // It stands out as it runs down, and not once it is plugged in.
+    let (low, lowest) = (tile(at(18.0), "Discharging", None).1, tile(at(6.0), "Discharging", None).1);
+    assert!(low != fine && lowest != fine && low != lowest);
+    assert_eq!(tile(at(6.0), "Charging", None).1, fine);
+    let (said, level) = tile(reading(State::Unavailable, []), "Unknown", None);
+    assert_eq!((said.as_str(), level), ("Running for|1 h|laptop|Since startup", None));
+}
+
+/// A running program has the icon of its app, and one that is no app a plain one in the same place.
+#[test]
+fn busy_programs_have_their_icons() {
+    let folder = std::env::temp_dir().join(format!("atmos-picture-busy-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("icon.png");
+    std::fs::write(&file, RED).unwrap();
+    let mut s = machine(Hub::Sentinel);
+    let mut busy = s.metrics.get(Metric::SystemProcesses).clone();
+    busy.rows[0]["icon"] = json!(file.display().to_string());
+    s.metrics.put(Metric::SystemProcesses, busy);
+    let rt = app(s, (1040.0, 1200.0));
+    let all = rt.elements();
+    let ends = |end: &str| -> Vec<_> {
+        all.iter().filter(|e| e.path.contains("system.processes ") && e.path.ends_with(end)).collect()
+    };
+    let (icons, glyphs) = (ends("/icon"), ends("/icon/glyph"));
+    assert_eq!((icons.len(), glyphs.len()), (3, 2), "{:?}", icons.iter().map(|e| &e.path).collect::<Vec<_>>());
+    assert!(icons.iter().all(|e| e.rect[0] == icons[0].rect[0] && e.rect[2] == icons[0].rect[2]));
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// All lists of programs on a page have an icon, one below the other, so that their names line up.
+#[test]
+fn the_programs_of_sentinel_line_up() {
+    let rt = app(machine(Hub::Sentinel), (1040.0, 1600.0));
+    let icons = |list: &str| -> Vec<f32> {
+        let all = rt.elements().into_iter().filter(|e| e.path.contains(&format!("list {list} ")));
+        all.filter(|e| e.path.ends_with("/icon")).map(|e| e.rect[0]).collect()
+    };
+    let (busy, ports) = (icons("system.processes"), icons("network.listening"));
+    assert_eq!((busy.len(), ports.len()), (3, 4));
+    assert!(busy.iter().chain(&ports).all(|x| *x == busy[0]), "{busy:?} {ports:?}");
+}
+
+/// A problem that is known can be ignored: it stays in the list, quietly and last, but no longer
+/// counts in the sidebar. It does again once something else is wrong with the same thing.
+#[test]
+fn a_known_problem_can_be_ignored() {
+    let problems = |s: &mut AppState, all: &[(&str, &str)]| {
+        let rows = all.iter().map(|(name, reason)| json!({"name": name, "reason": reason})).collect();
+        s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
+    };
+    let count = |rt: &Runtime<AppState>| atmos::pages::troubles(&rt.state);
+    let top = |rt: &Runtime<AppState>, words: &str| {
+        let all = rt.elements();
+        all.into_iter().find(|e| e.text.as_deref() == Some(words)).unwrap_or_else(|| panic!("no {words}")).rect[1]
+    };
+    let mut s = machine(Hub::Sentinel);
+    problems(&mut s, &[("disk /data", "96 % full"), ("services.user backup.service", "This service failed")]);
+    let mut rt = app(s, (1040.0, 900.0));
+    assert_eq!(count(&rt), 2);
+    assert!(top(&rt, "96% full") < top(&rt, "This service failed"));
+
+    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    assert_eq!(count(&rt), 1);
+    // Not under the pointer, where a second press would ignore the next one.
+    assert!(top(&rt, "96% full") < top(&rt, "This service failed"));
+    rt.pointer_move(5.0, 5.0);
+    settle(&mut rt);
+    assert!(top(&rt, "96% full") > top(&rt, "This service failed"));
+    assert!(texts(&rt).iter().any(|t| t == "Stop ignoring"));
+
+    // Only fuller, and then something else.
+    problems(&mut rt.state, &[("disk /data", "97 % full")]);
+    assert_eq!(count(&rt), 0);
+    problems(&mut rt.state, &[("disk /data", "Can only be read")]);
+    assert_eq!(count(&rt), 1);
+
+    problems(&mut rt.state, &[("disk /data", "97 % full")]);
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    assert_eq!(count(&rt), 1);
+
+    // It has become worse since it was ignored.
+    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    assert_eq!(count(&rt), 0);
+    problems(&mut rt.state, &[("disk /data", "99 % full")]);
+    assert_eq!(count(&rt), 1);
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    problems(&mut rt.state, &[("disk /data", "100 % full")]);
+    assert_eq!(count(&rt), 0);
+    // Counting it again counts all of that.
+    problems(&mut rt.state, &[("disk /data", "97 % full")]);
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    problems(&mut rt.state, &[("disk /data", "99 % full")]);
+    assert_eq!(count(&rt), 1);
+
+    // A complaint about the configuration stays ignored when another comes before it, and the same
+    // one about another line isn't.
+    problems(&mut rt.state, &[("Hyprland 1", "input.lua:12: no such option")]);
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "list diagnostics.problems Hyprland 1 button 0");
+    assert_eq!(count(&rt), 0);
+    let two = [("Hyprland 1", "input.lua:4: no such option"), ("Hyprland 2", "input.lua:12: no such option")];
+    problems(&mut rt.state, &two);
+    assert_eq!(count(&rt), 1);
+}
+
+/// Home tells whether anything needs attention and leads there. The row keeps its height.
+#[test]
+fn home_tells_what_needs_attention() {
+    let open = |problems: Reading| {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::DiagnosticsProblems, problems);
+        app(s, (1040.0, 900.0))
+    };
+    let of = |all: &[&str]| {
+        let rows = all.iter().map(|name| json!({"name": name, "reason": "This service failed"})).collect();
+        open(Reading { rows, ..reading(State::Ok, []) })
+    };
+    let told = |rt: &Runtime<AppState>| {
+        assert_eq!(rect_of(rt, "open-sentinel")[3], 56.0);
+        let all = texts(rt);
+        let at = all.iter().position(|t| t.contains("attention") || t.contains("roblems")).unwrap();
+        (all[at].clone(), all[at + 1].clone())
+    };
+    let units = ["a", "b", "c", "d"].map(|name| format!("services.user {name}.service"));
+    let units: Vec<_> = units.iter().map(String::as_str).collect();
+    let is = |what: &str, which: &str| (what.to_string(), which.to_string());
+    let watched = "Disks, drives, services, and Hyprland's configuration";
+    assert_eq!(told(&open(Reading::default())), is("Looking for problems", watched));
+    // Nobody looks while atmosd is gone.
+    let mut rt = open(Reading::default());
+    rt.state.metrics.lose(Some("atmosd was not found"));
+    rt.state.gone = Some((0.0, true));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(told(&rt), is("Problems can't be looked for", "Not connected"));
+    assert_eq!(told(&of(&[])), is("Nothing needs attention", watched));
+    // That a setting can't be read is told where it is.
+    assert_eq!(told(&of(&["audio.volume"])), is("Nothing needs attention", watched));
+    assert_eq!(told(&of(&units[..1])), is("1 thing needs attention", "a"));
+    assert_eq!(told(&of(&units[..3])), is("3 things need attention", "a, b, c"));
+    let mut rt = of(&units);
+    assert_eq!(told(&rt), is("4 things need attention", "a, b, and 2 more"));
+    press(&mut rt, "open-sentinel");
+    assert_eq!(rt.state.active_hub, Hub::Sentinel);
+    let mut rt = of(&units[..1]);
+    rt.state.ignore("services.user a.service: This service failed");
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(told(&rt), is("Nothing needs attention", "1 ignored"));
+}
+
+/// A program that is an app has the name that people know, and says its own where that differs.
+#[test]
+fn programs_have_the_names_of_their_apps() {
+    let mut s = machine(Hub::Sentinel);
+    let row = |pid: &str, name: &str, app: &str| json!({"pid": pid, "name": name, "app": app, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": 1, "icon": ""});
+    let table =
+        |rows: Vec<serde_json::Value>| serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(
+        Metric::SystemProcesses,
+        table(vec![row("1", "chrome", "Google Chrome"), row("2", "ghostty", "Ghostty"), row("3", "atmosd", "")]),
+    );
+    let port = json!({"id": "a", "protocol": "UDP", "port": 5353, "address": "Everywhere", "program": "chrome", "app": "Google Chrome", "open": true});
+    s.metrics.put(Metric::NetworkListening, table(vec![port]));
+    let rt = app(s, (1040.0, 1600.0));
+    let all = texts(&rt);
+    assert_eq!(all.iter().filter(|t| *t == "Google Chrome").count(), 2);
+    for want in ["chrome · me · process 1", "Ghostty", "me · process 2", "atmosd", "me · process 3"] {
+        assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
+    }
+}

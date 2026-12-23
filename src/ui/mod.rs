@@ -733,6 +733,8 @@ fn found_item(u: &Ui, found: Found) -> El {
         section if section.is_empty() || section == found.name() || section == found.hub.label() => {
             found.hub.label().to_string()
         }
+        // They are in a group that is called like the page.
+        section if found.is_service() => section.to_string(),
         section => format!("{} / {section}", found.hub.label()),
     };
     // The page alone where there is no room for both. The tooltip has the rest.

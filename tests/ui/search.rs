@@ -900,6 +900,10 @@ fn a_group_that_is_cut_leads_to_all() {
         assert_eq!(found.iter().filter(|f| f.is_service() && !f.is_all()).count(), 4);
         let all = found.iter().find(|f| f.is_all()).expect("no way to all");
         assert_eq!(all.name(), "Show all 13");
+        // The heading says that these are services, so each only says which.
+        let all_texts = texts(&rt);
+        assert_eq!(all_texts.iter().filter(|t| *t == "Your services").count(), 5, "{all_texts:?}");
+        assert!(!all_texts.iter().any(|t| t.starts_with("Services /")), "{all_texts:?}");
         if keyboard {
             for _ in 0..found.iter().position(Found::is_all).unwrap() {
                 key(&mut rt, Key::Down);

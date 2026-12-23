@@ -291,6 +291,19 @@ func interfaces(h *Host) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	return adapters(out), nil
+}
+
+// What people call the kinds of network device that NetworkManager tells apart.
+var adapterKinds = map[string]string{
+	"ethernet": "Ethernet", "wifi": "Wi-Fi", "wifi-p2p": wifiDirect, "tun": "VPN", "wireguard": "WireGuard",
+	"bridge": "Bridge", "loopback": "Loopback", "vlan": "VLAN", "bond": "Bond", "gsm": "Mobile broadband", "bt": "Bluetooth",
+}
+
+const wifiDirect = "Wi-Fi Direct"
+
+// adapters reads what nmcli tells about each network device.
+func adapters(out string) []Row {
 	var rows []Row
 	for block := range strings.SplitSeq(strings.TrimSpace(out), "\n\n") {
 		row := Row{"name": "", "kind": "", "state": "", "connection": "", "address": "", "hardware": ""}
@@ -301,7 +314,7 @@ func interfaces(h *Host) ([]Row, error) {
 			case field == "GENERAL.DEVICE":
 				row["name"] = value
 			case field == "GENERAL.TYPE":
-				row["kind"] = map[string]string{"ethernet": "Ethernet", "wifi": "Wi-Fi", "tun": "VPN", "wireguard": "WireGuard", "bridge": "Bridge", "loopback": "Loopback"}[value]
+				row["kind"] = adapterKinds[value]
 				if row["kind"] == "" {
 					row["kind"] = value
 				}
@@ -316,11 +329,13 @@ func interfaces(h *Host) ([]Row, error) {
 				row["address"] = value
 			}
 		}
-		if row["name"] != "" && row["name"] != "lo" {
+		// Every Wi-Fi card has a second device for this, which says nothing until something uses it.
+		idle := row["kind"] == wifiDirect && row["state"] != "connected"
+		if row["name"] != "" && row["name"] != "lo" && !idle {
 			rows = append(rows, row)
 		}
 	}
-	return rows, nil
+	return rows
 }
 
 // networkField is from the way out to the internet. Finding it sends nothing.

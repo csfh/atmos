@@ -118,7 +118,7 @@ fn usual(port: f64) -> Option<&'static str> {
         80 | 443 => "a web server",
         123 => "time",
         631 => "printing",
-        5353 | 5355 => "finding devices nearby",
+        5353 | 5355 => "device discovery",
         41641 => "Tailscale",
         51820 => "WireGuard",
         _ => return None,
@@ -126,23 +126,34 @@ fn usual(port: f64) -> Option<&'static str> {
 }
 
 /// A program that waits for others is no trouble in itself. It is one where nothing keeps them off.
-/// What is open comes first, and a port that is open in several ways is there once for each reach.
+/// What is open comes first. A program is there once for each reach, as a game has dozens of ports, and they
+/// come and go. It is in the order of its name then, so that no rows change places. The ports that nobody is
+/// known to have may be of different programs, and stay apart.
 pub fn ports(s: &AppState) -> Vec<Entry> {
     let unguarded = s.metrics.flag(Metric::SecurityFirewall) == Some(false);
     let mut all = s.metrics.table::<NetworkListeningRow>();
-    all.sort_by_key(|r| (!r.open, r.address != "Everywhere"));
-    let mut once: Vec<NetworkListeningRow> = Vec::new();
+    all.sort_by_cached_key(|r| (!r.open, r.address != "Everywhere", r.program.to_lowercase()));
+    let mut groups: Vec<(NetworkListeningRow, Vec<u32>, Vec<String>)> = Vec::new();
     for r in all {
-        let same = |o: &&mut NetworkListeningRow| {
-            (o.port, &o.program, o.open, &o.address) == (r.port, &r.program, r.open, &r.address)
+        let (port, protocol) = (r.port as u32, r.protocol.clone());
+        let same = |had: &NetworkListeningRow| {
+            (&had.program, had.open, &had.address) == (&r.program, r.open, &r.address)
+                && (!r.program.is_empty() || had.port == r.port)
         };
-        match once.iter_mut().find(same) {
-            Some(had) if had.protocol == r.protocol => {}
-            Some(had) => had.protocol = format!("{} and {}", had.protocol, r.protocol),
-            None => once.push(r),
+        let Some((_, ports, protocols)) = groups.iter_mut().find(|(had, ..)| same(had)) else {
+            groups.push((r, vec![port], vec![protocol]));
+            continue;
+        };
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+        if !protocols.contains(&protocol) {
+            protocols.push(protocol);
         }
     }
-    let entry = |r: NetworkListeningRow| {
+    let entry = |(r, mut ports, mut protocols): (NetworkListeningRow, Vec<u32>, Vec<String>)| {
+        ports.sort();
+        protocols.sort();
         let program = match usual(r.port) {
             _ if !r.program.is_empty() => known_as(&r.app, &r.program).0.to_string(),
             Some(what) => format!("A system program, usually {what}"),
@@ -155,10 +166,18 @@ pub fn ports(s: &AppState) -> Vec<Entry> {
             false if !r.open => "This machine only",
             false => &r.address,
         };
-        let entry = Entry::new(r.id, program).detail(joined(&[from, &r.protocol])).mark(Mark::Reach { open: r.open });
-        entry.value(format!("Port {:.0}", r.port)).alert(everywhere && unguarded)
+        let (value, range) = match ports[..] {
+            [one] => (format!("Port {one}"), String::new()),
+            [one, other] => (format!("Ports {one} and {other}"), String::new()),
+            // More of them would be in the way, and say little.
+            _ => (format!("{} ports", ports.len()), format!("{} to {}", ports[0], ports[ports.len() - 1])),
+        };
+        // It is still the same row with another port.
+        let key = if r.program.is_empty() { r.id } else { format!("{} {}", r.program, r.address) };
+        let entry = Entry::new(key, program).detail(joined(&[from, &protocols.join(" and "), &range]));
+        entry.mark(Mark::Reach { open: r.open }).value(value).alert(everywhere && unguarded)
     };
-    once.into_iter().map(entry).collect()
+    groups.into_iter().map(entry).collect()
 }
 
 pub fn temperatures(s: &AppState) -> Vec<Entry> {

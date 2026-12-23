@@ -470,3 +470,39 @@ fn the_numbers_on_home_lead_to_more() {
     assert!(!said.iter().any(|(node, _)| node["name"] == "81%" || node["label"] == "81%"), "{tile}");
     assert!(app(machine(Hub::Monitor), (1040.0, 900.0)).find("vital-cpu/head/chevron").is_none());
 }
+
+/// A program with many ports is one row, which stays where it is as they come and go.
+#[test]
+fn a_program_is_listed_once_with_all_its_ports() {
+    let ports = |all: &[(&str, u32, &str, &str)]| {
+        let row = |(program, port, protocol, address): &(&str, u32, &str, &str)| json!({"id": format!("{protocol} {port} {address}"), "app": "", "program": program, "port": port, "protocol": protocol, "address": address, "open": *address != "This machine only"});
+        let mut s = machine(Hub::Sentinel);
+        let rows = all.iter().map(row).collect();
+        s.metrics.put(Metric::NetworkListening, Reading { rows, ..reading(State::Ok, []) });
+        atmos::pages::list_of(Hub::Sentinel, "list network.listening").unwrap().entries(&s)
+    };
+    let (all, here) = ("Everywhere", "This machine only");
+    let one = ports(&[
+        ("", 22, "TCP", all),
+        ("game", 40001, "UDP", all),
+        ("", 41641, "UDP", all),
+        ("game", 33058, "UDP", all),
+        ("game", 50000, "TCP", all),
+        ("Agent", 60000, "TCP", all),
+        ("game", 3000, "TCP", here),
+        ("game", 2000, "TCP", here),
+    ]);
+    let told: Vec<_> = one.iter().map(|e| [e.title.as_str(), e.detail.as_str(), e.value.as_str()]).collect();
+    let expected = [
+        ["A system program, usually SSH", "Open to the network · TCP", "Port 22"],
+        ["A system program, usually Tailscale", "Open to the network · UDP", "Port 41641"],
+        ["Agent", "Open to the network · TCP", "Port 60000"],
+        ["game", "Open to the network · TCP and UDP · 33058 to 50000", "3 ports"],
+        ["game", "This machine only · TCP", "Ports 2000 and 3000"],
+    ];
+    assert_eq!(told, expected);
+    // Other ports, and in another order.
+    let other = ports(&[("game", 9, "UDP", all), ("", 41641, "UDP", all), ("Agent", 60000, "TCP", all)]);
+    let keys: Vec<_> = other.iter().map(|e| &e.key).collect();
+    assert_eq!(keys, [&one[1].key, &one[2].key, &one[3].key]);
+}

@@ -62,7 +62,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let looping = state == "auto-restart";
     let stop = || {
         let stop = Button::run("Stop", call(Action::ServicesStop));
-        stop.confirm(format!("Anything that depends on {title} stops working until it is started again."))
+        stop.confirm("Anything that depends on this service stops working until it is started again.")
     };
     if failed || looping {
         entry = entry.button(Button::run("Log", call(Action::ServicesLog)));

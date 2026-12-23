@@ -147,7 +147,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::EnvironmentSet => (Hub::Environment, "Variable set"),
         A::HooksSet => (Hub::Hooks, "Script changed"),
         A::NetworkWifiForget => (Hub::Network, "Forgotten"),
-        A::NetworkWifiJoin => (Hub::Network, "Joined"),
+        A::NetworkWifiJoin => (Hub::Network, "Connected"),
         A::ProfilesRemove => (Hub::Profiles, "Removed"),
         A::ProfilesSave => (Hub::Profiles, "Saved"),
         A::ProfilesUpdate => (Hub::Profiles, "Updated"),

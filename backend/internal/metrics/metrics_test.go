@@ -909,7 +909,7 @@ func TestWhyANetworkWasNotJoined(t *testing.T) {
 		typed      bool
 	}{
 		{"Connection activation failed: Secrets were required, but not provided", "the password is incorrect", true},
-		{"Connection activation failed: No valid secrets", "the saved password is incorrect. Forget this network, then join it again", false},
+		{"Connection activation failed: No valid secrets", "the saved password is incorrect. Forget this network, then connect to it again", false},
 		{"Connection activation failed: The Wi-Fi network could not be found", "no network called Attic is in range", true},
 		{"Timeout expired (28 seconds)", "the network didn't respond. It may be too far away", true},
 		{"omarchy-network-wifi: network 'Attic' requires credentials (pass --password-stdin or --identity)", "a password is required for this network", false},

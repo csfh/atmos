@@ -391,9 +391,11 @@ fn controls_answer_the_pointer() {
 /// What can be pressed in a row doesn't look like what the row tells.
 #[test]
 fn buttons_dont_look_like_values() {
-    for (hub, value, button) in
-        [(Hub::Profiles, "In use", "Remove"), (Hub::Network, "Connected", "Leave"), (Hub::Services, "Running", "Stop")]
-    {
+    for (hub, value, button) in [
+        (Hub::Profiles, "In use", "Remove"),
+        (Hub::Network, "Connected", "Disconnect"),
+        (Hub::Services, "Running", "Stop"),
+    ] {
         let rt = app(machine(hub), (1040.0, 2400.0));
         let all = rt.elements();
         let color = |words: &str| {

@@ -80,20 +80,23 @@ pub fn wifi(s: &AppState) -> Vec<Entry> {
             .mark(Mark::Wifi(strength))
             .detail(joined(&[strength.word(), if r.secure { "Secured" } else { "Open to anyone" }]));
         let entry = if r.connected {
-            entry.value("Connected").button(Button::run("Leave", Call::new(Action::NetworkWifiLeave)))
+            entry.value("Connected").button(Button::run("Disconnect", Call::new(Action::NetworkWifiLeave)))
         } else {
-            let join = Button::run("Join", Call::new(Action::NetworkWifiJoin).with("name", r.name.clone()));
+            let connect = Button {
+                title: Some(format!("Connect to {}", r.name)),
+                ..Button::run("Connect", Call::new(Action::NetworkWifiJoin).with("name", r.name.clone()))
+            };
             entry.button(if r.secure && !r.saved {
-                join.field(Field::new("password", "Password").secret())
+                connect.field(Field::new("password", "Password").secret())
             } else {
-                join
+                connect
             })
         };
         if !r.saved {
             return entry;
         }
         let forget = Button::run("Forget", Call::new(Action::NetworkWifiForget).with("name", r.name));
-        entry.button(forget.confirm("You will need the password to join this network again."))
+        entry.button(forget.confirm("You will need the password to connect to this network again."))
     })
 }
 

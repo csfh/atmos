@@ -130,7 +130,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list disks.mounted", "usb stick"),
     ("list disks.drives", "usb stick eject unmount remove"),
     ("network.received", "data usage traffic"),
-    ("network.wifi_join", "password hidden ssid"),
+    ("network.wifi_join", "password hidden ssid join"),
     ("audio.output", "output speakers headphones headset earphones earbuds"),
     ("audio.input", "input microphone headset"),
     ("audio.volume", "loud louder quiet quieter"),
@@ -939,7 +939,7 @@ mod tests {
             ("own photo", Hub::Appearance, "Add a wallpaper"),
             ("make text bigger", Hub::Appearance, "Text size"),
             ("set my username", Hub::Accounts, "Username"),
-            ("wifi password", Hub::Network, "Join another network"),
+            ("wifi password", Hub::Network, "Connect to another network"),
             ("battery percentage", Hub::Power, "Battery level"),
             ("volume knob", Hub::Sound, "Volume"),
             ("shutdown", Hub::Power, "Shut down"),
@@ -992,8 +992,14 @@ mod tests {
     fn what_only_asks_for_the_password_is_not_about_it() {
         let labels = |query: &str| find(query).into_iter().map(|found| found.label).collect::<Vec<_>>();
         // The last two are there to use instead.
-        let about =
-            ["Accounts", "Password", "Skip password prompts", "Join another network", "Fingerprint", "Security key"];
+        let about = [
+            "Accounts",
+            "Password",
+            "Skip password prompts",
+            "Connect to another network",
+            "Fingerprint",
+            "Security key",
+        ];
         assert_eq!(labels("password"), about);
         let terminal = labels("terminal");
         assert!(terminal.contains(&"Terminal") && !terminal.contains(&"Update firmware"), "{terminal:?}");

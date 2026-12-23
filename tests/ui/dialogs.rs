@@ -401,15 +401,15 @@ fn dialogs_say_what_they_are_for() {
     );
     let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
     let joins =
-        |e: &&rune::ElementInfo| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Join");
+        |e: &&rune::ElementInfo| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Connect");
     let [x, y, w, h] = rt.elements().iter().find(joins).unwrap().rect;
     rt.pointer_down(x + w / 2.0, y + h / 2.0);
     rt.pointer_up(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Join ")));
+    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Connect to ")));
     let join = said(Hub::Network, "network.wifi_join button");
-    let hint = "Connects to a network that hides its name.";
-    assert!(join.0.starts_with(&format!("Join another network|{hint}|Name|")) && join.1 == "Name", "{join:?}");
+    let hint = "Use this for a network that hides its name.";
+    assert!(join.0.starts_with(&format!("Connect to another network|{hint}|Name|")) && join.1 == "Name", "{join:?}");
     // Whatever asks for something says what for, and nothing of what is on the page behind it.
     let variable = said(Hub::Environment, "environment.set button");
     let hint = "Applies to programs you open from now on.";

@@ -353,7 +353,7 @@ page! { NETWORK
         set(M::NetworkWifi, "Wi-Fi", ""),
         run(Action::NetworkWifiScan, "Scan for networks", "Refreshes the list of nearby networks.", "Scan").item(),
         list(&[M::NetworkWifiNetworks], lists::wifi, "No networks nearby").item(),
-        run(Action::NetworkWifiJoin, "Join another network", "Connects to a network that hides its name.", "Join")
+        run(Action::NetworkWifiJoin, "Connect to another network", "Use this for a network that hides its name.", "Connect")
             .fields(&[Field::new("name", "Name"), Field::new("password", "Password").secret().optional()]).item(),
     ]
     "Network connection" [

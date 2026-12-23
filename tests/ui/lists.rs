@@ -21,7 +21,7 @@ fn the_buttons_of_a_list_line_up() {
     let edge = end("/network.address value");
     let joins: Vec<_> = all
         .iter()
-        .filter(|e| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Join"))
+        .filter(|e| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Connect"))
         .map(|e| e.rect[0] + e.rect[2])
         .collect();
     assert!(!joins.is_empty() && joins.iter().all(|x| (x - edge).abs() < 1.0), "{joins:?}, the values at {edge}");

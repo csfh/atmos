@@ -291,7 +291,7 @@ func notJoined(err error, name string, typed bool) error {
 	case has("secrets") && typed:
 		return errors.New("the password is incorrect")
 	case has("secrets"):
-		return errors.New("the saved password is incorrect. Forget this network, then join it again")
+		return errors.New("the saved password is incorrect. Forget this network, then connect to it again")
 	case has("requires credentials"):
 		return errors.New("a password is required for this network")
 	case has("could not be found"):

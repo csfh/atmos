@@ -238,6 +238,11 @@ impl Paint {
         Self { ringed: None, ..self }
     }
 
+    /// Around a banner in this color. In high contrast it is as strong as around a card.
+    pub fn edge(&self, color: Color) -> Color {
+        self.track_edge.unwrap_or(color.alpha(0.4))
+    }
+
     /// The ground of a meter, or of several to choose from. It is faint, so in high contrast it has
     /// an edge that says how far it goes.
     pub fn track(&self, el: rune::El) -> rune::El {

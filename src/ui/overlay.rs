@@ -384,7 +384,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
         .center_y()
         .radius(p.corner(radius::CARD))
         .fill(p.accent.alpha(0.14))
-        .border(p.hair, p.accent.alpha(0.4))
+        .border(p.hair, p.edge(p.accent))
         .child(
             col()
                 .key("labels")
@@ -466,7 +466,7 @@ fn alert(u: &Ui) -> Option<El> {
         .gap(space::S3)
         .radius(p.corner(radius::CARD))
         .fill(p.warn_dot.alpha(0.12))
-        .border(p.hair, p.warn_dot.alpha(0.4))
+        .border(p.hair, p.edge(p.warn_dot))
         .child(icon(&icons::ALERT, 16.0).key("icon").color(p.warn).mt(1.0).a11y_hidden())
         .child(labels)
         .child(again);

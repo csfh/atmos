@@ -314,7 +314,7 @@ fn controls_of_things_with_one_title_are_told_apart() {
     s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
     let rt = app(s, (1040.0, 6000.0));
     let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
-    for name in ["End: firefox, process 7", "End: firefox, process 8", "Force quit: firefox, process 8", "End: waybar"]
+    for name in ["End: firefox, Process 7", "End: firefox, Process 8", "Force quit: firefox, Process 8", "End: waybar"]
     {
         assert_eq!(names.iter().filter(|other| *other == name).count(), 1, "{name}");
     }

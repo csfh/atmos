@@ -71,11 +71,11 @@ pub(super) fn setting(name: &str) -> String {
 }
 
 /// What a program is called: as the app that it is, and then also by its own name, if that says
-/// something else.
+/// something else. That a file is a Windows program is nothing else.
 fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
     match app {
         "" => (program, ""),
-        _ if app.eq_ignore_ascii_case(program) => (app, ""),
+        _ if app.eq_ignore_ascii_case(program.strip_suffix(".exe").unwrap_or(program)) => (app, ""),
         _ => (app, program),
     }
 }
@@ -87,7 +87,10 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let one = format!("process {}", r.pid);
         let which = many.map_or(one, |parts| format!("{parts} processes"));
         let (name, also) = known_as(&r.app, &r.name);
-        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, &r.user, &which])).weight(r.memory);
+        // Most are the user's own, which goes without saying.
+        let user = if r.own { "" } else { &r.user };
+        let which = if joined(&[also, user]).is_empty() { capital(&which) } else { which };
+        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, user, &which])).weight(r.memory);
         let entry = entry.value(format!("{:.1}%", r.cpu)).amount(bytes(r.memory)).mark(Mark::App(r.icon.clone()));
         let asked = match many {
             Some(_) => "The program is asked to close".into(),

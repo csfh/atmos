@@ -212,7 +212,7 @@ fn a_program_is_one_row() {
     s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 6000.0));
     let said = texts(&rt);
-    for line in ["me · 13 processes", "me · process 8"] {
+    for line in ["13 processes", "Process 8"] {
         assert!(said.iter().any(|t| t == line), "{line}: {said:?}");
     }
     press(&mut rt, "list system.processes 7 button 1");
@@ -406,19 +406,27 @@ fn home_tells_what_needs_attention() {
 #[test]
 fn programs_have_the_names_of_their_apps() {
     let mut s = machine(Hub::Sentinel);
-    let row = |pid: &str, name: &str, app: &str| json!({"pid": pid, "name": name, "app": app, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": 1, "icon": ""});
+    let row = |pid: &str, name: &str, app: &str| json!({"pid": pid, "name": name, "app": app, "user": if pid == "5" { "root" } else { "me" }, "own": pid != "5", "cpu": 1.0, "memory": 1.0, "parts": 1, "icon": ""});
     let table =
         |rows: Vec<serde_json::Value>| serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(
         Metric::SystemProcesses,
-        table(vec![row("1", "chrome", "Google Chrome"), row("2", "ghostty", "Ghostty"), row("3", "atmosd", "")]),
+        table(vec![
+            row("1", "chrome", "Google Chrome"),
+            row("2", "ghostty", "Ghostty"),
+            row("3", "atmosd", ""),
+            row("4", "Shop.exe", "Shop"),
+            row("5", "sshd", ""),
+        ]),
     );
     let port = json!({"id": "a", "protocol": "UDP", "port": 5353, "address": "Everywhere", "program": "chrome", "app": "Google Chrome", "open": true});
     s.metrics.put(Metric::NetworkListening, table(vec![port]));
     let rt = app(s, (1040.0, 1600.0));
     let all = texts(&rt);
     assert_eq!(all.iter().filter(|t| *t == "Google Chrome").count(), 2);
-    for want in ["chrome · me · process 1", "Ghostty", "me · process 2", "atmosd", "me · process 3"] {
+    for want in
+        ["chrome · process 1", "Ghostty", "Process 2", "atmosd", "Process 3", "Shop", "Process 4", "root · process 5"]
+    {
         assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
     }
 }

@@ -106,8 +106,21 @@ pub fn switch_row(
     switchable(row, p, label, on, flip).description(progress.about(hint))
 }
 
+/// As many of the parts of a detail as fit in this room, from the first, which is always there. A part
+/// that is cut off says less than nothing.
+pub fn parts_within(detail: &str, room: f32) -> &str {
+    let mut shown = detail;
+    while rune::text::advance(shown, type_::HINT) > room
+        && let Some((before, _)) = shown.rsplit_once(" · ")
+    {
+        shown = before;
+    }
+    shown
+}
+
 /// A setting row for an item of a list. Its detail comes from the machine and can be endless, so
 /// it stays on one line.
+/// `shown` is as much of the detail as there is room for: see [`parts_within`].
 /// `code` is the part of the detail that is a command, if any. `icon` is [`ICON`] large, and `query` is
 /// what the list is searched for. A row that is `whole` is one
 /// control, which says itself what is written in it.
@@ -115,7 +128,7 @@ pub fn item_row(
     u: &Ui,
     key: &str,
     icon: Option<El>,
-    (label, detail, code): (&str, &str, &str),
+    (label, detail, shown, code): (&str, &str, &str, &str),
     query: &str,
     progress: &Progress,
     (control, whole): (El, bool),
@@ -124,11 +137,12 @@ pub fn item_row(
     let silent = |e: El| if whole { e.a11y_hidden() } else { e };
     // In a search, what was found is what to see.
     let line = if code.is_empty() || !query.is_empty() {
-        marked(p, detail, query, 1)
+        marked(p, shown, query, 1)
     } else {
-        prose(p, &detail.replace(code, &format!("`{code}`")))
+        prose(p, &shown.replace(code, &format!("`{code}`")))
     };
     let line = line.font(type_::HINT).color(p.t.text_secondary).truncate();
+    let line = if shown == detail { line } else { line.label(detail) };
     let line = told_whole(u, line, &format!("{key} hint"), detail, type_::HINT);
     let name = told_whole(u, marked(p, label, query, 1).truncate(), &format!("{key} label"), label, type_::STRONG);
     // A short name leaves its room to the value. While something is done, it has more to say.

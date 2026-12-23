@@ -15,9 +15,10 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::{
     self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
     absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
-    marked, maybe_nothing, meter, no_match, note_row, nothing, picker, problem_row, rows, safe, said_width, segmented,
-    sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_row, value_text,
+    marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe,
+    said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items,
+    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value,
+    value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -1024,7 +1025,14 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let row = if troubled {
         problem_row(p, &safe(&key), icon, (title, &entry.detail), s.typed(list), &progress, control)
     } else {
-        item_row(u, &safe(&key), icon, (title, &entry.detail, entry.code), s.typed(list), &progress, (control, whole))
+        let detail = entry.detail.as_str();
+        // What is beside it is as wide as it says. What is searched for has to be seen.
+        let bar = entry.level.zip(u.level_width()).filter(|_| entry.buttons.is_empty() && s.typed(list).is_empty());
+        let shown = bar.map_or(detail, |(_, width)| {
+            let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
+            parts_within(detail, u.name_beside(value + space::S2 + width))
+        });
+        item_row(u, &safe(&key), icon, (title, detail, shown, entry.code), s.typed(list), &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
     let row = match &entry.switch {

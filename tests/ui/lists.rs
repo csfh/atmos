@@ -937,3 +937,34 @@ fn show_all_leads_on_to_what_it_shows() {
         }
     }
 }
+
+/// Where a disk is and what is on it is told in whole parts, as many as there is room for. The rest
+/// is told by its tooltip, and to who listens.
+#[test]
+fn a_disk_is_told_in_whole_parts() {
+    let whole = "/run/media/user/My stick · /dev/sda1 · exfat";
+    let mut counts = Vec::new();
+    for width in [560.0, 700.0, 1040.0] {
+        let mut s = machine(Hub::Disks);
+        let rows = vec![
+            json!({"path": "/run/media/user/My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11}),
+        ];
+        s.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
+        let mut rt = app(s, (width, 900.0));
+        let line = rt.elements().into_iter().find(|e| e.path.ends_with("My stick hint")).expect("no line");
+        let words = line.text.clone().unwrap();
+        assert!(whole.starts_with(&words), "{words}");
+        let needs = rune::text::advance(&words, atmos::theme::type_::HINT);
+        // The first part is there even if it has to be cut off.
+        let fits = needs <= line.rect[2] + 0.5 || !words.contains(" · ");
+        assert!(fits, "{width}: “{words}” needs {needs} of {}", line.rect[2]);
+        assert!(rt.accessibility_json().to_string().contains(whole), "{width}");
+        counts.push(words.split(" · ").count());
+        if words != whole {
+            rt.pointer_move(line.rect[0] + 5.0, line.rect[1] + 5.0);
+            settle(&mut rt);
+            assert!(rt.elements().iter().any(|e| e.path.contains("/tip/") && e.text.as_deref() == Some(whole)));
+        }
+    }
+    assert!(counts[0] < 3 && counts[2] == 3, "{counts:?}");
+}

@@ -110,7 +110,12 @@ impl Ui<'_> {
 
     /// What a row has left beside its name and something this wide.
     fn left_beside(&self, taken: f32) -> f32 {
-        (self.page - 2.0 * (space::S1 + ROW_PAD) - NAME - space::S6 - taken).floor()
+        self.name_beside(taken) - NAME
+    }
+
+    /// What the name of a row and the line under it have beside something this wide.
+    pub fn name_beside(&self, taken: f32) -> f32 {
+        (self.page - 2.0 * (space::S1 + ROW_PAD) - space::S6 - taken).floor()
     }
 
     /// Fewer columns on a narrow page.

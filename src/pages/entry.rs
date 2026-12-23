@@ -217,6 +217,12 @@ impl Entry {
         self
     }
 
+    /// What something says about itself, unless that is only its name once more.
+    pub(super) fn about(self, about: String) -> Entry {
+        let repeats = about.trim().to_lowercase() == self.title.to_lowercase();
+        self.detail(if repeats { String::new() } else { about })
+    }
+
     pub(super) fn value(mut self, value: impl Into<String>) -> Entry {
         self.value = value.into();
         self

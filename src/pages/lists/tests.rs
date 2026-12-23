@@ -588,3 +588,20 @@ fn what_was_switched_can_be_switched_back() {
     ];
     assert_eq!(said, want);
 }
+
+/// Under its name nothing says that name once more.
+#[test]
+fn a_name_is_not_said_twice() {
+    let mut s = AppState::default();
+    let app = |name: &str, about: &str| json!({"id": name, "name": name, "comment": about, "source": "", "at_login": false, "icon": ""});
+    let rows = [app("Firefox", "Browse the web"), app("Zed", "zed "), app("Kitty", ""), app("Zoom", "Zoom calls")];
+    s.metrics
+        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let said: Vec<_> = apps::apps(&s).into_iter().map(|e| e.detail).collect();
+    assert_eq!(said, ["Browse the web", "", "", "Zoom calls"]);
+    // The value of a variable is no description, whatever it is.
+    let row = json!({"name": "EDITOR", "value": "editor", "mine": true});
+    let vars = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
+    s.metrics.put(Metric::EnvironmentVariables, vars);
+    assert_eq!(variables(&s)[0].detail, "editor");
+}

@@ -36,14 +36,14 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
 pub fn startup(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsStartupRow| {
         let flip = Call::new(Action::AppsSetStartup).with("id", r.id.clone()).with("on", !r.on);
-        Entry::new(r.id, r.name).detail(r.command).mark(Mark::App(r.icon)).switch("Starts at login", r.on, flip)
+        Entry::new(r.id, r.name).about(r.command).mark(Mark::App(r.icon)).switch("Starts at login", r.on, flip)
     })
 }
 
 pub fn apps(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsInstalledRow| {
         let call = |action| Call::new(action).with("id", r.id.clone());
-        let entry = Entry::new(r.id.clone(), r.name.clone()).detail(r.comment.clone()).mark(Mark::App(r.icon.clone()));
+        let entry = Entry::new(r.id.clone(), r.name.clone()).about(r.comment.clone()).mark(Mark::App(r.icon.clone()));
         let entry = if r.at_login {
             entry
         } else {
@@ -84,7 +84,7 @@ pub fn packages(s: &AppState) -> Vec<Entry> {
         let size = if r.size > 0.0 { bytes(r.size) } else { String::new() };
         let remove = Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone()));
         Entry::new(r.name.clone(), r.name)
-            .detail(r.about)
+            .about(r.about)
             .version(version(&r.version))
             .amount(size)
             .weight(r.size)

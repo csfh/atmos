@@ -352,7 +352,7 @@ fn legend_key(metric: Metric) -> String {
 pub fn legend(s: &AppState, metric: Metric) -> Option<(String, Room)> {
     let history = s.metrics.history(metric)?.ok()?;
     let lines = drawn(s, metric, history).0.len();
-    Some((legend_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0 }))
+    Some((legend_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0, low: 0 }))
 }
 
 /// The lines that a metric's chart has, and how many there are in all.

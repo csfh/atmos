@@ -62,7 +62,7 @@ pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
 /// is searched when it is long has a field above them then.
 pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Option<Room>) -> Vec<El> {
     const WIDTHS: [f32; 3] = [128.0, 168.0, 104.0];
-    let room = room.unwrap_or(Room { rows: WIDTHS.len(), height: WIDTHS.len() as f32 * TALL_ROW });
+    let room = room.unwrap_or(Room { rows: WIDTHS.len(), height: WIDTHS.len() as f32 * TALL_ROW, low: 0 });
     if room.rows == 0 {
         // The line that says so.
         let note = skeleton_line(p, "note", type_::HINT, 168.0);
@@ -71,8 +71,15 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
     // The field takes the first of the rows.
     let field = searched && room.rows > crate::pages::SEARCHED + 1;
     const FIELD: f32 = CONTROL + 2.0 * space::S2;
-    let room = if field { Room { rows: room.rows - 1, height: room.height - FIELD } } else { room };
-    let height = room.height / room.rows as f32;
+    let room = if field { Room { rows: room.rows - 1, height: room.height - FIELD, ..room } } else { room };
+    // Those with one line have their own height, and the others share the rest.
+    let is_low = |i: usize| u32::try_from(i).is_ok_and(|i| room.low.checked_shr(i).unwrap_or(0) & 1 == 1);
+    let lows = (0..room.rows).filter(|&i| is_low(i)).count();
+    let height = |i: usize| match room.rows - lows {
+        0 => room.height / room.rows as f32,
+        _ if is_low(i) => LOW_ROW,
+        tall => (room.height - lows as f32 * LOW_ROW) / tall as f32,
+    };
     let field = field.then(|| {
         let blank = skeleton(p, "field", 0.0, CONTROL).w_full();
         row().key(safe(&format!("{key} reading field"))).w_full().px(ROW_PAD).py(space::S2).child(blank)
@@ -82,11 +89,12 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
         // Both may be shorter where there is less room, instead of pushing the rest out of the card.
         let line = |key: &str, w: f32, h: f32| skeleton(p, key, w, h).w_full().max_w(w);
         let labels = col().key("labels").grow(1.0).min_w(0.0).shrink().gap(space::S2);
-        let labels = labels.child(line("label", w, 12.0)).child(line("hint", w * 1.6, 10.0));
+        let labels = labels.child(line("label", w, 12.0));
+        let labels = labels.children((!is_low(i)).then(|| line("hint", w * 1.6, 10.0)));
         row()
             .key(safe(&format!("{key} reading {i}")))
             .w_full()
-            .h(height)
+            .h(height(i))
             .px(ROW_PAD)
             .center_y()
             .children(icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)))
@@ -100,7 +108,7 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
 /// time.
 pub fn skeleton_cards(p: Paint, key: &str, room: Option<Room>) -> Vec<El> {
     const LABELS: [f32; 4] = [80.0, 48.0, 64.0, 72.0];
-    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 3.0 * (LOW_ROW + 1.0) });
+    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 3.0 * (LOW_ROW + 1.0), low: 0 });
     let settings = (room.height / room.rows.max(1) as f32 - TALL_ROW).max(0.0);
     let count = (settings / LOW_ROW).round() as usize;
     let line = |i: usize| {

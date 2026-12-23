@@ -16,6 +16,10 @@ use crate::state::Span;
 pub struct Room {
     pub rows: usize,
     pub height: f32,
+    /// Which of its rows are one line high, a bit for each from the first. A long list shows fewer rows than
+    /// there are bits.
+    #[serde(default)]
+    pub low: u32,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]

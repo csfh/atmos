@@ -564,7 +564,7 @@ pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
                 Drawing::Themes => Metric::AppearanceThemes,
                 _ => Metric::AppearanceWallpapers,
             };
-            let count = move |s: &AppState| Room { rows: s.metrics.get(table).rows.len(), height: 0.0 };
+            let count = move |s: &AppState| Room { rows: s.metrics.get(table).rows.len(), height: 0.0, low: 0 };
             Some((table.name().into(), table, Box::new(count)))
         }
         _ => None,
@@ -582,13 +582,14 @@ fn room(s: &AppState, list: &List) -> Room {
     const HAIR: f32 = 1.0;
     // Those that take measuring are as high as two lines, or a little higher.
     let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
+    let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
     if list.find.is_some() && all.len() > pages::SEARCHED {
         heights.push(CONTROL + 2.0 * space::S2);
     }
     if shown < all.len() {
         heights.push(CONTROL + 2.0 * space::S1);
     }
-    Room { rows: heights.len(), height: heights.iter().sum() }
+    Room { rows: heights.len(), height: heights.iter().sum(), low }
 }
 
 fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {

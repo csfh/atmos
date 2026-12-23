@@ -336,7 +336,9 @@ fn a_page_does_not_fade_in() {
 fn the_shared_brightness_does_not_flicker() {
     for (rows, shown) in [(2, false), (1, true)] {
         let mut s = AppState { active_hub: Hub::Displays, ..AppState::default() };
-        s.prefs.lists.insert("displays list displays.connected".into(), atmos::prefs::Room { rows, height: 200.0 });
+        s.prefs
+            .lists
+            .insert("displays list displays.connected".into(), atmos::prefs::Room { rows, height: 200.0, low: 0 });
         let rt = app(s, (1040.0, 1400.0));
         let light = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Brightness");
         assert_eq!(light(&rt), shown, "{rows}");
@@ -429,4 +431,22 @@ fn cards_of_displays_keep_their_shape() {
     assert!((end(&before) - end(&after)).abs() < 1.0, "{before:?} {after:?}");
     let lines = rt.elements().iter().filter(|e| e.path.contains("/unread-0/") && e.path.ends_with("/control")).count();
     assert_eq!(lines, 3, "resolution, scale and rotation");
+}
+
+/// A row of a list that had one line the last time has one while it is read, and is as high.
+#[test]
+fn placeholders_have_the_lines_of_their_rows() {
+    for low in [0b10, 0b01] {
+        let mut s = AppState { active_hub: Hub::Services, ..AppState::default() };
+        let key = atmos::ui::page::lists(Hub::Services).next().unwrap().0;
+        s.prefs.lists.insert(key, atmos::prefs::Room { rows: 2, height: 100.0, low });
+        let all = app(s, (1040.0, 1400.0)).elements();
+        for i in 0..2 {
+            let row = all.iter().find(|e| e.path.ends_with(&format!(" reading {i}"))).unwrap();
+            let one = low >> i & 1 == 1;
+            assert_eq!(row.rect[3], if one { 44.0 } else { 56.0 }, "{low:b} {i}");
+            let hint = all.iter().any(|e| e.path == format!("{}/labels/hint", row.path));
+            assert_eq!(hint, !one, "{low:b} {i}");
+        }
+    }
 }

@@ -95,6 +95,8 @@ type slot struct {
 	due      time.Time
 	busy     bool
 	last     Reading
+	// failed is how many times in a row reading it went wrong. That there is no such thing isn't wrong.
+	failed int
 	// wrote is when it was last changed from here. A reading begun by then is out of date.
 	wrote time.Time
 	// For a metric that follows a path: when to look at it next, its time of change when last
@@ -217,6 +219,10 @@ func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
 		}
 	}, nil
 }
+
+// slipped is whether reading it went wrong only now, and is about to be tried again. That is no problem
+// yet: most often it goes well then, and what was said of it would be gone as soon as it was read.
+func (s *slot) slipped() bool { return s.failed == 1 && s.interval() <= 15*time.Second }
 
 // interval is how often to read on a clock. In the background that is only as often as the
 // history needs.
@@ -435,11 +441,17 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 	}
 	s.last = after(s.last, at, o)
 	var missing absent
+	gone := errors.As(o.err, &missing)
+	if o.err == nil || gone {
+		s.failed = 0
+	} else {
+		s.failed++
+	}
 	if o.err == nil {
 		if e.store != nil && s.metric.Keep.recorded() {
 			e.store.add(s.metric, s.last)
 		}
-	} else if again := at.Add(retry); s.metric.Beat() == 0 && !errors.As(o.err, &missing) && again.Before(s.due) {
+	} else if again := at.Add(retry); s.metric.Beat() == 0 && !gone && again.Before(s.due) {
 		s.due = again
 	}
 	for w := range s.watchers {

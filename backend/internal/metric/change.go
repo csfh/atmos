@@ -179,7 +179,7 @@ func (e *Engine) publish(m Metric, s sample) {
 	if slot == nil {
 		return
 	}
-	slot.wrote, slot.last = now, after(slot.last, now, outcome{sample: s})
+	slot.wrote, slot.last, slot.failed = now, after(slot.last, now, outcome{sample: s}), 0
 	if e.store != nil && m.Keep.recorded() {
 		e.store.add(m, slot.last)
 	}

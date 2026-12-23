@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -355,4 +356,43 @@ func ExampleFingerprint() {
 	b := []Metric{{Name: "a.b", Unit: Count, When: Every(time.Second)}}
 	fmt.Println(Fingerprint(a) == Fingerprint(a), Fingerprint(a) == Fingerprint(b))
 	// Output: true false
+}
+
+// What goes wrong once and is soon read again is no problem yet. What is read rarely, or goes wrong
+// again, is.
+func TestOneFailureIsNoProblemYet(t *testing.T) {
+	often, rarely := Metric{Name: "a.often", When: Every(time.Second)}, Metric{Name: "a.rarely", When: Every(time.Hour)}
+	signals := Metric{Name: "a.signals", When: Log}
+	e := NewEngine([]Metric{often, rarely, signals}, "", nil)
+	at := time.Now()
+	round := func(err error) string {
+		at = at.Add(time.Second)
+		var told []string
+		for _, s := range e.slots {
+			e.finish(s, at, outcome{err: err}, true)
+		}
+		rows, _ := e.host(at).Unread()
+		for _, row := range rows {
+			told = append(told, row["name"].(string))
+		}
+		slices.Sort(told)
+		return strings.Join(told, " ")
+	}
+	for _, m := range []Metric{often, rarely, signals} {
+		w := &watcher{deliver: func(Reading) {}}
+		e.slots[m.Name] = &slot{metric: m, watchers: map[*watcher]struct{}{w: {}}}
+	}
+	wrong := errors.New("no answer within 2s")
+	for i, step := range []struct {
+		err  error
+		want string
+	}{
+		{nil, ""}, {wrong, "a.rarely"}, {nil, ""}, {wrong, "a.rarely"}, {wrong, "a.often a.rarely a.signals"},
+		{wrong, "a.often a.rarely a.signals"}, {nil, ""}, {Absent("none"), ""}, {Absent("none"), ""},
+		{wrong, "a.rarely"},
+	} {
+		if got := round(step.err); got != step.want {
+			t.Errorf("step %d tells of %q, not %q", i, got, step.want)
+		}
+	}
 }

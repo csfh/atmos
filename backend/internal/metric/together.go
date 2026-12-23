@@ -56,7 +56,8 @@ func (h *Host) Act(name string, given map[string]any) (string, error) {
 	return a.Run(h, args)
 }
 
-// Unread lists the watched metrics whose last reading failed, not those this machine doesn't have.
+// Unread lists the watched metrics that can't be read, not those this machine doesn't have, nor those
+// that went wrong only once and are soon tried again.
 func (h *Host) Unread() ([]Row, error) {
 	if h.engine == nil {
 		return nil, nil
@@ -65,8 +66,8 @@ func (h *Host) Unread() ([]Row, error) {
 	defer h.engine.mu.Unlock()
 	var rows []Row
 	for name, s := range h.engine.slots {
-		if r := s.last; r.State == Failed || r.State == Denied || r.State == Stale {
-			rows = append(rows, Row{"name": name, "reason": r.Reason})
+		if s.failed > 0 && !s.slipped() {
+			rows = append(rows, Row{"name": name, "reason": s.last.Reason})
 		}
 	}
 	return rows, nil

@@ -189,8 +189,8 @@ const DESKTOP: &[M] = &[
 
 page! { WORKSPACES
     "Display for each workspace" [
-        Item::Note("The switch keeps a workspace open when it is empty. Choose a display for it first."),
-        list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").item(),
+        Item::Note("Choose a display first to keep a workspace open when it is empty."),
+        list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", "Keep open").item(),
     ]
     "Switching workspaces" [
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
@@ -551,12 +551,11 @@ page! { SECURITY
 
 page! { SERVICES
     "Your services" [
-        Item::Note("The switch sets whether a service starts at login."),
-        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").item(),
+        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", "Starts at login").item(),
     ]
     "System services" [
-        Item::Note("Changes ask for your password. The switch sets whether a service starts at boot."),
-        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").item(),
+        Item::Note("Changes ask for your password."),
+        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", "Starts at boot").item(),
     ]
 }
 

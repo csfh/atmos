@@ -111,6 +111,8 @@ pub struct List {
     pub find: Option<&'static str>,
     /// What its rows are in the order of, and what else they can be, the heaviest first.
     pub orders: Option<[&'static str; 2]>,
+    /// What stands over its rows: what they are, and what their switches do.
+    pub heads: Option<[&'static str; 2]>,
     /// It has so many rows that they are made once for each reading, not each time it is drawn.
     /// They must say nothing but what is in its table.
     pub long: bool,
@@ -170,7 +172,7 @@ const fn run(action: Action, label: &'static str, hint: &'static str, button: &'
 }
 
 const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
-    List { metrics, rows, none, filled: None, well: false, find: None, orders: None, long: false }
+    List { metrics, rows, none, filled: None, well: false, find: None, orders: None, heads: None, long: false }
 }
 
 impl Run {
@@ -238,6 +240,11 @@ impl List {
 
     const fn orders(mut self, usual: &'static str, other: &'static str) -> List {
         self.orders = Some([usual, other]);
+        self
+    }
+
+    const fn heads(mut self, rows: &'static str, switches: &'static str) -> List {
+        self.heads = Some([rows, switches]);
         self
     }
 

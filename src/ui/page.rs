@@ -18,8 +18,8 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
     TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_list_row, copied_row,
-    copy_button, field, find_box, good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter,
-    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
+    copy_button, field, find_box, good_row, heads_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing,
+    meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
     separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
     value_text,
@@ -643,13 +643,14 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let all = if reads { Default::default() } else { s.steadied(key, list.entries(s)) };
     let now = list.table().map(|table| s.metrics.get(table));
     if reads {
-        out.extend(skeleton_items(
-            p,
-            key,
-            list.table().is_some_and(pages::marked),
-            list.find.is_some(),
-            s.prefs.lists.get(&room_key(s.active_hub, key)).copied(),
-        ));
+        let room = s.prefs.lists.get(&room_key(s.active_hub, key)).copied();
+        out.extend(skeleton_items(p, key, list.table().is_some_and(pages::marked), list.find.is_some(), room));
+        if let Some(heads) = list.heads.filter(|_| room.is_none_or(|room| room.rows > 0)) {
+            // Below the search, which is there if there is one row too many.
+            let rows = room.map_or(out.len(), |room| room.rows);
+            let above = usize::from(list.find.is_some() && rows > pages::SEARCHED + 1);
+            out.insert(above, heads_row(p, key, heads));
+        }
     } else if let Some(remark) = now.and_then(remark) {
         out.push(note_row(p, &safe(key), &remark));
     } else if all.is_empty() {
@@ -701,10 +702,11 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         });
         // Nothing to see, only to scroll to. It is never longer than the list.
         let results = found.len().min(RESULTS) as f32 * LOW_ROW;
+        let heads = list.heads.map_or(0.0, |_| LOW_ROW);
         let with_results = el()
             .key(with_results(&safe(key)))
             .absolute(0.0, 0.0)
-            .size(1.0, CONTROL + 2.0 * space::S2 + results)
+            .size(1.0, CONTROL + 2.0 * space::S2 + heads + results)
             .a11y_hidden();
         let find = row()
             .key(find_key(key))
@@ -722,6 +724,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
         }
     }
+    out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(p, key, heads)));
     let shown = s.shown.get(key).copied().unwrap_or(FIRST);
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
@@ -1035,6 +1038,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     if !entry.buttons.is_empty() && entry.picks.is_empty() && entry.switch.is_none() {
         // The word ends where the values and buttons of other rows do, not the room around it.
         control = control.mr(if beside.both { SWITCH_ROOM } else { -space::S2 });
+    }
+    if beside.both && entry.buttons.is_empty() && entry.switch.is_none() {
+        // Below what stands over the switches it would seem to be about that.
+        control = control.mr(SWITCH_ROOM);
     }
     if entry.copied {
         let named = [&*format!("Copy: {name}"), &*format!("{name} copied")];

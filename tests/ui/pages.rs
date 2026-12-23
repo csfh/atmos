@@ -36,24 +36,6 @@ fn a_needed_restart_is_one_press_and_an_answer_away() {
     assert!(!has(&app(s, (1040.0, 2000.0))));
 }
 
-/// A switch beside "Running" would seem to stop a service, so what it does is said before the first.
-#[test]
-fn the_switches_of_services_are_explained_first() {
-    for width in [480.0, 1040.0] {
-        let rt = app(machine(Hub::Services), (width, 3000.0));
-        let all = rt.elements();
-        let top = |section: usize, end: &str| {
-            let of = format!("/section-{section}/");
-            let tops = all.iter().filter(|e| e.path.contains(&of) && e.path.ends_with(end)).map(|e| e.rect[1]);
-            tops.fold(f32::MAX, f32::min)
-        };
-        for section in [0, 1] {
-            let (note, switch) = (top(section, "/note"), top(section, ".service switch"));
-            assert!(note < switch && switch < f32::MAX, "{section} at {width}: {note}, {switch}");
-        }
-    }
-}
-
 /// A script of Omarchy is told by when it runs, in words.
 #[test]
 fn a_hook_says_when_it_runs() {

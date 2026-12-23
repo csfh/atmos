@@ -1194,3 +1194,42 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
     assert_eq!(focused.collect::<Vec<_>>(), [system]);
     assert!(rt.state.scrolled.get()[0] > 600.0, "it went back to the start");
 }
+
+/// What stands over the switches of a list is what they are called, and is there before the list is read,
+/// in the same place. A switch beside "Running" would seem to stop a service.
+#[test]
+fn switches_have_their_name_above_them() {
+    let cases = [
+        (Hub::Workspaces, Metric::WorkspacesRules, "Keep open"),
+        (Hub::Services, Metric::ServicesUser, "Starts at login"),
+        (Hub::Services, Metric::ServicesSystem, "Starts at boot"),
+    ];
+    for (hub, table, name) in cases {
+        for width in [480.0, 560.0, 1040.0] {
+            let mut rt = app(machine(hub), (width, 6000.0));
+            rt.poll = Some(atmos::live::poll);
+            settle(&mut rt);
+            let head = |rt: &Runtime<AppState>| {
+                let found = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(name));
+                found.unwrap_or_else(|| panic!("no {name}")).rect
+            };
+            let read = head(&rt);
+            let list = format!("list {}", table.name());
+            let all = rt.elements();
+            let switch = all.iter().find(|e| {
+                let key = e.key.as_deref().unwrap_or_default();
+                e.role == "switch" && key.starts_with(&list) && key.ends_with(" switch")
+            });
+            let switch = switch.unwrap_or_else(|| panic!("no switch in {list}"));
+            assert!(switch.label.as_deref().unwrap_or_default().starts_with(name), "{:?}", switch.label);
+            // They end at the same edge, but for the room to press around the switch.
+            let ends = |[x, _, w, _]: [f32; 4]| x + w;
+            assert!((ends(read) - ends(switch.rect)).abs() < 4.0 && read[1] < switch.rect[1], "{read:?}");
+            // As it is while the list is being read again, in the room that it had.
+            rt.state.metrics.put(table, reading(State::Pending, []));
+            rt.invalidate();
+            settle(&mut rt);
+            assert_eq!(head(&rt), read, "{name}, {width}");
+        }
+    }
+}

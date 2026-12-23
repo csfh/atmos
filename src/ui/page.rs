@@ -887,27 +887,43 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     setting_row(p, key, slide.label, "", &Progress::default(), control)
 }
 
+/// The button that leads to the page of what a row is about.
+const SHOW: &str = "Show";
+
 /// What the rows of a list keep room for, so that they line up, because others of it have it.
 #[derive(Clone, Copy)]
 struct Beside {
     switches: bool,
     /// Whether some have buttons before their switch.
     both: bool,
-    /// How wide the buttons are, if there are numbers before them to compare.
+    /// How wide the buttons are, if there are numbers or times before them to compare.
     buttons: f32,
 }
 
 impl Beside {
     fn of(all: &[Entry]) -> Beside {
-        let counts = all.iter().any(|entry| entry.amount.is_some());
-        let wide = |b: &Button| rune::text::advance(&b.label, type_::LABEL).ceil() + 2.0 * space::S2;
-        let buttons =
-            all.iter().filter(|_| counts).map(|entry| entry.buttons.iter().map(|b| wide(b) + space::S2).sum());
+        let compared = all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
+        let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of);
         Beside {
             switches: all.iter().any(|entry| entry.switch.is_some()),
             both: all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty()),
             buttons: buttons.fold(0.0, f32::max),
         }
+    }
+
+    /// How wide the buttons of a row are, with the gap before each.
+    fn buttons_of(entry: &Entry) -> f32 {
+        let wide = |label: &str| rune::text::advance(label, type_::LABEL).ceil() + 3.0 * space::S2;
+        let leads = entry.leads.as_ref().map_or(0.0, |_| wide(SHOW));
+        entry.buttons.iter().map(|b| wide(&b.label)).sum::<f32>() + leads
+    }
+
+    /// What a row with fewer buttons leaves free after its number or time.
+    fn room_after(&self, entry: &Entry) -> f32 {
+        let own = Beside::buttons_of(entry);
+        // The room around the last word goes beyond the edge.
+        let last = if own > 0.0 { 0.0 } else { space::S2 };
+        (self.buttons - own - last).max(0.0)
     }
 }
 
@@ -932,16 +948,13 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let value =
             value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, s.typed(list)).color(color);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
-        control = control.child(row().key("value-box").max_w(room).min_w(0.0).shrink().child(value));
+        let after = if entry.exact.is_empty() { 0.0 } else { beside.room_after(entry) };
+        control = control.child(row().key("value-box").max_w(room).min_w(0.0).shrink().mr(after).child(value));
     }
     if let Some(amount) = &entry.amount {
         let words = marked(p, amount, s.typed(list), 1).key("words").font(type_::VALUE).color(p.t.text_secondary);
-        control = control
-            .child(row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words)));
-        if entry.buttons.is_empty() && beside.buttons > 0.0 {
-            // Less the room around the last word, which goes beyond the edge.
-            control = control.mr(beside.buttons - space::S2);
-        }
+        let amount = row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words));
+        control = control.child(amount.mr(beside.room_after(entry)));
     }
     // After the value, whose length differs, so that the bars of a list line up.
     if let Some((level, width)) = entry.level.zip(u.level_width()) {
@@ -1011,7 +1024,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
 
     if let Some((home, sought)) = entry.leads.clone() {
         let own = safe(&format!("{key} show"));
-        let show = button(p, &own, "Show", Weight::Quiet, true).label(format!("Show: {name}"));
+        let show = button(p, &own, SHOW, Weight::Quiet, true).label(format!("Show: {name}"));
         let show = show.description(about.clone()).pressed(move |s: &mut AppState| {
             s.lead(&home, &own);
             if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {

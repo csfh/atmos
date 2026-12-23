@@ -838,3 +838,31 @@ fn a_new_arrangement_is_told_in_words() {
         assert!(change.contains(" left of ") && !change.contains("1440x0"), "{change}");
     }
 }
+
+/// When a change was made is told in one column, whether or not it can be undone or shown.
+#[test]
+fn the_times_of_changes_line_up() {
+    let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "at": 1000.0, "when": "1 Jan 1970, 00:00", "name": name, "was": was, "now": now});
+    let rows = vec![
+        row("4", "windows.shadow", "true", "false"),
+        row("3", "network.wifi", "false", "true"),
+        row("2", "network.wifi", "true", "false"),
+        row("1", "gone.since", "1", "2"),
+    ];
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Changes);
+        s.metrics.put(Metric::AtmosChanges, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        let rt = app(s, (width, 900.0));
+        let all = texts(&rt);
+        let count = |what: &str| all.iter().filter(|t| *t == what).count();
+        assert_eq!((count("Undo"), count("Show")), (2 + 1, 3), "the title of a section is the third");
+        let ends: Vec<_> = rt
+            .elements()
+            .iter()
+            .filter(|e| e.path.contains("atmos.changes") && e.path.ends_with("/value-box"))
+            .map(|e| e.rect[0] + e.rect[2])
+            .collect();
+        assert_eq!(ends.len(), 4);
+        assert!(ends.iter().all(|x| (x - ends[0]).abs() < 1.0), "{ends:?} at {width}");
+    }
+}

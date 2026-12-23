@@ -402,7 +402,7 @@ func assignWorkspace(h *Host, a Args) (string, error) {
 		known = known || m.Name == display
 	}
 	if !known {
-		return "", fmt.Errorf("no display is called %q", display)
+		return "", notConnected(display)
 	}
 	code := fmt.Sprintf("hl.workspace_rule({ workspace = %s, monitor = %s, persistent = %v })",
 		luaText(workspace), luaText(display), a.Flag("persistent"))

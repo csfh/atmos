@@ -92,7 +92,7 @@ func init() {
 			}
 			i := slices.IndexFunc(all, func(m monitor) bool { return m.Name == a.Text("display") })
 			if i < 0 {
-				return monitor{}, fmt.Errorf("no display is called %q", a.Text("display"))
+				return monitor{}, notConnected(a.Text("display"))
 			}
 			return all[i], nil
 		}
@@ -107,7 +107,7 @@ func init() {
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			return fmt.Errorf("the display didn't accept %s", to)
+			return fmt.Errorf("the display didn't accept %s", words(to))
 		}
 		Offer(Action{
 			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Each: "display",
@@ -117,7 +117,7 @@ func init() {
 					return "", err
 				}
 				if !slices.Contains(offered(m), a.Text(takes)) {
-					return "", fmt.Errorf("this display doesn't offer %s", a.Text(takes))
+					return "", fmt.Errorf("this display doesn't offer %s", words(a.Text(takes)))
 				}
 				return "", change(h, a, a.Text(takes))
 			},
@@ -178,7 +178,7 @@ func init() {
 				return "", err
 			}
 			if !slices.ContainsFunc(all, func(m monitor) bool { return m.Name == name }) {
-				return "", fmt.Errorf("no display is called %q", name)
+				return "", notConnected(name)
 			}
 			// The command does nothing, and doesn't say so, while another one of it runs.
 			for range 3 {
@@ -279,6 +279,11 @@ func spots(all []screen) []string {
 		out[i] = fmt.Sprintf("%s=%dx%d", s.name, s.x, s.y)
 	}
 	return out
+}
+
+// notConnected is why nothing can be done with a display, by the name of its output.
+func notConnected(display string) error {
+	return fmt.Errorf("the display %s is not connected", display)
 }
 
 // place puts every display where `to` says, as in `eDP-1=0x0 DP-1=1440x0`.

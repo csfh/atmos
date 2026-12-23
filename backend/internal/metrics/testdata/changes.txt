@@ -1166,10 +1166,10 @@ refused: there is no app called nothing
 refused: there is no "; reboot"
 
 ## displays.set_scale [display:eDP-1 scale:9]
-refused: this display doesn't offer 9
+refused: this display doesn't offer 9×
 
 ## displays.set_mode [display:DP-9 mode:1x1@1]
-refused: no display is called "DP-9"
+refused: the display DP-9 is not connected
 
 ## displays.set_brightness [brightness:40 display:eDP-1]
 logs: Built-in display: 62% → 40%
@@ -1179,7 +1179,7 @@ $ omarchy-brightness-display --no-osd --monitor eDP-1 40%
 refused: brightness must be from 1% to 100%
 
 ## displays.set_brightness [brightness:40 display:DP-9]
-refused: no display is called "DP-9"
+refused: the display DP-9 is not connected
 
 ## environment.set [name:LD_PRELOAD value:x]
 refused: LD_PRELOAD can't be changed here, because a wrong value could keep the desktop from starting

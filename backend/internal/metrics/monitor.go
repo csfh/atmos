@@ -77,11 +77,11 @@ func init() {
 			// Asked to close, a program sees to its other processes itself, and may ask about unsaved work
 			// first. Stopped at once, it can't.
 			if signal == "-TERM" {
-				return "The program was asked to close.", h.Run("kill", signal, "--", strconv.Itoa(pid))
+				return "The program was asked to close.", notEnded(h.Run("kill", signal, "--", strconv.Itoa(pid)))
 			}
 			parts := partsOf(h, strconv.Itoa(pid))
 			if err := h.Run("kill", signal, "--", strconv.Itoa(pid)); err != nil || len(parts) == 0 {
-				return "", err
+				return "", notEnded(err)
 			}
 			// Most end with the first, and that one is gone is no error.
 			_ = h.Run("kill", append([]string{signal, "--"}, parts...)...)
@@ -93,6 +93,19 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("protocol"), NumberColumn("port", Count), TextColumn("address"), TextColumn("program"), TextColumn("app"), TextColumn("service"), FlagColumn("open")},
 		Read:    listening,
 	})
+}
+
+// notEnded says why a program was not ended, in plain words where kill has its own.
+func notEnded(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case strings.Contains(err.Error(), "No such process"):
+		return errors.New("this program has already ended")
+	case strings.Contains(err.Error(), "Operation not permitted"):
+		return errors.New("this program belongs to another user")
+	}
+	return err
 }
 
 // memory reads two lines of /proc/meminfo and returns how much of the first is not in the second.

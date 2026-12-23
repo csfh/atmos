@@ -426,7 +426,6 @@ func (p aProcess) write(t *testing.T, root string) {
 	}
 }
 
-// A browser is one program, a shell and what it runs are two.
 func TestAtmosdDoesNotEndItself(t *testing.T) {
 	h := metric.NewHost(t.TempDir(), time.Now())
 	for _, action := range []string{"system.end_process", "system.kill_process"} {
@@ -440,6 +439,23 @@ func TestAtmosdDoesNotEndItself(t *testing.T) {
 	}
 }
 
+// What kill says is told in plain words.
+func TestWhyAProgramWasNotEnded(t *testing.T) {
+	for said, want := range map[string]string{
+		"kill: sending signal to 77 failed: No such process":         "this program has already ended",
+		"kill: sending signal to 77 failed: Operation not permitted": "this program belongs to another user",
+		"kill: is not installed":                                     "kill: is not installed",
+	} {
+		if got := notEnded(errors.New(said)); got.Error() != want {
+			t.Errorf("%q is told as %q, not %q", said, got, want)
+		}
+	}
+	if notEnded(nil) != nil {
+		t.Error("a program that was ended has a problem")
+	}
+}
+
+// A browser is one program, a shell and what it runs are two.
 func TestPrograms(t *testing.T) {
 	root, began := t.TempDir(), time.Now()
 	all := []aProcess{

@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -99,11 +100,21 @@ func flatpakSize(text string) float64 {
 	return round(v*map[string]float64{"byte": 1, "bytes": 1, "kB": 1e3, "MB": 1e6, "GB": 1e9}[f[1]], 0)
 }
 
+// notLooked says why there is no telling whether there are updates.
+func notLooked(err error) error {
+	if said := err.Error(); strings.Contains(said, "Cannot fetch updates") || strings.Contains(said, "did not answer") {
+		return errors.New("the package servers did not answer. Check the internet connection")
+	}
+	return err
+}
+
 func updates(h *Host) ([]Row, error) {
-	// It ends with 2 when there is nothing.
-	out, err := h.Slow(40*time.Second, "sh", "-c", `checkupdates --nocolor; [ $? -ne 1 ]`)
+	// It ends with 2 when there is nothing. Where it usually keeps the package lists, only one can look at a
+	// time, and Omarchy's bar looks as well.
+	const look = `CHECKUPDATES_DB="$HOME/.cache/atmos/updates" checkupdates --nocolor; [ $? -ne 1 ]`
+	out, err := h.Slow(40*time.Second, "sh", "-c", look)
 	if err != nil {
-		return nil, fmt.Errorf("the package servers did not answer: %w", err)
+		return nil, notLooked(err)
 	}
 	var rows []Row
 	for l := range strings.Lines(out) {

@@ -415,10 +415,12 @@ pub fn gone(u: &Ui) -> El {
 }
 
 fn alert(u: &Ui) -> Option<El> {
+    const TITLE: &str = "Not connected to the Atmos service";
     let (s, p) = (u.s, u.p);
     let reason = s.metrics.lost().filter(|_| s.alone())?;
     let about = format!(
-        "The service behind these pages is gone: {reason}. Until it is back, values may be old and changes fail."
+        "{}. Until the connection is back, values may be outdated and changes fail.",
+        sentence(reason).trim_end_matches('.')
     );
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
@@ -438,8 +440,8 @@ fn alert(u: &Ui) -> Option<El> {
         .gap(2.0)
         // Told in one piece, and not again as the button changes: see `toast`.
         .role("alert")
-        .label(format!("Not connected. {}", bare(&about)))
-        .child(text("Not connected").key("title").font(type_::STRONG).color(p.t.text).a11y_hidden())
+        .label(format!("{TITLE}. {}", bare(&about)))
+        .child(text(TITLE).key("title").font(type_::STRONG).color(p.t.text).a11y_hidden())
         .child(words.a11y_hidden());
     let alert = row()
         .key("gone")
@@ -450,8 +452,8 @@ fn alert(u: &Ui) -> Option<El> {
         .py(space::S3)
         .gap(space::S3)
         .radius(p.corner(radius::CARD))
-        .fill(p.warn.alpha(0.12))
-        .border(p.hair, p.warn.alpha(0.4))
+        .fill(p.warn_dot.alpha(0.12))
+        .border(p.hair, p.warn_dot.alpha(0.4))
         .child(icon(&icons::ALERT, 16.0).key("icon").color(p.warn).mt(1.0).a11y_hidden())
         .child(labels)
         .child(again);

@@ -341,7 +341,7 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
     });
     let row = setting_row(p, key, label, hint, &progress, control.children(buttons));
     let alert = metric == Metric::SystemRestartNeeded && s.metrics.text(metric).is_some_and(|text| text != "No");
-    if alert { row.fill(p.warn.alpha(0.12)) } else { row }
+    if alert { row.fill(p.warn_dot.alpha(0.12)) } else { row }
 }
 
 /// A setting with the control for its kind, or its value when it can't be changed.

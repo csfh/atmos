@@ -292,8 +292,9 @@ impl Paint {
         let on_accent = label(accent, if accent.luminance() > 0.22 { oklch(0.18, 0.02, h) } else { Color::WHITE });
 
         let warn = status(0.80, 0.56, 0.12, 75.0);
+        let warn_dot = dot(0.80, 0.68, 0.15, 65.0);
         // The one that says that atmosd is gone.
-        let strip = laid(warn.alpha(0.12), bg);
+        let strip = laid(warn_dot.alpha(0.12), bg);
         let danger = status(0.71, 0.54, 0.16, 22.0);
         let danger_fill = readable(&[(card, PART)], (0.54, 0.2, 25.0), dark);
 
@@ -358,7 +359,7 @@ impl Paint {
             ),
             ok: status(0.78, 0.52, 0.13, 148.0),
             ok_dot: dot(0.78, 0.66, 0.18, 148.0),
-            warn_dot: dot(0.80, 0.68, 0.15, 65.0),
+            warn_dot,
             warn,
             danger,
             danger_fill,
@@ -536,9 +537,9 @@ mod tests {
         }
         surfaces.push(("button".into(), p.raised));
         surfaces.push(("hovered button".into(), laid(p.t.hover, p.raised)));
-        surfaces.push(("warning row".into(), laid(p.warn.alpha(0.12), p.t.card)));
+        surfaces.push(("warning row".into(), laid(p.warn_dot.alpha(0.12), p.t.card)));
         surfaces.push(("question".into(), laid(p.accent.alpha(0.14), p.t.bg)));
-        surfaces.push(("strip".into(), laid(p.warn.alpha(0.12), p.t.bg)));
+        surfaces.push(("strip".into(), laid(p.warn_dot.alpha(0.12), p.t.bg)));
 
         let mut all = Vec::new();
         let mut on = |what: &str, color: Color, min: f32, places: &[&str]| {

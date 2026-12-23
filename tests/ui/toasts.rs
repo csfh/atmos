@@ -259,7 +259,7 @@ fn an_announcement_is_told_once() {
     (0..240).for_each(|_| _ = rt.frame(1.0 / 60.0));
     let told = announced(&rt);
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].starts_with("Not connected. ") && told[0].contains("is gone: run just build and see. Until"));
+    assert!(told[0].starts_with("Not connected to the Atmos service. Run just build and see. Until"));
     press(&mut rt, "try-again");
     assert!(texts(&rt).contains(&"Trying…".into()));
     assert_eq!(announced(&rt), told, "it is told again as its button changes");

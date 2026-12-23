@@ -36,7 +36,7 @@ fn a_lost_atmosd_is_told_on_every_page() {
         assert!(!told(&rt), "told too soon");
         wait(&mut rt, 120);
         assert!(told(&rt));
-        assert!(texts(&rt).iter().any(|t| t.contains("is gone: run just build and see. Until")));
+        assert!(texts(&rt).iter().any(|t| t.contains("Run just build and see. Until the connection is back")));
         press(&mut rt, "nav-home");
         assert!(told(&rt), "only on one page");
         let all = rt.elements();
@@ -139,7 +139,11 @@ fn the_service_has_a_menu() {
     rt.invalidate();
     settle(&mut rt);
     press(&mut rt, "live");
-    assert!(texts(&rt).iter().any(|t| t == "atmosd stopped. Until it is back, changes fail."), "{:?}", texts(&rt));
+    assert!(
+        texts(&rt).iter().any(|t| t == "atmosd stopped. Until the connection is back, changes fail."),
+        "{:?}",
+        texts(&rt)
+    );
     press(&mut rt, "service-collect");
     assert!(rt.state.metrics.unsent.is_empty());
     press(&mut rt, "service-log");

@@ -77,7 +77,9 @@ fn menu(u: &Ui) {
     let lost = s.metrics.lost();
     let about = match lost {
         Some(_) if s.metrics.restarting() => "It will be back in a moment.".into(),
-        Some(reason) => format!("{}. Until it is back, changes fail.", sentence(reason).trim_end_matches('.')),
+        Some(reason) => {
+            format!("{}. Until the connection is back, changes fail.", sentence(reason).trim_end_matches('.'))
+        }
         None => "Reads this machine for these pages and makes your changes.".into(),
     };
     let title = match lost {

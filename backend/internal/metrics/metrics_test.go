@@ -751,6 +751,15 @@ func TestProgramLooks(t *testing.T) {
 	for _, name := range []string{"bash", "nvim", "claude"} {
 		check(look{}, name)
 	}
+	// One that the menu has twice hides one of them.
+	write(apps+"com.example.Surf.desktop", "[Desktop Entry]\nName=Surf\nIcon=mail\nExec=/usr/bin/surf-stable %U\nNoDisplay=true\n")
+	check(look{"", mail}, "surf")
+	write(apps+"surf-stable.desktop", "[Desktop Entry]\nName=Example Surf\nIcon=mail\nExec=/usr/bin/surf-stable %U\n")
+	check(look{"Example Surf", mail}, "surf")
+	check(look{"Example Surf", mail}, "surf-stable")
+	// A web app that is hidden is not the browser.
+	write(apps+"notes.desktop", "[Desktop Entry]\nName=Notes\nIcon=mail\nExec=surf-stable --app=x\nNoDisplay=true\n")
+	check(look{"", mail}, "notes")
 }
 
 // Keys do several things at once if these are bound alike, not if one is for another mode, for when

@@ -206,6 +206,7 @@ type look struct{ name, icon string }
 // programLooks finds how a program looks by any of its names.
 func programLooks(h *Host) func(names ...string) look {
 	opened, called, shortest := map[string]look{}, map[string]look{}, map[string]int{}
+	hidden := map[string]string{} // what these open, by what they are called
 	for _, dir := range appDirs(h) {
 		files, _ := h.List(dir)
 		for _, file := range files {
@@ -224,10 +225,13 @@ func programLooks(h *Host) func(names ...string) look {
 			}
 			// Others open it with more to do, such as a web app its browser.
 			program := strings.ToLower(path.Base(strings.Trim(words[0], `"`)))
-			if was := shortest[program]; (was == 0 || len(words) < was) && !slices.Contains(runners, program) {
+			does := slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") })
+			was := shortest[program]
+			better := was == 0 || len(words) < was || len(words) == was && opened[program].name == ""
+			if better && !slices.Contains(runners, program) {
 				app := look{e["Name"], e["Icon"]}
 				// Where nothing else opens a browser, a web app has its icon but not its name.
-				if slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") }) {
+				if does {
 					app.name = ""
 				}
 				opened[program], shortest[program] = app, len(words)
@@ -236,8 +240,17 @@ func programLooks(h *Host) func(names ...string) look {
 			for _, name := range []string{id[strings.LastIndexByte(id, '.')+1:], e["StartupWMClass"]} {
 				if name = strings.ToLower(name); called[name] == (look{}) && !slices.Contains(runners, name) {
 					called[name] = look{e["Name"], e["Icon"]}
+					if e["Name"] == "" && !does {
+						hidden[name] = program
+					}
 				}
 			}
+		}
+	}
+	// com.google.Chrome is not in the menu, but google-chrome is, and opens the same.
+	for name, program := range hidden {
+		if app := called[name]; app.name == "" {
+			called[name] = look{opened[program].name, app.icon}
 		}
 	}
 	icons := newIcons(h)

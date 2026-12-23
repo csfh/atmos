@@ -1,0 +1,333 @@
+//! The rows of a list, as data.
+
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use super::places::Found;
+use super::search::nearly;
+use crate::hub::Hub;
+use crate::metrics::{Action, Call, Metric, Offered, Value};
+use crate::state::{Asks, Field, Lever};
+
+/// One row of a list, whatever the list is of.
+#[derive(Clone, Default)]
+pub struct Entry {
+    /// What tells it apart in its list.
+    pub key: String,
+    pub title: String,
+    /// What else its controls are called by, where others of its list have the same title.
+    pub apart: String,
+    pub detail: String,
+    /// The part of the detail that is a command, to set it apart.
+    pub code: &'static str,
+    pub value: String,
+    /// Whether the value is a version. Some look like an address: `7.1.2.36`.
+    pub versioned: bool,
+    /// How much room or memory it takes, in a column of its own after the value. Empty if only this
+    /// one doesn't say.
+    pub amount: Option<String>,
+    /// Shortcuts that do it, any one of them, each written like "Super + Shift + Q".
+    pub keys: Vec<String>,
+    pub mark: Option<Mark>,
+    /// All of what the value says in short, for whoever points at it.
+    pub exact: String,
+    /// What it goes by in the other order of its list.
+    pub weight: f64,
+    /// The detail or value is a problem.
+    pub alert: bool,
+    /// How full something is, from 0 to 1.
+    pub level: Option<f64>,
+    /// A switch: what it is for, whether it is on, and what flips it.
+    pub switch: Option<(&'static str, bool, Call)>,
+    pub picks: Vec<Pick>,
+    pub slide: Option<Slide>,
+    pub buttons: Vec<Button>,
+    /// Where to look at it or do something about it, and what to search for there.
+    pub leads: Option<(Found, String)>,
+    /// More that it says the outcome of, by what is done to it: a button may be gone by the time that what
+    /// it did has failed.
+    pub tells: Option<(Call, &'static [Action])>,
+    /// Everything it is searched by, in lower case, once it has been. Lists that stay from one
+    /// frame to the next are searched in each of them.
+    pub(super) sought: OnceCell<String>,
+}
+
+/// What an entry is known by before its name is read.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Mark {
+    /// An app, by the file with its icon, or nothing if it has none.
+    App(String),
+    /// A device, by the word that atmosd has for its kind, or nothing if it doesn't say.
+    Device(String),
+    /// A Wi-Fi network, by how strong it is.
+    Wifi(Strength),
+    /// Something of a page.
+    Page(Hub),
+    /// A program that others can reach, over the network or only on this machine.
+    Reach { open: bool },
+}
+
+/// How well a Wi-Fi network is heard.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Strength {
+    Weak,
+    Fair,
+    Strong,
+}
+
+impl Strength {
+    pub fn of(percent: f64) -> Strength {
+        match percent {
+            p if p >= 70.0 => Strength::Strong,
+            p if p >= 40.0 => Strength::Fair,
+            _ => Strength::Weak,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Strength::Weak => "Weak",
+            Strength::Fair => "Fair",
+            Strength::Strong => "Strong",
+        }
+    }
+}
+
+/// Whether the entries of a table have marks.
+pub fn marked(table: Metric) -> bool {
+    use Metric as M;
+    matches!(
+        table,
+        M::AppsInstalled
+            | M::AtmosChanges
+            | M::AppsStartup
+            | M::BluetoothDevices
+            | M::BluetoothNearby
+            | M::DiagnosticsProblems
+            | M::DisksDrives
+            | M::InputDevices
+            | M::NetworkListening
+            | M::NetworkWifiNetworks
+            | M::SystemProcesses
+    )
+}
+
+/// A slider in the card of an entry.
+#[derive(Clone, Debug)]
+pub struct Slide {
+    pub label: &'static str,
+    pub lever: Lever,
+    /// None while it isn't known, or if it can't be.
+    pub value: Option<f64>,
+    /// Said when it can't be.
+    pub none: &'static str,
+}
+
+/// A picker whose options run an action.
+#[derive(Clone)]
+pub struct Pick {
+    pub label: &'static str,
+    pub now: String,
+    pub options: Vec<Offered>,
+    pub choose: Rc<dyn Fn(&str) -> Call>,
+    /// Whether Ctrl+Z takes it back. What is on trial first has a way back of its own.
+    pub goes_back: bool,
+}
+
+#[derive(Clone)]
+pub struct Button {
+    pub label: String,
+    pub does: Does,
+    /// Asked first.
+    pub confirm: Option<String>,
+    /// What its dialog is called, when it isn't the label and what the button belongs to.
+    pub title: Option<String>,
+    /// What it needs to know.
+    pub fields: Vec<Field>,
+    /// A file to choose first.
+    pub asks: Option<Asks>,
+    /// It takes something away.
+    pub danger: bool,
+}
+
+#[derive(Clone)]
+pub enum Does {
+    Run(Call),
+    Set(Metric, Value),
+    /// Asks for a new text.
+    Edit(Metric),
+    /// Counts a problem no more, or again.
+    Ignore(String),
+    /// Copies this, to use it elsewhere.
+    Copy(&'static str),
+}
+
+impl Button {
+    pub(super) fn run(label: &str, call: Call) -> Button {
+        Button {
+            label: label.into(),
+            does: Does::Run(call),
+            confirm: None,
+            title: None,
+            fields: Vec::new(),
+            asks: None,
+            danger: false,
+        }
+    }
+
+    pub(super) fn confirm(mut self, question: impl Into<String>) -> Button {
+        self.confirm = Some(question.into());
+        self.danger = true;
+        self
+    }
+
+    pub(super) fn field(mut self, field: Field) -> Button {
+        self.fields.push(field);
+        self
+    }
+
+    /// Where its progress is found in [`crate::metrics::Feed::work`].
+    pub fn key(&self) -> String {
+        match &self.does {
+            Does::Run(call) => call.key(),
+            Does::Set(metric, _) | Does::Edit(metric) => metric.name().into(),
+            Does::Ignore(problem) => format!("ignore {problem}"),
+            Does::Copy(what) => format!("copy {what}"),
+        }
+    }
+}
+
+impl Entry {
+    /// Whether its row has anything that takes the focus.
+    pub fn pressable(&self) -> bool {
+        self.switch.is_some() || !self.picks.is_empty() || !self.buttons.is_empty() || self.leads.is_some()
+    }
+
+    pub(super) fn new(key: impl Into<String>, title: impl Into<String>) -> Entry {
+        Entry { key: key.into(), title: title.into(), ..Entry::default() }
+    }
+
+    pub(super) fn version(self, version: impl Into<String>) -> Entry {
+        Entry { versioned: true, ..self.value(version) }
+    }
+
+    pub(super) fn detail(mut self, detail: impl Into<String>) -> Entry {
+        self.detail = detail.into();
+        self
+    }
+
+    pub(super) fn value(mut self, value: impl Into<String>) -> Entry {
+        self.value = value.into();
+        self
+    }
+
+    pub(super) fn amount(mut self, amount: impl Into<String>) -> Entry {
+        self.amount = Some(amount.into());
+        self
+    }
+
+    pub(super) fn weight(mut self, weight: f64) -> Entry {
+        self.weight = weight;
+        self
+    }
+
+    pub(super) fn mark(mut self, mark: Mark) -> Entry {
+        self.mark = Some(mark);
+        self
+    }
+
+    pub(super) fn keys(mut self, keys: impl Into<String>) -> Entry {
+        self.keys.push(keys.into());
+        self
+    }
+
+    pub(super) fn alert(mut self, alert: bool) -> Entry {
+        self.alert = alert;
+        self
+    }
+
+    pub(super) fn switch(mut self, what: &'static str, on: bool, flip: Call) -> Entry {
+        self.switch = Some((what, on, flip));
+        self
+    }
+
+    pub(super) fn button(mut self, button: Button) -> Entry {
+        self.buttons.push(button);
+        self
+    }
+
+    pub(super) fn pick(mut self, pick: Pick) -> Entry {
+        self.picks.push(pick);
+        self
+    }
+
+    /// What it is called where its row isn't seen.
+    pub fn name(&self) -> String {
+        // Devices and programs may tell no name. The buttons must still say what they are for.
+        let title = if self.title.trim().is_empty() { "No name" } else { self.title.as_str() };
+        if self.apart.is_empty() { title.into() } else { format!("{title}, {}", self.apart) }
+    }
+
+    /// Whether it has every word of a lower-case query.
+    pub fn matches(&self, query: &str) -> bool {
+        query.is_empty() || query.split_whitespace().all(|word| self.sought().contains(word))
+    }
+
+    /// The same, but for a typo in some of them.
+    pub fn nearly_matches(&self, query: &str) -> bool {
+        nearly(self.sought(), query)
+    }
+
+    pub(super) fn sought(&self) -> &str {
+        self.sought.get_or_init(|| {
+            let keys = self.keys.join(" ");
+            // "Super + Q" is typed "super+q" too.
+            let close = keys.replace(" + ", "+");
+            let amount = self.amount.as_deref().unwrap_or_default();
+            let said = [&self.title, &self.detail, &self.value, amount, &self.exact, &keys, &close];
+            said.join(" ").to_lowercase()
+        })
+    }
+
+    /// Where the progress of everything it can do is found.
+    pub fn work_keys(&self) -> impl Iterator<Item = String> {
+        let switch = self.switch.iter().map(|(_, _, call)| call.key());
+        // Some options have an action of their own.
+        let picks = self.picks.iter().flat_map(|pick| {
+            let mut keys: Vec<_> = pick.options.iter().map(|option| (pick.choose)(&option.value).key()).collect();
+            keys.dedup();
+            keys
+        });
+        let slide = self.slide.iter().map(|slide| slide.lever.call(0.0).key());
+        let told = self
+            .tells
+            .iter()
+            .flat_map(|(call, all)| all.iter().map(|&action| Call { action, args: call.args.clone() }.key()));
+        told.chain(switch).chain(picks).chain(slide).chain(self.buttons.iter().map(Button::key))
+    }
+}
+
+/// Tells entries with the same title apart: by what only some of them have in their detail, like
+/// the number of a process, or else by their place among them.
+pub fn tell_apart(all: &mut [Entry]) {
+    let mut same: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, entry) in all.iter().enumerate() {
+        same.entry(entry.title.trim()).or_default().push(i);
+    }
+    let same: Vec<_> = same.into_values().filter(|same| same.len() > 1).collect();
+    for same in same {
+        let parts = |i: usize| all[i].detail.split(" · ");
+        let shared = parts(same[0]).filter(|part| same.iter().all(|&i| parts(i).any(|p| p == *part)));
+        let shared: Vec<&str> = shared.collect();
+        let own = |&i: &usize| parts(i).filter(|part| !shared.contains(part)).collect::<Vec<_>>().join(", ");
+        let mut apart: Vec<String> = same.iter().map(own).collect();
+        let different: HashSet<&String> = apart.iter().filter(|own| !own.is_empty()).collect();
+        if different.len() < same.len() {
+            apart = (1..=same.len()).map(|n| format!("{n} of {}", same.len())).collect();
+        }
+        for (i, apart) in same.into_iter().zip(apart) {
+            all[i].apart = apart;
+        }
+    }
+}

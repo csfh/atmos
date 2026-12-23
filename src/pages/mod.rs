@@ -1,0 +1,351 @@
+//! What each page holds, as data. The window draws it, asks atmosd for the metrics in it, and
+//! searches it, so a setting is written down in one place.
+//!
+//! How a setting is drawn follows from the kind of its metric: a toggle is a switch, a level a
+//! slider, a choice a picker. Lists are built from their rows in [`lists`].
+
+mod attention;
+mod entry;
+mod hubs;
+mod lists;
+mod places;
+mod rules;
+mod search;
+#[cfg(test)]
+mod tests;
+mod words;
+
+pub use attention::*;
+pub use entry::*;
+pub use lists::{DisplayChanged, display_name, displays_back, named};
+pub use places::*;
+pub use rules::*;
+pub use search::{MOST, THINGS, find, fitting, marks, nearly, options, shortcut, things, things_like};
+pub use words::*;
+
+use std::rc::Rc;
+
+use crate::hub::Hub;
+use crate::metrics::{Action, Call, Chart, Metric, Reading, State, Value};
+use crate::state::{AppState, Asks, Field, Span};
+
+/// A titled block of a page.
+pub struct Section {
+    pub title: &'static str,
+    pub items: &'static [Item],
+}
+
+pub enum Item {
+    /// A setting, or a reading when atmosd can't change it.
+    Set(Metric, &'static str, &'static str),
+    /// A reading with the buttons that change it, each there while it would do something.
+    With(Metric, &'static str, &'static str, &'static [(While, Run)]),
+    Run(Run),
+    List(List),
+    /// Opens another page.
+    Link(Hub),
+    Note(&'static str),
+    /// How a metric went over time.
+    Chart(Metric, &'static str),
+    /// Something with a drawing of its own, and the metrics it shows.
+    Draw(Drawing, &'static [Metric]),
+}
+
+/// What a reading has to say for a button to be there.
+#[derive(Clone, Copy)]
+pub enum While {
+    Always,
+    Is(bool),
+    Says(&'static str),
+}
+
+impl While {
+    /// Without a value there is no telling, so what might help is there. What the machine doesn't
+    /// have can't be changed.
+    fn holds(self, now: &Reading) -> bool {
+        match (self, now.values.get("")) {
+            (While::Always, _) => true,
+            (_, None) => matches!(now.state, State::Failed | State::Denied),
+            (While::Is(on), Some(value)) => *value == Value::Flag(on),
+            (While::Says(what), Some(value)) => *value == Value::Text(what.into()),
+        }
+    }
+}
+
+/// The buttons of an [`Item::With`] that are there with this reading.
+pub fn offered(runs: &'static [(While, Run)], now: &Reading) -> impl Iterator<Item = &'static Run> {
+    runs.iter().filter(move |(when, _)| when.holds(now)).map(|(_, run)| run)
+}
+
+/// A button for an action.
+pub struct Run {
+    pub action: Action,
+    pub args: &'static [(&'static str, Arg)],
+    pub label: &'static str,
+    pub hint: &'static str,
+    pub button: &'static str,
+    /// Asked first. Empty when it just happens.
+    pub confirm: &'static str,
+    pub fields: &'static [Field],
+    pub asks: Option<Asks>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Arg {
+    Text(&'static str),
+    Flag(bool),
+}
+
+pub struct List {
+    /// The first is the table; the rows may need more. None when the window knows them itself.
+    pub metrics: &'static [Metric],
+    pub rows: fn(&AppState) -> Vec<Entry>,
+    /// Said when there are no rows.
+    pub none: &'static str,
+    /// That is good news, not just an empty list.
+    pub well: bool,
+    /// It can be long, so it gets a field to search it.
+    pub find: Option<&'static str>,
+    /// What its rows are in the order of, and what else they can be, the heaviest first.
+    pub orders: Option<[&'static str; 2]>,
+    /// It has so many rows that they are made once for each reading, not each time it is drawn.
+    /// They must say nothing but what is in its table.
+    pub long: bool,
+}
+
+/// How many wallpapers show before the button for the rest.
+pub const WALLPAPERS: usize = 6;
+
+/// A list this long gets its search field.
+pub const SEARCHED: usize = 10;
+
+/// The rows of the last long list, the reading they were made from, and whether they are in the other
+/// of its two orders.
+pub type Made = (Rc<Reading>, Rc<Vec<Entry>>, bool);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Drawing {
+    Vitals,
+    /// Whether anything needs attention. It is always there, so that nothing moves once it is known.
+    Wellness,
+    Quick,
+    Favorites,
+    Threads,
+    Memory,
+    Span,
+    Desktop,
+    Themes,
+    Wallpapers,
+    Accents,
+    Machine,
+    /// How the displays sit beside each other, where there are several.
+    Arrangement,
+}
+
+impl Drawing {
+    /// What is chosen in it, what that is called, and the key of where that is.
+    fn chooses(self) -> Option<(Metric, &'static str, &'static str)> {
+        Some(match self {
+            Drawing::Themes => (Metric::AppearanceTheme, "Theme", "themes"),
+            Drawing::Wallpapers => (Metric::AppearanceWallpaper, "Wallpaper", "wallpapers"),
+            Drawing::Accents => (Metric::AppearanceAccent, "Accent of apps", Metric::AppearanceAccent.name()),
+            _ => return None,
+        })
+    }
+}
+
+const fn set(metric: Metric, label: &'static str, hint: &'static str) -> Item {
+    Item::Set(metric, label, hint)
+}
+
+const fn with(metric: Metric, label: &'static str, hint: &'static str, runs: &'static [(While, Run)]) -> Item {
+    Item::With(metric, label, hint, runs)
+}
+
+const fn run(action: Action, label: &'static str, hint: &'static str, button: &'static str) -> Run {
+    Run { action, args: &[], label, hint, button, confirm: "", fields: &[], asks: None }
+}
+
+const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
+    List { metrics, rows, none, well: false, find: None, orders: None, long: false }
+}
+
+impl Run {
+    const fn args(mut self, args: &'static [(&'static str, Arg)]) -> Run {
+        self.args = args;
+        self
+    }
+
+    const fn confirm(mut self, question: &'static str) -> Run {
+        self.confirm = question;
+        self
+    }
+
+    const fn fields(mut self, fields: &'static [Field]) -> Run {
+        self.fields = fields;
+        self
+    }
+
+    const fn file(mut self, asks: Asks) -> Run {
+        self.asks = Some(asks);
+        self
+    }
+
+    const fn item(self) -> Item {
+        Item::Run(self)
+    }
+
+    pub fn call(&self) -> Call {
+        self.args.iter().fold(Call::new(self.action), |call, (name, arg)| match arg {
+            Arg::Text(text) => call.with(name, *text),
+            Arg::Flag(on) => call.with(name, *on),
+        })
+    }
+
+    pub fn button(&self) -> Button {
+        Button {
+            label: self.button.into(),
+            does: Does::Run(self.call()),
+            confirm: (!self.confirm.is_empty()).then(|| self.confirm.into()),
+            // Its row already says what it does, as in "Remove the fingerprint".
+            title: Some(if self.confirm.is_empty() { self.label.into() } else { format!("{}?", self.label) }),
+            fields: self.fields.to_vec(),
+            asks: self.asks,
+            // As in a list, what has to be confirmed takes something away.
+            danger: !self.confirm.is_empty(),
+        }
+    }
+}
+
+impl List {
+    const fn find(mut self, what: &'static str) -> List {
+        self.find = Some(what);
+        self
+    }
+
+    const fn well(mut self) -> List {
+        self.well = true;
+        self
+    }
+
+    const fn orders(mut self, usual: &'static str, other: &'static str) -> List {
+        self.orders = Some([usual, other]);
+        self
+    }
+
+    const fn long(mut self) -> List {
+        self.long = true;
+        self
+    }
+
+    const fn item(self) -> Item {
+        Item::List(self)
+    }
+
+    pub fn table(&self) -> Option<Metric> {
+        self.metrics.first().copied()
+    }
+
+    /// Its rows as they are now, told apart.
+    pub fn entries(&self, s: &AppState) -> Rc<Vec<Entry>> {
+        let turned = self.table().is_some_and(|table| s.turned.contains(&table));
+        let make = || {
+            let mut all = (self.rows)(s);
+            tell_apart(&mut all);
+            if turned && all.len() > SEARCHED {
+                all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+            }
+            Rc::new(all)
+        };
+        let Some(reading) = self.table().filter(|_| self.long).and_then(|table| s.metrics.held(table)) else {
+            return make();
+        };
+        let mut made = s.made.borrow_mut();
+        match &*made {
+            Some((from, all, was)) if Rc::ptr_eq(from, reading) && *was == turned => all.clone(),
+            _ => made.insert((reading.clone(), make(), turned)).1.clone(),
+        }
+    }
+}
+
+impl Item {
+    /// What tells it apart on its page, and names its element.
+    pub fn key(&self) -> String {
+        match self {
+            Item::Set(metric, ..) | Item::With(metric, ..) => metric.name().into(),
+            Item::Run(run) => run.call().key(),
+            Item::List(list) => format!("list {}", list.table().map_or("own", Metric::name)),
+            Item::Link(hub) => format!("open-{}", hub.slug()),
+            Item::Note(text) => format!("note {}", text.chars().take(24).collect::<String>()),
+            Item::Chart(metric, _) => format!("chart {}", metric.name()),
+            Item::Draw(drawing, _) => format!("draw {drawing:?}"),
+        }
+    }
+
+    /// The list that it is, if its rows may change places from one reading to the next. Long ones
+    /// are in the order of their names.
+    pub fn reorders(&self) -> Option<&List> {
+        if let Item::List(list) = self { Some(list).filter(|list| !list.long && list.table().is_some()) } else { None }
+    }
+
+    /// The metrics it shows.
+    pub fn metrics(&self) -> &[Metric] {
+        match self {
+            Item::Set(metric, ..) | Item::With(metric, ..) | Item::Chart(metric, _) => std::slice::from_ref(metric),
+            Item::List(list) => list.metrics,
+            Item::Draw(_, metrics) => metrics,
+            Item::Run(_) | Item::Link(_) | Item::Note(_) => &[],
+        }
+    }
+
+    /// The buttons it can have.
+    pub fn runs(&self) -> Vec<&Run> {
+        match self {
+            Item::Run(run) => vec![run],
+            Item::With(.., runs) => runs.iter().map(|(_, run)| run).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Drawn on the page itself, not as a row of a card.
+    pub fn free(&self) -> bool {
+        matches!(self, Item::Draw(..) | Item::Chart(..))
+    }
+}
+
+/// The sections of a page.
+pub fn of(hub: Hub) -> &'static [Section] {
+    hubs::of(hub)
+}
+
+/// What the window itself needs on every page: its colors, how large it is, how it moves, changes
+/// on trial, and what needs attention.
+const ALWAYS: [Metric; 7] = [
+    Metric::AppearanceColors,
+    Metric::AppearanceTextSize,
+    Metric::AccessibilityReduceMotion,
+    Metric::AccessibilityHighContrast,
+    Metric::AtmosTrials,
+    Metric::DiagnosticsProblems,
+    // The menu of the service has its switch.
+    Metric::HistoryCollecting,
+];
+
+/// The metrics to read while a page is open.
+pub fn metrics(hub: Hub) -> Vec<Metric> {
+    let shown = of(hub).iter().flat_map(|s| s.items).flat_map(|item| item.metrics().iter().copied());
+    let mut all: Vec<_> = ALWAYS.into_iter().chain(shown).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+/// The charts of a page over a time span.
+pub fn charts(hub: Hub, span: Span) -> Vec<Chart> {
+    let (span_ms, points) = span.steps();
+    let charted = of(hub).iter().flat_map(|s| s.items).filter_map(|item| match item {
+        Item::Chart(metric, _) => Some(Chart { metric: *metric, span_ms, points }),
+        _ => None,
+    });
+    charted.collect()
+}

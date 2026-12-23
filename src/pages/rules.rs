@@ -1,0 +1,140 @@
+//! What a setting waits for, what it lacks, and when it has no effect.
+
+use crate::hub::Hub;
+use crate::metrics::{Action, DisplaysConnectedRow, InputDevicesRow, Metric, State};
+use crate::state::AppState;
+
+/// What to do first, for a setting that has no effect as others are now.
+pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
+    let upright = || s.metrics.text(Metric::BarPosition).map(|at| matches!(at, "left" | "right"));
+    match metric {
+        Metric::WindowsBlurSize if s.metrics.flag(Metric::WindowsBlur) == Some(false) => {
+            Some("Turn on Blur to change this.")
+        }
+        Metric::IdleScreensaver if s.metrics.flag(Metric::IdleScreensaverEnabled) == Some(false) => {
+            Some("Turn on Screensaver to change this.")
+        }
+        Metric::BarHeight if upright() == Some(true) => Some("For a bar at the top or bottom."),
+        Metric::BarWidth if upright() == Some(false) => Some("For a bar at the left or right."),
+        _ => None,
+    }
+}
+
+/// What this machine doesn't have, for a setting that is there all the same. It says so only once
+/// that is known for sure.
+pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
+    use Metric as M;
+    let touchpad = matches!(
+        metric,
+        M::InputTouchpadNaturalScroll | M::InputTapToClick | M::InputDisableWhileTyping | M::InputTouchpadScrollFactor
+    );
+    let none = || {
+        // An old list will do, or all would move when atmosd goes.
+        matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
+            && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
+    };
+    (touchpad && none()).then_some("no touchpad")
+}
+
+/// Whether a setting is in a list instead, for each of several that have it.
+pub fn is_apart(s: &AppState, metric: Metric) -> bool {
+    if metric != Metric::DisplaysBrightness {
+        return false;
+    }
+    if s.metrics.get(Metric::DisplaysConnected).state == State::Pending {
+        return had_several_displays(s);
+    }
+    s.metrics.table::<DisplaysConnectedRow>().iter().filter(|r| r.on).count() > 1
+}
+
+/// Whether there were several displays the last time, for the room that their page keeps for them.
+pub fn had_several_displays(s: &AppState) -> bool {
+    let key = crate::ui::page::room_key(Hub::Displays, "list displays.connected");
+    s.prefs.lists.get(&key).is_some_and(|room| room.rows > 1)
+}
+
+/// Why the value of a level isn't what counts now, which its row says in place of what it is for.
+pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
+    let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
+        && s.metrics.number(metric) == Some(0.0);
+    too_late(s, metric).or(fixed.then_some("A fixed size now. Moving this makes it a share of memory."))
+}
+
+/// Why something never happens, for a time after which something else has long ended the wait:
+/// Omarchy shows no screensaver on a locked screen.
+fn too_late(s: &AppState, metric: Metric) -> Option<&'static str> {
+    // Zero is never.
+    let time = |of| s.metrics.number(of).filter(|v| *v > 0.0);
+    let own = time(metric)?;
+    let before = |other| time(other).is_some_and(|v| v < own);
+    match metric {
+        Metric::IdleScreensaver if before(Metric::IdleLock) => Some("Never shows, as the screen locks before."),
+        Metric::IdleScreensaver if before(Metric::IdleSuspend) => Some("Never shows, as the machine suspends before."),
+        Metric::IdleDim if before(Metric::IdleSuspend) => Some("Never dims, as the machine suspends before."),
+        _ => None,
+    }
+}
+
+/// Why a level has no effect as others are now, though it can be set for later. This is for who can't
+/// see that its slider is gray: on the page the reason is right beside it.
+pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
+    let on = |other| s.metrics.flag(other) == Some(true);
+    match metric {
+        Metric::AudioVolume if on(Metric::AudioMuted) => Some("Muted."),
+        Metric::AudioMicrophoneVolume if on(Metric::AudioMicrophoneMuted) => Some("Muted."),
+        Metric::IdleDim | Metric::IdleScreensaver | Metric::IdleLock | Metric::IdleSuspend
+            if on(Metric::IdleStayAwake) =>
+        {
+            Some("Not while Stay awake is on.")
+        }
+        // This one the page tells.
+        _ => moot(s, metric).map(|_| ""),
+    }
+}
+
+/// What to do first, for an action that can only fail as things are now.
+pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
+    let off = |radio| s.metrics.flag(radio) == Some(false);
+    let on = |mute| s.metrics.flag(mute) == Some(true);
+    let silent = |volume| s.metrics.number(volume) == Some(0.0);
+    // It is there in all other cases, as far as anyone knows.
+    let without = |radio| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.ends_with(" adapter"));
+    match action {
+        Action::NetworkWifiScan | Action::NetworkWifiJoin if without(Metric::NetworkWifi) => {
+            Some("Needs a Wi-Fi adapter.")
+        }
+        Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect
+            if without(Metric::BluetoothPowered) =>
+        {
+            Some("Needs a Bluetooth adapter.")
+        }
+        Action::NetworkWifiScan | Action::NetworkWifiJoin if off(Metric::NetworkWifi) => Some("Turn on Wi-Fi first."),
+        Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {
+            Some("Turn on Bluetooth first.")
+        }
+        Action::AudioTestMicrophone if on(Metric::AudioMicrophoneMuted) => Some("Turn off Mute microphone first."),
+        Action::AudioTestMicrophone if silent(Metric::AudioMicrophoneVolume) => {
+            Some("Turn up Microphone volume first.")
+        }
+        // Not the switch right above it, which is off.
+        Action::AudioTestMicrophone if on(Metric::AudioMuted) => Some("Turn off Mute under Output first."),
+        Action::AudioTestMicrophone if silent(Metric::AudioVolume) => Some("Turn up Volume under Output first."),
+        Action::AudioTest if on(Metric::AudioMuted) => Some("Turn off Mute first."),
+        Action::AudioTest if silent(Metric::AudioVolume) => Some("Turn up Volume first."),
+        // The desktop has one command for both, which would end it.
+        Action::CaptureRecord if s.metrics.flag(Metric::CaptureRecording) == Some(true) => {
+            Some("Stop the running recording first.")
+        }
+        _ => None,
+    }
+}
+
+/// Why a table can have no rows now, whatever there is.
+pub fn none_as(s: &AppState, table: Metric) -> Option<&'static str> {
+    let off = |radio| s.metrics.flag(radio) == Some(false);
+    match table {
+        Metric::NetworkWifiNetworks if off(Metric::NetworkWifi) => Some("Wi-Fi is off"),
+        Metric::BluetoothNearby if off(Metric::BluetoothPowered) => Some("Bluetooth is off"),
+        _ => None,
+    }
+}

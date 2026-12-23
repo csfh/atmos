@@ -1,0 +1,195 @@
+//! Names of settings and values, for people.
+
+use super::places::home_of;
+use super::{Item, Section, of};
+use crate::hub::Hub;
+use crate::metrics::{Action, Kind, Metric, Unit, Value};
+
+/// Whether a value is often needed outside this window, in a terminal or in a report.
+pub fn is_of_use_elsewhere(metric: Metric) -> bool {
+    use Metric as M;
+    matches!(
+        metric,
+        M::NetworkAddress
+            | M::NetworkGateway
+            | M::NetworkDnsServers
+            | M::HardwareProcessor
+            | M::HardwareMainboard
+            | M::HardwareBios
+            | M::SystemOmarchy
+            | M::SystemKernel
+            | M::AccountsUser
+    )
+}
+
+/// A setting's value as its page writes it.
+pub fn write(metric: Metric, value: &Value) -> String {
+    match (metric, value) {
+        (Metric::IdleDim | Metric::IdleLock | Metric::IdleScreensaver | Metric::IdleSuspend, Value::Number(0.0)) => {
+            "Never".into()
+        }
+        // The kernel has none of the two as a share while it is a number of bytes.
+        (Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground, Value::Number(0.0)) => "Fixed".into(),
+        (Metric::WindowsInactiveOpacity, Value::Number(v)) => Unit::Percent.format(v * 100.0),
+        (
+            Metric::AccessibilityZoom | Metric::InputScrollFactor | Metric::InputTouchpadScrollFactor,
+            Value::Number(v),
+        ) => {
+            format!("{}×", (v * 100.0).round() / 100.0)
+        }
+        // As `uptime` has it, and as wide with every reading.
+        (Metric::SystemLoad, Value::Number(v)) => format!("{v:.2}"),
+        // Adding zero turns -0 into 0.
+        (Metric::InputSensitivity, Value::Number(v)) => {
+            format!("{:.2}", (v * 100.0).round() / 100.0 + 0.0)
+        }
+        // There is a button beside it.
+        (Metric::SystemRestartNeeded, Value::Text(why)) if why == "Yes, the kernel was updated" => {
+            "Kernel updated".into()
+        }
+        // "Set up" is what the button beside "Not set up" says.
+        (Metric::SecurityFingerprint | Metric::SecurityKey, Value::Text(text)) if text == "Set up" => "Ready".into(),
+        (Metric::AccountsPicture, Value::Text(path)) => crate::paths::short(path),
+        (_, Value::Text(path)) if is_folder(metric) => crate::paths::short(path),
+        (Metric::SystemChannel, Value::Text(name)) if name == "rc" => "Release candidate".into(),
+        (Metric::SystemChannel, Value::Text(name)) => titled(name),
+        (_, Value::Text(text)) if metric.options().is_some() => option_label(metric, text),
+        _ => metric.format(value),
+    }
+}
+
+/// What the row of a setting says below its name.
+pub fn hint(metric: Metric) -> &'static str {
+    let items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
+    let hint = |item: &'static Item| match item {
+        Item::Set(of, _, hint) if *of == metric => Some(*hint),
+        _ => None,
+    };
+    items.filter_map(hint).next().unwrap_or_default()
+}
+
+/// Whether its text is where a folder is, which nobody should have to type.
+pub fn is_folder(metric: Metric) -> bool {
+    matches!(metric, Metric::CaptureScreenshotFolder | Metric::CaptureRecordingFolder)
+}
+
+/// The name of an option that is always the same.
+pub fn option_label(metric: Metric, value: &str) -> String {
+    match (metric, value) {
+        (Metric::PowerProfile, "power-saver") => "Saver".into(),
+        (Metric::InputCapsLock, "omarchy") => "Compose, Shift for caps".into(),
+        (Metric::InputCapsLock, "caps") => "Caps Lock".into(),
+        (Metric::InputCapsLock, "escape") => "Escape".into(),
+        (Metric::InputCapsLock, "ctrl") => "Control".into(),
+        (Metric::WindowsCorners, "theme") => "As the theme".into(),
+        (Metric::BarBackground, "none") => "Clear".into(),
+        (Metric::BarBackground, "opaque") => "Solid".into(),
+        (Metric::CaptureScreenshotFormat, "webp") => "WebP".into(),
+        (Metric::CaptureRecordingFormat, "webm") => "WebM".into(),
+        (Metric::CaptureScreenshotFormat | Metric::CaptureRecordingFormat, _) => value.to_uppercase(),
+        _ => titled(value),
+    }
+}
+
+/// `power-saver` as `Power saver`.
+pub(super) fn titled(slug: &str) -> String {
+    capital(&slug.replace(['-', '_'], " "))
+}
+
+/// Why something isn't there. Most reasons say it all: "No battery", "Night light is off". What names a
+/// program or a file is about how it was looked for, and doesn't.
+pub fn absent(reason: &str) -> String {
+    let within = ["atmosd", "no such file", "is not installed", "is not running"];
+    if within.iter().any(|part| reason.contains(part)) {
+        return format!("Not available: {reason}");
+    }
+    capital(reason)
+}
+
+/// Words with a capital in front.
+pub(super) fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+/// A value as atmosd's log writes it, or None when it isn't one of this metric.
+pub(crate) fn logged(metric: Metric, text: &str) -> Option<Value> {
+    match metric.kind() {
+        Kind::Toggle => text.parse().ok().map(Value::Flag),
+        Kind::Level | Kind::Timeseries => text.parse().ok().map(Value::Number),
+        Kind::Choice | Kind::Text | Kind::Fact => Some(Value::Text(text.into())),
+        Kind::Table => None,
+    }
+}
+
+/// The page of an action that atmosd logs, and what was done there.
+pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
+    use Action as A;
+    Some(match action {
+        A::AccountsSetPicture => (Hub::Accounts, "Picture"),
+        A::AgentsConnect => (Hub::Agentic, "Connected"),
+        A::AppearanceAddWallpaper => (Hub::Appearance, "Wallpaper added"),
+        A::AppearanceRemoveWallpaper => (Hub::Appearance, "Wallpaper removed"),
+        A::AppsSetStartup => (Hub::Applications, "Starts at login"),
+        A::BluetoothForget => (Hub::Bluetooth, "Forgotten"),
+        A::BluetoothPair => (Hub::Bluetooth, "Paired"),
+        A::DisplaysArrange => (Hub::Displays, "Arrangement"),
+        A::DisplaysSetBrightness => (Hub::Displays, "Brightness"),
+        A::DisplaysSetMode => (Hub::Displays, "Resolution"),
+        A::DisplaysSetRotation => (Hub::Displays, "Rotation"),
+        A::DisplaysSetScale => (Hub::Displays, "Scale"),
+        A::EnvironmentRemove => (Hub::Environment, "Removed"),
+        A::EnvironmentSet => (Hub::Environment, "Set"),
+        A::HooksSet => (Hub::Hooks, "Switched"),
+        A::NetworkWifiForget => (Hub::Network, "Forgotten"),
+        A::NetworkWifiJoin => (Hub::Network, "Joined"),
+        A::ProfilesRemove => (Hub::Profiles, "Removed"),
+        A::ProfilesSave => (Hub::Profiles, "Saved"),
+        A::ProfilesUpdate => (Hub::Profiles, "Updated"),
+        A::ProfilesUse => (Hub::Profiles, "Used"),
+        A::ServicesDisable => (Hub::Services, "Switched off"),
+        A::ServicesEnable => (Hub::Services, "Switched on"),
+        A::ServicesStart => (Hub::Services, "Started"),
+        A::ServicesStop => (Hub::Services, "Stopped"),
+        A::WorkspacesAssign => (Hub::Workspaces, "Assigned"),
+        A::WorkspacesRelease => (Hub::Workspaces, "Released"),
+        _ => return None,
+    })
+}
+
+/// What the pages call a setting or an action, by its name, after the page it is on: a width alone
+/// could be anything's.
+pub(crate) fn label(name: &str) -> Option<String> {
+    if let Some((hub, what)) = Action::from_name(name).and_then(deed) {
+        return Some(format!("{}: {what}", hub.label()));
+    }
+    let all = Hub::ALL.iter().filter(|&&hub| hub != Hub::Home).flat_map(|&hub| of(hub).iter().map(move |s| (hub, s)));
+    all.flat_map(|(hub, s)| s.items.iter().map(move |item| (hub, item))).find_map(|(hub, item)| match item {
+        Item::Set(metric, label, _) | Item::With(metric, label, ..) if metric.name() == name => {
+            Some(format!("{}: {label}", hub.label()))
+        }
+        Item::Draw(drawing, _) => {
+            let (_, label, _) = drawing.chooses().filter(|(metric, ..)| metric.name() == name)?;
+            Some(format!("{}: {label}", hub.label()))
+        }
+        _ => {
+            let runs = item.runs();
+            let run = runs.iter().find(|run| run.action.name() == name)?;
+            Some(format!("{}: {}", hub.label(), run.label))
+        }
+    })
+}
+
+/// What the pages call something they only show: its chart, or else the section it is in.
+pub fn shown_as(metric: Metric) -> Option<String> {
+    let charted = |section: &Section| {
+        section.items.iter().find_map(|item| match item {
+            Item::Chart(of, label) if *of == metric => Some(*label),
+            _ => None,
+        })
+    };
+    let chart = of(Hub::Monitor).iter().find_map(charted).map(|label| (Hub::Monitor, label));
+    let (hub, name) = chart.or_else(|| home_of(metric).map(|home| (home.hub, home.section)))?;
+    // A section may be called like its page.
+    Some(if name == hub.label() { name.into() } else { format!("{}: {name}", hub.label()) })
+}

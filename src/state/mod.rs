@@ -39,6 +39,8 @@ pub enum Pages {
 
 pub struct AppState {
     pub active_hub: Hub,
+    /// What has the window look again after a while.
+    pub alarm: crate::alarm::Alarm,
     /// Pages that are likely to be opened next, which are read until they have been once.
     pub near: Vec<Hub>,
     /// Everything atmosd reports, and what it was asked to change.
@@ -211,6 +213,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             active_hub: Hub::Home,
+            alarm: Default::default(),
             near: Vec::new(),
             metrics: Feed::default(),
             pictures: RefCell::default(),

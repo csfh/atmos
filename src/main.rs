@@ -22,6 +22,7 @@ fn main() {
         min_size: Some((560.0, 420.0)),
         families: atmos::theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
+            s.alarm = atmos::alarm::Alarm::new(waker.clone());
             s.pictures.get_mut().wake = waker.clone();
             s.metrics.connect(waker);
         }),

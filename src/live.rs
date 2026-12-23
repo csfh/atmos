@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rune::{Spring, Tx};
 
+use crate::alarm::Alarm;
 use crate::hub::Hub;
 use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric, State, Work};
 use crate::pages;
@@ -62,7 +63,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let sought = s.seek();
     if sought {
         // The focus goes on to the row with the next frame.
-        tx.wake_after(Duration::ZERO);
+        s.alarm.wake_after(tx, Duration::ZERO);
     }
     follow(s, tx);
     resume(s, tx);
@@ -71,7 +72,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let settled = s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
     let (told, next) = s.tell(clock);
     if let Some(seconds) = next {
-        tx.wake_after(Duration::from_secs_f64(seconds.max(0.0)));
+        s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
     }
     let copied = copied(s, clock, tx);
     let cooled = tips_cooled(s, clock, tx);
@@ -83,7 +84,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // The bar that asks whether to keep a change counts down.
     let counting = !s.metrics.table::<AtmosTrialsRow>().is_empty();
     if counting {
-        tx.wake_after(Duration::from_millis(500));
+        s.alarm.wake_after(tx, Duration::from_millis(500));
     }
     changed
         || sampled
@@ -124,12 +125,12 @@ fn beat(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     let left = s.beat_at + EVERY - clock;
     if left > 0.0 {
-        tx.wake_after(Duration::from_secs_f64(left));
+        s.alarm.wake_after(tx, Duration::from_secs_f64(left));
         return false;
     }
     s.beat_at = clock;
     s.beats = s.beats.wrapping_add(1);
-    tx.wake_after(Duration::from_secs_f64(EVERY));
+    s.alarm.wake_after(tx, Duration::from_secs_f64(EVERY));
     true
 }
 
@@ -145,7 +146,7 @@ fn listening(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let (since, plays) = s.listening.get_or_insert((clock, false));
     let left = *since + SPEAKS - clock;
     if left > 0.0 {
-        tx.wake_after(Duration::from_secs_f64(left));
+        s.alarm.wake_after(tx, Duration::from_secs_f64(left));
         return new;
     }
     !std::mem::replace(plays, true)
@@ -160,7 +161,7 @@ fn known(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     let Some(at) = s.known_at else { return false };
     if clock < at {
-        tx.wake_after(Duration::from_secs_f64(at - clock));
+        s.alarm.wake_after(tx, Duration::from_secs_f64(at - clock));
         return false;
     }
     s.know()
@@ -184,7 +185,7 @@ fn gone(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     *told = left <= 0.0;
     if !*told {
-        tx.wake_after(Duration::from_secs_f64(left));
+        s.alarm.wake_after(tx, Duration::from_secs_f64(left));
     }
     *told
 }
@@ -200,31 +201,31 @@ fn nudged(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.settle_nudge();
         return true;
     }
-    tx.wake_after(Duration::from_secs_f64(left));
+    s.alarm.wake_after(tx, Duration::from_secs_f64(left));
     false
 }
 
 /// Takes the word of a copy button back after a moment. Says whether it did.
 fn copied(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const SAID: f64 = 2.0;
-    is_over(&mut s.copied, SAID, clock, tx)
+    is_over(&s.alarm, &mut s.copied, SAID, clock, tx)
 }
 
 /// Has tooltips wait again, a moment after the last one. Says whether they do from now on.
 fn tips_cooled(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const NEXT: f64 = 0.3;
-    is_over(&mut s.tip_left, NEXT, clock, tx)
+    is_over(&s.alarm, &mut s.tip_left, NEXT, clock, tx)
 }
 
 /// Forgets something that lasts so many `seconds` once they are over. Says whether they are.
-fn is_over(what: &mut Option<(String, Option<f64>)>, seconds: f64, clock: f64, tx: &mut Tx) -> bool {
+fn is_over(alarm: &Alarm, what: &mut Option<(String, Option<f64>)>, seconds: f64, clock: f64, tx: &mut Tx) -> bool {
     let Some((_, until)) = what else { return false };
     let left = *until.get_or_insert(clock + seconds) - clock;
     if left <= 0.0 {
         *what = None;
         return true;
     }
-    tx.wake_after(Duration::from_secs_f64(left));
+    alarm.wake_after(tx, Duration::from_secs_f64(left));
     false
 }
 
@@ -395,7 +396,7 @@ fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     if due {
         s.aged = clock;
     }
-    tx.wake_after(Duration::from_secs_f64(s.aged + AGES - clock));
+    s.alarm.wake_after(tx, Duration::from_secs_f64(s.aged + AGES - clock));
     due
 }
 

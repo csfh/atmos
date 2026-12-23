@@ -6,6 +6,7 @@ macro_rules! say {
     }};
 }
 
+pub mod alarm;
 pub mod arrange;
 pub mod cli;
 mod hub;

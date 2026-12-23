@@ -12,7 +12,8 @@ pub fn devices(s: &AppState) -> Vec<Entry> {
 pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
     let entry = |does: &str, keys: &str| Entry::new(keys, does).keys(keys);
     vec![
-        entry("Search settings", "/").keys("Ctrl + F"),
+        entry("Search settings", "/"),
+        entry("Search the list on the page", "Ctrl + F"),
         entry("Next page", "Ctrl + J"),
         entry("Previous page", "Ctrl + K"),
         entry("Back", "Alt + Left"),

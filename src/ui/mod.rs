@@ -592,7 +592,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
     match &ev.key {
         Key::Text(t) if t == "/" => s.open_search(),
-        Key::Command('f') => s.open_search(),
+        Key::Command('f') => s.search_list(None),
         Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
         Key::Escape if s.tip.is_some() => s.tip = None,
         Key::Command('/') => s.open(Hub::Keybindings),

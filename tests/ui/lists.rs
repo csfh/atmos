@@ -968,3 +968,72 @@ fn a_disk_is_told_in_whole_parts() {
     }
     assert!(counts[0] < 3 && counts[2] == 3, "{counts:?}");
 }
+
+/// Ctrl+F searches the long list that is looked at, as in any other app, then the one after it. A page
+/// without one has the search of the sidebar.
+#[test]
+fn ctrl_f_searches_the_list_of_the_page() {
+    let find = |rt: &mut Runtime<AppState>| {
+        rt.key(KeyEvent { key: Key::Command('f'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+        settle(rt);
+    };
+    let services = |count: usize| {
+        let row = |i: usize| json!({"name": format!("unit-{i}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) }
+    };
+    let (user, system) = ("list services.user", "list services.system");
+    let focused = |rt: &Runtime<AppState>| {
+        let fields = rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone());
+        (fields.collect::<Vec<_>>(), rt.state.search.focused)
+    };
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesUser, services(20));
+    s.metrics.put(Metric::ServicesSystem, services(20));
+    let mut rt = app(s, (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![user.into()], false));
+    write(&mut rt, "unit-1");
+    assert_eq!(rt.state.typed(user), "unit-1");
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![system.into()], false));
+    let field = rect_of(&rt, "/list services.system");
+    assert!(field[1] > 48.0 && field[1] + field[3] < 700.0, "it is in sight: {field:?}");
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![], true));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+
+    // What was typed is there to be replaced.
+    find(&mut rt);
+    write(&mut rt, "x");
+    assert_eq!(rt.state.typed(user), "x");
+
+    // Too short to be searched.
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesUser, services(3));
+    s.metrics.put(Metric::ServicesSystem, services(20));
+    let mut rt = app(s, (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![system.into()], false));
+
+    let mut rt = app(machine(Hub::Sound), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![], true));
+
+    // A dialog keeps the keyboard.
+    let mut rt = app(machine(Hub::Services), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let stop = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Stop")).expect("nothing to stop");
+    let at = (stop.rect[0] + 5.0, stop.rect[1] + 5.0);
+    rt.pointer_down(at.0, at.1);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(at.0, at.1);
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_some());
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![], false));
+}

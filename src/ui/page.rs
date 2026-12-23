@@ -653,6 +653,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             match ev.key {
                 Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
                 Key::Escape => s.empty_field(&leave),
+                Key::Command('f') => s.search_list(Some(&leave)),
                 _ => return false,
             }
             true

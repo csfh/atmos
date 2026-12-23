@@ -96,6 +96,26 @@ impl AppState {
         self.search_open = true;
     }
 
+    /// Goes to the search field of the first long list of the page, or of the one after `from`, with what
+    /// was typed there selected. Where there is none, to the search in the sidebar.
+    pub fn search_list(&mut self, from: Option<&str>) {
+        let items = pages::of(self.active_hub).iter().flat_map(|section| section.items);
+        let long = items.filter_map(|item| match item {
+            Item::List(list) if list.find.is_some() => Some((item.key(), list)),
+            _ => None,
+        });
+        let long = long.filter(|(_, list)| list.entries(self).len() > pages::SEARCHED).map(|(key, _)| key);
+        let mut after = long.skip_while(|key| from.is_some_and(|from| key != from)).skip(usize::from(from.is_some()));
+        let next = after.next();
+        if let Some(from) = from {
+            self.field(from).focused = false;
+        }
+        let Some(key) = next else { return self.open_search() };
+        self.scroll_to = Some(safe(&key));
+        let edit = self.field(&key);
+        (edit.anchor, edit.focus, edit.focused) = (0, edit.text.len(), true);
+    }
+
     pub fn clear_search(&mut self) {
         self.landing = None;
         self.search_open = false;

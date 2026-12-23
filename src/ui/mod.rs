@@ -305,6 +305,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         let said = kit::heard(said);
         let (mut on_pages, mut on_settings) = (Vec::new(), Vec::new());
         let (mut on_things, mut on_keys) = (Vec::new(), Vec::new());
+        let things_first = found.first().is_some_and(|found| found.thing.is_some());
         for (i, found) in found.into_iter().enumerate() {
             let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
             let (thing, keys) = (found.thing.is_some(), found.is_shortcut());
@@ -329,12 +330,15 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             let group = col().key(format!("found {name}")).role("group").label(name).w_full().gap(1.0);
             (!rows.is_empty()).then(|| group.child(heading).children(rows))
         };
-        let groups = [
+        let mut groups = [
             group("Pages", on_pages),
             group("Settings", on_settings),
             group("On this machine", on_things),
             group("Keyboard shortcuts", on_keys),
         ];
+        if things_first {
+            groups.rotate_left(2);
+        }
         list = list.role("listbox").label("Search results").gap(14.0).children(groups.into_iter().flatten());
         if many {
             let more = format!("These are the {} best matches. Type more to narrow them down.", pages::MOST);

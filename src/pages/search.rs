@@ -270,6 +270,20 @@ pub fn fitting(query: &str) -> Vec<Found> {
     by(query, &[|asked, word| word.starts_with(asked), within])
 }
 
+/// Whether one of these pages and settings is called what is asked for, or also called that. The others only
+/// tell of it.
+pub fn any_called(found: &[Found], query: &str) -> bool {
+    let (parts, whole) = (plain(query), whole(query));
+    let ways = [&joined(&whole), &whole, &parts];
+    let begins = |words: &[String], asked: &String| words.iter().any(|word| word.starts_with(asked.as_str()));
+    let called = |place: &Place| {
+        let own = |asked: &String| begins(&place.label, asked) || begins(&place.also, asked);
+        let fits = |words: &[String]| words.iter().any(own) && words.iter().all(|w| own(w) || begins(&place.page, w));
+        ways.iter().any(|words| fits(words))
+    };
+    PLACES.iter().filter(|place| found.contains(&place.found)).any(called)
+}
+
 /// Finds what has every word of the query, in the first of these ways that finds anything.
 fn by(query: &str, ways: &[Means]) -> Vec<Found> {
     let (parts, whole) = (plain(query), whole(query));

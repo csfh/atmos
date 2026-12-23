@@ -822,3 +822,29 @@ fn a_search_without_results_goes_on_in_the_packages() {
         assert_eq!(rt.state.typed(list), "xqzutils", "{read}");
     }
 }
+
+/// What is called what is asked for comes before settings that only tell of it, and after those that are
+/// called so themselves. The arrows go through the results as they are listed.
+#[test]
+fn a_name_comes_before_a_description() {
+    let row = |id: &str, does: &str| json!({"id": id, "keys": id, "does": does, "also": ""});
+    let rows = vec![row("Super + W", "Close window"), row("Super + L", "Lock system"), row("Super + V", "Volume up")];
+    let mut s = machine(Hub::Home);
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    for (query, first) in
+        [("close", true), ("close window", true), ("lock", false), ("volume", false), ("sound volume", false)]
+    {
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        let found = rt.state.found();
+        assert_eq!(found[0].is_shortcut(), first, "{query}: {}", found[0].name());
+        // They are below each other in this order.
+        let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
+        assert!(tops.is_sorted(), "{query}: {tops:?}");
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(&mut rt);
+    }
+}

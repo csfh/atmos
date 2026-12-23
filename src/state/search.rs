@@ -55,13 +55,17 @@ impl AppState {
         self.shown.insert(list.into(), usize::MAX);
     }
 
-    /// What the sidebar lists while somebody searches: pages, then settings, then what has a name of
-    /// its own. That comes last, as it may have to be read first.
+    /// What the sidebar lists while somebody searches: pages, then settings, then what has a name of its own.
+    /// That comes first if it is called what is asked for, and no page or setting is.
     pub fn found(&self) -> Vec<Found> {
-        let things = pages::things(self, &self.search_query);
+        let mut things = pages::things(self, &self.search_query);
         // A guess at what was meant would be in the way of a thing that is called just that.
         let find = if things.is_empty() { pages::find } else { pages::fitting };
         let mut found = find(&self.search_query);
+        if !things.is_empty() && !pages::any_called(&found, &self.search_query) {
+            things.extend(found);
+            return things;
+        }
         let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
         found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });
         found

@@ -948,7 +948,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let several = entry.picks.len() > 1;
     if let [only] = &entry.picks[..] {
         control = control.child(pick(only));
-        if beside.switches && entry.switch.is_none() {
+        if beside.switches && entry.switch.is_none() && entry.locked.is_none() {
             // Where others have their switch, so that the pickers of the list line up.
             control = control.mr(SWITCH_ROOM);
         }
@@ -965,16 +965,24 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         };
         switchable(e, p, &format!("{what}: {name}"), on, flip).description(about.clone())
     };
+    let holder = |key: &str, on: bool| {
+        let holder = row().key(key.to_string()).padding(AROUND).radius(14.0);
+        // The switch lines up with those of other rows, not the room to press around it.
+        holder.mr(-AROUND).child(toggle_switch(p, key, on))
+    };
+    if let Some((what, first)) = entry.locked {
+        let key = safe(&format!("{key} switch"));
+        let switch = holder(&key, false).dim(0.5).role("switch").checked(false).disabled(true);
+        let switch = switch.label(format!("{what}: {name}")).description(first);
+        // What is disabled doesn't hear the pointer.
+        let around = safe(&format!("{key} locked"));
+        control =
+            control.child(tipped(u, row().key(around.clone()).child(switch), &around, first, (Side::Top, TIP_DELAY)));
+    }
     if let Some((what, on, flip)) = &entry.switch {
         let on = *on;
         let key = safe(&format!("{key} switch"));
-        let holder = row()
-            .key(key.clone())
-            .padding(AROUND)
-            .radius(14.0)
-            // The switch lines up with those of other rows, not the room to press around it.
-            .mr(-AROUND)
-            .child(toggle_switch(p, &key, on));
+        let holder = holder(&key, on);
         let switch = if whole { holder } else { flips(holder, &key, what, on, flip) };
         control = control.child(tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)));
     }

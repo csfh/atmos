@@ -190,7 +190,7 @@ const DESKTOP: &[M] = &[
 page! { WORKSPACES
     "Display for each workspace" [
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").item(),
-        Item::Note("Turn on the switch to keep a workspace open even when it is empty."),
+        Item::Note("Turn on the switch to keep a workspace open when it is empty. Choose a display for it first."),
     ]
     "Switching workspaces" [
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),

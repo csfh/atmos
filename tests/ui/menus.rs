@@ -368,7 +368,7 @@ fn choices_side_by_side_do_not_touch() {
     }
 }
 
-/// The pickers of a list are below each other, though only some rows have a switch.
+/// The pickers of a list are below each other, and so are the switches, though only some can be flipped.
 #[test]
 fn the_pickers_of_workspaces_line_up() {
     for width in [560.0, 1040.0] {
@@ -383,7 +383,30 @@ fn the_pickers_of_workspaces_line_up() {
         let pickers = ends("-trigger");
         assert!(pickers.len() >= 10 && !ends(" switch").is_empty(), "{pickers:?}");
         assert!(pickers.iter().all(|end| (end - pickers[0]).abs() < 0.5), "{pickers:?}");
+        let switches = ends(" switch");
+        assert_eq!(switches.len(), pickers.len());
+        assert!(switches.iter().all(|end| (end - switches[0]).abs() < 0.5), "{switches:?}");
     }
+}
+
+/// A workspace can be kept open once it has a display. Until then its switch does nothing, and says why.
+#[test]
+fn a_switch_says_what_it_needs_first() {
+    let mut rt = app(machine(Hub::Workspaces), (1040.0, 2000.0));
+    let all = rt.elements();
+    let locked = all.iter().find(|e| e.key.as_deref().is_some_and(|k| k.ends_with(" locked"))).unwrap();
+    let (key, [x, y, w, h]) = (locked.key.clone().unwrap(), locked.rect);
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    let told = "Choose a display first";
+    assert!(texts(&rt).iter().any(|t| t == told), "{:?}", texts(&rt));
+    let read_out = rt.accessibility_json().to_string();
+    assert!(read_out.contains("Choose a display first"));
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    assert!(rt.state.metrics.unsent.is_empty(), "{key}");
 }
 
 /// The control of a setting stays the same when what the machine offers for it changes.

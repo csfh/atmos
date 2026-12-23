@@ -40,6 +40,8 @@ pub struct Entry {
     pub level: Option<f64>,
     /// A switch: what it is for, whether it is on, and what flips it.
     pub switch: Option<(&'static str, bool, Call)>,
+    /// A switch that can't be flipped yet: what it is for, and what has to be done first.
+    pub locked: Option<(&'static str, &'static str)>,
     pub picks: Vec<Pick>,
     pub slide: Option<Slide>,
     pub buttons: Vec<Button>,
@@ -255,6 +257,11 @@ impl Entry {
 
     pub(super) fn switch(mut self, what: &'static str, on: bool, flip: Call) -> Entry {
         self.switch = Some((what, on, flip));
+        self
+    }
+
+    pub(super) fn locked(mut self, what: &'static str, first: &'static str) -> Entry {
+        self.locked = Some((what, first));
         self
     }
 

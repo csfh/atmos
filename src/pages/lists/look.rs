@@ -119,10 +119,11 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             }),
             goes_back: true,
         });
+        const KEEP: &str = "Keep open when empty";
         if display.is_empty() {
-            return entry;
+            return entry.locked(KEEP, "Choose a display first");
         }
-        entry.switch("Keep open when empty", persistent, assign(&name, display, !persistent))
+        entry.switch(KEEP, persistent, assign(&name, display, !persistent))
     };
     names.into_iter().map(entry).collect()
 }

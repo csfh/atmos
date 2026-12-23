@@ -483,13 +483,13 @@ page! { SYSTEM
 page! { TWEAKS
     "Memory and disk writes" [
         Item::Note("Every setting on this page asks for your password, except crash notifications."),
-        set(M::TweaksSwappiness, "Swappiness", "How readily memory is moved to swap. Lower values keep programs in memory."),
-        set(M::TweaksCachePressure, "Cache pressure", "How readily the kernel clears cached file names. 100 is the default."),
-        set(M::TweaksDirtyBackground, "Background write threshold", "How much unwritten data can build up in memory before writing to disk starts."),
-        set(M::TweaksDirtyRatio, "Unwritten data limit", "How much unwritten data can build up before programs have to wait for the disk."),
+        set(M::TweaksSwappiness, "Swappiness", "Lower values keep programs in memory instead of swap. Linux\u{a0}default:\u{a0}60."),
+        set(M::TweaksCachePressure, "Cache pressure", "How readily the kernel clears cached file names. Linux\u{a0}default:\u{a0}100."),
+        set(M::TweaksDirtyBackground, "Background write threshold", "Memory that unwritten data can fill before writing starts. Linux\u{a0}default:\u{a0}10%."),
+        set(M::TweaksDirtyRatio, "Unwritten data limit", "Beyond this, programs wait until unwritten data is on the disk. Linux\u{a0}default:\u{a0}20%."),
     ]
     "Files and crash reports" [
-        set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch for changes."),
+        set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch. Arch\u{a0}Linux\u{a0}default:\u{a0}524,288."),
         set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free once a week, which keeps them fast."),
         set(M::TweaksCrashReports, "Notify me about crashes", ""),
     ]

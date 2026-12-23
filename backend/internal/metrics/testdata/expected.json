@@ -160,6 +160,7 @@
   "windows.gaps_out": {"values":{"":10}},
   "windows.inactive_opacity": {"values":{"":0.95}},
   "windows.layout": {"values":{"":"scrolling"}},
+  "windows.rounding": {"values":{"":6}},
   "windows.shadow": {"values":{"":false}},
   "workspaces.back_and_forth": {"values":{"":false}},
   "workspaces.open": {"rows":[{"display":"eDP-1","name":"1","windows":1},{"display":"eDP-1","name":"2","windows":3}]},

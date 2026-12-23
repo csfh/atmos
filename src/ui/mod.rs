@@ -47,7 +47,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // As large as asked for, as long as that leaves a page enough room.
     let fits = room.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
     let zoom = s.zoom().min(fits);
-    let mut p = Paint::new(s.palette(), high, cx.env().scale * zoom);
+    let mut p = Paint::new(s.palette(), high, cx.env().scale * zoom).rounded(s.rounding());
     p.ringed = match &s.ringed {
         Some(Ringed::Control(key)) => Some(kit::named(key)),
         Some(Ringed::In(row, _)) => {
@@ -227,7 +227,7 @@ fn way(u: &Ui, on: bool) -> El {
     let p = u.p;
     let (key, word, to) = if on { ("forward", "Forward", &u.s.ahead) } else { ("back", "Back", &u.s.behind) };
     let glyph = |c: Color| icon(&icons::CHEVRON, 18.0).key("icon").icon_rotation(if on { 0.0 } else { PI }).color(c);
-    let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button");
+    let button = row().key(key).size(28.0, 28.0).center().radius(p.corner(radius::CONTROL)).role("button");
     let Some(visit) = to.last() else {
         return spent(u, key, button.label(word)).child(glyph(p.text_tertiary).opacity(0.5));
     };
@@ -622,7 +622,7 @@ fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
         .h(34.0)
         .w_full()
         .center()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(label)
         .focusable(true)
@@ -680,11 +680,7 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
     }
     item = item.h(29.0).justify_start().px(space::S2).gap(10.0);
     item.child(
-        kit::marked(p, hub.label(), &u.s.search_query, 3)
-            .key("label")
-            .font(if active { type_::STRONG } else { type_::BODY })
-            .color(p.t.text)
-            .a11y_hidden(),
+        kit::marked(p, hub.label(), &u.s.search_query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden(),
     )
     .children((troubles > 0).then(|| {
         let count = text(troubles.to_string()).key("count").font(type_::CAPTION).color(p.danger);
@@ -694,12 +690,12 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
 
 /// A theme as small as an icon: its accent on its background.
 fn swatch(p: Paint, palette: Palette) -> El {
-    let q = Paint::new(palette, false, 1.0 / p.hair);
+    let q = Paint::new(palette, false, 1.0 / p.hair).round_as(p);
     row()
         .key("icon")
         .size(16.0, 16.0)
         .center()
-        .radius(5.0)
+        .radius(p.corner(5.0))
         .fill(q.t.bg)
         .border(p.hair, p.t.card_border)
         .a11y_hidden()
@@ -730,7 +726,7 @@ fn found_item(u: &Ui, found: Found) -> El {
         .py(5.0)
         .gap(10.0)
         .center_y()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(spoken)
         .press(p.t.press)
@@ -773,7 +769,8 @@ fn changes(u: &Ui) -> Option<El> {
             ("take-back", &icons::UNDO, "Take back", "Ctrl + Z")
         };
         let Some(what) = what else {
-            let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button").label(word);
+            let button =
+                row().key(key).size(28.0, 28.0).center().radius(u.p.corner(radius::CONTROL)).role("button").label(word);
             let glyph = icon(glyph, 14.0).key("icon").color(u.p.text_tertiary).opacity(0.5).a11y_hidden();
             return spent(u, key, button).child(glyph);
         };

@@ -11,7 +11,11 @@ use crate::theme::{Paint, radius, type_};
 
 /// The surface everything on a page sits on.
 pub fn card(p: Paint) -> El {
-    col().w_full().fill(p.t.card).radius(radius::CARD).border(p.hair, p.t.card_border).shadow(1.0, 2.0, p.t.shadow_soft)
+    col().w_full().fill(p.t.card).radius(p.corner(radius::CARD)).border(p.hair, p.t.card_border).shadow(
+        1.0,
+        2.0,
+        p.t.shadow_soft,
+    )
 }
 
 /// A titled block with free-form content. `aside` is a control for all of it, at the end of the
@@ -33,7 +37,7 @@ pub fn block(p: Paint, key: &str, (title, marked): (&str, bool), aside: Option<E
             .py(2.0)
             .my(-2.0)
             .self_start()
-            .radius(6.0)
+            .radius(p.corner(6.0))
             .fill(p.selected),
         false => heading.ml(space::S1),
     };
@@ -77,7 +81,7 @@ pub fn grid(key: &str, n: usize, tiles: impl IntoIterator<Item = El>) -> El {
 /// marks the edge, and a wide one lifts it. Don't clip `e` itself: that takes the shadow too.
 pub fn floating(p: Paint, e: El) -> El {
     let shadow = |y, blur, spread| Shadow { y, blur, spread, color: p.lift, ..Shadow::default() };
-    e.radius(radius::CARD)
+    e.radius(p.corner(radius::CARD))
         .border(p.hair, p.t.card_border)
         .box_shadow(shadow(10.0, 24.0, -4.0))
         .box_shadow(shadow(3.0, 6.0, -2.0))
@@ -107,13 +111,13 @@ pub fn scrim(key: &str, color: Color) -> El {
 
 /// An icon in a soft square, tinted when what it stands for is on.
 pub fn icon_badge(p: Paint, glyph: &'static Icon, on: bool) -> El {
-    let (color, fill) = if on { (p.on_accent, p.accent) } else { (p.t.text_secondary, p.t.control_track) };
-    badge(glyph, color, fill)
+    let (color, fill) = if on { (p.icon_on_accent, p.accent) } else { (p.t.text_secondary, p.t.control_track) };
+    badge(p, glyph, color, fill)
 }
 
 /// An icon in a soft square, as large as the icons of lists.
-pub fn badge(glyph: &'static Icon, color: Color, fill: Color) -> El {
-    square(ICON, radius::CONTROL, fill).child(icon(glyph, 16.0).key("glyph").color(color))
+pub fn badge(p: Paint, glyph: &'static Icon, color: Color, fill: Color) -> El {
+    square(ICON, p.corner(radius::CONTROL), fill).child(icon(glyph, 16.0).key("glyph").color(color))
 }
 
 fn square(size: f32, corners: f32, fill: Color) -> El {
@@ -133,7 +137,7 @@ pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str) -> El {
         .w_full()
         .items_center()
         .gap(space::S3)
-        .child(square(40.0, radius::CARD, p.t.control_track).child(glyph))
+        .child(square(40.0, p.corner(radius::CARD), p.t.control_track).child(glyph))
         .child(
             col()
                 .key("words")

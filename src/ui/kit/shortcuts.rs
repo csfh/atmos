@@ -14,7 +14,7 @@ pub fn key_cap(p: Paint, key: &str, query: &str) -> El {
         .min_w(20.0)
         .px(5.0)
         .center()
-        .radius(4.0)
+        .radius(p.corner(4.0))
         .fill(p.t.control_track)
         .border(p.hair, p.t.card_border)
         .child(marked(p, key, query, 1).key("name").font(type_::CAPTION).color(p.t.text_secondary))

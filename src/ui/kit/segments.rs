@@ -43,7 +43,7 @@ pub fn segmented(
         .focus_group()
         .size(segments(options), h)
         .padding(pad)
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .fill(p.t.control_track)
         .motion(motion::SNAPPY);
     if let Some(i) = chosen {
@@ -51,7 +51,7 @@ pub fn segmented(
             el().key("thumb")
                 .size(seg, h - 2.0 * pad)
                 .absolute(pad + i as f32 * (seg + pad), pad)
-                .radius(radius::CONTROL - pad)
+                .radius((p.corner(radius::CONTROL) - pad).max(0.0))
                 .fill(p.raised)
                 .border(p.hair, p.t.card_border)
                 .shadow(1.0, 2.0, p.t.shadow)
@@ -72,7 +72,7 @@ pub fn segmented(
             .ringed(p, &own)
             .size(seg, h - 2.0 * pad)
             .center()
-            .radius(radius::CONTROL - pad)
+            .radius((p.corner(radius::CONTROL) - pad).max(0.0))
             .hover(if on { Color::TRANSPARENT } else { p.t.hover })
             .press(if on { Color::TRANSPARENT } else { p.t.press })
             .on_press(move |s: &mut AppState| choose(s, &value))

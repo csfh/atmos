@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f49ae826cfaf";
+pub const CATALOGUE: &str = "6fd85e2e7940";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -333,6 +333,8 @@ pub enum Metric {
     WindowsInactiveOpacity,
     /// `windows.layout`, a choice
     WindowsLayout,
+    /// `windows.rounding`, a level
+    WindowsRounding,
     /// `windows.shadow`, a toggle
     WindowsShadow,
     /// `workspaces.back_and_forth`, a toggle
@@ -541,6 +543,7 @@ impl Metric {
         Metric::WindowsGapsOut,
         Metric::WindowsInactiveOpacity,
         Metric::WindowsLayout,
+        Metric::WindowsRounding,
         Metric::WindowsShadow,
         Metric::WorkspacesBackAndForth,
         Metric::WorkspacesOpen,
@@ -711,6 +714,7 @@ impl Metric {
             Metric::WindowsGapsOut => "windows.gaps_out",
             Metric::WindowsInactiveOpacity => "windows.inactive_opacity",
             Metric::WindowsLayout => "windows.layout",
+            Metric::WindowsRounding => "windows.rounding",
             Metric::WindowsShadow => "windows.shadow",
             Metric::WorkspacesBackAndForth => "workspaces.back_and_forth",
             Metric::WorkspacesOpen => "workspaces.open",
@@ -882,6 +886,7 @@ impl Metric {
             Metric::WindowsGapsOut => Kind::Level,
             Metric::WindowsInactiveOpacity => Kind::Level,
             Metric::WindowsLayout => Kind::Choice,
+            Metric::WindowsRounding => Kind::Level,
             Metric::WindowsShadow => Kind::Toggle,
             Metric::WorkspacesBackAndForth => Kind::Toggle,
             Metric::WorkspacesOpen => Kind::Table,
@@ -1045,6 +1050,7 @@ impl Metric {
             Metric::WindowsGapsIn => Some(Unit::Pixels),
             Metric::WindowsGapsOut => Some(Unit::Pixels),
             Metric::WindowsInactiveOpacity => Some(Unit::Factor),
+            Metric::WindowsRounding => Some(Unit::Pixels),
             _ => None,
         }
     }
@@ -1193,6 +1199,7 @@ impl Metric {
             Metric::WindowsGapsOut => Some(Duration::from_millis(2000)),
             Metric::WindowsInactiveOpacity => Some(Duration::from_millis(2000)),
             Metric::WindowsLayout => Some(Duration::from_millis(2000)),
+            Metric::WindowsRounding => Some(Duration::from_millis(2000)),
             Metric::WindowsShadow => Some(Duration::from_millis(2000)),
             Metric::WorkspacesBackAndForth => Some(Duration::from_millis(2000)),
             Metric::WorkspacesOpen => Some(Duration::from_millis(2000)),
@@ -1234,6 +1241,7 @@ impl Metric {
             Metric::WindowsGapsIn => Some((0.0, 40.0, 1.0)),
             Metric::WindowsGapsOut => Some((0.0, 60.0, 1.0)),
             Metric::WindowsInactiveOpacity => Some((0.5, 1.0, 0.05)),
+            Metric::WindowsRounding => Some((0.0, 100.0, 1.0)),
             _ => None,
         }
     }

@@ -19,13 +19,13 @@ pub fn placeholder(p: Paint, e: El) -> El {
 
 /// A placeholder of this size.
 pub fn skeleton(p: Paint, key: &str, w: f32, h: f32) -> El {
-    placeholder(p, el().key(key).size(w, h).radius(radius::CONTROL.min(h / 2.0)))
+    placeholder(p, el().key(key).size(w, h).radius(p.corner(radius::CONTROL).min(h / 2.0)))
 }
 
 /// A placeholder as high as a line of text in `font`, so that nothing moves when the text comes.
 pub fn skeleton_line(p: Paint, key: &str, font: TextStyle, w: f32) -> El {
     // Its text often has the same key. From no color of its own that would flash on its way there.
-    placeholder(p, text("\u{a0}").key(key).font(font).color(p.t.text_secondary).w(w).radius(4.0))
+    placeholder(p, text("\u{a0}").key(key).font(font).color(p.t.text_secondary).w(w).radius(p.corner(4.0)))
 }
 
 /// Room for `59 min 30 s`, the longest time that a slider says.
@@ -78,7 +78,7 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, room: Option<Room>) -> V
             .h(height)
             .px(ROW_PAD)
             .center_y()
-            .children(icons.then(|| skeleton(p, "icon", ICON, ICON).radius(radius::CONTROL).mr(ICON_GAP)))
+            .children(icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)))
             .child(labels)
             .child(skeleton(p, "control", 56.0, 12.0).ml(space::S3))
     };

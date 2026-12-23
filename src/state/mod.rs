@@ -368,6 +368,12 @@ impl AppState {
         (size.clamp(9.0, 20.0) / USUAL) as f32
     }
 
+    /// How round the desktop's windows are, or were the last time.
+    pub fn rounding(&self) -> f32 {
+        let now = self.metrics.number(Metric::WindowsRounding).or(self.prefs.rounding);
+        now.map_or(crate::theme::radius::WINDOWS, |px| px as f32)
+    }
+
     /// The theme's colors: the ones atmosd reads, or until then the ones of last time.
     pub fn palette(&self) -> Palette {
         let rows = self.metrics.table::<AppearanceColorsRow>();

@@ -492,3 +492,21 @@ fn the_open_page_goes_to_its_top() {
     // It isn't one more page to go back from.
     assert!(rt.state.behind.is_empty());
 }
+
+/// The open page shows in the sidebar by its color alone: no name there gets wider or moves.
+#[test]
+fn the_sidebar_stays_as_it_is_from_page_to_page() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 2000.0));
+    let names = |rt: &Runtime<AppState>| -> Vec<_> {
+        let all = rt.elements().into_iter().filter(|e| e.path.contains("/nav-") && e.path.ends_with("/label"));
+        all.map(|e| (e.path.to_string(), e.rect)).collect()
+    };
+    let before = names(&rt);
+    assert_eq!(before.len(), Hub::ALL.len());
+    for &hub in Hub::ALL {
+        press(&mut rt, &format!("nav-{}", hub.slug()));
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, hub);
+        assert_eq!(names(&rt), before, "{hub:?}");
+    }
+}

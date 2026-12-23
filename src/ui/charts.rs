@@ -78,7 +78,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let mut spoken = None;
 
     let reading = history.is_none() && !s.alone();
-    let mut plot = el().key(key.clone()).w_full().h(HEIGHT).radius(3.0).clip_rounded(3.0);
+    let mut plot = el().key(key.clone()).w_full().h(HEIGHT).radius(p.corner(3.0)).clip_rounded(p.corner(3.0));
     if reading {
         plot = plot.child(placeholder(p, el().key("reading").w_full().h(HEIGHT)).a11y_hidden());
     } else if blank.is_some() {
@@ -131,7 +131,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                     .w_full()
                     .gap(space::S2)
                     .center_y()
-                    .child(el().key("dot").size(8.0, 8.0).radius(2.0).fill(color))
+                    .child(el().key("dot").size(8.0, 8.0).radius(p.corner(2.0)).fill(color))
                     .child(text(name).key("name").font(type_::HINT).color(p.t.text_secondary))
                     .child(el().key("space").grow(1.0).min_w(space::S2))
                     .child(text(write(*value)).key("value").font(type_::VALUE).color(p.t.text))
@@ -208,7 +208,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                 .grow(1.0)
                 .gap(6.0)
                 .center_y()
-                .child(el().key("dot").size(8.0, 8.0).radius(2.0).fill(p.series(i)).a11y_hidden())
+                .child(el().key("dot").size(8.0, 8.0).radius(p.corner(2.0)).fill(p.series(i)).a11y_hidden())
                 .child(text(*name).key("name").font(type_::HINT).color(p.t.text_secondary).shrink().truncate())
                 .child(text(write(latest(name))).key("value").font(type_::VALUE).color(p.t.text))
         };

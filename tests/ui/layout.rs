@@ -706,3 +706,40 @@ fn every_text_can_be_read_on_what_is_under_it() {
     let poor: Vec<_> = poor.iter().map(|(what, where_)| format!("{what}: {}", where_.join(", "))).collect();
     assert!(poor.is_empty(), "\n{}", poor.join("\n"));
 }
+
+/// Corners are as those of the desktop's windows: square on all pages where those are, apart from what
+/// is round by nature.
+#[test]
+fn corners_follow_those_of_windows() {
+    let rounded = |hub: Hub, px: f64| {
+        let mut s = machine(hub);
+        s.metrics.put(Metric::WindowsRounding, reading(State::Ok, [(String::new(), px)]));
+        app(s, (1040.0, 2400.0))
+    };
+    let of = |rt: &Runtime<AppState>, end: &str| {
+        let all = rt.elements();
+        all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).radius
+    };
+    for &hub in Hub::ALL.iter() {
+        for e in rounded(hub, 0.0).elements() {
+            // A switch with the room around it, a knob, a dot, a level, a line, or a picture of somebody.
+            let [_, _, w, h] = e.rect;
+            let part = e.path.rsplit('/').next().unwrap();
+            let pill =
+                e.radius >= w.min(h) / 2.0 - 0.1 || part.ends_with("switch") || part == "level" || part == "halo";
+            assert!(e.radius == 0.0 || pill, "{hub:?}: {} has corners of {}", e.path, e.radius);
+        }
+    }
+    for (px, button, segment) in [(0.0, 0.0, 0.0), (6.0, 6.0, 4.0), (7.0, 7.0, 5.0), (40.0, 10.0, 8.0)] {
+        let rt = rounded(Hub::Windows, px);
+        assert!((of(&rt, "/nav-windows") - button).abs() < 0.01, "{px}: {}", of(&rt, "/nav-windows"));
+        assert!((of(&rt, "/thumb") - segment).abs() < 0.01, "{px}: {}", of(&rt, "/thumb"));
+        // The preview shows a window as it is, at its scale.
+        assert!((of(&rt, "/w1") - px as f32 * 0.4).abs() < 0.01, "{px}: {}", of(&rt, "/w1"));
+    }
+    // Before atmosd has said anything they are as the last time.
+    let mut s = AppState::default();
+    assert_eq!(s.rounding(), 7.0);
+    s.prefs.rounding = Some(0.0);
+    assert_eq!(s.rounding(), 0.0);
+}

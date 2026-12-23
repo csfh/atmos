@@ -81,7 +81,7 @@ pub fn picker(
         .gap(space::S2)
         .center_y()
         .justify_between()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .fill(p.raised)
         .border(p.hair, p.t.card_border)
         .shadow(1.0, 1.0, p.t.shadow_soft)
@@ -214,7 +214,7 @@ fn option_row(
         .gap(space::S3)
         .center_y()
         .justify_between()
-        .radius(5.0)
+        .radius(p.corner(5.0))
         .press(p.t.press)
         .child(
             row().key("what").gap(space::S2).center_y().shrink().min_w(0.0).children(picture).child(name.a11y_hidden()),
@@ -263,7 +263,7 @@ fn open_menu(
         .scroll_edge_fade(12.0)
         .scroll_margin(12.0)
         // Not on the menu, whose shadow it would cut off.
-        .clip_rounded(radius::CARD);
+        .clip_rounded(p.corner(radius::CARD));
     let list = col().key("options").w_full().padding(4.0).gap(1.0);
     let menu = if searched {
         search_menu(u, options, now, menu, listbox, list, pick)

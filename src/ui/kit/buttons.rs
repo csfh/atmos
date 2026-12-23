@@ -6,7 +6,7 @@ use rune::tok::{motion, space};
 use rune::{El, Icon, Key, KeyEvent, Mods, Side, Transition, Tx, el, icon, row, text};
 
 use super::tips::{TIP_DELAY, tipped};
-use super::{CONTROL, Ringed, SWITCH, Ui, safe};
+use super::{CLEAR, CONTROL, Ringed, SWITCH, Ui, safe};
 use crate::hub::Hub;
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
@@ -18,7 +18,7 @@ pub fn icon_button(p: Paint, key: &str, glyph: &'static Icon, label: &str, size:
         .key(key)
         .size(size, size)
         .center()
-        .radius(radius::CONTROL.min(size / 4.0))
+        .radius(p.corner(radius::CONTROL).min(size / 4.0))
         .role("button")
         .label(label)
         .focusable(true)
@@ -37,7 +37,7 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
         .key(key)
         .size(CONTROL, CONTROL)
         .center()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(of.map_or(says.into(), |of| format!("{says}: {of}")))
         .focusable(true)
@@ -111,11 +111,11 @@ pub fn button(p: Paint, key: &str, label: &str, weight: Weight, enabled: bool) -
         .h(CONTROL)
         .px(if weight == Weight::Quiet { space::S2 } else { space::S3 })
         .center()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(label)
         .focusable(enabled)
-        .ringed(p, key)
+        .ringed_at(if matches!(weight, Weight::Strong | Weight::Danger) { CLEAR } else { 0.0 }, p, key)
         .disabled(!enabled);
     let wash = (p.t.hover, p.t.press);
     let (button, ink, (hover, press)) = match weight {
@@ -165,6 +165,8 @@ pub fn rest(p: Paint, list: &str, count: usize, what: &str, rest: Rest) -> El {
             let button = button(p, &key, &format!("Show fewer{what}"), Weight::Quiet, true);
             button.focus_return(more).pressed_by(move |s, _, tx| {
                 s.shown.remove(&of);
+                // At once, or what goes would fade out over what stays.
+                tx.instant();
                 // The list goes from above it.
                 tx.keep_on_screen(held.clone());
             })
@@ -182,7 +184,8 @@ pub fn toggle_switch(p: Paint, key: &str, on: bool) -> El {
         .radius(h / 2.0)
         .fill(if on { p.accent } else { p.t.control_off })
         .motion(motion::SNAPPY)
-        .ringed(p, key)
+        // Also around one that is off, so that it doesn't jump as that is flipped.
+        .ringed_at(CLEAR, p, key)
         .a11y_hidden()
         .child(
             el().key("knob")

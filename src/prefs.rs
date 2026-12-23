@@ -27,6 +27,8 @@ pub struct Prefs {
     pub colors: Vec<(String, String)>,
     /// The desktop's text size then, so it opens as large.
     pub text_size: Option<f64>,
+    /// How round the desktop's windows were.
+    pub rounding: Option<f64>,
     /// The room each list took when its page was last open, so it is kept while the list is read.
     pub lists: BTreeMap<String, Room>,
     /// The problems that aren't counted, see [`crate::pages::problem_key`].
@@ -131,6 +133,13 @@ impl Prefs {
     pub fn remember_text_size(&mut self, size: f64) {
         if self.text_size != Some(size) {
             self.text_size = Some(size);
+            let _ = self.save();
+        }
+    }
+
+    pub fn remember_rounding(&mut self, px: f64) {
+        if self.rounding != Some(px) {
+            self.rounding = Some(px);
             let _ = self.save();
         }
     }

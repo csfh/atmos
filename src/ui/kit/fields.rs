@@ -37,7 +37,7 @@ pub fn field_box(p: Paint, key: &str, focused: bool) -> El {
         .w_full()
         .px(space::S2)
         .center_y()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .fill(p.t.control_track)
         .border(p.hair, if focused { p.accent } else { p.t.card_border })
         .outline(RING, 0.0, if focused { p.ring } else { p.ring.alpha(0.0) })

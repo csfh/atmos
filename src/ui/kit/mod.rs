@@ -44,6 +44,9 @@ pub const CONTROL: f32 = 28.0;
 /// How wide the ring is around what has the keyboard.
 pub const RING: f32 = 3.0;
 
+/// How far the ring is from what has a color of its own. Right around it, it would only make that look larger.
+pub const CLEAR: f32 = 2.0;
+
 /// The size of a switch, and how long a slider is.
 pub const SWITCH: (f32, f32) = (36.0, 21.0);
 

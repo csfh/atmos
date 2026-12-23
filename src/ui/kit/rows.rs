@@ -216,7 +216,8 @@ fn led_row(
         }
         None => labels.children(outcome),
     };
-    let row = row().key(key).w_full().min_h(height).px(ROW_PAD).gap(space::S6).center_y().radius(radius::CONTROL);
+    let row =
+        row().key(key).w_full().min_h(height).px(ROW_PAD).gap(space::S6).center_y().radius(p.corner(radius::CONTROL));
     // The control stays the same element, or it would lose the focus when a change fails.
     let taken = if icon.is_some() { ICON + ICON_GAP } else { 0.0 };
     let row = row.children(icon);
@@ -272,7 +273,7 @@ pub fn typed_value(u: &Ui, key: &str, value: &str) -> El {
     let p = u.p;
     let own = format!("{key} type");
     let words = text(value).key("words").font(value_font(value)).color(p.t.text_secondary);
-    let place = row().key(own.clone()).h(24.0).px(6.0).mr(-6.0).center_y().radius(radius::CONTROL);
+    let place = row().key(own.clone()).h(24.0).px(6.0).mr(-6.0).center_y().radius(p.corner(radius::CONTROL));
     let place = place.hover(p.t.hover).press(p.t.press).child(words);
     tipped(u, place, &own, "Type a value", (Side::Top, TIP_DELAY))
 }
@@ -320,7 +321,7 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
         .key(own.clone())
         .size(24.0, 24.0)
         .center()
-        .radius(6.0)
+        .radius(p.corner(6.0))
         .role("button")
         .label(spoken)
         .description(Progress::default().about(hint))
@@ -345,7 +346,7 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
 
 /// A line under a section's rows.
 pub fn note_row(p: Paint, key: &str, note: &str) -> El {
-    row().key(key).w_full().px(ROW_PAD).py(space::S2).radius(radius::CONTROL).child(
+    row().key(key).w_full().px(ROW_PAD).py(space::S2).radius(p.corner(radius::CONTROL)).child(
         prose(p, note).key("note").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().grow(1.0).min_w(0.0),
     )
 }
@@ -355,7 +356,7 @@ pub fn good_row(p: Paint, key: &str, note: &str) -> El {
     let check = icon(&icons::CHECK, 16.0).color(p.ok).key("check").a11y_hidden();
     let said = text(note).key("note").font(type_::HINT).color(p.t.text);
     let line = row().key(key).w_full().px(ROW_PAD).py(space::S2).gap(space::S2).center_y();
-    line.radius(radius::CONTROL).child(check).child(said)
+    line.radius(p.corner(radius::CONTROL)).child(check).child(said)
 }
 
 #[cfg(test)]

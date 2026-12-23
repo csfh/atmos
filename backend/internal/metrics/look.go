@@ -134,6 +134,11 @@ func init() {
 		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-corners") },
 		Write: func(h *Host, corners string) error { return h.Run("omarchy-hyprland-corners", corners) },
 	})
+	// What that comes to, also if it is the theme or the user's own file that says so.
+	Register(Level{
+		Name: "windows.rounding", Unit: Pixels, Min: 0, Max: 100, On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (float64, error) { a, err := hyprOption(h, "decoration.rounding"); return a.number(), err },
+	})
 	Register(Choice{
 		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: []string{"dwindle", "scrolling", "floating"},
 		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-workspace-layout-default") },

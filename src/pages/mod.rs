@@ -318,11 +318,12 @@ pub fn of(hub: Hub) -> &'static [Section] {
     hubs::of(hub)
 }
 
-/// What the window itself needs on every page: its colors, how large it is, how it moves, changes
+/// What the window itself needs on every page: its colors, how large it is, its corners, how it moves, changes
 /// on trial, and what needs attention.
-const ALWAYS: [Metric; 7] = [
+const ALWAYS: [Metric; 8] = [
     Metric::AppearanceColors,
     Metric::AppearanceTextSize,
+    Metric::WindowsRounding,
     Metric::AccessibilityReduceMotion,
     Metric::AccessibilityHighContrast,
     Metric::AtmosTrials,

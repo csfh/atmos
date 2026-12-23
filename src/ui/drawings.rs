@@ -245,7 +245,7 @@ fn threads(u: &Ui) -> El {
         .padding(14.0)
         .gap(10.0)
         .child(if said.is_none() {
-            placeholder(p, el().key("threads").w_full().h(THREAD).radius(radius::CONTROL))
+            placeholder(p, el().key("threads").w_full().h(THREAD).radius(p.corner(radius::CONTROL)))
         } else {
             thread_bars(p, &bars, usage.current())
         })
@@ -268,9 +268,9 @@ fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
                 .range_value(percent, 0.0, 100.0)
                 .grow(1.0)
                 .h(height)
-                .radius(3.0)
+                .radius(p.corner(3.0))
                 .fill(p.t.control_track)
-                .clip_rounded(3.0)
+                .clip_rounded(p.corner(3.0))
                 .justify_end()
                 .motion(LIVE)
                 .child(el().key("level").w_full().h(ratio * height).fill(if current {
@@ -290,7 +290,7 @@ fn memory(u: &Ui) -> El {
     let widest = rune::text::advance("88.8 GB", type_::VALUE).ceil();
     // What has a color is a part of the bar.
     let entry = |key: &'static str, color: Option<Color>, label: &str, value| {
-        let dot = |color| el().key("dot").size(8.0, 8.0).radius(2.0).fill(color).a11y_hidden();
+        let dot = |color| el().key("dot").size(8.0, 8.0).radius(p.corner(2.0)).fill(color).a11y_hidden();
         // The rest of the bar is nearly as light as the card.
         let edge = |dot: El| if key == "free" { dot.border(p.hair, p.t.control_off) } else { dot };
         row()
@@ -312,7 +312,14 @@ fn memory(u: &Ui) -> El {
         (None, _) => read(u, Metric::MemoryUsed),
         _ => read(u, Metric::MemoryUsage),
     };
-    let bar = el().key("bar").w_full().h(14.0).radius(4.0).fill(p.t.control_track).clip_rounded(4.0).motion(LIVE);
+    let bar = el()
+        .key("bar")
+        .w_full()
+        .h(14.0)
+        .radius(p.corner(4.0))
+        .fill(p.t.control_track)
+        .clip_rounded(p.corner(4.0))
+        .motion(LIVE);
     let legend = row()
         .key("legend")
         .gaps(space::S1, space::S6)
@@ -353,9 +360,9 @@ fn themes(u: &Ui) -> El {
                 .key(format!("theme-{i}"))
                 .padding(6.0)
                 .gap(space::S2)
-                .radius(radius::CARD)
+                .radius(p.corner(radius::CARD))
                 .border(p.hair, p.t.card_border)
-                .child(placeholder(p, el().key("preview").w_full().h(72.0).radius(radius::CONTROL)))
+                .child(placeholder(p, el().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL))))
                 .child(skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0))
         };
         // As many as the last time. Omarchy comes with more than show at first.
@@ -404,7 +411,7 @@ fn themes(u: &Ui) -> El {
 /// `lead` is the theme that comes first, and `work` how picking this one is going.
 fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: Option<&Work>) -> El {
     let p = u.p;
-    let q = Paint::new(Palette::of(&theme), false, 1.0 / p.hair);
+    let q = Paint::new(Palette::of(&theme), false, 1.0 / p.hair).round_as(p);
     let line = |key: &'static str, w: f32, c: Color| el().key(key).size(w, 4.0).radius(2.0).fill(c);
     let side = col()
         .key("side")
@@ -424,15 +431,17 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
         .gap(7.0)
         .child(line("m1", 44.0, q.t.text))
         .child(line("m2", 64.0, q.t.text_secondary))
-        .child(el().key("mcard").w_full().grow(1.0).radius(4.0).fill(q.t.card).border(p.hair, q.t.card_border));
+        .child(
+            el().key("mcard").w_full().grow(1.0).radius(p.corner(4.0)).fill(q.t.card).border(p.hair, q.t.card_border),
+        );
     let preview = row()
         .key("preview")
         .w_full()
         .h(72.0)
         .fill(q.t.bg)
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .border(p.hair, p.t.card_border)
-        .clip_rounded(radius::CONTROL)
+        .clip_rounded(p.corner(radius::CONTROL))
         .child(side)
         .child(main);
     let (slug, lead) = (theme.slug.clone(), lead.to_string());
@@ -480,7 +489,7 @@ fn wallpapers(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
     let columns = u.columns(3, 2);
     // As a screen is.
-    let screen = || el().key("preview").w_full().aspect_ratio(16.0 / 9.0).radius(radius::CONTROL);
+    let screen = || el().key("preview").w_full().aspect_ratio(16.0 / 9.0).radius(p.corner(radius::CONTROL));
     let more = |inner: El| row().key("more").w_full().justify_center().child(inner);
     let block = |cards: El, rest: Option<El>| {
         let hint =
@@ -492,7 +501,7 @@ fn wallpapers(u: &Ui) -> El {
     if u.reading(TABLE) || u.reading(METRIC) {
         let blank = |i: usize| {
             let name = skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0);
-            let card = col().key(format!("wallpaper-{i}")).padding(6.0).gap(space::S2).radius(radius::CARD);
+            let card = col().key(format!("wallpaper-{i}")).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
             card.border(p.hair, p.t.card_border).child(placeholder(p, screen())).child(name)
         };
         let count = s.prefs.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
@@ -609,7 +618,7 @@ fn choice_card(
                 .h_full()
                 .px(space::S2)
                 .justify_center()
-                .radius(radius::CONTROL)
+                .radius(p.corner(radius::CONTROL))
                 .fill(p.t.card)
                 .border(p.hair, p.t.card_border)
                 .transition(Transition::opacity())
@@ -636,10 +645,10 @@ fn choice_card(
         .checked(on)
         .focusable(true)
         .focus_selected(on)
-        .ringed(p, key)
+        .ringed_at(if on { kit::CLEAR } else { 0.0 }, p, key)
         .padding(6.0)
         .gap(space::S2)
-        .radius(radius::CARD)
+        .radius(p.corner(radius::CARD))
         .fill(match on {
             // What a search led to.
             _ if u.s.sought.as_deref() == Some(key) => p.selected,
@@ -766,8 +775,7 @@ fn desktop(u: &Ui) -> El {
     let px = |metric| number(metric).max(0.0) as f32 * SCALE;
     let between = px(Metric::WindowsGapsIn) * 2.0;
     let border = number(Metric::WindowsBorder) as f32;
-    // Hyprland's own radius when it rounds. What a theme asks for isn't known here.
-    let round = if s.metrics.text(Metric::WindowsCorners) == Some("rounded") { 10.0 * SCALE } else { 0.0 };
+    let round = s.rounding() * SCALE;
     let blur = s.metrics.flag(Metric::WindowsBlur) == Some(true);
 
     let window = |key: &'static str, focused: bool| {
@@ -852,8 +860,8 @@ fn desktop(u: &Ui) -> El {
         .label("Preview of the bar, window spacing, borders, and tiling")
         .w_full()
         .h(248.0)
-        .radius(radius::CARD)
-        .clip_rounded(radius::CARD)
+        .radius(p.corner(radius::CARD))
+        .clip_rounded(p.corner(radius::CARD))
         .border(p.hair, p.t.card_border)
         .motion(motion::SNAPPY)
         .linear_gradient(125.0, [(0.0, hue(265.0, 0.34)), (0.55, hue(300.0, 0.38)), (1.0, hue(340.0, 0.44))]);
@@ -861,7 +869,7 @@ fn desktop(u: &Ui) -> El {
     let wallpaper = wallpaper(u).map(|image| {
         let layer = el().key("wallpaper").absolute(0.0, 0.0).w_full().h_full().a11y_hidden();
         // It covers the line around the screen.
-        let layer = layer.radius(radius::CARD).border(p.hair, p.t.card_border);
+        let layer = layer.radius(p.corner(radius::CARD)).border(p.hair, p.t.card_border);
         layer.pixels_fit(image.pixels(), rune::SurfaceFit::Fill).transition(Transition::opacity())
     });
     let screen = screen.children(wallpaper);
@@ -900,7 +908,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
     let now = arrange::screens(&rows);
     let framed = |ground: El, hint: El| {
         let hint = row().key("arrangement-hint").w_full().px(ROW_PAD).py(space::S2).child(hint.key("hint"));
-        card(p).key("arrangement").clip_rounded(radius::CARD).child(ground).child(hint)
+        card(p).key("arrangement").clip_rounded(p.corner(radius::CARD)).child(ground).child(hint)
     };
     let ground = el().key("displays-ground").w_full().h(HEIGHT).fill(p.t.control_track);
     if rows.is_empty() && u.reading(Metric::DisplaysConnected) {
@@ -938,7 +946,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
         let at = [origin[0] + s.x as f32 * scale, origin[1] + s.y as f32 * scale];
         // A line of the ground stays between them.
         let size = [s.w, s.h].map(|v| (v as f32 * scale - 3.0).max(12.0));
-        el().absolute(at[0] + 1.5, at[1] + 1.5).size(size[0], size[1]).radius(6.0)
+        el().absolute(at[0] + 1.5, at[1] + 1.5).size(size[0], size[1]).radius(p.corner(6.0))
     };
     let screen = |(i, at): (usize, &Screen)| {
         let by = held.filter(|(name, _)| *name == at.name).map(|(_, by)| *by);
@@ -961,7 +969,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             .ringed(p, &key)
             .motion(motion::SNAPPY)
             .center()
-            .clip_rounded(6.0)
+            .clip_rounded(p.corner(6.0))
             .fill(p.raised)
             .border(p.hair, p.t.card_border)
             .child(words);
@@ -1043,7 +1051,7 @@ fn machine(u: &Ui) -> El {
         .key("machine")
         .size(56.0, 56.0)
         .center()
-        .radius(radius::CARD)
+        .radius(p.corner(radius::CARD))
         .fill(p.t.control_track)
         .a11y_hidden()
         .children(drawn);

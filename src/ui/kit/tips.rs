@@ -78,7 +78,7 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
     };
     let caps = keys_of(shortcut).into_iter().filter(|key| !key.is_empty()).enumerate().map(|(i, key)| {
         let name = text(key).key("name").font(type_::CAPTION).color(p.t.bg);
-        row().key(format!("cap-{i}")).h(16.0).min_w(16.0).px(space::S1).center().radius(4.0).child(name)
+        row().key(format!("cap-{i}")).h(16.0).min_w(16.0).px(space::S1).center().radius(p.corner(4.0)).child(name)
     });
     let caps = caps.map(|cap| cap.fill(p.t.bg.alpha(0.16)));
     let tip = row()
@@ -88,7 +88,7 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
         .max_w(280.0)
         .px(space::S2)
         .py(5.0)
-        .radius(6.0)
+        .radius(p.corner(6.0))
         .fill(p.t.text)
         .enter_delay(delay)
         // Whoever can't see it hears the name of what it is about.

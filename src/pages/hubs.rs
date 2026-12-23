@@ -170,11 +170,13 @@ page! { WINDOWS
 
 /// What the drawing of the desktop shows.
 const DESKTOP: &[M] = &[
-    M::AppearanceWallpaper, M::AppearanceWallpapers,
+    M::AppearanceWallpaper,
+    M::AppearanceWallpapers,
     M::WindowsGapsIn,
     M::WindowsGapsOut,
     M::WindowsBorder,
     M::WindowsCorners,
+    M::WindowsRounding,
     M::WindowsLayout,
     M::WindowsBlur,
     M::WindowsBlurSize,

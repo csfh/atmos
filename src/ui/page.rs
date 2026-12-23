@@ -500,7 +500,7 @@ pub fn wellness_row(u: &Ui) -> El {
         Some(false) => (&icons::CHECK, p.ok, p.ok.alpha(0.12)),
         None => (icons::hub(Hub::Sentinel), p.t.text_secondary, p.t.control_track),
     };
-    leading_row(u, Hub::Sentinel, badge(glyph, color, fill), &what, &which)
+    leading_row(u, Hub::Sentinel, badge(p, glyph, color, fill), &what, &which)
 }
 
 fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
@@ -514,7 +514,7 @@ fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
         .py(space::S2)
         .gap(space::S3)
         .center_y()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(label)
         .description(hint)
@@ -649,7 +649,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             .px(ROW_PAD)
             .py(space::S2)
             .gap(space::S2)
-            .radius(radius::CONTROL)
+            .radius(p.corner(radius::CONTROL))
             .child(find.shrink().min_w(0.0))
             .children(orders);
         out.push(find.child(heard(said)));
@@ -816,7 +816,7 @@ fn mark(u: &Ui, mark: &Mark) -> El {
         }),
     };
     place
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .fill(p.t.control_track)
         // The waves that are missing, so that a weak network looks like one and not like a small icon.
         .children(unlit.map(|all| icon(all, 16.0).key("unlit").absolute(6.0, 6.0).color(p.t.text_secondary.alpha(0.3))))

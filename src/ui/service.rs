@@ -47,7 +47,7 @@ pub fn status(u: &Ui) -> El {
         .px(space::S2)
         .gap(6.0)
         .center_y()
-        .radius(radius::CONTROL)
+        .radius(p.corner(radius::CONTROL))
         .role("button")
         .label(format!("Service: {said}"))
         .expanded(open)
@@ -170,7 +170,7 @@ fn item(u: &Ui, key: &str, label: &str, can: bool) -> El {
         .w_full()
         .px(space::S2)
         .center_y()
-        .radius(5.0)
+        .radius(p.corner(5.0))
         .focusable(true)
         .disabled(!can);
     if can { item.focus_highlight(p.selected).press(p.t.press) } else { item.opacity(0.5) }

@@ -453,7 +453,7 @@ fn alert(u: &Ui) -> Option<El> {
         .px(ROW_PAD)
         .py(space::S3)
         .gap(space::S3)
-        .radius(radius::CARD)
+        .radius(p.corner(radius::CARD))
         .fill(p.warn.alpha(0.12))
         .border(p.hair, p.warn.alpha(0.4))
         .child(icon(&icons::ALERT, 16.0).key("icon").color(p.warn).mt(1.0).a11y_hidden())

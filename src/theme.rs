@@ -37,7 +37,10 @@ pub mod type_ {
     pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).family(Family::SystemMono).lh(16.0);
 }
 
+/// The corners where windows have [`WINDOWS`](radius::WINDOWS). See [`Paint::corner`].
 pub mod radius {
+    /// The rounding of windows that these go with.
+    pub const WINDOWS: f32 = CONTROL;
     pub const CONTROL: f32 = 7.0;
     pub const CARD: f32 = 10.0;
 }
@@ -133,6 +136,9 @@ pub struct Paint {
     pub accent_text: Color,
     /// Text on an accent fill.
     pub on_accent: Color,
+    /// An icon on an accent fill. As the knob of a switch where that stands out enough, which takes less
+    /// than text does.
+    pub icon_on_accent: Color,
     /// The knob of a switch that is on.
     pub knob_on: Color,
     /// The ring around what has the keyboard: a muted accent that still stands out everywhere.
@@ -149,6 +155,8 @@ pub struct Paint {
     pub lift: Color,
     pub hair: f32,
     pub dark: bool,
+    /// How round corners are, of what they are in [`radius`].
+    round: f32,
 }
 
 /// WCAG contrast ratio of two opaque colours.
@@ -194,6 +202,24 @@ const TEXT: f32 = 4.52;
 const PART: f32 = 3.02;
 
 impl Paint {
+    /// With corners that go with those of the desktop's windows, which are this round.
+    pub fn rounded(self, windows: f32) -> Self {
+        /// Beyond this a button is a pill, and what is in the corner of a card is cut off.
+        const MOST: f32 = 10.0;
+        Self { round: windows.clamp(0.0, MOST) / radius::WINDOWS, ..self }
+    }
+
+    /// Of something that is drawn with corners like this one's.
+    pub fn round_as(self, other: Paint) -> Self {
+        Self { round: other.round, ..self }
+    }
+
+    /// A corner that has this radius where windows are as round as usual, and is square where they are.
+    /// Not for what is round by nature: switches, knobs, dots, and levels.
+    pub fn corner(&self, radius: f32) -> f32 {
+        radius * self.round
+    }
+
     /// For a control that can't have the focus.
     pub fn unringed(self) -> Self {
         Self { ringed: None, ..self }
@@ -308,6 +334,7 @@ impl Paint {
                 dark,
             ),
             on_accent,
+            icon_on_accent: if contrast(knob, accent) >= PART { knob } else { on_accent },
             // White, unless it would get lost on a pale accent.
             knob_on: if contrast(knob, accent) < if high { 3.0 } else { 2.0 } { on_accent } else { knob },
             ring: readable(
@@ -323,6 +350,7 @@ impl Paint {
             lift: Color::BLACK.alpha(if dark { 0.36 } else { 0.13 }),
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
+            round: 1.0,
         }
     }
 
@@ -432,6 +460,11 @@ mod tests {
                     let knob = contrast(p.t.knob, laid(off, p.t.card));
                     assert!(knob >= 3.0, "{theme} knob of a switch that is off: {knob:.2}");
                 }
+                let icon = contrast(p.icon_on_accent, p.accent);
+                assert!(icon >= 3.0, "{theme} icon on the accent: {icon:.2}");
+                // One of the two is black and the other white only where white is too faint for an icon.
+                let alike = p.icon_on_accent == p.knob_on || contrast(p.t.knob, p.accent) < PART;
+                assert!(alike, "{theme} an icon on the accent is not as the knob of a switch");
                 let got = contrast(p.on_accent, p.accent);
                 assert!(got >= 4.4, "{theme} label on the accent: {got:.2}");
                 for (name, fill, ink) in [("accent", p.accent, p.on_accent), ("danger", p.danger_fill, p.on_danger)] {

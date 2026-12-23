@@ -920,6 +920,9 @@ fn show_all_leads_on_to_what_it_shows() {
             } else {
                 press(&mut rt, &fewer)
             }
+            rt.frame(1.0 / 60.0);
+            // They are gone at once, rather than fade out over what stays.
+            assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some(&fewer)), "{fewer} lingers");
             settle(&mut rt);
             settle(&mut rt);
             assert!(rt.find(&fewer).is_none() && rt.state.scrolled.get()[1] < long, "{fewer}");

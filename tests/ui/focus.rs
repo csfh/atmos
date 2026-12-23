@@ -464,3 +464,53 @@ fn a_button_that_is_spent_keeps_the_focus() {
         }
     }
 }
+
+/// The ring keeps clear of what has a color of its own, or it would only make that look larger. Around
+/// the rest it is close.
+#[test]
+fn the_focus_ring_stands_out_from_what_is_colored() {
+    let gap = |rt: &Runtime<AppState>, around: &str| {
+        let ring = atmos::theme::Paint::new(rt.state.palette(), false, 1.0).ring.premul(1.0);
+        let all = rt.elements();
+        // A switch is in its row.
+        let is = |path: &str| match around.strip_suffix(" switch") {
+            Some(row) => path.contains(row) && path.ends_with("/switch"),
+            None => path.ends_with(around),
+        };
+        let of = all.iter().find(|e| is(&e.path)).unwrap_or_else(|| panic!("no {around}")).rect;
+        let rings: Vec<_> = rt.instances.iter().filter(|i| i.border == ring).collect();
+        assert_eq!(rings.len(), 1, "{around}");
+        (of[2] - rings[0].rect[2]).abs() / 2.0 - atmos::ui::kit::RING
+    };
+    let tab_to = |rt: &mut Runtime<AppState>, to: &str| {
+        for _ in 0..80 {
+            key(rt, Key::Tab);
+            settle(rt);
+            if rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some(to)) {
+                return;
+            }
+        }
+        panic!("Tab doesn't come to {to}");
+    };
+    for (hub, to, around, clear) in [
+        (Hub::Sound, "audio.output-trigger", "/audio.output-trigger", 0.0),
+        (Hub::Sound, "audio.muted", "/audio.muted switch", 2.0),
+        (Hub::Sound, "audio.microphone_muted", "/audio.microphone_muted switch", 2.0),
+        (Hub::Appearance, "theme-tokyo-night", "/theme-tokyo-night", 2.0),
+        (Hub::Profiles, "profiles.save button", "/profiles.save button", 0.0),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        tab_to(&mut rt, to);
+        let got = gap(&rt, around);
+        // To whole pixels.
+        assert!((got - clear).abs() <= 0.5, "{to}: {got}");
+    }
+    let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
+    press(&mut rt, "list profiles.saved Night button 2");
+    settle(&mut rt);
+    for (to, clear) in [("dialog-accept", 2.0), ("dialog-cancel", 0.0)] {
+        tab_to(&mut rt, to);
+        let got = gap(&rt, &format!("/{to}"));
+        assert!((got - clear).abs() <= 0.5, "{to}: {got}");
+    }
+}

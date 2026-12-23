@@ -376,10 +376,13 @@ fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     due
 }
 
-/// Keeps what the next start needs: the size of the text, and the theme.
+/// Keeps what the next start needs: the size of the text, the corners, and the theme.
 fn remember(s: &mut AppState) {
     if let Some(size) = s.metrics.number(Metric::AppearanceTextSize) {
         s.prefs.remember_text_size(size);
+    }
+    if let Some(px) = s.metrics.number(Metric::WindowsRounding) {
+        s.prefs.remember_rounding(px);
     }
     let colors = s.metrics.table::<AppearanceColorsRow>();
     if !colors.is_empty() {

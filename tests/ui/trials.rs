@@ -351,3 +351,30 @@ fn the_question_is_in_line_with_the_page() {
         assert!(bar[2] <= 720.5 && bar[1] + bar[3] < 900.0, "{width}: {bar:?}");
     }
 }
+
+/// Without atmosd nobody can answer, and as it ends it takes back what is on trial. So nothing is
+/// asked while it is gone.
+#[test]
+fn nothing_is_asked_while_atmosd_is_gone() {
+    let mut s = machine(Hub::Input);
+    on_trial(&mut s);
+    let asks = s.metrics.get(Metric::AtmosTrials).clone();
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let shown = |rt: &Runtime<AppState>| rt.find("trial-keep").is_some();
+    assert!(shown(&rt));
+
+    rt.state.metrics.lose(Some("atmosd stopped"));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!shown(&rt), "it asks what nobody can answer");
+    rt.key(KeyEvent { key: Key::Enter, mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    assert!(rt.state.metrics.unsent.is_empty());
+
+    // One that was only out of reach still has it on trial.
+    rt.state.metrics.lose(None);
+    rt.state.metrics.put(Metric::AtmosTrials, asks);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(shown(&rt));
+}

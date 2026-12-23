@@ -987,8 +987,7 @@ impl Feed {
                 }
                 News::Lost(reason) => {
                     changed = true;
-                    let all = self.readings.values_mut().chain(self.kept.values_mut());
-                    all.for_each(|r| Rc::make_mut(r).lose());
+                    self.outdate();
                     // The first time is what was asked for. After that it failed to start.
                     self.restarting &= self.lost.is_none();
                     self.lost = Some(reason);
@@ -1004,6 +1003,16 @@ impl Feed {
             }
         }
         changed
+    }
+
+    /// Notes that atmosd is gone in all that was read. As it ends it takes back what is on trial, so
+    /// there is nothing left to ask. If it has not ended, it says so again.
+    fn outdate(&mut self) {
+        let all = self.readings.values_mut().chain(self.kept.values_mut());
+        all.for_each(|r| Rc::make_mut(r).lose());
+        if let Some(trials) = self.readings.get_mut(&Metric::AtmosTrials) {
+            Rc::make_mut(trials).rows.clear();
+        }
     }
 
     /// Whether a metric is being watched.
@@ -1055,7 +1064,7 @@ impl Feed {
     /// Loses atmosd, or finds it again without a reason, for tests.
     pub fn lose(&mut self, reason: Option<&str>) {
         if reason.is_some() {
-            self.readings.values_mut().for_each(|r| Rc::make_mut(r).lose());
+            self.outdate();
         }
         self.lost = reason.map(Into::into);
         self.retrying = false;

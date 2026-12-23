@@ -15,9 +15,9 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::{
     self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
     absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
-    marked, meter, no_match, note_row, picker, problem_row, rows, safe, said_width, segmented, separator, setting_row,
-    shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row,
-    switchable, tipped, together, toggle_switch, typed_value, value_row, value_text,
+    marked, maybe_nothing, meter, no_match, note_row, nothing, picker, problem_row, rows, safe, said_width, segmented,
+    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -133,6 +133,13 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
             shown.extend(cards(u, item, list));
             continue;
         }
+        if let Item::List(list) = item
+            && let Some(nothing) = unfilled(u, item, list)
+        {
+            close(&mut shown, &mut gathered);
+            shown.push(nothing);
+            continue;
+        }
         // Its rows are in the cards of the list then.
         if matches!(item, Item::Set(metric, ..) if pages::is_apart(u.s, *metric)) {
             continue;
@@ -178,6 +185,20 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
     let sought = |item: &Item| matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
     let title = (section.title, section.items.iter().any(sought));
     block(u.p, &format!("section-{i}"), title, aside, body)
+}
+
+/// What a list that its page is there for shows without rows, or None if it has some.
+fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
+    let (s, hub, how) = (u.s, u.s.active_hub, list.filled?);
+    let key = safe(&format!("{} nothing", item.key()));
+    if list.metrics.iter().any(|metric| u.reading(*metric)) {
+        let had = s.prefs.lists.get(&room_key(hub, &item.key()))?;
+        // Where it couldn't be read, a line says why.
+        let missing = list.table().is_some_and(|table| s.prefs.missing.contains_key(table.name()));
+        return (had.rows == 0 && !missing).then(|| maybe_nothing(u.p, &key));
+    }
+    let known = list.table().and_then(|table| remark(s.metrics.get(table))).is_none();
+    (known && list.entries(s).is_empty()).then(|| nothing(u.p, &key, icons::hub(hub), list.none, how))
 }
 
 /// A list with a card for each entry, as each has the same settings as the others.

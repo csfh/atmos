@@ -102,6 +102,9 @@ pub struct List {
     pub rows: fn(&AppState) -> Vec<Entry>,
     /// Said when there are no rows.
     pub none: &'static str,
+    /// How something comes to be in it, for a list that a page is there for. Without rows that takes the
+    /// place of the whole card.
+    pub filled: Option<&'static str>,
     /// That is good news, not just an empty list.
     pub well: bool,
     /// It can be long, so it gets a field to search it.
@@ -167,7 +170,7 @@ const fn run(action: Action, label: &'static str, hint: &'static str, button: &'
 }
 
 const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
-    List { metrics, rows, none, well: false, find: None, orders: None, long: false }
+    List { metrics, rows, none, filled: None, well: false, find: None, orders: None, long: false }
 }
 
 impl Run {
@@ -220,6 +223,11 @@ impl Run {
 impl List {
     const fn find(mut self, what: &'static str) -> List {
         self.find = Some(what);
+        self
+    }
+
+    const fn filled(mut self, how: &'static str) -> List {
+        self.filled = Some(how);
         self
     }
 

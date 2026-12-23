@@ -570,7 +570,7 @@ page! { DIAGNOSTICS
 
 page! { CHANGES
     "Recent changes" [
-        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").item(),
+        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").item(),
     ]
     "Undo" [
         run(Action::AtmosReset, "Undo all changes", "Lists everything Atmos has changed, and asks before undoing it.", "Review").item(),

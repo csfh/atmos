@@ -450,3 +450,26 @@ fn placeholders_have_the_lines_of_their_rows() {
         }
     }
 }
+
+/// Without any change the page of the changes says how one comes to be there, in the same room as while that
+/// isn't known yet.
+#[test]
+fn an_empty_page_keeps_its_place() {
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Changes);
+        s.metrics.put(Metric::AtmosChanges, reading(State::Ok, []));
+        let mut rt = app(s, (width, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(texts(&rt).iter().any(|t| t == "No changes yet"), "{:?}", texts(&rt));
+        let card = |rt: &Runtime<AppState>| rect_of(rt, " nothing");
+        let known = card(&rt);
+        let mut rt = app(unread(Hub::Changes, rt.state.prefs.clone()), (width, 900.0));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(placeholders(&rt) >= 3 && !texts(&rt).iter().any(|t| t == "No changes yet"));
+        let before = card(&rt);
+        assert!(before.iter().zip(known).all(|(a, b)| (a - b).abs() < 0.6), "at {width}: {before:?} and {known:?}");
+    }
+}

@@ -5,6 +5,7 @@ use rune::{Align, Color, El, Icon, Shadow, Spring, SpringPair, Transition, Vec2,
 
 use super::ROW_PAD;
 use super::rows::ICON;
+use super::skeletons::{placeholder, skeleton_line};
 use super::words::together;
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
@@ -127,6 +128,16 @@ fn square(size: f32, corners: f32, fill: Color) -> El {
 /// A page with nothing on it yet, and how something comes to be on it.
 pub fn nothing(p: Paint, key: &str, glyph: &'static Icon, title: &str, how: &str) -> El {
     card(p).key(key).w_full().px(space::S6).py(40.0).child(empty(p, glyph, title, how))
+}
+
+/// What stands for that while it isn't known yet whether there is nothing, as high with a line for each.
+pub fn maybe_nothing(p: Paint, key: &str) -> El {
+    let words = col().key("words").items_center().gap(space::S1);
+    let words = words.child(skeleton_line(p, "title", type_::HEADING, 120.0));
+    let words = words.child(skeleton_line(p, "how", type_::BODY, 200.0));
+    let glyph = placeholder(p, el().key("badge").size(40.0, 40.0).radius(p.corner(radius::CARD)));
+    let empty = col().key("empty").w_full().items_center().gap(space::S3).child(glyph).child(words);
+    card(p).key(key).w_full().px(space::S6).py(40.0).child(empty)
 }
 
 /// What stands where there is nothing: why, and what helps.

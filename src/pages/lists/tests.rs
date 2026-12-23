@@ -97,7 +97,7 @@ fn what_cannot_be_read_is_no_alarm() {
     s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, state: State::Ok, ..Reading::default() });
     let told = problems(&s);
     let said: Vec<_> = told.iter().map(|e| (e.title.as_str(), e.detail.as_str(), e.alert)).collect();
-    let quiet = "Couldn't be read: the counters did not advance";
+    let quiet = "Couldn't be read: the counters did not advance.";
     let want = [
         ("Disks: sda", "It is failing", true),
         ("Monitor: Processor threads", quiet, false),

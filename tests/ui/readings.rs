@@ -29,9 +29,9 @@ fn readings_say_what_is_wrong_with_them() {
     let number = |state| single(state, Value::Number(40.0));
     assert!(shown(number(State::Ok)).contains(&"40%".into()));
     let stale = shown(number(State::Stale));
-    assert!(stale.contains(&"40%".into()) && stale.contains(&"Not updating: it broke".into()), "{stale:?}");
+    assert!(stale.contains(&"40%".into()) && stale.contains(&"Not updating: it broke.".into()), "{stale:?}");
     assert!(shown(reading(State::Unavailable, [])).contains(&"It broke".into()));
-    assert!(shown(reading(State::Denied, [])).contains(&"Atmos may not read this: it broke".into()));
+    assert!(shown(reading(State::Denied, [])).contains(&"Atmos may not read this: it broke.".into()));
 }
 
 /// Settings missing for one reason are one line.
@@ -196,7 +196,7 @@ fn what_is_not_there_is_said_plainly() {
     s.metrics.put(Metric::DisplaysBrightness, gone("omarchy-brightness is not installed"));
     let all = texts(&app(s, (1040.0, 1200.0)));
     assert!(all.contains(&"Night light is off".into()), "{all:?}");
-    assert!(all.contains(&"Not available: omarchy-brightness is not installed".into()), "{all:?}");
+    assert!(all.contains(&"Not available: omarchy-brightness is not installed.".into()), "{all:?}");
 
     let cases = [
         (Hub::Bluetooth, Metric::BluetoothPowered, "bluetooth.scan button", "Bluetooth"),
@@ -239,13 +239,15 @@ fn a_missing_setting_leaves_out_its_hint() {
 
     // A longer reason is told in full, in the narrowest window too.
     let cases = [
-        (Hub::Input, Metric::InputAcceleration, "A curve of your own is set in ~/.config/hypr/input.lua"),
-        (Hub::Displays, Metric::DisplaysBrightness, "The screen doesn't say how bright it is"),
+        (Hub::Input, Metric::InputAcceleration, "A curve of your own is set in ~/.config/hypr/input.lua."),
+        (Hub::Displays, Metric::DisplaysBrightness, "The screen doesn't say how bright it is."),
         (Hub::Displays, Metric::DisplaysBrightness, "The screen doesn't say"),
     ];
     for (hub, metric, why) in cases {
         let mut s = machine(hub);
+        // One that has a line to itself is a sentence.
         let reason = why.replacen(|c: char| c.is_uppercase(), &why[..1].to_lowercase(), 1);
+        let reason = reason.trim_end_matches('.').to_string();
         s.metrics.put(metric, Reading { reason: Some(reason), ..reading(State::Unavailable, []) });
         let all = app(s, (480.0, 2000.0)).elements();
         let line = all.iter().find(|e| e.text.as_ref().is_some_and(|t| t.replace('\u{a0}', " ") == why)).unwrap();

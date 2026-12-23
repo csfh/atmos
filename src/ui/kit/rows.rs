@@ -287,7 +287,7 @@ pub fn absent_row(u: &Ui, key: &str, label: &str, why: &str) -> El {
         return value_row(u, key, label, "", why, false);
     }
     let p = u.p;
-    let why = text(together(why)).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    let why = text(together(&sentence(why))).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     let why = why.selectable(true).selection_color(p.accent.alpha(0.3));
     let name = text(together(label)).key("label").wrap();
     row_with(p, key, (name, NAME), Some(why), &Progress::default(), el().key("none"))

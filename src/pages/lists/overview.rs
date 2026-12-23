@@ -7,7 +7,7 @@ use crate::hub::Hub;
 use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric, NetworkListeningRow, SystemProcessesRow, Unit};
 use crate::pages::{Button, Does, Entry, Mark, label};
 use crate::state::AppState;
-use crate::ui::kit::capital;
+use crate::ui::kit::{capital, sentence};
 
 /// What is wrong. What is ignored comes last, and quietly.
 pub fn problems(s: &AppState) -> Vec<Entry> {
@@ -44,7 +44,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         // What can't be read on this page isn't counted, and is gone on the next.
         let lasts = r.name.contains(' ');
         let reason = r.reason.replace(" % full", "% full");
-        let reason = if lasts { capital(&reason) } else { format!("Couldn't be read: {reason}") };
+        let reason = if lasts { capital(&reason) } else { sentence(&format!("Couldn't be read: {reason}")) };
         let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);
         let entry = Entry { leads, ..entry.mark(Mark::Page(page)) };
         if !lasts {

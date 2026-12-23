@@ -16,7 +16,7 @@ use crate::ui::kit::{
     self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
     absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
     marked, maybe_nothing, meter, no_match, note_row, nothing, picker, problem_row, rows, safe, said_width, segmented,
-    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
+    sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
@@ -110,7 +110,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
                 let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
                 // The title says what all of a section would have been about.
                 let told = match metrics.len() == section.items.len() {
-                    true => format!("{}.", pages::absent(reason)),
+                    true => sentence(&pages::absent(reason)),
                     false => format!("{labels}: {reason}."),
                 };
                 let line = note_row(u.p, &key, &told);
@@ -288,10 +288,10 @@ pub fn remark(now: &Reading) -> Option<String> {
         State::Ok => None,
         State::Pending => Some("Not read yet".into()),
         // Without a reason of its own it is atmosd that is gone, which is told once, over the page.
-        State::Stale => now.reason.as_ref().map(|reason| format!("Not updating: {reason}")),
+        State::Stale => now.reason.as_ref().map(|reason| sentence(&format!("Not updating: {reason}"))),
         State::Unavailable => Some(pages::absent(reason)),
-        State::Denied => Some(format!("Atmos may not read this: {reason}")),
-        State::Failed => Some(format!("Couldn't be read: {reason}")),
+        State::Denied => Some(sentence(&format!("Atmos may not read this: {reason}"))),
+        State::Failed => Some(sentence(&format!("Couldn't be read: {reason}"))),
     }
 }
 

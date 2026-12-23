@@ -967,6 +967,8 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             text(line).key(format!("name-{i}")).font(type_::CAPTION).color(p.t.text).max_w(room).truncate()
         });
         let words = col().key("name").items_center().a11y_hidden().children(words);
+        // Clipped in here: a clip on the display itself would take its focus ring as well.
+        let words = rune::row().key("within").w_full().h_full().center().clip_rounded(p.corner(6.0)).child(words);
         let mut one = place(spot)
             .key(key.clone())
             .role("button")
@@ -975,8 +977,6 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             .focusable(true)
             .ringed(p, &key)
             .motion(motion::SNAPPY)
-            .center()
-            .clip_rounded(p.corner(6.0))
             .fill(p.raised)
             .border(p.hair, p.t.card_border)
             .child(words);
@@ -1027,7 +1027,9 @@ pub fn arrangement(u: &Ui) -> Option<El> {
         })
     };
     let is_held = |s: &Screen| held.is_some_and(|(name, _)| *name == s.name);
-    let (over, under): (Vec<_>, Vec<_>) = shown.iter().enumerate().partition(|(_, s)| is_held(s));
+    let (over, mut under): (Vec<_>, Vec<_>) = shown.iter().enumerate().partition(|(_, s)| is_held(s));
+    // Tab goes through them from left to right.
+    under.sort_by_key(|(_, s)| (s.x, s.y));
     // Where the one that is held goes when it is let go.
     let spot = landing.as_ref().and_then(|next| next.iter().find(|s| is_held(s)));
     let spot = spot.map(|s| place(s).key("landing").fill(p.accent.alpha(0.18)).border(p.hair, p.accent).a11y_hidden());

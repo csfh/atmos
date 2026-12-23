@@ -571,3 +571,26 @@ fn a_workspace_moves_with_all_it_has() {
     undo(&mut rt);
     assert_eq!(asked(&mut rt), assign(&first));
 }
+
+/// Tab goes through the drawn displays as they stand, whichever the machine lists first.
+#[test]
+fn displays_are_reached_from_left_to_right() {
+    let mut s = machine(Hub::Displays);
+    let one = s.metrics.get(Metric::DisplaysConnected).rows[0].clone();
+    let at = |(name, x): (&str, i32)| {
+        let mut row = one.clone();
+        (row["name"], row["x"]) = (json!(name), json!(x));
+        row
+    };
+    let rows = [("RIGHT", 1440), ("LEFT", 0)].map(at).to_vec();
+    s.metrics.put(Metric::DisplaysConnected, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 900.0));
+    let mut order = Vec::new();
+    for _ in 0..8 {
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        let on = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+        order.extend(on.strip_prefix("display ").map(String::from));
+    }
+    assert_eq!(order, ["LEFT", "RIGHT"]);
+}

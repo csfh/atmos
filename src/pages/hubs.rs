@@ -90,9 +90,9 @@ page! { MONITOR
         Item::Chart(M::BatteryCharge, "Battery"),
     ]
     "Busiest programs" [list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory").item()]
-    "Sensor readings" [
-        list(&[M::SensorsTemperature, M::SensorsFans, M::GpuMemoryUsed], lists::sensors, "No sensors").item(),
-    ]
+    "Temperature sensors" [list(&[M::SensorsTemperature], lists::temperatures, "No temperature sensors").item()]
+    "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans were found").item()]
+    "Graphics memory in use" [list(&[M::GpuMemoryUsed], lists::graphics_memory, "No graphics card reports this").item()]
     "History recording" [
         set(M::HistoryCollecting, "Record history in the background",
             "Keeps recording while Atmos is closed. Turning this off leaves a gap in the charts."),

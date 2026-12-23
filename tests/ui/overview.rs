@@ -145,9 +145,24 @@ fn a_fan_that_rests_says_so() {
     let fans = [("Rear".to_string(), 0.0), ("Front".to_string(), 900.0)];
     s.metrics.put(Metric::SensorsFans, reading(State::Ok, fans));
     let all = texts(&app(s, (1040.0, 5000.0)));
-    let after = |name: &str| all[all.iter().rposition(|t| t == name).unwrap() + 1..][..2].to_vec();
-    assert_eq!(after("Rear"), ["Fan", "Stopped"]);
-    assert_eq!(after("Front"), ["Fan", "900 RPM"]);
+    let after = |name: &str| all[all.iter().rposition(|t| t == name).unwrap() + 1..][0].clone();
+    assert_eq!((after("Rear"), after("Front")), ("Stopped".into(), "900 RPM".into()));
+}
+
+/// Temperatures, fans and graphics memory are apart, as one card may have all three. A machine
+/// without one of them says so.
+#[test]
+fn each_kind_of_sensor_has_a_section() {
+    let mut s = machine(Hub::Monitor);
+    let one = |v: f64| reading(State::Ok, [("Card".to_string(), v)]);
+    s.metrics.put(Metric::SensorsTemperature, one(47.0));
+    s.metrics.put(Metric::SensorsFans, reading(State::Ok, []));
+    s.metrics.put(Metric::GpuMemoryUsed, one(1_073_741_824.0));
+    let all = texts(&app(s, (1040.0, 5000.0)));
+    let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
+    let want = ["Temperature sensors", "Card", "47 °C", "Fan speeds", "No fans were found"];
+    assert_eq!(all[from..][..5], want);
+    assert_eq!(all[from + 5..][..3], ["Graphics memory in use", "Card", "1.0 GB"]);
 }
 
 /// Home says what Wi-Fi and Bluetooth are connected to, and only while they are on.

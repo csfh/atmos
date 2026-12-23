@@ -161,14 +161,24 @@ pub fn ports(s: &AppState) -> Vec<Entry> {
     once.into_iter().map(entry).collect()
 }
 
-pub fn sensors(s: &AppState) -> Vec<Entry> {
-    let of = |metric: Metric, what: &'static str| {
-        let unit = metric.unit().unwrap_or(Unit::Count);
-        s.metrics.get(metric).numbers().map(move |(name, v)| {
-            let value = if unit == Unit::Rpm && v == 0.0 { "Stopped".into() } else { unit.format(v) };
-            Entry::new(format!("{} {name}", metric.name()), name).detail(what).value(value)
-        })
+pub fn temperatures(s: &AppState) -> Vec<Entry> {
+    each(s, Metric::SensorsTemperature)
+}
+
+pub fn fans(s: &AppState) -> Vec<Entry> {
+    each(s, Metric::SensorsFans)
+}
+
+pub fn graphics_memory(s: &AppState) -> Vec<Entry> {
+    each(s, Metric::GpuMemoryUsed)
+}
+
+/// What each of several of a kind reads now, such as every fan.
+fn each(s: &AppState, metric: Metric) -> Vec<Entry> {
+    let unit = metric.unit().unwrap_or(Unit::Count);
+    let entry = |(name, v): (&str, f64)| {
+        let value = if unit == Unit::Rpm && v == 0.0 { "Stopped".into() } else { unit.format(v) };
+        Entry::new(name, name).value(value)
     };
-    let all = of(Metric::SensorsTemperature, "").chain(of(Metric::SensorsFans, "Fan"));
-    all.chain(of(Metric::GpuMemoryUsed, "Graphics memory in use")).collect()
+    s.metrics.get(metric).numbers().map(entry).collect()
 }

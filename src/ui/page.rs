@@ -639,10 +639,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     }
     let find = list.find.filter(|_| all.len() > pages::SEARCHED);
     let query = if find.is_some() { s.typed(key).trim().to_lowercase() } else { String::new() };
-    let mut found: Vec<&Entry> = all.iter().filter(|e| e.matches(&query)).collect();
-    if found.is_empty() && !query.is_empty() {
-        found = all.iter().filter(|e| e.nearly_matches(&query)).collect();
-    }
+    let found = pages::sought(&all, &query);
     if let Some(what) = find {
         let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
         let input = field(p, s, key, what, &format!("{what} ({})", all.len()));

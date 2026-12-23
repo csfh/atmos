@@ -296,7 +296,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         let highlighted = s.highlighted(&found);
         let many = found.iter().filter(|found| found.key.is_some() && found.thing.is_none()).count() == pages::MOST;
         // Only heard: whoever sees the list needs no count.
-        let said = match found.len() {
+        let said = match found.iter().filter(|found| !found.is_all()).count() {
             0 => kit::no_match(&s.search_query),
             1 => "1 result".into(),
             n if many => format!("The {n} best matches"),
@@ -433,6 +433,11 @@ fn search_field(s: &AppState, p: Paint) -> El {
             if s.searching() {
                 // With nothing to open, what was typed stays to be put right.
                 let Some(chosen) = found.get(s.highlighted(&found)) else { return };
+                if chosen.is_all() {
+                    // The focus goes to the search of that list.
+                    s.go(chosen);
+                    return tx.instant();
+                }
                 to_top(s, chosen.key.is_none().then_some(chosen.hub), tx);
                 // This clears the search.
                 s.go(chosen);
@@ -737,6 +742,7 @@ fn found_item(u: &Ui, found: Found) -> El {
     let picture = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
         Some(Look::Theme(palette)) => Some(swatch(p, *palette)),
+        Some(Look::All) => Some(icon(&icons::SEARCH, 16.0).key("icon").color(p.text_tertiary)),
         Some(Look::Page | Look::Keys(_)) | None => None,
     };
     let spoken = format!("{}, in {place}", found.name());
@@ -768,7 +774,7 @@ fn found_item(u: &Ui, found: Found) -> El {
                 .a11y_hidden()
                 .child(told_whole(
                     u,
-                    kit::marked(p, found.name(), &u.s.search_query, 3)
+                    kit::marked(p, found.name(), if found.is_all() { "" } else { &u.s.search_query }, 3)
                         .font(type_::BODY)
                         .color(p.t.text)
                         .wrap()

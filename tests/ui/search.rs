@@ -1,5 +1,6 @@
 //! The search in the sidebar, and what it leads to.
 
+use atmos::pages::Found;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
@@ -426,7 +427,7 @@ fn a_search_is_no_dead_end() {
     // Many are alike. They don't fill the results.
     press(&mut rt, "clear");
     write(&mut rt, "thing");
-    assert_eq!(rt.state.found().iter().filter(|f| f.is_shortcut()).count(), 4);
+    assert_eq!(rt.state.found().iter().filter(|f| f.is_shortcut() && !f.is_all()).count(), 4);
     press(&mut rt, "clear");
     // With a typo in it, too.
     write(&mut rt, "clipbord");
@@ -865,7 +866,7 @@ fn services_come_last() {
         write(&mut rt, query);
         let found = rt.state.found();
         assert_eq!(found[0].name(), first, "{query}");
-        assert_eq!(found.iter().filter(|f| f.is_service()).count(), 4, "{query}");
+        assert_eq!(found.iter().filter(|f| f.is_service() && !f.is_all()).count(), 4, "{query}");
         // They are below each other in this order.
         let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
         assert!(tops.is_sorted(), "{query}: {tops:?}");
@@ -876,5 +877,61 @@ fn services_come_last() {
         rt.state.clear_search();
         rt.invalidate();
         settle(&mut rt);
+    }
+}
+
+/// Where a list has more than the sidebar tells, a last row leads to all of them, and says how many. The
+/// search goes on there, with the mouse and with the keyboard.
+#[test]
+fn a_group_that_is_cut_leads_to_all() {
+    let service = |name: String, about: &str| json!({"name": name, "about": about, "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let mut rows: Vec<_> = (10..22).map(|i| service(format!("cloud-{i}.service"), "")).collect();
+    // The list also looks at what is told of them.
+    rows.push(service("other.service".into(), "Keeps the cloud tidy"));
+    for keyboard in [false, true] {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::ServicesUser, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        press(&mut rt, "search");
+        write(&mut rt, "cloud");
+        settle(&mut rt);
+        let found = rt.state.found();
+        assert_eq!(found.iter().filter(|f| f.is_service() && !f.is_all()).count(), 4);
+        let all = found.iter().find(|f| f.is_all()).expect("no way to all");
+        assert_eq!(all.name(), "Show all 13");
+        if keyboard {
+            for _ in 0..found.iter().position(Found::is_all).unwrap() {
+                key(&mut rt, Key::Down);
+            }
+            key(&mut rt, Key::Enter);
+        } else {
+            press(&mut rt, &all.row());
+        }
+        settle(&mut rt);
+        assert_eq!((rt.state.active_hub, rt.state.search_query.as_str()), (Hub::Services, ""));
+        assert_eq!(rt.state.typed("list services.user"), "cloud");
+        assert!(texts(&rt).contains(&"13 of 13".into()), "{:?}", texts(&rt));
+        // More can be typed at once.
+        write(&mut rt, "-21");
+        assert_eq!(rt.state.typed("list services.user"), "cloud-21", "keyboard: {keyboard}");
+
+        // The second list is far down. What it has is in sight, not only its search.
+        rt.state.metrics.put(Metric::ServicesSystem, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        press(&mut rt, "search");
+        write(&mut rt, "cloud");
+        settle(&mut rt);
+        let found = rt.state.found();
+        let system = found.iter().rfind(|f| f.is_all()).unwrap();
+        assert_eq!(system.section, "System services");
+        press(&mut rt, &system.row());
+        settle(&mut rt);
+        let [_, y, _, h] = rect_of(&rt, "/list services.system cloud-12.service");
+        assert!(y > 60.0 && y + h < 900.0, "keyboard: {keyboard}: {y}");
+
+        // With no more than are told there is no such row.
+        press(&mut rt, "search");
+        write(&mut rt, "cloud-21");
+        assert!(!rt.state.found().iter().any(Found::is_all));
     }
 }

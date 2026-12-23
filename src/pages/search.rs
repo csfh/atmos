@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use super::{Entry, Found, Item, Look, Mark, Thing, home_of, list_of, of, theme_place};
+use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, home_of, list_of, of, sought, theme_place};
 use crate::hub::Hub;
 use crate::metrics::{AppearanceThemesRow, Metric, Offered};
 use crate::state::AppState;
@@ -403,8 +403,31 @@ fn ranked(s: &AppState, query: &str, rank: impl Fn(&str) -> Option<usize>) -> Ve
     found.sort_by_key(|(rank, _)| *rank);
     let (keys, others): (Vec<_>, Vec<_>) = found.into_iter().map(|(_, found)| found).partition(Found::is_shortcut);
     let (services, things): (Vec<_>, Vec<_>) = others.into_iter().partition(Found::is_service);
-    let (keys, services) = (keys.into_iter().take(MOST_SHORTCUTS), services.into_iter().take(MOST_SERVICES));
-    things.into_iter().take(MOST_THINGS).chain(keys).chain(services).collect()
+    let groups = [(things, MOST_THINGS), (keys, MOST_SHORTCUTS), (services, MOST_SERVICES)];
+    groups.into_iter().flat_map(|(group, most)| shortened(s, query, group, most)).collect()
+}
+
+/// The best of what was found, and after them a way to the rest in each list that has more.
+fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Vec<Found> {
+    let rest = best.split_off(most.min(best.len()));
+    let mut cut: Vec<Found> = Vec::new();
+    for found in rest {
+        if !cut.iter().any(|other| other.key == found.key) {
+            cut.push(found);
+        }
+    }
+    let ways = cut.into_iter().filter_map(|found| {
+        let key = found.key.clone()?;
+        let all = list_of(found.hub, &key).filter(|list| list.find.is_some())?.entries(s);
+        // Its search looks at more than the names, so it is asked how many it has.
+        let count = sought(&all, &query.trim().to_lowercase()).len();
+        let listed = best.iter().filter(|other| other.key == found.key).count();
+        let thing = Thing { place: format!("{key} show all"), name: format!("Show all {count}"), look: Look::All };
+        (all.len() > SEARCHED && count > listed).then_some(Found { thing: Some(thing), ..found })
+    });
+    let ways: Vec<_> = ways.collect();
+    best.extend(ways);
+    best
 }
 
 /// What says that somebody wants to do something, not what it is about.

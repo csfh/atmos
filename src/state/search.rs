@@ -83,6 +83,9 @@ impl AppState {
 
     /// Opens what search found.
     pub fn go(&mut self, found: &Found) {
+        if let Some(list) = found.key.as_ref().filter(|_| found.is_all()) {
+            return self.go_on_in(found.hub, list);
+        }
         self.open(found.hub);
         self.sought = if found.thing.is_some() { found.place() } else { found.key.clone() };
         self.scroll_to = found.place().as_deref().map(safe);
@@ -100,12 +103,18 @@ impl AppState {
     /// Looks for what the sidebar has no result for among the packages. There are too many to read all of
     /// them for each search.
     pub fn search_packages(&mut self) {
+        self.go_on_in(Hub::Software, &format!("list {}", Metric::SoftwarePackages.name()));
+    }
+
+    /// Goes on with the search of the sidebar in a list of a page.
+    fn go_on_in(&mut self, hub: Hub, list: &str) {
         let query = self.search_query.trim().to_string();
-        self.open(Hub::Software);
+        self.open(hub);
         self.clear_search();
-        let list = format!("list {}", Metric::SoftwarePackages.name());
-        self.scroll_to = Some(safe(&list));
-        let edit = self.field(&list);
+        self.search.focused = false;
+        // Below it is what it finds.
+        (self.scroll_to, self.centered) = (Some(safe(list)), true);
+        let edit = self.field(list);
         *edit = TextEdit::new(&query);
         edit.focused = true;
     }

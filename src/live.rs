@@ -260,17 +260,21 @@ fn follow(s: &mut AppState, tx: &mut Tx) {
         let landed = *before.landed.get_or_insert(at);
         if (at - landed.min(most)).abs() > 1.0 {
             // Whoever scrolls meanwhile knows better.
-            (s.scroll_to, s.followed) = (None, None);
+            (s.scroll_to, s.followed, s.centered) = (None, None, false);
             return;
         }
         if before.waiting == waiting {
             return;
         }
     }
-    tx.scroll_into_view(key.clone());
+    if s.centered {
+        tx.scroll_center_in_instant(format!("page-scroll-{}", s.active_hub.slug()), key.clone());
+    } else {
+        tx.scroll_into_view(key.clone());
+    }
     // What is in a dialog doesn't wait for the page.
     if waiting == 0 || s.overlay.is_some() {
-        (s.scroll_to, s.followed) = (None, None);
+        (s.scroll_to, s.followed, s.centered) = (None, None, false);
     } else {
         s.followed = Some(Followed { key, waiting, landed: None });
     }

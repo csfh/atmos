@@ -47,6 +47,8 @@ pub enum Look {
     Theme(Palette),
     /// What a shortcut does, by its keys.
     Keys(String),
+    /// Not one thing, but all in its list that search finds there.
+    All,
 }
 
 /// What the setting or button with this key is called on its page, and the key of the row it is
@@ -100,16 +102,21 @@ impl Found {
         Found { hub, key: None, label: hub.label(), section: "", thing: None }
     }
 
-    /// What it is called.
     /// Whether it is a service by its name, not the page or a setting.
     pub fn is_service(&self) -> bool {
         self.hub == Hub::Services && self.thing.is_some()
     }
 
     pub fn is_shortcut(&self) -> bool {
-        self.thing.as_ref().is_some_and(|thing| matches!(thing.look, Look::Keys(_)))
+        self.hub == Hub::Keybindings && self.thing.is_some()
     }
 
+    /// Whether it leads to all that its list has, not to one thing.
+    pub fn is_all(&self) -> bool {
+        self.thing.as_ref().is_some_and(|thing| thing.look == Look::All)
+    }
+
+    /// What it is called.
     pub fn name(&self) -> &str {
         self.thing.as_ref().map_or(self.label, |thing| &thing.name)
     }

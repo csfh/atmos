@@ -344,3 +344,13 @@ pub fn tell_apart(all: &mut [Entry]) {
         }
     }
 }
+
+/// The rows that a list's own search finds for a lower-case query. If none has every word, those that do but
+/// for a typo.
+pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
+    let found: Vec<&Entry> = all.iter().filter(|entry| entry.matches(query)).collect();
+    if !found.is_empty() || query.is_empty() {
+        return found;
+    }
+    all.iter().filter(|entry| entry.nearly_matches(query)).collect()
+}

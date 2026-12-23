@@ -743,3 +743,33 @@ fn corners_follow_those_of_windows() {
     s.prefs.rounding = Some(0.0);
     assert_eq!(s.rounding(), 0.0);
 }
+
+/// All the DNS servers can be read, and nothing moves when they are.
+#[test]
+fn every_dns_server_is_told() {
+    let four = "1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001";
+    let metric = Metric::NetworkDnsServers;
+    for width in [1040.0, 560.0] {
+        let mut rt = app(machine(Hub::Network), (width, 2400.0));
+        let height = |rt: &Runtime<AppState>| {
+            rt.elements().iter().find(|e| e.path.ends_with(&format!("/{}", metric.name()))).unwrap().rect[3]
+        };
+        let before = height(&rt);
+        for servers in ["192.168.1.1", four] {
+            rt.state.metrics.put(metric, single(State::Ok, Value::Text(servers.into())));
+            rt.invalidate();
+            settle(&mut rt);
+            assert!((height(&rt) - before).abs() < 0.6, "{width}, {servers}: {before} to {}", height(&rt));
+            let all = rt.elements();
+            let end = format!("/{} value", metric.name());
+            let value = all.iter().find(|e| e.path.ends_with(&end)).unwrap();
+            assert_eq!(value.text.as_deref(), Some(servers));
+            let needs = rune::text::advance(servers, atmos::theme::type_::HINT);
+            assert!(value.rect[2] + 1.0 >= needs, "{width}: {} of {needs}", value.rect[2]);
+        }
+        let all = rt.elements();
+        let end = |of: &str| all.iter().find(|e| e.path.ends_with(of)).map(|e| e.rect[0] + e.rect[2]).unwrap();
+        let (icon, row) = (end("network.dns_servers copy/icon"), end("/network.dns_servers"));
+        assert!((row - atmos::ui::kit::ROW_PAD - icon).abs() < 0.6, "{width}: {icon} in {row}");
+    }
+}

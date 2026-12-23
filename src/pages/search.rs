@@ -65,7 +65,7 @@ const ALSO: &[(&str, &str)] = &[
     ("hardware", "about this machine computer specs specifications"),
     ("omafile", "dotfiles"),
     ("services", "systemd daemons units"),
-    ("software", "uninstall pacman aur flatpak programs update upgrade"),
+    ("software", "package uninstall pacman aur flatpak programs update upgrade"),
     ("sound", "audio headphones headset"),
     ("tweaks", "sysctl performance"),
     ("windows", "hyprland"),
@@ -136,8 +136,8 @@ const ALSO: &[(&str, &str)] = &[
     ("audio.volume", "loud louder quiet quieter"),
     ("audio.muted", "silence"),
     ("atmos.reset", "reset undo all restore original factory defaults"),
-    ("audio.test_microphone", "mic check try hear speak voice"),
-    ("audio.test", "speakers headphones try check no stereo left right"),
+    ("audio.test_microphone", "mic check try speak voice"),
+    ("audio.test", "speakers headphones try check hear no stereo left right"),
     ("capture.screenshot_folder", "folder directory"),
     ("capture.recording_folder", "folder directory"),
     ("capture.screenshot_format", "jpg jpeg webp"),
@@ -289,17 +289,28 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
 /// Whether a word of the query means a word of a place.
 type Means = fn(&str, &str) -> bool;
 
-/// Whether a word has another in it. Of three letters or less that is chance: there is a "lid" in "solid".
+/// Whether a word has another in it. Of four letters or less that is chance: there is a "lid" in "solid", and a
+/// "ping" in "typing".
 fn within(asked: &str, word: &str) -> bool {
-    asked.chars().count() > 3 && word.contains(asked)
+    asked.chars().count() > 4 && word.contains(asked)
 }
 
 /// Finds pages and settings that have every word of the query, or else the ones that have them but for a
 /// typo, or have the most of it. Pages come first, and names before descriptions.
 pub fn find(query: &str) -> Vec<Found> {
+    let query = subject(query);
     let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
     let found = guess(fitting(query), |query| by(query, &[mistyped]));
     guess(found, |query| closest(&joined(&whole(query))))
+}
+
+/// A query without what everything here is: "theme settings" are those of the theme.
+fn subject(query: &str) -> &str {
+    const KINDS: [&str; 5] = ["settings", "setting", "options", "preferences", "configuration"];
+    match query.trim_end().rsplit_once(' ') {
+        Some((rest, last)) if !rest.trim().is_empty() && KINDS.contains(&last.to_lowercase().as_str()) => rest,
+        _ => query,
+    }
 }
 
 /// "Wi-fi" is one word, or it would find whatever has a "wi" and a "fi". "Sound/volume" is two.
@@ -319,6 +330,7 @@ pub fn fitting(query: &str) -> Vec<Found> {
 /// Whether one of these pages and settings is called what is asked for, or also called that. The others only
 /// tell of it.
 pub fn any_called(found: &[Found], query: &str) -> bool {
+    let query = subject(query);
     let (parts, whole) = (plain(query), whole(query));
     let ways = [&joined(&whole), &whole, &parts];
     let begins = |words: &[String], asked: &String| words.iter().any(|word| word.starts_with(asked.as_str()));
@@ -482,22 +494,37 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
 
 /// What says that somebody wants to do something, not what it is about.
 const ASIDE: &[&str] = &[
-    "and",
     "adjust",
-    "check",
-    "open",
+    "and",
+    "can",
     "change",
+    "check",
+    "choose",
+    "config",
+    "configuration",
     "configure",
+    "disable",
     "edit",
+    "enable",
     "for",
+    "from",
     "get",
     "how",
     "make",
+    "manager",
     "my",
     "off",
+    "open",
+    "options",
+    "preferences",
+    "select",
     "set",
+    "setting",
+    "settings",
     "the",
     "turn",
+    "use",
+    "where",
     "with",
 ];
 
@@ -712,6 +739,8 @@ mod tests {
             ("border width", Hub::Windows, "Border"),
             ("folder", Hub::Capture, "Save screenshots in"),
             ("remove app", Hub::Software, "Installed packages"),
+            ("disable animations", Hub::Windows, "Animations"),
+            ("can't hear anything", Hub::Sound, "Test the sound"),
             ("running programs", Hub::Sentinel, "Busiest programs"),
         ] {
             let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
@@ -730,6 +759,13 @@ mod tests {
             ("default apps", Hub::Defaults, "Defaults"),
             ("144hz", Hub::Displays, "Refresh rate"),
             ("root", Hub::Security, "Skip password prompts"),
+            // What says nothing about what is looked for.
+            ("theme settings", Hub::Appearance, "Appearance"),
+            ("wifi settings", Hub::Network, "Network"),
+            ("window manager", Hub::Windows, "Windows"),
+            ("network manager", Hub::Network, "Network"),
+            ("package manager", Hub::Software, "Software"),
+            ("task manager", Hub::Monitor, "Busiest programs"),
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}");
         }
@@ -737,8 +773,11 @@ mod tests {
         let default = find("default");
         assert!(default[..5].iter().all(|f| f.hub == Hub::Defaults), "{default:?}");
         assert!(default.iter().all(|f| f.hub != Hub::Tweaks), "{default:?}");
-        // Three letters in the middle of a word are chance.
-        assert!(find("lid").is_empty());
+        // Four letters in the middle of a word are chance.
+        assert!(find("lid").is_empty() && find("ping").is_empty());
+        let labels = |query| find(query).into_iter().map(|f| f.label).collect::<Vec<_>>();
+        assert_eq!(labels("sound settings"), labels("sound"));
+        assert!(labels("save settings").contains(&"Save settings to a file"));
         // The page about the machine, not the first setting that tells about something.
         assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
     }

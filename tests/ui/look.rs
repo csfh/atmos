@@ -399,8 +399,11 @@ fn each_display_has_a_card() {
     settle(&mut rt);
     let (left, right) = (rect_of(&rt, "/card DP-1"), rect_of(&rt, "/card eDP-1"));
     assert!(left[1] + left[3] < right[1], "{left:?} {right:?}");
-    let scale = rect_of(&rt, "/list displays.connected DP-1 Scale row");
-    assert!(scale[1] > left[1] && scale[1] + scale[3] <= left[1] + left[3], "{scale:?} isn't in {left:?}");
+    // The first has the row that search leads to.
+    for (row, card) in [("Scale", left), ("eDP-1 Scale row", right)] {
+        let scale = rect_of(&rt, &format!("/list displays.connected {row}"));
+        assert!(scale[1] > card[1] && scale[1] + scale[3] <= card[1] + card[3], "{scale:?} isn't in {card:?}");
+    }
     let identify = rect_of(&rt, "/displays.identify button");
     assert!(right[1] + right[3] < identify[1]);
 

@@ -1085,14 +1085,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let mut out = vec![row];
     if several {
         for one in &entry.picks {
-            out.push(setting_row(
-                p,
-                &safe(&format!("{key} {} row", one.label)),
-                one.label,
-                "",
-                &Progress::default(),
-                pick(one),
-            ));
+            // Who searched for it is led to the first.
+            let key = if i == 0 { format!("{list} {}", one.label) } else { format!("{key} {} row", one.label) };
+            let row = setting_row(p, &safe(&key), one.label, "", &Progress::default(), pick(one));
+            out.push(if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row });
         }
     }
     if let Some(slide) = &entry.slide {

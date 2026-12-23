@@ -97,6 +97,10 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.font", "typeface fonts"),
     ("system.boot_colors", "plymouth splash"),
     ("displays.night_light", "blue light mode eye strain"),
+    ("displays.brightness", "screen monitor backlight dim darker brighter"),
+    ("list displays.connected Resolution", "screen monitor refresh rate hz 4k"),
+    ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom"),
+    ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn"),
     ("windows.corners", "rounded radius"),
     ("windows.layout", "layout floating split"),
     ("windows.gaps_in", "spacing"),
@@ -168,6 +172,9 @@ const ALSO: &[(&str, &str)] = &[
     ("security.key", "yubikey fido passkey"),
     ("list environment.variables", "proxy"),
 ];
+
+/// The settings that each item of a list has, in a row of their own. Search leads to those of the first.
+const WITHIN: &[(Metric, &[&str])] = &[(Metric::DisplaysConnected, &["Resolution", "Scale", "Rotation"])];
 
 /// A page or a row, and what it can be found by.
 struct Place {
@@ -243,8 +250,21 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
                     also: also(&key),
                     about,
                     page: words(hub.label()),
-                    found: Found { hub, key: Some(key), label, section: section.title, thing: None },
+                    found: Found { hub, key: Some(key.clone()), label, section: section.title, thing: None },
                 });
+                let rows = WITHIN
+                    .iter()
+                    .filter(|(table, _)| matches!(item, Item::List(_)) && item.metrics().first() == Some(table));
+                for &label in rows.flat_map(|(_, rows)| *rows) {
+                    let key = format!("{key} {label}");
+                    places.push(Place {
+                        label: words(label),
+                        also: also(&key),
+                        about: words(section.title),
+                        page: words(hub.label()),
+                        found: Found { hub, key: Some(key), label, section: section.title, thing: None },
+                    });
+                }
             }
         }
     }
@@ -656,6 +676,12 @@ mod tests {
             ("factory reset", Hub::Changes, "Undo all changes"),
             ("undo", Hub::Changes, "Undo all changes"),
             ("bar bottom", Hub::Bar, "Position"),
+            ("screen brightness", Hub::Displays, "Brightness"),
+            ("brightness", Hub::Displays, "Brightness"),
+            ("resolution", Hub::Displays, "Resolution"),
+            ("refresh rate", Hub::Displays, "Resolution"),
+            ("display scaling", Hub::Displays, "Scale"),
+            ("rotate screen", Hub::Displays, "Rotation"),
         ] {
             let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
             assert!(found.contains(&(hub, label)), "{query}: {found:?}");

@@ -242,7 +242,7 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
 /// Whatever search leads to is there on its page.
 #[test]
 fn what_search_finds_is_on_its_page() {
-    for query in ["accent", "palette", "cpu", "wifi", "avatar", "uninstall", "gpu"] {
+    for query in ["accent", "palette", "cpu", "wifi", "avatar", "uninstall", "gpu", "resolution", "rotate"] {
         for found in atmos::pages::find(query) {
             let Some(row) = found.place().map(|key| key.replace('/', "∕")) else { continue };
             let rt = app(machine(found.hub), (1040.0, 900.0));
@@ -546,6 +546,7 @@ fn what_search_opens_has_the_focus() {
         ("sys-ok", Hub::Services, "list services.system sys-ok.service button 0"),
         ("latte", Hub::Appearance, "theme-catppuccin-latte"),
         ("dark mode", Hub::Appearance, "appearance.dark"),
+        ("orientation portrait", Hub::Displays, "list displays.connected eDP-1 Rotation-trigger"),
     ];
     for (asked, hub, control) in opens {
         for (width, read) in [(1040.0, true), (600.0, true), (1040.0, false), (600.0, false)] {

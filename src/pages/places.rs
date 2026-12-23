@@ -22,7 +22,10 @@ impl Found {
     /// What has to be read before it is there. For what is drawn that is all of the page.
     pub fn metrics(&self) -> Vec<Metric> {
         let mut items = of(self.hub).iter().flat_map(|section| section.items);
-        let item = items.find(|item| self.key.as_ref().is_some_and(|key| item.key() == *key));
+        // A row within a list has the key of the list and its own name.
+        let within = |list: &str, key: &str| key.strip_prefix(list).is_some_and(|row| row.starts_with(' '));
+        let of = |item: &Item, key: &str| item.key() == key || !item.key().is_empty() && within(&item.key(), key);
+        let item = items.find(|item| self.key.as_ref().is_some_and(|key| of(item, key)));
         item.map_or_else(|| metrics(self.hub), |item| item.metrics().to_vec())
     }
 }

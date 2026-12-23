@@ -100,7 +100,7 @@ page! { MONITOR
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
     "Temperature sensors" [list(&[M::SensorsTemperature], lists::temperatures, "No temperature sensors").item()]
-    "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans were found").item()]
+    "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]
     "Graphics memory in use" [list(&[M::GpuMemoryUsed], lists::graphics_memory, "No graphics card reports this").item()]
     "History recording" [
         set(M::HistoryCollecting, "Record history in the background",
@@ -328,7 +328,7 @@ page! { HARDWARE
         set(M::HardwareBios, "Firmware", ""),
     ]
     "Graphics cards" [list(&[M::HardwareGraphics], lists::graphics, "No graphics card").item()]
-    "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No memory modules found").item()]
+    "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No memory modules").item()]
     "Related" [Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::Monitor)]
 }
 

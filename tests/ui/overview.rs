@@ -191,7 +191,7 @@ fn each_kind_of_sensor_has_a_section() {
     s.metrics.put(Metric::GpuMemoryUsed, one(1_073_741_824.0));
     let all = texts(&app(s, (1040.0, 5000.0)));
     let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
-    let want = ["Temperature sensors", "Card", "47 °C", "Fan speeds", "No fans were found"];
+    let want = ["Temperature sensors", "Card", "47 °C", "Fan speeds", "No fans"];
     assert_eq!(all[from..][..5], want);
     assert_eq!(all[from + 5..][..3], ["Graphics memory in use", "Card", "1.0 GB"]);
 }

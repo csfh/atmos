@@ -155,6 +155,7 @@ const ALSO: &[(&str, &str)] = &[
     ("defaults.browser", "default web"),
     ("defaults.terminal", "default console"),
     ("defaults.editor", "default text"),
+    ("defaults.agent", "default"),
     ("list apps.startup", "autostart startup boot apps"),
     ("list software.packages", "uninstall remove"),
     // Admin
@@ -205,9 +206,10 @@ fn plain(text: &str) -> Vec<String> {
 }
 
 /// A hint without what it tells of being used, which is the same for many: who looks for the password
-/// doesn't look for all that ask for it.
+/// doesn't look for all that ask for it, nor who looks for default apps for what the kernel's defaults are.
 fn what_it_is(hint: &str) -> String {
-    let used = ["Asks for", "Asks you", "Opens in a terminal", "You will need"];
+    let used =
+        ["Asks for", "Asks you", "Opens in a terminal", "You will need", "Linux\u{a0}default", "Arch\u{a0}Linux"];
     let told = hint.split_inclusive(". ").filter(|sentence| !used.iter().any(|begins| sentence.starts_with(begins)));
     told.collect()
 }
@@ -705,6 +707,10 @@ mod tests {
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}");
         }
+        // The apps first, and not what the kernel's defaults are.
+        let default = find("default");
+        assert!(default[..5].iter().all(|f| f.hub == Hub::Defaults), "{default:?}");
+        assert!(default.iter().all(|f| f.hub != Hub::Tweaks), "{default:?}");
         // Three letters in the middle of a word are chance.
         assert!(find("lid").is_empty());
         // The page about the machine, not the first setting that tells about something.

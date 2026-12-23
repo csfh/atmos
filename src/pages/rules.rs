@@ -21,19 +21,24 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
 }
 
 /// What this machine doesn't have, for a setting that is there all the same. It says so only once
-/// that is known for sure.
+/// that is known.
 pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
     use Metric as M;
     let touchpad = matches!(
         metric,
         M::InputTouchpadNaturalScroll | M::InputTapToClick | M::InputDisableWhileTyping | M::InputTouchpadScrollFactor
     );
+    const NONE: &str = "no touchpad";
     let none = || {
+        // Until the devices are read, it is as it was the last time.
+        if s.metrics.get(M::InputDevices).state == State::Pending {
+            return s.prefs.missing.get(metric.name()).is_some_and(|why| why == NONE);
+        }
         // An old list will do, or all would move when atmosd goes.
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
             && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
     };
-    (touchpad && none()).then_some("no touchpad")
+    (touchpad && none()).then_some(NONE)
 }
 
 /// Whether a setting is in a list instead, for each of several that have it.

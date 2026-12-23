@@ -4,7 +4,6 @@ use rune::TextEdit;
 
 use super::AppState;
 use super::visits::Landing;
-use crate::metrics::State;
 use crate::pages::{self, Found, Item};
 use crate::ui::kit::safe;
 
@@ -14,7 +13,7 @@ impl AppState {
         let Some(key) = self.seeking.take() else { return false };
         let items = || pages::of(self.active_hub).iter().flat_map(|section| section.items);
         let lists = || items().filter_map(|item| if let Item::List(list) = item { Some((item, list)) } else { None });
-        if lists().any(|(_, list)| list.metrics.iter().any(|m| self.metrics.get(*m).state == State::Pending)) {
+        if lists().any(|(_, list)| list.metrics.iter().any(|m| self.metrics.awaits(*m))) {
             self.seeking = Some(key);
             return false;
         }

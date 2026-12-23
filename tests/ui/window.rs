@@ -266,7 +266,7 @@ fn going_back_leads_to_where_one_was() {
     assert_eq!(rt.state.active_hub, Hub::Software);
     rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
     for metric in atmos::pages::metrics(Hub::Software) {
-        if rt.state.metrics.get(metric).state == State::Pending {
+        if rt.state.metrics.awaits(metric) {
             rt.state.metrics.put(metric, reading(State::Unavailable, []));
         }
     }
@@ -303,7 +303,8 @@ fn going_back_leads_to_where_one_was() {
     }
 
     for (to, hub) in [("forward", Hub::Sound), ("back", Hub::Software)] {
-        for _ in 0..90 {
+        // Past every package.
+        for _ in 0..900 {
             if !rt.elements().iter().any(|e| e.focused && e.path.ends_with(&format!("/{to}"))) {
                 key(&mut rt, Key::Tab);
             }

@@ -9,7 +9,7 @@ mod generated;
 mod link;
 pub mod wire;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -299,6 +299,13 @@ pub struct History {
     pub points: BTreeMap<String, Vec<[f64; 4]>>,
 }
 
+impl History {
+    /// Whether it is as long as this chart.
+    fn fits(&self, chart: &Chart) -> bool {
+        (self.to - self.from - chart.span_ms).abs() < 1000
+    }
+}
+
 /// What a page charts, and how it is asked for again.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Chart {
@@ -434,9 +441,15 @@ struct Made {
 pub struct Feed {
     /// Each is replaced or copied to change it, so one that is held elsewhere stays as it was.
     readings: BTreeMap<Metric, Rc<Reading>>,
+    /// What was read last of those that aren't watched now. A page that is opened again shows it at once.
+    kept: BTreeMap<Metric, Rc<Reading>>,
+    /// The watched ones that are still what was kept.
+    dated: BTreeSet<Metric>,
     /// The open charts, or why there is none.
     history: BTreeMap<Metric, Result<History, String>>,
     charts: Vec<Chart>,
+    /// The charts that were open before, as they were then.
+    kept_charts: BTreeMap<Metric, History>,
     /// What [`Feed::look_back`] asked for, once it is there.
     past: Option<History>,
     /// When to ask for the charts again, on Rune's clock.
@@ -495,10 +508,23 @@ impl Feed {
         self.link = Some(Link::told(vec![News::Reading(metric, reading)]));
     }
 
-    /// Keeps the charts of an open page current, and drops the others.
+    /// Keeps the charts of an open page current, and the others as they are.
     pub fn follow_charts(&mut self, charts: &[Chart], clock: f64) {
         if self.charts != charts {
-            self.history.retain(|metric, _| charts.iter().any(|c| c.metric == *metric));
+            for (metric, history) in std::mem::take(&mut self.history) {
+                if charts.iter().any(|c| c.metric == metric) {
+                    self.history.insert(metric, history);
+                } else if let Ok(history) = history {
+                    self.kept_charts.insert(metric, history);
+                }
+            }
+            for chart in charts {
+                if !self.history.contains_key(&chart.metric)
+                    && let Some(history) = self.kept_charts.remove(&chart.metric).filter(|h| h.fits(chart))
+                {
+                    self.history.insert(chart.metric, Ok(history));
+                }
+            }
             self.charts = charts.to_vec();
             self.charts_due = 0.0;
         }
@@ -792,7 +818,7 @@ impl Feed {
 
     /// Whether anything was read yet.
     pub fn heard(&self) -> bool {
-        self.readings.values().any(|r| r.state != State::Pending)
+        self.readings.iter().any(|(metric, r)| r.state != State::Pending && !self.dated.contains(metric))
     }
 
     /// Looks for atmosd at once, rather than when it is time to.
@@ -869,14 +895,37 @@ impl Feed {
         }
     }
 
-    /// Watches exactly these. A metric that wasn't watched starts as pending.
+    /// Tells why this machine didn't have some of the metrics the last time. It is taken to be so still, until
+    /// they are read: their pages would make room for them, only to close it again.
+    pub fn expect(&mut self, missing: impl IntoIterator<Item = (Metric, String)>) {
+        for (metric, reason) in missing {
+            let reading = Reading { state: State::Unavailable, reason: Some(reason), ..Reading::default() };
+            self.kept.insert(metric, reading.into());
+        }
+    }
+
+    /// Watches exactly these. A metric that wasn't watched starts as it was read last, or else as pending.
     pub fn watch(&mut self, metrics: &[Metric]) {
         if self.readings.len() == metrics.len() && metrics.iter().all(|m| self.readings.contains_key(m)) {
             return;
         }
-        self.readings.retain(|m, _| metrics.contains(m));
+        for (metric, reading) in std::mem::take(&mut self.readings) {
+            if metrics.contains(&metric) {
+                self.readings.insert(metric, reading);
+            } else if reading.state != State::Pending {
+                self.kept.insert(metric, reading);
+            }
+        }
+        self.dated.retain(|m| self.readings.contains_key(m));
         for &metric in metrics {
-            self.readings.entry(metric).or_default();
+            self.readings.entry(metric).or_insert_with(|| {
+                let kept = self.kept.remove(&metric);
+                if kept.is_some() {
+                    self.dated.insert(metric);
+                    self.given = true;
+                }
+                kept.unwrap_or_default()
+            });
         }
         if let Some(link) = &self.link {
             link.want(metrics);
@@ -895,16 +944,21 @@ impl Feed {
                 News::Reading(metric, reading) => {
                     if let Some(shown) = self.readings.get_mut(&metric) {
                         changed |= !shown.same(&reading);
-                        self.awaited |= shown.state == State::Pending && reading.state != State::Pending;
+                        let first = shown.state == State::Pending || self.dated.contains(&metric);
+                        if reading.state != State::Pending {
+                            self.dated.remove(&metric);
+                            self.awaited |= first;
+                        } else if first {
+                            // atmosd is still reading it. What was there says more than that.
+                            continue;
+                        }
                         *shown = reading.into();
                     }
                 }
                 News::History(metric, history) => {
                     // An answer about another span is late.
                     let asked = self.charts.iter().find(|c| c.metric == metric);
-                    let fits = history
-                        .as_ref()
-                        .map_or(true, |h| asked.is_some_and(|c| (h.to - h.from - c.span_ms).abs() < 1000));
+                    let fits = history.as_ref().map_or(true, |h| asked.is_some_and(|c| h.fits(c)));
                     if asked.is_some() && fits {
                         self.awaited |= self.history.insert(metric, history).is_none();
                         changed = true;
@@ -930,7 +984,8 @@ impl Feed {
                 }
                 News::Lost(reason) => {
                     changed = true;
-                    self.readings.values_mut().for_each(|r| Rc::make_mut(r).lose());
+                    let all = self.readings.values_mut().chain(self.kept.values_mut());
+                    all.for_each(|r| Rc::make_mut(r).lose());
                     // The first time is what was asked for. After that it failed to start.
                     self.restarting &= self.lost.is_none();
                     self.lost = Some(reason);
@@ -946,6 +1001,21 @@ impl Feed {
             }
         }
         changed
+    }
+
+    /// Whether a metric is being watched.
+    pub fn followed(&self, metric: Metric) -> bool {
+        self.readings.contains_key(&metric)
+    }
+
+    /// Whether what there is of a metric was kept from before, and it isn't read again yet.
+    pub fn is_dated(&self, metric: Metric) -> bool {
+        self.dated.contains(&metric)
+    }
+
+    /// Whether a reading of a metric is on its way: there is none yet, or only what was kept.
+    pub fn awaits(&self, metric: Metric) -> bool {
+        self.get(metric).state == State::Pending || self.is_dated(metric) && self.lost.is_none()
     }
 
     /// The latest reading, pending when the metric isn't watched.
@@ -975,6 +1045,7 @@ impl Feed {
     /// Puts a reading in place, for tests.
     pub fn put(&mut self, metric: Metric, reading: Reading) {
         self.readings.insert(metric, reading.into());
+        self.dated.remove(&metric);
         self.given = true;
     }
 

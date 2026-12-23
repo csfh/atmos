@@ -31,6 +31,8 @@ pub struct Prefs {
     pub rounding: Option<f64>,
     /// The room each list took when its page was last open, so it is kept while the list is read.
     pub lists: BTreeMap<String, Room>,
+    /// What this machine didn't have the last time, by metric, and why.
+    pub missing: BTreeMap<String, String>,
     /// The problems that aren't counted, see [`crate::pages::problem_key`].
     ignored: Vec<String>,
     /// How far back the charts go, by its label.
@@ -140,6 +142,24 @@ impl Prefs {
     pub fn remember_rounding(&mut self, px: f64) {
         if self.rounding != Some(px) {
             self.rounding = Some(px);
+            let _ = self.save();
+        }
+    }
+
+    /// Remembers which of these the machine doesn't have.
+    pub fn remember_missing(&mut self, read: impl Iterator<Item = (Metric, Option<String>)>) {
+        let mut changed = false;
+        for (metric, missing) in read {
+            let had = self.missing.get(metric.name());
+            if had != missing.as_ref() {
+                changed = true;
+                match missing {
+                    Some(why) => self.missing.insert(metric.name().into(), why),
+                    None => self.missing.remove(metric.name()),
+                };
+            }
+        }
+        if changed {
             let _ = self.save();
         }
     }

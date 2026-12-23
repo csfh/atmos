@@ -39,6 +39,8 @@ pub enum Pages {
 
 pub struct AppState {
     pub active_hub: Hub,
+    /// Pages that are likely to be opened next, which are read until they have been once.
+    pub near: Vec<Hub>,
     /// Everything atmosd reports, and what it was asked to change.
     pub metrics: Feed,
     /// The pictures on the open page.
@@ -209,6 +211,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             active_hub: Hub::Home,
+            near: Vec::new(),
             metrics: Feed::default(),
             pictures: RefCell::default(),
             prefs: Prefs::unsaved(),
@@ -299,7 +302,10 @@ impl AppState {
     /// The state of a window that opens as the last one was left.
     pub fn remembering(prefs: Prefs) -> AppState {
         let (span, turned) = prefs.views();
-        AppState { prefs, span, turned, ..AppState::default() }
+        let mut s = AppState { prefs, span, turned, ..AppState::default() };
+        let missing = s.prefs.missing.iter();
+        s.metrics.expect(missing.filter_map(|(name, why)| Some((Metric::from_name(name)?, why.clone()))));
+        s
     }
 
     /// Remembers where the focus is, or where it is just leaving.
@@ -312,6 +318,7 @@ impl AppState {
     /// that somebody is about to type one.
     pub fn followed_metrics(&self) -> Vec<Metric> {
         let mut all = pages::metrics(self.active_hub);
+        all.extend(self.near.iter().flat_map(|&hub| pages::metrics(hub)));
         if self.search.focused || self.searching() {
             all.extend(pages::THINGS);
         }

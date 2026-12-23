@@ -4,10 +4,11 @@ use std::time::Duration;
 
 use rune::{Spring, Tx};
 
+use crate::hub::Hub;
 use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric, State, Work};
 use crate::pages;
 use crate::state::{AppState, Followed, Landing, Pages, Ringed};
-use crate::ui::page;
+use crate::ui::{charts, page};
 
 /// How far back the recent samples of processor usage go, in milliseconds.
 pub const RECENT: i64 = 120_000;
@@ -35,6 +36,8 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         // The field left with the focus, and Rune only takes it from one that is there.
         s.search.focused = false;
     }
+    let near = std::mem::take(&mut s.near);
+    s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());
     s.metrics.follow_charts(&pages::charts(s.active_hub, s.span), clock);
     let asked = s.metrics.table::<AtmosTrialsRow>().len();
@@ -225,9 +228,9 @@ fn is_over(what: &mut Option<(String, Option<f64>)>, seconds: f64, clock: f64, t
     false
 }
 
-/// How many readings of the open page are still to come.
-fn waiting(s: &AppState) -> usize {
-    pages::metrics(s.active_hub).iter().filter(|m| s.metrics.get(**m).state == State::Pending).count()
+/// How many readings of a page are still to come.
+fn waiting(s: &AppState, hub: Hub) -> usize {
+    pages::metrics(hub).iter().filter(|m| s.metrics.awaits(**m)).count()
 }
 
 /// Keeps the open page in view in the sidebar: when another is opened, and when the list of pages is
@@ -250,7 +253,7 @@ fn reveal(s: &mut AppState, tx: &mut Tx) {
 /// scrolled to again with each reading, until all are there.
 fn follow(s: &mut AppState, tx: &mut Tx) {
     let Some(key) = s.scroll_to.clone() else { return };
-    let waiting = waiting(s);
+    let waiting = waiting(s, s.active_hub);
     let [at, most] = s.scrolled.get();
     if let Some(before) = s.followed.as_mut().filter(|before| before.key == key) {
         let landed = *before.landed.get_or_insert(at);
@@ -295,12 +298,32 @@ fn land(s: &mut AppState) -> bool {
 
 /// Remembers the room that the lists of the page take, once for each time it is opened.
 fn measure(s: &mut AppState) {
+    let read = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
+        let now = s.metrics.get(metric);
+        match now.state {
+            State::Ok => Some((metric, pages::lacks(s, metric).map(Into::into))),
+            State::Unavailable => Some((metric, now.reason.clone())),
+            _ => None,
+        }
+    });
+    let read: Vec<_> = read.collect();
+    s.prefs.remember_missing(read.into_iter());
     // One that couldn't be read will take another room the next time.
-    let read = |s: &AppState, table| matches!(s.metrics.get(table).state, State::Ok | State::Unavailable);
+    let read = |s: &AppState, table| {
+        !s.metrics.is_dated(table) && matches!(s.metrics.get(table).state, State::Ok | State::Unavailable)
+    };
     let new: Vec<_> = page::lists(s.active_hub)
         .filter(|(key, table, _)| !s.measured.contains(key) && read(s, *table))
         .map(|(key, _, room)| (key, room(s)))
         .collect();
+    let legends: Vec<_> = pages::charts(s.active_hub, s.span)
+        .iter()
+        .filter_map(|chart| charts::legend(s, chart.metric))
+        .filter(|(key, room)| s.prefs.lists.get(key) != Some(room))
+        .collect();
+    if !legends.is_empty() {
+        s.prefs.remember_lists(legends);
+    }
     if !new.is_empty() {
         s.measured.extend(new.iter().map(|(key, _)| key.clone()));
         s.prefs.remember_lists(new);
@@ -312,7 +335,7 @@ fn measure(s: &mut AppState) {
 fn resume(s: &mut AppState, tx: &mut Tx) {
     let Some(y) = s.resume else { return };
     let [at, most] = s.scrolled.get();
-    let waiting = waiting(s) > 0;
+    let waiting = waiting(s, s.active_hub) > 0;
     // Whoever scrolls meanwhile knows better.
     let moved = at > 0.0 && (at - y.min(most)).abs() > 1.0;
     if !moved {

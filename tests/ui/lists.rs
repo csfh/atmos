@@ -646,7 +646,7 @@ fn what_is_removed_hands_on_the_focus() {
 #[test]
 fn the_first_control_of_a_row_is_known() {
     use atmos::pages::{Found, Item};
-    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+    let mut rt = app(crate::unread(Hub::Home, AppState::default().prefs), (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
     key(&mut rt, Key::Text("/".into()));

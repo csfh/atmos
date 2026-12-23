@@ -168,6 +168,83 @@ fn nothing_moves_as_the_readings_come() {
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
+/// A page that was open before shows what was read then, from its first frame on, until it is read again.
+#[test]
+fn a_page_opened_again_is_there_at_once() {
+    let blanks = |rt: &Runtime<AppState>| {
+        rt.elements().iter().filter(|e| !e.exiting && e.label.as_deref() == Some("Reading")).count()
+    };
+    let mut rt = app(machine(Hub::Windows), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let there = texts(&rt);
+    rt.update(|s, _| s.open(Hub::Favorites));
+    settle(&mut rt);
+    assert!(!rt.state.metrics.followed(Metric::WindowsGapsIn), "it is still read");
+    rt.update(|s, _| s.open(Hub::Windows));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(blanks(&rt), 0);
+    assert!(rt.state.metrics.is_dated(Metric::WindowsGapsIn));
+    settle(&mut rt);
+    assert_eq!(texts(&rt), there);
+}
+
+/// What the machine didn't have the last time gets no room in the next window, and one that has come since
+/// is remembered no more.
+#[test]
+fn what_is_missing_is_known_the_next_time() {
+    let mut rt = app(machine(Hub::Power), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let none = Reading { state: State::Unavailable, reason: Some("no battery".into()), ..Reading::default() };
+    rt.update(|s, _| s.metrics.put(Metric::BatteryCharge, none));
+    settle(&mut rt);
+    let prefs = rt.state.prefs.clone();
+    assert_eq!(prefs.missing.get("battery.charge").map(String::as_str), Some("no battery"));
+
+    let next = AppState::remembering(prefs);
+    let mut rt = app(AppState { active_hub: Hub::Power, ..next }, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let said = texts(&rt);
+    assert!(said.iter().any(|t| t == "No battery"), "{:?}", &said[40..]);
+    assert!(!rt.state.metrics.heard(), "nothing was read yet");
+    rt.update(|s, _| {
+        s.metrics.put(Metric::BatteryCharge, crate::single(State::Ok, atmos::metrics::Value::Number(50.0)))
+    });
+    settle(&mut rt);
+    assert!(!rt.state.prefs.missing.contains_key("battery.charge"));
+}
+
+/// Without a touchpad its settings are one line, also while the page is read the next time.
+#[test]
+fn a_missing_touchpad_is_known_the_next_time() {
+    let mut s = machine(Hub::Input);
+    s.metrics.put(Metric::InputDevices, reading(State::Ok, []));
+    let mut rt = app(s, (1040.0, 1400.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let was = rect_of(&rt, "/section-1");
+    let next = AppState { active_hub: Hub::Input, ..AppState::remembering(rt.state.prefs.clone()) };
+    let mut rt = app(next, (1040.0, 1400.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    assert_eq!(rect_of(&rt, "/section-1"), was);
+}
+
+/// The page that the pointer comes to is read before it is pressed.
+#[test]
+fn a_page_is_read_ahead() {
+    let mut rt = app(unread(Hub::Home, AppState::default().prefs), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let follows = |rt: &Runtime<AppState>| rt.state.metrics.followed(Metric::WindowsGapsIn);
+    assert!(!follows(&rt));
+    let (x, y) = rt.find("nav-windows").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert!(follows(&rt));
+}
+
 /// What stands for a list that is being read stays in its card, and apart from each other.
 #[test]
 fn lists_being_read_stay_in_their_cards() {

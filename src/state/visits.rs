@@ -78,6 +78,10 @@ impl AppState {
     pub fn walk(&mut self, hub: Hub) {
         self.open(hub);
         self.walking = true;
+        // It goes on to one beside it.
+        let at = Hub::ALL.iter().position(|&h| h == hub).unwrap_or(0);
+        self.near =
+            [at.checked_sub(1), Some(at + 1)].into_iter().flatten().filter_map(|i| Hub::ALL.get(i).copied()).collect();
     }
 
     fn visit(&self) -> Visit {

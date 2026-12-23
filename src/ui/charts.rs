@@ -6,6 +6,7 @@ use rune::tok::space;
 use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row, text};
 
 use crate::metrics::{History, Metric, State, Unit, Value};
+use crate::prefs::Room;
 use crate::state::AppState;
 use crate::theme::{LINES, type_};
 use crate::ui::kit::{Ringed, Ui, card, floating, heard, placeholder, pops, skeleton_line, told_whole};
@@ -188,7 +189,9 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let legend = || col().key("legend").w_full().gap(space::S1);
     if reading {
         // The names of its lines will take this many rows.
+        let before = s.prefs.lists.get(&legend_key(metric)).map(|room| room.rows);
         let names = match (now.values.len(), metric) {
+            _ if before.is_some() => before.unwrap_or(0),
             // What most machines have.
             (0, Metric::SensorsTemperature) => LINES,
             (0, Metric::SensorsFans) => 2,
@@ -338,6 +341,18 @@ fn ago(time: f64) -> String {
 /// How far below the top of a plot a value is drawn.
 fn height_of(value: f64, top: f64) -> f32 {
     (1.0 - (value / top).clamp(0.0, 1.0) as f32) * (HEIGHT - 2.0) + 1.0
+}
+
+/// What the length of a chart's legend is remembered by.
+fn legend_key(metric: Metric) -> String {
+    format!("chart {}", metric.name())
+}
+
+/// The room of a chart's legend, in names, and what it is remembered by. None before the chart is read.
+pub fn legend(s: &AppState, metric: Metric) -> Option<(String, Room)> {
+    let history = s.metrics.history(metric)?.ok()?;
+    let lines = drawn(s, metric, history).0.len();
+    Some((legend_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0 }))
 }
 
 /// The lines that a metric's chart has, and how many there are in all.

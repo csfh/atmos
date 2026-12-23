@@ -56,8 +56,9 @@ pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     setting_row(p, metric.name(), label, hint, &Progress::default(), blank)
 }
 
-/// Rows of a list that is being read, in the room it took the last time, with or without `icons`.
-pub fn skeleton_items(p: Paint, key: &str, icons: bool, room: Option<Room>) -> Vec<El> {
+/// Rows of a list that is being read, in the room it took the last time, with or without `icons`. One that
+/// is searched when it is long has a field above them then.
+pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Option<Room>) -> Vec<El> {
     const WIDTHS: [f32; 3] = [128.0, 168.0, 104.0];
     let room = room.unwrap_or(Room { rows: WIDTHS.len(), height: WIDTHS.len() as f32 * TALL_ROW });
     if room.rows == 0 {
@@ -65,7 +66,15 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, room: Option<Room>) -> V
         let note = skeleton_line(p, "note", type_::HINT, 168.0);
         return vec![row().key(safe(&format!("{key} reading"))).w_full().px(ROW_PAD).py(space::S2).child(note)];
     }
+    // The field takes the first of the rows.
+    let field = searched && room.rows > crate::pages::SEARCHED + 1;
+    const FIELD: f32 = CONTROL + 2.0 * space::S2;
+    let room = if field { Room { rows: room.rows - 1, height: room.height - FIELD } } else { room };
     let height = room.height / room.rows as f32;
+    let field = field.then(|| {
+        let blank = skeleton(p, "field", 0.0, CONTROL).w_full();
+        row().key(safe(&format!("{key} reading field"))).w_full().px(ROW_PAD).py(space::S2).child(blank)
+    });
     let item = |i: usize| {
         let w = WIDTHS[i % WIDTHS.len()];
         // Both may be shorter where there is less room, instead of pushing the rest out of the card.
@@ -82,5 +91,5 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, room: Option<Room>) -> V
             .child(labels)
             .child(skeleton(p, "control", 56.0, 12.0).ml(space::S3))
     };
-    (0..room.rows).map(item).collect()
+    field.into_iter().chain((0..room.rows).map(item)).collect()
 }

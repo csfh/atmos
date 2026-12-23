@@ -85,7 +85,8 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
         let rule = rules.iter().find(|r| r.workspace == name);
         let windows = open.iter().find(|w| w.name == name).map_or(0.0, |w| w.windows);
         let detail = match windows as u32 {
-            0 => String::new(),
+            // It has as many lines as with windows, so that nothing below it moves as they come and go.
+            0 => "No windows".into(),
             1 => "1 window".into(),
             n => format!("{n} windows"),
         };

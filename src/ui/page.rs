@@ -597,6 +597,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             p,
             key,
             list.table().is_some_and(pages::marked),
+            list.find.is_some(),
             s.prefs.lists.get(&room_key(s.active_hub, key)).copied(),
         ));
     } else if let Some(remark) = now.and_then(remark) {

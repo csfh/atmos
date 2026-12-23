@@ -1,4 +1,4 @@
-mod charts;
+pub(crate) mod charts;
 mod drawings;
 pub mod icons;
 pub mod kit;
@@ -636,6 +636,7 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
     let mut item = rail_button(p, &key, hub.label(), active)
         .role("tab")
         .focus_selected(active)
+        .on_hover(move |s: &mut AppState| s.near = vec![hub])
         .on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
             // The group presses what the arrows come to.
             if std::mem::take(&mut s.stepping) {

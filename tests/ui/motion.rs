@@ -430,7 +430,7 @@ fn cards_of_displays_keep_their_shape() {
     let end = |all: &[[f32; 4]]| all.last().map(|[_, y, _, h]| y + h).unwrap();
     assert!((end(&before) - end(&after)).abs() < 1.0, "{before:?} {after:?}");
     let lines = rt.elements().iter().filter(|e| e.path.contains("/unread-0/") && e.path.ends_with("/control")).count();
-    assert_eq!(lines, 3, "resolution, scale and rotation");
+    assert_eq!(lines, 4, "resolution, refresh rate, scale and rotation");
 }
 
 /// A row of a list that had one line the last time has one while it is read, and is as high.

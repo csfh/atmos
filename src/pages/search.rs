@@ -98,7 +98,8 @@ const ALSO: &[(&str, &str)] = &[
     ("system.boot_colors", "plymouth splash"),
     ("displays.night_light", "blue light mode eye strain"),
     ("displays.brightness", "screen monitor backlight dim darker brighter"),
-    ("list displays.connected Resolution", "screen monitor refresh rate hz 4k"),
+    ("list displays.connected Resolution", "screen monitor 4k"),
+    ("list displays.connected Refresh rate", "screen monitor hz hertz frequency"),
     ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom"),
     ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn"),
     ("windows.corners", "rounded radius"),
@@ -174,7 +175,8 @@ const ALSO: &[(&str, &str)] = &[
 ];
 
 /// The settings that each item of a list has, in a row of their own. Search leads to those of the first.
-const WITHIN: &[(Metric, &[&str])] = &[(Metric::DisplaysConnected, &["Resolution", "Scale", "Rotation"])];
+const WITHIN: &[(Metric, &[&str])] =
+    &[(Metric::DisplaysConnected, &["Resolution", "Refresh rate", "Scale", "Rotation"])];
 
 /// A page or a row, and what it can be found by.
 struct Place {
@@ -679,7 +681,7 @@ mod tests {
             ("screen brightness", Hub::Displays, "Brightness"),
             ("brightness", Hub::Displays, "Brightness"),
             ("resolution", Hub::Displays, "Resolution"),
-            ("refresh rate", Hub::Displays, "Resolution"),
+            ("refresh rate", Hub::Displays, "Refresh rate"),
             ("display scaling", Hub::Displays, "Scale"),
             ("rotate screen", Hub::Displays, "Rotation"),
         ] {

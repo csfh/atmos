@@ -292,7 +292,10 @@ fn after_trial(s: &AppState, trials: &[AtmosTrialsRow], i: usize) -> String {
     }
     let of = name.split_once(' ').and_then(|(action, display)| {
         let pick = match action {
-            of if of == Action::DisplaysSetMode.name() => "Resolution",
+            of if of == Action::DisplaysSetMode.name() => match trials[i].change.as_deref() {
+                Some(change) if pages::is_of_rate(change) => "Refresh rate",
+                _ => "Resolution",
+            },
             of if of == Action::DisplaysSetScale.name() => "Scale",
             of if of == Action::DisplaysSetRotation.name() => "Rotation",
             _ => return None,

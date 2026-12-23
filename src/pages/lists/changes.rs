@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::apps::hook_title;
 use super::joined;
-use super::look::{display_name, mode_name};
+use super::look::{display_name, is_of_rate, mode_name};
 use super::overview::setting;
 use super::services::service_title;
 use crate::arrange;
@@ -313,6 +313,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let back = back.or_else(|| switched.as_ref().filter(|_| !flipped)?.back(s));
         let title = match (&switched, Action::from_name(&r.name).and_then(crate::pages::deed)) {
             (Some(change), Some((hub, _))) => format!("{}: {}", hub.label(), change.done()),
+            (None, Some((hub, _))) if is_of_rate(&r.now) => format!("{}: Refresh rate", hub.label()),
             _ => setting(&r.name),
         };
         let show = |text: &str| match metric.and_then(|m| Some((m, logged(m, text)?))) {

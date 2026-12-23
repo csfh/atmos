@@ -617,3 +617,40 @@ fn a_service_says_when_it_starts() {
         assert!(entry.switch.is_some_and(|(what, on, _)| what == says && on), "{says}");
     }
 }
+
+/// A television has dozens of rates for a few sizes. Each size is there once, with the rate nearest to the one
+/// now, and the rates are those of the size now.
+#[test]
+fn a_size_is_chosen_apart_from_its_rate() {
+    let mut s = AppState::default();
+    let modes = "3840x2160@60 3840x2160@59.94 3840x2160@30 1920x1080@144 1920x1080@60 1920x1080@30 800x600@75";
+    let picks = |s: &mut AppState, mode: &str| {
+        let row = json!({
+            "name": "DP-1", "title": "Dell", "on": true, "mode": mode, "modes": modes, "scale": 1, "scales": "1",
+            "rotation": "0", "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
+        });
+        let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
+        s.metrics.put(Metric::DisplaysConnected, table);
+        let picks = displays(s).remove(0).picks;
+        assert_eq!([picks[0].label, picks[1].label], ["Resolution", "Refresh rate"]);
+        assert!(picks[..2].iter().all(|pick| pick.options.iter().any(|option| option.value == pick.now)));
+        let call = (picks[0].choose)("800x600@75").request()["value"].clone();
+        assert_eq!(call, json!({"display": "DP-1", "mode": "800x600@75"}));
+        [0, 1].map(|i| picks[i].options.iter().map(|o| format!("{}={}", o.label, o.value)).collect::<Vec<_>>())
+    };
+    let [sizes, rates] = picks(&mut s, "3840x2160@59.94");
+    assert_eq!(sizes, ["3840 × 2160=3840x2160@59.94", "1920 × 1080=1920x1080@60", "800 × 600=800x600@75"]);
+    assert_eq!(rates, ["60 Hz=3840x2160@60", "59.94 Hz=3840x2160@59.94", "30 Hz=3840x2160@30"]);
+    let [sizes, rates] = picks(&mut s, "1920x1080@144");
+    assert_eq!(sizes, ["3840 × 2160=3840x2160@60", "1920 × 1080=1920x1080@144", "800 × 600=800x600@75"]);
+    assert_eq!(rates.len(), 3);
+
+    let row = |id: &str, now: &str| json!({"id": id, "name": "displays.set_mode", "now": now, "at": 1e12});
+    let rows = json!([
+        row("2", "Dell: 1920 × 1080 at 144 Hz → 1920 × 1080 at 60 Hz"),
+        row("1", "Dell: 3840 × 2160 at 60 Hz → 1920 × 1080 at 60 Hz"),
+    ]);
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let titles: Vec<_> = changes(&s).into_iter().map(|e| e.title).collect();
+    assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
+}

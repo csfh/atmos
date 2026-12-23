@@ -34,12 +34,12 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
             let display = r.name.clone();
             Pick { label, now, options, choose: Rc::new(move |value| choose(&display, value)), goes_back: false }
         };
-        let mode = |mode: &str| Offered::new(mode, mode_name(mode));
+        let set_mode =
+            |display: &str, mode: &str| Call::new(Action::DisplaysSetMode).with("display", display).with("mode", mode);
         let words = |all: &str, name: fn(&str) -> String| all.split(' ').map(|v| Offered::new(v, name(v))).collect();
         entry
-            .pick(pick("Resolution", r.mode, r.modes.split(' ').map(mode).collect(), |display, mode| {
-                Call::new(Action::DisplaysSetMode).with("display", display).with("mode", mode)
-            }))
+            .pick(pick("Resolution", r.mode.clone(), sizes(&r.mode, &r.modes), set_mode))
+            .pick(pick("Refresh rate", r.mode.clone(), rates(&r.mode, &r.modes), set_mode))
             .pick(pick("Scale", format!("{}", r.scale), words(&r.scales, |v| format!("{v}×")), |display, scale| {
                 Call::new(Action::DisplaysSetScale).with("display", display).with("scale", scale)
             }))
@@ -55,10 +55,48 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
     all.into_iter().map(entry).collect()
 }
 
+/// The size and the rate of `6016x3384@60`.
+fn halves(mode: &str) -> (&str, &str) {
+    mode.split_once('@').unwrap_or((mode, ""))
+}
+
+fn size_name(size: &str) -> String {
+    size.replace('x', " × ")
+}
+
 /// `6016x3384@60` as `6016 × 3384 at 60 Hz`.
 pub(super) fn mode_name(mode: &str) -> String {
-    let (size, rate) = mode.split_once('@').unwrap_or((mode, ""));
-    format!("{} at {rate} Hz", size.replace('x', " × "))
+    let (size, rate) = halves(mode);
+    format!("{} at {rate} Hz", size_name(size))
+}
+
+/// Whether a change such as `Dell: 1920 × 1080 at 60 Hz → 1920 × 1080 at 50 Hz` leaves the size as it was.
+pub fn is_of_rate(change: &str) -> bool {
+    let Some((was, now)) = change.split_once(" → ") else { return false };
+    let size = |mode: &str| mode.split_once(" at ").map(|(size, _)| size.to_string());
+    size(now).is_some_and(|now| size(was).is_some_and(|was| was == now || was.ends_with(&format!(": {now}"))))
+}
+
+/// Each size that a display offers, once, as a television has a dozen rates for the same. Another one comes
+/// with the rate that is nearest to the one now.
+fn sizes(now: &str, modes: &str) -> Vec<Offered> {
+    let rate = |mode: &str| halves(mode).1.parse::<f64>().unwrap_or(0.0);
+    let far = |mode: &str| (rate(mode) - rate(now)).abs();
+    let mut nearest: Vec<&str> = Vec::new();
+    for mode in modes.split(' ') {
+        match nearest.iter_mut().find(|had| halves(had).0 == halves(mode).0) {
+            None => nearest.push(mode),
+            Some(had) if far(mode) < far(had) => *had = mode,
+            Some(_) => {}
+        }
+    }
+    nearest.into_iter().map(|mode| Offered::new(mode, size_name(halves(mode).0))).collect()
+}
+
+/// The rates that a display has for the size it shows now.
+fn rates(now: &str, modes: &str) -> Vec<Offered> {
+    let same = modes.split(' ').filter(|mode| halves(mode).0 == halves(now).0);
+    same.map(|mode| Offered::new(mode, format!("{} Hz", halves(mode).1))).collect()
 }
 
 /// What to call a display. Two of one model are told apart by where they are plugged in.

@@ -247,7 +247,8 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
     let put = |s: &mut AppState, names: &[&str]| {
-        let rows = names.iter().map(|name| json!({"name": name, "until": now + 14_000.0})).collect();
+        let change = "Built-in display: 2256 × 1504 at 60 Hz → 2256 × 1504 at 48 Hz";
+        let rows = names.iter().map(|name| json!({"name": name, "until": now + 14_000.0, "change": change})).collect();
         s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
         let open = s.metrics.table();
         s.metrics.forget_trials(&open);
@@ -256,6 +257,7 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     for (hub, trials, then) in [
         (Hub::Displays, &[scale, turn][..], "list displays.connected eDP-1 Rotation-trigger"),
         (Hub::Displays, &[turn, scale], "list displays.connected eDP-1 Scale-trigger"),
+        (Hub::Displays, &["displays.set_mode eDP-1"], "list displays.connected eDP-1 Refresh rate-trigger"),
         (Hub::Input, &["input.layout"], "input.layout-trigger"),
     ] {
         let mut s = machine(hub);

@@ -107,8 +107,8 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
 /// Cards of a list that is being read, each with a heading and its settings, in the room they took the last
 /// time.
 pub fn skeleton_cards(p: Paint, key: &str, room: Option<Room>) -> Vec<El> {
-    const LABELS: [f32; 4] = [80.0, 48.0, 64.0, 72.0];
-    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 3.0 * (LOW_ROW + 1.0), low: 0 });
+    const LABELS: [f32; 5] = [80.0, 88.0, 48.0, 64.0, 72.0];
+    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 4.0 * (LOW_ROW + 1.0), low: 0 });
     let settings = (room.height / room.rows.max(1) as f32 - TALL_ROW).max(0.0);
     let count = (settings / LOW_ROW).round() as usize;
     let line = |i: usize| {

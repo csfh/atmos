@@ -1,0 +1,394 @@
+//! The rows of a card: a name, what there is to say about it, and a control or a value.
+
+use rune::tok::{TextStyle, space};
+use rune::{El, Side, Transition, Tx, col, el, icon, row, text};
+
+use super::buttons::{Pressed, switchable, toggle_switch};
+use super::readings::charge_meter;
+use super::tips::{TIP_DELAY, tipped, told_whole};
+use super::words::{bare, marked, prose, prose_to_copy, sentence, together};
+use super::{ROW_PAD, Ringed, Ui};
+use crate::metrics::{Action, Metric, Work};
+use crate::state::AppState;
+use crate::theme::{Paint, radius, type_};
+use crate::ui::icons;
+
+/// How a change is going, and where a row is told.
+#[derive(Default)]
+pub struct Progress<'a> {
+    now: Option<&'a Work>,
+    /// How it went, once the focus has moved on: see [`AppState::known`].
+    known: Option<&'a Work>,
+    /// What to do meanwhile, if that is more than wait.
+    says: Option<&'static str>,
+    /// What a control may take of a row on a narrow page.
+    room: Option<f32>,
+}
+
+impl<'a> Progress<'a> {
+    /// Of all changes with these keys.
+    pub fn of(u: &Ui<'a>, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Progress<'a> {
+        let s = u.s;
+        let mut progress = Progress { room: u.narrow().then(|| u.left_beside(0.0)), ..Progress::default() };
+        for key in keys {
+            let (now, known) = (s.metrics.work(key.as_ref()), s.known.get(key.as_ref()));
+            progress.now = progress.now.filter(|now| **now == Work::Busy).or(now).or(progress.now);
+            progress.known = known.or(progress.known);
+            if key.as_ref() == Action::AudioTestMicrophone.name() {
+                progress.says = s.listening.map(|(_, plays)| if plays { "Playing it back…" } else { "Speak now…" });
+            }
+        }
+        progress
+    }
+
+    pub fn busy(&self) -> bool {
+        matches!(self.now, Some(Work::Busy))
+    }
+
+    /// What a screen reader adds to the name of a row's control: how its last change went, or
+    /// else the hint. Both stand beside the control, where the focus doesn't come.
+    pub fn about(&self, hint: &str) -> String {
+        match self.known {
+            Some(Work::Failed(reason)) => bare(&sentence(reason)),
+            Some(Work::Done(said)) if !said.is_empty() => bare(said),
+            _ => bare(hint),
+        }
+    }
+
+    /// What a control may take of the row, if why it failed is too much to say beside one: on a narrow
+    /// page that would be a pillar of a word or two a line. It goes below both then.
+    fn below(&self) -> Option<f32> {
+        // Two lines beside a slider.
+        const BESIDE: f32 = 270.0;
+        let Some(Work::Failed(reason)) = self.now else { return None };
+        self.room.filter(|_| rune::text::advance(&bare(&sentence(reason)), type_::HINT) > BESIDE)
+    }
+
+    /// What to say in place of a row's hint.
+    fn line(&self, p: Paint) -> Option<El> {
+        let (said, color) = match self.now? {
+            Work::Busy => (self.says?.to_string(), p.accent_text),
+            Work::Failed(reason) => (sentence(reason), p.danger),
+            Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
+            _ => return None,
+        };
+        let line = prose_to_copy(&said).key("outcome").font(type_::HINT).color(color).wrap_anywhere();
+        // To look an error up, or send it to somebody.
+        let line = line.selectable(true).selection_color(p.accent.alpha(0.3));
+        Some(line.live_region(rune::LiveRegion::Polite).transition(Transition::opacity()))
+    }
+}
+
+/// A label, a line under it, and a control at the trailing edge. The line is the hint, if there is
+/// one, until there is something to say about the last change.
+pub fn setting_row(p: Paint, key: &str, label: &str, hint: &str, progress: &Progress, control: El) -> El {
+    let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    // Its name is one of ours, and never so long that it has to be cut off.
+    let name = text(together(label)).key("label").wrap();
+    row_with(p, key, (name, NAME), (!hint.is_empty()).then_some(hint_line), progress, control)
+}
+
+/// A setting row that is a switch as a whole. It says its name and hint itself, so what is written
+/// in it isn't read once more.
+pub fn switch_row(
+    p: Paint,
+    key: &str,
+    label: &str,
+    hint: &str,
+    progress: &Progress,
+    on: bool,
+    flip: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    let name = text(together(label)).key("label").wrap().a11y_hidden();
+    let hint_line = (!hint.is_empty()).then(|| hint_line.a11y_hidden());
+    let row = row_with(p, key, (name, NAME), hint_line, progress, toggle_switch(p, key, on));
+    switchable(row, p, label, on, flip).description(progress.about(hint))
+}
+
+/// A setting row for an item of a list. Its detail comes from the machine and can be endless, so
+/// it stays on one line.
+/// `code` is the part of the detail that is a command, if any. `icon` is [`ICON`] large, and `query` is
+/// what the list is searched for. A row that is `whole` is one
+/// control, which says itself what is written in it.
+pub fn item_row(
+    u: &Ui,
+    key: &str,
+    icon: Option<El>,
+    (label, detail, code): (&str, &str, &str),
+    query: &str,
+    progress: &Progress,
+    (control, whole): (El, bool),
+) -> El {
+    let p = u.p;
+    let silent = |e: El| if whole { e.a11y_hidden() } else { e };
+    // In a search, what was found is what to see.
+    let line = if code.is_empty() || !query.is_empty() {
+        marked(p, detail, query, 1)
+    } else {
+        prose(p, &detail.replace(code, &format!("`{code}`")))
+    };
+    let line = line.font(type_::HINT).color(p.t.text_secondary).truncate();
+    let line = told_whole(u, line, &format!("{key} hint"), detail, type_::HINT);
+    let name = told_whole(u, marked(p, label, query, 1).truncate(), &format!("{key} label"), label, type_::STRONG);
+    // A short name leaves its room to the value. While something is done, it has more to say.
+    let words = |words, font| rune::text::advance(words, font).ceil() + 1.0;
+    let all = words(label, type_::STRONG).max(words(detail, type_::HINT));
+    let keeps = if progress.now.is_some() { NAME } else { all.min(NAME) };
+    led_row(p, key, icon, (silent(name), keeps), (!detail.is_empty()).then(|| silent(line)), progress, control)
+}
+
+/// A row for something that is wrong, with the reason under its name. That is all there is to know,
+/// so it is never cut off. `query` is what the list is searched for.
+pub fn problem_row(
+    p: Paint,
+    key: &str,
+    icon: Option<El>,
+    (label, reason): (&str, &str),
+    query: &str,
+    progress: &Progress,
+    control: El,
+) -> El {
+    let line = marked(p, reason, query, 1).key("reason").font(type_::HINT).color(p.danger).wrap_anywhere();
+    let name = marked(p, label, query, 1).key("label").wrap_anywhere();
+    led_row(p, key, icon, (name, NAME), (!reason.is_empty()).then_some(line), progress, control)
+}
+
+/// How high a row is, with and without a line under its name.
+pub const TALL_ROW: f32 = 56.0;
+
+pub const LOW_ROW: f32 = 44.0;
+
+/// What a name keeps of its row at least, unless it is shorter, however long the value beside it
+/// is. The value is cut off first.
+pub(super) const NAME: f32 = 120.0;
+
+/// `keeps` is how much of the row stays with its name and hint, however long the value.
+fn row_with(p: Paint, key: &str, name: (El, f32), hint: Option<El>, progress: &Progress, control: El) -> El {
+    led_row(p, key, None, name, hint, progress, control)
+}
+
+/// The icon of a list row, and how far its name is from it.
+pub const ICON: f32 = 28.0;
+
+pub(super) const ICON_GAP: f32 = space::S3;
+
+/// [`row_with`] an icon at its leading edge.
+fn led_row(
+    p: Paint,
+    key: &str,
+    icon: Option<El>,
+    (name, keeps): (El, f32),
+    hint: Option<El>,
+    progress: &Progress,
+    control: El,
+) -> El {
+    // The gap of the row is for what is at its other end.
+    let icon = icon.map(|icon| icon.mr(ICON_GAP - space::S6));
+    // Name and hint come with their row, and don't fade in once more by themselves.
+    let mut title = row().key("title").gap(6.0).center_y().w_full().transition(Transition::none());
+    title = title.child(name.font(type_::STRONG).color(p.t.text).shrink().min_w(0.0).transition(Transition::none()));
+    if progress.busy() && progress.says.is_none() {
+        // Most changes take a few milliseconds; the word is for those that don't.
+        title =
+            title.child(text("Working…").key("busy").font(type_::CAPTION).color(p.t.text_secondary).enter_delay(0.4));
+    }
+    let (mut outcome, mut under) = (progress.line(p), None);
+    let below = progress.below();
+    if below.is_some() {
+        under = outcome.take().map(|line| line.w_full());
+    }
+    // Nothing below the row may move when the outcome comes. It lies over the hint, which keeps
+    // its place. Without a hint, the row is just high enough for both lines.
+    let (height, pad) = if hint.is_some() { (TALL_ROW, space::S2) } else { (LOW_ROW, 3.0) };
+    let labels = col().key("labels").grow(1.0).min_w(keeps).gap(2.0).transition(Transition::none()).child(title);
+    let labels = match hint {
+        Some(hint) => {
+            let hint = hint.grid_cell(0).min_w(0.0).transition(Transition::none()).opacity(if outcome.is_some() {
+                0.0
+            } else {
+                1.0
+            });
+            let hint = if outcome.is_some() { hint.a11y_hidden() } else { hint };
+            let outcome = outcome.map(|line| line.grid_cell(0).min_w(0.0));
+            let about = el().key("about").transition(Transition::none());
+            labels.child(about.w_full().equal_columns(1).child(hint).children(outcome))
+        }
+        None => labels.children(outcome),
+    };
+    let row = row().key(key).w_full().min_h(height).px(ROW_PAD).gap(space::S6).center_y().radius(radius::CONTROL);
+    // The control stays the same element, or it would lose the focus when a change fails.
+    let taken = if icon.is_some() { ICON + ICON_GAP } else { 0.0 };
+    let row = row.children(icon);
+    match below {
+        Some(room) => row
+            .flex_wrap()
+            .gaps(space::S1, space::S6)
+            .py(space::S2)
+            .child(labels.w(NAME))
+            .child(control.max_w(room - taken))
+            .children(under),
+        None => row.py(pad).child(labels).child(control),
+    }
+}
+
+/// Monospaced for addresses and paths, also several of them. All else is in the letters of the page:
+/// amounts, states, names, and versions, which only look alike if none of them is guessed at.
+fn value_font(value: &str) -> TextStyle {
+    let code = |word: &str| {
+        let host = word.split('/').next().unwrap_or(word);
+        let address = host.parse::<std::net::Ipv4Addr>().is_ok() || word.contains(':');
+        word.starts_with(['~', '/']) || !word.contains(' ') && address
+    };
+    // Digits of one width come with a dash as wide, which pulls a date or a version apart.
+    let dashed = value.split('-').skip(1).zip(value.split('-')).any(|(after, before)| {
+        before.ends_with(|c: char| c.is_ascii_digit()) && after.starts_with(|c: char| c.is_ascii_digit())
+    });
+    match () {
+        () if value.split(", ").all(code) => type_::CODE,
+        () if dashed => type_::HINT,
+        () => type_::VALUE,
+    }
+}
+
+/// The reading of the row with this key, beside its name. Long ones end in an
+/// ellipsis and show in full on hover. `sure` is false for what is only words, such as a remark in its
+/// place or a version.
+/// `query` is what the list that it is in is searched for. What is `exact` is told in any case.
+pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, query: &str) -> El {
+    let p = u.p;
+    let font = if sure { value_font(value) } else { type_::HINT };
+    let words = marked(p, value, query, 1).font(font).color(p.t.text_secondary).shrink().truncate();
+    let key = format!("{key} value");
+    if exact.is_empty() {
+        return told_whole(u, words, &key, value, font);
+    }
+    tipped(u, words.key(key.clone()), &key, exact, (Side::Top, TIP_DELAY)).description(exact)
+}
+
+/// The value of a slider, which can be pressed to type another one. The words end where those of
+/// other rows do, and the room around them shows under the pointer.
+pub fn typed_value(u: &Ui, key: &str, value: &str) -> El {
+    let p = u.p;
+    let own = format!("{key} type");
+    let words = text(value).key("words").font(value_font(value)).color(p.t.text_secondary);
+    let place = row().key(own.clone()).h(24.0).px(6.0).mr(-6.0).center_y().radius(radius::CONTROL);
+    let place = place.hover(p.t.hover).press(p.t.press).child(words);
+    tipped(u, place, &own, "Type a value", (Side::Top, TIP_DELAY))
+}
+
+/// A row for what isn't there, which says why: beside the name if that is short, or else below it,
+/// where it can wrap. A reason that is cut off is none.
+pub fn absent_row(u: &Ui, key: &str, label: &str, why: &str) -> El {
+    // What the narrowest window has beside the room that a name keeps.
+    const BESIDE: f32 = 190.0;
+    if rune::text::advance(why, type_::VALUE) <= BESIDE {
+        return value_row(u, key, label, "", why, false);
+    }
+    let p = u.p;
+    let why = text(together(why)).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    let why = why.selectable(true).selection_color(p.accent.alpha(0.3));
+    let name = text(together(label)).key("label").wrap();
+    row_with(p, key, (name, NAME), Some(why), &Progress::default(), el().key("none"))
+}
+
+pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: bool) -> El {
+    let words = value_text(u, key, (value, ""), sure, "").selectable(true).selection_color(u.p.accent.alpha(0.3));
+    let words = row().key("value-box").max_w(380.0).min_w(0.0).shrink().justify_end().child(words);
+    let charge = u.s.metrics.number(Metric::BatteryCharge).filter(|_| key == Metric::BatteryCharge.name());
+    let words = match charge.zip(u.level_width()) {
+        // As the disks have theirs.
+        Some((charge, width)) => {
+            let bar = row().key("level-box").w(width).child(charge_meter(u, charge));
+            row().key("control").gap(space::S2).center_y().shrink().min_w(0.0).child(words).child(bar)
+        }
+        None => words,
+    };
+    setting_row(u.p, key, label, hint, &Progress::default(), words)
+}
+
+/// `value_row` for what is of use elsewhere, with a button to copy it. The button comes first, so
+/// that the values of all rows end at the same edge.
+pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
+    let p = u.p;
+    let own = format!("{key} copy");
+    let done = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
+    let (glyph, color) = if done { (&icons::CHECK, p.ok) } else { (&icons::COPY, p.t.text_secondary) };
+    let glyph = icon(glyph, 14.0).key(if done { "done" } else { "icon" }).color(color).a11y_hidden();
+    let spoken = if done { format!("{label} copied") } else { format!("Copy {}", label.to_lowercase()) };
+    let button = row()
+        .key(own.clone())
+        .size(24.0, 24.0)
+        .center()
+        .radius(6.0)
+        .role("button")
+        .label(spoken)
+        .description(Progress::default().about(hint))
+        .focusable(true)
+        .ringed(p, &own)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .pressed_tx({
+            let (own, value) = (own.clone(), value.to_string());
+            move |s: &mut AppState, tx: &mut Tx| {
+                tx.copy(value.clone());
+                s.copied = Some((own.clone(), None));
+            }
+        })
+        .child(if done { glyph } else { glyph.group_color(p.t.text) });
+    let button = tipped(u, button, &own, if done { "Copied" } else { "Copy" }, (Side::Top, TIP_DELAY));
+    let words = value_text(u, key, (value, ""), true, "").selectable(true).selection_color(p.accent.alpha(0.3));
+    let words = row().key("value-box").max_w(350.0).min_w(0.0).shrink().justify_end().child(words);
+    let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().child(button).child(words);
+    setting_row(p, key, label, hint, &Progress::default(), control)
+}
+
+/// A line under a section's rows.
+pub fn note_row(p: Paint, key: &str, note: &str) -> El {
+    row().key(key).w_full().px(ROW_PAD).py(space::S2).radius(radius::CONTROL).child(
+        prose(p, note).key("note").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().grow(1.0).min_w(0.0),
+    )
+}
+
+/// A line that says that all is well.
+pub fn good_row(p: Paint, key: &str, note: &str) -> El {
+    let check = icon(&icons::CHECK, 16.0).color(p.ok).key("check").a11y_hidden();
+    let said = text(note).key("note").font(type_::HINT).color(p.t.text);
+    let line = row().key(key).w_full().px(ROW_PAD).py(space::S2).gap(space::S2).center_y();
+    line.radius(radius::CONTROL).child(check).child(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Or a value would jump about as it changes.
+    #[test]
+    fn all_digits_of_an_amount_are_as_wide() {
+        for font in [type_::VALUE, type_::METRIC] {
+            let width = |digit: u32| rune::text::advance(&digit.to_string().repeat(8), font);
+            assert!((1..10).all(|digit| (width(digit) - width(0)).abs() < 0.01), "{font:?}");
+        }
+    }
+
+    #[test]
+    fn only_addresses_and_paths_are_monospaced() {
+        for value in ["192.0.2.7/24", "~/Shots", "/home/user/My shots", "fe80::1", "a4:5e:60", "1.1.1.1, fe80::1"] {
+            assert_eq!(value_font(value), type_::CODE, "{value}");
+        }
+        for value in ["81%", "-0.25", "1 h", "12/s", "1.25×", "524,288", "8.7 GB of 780 GB free", "2 cores, 4 threads"]
+        {
+            assert_eq!(value_font(value), type_::VALUE, "{value}");
+        }
+        // Versions, whatever they are made of.
+        for value in ["7.3.10-1-omarchy", "4.6.1-1", "1.3-1 · 2.6 GB", "7.3.10-1 → 7.3.11-1", "03.06 (2026-07-13)"] {
+            assert_eq!(value_font(value), type_::HINT, "{value}");
+        }
+        for value in ["2.0 · 97 MB", "3.5 → 3.7", "7.3.10", "5.1", "1.0rc2", "20260101"] {
+            assert_eq!(value_font(value), type_::VALUE, "{value}");
+        }
+        for value in ["Not running", "Home", "Home5", "Home: attic", "AMD Ryzen 7 7840U", "Can't be connected", ""] {
+            assert_eq!(value_font(value), type_::VALUE, "{value}");
+        }
+    }
+}

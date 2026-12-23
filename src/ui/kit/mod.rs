@@ -1,0 +1,133 @@
+//! Controls and surfaces, which know nothing of the pages.
+
+mod buttons;
+mod fields;
+mod menus;
+mod readings;
+mod rows;
+mod segments;
+mod shortcuts;
+mod skeletons;
+mod sliders;
+mod surfaces;
+mod tips;
+mod words;
+
+pub use buttons::*;
+pub use fields::*;
+pub use menus::*;
+pub use readings::*;
+pub use rows::*;
+pub use segments::*;
+pub use shortcuts::*;
+pub use skeletons::*;
+pub use sliders::*;
+pub use surfaces::*;
+pub use tips::*;
+pub use words::*;
+
+use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use rune::tok::space;
+use rune::{Cx, El};
+
+use crate::metrics::{Metric, State};
+use crate::state::AppState;
+use crate::theme::{Paint, type_};
+
+pub const ROW_PAD: f32 = 12.0;
+
+/// The height of buttons, pickers and text fields, so they line up side by side.
+pub const CONTROL: f32 = 28.0;
+
+/// How wide the ring is around what has the keyboard.
+pub const RING: f32 = 3.0;
+
+/// The size of a switch, and how long a slider is.
+pub const SWITCH: (f32, f32) = (36.0, 21.0);
+
+const SLIDER: f32 = 176.0;
+
+/// A key in short, for `Paint::ringed`.
+pub fn named(key: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub trait Ringed {
+    /// The ring around the control `key` while the keyboard is on it. Rune shows it after Tab and the
+    /// arrows; `Paint::ringed` is for where the keyboard got in another way.
+    fn ringed(self, p: Paint, key: &str) -> El
+    where
+        Self: Sized,
+    {
+        self.ringed_at(0.0, p, key)
+    }
+
+    /// The same, this far outside of it.
+    fn ringed_at(self, offset: f32, p: Paint, key: &str) -> El;
+}
+
+impl Ringed for El {
+    fn ringed_at(self, offset: f32, p: Paint, key: &str) -> El {
+        let ringed = self.focus_ring(RING, offset, p.ring);
+        if p.ringed == Some(named(key)) { ringed.outline(RING, offset, p.ring) } else { ringed }
+    }
+}
+
+/// What drawing a page needs.
+pub struct Ui<'a> {
+    pub s: &'a AppState,
+    pub p: Paint,
+    pub cx: &'a Cx<AppState>,
+    /// How much larger than usual everything is drawn.
+    pub zoom: f32,
+    /// How wide the page is.
+    pub page: f32,
+    /// What lies over the window, such as an open menu. The view mounts it last.
+    pub layer: RefCell<Vec<El>>,
+}
+
+impl Ui<'_> {
+    /// How long a slider is. On a narrow page it leaves the name beside it enough room.
+    pub fn slider_width(&self) -> f32 {
+        // Beside the longest that a slider says.
+        if self.narrow() { self.left_beside(SECONDS + space::S3).clamp(80.0, 108.0) } else { SLIDER }
+    }
+
+    /// How wide the bar of a level is, if there is room for one beside what it says in full: how much
+    /// of a disk is free.
+    pub fn level_width(&self) -> Option<f32> {
+        const STUB: f32 = 48.0;
+        let said = rune::text::advance("412.3 GB of 930.5 GB free", type_::VALUE);
+        Some(self.left_beside(said + space::S2).min(120.0)).filter(|&width| width >= STUB)
+    }
+
+    /// What a row has left beside its name and something this wide.
+    fn left_beside(&self, taken: f32) -> f32 {
+        (self.page - 2.0 * (space::S1 + ROW_PAD) - NAME - space::S6 - taken).floor()
+    }
+
+    /// Fewer columns on a narrow page.
+    pub fn columns(&self, wide: usize, narrow: usize) -> usize {
+        if self.page < 520.0 { narrow } else { wide }
+    }
+
+    pub fn narrow(&self) -> bool {
+        self.columns(0, 1) == 1
+    }
+
+    /// Whether a metric's first value is on its way. Without atmosd none is, and nothing may
+    /// look as if it were.
+    pub fn reading(&self, metric: Metric) -> bool {
+        let metrics = &self.s.metrics;
+        metrics.get(metric).state == State::Pending && metrics.value(metric).is_none() && !self.s.alone()
+    }
+}
+
+/// A key without the slash that would make it a path.
+pub fn safe(key: &str) -> String {
+    key.replace('/', "∕")
+}

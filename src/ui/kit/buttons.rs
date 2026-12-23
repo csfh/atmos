@@ -1,0 +1,144 @@
+//! Buttons and switches.
+
+use std::rc::Rc;
+
+use rune::tok::{motion, space};
+use rune::{El, Icon, Key, KeyEvent, Mods, Side, Transition, Tx, el, icon, row, text};
+
+use super::tips::{TIP_DELAY, tipped};
+use super::{CONTROL, Ringed, SWITCH, Ui};
+use crate::hub::Hub;
+use crate::state::AppState;
+use crate::theme::{Paint, radius, type_};
+use crate::ui::icons;
+
+/// A square button with only a picture on it.
+pub fn icon_button(p: Paint, key: &str, glyph: &'static Icon, label: &str, size: f32) -> El {
+    row()
+        .key(key)
+        .size(size, size)
+        .center()
+        .radius(radius::CONTROL.min(size / 4.0))
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .ringed(p, key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .child(icon(glyph, 14.0).key("icon").color(p.t.text_secondary).group_color(p.t.text).a11y_hidden())
+}
+
+/// The button that makes a page a favorite, or no longer. Among others it says which page, `of`.
+pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
+    let (p, on) = (u.p, u.s.prefs.is_favorite(hub));
+    let says = if on { "Remove from Favorites" } else { "Add to Favorites" };
+    let (glyph, color) = if on { (&icons::STAR_FILL, p.accent_text) } else { (&icons::FAVORITES, p.t.text_secondary) };
+    let button = row()
+        .key(key)
+        .size(CONTROL, CONTROL)
+        .center()
+        .radius(radius::CONTROL)
+        .role("button")
+        .label(of.map_or(says.into(), |of| format!("{says}: {of}")))
+        .focusable(true)
+        .ringed(p, key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .press_scale(0.92)
+        .pressed(move |s: &mut AppState| s.toggle_favorite(hub))
+        .child(icon(glyph, 16.0).key("star").color(color).group_color(if on { p.accent_text } else { p.t.text }));
+    tipped(u, button, key, says, (Side::Bottom, TIP_DELAY))
+}
+
+/// How a control is pressed: by the pointer and Space, as Rune has it, and by Enter too. Rune only
+/// lets Enter press the items of lists, menus and grids, which don't need this.
+pub trait Pressed {
+    fn pressed(self, f: impl Fn(&mut AppState) + 'static) -> El;
+    fn pressed_tx(self, f: impl Fn(&mut AppState, &mut Tx) + 'static) -> El;
+}
+
+impl Pressed for El {
+    fn pressed(self, f: impl Fn(&mut AppState) + 'static) -> El {
+        self.pressed_tx(move |s, _| f(s))
+    }
+
+    fn pressed_tx(self, f: impl Fn(&mut AppState, &mut Tx) + 'static) -> El {
+        let f = Rc::new(f);
+        let by_enter = f.clone();
+        self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, tx)).on_key(
+            move |s: &mut AppState, ev: &KeyEvent, tx| {
+                let enter = ev.key == Key::Enter && ev.mods == Mods::default();
+                // Held down, it presses once.
+                if enter && !tx.key_repeat() {
+                    by_enter(s, tx);
+                }
+                enter
+            },
+        )
+    }
+}
+
+/// `kind` says how much a button stands out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Weight {
+    Quiet,
+    Plain,
+    Strong,
+    Danger,
+}
+
+pub fn button(p: Paint, key: &str, label: &str, weight: Weight, enabled: bool) -> El {
+    let p = if enabled { p } else { p.unringed() };
+    let button = row()
+        .key(key)
+        .h(CONTROL)
+        .px(if weight == Weight::Quiet { space::S2 } else { space::S3 })
+        .center()
+        .radius(radius::CONTROL)
+        .role("button")
+        .label(label)
+        .focusable(enabled)
+        .ringed(p, key)
+        .disabled(!enabled);
+    let wash = (p.t.hover, p.t.press);
+    let (button, ink, (hover, press)) = match weight {
+        // In the color of what is said, not of what is told about it: a row says "In use" beside
+        // "Remove", and only one of them can be pressed.
+        Weight::Quiet => (button, p.t.text, wash),
+        Weight::Plain => {
+            (button.fill(p.raised).border(p.hair, p.t.card_border).shadow(1.0, 1.0, p.t.shadow_soft), p.t.text, wash)
+        }
+        Weight::Strong => (button.fill(p.accent), p.on_accent, p.shades(p.accent, p.on_accent)),
+        Weight::Danger => (button.fill(p.danger_fill), p.on_danger, p.shades(p.danger_fill, p.on_danger)),
+    };
+    // It comes with its button. Fading in once more, it would be read late.
+    let label = text(label).key("label").font(type_::LABEL).color(ink).transition(Transition::none()).a11y_hidden();
+    let button = button.child(label);
+    if enabled { button.hover(hover).press(press).press_scale(0.97) } else { button.dim(0.5) }
+}
+
+/// The look of a switch. What holds it, `key`, is what is pressed, but the focus ring is here.
+pub fn toggle_switch(p: Paint, key: &str, on: bool) -> El {
+    let ((w, h), knob) = (SWITCH, 17.0);
+    let inset = (h - knob) / 2.0;
+    el().key("switch")
+        .size(w, h)
+        .radius(h / 2.0)
+        .fill(if on { p.accent } else { p.t.control_off })
+        .motion(motion::SNAPPY)
+        .ringed(p, key)
+        .a11y_hidden()
+        .child(
+            el().key("knob")
+                .size(knob, knob)
+                .absolute(if on { w - knob - inset } else { inset }, inset)
+                .radius(knob / 2.0)
+                .fill(if on { p.knob_on } else { p.t.knob })
+                .shadow(1.0, 2.0, p.t.knob_shadow),
+        )
+}
+
+/// Makes `e` the thing that is pressed to flip something.
+pub fn switchable(e: El, p: Paint, label: &str, on: bool, flip: impl Fn(&mut AppState) + 'static) -> El {
+    e.role("switch").label(label).checked(on).focusable(true).hover(p.t.hover).press(p.t.press).pressed(flip)
+}

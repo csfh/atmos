@@ -1,0 +1,149 @@
+//! Cards and what lies in them or over them.
+
+use rune::tok::space;
+use rune::{Align, Color, El, Icon, Shadow, Spring, SpringPair, Transition, Vec2, col, el, icon, row, text};
+
+use super::ROW_PAD;
+use super::rows::ICON;
+use super::words::together;
+use crate::state::AppState;
+use crate::theme::{Paint, radius, type_};
+
+/// The surface everything on a page sits on.
+pub fn card(p: Paint) -> El {
+    col().w_full().fill(p.t.card).radius(radius::CARD).border(p.hair, p.t.card_border).shadow(1.0, 2.0, p.t.shadow_soft)
+}
+
+/// A titled block with free-form content. `aside` is a control for all of it, at the end of the
+/// title's line. The title is marked when a search led here.
+pub fn block(p: Paint, key: &str, (title, marked): (&str, bool), aside: Option<El>, content: El) -> El {
+    /// How far the mark reaches out to the sides.
+    const MARKED: f32 = 6.0;
+    let block = col().key(key).w_full().gap(space::S2);
+    if title.is_empty() {
+        return block.child(content);
+    }
+    let heading = text(title).key("heading").role("heading").level(2).font(type_::SECTION).color(p.t.text_secondary);
+    let heading = match marked {
+        // The mark reaches out around the words, which stay where they are.
+        true => heading
+            .color(p.t.text)
+            .px(MARKED)
+            .ml(space::S1 - MARKED)
+            .py(2.0)
+            .my(-2.0)
+            .self_start()
+            .radius(6.0)
+            .fill(p.selected),
+        false => heading.ml(space::S1),
+    };
+    let heading = match aside {
+        Some(aside) => row()
+            .key("title-row")
+            .w_full()
+            .gap(space::S3)
+            .center_y()
+            .justify_between()
+            .child(heading.min_w(0.0).shrink())
+            .child(aside),
+        None => heading,
+    };
+    block.child(heading).child(content)
+}
+
+/// A card of rows with hairlines between them.
+pub fn rows(p: Paint, rows: Vec<El>) -> El {
+    let mut body = card(p).key("card").padding(space::S1);
+    for (i, r) in rows.into_iter().enumerate() {
+        if i > 0 {
+            body = body.child(separator(p, &format!("sep-{i}")));
+        }
+        body = body.child(r);
+    }
+    body
+}
+
+/// The line between two rows.
+pub fn separator(p: Paint, key: &str) -> El {
+    el().key(key).h(p.hair).mx(ROW_PAD).fill(p.t.separator).a11y_hidden()
+}
+
+/// Lays tiles out in `n` equal columns.
+pub fn grid(key: &str, n: usize, tiles: impl IntoIterator<Item = El>) -> El {
+    el().key(key).w_full().equal_columns(n).gap(space::S3).children(tiles.into_iter().map(|t| t.min_w(0.0)))
+}
+
+/// The edge and shadow of what floats over the page: menus, dialogs and toasts. A tight shadow
+/// marks the edge, and a wide one lifts it. Don't clip `e` itself: that takes the shadow too.
+pub fn floating(p: Paint, e: El) -> El {
+    let shadow = |y, blur, spread| Shadow { y, blur, spread, color: p.lift, ..Shadow::default() };
+    e.radius(radius::CARD)
+        .border(p.hair, p.t.card_border)
+        .box_shadow(shadow(10.0, 24.0, -4.0))
+        .box_shadow(shadow(3.0, 6.0, -2.0))
+}
+
+/// How menus and dialogs come and go: they fade and grow a little from `origin`, a fraction of
+/// their size, and `slide` in from that many points away. Leaving is quicker, and stays in place.
+pub fn pops(e: El, origin: Vec2, slide: f32) -> El {
+    let zoom = Transition::scale_anchor(0.95, origin);
+    let enter = zoom.combined(Transition::offset(0.0, slide));
+    let springs = SpringPair::new(Spring::new(0.18, 0.0), Spring::new(0.13, 0.0));
+    // What is inside comes along. By itself each part would fade in once more, and lag behind.
+    e.transition(Transition::asymmetric(enter, zoom).springs(springs)).instant_changes()
+}
+
+/// Catches presses beside what is open.
+pub fn scrim(key: &str, color: Color) -> El {
+    el().key(key)
+        .role("none")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(color)
+        .a11y_hidden()
+        .on_press(AppState::press_outside)
+}
+
+/// An icon in a soft square, tinted when what it stands for is on.
+pub fn icon_badge(p: Paint, glyph: &'static Icon, on: bool) -> El {
+    let (color, fill) = if on { (p.on_accent, p.accent) } else { (p.t.text_secondary, p.t.control_track) };
+    badge(glyph, color, fill)
+}
+
+/// An icon in a soft square, as large as the icons of lists.
+pub fn badge(glyph: &'static Icon, color: Color, fill: Color) -> El {
+    let square = row().key("badge").size(ICON, ICON).center().radius(radius::CONTROL).fill(fill).a11y_hidden();
+    square.child(icon(glyph, 16.0).key("glyph").color(color))
+}
+
+/// A page with nothing on it yet, and how something comes to be on it.
+pub fn nothing(p: Paint, key: &str, glyph: &'static Icon, title: &str, how: &str) -> El {
+    card(p).key(key).w_full().px(space::S6).py(40.0).child(empty(p, glyph, title, how))
+}
+
+/// What stands where there is nothing: why, and what helps.
+pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str) -> El {
+    col()
+        .key("empty")
+        .w_full()
+        .items_center()
+        .gap(space::S3)
+        .child(icon_badge(p, glyph, false).size(40.0, 40.0).radius(radius::CARD))
+        .child(
+            col()
+                .key("words")
+                .items_center()
+                .max_w(270.0)
+                .gap(space::S1)
+                .child(text(title).key("title").font(type_::HEADING).color(p.t.text).wrap().align(Align::Center))
+                .child(
+                    text(together(how))
+                        .key("how")
+                        .font(type_::BODY)
+                        .color(p.t.text_secondary)
+                        .wrap_anywhere()
+                        .align(Align::Center),
+                ),
+        )
+}

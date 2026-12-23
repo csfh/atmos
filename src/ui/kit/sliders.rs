@@ -1,0 +1,163 @@
+//! Sliders.
+
+use std::rc::Rc;
+
+use rune::tok::motion;
+use rune::{Drag, El, Key, KeyEvent, Mods, Phase, Tx, el};
+
+use super::Ringed;
+use crate::scale::Scale;
+use crate::state::{AppState, Lever};
+use crate::theme::Paint;
+
+const KNOB: f32 = 16.0;
+
+/// Sets a level. Dragging shows where it would go and sets it once, on release: a change can
+/// take the machine a moment. `held` says that it is being dragged, and `rests` that it has no effect
+/// for now.
+pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &str, (held, rests): (bool, bool)) -> El {
+    let scale = Rc::new(Scale::of(lever.metric));
+    let travel = f64::from(w - KNOB);
+    let half = f64::from(KNOB) / 2.0;
+    let on_knob = move |x: f64, ratio: f64| (x - half - ratio * travel).abs() <= half + 2.0;
+    let (by_step, by_limit, asked) = (lever.clone(), lever.clone(), lever.clone());
+
+    let about = label.to_string();
+    let (keys, ends) = (scale.clone(), scale.clone());
+    slider_look(p, w, &lever, label, value, said, (held, rests))
+        .focusable(true)
+        .on_step(move |s: &mut AppState, steps, tx| {
+            // The knob is where the key took it, also while the key is held.
+            tx.instant();
+            let now = s.moved(&by_step).or(s.level(&by_step)).unwrap_or(value);
+            let next = keys.stepped(now, f64::from(steps));
+            if next != now {
+                s.nudge(&by_step, next);
+            }
+        })
+        .on_step_limit(move |s: &mut AppState, most, tx| {
+            tx.instant();
+            let now = s.moved(&by_limit).or(s.level(&by_limit)).unwrap_or(value);
+            let end = if most { ends.max } else { ends.min };
+            if end != now {
+                s.nudge(&by_limit, end);
+            }
+        })
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, _: &mut Tx| {
+            let types = ev.key == Key::Enter && ev.mods == Mods::default();
+            if types {
+                s.ask_value(&asked, &about);
+            }
+            types
+        })
+        .hover_group()
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
+            s.settle_nudge();
+            // Where the knob was before the drag: `value` follows the pointer by now.
+            let had = s.level(&lever).unwrap_or(value);
+            let ratio = scale.place(had);
+            let at = |x: f64| scale.at((x - half) / travel);
+            match d.phase {
+                Phase::Down => {
+                    let start = if on_knob(f64::from(d.x), ratio) { had } else { at(f64::from(d.x)) };
+                    s.drag = Some((lever.clone(), start));
+                }
+                Phase::Move => {
+                    let start = f64::from(d.start_x);
+                    let grab = if on_knob(start, ratio) { start - half - ratio * travel } else { 0.0 };
+                    s.drag = Some((lever.clone(), at(f64::from(d.x) - grab)));
+                    tx.instant();
+                }
+                Phase::Up => {
+                    let dropped = s.drag.take().filter(|_| !d.cancelled());
+                    if let Some((_, v)) = dropped.filter(|(_, v)| *v != had) {
+                        s.set_level(&lever, v);
+                    }
+                }
+            }
+        })
+}
+
+/// A slider that can't be moved, as what it sets has no effect for now.
+pub fn still_slider(p: Paint, w: f32, lever: &Lever, label: &str, value: f64, said: &str) -> El {
+    slider_look(p.unringed(), w, lever, label, value, said, (false, true)).disabled(true)
+}
+
+/// How a slider looks. `held` is while the pointer has it.
+fn slider_look(
+    p: Paint,
+    w: f32,
+    lever: &Lever,
+    label: &str,
+    value: f64,
+    said: &str,
+    (held, rests): (bool, bool),
+) -> El {
+    let scale = Scale::of(lever.metric);
+    let (min, max) = (scale.min, scale.max);
+    let (h, knob, bar) = (22.0, KNOB, 4.0);
+    let travel = f64::from(w - knob);
+    let half = f64::from(knob) / 2.0;
+    let ratio = scale.place(value);
+    // Where the fill starts: at zero, for what goes to both sides of it.
+    let middle = (min < 0.0 && max > 0.0).then(|| scale.place(0.0));
+    let (from, to) = match middle {
+        Some(middle) => (half + ratio.min(middle) * travel, half + ratio.max(middle) * travel),
+        None => (0.0, half + ratio * travel),
+    };
+    let key = lever.key();
+    el().key(key.clone())
+        .role("slider")
+        .label(label)
+        .range_value(value, min, max)
+        .range_step(scale.step)
+        .a11y_value(said)
+        .size(w, h)
+        .radius(h / 2.0)
+        .motion(motion::SNAPPY)
+        .child(
+            el().key("track")
+                .size(w, bar)
+                .absolute(0.0, (h - bar) / 2.0)
+                .radius(bar / 2.0)
+                .fill(p.groove)
+                .a11y_hidden(),
+        )
+        .child(
+            el().key("fill")
+                .size((to - from) as f32, bar)
+                .absolute(from as f32, (h - bar) / 2.0)
+                .radius(if middle.is_some() { 0.0 } else { bar / 2.0 })
+                .fill(if rests && !held { p.t.control_off } else { p.accent })
+                .a11y_hidden(),
+        )
+        .children(middle.map(|middle| {
+            el().key("zero")
+                .size(2.0, bar + 6.0)
+                .absolute((half + middle * travel) as f32 - 1.0, (h - bar) / 2.0 - 3.0)
+                .radius(1.0)
+                .fill(p.t.text_secondary)
+                .a11y_hidden()
+        }))
+        .child(
+            // Says that the knob can be taken, and that it is.
+            el().key("halo")
+                .size(knob + 8.0, knob + 8.0)
+                .absolute((ratio * travel) as f32 - 4.0, (h - knob) / 2.0 - 4.0)
+                .radius(knob / 2.0 + 4.0)
+                .fill(p.accent.alpha(0.25))
+                .group_opacity(if held { 1.0 } else { 0.0 }, 1.0)
+                .a11y_hidden(),
+        )
+        .child(
+            el().key("knob")
+                .size(knob, knob)
+                .absolute((ratio * travel) as f32, (h - knob) / 2.0)
+                .radius(knob / 2.0)
+                .fill(p.t.knob)
+                .border(p.hair, p.t.edge)
+                .shadow(1.0, 3.0, p.t.knob_shadow)
+                .ringed(p, &key)
+                .a11y_hidden(),
+        )
+}

@@ -1,0 +1,483 @@
+//! Pickers and the menus they open.
+
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use rune::tok::space;
+use rune::{Align, Color, El, GrowthSpec, Key, KeyEvent, Mods, Side, TextEdit, Tx, Vec2, col, el, icon, row, text};
+
+use super::fields::{field, find_box, no_blank};
+use super::rows::note_row;
+use super::surfaces::{floating, pops, scrim};
+use super::tips::{TIP_DELAY, cut_off, height, show_tip, told_whole};
+use super::words::{heard, marked, no_match};
+use super::{CONTROL, Ringed, Ui, safe};
+use crate::metrics::Offered;
+use crate::state::{AppState, Overlay};
+use crate::theme::{Paint, radius, type_};
+use crate::ui::icons;
+
+/// The height of an option in a menu, and how far a menu is from what opened it.
+const OPTION: f32 = 28.0;
+
+const MENU_GAP: f32 = 4.0;
+
+/// The widest a menu gets, which fits the narrowest window at the largest text size, and what an
+/// option has beside its name.
+const MENU_MAX: f32 = 340.0;
+
+const BESIDE_NAME: f32 = 8.0 + space::S2 + 6.0 + space::S3 + 14.0;
+
+/// With more options than this a menu can be searched.
+const SEARCHED: usize = 12;
+
+pub const MENU_FIND: &str = "menu-find";
+
+/// A button that shows the chosen option and opens a menu of all of them.
+pub fn picker(
+    u: &Ui,
+    key: &str,
+    label: &str,
+    options: &[Offered],
+    now: &str,
+    choose: impl Fn(&mut AppState, &str) + Clone + 'static,
+) -> El {
+    let p = u.p;
+    let key = safe(key);
+    let trigger_key = format!("{key}-trigger");
+    let open = matches!(&u.s.overlay, Some(Overlay::Menu(of)) if *of == key);
+    let chosen = options.iter().find(|o| o.value == now);
+    let shown = chosen.map_or(now, |o| o.label.as_str());
+    let picture = chosen.and_then(|o| option_icon(u, o, options));
+    let (menu, many, chosen) = (key.clone(), options.len() > SEARCHED, now.to_string());
+    let own = trigger_key.clone();
+    // With what is typed on it, it opens where that leads. It chooses nothing by itself: one key
+    // that went astray would set the time zone, or ask for a password.
+    let opens = move |s: &mut AppState, typed: &str, at: Option<String>, tx: &mut Tx| {
+        s.note_focus(Some(&own));
+        let mut find = TextEdit::new(if many { typed } else { "" });
+        find.set_selection(find.text.len(), find.text.len());
+        find.focused = many;
+        s.fields.insert(MENU_FIND.into(), find);
+        s.word = (!typed.is_empty() && !many).then(|| (typed.to_string(), Some(Instant::now())));
+        s.overlay = Some(Overlay::Menu(menu.clone()));
+        if let Some(at) = &at {
+            tx.scroll_center_in_instant(format!("{menu}-menu"), option_key(at));
+        }
+        s.pointed = at;
+    };
+    if open {
+        open_menu(u, &key, label, options, now, choose);
+    }
+    let (types, names, now) = (opens.clone(), named_values(options), now.to_string());
+    let from = names.iter().position(|(_, value)| *value == chosen);
+    row()
+        .key(trigger_key.clone())
+        .h(CONTROL)
+        .min_w(120.0)
+        .max_w(240.0)
+        .pl(space::S3)
+        .pr(space::S2)
+        .gap(space::S2)
+        .center_y()
+        .justify_between()
+        .radius(radius::CONTROL)
+        .fill(p.raised)
+        .border(p.hair, p.t.card_border)
+        .shadow(1.0, 1.0, p.t.shadow_soft)
+        .role("combobox")
+        .label(label)
+        .a11y_value(shown)
+        .expanded(open)
+        .focusable(true)
+        .ringed(p, &trigger_key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .on_press_tx(move |s: &mut AppState, tx: &mut Tx| opens(s, "", Some(chosen.clone()), tx))
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.key == Key::Enter && ev.mods == Mods::default() {
+                if !tx.key_repeat() {
+                    types(s, "", Some(now.clone()), tx);
+                }
+                return true;
+            }
+            let Some(typed) = letter(ev).filter(|typed| *typed != "/") else { return false };
+            let at = begins(&names, typed, from);
+            // A long one is searched for it.
+            if !many && at.is_none() {
+                return false;
+            }
+            types(s, typed, at.filter(|_| !many), tx);
+            true
+        })
+        .child(row().key("now").gap(space::S2).center_y().shrink().min_w(0.0).children(picture).child(told_whole(
+            u,
+            text(shown).font(type_::LABEL).color(p.t.text).shrink().truncate().a11y_hidden(),
+            &format!("{key} now"),
+            shown,
+            type_::LABEL,
+        )))
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
+}
+
+/// The letter that a key types, if it isn't part of a shortcut.
+fn letter(ev: &KeyEvent) -> Option<&str> {
+    let plain = !(ev.mods.ctrl || ev.mods.cmd || ev.mods.alt || ev.mods.logo);
+    match &ev.key {
+        Key::Text(typed) if plain && !typed.trim().is_empty() => Some(typed),
+        _ => None,
+    }
+}
+
+/// The name of each option in small letters, and its value.
+fn named_values(options: &[Offered]) -> Rc<[(String, String)]> {
+    options.iter().map(|o| (o.label.to_lowercase(), o.value.clone())).collect()
+}
+
+/// The first option that begins with what was typed. A single letter leads on `from` an option to
+/// the next one.
+fn begins(names: &[(String, String)], typed: &str, from: Option<usize>) -> Option<String> {
+    let typed = typed.to_lowercase();
+    let skip = from.filter(|_| typed.chars().count() == 1).map_or(0, |i| i + 1);
+    let mut order = names.iter().skip(skip).chain(names.iter().take(skip));
+    order.find(|(name, _)| name.starts_with(&typed)).map(|(_, value)| value.clone())
+}
+
+fn option_key(value: &str) -> String {
+    format!("option-{}", safe(value))
+}
+
+fn name_key(value: &str) -> String {
+    format!("{} name", option_key(value))
+}
+
+/// How large the icon of an option is.
+const OPTION_ICON: f32 = 16.0;
+
+/// Draws an app's icon in its place, if it has one.
+pub fn app_icon(u: &Ui, file: &str, place: El) -> Option<El> {
+    let image = if file.is_empty() { None } else { u.s.pictures.borrow_mut().of(file.as_ref()) };
+    // It draws nothing for the moment until it is ready.
+    Some(place.pixels_fit(image?.pixels(), rune::SurfaceFit::Fit))
+}
+
+/// The icon of an option. Where only others have one it gets a plain one, so that names line up.
+fn option_icon(u: &Ui, option: &Offered, options: &[Offered]) -> Option<El> {
+    if options.iter().all(|o| o.icon.is_empty()) {
+        return None;
+    }
+    let place = || el().key("icon").size(OPTION_ICON, OPTION_ICON).a11y_hidden();
+    let plain = || place().child(icon(&icons::APPLICATIONS, OPTION_ICON).key("glyph").color(u.p.t.text_secondary));
+    Some(app_icon(u, &option.icon, place()).unwrap_or_else(plain))
+}
+
+/// How high an option is that wraps its name, beside an icon or not.
+fn wrapped(label: &str, icon: bool) -> f32 {
+    let beside = BESIDE_NAME + if icon { OPTION_ICON + space::S2 } else { 0.0 };
+    let words = height(label, type_::BODY, MENU_MAX - beside);
+    (words + 10.0).max(OPTION)
+}
+
+/// One option of a menu, `i` of `count`. `on` is the chosen one. A long name wraps, unless all
+/// options must be of the same height.
+/// `query` is what a menu that is searched, where names don't wrap, is searched for.
+fn option_row(
+    p: Paint,
+    option: &Offered,
+    picture: Option<El>,
+    on: bool,
+    (i, count): (usize, usize),
+    query: Option<&str>,
+) -> El {
+    let wraps = query.is_none();
+    let name = marked(p, &option.label, query.unwrap_or_default(), 1)
+        .key(name_key(&option.value))
+        .font(type_::BODY)
+        .color(p.t.text)
+        .shrink();
+    let name = if wraps { name.wrap_anywhere().min_w(0.0) } else { name.truncate() };
+    row()
+        .key(option_key(&option.value))
+        .role("option")
+        .label(option.label.clone())
+        .checked(on)
+        .position_in_set(i + 1, count)
+        .h(if wraps { wrapped(&option.label, picture.is_some()) } else { OPTION })
+        .w_full()
+        .pl(space::S2)
+        .pr(6.0)
+        .gap(space::S3)
+        .center_y()
+        .justify_between()
+        .radius(5.0)
+        .press(p.t.press)
+        .child(
+            row().key("what").gap(space::S2).center_y().shrink().min_w(0.0).children(picture).child(name.a11y_hidden()),
+        )
+        .child(
+            icon(&icons::CHECK, 14.0)
+                .key("check")
+                .color(p.accent_text)
+                .opacity(if on { 1.0 } else { 0.0 })
+                .a11y_hidden(),
+        )
+}
+
+fn open_menu(
+    u: &Ui,
+    key: &str,
+    label: &str,
+    options: &[Offered],
+    now: &str,
+    choose: impl Fn(&mut AppState, &str) + Clone + 'static,
+) {
+    let p = u.p;
+    let trigger = format!("{key}-trigger");
+    let searched = options.len() > SEARCHED;
+    let pictures = options.iter().any(|o| !o.icon.is_empty());
+    let pick = move |s: &mut AppState, value: &str| {
+        s.overlay = None;
+        choose(s, value);
+    };
+    let menu = col()
+        .key(format!("{key}-menu"))
+        .label(label)
+        .fill(p.menu)
+        .focus_return(&trigger)
+        .modal(true, |s: &mut AppState| s.overlay = None);
+    let menu = floating(p, menu);
+    let listbox = col()
+        .key("listbox")
+        .role("listbox")
+        .label(label)
+        .w_full()
+        .max_h(300.0)
+        .min_h(0.0)
+        .shrink()
+        .scroll(rune::ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(12.0)
+        .scroll_margin(12.0)
+        // Not on the menu, whose shadow it would cut off.
+        .clip_rounded(radius::CARD);
+    let list = col().key("options").w_full().padding(4.0).gap(1.0);
+    let menu = if searched {
+        search_menu(u, options, now, menu, listbox, list, pick)
+    } else {
+        // It opens with the highlight on what is chosen, or on what was typed. Rune would show that
+        // only at the first arrow, which then wouldn't move it, so it is drawn here until something
+        // else has it.
+        let start = u.s.pointed.as_deref();
+        let names = named_values(options);
+        let rows = options.iter().enumerate().map(|(i, option)| {
+            let on = option.value == now;
+            let (pick, value) = (pick.clone(), option.value.clone());
+            let row = option_row(p, option, option_icon(u, option, options), on, (i, options.len()), None)
+                .focusable(true)
+                .focus_selected(option.value == start.unwrap_or(now))
+                .on_press(move |s: &mut AppState| pick(s, &value));
+            if start == Some(option.value.as_str()) {
+                return row.fill(p.selected);
+            }
+            row.focus_highlight(p.selected).on_hover(|s: &mut AppState| s.pointed = None)
+        });
+        // The letters that opened it. When more follow, its options are built again: then the focus,
+        // which can't be sent anywhere, goes to the one that they lead to.
+        let typed = u.s.word.as_ref().map_or("", |(typed, _)| typed);
+        let list = if typed.is_empty() { list } else { list.key(safe(&format!("options {typed}"))) };
+        let listbox = listbox.focus_return(option_key(start.unwrap_or(now)));
+        let listbox = listbox.focus_group().on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            /// Letters that follow each other this fast are one word.
+            const PAUSE: Duration = Duration::from_secs(1);
+            if let Some((typed, at)) = &mut s.word
+                && let Some(more) = letter(ev).filter(|_| at.is_some_and(|at| at.elapsed() < PAUSE))
+            {
+                *at = Some(Instant::now());
+                // The same one again leads on to the next option.
+                let again = typed.to_lowercase().ends_with(&more.to_lowercase())
+                    && begins(&names, &format!("{typed}{more}"), None).is_none();
+                let now = names.iter().position(|(_, value)| Some(value) == s.pointed.as_ref());
+                let word = if again { more.to_string() } else { format!("{typed}{more}") };
+                if let Some(to) = begins(&names, &word, now) {
+                    typed.push_str(more);
+                    s.pointed = Some(to);
+                    tx.instant();
+                }
+                return true;
+            }
+            if let Some((_, at)) = &mut s.word {
+                *at = None;
+            }
+            // Enter and Space choose it, and Escape closes the menu.
+            let moves = match &ev.key {
+                Key::Up | Key::Down | Key::Home | Key::End | Key::PageUp | Key::PageDown => true,
+                Key::Text(typed) => !typed.trim().is_empty(),
+                _ => false,
+            };
+            if moves {
+                s.pointed = None;
+                tx.instant();
+            }
+            false
+        });
+        menu.min_w(200.0).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
+    };
+    // The side is chosen for all options, so that searching them doesn't move the menu.
+    let rows = if searched {
+        options.len() as f32 * (OPTION + 1.0)
+    } else {
+        options.iter().map(|o| wrapped(&o.label, pictures) + 1.0).sum()
+    };
+    let rows = rows - 1.0 + 8.0;
+    let find = if searched { CONTROL + space::S2 } else { 0.0 };
+    let height = rows.min(300.0) + find;
+    let (side, room) = menu_side(u, &trigger, height);
+    // It stands on what opened it, so its top, with the search field, would sink as results go.
+    let menu = if searched && side == Side::Top { menu.min_h(height.min(room)) } else { menu };
+    let (edge, slide) = if side == Side::Top { (1.0, space::S2) } else { (0.0, -space::S2) };
+    let menu = pops(menu, Vec2::new(1.0, edge), slide).anchored_fit(trigger, side, Align::End, MENU_GAP);
+    let mut layer = u.layer.borrow_mut();
+    layer.push(scrim(&format!("{key}-scrim"), Color::TRANSPARENT));
+    layer.push(menu);
+    drop(layer);
+    if searched {
+        tell_option(u, key, options);
+    }
+}
+
+/// Tells the highlighted option in full if its name is cut off: beside the menu, where it hides
+/// nothing, or else below the option.
+fn tell_option(u: &Ui, key: &str, options: &[Offered]) {
+    /// The most a tooltip takes, and how far the name is from the edge of the menu.
+    const ROOM: f32 = 280.0 + 8.0;
+    const INSET: f32 = 4.0 + space::S2;
+    let Some(option) = options.iter().find(|o| Some(&o.value) == u.s.pointed.as_ref()) else { return };
+    let name = name_key(&option.value);
+    if cut_off(u, &name, &option.label, type_::BODY) {
+        let left = u.cx.window_layout_with(&format!("{key}-menu"), |[x, ..]| x).unwrap_or(0.0);
+        let side = if left / u.zoom > ROOM { Side::Left } else { Side::Bottom };
+        let gap = if side == Side::Left { INSET + 6.0 } else { 6.0 };
+        show_tip(u, &name, &option.label, "", side, TIP_DELAY, gap);
+    }
+}
+
+/// Lets the pointer take the highlight, which is what `highlight` holds, to `e`. Only by moving:
+/// rows that scroll by under a pointer at rest must not take it from the arrow keys.
+pub fn pointable(e: El, highlight: fn(&mut AppState) -> &mut Option<String>, to: String) -> El {
+    e.on_pointer_move_local(move |s: &mut AppState, _, tx| {
+        let now = highlight(s);
+        if now.as_ref() == Some(&to) {
+            tx.live_only();
+        } else {
+            *now = Some(to.clone());
+        }
+    })
+}
+
+/// Fills a menu that is searched. The keyboard stays in its field, where the arrows move a
+/// highlight through the options, the pointer moves the same one, and Enter chooses it. Only the
+/// options in view are built: there are hundreds of time zones.
+fn search_menu(
+    u: &Ui,
+    options: &[Offered],
+    now: &str,
+    menu: El,
+    listbox: El,
+    list: El,
+    pick: impl Fn(&mut AppState, &str) + Clone + 'static,
+) -> El {
+    /// How many options Page Up and Page Down pass.
+    const PAGE: isize = 9;
+    let p = u.p;
+    let query = u.s.typed(MENU_FIND).trim().to_lowercase();
+    let found: Rc<[Offered]> = crate::pages::options(options, &query).into_iter().cloned().collect();
+    // The highlighted option, which is the first one after the search has changed.
+    let at =
+        |s: &AppState, found: &[Offered]| found.iter().position(|o| Some(&o.value) == s.pointed.as_ref()).unwrap_or(0);
+    let pointed = found.get(at(u.s, &found)).map(|o| o.value.clone());
+
+    let (by_key, by_enter, choose) = (found.clone(), found.clone(), pick.clone());
+    let mut input = field(p, u.s, MENU_FIND, "Search", "Search")
+        .on_input_change(|s: &mut AppState, tx: &mut Tx| {
+            no_blank(s.field(MENU_FIND));
+            s.pointed = None;
+            tx.scroll_to_y("listbox", 0.0);
+        })
+        .on_input_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            let by = match ev.key {
+                _ if ev.mods.cmd || ev.mods.ctrl => return false,
+                Key::Down => 1,
+                Key::Up => -1,
+                Key::PageDown => PAGE,
+                Key::PageUp => -PAGE,
+                Key::Home if !ev.mods.shift => isize::MIN,
+                Key::End if !ev.mods.shift => isize::MAX,
+                _ => return false,
+            };
+            tx.instant();
+            let last = by_key.len().saturating_sub(1);
+            if let Some(option) = by_key.get(at(s, &by_key).saturating_add_signed(by).min(last)) {
+                s.pointed = Some(option.value.clone());
+                tx.scroll_into_view_in("listbox", option_key(&option.value));
+            }
+            true
+        })
+        .on_submit(move |s: &mut AppState, _: &mut Tx| {
+            if let Some(option) = by_enter.get(at(s, &by_enter)) {
+                choose(s, &option.value);
+            }
+        });
+    if let Some(value) = &pointed {
+        input = input.active_descendant(option_key(value));
+    }
+    let clear = |s: &mut AppState| {
+        s.empty_field(MENU_FIND);
+        s.pointed = None;
+    };
+    let find = find_box(p, "menu-find-box", u.s.fields.get(MENU_FIND), input, None, clear);
+    // Only heard, as the keyboard stays in the field: how many options are left.
+    let said = match found.len() {
+        _ if query.trim().is_empty() => String::new(),
+        0 => no_match(u.s.typed(MENU_FIND)),
+        1 => "1 option".into(),
+        n => format!("{n} options"),
+    };
+    let find = row().key("find").w_full().px(space::S2).pt(space::S2).child(find).child(heard(said));
+
+    let listbox = if found.is_empty() {
+        listbox.child(list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).a11y_hidden()))
+    } else {
+        let (count, now, keys) = (found.len(), now.to_string(), found.clone());
+        listbox.child(list.growth(GrowthSpec::default()).virtual_rows(
+            count,
+            OPTION,
+            move |_: &AppState, i| option_key(&keys[i].value).into(),
+            move |_: &AppState, i| {
+                let option = &found[i];
+                let highlighted = pointed.as_ref() == Some(&option.value);
+                let (pick, value, over) = (pick.clone(), option.value.clone(), option.value.clone());
+                let row = option_row(p, option, None, option.value == now, (i, count), Some(&query))
+                    .focus_selected(highlighted)
+                    .fill(if highlighted { p.selected } else { Color::TRANSPARENT })
+                    .on_press(move |s: &mut AppState| pick(s, &value));
+                pointable(row, |s| &mut s.pointed, over)
+            },
+        ))
+    };
+    // As wide as the longest of all options needs, so that it doesn't change with those in view.
+    let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
+    let width = (longest as f32 * 7.0 + 52.0).clamp(200.0, MENU_MAX);
+    menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
+}
+
+/// Below the trigger, unless a menu this high only fits above it, or fits neither way and has
+/// more room there.
+fn menu_side(u: &Ui, trigger: &str, height: f32) -> (Side, f32) {
+    let [_, top, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, f32::MAX]);
+    let side = u.cx.window_layout_with(trigger, move |[_, y, _, h]| {
+        let y = y - top;
+        let (above, below) = (y - MENU_GAP - 8.0, window - 8.0 - (y + h + MENU_GAP));
+        let up = below < height && (above >= height || above > below);
+        if up { (Side::Top, above) } else { (Side::Bottom, below) }
+    });
+    side.unwrap_or((Side::Bottom, height))
+}

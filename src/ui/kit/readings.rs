@@ -1,0 +1,162 @@
+//! Tiles, meters and small charts.
+
+use rune::tok::space;
+use rune::{Color, El, Icon, Spring, col, el, row, text};
+
+use super::skeletons::skeleton_line;
+use super::surfaces::{card, icon_badge};
+use super::tips::told_whole;
+use super::{ROW_PAD, Ui};
+use crate::live::RECENT;
+use crate::metrics::Metric;
+use crate::theme::{Paint, type_};
+
+/// An icon, a name and a state. The labels are hidden from screen readers: the caller labels the
+/// tile as a whole. Without a state it is being read.
+pub fn tile(u: &Ui, key: &str, glyph: &'static Icon, label: &str, on: bool, state: Option<&str>) -> El {
+    let p = u.p;
+    let state = match state {
+        None => skeleton_line(p, "state", type_::CAPTION, 40.0),
+        Some(state) => {
+            let words = text(state).font(type_::CAPTION).color(p.t.text_secondary).truncate();
+            told_whole(u, words, &format!("{key} state"), state, type_::CAPTION)
+        }
+    };
+    let labels = col()
+        .key("labels")
+        .a11y_hidden()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(label).key("label").font(type_::STRONG).color(p.t.text))
+        .child(state);
+    card(p).key(key).child(
+        row().key("tile").h(54.0).px(ROW_PAD).gap(space::S3).center_y().child(icon_badge(p, glyph, on)).child(labels),
+    )
+}
+
+pub const TILE_PAD: f32 = 14.0;
+
+/// One vital: what it is, how much, and `visual` under it. `caption` puts the number in context.
+/// What there is none of is being read.
+pub fn stat_tile(u: &Ui, key: &str, label: &str, value: Option<String>, caption: Option<String>, visual: El) -> El {
+    let p = u.p;
+    // What it is about may depend on what the machine has.
+    let label = match label {
+        "" => skeleton_line(p, "label", type_::LABEL, 64.0),
+        label => text(label).key("label").font(type_::LABEL).color(p.t.text_secondary),
+    };
+    let value = match value {
+        None => skeleton_line(p, "value", type_::METRIC, 64.0),
+        Some(value) => text(value).key("value").font(type_::METRIC).color(p.t.text),
+    };
+    let caption = match caption {
+        None => skeleton_line(p, "caption", type_::CAPTION, 112.0),
+        Some(caption) => {
+            let words = text(&*caption).font(type_::CAPTION).color(p.t.text_secondary).truncate();
+            told_whole(u, words, &format!("{key} caption"), &caption, type_::CAPTION)
+        }
+    };
+    card(p)
+        .key(key)
+        .padding(TILE_PAD)
+        .gap(2.0)
+        .child(label)
+        .child(value)
+        .child(el().key("visual").w_full().my(6.0).child(visual))
+        .child(caption)
+}
+
+/// How a level goes from one reading to the next. The window draws for as long as anything moves,
+/// and levels move every second or two, so it is as short as still looks like a movement.
+pub const LIVE: Spring = Spring::new(0.12, 0.0);
+
+/// A share as it is drawn, in steps that can be seen: a slow drift would keep it moving all the time.
+pub fn stepped(ratio: f32) -> f32 {
+    (ratio * 200.0).round() / 200.0
+}
+
+pub fn meter(p: Paint, label: &str, ratio: f64) -> El {
+    meter_in(p, label, ratio, p.level(ratio.clamp(0.0, 1.0) as f32))
+}
+
+/// How full the battery is.
+pub fn charge_meter(u: &Ui, percent: f64) -> El {
+    let running_down = u.s.metrics.text(Metric::BatteryState) == Some("Discharging");
+    let left = percent / 100.0;
+    meter_in(u.p, "Battery charge", left, u.p.charge(left as f32, running_down))
+}
+
+fn meter_in(p: Paint, label: &str, ratio: f64, color: Color) -> El {
+    let ratio = ratio.clamp(0.0, 1.0) as f32;
+    el().key("meter")
+        .role("meter")
+        .label(label)
+        .range_value(f64::from(ratio), 0.0, 1.0)
+        .w_full()
+        .h(6.0)
+        .radius(3.0)
+        .fill(p.t.control_track)
+        .clip_rounded(3.0)
+        .motion(LIVE)
+        .child(el().key("level").w_frac(stepped(ratio)).h(6.0).radius(3.0).fill(color))
+}
+
+/// Samples from 0 to 100, each with its time, as a line over a faint fill. The newest is at the
+/// right. Without enough of them the line begins further in, so its pace never changes.
+/// The scale follows the highest, with a floor so an idle machine draws a low line rather than noise.
+pub fn sparkline(p: Paint, label: &str, samples: &[(i64, f32)], height: f32) -> El {
+    let ground = el().key("ground").absolute(0.0, height - 1.0).w_full().h(1.0).fill(p.t.control_track).a11y_hidden();
+    let frame = el().key("sparkline").role("image").label(label).w_full().h(height).child(ground);
+    if samples.len() < 2 {
+        return frame; // one sample says nothing about how it went
+    }
+    let line = trail(samples, height);
+    let mut area = line.clone();
+    area.extend([[line[line.len() - 1][0], height], [TRAIL, height]]);
+    let shape = rune::shape::Shape::new().view_box(TRAIL, height);
+    frame.shape(shape.fill(area, p.accent.alpha(0.12)).stroke(line, 1.5, p.accent))
+}
+
+/// How wide the line of a [`sparkline`] is before it is stretched to its place.
+const TRAIL: f32 = 300.0;
+
+/// The line of a [`sparkline`] from its right end, where the newest sample is.
+fn trail(samples: &[(i64, f32)], height: f32) -> Vec<[f32; 2]> {
+    let newest = samples.last().map_or(0, |(at, _)| *at);
+    let top = samples.iter().map(|(_, v)| *v).fold(20.0, f32::max) * 1.2;
+    let y = |v: f32| (1.0 - v / top) * (height - 2.0) + 1.0;
+    let x = |at: i64| TRAIL * (1.0 - (newest - at) as f32 / RECENT as f32);
+    let mut line: Vec<[f32; 2]> = Vec::new();
+    for &(at, v) in samples.iter().rev() {
+        let (to, from) = ([x(at), y(v)], line.last().copied());
+        if to[0] >= 0.0 {
+            line.push(to);
+            continue;
+        }
+        // This one is older than the chart is long, so the line begins where it comes in.
+        if let Some(from) = from.filter(|from| from[0] > 0.0) {
+            line.push([0.0, to[1] + (from[1] - to[1]) * -to[0] / (from[0] - to[0])]);
+        }
+        break;
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// However old the oldest samples are, down to exactly as old as the chart is long.
+    #[test]
+    fn a_small_chart_stays_in_its_place() {
+        for shift in (500..=10_000).step_by(500) {
+            let mut samples: Vec<_> = (0..=14).map(|i| (i * 10_000, (i * 7 % 40) as f32)).collect();
+            samples.push((140_000 + shift, 20.0));
+            let line = trail(&samples, 30.0);
+            let within = |[x, y]: &[f32; 2]| (0.0..=TRAIL).contains(x) && (0.0..=30.0).contains(y);
+            assert!(line.iter().all(within), "{shift}: {line:?}");
+            assert!(line.is_sorted_by(|a, b| a[0] > b[0]), "{shift}: {line:?}");
+            assert_eq!((line[0][0], line[line.len() - 1][0]), (TRAIL, 0.0), "{shift}");
+        }
+    }
+}

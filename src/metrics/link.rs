@@ -12,8 +12,8 @@ use rune::Waker;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
-use crate::paths::UNIT;
 use crate::cli::service;
+use crate::paths::UNIT;
 
 use super::{CATALOGUE, Chart, History, Metric, Place, Reading, wire};
 
@@ -192,6 +192,7 @@ impl Shared {
     fn run(&self) {
         // atmosd collects whatever page is open. If it can't start, the first page to need it says so.
         drop(self.open());
+        let mut hurried = false;
         loop {
             let waited = self.changed.wait_while(self.lock(), |i| !i.closed && i.want.is_empty());
             if waited.unwrap_or_else(PoisonError::into_inner).closed {
@@ -206,14 +207,17 @@ impl Shared {
                 continue; // hung up on purpose
             };
             self.post(News::Lost(reason));
-            let pause = if begun.elapsed() > RETRY { SOON } else { RETRY };
-            self.rest(pause, answered);
+            // Whoever has it try right as an atmosd ends may still get that one, which then hangs up.
+            let caught = hurried && answered;
+            let pause = if begun.elapsed() > RETRY || caught { SOON } else { RETRY };
+            hurried = self.rest(pause, answered);
         }
     }
 
     /// Waits before the next try, or until an atmosd is there that wasn't. Others start it too, such as
     /// an update. One that was there all along is what the last try failed with.
-    fn rest(&self, pause: Duration, answered: bool) {
+    /// Says whether it was told to hurry.
+    fn rest(&self, pause: Duration, answered: bool) -> bool {
         let until = Instant::now() + pause;
         let mut gone = !answered;
         loop {
@@ -221,13 +225,12 @@ impl Shared {
             let waited = self.changed.wait_timeout_while(self.lock(), left, |i| i.wanted() && !i.hurry);
             let (mut inner, timeout) = waited.unwrap_or_else(PoisonError::into_inner);
             if !timeout.timed_out() || Instant::now() >= until {
-                inner.hurry = false;
-                return;
+                return std::mem::take(&mut inner.hurry);
             }
             drop(inner);
             let there = self.place.socket.as_deref().is_some_and(|socket| UnixStream::connect(socket).is_ok());
             if there && gone {
-                return;
+                return false;
             }
             gone |= !there;
         }

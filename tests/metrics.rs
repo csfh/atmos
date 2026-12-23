@@ -302,6 +302,35 @@ fn told_by(name: &str, bytes: Vec<u8>) -> String {
     why_lost(&mut feed)
 }
 
+/// Who has the window try again right as an atmosd ends may get the one that is ending. The next try
+/// comes soon after.
+#[test]
+fn a_try_that_meets_an_ending_atmosd_is_made_again() {
+    let dir = Dir::new("ending");
+    let server = UnixListener::bind(dir.socket()).unwrap();
+    let (mut feed, _) = feed(&dir, None);
+    feed.watch(&[Metric::CpuUsage]);
+    // How many more are hung up on. The others stay connected.
+    let ending = Arc::new(AtomicUsize::new(usize::MAX));
+    let left = ending.clone();
+    std::thread::spawn(move || {
+        let mut clients = Vec::new();
+        for client in server.incoming().flatten() {
+            if left.load(Ordering::SeqCst) == 0 {
+                clients.push(client);
+            } else {
+                left.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+    });
+    why_lost(&mut feed);
+    ending.store(1, Ordering::SeqCst);
+    feed.retry();
+    std::thread::sleep(Duration::from_millis(1500));
+    feed.receive();
+    assert_eq!((ending.load(Ordering::SeqCst), feed.lost()), (0, None));
+}
+
 #[test]
 fn an_atmosd_that_does_not_fit_is_explained() {
     let sends = |messages: &[serde_json::Value]| {

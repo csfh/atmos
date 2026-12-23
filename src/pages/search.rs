@@ -588,7 +588,7 @@ mod tests {
         assert!(find("zzz").is_empty());
         // By what a button in its row does.
         assert_eq!(first("remove the fingerprint"), Some((Hub::Security, "Fingerprint")));
-        assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording in progress")));
+        assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording status")));
         assert_eq!(find("  ").len(), Hub::ALL.len());
     }
 

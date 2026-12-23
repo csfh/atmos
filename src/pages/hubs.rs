@@ -297,7 +297,7 @@ page! { CAPTURE
             .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(false))]).item(),
         run(Action::CaptureRecord, "Record the whole screen", "Records the screen that this window is on. Includes sound.", "Record")
             .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(true))]).item(),
-        with(M::CaptureRecording, "Recording in progress", "", &[
+        with(M::CaptureRecording, "Recording status", "", &[
             (While::Is(true), run(Action::CaptureStop, "Stop recording", "", "Stop")),
         ]),
         set(M::CaptureRecordingFolder, "Save recordings in", ""),

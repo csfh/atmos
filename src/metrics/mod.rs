@@ -47,6 +47,9 @@ impl Metric {
         match (value, self.unit()) {
             (Value::Number(v), Some(unit)) => unit.format(*v),
             (Value::Number(v), None) => v.to_string(),
+            (Value::Flag(on), _) if self == Metric::CaptureRecording => {
+                if *on { "Recording" } else { "Not recording" }.into()
+            }
             (Value::Flag(on), _) => if *on { "On" } else { "Off" }.into(),
             (Value::Text(text), _) => text.clone(),
         }

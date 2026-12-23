@@ -144,6 +144,10 @@ pub struct Paint {
     /// The ring around what has the keyboard: a muted accent that still stands out everywhere.
     pub ring: Color,
     pub ok: Color,
+    /// Dots that say how things are, by themselves on the page. They take less contrast than text, and in a
+    /// light theme the color of text would look black.
+    pub ok_dot: Color,
+    pub warn_dot: Color,
     pub warn: Color,
     pub danger: Color,
     /// The fill of a button that destroys something, and the ring of a field that is typed in though
@@ -275,6 +279,9 @@ impl Paint {
         let status = |dark_l: f32, light_l: f32, c: f32, h: f32| {
             readable(&told, (if dark { dark_l } else { light_l }, c, h), dark)
         };
+        let dot = |dark_l: f32, light_l: f32, c: f32, h: f32| {
+            readable(&[(bg, PART), (laid(wash(0.09), bg), PART)], (if dark { dark_l } else { light_l }, c, h), dark)
+        };
 
         let knob = oklch(0.985, 0.0, 0.0);
         let on_accent = label(accent, if accent.luminance() > 0.22 { oklch(0.18, 0.02, h) } else { Color::WHITE });
@@ -345,6 +352,8 @@ impl Paint {
                 dark,
             ),
             ok: status(0.78, 0.52, 0.13, 148.0),
+            ok_dot: dot(0.78, 0.66, 0.18, 148.0),
+            warn_dot: dot(0.80, 0.68, 0.15, 65.0),
             warn,
             danger,
             danger_fill,
@@ -544,6 +553,8 @@ mod tests {
         on("danger fill", p.danger_fill, 3.0, &["card"]);
         on("warn", p.warn, 4.5, &["card", "selected card"]);
         on("ok", p.ok, 4.5, &["card", "selected card"]);
+        on("ok dot", p.ok_dot, 3.0, &["page", "hovered page"]);
+        on("warn dot", p.warn_dot, 3.0, &["page", "hovered page"]);
         on("ok icon", p.ok, 3.0, &["menu", "hovered card"]);
         on("ring", p.ring, 3.0, &["sidebar", "page", "card", "menu", "question", "strip"]);
         on("accent", p.accent, 3.0, &["page", "card", "field card"]);

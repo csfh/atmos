@@ -22,11 +22,11 @@ pub fn status(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
     // Why it is gone is told over the page, once it is gone for longer than a restart takes.
     let (color, said) = match s.metrics.lost() {
-        Some(_) if s.alone() => (p.warn, "Not connected"),
-        Some(_) if s.metrics.restarting() => (p.warn, "Restarting…"),
-        Some(_) => (p.warn, "Connecting…"),
+        Some(_) if s.alone() => (p.warn_dot, "Not connected"),
+        Some(_) if s.metrics.restarting() => (p.warn_dot, "Restarting…"),
+        Some(_) => (p.warn_dot, "Connecting…"),
         None if !s.metrics.heard() => (p.text_tertiary, "Connecting…"),
-        None => (p.ok, "Live"),
+        None => (p.ok_dot, "Live"),
     };
     let open = matches!(&s.overlay, Some(Overlay::Menu(of)) if of == MENU);
     if open {

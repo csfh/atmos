@@ -649,10 +649,18 @@ func busiest(all []Row, first, heaviest int) []Row {
 
 // programName is the whole name of a program. The kernel keeps no more than 15 bytes of it, so the
 // rest comes from what was run: the program itself, or a script that its interpreter was given. A Windows
-// program may be called there after what its first thread does, such as CrBrowserMain.
+// program may be called there after what its first thread does, such as CrBrowserMain, and so may what Node
+// runs. One that started itself again through /proc/self/exe is called exe.
 func programName(h *Host, pid, name string) string {
 	if file, _ := windowsProgram(h, pid); file != "" {
 		return file[strings.LastIndexByte(file, '\\')+1:]
+	}
+	const first = "MainThread"
+	if program, ok := strings.CutSuffix(name, "-"+first); ok && program != "" {
+		return program
+	}
+	if name == "exe" || name == first {
+		return cmp.Or(fileName(h, pid), name)
 	}
 	const kept = 15
 	if len(name) != kept {

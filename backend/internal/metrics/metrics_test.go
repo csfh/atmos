@@ -304,6 +304,8 @@ func TestProgramName(t *testing.T) {
 		"3": "/opt/some where/superwhisper-indicator --type=renderer --dir=/a/b",
 		"4": "/usr/lib/firefox/firefox\x00-contentproc\x00",
 		"5": "",
+		"7": "/proc/self/exe\x00worker\x00",
+		"8": "node\x00/usr/bin/some-server\x00",
 	} {
 		file := filepath.Join(root, "proc", pid, "cmdline")
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -313,8 +315,17 @@ func TestProgramName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for pid, program := range map[string]string{"7": "/opt/talk/talk (deleted)", "8": "/usr/bin/node"} {
+		if err := os.Symlink(program, filepath.Join(root, "proc", pid, "exe")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h := metric.NewHost(root, time.Now())
 	for _, c := range [][3]string{
+		{"7", "exe", "talk"},
+		{"8", "node-MainThread", "node"},
+		{"8", "MainThread", "node"},
+		{"5", "MainThread", "MainThread"}, // somebody else's, whose file can't be seen
 		{"1", "xdg-desktop-por", "xdg-desktop-portal-hyprland"},
 		{"2", "omarchy-launch-", "omarchy-launch-screensaver"},
 		{"3", "superwhisper-in", "superwhisper-indicator"},

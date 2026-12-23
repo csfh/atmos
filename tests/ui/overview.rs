@@ -1,9 +1,9 @@
 //! Home, Monitor and Sentinel.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{RED, app, asked, machine, press, reading, rect_of, settle, single, spoken, texts};
+use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -421,4 +421,52 @@ fn programs_have_the_names_of_their_apps() {
     for want in ["chrome · me · process 1", "Ghostty", "me · process 2", "atmosd", "me · process 3"] {
         assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
     }
+}
+
+/// Each number at the top of Home leads to more about it, and the focus comes back to it. On Monitor, which
+/// has all of that, they are only read.
+#[test]
+fn the_numbers_on_home_lead_to_more() {
+    let without_battery = || {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+        s
+    };
+    let on_home = || machine(Hub::Home);
+    for (state, tile, hub, sight) in [
+        (on_home(), "vital-cpu", Hub::Monitor, "/chart cpu.usage"),
+        (on_home(), "vital-memory", Hub::Monitor, "/chart memory.usage"),
+        (on_home(), "vital-third", Hub::Power, "/battery.charge"),
+        (without_battery(), "vital-third", Hub::System, "/system.uptime"),
+    ] {
+        let mut rt = app(state, (1040.0, 700.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        // With the keyboard, as it is that which needs the focus back.
+        for _ in 0..60 {
+            if rt.elements().iter().any(|e| e.focused && e.path.ends_with(tile)) {
+                break;
+            }
+            key(&mut rt, Key::Tab);
+        }
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, hub, "{tile}");
+        let [_, y, _, h] = rect_of(&rt, sight);
+        assert!(y > 48.0 && y + h <= 700.0, "{sight} is at {y}, {h} high");
+        rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, Hub::Home);
+        let on = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        assert_eq!(on.as_deref(), Some(tile));
+    }
+    let mut rt = app(on_home(), (1040.0, 700.0));
+    press(&mut rt, "vital-cpu");
+    assert_eq!(rt.state.active_hub, Hub::Monitor);
+    // As one button that says all of it.
+    let said = spoken(&app(machine(Hub::Home), (1040.0, 900.0)));
+    let tile = said.iter().map(|(node, _)| node.to_string()).find(|node| node.contains("81%")).unwrap();
+    assert!(!said.iter().any(|(node, _)| node["name"] == "81%" || node["label"] == "81%"), "{tile}");
+    assert!(app(machine(Hub::Monitor), (1040.0, 900.0)).find("vital-cpu/head/chevron").is_none());
 }

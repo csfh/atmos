@@ -1,15 +1,19 @@
 //! Tiles, meters and small charts.
 
 use rune::tok::space;
-use rune::{Color, El, Icon, Spring, col, el, row, text};
+use rune::{Color, El, Icon, Spring, col, el, icon, row, text};
 
+use super::buttons::Pressed;
 use super::skeletons::skeleton_line;
 use super::surfaces::{card, icon_badge};
 use super::tips::told_whole;
-use super::{ROW_PAD, Ui};
+use super::{ROW_PAD, Ringed, Ui};
 use crate::live::{RECENT, STEP};
 use crate::metrics::Metric;
+use crate::pages::Found;
+use crate::state::AppState;
 use crate::theme::{Paint, type_};
+use crate::ui::icons;
 
 /// An icon, a name and a state. The labels are hidden from screen readers: the caller labels the
 /// tile as a whole. Without a state it is being read.
@@ -37,9 +41,18 @@ pub fn tile(u: &Ui, key: &str, glyph: &'static Icon, label: &str, on: bool, stat
 pub const TILE_PAD: f32 = 14.0;
 
 /// One vital: what it is, how much, and `visual` under it. `caption` puts the number in context.
-/// What there is none of is being read.
-pub fn stat_tile(u: &Ui, key: &str, label: &str, value: Option<String>, caption: Option<String>, visual: El) -> El {
+/// What there is none of is being read. With somewhere to lead `to`, it is a button that says all of it.
+pub fn stat_tile(
+    u: &Ui,
+    (key, to): (&'static str, Option<Found>),
+    label: &str,
+    value: Option<String>,
+    caption: Option<String>,
+    visual: El,
+) -> El {
     let p = u.p;
+    let name = label.to_string();
+    let about = [value.as_deref(), caption.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(", ");
     // What it is about may depend on what the machine has.
     let label = match label {
         "" => skeleton_line(p, "label", type_::LABEL, 64.0),
@@ -56,14 +69,21 @@ pub fn stat_tile(u: &Ui, key: &str, label: &str, value: Option<String>, caption:
             told_whole(u, words, &format!("{key} caption"), &caption, type_::CAPTION)
         }
     };
-    card(p)
-        .key(key)
-        .padding(TILE_PAD)
-        .gap(2.0)
-        .child(label)
-        .child(value)
-        .child(el().key("visual").w_full().my(6.0).child(visual))
-        .child(caption)
+    let tile = card(p).key(key).padding(TILE_PAD).gap(2.0);
+    let visual = el().key("visual").w_full().my(6.0).child(visual);
+    let Some(to) = to else { return tile.child(label).child(value).child(visual).child(caption) };
+    let chevron = icon(&icons::CHEVRON, 14.0).key("chevron").color(p.text_tertiary);
+    let head = row().key("head").w_full().justify_between().center_y().child(label).child(chevron);
+    tile.role("button")
+        .label(name)
+        .description(about)
+        .focusable(true)
+        .ringed(p, key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .press_scale(0.98)
+        .pressed(move |s: &mut AppState| s.lead(&to, key))
+        .children([head, value, visual, caption].map(El::a11y_hidden))
 }
 
 /// How a level goes from one reading to the next. The window draws for as long as anything moves,

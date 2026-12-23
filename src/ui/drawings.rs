@@ -10,7 +10,7 @@ use crate::metrics::{
     Action, AppearanceThemesRow, AppearanceWallpapersRow, BluetoothDevicesRow, Call, DisplaysConnectedRow, Metric,
     Unit, Value, Work,
 };
-use crate::pages::{self, Drawing, WALLPAPERS};
+use crate::pages::{self, Drawing, Found, WALLPAPERS};
 use crate::state::{AppState, Dialog, Span, Step, Target};
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
@@ -106,12 +106,17 @@ fn vitals(u: &Ui) -> El {
     let used = fitting(format!("{} {total}", shown(u, Metric::MemoryUsed)), total);
     // How full the battery is, or on a machine without one how long it has been on.
     let battery = s.metrics.number(Metric::BatteryCharge);
-    let third = |label: &str, value, caption, visual| stat_tile(u, "vital-third", label, value, caption, visual);
+    // On Home each leads to more about it. Monitor has all of that below them.
+    let to = |found: Found| (s.active_hub == Hub::Home).then_some(found);
+    let chart = |metric: Metric| to(Found::on(Hub::Monitor, format!("chart {}", metric.name())));
+    let third =
+        |to, label: &str, value, caption, visual| stat_tile(u, ("vital-third", to), label, value, caption, visual);
     let third = if u.reading(Metric::BatteryCharge) {
-        third("", None, None, el().key("nothing").h(HEIGHT))
+        third(None, "", None, None, el().key("nothing").h(HEIGHT))
     } else if let Some(charge) = battery {
         let (long, short) = battery_state(u);
         third(
+            to(Found::page(Hub::Power)),
             "Battery",
             read(u, Metric::BatteryCharge),
             caption(u, Metric::BatteryCharge, fitting(long, short)),
@@ -120,6 +125,7 @@ fn vitals(u: &Ui) -> El {
     } else {
         let host = line(p, "hostname", read(u, Metric::SystemHostname), type_::BODY, p.t.text, 80.0);
         third(
+            to(Found::page(Hub::System)),
             "Uptime",
             read(u, Metric::SystemUptime),
             caption(u, Metric::SystemUptime, "Since startup".into()),
@@ -132,7 +138,7 @@ fn vitals(u: &Ui) -> El {
         [
             stat_tile(
                 u,
-                "vital-cpu",
+                ("vital-cpu", chart(Metric::CpuUsage)),
                 "Processor",
                 read(u, Metric::CpuUsage),
                 caption(u, Metric::CpuUsage, load),
@@ -140,7 +146,7 @@ fn vitals(u: &Ui) -> El {
             ),
             stat_tile(
                 u,
-                "vital-memory",
+                ("vital-memory", chart(Metric::MemoryUsage)),
                 "Memory",
                 read(u, Metric::MemoryUsage),
                 caption(u, Metric::MemoryUsage, used),

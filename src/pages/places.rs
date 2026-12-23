@@ -102,6 +102,11 @@ impl Found {
         Found { hub, key: None, label: hub.label(), section: "", thing: None }
     }
 
+    /// What has this key on a page.
+    pub fn on(hub: Hub, key: String) -> Found {
+        Found { key: Some(key), ..Found::page(hub) }
+    }
+
     /// Whether it is a service by its name, not the page or a setting.
     pub fn is_service(&self) -> bool {
         self.hub == Hub::Services && self.thing.is_some()

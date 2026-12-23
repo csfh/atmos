@@ -147,6 +147,26 @@ fn a_trial_pushes_the_page_without_covering_anything() {
     }
 }
 
+/// The bar asks about what was changed, with the names and the values that its menu has.
+#[test]
+fn a_trial_speaks_as_the_menu_does() {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    let long = "Dell U2720Q: 1920 × 1080 at 60 Hz → 1920 × 1080 at 50 Hz";
+    for (action, change, asks, told) in [
+        ("rotation", "Dell: 0° → 90°", "Keep the new rotation?", "Dell: None → 90°"),
+        ("rotation", "Dell: 90° → 0°", "Keep the new rotation?", "Dell: 90° → None"),
+        ("mode", long, "Keep the new refresh rate?", "Dell U2720Q: 60 Hz → 50 Hz"),
+        ("scale", "Dell: 1× → 2×", "Keep the new scale?", "Dell: 1× → 2×"),
+    ] {
+        let mut s = machine(Hub::Home);
+        let rows =
+            vec![json!({"name": format!("displays.set_{action} DP-2"), "until": now + 9_500.0, "change": change})];
+        s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
+        let all = texts(&app(s, (1040.0, 720.0)));
+        assert!(all.iter().any(|t| t == asks) && all.iter().any(|t| t == told), "{change}: {all:?}");
+    }
+}
+
 /// Each display is on trial by itself, and the bar says which it is and what has changed.
 #[test]
 fn a_trial_says_which_display_it_is() {

@@ -161,7 +161,7 @@ fn since(moment: f64) -> String {
     let one = |s: f64| duration(s).split(' ').take(2).collect::<Vec<_>>().join(" ");
     match ago {
         a if a < -1.0 => format!("in {}", one(-a)),
-        a if a < 60.0 => "just now".into(),
+        a if a < 60.0 => "Just now".into(),
         a if a < MONTHS => format!("{} ago", one(a)),
         a => format!("{} ago", span(a)),
     }

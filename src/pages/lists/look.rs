@@ -77,6 +77,21 @@ pub fn is_of_rate(change: &str) -> bool {
     size(now).is_some_and(|now| size(was).is_some_and(|was| was == now || was.ends_with(&format!(": {now}"))))
 }
 
+/// What the log says about a display, `Dell: 0° → 90°`, in the words of its menus. What stays as it was is
+/// left out. `of` begins with the action.
+pub fn told_of_display(of: &str, change: &str) -> String {
+    let word = |value: &str| match value {
+        "0°" if of.starts_with(Action::DisplaysSetRotation.name()) => "None".to_string(),
+        mode if is_of_rate(change) => mode.rsplit(" at ").next().unwrap_or(mode).into(),
+        _ => value.into(),
+    };
+    let told = change.rsplit_once(": ").and_then(|(display, values)| {
+        let (was, now) = values.split_once(" → ")?;
+        Some(format!("{display}: {} → {}", word(was), word(now)))
+    });
+    told.unwrap_or_else(|| change.into())
+}
+
 /// Each size that a display offers, once, as a television has a dozen rates for the same. Another one comes
 /// with the rate that is nearest to the one now.
 fn sizes(now: &str, modes: &str) -> Vec<Offered> {

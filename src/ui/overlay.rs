@@ -279,6 +279,19 @@ pub fn trials(u: &Ui, now_ms: f64) -> El {
     col().key("trials-room").w_full().clip_rounded(0.0).children(bars)
 }
 
+/// Which menu of a display made this change.
+fn menu_of(trial: &AtmosTrialsRow) -> Option<&'static str> {
+    Some(match trial.name.split(' ').next()? {
+        of if of == Action::DisplaysSetMode.name() => match trial.change.as_deref() {
+            Some(change) if pages::is_of_rate(change) => "Refresh rate",
+            _ => "Resolution",
+        },
+        of if of == Action::DisplaysSetScale.name() => "Scale",
+        of if of == Action::DisplaysSetRotation.name() => "Rotation",
+        _ => return None,
+    })
+}
+
 /// What gets the focus when a bar goes that has it: the next bar, or else what made the change, if
 /// that is on this page.
 fn after_trial(s: &AppState, trials: &[AtmosTrialsRow], i: usize) -> String {
@@ -286,16 +299,8 @@ fn after_trial(s: &AppState, trials: &[AtmosTrialsRow], i: usize) -> String {
     if let Some(next) = trials.get(i + 1).or_else(|| trials[..i].last()) {
         return safe(&format!("trial-{}", next.name));
     }
-    let of = name.split_once(' ').and_then(|(action, display)| {
-        let pick = match action {
-            of if of == Action::DisplaysSetMode.name() => match trials[i].change.as_deref() {
-                Some(change) if pages::is_of_rate(change) => "Refresh rate",
-                _ => "Resolution",
-            },
-            of if of == Action::DisplaysSetScale.name() => "Scale",
-            of if of == Action::DisplaysSetRotation.name() => "Rotation",
-            _ => return None,
-        };
+    let of = name.split_once(' ').and_then(|(_, display)| {
+        let pick = menu_of(&trials[i])?;
         let here = s.active_hub == Hub::Displays
             && s.metrics.table::<DisplaysConnectedRow>().iter().any(|d| d.on && d.name == display);
         here.then(|| safe(&format!("list {} {display} {pick}-trigger", Metric::DisplaysConnected.name())))
@@ -320,8 +325,13 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
     let (what, about) = match trial.name.as_str() {
         name if name == Metric::InputLayout.name() => ("Keep the new keyboard layout?", "Keyboard layout"),
         name if name == Metric::InputLeftHanded.name() => ("Keep the mouse buttons like this?", "Mouse buttons"),
-        name if name == Action::DisplaysArrange.name() => ("Keep the displays like this?", "Displays"),
-        _ => ("Keep the display like this?", "Display"),
+        name if name == Action::DisplaysArrange.name() => ("Keep the new arrangement?", "Displays"),
+        _ => match menu_of(&trial) {
+            Some("Refresh rate") => ("Keep the new refresh rate?", "Refresh rate"),
+            Some("Scale") => ("Keep the new scale?", "Scale"),
+            Some("Rotation") => ("Keep the new rotation?", "Rotation"),
+            _ => ("Keep the new resolution?", "Resolution"),
+        },
     };
     let work = u.s.metrics.work(&format!("trial {}", trial.name));
     // The bar is there until atmosd says that the change is settled.
@@ -332,7 +342,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
             let all = u.s.metrics.table::<DisplaysConnectedRow>();
             trial.change.as_deref().and_then(|change| arrange::told_change(change, &all))
         }
-        _ => trial.change.clone(),
+        name => trial.change.as_deref().map(|change| pages::told_of_display(name, change)),
     };
     let change = change.as_deref().filter(|change| !change.is_empty());
     // Told in one piece, and without the seconds, or it would be told again with each of them.

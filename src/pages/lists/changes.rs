@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::apps::hook_title;
 use super::joined;
-use super::look::{display_name, is_of_rate, mode_name};
+use super::look::{display_name, is_of_rate, mode_name, told_of_display};
 use super::overview::setting;
 use super::services::service_title;
 use crate::arrange;
@@ -335,7 +335,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
                 let told = arrange::told_change(text, &s.metrics.table::<DisplaysConnectedRow>());
                 told.unwrap_or_else(|| capital(text.strip_prefix("Displays: ").unwrap_or(text)))
             }
-            None => text.to_string(),
+            None => told_of_display(&r.name, text),
         };
         let was = r.was.as_deref();
         let detail = was.map_or_else(|| show(&r.now), |was| format!("{} → {}", show(was), show(&r.now)));

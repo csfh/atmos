@@ -833,7 +833,7 @@ fn a_new_arrangement_is_told_in_words() {
         s.metrics.put(Metric::AtmosTrials, trial);
         let rt = app(s, (width, 1200.0));
         let all = texts(&rt);
-        assert!(all.iter().any(|t| t == "Keep the displays like this?"), "{all:?}");
+        assert!(all.iter().any(|t| t == "Keep the new arrangement?"), "{all:?}");
         let change = all.iter().find(|t| t.contains(" → ")).expect("it says what changes");
         assert!(change.contains(" left of ") && !change.contains("1440x0"), "{change}");
     }

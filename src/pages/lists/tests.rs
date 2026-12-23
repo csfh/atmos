@@ -258,7 +258,7 @@ fn changes_of_a_display_can_be_taken_back() {
             "Built-in: 1920 × 1080 at 60 Hz → 3840 × 2160 at 60 Hz",
             run("mode", json!({"display": "eDP-1", "mode": "1920x1080@60"})),
         ),
-        ("Built-in: 90° → 0°", run("rotation", json!({"display": "eDP-1", "rotation": "90"}))),
+        ("Built-in: 90° → None", run("rotation", json!({"display": "eDP-1", "rotation": "90"}))),
         // It isn't connected any more.
         ("Gone: 1× → 2×", String::new()),
     ];

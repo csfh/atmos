@@ -848,3 +848,33 @@ fn a_name_comes_before_a_description() {
         settle(&mut rt);
     }
 }
+
+/// Services come after what is looked for more often, and don't take its room.
+#[test]
+fn services_come_last() {
+    let mut s = machine(Hub::Home);
+    let service = |i: usize| json!({"name": format!("volume-monitor-{i}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    s.metrics.put(Metric::ServicesUser, Reading { rows: (0..12).map(service).collect(), ..reading(State::Ok, []) });
+    let keys = vec![json!({"id": "Super + U", "keys": "Super + U", "does": "Turn the volume up", "also": ""})];
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows: keys, ..reading(State::Ok, []) });
+    let app_row = json!({"id": "a", "name": "Loud Volume", "comment": "", "source": "", "icon": "", "at_login": false});
+    s.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app_row], ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1200.0));
+    for (query, first) in [("volume", "Sound"), ("volume monitor", "volume-monitor-0")] {
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        let found = rt.state.found();
+        assert_eq!(found[0].name(), first, "{query}");
+        assert_eq!(found.iter().filter(|f| f.is_service()).count(), 4, "{query}");
+        // They are below each other in this order.
+        let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
+        assert!(tops.is_sorted(), "{query}: {tops:?}");
+        if query == "volume" {
+            let names: Vec<_> = found.iter().filter(|f| f.thing.is_some()).map(|f| f.name()).collect();
+            assert_eq!(names[..3], ["Loud Volume", "Turn the volume up", "volume-monitor-0"]);
+        }
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(&mut rt);
+    }
+}

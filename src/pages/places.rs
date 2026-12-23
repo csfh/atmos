@@ -101,6 +101,11 @@ impl Found {
     }
 
     /// What it is called.
+    /// Whether it is a service by its name, not the page or a setting.
+    pub fn is_service(&self) -> bool {
+        self.hub == Hub::Services && self.thing.is_some()
+    }
+
     pub fn is_shortcut(&self) -> bool {
         self.thing.as_ref().is_some_and(|thing| matches!(thing.look, Look::Keys(_)))
     }

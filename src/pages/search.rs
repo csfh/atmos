@@ -34,6 +34,9 @@ const MOST_THINGS: usize = 8;
 /// And how many shortcuts after those. Many are nearly the same, such as one for each workspace.
 const MOST_SHORTCUTS: usize = 4;
 
+/// And how many services, last of all. There are hundreds, and few are ever looked for.
+const MOST_SERVICES: usize = 4;
+
 /// What people also call a page, by its name on the command line, or a row, by its key.
 const ALSO: &[(&str, &str)] = &[
     ("workspaces", "virtual desktops"),
@@ -398,12 +401,10 @@ fn ranked(s: &AppState, query: &str, rank: impl Fn(&str) -> Option<usize>) -> Ve
         }
     }
     found.sort_by_key(|(rank, _)| *rank);
-    let (mut keys, mut things): (Vec<_>, Vec<_>) =
-        found.into_iter().map(|(_, found)| found).partition(Found::is_shortcut);
-    things.truncate(MOST_THINGS);
-    keys.truncate(MOST_SHORTCUTS);
-    things.extend(keys);
-    things
+    let (keys, others): (Vec<_>, Vec<_>) = found.into_iter().map(|(_, found)| found).partition(Found::is_shortcut);
+    let (services, things): (Vec<_>, Vec<_>) = others.into_iter().partition(Found::is_service);
+    let (keys, services) = (keys.into_iter().take(MOST_SHORTCUTS), services.into_iter().take(MOST_SERVICES));
+    things.into_iter().take(MOST_THINGS).chain(keys).chain(services).collect()
 }
 
 /// What says that somebody wants to do something, not what it is about.

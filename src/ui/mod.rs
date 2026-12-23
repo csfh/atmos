@@ -304,11 +304,11 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         };
         let said = kit::heard(said);
         let (mut on_pages, mut on_settings) = (Vec::new(), Vec::new());
-        let (mut on_things, mut on_keys) = (Vec::new(), Vec::new());
+        let (mut on_things, mut on_keys, mut on_services) = (Vec::new(), Vec::new(), Vec::new());
         let things_first = found.first().is_some_and(|found| found.thing.is_some());
         for (i, found) in found.into_iter().enumerate() {
             let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
-            let (thing, keys) = (found.thing.is_some(), found.is_shortcut());
+            let (thing, keys, service) = (found.thing.is_some(), found.is_shortcut(), found.is_service());
             let item = if page { nav_item(u, found.hub, false, false) } else { found_item(u, found) };
             // The keyboard stays in the search field. The arrows and the pointer move one highlight.
             let item = item
@@ -320,6 +320,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             let into = match () {
                 () if page => &mut on_pages,
                 () if keys => &mut on_keys,
+                () if service => &mut on_services,
                 () if thing => &mut on_things,
                 () => &mut on_settings,
             };
@@ -335,6 +336,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             group("Settings", on_settings),
             group("On this machine", on_things),
             group("Keyboard shortcuts", on_keys),
+            group("Services", on_services),
         ];
         if things_first {
             groups.rotate_left(2);

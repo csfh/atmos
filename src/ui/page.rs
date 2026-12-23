@@ -17,12 +17,11 @@ use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
-    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_list_row, copied_row,
-    copy_button, field, find_box, good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter,
-    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
-    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
-    value_text, words_row,
+    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, field,
+    find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, marked, maybe_nothing, meter, no_match,
+    note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator,
+    setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
+    switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row, value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -365,9 +364,9 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
 /// A setting with the control for its kind, or its value when it can't be changed.
 pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let (s, p, key) = (u.s, u.p, metric.name());
-    let below = metric == Metric::NetworkDnsServers;
+    let below = pages::is_a_list(metric);
     if u.reading(metric) {
-        return if below { copied_list_row(u, key, label, None) } else { skeleton_row(u, metric, label, hint) };
+        return if below { list_row(u, metric, label, None) } else { skeleton_row(u, metric, label, hint) };
     }
     let now = s.metrics.get(metric);
     let progress = Progress::of(u, [key]);
@@ -392,7 +391,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     if !metric.writable() && metric != Metric::HistoryCollecting {
         let said = pages::write(metric, &value);
         if below && !said.is_empty() && remark.is_none() {
-            return copied_list_row(u, key, label, Some(&said));
+            return list_row(u, metric, label, Some(&said));
         }
         if pages::is_of_use_elsewhere(metric) && !said.is_empty() {
             return copied_row(u, key, label, hint, &said);

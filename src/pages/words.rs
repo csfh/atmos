@@ -22,6 +22,11 @@ pub fn is_of_use_elsewhere(metric: Metric) -> bool {
     )
 }
 
+/// Whether a value is a list that can be long, and needs the whole width of its row.
+pub fn is_a_list(metric: Metric) -> bool {
+    matches!(metric, Metric::NetworkDnsServers | Metric::AccountsGroups)
+}
+
 /// A setting's value as its page writes it.
 pub fn write(metric: Metric, value: &Value) -> String {
     match (metric, value) {

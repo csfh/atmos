@@ -418,16 +418,17 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
 /// Its icon ends where the values of other rows do.
 pub const COPY_EDGE: f32 = -5.0;
 
-/// [`copied_row`] for several values, such as addresses, which are too long for the room beside the name.
+/// A row for several values, such as addresses, which are too long for the room beside the name.
 /// They are below it, where all can be read. None while they are being read, which takes the same room.
-pub fn copied_list_row(u: &Ui, key: &str, label: &str, values: Option<&str>) -> El {
-    let p = u.p;
+pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El {
+    let (p, key) = (u.p, metric.name());
     let name = text(together(label)).key("label").wrap();
     let (below, button) = match values {
         Some(values) => {
             let words = text(values).key(format!("{key} value")).font(type_::HINT).color(p.t.text_secondary);
             let words = words.wrap_anywhere().selectable(true).selection_color(p.accent.alpha(0.3));
-            (words, copy_of(u, key, label, "", values).mr(COPY_EDGE))
+            let copied = crate::pages::is_of_use_elsewhere(metric);
+            (words, if copied { copy_of(u, key, label, "", values).mr(COPY_EDGE) } else { el().key("none") })
         }
         None => (skeleton_line(p, "reading", type_::HINT, 168.0), el().key("none")),
     };

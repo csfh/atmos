@@ -824,6 +824,27 @@ fn every_dns_server_is_told() {
     }
 }
 
+/// All the groups of an account can be read, over the whole width of the row.
+#[test]
+fn every_group_is_told() {
+    let groups = "someone, wheel, input, render, video, docker, gamemode, libvirt, wireshark, storage, audio, uucp";
+    for width in [1040.0, 560.0] {
+        let mut s = machine(Hub::Accounts);
+        s.metrics.put(Metric::AccountsGroups, single(State::Ok, Value::Text(groups.into())));
+        let rt = app(s, (width, 1200.0));
+        let all = rt.elements();
+        let value = all.iter().find(|e| e.path.ends_with("/accounts.groups value")).unwrap();
+        assert_eq!(value.text.as_deref(), Some(groups));
+        let [_, below, ..] = value.rect;
+        let [_, y, _, high] = rect_of(&rt, "accounts.groups/labels/title/label");
+        assert!(below >= y + high, "beside its name at {width}");
+        let needs = rune::text::advance(groups, atmos::theme::type_::HINT);
+        let lines = (value.rect[3] / 16.0).round();
+        assert!(value.rect[2] * lines >= needs, "{:?} for {needs} at {width}", value.rect);
+        assert!(lines <= if width > 1000.0 { 1.0 } else { 2.0 }, "{lines} lines at {width}");
+    }
+}
+
 /// What can be pressed is at least as large as accessibility guidelines ask for, however small it is drawn, and
 /// has a name that nothing else on its page has.
 #[test]

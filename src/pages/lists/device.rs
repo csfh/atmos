@@ -1,0 +1,158 @@
+//! Parts of the machine, and what it is connected to.
+
+use super::{bytes, entries, joined};
+use crate::metrics::{
+    Action, BluetoothDevicesRow, BluetoothNearbyRow, Call, DisksDrivesRow, DisksMountedRow, DriversFirmwareRow,
+    HardwareGraphicsRow, HardwareMemoryRow, NetworkInterfacesRow, NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
+};
+use crate::pages::{Button, Entry, Mark, Strength};
+use crate::state::{AppState, Field};
+
+pub fn graphics(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: HardwareGraphicsRow| {
+        Entry::new(r.address, r.name).value(r.memory.map(|m| format!("{} memory", bytes(m))).unwrap_or_default())
+    })
+}
+
+pub fn graphics_drivers(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: HardwareGraphicsRow| {
+        let none = r.driver.is_empty();
+        Entry::new(r.address, r.name).value(if none { "No driver".to_string() } else { r.driver }).alert(none)
+    })
+}
+
+pub fn memory(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: HardwareMemoryRow| {
+        Entry::new(r.slot.clone(), r.slot).detail(joined(&[&r.maker, &r.kind, &r.speed])).value(bytes(r.size))
+    })
+}
+
+pub fn firmware(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: DriversFirmwareRow| {
+        let value = if r.available.is_empty() { r.version } else { format!("{} → {}", r.version, r.available) };
+        Entry::new(r.id, r.name).version(value)
+    })
+}
+
+/// What is kept in the place where a file system is mounted, or the name of its folder, which for a
+/// stick is the stick's own.
+pub(super) fn volume(path: &str) -> String {
+    match path {
+        "/" => "System".into(),
+        "/home" => "Home folders".into(),
+        "/boot" | "/efi" | "/boot/efi" => "Startup files".into(),
+        _ => path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path).into(),
+    }
+}
+
+pub fn mounts(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: DisksMountedRow| {
+        let share = if r.size > 0.0 { r.used / r.size } else { 0.0 };
+        let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(joined(&[&r.path, &r.device, &r.kind]));
+        entry.level = Some(share);
+        entry.value(format!("{} of {} free", bytes(r.free), bytes(r.size))).alert(share > 0.95)
+    })
+}
+
+pub fn drives(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: DisksDrivesRow| {
+        let temperature = r.temperature.map(|v| Unit::Celsius.format(v)).unwrap_or_default();
+        let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();
+        let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
+        // An NVMe drive also says why.
+        let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
+        let detail = joined(&[&crate::pages::capital(why), &r.kind, &bytes(r.size), &temperature, &worn, &hours]);
+        let alert = matches!(health, "Failing" | "Too hot");
+        let health = if health == "It doesn't say" { "Health unknown" } else { health };
+        let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);
+        let entry = entry.value(health).alert(alert).mark(Mark::Device(r.kind.clone()));
+        if r.ejects != Some(true) {
+            return entry;
+        }
+        entry.button(Button::run("Eject", Call::new(Action::DisksEject).with("device", r.device)))
+    })
+}
+
+pub fn wifi(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: NetworkWifiNetworksRow| {
+        let strength = Strength::of(r.signal);
+        let entry = Entry::new(r.name.clone(), r.name.clone())
+            .mark(Mark::Wifi(strength))
+            .detail(joined(&[strength.word(), if r.secure { "Secured" } else { "Open to anyone" }]));
+        let entry = if r.connected {
+            entry.value("Connected").button(Button::run("Leave", Call::new(Action::NetworkWifiLeave)))
+        } else {
+            let join = Button::run("Join", Call::new(Action::NetworkWifiJoin).with("name", r.name.clone()));
+            entry.button(if r.secure && !r.saved {
+                join.field(Field::new("password", "Password").secret())
+            } else {
+                join
+            })
+        };
+        if !r.saved {
+            return entry;
+        }
+        let forget = Button::run("Forget", Call::new(Action::NetworkWifiForget).with("name", r.name));
+        entry.button(forget.confirm("You will need its password to join again."))
+    })
+}
+
+pub fn interfaces(s: &AppState) -> Vec<Entry> {
+    let mut all = s.metrics.table::<NetworkInterfacesRow>();
+    // The inner ends of containers, and VPNs that are off, which have a switch of their own.
+    all.retain(|r| r.state != "unmanaged" || !r.address.is_empty());
+    // What containers use comes after what this machine is connected with.
+    all.sort_by_key(|r| r.kind == "Bridge");
+    let entry = |r: NetworkInterfacesRow| {
+        let docker = r.kind == "Bridge" && (r.name.starts_with("docker") || r.name.starts_with("br-"));
+        let title = joined(&[if docker { "Docker network" } else { &r.kind }, &r.name]);
+        let value = match (r.state.as_str(), r.kind.as_str()) {
+            _ if !r.address.is_empty() => r.address,
+            ("unavailable", "Ethernet") => "No cable".into(),
+            ("unavailable", "Wi-Fi") => "Off".into(),
+            ("disconnected", _) => "Not connected".into(),
+            (state, _) => crate::pages::titled(state),
+        };
+        let connection = if r.connection == r.name { "" } else { &r.connection };
+        Entry::new(r.name.clone(), title).detail(joined(&[connection, &r.hardware])).value(value)
+    };
+    all.into_iter().map(entry).collect()
+}
+
+pub fn vpns(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: NetworkVpnsRow| {
+        let flip = Call::new(Action::NetworkVpn).with("id", r.id.clone()).with("on", !r.on);
+        let kind = if r.kind == r.name { String::new() } else { r.kind };
+        Entry::new(r.id, r.name).detail(kind).switch("Connected", r.on, flip)
+    })
+}
+
+pub fn paired(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: BluetoothDevicesRow| {
+        let call = |action| Call::new(action).with("address", r.address.clone());
+        let battery = r.battery.map(|b| format!("{} battery", Unit::Percent.format(b))).unwrap_or_default();
+        let state = if r.connected { "Connected" } else { "Not connected" };
+        let (verb, action) = if r.connected {
+            ("Disconnect", Action::BluetoothDisconnect)
+        } else {
+            ("Connect", Action::BluetoothConnect)
+        };
+        Entry::new(r.address.clone(), r.name.clone())
+            .mark(Mark::Device(r.kind))
+            .detail(joined(&[state, &battery]))
+            .button(Button::run(verb, call(action)))
+            .button(
+                Button::run("Forget", call(Action::BluetoothForget))
+                    .confirm("You will have to pair it again to use it."),
+            )
+    })
+}
+
+pub fn nearby(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: BluetoothNearbyRow| {
+        let pair = Button::run("Pair", Call::new(Action::BluetoothPair).with("address", r.address.clone()));
+        // Few know what a "JBL 3" is, but it may well say it itself.
+        let kind = if r.name.to_lowercase().contains(&r.kind.to_lowercase()) { String::new() } else { r.kind.clone() };
+        Entry::new(r.address, r.name).detail(kind).mark(Mark::Device(r.kind)).button(pair)
+    })
+}

@@ -1,0 +1,95 @@
+//! The services of systemd.
+
+use super::entries;
+use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
+use crate::pages::{Button, Entry};
+use crate::state::AppState;
+
+/// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
+/// is `print-applet`.
+pub(super) fn service_title(name: &str) -> String {
+    let name = name.trim_end_matches(".service");
+    let name = name.strip_suffix("@autostart").map_or(name, |app| app.strip_prefix("app-").unwrap_or(app));
+    let mut parts = name.split("\\x");
+    let mut title = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let code = part.get(..2).and_then(|hex| u8::from_str_radix(hex, 16).ok()).filter(u8::is_ascii_graphic);
+        match code {
+            Some(code) => title.extend([char::from(code)].into_iter().chain(part[2..].chars())),
+            None => title.extend(["\\x", part]),
+        }
+    }
+    title
+}
+
+/// What a service is doing, for which systemd has words of its own.
+pub(super) fn doing(state: &str) -> String {
+    match state {
+        "dead" => "Not running".into(),
+        // It had one thing to do, and did it.
+        "exited" => "Finished".into(),
+        "auto-restart" => "Restarting".into(),
+        start if start.starts_with("start") => "Starting".into(),
+        stop if stop.starts_with("stop") => "Stopping".into(),
+        other => crate::pages::titled(other),
+    }
+}
+
+/// What can be done to a service.
+const SERVED: &[Action] = &[
+    Action::ServicesStart,
+    Action::ServicesStop,
+    Action::ServicesRestart,
+    Action::ServicesEnable,
+    Action::ServicesDisable,
+    Action::ServicesLog,
+];
+
+pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
+    let ServicesSystemRow { name, about, state, running, failed, at_start, can_enable } = r;
+    let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
+    let title = service_title(&name);
+    // Some describe themselves with their name.
+    let about =
+        if about.trim_end_matches(".service") == name.trim_end_matches(".service") { String::new() } else { about };
+    let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
+    // Atmos doesn't stop what it depends on.
+    if user && name == "atmosd.service" {
+        return entry;
+    }
+    entry.tells = Some((call(Action::ServicesStart), SERVED));
+    // It ends each time it is started, so there is only an end to that.
+    let looping = state == "auto-restart";
+    let stop = || {
+        let stop = Button::run("Stop", call(Action::ServicesStop));
+        stop.confirm(format!("What needs {title} stops working until it runs again."))
+    };
+    if failed || looping {
+        entry = entry.button(Button::run("Log", call(Action::ServicesLog)));
+    }
+    let entry = match () {
+        () if looping => entry.button(stop()),
+        () if running => entry.button(Button::run("Restart", call(Action::ServicesRestart))).button(stop()),
+        () => entry.button(Button::run("Start", call(Action::ServicesStart))),
+    };
+    if !can_enable {
+        return entry;
+    }
+    entry.switch(
+        "Starts by itself",
+        at_start,
+        call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable }),
+    )
+}
+
+pub fn user_services(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: ServicesUserRow| {
+        // The two tables have the same columns.
+        let ServicesUserRow { name, about, state, running, failed, at_start, can_enable } = r;
+        service(true, ServicesSystemRow { name, about, state, running, failed, at_start, can_enable })
+    })
+}
+
+pub fn system_services(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: ServicesSystemRow| service(false, r))
+}

@@ -1,0 +1,174 @@
+//! What Sentinel, Monitor and Diagnostics list.
+
+use super::device::volume;
+use super::services::service_title;
+use super::{bytes, entries, joined};
+use crate::hub::Hub;
+use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric, NetworkListeningRow, SystemProcessesRow, Unit};
+use crate::pages::{Button, Does, Entry, Mark, label};
+use crate::state::AppState;
+use crate::ui::kit::sentence;
+
+/// What is wrong. What is ignored comes last, and quietly.
+pub fn problems(s: &AppState) -> Vec<Entry> {
+    let mut all = entries(s, |r: DiagnosticsProblemsRow| {
+        // atmosd tells what kind of thing it is before its name.
+        let leads = match r.name.split_once(' ') {
+            Some(("disk", disk)) if disk.starts_with('/') => Some((Metric::DisksMounted, String::new())),
+            Some(("disk", _)) => Some((Metric::DisksDrives, String::new())),
+            // One of hundreds.
+            Some((table, name)) => Metric::from_name(table).map(|table| (table, service_title(name))),
+            None => Metric::from_name(&r.name).map(|metric| (metric, String::new())),
+        };
+        let title = match r.name.split_once(' ') {
+            Some(("services.system" | "services.user", service)) => service_title(service),
+            Some(("disk", path)) if path.starts_with('/') => format!("Disks: {}", volume(path)),
+            Some(("disk", disk)) => format!("Disks: {disk}"),
+            Some(_) => r.name.clone(),
+            None => setting(&r.name),
+        };
+        let key = crate::pages::problem_key(&r.name, &r.reason);
+        let ignored = s.prefs.ignores(&key);
+        let row = r.name.split_once(' ').map(|(_, row)| row);
+        let leads = leads.and_then(|(metric, sought)| {
+            let mut home = crate::pages::home_of(metric)?;
+            // To the very row, as others of the list may be fine.
+            home.thing = home.key.as_ref().zip(row).map(|(list, row)| crate::pages::Thing {
+                place: format!("{list} {row}"),
+                name: sought.clone(),
+                look: crate::pages::Look::Page,
+            });
+            Some((home, sought))
+        });
+        let page = leads.as_ref().map_or(Hub::Diagnostics, |(home, _)| home.hub);
+        // What can't be read on this page isn't counted, and is gone on the next.
+        let lasts = r.name.contains(' ');
+        let reason = r.reason.replace(" % full", "% full");
+        let reason = if lasts { sentence(&reason) } else { format!("Couldn't be read: {reason}") };
+        let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);
+        let entry = Entry { leads, ..entry.mark(Mark::Page(page)) };
+        if !lasts {
+            return entry;
+        }
+        entry.button(Button {
+            label: if ignored { "Stop ignoring" } else { "Ignore" }.into(),
+            does: Does::Ignore(key),
+            confirm: None,
+            title: None,
+            fields: Vec::new(),
+            asks: None,
+            danger: false,
+        })
+    });
+    all.sort_by_key(|entry| !entry.alert);
+    all
+}
+
+/// What the pages call the metric or action with this name, or the name in words.
+pub(super) fn setting(name: &str) -> String {
+    let shown = || Metric::from_name(name).and_then(crate::pages::shown_as);
+    label(name).or_else(shown).unwrap_or_else(|| crate::pages::titled(&name.replace(['.', '_'], " ")))
+}
+
+/// What a program is called: as the app that it is, and then also by its own name, if that says
+/// something else.
+fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
+    match app {
+        "" => (program, ""),
+        _ if app.eq_ignore_ascii_case(program) => (app, ""),
+        _ => (app, program),
+    }
+}
+
+pub fn processes(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: SystemProcessesRow| {
+        // A browser is one program and dozens of processes.
+        let many = Some(r.parts as usize).filter(|parts| *parts > 1);
+        let one = format!("process {}", r.pid);
+        let which = many.map_or(one, |parts| format!("{parts} processes"));
+        let (name, also) = known_as(&r.app, &r.name);
+        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, &r.user, &which])).weight(r.memory);
+        let entry = entry.value(format!("{:.1}%", r.cpu)).amount(bytes(r.memory)).mark(Mark::App(r.icon.clone()));
+        let asked = match many {
+            Some(_) => "The program is asked to close".into(),
+            None => format!("Process {} is asked to close", r.pid),
+        };
+        let stopped = match many {
+            Some(parts) => format!("All {parts} of its processes are stopped at once"),
+            None => format!("Process {} is stopped at once", r.pid),
+        };
+        if !r.own {
+            return entry;
+        }
+        let end = Button::run("End", Call::new(Action::SystemEndProcess).with("pid", r.pid.clone()));
+        let kill = Button::run("Force quit", Call::new(Action::SystemKillProcess).with("pid", r.pid.clone()));
+        entry
+            .button(end.confirm(format!("{asked}. What it hasn't saved may be lost.")))
+            .button(kill.confirm(format!("{stopped}. What it hasn't saved is lost.")))
+    })
+}
+
+/// What a port is for, where the kernel doesn't say whose it is: it tells only of the user's own
+/// programs.
+fn usual(port: f64) -> Option<&'static str> {
+    Some(match port as u32 {
+        22 => "SSH",
+        53 => "DNS",
+        67 | 68 | 546 | 547 => "DHCP",
+        80 | 443 => "a web server",
+        123 => "time",
+        631 => "printing",
+        5353 | 5355 => "finding devices nearby",
+        41641 => "Tailscale",
+        51820 => "WireGuard",
+        _ => return None,
+    })
+}
+
+/// A program that waits for others is no trouble in itself. It is one where nothing keeps them off.
+/// What is open comes first, and a port that is open in several ways is there once for each reach.
+pub fn ports(s: &AppState) -> Vec<Entry> {
+    let unguarded = s.metrics.flag(Metric::SecurityFirewall) == Some(false);
+    let mut all = s.metrics.table::<NetworkListeningRow>();
+    all.sort_by_key(|r| (!r.open, r.address != "Everywhere"));
+    let mut once: Vec<NetworkListeningRow> = Vec::new();
+    for r in all {
+        let same = |o: &&mut NetworkListeningRow| {
+            (o.port, &o.program, o.open, &o.address) == (r.port, &r.program, r.open, &r.address)
+        };
+        match once.iter_mut().find(same) {
+            Some(had) if had.protocol == r.protocol => {}
+            Some(had) => had.protocol = format!("{} and {}", had.protocol, r.protocol),
+            None => once.push(r),
+        }
+    }
+    let entry = |r: NetworkListeningRow| {
+        let program = match usual(r.port) {
+            _ if !r.program.is_empty() => known_as(&r.app, &r.program).0.to_string(),
+            Some(what) => format!("A system program, usually {what}"),
+            None => "A system program".into(),
+        };
+        let everywhere = r.open && r.address == "Everywhere";
+        let from = match everywhere {
+            true if unguarded => "Open to the network, and the firewall is off",
+            true => "Open to the network",
+            false if !r.open => "This machine only",
+            false => &r.address,
+        };
+        let entry = Entry::new(r.id, program).detail(joined(&[from, &r.protocol])).mark(Mark::Reach { open: r.open });
+        entry.value(format!("Port {:.0}", r.port)).alert(everywhere && unguarded)
+    };
+    once.into_iter().map(entry).collect()
+}
+
+pub fn sensors(s: &AppState) -> Vec<Entry> {
+    let of = |metric: Metric, what: &'static str| {
+        let unit = metric.unit().unwrap_or(Unit::Count);
+        s.metrics.get(metric).numbers().map(move |(name, v)| {
+            let value = if unit == Unit::Rpm && v == 0.0 { "Not turning".into() } else { unit.format(v) };
+            Entry::new(format!("{} {name}", metric.name()), name).detail(what).value(value)
+        })
+    };
+    let all = of(Metric::SensorsTemperature, "").chain(of(Metric::SensorsFans, "Fan"));
+    all.chain(of(Metric::GpuMemoryUsed, "Graphics memory in use")).collect()
+}

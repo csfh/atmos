@@ -1,0 +1,590 @@
+//! What the lists say, on the made-up machine of the backend.
+
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use serde_json::json;
+
+use super::super::tests::check;
+use super::super::{Item, of};
+use super::*;
+use crate::hub::Hub;
+use crate::metrics::{Action, DisplaysConnectedRow, DisplaysLightRow, Metric, ServicesSystemRow, Value};
+use crate::pages::{Button, Does, Entry, Mark};
+use crate::state::AppState;
+
+#[test]
+fn what_was_taken_back_says_so() {
+    let mut s = AppState::default();
+    let row = |id: &str, name: &str, was: Option<&str>, now: &str| json!({"id": id, "name": name, "was": was, "now": now, "at": 1e12 + 1e8 * id.parse::<f64>().unwrap()});
+    let rows = [
+        row("5", "windows.gaps_in", Some("8"), "5"),
+        row("4", "windows.gaps_in", Some("5"), "8"),
+        row("3", "windows.blur", Some("true"), "false"),
+        row("2", "windows.gaps_in", Some("3"), "5"),
+        row("1", "services.stop", None, "sshd.service"),
+    ];
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let all: Vec<_> = changes(&s).into_iter().map(|e| (e.detail, e.buttons.len())).collect();
+    let want = [("8 px → 5 px", 1), ("5 px → 8 px · taken back", 0), ("On → Off", 1), ("3 px → 5 px", 1), ("sshd", 0)];
+    assert_eq!(all, want.map(|(detail, buttons)| (detail.to_string(), buttons)));
+}
+
+#[test]
+fn versions_and_disks_are_told_plainly() {
+    let said = ["1:7.3.10-4", "3.35.11-1", "r12.ab-c-2", "5"].map(version);
+    assert_eq!(said, ["7.3.10", "3.35.11", "r12.ab-c", "5"]);
+    let said = ["/", "/boot", "/mnt/data", "/run/media/user/My stick/"].map(volume);
+    assert_eq!(said, ["System", "Startup files", "data", "My stick"]);
+
+    let mut s = AppState::default();
+    let row = |name, version, available| json!({"name": name, "version": version, "available": available});
+    let rows = [
+        row("new", "1:4.6.1-1", "1:4.6.2-1"),
+        row("rebuilt", "1:7.3.10-4", "1:7.3.10-5"),
+        row("renumbered", "5.0-1", "1:5.0-1"),
+    ];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwareUpdates, serde_json::from_value(table).unwrap());
+    let values: Vec<_> = updates(&s).into_iter().map(|entry| entry.value).collect();
+    assert_eq!(values, ["4.6.1 → 4.6.2", "7.3.10-4 → 7.3.10-5", "5.0-1 → 1:5.0-1"]);
+}
+
+#[test]
+fn services_have_the_names_people_use() {
+    for (name, title) in [
+        ("sshd.service", "sshd"),
+        ("app-print\\x2dapplet@autostart.service", "print-applet"),
+        ("app-com.mitchellh.ghostty.service", "app-com.mitchellh.ghostty"),
+        ("wayland-wm@hyprland.desktop.service", "wayland-wm@hyprland.desktop"),
+        ("odd\\xzz.service", "odd\\xzz"),
+        ("odd\\x2", "odd\\x2"),
+        ("odd\\xé", "odd\\xé"),
+    ] {
+        assert_eq!(service_title(name), title);
+    }
+    let said = ["running", "dead", "not running", "exited", "start-pre", "stop-sigterm", "auto-restart"].map(doing);
+    let want = ["Running", "Not running", "Not running", "Finished", "Starting", "Stopping", "Restarting"];
+    assert_eq!(said, want);
+}
+use crate::metrics::{Reading, State};
+
+/// The backend's own made-up machine, so the rows are what atmosd sends.
+pub fn machine() -> AppState {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/backend/internal/metrics/testdata/expected.json");
+    let all: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let mut s = AppState::default();
+    for (name, reading) in all {
+        let mut reading = reading;
+        reading["state"] = json!(if reading.get("reason").is_some() { "unavailable" } else { "ok" });
+        reading["at"] = json!(1);
+        let reading: Reading = serde_json::from_value(reading).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(reading.state != State::Pending);
+        s.metrics.put(Metric::from_name(&name).unwrap(), reading);
+    }
+    s
+}
+
+/// What stands out is what the sidebar counts. A reading that failed is told as well, in the words
+/// of its page, below what is wrong with the machine.
+#[test]
+fn what_cannot_be_read_is_no_alarm() {
+    let why = "the counters did not advance";
+    let all = [("cpu.thread.usage", why), ("cpu.usage", why), ("sensors.fans", why), ("disk sda", "it is failing")];
+    let rows = all.iter().map(|(name, reason)| json!({"name": name, "reason": reason})).collect();
+    let mut s = AppState::default();
+    s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, state: State::Ok, ..Reading::default() });
+    let told = problems(&s);
+    let said: Vec<_> = told.iter().map(|e| (e.title.as_str(), e.detail.as_str(), e.alert)).collect();
+    let quiet = "Couldn't be read: the counters did not advance";
+    let want = [
+        ("Disks: sda", "It is failing", true),
+        ("Monitor: Processor threads", quiet, false),
+        ("Monitor: Processor", quiet, false),
+        ("Monitor: Fans", quiet, false),
+    ];
+    assert_eq!(said, want);
+    assert_eq!(told.iter().filter(|e| e.alert).count(), super::super::troubles(&s));
+    assert!(told.iter().all(|e| e.leads.is_some()));
+}
+
+#[test]
+fn a_problem_is_called_what_its_page_calls_it() {
+    let mut s = machine();
+    let titles = |s: &AppState| problems(s).into_iter().map(|e| (e.title, e.detail)).collect::<Vec<_>>();
+    let said = |title: &str, detail: &str| (title.to_string(), detail.to_string());
+    let failed = "This service failed";
+    let disks =
+        [said("Disks: My stick", "99% full"), said("Disks: sda", "Old is failing. Copy what matters off it soon.")];
+    assert_eq!(titles(&s)[..2], disks);
+    assert_eq!(titles(&s)[2..], [said("sys-bad", failed), said("usr-bad", failed)]);
+    let rows = json!([
+        {"name": "Hyprland 1", "reason": "line 3"},
+        {"name": "disks.drives", "reason": "no answer"},
+        {"name": "idle.lock", "reason": "no answer"},
+    ]);
+    let rows: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::DiagnosticsProblems, rows);
+    let titles: Vec<_> = titles(&s).into_iter().map(|(title, _)| title).collect();
+    assert_eq!(titles, ["Hyprland 1", "Disks: Drives", "Idle: Lock after"]);
+}
+
+#[test]
+fn a_service_in_trouble_shows_its_log() {
+    let buttons = |state: &str, running, failed| {
+        let r = ServicesSystemRow {
+            name: "a.service".into(),
+            about: String::new(),
+            state: state.into(),
+            running,
+            failed,
+            at_start: true,
+            can_enable: true,
+        };
+        service(false, r).buttons.into_iter().map(|b| b.label).collect::<Vec<_>>()
+    };
+    assert_eq!(buttons("failed", false, true), ["Log", "Start"]);
+    assert_eq!(buttons("auto-restart", false, false), ["Log", "Stop"]);
+    assert_eq!(buttons("running", true, false), ["Restart", "Stop"]);
+    assert_eq!(buttons("dead", false, false), ["Start"]);
+}
+
+#[test]
+fn what_is_chosen_by_its_looks_has_a_name_too() {
+    for (metric, name) in [
+        (Metric::AppearanceTheme, "Appearance: Theme"),
+        (Metric::AppearanceWallpaper, "Appearance: Wallpaper"),
+        (Metric::AppearanceAccent, "Appearance: Accent of apps"),
+    ] {
+        assert_eq!(setting(metric.name()), name);
+    }
+}
+
+#[test]
+fn changes_are_told_in_the_words_of_the_pages() {
+    let mut s = AppState::default();
+    let row = |id: usize, name: &str, was: &str, now: &str, at: u32| json!({"id": id.to_string(), "name": name, "was": was, "now": now, "at": f64::from(at) * 1000.0});
+    let rows = json!([
+        // A slider, step by step, and once more after a while.
+        row(9, "audio.volume", "50", "55", 1003),
+        row(8, "audio.volume", "45", "50", 1002),
+        row(7, "audio.volume", "40", "45", 1001),
+        row(6, "audio.volume", "10", "40", 500),
+        // Not into nothing, and a switch is no slider.
+        row(5, "idle.lock", "600", "300", 402),
+        row(4, "idle.lock", "300", "600", 401),
+        row(3, "windows.blur", "false", "true", 302),
+        row(2, "windows.blur", "true", "false", 301),
+        row(1, "defaults.browser", "chromium", "brave-origin", 200),
+        row(0, "appearance.wallpaper", "/a/1-the-sea.png", "/b/42.jpg", 100),
+    ]);
+    let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::AtmosChanges, rows);
+    let all = changes(&s);
+    let said: Vec<_> = all.iter().map(|e| (e.key.as_str(), e.detail.as_str())).collect();
+    let want = [
+        ("9", "40% → 55%"),
+        ("6", "10% → 40%"),
+        ("5", "10 min → 5 min"),
+        ("4", "5 min → 10 min · taken back"),
+        ("3", "Off → On"),
+        ("2", "On → Off · taken back"),
+        ("1", "Chromium → Brave Origin"),
+        ("0", "The Sea → 42"),
+    ];
+    assert_eq!(said, want);
+    assert!(matches!(&all[0].buttons[0].does, Does::Set(_, Value::Number(v)) if *v == 40.0), "all of it is taken back");
+    let page = |i: usize| all[i].mark.clone().unwrap();
+    assert_eq!((page(0), page(6)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Defaults)));
+}
+
+/// What was changed on one of several displays can be taken back, as the settings can.
+#[test]
+fn changes_of_a_display_can_be_taken_back() {
+    let mut s = AppState::default();
+    let display = |name: &str, title: &str| {
+        json!({
+            "name": name, "title": title, "on": true, "mode": "3840x2160@60", "modes": "3840x2160@60 1920x1080@60",
+            "scale": 2, "scales": "1 1.5 2", "rotation": "0", "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
+        })
+    };
+    let put = |s: &mut AppState, metric, rows: serde_json::Value| {
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    };
+    put(
+        &mut s,
+        Metric::DisplaysConnected,
+        json!([display("eDP-1", "Built-in"), display("DP-1", "Dell"), display("DP-2", "Dell")]),
+    );
+    let row = |id: i32, name: &str, now: &str, at: f64| json!({"id": id.to_string(), "name": format!("displays.set_{name}"), "now": now, "at": 1e12 + at * 1000.0});
+    put(
+        &mut s,
+        Metric::AtmosChanges,
+        json!([
+            // Three steps of one slider, the middle one read a little lower than it was set.
+            row(9, "brightness", "Dell (DP-2): 49% → 40%", 903.0),
+            row(8, "brightness", "Dell (DP-2): 60% → 50%", 902.0),
+            row(7, "brightness", "Built-in: 80% → 70%", 901.0),
+            row(6, "scale", "Dell (DP-1): taken back", 800.0),
+            row(5, "scale", "Dell (DP-1): 2× → 1.5×", 790.0),
+            row(4, "scale", "Dell (DP-1): 1× → 2×", 600.0),
+            row(3, "mode", "Built-in: 1920 × 1080 at 60 Hz → 3840 × 2160 at 60 Hz", 500.0),
+            row(2, "rotation", "Built-in: 90° → 0°", 400.0),
+            row(1, "scale", "Gone: 1× → 2×", 300.0),
+        ]),
+    );
+    let all = changes(&s);
+    let said: Vec<_> = all
+        .iter()
+        .map(|e| {
+            let back = e.buttons.first().map(|button| match &button.does {
+                Does::Run(call) => {
+                    format!("{} {}", call.action.name(), json!(call.args.iter().cloned().collect::<BTreeMap<_, _>>()))
+                }
+                _ => panic!("{}", e.detail),
+            });
+            (e.detail.as_str(), back.unwrap_or_default())
+        })
+        .collect();
+    let run = |name: &str, args: serde_json::Value| format!("displays.set_{name} {args}");
+    let want = [
+        ("Dell (DP-2): 60% → 40%", run("brightness", json!({"display": "DP-2", "brightness": 60.0}))),
+        ("Built-in: 80% → 70%", run("brightness", json!({"display": "eDP-1", "brightness": 80.0}))),
+        ("Dell (DP-1): taken back", String::new()),
+        ("Dell (DP-1): 2× → 1.5× · taken back", String::new()),
+        ("Dell (DP-1): 1× → 2×", run("scale", json!({"display": "DP-1", "scale": "1"}))),
+        (
+            "Built-in: 1920 × 1080 at 60 Hz → 3840 × 2160 at 60 Hz",
+            run("mode", json!({"display": "eDP-1", "mode": "1920x1080@60"})),
+        ),
+        ("Built-in: 90° → 0°", run("rotation", json!({"display": "eDP-1", "rotation": "90"}))),
+        // It isn't connected any more.
+        ("Gone: 1× → 2×", String::new()),
+    ];
+    assert_eq!(said, want);
+}
+
+#[test]
+fn all_that_atmosd_logs_has_a_name() {
+    let tried = include_str!("../../../backend/internal/metrics/testdata/changes.txt");
+    let mut logged = 0;
+    for change in tried.split("## ").filter(|change| change.contains("\nlogs: ")) {
+        let name = change.split_whitespace().next().unwrap();
+        assert!(Action::from_name(name).and_then(crate::pages::deed).is_some(), "{name}");
+        logged += 1;
+    }
+    assert!(logged > 20, "{logged}");
+
+    let mut s = AppState::default();
+    let rows = json!([
+        {"id": "2", "name": "services.stop", "was": null, "now": "app-print\\x2dapplet@autostart.service", "at": 2},
+        {"id": "1", "name": "displays.arrange", "was": null, "now": "", "at": 1},
+    ]);
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let all = changes(&s);
+    let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), e.detail.as_str(), e.buttons.len())).collect();
+    assert_eq!(said, [("Services: Stopped", "print-applet", 0), ("Displays: Arrangement", "", 0)]);
+    assert_eq!(all[0].mark, Some(Mark::Page(Hub::Services)));
+}
+
+#[test]
+fn a_device_nearby_says_what_it_is_once() {
+    let mut s = machine();
+    let rows = json!([
+        {"address": "1", "name": "JBL 3", "kind": "Speaker"},
+        {"address": "2", "name": "Somebody's Phone", "kind": "Phone"},
+        {"address": "3", "name": "Thing", "kind": ""},
+    ]);
+    let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::BluetoothNearby, rows);
+    let all = nearby(&s);
+    assert_eq!(all.iter().map(|e| e.detail.as_str()).collect::<Vec<_>>(), ["Speaker", "", ""]);
+    assert_eq!(all[1].mark, Some(Mark::Device("Phone".into())));
+}
+
+/// Or a list would move as it is read.
+#[test]
+fn whether_a_list_has_marks_is_known_before_it_is_read() {
+    let s = machine();
+    for list in Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items) {
+        let Item::List(list) = list else { continue };
+        for entry in list.entries(&s).iter() {
+            assert_eq!(entry.mark.is_some(), list.table().is_some_and(crate::pages::marked), "{}", entry.key);
+        }
+    }
+}
+
+#[test]
+fn a_failing_drive_stands_out() {
+    let mut s = machine();
+    let mut drive = |health: &str| {
+        let rows =
+            json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health}]);
+        let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+        s.metrics.put(Metric::DisksDrives, rows);
+        let e = drives(&s).remove(0);
+        (e.value, e.detail.split(" · ").next().unwrap().to_string(), e.alert)
+    };
+    let said = |value: &str, detail: &str, alert| (value.to_string(), detail.to_string(), alert);
+    assert_eq!(drive("Good"), said("Good", "NVMe SSD", false));
+    assert_eq!(drive("It doesn't say"), said("Health unknown", "NVMe SSD", false));
+    assert_eq!(drive("Too hot"), said("Too hot", "NVMe SSD", true));
+    assert_eq!(drive("Failing"), said("Failing", "NVMe SSD", true));
+    let why = "Its spare space is used up";
+    assert_eq!(drive("Failing: its spare space is used up"), said("Failing", why, true));
+}
+
+#[test]
+fn a_shortcut_is_found_by_its_keys() {
+    let all = own_shortcuts(&AppState::default());
+    let found: Vec<_> = all.iter().filter(|e| e.matches("ctrl j")).map(|e| e.title.as_str()).collect();
+    assert_eq!(found, ["Next page"]);
+    // As shortcuts are mostly typed.
+    for typed in ["ctrl+j", "ctrl + j"] {
+        assert!(all.iter().filter(|e| e.matches(typed)).map(|e| &e.title).eq(["Next page"]), "{typed}");
+    }
+}
+
+#[test]
+fn a_long_list_is_made_once_for_each_reading() {
+    let mut s = machine();
+    let items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
+    let lists = items.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
+    let long: Vec<_> = lists.filter(|list| list.long).collect();
+    assert!(!long.is_empty());
+    for list in long {
+        let table = list.table().unwrap();
+        let all = list.entries(&s);
+        assert!(!all.is_empty() && Rc::ptr_eq(&all, &list.entries(&s)), "{table:?}");
+        // So is the text that they are searched by.
+        assert!(all.iter().all(|e| e.matches(&e.title.to_lowercase())));
+        assert!(list.entries(&s).iter().all(|e| e.sought.get().is_some()), "{table:?}");
+
+        // All that its rows say is in its table.
+        let mut alone = AppState::default();
+        alone.metrics.put(table, s.metrics.get(table).clone());
+        let said = |all: &[Entry]| {
+            let said = all.iter().map(|e| (e.name(), e.detail.clone(), e.value.clone(), e.work_keys().collect()));
+            said.collect::<Vec<(_, _, _, Vec<_>)>>()
+        };
+        assert_eq!(said(&all), said(&list.entries(&alone)), "{table:?}");
+
+        let mut next = s.metrics.get(table).clone();
+        next.rows.pop();
+        s.metrics.put(table, next);
+        assert_eq!(list.entries(&s).len(), all.len() - 1, "{table:?}");
+    }
+}
+
+#[test]
+fn every_row_can_do_what_it_offers() {
+    let mut s = machine();
+    let changes = json!([
+        {"id": "2", "at": 1.0, "name": "audio.volume", "was": "30", "now": "40"},
+        {"id": "1", "at": 1.0, "name": "bluetooth.pair", "now": "00"},
+    ]);
+    s.metrics.put(
+        Metric::AtmosChanges,
+        Reading { rows: changes.as_array().unwrap().clone(), state: State::Ok, ..Reading::default() },
+    );
+    for &hub in Hub::ALL {
+        for item in of(hub).iter().flat_map(|section| section.items) {
+            let Item::List(list) = item else { continue };
+            let rows = (list.rows)(&s);
+            let name = list.table().map_or("this window", Metric::name);
+            let read =
+                list.table().is_none_or(|t| !(s.metrics.get(t).rows.is_empty() && s.metrics.get(t).values.is_empty()));
+            assert_eq!(!rows.is_empty(), read, "{name}");
+            let mut keys = std::collections::BTreeSet::new();
+            for row in rows {
+                assert!(keys.insert(row.key.clone()), "{name} has {} twice", row.key);
+                assert!(!row.title.is_empty(), "{name}: {} has no title", row.key);
+                for button in &row.buttons {
+                    check(button, name);
+                }
+                let calls = row.switch.iter().map(|(label, _, call)| (*label, call.clone()));
+                let picked = row.picks.iter().flat_map(|p| p.options.iter().map(|o| (p.label, (p.choose)(&o.value))));
+                for (label, call) in calls.chain(picked) {
+                    check(&Button::run(label, call), name);
+                }
+                for pick in &row.picks {
+                    assert!(pick.options.iter().any(|o| o.value == pick.now), "{name}: {} isn't offered", pick.now);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_change_can_be_taken_back() {
+    let mut s = AppState::default();
+    let rows = json!([{"id": "1", "at": 1.0, "name": "audio.muted", "was": "false", "now": "true"}]);
+    s.metrics.put(Metric::AtmosChanges, Reading { rows: rows.as_array().unwrap().clone(), ..Reading::default() });
+    let row = &changes(&s)[0];
+    assert_eq!((row.title.as_str(), row.detail.as_str()), ("Sound: Mute", "Off → On"));
+    assert!(matches!(&row.buttons[0].does, Does::Set(Metric::AudioMuted, crate::metrics::Value::Flag(false))));
+}
+
+/// What single displays go back to, in an order that works, and only if nobody has changed them since.
+#[test]
+fn displays_go_back() {
+    let changed = |name: &str, display: &str, was: &str, now: &str| {
+        let (display, was, now) = (display.into(), was.into(), now.into());
+        DisplayChanged { name: name.into(), display, was, now }
+    };
+    let display = |name: &str, title: &str| -> DisplaysConnectedRow {
+        serde_json::from_value(json!({
+            "name": name, "title": title, "on": true, "focused": false, "x": 0, "y": 0, "width": 1920,
+            "height": 1080, "mode": "1920x1080@60", "modes": "3840x2160@60 1920x1080@60", "scale": 2,
+            "scales": "1 2", "rotation": "90",
+        }))
+        .unwrap()
+    };
+    let all = [display("eDP-1", "Built-in display"), display("DP-1", "Dell"), display("DP-2", "Dell")];
+    let light =
+        [("eDP-1", 41.0), ("DP-1", 80.0)].map(|(name, v)| DisplaysLightRow { name: name.into(), brightness: v });
+    let (backs, gone) = displays_back(
+        &[
+            changed("displays.set_brightness", "Built-in display", "62%", "40%"),
+            changed("displays.set_brightness", "Dell (DP-1)", "62%", "40%"),
+            // Only the larger resolution offers it.
+            changed("displays.set_scale", "Dell (DP-2)", "1.5×", "2×"),
+            changed("displays.set_mode", "Dell (DP-2)", "3840 × 2160 at 60 Hz", "1920 × 1080 at 60 Hz"),
+            changed("displays.set_rotation", "Dell (DP-1)", "90°", "90°"),
+            changed("displays.set_rotation", "Built-in display", "0°", "180°"),
+            changed("displays.set_scale", "Eizo", "1×", "2×"),
+            changed("services.start", "Dell (DP-1)", "a", "b"),
+        ],
+        &all,
+        &light,
+    );
+    let said: Vec<_> = backs.iter().map(|(what, call)| format!("{what} | {}", call.request()["value"])).collect();
+    assert_eq!(
+        said,
+        [
+            r#"set the resolution of Dell (DP-2) back from 1920 × 1080 at 60 Hz to 3840 × 2160 at 60 Hz | {"display":"DP-2","mode":"3840x2160@60"}"#,
+            r#"set the scale of Dell (DP-2) back from 2× to 1.5× | {"display":"DP-2","scale":"1.5"}"#,
+            r#"set the brightness of Built-in display back from 41% to 62% | {"brightness":62.0,"display":"eDP-1"}"#,
+        ]
+    );
+    assert_eq!(gone, ["Eizo is not connected, so its scale can't be set back to 1×."]);
+}
+
+/// A new arrangement is told in words, and taken back while the same displays are there.
+#[test]
+fn an_arrangement_can_be_taken_back() {
+    let display = |name: &str, title: &str, x: i32, width: i32| {
+        json!({
+            "name": name, "title": title, "on": true, "focused": false, "x": x, "y": 0, "width": width,
+            "height": 1000, "mode": "", "modes": "", "scale": 1, "scales": "1", "rotation": "0",
+        })
+    };
+    let both = [display("DP-1", "Dell", 0, 2000), display("eDP-1", "Built-in display", 2000, 1000)];
+    let change = |id: i32, now: &str| json!({"id": id.to_string(), "name": "displays.arrange", "now": now, "at": id});
+    let log = [
+        change(6, "Displays: DP-1=0x0 eDP-1=0x-1000 → DP-1=0x0 eDP-1=2000x0"),
+        change(5, "Displays: taken back"),
+        change(4, "Displays: DP-1=0x0 eDP-1=0x-1000 → DP-1=0x0 eDP-1=9x-1000"),
+        change(3, "Displays: DP-1=1000x0 eDP-1=0x0 → DP-1=0x0 eDP-1=0x-1000"),
+        // As it was logged once.
+        change(2, "Taken back"),
+        change(1, ""),
+    ];
+    let said = |displays: &[serde_json::Value]| {
+        let mut s = AppState::default();
+        for (metric, rows) in [(Metric::DisplaysConnected, displays), (Metric::AtmosChanges, &log)] {
+            s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        }
+        let back = |b: &Button| match &b.does {
+            Does::Run(call) => call.request()["value"]["layout"].as_str().unwrap().to_string(),
+            _ => panic!("{}", b.label),
+        };
+        changes(&s)
+            .iter()
+            .map(|e| (e.detail.clone(), e.buttons.first().map(back).unwrap_or_default()))
+            .collect::<Vec<_>>()
+    };
+    let want = [
+        ("Built-in display above Dell → Dell left of Built-in display", "DP-1=0x0 eDP-1=0x-1000"),
+        ("Taken back", ""),
+        ("Built-in display above Dell, moved along", "DP-1=0x0 eDP-1=0x-1000"),
+        ("Built-in display left of Dell → Built-in display above Dell", "DP-1=1000x0 eDP-1=0x0"),
+        ("Taken back", ""),
+        ("", ""),
+    ];
+    assert_eq!(said(&both), want.map(|(a, b)| (a.to_string(), b.to_string())));
+    assert!(said(&both[..1]).iter().all(|(_, back)| back.is_empty()), "one is gone");
+
+    let rows = |all: &[serde_json::Value]| -> Vec<DisplaysConnectedRow> {
+        all.iter().map(|row| serde_json::from_value(row.clone()).unwrap()).collect()
+    };
+    let to = |now: &str| DisplayChanged {
+        name: "displays.arrange".into(),
+        display: "Displays".into(),
+        was: "DP-1=1000x0 eDP-1=0x0".into(),
+        now: now.into(),
+    };
+    let (backs, gone) = displays_back(&[to("DP-1=0x0 eDP-1=2000x0")], &rows(&both), &[]);
+    assert_eq!(backs[0].0, "arrange the displays as before: Built-in display left of Dell");
+    assert_eq!(backs[0].1.request()["value"], json!({"layout": "DP-1=1000x0 eDP-1=0x0"}));
+    assert!(gone.is_empty());
+    // Somebody has moved them since, or one is gone.
+    let (backs, gone) = displays_back(&[to("DP-1=0x0 eDP-1=2000x5")], &rows(&both), &[]);
+    assert!(backs.is_empty() && gone.is_empty());
+    let (backs, gone) = displays_back(&[to("DP-1=0x0 eDP-1=2000x0")], &rows(&both[..1]), &[]);
+    assert!(backs.is_empty() && gone.len() == 1);
+}
+
+/// What is on or off is told by what was done, and goes back by the opposite, while it still is so.
+#[test]
+fn what_was_switched_can_be_switched_back() {
+    let mut s = AppState::default();
+    let app = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "command": "", "comment": "", "source": "", "icon": "", "on": on, "at_login": on});
+    let row = |id: i32, name: &str, now: &str| json!({"id": id.to_string(), "name": name, "now": now, "at": id});
+    let agent = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "connected": on, "can_connect": true});
+    let hook = |path: &str, on: bool| json!({"path": path, "name": "20-show.sh", "event": "font-set", "on": on});
+    for (metric, rows) in [
+        (Metric::AgentsInstalled, vec![agent("grok", "Grok", false), agent("pi", "Pi", false)]),
+        (Metric::AppsStartup, vec![app("tray", "Tray", true), app("a", "Twice", true), app("b", "Twice", true)]),
+        (Metric::AppsInstalled, vec![app("firefox", "Firefox", false), app("tray", "Tray", true)]),
+        (Metric::HooksScripts, vec![hook("font-set.d/20-show.sh.sample", false)]),
+        (
+            Metric::AtmosChanges,
+            vec![
+                row(9, "agents.connect", "Grok: Off"),
+                row(8, "agents.connect", "Grok: On"),
+                // Somebody has disconnected it since.
+                row(7, "agents.connect", "Pi: On"),
+                row(6, "apps.set_startup", "Tray: On"),
+                row(5, "apps.set_startup", "Firefox: Off"),
+                row(4, "apps.set_startup", "Twice: On"),
+                row(3, "hooks.set", "font-set.d/20-show.sh: Off"),
+                row(2, "hooks.set", "font-set.d/20-show.sh.sample: On"),
+                row(1, "environment.set", "MODE: On"),
+            ],
+        ),
+    ] {
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    }
+    let back = |b: &Button| match &b.does {
+        Does::Run(call) => call.request()["value"].to_string(),
+        _ => panic!("{}", b.label),
+    };
+    let said: Vec<_> = changes(&s)
+        .into_iter()
+        .map(|e| format!("{} | {} | {}", e.title, e.detail, e.buttons.first().map(back).unwrap_or_default()))
+        .collect();
+    let want = [
+        r#"Agentic: Disconnected | Grok | {"id":"grok","on":true}"#,
+        "Agentic: Connected | Grok · taken back | ",
+        "Agentic: Connected | Pi | ",
+        r#"Applications: Starts at login | Tray | {"id":"tray","on":false}"#,
+        r#"Applications: No longer starts at login | Firefox | {"id":"firefox","on":true}"#,
+        "Applications: Starts at login | Twice | ",
+        r#"Hooks: Switched off | Show | {"on":true,"path":"font-set.d/20-show.sh.sample"}"#,
+        "Hooks: Switched on | Show · taken back | ",
+        "Environment: Set | MODE: On | ",
+    ];
+    assert_eq!(said, want);
+}

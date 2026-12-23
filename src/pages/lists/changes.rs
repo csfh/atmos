@@ -1,0 +1,355 @@
+//! What was changed, in the words of the pages, and what takes it back.
+
+use std::collections::BTreeMap;
+
+use super::apps::hook_title;
+use super::joined;
+use super::look::{display_name, mode_name};
+use super::overview::setting;
+use super::services::service_title;
+use crate::arrange;
+use crate::hub::Hub;
+use crate::metrics::{
+    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, AtmosChangesRow, Call, DisplaysConnectedRow,
+    DisplaysLightRow, HooksScriptsRow, Kind, Metric, Unit, Value,
+};
+use crate::pages::{Button, Does, Entry, Found, Mark, logged, write};
+use crate::state::AppState;
+use crate::ui::kit::sentence;
+
+/// What a value is called where it is chosen.
+pub fn named(s: &AppState, metric: Metric, value: &Value) -> String {
+    match value {
+        Value::Text(text) if metric.kind() == Kind::Choice => option_name(s, metric, text),
+        _ => write(metric, value),
+    }
+}
+
+/// What an option in the log was called. What a menu offers is known only once its page was open.
+fn option_name(s: &AppState, metric: Metric, value: &str) -> String {
+    if let Some(option) = s.metrics.get(metric).options.iter().find(|option| option.value == value) {
+        return option.label.clone();
+    }
+    let words = |slug: &str| {
+        let words = slug.split(['-', '_', ' ']).filter(|word| !word.is_empty());
+        words.map(crate::pages::capital).collect::<Vec<_>>().join(" ")
+    };
+    match metric {
+        Metric::AppearanceWallpaper => {
+            let stem = std::path::Path::new(value).file_stem().map_or(value.into(), |stem| stem.to_string_lossy());
+            // Themes number theirs, for the order.
+            let name = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['-', '_']);
+            words(if name.is_empty() { &stem } else { name })
+        }
+        Metric::AppearanceTheme
+        | Metric::DefaultsBrowser
+        | Metric::DefaultsTerminal
+        | Metric::DefaultsEditor
+        | Metric::DefaultsAgent => words(value),
+        _ => write(metric, &Value::Text(value.into())),
+    }
+}
+
+/// What the log says about a display: `Dell U2720Q: 1.5× → 2×`.
+struct OfDisplay<'a> {
+    display: &'a str,
+    was: &'a str,
+    now: &'a str,
+}
+
+impl OfDisplay<'_> {
+    fn read(text: &str) -> Option<OfDisplay<'_>> {
+        let (display, change) = text.rsplit_once(": ")?;
+        let (was, now) = change.split_once(" → ")?;
+        Some(OfDisplay { display, was, now })
+    }
+
+    /// What makes it as it was, if that display is still there and can be so.
+    fn back(&self, s: &AppState, action: Action) -> Option<Call> {
+        let all = s.metrics.table::<DisplaysConnectedRow>();
+        if action == Action::DisplaysArrange {
+            return arrange::is(self.was, &all).map(|_| arrange::again(self.was));
+        }
+        let display = all.iter().find(|d| d.on && display_name(d, &all) == self.display)?;
+        let offered = || display.scales.split(' ').any(|scale| Some(scale) == self.was.strip_suffix('×'));
+        self.call(display, action).filter(|_| action != Action::DisplaysSetScale || offered())
+    }
+
+    fn call(&self, display: &DisplaysConnectedRow, action: Action) -> Option<Call> {
+        let call = Call::new(action).with("display", display.name.clone());
+        let bare = |unit: char| self.was.strip_suffix(unit);
+        Some(match action {
+            Action::DisplaysSetBrightness => call.with("brightness", bare('%')?.parse::<f64>().ok()?),
+            Action::DisplaysSetScale => call.with("scale", bare('×')?),
+            Action::DisplaysSetRotation => call.with("rotation", bare('°')?),
+            Action::DisplaysSetMode => {
+                call.with("mode", display.modes.split(' ').find(|mode| mode_name(mode) == self.was)?)
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// What the log says about something that is on or off: `Firefox: Off`.
+struct Switched<'a> {
+    action: Action,
+    /// The name of an agent or a program, or the file of a hook.
+    what: &'a str,
+    on: bool,
+}
+
+impl Switched<'_> {
+    fn read<'a>(name: &str, text: &'a str) -> Option<Switched<'a>> {
+        let action = Action::from_name(name)?;
+        let (what, state) = text.rsplit_once(": ")?;
+        let on = match state {
+            "On" => true,
+            "Off" => false,
+            _ => return None,
+        };
+        // The file of a hook that is off has another name.
+        let what = if action == Action::HooksSet { bare(what) } else { what };
+        matches!(action, Action::AgentsConnect | Action::AppsSetStartup | Action::HooksSet).then_some(Switched {
+            action,
+            what,
+            on,
+        })
+    }
+
+    /// What was done, for its title.
+    fn done(&self) -> &'static str {
+        match (self.action, self.on) {
+            (Action::AgentsConnect, true) => "Connected",
+            (Action::AgentsConnect, false) => "Disconnected",
+            (Action::AppsSetStartup, true) => "Starts at login",
+            (Action::AppsSetStartup, false) => "No longer starts at login",
+            (_, true) => "Switched on",
+            (_, false) => "Switched off",
+        }
+    }
+
+    fn title(&self) -> String {
+        match self.action {
+            Action::HooksSet => hook_title(self.what.rsplit('/').next().unwrap_or(self.what)),
+            _ => self.what.into(),
+        }
+    }
+
+    /// What switches it back, if it still is as it was switched, and it is clear which one it was.
+    fn back(&self, s: &AppState) -> Option<Call> {
+        let to = !self.on;
+        let one = |found: Vec<(String, bool)>| match &found[..] {
+            [(id, on)] if *on == self.on => Some(id.clone()),
+            _ => None,
+        };
+        let (name, id) = match self.action {
+            Action::AgentsConnect => {
+                let all = s.metrics.table::<AgentsInstalledRow>().into_iter();
+                ("id", one(all.filter(|r| r.name == self.what && r.can_connect).map(|r| (r.id, r.connected)).collect()))
+            }
+            Action::AppsSetStartup => {
+                let all = s.metrics.table::<AppsStartupRow>().into_iter();
+                let found: Vec<_> = all.filter(|r| r.name == self.what).map(|r| (r.id, r.on)).collect();
+                if !found.is_empty() {
+                    ("id", one(found))
+                } else {
+                    // One that only Atmos has made start isn't listed there any more.
+                    let all = s.metrics.table::<AppsInstalledRow>().into_iter();
+                    ("id", one(all.filter(|r| r.name == self.what).map(|r| (r.id, r.at_login)).collect()))
+                }
+            }
+            _ => {
+                let all = s.metrics.table::<HooksScriptsRow>().into_iter();
+                ("path", one(all.filter(|r| bare(&r.path) == self.what).map(|r| (r.path, r.on)).collect()))
+            }
+        };
+        Some(Call::new(self.action).with(name, id?).with("on", to))
+    }
+}
+
+/// The file of a hook as it is when it is on.
+pub(super) fn bare(path: &str) -> &str {
+    path.strip_suffix(".sample").unwrap_or(path)
+}
+
+/// What can be changed of a single display, in the order to set it back: which scales there are
+/// depends on the resolution.
+const OF_DISPLAYS: [(Action, &str); 4] = [
+    (Action::DisplaysSetMode, "resolution"),
+    (Action::DisplaysSetRotation, "rotation"),
+    (Action::DisplaysSetScale, "scale"),
+    (Action::DisplaysSetBrightness, "brightness"),
+];
+
+/// A setting of one display that was changed, in the words of the log.
+#[derive(serde::Deserialize)]
+pub struct DisplayChanged {
+    pub(super) name: String,
+    #[serde(rename = "of")]
+    pub(super) display: String,
+    pub(super) was: String,
+    pub(super) now: String,
+}
+
+/// What sets displays back that still are as they were made, and what to say of it. Then what to say
+/// of those that can't be reached.
+pub fn displays_back(
+    changed: &[DisplayChanged],
+    all: &[DisplaysConnectedRow],
+    light: &[DisplaysLightRow],
+) -> (Vec<(String, Call)>, Vec<String>) {
+    let (mut backs, mut gone) = (Vec::new(), Vec::new());
+    for (action, what) in OF_DISPLAYS {
+        for c in changed.iter().filter(|c| c.name == action.name() && c.was != c.now) {
+            let title = &c.display;
+            let Some(display) = all.iter().find(|d| d.on && display_name(d, all) == *title) else {
+                gone.push(format!("{title} is not connected, so its {what} can't be set back to {}.", c.was));
+                continue;
+            };
+            let percent = |text: &str| text.strip_suffix('%').and_then(|v| v.parse::<f64>().ok());
+            let (now, same) = match action {
+                Action::DisplaysSetMode => (mode_name(&display.mode), false),
+                Action::DisplaysSetRotation => (format!("{}°", display.rotation), false),
+                Action::DisplaysSetScale => (format!("{}×", display.scale), false),
+                _ => {
+                    let Some(v) = light.iter().find(|l| l.name == display.name).map(|l| l.brightness) else { continue };
+                    // A display may round what it is given.
+                    let near = |text: &str| percent(text).is_some_and(|there| (there - v).abs() <= 2.0);
+                    (format!("{v}%"), near(&c.now) && !near(&c.was))
+                }
+            };
+            if !same && now != c.now {
+                continue;
+            }
+            let change = OfDisplay { display: title, was: &c.was, now: &c.now };
+            if let Some(call) = change.call(display, action) {
+                backs.push((format!("set the {what} of {title} back from {now} to {}", c.was), call));
+            }
+        }
+    }
+    // Last, as they have to fit together.
+    for c in changed.iter().filter(|c| c.name == Action::DisplaysArrange.name() && c.was != c.now) {
+        match arrange::is(&c.now, all) {
+            Some(true) => {
+                let how = arrange::told(&c.was, all).unwrap_or_default();
+                backs.push((format!("arrange the displays as before: {how}"), arrange::again(&c.was)));
+            }
+            Some(false) => {}
+            None => gone.push("The displays are not the same ones, so they can't be arranged as before.".into()),
+        }
+    }
+    (backs, gone)
+}
+
+/// One change for the many of a slider that is moved step by step, from the first value to the last.
+fn at_once(rows: Vec<AtmosChangesRow>) -> Vec<AtmosChangesRow> {
+    /// How far apart two steps may be, in milliseconds.
+    const PAUSE: f64 = 60_000.0;
+    let mut out: Vec<AtmosChangesRow> = Vec::new();
+    let mut reached = f64::MAX;
+    for row in rows {
+        // The latest is first.
+        let light = Action::DisplaysSetBrightness.name();
+        let same = out.last().filter(|later| later.name == light && row.name == light && reached - row.at < PAUSE);
+        if let Some((later, earlier)) =
+            same.and_then(|later| OfDisplay::read(&later.now).zip(OfDisplay::read(&row.now)))
+            && later.display == earlier.display
+            && earlier.was != later.now
+        {
+            let all = format!("{}: {} → {}", later.display, earlier.was, later.now);
+            reached = row.at;
+            out.last_mut().expect("it is the last").now = all;
+            continue;
+        }
+        let follows = out.last_mut().filter(|later| {
+            Metric::from_name(&row.name).is_some_and(|m| m.kind() == Kind::Level)
+                && (later.name == row.name && later.was.as_ref() == Some(&row.now))
+                && (row.was.is_some() && row.was.as_ref() != Some(&later.now))
+                && reached - row.at < PAUSE
+        });
+        reached = row.at;
+        match follows {
+            Some(later) => later.was = row.was,
+            None => out.push(row),
+        }
+    }
+    out
+}
+
+pub fn changes(s: &AppState) -> Vec<Entry> {
+    let rows = at_once(s.metrics.table());
+    // What each setting was changed to last. The latest is first.
+    let mut last: BTreeMap<String, String> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.was.is_some()) {
+        last.entry(row.name.clone()).or_insert_with(|| row.now.clone());
+    }
+    // The same for each display. What was on trial and taken back is as it was before that.
+    let mut shown: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
+    for row in &rows {
+        if let Some((display, "taken back")) = row.now.rsplit_once(": ") {
+            shown.entry((row.name.clone(), display.into())).or_insert(None);
+        } else if let Some(change) = OfDisplay::read(&row.now) {
+            let last = shown.entry((row.name.clone(), change.display.into()));
+            last.or_insert_with(|| Some(change.now.into())).get_or_insert_with(|| change.was.into());
+        }
+    }
+    // And of what is on or off.
+    let mut states: BTreeMap<(String, String), bool> = BTreeMap::new();
+    for row in &rows {
+        if let Some(change) = Switched::read(&row.name, &row.now) {
+            states.entry((row.name.clone(), change.what.into())).or_insert(change.on);
+        }
+    }
+    let entry = |r: AtmosChangesRow| {
+        let metric = Metric::from_name(&r.name);
+        let switched = Switched::read(&r.name, &r.now);
+        let undone = |c: &Switched| states.get(&(r.name.clone(), c.what.into())) != Some(&c.on);
+        let flipped = switched.as_ref().is_some_and(undone);
+        let of_display = Action::from_name(&r.name).zip(OfDisplay::read(&r.now));
+        let as_before = of_display.as_ref().is_some_and(|(_, change)| {
+            shown.get(&(r.name.clone(), change.display.into())).and_then(Option::as_deref) == Some(change.was)
+        });
+        let back = of_display.filter(|_| !as_before).and_then(|(action, change)| change.back(s, action));
+        let back = back.or_else(|| switched.as_ref().filter(|_| !flipped)?.back(s));
+        let title = match (&switched, Action::from_name(&r.name).and_then(crate::pages::deed)) {
+            (Some(change), Some((hub, _))) => format!("{}: {}", hub.label(), change.done()),
+            _ => setting(&r.name),
+        };
+        let show = |text: &str| match metric.and_then(|m| Some((m, logged(m, text)?))) {
+            Some((metric, value)) => named(s, metric, &value),
+            None if switched.is_some() => switched.as_ref().map(Switched::title).unwrap_or_default(),
+            None if r.name.starts_with("services.") => service_title(text),
+            None if r.name == Action::DisplaysArrange.name() => {
+                let told = arrange::told_change(text, &s.metrics.table::<DisplaysConnectedRow>());
+                told.unwrap_or_else(|| sentence(text.strip_prefix("Displays: ").unwrap_or(text)))
+            }
+            None => text.to_string(),
+        };
+        let was = r.was.as_deref();
+        let detail = was.map_or_else(|| show(&r.now), |was| format!("{} → {}", show(was), show(&r.now)));
+        // By its button here or in any other way. There is nothing more to take back then.
+        let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
+        let detail = if undone { joined(&[&detail, "taken back"]) } else { detail };
+        let deed = || Action::from_name(&r.name).and_then(crate::pages::deed).map(|(hub, _)| Found::page(hub));
+        let home = metric.and_then(crate::pages::home_of).or_else(deed);
+        let page = home.as_ref().map_or(Hub::Changes, |home| home.hub);
+        let entry = Entry::new(r.id, title).detail(detail).value(Unit::Moment.format(r.at)).mark(Mark::Page(page));
+        let entry = Entry { leads: home.map(|home| (home, String::new())), exact: r.when.unwrap_or_default(), ..entry };
+        if let Some(call) = back {
+            return entry.button(Button::run("Take back", call));
+        }
+        match metric.filter(|m| m.writable() && !undone).and_then(|m| Some((m, logged(m, was?)?))) {
+            Some((metric, value)) => entry.button(Button {
+                label: "Take back".into(),
+                does: Does::Set(metric, value),
+                confirm: None,
+                title: None,
+                fields: Vec::new(),
+                asks: None,
+                danger: false,
+            }),
+            None => entry,
+        }
+    };
+    rows.into_iter().map(entry).collect()
+}

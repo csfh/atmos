@@ -1,0 +1,151 @@
+//! Agents, apps, packages, hooks and variables.
+
+use super::changes::bare;
+use super::{bytes, entries};
+use crate::metrics::{
+    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, EnvironmentVariablesRow, HooksScriptsRow,
+    SoftwarePackagesRow, SoftwareUpdatesRow,
+};
+use crate::pages::{Button, Does, Entry, Mark};
+use crate::state::{AppState, Field};
+
+/// What starts the server that agents talk to.
+const MCP: &str = "atmos mcp";
+
+pub fn agents(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: AgentsInstalledRow| {
+        let entry = Entry::new(r.id.clone(), r.name);
+        if !r.can_connect {
+            let copy = Button {
+                label: "Copy command".into(),
+                does: Does::Copy(MCP),
+                confirm: None,
+                title: None,
+                fields: Vec::new(),
+                asks: None,
+                danger: false,
+            };
+            let entry = entry.detail(format!("Add {MCP} to its MCP servers yourself."));
+            return Entry { code: MCP, ..entry }.button(copy);
+        }
+        let flip = Call::new(Action::AgentsConnect).with("id", r.id).with("on", !r.connected);
+        entry.switch("Connected", r.connected, flip)
+    })
+}
+
+pub fn startup(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: AppsStartupRow| {
+        let flip = Call::new(Action::AppsSetStartup).with("id", r.id.clone()).with("on", !r.on);
+        Entry::new(r.id, r.name).detail(r.command).mark(Mark::App(r.icon)).switch("Starts at login", r.on, flip)
+    })
+}
+
+pub fn apps(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: AppsInstalledRow| {
+        let call = |action| Call::new(action).with("id", r.id.clone());
+        let entry = Entry::new(r.id.clone(), r.name.clone()).detail(r.comment.clone()).mark(Mark::App(r.icon.clone()));
+        let entry = if r.at_login {
+            entry
+        } else {
+            entry.button(Button::run("Start at login", call(Action::AppsSetStartup).with("on", true)))
+        };
+        entry.button(Button::run("Open", call(Action::AppsOpen)))
+    })
+}
+
+/// A package's version without its epoch: `7.3.10-4` for `1:7.3.10-4`.
+fn tail(version: &str) -> &str {
+    version.split_once(':').map_or(version, |(_, tail)| tail)
+}
+
+/// The version that a program's makers gave it: `7.3.10` for `1:7.3.10-4`. The rest is Arch's
+/// count of how often it was packaged.
+pub(super) fn version(version: &str) -> &str {
+    let all = tail(version);
+    all.rsplit_once('-').map_or(all, |(own, _)| own)
+}
+
+pub fn updates(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: SoftwareUpdatesRow| {
+        let (old, new) = (version(&r.version), version(&r.available));
+        // Only packaged anew: then what tells them apart is what was left out.
+        let same = old == new;
+        let (old, new) = if same { (tail(&r.version), tail(&r.available)) } else { (old, new) };
+        Entry::new(r.name.clone(), r.name.clone()).version(match old == new {
+            true => format!("{} → {}", r.version, r.available),
+            false => format!("{old} → {new}"),
+        })
+    })
+}
+
+pub fn packages(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: SoftwarePackagesRow| {
+        // Nothing takes no room: then it isn't known.
+        let size = if r.size > 0.0 { bytes(r.size) } else { String::new() };
+        let remove = Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone()));
+        Entry::new(r.name.clone(), r.name)
+            .detail(r.about)
+            .version(version(&r.version))
+            .amount(size)
+            .weight(r.size)
+            .button(remove.confirm("It is removed in a window of its own, which asks for your password."))
+    })
+}
+
+/// When Omarchy runs the scripts of an event.
+fn happens(event: &str) -> String {
+    match event {
+        "battery-low" => "When the battery is low".into(),
+        "font-set" => "When the font changes".into(),
+        "post-boot" => "When the desktop starts".into(),
+        "post-update" => "After an update of Omarchy".into(),
+        "pre-refresh-pacman" => "When the package sources are reset".into(),
+        "theme-set" => "When the theme changes".into(),
+        // Other programs have events of their own.
+        other => format!("When “{other}” happens"),
+    }
+}
+
+/// What to call a hook, by the name of its file.
+pub(super) fn hook_title(file: &str) -> String {
+    let name = [".hook", ".sh"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
+    // A number at the start is only for their order.
+    let name = match name.split_once('-') {
+        Some((order, rest)) if !rest.is_empty() && order.bytes().all(|b| b.is_ascii_digit()) => rest,
+        _ => name,
+    };
+    crate::pages::titled(name)
+}
+
+pub fn hooks(s: &AppState) -> Vec<Entry> {
+    let all = s.metrics.table::<HooksScriptsRow>();
+    entries(s, |r: HooksScriptsRow| {
+        let call = |action| Call::new(action).with("path", r.path.clone());
+        // It stays the same row when it is switched, though its file gets another name. Somebody may
+        // have both files.
+        let twice = all.iter().filter(|other| bare(&other.path) == bare(&r.path)).count() > 1;
+        let key = if twice { &r.path } else { bare(&r.path) };
+        Entry::new(key, hook_title(&r.name))
+            .detail(happens(&r.event))
+            .switch("Runs", r.on, call(Action::HooksSet).with("on", !r.on))
+            .button(Button::run("Edit", call(Action::HooksEdit)))
+    })
+}
+
+pub fn variables(s: &AppState) -> Vec<Entry> {
+    let mut all = s.metrics.table::<EnvironmentVariablesRow>();
+    all.sort_by_key(|r| !r.mine);
+    let entry = |r: EnvironmentVariablesRow| {
+        let call = |action| Call::new(action).with("name", r.name.clone());
+        let entry = Entry::new(r.name.clone(), r.name.clone()).detail(r.value.clone());
+        if !r.mine {
+            return entry;
+        }
+        let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
+        entry.button(change.field(Field::new("value", "Value"))).button(
+            Button::run("Remove", call(Action::EnvironmentRemove))
+                .confirm("Programs opened from now on won't have it."),
+        )
+    };
+    all.into_iter().map(entry).collect()
+}

@@ -1,8 +1,15 @@
 package metrics
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/csfh/atmos/backend/internal/metric"
 )
 
 func TestAdaptersAreCalledWhatPeopleCallThem(t *testing.T) {
@@ -25,5 +32,52 @@ func TestAdaptersAreCalledWhatPeopleCallThem(t *testing.T) {
 	want := []string{"Wi-Fi Direct p2p-wlan0-0 connected", "Mobile broadband cdc-wdm0 disconnected", "macsec odd0 connected"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The first connected one of the Wi-Fi adapters is the one that counts.
+func TestWifiStatus(t *testing.T) {
+	const at, manager = "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager"
+	type properties = map[string]any
+	adapter := func(state int, point string) map[string]properties {
+		return map[string]properties{manager + ".Device": {"DeviceType": 2, "State": state}, manager + ".Device.Wireless": {"ActiveAccessPoint": point}}
+	}
+	status := func(on bool, devices ...map[string]properties) (string, error) {
+		all := map[string]map[string]properties{
+			at:                    {manager: {"WirelessEnabled": on}},
+			at + "/Devices/1":     {manager + ".Device": {"DeviceType": 1, "State": 100}},
+			at + "/AccessPoint/7": {manager + ".AccessPoint": {"Ssid": "Attic"}},
+		}
+		for i, device := range devices {
+			all[fmt.Sprint(at, "/Devices/", i+2)] = device
+		}
+		text, err := json.Marshal(all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "dbus"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "dbus", manager+".json"), text, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		wifi, err := wifiStatus(metric.NewHost(root, time.Now()))
+		return fmt.Sprint(wifi.on, " ", wifi.connected, " ", wifi.name), err
+	}
+	for want, devices := range map[string][]map[string]properties{
+		"true true Attic": {adapter(30, "/"), adapter(100, at+"/AccessPoint/7")},
+		"true false ":     {adapter(30, "/")},
+		"true true ":      {adapter(100, at+"/AccessPoint/9")}, // gone since
+	} {
+		if got, err := status(true, devices...); got != want || err != nil {
+			t.Errorf("%q and %v, not %q", got, err, want)
+		}
+	}
+	if got, err := status(false, adapter(20, "/")); got != "false false " || err != nil {
+		t.Errorf("off: %q, %v", got, err)
+	}
+	if _, err := status(true); err == nil || err.Error() != "no Wi-Fi adapter" {
+		t.Errorf("without an adapter: %v", err)
 	}
 }

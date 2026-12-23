@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "6fd85e2e7940";
+pub const CATALOGUE: &str = "ca15769eecb7";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1156,8 +1156,6 @@ impl Metric {
             Metric::NetworkReceived => Some(Duration::from_millis(2000)),
             Metric::NetworkSent => Some(Duration::from_millis(2000)),
             Metric::NetworkVpns => Some(Duration::from_millis(2000)),
-            Metric::NetworkWifi => Some(Duration::from_millis(2000)),
-            Metric::NetworkWifiName => Some(Duration::from_millis(2000)),
             Metric::NetworkWifiNetworks => Some(Duration::from_millis(5000)),
             Metric::NotificationsDoNotDisturb => Some(Duration::from_millis(2000)),
             Metric::ProfilesSaved => Some(Duration::from_millis(5000)),

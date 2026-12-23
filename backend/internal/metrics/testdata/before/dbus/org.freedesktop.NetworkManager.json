@@ -1,0 +1,31 @@
+{
+  "/org/freedesktop/NetworkManager": {
+    "org.freedesktop.NetworkManager": {
+      "WirelessEnabled": true
+    }
+  },
+  "/org/freedesktop/NetworkManager/Devices/2": {
+    "org.freedesktop.NetworkManager.Device": {
+      "Interface": "enp1s0",
+      "DeviceType": 1,
+      "State": 100
+    },
+    "org.freedesktop.NetworkManager.Device.Wired": {}
+  },
+  "/org/freedesktop/NetworkManager/Devices/3": {
+    "org.freedesktop.NetworkManager.Device": {
+      "Interface": "wlan0",
+      "DeviceType": 2,
+      "State": 100
+    },
+    "org.freedesktop.NetworkManager.Device.Wireless": {
+      "ActiveAccessPoint": "/org/freedesktop/NetworkManager/AccessPoint/7"
+    }
+  },
+  "/org/freedesktop/NetworkManager/AccessPoint/7": {
+    "org.freedesktop.NetworkManager.AccessPoint": {
+      "Ssid": "Home: attic",
+      "Strength": 70
+    }
+  }
+}

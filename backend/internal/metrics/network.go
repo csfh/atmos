@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"path"
 	"regexp"
@@ -17,21 +18,21 @@ import (
 
 func init() {
 	Register(Toggle{
-		Name: "network.wifi", On: Every(polled), Keep: NoHistory,
+		Name: "network.wifi", On: networkManager, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
 			wifi, err := wifiStatus(h)
-			return wifi.Radio == "on", err
+			return wifi.on, err
 		},
 		Write: func(h *Host, on bool) error { return h.Run("omarchy-network-wifi", onOff(on)) },
 	})
 	Register(Text{
-		Name: "network.wifi_name", On: Every(polled), Keep: NoHistory,
+		Name: "network.wifi_name", On: networkManager, Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
 			wifi, err := wifiStatus(h)
-			if err == nil && !wifi.Connected {
+			if err == nil && !wifi.connected {
 				err = Absent("not connected")
 			}
-			return wifi.SSID, err
+			return wifi.name, err
 		},
 	})
 	Register(Table{
@@ -156,11 +157,12 @@ func init() {
 	Offer(Action{Name: "network.speed_test", Run: speedTest})
 }
 
+const networkManager = Service("org.freedesktop.NetworkManager")
+
+// wifiState is whether Wi-Fi is on, and the name of the network that it is connected to.
 type wifiState struct {
-	Radio     string
-	Available bool
-	Connected bool
-	SSID      string
+	on, connected bool
+	name          string
 }
 
 func inReach(networks int) string {
@@ -173,11 +175,45 @@ func inReach(networks int) string {
 	return fmt.Sprintf("%d networks are in range.", networks)
 }
 
-func wifiStatus(h *Host) (wifi wifiState, err error) {
-	if err = askJSON(h, &wifi, "omarchy-network-wifi", "--json", "status"); err == nil && !wifi.Available {
-		err = Absent("no Wi-Fi adapter")
+// wifiStatus asks NetworkManager itself, which also tells when it changes. The programs that do so for
+// people start several others each time.
+func wifiStatus(h *Host) (wifiState, error) {
+	const (
+		ofWifi    = 2.0   // of DeviceType
+		activated = 100.0 // of State
+	)
+	objects, err := h.ObjectsAt(networkManager, "/org/freedesktop")
+	if err != nil {
+		return wifiState{}, err
 	}
-	return wifi, err
+	name := func(interfaces map[string]map[string]any, of, property string) any {
+		return interfaces[string(networkManager)+of][property]
+	}
+	on, _ := name(objects["/org/freedesktop/NetworkManager"], "", "WirelessEnabled").(bool)
+	wifi, available := wifiState{on: on}, false
+	for _, path := range slices.Sorted(maps.Keys(objects)) {
+		device := objects[path]
+		if name(device, ".Device", "DeviceType") != ofWifi {
+			continue
+		}
+		available = true
+		if name(device, ".Device", "State") != activated || wifi.connected {
+			continue
+		}
+		wifi.connected = true
+		point, _ := name(device, ".Device.Wireless", "ActiveAccessPoint").(string)
+		// Any bytes can be a name. Nearly all are text.
+		switch ssid := name(objects[point], ".AccessPoint", "Ssid").(type) {
+		case []byte:
+			wifi.name = strings.ToValidUTF8(string(ssid), "\uFFFD")
+		case string: // out of a fixture
+			wifi.name = ssid
+		}
+	}
+	if !available {
+		return wifi, Absent("no Wi-Fi adapter")
+	}
+	return wifi, nil
 }
 
 // wifiNetworks lists networks by name: the one in use, then by strength. Several access points of
@@ -185,7 +221,7 @@ func wifiStatus(h *Host) (wifi wifiState, err error) {
 func wifiNetworks(h *Host) ([]Row, error) {
 	if wifi, err := wifiStatus(h); err != nil {
 		return nil, err
-	} else if wifi.Radio != "on" {
+	} else if !wifi.on {
 		return nil, Absent("Wi-Fi is off")
 	}
 	out, err := h.Command("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "no")

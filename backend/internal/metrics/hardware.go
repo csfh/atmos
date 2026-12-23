@@ -84,10 +84,22 @@ func processor(h *Host) (string, error) {
 	}
 	for l := range strings.Lines(string(text)) {
 		if name, value, _ := strings.Cut(l, ":"); strings.TrimSpace(name) == "model name" {
-			return strings.TrimSpace(value), nil
+			return processorName(value), nil
 		}
 	}
 	return "", Absent("the processor doesn't report its name")
+}
+
+var (
+	processorMarks = regexp.MustCompile(`(?i)\((r|tm|c)\)`)
+	// The graphics, the speed and the number of cores are told by themselves.
+	processorRest = regexp.MustCompile(`(?i)\s+((w/|with radeon|@|cpu @|(\d+|dual|quad|six|eight|twelve|sixteen)-core\b).*|processor)$`)
+)
+
+// processorName is what a processor is called, without what else its maker writes there.
+func processorName(told string) string {
+	name := strings.Join(strings.Fields(processorMarks.ReplaceAllString(told, "")), " ")
+	return cmp.Or(processorRest.ReplaceAllString(name, ""), name)
 }
 
 // memoryModules reads what udev keeps from the firmware's tables, which only root may read.

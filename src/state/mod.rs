@@ -99,6 +99,8 @@ pub struct AppState {
     pub found_row: Option<String>,
     /// The rows that are built of a list that is too long to build whole, by the list's key.
     pub in_view: BTreeMap<String, Range<usize>>,
+    /// The long list that is in the window, by its key, as last drawn.
+    pub looked_at: RefCell<Option<String>>,
     /// Where the focus last was that can be told, and what was built then. It is one step further
     /// now at most, and what has it must stay built.
     pub focused: Option<String>,
@@ -245,6 +247,7 @@ impl Default for AppState {
             overlay: None,
             found_row: None,
             in_view: BTreeMap::new(),
+            looked_at: RefCell::new(None),
             focused: None,
             built: BTreeMap::new(),
             made: RefCell::default(),

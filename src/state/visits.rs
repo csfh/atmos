@@ -123,6 +123,7 @@ impl AppState {
             self.fields.clear();
             self.shown.clear();
             self.in_view.clear();
+            self.looked_at.take();
             self.focused = None;
             self.built.clear();
             self.made.take();

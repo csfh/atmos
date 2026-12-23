@@ -1016,6 +1016,16 @@ fn ctrl_f_searches_the_list_of_the_page() {
     key(&mut rt, Key::Escape);
     settle(&mut rt);
 
+    // The page isn't at its start any more.
+    find(&mut rt);
+    assert_eq!(focused(&rt), (vec![system.into()], false));
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    key(&mut rt, Key::Home);
+    settle(&mut rt);
+    settle(&mut rt);
+    assert_eq!(rt.state.scrolled.get()[0], 0.0);
+
     // What was typed is there to be replaced.
     find(&mut rt);
     write(&mut rt, "x");
@@ -1148,4 +1158,41 @@ fn a_long_variable_is_copied_whole() {
     write(&mut rt, "PATH");
     let said = texts(&rt).into_iter().find(|t| t.starts_with("This replaces")).unwrap();
     assert!(said.ends_with("…”.") && said.chars().count() < 150, "{said}");
+}
+
+/// Whoever has scrolled to another list searches that one, and isn't taken back to the first.
+#[test]
+fn ctrl_f_searches_the_list_that_is_in_sight() {
+    let (user, system) = ("list services.user", "list services.system");
+    let mut s = machine(Hub::Services);
+    for (table, count) in [(Metric::ServicesUser, 20), (Metric::ServicesSystem, 200)] {
+        let row = |i: usize| json!({"name": format!("unit-{i:03}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        s.metrics.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
+        s.shown.insert(format!("list {}", table.name()), usize::MAX);
+    }
+    let mut rt = app(s, (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    let hint = |rt: &Runtime<AppState>| {
+        let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
+        caps.map(|path| if path.contains(user) { user } else { system }).collect::<Vec<_>>()
+    };
+    // How far to scroll, and what is searched there.
+    let mut last = 0.0;
+    for (to, list) in [(0.0, user), (400.0, user), (900.0, system), (4000.0, system), (400.0, user), (0.0, user)] {
+        rt.wheel(700.0, 400.0, last - to);
+        last = to;
+        settle(&mut rt);
+        settle(&mut rt);
+        assert_eq!(rt.state.scrolled.get()[0], to);
+        assert_eq!(hint(&rt), [list], "scrolled by {to}");
+        assert_eq!(rt.state.looked_at.borrow().as_deref(), Some(list), "scrolled by {to}");
+    }
+    rt.wheel(700.0, 400.0, -1200.0);
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Command('f'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    let focused = rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.as_str());
+    assert_eq!(focused.collect::<Vec<_>>(), [system]);
+    assert!(rt.state.scrolled.get()[0] > 600.0, "it went back to the start");
 }

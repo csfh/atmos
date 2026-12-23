@@ -23,7 +23,7 @@ use crate::ui::kit::{
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
     value_text,
 };
-use crate::ui::{LANDING, charts, drawings, icons};
+use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
 pub const PAGE: f32 = 720.0;
 
@@ -663,10 +663,10 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         let count = (!query.is_empty()).then(|| format!("{} of {}", found.len(), all.len()));
         let clear = move |s: &mut AppState| s.empty_field(&clear);
         let idle = s.typed(key).is_empty() && !s.fields.get(key).is_some_and(|edit| edit.focused);
-        let first = s.is_searched_first(key);
-        let input = if first { input.shortcut_hint("Ctrl+F") } else { input };
+        let next = looked_at(u).as_deref() == Some(key);
+        let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
         let mut find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
-        if first && idle {
+        if next && idle {
             let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
             find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
         }
@@ -692,7 +692,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             .size(1.0, CONTROL + 2.0 * space::S2 + results)
             .a11y_hidden();
         let find = row()
-            .key(safe(&format!("{key} find")))
+            .key(find_key(key))
             .w_full()
             .px(ROW_PAD)
             .py(space::S2)
@@ -734,6 +734,28 @@ fn height(entry: &Entry, hair: f32) -> Option<f32> {
     let own = if entry.picks.len() > 1 { entry.picks.len() } else { 0 } + usize::from(entry.slide.is_some());
     let picks = own as f32 * (LOW_ROW + hair);
     (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
+}
+
+/// The key of the row with the search of a list.
+fn find_key(list: &str) -> String {
+    safe(&format!("{list} find"))
+}
+
+/// The long list that Ctrl+F searches: the first whose search is in the window, or else the one whose rows
+/// are, which begins above it. The view runs again only when that is another one.
+fn looked_at(u: &Ui) -> Option<String> {
+    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
+    let from = move |[_, y, _, h]: [f32; 4]| y + h / 2.0 - above;
+    let mut all: Vec<String> = u.s.long_lists().collect();
+    let within = |list: &String, in_sight: bool| {
+        let is = move |r| if in_sight { (BAR..window).contains(&from(r)) } else { from(r) < BAR };
+        u.cx.window_layout_with(&find_key(list), is) == Some(true)
+    };
+    let at =
+        all.iter().position(|list| within(list, true)).or_else(|| all.iter().rposition(|list| within(list, false)));
+    let found = (!all.is_empty()).then(|| all.swap_remove(at.unwrap_or(0)));
+    u.s.looked_at.replace(found.clone());
+    found
 }
 
 /// How far beyond the window the rows of a long list are built, so that they are there before they

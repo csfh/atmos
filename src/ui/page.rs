@@ -112,7 +112,8 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
                 let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.sought.as_deref() == Some(name));
                 let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
                 // The title says what all of a section would have been about.
-                let told = match metrics.len() == section.items.len() {
+                let all = section.items.iter().filter(|item| !matches!(item, Item::Note(_))).count();
+                let told = match metrics.len() == all {
                     true => sentence(&pages::absent(reason)),
                     false => format!("{labels}: {reason}."),
                 };

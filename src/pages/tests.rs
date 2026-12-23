@@ -186,3 +186,17 @@ fn values_are_written_for_people() {
     assert_eq!(logged(Metric::AudioVolume, "40"), Some(Value::Number(40.0)));
     assert_eq!(logged(Metric::AudioVolume, "loud"), None);
 }
+
+/// What tells how to use the switches of a section, or what they ask for, is read before them.
+#[test]
+fn how_to_use_a_section_is_told_first() {
+    for hub in Hub::ALL {
+        for section in of(*hub) {
+            let late = section.items.iter().skip(1).find_map(|item| match item {
+                Item::Note(text) if text.contains("The switch") || text.contains("your password, except") => Some(text),
+                _ => None,
+            });
+            assert_eq!(late, None, "{}: {}", hub.label(), section.title);
+        }
+    }
+}

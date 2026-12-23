@@ -189,8 +189,8 @@ const DESKTOP: &[M] = &[
 
 page! { WORKSPACES
     "Display for each workspace" [
+        Item::Note("The switch keeps a workspace open when it is empty. Choose a display for it first."),
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").item(),
-        Item::Note("Turn on the switch to keep a workspace open when it is empty. Choose a display for it first."),
     ]
     "Switching workspaces" [
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
@@ -482,6 +482,7 @@ page! { SYSTEM
 
 page! { TWEAKS
     "Memory and disk writes" [
+        Item::Note("Every setting on this page asks for your password, except crash notifications."),
         set(M::TweaksSwappiness, "Swappiness", "How readily memory is moved to swap. Lower values keep programs in memory."),
         set(M::TweaksCachePressure, "Cache pressure", "How readily the kernel clears cached file names. 100 is the default."),
         set(M::TweaksDirtyBackground, "Background write threshold", "How much unwritten data can build up in memory before writing to disk starts."),
@@ -491,7 +492,6 @@ page! { TWEAKS
         set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch for changes."),
         set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free once a week, which keeps them fast."),
         set(M::TweaksCrashReports, "Notify me about crashes", ""),
-        Item::Note("Every setting on this page asks for your password, except crash notifications."),
     ]
 }
 

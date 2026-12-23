@@ -21,7 +21,7 @@ func init() {
 		Read: func(h *Host) (string, error) { return trimmed(h, "/proc/sys/kernel/hostname") },
 		Check: func(name string) error {
 			if !hostnameShape.MatchString(name) {
-				return errors.New("a name is up to 63 letters, digits and dashes")
+				return errors.New("a name can have up to 63 letters, digits, and dashes")
 			}
 			return nil
 		},
@@ -85,13 +85,13 @@ func init() {
 		Write: remindOfUpdates,
 	})
 	Offer(Action{Name: "system.update", Run: func(h *Host, _ Args) (string, error) {
-		return "The update runs in its own window.", inTerminal(h, "omarchy-update")
+		return "The update runs in a terminal window.", inTerminal(h, "omarchy-update")
 	}})
 	Offer(Action{Name: "system.snapshot", Run: func(h *Host, _ Args) (string, error) {
-		return "The snapshot is made in its own window.", inTerminal(h, "omarchy-snapshot create")
+		return "The snapshot is taken in a terminal window.", inTerminal(h, "omarchy-snapshot create")
 	}})
 	Offer(Action{Name: "system.boot_colors", Run: func(h *Host, _ Args) (string, error) {
-		return "The boot and login screens now have the colors of your theme.", slowly(h, "omarchy-theme-set-splash")
+		return "The boot and login screens now use the colors of your theme.", slowly(h, "omarchy-theme-set-splash")
 	}})
 
 	Register(Toggle{
@@ -178,7 +178,7 @@ func init() {
 				return err
 			}
 			if strings.ContainsAny(name, ":,=") || len(name) > 100 {
-				return errors.New("a name has no colon, comma or equals sign, and at most 100 letters")
+				return errors.New("a name can have up to 100 characters, without colons, commas, or equals signs")
 			}
 			return nil
 		},
@@ -221,7 +221,7 @@ func init() {
 		return "", setPicture(h, a.Text("file"))
 	}})
 	Offer(Action{Name: "accounts.password", Run: func(h *Host, _ Args) (string, error) {
-		return "Type the new password in the window that opens.", inTerminal(h, "passwd")
+		return "Enter your new password in the terminal window that opens.", inTerminal(h, "passwd")
 	}})
 	Register(Toggle{
 		Name: "security.passwordless_sudo", On: Every(5 * time.Second), Keep: NoHistory,
@@ -240,7 +240,7 @@ func init() {
 		"security.passwordless_minutes": "omarchy-sudo-passwordless 15",
 	} {
 		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) {
-			return "Go on in the window that opens.", inTerminal(h, command)
+			return "Continue in the terminal window that opens.", inTerminal(h, command)
 		}})
 	}
 	Register(Text{
@@ -422,7 +422,7 @@ func setPicture(h *Host, file string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() || info.Size() > pictureLimit {
-		return errors.New("choose a picture of at most 5 MB")
+		return errors.New("choose a picture of up to 5 MB")
 	}
 	data, err := os.ReadFile(h.Path(file))
 	if err != nil {

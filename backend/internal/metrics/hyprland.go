@@ -147,9 +147,9 @@ func configure(h *Host, setting, code string, applied func(*Host) bool) error {
 		}
 	}
 	if _, err := setHyprLine(h, setting, was); err != nil {
-		return fmt.Errorf("Hyprland did not take it, and putting the old value back failed: %w", err)
+		return fmt.Errorf("Hyprland didn't accept the change, and restoring the old value failed: %w", err)
 	}
-	return errors.New("Hyprland did not take it, so it was put back")
+	return errors.New("Hyprland didn't accept the change, so the old value was restored")
 }
 
 // setHyprLine replaces a setting's line and returns the code that was there.
@@ -190,7 +190,7 @@ var requiresAtmos = regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(hyprRequire
 func loadHyprFile(h *Host) error {
 	return h.Edit(h.Home(hyprMain), func(text string) (string, error) {
 		if text == "" {
-			return "", Absent("there is no ~/.config/hypr/hyprland.lua to load the settings from")
+			return "", Absent("~/.config/hypr/hyprland.lua is missing")
 		}
 		if requiresAtmos.MatchString(text) {
 			return text, nil

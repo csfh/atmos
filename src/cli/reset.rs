@@ -176,7 +176,7 @@ pub fn run(sure: bool) -> Result<(), String> {
 fn undo(rooted: &[&Rooted]) -> Result<(), String> {
     match Command::new("pkexec").args(["sh", "-c", &undoing(rooted)]).stdout(Stdio::null()).status() {
         Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err("it was not allowed, or failed".into()),
+        Ok(_) => Err("permission was denied, or the command failed".into()),
         Err(e) => Err(format!("pkexec: {e}")),
     }
 }
@@ -354,7 +354,7 @@ fn files(folder: &Path, wanted: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
 }
 
 fn taken_out(path: PathBuf, rest: String, names: &[String]) -> Change {
-    Change { path, what: format!("take out the Atmos settings for {}", names.join(", ")), text: Some(rest) }
+    Change { path, what: format!("remove the Atmos settings for {}", names.join(", ")), text: Some(rest) }
 }
 
 fn read(path: &Path) -> Result<Option<String>, String> {

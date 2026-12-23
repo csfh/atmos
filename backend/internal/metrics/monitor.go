@@ -129,7 +129,7 @@ func cpuFrequency(h *Host) (float64, error) {
 		}
 	}
 	if err == nil && count == 0 {
-		err = Absent("the processor doesn't say how fast it runs")
+		err = Absent("the processor doesn't report its speed")
 	}
 	return total / max(count, 1), err
 }
@@ -308,7 +308,7 @@ func eachCard(h *Host, file string) (map[string]float64, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, Absent("the graphics driver doesn't say")
+		return nil, Absent("not reported by the graphics driver")
 	}
 	return out, nil
 }
@@ -331,7 +331,7 @@ func gpuPower(h *Host) (map[string]float64, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, Absent("the graphics driver doesn't say")
+		return nil, Absent("not reported by the graphics driver")
 	}
 	return out, nil
 }

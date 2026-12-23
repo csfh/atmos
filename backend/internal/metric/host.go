@@ -85,7 +85,7 @@ func (h *Host) Slow(within time.Duration, name string, args ...string) (string, 
 // Collecting is whether atmosd reads in the background for its history.
 func (h *Host) Collecting() (bool, error) {
 	if h.collecting == nil {
-		return false, Absent("this atmosd keeps no history")
+		return false, Absent("history isn't available")
 	}
 	return h.collecting()
 }

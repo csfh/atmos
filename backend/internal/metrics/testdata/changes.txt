@@ -436,7 +436,7 @@ $ omarchy-hyprland-workspace-layout-default dwindle
   +require("hypr.atmos")
 
 ## accounts.password []
-says: Type the new password in the window that opens.
+says: Enter your new password in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation passwd
 
 ## accounts.set_picture [file:/data/me.png]
@@ -535,7 +535,7 @@ logs: Keyring: Off
   +Hidden=true
 
 ## bluetooth.scan []
-says: Found one device. It stays in the list for half a minute.
+says: Found one device. It stays in the list for 30 seconds.
 $ bluetoothctl --timeout 12 scan on
 
 ## bluetooth.pair [address:00:00:00:00:00:04]
@@ -562,7 +562,7 @@ $ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/use
 $ omarchy-capture-screenrecording --stop-recording
 
 ## diagnostics.copy []
-says: The report is on the clipboard.
+says: The report was copied to the clipboard.
 $ wl-copy
 
 ## diagnostics.save [file:~/atmos-report.md]
@@ -591,7 +591,7 @@ says: Saved to /home/user/atmos-report.md
   +- services.user usr-bad.service: This service failed
 
 ## disks.eject [device:sdc]
-says: You can take out Ultra now.
+says: You can now safely remove Ultra.
 $ udisksctl unmount --no-user-interaction -b /dev/sdc1
 $ udisksctl unmount --no-user-interaction -b /dev/mapper/luks-1
 $ udisksctl lock --no-user-interaction -b /dev/sdc2
@@ -696,12 +696,12 @@ logs: Built-in display: 1.57× → 2×
 $ omarchy-hyprland-monitor-scaling --monitor eDP-1 2
 
 ## drivers.update_firmware []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
 
 ## environment.set [name:MOZ_LOG value:a "b" \c]
 logs: MOZ_LOG
-says: Programs that you open from now on have it.
+says: Applies to programs you open from now on.
 /home/user/.config/hypr/atmos.lua
   +hl.env("MOZ_LOG", "a \"b\" \\c") -- atmos:env.MOZ_LOG
 /home/user/.config/hypr/hyprland.lua
@@ -710,7 +710,7 @@ says: Programs that you open from now on have it.
 
 ## environment.remove [name:OMARCHY_SCREENSHOT_DIR]
 logs: OMARCHY_SCREENSHOT_DIR
-says: It is gone after the next login.
+says: The variable is removed the next time you log in.
 /home/user/.config/hypr/atmos.lua
   -hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
 /home/user/.config/hypr/hyprland.lua
@@ -739,7 +739,7 @@ logs: theme-set: Off
   \ No newline at end of file
 
 ## network.speed_test []
-refused: the speed test gave no result
+refused: the speed test returned no result
 $ omarchy-network-speedtest down
 
 ## network.vpn [id:0a on:true]
@@ -765,13 +765,13 @@ logs: Attic
 $ omarchy-network-wifi connect --hidden --password-stdin -- Attic
 
 ## network.wifi_join [name:Neighbour password:short]
-refused: a password is 8 to 63 characters
+refused: the password must be 8 to 63 characters long
 
 ## network.wifi_leave []
 $ omarchy-network-wifi disconnect
 
 ## network.wifi_scan []
-says: 3 networks are in reach.
+says: 3 networks are in range.
 $ omarchy-network-wifi scan --json
 
 ## appearance.add_wallpaper [file:/data/me.png]
@@ -793,7 +793,7 @@ logs: My Dog
 $ gio trash /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 
 ## atmos.reset []
-says: Answer in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation atmos reset
 
 ## audio.test []
@@ -1034,27 +1034,27 @@ logs: Night
   -}
 
 ## security.passwordless_minutes []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless 15
 
 ## security.remove_fingerprint []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fingerprint
 
 ## security.remove_key []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fido2
 
 ## security.set_up_fingerprint []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fingerprint
 
 ## security.set_up_key []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
 
 ## security.set_up_ssh []
-says: Go on in the window that opens.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
 
 ## services.disable [name:sys-ok.service user:false]
@@ -1086,15 +1086,15 @@ logs: usr-ok.service
 $ systemctl --user stop usr-ok.service
 
 ## software.add []
-says: Choose what to add in the window that opens.
+says: Choose a package in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-pkg-install
 
 ## software.remove [name:aether]
-says: Confirm it in the window that opens.
+says: Confirm in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns aether
 
 ## system.boot_colors []
-says: The boot and login screens now have the colors of your theme.
+says: The boot and login screens now use the colors of your theme.
 $ omarchy-theme-set-splash
 
 ## system.end_process [pid:77]
@@ -1104,11 +1104,11 @@ $ kill -TERM -- 77
 $ kill -KILL -- 77
 
 ## system.snapshot []
-says: The snapshot is made in its own window.
+says: The snapshot is taken in a terminal window.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
 
 ## system.update []
-says: The update runs in its own window.
+says: The update runs in a terminal window.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update
 
 ## workspaces.assign [display:eDP-1 persistent:false workspace:2]
@@ -1128,10 +1128,10 @@ logs: Workspace 4
   +require("hypr.atmos")
 
 ## accounts.full_name a:b
-refused: a name has no colon, comma or equals sign, and at most 100 letters
+refused: a name can have up to 100 characters, without colons, commas, or equals signs
 
 ## system.hostname two words
-refused: a name is up to 63 letters, digits and dashes
+refused: a name can have up to 63 letters, digits, and dashes
 
 ## windows.gaps_in 400
 refused: 400 is not between 0 and 40
@@ -1174,40 +1174,40 @@ logs: Built-in display: 62% → 40%
 $ omarchy-brightness-display --no-osd --monitor eDP-1 40%
 
 ## displays.set_brightness [brightness:0 display:eDP-1]
-refused: brightness is from 1% to 100%
+refused: brightness must be from 1% to 100%
 
 ## displays.set_brightness [brightness:40 display:DP-9]
 refused: no display is called "DP-9"
 
 ## environment.set [name:LD_PRELOAD value:x]
-refused: LD_PRELOAD is left alone: a wrong value could keep the desktop from starting
-says: Programs that you open from now on have it.
+refused: LD_PRELOAD can't be changed here, because a wrong value could keep the desktop from starting
+says: Applies to programs you open from now on.
 
 ## environment.set [name:A B value:x]
-refused: a name is letters, digits and underscores
-says: Programs that you open from now on have it.
+refused: a name can only contain letters, digits, and underscores
+says: Applies to programs you open from now on.
 
 ## hooks.set [on:true path:../../x]
 refused: there is no hook "../../x"
 
 ## diagnostics.save [file:/etc/passwd]
-refused: there is another file with that name already
+refused: a file with that name already exists
 
 ## diagnostics.save [file:report.md]
-refused: write the whole path, from / or ~/
+refused: enter a full path that starts with / or ~/
 
 ## omafile.save [file:/etc/passwd]
-refused: there is another file with that name already
+refused: a file with that name already exists
 says: Saved to /etc/passwd
 
 ## omafile.use [file:/etc/passwd]
 refused: /etc/passwd is not an Omafile
 
 ## profiles.save [name:../x]
-refused: a name is up to 40 letters, digits, spaces and dashes
+refused: a name can have up to 40 letters, digits, spaces, and dashes
 
 ## profiles.save [name:Day]
-refused: there is a profile called Day already
+refused: a profile called Day already exists
 
 ## profiles.update [name:Evening]
 refused: there is no profile called Evening
@@ -1216,7 +1216,7 @@ refused: there is no profile called Evening
 refused: "--now" is not the name of a service
 
 ## services.stop [name:atmosd.service user:true]
-refused: this is what does it. Use `atmos service stop` in a terminal
+refused: Atmos needs this service to make changes. Use `atmos service stop` in a terminal
 
 ## software.remove [name:a; reboot]
 refused: "a; reboot" is not the name of a package

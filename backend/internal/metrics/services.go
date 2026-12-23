@@ -30,7 +30,7 @@ func init() {
 			}
 			if a.Flag("user") {
 				if a.Text("name") == "atmosd.service" && (verb == "stop" || verb == "restart") {
-					return "", errors.New("this is what does it. Use `atmos service " + verb + "` in a terminal")
+					return "", errors.New("Atmos needs this service to make changes. Use `atmos service " + verb + "` in a terminal")
 				}
 				return "", unserved(verb, a.Text("name"), h.Run("systemctl", "--user", verb, a.Text("name")))
 			}

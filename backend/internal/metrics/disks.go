@@ -119,7 +119,7 @@ func (b block) release(h *Host) error {
 		// What is still to be written is written first, which takes long on a slow stick.
 		_, err := h.Do(Do{Name: "udisksctl", Args: []string{"unmount", "--no-user-interaction", "-b", b.Path}, Within: 10 * time.Minute})
 		if err != nil && strings.Contains(strings.ToLower(err.Error()), "busy") {
-			return errors.New("a program still uses it. Close what you have open from it, and try again")
+			return errors.New("the drive is in use. Close any files and programs that use it, then try again")
 		}
 		if err != nil {
 			return err
@@ -148,7 +148,7 @@ func eject(h *Host, a Args) (string, error) {
 	if name == "" {
 		name = "the drive"
 	}
-	return "You can take out " + name + " now.", nil
+	return "You can now safely remove " + name + ".", nil
 }
 
 // drives lists whole disks with what they say about their own health, which UDisks may ask.

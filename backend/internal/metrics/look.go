@@ -361,14 +361,14 @@ func removeWallpaper(h *Host, file string) error {
 		}
 		other := slices.IndexFunc(all, func(o Option) bool { return o.Value != file && o.Value != now })
 		if other < 0 {
-			return errors.New("it is the only wallpaper of this theme")
+			return errors.New("this is the only wallpaper of this theme")
 		}
 		if err := slowly(h, "omarchy-theme-bg-set", all[other].Value); err != nil {
 			return err
 		}
 		for start := time.Now(); shown(); time.Sleep(50 * time.Millisecond) {
 			if time.Since(start) > switching {
-				return errors.New("it is still in use, so it was not removed")
+				return errors.New("the wallpaper is still in use, so it wasn't removed")
 			}
 		}
 	}

@@ -24,13 +24,13 @@ func init() {
 		Read:    updates, Within: 45 * time.Second, Follows: packageFolder,
 	})
 	Offer(Action{Name: "software.add", Run: func(h *Host, _ Args) (string, error) {
-		return "Choose what to add in the window that opens.", inTerminal(h, "omarchy-pkg-install")
+		return "Choose a package in the terminal window that opens.", inTerminal(h, "omarchy-pkg-install")
 	}})
 	Offer(Action{Name: "software.remove", Takes: []Column{TextColumn("name")}, Run: func(h *Host, a Args) (string, error) {
 		if !packageName.MatchString(a.Text("name")) {
 			return "", fmt.Errorf("%q is not the name of a package", a.Text("name"))
 		}
-		return "Confirm it in the window that opens.", inTerminal(h, "sudo pacman -Rns "+a.Text("name"))
+		return "Confirm in the terminal window that opens.", inTerminal(h, "sudo pacman -Rns "+a.Text("name"))
 	}})
 }
 

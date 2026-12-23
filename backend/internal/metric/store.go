@@ -73,7 +73,7 @@ func Unopened(reason error) *Store { return &Store{unopened: reason} }
 func (s *Store) missing() error {
 	switch {
 	case s == nil:
-		return Absent("this atmosd keeps no history")
+		return Absent("history isn't available")
 	case s.unopened != nil:
 		return fmt.Errorf("the history can't be opened: %w", s.unopened)
 	}

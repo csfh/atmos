@@ -249,7 +249,7 @@ fn reset_takes_back_only_what_is_atmos() {
     let before = home.installed();
     let out = home.run(Path::new(env!("CARGO_BIN_EXE_atmos")), &["reset"]);
     let said = String::from_utf8(out.stdout).unwrap();
-    assert!(!out.status.success() && said.contains("input.lua: take out the Atmos settings for input"), "{said}");
+    assert!(!out.status.success() && said.contains("input.lua: remove the Atmos settings for input"), "{said}");
     assert_eq!((home.installed(), read(".config/hypr/hyprland.lua").as_str()), (before, main));
 
     // One file it can't make sense of stops all of it.

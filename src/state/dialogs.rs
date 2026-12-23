@@ -159,13 +159,13 @@ impl AppState {
                 let all = self.metrics.table::<EnvironmentVariablesRow>();
                 let now = all.into_iter().find(|r| r.name == name)?.value;
                 Some(match now.is_empty() {
-                    true => "It is there already, and empty.".into(),
-                    false => format!("Now “{now}”, which this replaces."),
+                    true => "This variable already exists, and is empty.".into(),
+                    false => format!("This replaces the current value, “{now}”."),
                 })
             }
             Action::ProfilesSave => {
                 let all = self.metrics.table::<ProfilesSavedRow>();
-                all.iter().any(|r| r.name == name).then(|| "There is one already, which this replaces.".into())
+                all.iter().any(|r| r.name == name).then(|| "This replaces the profile with the same name.".into())
             }
             _ => None,
         }
@@ -256,8 +256,8 @@ impl AppState {
         }
     }
 
-    /// Whether a refusal is about what was typed in this field: "a name is ...", "the password was
-    /// not accepted", or that name itself, also as in "no network called ... is in reach".
+    /// Whether a refusal is about what was typed in this field: "a name is ...", "the password is
+    /// incorrect", or that name itself, also as in "no network called ... is in range".
     fn is_about(&self, reason: &str, field: &Field) -> bool {
         let called = if field.label.is_empty() { "name" } else { field.label }.to_lowercase();
         let typed = self.typed(&field.key()).trim();

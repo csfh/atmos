@@ -19,7 +19,7 @@ func init() {
 	})
 	Offer(Action{Name: "diagnostics.copy", Run: func(h *Host, _ Args) (string, error) {
 		_, err := h.Do(Do{Name: "wl-copy", Input: report(h)})
-		return "The report is on the clipboard.", err
+		return "The report was copied to the clipboard.", err
 	}})
 	Offer(Action{Name: "diagnostics.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
@@ -28,7 +28,7 @@ func init() {
 		}
 		err = h.Edit(file, func(had string) (string, error) {
 			if had != "" && !strings.HasPrefix(had, reportStart) {
-				return "", errors.New("there is another file with that name already")
+				return "", errors.New("a file with that name already exists")
 			}
 			return report(h), nil
 		})

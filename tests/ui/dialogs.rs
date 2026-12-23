@@ -31,11 +31,11 @@ fn a_dialog_asks_for_what_is_missing() {
     assert!(rt.state.overlay.is_some() && says(&rt, "Working…"));
 
     // What atmosd refuses can be put right.
-    let reason = "a name is up to 40 letters, digits, spaces and dashes";
+    let reason = "a name can have up to 40 letters, digits, spaces, and dashes";
     rt.state.metrics.answer(1_000_001, Err(reason.into()));
     rt.invalidate();
     settle(&mut rt);
-    let shown = "A name is up to 40 letters, digits, spaces and dashes";
+    let shown = "A name can have up to 40 letters, digits, spaces, and dashes";
     assert!(says(&rt, shown) && !says(&rt, "Working…"));
     assert_eq!(rt.state.typed("dialog-name"), "Evening!");
     key(&mut rt, Key::Backspace);
@@ -159,10 +159,10 @@ fn a_refusal_goes_once_it_is_corrected() {
     settle(&mut rt);
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wrong"));
     asked(&mut rt);
-    rt.state.metrics.fail("network.wifi_join Hidden", "the password was not accepted".into());
+    rt.state.metrics.fail("network.wifi_join Hidden", "the password is incorrect".into());
     rt.invalidate();
     settle(&mut rt);
-    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password was not accepted".into());
+    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect".into());
     let typed_in = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
     assert!(says(&rt));
     let (why, field) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-password-field"));
@@ -417,11 +417,11 @@ fn adding_a_variable_says_what_it_replaces() {
     let mut rt = app(machine(Hub::Environment), (1040.0, 720.0));
     press(&mut rt, "environment.set button");
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
-    let replaces = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("which this replaces"));
+    let replaces = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("This replaces the current value"));
     write(&mut rt, "EDITO");
     assert!(!replaces(&rt) && !says(&rt, "Replace"));
     write(&mut rt, "R");
-    assert!(says(&rt, "Now “nvim”, which this replaces."), "{:?}", texts(&rt));
+    assert!(says(&rt, "This replaces the current value, “nvim”."), "{:?}", texts(&rt));
     assert!(says(&rt, "Replace"));
     // Another name is another variable.
     write(&mut rt, "S");
@@ -465,7 +465,7 @@ fn saving_a_profile_again_replaces_it() {
     key(&mut rt, Key::End);
     key(&mut rt, Key::Backspace);
     settle(&mut rt);
-    assert!(says(&rt, "There is one already, which this replaces.") && says(&rt, "Replace"), "{:?}", texts(&rt));
+    assert!(says(&rt, "This replaces the profile with the same name.") && says(&rt, "Replace"), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), sent("profiles.update", "Day"));
     rt.state.metrics.answer(1_000_002, Ok(String::new()));
@@ -489,7 +489,7 @@ fn a_refusal_stands_at_its_field() {
     };
     let typed_in = |rt: &Runtime<AppState>| fields.map(|key| rt.state.fields[key].focused);
     let cases = [
-        ("a name is letters, digits and underscores", [true, false]),
+        ("a name can only contain letters, digits, and underscores", [true, false]),
         ("LD_PRELOAD is left alone: a wrong value could keep the desktop from starting", [true, false]),
         ("the disk is full", [false, false]),
         ("a namesake runs already", [false, false]),
@@ -520,12 +520,12 @@ fn a_refusal_stands_at_its_field() {
 fn joining_says_which_field_is_wrong() {
     let (name, password) = (Some("dialog-name"), Some("dialog-password"));
     for (reason, about) in [
-        ("no network called My Home is in reach", name),
-        ("a password is 8 to 63 characters", password),
-        ("the password was not accepted", password),
-        ("a password is needed for this network", password),
-        ("no network called My Homes is in reach", None),
-        ("the network did not answer. It may be too far away", None),
+        ("no network called My Home is in range", name),
+        ("the password must be 8 to 63 characters long", password),
+        ("the password is incorrect", password),
+        ("a password is required for this network", password),
+        ("no network called My Homes is in range", None),
+        ("the network didn't respond. It may be too far away", None),
     ] {
         let mut rt = app(machine(Hub::Network), (1040.0, 900.0));
         rt.poll = Some(atmos::live::poll);

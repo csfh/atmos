@@ -37,7 +37,7 @@ func init() {
 	Offer(Action{Name: "capture.record", Takes: []Column{FlagColumn("sound"), FlagColumn("fullscreen")}, Run: func(h *Host, a Args) (string, error) {
 		// The command is a switch, and would end the one there is.
 		if recording(h) {
-			return "", errors.New("the screen is being recorded already")
+			return "", errors.New("a recording is already in progress")
 		}
 		var args []string
 		if a.Flag("sound") {
@@ -58,7 +58,7 @@ func folder(dir string) error {
 		return err
 	}
 	if !strings.HasPrefix(dir, "/") && !strings.HasPrefix(dir, "~/") {
-		return errors.New("write the whole path, from / or ~/")
+		return errors.New("enter a full path that starts with / or ~/")
 	}
 	return nil
 }

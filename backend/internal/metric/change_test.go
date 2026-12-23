@@ -111,7 +111,7 @@ func TestSetChangesAndReportsWhatTheMachineSays(t *testing.T) {
 		t.Errorf("a slow machine: %v", err)
 	}
 	b.late, b.stuck = 0, true
-	wants(t, e.Set("a.level", 80.0), "it did not change")
+	wants(t, e.Set("a.level", 80.0), "the change had no effect")
 
 	h := e.host(time.Now())
 	log, err := h.Log()
@@ -141,8 +141,8 @@ func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	lamp := b.level(false).(Level)
 	lamp.Write = func(_ *Host, v float64) error { return b.set(50 * math.Round(v/50)) }
 	e := running(t, store, lamp)
-	wants(t, e.Set("a.level", 60.0), "changed, but not to what was asked for")
-	wants(t, e.Set("a.level", 65.0), "it did not change")
+	wants(t, e.Set("a.level", 60.0), "changed to another value")
+	wants(t, e.Set("a.level", 65.0), "the change had no effect")
 	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.level", Was: "0", Now: "50"}}) {
 		t.Errorf("changed: %v %v", changed, err)
 	}
@@ -201,7 +201,7 @@ func TestATrialEndsWhereItBeganUnlessItIsKept(t *testing.T) {
 		t.Errorf("on trial: %v", rows)
 	}
 	eventually(t, "taken back", func() bool { return b.get() == 20.0 })
-	wants(t, e.Keep("a.level"), "no longer waiting")
+	wants(t, e.Keep("a.level"), "already kept or undone")
 
 	set(40)
 	if err := e.Keep("a.level"); err != nil {

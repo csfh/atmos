@@ -138,7 +138,7 @@ func init() {
 			}
 			v, err := strconv.ParseFloat(strings.TrimSuffix(said, "%"), 64)
 			if err != nil {
-				return 0, Absent("the screen doesn't say how bright it is")
+				return 0, Absent("the screen doesn't report its brightness")
 			}
 			return v, nil
 		},
@@ -187,7 +187,7 @@ func shellNumber(h *Host, section, key string) (float64, error) {
 			return v, nil
 		}
 	}
-	return 0, Absent("the Omarchy shell has no such setting")
+	return 0, Absent("this version of Omarchy doesn't have this setting")
 }
 
 // setShell writes a value the way Omarchy's own commands do, and tells the shell.

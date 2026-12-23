@@ -17,12 +17,12 @@ const HELP: &str = "\
 Atmos, preferences for Omarchy
 
   atmos [PAGE]             open the window, on a page such as monitor or sound
-  atmos get [METRIC...]    print live readings, all of them without a name
+  atmos get [METRIC...]    print live readings, of every metric if none is named
   atmos install            install Atmos and its service for this user
-        [--as NAME]        under another command name
+        [--as NAME]        use another name for the command
   atmos update             get the newest release and install it
-  atmos uninstall          remove both again; settings and history stay
-  atmos reset [--yes]      take back every setting Atmos has changed, after asking
+  atmos uninstall          remove Atmos and its service; settings and history stay
+  atmos reset [--yes]      undo every setting Atmos has changed, after asking
   atmos mcp                an MCP server, for agents that may read and change settings
   atmos version
 
@@ -33,8 +33,8 @@ atmosd, which reads the machine and records history in the background:
   atmos service uninstall  stop it and don't start it at login
   atmos service start | stop | restart
   atmos service pause      keep it running, but stop recording history
-  atmos service resume     record it again
-  atmos service logs       what it had to say
+  atmos service resume     record history again
+  atmos service logs       show its log
 ";
 
 /// Runs the command in `args` and returns the exit code, or None when the window should open.
@@ -115,7 +115,7 @@ impl Atmosd {
 
     fn next(&mut self) -> Result<Json, String> {
         wire::read(&mut self.stream).map_err(|e| match e.kind() {
-            ErrorKind::UnexpectedEof => "atmosd hung up".into(),
+            ErrorKind::UnexpectedEof => "atmosd closed the connection".into(),
             ErrorKind::InvalidData => format!("atmosd sent something unreadable: {e}"),
             _ => format!("atmosd did not answer: {e}"),
         })

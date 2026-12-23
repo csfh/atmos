@@ -22,7 +22,7 @@ atmos                  # open the window
 atmos sound            # on a page
 atmos get cpu.usage    # print a reading
 atmos service          # is the background service running?
-atmos reset            # take back every setting Atmos has changed
+atmos reset            # undo every setting Atmos has changed
 atmos help             # the rest
 ```
 

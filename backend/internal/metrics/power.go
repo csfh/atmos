@@ -99,7 +99,7 @@ func inTerminal(h *Host, command string) error {
 	return h.Launch("omarchy-launch-floating-terminal-with-presentation", command)
 }
 
-var errOneLine = errors.New("that needs one line of text")
+var errOneLine = errors.New("enter a single line of text")
 
 func oneLine(s string) error {
 	if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\n\r\x00") {

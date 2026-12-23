@@ -14,8 +14,8 @@ use atmos::{AppState, Hub};
 /// nothing is put in between.
 #[test]
 fn code_in_a_failure_is_set_apart() {
-    const WHY: &str = "this is what does it. Use `atmos service stop` in a terminal";
-    let told = "This is what does it. Use atmos service stop in a terminal";
+    const WHY: &str = "Atmos needs this service to make changes. Use `atmos service stop` in a terminal";
+    let told = "Atmos needs this service to make changes. Use atmos service stop in a terminal";
     let shown = |rt: &Runtime<AppState>, key: &str| {
         rt.elements().into_iter().find(|e| e.path.contains(key) && e.text.as_deref().is_some_and(|t| plain(t) == told))
     };
@@ -315,7 +315,7 @@ fn a_variable_is_taken_back() {
     let mut id = 1_000_000;
     let mut goes = |rt: &mut Runtime<AppState>| {
         id += 1;
-        rt.state.metrics.answer(id, Ok("Programs that you open from now on have it.".into()));
+        rt.state.metrics.answer(id, Ok("Applies to programs you open from now on.".into()));
         rt.invalidate();
         settle(rt);
     };
@@ -587,10 +587,10 @@ fn everything_can_be_taken_back() {
     let mut rt = app(machine(Hub::Changes), (1040.0, 900.0));
     press(&mut rt, "atmos.reset button");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.reset", "value": {}}));
-    rt.state.metrics.answer(1_000_001, Ok("Answer in the window that opens.".into()));
+    rt.state.metrics.answer(1_000_001, Ok("Continue in the terminal window that opens.".into()));
     rt.invalidate();
     settle(&mut rt);
-    assert!(texts(&rt).iter().any(|t| t == "Answer in the window that opens."));
+    assert!(texts(&rt).iter().any(|t| t == "Continue in the terminal window that opens."));
 }
 
 /// Ctrl+Z makes the last setting as it was, then the one before, and says so.

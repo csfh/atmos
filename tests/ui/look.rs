@@ -371,7 +371,7 @@ fn an_added_wallpaper_can_be_removed() {
     assert_eq!(asked(&mut rt), want);
     assert!(texts(&rt).contains(&"Removing…".into()));
     assert_eq!(height(&rt, 2), first);
-    rt.state.metrics.answer(1_000_001, Err("it is still in use, so it was not removed".into()));
+    rt.state.metrics.answer(1_000_001, Err("the wallpaper is still in use, so it wasn't removed".into()));
     rt.invalidate();
     settle(&mut rt);
     assert!(texts(&rt).iter().any(|t| t.contains("still in use")));

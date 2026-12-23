@@ -489,11 +489,11 @@ func TestArrange(t *testing.T) {
 		"eDP-1=0x0 DP-1=1440x0":           "",
 		"DP-1=0x-960 eDP-1=1080x0":        "",
 		"eDP-1=0x0 DP-1=1400x0":           "eDP-1 and DP-1 would overlap",
-		"eDP-1=0x0 DP-1=1500x0":           "every display has to touch another",
-		"eDP-1=0x0 DP-1=1440x960":         "every display has to touch another", // at a corner
-		"eDP-1=0x0":                       "the displays have changed",
-		"eDP-1=0x0 eDP-1=1440x0":          "the displays have changed",
-		"eDP-1=0x0 DP-2=1440x0":           "the displays have changed",
+		"eDP-1=0x0 DP-1=1500x0":           "each display must touch another one",
+		"eDP-1=0x0 DP-1=1440x960":         "each display must touch another one", // at a corner
+		"eDP-1=0x0":                       "the connected displays have changed",
+		"eDP-1=0x0 eDP-1=1440x0":          "the connected displays have changed",
+		"eDP-1=0x0 DP-2=1440x0":           "the connected displays have changed",
 		"eDP-1=0x0 DP-1=1440x0;reboot":    `"DP-1=1440x0;reboot" is no place`,
 		"eDP-1=0x0 DP-1=":                 `"DP-1=" is no place`,
 		"eDP-1=0x0 DP-1=99999999999999x0": `"DP-1=99999999999999x0" is no place`,
@@ -541,7 +541,7 @@ func TestOwner(t *testing.T) {
 }
 
 func TestInReach(t *testing.T) {
-	for networks, want := range []string{"No network is in reach.", "One network is in reach.", "2 networks are in reach."} {
+	for networks, want := range []string{"No networks are in range.", "One network is in range.", "2 networks are in range."} {
 		if got := inReach(networks); got != want {
 			t.Errorf("%d: %q, not %q", networks, got, want)
 		}
@@ -759,11 +759,11 @@ func TestWhyANetworkWasNotJoined(t *testing.T) {
 		said, want string
 		typed      bool
 	}{
-		{"Connection activation failed: Secrets were required, but not provided", "the password was not accepted", true},
-		{"Connection activation failed: No valid secrets", "the saved password was not accepted. Forget this network, then join it again", false},
-		{"Connection activation failed: The Wi-Fi network could not be found", "no network called Attic is in reach", true},
-		{"Timeout expired (28 seconds)", "the network did not answer. It may be too far away", true},
-		{"omarchy-network-wifi: network 'Attic' requires credentials (pass --password-stdin or --identity)", "a password is needed for this network", false},
+		{"Connection activation failed: Secrets were required, but not provided", "the password is incorrect", true},
+		{"Connection activation failed: No valid secrets", "the saved password is incorrect. Forget this network, then join it again", false},
+		{"Connection activation failed: The Wi-Fi network could not be found", "no network called Attic is in range", true},
+		{"Timeout expired (28 seconds)", "the network didn't respond. It may be too far away", true},
+		{"omarchy-network-wifi: network 'Attic' requires credentials (pass --password-stdin or --identity)", "a password is required for this network", false},
 		{"omarchy-network-wifi: no Wi-Fi interface found", "omarchy-network-wifi: no Wi-Fi interface found", true},
 	} {
 		if got := notJoined(errors.New(c.said), "Attic", c.typed); got.Error() != c.want {

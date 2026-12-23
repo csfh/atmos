@@ -19,13 +19,13 @@ func init() {
 		Read:    environment,
 	})
 	Offer(Action{Name: "environment.set", Takes: []Column{TextColumn("name"), TextColumn("value")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
-		return "Programs that you open from now on have it.", setEnvironment(h, a.Text("name"), a.Text("value"))
+		return "Applies to programs you open from now on.", setEnvironment(h, a.Text("name"), a.Text("value"))
 	}})
 	Offer(Action{Name: "environment.remove", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
 		if hyprLine(h, "env."+a.Text("name")) == "" {
-			return "", errors.New("Atmos did not set that one")
+			return "", errors.New("this variable wasn't set in Atmos")
 		}
-		return "It is gone after the next login.", configure(h, "env."+a.Text("name"), "", func(*Host) bool { return true })
+		return "The variable is removed the next time you log in.", configure(h, "env."+a.Text("name"), "", func(*Host) bool { return true })
 	}})
 }
 
@@ -49,9 +49,9 @@ func setHere(h *Host, variable string) (string, bool) {
 func setEnvironment(h *Host, name, value string) error {
 	switch {
 	case !variableName.MatchString(name):
-		return errors.New("a name is letters, digits and underscores")
+		return errors.New("a name can only contain letters, digits, and underscores")
 	case slices.Contains(untouchable, name):
-		return fmt.Errorf("%s is left alone: a wrong value could keep the desktop from starting", name)
+		return fmt.Errorf("%s can't be changed here, because a wrong value could keep the desktop from starting", name)
 	case strings.ContainsAny(value, "\n\r\x00"):
 		return errOneLine
 	}

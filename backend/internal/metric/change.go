@@ -86,9 +86,9 @@ func (e *Engine) set(m Metric, value any, try bool) error {
 	if errors.Is(err, errOther) {
 		now := after.values[""]
 		if unread != nil {
-			err = errors.New("it did not change to what was asked for")
+			err = errors.New("the new value didn't take effect")
 		} else if m.same(now, was) {
-			err = errors.New("it did not change")
+			err = errors.New("the change had no effect")
 		} else {
 			// Such as the nearest that the device can do.
 			e.store.note(m.Name, was, now)
@@ -129,7 +129,7 @@ func offers(options []Option, value any) bool {
 }
 
 // errOther is told beside the setting, which shows its value.
-var errOther = errors.New("it changed, but not to what was asked for")
+var errOther = errors.New("it changed to another value than the one you chose")
 
 // settle reads until the machine has the value. Many things take a moment.
 func (e *Engine) settle(m Metric, want any) (sample, error) {
@@ -141,7 +141,7 @@ func (e *Engine) settle(m Metric, want any) (sample, error) {
 		}
 		if time.Now().Add(pause).After(deadline) {
 			if err != nil {
-				return now, fmt.Errorf("it was changed, but reading it back failed: %w", err)
+				return now, fmt.Errorf("it was changed, but checking the new value failed: %w", err)
 			}
 			return now, errOther
 		}
@@ -319,7 +319,7 @@ func (e *Engine) take(name string) *trial {
 // Keep ends a trial: the change stays.
 func (e *Engine) Keep(name string) error {
 	if e.take(name) == nil {
-		return errors.New("that change is no longer waiting: it was already kept or taken back")
+		return errors.New("this change was already kept or undone")
 	}
 	return nil
 }
@@ -328,7 +328,7 @@ func (e *Engine) Keep(name string) error {
 func (e *Engine) Undo(name string) error {
 	t := e.take(name)
 	if t == nil {
-		return errors.New("that change is no longer waiting: it was already kept or taken back")
+		return errors.New("this change was already kept or undone")
 	}
 	defer e.busy.lock(t.of)()
 	return t.undo()
@@ -372,7 +372,7 @@ func (h *Host) Trials() ([]Row, error) {
 // Log lists the changes made through atmosd, latest first.
 func (h *Host) Log() ([]Row, error) {
 	if h.engine == nil {
-		return nil, Absent("this atmosd keeps no history")
+		return nil, Absent("history isn't available")
 	}
 	return h.engine.store.log()
 }

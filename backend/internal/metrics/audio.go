@@ -52,7 +52,7 @@ func init() {
 			Within: 8 * time.Second,
 		})
 		if err != nil {
-			return "", errors.New("the microphone gave no sound")
+			return "", errors.New("no sound came from the microphone")
 		}
 		if err := audible(said); err != nil && !h.Pretending() {
 			return "", err
@@ -77,14 +77,14 @@ func audible(sound string) error {
 		noise   = 100               // of 32767
 	)
 	if len(sound) < saidLong {
-		return errors.New("the microphone gave no sound")
+		return errors.New("no sound came from the microphone")
 	}
 	for i := opening; i+1 < len(sound); i += 2 {
 		if v := int(int16(binary.LittleEndian.Uint16([]byte(sound[i : i+2])))); v > noise || v < -noise {
 			return nil
 		}
 	}
-	return errors.New("nothing was heard: speak up, or choose another microphone")
+	return errors.New("no sound was recorded. Speak louder, or choose another microphone")
 }
 
 const (
@@ -191,7 +191,7 @@ func audioDevice(name, kind, one, set string) Choice {
 			}
 		}
 		if len(out) == 0 {
-			return nil, Absent("no such device")
+			return nil, Absent("device not found")
 		}
 		return out, nil
 	}

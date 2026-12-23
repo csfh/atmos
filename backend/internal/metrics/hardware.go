@@ -73,7 +73,7 @@ func init() {
 		Read:    firmware, Within: 25 * time.Second,
 	})
 	Offer(Action{Name: "drivers.update_firmware", Run: func(h *Host, _ Args) (string, error) {
-		return "Go on in the window that opens.", inTerminal(h, "omarchy-update-firmware")
+		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-update-firmware")
 	}})
 }
 
@@ -87,7 +87,7 @@ func processor(h *Host) (string, error) {
 			return strings.TrimSpace(value), nil
 		}
 	}
-	return "", Absent("the processor doesn't say its name")
+	return "", Absent("the processor doesn't report its name")
 }
 
 // memoryModules reads what udev keeps from the firmware's tables, which only root may read.
@@ -121,7 +121,7 @@ func memoryModules(h *Host) ([]Row, error) {
 		rows = append(rows, Row{"slot": slot, "size": bytes, "kind": m["TYPE"], "speed": speed, "maker": m["MANUFACTURER"]})
 	}
 	if len(rows) == 0 {
-		return nil, Absent("the firmware doesn't list the memory")
+		return nil, Absent("the firmware doesn't report the memory modules")
 	}
 	sortRows(rows, "slot")
 	return rows, nil
@@ -260,7 +260,7 @@ func hardwareForm(h *Host) (string, error) {
 	case "13":
 		return "All-in-one", nil
 	}
-	return "", Absent("the maker did not say")
+	return "", Absent("not reported by the manufacturer")
 }
 
 // dmi reads what the maker wrote into the firmware, unless they left the placeholder.
@@ -272,7 +272,7 @@ func dmi(h *Host, name string) (string, error) {
 	v := strings.TrimSpace(string(b))
 	switch strings.ToLower(v) {
 	case "", "default string", "to be filled by o.e.m.", "system product name", "system manufacturer":
-		return "", Absent("the maker did not fill this in")
+		return "", Absent("not provided by the manufacturer")
 	}
 	return v, nil
 }

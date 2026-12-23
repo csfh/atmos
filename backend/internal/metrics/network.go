@@ -109,7 +109,7 @@ func init() {
 				}
 			}
 			if err == nil && len(servers) == 0 {
-				err = Absent("no name server")
+				err = Absent("no DNS server")
 			}
 			return strings.Join(servers, ", "), err
 		},
@@ -121,7 +121,7 @@ func init() {
 			if now, err := line(h, "omarchy-dns"); err != nil {
 				return nil, err
 			} else if now == "Custom" {
-				options = append(options, opt("Custom", "Your own"))
+				options = append(options, opt("Custom", "Custom"))
 			}
 			return options, nil
 		},
@@ -166,11 +166,11 @@ type wifiState struct {
 func inReach(networks int) string {
 	switch networks {
 	case 0:
-		return "No network is in reach."
+		return "No networks are in range."
 	case 1:
-		return "One network is in reach."
+		return "One network is in range."
 	}
-	return fmt.Sprintf("%d networks are in reach.", networks)
+	return fmt.Sprintf("%d networks are in range.", networks)
 }
 
 func wifiStatus(h *Host) (wifi wifiState, err error) {
@@ -234,10 +234,10 @@ func wifiNetworks(h *Host) ([]Row, error) {
 // wifiPassword says what is wrong with a password that no network can have.
 func wifiPassword(password string) error {
 	if n := utf8.RuneCountInString(password); n < 8 || n > 64 {
-		return errors.New("a password is 8 to 63 characters")
+		return errors.New("the password must be 8 to 63 characters long")
 	}
 	if strings.TrimSpace(password) != password {
-		return errors.New("a password can't begin or end with a space")
+		return errors.New("the password can't begin or end with a space")
 	}
 	return nil
 }
@@ -253,15 +253,15 @@ func notJoined(err error, name string, typed bool) error {
 	}
 	switch {
 	case has("secrets") && typed:
-		return errors.New("the password was not accepted")
+		return errors.New("the password is incorrect")
 	case has("secrets"):
-		return errors.New("the saved password was not accepted. Forget this network, then join it again")
+		return errors.New("the saved password is incorrect. Forget this network, then join it again")
 	case has("requires credentials"):
-		return errors.New("a password is needed for this network")
+		return errors.New("a password is required for this network")
 	case has("could not be found"):
-		return fmt.Errorf("no network called %s is in reach", name)
+		return fmt.Errorf("no network called %s is in range", name)
 	case has("timed out", "timeout expired", "did not answer", "took too long"):
-		return errors.New("the network did not answer. It may be too far away")
+		return errors.New("the network didn't respond. It may be too far away")
 	}
 	return err
 }
@@ -395,7 +395,7 @@ func speedTest(h *Host, _ Args) (string, error) {
 		// It prints how fast it is as it goes, so the last number is the result.
 		all := megabits.FindAllString(out, -1)
 		if len(all) == 0 {
-			return "", fmt.Errorf("the speed test gave no result")
+			return "", fmt.Errorf("the speed test returned no result")
 		}
 		v, _ := strconv.ParseFloat(all[len(all)-1], 64)
 		said[i] = fmt.Sprintf("%.0f Mbit/s", v)

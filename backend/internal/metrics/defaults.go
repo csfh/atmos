@@ -76,7 +76,7 @@ func installed(h *Host, command string, offers []known) ([]Option, error) {
 func defaultApp(h *Host, command string, offers []known) (string, error) {
 	now, err := line(h, command)
 	if err == nil && now == "" {
-		err = Absent("none is set")
+		err = Absent("not set")
 	}
 	for _, k := range offers { // it may answer with the program's name
 		if now == k.command {

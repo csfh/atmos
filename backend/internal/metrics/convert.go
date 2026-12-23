@@ -182,7 +182,7 @@ func (c converter) convert(h *Host, from string, ours map[string]bool) (made, er
 	}
 	to := strings.TrimSuffix(from, c.from) + c.to
 	if _, err := os.Stat(to); err == nil && !ours[to] {
-		return made{}, fmt.Errorf("%s is there already", filepath.Base(to))
+		return made{}, fmt.Errorf("%s already exists", filepath.Base(to))
 	}
 	part := filepath.Join(c.folder, ".atmos-"+filepath.Base(to))
 	defer os.Remove(part)

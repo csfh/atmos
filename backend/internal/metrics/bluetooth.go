@@ -92,13 +92,13 @@ func bluetoothDid(h *Host, verb, address string) error {
 	connected := i >= 0 && devices[i]["connected"] == true
 	switch {
 	case verb == "pair" && i < 0:
-		return errors.New("it did not pair. Is it in pairing mode?")
+		return errors.New("pairing failed. Make sure the device is in pairing mode")
 	case (verb == "pair" || verb == "connect") && !connected:
-		return errors.New("it did not connect. Is it switched on and nearby?")
+		return errors.New("connecting failed. Make sure the device is turned on and nearby")
 	case verb == "disconnect" && connected:
-		return errors.New("it is still connected")
+		return errors.New("the device is still connected")
 	case verb == "forget" && i >= 0:
-		return errors.New("it is still paired")
+		return errors.New("the device is still paired")
 	}
 	return nil
 }
@@ -116,9 +116,9 @@ func heard(devices int) string {
 	case 0:
 		return "Found nothing new. Is it in pairing mode?"
 	case 1:
-		return "Found one device. It stays in the list for half a minute."
+		return "Found one device. It stays in the list for 30 seconds."
 	}
-	return fmt.Sprintf("Found %d devices. They stay in the list for half a minute.", devices)
+	return fmt.Sprintf("Found %d devices. They stay in the list for 30 seconds.", devices)
 }
 
 // bluetoothNearby lists what could be paired.

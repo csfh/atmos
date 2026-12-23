@@ -53,7 +53,7 @@ func init() {
 		}
 		return "", h.Edit(file, func(had string) (string, error) {
 			if had != "" {
-				return "", fmt.Errorf("there is a profile called %s already", a.Text("name"))
+				return "", fmt.Errorf("a profile called %s already exists", a.Text("name"))
 			}
 			return gather(h)
 		})
@@ -99,7 +99,7 @@ func init() {
 		}
 		err = h.Edit(file, func(had string) (string, error) {
 			if had != "" && !strings.Contains(had, omafileStart) {
-				return "", errors.New("there is another file with that name already")
+				return "", errors.New("a file with that name already exists")
 			}
 			if before, rest, ok := strings.Cut(had, omafileStart); ok { // what was written around it stays
 				_, after, _ := strings.Cut(rest, omafileEnd)
@@ -132,7 +132,7 @@ func init() {
 
 func profileFile(h *Host, name string) (string, error) {
 	if !profileName.MatchString(name) {
-		return "", errors.New("a name is up to 40 letters, digits, spaces and dashes")
+		return "", errors.New("a name can have up to 40 letters, digits, spaces, and dashes")
 	}
 	return h.Home(profileFolder + "/" + name + ".json"), nil
 }

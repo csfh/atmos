@@ -21,7 +21,7 @@ func init() {
 			case v == "" || err != nil:
 				return "default", err
 			case strings.HasPrefix(v, "custom"):
-				return "default", Absent("a curve of your own is set in ~/.config/hypr/input.lua")
+				return "default", Absent("a custom curve is set in ~/.config/hypr/input.lua")
 			default:
 				return v, nil
 			}

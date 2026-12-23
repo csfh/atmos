@@ -19,7 +19,7 @@ func init() {
 	})
 	// It lists what it would do, and asks.
 	Offer(Action{Name: "atmos.reset", Run: func(h *Host, _ Args) (string, error) {
-		return "Answer in the window that opens.", inTerminal(h, "atmos reset")
+		return "Continue in the terminal window that opens.", inTerminal(h, "atmos reset")
 	}})
 }
 

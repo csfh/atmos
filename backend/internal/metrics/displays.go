@@ -107,7 +107,7 @@ func init() {
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			return fmt.Errorf("the display did not take %s", to)
+			return fmt.Errorf("the display didn't accept %s", to)
 		}
 		Offer(Action{
 			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Each: "display",
@@ -171,7 +171,7 @@ func init() {
 		Run: func(h *Host, a Args) (string, error) {
 			name, to := a.Text("display"), int(math.Round(a.Number("brightness")))
 			if to < 1 || to > 100 {
-				return "", errors.New("brightness is from 1% to 100%")
+				return "", errors.New("brightness must be from 1% to 100%")
 			}
 			all, err := monitors(h)
 			if err != nil {
@@ -190,7 +190,7 @@ func init() {
 				}
 				time.Sleep(200 * time.Millisecond)
 			}
-			return "", fmt.Errorf("the display did not take %d%%", to)
+			return "", fmt.Errorf("the display didn't accept %d%%", to)
 		},
 		Logs: func(h *Host, a Args) string {
 			name, now := displayName(h, a.Text("display")), fmt.Sprintf("%.0f%%", a.Number("brightness"))
@@ -292,14 +292,14 @@ func place(h *Host, to string) error {
 	}
 	parts := strings.Fields(to)
 	if len(parts) != len(now) {
-		return errors.New("the displays have changed")
+		return errors.New("the connected displays have changed")
 	}
 	next := make([]screen, 0, len(now))
 	for _, part := range parts {
 		name, spot, _ := strings.Cut(part, "=")
 		i := slices.IndexFunc(now, func(s screen) bool { return s.name == name })
 		if i < 0 || slices.ContainsFunc(next, func(s screen) bool { return s.name == name }) {
-			return errors.New("the displays have changed")
+			return errors.New("the connected displays have changed")
 		}
 		x, y, _ := strings.Cut(spot, "x")
 		s := now[i]
@@ -346,7 +346,7 @@ func fits(all []screen) error {
 		}
 	}
 	if len(reached) < len(all) {
-		return errors.New("every display has to touch another")
+		return errors.New("each display must touch another one")
 	}
 	return nil
 }

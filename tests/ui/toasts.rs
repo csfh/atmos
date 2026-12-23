@@ -4,9 +4,10 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, key, long_reason, machine, on_trial, press, rect_of, settle, spoken, text_size, texts,
+    SMALL, announced, app, key, long_reason, machine, on_trial, press, reading, rect_of, settle, spoken, text_size,
+    texts,
 };
-use atmos::metrics::{Metric, Reading};
+use atmos::metrics::{Metric, Reading, State};
 use atmos::state::Toast;
 use atmos::{AppState, Hub};
 
@@ -263,4 +264,33 @@ fn an_announcement_is_told_once() {
     press(&mut rt, "try-again");
     assert!(texts(&rt).contains(&"Trying…".into()));
     assert_eq!(announced(&rt), told, "it is told again as its button changes");
+}
+
+/// What looks the same afterwards says in its row that it was done. Once the row is gone, no toast says so.
+#[test]
+fn a_button_that_changes_nothing_in_sight_says_that_it_did() {
+    use atmos::metrics::{Action, Call};
+    let mut rt = app(machine(Hub::Services), (1040.0, 1400.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.state.run(&Call::new(Action::ServicesRestart).with("name", "usr-ok.service").with("user", true));
+    rt.state.metrics.answer(1_000_001, Ok("The service restarted.".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    let told =
+        rt.elements().into_iter().find(|e| e.text.as_deref() == Some("The service restarted.")).expect("it is silent");
+    assert!(told.path.contains("list services.user usr-ok.service"), "{}", told.path);
+    assert!(rt.state.toasts.is_empty());
+
+    let mut rt = app(machine(Hub::Sentinel), (1040.0, 1400.0));
+    rt.poll = Some(atmos::live::poll);
+    let said = "The program was asked to close.";
+    rt.state.run(&Call::new(Action::SystemEndProcess).with("pid", "77"));
+    rt.state.metrics.answer(1_000_001, Ok(said.into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&said.into()));
+    rt.state.metrics.put(Metric::SystemProcesses, reading(State::Ok, []));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!texts(&rt).contains(&said.into()) && rt.state.toasts.is_empty());
 }

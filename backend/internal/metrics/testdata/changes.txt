@@ -1066,6 +1066,7 @@ logs: usr-off.service
 $ systemctl --user enable usr-off.service
 
 ## services.restart [name:sys-ok.service user:false]
+says: The service restarted.
 $ systemctl restart sys-ok.service
 
 ## services.start [name:sys-off.service user:false]
@@ -1098,6 +1099,7 @@ says: The boot and login screens now use the colors of your theme.
 $ omarchy-theme-set-splash
 
 ## system.end_process [pid:77]
+says: The program was asked to close.
 $ kill -TERM -- 77
 
 ## system.kill_process [pid:77]

@@ -21,8 +21,9 @@ func init() {
 	}
 	for _, verb := range []string{"start", "stop", "restart", "enable", "disable"} {
 		logs := func(_ *Host, a Args) string { return a.Text("name") }
-		if verb == "restart" { // it runs as before
-			logs = nil
+		did := ""              // its row shows it
+		if verb == "restart" { // it runs as before, so nothing else would tell
+			logs, did = nil, "The service restarted."
 		}
 		Offer(Action{Name: "services." + verb, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
 			if !unitName.MatchString(a.Text("name")) {
@@ -32,9 +33,9 @@ func init() {
 				if a.Text("name") == "atmosd.service" && (verb == "stop" || verb == "restart") {
 					return "", errors.New("Atmos needs this service to make changes. Use `atmos service " + verb + "` in a terminal")
 				}
-				return "", unserved(verb, a.Text("name"), h.Run("systemctl", "--user", verb, a.Text("name")))
+				return did, unserved(verb, a.Text("name"), h.Run("systemctl", "--user", verb, a.Text("name")))
 			}
-			return "", unserved(verb, a.Text("name"), asking(h, "systemctl", verb, a.Text("name")))
+			return did, unserved(verb, a.Text("name"), asking(h, "systemctl", verb, a.Text("name")))
 		}})
 	}
 	// What a service said last is mostly why it failed.

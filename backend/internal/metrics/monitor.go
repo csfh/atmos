@@ -68,11 +68,12 @@ func init() {
 			if err != nil || pid < 2 { // 1 is the system itself, and less is a group
 				return "", fmt.Errorf("there is no process %q", a.Text("pid"))
 			}
-			// Asked to close, a program sees to its other processes itself. Stopped at once, it can't.
-			var parts []string
-			if signal == "-KILL" {
-				parts = partsOf(h, strconv.Itoa(pid))
+			// Asked to close, a program sees to its other processes itself, and may ask about unsaved work
+			// first. Stopped at once, it can't.
+			if signal == "-TERM" {
+				return "The program was asked to close.", h.Run("kill", signal, "--", strconv.Itoa(pid))
 			}
+			parts := partsOf(h, strconv.Itoa(pid))
 			if err := h.Run("kill", signal, "--", strconv.Itoa(pid)); err != nil || len(parts) == 0 {
 				return "", err
 			}

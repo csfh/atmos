@@ -10,8 +10,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::cli::service;
 use crate::paths::{self, APP_ID};
-use crate::service;
 
 struct Places {
     programs: PathBuf,
@@ -119,7 +119,7 @@ pub fn update() -> Result<(), String> {
     let name = command.as_deref().and_then(Path::file_name).and_then(|name| name.to_str());
     let name = name.ok_or("Atmos is not installed, so there is nothing to update. Run `atmos install` first")?;
     let script = Command::new("sh")
-        .args(["-c", include_str!("../install.sh")])
+        .args(["-c", include_str!("../../install.sh")])
         .env("ATMOS_HAVE", env!("CARGO_PKG_VERSION"))
         .env("ATMOS_NAME", name)
         .status();

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 use crate::paths::UNIT;
-use crate::service;
+use crate::cli::service;
 
 use super::{CATALOGUE, Chart, History, Metric, Place, Reading, wire};
 

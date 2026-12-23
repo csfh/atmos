@@ -1,5 +1,5 @@
 //! Where Atmos keeps its things. The original Atmos, written in QML, uses some of the same places;
-//! [`crate::install`] and [`crate::service`] keep out of its way.
+//! [`crate::cli::install`] and [`crate::cli::service`] keep out of its way.
 
 use std::path::PathBuf;
 

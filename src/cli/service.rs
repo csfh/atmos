@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::cli::Atmosd;
-use crate::install::at;
+use crate::cli::install::at;
 use crate::metrics::{CATALOGUE, Metric};
 use crate::paths::{self, UNIT};
 

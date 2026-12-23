@@ -16,10 +16,11 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::cli::Atmosd;
-use crate::install::at;
+use crate::cli::install::at;
+use crate::cli::service;
 use crate::metrics::{Action, Metric, Reading, Row, State, Value};
 use crate::pages::{DisplayChanged, displays_back, label, logged, write as written};
-use crate::{paths, service};
+use crate::paths;
 
 /// The files in `~/.config` that the original writes marked blocks to.
 const MARKED: [&str; 6] = [

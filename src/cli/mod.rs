@@ -1,5 +1,9 @@
 //! `atmos` on the command line. Without a command it opens the window.
 
+mod install;
+mod reset;
+pub(crate) mod service;
+
 use std::io::{BufReader, ErrorKind};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
@@ -7,7 +11,7 @@ use std::time::Duration;
 use serde_json::{Value as Json, json};
 
 use crate::metrics::{Metric, Reading, State, Value, wire};
-use crate::{Hub, install, paths, reset, service};
+use crate::{Hub, paths};
 
 const HELP: &str = "\
 Atmos, preferences for Omarchy

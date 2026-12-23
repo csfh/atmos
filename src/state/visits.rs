@@ -130,6 +130,7 @@ impl AppState {
             (self.over, self.reached) = (None, None);
             (self.over_row, self.above) = (None, None);
             self.steady.clear();
+            self.looks = (0, 0);
             self.first_theme = None;
             self.used_wallpapers.clear();
             self.listed.clear();

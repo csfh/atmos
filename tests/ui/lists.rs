@@ -407,6 +407,49 @@ fn rows_stay_in_place_under_the_pointer() {
     assert_eq!(order(&rt, &["two", "three"]), ["three", "two"]);
 }
 
+/// The first reading of a page is of a quarter of a second, so its order isn't kept.
+#[test]
+fn programs_find_their_order_at_the_second_reading() {
+    let reading = |at: u64, busy: [f64; 3]| {
+        let row = |(name, cpu)| json!({"pid": name, "name": name, "user": "me", "cpu": cpu, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        // As atmosd sends them, the busiest first.
+        let mut all: Vec<_> = ["one", "two", "three"].into_iter().zip(busy).collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let rows: Vec<_> = all.into_iter().map(row).collect();
+        serde_json::from_value(json!({"state": "ok", "at": at, "rows": rows})).unwrap()
+    };
+    let order = |rt: &Runtime<AppState>| {
+        let mut all = ["one", "two", "three"].map(|n| (rect_of(rt, &format!("{n} label"))[1], n));
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        all.map(|(_, name)| name)
+    };
+    for keys in [false, true] {
+        let mut s = machine(Hub::Monitor);
+        s.metrics.put(Metric::SystemProcesses, reading(1, [9.0, 5.0, 1.0]));
+        let mut rt = app(s, (1040.0, 6000.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let [x, y, w, h] = rect_of(&rt, "two label");
+        rt.pointer_move(x + w / 2.0, y + h / 2.0);
+        settle(&mut rt);
+        if keys {
+            rt.state.reach(Some("list system.processes two"));
+            assert!(rt.state.reached.is_some());
+        }
+        let mut read = |at, busy| {
+            rt.state.metrics.put(Metric::SystemProcesses, reading(at, busy));
+            rt.invalidate();
+            settle(&mut rt);
+            order(&rt)
+        };
+        let second = read(2, [1.0, 5.0, 9.0]);
+        assert_eq!(second, if keys { ["one", "two", "three"] } else { ["three", "two", "one"] });
+        // From then on they stay.
+        assert_eq!(read(3, [9.0, 5.0, 1.0]), second);
+        assert_eq!(read(4, [5.0, 9.0, 1.0]), second);
+    }
+}
+
 /// Nor do they leave the keyboard: a program that calms down would drop out of the first 20 with
 /// the focus on its button, and Tab would begin at the top again.
 #[test]

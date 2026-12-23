@@ -26,6 +26,21 @@ impl AppState {
         self.above = self.rows_above();
     }
 
+    /// Lets programs under the pointer change places once, at their second reading. The first only says
+    /// what they did for a quarter of a second, which is no order to keep. The keyboard keeps its row.
+    pub fn look_again(&mut self) {
+        const PROGRAMS: Metric = Metric::SystemProcesses;
+        let (times, last) = self.looks;
+        let at = self.metrics.get(PROGRAMS).at;
+        if self.metrics.awaits(PROGRAMS) || at == last {
+            return;
+        }
+        self.looks = (times + 1, at);
+        if times == 1 && self.reached.is_none() {
+            self.steady.remove(&format!("list {}", PROGRAMS.name()));
+        }
+    }
+
     /// The key of what is to stay in its place, and how many rows the lists above it have: the row with
     /// the pointer if it is below a list of its section, or else the section with the pointer or the
     /// keyboard.

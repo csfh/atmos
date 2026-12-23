@@ -48,6 +48,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     if changed {
         remember(s);
         let had = s.above.clone();
+        s.look_again();
         s.hold_rows();
         steady_page(s, had, tx);
         let trials = s.metrics.table::<AtmosTrialsRow>();

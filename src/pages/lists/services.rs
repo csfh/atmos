@@ -76,7 +76,8 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         return entry;
     }
     entry.switch(
-        "Start automatically",
+        // As for the apps, and apart from "Start", which is for now.
+        if user { "Starts at login" } else { "Starts at boot" },
         at_start,
         call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable }),
     )

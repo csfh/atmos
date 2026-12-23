@@ -778,7 +778,7 @@ fn a_switch_of_a_row_is_taken_back() {
                 ("services.disable", json!({"name": "a.service", "user": true})),
                 ("services.enable", json!({"name": "a.service", "user": true})),
             ],
-            "“Start automatically” is on again for a",
+            "“Starts at login” is on again for a",
         ),
     ];
     for (hub, table, row, [there, back], said) in cases {

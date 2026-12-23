@@ -605,3 +605,15 @@ fn a_name_is_not_said_twice() {
     s.metrics.put(Metric::EnvironmentVariables, vars);
     assert_eq!(variables(&s)[0].detail, "editor");
 }
+
+/// A service of yours starts when you do, and one of the system with the machine. That isn't "Start",
+/// which is the button beside it.
+#[test]
+fn a_service_says_when_it_starts() {
+    let row = r#"{"name": "a.service", "about": "", "state": "running", "running": true, "failed": false,
+        "at_start": true, "can_enable": true}"#;
+    for (user, says) in [(true, "Starts at login"), (false, "Starts at boot")] {
+        let entry = super::services::service(user, serde_json::from_str(row).unwrap());
+        assert!(entry.switch.is_some_and(|(what, on, _)| what == says && on), "{says}");
+    }
+}

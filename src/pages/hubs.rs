@@ -549,11 +549,11 @@ page! { SECURITY
 
 page! { SERVICES
     "Your services" [
-        Item::Note("Turned on, these services start when you sign in."),
+        Item::Note("The switch sets whether a service starts at login."),
         list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").item(),
     ]
     "System services" [
-        Item::Note("These services start with the machine when turned on. Changes ask for your password."),
+        Item::Note("Changes ask for your password. The switch sets whether a service starts at boot."),
         list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").item(),
     ]
 }

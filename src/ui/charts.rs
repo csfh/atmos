@@ -53,7 +53,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     };
     let write = |v: Option<f64>| v.map_or("—".to_string(), |v| say(metric, v));
 
-    let mut head = row().key("head").w_full().gap(space::S3).items_center().justify_between();
+    // The value changes its length with every reading, and is at its place at once. See `kit::value_box`.
+    let mut head = row().key("head").w_full().gap(space::S3).items_center().justify_between().instant_changes();
     head = head.child(text(label).key("label").font(type_::STRONG).color(p.t.text));
     let single = lines.len() <= 1;
     let mark = |key: &'static str, label: &str| text(label).key(key).font(type_::CAPTION).color(p.t.text_secondary);

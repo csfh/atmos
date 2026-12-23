@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{app, asked, frames, key, machine, placeholders, press, reading, rect_of, settle, texts, unread};
-use atmos::metrics::{History, Metric, Reading, State};
+use atmos::metrics::{History, Metric, Reading, State, Unit, Value};
 use atmos::{AppState, Hub};
 
 /// What is being read has a placeholder of its own size, so the page stays put as values come in.
@@ -472,4 +472,79 @@ fn an_empty_page_keeps_its_place() {
         let before = card(&rt);
         assert!(before.iter().zip(known).all(|(a, b)| (a - b).abs() < 0.6), "at {width}: {before:?} and {known:?}");
     }
+}
+
+/// A reading that gets longer or shorter ends at the edge at once. If its box took its time, the words would
+/// stick out of it, and twitch with every reading. As the rows go down for one that has come, it goes with them.
+#[test]
+fn a_value_stays_at_its_edge() {
+    /// All readings of a page as `v`, or as much of it as they can be.
+    fn all(s: &mut AppState, hub: Hub, v: f64) {
+        for metric in atmos::pages::metrics(hub).into_iter().filter(|metric| !metric.writable()) {
+            let most = |name: &str| if name.contains("cpu") || name.contains("temperature") { 100.0 } else { v };
+            let most = if metric.unit() == Some(Unit::Percent) { 100.0 } else { most(metric.name()) };
+            let mut read = s.metrics.get(metric).clone();
+            for value in read.values.values_mut() {
+                if let Value::Number(number) = value {
+                    *number = v.min(most);
+                }
+            }
+            for row in &mut read.rows {
+                for name in ["cpu", "memory", "size", "used", "free"] {
+                    if row[name].is_number() {
+                        row[name] = json!(if name == "cpu" { v.min(100.0) } else { v });
+                    }
+                }
+            }
+            s.metrics.put(metric, read);
+        }
+    }
+    let texts = |rt: &Runtime<AppState>| -> std::collections::BTreeMap<String, (String, [f32; 4])> {
+        rt.elements().into_iter().filter_map(|e| Some((e.path, (e.text?, e.rect)))).collect()
+    };
+    let mut changed = 0;
+    for &hub in Hub::ALL {
+        let mut rt = app(machine(hub), (1040.0, 6000.0));
+        for v in [3.0, 987_654_321.0, 3.0] {
+            let before = texts(&rt);
+            // As it is when atmosd sends it.
+            rt.update(move |s, tx| {
+                all(s, hub, v);
+                tx.animated();
+            });
+            rt.frame(1.0 / 60.0);
+            let first = texts(&rt);
+            settle(&mut rt);
+            for (path, (text, last)) in texts(&rt) {
+                let Some((_, first)) = first.get(&path) else { continue };
+                changed += usize::from(before.get(&path).is_some_and(|(was, _)| *was != text));
+                assert!((first[0] - last[0]).abs() < 0.6, "{hub:?}: “{text}” is at {first:?}, then {last:?}: {path}");
+            }
+        }
+    }
+    assert!(changed > 60, "only {changed} changed");
+
+    let mut rt = app(machine(Hub::Disks), (1040.0, 1400.0));
+    settle(&mut rt);
+    let mut more = rt.state.metrics.get(Metric::DisksMounted).clone();
+    let mut row = more.rows[0].clone();
+    row["path"] = json!("/mnt/other");
+    more.rows.push(row);
+    let apart = |rt: &Runtime<AppState>| {
+        let top = |key: &str| rt.presented(key).unwrap().0[1];
+        (top("disk.read"), top("disk.read value") - top("disk.read"))
+    };
+    let (from, usual) = apart(&rt);
+    rt.update(move |s, tx| {
+        s.metrics.put(Metric::DisksMounted, more);
+        tx.animated();
+    });
+    let mut on_the_way = 0;
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+        let (row, value) = apart(&rt);
+        on_the_way += usize::from(row > from + 1.0);
+        assert!((value - usual).abs() < 0.6, "the value is {value} below the top of its row, not {usual}");
+    }
+    assert!(on_the_way > 0, "nothing came above it");
 }

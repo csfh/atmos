@@ -20,7 +20,7 @@ use crate::ui::kit::{
     good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter, no_match, note_row, nothing,
     parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts,
     side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
-    together, toggle_switch, typed_value, value_row, value_text,
+    together, toggle_switch, typed_value, value_box, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -329,13 +329,13 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
     let progress = Progress::of(u, runs.iter().map(|(_, run)| run.call().key()));
     let remark = remark(now);
     let hint = remark.as_deref().unwrap_or(hint);
-    let mut control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink();
+    let mut control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
     if let Some(value) = s.metrics.value(metric) {
         if let Some(picture) = avatar(u, metric, value) {
             control = control.child(picture);
         } else {
             let value = value_text(u, key, (&pages::write(metric, value), ""), true, "");
-            control = control.child(row().key("value-box").max_w(260.0).min_w(0.0).shrink().child(value));
+            control = control.child(value_box(value).max_w(260.0));
         }
     }
     let buttons = offered.map(|run| {
@@ -406,7 +406,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             } else {
                 typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about))
             };
-            let value = row().key("value-box").w(said_width(metric)).justify_end().child(value.a11y_hidden());
+            let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
             // The color says it to those who see it.
             let spoken = [hint, rests.unwrap_or_default()].join(" ");
             let control = control.description(progress.about(spoken.trim()));
@@ -441,13 +441,8 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 .center_y()
                 .min_w(0.0)
                 .shrink()
-                .child(row().key("value-box").max_w(260.0).min_w(0.0).shrink().child(value_text(
-                    u,
-                    key,
-                    (&pages::write(metric, value), ""),
-                    true,
-                    "",
-                )))
+                .instant_changes()
+                .child(value_box(value_text(u, key, (&pages::write(metric, value), ""), true, "")).max_w(260.0))
                 .child(
                     press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint)),
                 );
@@ -904,7 +899,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, false));
     let lever = slide.lever.clone();
     let value = typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &label));
-    let value = row().key("value-box").w(said_width(metric)).justify_end().child(value.a11y_hidden());
+    let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
     setting_row(p, key, slide.label, "", &Progress::default(), control)
@@ -966,13 +961,17 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let about = progress.about(&entry.detail);
 
     let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
+    if entry.switch.is_none() {
+        // As its value does. A switch slides, though, and what is beside one hardly ever changes.
+        control = control.instant_changes();
+    }
     if !entry.value.is_empty() {
         let color = if entry.alert { p.danger } else { p.t.text_secondary };
         let value =
             value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, s.typed(list)).color(color);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = if entry.exact.is_empty() { 0.0 } else { beside.room_after(entry) };
-        control = control.child(row().key("value-box").max_w(room).min_w(0.0).shrink().mr(after).child(value));
+        control = control.child(value_box(value).max_w(room).mr(after));
     }
     if let Some(amount) = &entry.amount {
         let words = marked(p, amount, s.typed(list), 1).key("words").font(type_::VALUE).color(p.t.text_secondary);

@@ -306,6 +306,13 @@ pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, q
     tipped(u, words.key(key.clone()), &key, exact, (Side::Top, TIP_DELAY)).description(exact)
 }
 
+/// What a value stands in, at the end of a row. It has its size and place at once: a reading that is longer
+/// than the last one would stick out of a box that takes its time, and twitch. The same goes for a box around
+/// it, whose size depends on it.
+pub fn value_box(value: El) -> El {
+    row().key("value-box").min_w(0.0).shrink().justify_end().child(value).instant_changes()
+}
+
 /// The value of a slider, which can be pressed to type another one. The words end where those of
 /// other rows do, and the room around them shows under the pointer.
 pub fn typed_value(u: &Ui, key: &str, value: &str) -> El {
@@ -334,13 +341,14 @@ pub fn absent_row(u: &Ui, key: &str, label: &str, why: &str) -> El {
 
 pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: bool) -> El {
     let words = value_text(u, key, (value, ""), sure, "").selectable(true).selection_color(u.p.accent.alpha(0.3));
-    let words = row().key("value-box").max_w(380.0).min_w(0.0).shrink().justify_end().child(words);
+    let words = value_box(words).max_w(380.0);
     let charge = u.s.metrics.number(Metric::BatteryCharge).filter(|_| key == Metric::BatteryCharge.name());
     let words = match charge.zip(u.level_width()) {
         // As the disks have theirs.
         Some((charge, width)) => {
             let bar = row().key("level-box").w(width).child(charge_meter(u, charge));
-            row().key("control").gap(space::S2).center_y().shrink().min_w(0.0).child(words).child(bar)
+            let control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0).instant_changes();
+            control.child(words).child(bar)
         }
         None => words,
     };
@@ -384,8 +392,9 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
     let p = u.p;
     let button = copy_button(u, key, label, hint, value);
     let words = value_text(u, key, (value, ""), true, "").selectable(true).selection_color(p.accent.alpha(0.3));
-    let words = row().key("value-box").max_w(350.0).min_w(0.0).shrink().justify_end().child(words);
-    let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().child(button).child(words);
+    let words = value_box(words).max_w(350.0);
+    let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();
+    let control = control.child(button).child(words);
     setting_row(p, key, label, hint, &Progress::default(), control)
 }
 

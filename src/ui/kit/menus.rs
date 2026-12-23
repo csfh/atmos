@@ -12,7 +12,7 @@ use super::surfaces::{floating, pops, scrim};
 use super::tips::{TIP_DELAY, cut_off, height, show_tip, told_whole};
 use super::words::{heard, marked, no_match};
 use super::{CONTROL, Ringed, Ui, safe};
-use crate::metrics::Offered;
+use crate::metrics::{Metric, Offered};
 use crate::state::{AppState, Overlay};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
@@ -48,7 +48,7 @@ pub fn picker(
     let open = matches!(&u.s.overlay, Some(Overlay::Menu(of)) if *of == key);
     let chosen = options.iter().find(|o| o.value == now);
     let shown = chosen.map_or(now, |o| o.label.as_str());
-    let picture = chosen.and_then(|o| option_icon(u, o, options));
+    let picture = chosen.and_then(|o| option_icon(u, &key, o, options));
     let (menu, many, chosen) = (key.clone(), options.len() > SEARCHED, now.to_string());
     let own = trigger_key.clone();
     // With what is typed on it, it opens where that leads. It chooses nothing by itself: one key
@@ -166,13 +166,20 @@ pub fn app_icon(u: &Ui, file: &str, place: El) -> Option<El> {
     Some(place.pixels_fit(image?.pixels(), rune::SurfaceFit::Fit))
 }
 
-/// The icon of an option. Where only others have one it gets a plain one, so that names line up.
-fn option_icon(u: &Ui, option: &Offered, options: &[Offered]) -> Option<El> {
-    if options.iter().all(|o| o.icon.is_empty()) {
+/// Whether the options of a picker have icons. Those of apps always do, as what runs in a terminal often
+/// has none, and the pickers of one card should look the same.
+fn has_icons(key: &str, options: &[Offered]) -> bool {
+    key.starts_with("defaults.") || options.iter().any(|o| !o.icon.is_empty())
+}
+
+/// The icon of an option. One that has none where others do gets a plain one, so that names line up.
+fn option_icon(u: &Ui, key: &str, option: &Offered, options: &[Offered]) -> Option<El> {
+    if !has_icons(key, options) {
         return None;
     }
+    let plain = if key == Metric::DefaultsAgent.name() { &icons::AGENTIC } else { &icons::APPLICATIONS };
     let place = || el().key("icon").size(OPTION_ICON, OPTION_ICON).a11y_hidden();
-    let plain = || place().child(icon(&icons::APPLICATIONS, OPTION_ICON).key("glyph").color(u.p.t.text_secondary));
+    let plain = || place().child(icon(plain, OPTION_ICON).key("glyph").color(u.p.t.text_secondary));
     Some(app_icon(u, &option.icon, place()).unwrap_or_else(plain))
 }
 
@@ -239,7 +246,7 @@ fn open_menu(
     let p = u.p;
     let trigger = format!("{key}-trigger");
     let searched = options.len() > SEARCHED;
-    let pictures = options.iter().any(|o| !o.icon.is_empty());
+    let pictures = has_icons(key, options);
     let pick = move |s: &mut AppState, value: &str| {
         s.overlay = None;
         choose(s, value);
@@ -276,7 +283,7 @@ fn open_menu(
         let rows = options.iter().enumerate().map(|(i, option)| {
             let on = option.value == now;
             let (pick, value) = (pick.clone(), option.value.clone());
-            let row = option_row(p, option, option_icon(u, option, options), on, (i, options.len()), None)
+            let row = option_row(p, option, option_icon(u, key, option, options), on, (i, options.len()), None)
                 .focusable(true)
                 .focus_selected(option.value == start.unwrap_or(now))
                 .on_press(move |s: &mut AppState| pick(s, &value));

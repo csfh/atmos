@@ -435,8 +435,8 @@ fn a_choice_keeps_its_control() {
     assert!(rt.elements().iter().any(|e| e.key.as_deref() == Some("bar.position-options")));
 }
 
-/// The menu of an app to open things with has the apps' icons. One without gets a plain one, and a
-/// menu where none has any has no room for them.
+/// The menu of an app to open things with has the apps' icons. One without gets a plain one, also where
+/// none has any. Other menus have no room for them.
 #[test]
 fn a_menu_of_apps_has_their_icons() {
     let folder = std::env::temp_dir().join(format!("atmos-picture-menu-{}", std::process::id()));
@@ -452,7 +452,7 @@ fn a_menu_of_apps_has_their_icons() {
         rt.elements().iter().filter(|e| e.path.contains(place) && e.path.ends_with("/icon")).count()
     };
     assert_eq!(under(&rt, "defaults.browser-trigger"), 1);
-    assert_eq!(under(&rt, "defaults.agent-trigger"), 0);
+    assert_eq!(under(&rt, "defaults.agent-trigger"), 1);
 
     press(&mut rt, "defaults.browser-trigger");
     settle(&mut rt);
@@ -464,7 +464,15 @@ fn a_menu_of_apps_has_their_icons() {
     settle(&mut rt);
     press(&mut rt, "defaults.agent-trigger");
     settle(&mut rt);
-    assert_eq!(under(&rt, "/option-"), 0);
+    let options = rt.elements().iter().filter(|e| e.role == "option").count();
+    assert!(options > 0);
+    assert_eq!(under(&rt, "/option-"), options);
+
+    let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
+    press(&mut rt, "input.caps_lock-trigger");
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_some());
+    assert_eq!(under(&rt, "/option-") + under(&rt, "input.caps_lock-trigger"), 0);
     std::fs::remove_dir_all(folder).unwrap();
 }
 

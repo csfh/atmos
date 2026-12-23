@@ -26,6 +26,8 @@ use kit::{Pressed, Ringed as _, TIP_DELAY, Ui, pointable, star, tipped, tipped_w
 
 const SIDEBAR: f32 = 212.0;
 const RAIL: f32 = 56.0;
+/// What the words of a search result have of the sidebar, beside its icon and the space around both.
+const FOUND: f32 = SIDEBAR - 4.0 * space::S2 - 16.0 - 10.0;
 const BAR: f32 = 46.0;
 /// Below this width the sidebar folds to icons, so a half-tiled window keeps its page readable.
 const FOLD: f32 = 760.0;
@@ -713,6 +715,9 @@ fn found_item(u: &Ui, found: Found) -> El {
         }
         section => format!("{} / {section}", found.hub.label()),
     };
+    // The page alone where there is no room for both. The tooltip has the rest.
+    let fits = rune::text::advance(&place, type_::CAPTION) <= FOUND;
+    let shown = if fits { place.clone() } else { found.hub.label().to_string() };
     let page = || icon(icons::hub(found.hub), 16.0).key("icon").color(p.text_tertiary);
     let picture = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
@@ -747,7 +752,7 @@ fn found_item(u: &Ui, found: Found) -> El {
                 ))
                 .child(told_whole(
                     u,
-                    text(place.clone()).font(type_::CAPTION).color(p.t.text_secondary).truncate(),
+                    text(shown).font(type_::CAPTION).color(p.t.text_secondary).truncate(),
                     &format!("{row_key} page"),
                     &place,
                     type_::CAPTION,

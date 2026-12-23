@@ -98,6 +98,34 @@ fn search_results_are_chosen_from_the_keyboard() {
     assert_eq!(rt.state.active_hub, Hub::Home);
 }
 
+/// The page of a result is never cut off. Pointing at one tells the section it had no room for.
+#[test]
+fn where_a_result_is_can_be_read() {
+    let mut short = 0;
+    for query in ["wi", "s", "layout", "display", "battery"] {
+        let mut rt = app(AppState::default(), (1040.0, 900.0));
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        settle(&mut rt);
+        let lines: Vec<_> =
+            rt.elements().into_iter().filter(|e| e.path.ends_with(" page") && e.text.is_some()).collect();
+        assert!(!lines.is_empty(), "{query}");
+        for line in lines {
+            let words = line.text.unwrap();
+            let needs = rune::text::advance(&words, atmos::theme::type_::CAPTION);
+            assert!(needs <= line.rect[2] + 0.5, "“{words}” needs {needs} of {}", line.rect[2]);
+            if words == "Windows" && short == 0 {
+                short += 1;
+                rt.pointer_move(line.rect[0] + 5.0, line.rect[1] + 5.0);
+                settle(&mut rt);
+                let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
+                assert!(tip.as_ref().is_some_and(|tip| tip.starts_with("Windows / ")), "{tip:?}");
+            }
+        }
+    }
+    assert_eq!(short, 1, "every one fits");
+}
+
 /// Results say whether they are a page or a setting and where it is, and how many there are.
 #[test]
 fn search_results_say_what_they_are() {
@@ -115,7 +143,7 @@ fn search_results_say_what_they_are() {
 
     let rt = search("bluetooth");
     assert!(group(&rt, "Pages") && group(&rt, "Settings"));
-    assert!(texts(&rt).contains(&"Bluetooth / Bluetooth adapter".into()));
+    assert!(said(&rt, ", in Bluetooth / Bluetooth adapter"), "it is heard in full");
     assert!(said(&rt, &format!("{} results", rt.state.found().len())));
     assert!(!texts(&rt).iter().any(|t| t.contains("best matches")));
 

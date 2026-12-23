@@ -54,7 +54,12 @@ pub fn find_box(
     clear: impl Fn(&mut AppState) + 'static,
 ) -> El {
     let typed = edit.is_some_and(|edit| !edit.text.is_empty());
-    let cross = || icon_button(p, "clear", &icons::CLOSE, "Clear search", 20.0).mr(-space::S1).pressed(clear);
+    let cross = || {
+        icon_button(p, "clear", &icons::CLOSE, "Clear search", 20.0).mr(-space::S1).pressed_tx(move |s, tx| {
+            clear(s);
+            tx.instant();
+        })
+    };
     let note = note.map(|note| text(note).key("count").font(type_::CAPTION).color(p.t.text_secondary));
     field_box(p, key, edit.is_some_and(|edit| edit.focused))
         .gap(6.0)

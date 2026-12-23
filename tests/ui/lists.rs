@@ -3,7 +3,7 @@
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use super::{announced, app, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
+use super::{announced, app, frames, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Landing, Ringed};
 use atmos::{AppState, Hub, view};
@@ -405,6 +405,58 @@ fn rows_stay_in_place_under_the_pointer() {
     rt.pointer_move(2.0, 2.0);
     settle(&mut rt);
     assert_eq!(order(&rt, &["two", "three"]), ["three", "two"]);
+}
+
+/// On their way to other places rows would lie over each other, and the window would draw all the while.
+#[test]
+fn rows_change_places_at_once() {
+    let reading = |at: usize| {
+        let mut all: Vec<_> = (0..40).map(|i| (i, (i * 7 + at * 11) % 40)).collect();
+        all.sort_by_key(|(_, busy)| std::cmp::Reverse(*busy));
+        let row = |(i, busy)| json!({"pid": format!("p{i}"), "name": format!("p{i}"), "user": "me", "cpu": busy, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        let rows: Vec<_> = all.into_iter().map(row).collect();
+        serde_json::from_value(json!({"state": "ok", "at": at, "rows": rows})).unwrap()
+    };
+    let mut s = machine(Hub::Sentinel);
+    s.metrics.put(Metric::SystemProcesses, reading(1));
+    let mut rt = app(s, (1040.0, 2600.0));
+    let order = |rt: &Runtime<AppState>| {
+        let mut all: Vec<_> = rt.elements().into_iter().filter(|e| e.path.ends_with(" label")).collect();
+        all.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+        all.into_iter().filter_map(|e| e.text).collect::<Vec<_>>()
+    };
+    let before = order(&rt);
+    rt.update(move |s, tx| {
+        s.metrics.put(Metric::SystemProcesses, reading(2));
+        tx.animated();
+    });
+    assert!(frames(&mut rt) <= 1, "they are on their way");
+    assert_ne!(order(&rt), before);
+
+    // In any list, one that gets longer or shorter is as long as its card in every frame.
+    let mut rt = app(rt.state, (1040.0, 2600.0));
+    let fits = |rt: &mut Runtime<AppState>| {
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+            let [_, y, _, h] = rect_of(rt, "list system.processes rows");
+            let card = rt.elements().into_iter().find(|e| e.path.ends_with("section-1/body/card-0")).unwrap().rect;
+            assert!(y + h <= card[1] + card[3], "{} is below the card", y + h);
+        }
+        rect_of(rt, "list system.processes rows")[3]
+    };
+    let short = fits(&mut rt);
+    let (x, y) = rt.find("list system.processes more").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    assert!(fits(&mut rt) > short * 1.9);
+    let (x, y) = rt.find("list system.processes").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    "p39".chars().for_each(|c| key(&mut rt, Key::Text(c.into())));
+    let one = fits(&mut rt);
+    assert!(one < short / 10.0, "{one}");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    assert!(fits(&mut rt) > short * 1.9);
 }
 
 /// The first reading of a page is of a quarter of a second, so its order isn't kept.

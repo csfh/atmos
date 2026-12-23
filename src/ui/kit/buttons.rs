@@ -152,8 +152,10 @@ pub fn rest(p: Paint, list: &str, count: usize, what: &str, rest: Rest) -> El {
         Rest::More(next) => {
             let to = next.clone();
             let label = format!("Show all {count}{what}");
-            button(p, &more, &label, Weight::Quiet, true).focus_return(next).pressed_by(move |s, by_key, _| {
+            button(p, &more, &label, Weight::Quiet, true).focus_return(next).pressed_by(move |s, by_key, tx| {
                 s.shown.insert(of.clone(), usize::MAX);
+                // At once, or the rows would be there before their card has the room.
+                tx.instant();
                 // Nothing moves from under a pointer.
                 if by_key {
                     s.scroll_to = Some(to.clone());

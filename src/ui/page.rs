@@ -685,13 +685,19 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     if let Some(what) = find {
         let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
         let input = field(p, s, key, what, &format!("{what} ({})", all.len()));
-        let input =
-            input.on_input_change(move |s: &mut AppState, _: &mut Tx| crate::ui::kit::no_blank(s.field(&typed)));
+        let input = input.on_input_change(move |s: &mut AppState, tx: &mut Tx| {
+            crate::ui::kit::no_blank(s.field(&typed));
+            // What is found is there at once, and so is its card.
+            tx.instant();
+        });
         let input = input.on_input_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             // Takes back the search, and with nothing left to take back leaves the field.
             match ev.key {
                 Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
-                Key::Escape => s.empty_field(&leave),
+                Key::Escape => {
+                    s.empty_field(&leave);
+                    tx.instant();
+                }
                 Key::Command('f') => s.search_list(Some(&leave)),
                 _ => return false,
             }
@@ -734,7 +740,10 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             .child(with_results);
         out.push(find.child(heard(said)));
         if found.is_empty() && !all.is_empty() {
-            let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed(clear);
+            let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
+                clear(s);
+                tx.instant();
+            });
             out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
         }
     }
@@ -748,7 +757,10 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     if all.len() <= pages::SEARCHED {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
     } else if shown > 0 {
-        out.push(long_list(u, key, &found[..shown], beside));
+        let rows = long_list(u, key, &found[..shown], beside);
+        // Programs change places every few seconds. On their way there they would lie over each other.
+        let restless = list.table() == Some(Metric::SystemProcesses);
+        out.push(if restless { rows.instant_changes() } else { rows });
     }
     let rest = if shown < found.len() {
         Some(Rest::More(heir(s, key, &found[..shown], &found[shown..])))
@@ -1020,8 +1032,11 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
     let head = |words: &'static str| {
         let Some((table, names)) = orders.filter(|(_, names)| names.contains(&words)) else { return plain(words) };
         let now = words == names[usize::from(u.s.turned.contains(&table))];
-        sorting(p, &safe(&format!("{list} order-{words}")), words, now, words == heads.rows)
-            .pressed(move |s: &mut AppState| s.turn(table, words == names[1]))
+        sorting(p, &safe(&format!("{list} order-{words}")), words, now, words == heads.rows).pressed_tx(move |s, tx| {
+            s.turn(table, words == names[1]);
+            // As when programs change places by themselves.
+            tx.instant();
+        })
     };
     let columns = beside.map(|beside| {
         let columns = row().key("columns").gap(space::S2).center_y();

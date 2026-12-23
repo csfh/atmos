@@ -391,8 +391,8 @@ fn a_search_leads_to_what_is_missing() {
     assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
 }
 
-/// A search without results keeps what was typed and offers another, and one for a shortcut goes on
-/// in their list.
+/// A search without results keeps what was typed and offers another. One for a shortcut tells its keys, and
+/// leads to it in their list.
 #[test]
 fn a_search_is_no_dead_end() {
     let s = machine(Hub::Home);
@@ -416,15 +416,24 @@ fn a_search_is_no_dead_end() {
     press(&mut rt, "search-again");
     assert!(rt.state.search_query.is_empty() && rt.state.search.focused);
 
+    rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
     write(&mut rt, "clipbo");
     settle(&mut rt);
+    let all = texts(&rt);
+    let from = all.iter().position(|t| t == "Keyboard shortcuts").expect("no shortcuts");
+    assert_eq!(all[from + 1..][..2], ["Clipboard manager", "Super + V"]);
+    assert!(rt.accessibility_json().to_string().contains("Clipboard manager, Super + V"));
+    // Many are alike. They don't fill the results.
+    press(&mut rt, "clear");
+    write(&mut rt, "thing");
+    assert_eq!(rt.state.found().iter().filter(|f| f.is_shortcut()).count(), 4);
+    press(&mut rt, "clear");
+    // With a typo in it, too.
+    write(&mut rt, "clipbord");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Keybindings);
-    assert_eq!(rt.state.typed("list keys.shortcuts"), "clipboard");
-    rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
-    rt.invalidate();
-    settle(&mut rt);
+    assert_eq!(rt.state.typed("list keys.shortcuts"), "Clipboard manager");
     assert!(texts(&rt).contains(&"Clipboard manager".into()) && !texts(&rt).contains(&"Thing 3".into()));
     let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Clipboard manager")).unwrap().rect;
     assert!(row[1] > 40.0 && row[1] + row[3] < 480.0, "{row:?}");

@@ -20,6 +20,11 @@ pub fn key_cap(p: Paint, key: &str, query: &str) -> El {
         .child(marked(p, key, query, 1).key("name").font(type_::CAPTION).color(p.t.text_secondary))
 }
 
+/// A shortcut in a line of text, with its keys as people know them.
+pub fn keys_said(shortcut: &str) -> String {
+    keys_of(shortcut).join(" + ")
+}
+
 /// The keys of a shortcut written like "Super + AudioMute", as people know them.
 pub(super) fn keys_of(shortcut: &str) -> Vec<String> {
     let spaced = |key: &str| {

@@ -14,7 +14,7 @@ pub const MOST: usize = 24;
 
 /// The tables whose rows are found by name, on whatever page they are. Those of equal fit are listed in
 /// this order.
-pub const THINGS: [Metric; 10] = [
+pub const THINGS: [Metric; 11] = [
     Metric::AppsInstalled,
     Metric::AppearanceThemes,
     Metric::BluetoothDevices,
@@ -25,17 +25,17 @@ pub const THINGS: [Metric; 10] = [
     Metric::ProfilesSaved,
     Metric::ServicesUser,
     Metric::ServicesSystem,
+    Metric::KeysShortcuts,
 ];
 
 /// How many of them search lists.
 const MOST_THINGS: usize = 8;
 
-/// What Omarchy has a shortcut for and no setting, each as in the name of the shortcut.
-const SHORTCUTS: &str = "clipboard emoji calendar calculator dictation email music ocr picker reminder weather";
+/// And how many shortcuts after those. Many are nearly the same, such as one for each workspace.
+const MOST_SHORTCUTS: usize = 4;
 
 /// What people also call a page, by its name on the command line, or a row, by its key.
 const ALSO: &[(&str, &str)] = &[
-    ("list keys.shortcuts", SHORTCUTS),
     ("workspaces", "virtual desktops"),
     // Pages
     ("appearance", "style look themes"),
@@ -248,16 +248,6 @@ fn within(asked: &str, word: &str) -> bool {
     asked.chars().count() > 3 && word.contains(asked)
 }
 
-/// The shortcut that a query is about, by a word of its name, for the search of their list.
-pub fn shortcut(query: &str) -> Option<&'static str> {
-    let query = plain(query);
-    let mut all = SHORTCUTS.split(' ');
-    let means = |asked: &String, word: &str| {
-        asked.chars().count() >= 3 && (word.starts_with(asked.as_str()) || within(asked, word) || mistyped(asked, word))
-    };
-    all.find(|word| query.iter().any(|asked| means(asked, word)))
-}
-
 /// Finds pages and settings that have every word of the query, or else the ones that have them but for a
 /// typo, or have the most of it. Pages come first, and names before descriptions.
 pub fn find(query: &str) -> Vec<Found> {
@@ -302,6 +292,7 @@ fn named(s: &AppState, table: Metric, home: &Found) -> Vec<Thing> {
     let thing = |entry: Entry| {
         let look = match entry.mark {
             Some(Mark::App(file)) if !file.is_empty() => Look::App(file),
+            None if table == Metric::KeysShortcuts => Look::Keys(entry.keys.join(" or ")),
             _ => Look::Page,
         };
         Thing { place: format!("{list} {}", entry.key), name: entry.title, look }
@@ -393,7 +384,12 @@ fn ranked(s: &AppState, query: &str, rank: impl Fn(&str) -> Option<usize>) -> Ve
         }
     }
     found.sort_by_key(|(rank, _)| *rank);
-    found.into_iter().take(MOST_THINGS).map(|(_, found)| found).collect()
+    let (mut keys, mut things): (Vec<_>, Vec<_>) =
+        found.into_iter().map(|(_, found)| found).partition(Found::is_shortcut);
+    things.truncate(MOST_THINGS);
+    keys.truncate(MOST_SHORTCUTS);
+    things.extend(keys);
+    things
 }
 
 /// What says that somebody wants to do something, not what it is about.
@@ -621,8 +617,6 @@ mod tests {
         for (query, hub, label) in [
             ("ai", Hub::Agentic, "Agentic"),
             ("virtual desktops", Hub::Workspaces, "Workspaces"),
-            ("clipboard", Hub::Keybindings, "Desktop shortcuts"),
-            ("color picker", Hub::Keybindings, "Desktop shortcuts"),
             ("passkey", Hub::Security, "Security key"),
             ("proxy", Hub::Environment, "Environment variables"),
         ] {
@@ -630,9 +624,6 @@ mod tests {
         }
         // Three letters in the middle of a word are chance.
         assert!(find("lid").is_empty());
-        assert_eq!(shortcut("clipbord"), Some("clipboard"));
-        assert_eq!(shortcut("emo"), Some("emoji"));
-        assert_eq!(shortcut("shortcuts"), None);
         // The page about the machine, not the first setting that tells about something.
         assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
     }

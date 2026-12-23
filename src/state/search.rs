@@ -85,11 +85,6 @@ impl AppState {
         if let Some((list, thing)) = found.key.as_ref().zip(found.thing.as_ref()) {
             self.uncover(list, &thing.name);
         }
-        // The search goes on in the list of shortcuts, which is long.
-        let list = found.key.as_deref().filter(|key| *key == "list keys.shortcuts");
-        if let Some((list, word)) = list.zip(pages::shortcut(&self.search_query)) {
-            *self.field(list) = TextEdit::new(word);
-        }
         self.clear_search();
     }
 

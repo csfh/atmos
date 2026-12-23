@@ -45,6 +45,8 @@ pub enum Look {
     App(String),
     /// A theme, by its colors.
     Theme(Palette),
+    /// What a shortcut does, by its keys.
+    Keys(String),
 }
 
 /// What the setting or button with this key is called on its page, and the key of the row it is
@@ -99,6 +101,10 @@ impl Found {
     }
 
     /// What it is called.
+    pub fn is_shortcut(&self) -> bool {
+        self.thing.as_ref().is_some_and(|thing| matches!(thing.look, Look::Keys(_)))
+    }
+
     pub fn name(&self) -> &str {
         self.thing.as_ref().map_or(self.label, |thing| &thing.name)
     }

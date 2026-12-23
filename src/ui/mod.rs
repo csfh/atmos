@@ -303,10 +303,11 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             n => format!("{n} results"),
         };
         let said = kit::heard(said);
-        let (mut on_pages, mut on_settings, mut on_things) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut on_pages, mut on_settings) = (Vec::new(), Vec::new());
+        let (mut on_things, mut on_keys) = (Vec::new(), Vec::new());
         for (i, found) in found.into_iter().enumerate() {
             let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
-            let thing = found.thing.is_some();
+            let (thing, keys) = (found.thing.is_some(), found.is_shortcut());
             let item = if page { nav_item(u, found.hub, false, false) } else { found_item(u, found) };
             // The keyboard stays in the search field. The arrows and the pointer move one highlight.
             let item = item
@@ -317,6 +318,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
                 .hover(Color::TRANSPARENT);
             let into = match () {
                 () if page => &mut on_pages,
+                () if keys => &mut on_keys,
                 () if thing => &mut on_things,
                 () => &mut on_settings,
             };
@@ -327,7 +329,12 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             let group = col().key(format!("found {name}")).role("group").label(name).w_full().gap(1.0);
             (!rows.is_empty()).then(|| group.child(heading).children(rows))
         };
-        let groups = [group("Pages", on_pages), group("Settings", on_settings), group("On this machine", on_things)];
+        let groups = [
+            group("Pages", on_pages),
+            group("Settings", on_settings),
+            group("On this machine", on_things),
+            group("Keyboard shortcuts", on_keys),
+        ];
         list = list.role("listbox").label("Search results").gap(14.0).children(groups.into_iter().flatten());
         if many {
             let more = format!("These are the {} best matches. Type more to narrow them down.", pages::MOST);
@@ -724,9 +731,17 @@ fn found_item(u: &Ui, found: Found) -> El {
     let picture = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
         Some(Look::Theme(palette)) => Some(swatch(p, *palette)),
-        Some(Look::Page) | None => None,
+        Some(Look::Page | Look::Keys(_)) | None => None,
     };
     let spoken = format!("{}, in {place}", found.name());
+    // What was looked for is the keys. They are all on the same page.
+    let (place, shown, spoken) = match found.thing.as_ref().map(|thing| &thing.look) {
+        Some(Look::Keys(keys)) => {
+            let keys = kit::keys_said(keys);
+            (keys.clone(), keys.clone(), format!("{}, {keys}", found.name()))
+        }
+        _ => (place, shown, spoken),
+    };
     row()
         .key(found.row())
         .w_full()

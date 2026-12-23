@@ -24,7 +24,7 @@ fn a_needed_restart_is_one_press_and_an_answer_away() {
     settle(&mut rt);
     match &rt.state.overlay {
         Some(Overlay::Dialog(dialog)) => {
-            assert_eq!((dialog.title.as_str(), dialog.button.as_str()), ("Restart now?", "Restart"));
+            assert_eq!((dialog.title.as_str(), dialog.button.as_str()), ("Restart the machine?", "Restart"));
             assert!(dialog.danger && dialog.body.contains("saved"), "{}", dialog.body);
         }
         other => panic!("{other:?}"),

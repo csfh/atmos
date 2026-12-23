@@ -410,7 +410,8 @@ impl AppState {
     /// Asks for another text.
     pub fn ask_text(&mut self, metric: Metric, label: &str) {
         self.ask(Dialog {
-            title: label.into(),
+            // That of a folder is a sentence already: "Save screenshots in".
+            title: if pages::is_folder(metric) { label.into() } else { format!("Change {}", label.to_lowercase()) },
             body: pages::hint(metric).into(),
             fields: vec![Field::titled("value")],
             button: "Change".into(),

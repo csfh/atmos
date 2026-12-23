@@ -229,7 +229,13 @@ impl Run {
             does: Does::Run(self.call()),
             confirm: (!self.confirm.is_empty()).then(|| self.confirm.into()),
             // Its row already says what it does, as in "Remove the fingerprint".
-            title: Some(if self.confirm.is_empty() { self.label.into() } else { format!("{}?", self.label) }),
+            title: Some(match self.action {
+                // From whatever page, and not a service or a program.
+                Action::PowerRestart => "Restart the machine?".into(),
+                Action::PowerShutDown => "Shut down the machine?".into(),
+                _ if self.confirm.is_empty() => self.label.into(),
+                _ => format!("{}?", self.label),
+            }),
             fields: self.fields.to_vec(),
             // What follows is about its row.
             tells: self.hint.split_inclusive(". ").next().unwrap_or_default().trim_end().into(),

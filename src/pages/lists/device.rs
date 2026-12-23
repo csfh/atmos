@@ -87,7 +87,7 @@ pub fn wifi(s: &AppState) -> Vec<Entry> {
                 ..Button::run("Connect", Call::new(Action::NetworkWifiJoin).with("name", r.name.clone()))
             };
             entry.button(if r.secure && !r.saved {
-                connect.field(Field::new("password", "Password").secret())
+                connect.tells("Enter the password of this network.").field(Field::new("password", "Password").secret())
             } else {
                 connect
             })

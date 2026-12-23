@@ -234,8 +234,8 @@ fn a_dialog_fits_a_small_window() {
 fn a_session_does_not_end_by_a_slip() {
     let cases = [
         ("power.log_out", "Log out?", "Log out"),
-        ("power.restart", "Restart?", "Restart"),
-        ("power.shut_down", "Shut down?", "Shut down"),
+        ("power.restart", "Restart the machine?", "Restart"),
+        ("power.shut_down", "Shut down the machine?", "Shut down"),
     ];
     for (action, title, button) in cases {
         let mut rt = app(machine(Hub::Power), (1040.0, 1400.0));
@@ -393,7 +393,14 @@ fn dialogs_say_what_they_are_for() {
     };
     let name = said(Hub::Accounts, "accounts.full_name button");
     assert_eq!(name.1, "Full name");
-    assert!(name.0.starts_with("Full name|Asks for your password.|") && !name.0.contains("New value"), "{name:?}");
+    assert!(
+        name.0.starts_with("Change full name|Asks for your password.|") && !name.0.contains("New value"),
+        "{name:?}"
+    );
+    let host = said(Hub::System, "system.hostname button");
+    assert!(host.0.starts_with("Change hostname|") && host.1 == "Hostname", "{host:?}");
+    let profile = said(Hub::Profiles, "list profiles.saved Night button 2");
+    assert!(profile.0.starts_with("Remove the profile Night?|The profile is deleted."), "{profile:?}");
     let volume = said(Hub::Sound, "audio.microphone_volume type");
     assert!(
         volume.0.starts_with("Microphone volume|Type a value from 0% to 100%.") && volume.1 == "Microphone volume",
@@ -406,7 +413,9 @@ fn dialogs_say_what_they_are_for() {
     rt.pointer_down(x + w / 2.0, y + h / 2.0);
     rt.pointer_up(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Connect to ")));
+    assert!(
+        matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Connect to ") && dialog.body == "Enter the password of this network.")
+    );
     let join = said(Hub::Network, "network.wifi_join button");
     let hint = "Use this for a network that hides its name.";
     assert!(join.0.starts_with(&format!("Connect to another network|{hint}|Name|")) && join.1 == "Name", "{join:?}");

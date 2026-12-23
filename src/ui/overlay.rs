@@ -48,7 +48,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     for f in &dialog.fields {
         let key = f.key();
         let label = match f.label {
-            "" => dialog.title.clone(),
+            // The value itself, and not what is done with it.
+            "" => dialog.title.strip_prefix("Change ").map_or_else(|| dialog.title.clone(), super::kit::capital),
             label if f.optional => format!("{label} (optional)"),
             label => label.to_string(),
         };

@@ -203,16 +203,19 @@ pub fn profiles(s: &AppState) -> Vec<Entry> {
             1.0 => "1 setting".to_string(),
             n => format!("{n:.0} settings"),
         });
+        // Its name alone could be anything: "Remove Work?"
+        let asks = |verb: &str, action, says: &str| Button {
+            title: Some(format!("{verb} the profile {}?", r.name)),
+            ..Button::run(verb, call(action)).confirm(says)
+        };
         let entry = match r.active {
             true => entry.value("In use"),
-            false => entry.button(Button::run("Use", call(Action::ProfilesUse))).button(
-                Button::run("Update", call(Action::ProfilesUpdate))
-                    .confirm("Replaces the settings in this profile with your current ones."),
-            ),
+            false => entry.button(Button::run("Use", call(Action::ProfilesUse))).button(asks(
+                "Update",
+                Action::ProfilesUpdate,
+                "Replaces the settings in this profile with your current ones.",
+            )),
         };
-        entry.button(
-            Button::run("Remove", call(Action::ProfilesRemove))
-                .confirm("The profile is deleted. Your settings stay as they are."),
-        )
+        entry.button(asks("Remove", Action::ProfilesRemove, "The profile is deleted. Your settings stay as they are."))
     })
 }

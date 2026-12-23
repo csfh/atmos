@@ -1,9 +1,12 @@
 //! Input devices and shortcuts.
 
+use std::collections::HashMap;
+
 use super::entries;
 use crate::metrics::{InputDevicesRow, KeysShortcutsRow};
 use crate::pages::{Entry, Mark};
 use crate::state::AppState;
+use crate::ui::kit::beside;
 
 pub fn devices(s: &AppState) -> Vec<Entry> {
     entries(s, |r: InputDevicesRow| Entry::new(r.id, r.name).value(r.kind.clone()).mark(Mark::Device(r.kind)))
@@ -74,18 +77,31 @@ fn last_key(keys: &str) -> &str {
     keys.rsplit(" + ").next().unwrap_or(keys)
 }
 
-/// What the desktop does for its keys. Those that already show what they do come last.
+/// What the desktop does for its keys. Those that already show what they do come last. Two shortcuts for the
+/// same are in one row, if there is room for both.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<KeysShortcutsRow>();
     all.sort_by_key(|r| media_key(last_key(&r.keys)).is_some());
-    let entry = |r: KeysShortcutsRow| {
+    let mut rows: Vec<Entry> = Vec::new();
+    // Which row has one shortcut for this, and may get another.
+    let mut single: HashMap<(String, String), usize> = HashMap::new();
+    for r in all {
         // A key such as the right Alt is held itself as it is let go.
         let itself = key_name(last_key(&r.keys)).trim_start_matches("Left ").trim_start_matches("Right ");
         let sided = itself != key_name(last_key(&r.keys));
         let keys = r.keys.split(" + ").filter(|key| !sided || *key != itself).map(key_name);
         let keys = keys.collect::<Vec<_>>().join(" + ");
+        let what = (r.does.clone(), r.also.clone());
+        if let Some(first) = single.remove(&what).map(|i| &mut rows[i]) {
+            let both = [first.keys[0].clone(), keys.clone()];
+            if beside(&first.title, &both) {
+                first.keys = both.into();
+                continue;
+            }
+        }
+        single.insert(what, rows.len());
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
-        Entry::new(r.id, r.does).detail(also).keys(keys)
-    };
-    all.into_iter().map(entry).collect()
+        rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
+    }
+    rows
 }

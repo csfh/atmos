@@ -6,13 +6,19 @@ use rune::{El, row, text};
 use super::words::marked;
 use crate::theme::{Paint, type_};
 
+/// How high a key is, and how wide at least.
+const CAP: f32 = 20.0;
+
+/// The room beside the name of a key.
+const CAP_PAD: f32 = 5.0;
+
 /// A key as it looks on a keyboard. `query` is what its list is searched for.
 pub fn key_cap(p: Paint, key: &str, query: &str) -> El {
     row()
         .key("cap")
-        .h(20.0)
-        .min_w(20.0)
-        .px(5.0)
+        .h(CAP)
+        .min_w(CAP)
+        .px(CAP_PAD)
         .center()
         .radius(p.corner(4.0))
         .fill(p.t.control_track)
@@ -38,6 +44,16 @@ pub(super) fn keys_of(shortcut: &str) -> Vec<String> {
         out
     };
     shortcut.split(" + ").map(spaced).collect()
+}
+
+/// Whether these shortcuts leave their row enough room for its whole name, also in the narrowest window.
+pub fn beside(name: &str, all: &[String]) -> bool {
+    /// How wide what is in a row is there, but for the gap between the name and the keys.
+    const ROOM: f32 = 396.0;
+    let cap = |key: &String| (rune::text::advance(key, type_::CAPTION).ceil() + 2.0 * CAP_PAD).max(CAP) + space::S1;
+    let caps: f32 = all.iter().flat_map(|shortcut| keys_of(shortcut)).map(|key| cap(&key)).sum();
+    let or = rune::text::advance("or", type_::HINT).ceil() + 2.0 * space::S2;
+    rune::text::advance(name, type_::STRONG).ceil() + caps + or * all.len().saturating_sub(1) as f32 <= ROOM
 }
 
 /// Shortcuts of which any one will do. `query` is what their list is searched for.

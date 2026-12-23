@@ -156,7 +156,7 @@ fn a_list_shows_what_was_found_on_its_right() {
         app(s, (1040.0, 1600.0))
     };
 
-    let row = |i| json!({"id": format!("row-{i}"), "does": "Something", "keys": format!("Super + F{i}"), "also": ""});
+    let row = |i| json!({"id": format!("row-{i}"), "does": format!("Something {i}"), "keys": format!("Super + F{i}"), "also": ""});
     let mut rt = show(Hub::Keybindings, Metric::KeysShortcuts, (0..12).map(row).collect());
     let caps = |rt: &Runtime<AppState>, row: &str| {
         [0, 1].map(|i| letters(rt, &format!("{row}/control/keys/shortcut-0/cap-{i}/name")))

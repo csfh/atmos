@@ -157,6 +157,54 @@ fn shortcuts_start_with_what_is_not_on_the_keys() {
     assert_eq!(told, want);
 }
 
+/// Two shortcuts for the same are told in one row, and found by either. What does more than its name says stays
+/// by itself.
+#[test]
+fn two_shortcuts_for_the_same_share_a_row() {
+    let row = |keys: &str, does: &str, also: &str| json!({"id": keys, "keys": keys, "does": does, "also": also});
+    let rows = [
+        row("Super + W", "Close window", ""),
+        row("Alt + Tab", "Next window", "Raise it"),
+        row("Super + Q", "Close window", ""),
+        row("Super + N", "Next window", ""),
+        row("Super + F4", "Close window", ""),
+    ];
+    let mut s = machine(Hub::Keybindings);
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    let told: Vec<_> = list.iter().map(|e| format!("{}: {}", e.title, e.keys.join(" or "))).collect();
+    let want = [
+        "Close window: Super + W or Super + Q",
+        "Next window: Alt + Tab",
+        "Next window: Super + N",
+        "Close window: Super + F4",
+    ];
+    assert_eq!(told, want);
+    assert!(list[0].matches("super q") && list[0].matches("super w"));
+
+    // Not where they would leave too little room for the name in a narrow window.
+    let does = ["Keyboard brightness down", "Keyboard brightness up", "Theme menu"];
+    let rows = [
+        row("KbdBrightnessDown", does[0], ""),
+        row("Ctrl + MonBrightnessDown", does[0], ""),
+        row("KbdBrightnessUp", does[1], ""),
+        row("Ctrl + MonBrightnessUp", does[1], ""),
+        row("Super + Ctrl + Shift + Space", does[2], ""),
+        row("Super + Ctrl + T", does[2], ""),
+    ];
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    assert_eq!(list.iter().filter(|e| e.title == does[0]).count(), 2);
+    assert_eq!(list.iter().filter(|e| e.title == does[2]).count(), 1);
+    let rt = app(s, (560.0, 3000.0));
+    for name in does {
+        let all = rt.elements();
+        let e = all.iter().find(|e| e.text.as_deref() == Some(name) && e.path.contains("keys.shortcuts")).unwrap();
+        let needs = rune::text::advance(name, atmos::theme::type_::STRONG);
+        assert!(e.rect[2] + 1.0 >= needs, "{name} has {} of {needs}", e.rect[2]);
+    }
+}
+
 /// The picture of the account is shown and not named, also a new one under the old name. One that
 /// can't be shown has its name at least.
 #[test]

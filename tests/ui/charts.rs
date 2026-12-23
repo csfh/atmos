@@ -53,7 +53,10 @@ fn charts_say_what_they_show() {
     assert_eq!(now.as_deref(), Some("25%"));
     rt.pointer_move(x + 1.0, y + h / 2.0);
     settle(&mut rt);
-    assert_eq!(find(&rt, "chart-tip/at-0/value").unwrap().text.as_deref(), Some("20%"));
+    // The area over the line is told as well.
+    let row =
+        |i: usize| ["name", "value"].map(|of| find(&rt, &format!("chart-tip/at-{i}/{of}")).unwrap().text.unwrap());
+    assert_eq!([row(0), row(1)], [["Average", "20%"], ["Highest", "60%"]].map(|row| row.map(String::from)));
     assert_eq!(find(&rt, "chart cpu.usage card/head/value").unwrap().text, now);
     assert!(texts(&rt).contains(&"100%".into()));
     let tip = find(&rt, "chart-tip").unwrap().rect;
@@ -117,7 +120,7 @@ fn a_chart_is_read_from_the_keyboard() {
     ] {
         go(&mut rt, to.clone());
         assert_eq!(tip(&rt).as_deref(), Some(want), "{to:?}");
-        assert!(heard(&rt, &format!("Processor {want}")), "{to:?} isn't said");
+        assert!(heard(&rt, &format!("Processor {want}, highest 100%")), "{to:?} isn't said");
     }
     go(&mut rt, Key::Escape);
     assert_eq!(tip(&rt), None);

@@ -80,6 +80,7 @@ page! { MONITOR
     "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemorySwapUsed])]
     "Usage history" [
         Item::Draw(Drawing::Span, &[]),
+        Item::Note("Lines show the average. The lighter area reaches up to the highest value."),
         Item::Chart(M::CpuUsage, "Processor"),
         Item::Chart(M::SystemLoad, "Load"),
         Item::Chart(M::MemoryUsage, "Memory in use"),

@@ -126,8 +126,12 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                 let dot = el().key(format!("dot-{i}")).size(DOT, DOT).absolute(left, above).radius(r);
                 plot = plot.child(dot.fill(color).border(1.5, p.t.card).a11y_hidden());
             }
-            let rows = lines.iter().zip(&pointed.values).enumerate().map(|(i, ((name, _), value))| {
-                let (name, color) = if single { (label, p.accent) } else { (*name, p.series(i)) };
+            let named = lines.iter().zip(&pointed.values).enumerate().map(|(i, ((name, _), value))| {
+                // The name of a lone one is right above it.
+                if single { ("Average", p.accent, *value) } else { (*name, p.series(i), *value) }
+            });
+            let highest = single.then_some(("Highest", p.accent.alpha(0.35), pointed.highest));
+            let rows = named.chain(highest).enumerate().map(|(i, (name, color, value))| {
                 row()
                     .key(format!("at-{i}"))
                     .w_full()
@@ -136,7 +140,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                     .child(el().key("dot").size(8.0, 8.0).radius(p.corner(2.0)).fill(color))
                     .child(text(name).key("name").font(type_::HINT).color(p.t.text_secondary))
                     .child(el().key("space").grow(1.0).min_w(space::S2))
-                    .child(text(write(*value)).key("value").font(type_::VALUE).color(p.t.text))
+                    .child(text(write(value)).key("value").font(type_::VALUE).color(p.t.text))
             });
             let told = floating(p, col().key("chart-tip"))
                 .fill(p.menu)
@@ -291,6 +295,8 @@ struct Pointed {
     time: f64,
     /// Of each line. None where it has a gap.
     values: Vec<Option<f64>>,
+    /// The highest that a lone line's value stands for.
+    highest: Option<f64>,
 }
 
 impl Pointed {
@@ -310,8 +316,10 @@ impl Pointed {
             .filter_map(|(_, points)| near(pointer, points, step).map(|q| q[0]))
             .min_by(|a, b| (a - pointer).abs().total_cmp(&(b - pointer).abs()))
             .unwrap_or(pointer);
-        let values = lines.iter().map(|(_, points)| near(time, points, step / 2.0).map(|q| q[1])).collect();
-        Pointed { x: ((time - from) / span).clamp(0.0, 1.0) as f32, time, values }
+        let found: Vec<_> = lines.iter().map(|(_, points)| near(time, points, step / 2.0)).collect();
+        let highest = if let [lone] = found[..] { lone.map(|q| q[3]) } else { None };
+        let values = found.iter().map(|q| q.map(|q| q[1])).collect();
+        Pointed { x: ((time - from) / span).clamp(0.0, 1.0) as f32, time, values, highest }
     }
 
     /// The same in words. `label` names a line that has no name of its own.
@@ -320,7 +328,8 @@ impl Pointed {
             let name = if lines.len() == 1 { label } else { name };
             format!("{name} {}", value.map_or("not recorded".into(), |v| say(metric, v)))
         };
-        let values: Vec<_> = lines.iter().zip(&self.values).map(one).collect();
+        let mut values: Vec<_> = lines.iter().zip(&self.values).map(one).collect();
+        values.extend(self.highest.map(|v| format!("highest {}", say(metric, v))));
         format!("{}: {}", ago(self.time), values.join(", "))
     }
 }

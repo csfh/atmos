@@ -129,6 +129,13 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
             }
             continue;
         }
+        // Charts have a card each, so what is said of all of them stands on the page itself.
+        if let Item::Note(note) = item
+            && aside.is_some()
+        {
+            shown.push(note_row(u.p, &item.key(), note).px(space::S1).py(0.0));
+            continue;
+        }
         if let Item::Chart(metric, label) = item {
             close(&mut shown, &mut gathered);
             charted.extend(charts::chart(u, *metric, label));

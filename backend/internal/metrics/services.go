@@ -24,7 +24,13 @@ func init() {
 		})
 	}
 	for _, verb := range []string{"start", "stop", "restart", "enable", "disable"} {
-		logs := func(_ *Host, a Args) string { return a.Text("name") }
+		// One of the same name may run for the machine and for the user. No name has a space or a bracket.
+		logs := func(_ *Host, a Args) string {
+			if a.Flag("user") {
+				return a.Text("name") + " (user)"
+			}
+			return a.Text("name") + " (system)"
+		}
 		did := ""              // its row shows it
 		if verb == "restart" { // it runs as before, so nothing else would tell
 			logs, did = nil, "The service restarted."

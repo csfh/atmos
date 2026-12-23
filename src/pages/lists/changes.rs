@@ -92,6 +92,15 @@ impl OfDisplay<'_> {
     }
 }
 
+/// A service in the log, such as `sshd.service (system)`. An older Atmos didn't write down whose it was.
+fn served(text: &str) -> String {
+    match text.rsplit_once(" (") {
+        Some((name, "user)")) => joined(&[&service_title(name), "your service"]),
+        Some((name, "system)")) => joined(&[&service_title(name), "system service"]),
+        _ => service_title(text),
+    }
+}
+
 /// What the log says about something that is on or off: `Firefox: Off`.
 struct Switched<'a> {
     action: Action,
@@ -321,7 +330,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let show = |text: &str| match metric.and_then(|m| Some((m, logged(m, text)?))) {
             Some((metric, value)) => named(s, metric, &value),
             None if switched.is_some() => switched.as_ref().map(Switched::title).unwrap_or_default(),
-            None if r.name.starts_with("services.") => service_title(text),
+            None if r.name.starts_with("services.") => served(text),
             None if r.name == Action::DisplaysArrange.name() => {
                 let told = arrange::told_change(text, &s.metrics.table::<DisplaysConnectedRow>());
                 told.unwrap_or_else(|| capital(text.strip_prefix("Displays: ").unwrap_or(text)))

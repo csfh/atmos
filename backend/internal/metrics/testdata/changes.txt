@@ -1058,11 +1058,11 @@ says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
 
 ## services.disable [name:sys-ok.service user:false]
-logs: sys-ok.service
+logs: sys-ok.service (system)
 $ systemctl disable sys-ok.service
 
 ## services.enable [name:usr-off.service user:true]
-logs: usr-off.service
+logs: usr-off.service (user)
 $ systemctl --user enable usr-off.service
 
 ## services.restart [name:sys-ok.service user:false]
@@ -1070,7 +1070,7 @@ says: The service restarted.
 $ systemctl restart sys-ok.service
 
 ## services.start [name:sys-off.service user:false]
-logs: sys-off.service
+logs: sys-off.service (system)
 $ systemctl start sys-off.service
 
 ## services.log [name:sys-bad.service user:false]
@@ -1083,7 +1083,7 @@ $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-
 refused: "a'; reboot; '.service" is not the name of a service
 
 ## services.stop [name:usr-ok.service user:true]
-logs: usr-ok.service
+logs: usr-ok.service (user)
 $ systemctl --user stop usr-ok.service
 
 ## software.add []

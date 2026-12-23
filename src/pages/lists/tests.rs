@@ -278,13 +278,21 @@ fn all_that_atmosd_logs_has_a_name() {
 
     let mut s = AppState::default();
     let rows = json!([
+        {"id": "4", "name": "services.stop", "was": null, "now": "dbus-broker.service (system)", "at": 4},
+        {"id": "3", "name": "services.enable", "was": null, "now": "app-print\\x2dapplet@autostart.service (user)", "at": 3},
         {"id": "2", "name": "services.stop", "was": null, "now": "app-print\\x2dapplet@autostart.service", "at": 2},
         {"id": "1", "name": "displays.arrange", "was": null, "now": "", "at": 1},
     ]);
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let all = changes(&s);
     let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), e.detail.as_str(), e.buttons.len())).collect();
-    assert_eq!(said, [("Services: Stopped", "print-applet", 0), ("Displays: Arrangement", "", 0)]);
+    let expected = [
+        ("Services: Stopped", "dbus-broker · system service", 0),
+        ("Services: Starts automatically", "print-applet · your service", 0),
+        ("Services: Stopped", "print-applet", 0),
+        ("Displays: Arrangement", "", 0),
+    ];
+    assert_eq!(said, expected);
     assert_eq!(all[0].mark, Some(Mark::Page(Hub::Services)));
 }
 

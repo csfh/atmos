@@ -134,7 +134,8 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
 
 pub fn variables(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<EnvironmentVariablesRow>();
-    all.sort_by_key(|r| !r.mine);
+    // What begins so is for a program's own use, or a shell's.
+    all.sort_by_key(|r| (!r.mine, r.name.starts_with('_')));
     let entry = |r: EnvironmentVariablesRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
         let entry = Entry::new(r.name.clone(), r.name.clone()).detail(r.value.clone());

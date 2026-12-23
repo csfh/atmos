@@ -1093,3 +1093,16 @@ fn services_are_in_the_order_of_their_names() {
         assert_eq!(names, want);
     }
 }
+
+/// What programs and shells keep for themselves is not what anybody looks for.
+#[test]
+fn internal_variables_come_last() {
+    let row = |name: &str, mine: bool| json!({"name": name, "value": "1", "mine": mine});
+    let rows =
+        vec![row("_", false), row("__MISE_EXE", false), row("EDITOR", false), row("PATH", false), row("_MINE", true)];
+    let mut s = machine(Hub::Environment);
+    s.metrics.put(Metric::EnvironmentVariables, Reading { rows, ..reading(State::Ok, []) });
+    let entries = atmos::pages::list_of(Hub::Environment, "list environment.variables").unwrap().entries(&s);
+    let names: Vec<_> = entries.iter().map(|e| e.title.as_str()).collect();
+    assert_eq!(names, ["_MINE", "EDITOR", "PATH", "_", "__MISE_EXE"]);
+}

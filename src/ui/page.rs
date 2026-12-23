@@ -627,6 +627,9 @@ const RESULTS: usize = 6;
 /// The room a list takes with nothing searched for and nothing more shown.
 fn room(s: &AppState, list: &List) -> Room {
     let all = list.entries(s);
+    if all.is_empty() && is_moot(s, list) {
+        return Room::NONE;
+    }
     let shown = if all.len() <= FIRST + 2 { all.len() } else { FIRST };
     /// The line between two rows of an entry. It is thinner on some screens, which matters little.
     const HAIR: f32 = 1.0;
@@ -642,6 +645,10 @@ fn room(s: &AppState, list: &List) -> Room {
     Room { rows: heights.len(), height: heights.iter().sum(), low }
 }
 
+fn is_moot(s: &AppState, list: &List) -> bool {
+    list.table().is_some_and(|table| pages::is_moot(s, table))
+}
+
 fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let (s, p) = (u.s, u.p);
     let mut out = Vec::new();
@@ -651,6 +658,9 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let now = list.table().map(|table| s.metrics.get(table));
     if reads {
         let room = s.prefs.lists.get(&room_key(s.active_hub, key)).copied();
+        if room == Some(Room::NONE) || is_moot(s, list) {
+            return out;
+        }
         out.extend(skeleton_items(p, key, list.table().is_some_and(pages::marked), list.find.is_some(), room));
         if let Some(heads) = list.heads.filter(|_| room.is_none_or(|room| room.rows > 0)) {
             // Below the search, which is there if there is one row too many.
@@ -660,12 +670,14 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             let beside = matches!(heads.beside, Columns::Switches(_)).then(Beside::default);
             out.insert(above, heads_row(u, key, heads, beside, None));
         }
+    } else if all.is_empty() && is_moot(s, list) {
+        // Also where atmosd says why.
+        return out;
     } else if let Some(remark) = now.and_then(remark) {
         out.push(note_row(p, &safe(key), &remark));
     } else if all.is_empty() {
-        let off = list.table().and_then(|table| pages::none_as(s, table));
         let row = if list.well { good_row } else { note_row };
-        out.push(row(p, &safe(key), off.unwrap_or(list.none)));
+        out.push(row(p, &safe(key), list.none));
     }
     let find = list.find.filter(|_| all.len() > pages::SEARCHED);
     let query = if find.is_some() { s.typed(key).trim().to_lowercase() } else { String::new() };

@@ -22,6 +22,11 @@ pub struct Room {
     pub low: u32,
 }
 
+impl Room {
+    /// Of a list that isn't there at all. One without rows has a line that says so.
+    pub const NONE: Room = Room { rows: 0, height: 0.0, low: 1 };
+}
+
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {

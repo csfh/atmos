@@ -139,12 +139,13 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     }
 }
 
-/// Why a table can have no rows now, whatever there is.
-pub fn none_as(s: &AppState, table: Metric) -> Option<&'static str> {
+/// Whether a table can have no rows now, whatever there is. The button above it, which looks for them, says
+/// what to turn on first.
+pub fn is_moot(s: &AppState, table: Metric) -> bool {
     let off = |radio| s.metrics.flag(radio) == Some(false);
     match table {
-        Metric::NetworkWifiNetworks if off(Metric::NetworkWifi) => Some("Wi-Fi is off"),
-        Metric::BluetoothNearby if off(Metric::BluetoothPowered) => Some("Bluetooth is off"),
-        _ => None,
+        Metric::NetworkWifiNetworks => off(Metric::NetworkWifi),
+        Metric::BluetoothNearby => off(Metric::BluetoothPowered),
+        _ => false,
     }
 }

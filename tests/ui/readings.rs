@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, texts};
+use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, texts, unread};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -106,7 +106,7 @@ fn a_package_without_a_size_has_none() {
     assert_eq!(after("unknown")[..2], ["2.0", "Remove"]);
 }
 
-/// With Wi-Fi or Bluetooth off, what needs it says so and can't be pressed.
+/// With Wi-Fi or Bluetooth off, what needs it says so and can't be pressed. The list has nothing to add.
 #[test]
 fn what_needs_a_radio_waits_for_it() {
     let scans = [
@@ -131,9 +131,23 @@ fn what_needs_a_radio_waits_for_it() {
         assert!(asked(&mut rt).is_object());
 
         let mut rt = shown(false);
-        assert!(!ready(&rt) && [&off, &first].iter().all(|say| texts(&rt).contains(say)), "{hub:?}");
+        assert!(!ready(&rt) && texts(&rt).contains(&first) && !texts(&rt).contains(&off), "{hub:?}");
+        let list = format!("/list {}", table.name());
+        let line = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.contains(&list));
+        assert!(!line(&rt) && line(&shown(true)), "{hub:?}");
+        // Nor what atmosd says of it then.
+        let why = Reading { reason: Some(format!("{name} is off")), ..reading(State::Unavailable, []) };
+        rt.state.metrics.put(table, why);
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(!line(&rt) && !texts(&rt).contains(&off), "{hub:?}");
         press(&mut rt, scan);
         assert!(rt.state.metrics.unsent.is_empty(), "{hub:?} asked for it");
+
+        // Nor is there room for it the next time, before anything is read.
+        let mut s = machine(hub);
+        s.prefs.remember_lists(vec![(atmos::ui::page::room_key(hub, &list[1..]), atmos::prefs::Room::NONE)]);
+        assert!(!line(&app(unread(hub, s.prefs), (1040.0, 2000.0))), "{hub:?}");
     }
 }
 

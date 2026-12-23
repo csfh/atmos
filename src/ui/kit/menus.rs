@@ -95,7 +95,7 @@ pub fn picker(
         .press(p.t.press)
         .on_press_tx(move |s: &mut AppState, tx: &mut Tx| opens(s, "", Some(chosen.clone()), tx))
         .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            if ev.key == Key::Enter && ev.mods == Mods::default() {
+            if opens_menu(ev) {
                 if !tx.key_repeat() {
                     types(s, "", Some(now.clone()), tx);
                 }
@@ -118,6 +118,11 @@ pub fn picker(
             type_::LABEL,
         )))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
+}
+
+/// Whether a key opens the menu of the button that it is pressed on. Space does too, as it presses it.
+pub fn opens_menu(ev: &KeyEvent) -> bool {
+    matches!(ev.key, Key::Enter | Key::Up | Key::Down) && ev.mods == Mods::default()
 }
 
 /// The letter that a key types, if it isn't part of a shortcut.

@@ -8,7 +8,7 @@ use super::AppState;
 use super::levels::Lever;
 use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, Value, Work};
 use crate::pages::{self};
-use crate::scale;
+use crate::scale::{self, Scale};
 
 /// What lies over the page.
 #[derive(Clone, Debug)]
@@ -317,6 +317,31 @@ impl AppState {
         if !matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if self.wants_answer(dialog)) {
             self.dismiss();
         }
+    }
+
+    /// Takes the number in the open dialog some steps of its slider up or down, to be typed over. False if
+    /// it asks for something else.
+    pub fn step_value(&mut self, steps: f64) -> bool {
+        let Some(Overlay::Dialog(dialog)) = &self.overlay else { return false };
+        let metric = match &dialog.target {
+            Target::Set(metric) if metric.kind() == Kind::Level => *metric,
+            Target::Level(lever) => lever.metric,
+            _ => return false,
+        };
+        let Some(field) = dialog.fields.first() else { return false };
+        if !matches!(dialog.step, Step::Sent(_)) {
+            let (key, had) = (field.key(), self.now(&dialog.target, field));
+            // From what it is now if there is no number.
+            let from = scale::read(metric, self.typed(&key)).or_else(|| scale::read(metric, &had));
+            let scale = Scale::of(metric);
+            let to = scale.stepped(from.unwrap_or(scale.min), steps);
+            let edit = self.field(&key);
+            edit.set_selection(0, edit.text.len());
+            edit.insert(&pages::write(metric, &Value::Number(to)));
+            edit.set_selection(0, edit.text.len());
+            self.reconsider();
+        }
+        true
     }
 
     /// Something is typed in the open dialog, so it takes back why it was refused. While what it

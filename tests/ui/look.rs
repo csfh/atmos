@@ -96,7 +96,7 @@ fn wallpapers_are_chosen_by_their_picture() {
     let mut rt = app(s, (1040.0, 2000.0));
     let names = |rt: &Runtime<AppState>| texts(rt).into_iter().filter(|t| t.starts_with("Number")).collect::<Vec<_>>();
     assert_eq!(names(&rt), ["Number 8", "Number 0", "Number 1", "Number 2", "Number 3", "Number 4"]);
-    press(&mut rt, "more-wallpapers");
+    press(&mut rt, "wallpapers more");
     settle(&mut rt);
     assert_eq!(names(&rt), (0..10).map(|i| format!("Number {i}")).collect::<Vec<_>>());
 

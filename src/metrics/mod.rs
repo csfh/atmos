@@ -10,8 +10,8 @@ mod link;
 pub mod wire;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -450,6 +450,8 @@ pub struct Feed {
     unmade: Vec<Made>,
     /// What each setting was last asked to be, whatever came of it.
     tried: BTreeMap<Metric, Value>,
+    /// What a setting is about to be, which isn't asked for yet.
+    pub ahead: Option<(Metric, Value)>,
     /// Whether what arrived last had been waited for, with placeholders where it is now.
     pub awaited: bool,
     /// Whether [`Feed::put`] has put in a reading since.
@@ -574,6 +576,22 @@ impl Feed {
             self.made.remove(0);
         }
         self.made.push(Made { id, key: key.into(), was, now, at, again: false });
+    }
+
+    /// The latest change that can be taken back.
+    pub fn last_made(&self) -> Option<u32> {
+        self.made.last().map(|made| made.id)
+    }
+
+    /// Makes the latest change one with the one before it, if that is `first`.
+    pub fn join(&mut self, first: Option<u32>) {
+        if let [.., before, last] = &mut self.made[..]
+            && Some(before.id) == first
+            && before.key == last.key
+        {
+            last.was = before.was.clone();
+            self.made.remove(self.made.len() - 2);
+        }
     }
 
     /// What [`Feed::go`] would ask for.
@@ -740,9 +758,10 @@ impl Feed {
         self.jobs.values().rev().find_map(|job| job.sets.as_ref().filter(|(m, _)| *m == metric).map(|(_, v)| v))
     }
 
-    /// The value to show: the one being set, or the one last read.
+    /// The value to show: the one that is about to be set, or being set, or the one last read.
     pub fn value(&self, metric: Metric) -> Option<&Value> {
-        self.wanted(metric).or_else(|| self.get(metric).value())
+        let ahead = self.ahead.as_ref().filter(|(of, _)| *of == metric).map(|(_, value)| value);
+        ahead.or_else(|| self.wanted(metric)).or_else(|| self.get(metric).value())
     }
 
     pub fn flag(&self, metric: Metric) -> Option<bool> {
@@ -985,7 +1004,8 @@ mod tests {
 
     #[test]
     fn long_times_are_told_in_months_and_years() {
-        let hours = [(1.0, "1 hour"), (47.0, "47 hours"), (48.0, "2 days"), (900.0, "37 days"), (12_000.0, "16 months")];
+        let hours =
+            [(1.0, "1 hour"), (47.0, "47 hours"), (48.0, "2 days"), (900.0, "37 days"), (12_000.0, "16 months")];
         for (hours, want) in hours.into_iter().chain([(17_540.0, "2 years"), (26_000.0, "2 years")]) {
             assert_eq!(span(hours * 3600.0), want);
         }

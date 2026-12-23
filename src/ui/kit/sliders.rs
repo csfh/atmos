@@ -12,6 +12,24 @@ use crate::theme::Paint;
 
 const KNOB: f32 = 16.0;
 
+/// As far as Page Up and Page Down go, which not every keyboard has. Shift and an arrow go as far.
+const LEAP: f64 = 10.0;
+
+/// How many steps a key takes the value of a slider while it is typed.
+pub fn slider_steps(ev: &KeyEvent) -> Option<f64> {
+    if (Mods { shift: false, ..ev.mods }) != Mods::default() {
+        return None;
+    }
+    let far = if ev.mods.shift { LEAP } else { 1.0 };
+    match ev.key {
+        Key::Up => Some(far),
+        Key::Down => Some(-far),
+        Key::PageUp => Some(LEAP),
+        Key::PageDown => Some(-LEAP),
+        _ => None,
+    }
+}
+
 /// Sets a level. Dragging shows where it would go and sets it once, on release: a change can
 /// take the machine a moment. `held` says that it is being dragged, and `rests` that it has no effect
 /// for now.
@@ -24,17 +42,19 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
 
     let about = label.to_string();
     let (keys, ends) = (scale.clone(), scale.clone());
+    let step = move |s: &mut AppState, steps: f64, tx: &mut Tx| {
+        // The knob is where the key took it, also while the key is held.
+        tx.instant();
+        let now = s.moved(&by_step).or(s.level(&by_step)).unwrap_or(value);
+        let next = keys.stepped(now, steps);
+        if next != now {
+            s.nudge(&by_step, next);
+        }
+    };
+    let leap = step.clone();
     slider_look(p, w, &lever, label, value, said, (held, rests))
         .focusable(true)
-        .on_step(move |s: &mut AppState, steps, tx| {
-            // The knob is where the key took it, also while the key is held.
-            tx.instant();
-            let now = s.moved(&by_step).or(s.level(&by_step)).unwrap_or(value);
-            let next = keys.stepped(now, f64::from(steps));
-            if next != now {
-                s.nudge(&by_step, next);
-            }
-        })
+        .on_step(move |s: &mut AppState, steps, tx| step(s, f64::from(steps), tx))
         .on_step_limit(move |s: &mut AppState, most, tx| {
             tx.instant();
             let now = s.moved(&by_limit).or(s.level(&by_limit)).unwrap_or(value);
@@ -43,7 +63,16 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
                 s.nudge(&by_limit, end);
             }
         })
-        .on_key(move |s: &mut AppState, ev: &KeyEvent, _: &mut Tx| {
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            if ev.mods == (Mods { shift: true, ..Mods::default() }) {
+                let way = match ev.key {
+                    Key::Right | Key::Up => LEAP,
+                    Key::Left | Key::Down => -LEAP,
+                    _ => return false,
+                };
+                leap(s, way, tx);
+                return true;
+            }
             let types = ev.key == Key::Enter && ev.mods == Mods::default();
             if types {
                 s.ask_value(&asked, &about);

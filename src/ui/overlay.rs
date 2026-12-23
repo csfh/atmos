@@ -1,7 +1,9 @@
 //! What lies over the page: dialogs, and the bar that asks whether to keep a change.
 
 use rune::tok::space;
-use rune::{Color, El, ScrollSpec, Spring, SpringPair, TextEdit, Transition, Tx, Vec2, col, el, icon, row, text};
+use rune::{
+    Color, El, Key, KeyEvent, ScrollSpec, Spring, SpringPair, TextEdit, Transition, Tx, Vec2, col, el, icon, row, text,
+};
 
 use crate::arrange;
 use crate::hub::Hub;
@@ -11,7 +13,7 @@ use crate::state::{AppState, Dialog, Field, Step, Toast};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Pressed, RING, ROW_PAD, Ui, Weight, bare, boxed, button, field, floating, icon_button, pops, prose, safe, scrim,
-    sentence, together, told_whole,
+    sentence, slider_steps, together, told_whole,
 };
 use crate::ui::{LANDING, icons};
 
@@ -58,7 +60,10 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         let focused = s.fields.get(&key).is_some_and(|edit| edit.focused);
         let mut input = field(p, s, &key, &label, "")
             .on_input_change(|s: &mut AppState, _: &mut Tx| s.reconsider())
-            .on_submit(|s: &mut AppState, _: &mut Tx| s.accept());
+            .on_submit(|s: &mut AppState, _: &mut Tx| s.accept())
+            .on_input_key(|s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+                slider_steps(ev).is_some_and(|steps| s.step_value(steps)) || tabbed(s, ev, tx)
+            });
         if matches!(dialog.step, Step::Sent(_)) {
             input = input.read_only(true).caret(Color::TRANSPARENT, p.accent.alpha(0.3));
         }
@@ -72,7 +77,10 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             input = input.invalid(true).description(refused.cloned().unwrap_or(wants.clone()));
         }
         let filled = boxed(p, s, &key, input).gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
+        // Its field is a target as large as both.
+        let to = key.clone();
         let written = text(label).key("label").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden();
+        let written = written.on_press(move |s: &mut AppState| s.enter_field(&to));
         body = body.child(
             col()
                 .key(format!("{key}-field"))
@@ -105,7 +113,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .child(button(p, "dialog-accept", accept, weight, !busy).pressed(AppState::accept));
     let panel = col()
         .key("dialog")
-        .role("dialog")
+        // One that only asks whether to go on interrupts, and is announced as such.
+        .role(if dialog.fields.is_empty() { "alertdialog" } else { "dialog" })
         .label(dialog.title.clone())
         // What it is about to do is read as it opens, not only by who looks for it.
         .description(dialog.body.clone())
@@ -116,6 +125,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .gap(space::S6 - AROUND)
         .fill(p.t.card)
         .modal(!s.wants_answer(dialog), AppState::dismiss)
+        // The window doesn't hear the keys that are pressed in here, and this none of its fields.
+        .on_key(tabbed)
         .child(body)
         .child(buttons);
     let mut layer = u.layer.borrow_mut();
@@ -124,6 +135,14 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let place =
         el().key("dialog-layer").absolute(0.0, 0.0).w_full().h_full().padding(EDGE).center().child(floating(p, panel));
     layer.push(pops(place, Vec2::new(0.5, 0.5), 0.0));
+}
+
+/// Tab in a dialog is about to come to a field, whose text is then typed over.
+fn tabbed(s: &mut AppState, ev: &KeyEvent, _: &mut Tx) -> bool {
+    if ev.key == Key::Tab {
+        s.select_fields();
+    }
+    false
 }
 
 /// The button in a field for a password that shows what was typed, or hides it again. Whoever types

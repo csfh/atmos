@@ -15,9 +15,9 @@ use crate::state::{AppState, Dialog, Span, Step, Target};
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    CONTROL, LIVE, Pressed, Progress, ROW_PAD, Ringed, TILE_PAD, TIP_DELAY, Ui, Weight, bare, button, card,
-    charge_meter, grid, icon_button, meter, note_row, nothing, placeholder, prose, rows, safe, segmented, sentence,
-    setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped, told_whole, value_row,
+    self, CONTROL, LIVE, Pressed, Progress, ROW_PAD, Rest, Ringed, TILE_PAD, TIP_DELAY, Ui, bare, card, charge_meter,
+    grid, icon_button, meter, note_row, nothing, placeholder, prose, rows, safe, segmented, sentence, setting_row,
+    skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped, told_whole, value_row,
 };
 use crate::ui::page::{link_row, remark, wellness_row};
 
@@ -378,6 +378,7 @@ fn themes(u: &Ui) -> El {
     all.insert(0, first);
     let count = all.len();
     let shown = if s.shown.contains_key("themes") { count } else { THEMES.min(count) };
+    let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
     all.truncate(shown);
     // How a change went is told on the card that was picked, if it shows.
     let attempt = s.metrics.attempt(Metric::AppearanceTheme);
@@ -393,15 +394,11 @@ fn themes(u: &Ui) -> El {
     // Arrow keys press the radios they come to. Applying a theme on the way to another is too
     // much, so these are cells, which wait for Space.
     out = out.child(grid("themes", u.columns(3, 2), cards).role("grid").label("Theme").focus_group());
-    if shown < count {
-        let more = button(p, "more-themes", &format!("Show all {count} themes"), Weight::Quiet, true).pressed(
-            move |s: &mut AppState| {
-                s.shown.insert("themes".into(), count);
-            },
-        );
-        out = out.child(row().key("more").w_full().justify_center().child(more));
-    }
-    out
+    // Without a next one all of them show.
+    out.children((count > THEMES).then(|| {
+        let which = next.map_or(Rest::Fewer, Rest::More);
+        kit::rest(p, "themes", count, "themes", which)
+    }))
 }
 
 /// `lead` is the theme that comes first, and `work` how picking this one is going.
@@ -510,6 +507,8 @@ fn wallpapers(u: &Ui) -> El {
         return rows(p, vec![note_row(p, "no-wallpapers", &said.unwrap_or("No wallpapers".into()))]);
     }
     let count = all.len();
+    let card_key = |w: &AppearanceWallpapersRow| format!("wallpaper-{}", safe(&w.file));
+    let every: Vec<_> = all.iter().map(card_key).collect();
     if !s.shown.contains_key("wallpapers") && count > WALLPAPERS {
         let mut used: Vec<_> = s.used_wallpapers.iter().map(String::as_str).collect();
         if !used.contains(&now) {
@@ -519,8 +518,8 @@ fn wallpapers(u: &Ui) -> El {
         in_sight(&mut all, &used);
     }
     let attempt = s.metrics.attempt(METRIC);
-    let shown = all.len();
-    let keys: Vec<_> = all.iter().map(|w| format!("wallpaper-{}", safe(&w.file))).collect();
+    let keys: Vec<_> = all.iter().map(card_key).collect();
+    let next = every.into_iter().find(|key| !keys.contains(key));
     let cards = all.into_iter().enumerate().map(|(i, w)| {
         let image = match w.preview.is_empty() {
             true => None,
@@ -557,11 +556,9 @@ fn wallpapers(u: &Ui) -> El {
         }
     });
     let cards = grid("wallpapers", columns, cards).role("grid").label("Wallpaper").focus_group();
-    let rest = (shown < count).then(|| {
-        let all = button(p, "more-wallpapers", &format!("Show all {count} wallpapers"), Weight::Quiet, true);
-        more(all.pressed(move |s: &mut AppState| {
-            s.shown.insert("wallpapers".into(), count);
-        }))
+    let rest = (count > WALLPAPERS).then(|| {
+        let which = next.map_or(Rest::Fewer, Rest::More);
+        kit::rest(p, "wallpapers", count, "wallpapers", which)
     });
     block(cards, rest)
 }
@@ -745,7 +742,7 @@ pub fn accents(u: &Ui) -> El {
             .fill(hex(color).unwrap_or(p.accent))
             .hover(p.t.hover)
             .press_scale(0.92)
-            .on_press(move |s: &mut AppState| s.metrics.set(METRIC, Value::Text(name.into())));
+            .on_press(move |s: &mut AppState| s.pick(METRIC, name));
         dots = dots.child(tipped(u, dot, &key, &spoken, (Side::Top, TIP_DELAY)));
     }
     let progress = Progress::of(u, [METRIC.name()]);

@@ -105,6 +105,19 @@ fn keys_move_a_slider_and_set_it_once_they_rest() {
     assert_eq!(sent(&mut rt), [min + 8.0 * step]);
     assert_eq!((rt.state.nudged.clone(), rt.state.metrics.number(metric)), (None, Some(min + 8.0 * step)));
 
+    // Ten steps at once, and not past the end.
+    let shift = |rt: &mut Runtime<AppState>, key: Key| {
+        rt.key(KeyEvent { key, mods: Mods { shift: true, ..Mods::default() } });
+        rest(rt);
+        rest(rt);
+    };
+    shift(&mut rt, Key::Right);
+    assert_eq!(sent(&mut rt), [min + 18.0 * step]);
+    shift(&mut rt, Key::Down);
+    assert_eq!(sent(&mut rt), [min + 8.0 * step]);
+    shift(&mut rt, Key::Left);
+    assert_eq!(sent(&mut rt), [min]);
+
     key(&mut rt, Key::End);
     key(&mut rt, Key::Home);
     rest(&mut rt);

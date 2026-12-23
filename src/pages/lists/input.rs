@@ -21,6 +21,7 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
         entry("Keep a change that is asked about", "Ctrl + Enter"),
         entry("Take back the last change", "Ctrl + Z"),
         entry("Make it again", "Ctrl + Shift + Z"),
+        entry("Move a slider ten steps", "Shift + Left").keys("Shift + Right"),
         entry("Type a value on a slider", "Enter"),
         entry("Close, or clear the search", "Esc"),
     ]

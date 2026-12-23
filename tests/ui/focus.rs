@@ -349,3 +349,118 @@ fn what_is_shown_has_the_focus() {
     settle(&mut rt);
     assert_ne!(rt.state.active_hub, Hub::Security, "Down goes to the next page");
 }
+
+/// A tooltip waits until the pointer rests. The next one doesn't, if the pointer comes from one: along
+/// a row of icons each says at once what it is.
+#[test]
+fn the_next_tooltip_comes_at_once() {
+    let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
+    rt.poll = Some(atmos::live::poll);
+    let tip =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
+    let frames = |rt: &mut Runtime<AppState>, seconds: f32| {
+        (0..(seconds * 60.0).round() as usize).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    };
+    let point = |rt: &mut Runtime<AppState>, key: Option<&str>| {
+        let (x, y) = key.map_or((1030.0, 1590.0), |key| rt.find(key).unwrap());
+        rt.pointer_move(x, y);
+    };
+    point(&mut rt, Some("accent-blue"));
+    frames(&mut rt, 0.2);
+    assert_eq!(tip(&rt), None, "it doesn't wait");
+    frames(&mut rt, 0.4);
+    assert_eq!(tip(&rt).as_deref(), Some("Blue"));
+
+    // Across the gap between them.
+    point(&mut rt, None);
+    frames(&mut rt, 0.1);
+    assert_eq!(rt.state.tip, None);
+    point(&mut rt, Some("accent-teal"));
+    frames(&mut rt, 0.1);
+    assert_eq!(tip(&rt).as_deref(), Some("Teal"));
+    // It stays while the pointer does, and no longer, however long that is.
+    for rests in [0.1, 0.3, 0.4, 0.5, 0.7, 1.0] {
+        point(&mut rt, Some("accent-red"));
+        frames(&mut rt, 0.6);
+        point(&mut rt, None);
+        frames(&mut rt, 0.1);
+        point(&mut rt, Some("accent-teal"));
+        frames(&mut rt, rests);
+        assert_eq!(rt.state.tip.as_deref(), Some("accent-teal"), "{rests}");
+        point(&mut rt, None);
+        frames(&mut rt, 0.5);
+        assert_eq!((tip(&rt), &rt.state.tip), (None, &None), "after {rests}");
+    }
+
+    // After a while the next one waits again.
+    point(&mut rt, None);
+    frames(&mut rt, 0.5);
+    point(&mut rt, Some("accent-green"));
+    frames(&mut rt, 0.2);
+    assert_eq!(tip(&rt), None);
+    frames(&mut rt, 0.4);
+    assert_eq!(tip(&rt).as_deref(), Some("Green"));
+}
+
+/// A button at the top that has nothing left to do keeps the keyboard, if it was just pressed. Tab goes on
+/// from there, and passes it by from then on.
+#[test]
+fn a_button_that_is_spent_keeps_the_focus() {
+    let focused = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
+    };
+    // All that Tab comes to until it is back at the first.
+    let round = |rt: &mut Runtime<AppState>| {
+        let mut all: Vec<String> = Vec::new();
+        loop {
+            key(rt, Key::Tab);
+            settle(rt);
+            let on = focused(rt);
+            if all.contains(&on) {
+                return all;
+            }
+            all.push(on);
+        }
+    };
+    let off = |rt: &Runtime<AppState>, key: &str| {
+        let all = super::spoken(rt);
+        let node = all.iter().map(|(node, _)| node).find(|node| node["key"] == key).unwrap();
+        node["states"].as_array().is_some_and(|states| states.contains(&json!("disabled")))
+    };
+    for (buttons, by) in [
+        (["take-back", "make-again"], Key::Enter),
+        (["take-back", "make-again"], Key::Text(" ".into())),
+        (["back", "forward"], Key::Enter),
+        (["back", "forward"], Key::Text(" ".into())),
+    ] {
+        let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        press(&mut rt, if buttons[0] == "back" { "nav-sound" } else { "input.natural_scroll" });
+        settle(&mut rt);
+        for button in buttons {
+            for _ in 0..80 {
+                if focused(&rt) == button {
+                    break;
+                }
+                key(&mut rt, Key::Tab);
+                settle(&mut rt);
+            }
+            assert!(focused(&rt) == button && !off(&rt, button), "{button}");
+            key(&mut rt, by.clone());
+            settle(&mut rt);
+            assert_eq!(focused(&rt), button, "{by:?}");
+            assert!(off(&rt, button), "{button}");
+            // Once more does nothing.
+            let (hub, asked) = (rt.state.active_hub, rt.state.metrics.unsent.len());
+            key(&mut rt, by.clone());
+            settle(&mut rt);
+            assert_eq!((rt.state.active_hub, rt.state.metrics.unsent.len()), (hub, asked));
+            key(&mut rt, Key::Tab);
+            settle(&mut rt);
+            assert!(!["", "search", button].contains(&focused(&rt).as_str()), "{button}: {}", focused(&rt));
+            round(&mut rt);
+            assert!(!round(&mut rt).iter().any(|on| on == button), "{button} is in the way");
+        }
+    }
+}

@@ -619,3 +619,108 @@ fn a_menu_opens_where_typing_leads() {
     key(&mut rt, Key::Enter);
     assert_eq!(asked(&mut rt)["value"], "Harbour");
 }
+
+/// The arrows open a menu from its button, as Enter and Space do, and in it letters lead to a line.
+#[test]
+fn a_menu_opens_with_the_arrows() {
+    let focused = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
+    };
+    for opener in [Key::Up, Key::Down, Key::Enter, Key::Text(" ".into())] {
+        for (hub, button, menu) in
+            [(Hub::Home, "live", "service"), (Hub::Input, "input.caps_lock-trigger", "input.caps_lock")]
+        {
+            let mut rt = app(machine(hub), (1040.0, 900.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            for _ in 0..60 {
+                if focused(&rt) == button {
+                    break;
+                }
+                key(&mut rt, Key::Tab);
+            }
+            assert_eq!(focused(&rt), button);
+            key(&mut rt, opener.clone());
+            settle(&mut rt);
+            assert!(matches!(&rt.state.overlay, Some(Overlay::Menu(of)) if of == menu), "{button} with {opener:?}");
+            assert!(rt.state.metrics.unsent.is_empty(), "{button} with {opener:?} chose something");
+            key(&mut rt, Key::Escape);
+            settle(&mut rt);
+            assert_eq!(focused(&rt), button);
+        }
+    }
+
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "live");
+    for (typed, line) in
+        [(Key::Text("r".into()), "service-restart"), (Key::Right, "service-restart"), (Key::Up, "service-collect")]
+    {
+        key(&mut rt, typed);
+        settle(&mut rt);
+        assert_eq!(focused(&rt), line);
+    }
+}
+
+/// Arrows choose what they come to. Held down, they show each choice, but set only the first and the
+/// last, and one step takes all of it back.
+#[test]
+fn choices_that_are_gone_through_are_one_change() {
+    let sent = |rt: &mut Runtime<AppState>, metric: Metric| -> Vec<String> {
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        all.iter().filter(|a| a["key"] == metric.name()).map(|a| a["value"].as_str().unwrap().into()).collect()
+    };
+    let rest = |rt: &mut Runtime<AppState>| (0..30).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    for (hub, metric, first, by) in [
+        (Hub::Appearance, Metric::AppearanceAccent, "accent-blue", ["teal", "green", "yellow", "orange"]),
+        (Hub::Input, Metric::InputAcceleration, "input.acceleration-default", ["flat", "adaptive", "default", "flat"]),
+    ] {
+        let start = first.rsplit('-').next().unwrap();
+        let open = || {
+            let mut rt = app(machine(hub), (1040.0, 1600.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            rt.poll = Some(atmos::live::poll);
+            rt.state.metrics.put(metric, single(State::Ok, Value::Text(start.into())));
+            rt.invalidate();
+            settle(&mut rt);
+            // What is chosen already isn't set again.
+            press(&mut rt, first);
+            assert!(sent(&mut rt, metric).is_empty(), "{first}");
+            rt
+        };
+
+        let mut rt = open();
+        for to in by {
+            key(&mut rt, Key::Right);
+            assert_eq!(rt.state.metrics.text(metric), Some(to), "it shows at once");
+            rt.frame(1.0 / 30.0);
+        }
+        assert_eq!(sent(&mut rt, metric), [by[0]], "the first doesn't wait");
+        rest(&mut rt);
+        // Back at the first one, there is nothing left to set.
+        let last = if by[3] == by[0] { vec![] } else { vec![by[3].to_string()] };
+        assert_eq!(sent(&mut rt, metric), last);
+        assert_eq!(rt.state.metrics.text(metric), Some(by[3]));
+
+        assert!(rt.state.go_over(false));
+        assert_eq!(sent(&mut rt, metric), [start], "one step takes all of it back");
+        assert!(!rt.state.go_over(false), "there is more to take back");
+        assert!(rt.state.go_over(true));
+        assert_eq!(sent(&mut rt, metric), [by[3]]);
+
+        // One after the other they are changes of their own.
+        let mut rt = open();
+        for to in &by[..2] {
+            key(&mut rt, Key::Right);
+            rest(&mut rt);
+            assert_eq!(sent(&mut rt, metric), [*to]);
+        }
+        assert!(rt.state.go_over(false));
+        assert_eq!(sent(&mut rt, metric), [by[0]]);
+
+        // Leaving the page sets it at once, rather than never.
+        let mut rt = open();
+        (0..2).for_each(|_| key(&mut rt, Key::Right));
+        press(&mut rt, "nav-home");
+        assert_eq!(sent(&mut rt, metric), by[..2]);
+    }
+}

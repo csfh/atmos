@@ -165,6 +165,8 @@ pub struct AppState {
     pub arranged: Option<Arranged>,
     /// The slider that the keyboard moves.
     pub nudged: Option<Nudged>,
+    /// The setting whose choices the keyboard goes through.
+    pub picked: Option<Picked>,
     /// How many rows of a long list are shown, by list.
     pub shown: BTreeMap<String, usize>,
     /// The lists that are in the other of their two orders, by table.
@@ -172,6 +174,11 @@ pub struct AppState {
     pub span: Span,
     /// What the pointer rests on that a tooltip can say more about, by its key.
     pub tip: Option<String>,
+    /// Whether there is one. Of a text it shows only if that is cut off.
+    pub tip_shown: Cell<bool>,
+    /// What the pointer has just left whose tooltip showed, by its key, and until when the next one comes
+    /// at once, on Rune's clock. The next frame sets that.
+    pub tip_left: Option<(String, Option<f64>)>,
     /// Since when atmosd is gone, on Rune's clock, and whether that is long enough to say so.
     pub gone: Option<(f64, bool)>,
     /// The button that copied something just now, by its key, and until when it says so, on Rune's
@@ -265,10 +272,13 @@ impl Default for AppState {
             held: None,
             arranged: None,
             nudged: None,
+            picked: None,
             shown: BTreeMap::new(),
             turned: Vec::new(),
             span: Span::default(),
             tip: None,
+            tip_shown: Cell::default(),
+            tip_left: None,
             gone: None,
             copied: None,
             hovered: None,
@@ -324,6 +334,22 @@ impl AppState {
         let edit = self.field(key);
         edit.clear();
         edit.focused = true;
+    }
+
+    /// Puts the keyboard in a field, after what is there.
+    pub fn enter_field(&mut self, key: &str) {
+        self.fields.values_mut().for_each(|edit| edit.focused = false);
+        let edit = self.field(key);
+        edit.set_selection(edit.text.len(), edit.text.len());
+        edit.focused = true;
+    }
+
+    /// Selects what is in the fields that the keyboard isn't in. The one that it comes to with Tab is then
+    /// typed over, as everywhere else.
+    pub fn select_fields(&mut self) {
+        for edit in self.fields.values_mut().chain([&mut self.search]).filter(|edit| !edit.focused) {
+            edit.set_selection(0, edit.text.len());
+        }
     }
 
     /// What a choice offers, with a readable name for each.

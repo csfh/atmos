@@ -6,7 +6,7 @@ use rune::tok::{motion, space};
 use rune::{El, Icon, Key, KeyEvent, Mods, Side, Transition, Tx, el, icon, row, text};
 
 use super::tips::{TIP_DELAY, tipped};
-use super::{CONTROL, Ringed, SWITCH, Ui};
+use super::{CONTROL, Ringed, SWITCH, Ui, safe};
 use crate::hub::Hub;
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
@@ -55,6 +55,8 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
 pub trait Pressed {
     fn pressed(self, f: impl Fn(&mut AppState) + 'static) -> El;
     fn pressed_tx(self, f: impl Fn(&mut AppState, &mut Tx) + 'static) -> El;
+    /// Also says whether it was a key.
+    fn pressed_by(self, f: impl Fn(&mut AppState, bool, &mut Tx) + 'static) -> El;
 }
 
 impl Pressed for El {
@@ -73,6 +75,21 @@ impl Pressed for El {
                     by_enter(s, tx);
                 }
                 enter
+            },
+        )
+    }
+
+    fn pressed_by(self, f: impl Fn(&mut AppState, bool, &mut Tx) + 'static) -> El {
+        let f = Rc::new(f);
+        let by_key = f.clone();
+        self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, false, tx)).on_key(
+            move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+                let presses = ev.key == Key::Enter || matches!(&ev.key, Key::Text(typed) if typed == " ");
+                let presses = presses && ev.mods == Mods::default();
+                if presses && !tx.key_repeat() {
+                    by_key(s, true, tx);
+                }
+                presses
             },
         )
     }
@@ -115,6 +132,45 @@ pub fn button(p: Paint, key: &str, label: &str, weight: Weight, enabled: bool) -
     let label = text(label).key("label").font(type_::LABEL).color(ink).transition(Transition::none()).a11y_hidden();
     let button = button.child(label);
     if enabled { button.hover(hover).press(press).press_scale(0.97) } else { button.dim(0.5) }
+}
+
+/// What stands under a list that is too long to show at once.
+pub enum Rest {
+    /// The others show at a press. The keyboard goes on with the first of them, which has this key.
+    More(String),
+    /// They do, and can go again.
+    Fewer,
+}
+
+/// The button under the first of a list that shows the others, or under all of them that leaves the
+/// first. It says how many of `what` there are.
+pub fn rest(p: Paint, list: &str, count: usize, what: &str, rest: Rest) -> El {
+    let (more, place) = (safe(&format!("{list} more")), safe(&format!("{list} rest")));
+    let (of, held) = (list.to_string(), place.clone());
+    let what = if what.is_empty() { String::new() } else { format!(" {what}") };
+    let button = match rest {
+        Rest::More(next) => {
+            let to = next.clone();
+            let label = format!("Show all {count}{what}");
+            button(p, &more, &label, Weight::Quiet, true).focus_return(next).pressed_by(move |s, by_key, _| {
+                s.shown.insert(of.clone(), usize::MAX);
+                // Nothing moves from under a pointer.
+                if by_key {
+                    s.scroll_to = Some(to.clone());
+                }
+            })
+        }
+        Rest::Fewer => {
+            let key = safe(&format!("{list} fewer"));
+            let button = button(p, &key, &format!("Show fewer{what}"), Weight::Quiet, true);
+            button.focus_return(more).pressed_by(move |s, _, tx| {
+                s.shown.remove(&of);
+                // The list goes from above it.
+                tx.keep_on_screen(held.clone());
+            })
+        }
+    };
+    row().key(place).w_full().justify_center().child(button)
 }
 
 /// The look of a switch. What holds it, `key`, is what is pressed, but the focus ring is here.

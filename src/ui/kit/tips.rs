@@ -20,7 +20,7 @@ pub fn tipped(u: &Ui, e: El, key: &str, what: &str, (side, delay): (Side, f32)) 
     if u.s.tip.as_deref() == Some(key) {
         tip(u, key, what, "", side);
     }
-    pointed(e, key, delay)
+    pointed(u, e, key, delay)
 }
 
 /// `tipped`, for what also has a shortcut, written like "Alt + Left".
@@ -28,7 +28,7 @@ pub fn tipped_with(u: &Ui, e: El, key: &str, what: &str, shortcut: &str, (side, 
     if u.s.tip.as_deref() == Some(key) {
         tip(u, key, what, shortcut, side);
     }
-    pointed(e.shortcut_hint(shortcut.replace(' ', "")), key, delay)
+    pointed(u, e.shortcut_hint(shortcut.replace(' ', "")), key, delay)
 }
 
 /// Has a tooltip say the whole of a text, `e`, while it is cut off. It gets `key`, which no other
@@ -37,25 +37,32 @@ pub fn told_whole(u: &Ui, e: El, key: &str, words: &str, font: TextStyle) -> El 
     if u.s.tip.as_deref() == Some(key) && cut_off(u, key, words, font) {
         tip(u, key, words, "", Side::Top);
     }
-    pointed(e.key(key), key, TIP_DELAY)
+    pointed(u, e.key(key), key, TIP_DELAY)
 }
 
 /// Remembers that the pointer rests on `e`, once it has for `delay` seconds. What it only passes, as
-/// a list scrolls under it, isn't told: each time would draw the whole page again.
-pub(super) fn pointed(e: El, key: &str, delay: f32) -> El {
+/// a list scrolls under it, isn't told: each time would draw the whole page again. Whoever comes
+/// from another tooltip is reading them, and doesn't wait again.
+fn pointed(u: &Ui, e: El, key: &str, delay: f32) -> El {
     let key = key.to_string();
-    let wait = Duration::from_secs_f32(delay);
+    // Not zero: Rune doesn't tell of the pointer leaving if there was no delay when it came, and is one now.
+    let wait = Duration::from_secs_f32(if u.s.tip_left.is_some() { 0.001 } else { delay });
     e.hover_delays(wait, Duration::ZERO).on_hover_change(move |s: &mut AppState, inside, _| {
         if inside {
             s.tip = Some(key.clone());
+            s.tip_shown.set(false);
         } else if s.tip.as_ref() == Some(&key) {
             s.tip = None;
+            if s.tip_shown.take() {
+                s.tip_left = Some((key.clone(), None));
+            }
         }
     })
 }
 
 fn tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side) {
     if u.s.overlay.is_none() {
+        u.s.tip_shown.set(true);
         show_tip(u, key, what, shortcut, side, 0.0, 6.0);
     }
 }

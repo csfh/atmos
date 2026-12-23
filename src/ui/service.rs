@@ -1,7 +1,7 @@
 //! How the service behind the pages is doing, at the top of the window, and what can be done with it.
 
 use rune::tok::space;
-use rune::{Align, Color, El, Side, Transition, Vec2, col, el, icon, row, text};
+use rune::{Align, Color, El, KeyEvent, Side, Transition, Tx, Vec2, col, el, icon, row, text};
 
 use crate::hub::Hub;
 use crate::metrics::{Metric, Work};
@@ -55,10 +55,21 @@ pub fn status(u: &Ui) -> El {
         .ringed(p, TRIGGER)
         .hover(p.t.hover)
         .press(p.t.press)
-        .pressed(|s: &mut AppState| s.overlay = Some(Overlay::Menu(MENU.into())))
+        .on_press(open_menu)
+        .on_key(|s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            let opens = kit::opens_menu(ev);
+            if opens && !tx.key_repeat() {
+                open_menu(s);
+            }
+            opens
+        })
         .child(el().key("dot").size(6.0, 6.0).radius(3.0).fill(color).children(ring).a11y_hidden())
         .child(text(said).key("status").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden())
         .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
+}
+
+fn open_menu(s: &mut AppState) {
+    s.overlay = Some(Overlay::Menu(MENU.into()));
 }
 
 fn menu(u: &Ui) {
@@ -105,7 +116,8 @@ fn menu(u: &Ui) {
         .justify_between()
         .gap(space::S3)
         .child(labels.child(hint).a11y_hidden())
-        .child(kit::toggle_switch(p, "service-collect switch", on == Some(true)));
+        // The highlight of the line says where the keyboard is.
+        .child(kit::toggle_switch(p, "service-collect switch", on == Some(true)).no_focus_ring());
     let collect = if can {
         collect.pressed(move |s: &mut AppState| {
             s.metrics.set(Metric::HistoryCollecting, crate::metrics::Value::Flag(on != Some(true)));
@@ -125,20 +137,14 @@ fn menu(u: &Ui) {
         if can { row.pressed(AppState::restart_service) } else { row }
     };
     let log = item(u, "service-log", "Show log", true).child(words("Show log")).pressed(AppState::show_service_log);
-    let items = col()
-        .key("items")
-        .w_full()
-        .gap(1.0)
-        .focus_group()
-        .child(collect)
-        .child(edge("edge").my(3.0))
-        .child(again)
-        .child(log);
+    let items = col().key("items").w_full().gap(1.0).child(collect).child(edge("edge").my(3.0)).child(again).child(log);
 
     let menu = col()
         .key("service-menu")
         .role("menu")
         .label("Service")
+        // Up, Down and letters move in it.
+        .focus_group()
         .w(280.0)
         .padding(4.0)
         .fill(p.menu)
@@ -167,7 +173,7 @@ fn item(u: &Ui, key: &str, label: &str, can: bool) -> El {
         .radius(5.0)
         .focusable(true)
         .disabled(!can);
-    if can { item.focus_highlight(p.selected).hover(p.t.hover).press(p.t.press) } else { item.opacity(0.5) }
+    if can { item.focus_highlight(p.selected).press(p.t.press) } else { item.opacity(0.5) }
 }
 
 impl AppState {

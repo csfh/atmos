@@ -72,18 +72,15 @@ impl Scale {
     }
 }
 
-/// What somebody typed for a value of a slider, as the nearest one it can have. A time without a
-/// unit is in minutes. Otherwise what to type instead.
-pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
-    let scale = Scale::of(metric);
-    let write = |v: f64| pages::write(metric, &Value::Number(v));
+/// What somebody typed for a value of a slider, whether it can have that or not. A time without a unit
+/// is in minutes.
+pub fn read(metric: Metric, text: &str) -> Option<f64> {
     let text = text.trim().to_lowercase();
-    let times = metric.unit() == Some(Unit::Seconds);
-    let value = match times {
-        true => time(&text),
-        false => {
+    let value = match metric.unit() {
+        Some(Unit::Seconds) => time(&text),
+        _ => {
             // Its own unit may be there, as it is written on the page.
-            let own = write(scale.max)
+            let own = pages::write(metric, &Value::Number(Scale::of(metric).max))
                 .to_lowercase()
                 .trim_start_matches(|c: char| !c.is_alphabetic() && !"%×/".contains(c))
                 .to_string();
@@ -96,8 +93,15 @@ pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
             number.map(|v| if metric.unit() == Some(Unit::Factor) && own == "%" { v / 100.0 } else { v })
         }
     };
-    let Some(value) = value.filter(|v| v.is_finite()) else {
-        return Err(match times {
+    value.filter(|v| v.is_finite())
+}
+
+/// [`read`], as the nearest value that the slider can have. Otherwise what to type instead.
+pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
+    let scale = Scale::of(metric);
+    let write = |v: f64| pages::write(metric, &Value::Number(v));
+    let Some(value) = read(metric, text) else {
+        return Err(match metric.unit() == Some(Unit::Seconds) {
             true => "Type a time, such as 7 min or 1 h 20 min".into(),
             false => format!("Type a number, such as {}", write(scale.at(0.5))),
         });

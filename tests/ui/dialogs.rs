@@ -1,6 +1,6 @@
 //! Dialogs, their fields, and choosing files.
 
-use rune::{Key, Runtime};
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
@@ -547,4 +547,148 @@ fn joining_says_which_field_is_wrong() {
         assert_eq!(above, about == name, "{reason}");
         assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("My Home", "password"));
     }
+}
+
+/// What only asks whether to go on is announced as an alert, with what it says, and starts on Cancel.
+/// What asks for something is a dialog, and starts in its field.
+#[test]
+fn a_confirmation_is_announced_as_an_alert() {
+    fn find<'a>(node: &'a Json, key: &str) -> Option<&'a Json> {
+        if node["key"] == key {
+            return Some(node);
+        }
+        node["children"].as_array()?.iter().find_map(|child| find(child, key))
+    }
+    for (hub, opener, role, first) in [
+        (Hub::Power, "power.shut_down button", "alert-dialog", "dialog-cancel"),
+        (Hub::System, "system.hostname button", "dialog", "dialog-value"),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 1200.0));
+        press(&mut rt, opener);
+        settle(&mut rt);
+        let Some(Overlay::Dialog(asks)) = rt.state.overlay.clone() else { panic!("{opener} asks nothing") };
+        let tree = rt.accessibility_json();
+        let panel = find(&tree, "dialog").unwrap();
+        assert_eq!((panel["role"].as_str(), panel["name"].as_str()), (Some(role), Some(&*asks.title)), "{panel}");
+        assert_eq!(panel["description"].as_str().unwrap_or_default(), asks.body);
+        let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap();
+        assert_eq!(focused.to_string(), first);
+    }
+}
+
+/// A press on the name of a field goes to the field, after what is there. Tab selects that, to be typed
+/// over.
+#[test]
+fn a_field_is_entered_by_its_name_and_by_tab() {
+    let mut rt = app(machine(Hub::Environment), (1040.0, 1600.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "environment.set button");
+    write(&mut rt, "EDITOR");
+    let on = |rt: &Runtime<AppState>| -> Vec<String> {
+        rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone()).collect()
+    };
+    for (field, typed) in [("dialog-value", "helix"), ("dialog-name", "S")] {
+        let [x, y, w, h] = rect_of(&rt, &format!("/{field}-field/label"));
+        rt.pointer_down(x + w / 2.0, y + h / 2.0);
+        rt.frame(1.0 / 60.0);
+        rt.pointer_up(x + w / 2.0, y + h / 2.0);
+        settle(&mut rt);
+        assert_eq!(on(&rt), [field]);
+        write(&mut rt, typed);
+    }
+    assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-value")), ("EDITORS", "helix"));
+
+    key(&mut rt, Key::Tab);
+    assert_eq!((on(&rt), rt.state.fields["dialog-value"].selected()), (vec!["dialog-value".to_string()], "helix"));
+    write(&mut rt, "vim");
+    assert_eq!(rt.state.typed("dialog-value"), "vim");
+    // Only what the keyboard comes to: what it leaves is as it was typed.
+    rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!((on(&rt), rt.state.fields["dialog-name"].selected()), (vec!["dialog-name".to_string()], "EDITORS"));
+    assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-value")), ("EDITORS", "vim"));
+}
+
+/// The search is typed over, too, by who comes back to it with Tab.
+#[test]
+fn tab_selects_what_was_searched_for() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "search");
+    write(&mut rt, "sound");
+    assert_eq!(rt.state.search.selected(), "");
+    let tab = |rt: &mut Runtime<AppState>, shift| {
+        rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } });
+        settle(rt);
+    };
+    tab(&mut rt, false);
+    assert!(!rt.state.search.focused);
+    tab(&mut rt, true);
+    assert!(rt.state.search.focused);
+    assert_eq!(rt.state.search.selected(), "sound");
+    write(&mut rt, "disks");
+    assert_eq!(rt.state.search.text, "disks");
+}
+
+/// Whatever a slider says its value is can be typed for it, so the arrows go on from there.
+#[test]
+fn a_slider_can_read_what_it_says() {
+    use atmos::scale::{Scale, read};
+    for metric in Metric::ALL.iter().copied().filter(|metric| metric.range().is_some()) {
+        let scale = Scale::of(metric);
+        let (mut at, mut seen) = (scale.min, 0);
+        loop {
+            let said = atmos::pages::write(metric, &Value::Number(at));
+            let next = scale.stepped(at, 1.0);
+            let heard = read(metric, &said).unwrap_or(f64::NAN);
+            assert_eq!(scale.stepped(heard, 1.0), next, "{metric:?} says {said:?} for {at}, and hears {heard}");
+            if next == at || seen > 2000 {
+                break;
+            }
+            (at, seen) = (next, seen + 1);
+        }
+    }
+}
+
+/// Where the value of a slider is typed, the arrows take it up and down as they do the slider, from what
+/// is typed there. It is set only once it is accepted.
+#[test]
+fn arrows_step_a_number_that_is_typed() {
+    let metric = Metric::WindowsGapsIn;
+    let mut rt = app(machine(Hub::Windows), (1040.0, 1200.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.state.metrics.put(metric, single(State::Ok, Value::Number(5.0)));
+    rt.state.ask_value(&metric.into(), "Inner gaps");
+    rt.invalidate();
+    settle(&mut rt);
+    let step = |rt: &mut Runtime<AppState>, to: Key, shift, said: &str| {
+        rt.key(KeyEvent { key: to, mods: Mods { shift, ..Mods::default() } });
+        settle(rt);
+        assert_eq!((rt.state.typed("dialog-value"), rt.state.fields["dialog-value"].selected()), (said, said));
+        assert!(rt.state.metrics.unsent.is_empty());
+    };
+    step(&mut rt, Key::Up, false, "6 px");
+    step(&mut rt, Key::Down, false, "5 px");
+    step(&mut rt, Key::Up, true, "15 px");
+    step(&mut rt, Key::PageDown, false, "5 px");
+    step(&mut rt, Key::PageDown, false, "0 px");
+    // Typing goes on from there, and so do they from what was typed. What was wrong with it is over.
+    write(&mut rt, "999");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"40 px is the most".to_string()));
+    step(&mut rt, Key::Down, false, "40 px");
+    assert!(!texts(&rt).contains(&"40 px is the most".to_string()));
+    write(&mut rt, "twelve");
+    step(&mut rt, Key::Up, false, "6 px");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt)["value"], json!(6.0));
+
+    // A name is no number.
+    let mut rt = app(machine(Hub::System), (1040.0, 1200.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "system.hostname button");
+    let had = rt.state.typed("dialog-value").to_string();
+    key(&mut rt, Key::Up);
+    assert_eq!(rt.state.typed("dialog-value"), had);
 }

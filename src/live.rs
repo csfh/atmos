@@ -71,6 +71,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.wake_after(Duration::from_secs_f64(seconds.max(0.0)));
     }
     let copied = copied(s, clock, tx);
+    let cooled = tips_cooled(s, clock, tx);
     let gone = gone(s, clock, tx);
     let nudged = nudged(s, clock, tx);
     let known = known(s, clock, tx);
@@ -87,6 +88,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || settled
         || told
         || copied
+        || cooled
         || gone
         || nudged
         || known
@@ -184,12 +186,13 @@ fn gone(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     *told
 }
 
-/// Sets where the keys took a slider once they rest. Says whether they do.
+/// Sets where the keys took a slider, or what they chose, once they rest. Says whether they do.
 fn nudged(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // Longer than between the repeats of a key, and than its first wait on most keyboards.
     const REST: f64 = 0.3;
-    let Some(nudged) = &mut s.nudged else { return false };
-    let left = *nudged.until.get_or_insert(clock + REST) - clock;
+    let (nudged, picked) = (s.nudged.as_mut().map(|n| &mut n.until), s.picked.as_mut().map(|p| &mut p.until));
+    let Some(until) = nudged.or(picked) else { return false };
+    let left = *until.get_or_insert(clock + REST) - clock;
     if left <= 0.0 {
         s.settle_nudge();
         return true;
@@ -201,10 +204,21 @@ fn nudged(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 /// Takes the word of a copy button back after a moment. Says whether it did.
 fn copied(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const SAID: f64 = 2.0;
-    let Some((_, until)) = &mut s.copied else { return false };
-    let left = *until.get_or_insert(clock + SAID) - clock;
+    is_over(&mut s.copied, SAID, clock, tx)
+}
+
+/// Has tooltips wait again, a moment after the last one. Says whether they do from now on.
+fn tips_cooled(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    const NEXT: f64 = 0.3;
+    is_over(&mut s.tip_left, NEXT, clock, tx)
+}
+
+/// Forgets something that lasts so many `seconds` once they are over. Says whether they are.
+fn is_over(what: &mut Option<(String, Option<f64>)>, seconds: f64, clock: f64, tx: &mut Tx) -> bool {
+    let Some((_, until)) = what else { return false };
+    let left = *until.get_or_insert(clock + seconds) - clock;
     if left <= 0.0 {
-        s.copied = None;
+        *what = None;
         return true;
     }
     tx.wake_after(Duration::from_secs_f64(left));

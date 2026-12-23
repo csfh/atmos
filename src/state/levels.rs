@@ -54,7 +54,34 @@ pub struct Nudged {
     pub until: Option<f64>,
 }
 
+/// A setting whose choices are gone through, as with an arrow key that is held.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Picked {
+    pub metric: Metric,
+    /// The change that the first of them was, for the way back.
+    pub first: Option<u32>,
+    /// When that counts as done, on Rune's clock. The next frame sets that.
+    pub until: Option<f64>,
+}
+
 impl AppState {
+    /// Chooses one of a few for a setting. As with [`AppState::nudge`] the first is set at once, and of
+    /// those that follow it closely only the last.
+    pub fn pick(&mut self, metric: Metric, value: &str) {
+        if self.metrics.text(metric) == Some(value) {
+            return;
+        }
+        let value = Value::Text(value.into());
+        if let Some(picked) = self.picked.as_mut().filter(|picked| picked.metric == metric) {
+            picked.until = None;
+            self.metrics.ahead = Some((metric, value));
+            return;
+        }
+        self.settle_nudge();
+        self.metrics.set(metric, value);
+        self.picked = Some(Picked { metric, first: self.metrics.last_made(), until: None });
+    }
+
     /// Moves a slider by a key. The first step is set at once. Those that follow it closely, as from
     /// a key that is held down, are set together when they end: each can take the machine a moment.
     pub fn nudge(&mut self, lever: &Lever, to: f64) {
@@ -97,6 +124,13 @@ impl AppState {
 
     /// Sets what the keys left to be set.
     pub fn settle_nudge(&mut self) {
+        if let Some(picked) = self.picked.take()
+            && let Some((metric, value)) = self.metrics.ahead.take()
+            && self.metrics.value(metric) != Some(&value)
+        {
+            self.metrics.set(metric, value);
+            self.metrics.join(picked.first);
+        }
         if let Some(Nudged { lever, to, set: false, .. }) = self.nudged.take() {
             self.set_level(&lever, to);
         }

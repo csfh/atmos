@@ -105,6 +105,10 @@ fn a_page_without_favorites_says_how_to_get_some() {
             assert!((x + w / 2.0 - card[0] - card[2] / 2.0).abs() < 1.0, "{window:?}: {part} is off the middle");
             assert!(y > card[1] && y + h < card[1] + card[3], "{window:?}: {part}");
         }
+        // The symbol fills its square as the ones of lists do.
+        let [glyph, square] =
+            ["badge/glyph", "badge"].map(|part| rect_of(&rt, &format!("/nothing-yet/empty/{part}"))[2]);
+        assert!((0.55..0.65).contains(&(glyph / square)), "{window:?}: {glyph} in {square}");
         assert!(texts(&rt).contains(&"No favorites yet".into()));
         press(&mut rt, "nav-monitor");
         press(&mut rt, "favorite");

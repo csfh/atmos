@@ -113,8 +113,11 @@ pub fn icon_badge(p: Paint, glyph: &'static Icon, on: bool) -> El {
 
 /// An icon in a soft square, as large as the icons of lists.
 pub fn badge(glyph: &'static Icon, color: Color, fill: Color) -> El {
-    let square = row().key("badge").size(ICON, ICON).center().radius(radius::CONTROL).fill(fill).a11y_hidden();
-    square.child(icon(glyph, 16.0).key("glyph").color(color))
+    square(ICON, radius::CONTROL, fill).child(icon(glyph, 16.0).key("glyph").color(color))
+}
+
+fn square(size: f32, corners: f32, fill: Color) -> El {
+    row().key("badge").size(size, size).center().radius(corners).fill(fill).a11y_hidden()
 }
 
 /// A page with nothing on it yet, and how something comes to be on it.
@@ -124,12 +127,13 @@ pub fn nothing(p: Paint, key: &str, glyph: &'static Icon, title: &str, how: &str
 
 /// What stands where there is nothing: why, and what helps.
 pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str) -> El {
+    let glyph = icon(glyph, 24.0).key("glyph").color(p.t.text_secondary);
     col()
         .key("empty")
         .w_full()
         .items_center()
         .gap(space::S3)
-        .child(icon_badge(p, glyph, false).size(40.0, 40.0).radius(radius::CARD))
+        .child(square(40.0, radius::CARD, p.t.control_track).child(glyph))
         .child(
             col()
                 .key("words")

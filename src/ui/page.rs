@@ -13,11 +13,11 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{radius, type_};
 use crate::ui::kit::{
-    CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row,
-    app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row, marked, meter,
-    no_match, note_row, picker, problem_row, rows, safe, said_width, segmented, separator, setting_row, shortcuts,
-    side_by_side, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
-    toggle_switch, typed_value, value_row, value_text,
+    self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
+    absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
+    marked, meter, no_match, note_row, picker, problem_row, rows, safe, said_width, segmented, separator, setting_row,
+    shortcuts, side_by_side, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
+    together, toggle_switch, typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -383,11 +383,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
         }
         (Kind::Choice, Value::Text(now)) => {
             let options = s.options(metric);
-            let choose = move |s: &mut AppState, value: &str| {
-                if s.metrics.text(metric) != Some(value) {
-                    s.metrics.set(metric, Value::Text(value.into()));
-                }
-            };
+            let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
             let control = if side_by_side(u, metric, &options) {
                 segmented(p, key, label, &options, now, choose)
             } else {
@@ -672,15 +668,12 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     } else if shown > 0 {
         out.push(long_list(u, key, &found[..shown], beside));
     }
-    if shown < found.len() {
-        let list = key.to_string();
-        let label = format!("Show all {}", found.len());
-        let more =
-            button(p, &safe(&format!("{key} more")), &label, Weight::Quiet, true).pressed(move |s: &mut AppState| {
-                s.shown.insert(list.clone(), usize::MAX);
-            });
-        out.push(row().key(safe(&format!("{key} rest"))).w_full().py(space::S1).justify_center().child(more));
-    }
+    let rest = if shown < found.len() {
+        Some(Rest::More(heir(s, key, &found[..shown], &found[shown..])))
+    } else {
+        (s.shown.contains_key(key) && found.len() > FIRST + 2).then_some(Rest::Fewer)
+    };
+    out.extend(rest.map(|which| kit::rest(p, key, found.len(), "", which).py(space::S1)));
     out
 }
 
@@ -830,11 +823,12 @@ fn mark(u: &Ui, mark: &Mark) -> El {
         .child(icon(glyph, 16.0).key("glyph").color(p.t.text_secondary))
 }
 
-/// What gets the focus when an entry goes that has it, as one that is removed: the next that can
-/// take it, or the one before. Without any it is the page, or else Tab would start over.
-fn heir(s: &AppState, list: &str, entries: &[&Entry], i: usize) -> String {
-    let next = entries[i + 1..].iter().find(|entry| entry.pressable());
-    match next.or_else(|| entries[..i].iter().rfind(|entry| entry.pressable())) {
+/// What gets the focus when something goes that has it, such as an entry that is removed: the next
+/// entry `after` it that can take it, or the one `before`. Without any it is the page, or else Tab would
+/// start over.
+fn heir(s: &AppState, list: &str, before: &[&Entry], after: &[&Entry]) -> String {
+    let next = after.iter().find(|entry| entry.pressable());
+    match next.or_else(|| before.iter().rfind(|entry| entry.pressable())) {
         Some(entry) => safe(&format!("{list} {}", entry.key)),
         None => format!("page-scroll-{}", s.active_hub.slug()),
     }
@@ -1021,7 +1015,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
     }
     if entry.pressable() {
-        let heir = heir(s, list, entries, i);
+        let heir = heir(s, list, &entries[..i], &entries[i + 1..]);
         out = out.into_iter().map(|row| row.focus_return(heir.as_str())).collect();
     }
     out

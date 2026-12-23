@@ -215,6 +215,13 @@ fn titlebar(u: &Ui) -> El {
         )
 }
 
+/// A button that has nothing left to do for now. If it was just pressed the keyboard stays on it, rather
+/// than start over at the top of the window. Else Tab goes past it.
+fn spent(u: &Ui, key: &str, button: El) -> El {
+    // The other way around it would never have the focus.
+    button.disabled(true).focusable(u.s.focused.as_deref() == Some(key)).ringed(u.p, key)
+}
+
 /// The button that goes back, or `on` again. It keeps its place while there is nowhere to go.
 fn way(u: &Ui, on: bool) -> El {
     let p = u.p;
@@ -222,7 +229,7 @@ fn way(u: &Ui, on: bool) -> El {
     let glyph = |c: Color| icon(&icons::CHEVRON, 18.0).key("icon").icon_rotation(if on { 0.0 } else { PI }).color(c);
     let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button");
     let Some(visit) = to.last() else {
-        return button.label(word).disabled(true).child(glyph(p.text_tertiary).opacity(0.5));
+        return spent(u, key, button.label(word)).child(glyph(p.text_tertiary).opacity(0.5));
     };
     let said = format!("{word} to {}", visit.hub.label());
     let button = button
@@ -231,7 +238,10 @@ fn way(u: &Ui, on: bool) -> El {
         .ringed(p, key)
         .hover(p.t.hover)
         .press(p.t.press)
-        .pressed(move |s: &mut AppState| s.go_back(on))
+        .pressed(move |s: &mut AppState| {
+            s.go_back(on);
+            s.note_focus(Some(key));
+        })
         .child(glyph(p.t.text_secondary).group_color(p.t.text));
     let shortcut = if on { "Alt + Right" } else { "Alt + Left" };
     tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
@@ -512,6 +522,7 @@ fn note_tab(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         leave_start(s, tx.focused() == Some(LANDING));
         s.tip = None;
         s.moving = true;
+        s.select_fields();
         s.note_focus(tx.focused());
     }
     false
@@ -762,14 +773,14 @@ fn changes(u: &Ui) -> Option<El> {
             ("take-back", &icons::UNDO, "Take back", "Ctrl + Z")
         };
         let Some(what) = what else {
-            // Whoever pressed it from the keyboard stays there.
             let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button").label(word);
             let glyph = icon(glyph, 14.0).key("icon").color(u.p.text_tertiary).opacity(0.5).a11y_hidden();
-            return button.focusable(true).ringed(u.p, key).disabled(true).child(glyph);
+            return spent(u, key, button).child(glyph);
         };
         let said = format!("{word}: {what}");
         let button = kit::icon_button(u.p, key, glyph, &said, 28.0).pressed(move |s: &mut AppState| {
             s.go_over(forth);
+            s.note_focus(Some(key));
         });
         tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
     };

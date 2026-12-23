@@ -820,3 +820,117 @@ fn buttons_stand_before_the_place_of_a_switch() {
         assert!(ends.len() >= 3 && ends.values().all(|x| (x - first).abs() < 0.1), "{width}: {ends:?}");
     }
 }
+
+/// "Show all" goes once it is pressed. The keyboard goes on with the first of what it brings, rather than
+/// at the top of the window.
+#[test]
+fn show_all_leads_on_to_what_it_shows() {
+    let focused = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
+    };
+    let packages = |s: &mut AppState| {
+        let row =
+            |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
+        let rows: Vec<_> = (0..90).map(row).collect();
+        let packages = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+    };
+    let themes = |s: &mut AppState| {
+        let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
+        let more = (0..20).map(|i| {
+            let mut theme = themes.rows[0].clone();
+            theme["slug"] = json!(format!("theme-{i}"));
+            theme["name"] = json!(format!("Theme {i}"));
+            theme
+        });
+        let more: Vec<_> = more.collect();
+        themes.rows.extend(more);
+        s.metrics.put(Metric::AppearanceThemes, themes);
+    };
+    let wallpapers = |s: &mut AppState| {
+        let mut all = s.metrics.get(Metric::AppearanceWallpapers).clone();
+        let more = (0..20).map(|i| {
+            let mut one = all.rows[0].clone();
+            one["file"] = json!(format!("/walls/{i}.png"));
+            one["name"] = json!(format!("Wall {i}"));
+            one
+        });
+        let more: Vec<_> = more.collect();
+        all.rows.extend(more);
+        s.metrics.put(Metric::AppearanceWallpapers, all);
+    };
+    type Fill<'a> = &'a dyn Fn(&mut AppState);
+    let cases: [(Hub, &str, Fill); 3] = [
+        (Hub::Software, "list software.packages more", &packages),
+        (Hub::Appearance, "themes more", &themes),
+        (Hub::Appearance, "wallpapers more", &wallpapers),
+    ];
+    for (hub, more, fill) in cases {
+        for by in [Key::Enter, Key::Text(" ".into())] {
+            let mut s = machine(hub);
+            fill(&mut s);
+            let mut rt = app(s, (1040.0, 700.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            rt.poll = Some(atmos::live::poll);
+            for _ in 0..60 {
+                if focused(&rt) == more {
+                    break;
+                }
+                key(&mut rt, Key::Tab);
+                settle(&mut rt);
+            }
+            assert_eq!(focused(&rt), more);
+            let had: Vec<_> = rt.elements().into_iter().map(|e| e.path).collect();
+            key(&mut rt, by.clone());
+            settle(&mut rt);
+            let on = rt.elements().into_iter().find(|e| e.focused).unwrap_or_else(|| panic!("{more}: nothing has it"));
+            assert!(!had.contains(&on.path), "{more}: {} was there", on.path);
+            // It is in the window.
+            assert!(on.rect[1] >= 0.0 && on.rect[1] + on.rect[3] <= 700.0, "{more}: {on:?}");
+
+            // Under all of them they can go again. The button stays where it is, and the keyboard on it.
+            let fewer = more.replace(" more", " fewer");
+            let by_key = by == Key::Enter;
+            let at = |rt: &Runtime<AppState>, key: &str| rt.find(key).unwrap().1;
+            rt.wheel(600.0, 500.0, -100_000.0);
+            rt.wheel(600.0, 500.0, 100_000.0);
+            for _ in 0..200 {
+                if rt.find(&fewer).is_some_and(|(_, y)| y < 690.0) {
+                    break;
+                }
+                rt.wheel(600.0, 500.0, -300.0);
+                settle(&mut rt);
+            }
+            let (y, long) = (at(&rt, &fewer), rt.state.scrolled.get()[1]);
+            assert!((60.0..690.0).contains(&y), "{fewer} is at {y}");
+            if by_key {
+                for _ in 0..200 {
+                    if focused(&rt) == fewer {
+                        break;
+                    }
+                    key(&mut rt, Key::Tab);
+                    settle(&mut rt);
+                }
+            }
+            // Once the page has come to rest.
+            (0..120).for_each(|_| _ = rt.frame(1.0 / 60.0));
+            let y = at(&rt, &fewer);
+            if by_key {
+                key(&mut rt, Key::Enter)
+            } else {
+                press(&mut rt, &fewer)
+            }
+            settle(&mut rt);
+            settle(&mut rt);
+            assert!(rt.find(&fewer).is_none() && rt.state.scrolled.get()[1] < long, "{fewer}");
+            // Unless that is above the top of the page.
+            let [scrolled, _] = rt.state.scrolled.get();
+            let went = at(&rt, more) - y;
+            assert!(went.abs() < 2.0 || scrolled == 0.0 && went < 0.0, "{more} went from {y} by {went}");
+            assert_eq!(focused(&rt), more);
+            press(&mut rt, more);
+            settle(&mut rt);
+            assert!(rt.find(more).is_none() && rt.elements().iter().any(|e| e.key.as_deref() == Some(&fewer)));
+        }
+    }
+}

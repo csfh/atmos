@@ -65,7 +65,7 @@ const ALSO: &[(&str, &str)] = &[
     ("hardware", "about this machine computer specs specifications"),
     ("omafile", "dotfiles"),
     ("services", "systemd daemons units"),
-    ("software", "uninstall pacman aur programs upgrade"),
+    ("software", "uninstall pacman aur programs update upgrade"),
     ("sound", "audio headphones headset"),
     ("tweaks", "sysctl performance"),
     ("windows", "hyprland"),
@@ -193,6 +193,14 @@ fn plain(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect()
 }
 
+/// A hint without what it tells of being used, which is the same for many: who looks for the password
+/// doesn't look for all that ask for it.
+fn what_it_is(hint: &str) -> String {
+    let used = ["Asks for", "Asks you", "Opens in a terminal", "You will need"];
+    let told = hint.split_inclusive(". ").filter(|sentence| !used.iter().any(|begins| sentence.starts_with(begins)));
+    told.collect()
+}
+
 static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     let mut told = BTreeSet::new();
     let also = |key: &str| ALSO.iter().find(|(of, _)| *of == key).map_or(Vec::new(), |(_, also)| words(also));
@@ -222,7 +230,7 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
                 if !told.insert((hub, label)) {
                     continue;
                 }
-                let mut about = [words(section.title), words(hint)].concat();
+                let mut about = [words(section.title), words(&what_it_is(hint))].concat();
                 // What its buttons do is found too.
                 about.extend(item.runs().iter().flat_map(|run| words(run.label)));
                 let key = match item {
@@ -836,6 +844,7 @@ mod tests {
             ("partitions", Hub::Disks, None),
             ("orientation", Hub::Displays, None),
             ("upgrade", Hub::Software, None),
+            ("update", Hub::Software, None),
             ("uptime", Hub::System, Some("system.uptime")),
             ("bandwidth", Hub::Monitor, Some("chart network.received")),
             ("gestures", Hub::Workspaces, Some("workspaces.swipe")),
@@ -848,5 +857,18 @@ mod tests {
             let first = found.first().map(|first| (first.hub, first.key.as_deref()));
             assert!(first.is_some_and(|(at, row)| at == hub && (key.is_none() || row == key)), "{query}: {first:?}");
         }
+    }
+
+    #[test]
+    fn what_only_asks_for_the_password_is_not_about_it() {
+        let labels = |query: &str| find(query).into_iter().map(|found| found.label).collect::<Vec<_>>();
+        // The last two are there to use instead.
+        let about =
+            ["Accounts", "Password", "Skip password prompts", "Join another network", "Fingerprint", "Security key"];
+        assert_eq!(labels("password"), about);
+        let terminal = labels("terminal");
+        assert!(terminal.contains(&"Terminal") && !terminal.contains(&"Update firmware"), "{terminal:?}");
+        // What else a hint says still counts.
+        assert!(labels("website addresses").contains(&"DNS provider"));
     }
 }

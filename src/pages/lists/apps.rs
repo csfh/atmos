@@ -139,6 +139,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
     let entry = |r: EnvironmentVariablesRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
         let entry = Entry::new(r.name.clone(), r.name.clone()).detail(r.value.clone());
+        let entry = Entry { copied: !r.value.is_empty(), ..entry };
         if !r.mine {
             return entry;
         }

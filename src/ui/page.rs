@@ -15,12 +15,13 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{radius, type_};
 use crate::ui::kit::{
-    self, CONTROL, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui,
-    Weight, absent_row, app_icon, badge, block, button, change_within, copied_list_row, copied_row, field, find_box,
-    good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter, no_match, note_row, nothing,
-    parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts,
-    side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
-    together, toggle_switch, typed_value, value_box, value_row, value_text,
+    self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
+    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_list_row, copied_row,
+    copy_button, field, find_box, good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter,
+    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
+    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
+    value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -995,6 +996,11 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     if !entry.buttons.is_empty() && entry.picks.is_empty() && entry.switch.is_none() {
         // The word ends where the values and buttons of other rows do, not the room around it.
         control = control.mr(if beside.both { SWITCH_ROOM } else { -space::S2 });
+    }
+    if entry.copied {
+        let named = [&*format!("Copy: {name}"), &*format!("{name} copied")];
+        // Not told its value, which may be thousands of letters.
+        control = control.child(copy_button(u, &safe(&key), named, "", &entry.detail)).mr(COPY_EDGE);
     }
     let pick = |pick: &pages::Pick| {
         let (chosen, of) = (pick.clone(), name.to_string());

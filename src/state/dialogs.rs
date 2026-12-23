@@ -160,6 +160,11 @@ impl AppState {
                 let now = all.into_iter().find(|r| r.name == name)?.value;
                 Some(match now.is_empty() {
                     true => "This variable already exists, and is empty.".into(),
+                    // A path can be thousands of letters long. Its start is enough to know it by.
+                    false if now.chars().count() > 120 => {
+                        let start: String = now.chars().take(100).collect();
+                        format!("This replaces the current value, “{start}…”.")
+                    }
                     false => format!("This replaces the current value, “{now}”."),
                 })
             }

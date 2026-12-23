@@ -67,6 +67,9 @@ fn tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side) {
     }
 }
 
+/// The most lines of a tooltip. What is longer, such as a variable with a whole program in it, would cover the page.
+const TIP_LINES: usize = 12;
+
 pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side, delay: f32, gap: f32) {
     let p = u.p;
     // It grows from what it is about.
@@ -93,7 +96,16 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
         .enter_delay(delay)
         // Whoever can't see it hears the name of what it is about.
         .a11y_hidden()
-        .child(text(what).key("what").font(type_::HINT).color(p.t.bg).wrap_anywhere().shrink().min_w(0.0))
+        .child(
+            text(what)
+                .key("what")
+                .font(type_::HINT)
+                .color(p.t.bg)
+                .wrap_anywhere()
+                .max_lines(TIP_LINES)
+                .shrink()
+                .min_w(0.0),
+        )
         .children(caps);
     u.layer.borrow_mut().push(pops(tip, origin, slide).anchored(key, side, Align::Center, gap));
 }

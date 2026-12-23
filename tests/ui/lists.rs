@@ -1106,3 +1106,46 @@ fn internal_variables_come_last() {
     let names: Vec<_> = entries.iter().map(|e| e.title.as_str()).collect();
     assert_eq!(names, ["_MINE", "EDITOR", "PATH", "_", "__MISE_EXE"]);
 }
+
+/// A variable of any length can be copied whole. Neither its tooltip nor the question before it is replaced
+/// covers the window with it.
+#[test]
+fn a_long_variable_is_copied_whole() {
+    let long = "/usr/a-folder/bin:".repeat(300);
+    let mut s = machine(Hub::Environment);
+    let rows = json!([
+        {"mine": true, "name": "EDITOR", "value": "nvim"},
+        {"mine": false, "name": "EMPTY", "value": ""},
+        {"mine": false, "name": "PATH", "value": long},
+    ]);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (560.0, 900.0));
+    let (copy, named) = ("list environment.variables PATH copy", |rt: &Runtime<AppState>, name: &str| {
+        spoken(rt).iter().any(|(node, _)| node["role"] == "button" && node["name"] == name)
+    });
+    assert!(rt.find("list environment.variables EMPTY copy").is_none(), "there is nothing to copy");
+    assert!(named(&rt, "Copy: PATH") && named(&rt, "Copy: EDITOR"));
+    // They are below each other, whatever else is in the row.
+    let right = |rt: &Runtime<AppState>, name: &str| {
+        let [x, _, w, _] = rect_of(rt, &format!("/list environment.variables {name} copy"));
+        x + w
+    };
+    assert_eq!(right(&rt, "PATH"), right(&rt, "EDITOR"));
+    let before = rect_of(&rt, "/list environment.variables PATH hint");
+    press(&mut rt, copy);
+    assert_eq!(rt.copy_request.take().map(|copy| copy.content().text().to_string()), Some(long.clone()));
+    assert!(named(&rt, "PATH copied"));
+    assert_eq!(rect_of(&rt, "/list environment.variables PATH hint"), before, "it moved");
+
+    let [x, y, w, h] = before;
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    let [_, _, _, high] = rect_of(&rt, "/tip");
+    assert!(high > 100.0 && high < 220.0, "{high}");
+
+    press(&mut rt, "environment.set button");
+    write(&mut rt, "PATH");
+    let said = texts(&rt).into_iter().find(|t| t.starts_with("This replaces")).unwrap();
+    assert!(said.ends_with("…”.") && said.chars().count() < 150, "{said}");
+}

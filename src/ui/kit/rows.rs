@@ -355,21 +355,25 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
     setting_row(u.p, key, label, hint, &Progress::default(), words)
 }
 
-/// The button that copies the value of this row.
-fn copy_button(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
+/// The button that copies the value of this row, for whoever hears it.
+fn copy_of(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
+    copy_button(u, key, [&format!("Copy {}", label.to_lowercase()), &format!("{label} copied")], hint, value)
+}
+
+/// A button that copies `value`, and what it is called before and after that.
+pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, value: &str) -> El {
     let p = u.p;
     let own = format!("{key} copy");
     let done = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
     let (glyph, color) = if done { (&icons::CHECK, p.ok) } else { (&icons::COPY, p.t.text_secondary) };
     let glyph = icon(glyph, 14.0).key(if done { "done" } else { "icon" }).color(color).a11y_hidden();
-    let spoken = if done { format!("{label} copied") } else { format!("Copy {}", label.to_lowercase()) };
     let button = row()
         .key(own.clone())
         .size(24.0, 24.0)
         .center()
         .radius(p.corner(6.0))
         .role("button")
-        .label(spoken)
+        .label(if done { after } else { before })
         .description(Progress::default().about(hint))
         .focusable(true)
         .ringed(p, &own)
@@ -390,13 +394,16 @@ fn copy_button(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
 /// that the values of all rows end at the same edge.
 pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
     let p = u.p;
-    let button = copy_button(u, key, label, hint, value);
+    let button = copy_of(u, key, label, hint, value);
     let words = value_text(u, key, (value, ""), true, "").selectable(true).selection_color(p.accent.alpha(0.3));
     let words = value_box(words).max_w(350.0);
     let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();
     let control = control.child(button).child(words);
     setting_row(p, key, label, hint, &Progress::default(), control)
 }
+
+/// Its icon ends where the values of other rows do.
+pub const COPY_EDGE: f32 = -5.0;
 
 /// [`copied_row`] for several values, such as addresses, which are too long for the room beside the name.
 /// They are below it, where all can be read. None while they are being read, which takes the same room.
@@ -407,8 +414,7 @@ pub fn copied_list_row(u: &Ui, key: &str, label: &str, values: Option<&str>) -> 
         Some(values) => {
             let words = text(values).key(format!("{key} value")).font(type_::HINT).color(p.t.text_secondary);
             let words = words.wrap_anywhere().selectable(true).selection_color(p.accent.alpha(0.3));
-            // Its icon ends where the values of other rows do.
-            (words, copy_button(u, key, label, "", values).mr(-5.0))
+            (words, copy_of(u, key, label, "", values).mr(COPY_EDGE))
         }
         None => (skeleton_line(p, "reading", type_::HINT, 168.0), el().key("none")),
     };

@@ -457,3 +457,14 @@ fn a_stick_is_ejected() {
     without(&mut rt);
     assert!(!toast(&rt), "it was taken out all the same");
 }
+
+/// The list of firmware has only what there is an update for. Without any, that is all that can be said.
+#[test]
+fn no_firmware_updates_says_nothing_about_the_devices() {
+    let mut s = machine(Hub::Drivers);
+    s.metrics.put(Metric::DriversFirmware, reading(State::Ok, []));
+    let all = texts(&app(s, (1040.0, 900.0)));
+    assert!(all.contains(&"No firmware updates available".into()), "{all:?}");
+    let all = texts(&app(machine(Hub::Drivers), (1040.0, 900.0)));
+    assert!(!all.contains(&"No firmware updates available".into()) && all.iter().any(|t| t.contains(" → ")), "{all:?}");
+}

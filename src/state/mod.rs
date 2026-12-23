@@ -68,8 +68,6 @@ pub struct AppState {
     pub sought: Option<String>,
     /// The element to scroll to. On a page that is still being read, it stays until all is there.
     pub scroll_to: Option<String>,
-    /// That goes to the middle of the window, as there is more to see below it.
-    pub centered: bool,
     /// The key of a change whose row is to be found in a list of this page, once they are read.
     pub seeking: Option<String>,
     /// Where the focus of what opened the page goes.
@@ -234,7 +232,6 @@ impl Default for AppState {
             hasty: false,
             ringed: None,
             scroll_to: None,
-            centered: false,
             seeking: None,
             followed: None,
             measured: BTreeSet::new(),

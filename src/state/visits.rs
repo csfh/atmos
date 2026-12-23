@@ -142,7 +142,6 @@ impl AppState {
         }
         self.sought = None;
         self.scroll_to = None;
-        self.centered = false;
         self.seeking = None;
         self.followed = None;
         self.landing = None;

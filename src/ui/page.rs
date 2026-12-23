@@ -8,6 +8,7 @@ use rune::tok::space;
 use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, row, text};
 
 use crate::hub::Hub;
+use crate::live::with_results;
 use crate::metrics::{Call, Kind, Metric, Offered, Reading, State, Value, Work};
 use crate::pages::{self, Button, Does, Drawing, Entry, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
@@ -597,6 +598,9 @@ pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
 /// How many rows of a list show before "Show more".
 const FIRST: usize = 20;
 
+/// How many rows are in sight at least below the search of a list that is gone to.
+const RESULTS: usize = 6;
+
 /// The room a list takes with nothing searched for and nothing more shown.
 fn room(s: &AppState, list: &List) -> Room {
     let all = list.entries(s);
@@ -679,6 +683,13 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             let order = move |s: &mut AppState, name: &str| s.turn(table, name == names[1]);
             segmented(p, &safe(&format!("{key} order")), "Sort by", &options, now, order)
         });
+        // Nothing to see, only to scroll to. It is never longer than the list.
+        let results = found.len().min(RESULTS) as f32 * LOW_ROW;
+        let with_results = el()
+            .key(with_results(&safe(key)))
+            .absolute(0.0, 0.0)
+            .size(1.0, CONTROL + 2.0 * space::S2 + results)
+            .a11y_hidden();
         let find = row()
             .key(safe(&format!("{key} find")))
             .w_full()
@@ -687,7 +698,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             .gap(space::S2)
             .radius(p.corner(radius::CONTROL))
             .child(find.shrink().min_w(0.0))
-            .children(orders);
+            .children(orders)
+            .child(with_results);
         out.push(find.child(heard(said)));
         if found.is_empty() && !all.is_empty() {
             let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed(clear);

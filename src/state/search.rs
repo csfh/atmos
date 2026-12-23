@@ -112,8 +112,7 @@ impl AppState {
         self.open(hub);
         self.clear_search();
         self.search.focused = false;
-        // Below it is what it finds.
-        (self.scroll_to, self.centered) = (Some(safe(list)), true);
+        self.scroll_to = Some(safe(list));
         let edit = self.field(list);
         *edit = TextEdit::new(&query);
         edit.focused = true;

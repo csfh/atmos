@@ -1000,6 +1000,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     assert_eq!(told(&rt), [true], "only the first");
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![user.into()], false));
+    assert_eq!(rt.state.scrolled.get()[0], 0.0, "what is in sight stays where it is");
     assert!(told(&rt).is_empty());
     write(&mut rt, "unit-1");
     assert_eq!(rt.state.typed(user), "unit-1");
@@ -1007,6 +1008,9 @@ fn ctrl_f_searches_the_list_of_the_page() {
     assert_eq!(focused(&rt), (vec![system.into()], false));
     let field = rect_of(&rt, "/list services.system");
     assert!(field[1] > 48.0 && field[1] + field[3] < 700.0, "it is in sight: {field:?}");
+    // So is some of what it finds.
+    let fourth = rect_of(&rt, "/list services.system unit-3.service");
+    assert!(fourth[1] + fourth[3] < 700.0, "{fourth:?}");
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![], true));
     key(&mut rt, Key::Escape);
@@ -1016,6 +1020,18 @@ fn ctrl_f_searches_the_list_of_the_page() {
     find(&mut rt);
     write(&mut rt, "x");
     assert_eq!(rt.state.typed(user), "x");
+
+    // Where there is no room for both, the search is in sight.
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesUser, services(20));
+    s.metrics.put(Metric::ServicesSystem, services(20));
+    let mut rt = app(s, (560.0, 300.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    find(&mut rt);
+    find(&mut rt);
+    let field = rect_of(&rt, "/list services.system");
+    assert!(field[1] > 48.0 && field[1] + field[3] < 300.0, "{field:?}");
 
     // Too short to be searched.
     let mut s = machine(Hub::Services);

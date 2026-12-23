@@ -250,6 +250,11 @@ fn reveal(s: &mut AppState, tx: &mut Tx) {
     }
 }
 
+/// The key of the room that the search of a list takes together with the first of its rows.
+pub fn with_results(key: &str) -> String {
+    format!("{key} with results")
+}
+
 /// Scrolls to what the page was opened for. Lists above it that come later push it away, so it is
 /// scrolled to again with each reading, until all are there.
 fn follow(s: &mut AppState, tx: &mut Tx) {
@@ -260,21 +265,19 @@ fn follow(s: &mut AppState, tx: &mut Tx) {
         let landed = *before.landed.get_or_insert(at);
         if (at - landed.min(most)).abs() > 1.0 {
             // Whoever scrolls meanwhile knows better.
-            (s.scroll_to, s.followed, s.centered) = (None, None, false);
+            (s.scroll_to, s.followed) = (None, None);
             return;
         }
         if before.waiting == waiting {
             return;
         }
     }
-    if s.centered {
-        tx.scroll_center_in_instant(format!("page-scroll-{}", s.active_hub.slug()), key.clone());
-    } else {
-        tx.scroll_into_view(key.clone());
-    }
+    // The search of a list with some of what it finds, and in a low window at least the search.
+    tx.scroll_into_view(with_results(&key));
+    tx.scroll_into_view(key.clone());
     // What is in a dialog doesn't wait for the page.
     if waiting == 0 || s.overlay.is_some() {
-        (s.scroll_to, s.followed, s.centered) = (None, None, false);
+        (s.scroll_to, s.followed) = (None, None);
     } else {
         s.followed = Some(Followed { key, waiting, landed: None });
     }

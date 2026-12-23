@@ -339,7 +339,7 @@ fn passing_over_rows_draws_nothing_again() {
     let mut rt = Runtime::new(s, counted, (1040.0, 720.0), Env::new(true, 1.0));
     settle(&mut rt);
 
-    let first = rt.elements().into_iter().find(|e| e.path.ends_with("package-3 hint")).unwrap().rect;
+    let first = rt.elements().into_iter().find(|e| e.path.ends_with("package-1 hint")).unwrap().rect;
     let (x, y) = (first[0] + 20.0, first[1] + 5.0);
     // The page notes which of its sections the pointer comes to.
     rt.pointer_move(x, y);
@@ -1230,6 +1230,42 @@ fn switches_have_their_name_above_them() {
             rt.invalidate();
             settle(&mut rt);
             assert_eq!(head(&rt), read, "{name}, {width}");
+        }
+    }
+}
+
+/// The numbers of a list have their name above them, which ends where they do, with or without buttons
+/// after them.
+#[test]
+fn numbers_have_their_name_above_them() {
+    let cases = [
+        (Hub::Sentinel, Metric::SystemProcesses, ["Program", "Processor", "Memory"]),
+        (Hub::Monitor, Metric::SystemProcesses, ["Program", "Processor", "Memory"]),
+        (Hub::Software, Metric::SoftwarePackages, ["Package", "Version", "Size"]),
+    ];
+    for (hub, table, names) in cases {
+        for width in [560.0, 1040.0] {
+            let rt = app(machine(hub), (width, 6000.0));
+            let all = rt.elements();
+            let list = format!("list {}", table.name());
+            let ends = |[x, _, w, _]: [f32; 4]| x + w;
+            let heads = format!("/{list} heads/");
+            let head = |name: &str| {
+                let found = all.iter().find(|e| e.path.contains(&heads) && e.text.as_deref() == Some(name));
+                found.unwrap_or_else(|| panic!("no {name} in {hub:?}")).rect
+            };
+            let under = |end: &str| -> Vec<_> {
+                let rows = all.iter().filter(|e| e.path.contains(&format!("/{list} ")) && !e.path.contains(&heads));
+                rows.filter(|e| e.path.ends_with(end)).map(|e| ends(e.rect)).collect()
+            };
+            let [_, value, amount] = names.map(head);
+            let (values, amounts) = (under("/value-box"), under("/amount-box"));
+            assert!(!values.is_empty() && !amounts.is_empty(), "{hub:?}: {values:?}, {amounts:?}");
+            assert!(values.iter().all(|end| (end - ends(value)).abs() < 1.5), "{hub:?} {width}: {value:?}, {values:?}");
+            assert!(
+                amounts.iter().all(|end| (end - ends(amount)).abs() < 1.5),
+                "{hub:?} {width}: {amount:?}, {amounts:?}"
+            );
         }
     }
 }

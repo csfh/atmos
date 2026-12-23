@@ -11,15 +11,15 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, r
 use crate::hub::Hub;
 use crate::live::with_results;
 use crate::metrics::{Call, Kind, Metric, Offered, Reading, State, Value, Work};
-use crate::pages::{self, Button, Does, Drawing, Entry, Item, List, Mark, Run, Section, While};
+use crate::pages::{self, Button, Columns, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
-use crate::theme::{radius, type_};
+use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
     TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_list_row, copied_row,
-    copy_button, field, find_box, good_row, heads_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing,
-    meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
+    copy_button, field, find_box, good_row, heard, icon_badge, item_row, key_cap, marked, maybe_nothing, meter,
+    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
     separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
     value_text,
@@ -649,7 +649,9 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             // Below the search, which is there if there is one row too many.
             let rows = room.map_or(out.len(), |room| room.rows);
             let above = usize::from(list.find.is_some() && rows > pages::SEARCHED + 1);
-            out.insert(above, heads_row(p, key, heads));
+            // Where its numbers will be depends on the buttons after them.
+            let beside = matches!(heads.beside, Columns::Switches(_)).then(Beside::default);
+            out.insert(above, heads_row(p, key, heads, beside));
         }
     } else if let Some(remark) = now.and_then(remark) {
         out.push(note_row(p, &safe(key), &remark));
@@ -724,12 +726,12 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
         }
     }
-    out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(p, key, heads)));
     let shown = s.shown.get(key).copied().unwrap_or(FIRST);
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
     let beside = Beside::of(&all);
+    out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(p, key, heads, Some(beside))));
     if all.len() <= pages::SEARCHED {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
     } else if shown > 0 {
@@ -954,7 +956,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
 const SHOW: &str = "Show";
 
 /// What the rows of a list keep room for, so that they line up, because others of it have it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Beside {
     switches: bool,
     /// Whether some have buttons before their switch.
@@ -990,12 +992,31 @@ impl Beside {
     }
 }
 
+/// As wide as an amount gets: `999 MB`, `99.9 GB`.
+const AMOUNT: f32 = 58.0;
+
+/// What stands over the rows of a list and the columns beside them, once it is known where these are.
+/// Whoever hears a row is told by itself.
+fn heads_row(p: Paint, list: &str, heads: Heads, beside: Option<Beside>) -> El {
+    let head = |words: &str| text(words).key(words).font(type_::CAPTION).color(p.t.text_secondary);
+    let columns = beside.map(|beside| {
+        let columns = row().key("columns").gap(space::S2);
+        match heads.beside {
+            Columns::Switches(what) => columns.child(head(what)),
+            Columns::Amounts([value, amount]) => {
+                let amount = row().key("amount-box").w(AMOUNT).justify_end().child(head(amount));
+                columns.child(head(value)).child(amount.mr((beside.buttons - space::S2).max(0.0)))
+            }
+        }
+    });
+    let line = row().key(safe(&format!("{list} heads"))).w_full().px(ROW_PAD).py(space::S2).justify_between();
+    line.child(head(heads.rows)).children(columns).a11y_hidden()
+}
+
 /// The rows of one of these entries.
 fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) -> Vec<El> {
     /// The room to press around a switch.
     const AROUND: f32 = 3.0;
-    /// As wide as an amount gets: `999 MB`, `99.9 GB`.
-    const AMOUNT: f32 = 58.0;
     /// What a switch takes with the gap before it.
     const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
     let (s, p, entry) = (u.s, u.p, entries[i]);

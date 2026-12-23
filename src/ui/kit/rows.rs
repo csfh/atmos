@@ -428,14 +428,6 @@ pub fn note_row(p: Paint, key: &str, note: &str) -> El {
     )
 }
 
-/// What stands over the rows of a list and over their switches. Whoever hears a switch is told by itself.
-pub fn heads_row(p: Paint, list: &str, heads: [&str; 2]) -> El {
-    let line =
-        row().key(crate::ui::kit::safe(&format!("{list} heads"))).w_full().px(ROW_PAD).py(space::S2).justify_between();
-    let head = |words: &str| text(words).key(words).font(type_::CAPTION).color(p.t.text_secondary);
-    line.children(heads.map(head)).a11y_hidden()
-}
-
 /// A line that says that all is well.
 pub fn good_row(p: Paint, key: &str, note: &str) -> El {
     let check = icon(&icons::CHECK, 16.0).color(p.ok).key("check").a11y_hidden();

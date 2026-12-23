@@ -111,11 +111,26 @@ pub struct List {
     pub find: Option<&'static str>,
     /// What its rows are in the order of, and what else they can be, the heaviest first.
     pub orders: Option<[&'static str; 2]>,
-    /// What stands over its rows: what they are, and what their switches do.
-    pub heads: Option<[&'static str; 2]>,
+    /// What stands over its rows.
+    pub heads: Option<Heads>,
     /// It has so many rows that they are made once for each reading, not each time it is drawn.
     /// They must say nothing but what is in its table.
     pub long: bool,
+}
+
+/// What the rows of a list are, and what is in the columns beside them.
+#[derive(Clone, Copy)]
+pub struct Heads {
+    pub rows: &'static str,
+    pub beside: Columns,
+}
+
+#[derive(Clone, Copy)]
+pub enum Columns {
+    /// What their switches do.
+    Switches(&'static str),
+    /// What their value and their amount are.
+    Amounts([&'static str; 2]),
 }
 
 /// How many wallpapers show before the button for the rest.
@@ -243,8 +258,8 @@ impl List {
         self
     }
 
-    const fn heads(mut self, rows: &'static str, switches: &'static str) -> List {
-        self.heads = Some([rows, switches]);
+    const fn heads(mut self, rows: &'static str, beside: Columns) -> List {
+        self.heads = Some(Heads { rows, beside });
         self
     }
 

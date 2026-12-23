@@ -1,5 +1,6 @@
 //! The pages.
 
+use super::Columns::{Amounts, Switches};
 use super::{Arg, Drawing, Item, Section, While, list, lists, run, set, with};
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric as M};
@@ -55,6 +56,9 @@ pub fn of(hub: Hub) -> &'static [Section] {
 
 // Overview
 
+/// The share of a program is of one thread, that of the machine is of all.
+const FULL: &str = "A program that keeps one processor thread fully busy shows 100%.";
+
 page! { HOME
     "This machine" [Item::Draw(Drawing::Vitals, &[
         M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemRestartNeeded,
@@ -89,7 +93,11 @@ page! { MONITOR
         Item::Chart(M::SensorsFans, "Fans"),
         Item::Chart(M::BatteryCharge, "Battery"),
     ]
-    "Busiest programs" [list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory").item()]
+    "Busiest programs" [
+        Item::Note(FULL),
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory")
+            .heads("Program", Amounts(["Processor", "Memory"])).item(),
+    ]
     "Temperature sensors" [list(&[M::SensorsTemperature], lists::temperatures, "No temperature sensors").item()]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans were found").item()]
     "Graphics memory in use" [list(&[M::GpuMemoryUsed], lists::graphics_memory, "No graphics card reports this").item()]
@@ -102,7 +110,11 @@ page! { MONITOR
 
 page! { SENTINEL
     "Needs attention" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
-    "Busiest programs" [list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory").item()]
+    "Busiest programs" [
+        Item::Note(FULL),
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory")
+            .heads("Program", Amounts(["Processor", "Memory"])).item(),
+    ]
     "Open ports" [
         list(&[M::NetworkListening, M::SecurityFirewall], lists::ports, "No open ports").item(),
         Item::Note("These programs accept connections. Other machines can reach the ones that are open to the network, unless the firewall blocks them."),
@@ -190,7 +202,7 @@ const DESKTOP: &[M] = &[
 page! { WORKSPACES
     "Display for each workspace" [
         Item::Note("Choose a display first to keep a workspace open when it is empty."),
-        list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", "Keep open").item(),
+        list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", Switches("Keep open")).item(),
     ]
     "Switching workspaces" [
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
@@ -435,7 +447,8 @@ page! { SOFTWARE
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search.", "Browse").item(),
-        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Name", "Size").long().item(),
+        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Name", "Size").long()
+            .heads("Package", Amounts(["Version", "Size"])).item(),
     ]
 }
 
@@ -551,11 +564,11 @@ page! { SECURITY
 
 page! { SERVICES
     "Your services" [
-        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", "Starts at login").item(),
+        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", Switches("Starts at login")).item(),
     ]
     "System services" [
         Item::Note("Changes ask for your password."),
-        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", "Starts at boot").item(),
+        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", Switches("Starts at boot")).item(),
     ]
 }
 

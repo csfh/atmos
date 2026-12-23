@@ -574,9 +574,9 @@ fn wallpapers(u: &Ui) -> El {
 /// Takes away a wallpaper that the user has added, after asking.
 fn remove_button(u: &Ui, card: &str, name: &str, shown: bool, call: Call) -> El {
     let (key, about) = (format!("{card} remove"), name.to_string());
-    let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 20.0);
-    // No card is higher for having one.
-    let button = button.my(-3.0).pressed({
+    let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 24.0);
+    // No card is higher for having one, and the cross stays near the corner.
+    let button = button.my(-5.0).mr(-2.0).pressed({
         let key = key.clone();
         move |s: &mut AppState| {
             s.note_focus(Some(&key));
@@ -720,13 +720,15 @@ pub fn accents(u: &Ui) -> El {
     };
     let (dot, gap, ring) = (18.0, 12.0, 26.0);
     let inset = (ring - dot) / 2.0;
-    let mut dots =
-        row().key("swatches").role("radiogroup").label(label).focus_group().gap(gap).mr(inset).motion(motion::SNAPPY);
+    // Each is pressed up to the next one, and all of them take no more room than their dots and the ring.
+    let around = gap / 2.0;
+    let mut dots = row().key("swatches").role("radiogroup").label(label).focus_group().motion(motion::SNAPPY);
+    dots = dots.my(-around).ml(-around).mr(inset - around);
     if let Some(chosen) = ACCENTS.iter().position(|(name, _)| *name == now) {
         dots = dots.child(
             el().key("ring")
                 .size(ring, ring)
-                .absolute(chosen as f32 * (dot + gap) - inset, -inset)
+                .absolute(chosen as f32 * (dot + gap) + around - inset, around - inset)
                 .radius(ring / 2.0)
                 .border(2.0, p.accent)
                 .lead(Spring::new(0.22, 0.0), Spring::new(0.28, 0.0))
@@ -743,13 +745,18 @@ pub fn accents(u: &Ui) -> El {
             .checked(name == now)
             .focusable(true)
             .focus_selected(name == now)
-            // Clear of the ring around the chosen one.
-            .ringed_at(inset, p, &key)
-            .size(dot, dot)
-            .radius(dot / 2.0)
-            .fill(hex(color).unwrap_or(p.accent))
-            .hover(p.t.hover)
+            .padding(around)
             .press_scale(0.92)
+            .child(
+                el().key("dot")
+                    // Clear of the ring around the chosen one.
+                    .ringed_at(inset, p, &key)
+                    .size(dot, dot)
+                    .radius(dot / 2.0)
+                    .fill(hex(color).unwrap_or(p.accent))
+                    .hover(p.t.hover)
+                    .a11y_hidden(),
+            )
             .on_press(move |s: &mut AppState| s.pick(METRIC, name));
         dots = dots.child(tipped(u, dot, &key, &spoken, (Side::Top, TIP_DELAY)));
     }

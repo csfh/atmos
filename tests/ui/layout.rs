@@ -773,3 +773,32 @@ fn every_dns_server_is_told() {
         assert!((row - atmos::ui::kit::ROW_PAD - icon).abs() < 0.6, "{width}: {icon} in {row}");
     }
 }
+
+/// What can be pressed is at least as large as accessibility guidelines ask for, however small it is drawn, and
+/// has a name that nothing else on its page has.
+#[test]
+fn all_that_is_pressed_is_large_enough_and_has_its_own_name() {
+    const LEAST: f32 = 24.0;
+    let roles = ["button", "switch", "slider", "combobox", "link", "radio"];
+    let mut seen = 0;
+    for width in [1040.0, 560.0] {
+        for &hub in Hub::ALL {
+            let rt = app(machine(hub), (width, 6000.0));
+            for e in rt.elements().into_iter().filter(|e| roles.contains(&e.role)) {
+                let [_, _, w, h] = e.rect;
+                assert!(w >= LEAST && h >= LEAST, "{hub:?} at {width}: {:?} is {w} by {h}", e.key);
+            }
+            let mut names = std::collections::BTreeSet::new();
+            for (node, _) in super::spoken(&rt) {
+                let role = node["role"].as_str().unwrap_or_default().to_lowercase();
+                if roles.contains(&role.as_str()) {
+                    let name = node["name"].as_str().unwrap_or_default().to_string();
+                    assert!(!name.trim().is_empty(), "{hub:?} at {width}: a {role} has no name: {node}");
+                    assert!(names.insert((role, name.clone())), "{hub:?} at {width}: “{name}” is there twice");
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen > 600, "only {seen} names");
+}

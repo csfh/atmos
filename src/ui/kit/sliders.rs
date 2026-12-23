@@ -124,7 +124,7 @@ fn slider_look(
 ) -> El {
     let scale = Scale::of(lever.metric);
     let (min, max) = (scale.min, scale.max);
-    let (h, knob, bar) = (22.0, KNOB, 4.0);
+    let (h, knob, bar) = (24.0, KNOB, 4.0);
     let travel = f64::from(w - knob);
     let half = f64::from(knob) / 2.0;
     let ratio = scale.place(value);

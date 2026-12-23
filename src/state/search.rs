@@ -1,0 +1,107 @@
+//! The search in the sidebar.
+
+use rune::TextEdit;
+
+use super::AppState;
+use super::visits::Landing;
+use crate::metrics::State;
+use crate::pages::{self, Found, Item};
+use crate::ui::kit::safe;
+
+impl AppState {
+    /// Goes to the row that a toast is about once the lists of the page are read. Says whether they are.
+    pub fn seek(&mut self) -> bool {
+        let Some(key) = self.seeking.take() else { return false };
+        let items = || pages::of(self.active_hub).iter().flat_map(|section| section.items);
+        let lists = || items().filter_map(|item| if let Item::List(list) = item { Some((item, list)) } else { None });
+        if lists().any(|(_, list)| list.metrics.iter().any(|m| self.metrics.get(*m).state == State::Pending)) {
+            self.seeking = Some(key);
+            return false;
+        }
+        // The button may be gone by now, as that to restart what has failed is. Then it is any row of the
+        // same thing. A hook that is off has another file.
+        let thing = |key: &str| key.split_once(' ').map(|(_, thing)| thing.trim_end_matches(".sample").to_string());
+        let of = thing(&key);
+        let find = |fits: &dyn Fn(&str) -> bool| {
+            lists().find_map(|(item, list)| {
+                let entries = list.entries(self);
+                let entry = entries.iter().find(|entry| entry.work_keys().any(|own| fits(&own)))?;
+                Some((item.key(), entry.key.clone(), entry.title.clone()))
+            })
+        };
+        let found = find(&|own| own == key).or_else(|| find(&|own| of.is_some() && thing(own) == of));
+        let Some((list, entry, title)) = found else {
+            self.landing = Some(Landing::Start);
+            return true;
+        };
+        let row = format!("{list} {entry}");
+        self.uncover(&list, &title);
+        self.landing = Some(Landing::At(safe(&row), Vec::new()));
+        self.scroll_to = Some(safe(&row));
+        self.sought = Some(row);
+        true
+    }
+
+    /// Has a list of the open page show the row of this name, however long it is.
+    fn uncover(&mut self, list: &str, name: &str) {
+        // In a list that has a search, it is searched for.
+        let searched = pages::list_of(self.active_hub, list).filter(|of| of.find.is_some());
+        let all = searched.map_or(0, |of| of.entries(self).len());
+        if all > pages::SEARCHED {
+            *self.field(list) = TextEdit::new(name.trim());
+        }
+        // It may be among those that only show when all do.
+        self.shown.insert(list.into(), usize::MAX);
+    }
+
+    /// What the sidebar lists while somebody searches: pages, then settings, then what has a name of
+    /// its own. That comes last, as it may have to be read first.
+    pub fn found(&self) -> Vec<Found> {
+        let things = pages::things(self, &self.search_query);
+        // A guess at what was meant would be in the way of a thing that is called just that.
+        let find = if things.is_empty() { pages::find } else { pages::fitting };
+        let mut found = find(&self.search_query);
+        let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
+        found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });
+        found
+    }
+
+    /// Whether the sidebar lists what a search found, in place of the pages.
+    pub fn searching(&self) -> bool {
+        !self.search_query.trim().is_empty()
+    }
+
+    /// Which of the results is highlighted.
+    pub fn highlighted(&self, found: &[Found]) -> usize {
+        found.iter().position(|f| Some(f.row()) == self.found_row).unwrap_or(0)
+    }
+
+    /// Opens what search found.
+    pub fn go(&mut self, found: &Found) {
+        self.open(found.hub);
+        self.sought = if found.thing.is_some() { found.place() } else { found.key.clone() };
+        self.scroll_to = found.place().as_deref().map(safe);
+        if let Some((list, thing)) = found.key.as_ref().zip(found.thing.as_ref()) {
+            self.uncover(list, &thing.name);
+        }
+        // The search goes on in the list of shortcuts, which is long.
+        let list = found.key.as_deref().filter(|key| *key == "list keys.shortcuts");
+        if let Some((list, word)) = list.zip(pages::shortcut(&self.search_query)) {
+            *self.field(list) = TextEdit::new(word);
+        }
+        self.clear_search();
+    }
+
+    pub fn open_search(&mut self) {
+        self.search.focused = true;
+        self.search_open = true;
+    }
+
+    pub fn clear_search(&mut self) {
+        self.landing = None;
+        self.search_open = false;
+        self.search.clear();
+        self.search_query.clear();
+        self.found_row = None;
+    }
+}

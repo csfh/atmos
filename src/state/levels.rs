@@ -1,0 +1,129 @@
+//! Levels: sliders, and what they are being moved to.
+
+use std::rc::Rc;
+
+use super::AppState;
+use super::dialogs::{Dialog, Field, Step, Target};
+use crate::metrics::{Action, Call, DisplaysConnectedRow, DisplaysLightRow, End, Metric, To, Value};
+use crate::pages::{self};
+use crate::scale;
+use crate::ui::kit::safe;
+
+/// What a slider moves: a level of the machine, or that of one of its displays.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Lever {
+    /// What it is, and how far it goes.
+    pub metric: Metric,
+    /// The display, or nothing if there is only one of it.
+    pub item: Rc<str>,
+}
+
+impl Lever {
+    pub fn of(metric: Metric, item: &str) -> Lever {
+        Lever { metric, item: item.into() }
+    }
+
+    /// The key of its slider.
+    pub fn key(&self) -> String {
+        match &*self.item {
+            "" => format!("{}-slider", self.metric.name()),
+            item => safe(&format!("{} {item}-slider", self.metric.name())),
+        }
+    }
+
+    /// What sets it for one display.
+    pub fn call(&self, to: f64) -> Call {
+        Call::new(Action::DisplaysSetBrightness).with("display", &*self.item).with("brightness", to)
+    }
+}
+
+impl From<Metric> for Lever {
+    fn from(metric: Metric) -> Lever {
+        Lever::of(metric, "")
+    }
+}
+
+/// A slider that keys move, and where to.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Nudged {
+    pub lever: Lever,
+    pub to: f64,
+    /// Whether that is set already.
+    pub set: bool,
+    /// When the keys count as done, on Rune's clock. The next frame sets that.
+    pub until: Option<f64>,
+}
+
+impl AppState {
+    /// Moves a slider by a key. The first step is set at once. Those that follow it closely, as from
+    /// a key that is held down, are set together when they end: each can take the machine a moment.
+    pub fn nudge(&mut self, lever: &Lever, to: f64) {
+        match &mut self.nudged {
+            Some(nudged) if nudged.lever == *lever => {
+                (nudged.set, nudged.to, nudged.until) = (nudged.set && nudged.to == to, to, None);
+            }
+            _ => {
+                self.settle_nudge();
+                self.set_level(lever, to);
+                self.nudged = Some(Nudged { lever: lever.clone(), to, set: true, until: None });
+            }
+        }
+    }
+
+    /// Where a slider is when nobody moves it.
+    pub fn level(&self, lever: &Lever) -> Option<f64> {
+        if lever.item.is_empty() {
+            return self.metrics.number(lever.metric);
+        }
+        self.metrics.table::<DisplaysLightRow>().into_iter().find(|r| r.name == *lever.item).map(|r| r.brightness)
+    }
+
+    pub fn set_level(&mut self, lever: &Lever, to: f64) {
+        if lever.item.is_empty() {
+            return self.metrics.set(lever.metric, Value::Number(to));
+        }
+        let was = self.level(lever).filter(|was| *was != to);
+        self.metrics.run(&lever.call(to));
+        if let Some(was) = was {
+            let all = self.metrics.table::<DisplaysConnectedRow>();
+            let of = all.iter().find(|display| display.name == *lever.item);
+            let of = of.map_or(lever.item.to_string(), |display| pages::display_name(display, &all));
+            let end = |to: f64| End { to: To::Level(lever.clone(), to), name: Some(of.clone()) };
+            self.metrics.note(&lever.call(to).key(), end(was), end(to));
+        }
+        // It shows there at once. atmosd reads it again when it is done, however that went.
+        self.metrics.suppose(Metric::DisplaysLight, &lever.item, "brightness", to);
+    }
+
+    /// Sets what the keys left to be set.
+    pub fn settle_nudge(&mut self) {
+        if let Some(Nudged { lever, to, set: false, .. }) = self.nudged.take() {
+            self.set_level(&lever, to);
+        }
+    }
+
+    /// Where a slider is while it is moved, before that is set.
+    pub fn moved(&self, lever: &Lever) -> Option<f64> {
+        let nudged = self.nudged.as_ref().map(|n| (&n.lever, n.to));
+        let dragged = self.drag.as_ref().map(|(of, to)| (of, *to));
+        dragged.or(nudged).filter(|(of, _)| *of == lever).map(|(_, to)| to)
+    }
+
+    /// Asks for the value of a slider, for one that is hard to hit or between its stops.
+    pub fn ask_value(&mut self, lever: &Lever, label: &str) {
+        self.settle_nudge();
+        self.note_focus(Some(&lever.key()));
+        self.ask(Dialog {
+            title: label.into(),
+            body: format!("{}.", scale::range(lever.metric)),
+            fields: vec![Field::titled("value")],
+            button: "Set".into(),
+            danger: false,
+            target: match lever.item.is_empty() {
+                true => Target::Set(lever.metric),
+                false => Target::Level(lever.clone()),
+            },
+            step: Step::Asking,
+        });
+    }
+}

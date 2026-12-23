@@ -1,0 +1,232 @@
+//! Changes: making them, keeping them, and taking them back.
+
+use super::AppState;
+use crate::arrange::{self, Screen};
+use crate::hub::Hub;
+use crate::metrics::{
+    Action, AppsInstalledRow, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To,
+    Value, Work,
+};
+use crate::pages::{self, Item, Pick};
+
+/// Displays that were moved, until atmosd says where they are now.
+pub struct Arranged {
+    /// The key of that change.
+    pub key: String,
+    pub from: Vec<Screen>,
+    pub to: Vec<Screen>,
+}
+
+impl AppState {
+    /// Flips the switch of a row, by what it is for and what the row is called.
+    pub fn flip(&mut self, call: &Call, what: &str, of: &str) {
+        let end = |call: Call| {
+            let said = format!("“{what}” is {} again for {of}", if call.turns_on() { "on" } else { "off" });
+            (call, said)
+        };
+        self.change_row(of, end(call.opposite()), end(call.clone()));
+    }
+
+    /// Chooses an option of the picker of a row.
+    pub fn choose(&mut self, pick: &Pick, value: &str, of: &str) {
+        if value == pick.now {
+            return;
+        }
+        if !pick.goes_back {
+            return self.metrics.run(&(pick.choose)(value));
+        }
+        let end = |value: &str| {
+            let option = pick.options.iter().find(|option| option.value == value);
+            let name = option.map_or(value, |option| &option.label);
+            ((pick.choose)(value), format!("{} of {of} is back to {name}", pick.label))
+        };
+        self.change_row(of, end(&pick.now), end(value));
+    }
+
+    /// Sets or removes a variable. One that isn't the user's own is only covered by theirs, so taking that
+    /// away brings it back.
+    pub(super) fn change_variable(&mut self, call: &Call) {
+        /// What a message has room for.
+        const SHORT: usize = 40;
+        let given = |call: &Call, which: &str| {
+            let given = call.args.iter().find(|(name, _)| *name == which)?.1.as_str()?;
+            Some(given.to_string())
+        };
+        let Some(name) = given(call, "name") else { return self.metrics.run(call) };
+        let all = self.metrics.table::<EnvironmentVariablesRow>();
+        let was = match all.into_iter().find(|r| r.mine && r.name == name) {
+            Some(r) => Call::new(Action::EnvironmentSet).with("name", name.clone()).with("value", r.value),
+            None => Call::new(Action::EnvironmentRemove).with("name", name.clone()),
+        };
+        let end = |call: Call| {
+            let said = match given(&call, "value") {
+                Some(value) if value.chars().count() <= SHORT => format!("{name} is “{value}” again"),
+                Some(_) => format!("{name} is as it was"),
+                None => format!("{name} is removed again"),
+            };
+            (call, said)
+        };
+        self.change_row(&name, end(was), end(call.clone()));
+    }
+
+    /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it
+    /// is to be, and what to say once it is so again.
+    fn change_row(&mut self, of: &str, was: (Call, String), now: (Call, String)) {
+        let key = now.0.key();
+        // How it went the other way is no news any more.
+        self.metrics.forget(&was.0.key());
+        self.metrics.change(&now.0);
+        let hub = pages::deed(now.0.action).map_or(self.active_hub, |(hub, _)| hub);
+        let end = |(call, said)| End { to: To::Row(call, hub, of.into()), name: Some(said) };
+        let (was, now) = (end(was), end(now));
+        self.metrics.note(&key, was, now);
+    }
+
+    /// Keeps the change on trial that ends first, or takes it back. False if there is none that can
+    /// be seen. A key that is still held doesn't answer the next one as well.
+    pub fn answer_trial(&mut self, keep: bool, held: bool) -> bool {
+        let trials = self.metrics.table::<AtmosTrialsRow>();
+        let Some(first) = trials.first().filter(|_| self.overlay.is_none()) else { return false };
+        let settled = matches!(self.metrics.work(&format!("trial {}", first.name)), Some(Work::Busy | Work::Done(_)));
+        if !held && !settled {
+            self.metrics.settle_trial(&first.name, keep);
+        }
+        true
+    }
+
+    /// Takes back what was changed last in this window, and what was before it the next time. Going
+    /// `forth` makes it again. False if there is nothing. A key that is still held goes only one step.
+    pub fn take_back(&mut self, forth: bool, held: bool) -> bool {
+        // A text has its own way back.
+        let typing = self.search.focused || self.fields.values().any(|edit| edit.focused);
+        !typing && !held && self.go_over(forth)
+    }
+
+    /// What [`AppState::go_over`] would take back, or make again. None while something is on trial, which
+    /// has a way back of its own.
+    pub fn next_over(&self, forth: bool) -> Option<String> {
+        if !self.metrics.table::<AtmosTrialsRow>().is_empty() {
+            return None;
+        }
+        let end = self.metrics.next(forth)?;
+        Some(match &end.to {
+            To::Set(metric, _) => {
+                let hub = pages::home_of(*metric).map_or(self.active_hub, |found| found.hub);
+                pages::place_of(hub, metric.name()).map_or(hub.label(), |(label, _)| label).into()
+            }
+            To::Level(..) => format!("Brightness of {}", end.name.as_deref().unwrap_or("the display")),
+            To::Row(.., of) => of.clone(),
+        })
+    }
+
+    /// [`AppState::take_back`], wherever the keyboard is.
+    pub fn go_over(&mut self, forth: bool) -> bool {
+        if self.overlay.is_some() {
+            return false;
+        }
+        self.settle_nudge();
+        let Some((End { to, name }, until)) = self.metrics.go(forth) else { return false };
+        let (key, hub, said) = match &to {
+            To::Set(metric, value) => {
+                let hub = pages::home_of(*metric).map_or(self.active_hub, |found| found.hub);
+                let value = name.unwrap_or_else(|| pages::named(self, *metric, value));
+                let said = if forth { format!("Changed to {value} again") } else { format!("Back to {value}") };
+                (metric.name().to_string(), hub, said)
+            }
+            To::Level(lever, value) => {
+                let (of, value) = (name.unwrap_or_default(), pages::write(lever.metric, &Value::Number(*value)));
+                let is = if forth { format!("{value} again") } else { format!("back to {value}") };
+                (lever.call(0.0).key(), Hub::Displays, format!("Brightness of {of} is {is}"))
+            }
+            To::Row(call, hub, _) => (call.key(), *hub, name.unwrap_or_default()),
+        };
+        match to {
+            To::Set(metric, value) => self.metrics.put_back(metric, value),
+            To::Level(lever, value) => {
+                self.metrics.run(&lever.call(value));
+                self.metrics.suppose(Metric::DisplaysLight, &lever.item, "brightness", value);
+            }
+            To::Row(call, ..) => {
+                // What was said of the way there may be under another key, and isn't so any more.
+                if let To::Row(other, ..) = until.to {
+                    let other = other.key();
+                    self.toasts.retain(|toast| toast.key != other);
+                    self.metrics.forget(&other);
+                }
+                self.metrics.change(&call);
+            }
+        }
+        self.taken.insert(key, (hub, said));
+        // Its button has nothing left to say, and can't tell when the pointer leaves it.
+        if self.next_over(forth).is_none() {
+            self.tip = None;
+        }
+        true
+    }
+
+    /// Lets the controls say how their last changes went. Says whether any now says something else.
+    pub fn know(&mut self) -> bool {
+        let known = self.metrics.over().map(|(key, work)| (key.clone(), work.clone())).collect();
+        self.known_at = None;
+        std::mem::replace(&mut self.known, known) != self.known
+    }
+
+    /// Asks for an action of a button.
+    pub fn run(&mut self, call: &Call) {
+        // The same as a switch, on this page or on another.
+        if let Some((what, of)) = self.switch_of(call) {
+            return self.flip(call, what, &of);
+        }
+        if call.action == Action::AppsSetStartup {
+            // The same as the switch that the app gets by it.
+            let mut all = self.metrics.table::<AppsInstalledRow>().into_iter();
+            if let Some(app) = all.find(|r| call.args.iter().any(|(name, id)| *name == "id" && *id == *r.id)) {
+                return self.flip(call, "Starts at login", &app.name);
+            }
+        }
+        self.metrics.run(call);
+        if call.action == Action::DisksEject {
+            // Its row goes, and with it the place that would say so.
+            self.left.insert(call.key(), self.active_hub);
+        }
+    }
+
+    /// The switch that this would flip: what that is for, and what its row is called.
+    fn switch_of(&self, call: &Call) -> Option<(&'static str, String)> {
+        let (hub, _) = pages::deed(call.action)?;
+        pages::of(hub).iter().flat_map(|section| section.items).find_map(|item| {
+            let Item::List(list) = item else { return None };
+            list.entries(self).iter().find_map(|entry| {
+                let (what, _, flips) = entry.switch.as_ref()?;
+                (flips == call).then(|| (*what, entry.title.clone()))
+            })
+        })
+    }
+
+    /// Counts a problem no more, or again.
+    pub fn ignore(&mut self, problem: &str) {
+        if let Err(reason) = self.prefs.toggle_ignored(problem) {
+            eprintln!("atmos: what is ignored was not saved: {reason}");
+        }
+    }
+
+    /// Puts the displays somewhere else.
+    pub fn arrange(&mut self, from: Vec<Screen>, to: Vec<Screen>) {
+        let call = arrange::ask(&to);
+        self.metrics.run(&call);
+        self.arranged = Some(Arranged { key: call.key(), from, to });
+    }
+
+    /// Forgets where displays were moved to once they are there. It may be taken back. Says whether
+    /// that changed anything.
+    pub fn settle_arrangement(&mut self) -> bool {
+        let there = self.arranged.as_ref().is_some_and(|a| {
+            self.metrics.work(&a.key) != Some(&Work::Busy)
+                && a.from != arrange::screens(&self.metrics.table::<DisplaysConnectedRow>())
+        });
+        if there {
+            self.arranged = None;
+        }
+        there
+    }
+}

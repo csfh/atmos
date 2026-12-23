@@ -1,0 +1,449 @@
+//! What is asked first: dialogs, their fields, and files to choose.
+
+use std::path::Path;
+
+use rune::{FileDialogOptions, TextEdit, Tx};
+
+use super::AppState;
+use super::levels::Lever;
+use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, Value, Work};
+use crate::pages::{self};
+use crate::scale;
+
+/// What lies over the page.
+#[derive(Clone, Debug)]
+pub enum Overlay {
+    /// The options of the picker with this key.
+    Menu(String),
+    Dialog(Dialog),
+}
+
+/// Asks before something is done, for a confirmation or for what it needs to know.
+#[derive(Clone, Debug)]
+pub struct Dialog {
+    pub title: String,
+    pub body: String,
+    pub fields: Vec<Field>,
+    pub button: String,
+    /// It can't be undone.
+    pub danger: bool,
+    pub target: Target,
+    pub step: Step,
+}
+
+/// How far a dialog with fields has come. It stays open until what it asked for has worked.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub enum Step {
+    #[default]
+    Asking,
+    /// It was accepted with something missing, which it points out.
+    Missing,
+    /// It waits for the change with this key.
+    Sent(String),
+    /// Why atmosd didn't do it.
+    /// With the name of the field that it is about, if it is about one.
+    Refused(String, Option<&'static str>),
+}
+
+#[derive(Clone, Debug)]
+pub enum Target {
+    /// Runs this with the fields as further arguments.
+    Run(Call),
+    /// Sets this to its only field.
+    Set(Metric),
+    /// The same for one display.
+    Level(Lever),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Field {
+    /// The argument it fills.
+    pub name: &'static str,
+    /// Empty when the title of its dialog is its name.
+    pub label: &'static str,
+    pub secret: bool,
+    /// It may be left empty, and is then left out.
+    pub optional: bool,
+}
+
+impl Field {
+    pub const fn new(name: &'static str, label: &'static str) -> Field {
+        Field { name, label, secret: false, optional: false }
+    }
+
+    /// The only thing its dialog is about, which the title names.
+    pub const fn titled(name: &'static str) -> Field {
+        Field::new(name, "")
+    }
+
+    pub const fn secret(mut self) -> Field {
+        self.secret = true;
+        self
+    }
+
+    pub const fn optional(mut self) -> Field {
+        self.optional = true;
+        self
+    }
+
+    /// Where its text is while the dialog is open.
+    pub fn key(&self) -> String {
+        format!("dialog-{}", self.name)
+    }
+}
+
+/// Which file a button asks for before it does anything.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Asks {
+    /// One to read, with the kinds it may be.
+    Open(&'static [&'static str]),
+    /// One to write, with the name to suggest.
+    Save(&'static str),
+}
+
+impl AppState {
+    pub fn ask(&mut self, dialog: Dialog) {
+        for (i, field) in dialog.fields.iter().enumerate() {
+            let mut edit = TextEdit::new(self.now(&dialog.target, field));
+            // Typing replaces what is there, and an arrow key keeps it.
+            edit.set_selection(0, edit.text.len());
+            if field.secret {
+                edit = edit.secure();
+            }
+            edit.focused = i == 0;
+            self.fields.insert(field.key(), edit);
+        }
+        self.replaces = self.replaced(&dialog);
+        self.overlay = Some(Overlay::Dialog(dialog));
+    }
+
+    /// What a field of a dialog is about to change: the value of the setting, or what the call has
+    /// for it already.
+    fn now(&self, target: &Target, field: &Field) -> String {
+        match target {
+            Target::Set(metric) => match self.metrics.number(*metric) {
+                Some(v) => pages::write(*metric, &Value::Number(v)),
+                None => self.metrics.text(*metric).unwrap_or_default().into(),
+            },
+            Target::Level(lever) => {
+                self.level(lever).map_or(String::new(), |v| pages::write(lever.metric, &Value::Number(v)))
+            }
+            Target::Run(call) => {
+                let had = call.args.iter().find(|(name, _)| *name == field.name);
+                had.and_then(|(_, value)| value.as_str()).unwrap_or_default().into()
+            }
+        }
+    }
+
+    /// Whether a dialog that changes something was left with all of it as it is.
+    fn unchanged(&self, dialog: &Dialog) -> bool {
+        let same = |field: &Field| {
+            let now = self.now(&dialog.target, field);
+            !now.trim().is_empty() && self.typed(&field.key()).trim() == now.trim()
+        };
+        !dialog.fields.is_empty() && dialog.fields.iter().all(same)
+    }
+
+    /// Whether a dialog still needs this field.
+    pub fn lacks(&self, field: &Field) -> bool {
+        !field.optional && self.typed(&field.key()).trim().is_empty()
+    }
+
+    /// What a dialog that adds something says when the name typed is taken.
+    fn replaced(&self, dialog: &Dialog) -> Option<String> {
+        let Target::Run(call) = &dialog.target else { return None };
+        let field = dialog.fields.iter().find(|field| field.name == "name")?;
+        let name = self.typed(&field.key()).trim();
+        match call.action {
+            Action::EnvironmentSet => {
+                let all = self.metrics.table::<EnvironmentVariablesRow>();
+                let now = all.into_iter().find(|r| r.name == name)?.value;
+                Some(match now.is_empty() {
+                    true => "It is there already, and empty.".into(),
+                    false => format!("Now “{now}”, which this replaces."),
+                })
+            }
+            Action::ProfilesSave => {
+                let all = self.metrics.table::<ProfilesSavedRow>();
+                all.iter().any(|r| r.name == name).then(|| "There is one already, which this replaces.".into())
+            }
+            _ => None,
+        }
+    }
+
+    /// Does what the open dialog is about.
+    pub fn accept(&mut self) {
+        let Some(Overlay::Dialog(mut dialog)) = self.overlay.take() else {
+            return;
+        };
+        if matches!(dialog.step, Step::Sent(_)) {
+            self.overlay = Some(Overlay::Dialog(dialog));
+            return;
+        }
+        if let Some(missing) = dialog.fields.iter().find(|field| self.lacks(field)) {
+            self.field(&missing.key()).focused = true;
+            dialog.step = Step::Missing;
+            self.overlay = Some(Overlay::Dialog(dialog));
+            return;
+        }
+        // Nothing to do, which may ask for a password.
+        if self.unchanged(&dialog) {
+            self.overlay = Some(Overlay::Dialog(dialog));
+            return self.dismiss();
+        }
+        let mut given = Vec::new();
+        for field in &dialog.fields {
+            let text = self.typed(&field.key()).to_string();
+            // A password may begin with a space.
+            let text = if field.secret { text } else { text.trim().to_string() };
+            if !text.is_empty() {
+                given.push((field.name, text));
+            }
+        }
+        let key = match &dialog.target {
+            Target::Run(call) => {
+                let call = given.into_iter().fold(call.clone(), |call, (name, text)| call.with(name, text));
+                // Saving never replaces a profile by itself, and here that was said.
+                let call = match call.action {
+                    Action::ProfilesSave if self.replaces.is_some() => Call { action: Action::ProfilesUpdate, ..call },
+                    _ => call,
+                };
+                match call.action {
+                    Action::EnvironmentSet | Action::EnvironmentRemove => self.change_variable(&call),
+                    _ => self.metrics.run(&call),
+                }
+                call.key()
+            }
+            Target::Level(lever) => {
+                let Some((_, text)) = given.pop() else { return };
+                match scale::typed(lever.metric, &text) {
+                    Ok(to) => {
+                        let lever = lever.clone();
+                        self.set_level(&lever, to);
+                        lever.call(to).key()
+                    }
+                    Err(why) => {
+                        self.field(&dialog.fields[0].key()).focused = true;
+                        dialog.step = Step::Refused(why, Some(dialog.fields[0].name));
+                        self.overlay = Some(Overlay::Dialog(dialog));
+                        return;
+                    }
+                }
+            }
+            Target::Set(metric) => {
+                let Some((_, text)) = given.pop() else { return };
+                let value = match metric.kind() {
+                    Kind::Level => scale::typed(*metric, &text).map(Value::Number),
+                    _ => Ok(Value::Text(text)),
+                };
+                match value {
+                    Ok(value) => self.metrics.set(*metric, value),
+                    Err(why) => {
+                        self.field(&dialog.fields[0].key()).focused = true;
+                        dialog.step = Step::Refused(why, Some(dialog.fields[0].name));
+                        self.overlay = Some(Overlay::Dialog(dialog));
+                        return;
+                    }
+                }
+                metric.name().to_string()
+            }
+        };
+        self.sent = dialog.fields.iter().map(|field| (field.key(), self.field(&field.key()).clone())).collect();
+        // A plain question is answered. What was typed may have to be typed differently.
+        if !dialog.fields.is_empty() {
+            dialog.step = Step::Sent(key);
+            self.overlay = Some(Overlay::Dialog(dialog));
+        }
+    }
+
+    /// Whether a refusal is about what was typed in this field: "a name is ...", "the password was
+    /// not accepted", or that name itself, also as in "no network called ... is in reach".
+    fn is_about(&self, reason: &str, field: &Field) -> bool {
+        let called = if field.label.is_empty() { "name" } else { field.label }.to_lowercase();
+        let typed = self.typed(&field.key()).trim();
+        let begins = |with: &str| reason.strip_prefix(with).is_some_and(|rest| rest.starts_with(' '));
+        begins(&format!("a {called}"))
+            || begins(&format!("the {called}"))
+            || (!field.secret
+                && !typed.is_empty()
+                && (begins(typed) || format!("{reason} ").contains(&format!(" called {typed} "))))
+    }
+
+    /// Closes the open dialog once what it asked for is done, or has it say why it isn't. Says
+    /// whether anything changed.
+    pub fn settle_dialog(&mut self) -> bool {
+        let Some(Overlay::Dialog(dialog)) = &self.overlay else { return false };
+        let Step::Sent(key) = &dialog.step else { return false };
+        match self.metrics.work(key) {
+            Some(Work::Busy) => return false,
+            Some(Work::Failed(reason)) => {
+                let about = dialog.fields.iter().find(|field| self.is_about(reason, field));
+                // Whoever is in a field already, as in the password that was wrong, stays there.
+                let is_in = |field: &&Field| self.fields.get(&field.key()).is_some_and(|edit| edit.focused);
+                let to = about.or(dialog.fields.iter().find(is_in)).or(dialog.fields.first()).map(Field::key);
+                let step = Step::Refused(reason.clone(), about.map(|field| field.name));
+                let all: Vec<_> = dialog.fields.iter().map(Field::key).collect();
+                if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
+                    dialog.step = step;
+                }
+                self.sent.clear();
+                self.scroll_to = Some("problem".into());
+                for key in all {
+                    let focused = Some(&key) == to.as_ref();
+                    self.field(&key).focused = focused;
+                }
+            }
+            // It was called off, as at the prompt for the password. What was typed can be sent again.
+            None => {
+                if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
+                    dialog.step = Step::Asking;
+                }
+                self.sent.clear();
+            }
+            Some(Work::Done(_)) => self.dismiss(),
+        }
+        true
+    }
+
+    /// Whether a press outside a dialog would lose something: what was typed in it, or the question
+    /// it asks. Those want an answer.
+    pub fn wants_answer(&self, dialog: &Dialog) -> bool {
+        let typed = |field: &Field| self.typed(&field.key()) != self.now(&dialog.target, field);
+        dialog.fields.is_empty() || dialog.fields.iter().any(typed)
+    }
+
+    /// A press outside what lies over the page closes it, unless it wants an answer.
+    pub fn press_outside(&mut self) {
+        if !matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if self.wants_answer(dialog)) {
+            self.dismiss();
+        }
+    }
+
+    /// Something is typed in the open dialog, so it takes back why it was refused. While what it
+    /// asked for is under way it stays as it was sent: a change would be lost with the dialog.
+    pub fn reconsider(&mut self) {
+        if let Some(Overlay::Dialog(Dialog { step: Step::Sent(_), .. })) = &self.overlay {
+            for (key, sent) in self.sent.clone() {
+                let field = self.field(&key);
+                let focused = std::mem::replace(field, sent).focused;
+                field.focused = focused;
+            }
+            return;
+        }
+        if let Some(Overlay::Dialog(Dialog { step: step @ Step::Refused(..), .. })) = &mut self.overlay {
+            *step = Step::Asking;
+        }
+        if let Some(Overlay::Dialog(dialog)) = &self.overlay {
+            self.replaces = self.replaced(dialog);
+        }
+    }
+
+    pub fn dismiss(&mut self) {
+        self.sent.clear();
+        if let Some(Overlay::Dialog(dialog)) = self.overlay.take() {
+            for field in &dialog.fields {
+                self.fields.remove(&field.key());
+            }
+            // Under the name of something new no row looks for how it went, so a toast tells it.
+            if let (Step::Sent(key), Target::Run(call)) = (dialog.step, dialog.target)
+                && key != call.key()
+            {
+                self.left.insert(key, self.active_hub);
+            }
+        }
+    }
+
+    /// Asks for another folder with the desktop's own dialog. Without one it is typed.
+    pub fn choose_folder(&mut self, metric: Metric, label: &str, tx: &mut Tx) {
+        if std::mem::replace(&mut self.choosing, true) {
+            return;
+        }
+        let now = self.metrics.text(metric).unwrap_or_default().to_string();
+        // One that is gone, or not made yet, is looked for from where it would be.
+        let near = Path::new(&now).ancestors().find(|dir| dir.is_dir()).map(Path::to_path_buf);
+        let options = FileDialogOptions { title: label.into(), directory: near, ..FileDialogOptions::default() };
+        let label = label.to_string();
+        tx.open_folder(options, move |s: &mut AppState, chosen, _: &mut Tx| {
+            s.choosing = false;
+            match chosen {
+                Ok(Some(folder)) => match folder.to_str() {
+                    Some(folder) if s.metrics.text(metric) == Some(folder) => {}
+                    Some(folder) => s.metrics.set(metric, Value::Text(folder.into())),
+                    None => s.metrics.fail(metric.name(), "the name of that folder can't be read".into()),
+                },
+                Ok(None) => {}
+                Err(_) => s.ask_text(metric, &label),
+            }
+        });
+    }
+
+    /// Asks for another text.
+    pub fn ask_text(&mut self, metric: Metric, label: &str) {
+        self.ask(Dialog {
+            title: label.into(),
+            body: pages::hint(metric).into(),
+            fields: vec![Field::titled("value")],
+            button: "Change".into(),
+            danger: false,
+            target: Target::Set(metric),
+            step: Step::Asking,
+        });
+    }
+
+    /// Asks for a file with the desktop's own dialog, then runs `call` on it. Without one its path is
+    /// typed.
+    pub fn with_file(&mut self, title: &str, asks: Asks, call: Call, tx: &mut Tx) {
+        if std::mem::replace(&mut self.choosing, true) {
+            return;
+        }
+        let mut options = FileDialogOptions { title: title.into(), ..FileDialogOptions::default() };
+        let title = title.to_string();
+        let answer = move |s: &mut AppState, chosen: rune::FileDialogResult, _: &mut Tx| {
+            s.choosing = false;
+            match chosen {
+                Ok(Some(path)) => match path.to_str() {
+                    Some(path) => s.metrics.run(&call.clone().with("file", path)),
+                    None => s.metrics.fail(&call.key(), "the name of that file can't be read".into()),
+                },
+                Ok(None) => {}
+                Err(_) => s.ask_path(&title, asks, call.clone()),
+            }
+        };
+        match asks {
+            Asks::Open(kinds) => {
+                // The dialog tells IMG_1.JPG from IMG_1.jpg.
+                let loud: Vec<_> = kinds.iter().map(|kind| kind.to_uppercase()).collect();
+                let all: Vec<_> = kinds.iter().copied().chain(loud.iter().map(String::as_str)).collect();
+                options = options.filter("Files", &all);
+                tx.open_file(options, answer);
+            }
+            Asks::Save(name) => {
+                options.file_name = Some(name.into());
+                tx.save_file(options, answer);
+            }
+        }
+    }
+
+    /// Has the path of a file typed, then runs `call` on it.
+    fn ask_path(&mut self, title: &str, asks: Asks, call: Call) {
+        let (button, path) = match asks {
+            Asks::Open(_) => ("Choose", String::new()),
+            Asks::Save(name) => ("Save", format!("~/{name}")),
+        };
+        let field = Field::new("file", "Path");
+        let key = field.key();
+        self.ask(Dialog {
+            title: title.into(),
+            body: String::new(),
+            fields: vec![field],
+            button: button.into(),
+            danger: false,
+            target: Target::Run(call),
+            step: Step::Asking,
+        });
+        let edit = self.field(&key);
+        *edit = TextEdit::new(path);
+        edit.set_selection(0, edit.text.len());
+        edit.focused = true;
+    }
+}

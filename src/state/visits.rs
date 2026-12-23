@@ -1,0 +1,194 @@
+//! Which page is open, how one gets there, and where it was left.
+
+use std::collections::BTreeMap;
+
+use rune::TextEdit;
+
+use super::AppState;
+use super::toasts::Toast;
+use crate::hub::Hub;
+use crate::metrics::Metric;
+use crate::pages::{self, Found};
+use crate::ui::kit::safe;
+
+/// How many pages the way back remembers.
+const VISITS: usize = 50;
+
+/// Where the focus goes on a page that was opened from another, or from a search.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Landing {
+    /// Before all that is on the page, for Tab to go on from.
+    Start,
+    /// To the element with this key, once these have been read.
+    At(String, Vec<Metric>),
+}
+
+impl Landing {
+    pub fn on(found: &Found) -> Landing {
+        found.place().map_or(Landing::Start, |place| Landing::At(safe(&place), found.metrics()))
+    }
+}
+
+/// What a page that is still being read was scrolled to.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Followed {
+    pub key: String,
+    /// How many readings were still to come then.
+    pub waiting: usize,
+    /// Where that led, once it is drawn.
+    pub landed: Option<f32>,
+}
+
+/// A page as it was left.
+pub struct Visit {
+    pub hub: Hub,
+    scrolled: f32,
+    shown: BTreeMap<String, usize>,
+    /// What its lists were searched for.
+    searches: Vec<(String, String)>,
+    /// The element that led away from it.
+    by: Option<String>,
+}
+
+impl AppState {
+    pub fn open(&mut self, hub: Hub) {
+        if self.active_hub != hub {
+            if !self.walking {
+                self.behind.push(self.visit());
+                let extra = self.behind.len().saturating_sub(VISITS);
+                self.behind.drain(..extra);
+            }
+            self.ahead.clear();
+        }
+        self.walking = false;
+        self.show(hub);
+    }
+
+    /// Opens what the element `by` on the page leads to. The focus goes along, and back to it.
+    pub fn lead(&mut self, found: &Found, by: &str) {
+        let left = self.active_hub;
+        self.go(found);
+        if let Some(visit) = self.behind.last_mut().filter(|visit| left != found.hub && visit.hub == left) {
+            visit.by = Some(by.into());
+        }
+        self.landing = Some(Landing::on(found));
+    }
+
+    /// `open` for the next page or the one before, on the way to another.
+    pub fn walk(&mut self, hub: Hub) {
+        self.open(hub);
+        self.walking = true;
+    }
+
+    fn visit(&self) -> Visit {
+        // Of what is typed only the searches of its lists, never what a dialog asks for.
+        let searches = self.fields.iter().filter(|(key, edit)| key.starts_with("list ") && !edit.text.is_empty());
+        let searches = searches.map(|(key, edit)| (key.clone(), edit.text.clone())).collect();
+        Visit { hub: self.active_hub, scrolled: self.scrolled.get()[0], shown: self.shown.clone(), searches, by: None }
+    }
+
+    /// Goes to the page that was left last, as it was, or on again to the one that this left.
+    pub fn go_back(&mut self, on: bool) {
+        let here = self.visit();
+        let (from, to) = if on { (&mut self.ahead, &mut self.behind) } else { (&mut self.behind, &mut self.ahead) };
+        let Some(visit) = from.pop() else { return };
+        to.push(here);
+        self.walking = false;
+        self.show(visit.hub);
+        self.shown = visit.shown;
+        self.fields.extend(visit.searches.into_iter().map(|(list, text)| (list, TextEdit::new(&text))));
+        self.resume = Some(visit.scrolled);
+        self.landing = Some(visit.by.map_or(Landing::Start, |by| Landing::At(by, pages::metrics(visit.hub))));
+    }
+
+    fn show(&mut self, hub: Hub) {
+        self.resume = None;
+        if self.active_hub != hub {
+            self.settle_nudge();
+            let under_way: Vec<_> = self.metrics.busy().map(str::to_string).collect();
+            for key in under_way {
+                self.left.entry(key).or_insert(self.active_hub);
+            }
+            // The page tells by itself how these go.
+            self.left.retain(|_, of| *of != hub);
+            let (here, toasts) = std::mem::take(&mut self.toasts).into_iter().partition::<Vec<_>, _>(|t| t.hub == hub);
+            self.toasts = toasts;
+            self.active_hub = hub;
+            self.metrics.tidy(|key| here.iter().any(|toast| toast.key == key));
+            self.know();
+            self.fields.clear();
+            self.shown.clear();
+            self.in_view.clear();
+            self.focused = None;
+            self.built.clear();
+            self.made.take();
+            (self.over, self.reached) = (None, None);
+            (self.over_row, self.above) = (None, None);
+            self.steady.clear();
+            self.first_theme = None;
+            self.used_wallpapers.clear();
+            self.listed.clear();
+            self.measured.clear();
+            self.hovered = None;
+            self.by_keys = false;
+            self.charted = None;
+            self.drag = None;
+            self.held = None;
+            self.arranged = None;
+        }
+        self.sought = None;
+        self.scroll_to = None;
+        self.seeking = None;
+        self.followed = None;
+        self.landing = None;
+        self.ringed = None;
+        self.hasty = false;
+        self.overlay = None;
+        self.sent.clear();
+        self.tip = None;
+    }
+
+    /// Opens the page a toast is about, at what it is about.
+    pub fn follow(&mut self, toast: &Toast) {
+        self.open(toast.hub);
+        self.toasts.retain(|other| other.key != toast.key);
+        if let Some((_, row)) = pages::place_of(toast.hub, &toast.key) {
+            self.landing = Some(Landing::At(safe(&row), pages::metrics(toast.hub)));
+            self.scroll_to = Some(safe(&row));
+            self.sought = Some(row);
+        } else {
+            // The focus waits until the row is known.
+            self.landing = Some(Landing::At("sought".into(), Vec::new()));
+            self.seeking = Some(toast.key.clone());
+        }
+    }
+
+    /// The favorites to list. On their own page, one that was just taken off stays until the page is
+    /// left, so that it can be put back.
+    pub fn favorites(&self) -> Vec<Hub> {
+        if self.listed.is_empty() { self.prefs.favorites().collect() } else { self.listed.clone() }
+    }
+
+    pub fn toggle_favorite(&mut self, hub: Hub) {
+        self.tip = None;
+        if self.active_hub == Hub::Favorites {
+            self.listed = self.favorites();
+        }
+        if let Err(reason) = self.prefs.toggle_favorite(hub, &self.listed) {
+            eprintln!("atmos: the favorites were not saved: {reason}");
+        }
+    }
+
+    /// Remembers the wallpaper in use while its page is open.
+    pub fn note_wallpaper(&mut self) {
+        if self.active_hub != Hub::Appearance {
+            return;
+        }
+        let Some(now) = self.metrics.text(Metric::AppearanceWallpaper) else { return };
+        if !self.used_wallpapers.iter().any(|used| used == now) {
+            let now = now.to_string();
+            self.used_wallpapers.insert(0, now);
+            self.used_wallpapers.truncate(pages::WALLPAPERS);
+        }
+    }
+}

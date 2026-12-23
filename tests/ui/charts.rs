@@ -120,11 +120,11 @@ fn a_chart_is_read_from_the_keyboard() {
     ] {
         go(&mut rt, to.clone());
         assert_eq!(tip(&rt).as_deref(), Some(want), "{to:?}");
-        assert!(heard(&rt, &format!("Processor {want}, highest 100%")), "{to:?} isn't said");
+        assert!(heard(&rt, &format!("Processor usage {want}, highest 100%")), "{to:?} isn't said");
     }
     go(&mut rt, Key::Escape);
     assert_eq!(tip(&rt), None);
-    assert!(!heard(&rt, "Processor 287%"));
+    assert!(!heard(&rt, "Processor usage 287%"));
     assert_eq!(on(&rt).as_deref(), Some("chart cpu.usage card"), "it keeps the focus");
 
     // Up and Down go from chart to chart, and what was open closes.

@@ -101,7 +101,7 @@ fn what_cannot_be_read_is_no_alarm() {
     let want = [
         ("Disks: sda", "It is failing", true),
         ("Monitor: Processor threads", quiet, false),
-        ("Monitor: Processor", quiet, false),
+        ("Monitor: Processor usage", quiet, false),
         ("Monitor: Fans", quiet, false),
     ];
     assert_eq!(said, want);

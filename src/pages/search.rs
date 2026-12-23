@@ -787,7 +787,7 @@ mod tests {
         for (query, hub, label) in [
             ("wifi", Hub::Network, "Network"),
             ("timezone", Hub::System, "Time zone"),
-            ("cpu", Hub::Monitor, "Processor"),
+            ("cpu", Hub::Monitor, "Processor usage"),
             ("font size", Hub::Appearance, "Text size"),
             ("shortcuts", Hub::Keybindings, "Keybindings"),
             ("default browser", Hub::Defaults, "Browser"),

@@ -590,9 +590,11 @@ fn room(s: &AppState, list: &List) -> Room {
 fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let (s, p) = (u.s, u.p);
     let mut out = Vec::new();
-    let all = s.steadied(key, list.entries(s));
+    // With only some of what it is made of it would say one thing first, and another right after.
+    let reads = list.metrics.iter().any(|metric| u.reading(*metric));
+    let all = if reads { Default::default() } else { s.steadied(key, list.entries(s)) };
     let now = list.table().map(|table| s.metrics.get(table));
-    if all.is_empty() && list.table().is_some_and(|table| u.reading(table)) {
+    if reads {
         out.extend(skeleton_items(
             p,
             key,

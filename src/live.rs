@@ -309,11 +309,14 @@ fn measure(s: &mut AppState) {
     });
     let read: Vec<_> = read.collect();
     s.prefs.remember_missing(read.into_iter());
+    // Some lists are made of several readings.
+    let whole = waiting(s, s.active_hub) == 0;
     // One that couldn't be read will take another room the next time.
     let read = |s: &AppState, table| {
         !s.metrics.is_dated(table) && matches!(s.metrics.get(table).state, State::Ok | State::Unavailable)
     };
     let new: Vec<_> = page::lists(s.active_hub)
+        .filter(|_| whole)
         .filter(|(key, table, _)| !s.measured.contains(key) && read(s, *table))
         .map(|(key, _, room)| (key, room(s)))
         .collect();
@@ -460,6 +463,8 @@ mod tests {
                 of.map(|e| e.opacity).next().unwrap_or_else(|| panic!("no {title}"))
             };
             let (first, second) = (display("eDP-1", "Built-in display"), display("DP-1", "Dell"));
+            // The list is made of this, too, and waits for both.
+            rt.state.metrics.put(Metric::DisplaysLight, Reading { state: State::Ok, ..Reading::default() });
             arrive(&mut rt, vec![first.clone()]);
             assert!(seen(&rt, "Built-in display") > 0.99, "after {frames} frames");
             (0..30).for_each(|_| {

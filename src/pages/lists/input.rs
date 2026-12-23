@@ -28,9 +28,9 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
     ]
 }
 
-/// What is printed on a key, or drawn there, for a name of Linux's.
-fn key_name(key: &str) -> &str {
-    match key {
+/// What is drawn on a key that is there for one thing alone, for a name of Linux's.
+fn media_key(key: &str) -> Option<&'static str> {
+    Some(match key {
         "AudioRaiseVolume" => "Volume up",
         "AudioLowerVolume" => "Volume down",
         "AudioMute" => "Mute",
@@ -44,7 +44,19 @@ fn key_name(key: &str) -> &str {
         "KbdBrightnessUp" => "Keyboard light up",
         "KbdBrightnessDown" => "Keyboard light down",
         "KbdLightOnOff" => "Keyboard light",
+        "TouchpadToggle" => "Touchpad",
+        "TouchpadOn" => "Touchpad on",
+        "TouchpadOff" => "Touchpad off",
+        "Display" => "Display",
+        "Eject" => "Eject",
         "PowerOff" => "Power",
+        _ => return None,
+    })
+}
+
+/// What is printed on a key.
+fn key_name(key: &str) -> &str {
+    match key {
         "Alt_L" => "Left Alt",
         "Alt_R" => "Right Alt",
         "Control_L" => "Left Ctrl",
@@ -53,14 +65,27 @@ fn key_name(key: &str) -> &str {
         "Shift_R" => "Right Shift",
         "Super_L" => "Left Super",
         "Super_R" => "Right Super",
-        other => other,
+        other => media_key(other).unwrap_or(other),
     }
 }
 
+/// The last of the keys of a shortcut is the one that isn't only held.
+fn last_key(keys: &str) -> &str {
+    keys.rsplit(" + ").next().unwrap_or(keys)
+}
+
+/// What the desktop does for its keys. Those that already show what they do come last.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
-    entries(s, |r: KeysShortcutsRow| {
-        let keys: Vec<_> = r.keys.split(" + ").map(key_name).collect();
+    let mut all = s.metrics.table::<KeysShortcutsRow>();
+    all.sort_by_key(|r| media_key(last_key(&r.keys)).is_some());
+    let entry = |r: KeysShortcutsRow| {
+        // A key such as the right Alt is held itself as it is let go.
+        let itself = key_name(last_key(&r.keys)).trim_start_matches("Left ").trim_start_matches("Right ");
+        let sided = itself != key_name(last_key(&r.keys));
+        let keys = r.keys.split(" + ").filter(|key| !sided || *key != itself).map(key_name);
+        let keys = keys.collect::<Vec<_>>().join(" + ");
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
-        Entry::new(r.id, r.does).detail(also).keys(keys.join(" + "))
-    })
+        Entry::new(r.id, r.does).detail(also).keys(keys)
+    };
+    all.into_iter().map(entry).collect()
 }

@@ -4,7 +4,7 @@ use rune::Runtime;
 use serde_json::json;
 
 use super::{BLUE, RED, app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts};
-use atmos::metrics::{Metric, State, Value};
+use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 
@@ -144,6 +144,35 @@ fn keys_have_the_names_on_them() {
     assert_eq!((by("volume up"), by("right alt")), (1, 1));
     let all = texts(&app(s, (1040.0, 2000.0)));
     assert!(["Volume up", "Right Alt"].iter().all(|key| all.iter().any(|t| t == key)), "{all:?}");
+}
+
+/// The keys that show what they do are not what anybody looks for, and come after all others.
+#[test]
+fn shortcuts_start_with_what_is_not_on_the_keys() {
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let rows = [
+        row("AudioRaiseVolume", "Louder"),
+        row("Alt + TouchpadToggle", "Touchpad"),
+        row("Super + W", "Close window"),
+        row("Super + Left button", "Move window"),
+        row("Display", "Next layout"),
+        row("Super + Ctrl + Alt + Alt_R", "Dictate"),
+        row("Super + Left", "Focus left"),
+    ];
+    let mut s = machine(Hub::Keybindings);
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    let told: Vec<_> = list.iter().map(|e| e.keys.join("/")).collect();
+    let want = [
+        "Super + W",
+        "Super + Left button",
+        "Super + Ctrl + Right Alt",
+        "Super + Left",
+        "Volume up",
+        "Alt + Touchpad",
+        "Display",
+    ];
+    assert_eq!(told, want);
 }
 
 /// The picture of the account is shown and not named, also a new one under the old name. One that

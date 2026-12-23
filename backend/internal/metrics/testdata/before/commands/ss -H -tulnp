@@ -1,5 +1,0 @@
-tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:*
-tcp LISTEN 0 128 [::]:22 [::]:*
-tcp LISTEN 0 4096 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=77,fd=20))
-udp UNCONN 0 0 192.0.2.7%wlan0:68 0.0.0.0:*
-udp   UNCONN 0      0      [fe80::1]%wlan0:546          [::]:*

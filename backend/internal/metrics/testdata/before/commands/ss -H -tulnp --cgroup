@@ -1,0 +1,9 @@
+tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:* cgroup:/system.slice/sshd.service
+tcp LISTEN 0 128 [::]:22 [::]:* cgroup:/system.slice/sshd.service
+tcp LISTEN 0 4096 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=77,fd=20)) cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/app-foot-1.scope
+tcp LISTEN 0 4096 127.0.0.1:3001 0.0.0.0:* users:(("Isolated Web Co",pid=78,fd=20)) cgroup:/user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox.service
+tcp LISTEN 0 4096 0.0.0.0:8080 0.0.0.0:* cgroup:/system.slice/docker-4f1c.scope
+udp UNCONN 0 0 192.0.2.7%wlan0:68 0.0.0.0:*
+udp   UNCONN 0      0      [fe80::1]%wlan0:546          [::]:* cgroup:/system.slice/NetworkManager.service
+udp   UNCONN 0      0      0.0.0.0:5353          0.0.0.0:* cgroup:/system.slice/system-my\x2dmdns.slice/my\x2dmdns@2.service
+udp   UNCONN 0      0      [::]:5353          [::]:* cgroup:unreachable:1f2

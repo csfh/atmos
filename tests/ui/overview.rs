@@ -54,7 +54,7 @@ fn a_problem_leads_to_its_page() {
 fn an_open_port_warns_without_a_firewall() {
     let ports = |on: Option<bool>| {
         let mut s = machine(Hub::Sentinel);
-        let row = |id: &str, address: &str, open| json!({"id": id, "protocol": "TCP", "port": 22, "address": address, "program": id, "app": "", "open": open});
+        let row = |id: &str, address: &str, open| json!({"id": id, "protocol": "TCP", "port": 22, "address": address, "program": id, "app": "", "service": "", "open": open});
         let rows = [row("sshd", "Everywhere", true), row("local", "This machine only", false)];
         let table = json!({"state": "ok", "at": 1, "rows": rows});
         s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
@@ -112,7 +112,7 @@ fn open_ports_are_listed_by_reach() {
     let row = |protocol: &str, port: u32, address: &str, program: &str| {
         let id = format!("{protocol} {port} {address}");
         let open = address != "This machine only";
-        json!({"id": id, "protocol": protocol, "port": port, "address": address, "program": program, "app": "", "open": open})
+        json!({"id": id, "protocol": protocol, "port": port, "address": address, "program": program, "app": "", "service": "", "open": open})
     };
     let rows = [
         row("TCP", 53, "This machine only", ""),
@@ -136,6 +136,37 @@ fn open_ports_are_listed_by_reach() {
         ["node", "This machine only · TCP", "Port 3000"],
     ];
     assert_eq!(said, want.concat());
+}
+
+/// Of the programs of others only the service is known. Its name says little to most, so what its port is
+/// for stands below it.
+#[test]
+fn a_port_of_a_service_names_it() {
+    let row = |port: u32, address: &str, service: &str| {
+        let id = format!("TCP {port} {address} {service}");
+        let open = address != "This machine only";
+        json!({"id": id, "protocol": "TCP", "port": port, "address": address, "program": "", "app": "", "service": service, "open": open})
+    };
+    let mut s = machine(Hub::Sentinel);
+    let rows = [
+        row(53, "This machine only", "systemd-resolved"),
+        row(22, "Everywhere", "sshd"),
+        row(46425, "This machine only", "docker"),
+        row(50099, "This machine only", "docker"),
+        row(80, "This machine only", "docker"),
+        row(39000, "This machine only", "containerd"),
+    ];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
+    let all = atmos::pages::list_of(Hub::Sentinel, "list network.listening").unwrap().entries(&s);
+    let told: Vec<_> = all.iter().map(|e| [e.title.as_str(), e.detail.as_str(), e.value.as_str()]).collect();
+    let want = [
+        ["sshd", "Open to the network · TCP", "Port 22"],
+        ["containerd", "This machine only · TCP", "Port 39000"],
+        ["docker", "This machine only · TCP · 80 to 50099", "3 ports"],
+        ["systemd-resolved", "DNS · This machine only · TCP", "Port 53"],
+    ];
+    assert_eq!(told, want);
 }
 
 /// What stands still is said in words. A zero could be a sensor that doesn't work.
@@ -309,7 +340,7 @@ fn the_programs_of_sentinel_line_up() {
         all.filter(|e| e.path.ends_with("/icon")).map(|e| e.rect[0]).collect()
     };
     let (busy, ports) = (icons("system.processes"), icons("network.listening"));
-    assert_eq!((busy.len(), ports.len()), (3, 4));
+    assert_eq!((busy.len(), ports.len()), (3, 7));
     assert!(busy.iter().chain(&ports).all(|x| *x == busy[0]), "{busy:?} {ports:?}");
 }
 
@@ -446,7 +477,7 @@ fn programs_have_the_names_of_their_apps() {
             row("5", "sshd", ""),
         ]),
     );
-    let port = json!({"id": "a", "protocol": "UDP", "port": 5353, "address": "Everywhere", "program": "chrome", "app": "Google Chrome", "open": true});
+    let port = json!({"id": "a", "protocol": "UDP", "port": 5353, "address": "Everywhere", "program": "chrome", "app": "Google Chrome", "service": "", "open": true});
     s.metrics.put(Metric::NetworkListening, table(vec![port]));
     let rt = app(s, (1040.0, 1600.0));
     let all = texts(&rt);
@@ -510,7 +541,7 @@ fn the_numbers_on_home_lead_to_more() {
 #[test]
 fn a_program_is_listed_once_with_all_its_ports() {
     let ports = |all: &[(&str, u32, &str, &str)]| {
-        let row = |(program, port, protocol, address): &(&str, u32, &str, &str)| json!({"id": format!("{protocol} {port} {address}"), "app": "", "program": program, "port": port, "protocol": protocol, "address": address, "open": *address != "This machine only"});
+        let row = |(program, port, protocol, address): &(&str, u32, &str, &str)| json!({"id": format!("{protocol} {port} {address}"), "app": "", "service": "", "program": program, "port": port, "protocol": protocol, "address": address, "open": *address != "This machine only"});
         let mut s = machine(Hub::Sentinel);
         let rows = all.iter().map(row).collect();
         s.metrics.put(Metric::NetworkListening, Reading { rows, ..reading(State::Ok, []) });

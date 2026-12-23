@@ -90,7 +90,7 @@ func init() {
 	}
 	Register(Table{
 		Name: "network.listening", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("protocol"), NumberColumn("port", Count), TextColumn("address"), TextColumn("program"), TextColumn("app"), FlagColumn("open")},
+		Columns: []Column{TextColumn("id"), TextColumn("protocol"), NumberColumn("port", Count), TextColumn("address"), TextColumn("program"), TextColumn("app"), TextColumn("service"), FlagColumn("open")},
 		Read:    listening,
 	})
 }
@@ -692,14 +692,36 @@ func sign(v float64) int {
 	return 0
 }
 
+// serviceOf is the service in whose group of processes a socket was opened, as ss has it:
+// `cgroup:/system.slice/system-cups.slice/cups.service` is cups. A container has a group of its own.
+func serviceOf(group string) string {
+	unit := group[strings.LastIndex(group, "/")+1:]
+	if scope, ok := strings.CutSuffix(unit, ".scope"); ok {
+		for begins, what := range map[string]string{"docker-": "Docker container", "libpod-": "Podman container"} {
+			if strings.HasPrefix(scope, begins) {
+				return what
+			}
+		}
+		return ""
+	}
+	name, ok := strings.CutSuffix(unit, ".service")
+	if !ok {
+		return ""
+	}
+	// Of several started from one, such as sshd@4.
+	name, _, _ = strings.Cut(name, "@")
+	return strings.ReplaceAll(name, `\x2d`, "-")
+}
+
 // listening lists the ports that something waits on. Without being root, ss names only the user's
-// own programs.
+// own programs. Of all others the kernel tells the service.
 func listening(h *Host) ([]Row, error) {
-	out, err := h.Command("ss", "-H", "-tulnp")
+	out, err := h.Command("ss", "-H", "-tulnp", "--cgroup")
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]Row{}
+	named := map[string]bool{}
 	looks := programLooks(h)
 	for l := range strings.Lines(out) {
 		f := strings.Fields(l)
@@ -714,15 +736,19 @@ func listening(h *Host) ([]Row, error) {
 		// [fe80::1]%eth0:546 names the interface behind the bracket.
 		address, _, _ := strings.Cut(f[4][:at], "%")
 		address = strings.Trim(address, "[]")
-		program, app := "", ""
-		if len(f) > 6 {
-			if parts := strings.SplitN(f[6], `"`, 3); len(parts) == 3 {
-				program = parts[1]
-				if _, rest, ok := strings.Cut(parts[2], "pid="); ok {
-					pid, _, _ := strings.Cut(rest, ",")
-					program = programName(h, pid, program)
-					app = looks(program, fileName(h, pid)).name
-				}
+		program, app, service := "", "", ""
+		for _, more := range f[6:] {
+			if group, ok := strings.CutPrefix(more, "cgroup:"); ok {
+				service = serviceOf(group)
+			}
+		}
+		// There may be a space in the name.
+		if parts := strings.SplitN(l, `"`, 3); len(parts) == 3 {
+			program = parts[1]
+			if _, rest, ok := strings.Cut(parts[2], "pid="); ok {
+				pid, _, _ := strings.Cut(rest, ",")
+				program = programName(h, pid, program)
+				app = looks(program, fileName(h, pid)).name
 			}
 		}
 		local := strings.HasPrefix(address, "127.") || address == "::1"
@@ -733,14 +759,24 @@ func listening(h *Host) ([]Row, error) {
 		if local {
 			where = "This machine only"
 		}
+		if program != "" {
+			service = ""
+		}
 		id := f[0] + " " + f[4][at+1:] + " " + where
-		if had := seen[id]; had == nil || had["program"] == "" {
-			seen[id] = Row{"id": id, "protocol": strings.ToUpper(f[0]), "port": port, "address": where, "program": program, "app": app, "open": !local}
+		// Several may share a port.
+		key := strings.TrimSpace(id + " " + program + service)
+		named[id] = named[id] || key != id
+		seen[key] = Row{
+			"id": key, "protocol": strings.ToUpper(f[0]), "port": port, "address": where, "program": program, "app": app,
+			"service": service, "open": !local,
 		}
 	}
 	var rows []Row
-	for _, row := range seen {
-		rows = append(rows, row)
+	for key, row := range seen {
+		// One that has no name is another socket of those that do.
+		if !named[key] {
+			rows = append(rows, row)
+		}
 	}
 	slices.SortFunc(rows, func(a, b Row) int {
 		if d := a["port"].(float64) - b["port"].(float64); d != 0 {

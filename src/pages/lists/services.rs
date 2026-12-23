@@ -1,5 +1,6 @@
 //! The services of systemd.
 
+use super::overview::CLOSES_ALL;
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
 use crate::pages::{Button, Entry};
 use crate::state::AppState;
@@ -39,6 +40,24 @@ pub(super) fn doing(state: &str) -> String {
     }
 }
 
+/// What else ends with a service, where that is more than anybody would think. It does so too when the service is
+/// started again at once.
+fn ends_with(user: bool, name: &str) -> Option<&'static str> {
+    // The desktop itself, what ends it with the login, and the login.
+    let desktop: &[&str] = match user {
+        true => &["wayland-wm@", "wayland-session-bindpid@"],
+        false => &["user@", "user-runtime-dir@", "greetd.", "sddm.", "gdm.", "lightdm.", "ly."],
+    };
+    let is = |all: &[&str]| all.iter().any(|begins| name.starts_with(begins));
+    match () {
+        () if is(desktop) => Some(CLOSES_ALL),
+        () if is(&["dbus-broker.", "dbus."]) => {
+            Some("Most programs need this service, and may not work again until you restart the machine.")
+        }
+        () => None,
+    }
+}
+
 /// What can be done to a service.
 const SERVED: &[Action] = &[
     Action::ServicesStart,
@@ -66,14 +85,22 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let looping = state == "auto-restart";
     let stop = || {
         let stop = Button::run("Stop", call(Action::ServicesStop));
-        stop.confirm("Anything that depends on this service stops working until it is started again.")
+        let asked = "Anything that depends on this service stops working until it is started again.";
+        stop.confirm(ends_with(user, &name).unwrap_or(asked))
+    };
+    let restart = || {
+        let restart = Button::run("Restart", call(Action::ServicesRestart));
+        match ends_with(user, &name) {
+            Some(asked) => restart.confirm(asked),
+            None => restart,
+        }
     };
     if failed || looping {
         entry = entry.button(Button::run("Log", call(Action::ServicesLog)));
     }
     let entry = match () {
         () if looping => entry.button(stop()),
-        () if running => entry.button(Button::run("Restart", call(Action::ServicesRestart))).button(stop()),
+        () if running => entry.button(restart()).button(stop()),
         () => entry.button(Button::run("Start", call(Action::ServicesStart))),
     };
     if !can_enable {

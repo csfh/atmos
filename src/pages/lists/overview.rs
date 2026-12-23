@@ -80,7 +80,8 @@ fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
     }
 }
 
-const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
+/// What ends with the desktop.
+pub(super) const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
 
 pub fn processes(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SystemProcessesRow| {

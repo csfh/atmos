@@ -654,3 +654,36 @@ fn a_size_is_chosen_apart_from_its_rate() {
     let titles: Vec<_> = changes(&s).into_iter().map(|e| e.title).collect();
     assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
 }
+
+/// Nobody loses the desktop to a press beside a name that says little.
+#[test]
+fn a_service_says_what_ends_with_it() {
+    let asked = |user: bool, name: &str| {
+        let row = json!({
+            "name": format!("{name}.service"), "about": "", "state": "running", "running": true, "failed": false,
+            "at_start": true, "can_enable": false,
+        });
+        let entry = service(user, serde_json::from_value(row).unwrap());
+        assert_eq!(entry.buttons.iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Restart", "Stop"], "{name}");
+        let about = |button: &Button| match button.confirm.as_deref() {
+            None => "nothing",
+            Some(asked) if asked.starts_with("The desktop closes") => "desktop",
+            Some(asked) if asked.starts_with("Most programs") => "programs",
+            Some(_) => "service",
+        };
+        [0, 1].map(|i| about(&entry.buttons[i]))
+    };
+    for (user, name) in [
+        (true, "wayland-wm@hyprland.desktop"),
+        (true, "wayland-session-bindpid@14593"),
+        (false, "user@1000"),
+        (false, "user-runtime-dir@1000"),
+        (false, "greetd"),
+    ] {
+        assert_eq!(asked(user, name), ["desktop"; 2], "{name}");
+    }
+    assert_eq!([asked(true, "dbus-broker"), asked(false, "dbus-broker")], [["programs"; 2]; 2]);
+    for (user, name) in [(true, "pipewire"), (true, "wayland-wm-app-daemon"), (false, "cups"), (false, "lynx")] {
+        assert_eq!(asked(user, name), ["nothing", "service"], "{name}");
+    }
+}

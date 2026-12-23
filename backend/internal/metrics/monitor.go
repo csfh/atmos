@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -60,7 +62,7 @@ func init() {
 			TextColumn("pid"), TextColumn("name"), TextColumn("user"), NumberColumn("cpu", Percent), NumberColumn("memory", Bytes),
 			FlagColumn("own"), NumberColumn("parts", Count), TextColumn("app"), TextColumn("icon"),
 		},
-		Read: processes,
+		Read: new(workload).programs,
 	})
 	for name, signal := range map[string]string{"system.end_process": "-TERM", "system.kill_process": "-KILL"} {
 		Offer(Action{Name: name, Takes: []Column{TextColumn("pid")}, Run: func(h *Host, a Args) (string, error) {
@@ -338,8 +340,13 @@ func gpuPower(h *Host) (map[string]float64, error) {
 }
 
 // A process is what the kernel tells of one: its name, the one that started it, and its job, which
-// is a number that a shell gives to each command.
-type process struct{ name, parent, job string }
+// is a number that a shell gives to each command. Then when it began, how long it has kept the processor
+// busy, in hundredths of a second, and whether it has memory of its own, as those of the kernel don't.
+type process struct {
+	name, parent, job, began string
+	busy                     float64
+	resident                 bool
+}
 
 func processOf(h *Host, pid string) (process, bool) {
 	stat, err := h.File("/proc/" + pid + "/stat")
@@ -353,7 +360,41 @@ func processOf(h *Host, pid string) (process, bool) {
 	if !ok || len(f) < 3 {
 		return process{}, false
 	}
-	return process{name: name, parent: f[1], job: f[2]}, true
+	p := process{name: name, parent: f[1], job: f[2]}
+	if len(f) > 21 {
+		user, _ := strconv.ParseFloat(f[11], 64)
+		system, _ := strconv.ParseFloat(f[12], 64)
+		p.busy, p.began, p.resident = user+system, f[19], f[21] != "0"
+	}
+	return p, true
+}
+
+// allProcesses is every process by its number.
+func allProcesses(h *Host) map[string]process {
+	files, _ := h.List("/proc")
+	all := map[string]process{}
+	for _, name := range files {
+		if _, err := strconv.Atoi(name); err != nil {
+			continue
+		}
+		if p, ok := processOf(h, name); ok {
+			all[name] = p
+		}
+	}
+	return all
+}
+
+// memoryOf is what a process has in memory, and how much of that it shares with others.
+func memoryOf(h *Host, pid string) (resident, shared float64) {
+	text, err := h.File("/proc/" + pid + "/statm")
+	f := strings.Fields(string(text))
+	if err != nil || len(f) < 3 {
+		return 0, 0 // It has ended.
+	}
+	page := float64(os.Getpagesize())
+	resident, _ = strconv.ParseFloat(f[1], 64)
+	shared, _ = strconv.ParseFloat(f[2], 64)
+	return resident * page, shared * page
 }
 
 func cutLast(s, sep string) (before, after string, found bool) {
@@ -435,24 +476,16 @@ func underWine(h *Host, all map[string]process) {
 	}
 	for pid, of := range parts {
 		if only := first[of]; len(only) == 1 {
-			main := all[only[0]]
-			all[pid] = process{name: main.name, parent: only[0], job: main.job}
+			main, p := all[only[0]], all[pid]
+			p.name, p.parent, p.job = main.name, only[0], main.job
+			all[pid] = p
 		}
 	}
 }
 
 // partsOf is the other processes of the program that began with this one.
 func partsOf(h *Host, first string) []string {
-	files, _ := h.List("/proc")
-	all := map[string]process{}
-	for _, name := range files {
-		if _, err := strconv.Atoi(name); err != nil {
-			continue
-		}
-		if p, ok := processOf(h, name); ok {
-			all[name] = p
-		}
-	}
+	all := allProcesses(h)
 	underWine(h, all)
 	// One may be asked for that is itself a part, and then what is above it is not meant.
 	top := all[first]
@@ -468,51 +501,78 @@ func partsOf(h *Host, first string) []string {
 	return parts
 }
 
-// processes lists the 40 programs that use the processor most, and then by memory, with the 20 that
+// A workload is how busy the processes of a machine were when they were last looked at, by its root. How
+// much of the processor one uses is what it was busy since.
+type workload struct {
+	mu  sync.Mutex
+	was map[string]workloadAt
+}
+
+type workloadAt struct {
+	at  time.Time
+	all map[string]process
+}
+
+const (
+	// A look that is older than this says nothing about now, as nobody has watched since.
+	workloadKept = 10 * time.Second
+	// The kernel counts in hundredths of a second, so there have to be some.
+	workloadApart = 250 * time.Millisecond
+)
+
+// programs lists the 40 programs that use the processor most, and then by memory, with the 20 that
 // use the most memory if they aren't among those.
-func processes(h *Host) ([]Row, error) {
-	// top's first round counts from when each process began, so the second is the one to use.
-	out, err := h.Command("top", "-b", "-n", "2", "-d", "0.5", "-w", "512", "-e", "k", "-E", "k")
-	if err != nil {
-		return nil, err
+func (w *workload) programs(h *Host) ([]Row, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	look := func() workloadAt {
+		at := h.Now
+		if !h.Pretending() {
+			at = time.Now()
+		}
+		return workloadAt{at, allProcesses(h)}
 	}
-	account, _ := passwd(h)
-	rounds := strings.Split(out, "\ntop - ")
-	columns := map[string]int{}
+	was, now := w.was[h.Path("/")], look()
+	if now.at.Sub(was.at) > workloadKept {
+		was = now
+	}
+	if early := workloadApart - now.at.Sub(was.at); early > 0 && !h.Pretending() {
+		time.Sleep(early)
+		h = h.Fresh()
+		now = look()
+	}
+	if w.was == nil {
+		w.was = map[string]workloadAt{}
+	}
+	w.was[h.Path("/")] = workloadAt{now.at, maps.Clone(now.all)}
+	if len(now.all) == 0 {
+		return nil, fmt.Errorf("/proc has no processes")
+	}
+	seconds := now.at.Sub(was.at).Seconds()
 	var rows []Row
-	all, shared := map[string]process{}, map[string]float64{}
-	for l := range strings.Lines(rounds[len(rounds)-1]) {
-		f := strings.Fields(l)
-		if len(f) > 0 && f[0] == "PID" {
-			for i, name := range f {
-				columns[name] = i
+	shared := map[string]float64{}
+	for pid, p := range now.all {
+		cpu, resident := 0.0, 0.0
+		if seconds > 0 {
+			busy := p.busy
+			// The number may have been of another one, that has ended.
+			if before := was.all[pid]; before.began == p.began {
+				busy -= before.busy
 			}
-			continue
+			cpu = max(0, busy/seconds)
 		}
-		if len(columns) == 0 || len(f) < len(columns) {
-			continue
+		if p.resident {
+			resident, shared[pid] = memoryOf(h, pid)
 		}
-		pid := f[columns["PID"]]
-		_, err1 := strconv.Atoi(pid)
-		cpu, err2 := strconv.ParseFloat(f[columns["%CPU"]], 64)
-		resident, err3 := kilobytes(f[columns["RES"]])
-		common, err4 := kilobytes(f[columns["SHR"]])
-		if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
-			return nil, fmt.Errorf("top said %q", strings.TrimSpace(l))
-		}
-		shared[pid] = common * 1024
-		if p, ok := processOf(h, pid); ok {
-			all[pid] = p
-		}
-		rows = append(rows, Row{
-			"pid": pid, "name": strings.Join(f[columns["COMMAND"]:], " "), "user": f[columns["USER"]], "cpu": cpu, "memory": resident * 1024, "parts": 1.0,
-		})
+		rows = append(rows, Row{"pid": pid, "name": p.name, "cpu": cpu, "memory": resident, "parts": 1.0})
 	}
-	if len(rows) == 0 {
-		return nil, fmt.Errorf("top listed nothing")
-	}
-	underWine(h, all)
-	rows = together(h, rows, all, shared)
+	// Those that do nothing keep their places.
+	slices.SortFunc(rows, func(a, b Row) int {
+		one, other := a["pid"].(string), b["pid"].(string)
+		return cmp.Or(len(one)-len(other), strings.Compare(one, other))
+	})
+	underWine(h, now.all)
+	rows = together(h, rows, now.all, shared)
 	slices.SortStableFunc(rows, func(a, b Row) int {
 		if d := b["cpu"].(float64) - a["cpu"].(float64); d != 0 {
 			return sign(d)
@@ -520,9 +580,10 @@ func processes(h *Host) ([]Row, error) {
 		return sign(b["memory"].(float64) - a["memory"].(float64))
 	})
 	rows = busiest(rows, 40, 20)
+	account, _ := passwd(h)
 	looks := programLooks(h)
 	for _, row := range rows {
-		user := owner(h, row["pid"].(string), row["user"].(string))
+		user := owner(h, row["pid"].(string))
 		row["user"], row["own"] = user, len(account) > 0 && account[0] == user
 		row["name"] = programName(h, row["pid"].(string), row["name"].(string))
 		app := looks(row["name"].(string), fileName(h, row["pid"].(string)))
@@ -598,38 +659,23 @@ func programName(h *Host, pid, name string) string {
 	return name
 }
 
-// owner is the whole name of the account that a process runs as. top cuts long ones, such as
-// `systemd+`, and has only the number of an account that is known in a container alone.
-func owner(h *Host, pid, user string) string {
-	if _, err := strconv.Atoi(user); err == nil {
-		return "account " + user
-	}
-	if !strings.HasSuffix(user, "+") {
-		return user
-	}
+// owner is the name of the account that a process runs as. One that is known in a container alone has
+// only a number.
+func owner(h *Host, pid string) string {
 	status, err := h.File("/proc/" + pid + "/status")
 	if err != nil {
-		return user // It has ended.
+		return "" // It has ended.
 	}
 	for l := range strings.Lines(string(status)) {
-		// Uid: real, effective, saved, file system. top shows the effective one.
+		// Uid: real, effective, saved, file system. What it may do is up to the effective one.
 		if f := strings.Fields(l); len(f) == 5 && f[0] == "Uid:" {
 			if account, err := accountOf(h, f[2]); err == nil {
 				return account[0]
 			}
+			return "account " + f[2]
 		}
 	}
-	return user
-}
-
-// kilobytes reads how top writes memory: large amounts get a letter.
-func kilobytes(s string) (float64, error) {
-	scale := 1.0
-	if i := strings.IndexByte("mgt", s[len(s)-1]); i >= 0 {
-		s, scale = s[:len(s)-1], [...]float64{1 << 10, 1 << 20, 1 << 30}[i]
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	return v * scale, err
+	return ""
 }
 
 func sign(v float64) int {

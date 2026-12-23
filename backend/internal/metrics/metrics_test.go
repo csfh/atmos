@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -394,56 +395,88 @@ func TestAudioOptions(t *testing.T) {
 	}
 }
 
+// aProcess is one of a made-up machine, with 100 pages in memory of which it shares 60.
+type aProcess struct {
+	pid, name, parent, job, exe, line, began string
+	busy                                     int
+}
+
+func (p aProcess) write(t *testing.T, root string) {
+	t.Helper()
+	dir := filepath.Join(root, "proc", p.pid)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"stat":    fmt.Sprintf("%s (%s) S %s %s 1 0 -1 0 0 0 0 0 %d 1 0 0 20 0 1 0 %s 0 100 0", p.pid, p.name, p.parent, p.job, p.busy, p.began),
+		"statm":   "900 100 60 0 0 0 0",
+		"cmdline": p.line + "\x00\x00",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p.exe != "" {
+		if err := os.Symlink(p.exe, filepath.Join(dir, "exe")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // A browser is one program, a shell and what it runs are two.
 func TestPrograms(t *testing.T) {
-	root := t.TempDir()
-	write := func(name, text string) {
-		file := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	root, began := t.TempDir(), time.Now()
+	all := []aProcess{
+		{pid: "10", name: "browser", parent: "1", job: "10", exe: "/browser", busy: 3},
+		{pid: "11", name: "browser", parent: "10", job: "10", exe: "/browser", busy: 6},
+		{pid: "12", name: "Web (a) Content", parent: "11", job: "10", exe: "/browser", busy: 120}, // by what it runs
+		{pid: "13", name: "cat", parent: "10", job: "10", exe: "/cat"},
+		{pid: "20", name: "bash", parent: "1", job: "20", exe: "/bash", busy: 15},
+		{pid: "21", name: "bash", parent: "20", job: "21", exe: "/bash", busy: 18}, // a script, which is a job of its own
+		{pid: "30", name: "kworker/1", parent: "2", job: "0"},
+		{pid: "31", name: "kworker/1", parent: "30", job: "0"},
+		{pid: "40", name: "server", parent: "1", job: "40"}, // somebody else's
+		{pid: "41", name: "helper", parent: "40", job: "40"},
+		{pid: "50", name: "new", parent: "1", job: "50", busy: 29}, // The number was another's, that did more.
 	}
-	top := "top - 10:00:00\n\n PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n"
-	for _, p := range []struct{ pid, name, parent, job, exe, cpu string }{
-		{"10", "browser", "1", "10", "/browser", "1.0"},
-		{"11", "browser", "10", "10", "/browser", "2.0"},
-		{"12", "Web (a) Content", "11", "10", "/browser", "40.0"}, // by what it runs
-		{"13", "cat", "10", "10", "/cat", "0.0"},
-		{"20", "bash", "1", "20", "/bash", "5.0"},
-		{"21", "bash", "20", "21", "/bash", "6.0"}, // a script, which is a job of its own
-		{"30", "kworker/1", "2", "0", "", "0.0"},
-		{"31", "kworker/1", "30", "0", "", "0.0"},
-		{"40", "server", "1", "40", "", "0.0"}, // somebody else's
-		{"41", "helper", "40", "40", "", "0.0"},
-	} {
-		write("proc/"+p.pid+"/stat", fmt.Sprintf("%s (%s) S %s %s 1 0", p.pid, p.name, p.parent, p.job))
-		if p.exe != "" {
-			if err := os.Symlink(p.exe, filepath.Join(root, "proc", p.pid, "exe")); err != nil {
-				t.Fatal(err)
-			}
-		}
-		top += fmt.Sprintf("%s user 20 0 9 100 60 S %s 0.1 0:01 %s\n", p.pid, p.cpu, p.name)
+	for _, p := range all {
+		p.began, p.busy = "5", 7000
+		p.write(t, root)
 	}
-	// One that ended before it could be asked about.
-	top += "50 user 20 0 9 100 60 S 0.0 0.1 0:01 browser\n"
-	write("commands/top -b -n 2 -d 0.5 -w 512 -e k -E k", top)
-	h := metric.NewHost(root, time.Now())
-	rows, err := processes(h)
+	var w workload
+	h := metric.NewHost(root, began)
+	rows, err := w.programs(h)
 	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row["cpu"] != 0.0 {
+			t.Errorf("%v uses %v before anything is known of it", row["name"], row["cpu"])
+		}
+	}
+	page := float64(os.Getpagesize())
+	alone := func(cpu float64) [3]any { return [3]any{cpu, 100 * page, 1.0} }
+	want := map[any][3]any{
+		"10": {43.0, 180 * page, 3.0}, "13": alone(0), "20": alone(5), "21": alone(6), "30": alone(0), "31": alone(0),
+		"40": alone(0), "41": alone(0), "50": alone(10),
+	}
+	for _, p := range all {
+		p.began, p.busy = "5", p.busy+7000
+		if p.pid == "50" {
+			p.began, p.busy = "6", p.busy-7000
+		}
+		p.write(t, root)
+	}
+	h = metric.NewHost(root, began.Add(3*time.Second))
+	if rows, err = w.programs(h); err != nil {
 		t.Fatal(err)
 	}
 	got := map[any][3]any{}
 	for _, row := range rows {
 		got[row["pid"]] = [3]any{row["cpu"], row["memory"], row["parts"]}
-	}
-	const kb = 1024.0
-	alone := func(cpu float64) [3]any { return [3]any{cpu, 100 * kb, 1.0} }
-	want := map[any][3]any{
-		"10": {43.0, 180 * kb, 3.0}, "13": alone(0), "20": alone(5), "21": alone(6), "30": alone(0), "31": alone(0),
-		"40": alone(0), "41": alone(0), "50": alone(0),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%v, not %v", got, want)
@@ -451,51 +484,68 @@ func TestPrograms(t *testing.T) {
 	if first := rows[0]["pid"]; first != "10" {
 		t.Errorf("%v is first, but the browser is the busiest", first)
 	}
+	// What was a while ago says nothing about now.
+	if rows, err = w.programs(metric.NewHost(root, began.Add(time.Minute))); err != nil || rows[0]["cpu"] != 0.0 {
+		t.Errorf("%v, %v", rows[0], err)
+	}
 	for first, want := range map[string][]string{"10": {"11", "12"}, "11": {"12"}, "12": nil, "20": nil, "50": nil, "99": nil} {
 		if got := partsOf(h, first); !slices.Equal(got, want) {
 			t.Errorf("the parts of %s are %v, not %v", first, got, want)
 		}
 	}
+	if rows, err := w.programs(metric.NewHost(t.TempDir(), began)); err == nil {
+		t.Errorf("a machine without processes has %v", rows)
+	}
+}
+
+// The first look at a real machine is two, as one says nothing about how busy it is.
+func TestProgramsOfThisMachine(t *testing.T) {
+	stop := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	defer close(stop)
+	rows, err := new(workload).programs(metric.NewHost("", time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row["pid"] == strconv.Itoa(os.Getpid()) {
+			if row["cpu"].(float64) < 5 || row["memory"].(float64) < 1<<20 {
+				t.Errorf("this test, which is busy: %v", row)
+			}
+			return
+		}
+	}
+	t.Error("this test isn't among them")
 }
 
 // Wine starts all processes of a Windows program alike. Only those that say so are parts of another.
 func TestWindowsPrograms(t *testing.T) {
 	root := t.TempDir()
 	const shop, game = `C:\Shop\Shop.exe`, `C:\Shop\Game.exe`
-	top := "top - 10:00:00\n\n PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n"
-	for _, p := range []struct{ pid, name, parent, exe, line string }{
-		{"9", "pv-adverb", "1", "/pv-adverb", "pv-adverb"},
-		{"10", "CrBrowserMain", "9", "/wine-preloader", shop + "\x00--from-launcher"},
-		{"11", "CrGpuMain", "9", "/wine-preloader", shop + "\x00--type=gpu-process"},
-		{"12", "CrRendererMain", "9", "/wine-preloader", shop + "\x00--log\x00--type=renderer"},
-		{"13", "Game.exe", "9", "/wine64-preloader", game + "\x00-login"},
-		{"14", "Game.exe", "9", "/wine64-preloader", game}, // opened twice
-		{"15", "CrGpuMain", "9", "/wine64-preloader", game + "\x00--type=gpu-process"},
-		{"16", "CrGpuMain", "8", "/wine-preloader", shop + "\x00--type=gpu-process"}, // of another Wine
-		{"17", "odd", "9", "/odd", shop + "\x00--type=gpu-process"},                  // not of Wine
+	for _, p := range []aProcess{
+		{pid: "9", name: "pv-adverb", parent: "1", exe: "/pv-adverb", line: "pv-adverb"},
+		{pid: "10", name: "CrBrowserMain", parent: "9", exe: "/wine-preloader", line: shop + "\x00--from-launcher"},
+		{pid: "11", name: "CrGpuMain", parent: "9", exe: "/wine-preloader", line: shop + "\x00--type=gpu-process"},
+		{pid: "12", name: "CrRendererMain", parent: "9", exe: "/wine-preloader", line: shop + "\x00--log\x00--type=renderer"},
+		{pid: "13", name: "Game.exe", parent: "9", exe: "/wine64-preloader", line: game + "\x00-login"},
+		{pid: "14", name: "Game.exe", parent: "9", exe: "/wine64-preloader", line: game}, // opened twice
+		{pid: "15", name: "CrGpuMain", parent: "9", exe: "/wine64-preloader", line: game + "\x00--type=gpu-process"},
+		{pid: "16", name: "CrGpuMain", parent: "8", exe: "/wine-preloader", line: shop + "\x00--type=gpu-process"}, // of another Wine
+		{pid: "17", name: "odd", parent: "9", exe: "/odd", line: shop + "\x00--type=gpu-process"},                  // not of Wine
 	} {
-		dir := filepath.Join(root, "proc", p.pid)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		for name, text := range map[string]string{"stat": fmt.Sprintf("%s (%s) S %s %s 1 0", p.pid, p.name, p.parent, p.pid), "cmdline": p.line + "\x00\x00"} {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := os.Symlink(p.exe, filepath.Join(dir, "exe")); err != nil {
-			t.Fatal(err)
-		}
-		top += fmt.Sprintf("%s user 20 0 9 100 60 S 1.0 0.1 0:01 %s\n", p.pid, p.name)
-	}
-	if err := os.MkdirAll(filepath.Join(root, "commands"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "commands", "top -b -n 2 -d 0.5 -w 512 -e k -E k"), []byte(top), 0o644); err != nil {
-		t.Fatal(err)
+		p.job, p.began = p.pid, "5"
+		p.write(t, root)
 	}
 	h := metric.NewHost(root, time.Now())
-	rows, err := processes(h)
+	rows, err := new(workload).programs(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,12 +638,9 @@ func TestOwner(t *testing.T) {
 		}
 	}
 	h := metric.NewHost(root, time.Now())
-	for _, c := range [][3]string{
-		{"1", "root", "root"}, {"5", "systemd+", "systemd-resolve"}, {"6", "systemd+", "systemd+"},
-		{"7", "systemd+", "systemd+"}, {"8", "999", "account 999"},
-	} {
-		if got := owner(h, c[0], c[1]); got != c[2] {
-			t.Errorf("process %s of %s is of %q, not %q", c[0], c[1], got, c[2])
+	for pid, want := range map[string]string{"5": "systemd-resolve", "6": "account 61000", "7": ""} {
+		if got := owner(h, pid); got != want {
+			t.Errorf("process %s is of %q, not %q", pid, got, want)
 		}
 	}
 }

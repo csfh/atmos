@@ -117,7 +117,11 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
                 // The title says what all of a section would have been about.
                 let all = section.items.iter().filter(|item| !matches!(item, Item::Note(_))).count();
                 let told = match metrics.len() == all {
-                    true => sentence(&pages::absent(reason)),
+                    true => match pages::absent(reason) {
+                        failed if failed.contains(": ") => sentence(&failed),
+                        // As lists say that they are empty.
+                        none => none,
+                    },
                     false => format!("{labels}: {reason}."),
                 };
                 let line = note_row(u.p, &key, &told);
@@ -362,6 +366,15 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let progress = Progress::of(u, [key]);
     let remark = remark(now);
     let Some(value) = s.metrics.value(metric).cloned() else {
+        // It has a temperature only while it is on, and is as high without one, so that nothing moves.
+        if metric == Metric::DisplaysNightLightTemperature && now.state == State::Unavailable {
+            match (pages::waits_for(s, metric), s.metrics.flag(Metric::DisplaysNightLight)) {
+                (Some(first), _) => return value_row(u, key, label, first, "Off", false),
+                // It was just switched on.
+                (None, Some(true)) => return skeleton_row(u, metric, label, hint),
+                (None, _) => {}
+            }
+        }
         let remark = remark.unwrap_or_else(|| "atmosd sent no value".into());
         // What it would do is of no use then, and would take the room of why it can't.
         return absent_row(u, key, label, &remark);

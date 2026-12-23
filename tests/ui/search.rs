@@ -382,13 +382,13 @@ fn a_search_leads_to_what_is_missing() {
     let line = all.iter().find(|e| e.path.ends_with("/input.tap_to_click")).unwrap();
     assert!(line.fill.a > 0.0, "it isn't marked");
     assert!(line.rect[1] > 60.0 && line.rect[1] + line.rect[3] < 420.0, "out of view at {:?}", line.rect);
-    assert!(texts(&rt).contains(&"No touchpad.".into()));
+    assert!(texts(&rt).contains(&"No touchpad".into()));
     // By itself it isn't marked.
     rt.state.open(Hub::Home);
     rt.state.open(Hub::Input);
     settle(&mut rt);
     list(&mut rt);
-    assert!(texts(&rt).contains(&"No touchpad.".into()));
+    assert!(texts(&rt).contains(&"No touchpad".into()));
     assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
 }
 

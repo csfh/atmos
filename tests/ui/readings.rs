@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-use super::{app, asked, machine, press, reading, rect_of, settle, single, texts};
+use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, texts};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -175,7 +175,7 @@ fn a_machine_without_a_touchpad_says_so_once() {
         s.metrics.put(Metric::InputDevices, serde_json::from_value(devices).unwrap());
         let rt = app(s, (1040.0, 2000.0));
         let tap = texts(&rt).iter().any(|t| t == "Tap to click");
-        (tap, texts(&rt).into_iter().filter(|t| t == "No touchpad.").count())
+        (tap, texts(&rt).into_iter().filter(|t| t == "No touchpad").count())
     };
     let row = |kind: &str| json!({"id": "a", "name": "A", "kind": kind});
     let listed = |kinds: &[&str]| json!({"state": "ok", "at": 1, "rows": kinds.iter().map(|kind| row(kind)).collect::<Vec<_>>()});
@@ -192,10 +192,8 @@ fn a_machine_without_a_touchpad_says_so_once() {
 fn what_is_not_there_is_said_plainly() {
     let gone = |reason: &str| Reading { reason: Some(reason.into()), ..reading(State::Unavailable, []) };
     let mut s = machine(Hub::Displays);
-    s.metrics.put(Metric::DisplaysNightLightTemperature, gone("night light is off"));
     s.metrics.put(Metric::DisplaysBrightness, gone("omarchy-brightness is not installed"));
     let all = texts(&app(s, (1040.0, 1200.0)));
-    assert!(all.contains(&"Night light is off".into()), "{all:?}");
     assert!(all.contains(&"Not available: omarchy-brightness is not installed.".into()), "{all:?}");
 
     let cases = [
@@ -267,4 +265,26 @@ fn what_cannot_be_read_can_be_shown() {
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, "list diagnostics.problems cpu.usage show");
     assert_eq!(rt.state.active_hub, Hub::Monitor);
+}
+
+/// Night light has a color temperature only while it is on. Its row says so as others do that wait for
+/// a switch, and is as high in all cases, or the page would move as the light is switched.
+#[test]
+fn the_color_temperature_waits_for_night_light() {
+    for size in [(1040.0, 1200.0), (560.0, 1200.0)] {
+        let row = |on: bool, temperature: Reading| {
+            let mut s = machine(Hub::Displays);
+            s.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(on)));
+            s.metrics.put(Metric::DisplaysNightLightTemperature, temperature);
+            let rt = app(s, size);
+            let first = "Turn on Night light to change this.";
+            (rect_of(&rt, "/displays.night_light_temperature"), texts(&rt).iter().any(|t| plain(t) == first))
+        };
+        let gone = || Reading { reason: Some("night light is off".into()), ..reading(State::Unavailable, []) };
+        let (off, first) = row(false, gone());
+        assert!(first);
+        // Just switched on, and once its temperature is known.
+        assert_eq!(row(true, gone()), (off, false), "{size:?}");
+        assert_eq!(row(true, single(State::Ok, Value::Number(4000.0))), (off, false), "{size:?}");
+    }
 }

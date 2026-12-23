@@ -14,6 +14,9 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
         Metric::IdleScreensaver if s.metrics.flag(Metric::IdleScreensaverEnabled) == Some(false) => {
             Some("Turn on Screensaver to change this.")
         }
+        Metric::DisplaysNightLightTemperature if s.metrics.flag(Metric::DisplaysNightLight) == Some(false) => {
+            Some("Turn on Night light to change this.")
+        }
         Metric::BarHeight if upright() == Some(true) => Some("Only used when the bar is at the top or bottom."),
         Metric::BarWidth if upright() == Some(false) => Some("Only used when the bar is on the left or right."),
         _ => None,

@@ -745,6 +745,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
                 clear(s);
                 tx.instant();
             });
+            // Its words end where those of all rows do.
+            let again = again.mr(-space::S2);
             out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
         }
     }

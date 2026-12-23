@@ -206,6 +206,11 @@ fn a_search_can_be_taken_back() {
     write(&mut rt, "Nope");
     assert!(says(&rt, "Nothing matches “Nope”") && says(&rt, "0 of 12"));
     assert_eq!(announced(&rt), ["Nothing matches “Nope”"]);
+    let end = |of: &str| {
+        let [x, _, w, _] = rect_of(&rt, of);
+        x + w
+    };
+    assert!((end("clear-search/label") - (end("no match") - atmos::ui::kit::ROW_PAD)).abs() < 1.0);
     press(&mut rt, "clear-search");
     assert_eq!(typed(&rt), (String::new(), true));
 

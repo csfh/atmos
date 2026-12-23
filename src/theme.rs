@@ -165,6 +165,8 @@ pub struct Paint {
     /// The shadow of what floats over the page.
     pub lift: Color,
     pub hair: f32,
+    /// Around what is filled only in part, such as a meter. In high contrast alone: see `Paint::track`.
+    track_edge: Option<Color>,
     pub dark: bool,
     /// How round corners are, of what they are in [`radius`].
     round: f32,
@@ -234,6 +236,16 @@ impl Paint {
     /// For a control that can't have the focus.
     pub fn unringed(self) -> Self {
         Self { ringed: None, ..self }
+    }
+
+    /// The ground of a meter, or of several to choose from. It is faint, so in high contrast it has
+    /// an edge that says how far it goes.
+    pub fn track(&self, el: rune::El) -> rune::El {
+        let el = el.fill(self.t.control_track);
+        match self.track_edge {
+            Some(edge) => el.border(self.hair, edge),
+            None => el,
+        }
     }
 
     pub fn new(palette: Palette, high: bool, scale: f32) -> Self {
@@ -375,6 +387,7 @@ impl Paint {
             halo: if high { 1.0 } else { 0.4 },
             blank: ink.alpha(0.13),
             lift: Color::BLACK.alpha(if dark { 0.36 } else { 0.13 }),
+            track_edge: high.then(|| outline(ink, &[sidebar, bg, card, raised], 3.0)),
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
             round: 1.0,
@@ -504,6 +517,12 @@ mod tests {
                     assert!(edge >= min, "{theme} edge of a field on the {place}: {edge:.2}");
                     let typed = contrast(p.accent, fill);
                     assert!(typed >= 3.0, "{theme} edge of a field that is typed in, on the {place}: {typed:.2}");
+                }
+                // What is left of a meter is to be seen in high contrast, and has no edge otherwise.
+                assert_eq!(p.track_edge.is_some(), high);
+                for on in [p.t.card, p.t.bg] {
+                    let edge = p.track_edge.map_or(3.0, |edge| contrast(laid(edge, on), on));
+                    assert!(edge >= 3.0, "{theme} edge of a meter: {edge:.2}");
                 }
                 let icon = contrast(p.icon_on_accent, p.accent);
                 assert!(icon >= 3.0, "{theme} icon on the accent: {icon:.2}");

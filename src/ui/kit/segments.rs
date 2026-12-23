@@ -36,7 +36,8 @@ pub fn segmented(
     let seg = segment(options);
     let chosen = options.iter().position(|o| o.value == now);
 
-    let mut control = el()
+    let mut control = p
+        .track(el())
         .key(format!("{key}-options"))
         .role("radiogroup")
         .label(label)
@@ -44,7 +45,6 @@ pub fn segmented(
         .size(segments(options), h)
         .padding(pad)
         .radius(p.corner(radius::CONTROL))
-        .fill(p.t.control_track)
         .motion(motion::SNAPPY);
     if let Some(i) = chosen {
         control = control.child(

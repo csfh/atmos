@@ -261,7 +261,7 @@ fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
     let rows = threads.chunks(PER_ROW).enumerate().map(|(i, chunk)| {
         let bars = chunk.iter().map(|&(thread, percent)| {
             let ratio = (percent as f32 / 100.0).clamp(0.0, 1.0);
-            col()
+            p.track(col())
                 .key(format!("thread-{thread}"))
                 .role("meter")
                 .label(format!("Thread {thread}"))
@@ -269,7 +269,6 @@ fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
                 .grow(1.0)
                 .h(height)
                 .radius(p.corner(3.0))
-                .fill(p.t.control_track)
                 .clip_rounded(p.corner(3.0))
                 .justify_end()
                 .motion(LIVE)
@@ -312,14 +311,7 @@ fn memory(u: &Ui) -> El {
         (None, _) => read(u, Metric::MemoryUsed),
         _ => read(u, Metric::MemoryUsage),
     };
-    let bar = el()
-        .key("bar")
-        .w_full()
-        .h(14.0)
-        .radius(p.corner(4.0))
-        .fill(p.t.control_track)
-        .clip_rounded(p.corner(4.0))
-        .motion(LIVE);
+    let bar = p.track(el()).key("bar").w_full().h(14.0).radius(p.corner(4.0)).clip_rounded(p.corner(4.0)).motion(LIVE);
     let legend = row()
         .key("legend")
         .gaps(space::S1, space::S6)

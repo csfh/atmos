@@ -88,14 +88,13 @@ pub fn charge_meter(u: &Ui, percent: f64) -> El {
 
 fn meter_in(p: Paint, label: &str, ratio: f64, color: Color) -> El {
     let ratio = ratio.clamp(0.0, 1.0) as f32;
-    el().key("meter")
+    p.track(el().key("meter"))
         .role("meter")
         .label(label)
         .range_value(f64::from(ratio), 0.0, 1.0)
         .w_full()
         .h(6.0)
         .radius(3.0)
-        .fill(p.t.control_track)
         .clip_rounded(3.0)
         .motion(LIVE)
         .child(el().key("level").w_frac(stepped(ratio)).h(6.0).radius(3.0).fill(color))

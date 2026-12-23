@@ -1,0 +1,260 @@
+package metrics
+
+import (
+	"cmp"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Table{
+		Name: "apps.installed", On: Every(10 * time.Second), Key: "id",
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login")},
+		Read:    installedApps, Within: previewing + previewWithin,
+	})
+	Register(Table{
+		Name: "apps.startup", On: Every(5 * time.Second), Key: "id",
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("command"), TextColumn("icon"), FlagColumn("on")},
+		Read:    startupApps, Within: previewing + previewWithin,
+	})
+	Offer(Action{Name: "apps.open", Takes: []Column{TextColumn("id")}, Run: func(h *Host, a Args) (string, error) {
+		if err := desktopID(a.Text("id")); err != nil {
+			return "", err
+		}
+		return "", h.Launch("gtk-launch", a.Text("id"))
+	}})
+	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
+		starting, _ := startupApps(h)
+		all, _ := installedApps(h)
+		return switched(called(append(starting, all...), "id", a.Text("id")), a)
+	}, Run: setStartup})
+}
+
+// entry is a .desktop file.
+type entry map[string]string
+
+func (e entry) yes(key string) bool { return strings.EqualFold(e[key], "true") }
+
+func readEntry(h *Host, file string) (entry, error) {
+	text, err := h.File(file)
+	if err != nil {
+		return nil, err
+	}
+	e := entry{}
+	inside := false
+	for l := range strings.Lines(string(text)) {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			inside = l == "[Desktop Entry]"
+			continue
+		}
+		if key, value, ok := strings.Cut(l, "="); inside && ok && !strings.HasPrefix(l, "#") {
+			if key = strings.TrimSpace(key); e[key] == "" {
+				e[key] = strings.TrimSpace(value)
+			}
+		}
+	}
+	return e, nil
+}
+
+var desktopShape = regexp.MustCompile(`^[\w][\w .@+-]*$`)
+
+func desktopID(id string) error {
+	if !desktopShape.MatchString(id) {
+		return fmt.Errorf("%q is not the name of an app", id)
+	}
+	return nil
+}
+
+// appFolders in the order in which a file of the same name wins.
+func appFolders(h *Host) map[string]string {
+	return map[string]string{
+		h.Home(".local/share/applications"): "You", "/var/lib/flatpak/exports/share/applications": "Flatpak", "/usr/share/applications": "Package",
+	}
+}
+
+// appDirs are the folders with desktop entries. An entry in an earlier one goes before its namesakes.
+func appDirs(h *Host) []string {
+	return []string{h.Home(".local/share/applications"), "/var/lib/flatpak/exports/share/applications", "/usr/share/applications"}
+}
+
+func installedApps(h *Host) ([]Row, error) {
+	startup, err := h.List(h.Home(".config/autostart"))
+	if err != nil {
+		return nil, err
+	}
+	folders, icons := appFolders(h), newIcons(h)
+	seen := map[string]bool{}
+	var rows []Row
+	for _, dir := range appDirs(h) {
+		names, err := h.List(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range names {
+			id, ok := strings.CutSuffix(file, ".desktop")
+			if !ok || seen[id] {
+				continue
+			}
+			seen[id] = true
+			e, err := readEntry(h, path.Join(dir, file))
+			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" {
+				continue
+			}
+			on := false
+			if slices.Contains(startup, file) {
+				if auto, err := readEntry(h, h.Home(".config/autostart/"+file)); err == nil {
+					on = !auto.yes("Hidden")
+				}
+			}
+			rows = append(rows, Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": on})
+		}
+	}
+	sortRows(rows, "name", "id")
+	return rows, nil
+}
+
+// startupApps lists what a login starts from autostart folders. A user's file of the same name
+// replaces the system's, and Hidden=true turns it off.
+func startupApps(h *Host) ([]Row, error) {
+	icons := newIcons(h)
+	by := map[string]Row{}
+	for _, dir := range []string{"/etc/xdg/autostart", h.Home(".config/autostart")} {
+		names, err := h.List(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, file := range names {
+			id, ok := strings.CutSuffix(file, ".desktop")
+			e, err := readEntry(h, path.Join(dir, file))
+			if !ok || err != nil || !forHyprland(e) {
+				continue
+			}
+			row := Row{"id": id, "name": cmp.Or(e["Name"], id), "command": e["Exec"], "icon": icons.of(e["Icon"]), "on": !e.yes("Hidden")}
+			if had := by[id]; had != nil && e["Name"] == "" {
+				row["name"], row["command"], row["icon"] = had["name"], had["command"], had["icon"]
+			}
+			by[id] = row
+		}
+	}
+	var rows []Row
+	for _, row := range by {
+		rows = append(rows, row)
+	}
+	sortRows(rows, "name", "id")
+	return rows, nil
+}
+
+func forHyprland(e entry) bool {
+	names := func(key string) []string { return strings.Split(strings.Trim(e[key], ";"), ";") }
+	if e["OnlyShowIn"] != "" {
+		return slices.Contains(names("OnlyShowIn"), "Hyprland")
+	}
+	return !slices.Contains(names("NotShowIn"), "Hyprland")
+}
+
+const madeByAtmos = "X-Atmos=true"
+
+func setStartup(h *Host, a Args) (string, error) {
+	id, on := a.Text("id"), a.Flag("on")
+	if err := desktopID(id); err != nil {
+		return "", err
+	}
+	mine := h.Home(".config/autostart/" + id + ".desktop")
+	system := "/etc/xdg/autostart/" + id + ".desktop"
+	return "", h.Edit(mine, func(text string) (string, error) {
+		switch {
+		case on && h.Exists(system) && strings.Contains(text, madeByAtmos):
+			return "", nil // without the user's file, the system's counts again
+		case on && text != "":
+			return withoutHidden(text), nil
+		case on && h.Exists(system):
+			return "", nil
+		case on:
+			for _, dir := range []string{h.Home(".local/share/applications"), "/var/lib/flatpak/exports/share/applications", "/usr/share/applications"} {
+				if app, err := h.File(path.Join(dir, id+".desktop")); err == nil {
+					return strings.Replace(string(app), "[Desktop Entry]\n", "[Desktop Entry]\n"+madeByAtmos+"\n", 1), nil
+				}
+			}
+			return "", fmt.Errorf("there is no app called %s", id)
+		case strings.Contains(text, madeByAtmos) && !h.Exists(system):
+			return "", nil
+		case text != "":
+			return strings.Replace(withoutHidden(text), "[Desktop Entry]\n", "[Desktop Entry]\nHidden=true\n", 1), nil
+		}
+		return "[Desktop Entry]\n" + madeByAtmos + "\nHidden=true\n", nil
+	})
+}
+
+var hiddenLine = regexp.MustCompile(`(?m)^Hidden=.*\n?`)
+
+func withoutHidden(text string) string { return hiddenLine.ReplaceAllString(text, "") }
+
+// runners open what isn't theirs, so that an entry with one says nothing of what else it runs.
+var runners = []string{"sh", "bash", "zsh", "fish", "env", "python", "python3", "node", "java", "perl", "ruby", "flatpak", "xdg-open", "gtk-launch"}
+
+// look is how people know a program: the name and the icon of the app that it is, or "" for each that
+// it doesn't have.
+type look struct{ name, icon string }
+
+// programLooks finds how a program looks by any of its names.
+func programLooks(h *Host) func(names ...string) look {
+	opened, called, shortest := map[string]look{}, map[string]look{}, map[string]int{}
+	for _, dir := range appDirs(h) {
+		files, _ := h.List(dir)
+		for _, file := range files {
+			id, ok := strings.CutSuffix(file, ".desktop")
+			if !ok {
+				continue
+			}
+			e, err := readEntry(h, path.Join(dir, file))
+			words := strings.Fields(e["Exec"])
+			if err != nil || e["Icon"] == "" || len(words) == 0 {
+				continue
+			}
+			// Nobody knows by its name what no menu has.
+			if e.yes("NoDisplay") {
+				e["Name"] = ""
+			}
+			// Others open it with more to do, such as a web app its browser.
+			program := strings.ToLower(path.Base(strings.Trim(words[0], `"`)))
+			if was := shortest[program]; (was == 0 || len(words) < was) && !slices.Contains(runners, program) {
+				app := look{e["Name"], e["Icon"]}
+				// Where nothing else opens a browser, a web app has its icon but not its name.
+				if slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") }) {
+					app.name = ""
+				}
+				opened[program], shortest[program] = app, len(words)
+			}
+			// What runs may be called otherwise: google-chrome-stable is chrome, of com.google.Chrome.
+			for _, name := range []string{id[strings.LastIndexByte(id, '.')+1:], e["StartupWMClass"]} {
+				if name = strings.ToLower(name); called[name] == (look{}) && !slices.Contains(runners, name) {
+					called[name] = look{e["Name"], e["Icon"]}
+				}
+			}
+		}
+	}
+	icons := newIcons(h)
+	return func(names ...string) look {
+		var found look
+		for _, by := range []map[string]look{opened, called} {
+			for _, name := range names {
+				app, ok := by[strings.ToLower(name)]
+				if !ok || name == "" {
+					continue
+				}
+				if found.icon == "" {
+					found.icon = icons.of(app.icon)
+				}
+				found.name = cmp.Or(found.name, app.name)
+			}
+		}
+		return found
+	}
+}

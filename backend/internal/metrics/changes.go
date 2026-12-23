@@ -1,0 +1,53 @@
+package metrics
+
+import (
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Table{
+		Name: "atmos.trials", On: Trials, Key: "name",
+		Columns: []Column{TextColumn("name"), NumberColumn("until", Moment), TextColumn("change").Optional()},
+		Read:    (*Host).Trials,
+	})
+	Register(Table{
+		Name: "atmos.changes", On: Log, Key: "id",
+		Columns: []Column{TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(), TextColumn("name"), TextColumn("was").Optional(), TextColumn("now")},
+		Read:    changeLog,
+	})
+	// It lists what it would do, and asks.
+	Offer(Action{Name: "atmos.reset", Run: func(h *Host, _ Args) (string, error) {
+		return "Answer in the window that opens.", inTerminal(h, "atmos reset")
+	}})
+}
+
+// changeLog is the log, with the date and time of each on the clock of this machine.
+func changeLog(h *Host) ([]Row, error) {
+	rows, err := h.Log()
+	dated(h, rows)
+	return rows, err
+}
+
+// dated adds to each row when it was.
+func dated(h *Host, rows []Row) {
+	// atmosd runs for weeks and keeps the time zone it was started in, so it is read each time.
+	zone := time.UTC
+	if data, err := h.File("/etc/localtime"); err == nil {
+		if local, err := time.LoadLocationFromTZData("Local", data); err == nil {
+			zone = local
+		}
+	}
+	for _, row := range rows {
+		row["when"] = time.UnixMilli(int64(row["at"].(float64))).In(zone).Format("Mon 2 Jan 2006, 15:04")
+	}
+}
+
+// switched is what was switched, for the log.
+func switched(what string, a Args) string {
+	if a.Flag("on") {
+		return what + ": On"
+	}
+	return what + ": Off"
+}

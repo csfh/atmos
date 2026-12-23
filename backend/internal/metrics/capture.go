@@ -1,0 +1,132 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Text{
+		Name: "capture.screenshot_folder", On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (string, error) { return screenshotFolder(h) },
+		Check: folder,
+		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", expand(h, dir)) },
+	})
+	Register(Text{
+		Name: "capture.recording_folder", On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (string, error) { return recordingFolder(h) },
+		Check: folder,
+		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", expand(h, dir)) },
+	})
+	Register(Toggle{
+		Name: "capture.recording", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) { return recording(h), nil },
+	})
+	Offer(Action{Name: "capture.screenshot", Takes: []Column{TextColumn("area")}, Run: func(h *Host, a Args) (string, error) {
+		if !slices.Contains([]string{"smart", "region", "windows", "fullscreen"}, a.Text("area")) {
+			return "", fmt.Errorf("there is no %q", a.Text("area"))
+		}
+		return "", h.LaunchWith(captureFolders(h), "omarchy-capture-screenshot", a.Text("area"))
+	}})
+	Offer(Action{Name: "capture.record", Takes: []Column{FlagColumn("sound"), FlagColumn("fullscreen")}, Run: func(h *Host, a Args) (string, error) {
+		// The command is a switch, and would end the one there is.
+		if recording(h) {
+			return "", errors.New("the screen is being recorded already")
+		}
+		var args []string
+		if a.Flag("sound") {
+			args = append(args, "--with-desktop-audio")
+		}
+		if a.Flag("fullscreen") {
+			args = append(args, "--fullscreen")
+		}
+		return "", h.LaunchWith(captureFolders(h), "omarchy-capture-screenrecording", args...)
+	}})
+	Offer(Action{Name: "capture.stop", Run: func(h *Host, _ Args) (string, error) {
+		return "", slowly(h, "omarchy-capture-screenrecording", "--stop-recording")
+	}})
+}
+
+func folder(dir string) error {
+	if err := oneLine(dir); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(dir, "/") && !strings.HasPrefix(dir, "~/") {
+		return errors.New("write the whole path, from / or ~/")
+	}
+	return nil
+}
+
+// chosen is the whole path of a file that someone chose or typed.
+func chosen(h *Host, file string) (string, error) {
+	if err := folder(file); err != nil {
+		return "", err
+	}
+	return expand(h, file), nil
+}
+
+func expand(h *Host, dir string) string {
+	if rest, ok := strings.CutPrefix(dir, "~/"); ok {
+		dir = h.Home(rest)
+	}
+	return path.Clean(dir)
+}
+
+var userDirs = regexp.MustCompile(`(?m)^XDG_(\w+)_DIR="\$HOME/([^"]*)"`)
+
+// A folder set in omasnap's own settings.
+var omasnapFolder = regexp.MustCompile(`(?m)^\s*directory\s*=\s*(.+?)\s*$`)
+
+// screenshotFolder is where omasnap, which takes Omarchy's screenshots, puts them.
+func screenshotFolder(h *Host) (string, error) {
+	if dir, ok := setHere(h, "OMARCHY_SCREENSHOT_DIR"); ok {
+		return dir, nil
+	}
+	text, err := h.Text(h.Home(".config/omasnap/omasnap.conf"))
+	if found := omasnapFolder.FindStringSubmatch(text); found != nil {
+		return expand(h, found[1]), err
+	}
+	pictures, also := userFolder(h, "PICTURES")
+	return pictures + "/Screenshots", errors.Join(err, also)
+}
+
+func recordingFolder(h *Host) (string, error) {
+	if dir, ok := setHere(h, "OMARCHY_SCREENRECORD_DIR"); ok {
+		return dir, nil
+	}
+	return userFolder(h, "VIDEOS")
+}
+
+func userFolder(h *Host, usual string) (string, error) {
+	text, err := h.Text(h.Home(".config/user-dirs.dirs"))
+	for _, found := range userDirs.FindAllStringSubmatch(text, -1) {
+		if found[1] == usual {
+			return h.Home(found[2]), err
+		}
+	}
+	return h.Home(titled(strings.ToLower(usual))), err
+}
+
+// captureFolders goes along with a capture started from here: what is already running, atmosd
+// too, doesn't have a variable that was set since.
+func captureFolders(h *Host) []string {
+	var out []string
+	for _, variable := range []string{"OMARCHY_SCREENSHOT_DIR", "OMARCHY_SCREENRECORD_DIR"} {
+		if dir, ok := setHere(h, variable); ok {
+			out = append(out, variable+"="+dir)
+		}
+	}
+	return out
+}
+
+// recording is whether the screen is being recorded, by whatever began it.
+func recording(h *Host) bool {
+	_, err := h.Command("omarchy-capture-screenrecording", "--status")
+	return err == nil
+}

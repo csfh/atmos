@@ -1,0 +1,158 @@
+package metrics
+
+import (
+	"cmp"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Table{
+		Name: "keys.shortcuts", On: Every(5 * time.Second), Key: "id",
+		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also")},
+		Read:    shortcuts,
+	})
+}
+
+// luaDispatcher is how Hyprland writes what a shortcut of a Lua configuration does. Its argument
+// is only a number of Hyprland's own.
+var luaDispatcher = regexp.MustCompile(`^HL\.Dispatcher\((.+)\)$`)
+
+// dispatched says what a shortcut without a description does, from Hyprland's name for it.
+func dispatched(name, arg string) string {
+	if f := luaDispatcher.FindStringSubmatch(name); f != nil {
+		name, arg = f[1], ""
+	}
+	switch name {
+	case "", "__lua":
+		return ""
+	case "exec", "execr", "exec_cmd", "exec_raw":
+		if arg == "" {
+			return "Runs a command"
+		}
+		return "Runs " + arg
+	case "killactive", "window.close":
+		return "Close the window"
+	case "forcekillactive", "window.kill":
+		return "Force the window to close"
+	case "togglefloating", "window.float":
+		return "Float the window, or tile it"
+	case "fullscreen", "window.fullscreen":
+		return "Fill the screen with the window"
+	}
+	words := strings.NewReplacer(".", " ", "_", " ").Replace(name)
+	return strings.TrimSpace(strings.ToUpper(words[:1]) + words[1:] + " " + arg)
+}
+
+func shortcuts(h *Host) ([]Row, error) {
+	var all []struct {
+		Modmask     int
+		Key         string
+		Keycode     int
+		Mouse       bool
+		Submap      string
+		Release     bool
+		LongPress   bool
+		Description string
+		Dispatcher  string
+		Arg         string
+	}
+	if err := h.Hyprland("binds", &all); err != nil {
+		return nil, err
+	}
+	// Hyprland does everything that is bound to the same keys, unless one waits for them to be held
+	// or let go.
+	type press struct {
+		text, submap    string
+		release, longer bool
+	}
+	together := map[press][]Row{}
+	var rows []Row
+	seen := map[string]int{}
+	for _, b := range all {
+		does := cmp.Or(b.Description, dispatched(b.Dispatcher, b.Arg))
+		// The lid of a laptop is bound like a key, but is none.
+		if does == "" || strings.HasPrefix(b.Key, "switch:") {
+			continue
+		}
+		var keys []string
+		for _, m := range []struct {
+			bit  int
+			name string
+		}{{64, "Super"}, {4, "Ctrl"}, {8, "Alt"}, {1, "Shift"}} {
+			if b.Modmask&m.bit != 0 {
+				keys = append(keys, m.name)
+			}
+		}
+		key := b.Key
+		if key == "" && b.Keycode > 0 {
+			key = keycode(b.Keycode)
+		}
+		if name := keyNames[strings.ToLower(key)]; name != "" {
+			key = name
+		} else if len(key) > 1 && strings.ToUpper(key) == key || len(key) == 1 {
+			key = strings.ToUpper(key[:1]) + strings.ToLower(key[1:])
+		}
+		text := strings.Join(append(keys, strings.TrimPrefix(key, "XF86")), " + ")
+		id := strings.TrimSpace(text + " " + b.Submap)
+		if seen[id]++; seen[id] > 1 {
+			id += " " + strconv.Itoa(seen[id])
+		}
+		row := Row{"id": id, "keys": text, "does": does, "also": ""}
+		rows = append(rows, row)
+		of := press{text, b.Submap, b.Release, b.LongPress}
+		together[of] = append(together[of], row)
+	}
+	for _, same := range together {
+		for i, row := range same {
+			var others []string
+			for j, other := range same {
+				if j != i {
+					others = append(others, other["does"].(string))
+				}
+			}
+			row["also"] = strings.Join(others, ", ")
+		}
+	}
+	return rows, nil
+}
+
+var keyNames = map[string]string{
+	"return": "Enter", "space": "Space", "escape": "Esc", "backspace": "Backspace", "print": "Print", "comma": ",", "period": ".", "slash": "/",
+	"minus": "-", "equal": "=", "semicolon": ";", "apostrophe": "'", "grave": "`", "bracketleft": "[", "bracketright": "]",
+	"mouse:272": "Left button", "mouse:273": "Right button", "mouse:274": "Middle button", "mouse_down": "Scroll down", "mouse_up": "Scroll up",
+	"left": "Left", "right": "Right", "up": "Up", "down": "Down", "tab": "Tab", "delete": "Delete",
+}
+
+// keycode names the keys that Omarchy binds by position.
+func keycode(code int) string {
+	switch {
+	case code >= 10 && code <= 18:
+		return strconv.Itoa(code - 9)
+	case code == 19:
+		return "0"
+	case code == 20:
+		return "-"
+	case code == 21:
+		return "="
+	case code == 34:
+		return "["
+	case code == 35:
+		return "]"
+	case code == 49:
+		return "`"
+	case code == 59:
+		return ","
+	case code == 60:
+		return "."
+	case code == 61:
+		return "/"
+	case code == 201: // F23, which is what the key of this name sends
+		return "Copilot"
+	}
+	return "key " + strconv.Itoa(code)
+}

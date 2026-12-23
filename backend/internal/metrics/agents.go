@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -15,6 +16,18 @@ type link struct {
 	id, label, program string
 	file               string   // in the home directory
 	add, remove        []string // its own command. Without one, the file is changed.
+}
+
+func init() {
+	Register(Table{
+		Name: "agents.installed", On: Every(10 * time.Second), Key: "id",
+		Columns: []Column{TextColumn("id"), TextColumn("name"), FlagColumn("connected"), FlagColumn("can_connect")},
+		Read:    agentList,
+	})
+	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
+		agents, _ := agentList(h)
+		return switched(called(agents, "id", a.Text("id")), a)
+	}, Run: connectAgent})
 }
 
 // serve is the command that agents run to reach Atmos.

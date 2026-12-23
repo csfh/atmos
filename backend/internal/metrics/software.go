@@ -1,0 +1,115 @@
+package metrics
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Table{
+		Name: "software.packages", On: Every(time.Minute), Key: "name",
+		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("about"), NumberColumn("size", Bytes), TextColumn("source")},
+		Read:    packages, Within: 20 * time.Second, Follows: packageFolder,
+	})
+	// checkupdates downloads the package lists, so rarely, and when packages have changed.
+	Register(Table{
+		Name: "software.updates", On: Every(time.Hour), Key: "name",
+		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available")},
+		Read:    updates, Within: 45 * time.Second, Follows: packageFolder,
+	})
+	Offer(Action{Name: "software.add", Run: func(h *Host, _ Args) (string, error) {
+		return "Choose what to add in the window that opens.", inTerminal(h, "omarchy-pkg-install")
+	}})
+	Offer(Action{Name: "software.remove", Takes: []Column{TextColumn("name")}, Run: func(h *Host, a Args) (string, error) {
+		if !packageName.MatchString(a.Text("name")) {
+			return "", fmt.Errorf("%q is not the name of a package", a.Text("name"))
+		}
+		return "Confirm it in the window that opens.", inTerminal(h, "sudo pacman -Rns "+a.Text("name"))
+	}})
+}
+
+var (
+	packageName = regexp.MustCompile(`^[a-z0-9@_+][a-z0-9@._+-]*$`)
+	sizeText    = regexp.MustCompile(`^([\d.]+) (B|KiB|MiB|GiB)$`)
+)
+
+// packageFolder has a directory for every version of a package that is installed.
+const packageFolder = "/var/lib/pacman/local"
+
+// packages lists what was asked for by name, not what only came along with it.
+func packages(h *Host) ([]Row, error) {
+	out, err := h.Slow(15*time.Second, "pacman", "-Qei")
+	if err != nil {
+		return nil, err
+	}
+	foreign, _ := h.Slow(5*time.Second, "pacman", "-Qmq") // fails when there are none
+	elsewhere := strings.Fields(foreign)
+	var rows []Row
+	for block := range strings.SplitSeq(out, "\n\n") {
+		row := Row{"name": "", "version": "", "about": "", "size": 0.0, "source": "Omarchy or Arch"}
+		for l := range strings.Lines(block) {
+			field, value, _ := strings.Cut(l, " : ")
+			value = strings.TrimSpace(value)
+			switch strings.TrimSpace(field) {
+			case "Name":
+				row["name"] = value
+			case "Version":
+				row["version"] = value
+			case "Description":
+				row["about"] = value
+			case "Installed Size":
+				if f := sizeText.FindStringSubmatch(value); f != nil {
+					v, _ := strconv.ParseFloat(f[1], 64)
+					row["size"] = round(v*map[string]float64{"B": 1, "KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}[f[2]], 0)
+				}
+			}
+		}
+		if row["name"] == "" {
+			continue
+		}
+		if slices.Contains(elsewhere, row["name"].(string)) {
+			row["source"] = "Built or AUR"
+		}
+		rows = append(rows, row)
+	}
+	if flatpaks, err := h.Slow(5*time.Second, "flatpak", "list", "--app", "--columns=application,version,name,size"); err == nil {
+		for l := range strings.Lines(flatpaks) {
+			if f := strings.Split(strings.TrimRight(l, "\n"), "\t"); len(f) == 4 {
+				rows = append(rows, Row{"name": f[0], "version": f[1], "about": f[2], "size": flatpakSize(f[3]), "source": "Flatpak"})
+			}
+		}
+	}
+	sortRows(rows, "name")
+	return rows, nil
+}
+
+// flatpakSize reads `474.7 MB`, which Flatpak counts in thousands, or 0 when it can't.
+func flatpakSize(text string) float64 {
+	f := strings.Fields(text) // also parts at the space that doesn't break
+	if len(f) != 2 {
+		return 0
+	}
+	v, _ := strconv.ParseFloat(f[0], 64)
+	return round(v*map[string]float64{"byte": 1, "bytes": 1, "kB": 1e3, "MB": 1e6, "GB": 1e9}[f[1]], 0)
+}
+
+func updates(h *Host) ([]Row, error) {
+	// It ends with 2 when there is nothing.
+	out, err := h.Slow(40*time.Second, "sh", "-c", `checkupdates --nocolor; [ $? -ne 1 ]`)
+	if err != nil {
+		return nil, fmt.Errorf("the package servers did not answer: %w", err)
+	}
+	var rows []Row
+	for l := range strings.Lines(out) {
+		if f := strings.Fields(l); len(f) == 4 && f[2] == "->" {
+			rows = append(rows, Row{"name": f[0], "version": f[1], "available": f[3]})
+		}
+	}
+	return rows, nil
+}

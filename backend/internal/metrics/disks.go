@@ -1,0 +1,255 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+const udisks = Service("org.freedesktop.UDisks2")
+
+func init() {
+	Register(Table{
+		Name: "disks.mounted", On: Every(10 * time.Second), Key: "path",
+		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes)},
+		Read:    mounts,
+	})
+	Register(Table{
+		// As often as what is on them, so that a stick shows up in both lists at once.
+		Name: "disks.drives", On: Every(10 * time.Second), Key: "device",
+		Columns: []Column{
+			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), TextColumn("health"), FlagColumn("ejects").Optional(),
+			NumberColumn("temperature", Celsius).Optional(), NumberColumn("worn", Percent).Optional(), NumberColumn("hours", Count).Optional(),
+		},
+		Read: drives,
+	})
+	Offer(Action{Name: "disks.eject", Takes: []Column{TextColumn("device")}, Run: eject})
+}
+
+// mounts lists file systems once each, by the shortest path: btrfs mounts one many times.
+func mounts(h *Host) ([]Row, error) {
+	out, err := h.Command("df", "-B1", "--output=source,fstype,size,used,avail,target", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay")
+	if out == "" && err != nil { // it also complains about places it may not look
+		return nil, err
+	}
+	by := map[string]Row{}
+	for l := range strings.Lines(out) {
+		f := strings.Fields(l)
+		if len(f) < 6 || f[0] == "Filesystem" {
+			continue
+		}
+		bytes, err1 := strconv.ParseFloat(f[2], 64)
+		used, err2 := strconv.ParseFloat(f[3], 64)
+		free, err3 := strconv.ParseFloat(f[4], 64)
+		if err1 != nil || err2 != nil || err3 != nil || bytes == 0 {
+			continue
+		}
+		at := strings.Join(f[5:], " ")
+		if had := by[f[0]]; had == nil || len(at) < len(had["path"].(string)) {
+			by[f[0]] = Row{"path": at, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
+		}
+	}
+	var rows []Row
+	for _, row := range by {
+		rows = append(rows, row)
+	}
+	sortRows(rows, "path")
+	return rows, nil
+}
+
+// block is a drive, or what is on one.
+type block struct {
+	Name, Path, Type, Model, Tran string
+	Size                          float64
+	Rota, RM, Hotplug             bool
+	Mountpoints                   []*string
+	Children                      []block
+}
+
+func blocks(h *Host) ([]block, error) {
+	var tree struct{ Blockdevices []block }
+	err := askJSON(h, &tree, "lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,ROTA,TRAN,RM,HOTPLUG,MOUNTPOINTS")
+	return tree.Blockdevices, err
+}
+
+// mounted is where a drive and all that is on it can be found.
+func (b block) mounted() []string {
+	var all []string
+	for _, at := range b.Mountpoints {
+		if at != nil && *at != "" {
+			all = append(all, *at)
+		}
+	}
+	for _, child := range b.Children {
+		all = append(all, child.mounted()...)
+	}
+	return all
+}
+
+// ejects is whether it can be made ready to be taken out: it can be taken out at all, and is in use
+// only because the desktop opened it as it was plugged in.
+func (b block) ejects() bool {
+	at := b.mounted()
+	system := func(at string) bool { return !strings.HasPrefix(at, "/run/media/") }
+	return (b.Tran == "usb" || b.RM || b.Hotplug) && len(at) > 0 && !slices.ContainsFunc(at, system)
+}
+
+// release closes everything on a drive, the innermost first.
+func (b block) release(h *Host) error {
+	for _, child := range b.Children {
+		if err := child.release(h); err != nil {
+			return err
+		}
+		if child.Type == "crypt" {
+			if err := h.Run("udisksctl", "lock", "--no-user-interaction", "-b", b.Path); err != nil {
+				return err
+			}
+		}
+	}
+	for _, at := range b.Mountpoints {
+		if at == nil || *at == "" {
+			continue
+		}
+		// What is still to be written is written first, which takes long on a slow stick.
+		_, err := h.Do(Do{Name: "udisksctl", Args: []string{"unmount", "--no-user-interaction", "-b", b.Path}, Within: 10 * time.Minute})
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "busy") {
+			return errors.New("a program still uses it. Close what you have open from it, and try again")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func eject(h *Host, a Args) (string, error) {
+	all, err := blocks(h)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(all, func(b block) bool { return b.Name == a.Text("device") && b.ejects() })
+	if i < 0 {
+		return "", fmt.Errorf("%q is not a drive that can be ejected", a.Text("device"))
+	}
+	if err := all[i].release(h); err != nil {
+		return "", err
+	}
+	if all[i].Tran == "usb" {
+		// Everything is written by now. This only stops it, which not all of them can do.
+		_ = h.Run("udisksctl", "power-off", "--no-user-interaction", "-b", all[i].Path)
+	}
+	name := strings.TrimSpace(all[i].Model)
+	if name == "" {
+		name = "the drive"
+	}
+	return "You can take out " + name + " now.", nil
+}
+
+// drives lists whole disks with what they say about their own health, which UDisks may ask.
+func drives(h *Host) ([]Row, error) {
+	all, err := blocks(h)
+	if err != nil {
+		return nil, err
+	}
+	health := diskHealth(h)
+	var rows []Row
+	for _, d := range all {
+		if d.Type != "disk" || d.Size == 0 || strings.HasPrefix(d.Name, "zram") || strings.HasPrefix(d.Name, "loop") {
+			continue
+		}
+		kind := map[string]string{"nvme": "NVMe SSD", "usb": "USB"}[d.Tran]
+		switch {
+		case kind != "":
+		case d.Rota:
+			kind = "Hard disk"
+		default:
+			kind = "SSD"
+		}
+		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": "It doesn't say", "ejects": d.ejects()}
+		for column, v := range health[d.Name] {
+			row[column] = v
+		}
+		rows = append(rows, row)
+	}
+	sortRows(rows, "device")
+	return rows, nil
+}
+
+// nvmeHealth is what an NVMe drive warns of. Heat passes, and is no reason to replace it.
+func nvmeHealth(warnings []any) string {
+	var why []string
+	hot := false
+	for _, w := range warnings {
+		switch w {
+		case "temperature":
+			hot = true
+		case "spare":
+			why = append(why, "its spare space is used up")
+		case "degraded":
+			why = append(why, "it has had many errors")
+		case "readonly":
+			why = append(why, "nothing can be written to it")
+		case "volatile_mem":
+			why = append(why, "it may lose data when the power goes")
+		default:
+			why = append(why, strings.ReplaceAll(fmt.Sprint(w), "_", " "))
+		}
+	}
+	switch {
+	case len(why) > 0:
+		return "Failing: " + strings.Join(why, ", ")
+	case hot:
+		return "Too hot"
+	}
+	return "Good"
+}
+
+func diskHealth(h *Host) map[string]Row {
+	objects, err := h.ObjectsAt(udisks, "/org/freedesktop/UDisks2")
+	if err != nil {
+		return nil
+	}
+	out := map[string]Row{}
+	for at, interfaces := range objects {
+		block := interfaces["org.freedesktop.UDisks2.Block"]
+		if block == nil {
+			continue
+		}
+		drive, _ := block["Drive"].(string)
+		about := objects[drive]
+		row := Row{}
+		number := func(v any) (float64, bool) { f, ok := v.(float64); return f, ok }
+		if nvme := about["org.freedesktop.UDisks2.NVMe.Controller"]; nvme != nil {
+			warnings, _ := nvme["SmartCriticalWarning"].([]any)
+			row["health"] = nvmeHealth(warnings)
+			if v, ok := number(nvme["SmartTemperature"]); ok && v > 0 {
+				row["temperature"] = round(v-273.15, 1)
+			}
+			if v, ok := number(nvme["SmartPowerOnHours"]); ok && v > 0 {
+				row["hours"] = v
+			}
+		}
+		if ata := about["org.freedesktop.UDisks2.Drive.Ata"]; ata != nil && ata["SmartSupported"] == true {
+			row["health"] = "Good"
+			if ata["SmartFailing"] == true {
+				row["health"] = "Failing"
+			}
+			if v, ok := number(ata["SmartTemperature"]); ok && v > 0 {
+				row["temperature"] = round(v-273.15, 1)
+			}
+			if v, ok := number(ata["SmartPowerOnSeconds"]); ok && v > 0 {
+				row["hours"] = math0(v / 3600)
+			}
+		}
+		out[path.Base(at)] = row
+	}
+	return out
+}
+
+func math0(v float64) float64 { return round(v, 0) }

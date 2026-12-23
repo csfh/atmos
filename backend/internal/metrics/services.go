@@ -1,0 +1,149 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	for name, user := range map[string]bool{"services.system": false, "services.user": true} {
+		Register(Table{
+			Name: name, On: Every(5 * time.Second), Key: "name",
+			Columns: []Column{TextColumn("name"), TextColumn("about"), TextColumn("state"), FlagColumn("running"), FlagColumn("failed"), FlagColumn("at_start"), FlagColumn("can_enable")},
+			Read:    func(h *Host) ([]Row, error) { return services(h, user) },
+		})
+	}
+	for _, verb := range []string{"start", "stop", "restart", "enable", "disable"} {
+		logs := func(_ *Host, a Args) string { return a.Text("name") }
+		if verb == "restart" { // it runs as before
+			logs = nil
+		}
+		Offer(Action{Name: "services." + verb, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
+			if !unitName.MatchString(a.Text("name")) {
+				return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
+			}
+			if a.Flag("user") {
+				if a.Text("name") == "atmosd.service" && (verb == "stop" || verb == "restart") {
+					return "", errors.New("this is what does it. Use `atmos service " + verb + "` in a terminal")
+				}
+				return "", unserved(verb, a.Text("name"), h.Run("systemctl", "--user", verb, a.Text("name")))
+			}
+			return "", unserved(verb, a.Text("name"), asking(h, "systemctl", verb, a.Text("name")))
+		}})
+	}
+	// What a service said last is mostly why it failed.
+	Offer(Action{Name: "services.log", Takes: []Column{TextColumn("name"), FlagColumn("user")}, Run: func(h *Host, a Args) (string, error) {
+		if !unitName.MatchString(a.Text("name")) {
+			return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
+		}
+		whose := "--system"
+		if a.Flag("user") {
+			whose = "--user"
+		}
+		// The shell would take the \x2d of a name apart. It can't have a quote.
+		return "", inTerminal(h, "journalctl "+whose+" --pager-end --unit '"+a.Text("name")+"'")
+	}})
+}
+
+var unitName = regexp.MustCompile(`^[\w@][\w@:.\\-]*\.service$`)
+
+// jobFailed is how systemctl says that a service didn't do what it was asked.
+var jobFailed = regexp.MustCompile(`^Job for \S+ (?:failed because )?(.+?)\.?$`)
+
+// unserved is what systemctl said of a service, in words for people. They name it, as they are also
+// read where it isn't in sight.
+func unserved(verb, name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	said := jobFailed.FindStringSubmatch(err.Error())
+	if said == nil {
+		return err
+	}
+	why := said[1]
+	switch {
+	case strings.Contains(why, "exited with error code"):
+		why = "its program ended with an error"
+	case strings.Contains(why, "fatal signal"):
+		why = "its program crashed"
+	case strings.Contains(why, "too often"):
+		why = "it has failed too often in a short time"
+	case strings.Contains(why, "watchdog"):
+		why = "it stopped answering"
+	case strings.Contains(why, "timeout") || why == "timed out":
+		why = "it took too long"
+	case strings.Contains(why, "unavailable resources"):
+		why = "something that it needs is missing"
+	case why == "failed" || why == "canceled":
+		why = "systemd gives no reason"
+	}
+	did := "start"
+	if verb == "stop" {
+		did = "stop"
+	}
+	return fmt.Errorf("%s did not %s: %s", strings.TrimSuffix(name, ".service"), did, why)
+}
+
+func services(h *Host, user bool) ([]Row, error) {
+	ask := func(into any, args ...string) error {
+		if user {
+			args = append([]string{"--user"}, args...)
+		}
+		return askJSON(h, into, "systemctl", append(args, "-o", "json")...)
+	}
+	var units []struct{ Unit, Load, Active, Sub, Description string }
+	if err := ask(&units, "list-units", "--type=service", "--all"); err != nil {
+		return nil, err
+	}
+	var files []struct {
+		UnitFile string `json:"unit_file"`
+		State    string
+	}
+	if err := ask(&files, "list-unit-files", "--type=service"); err != nil {
+		return nil, err
+	}
+	starts := map[string]string{}
+	for _, f := range files {
+		starts[f.UnitFile] = f.State
+	}
+	var rows []Row
+	listed := map[string]bool{}
+	add := func(name, about, state string, running, failed bool) {
+		listed[name] = true
+		rows = append(rows, Row{
+			"name": name, "about": about, "state": state, "running": running, "failed": failed,
+			"at_start":   strings.HasPrefix(starts[name], "enabled"),
+			"can_enable": slices.Contains([]string{"enabled", "disabled", "enabled-runtime"}, starts[name]),
+		})
+	}
+	for _, u := range units {
+		if u.Load == "loaded" {
+			add(u.Unit, u.Description, u.Sub, u.Active == "active", u.Active == "failed")
+		}
+	}
+	for _, f := range files { // what is installed and not loaded
+		if !listed[f.UnitFile] && f.State == "disabled" && !strings.HasSuffix(f.UnitFile, "@.service") {
+			add(f.UnitFile, "", "not running", false, false)
+		}
+	}
+	sortRows(rows, "name")
+	slices.SortStableFunc(rows, func(a, b Row) int {
+		rank := func(r Row) int {
+			switch {
+			case r["failed"] == true:
+				return 0
+			case r["running"] == true:
+				return 1
+			}
+			return 2
+		}
+		return rank(a) - rank(b)
+	})
+	return rows, nil
+}

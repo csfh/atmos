@@ -427,6 +427,19 @@ func (p aProcess) write(t *testing.T, root string) {
 }
 
 // A browser is one program, a shell and what it runs are two.
+func TestAtmosdDoesNotEndItself(t *testing.T) {
+	h := metric.NewHost(t.TempDir(), time.Now())
+	for _, action := range []string{"system.end_process", "system.kill_process"} {
+		_, err := h.Act(action, map[string]any{"pid": strconv.Itoa(os.Getpid())})
+		if err == nil || !strings.Contains(err.Error(), "Atmos needs this program") {
+			t.Errorf("%s: %v", action, err)
+		}
+	}
+	if did := strings.Join(h.Did(), ""); did != "" {
+		t.Errorf("it ran %q", did)
+	}
+}
+
 func TestPrograms(t *testing.T) {
 	root, began := t.TempDir(), time.Now()
 	all := []aProcess{

@@ -80,6 +80,8 @@ fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
     }
 }
 
+const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
+
 pub fn processes(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SystemProcessesRow| {
         // A browser is one program and dozens of processes.
@@ -100,14 +102,19 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
             Some(parts) => format!("All {parts} of its processes are stopped at once"),
             None => format!("Process {} is stopped at once", r.pid),
         };
-        if !r.own {
+        // Atmos itself needs its service.
+        if !r.own || r.name == "atmosd" {
             return entry;
         }
+        // Everything on the screen runs in these.
+        let desktop = ["Hyprland", "start-hyprland", "systemd"].contains(&r.name.as_str());
+        let (asked, stopped) = match desktop {
+            true => (CLOSES_ALL.into(), CLOSES_ALL.into()),
+            false => (format!("{asked}. Unsaved work may be lost."), format!("{stopped}. Unsaved work is lost.")),
+        };
         let end = Button::run("End", Call::new(Action::SystemEndProcess).with("pid", r.pid.clone()));
         let kill = Button::run("Force quit", Call::new(Action::SystemKillProcess).with("pid", r.pid.clone()));
-        entry
-            .button(end.confirm(format!("{asked}. Unsaved work may be lost.")))
-            .button(kill.confirm(format!("{stopped}. Unsaved work is lost.")))
+        entry.button(end.confirm(asked)).button(kill.confirm(stopped))
     })
 }
 

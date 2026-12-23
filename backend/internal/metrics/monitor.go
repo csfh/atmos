@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -69,6 +70,9 @@ func init() {
 			pid, err := strconv.Atoi(a.Text("pid"))
 			if err != nil || pid < 2 { // 1 is the system itself, and less is a group
 				return "", fmt.Errorf("there is no process %q", a.Text("pid"))
+			}
+			if pid == os.Getpid() {
+				return "", errors.New("Atmos needs this program to make changes. Use `atmos service stop` in a terminal")
 			}
 			// Asked to close, a program sees to its other processes itself, and may ask about unsaved work
 			// first. Stopped at once, it can't.

@@ -221,6 +221,33 @@ fn a_program_is_one_row() {
     assert!(said.iter().any(|t| t == question), "{said:?}");
 }
 
+/// Before the desktop is ended by mistake, it says what goes with it. Atmos can't end what it needs itself.
+#[test]
+fn ending_the_desktop_says_so() {
+    let mut s = machine(Hub::Sentinel);
+    let row = |pid: &str, name: &str, own: bool| json!({"pid": pid, "name": name, "user": "me", "own": own, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "", "icon": ""});
+    let rows = vec![
+        row("1", "systemd", false),
+        row("2", "systemd", true),
+        row("3", "Hyprland", true),
+        row("4", "atmosd", true),
+    ];
+    s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1600.0));
+    for pid in ["1", "4"] {
+        assert!(rt.find(&format!("list system.processes {pid} button 0")).is_none(), "{pid}");
+    }
+    for (pid, button) in [("2", 0), ("2", 1), ("3", 0), ("3", 1)] {
+        press(&mut rt, &format!("list system.processes {pid} button {button}"));
+        let said = texts(&rt);
+        let question = "The desktop closes, and every program on it. Unsaved work is lost.";
+        assert!(said.iter().any(|t| t == question), "{pid}: {said:?}");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{pid}");
+    }
+}
+
 /// Home says how the battery is doing, or on a machine without one how long it has been on.
 #[test]
 fn home_has_the_battery_if_there_is_one() {

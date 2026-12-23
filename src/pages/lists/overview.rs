@@ -1,5 +1,7 @@
 //! What Sentinel, Monitor and Diagnostics list.
 
+use std::net::IpAddr;
+
 use super::device::volume;
 use super::services::service_title;
 use super::{bytes, entries, joined};
@@ -184,8 +186,13 @@ pub fn ports(s: &AppState) -> Vec<Entry> {
         ports.sort();
         protocols.sort();
         let usual = usual(r.port).filter(|_| ports.len() == 1);
+        // One for all that listen, not one of this machine. No program has that by chance.
+        let shared = r.address.parse::<IpAddr>().is_ok_and(|address| address.is_multicast());
         let (program, what_for) = match usual {
-            _ if !r.program.is_empty() => (known_as(&r.app, &r.program).0.to_string(), String::new()),
+            what if !r.program.is_empty() => {
+                let what = what.filter(|_| shared).map_or(String::new(), capital);
+                (known_as(&r.app, &r.program).0.to_string(), what)
+            }
             // Few know what is behind a name such as "avahi-daemon". That of "sshd" says it.
             what if !r.service.is_empty() => {
                 let what = what.filter(|what| !r.service.to_lowercase().contains(&what.to_lowercase()));
@@ -195,11 +202,13 @@ pub fn ports(s: &AppState) -> Vec<Entry> {
             None => ("A system program".into(), String::new()),
         };
         let everywhere = r.open && r.address == "Everywhere";
+        let at = format!("Open at {}", r.address);
         let from = match everywhere {
             true if unguarded => "Open to the network, and the firewall is off",
             true => "Open to the network",
             false if !r.open => "This machine only",
-            false => &r.address,
+            false if shared => "Open to the network",
+            false => &at,
         };
         let (value, range) = match ports[..] {
             [one] => (format!("Port {one}"), String::new()),

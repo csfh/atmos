@@ -121,17 +121,22 @@ fn open_ports_are_listed_by_reach() {
         row("TCP", 3000, "This machine only", "node"),
         row("TCP", 9999, "Everywhere", ""),
         row("TCP", 22, "Everywhere", ""),
+        row("UDP", 5353, "224.0.0.251", "chrome"),
+        row("UDP", 9998, "ff02::fb", "game"),
     ];
     let mut s = machine(Hub::Sentinel);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 4000.0)));
     let from = all.iter().position(|t| t == "Open ports").unwrap();
-    let said: Vec<_> = all[from + 1..from + 16].iter().map(String::as_str).collect();
+    let said: Vec<_> = all[from + 1..from + 22].iter().map(String::as_str).collect();
     let want = [
         ["A system program", "Open to the network · TCP", "Port 9999"],
         ["A system program, usually SSH", "Open to the network · TCP", "Port 22"],
-        ["A system program, usually DNS", "172.17.0.1 · UDP", "Port 53"],
+        ["A system program, usually DNS", "Open at 172.17.0.1 · UDP", "Port 53"],
+        // An address that is no machine's own: everyone who listens hears what is sent there.
+        ["chrome", "Device discovery · Open to the network · UDP", "Port 5353"],
+        ["game", "Open to the network · UDP", "Port 9998"],
         ["A system program, usually DNS", "This machine only · TCP and UDP", "Port 53"],
         ["node", "This machine only · TCP", "Port 3000"],
     ];

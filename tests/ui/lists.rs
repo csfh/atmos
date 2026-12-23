@@ -1176,6 +1176,36 @@ fn ctrl_f_searches_the_list_of_the_page() {
     assert_eq!(focused(&rt), (vec![], false));
 }
 
+/// What services are doing ends at the same edge in every row, whatever can be done with them. Stopping one
+/// moves nothing in its row but the buttons.
+#[test]
+fn the_states_of_services_stand_below_each_other() {
+    let row = |name: &str, running: bool, can_enable: bool| {
+        json!({"name": format!("{name}.service"), "about": "What it does", "state": if running { "running" } else { "dead" },
+            "running": running, "failed": false, "at_start": true, "can_enable": can_enable})
+    };
+    let rows =
+        [row("atmosd", true, false), row("both", true, true), row("plain", true, false), row("still", false, true)];
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Services);
+        let table = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::ServicesUser, serde_json::from_value(table).unwrap());
+        let mut rt = app(s, (width, 1200.0));
+        if rt.elements().iter().any(|e| e.path.ends_with("list services.user more")) {
+            press(&mut rt, "list services.user more");
+        }
+        let all = rt.elements();
+        let ends: Vec<_> = ["atmosd", "both", "plain", "still"]
+            .map(|name| {
+                let row = format!("{name}.service/control/value-box");
+                let e = all.iter().find(|e| e.path.ends_with(&row)).unwrap_or_else(|| panic!("no {name}"));
+                e.rect[0] + e.rect[2]
+            })
+            .into();
+        assert!(ends.iter().all(|end| (end - ends[0]).abs() < 1.0), "{ends:?} at {width}");
+    }
+}
+
 /// The order is that of the names on the page, not of what systemd calls them.
 #[test]
 fn services_are_in_the_order_of_their_names() {

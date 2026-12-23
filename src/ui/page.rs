@@ -988,19 +988,16 @@ struct Beside {
     switches: bool,
     /// Whether some have buttons before their switch.
     both: bool,
-    /// How wide the buttons are, if there are numbers or times before them to compare.
+    /// How wide the buttons are, if there are numbers, times or states before them to compare.
     buttons: f32,
 }
 
 impl Beside {
     fn of(all: &[Entry]) -> Beside {
-        let compared = all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
+        let both = all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty());
+        let compared = both || all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
         let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of);
-        Beside {
-            switches: all.iter().any(|entry| entry.switch.is_some()),
-            both: all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty()),
-            buttons: buttons.fold(0.0, f32::max),
-        }
+        Beside { switches: all.iter().any(|entry| entry.switch.is_some()), both, buttons: buttons.fold(0.0, f32::max) }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1010,11 +1007,11 @@ impl Beside {
         entry.buttons.iter().map(|b| wide(&b.label)).sum::<f32>() + leads
     }
 
-    /// What a row with fewer buttons leaves free after its number or time.
+    /// What a row with fewer buttons leaves free after its number, time or state.
     fn room_after(&self, entry: &Entry) -> f32 {
         let own = Beside::buttons_of(entry);
-        // The room around the last word goes beyond the edge.
-        let last = if own > 0.0 { 0.0 } else { space::S2 };
+        // The room around the last word goes beyond the edge, but not into that of the switches.
+        let last = if own > 0.0 || self.both { 0.0 } else { space::S2 };
         (self.buttons - own - last).max(0.0)
     }
 }
@@ -1096,7 +1093,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let value =
             value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, s.typed(list)).color(color);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
-        let after = if entry.exact.is_empty() { 0.0 } else { beside.room_after(entry) };
+        let after = if entry.exact.is_empty() && !beside.both { 0.0 } else { beside.room_after(entry) };
         control = control.child(value_box(value).max_w(room).mr(after));
     }
     if let Some(amount) = &entry.amount {

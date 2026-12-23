@@ -447,7 +447,7 @@ page! { SOFTWARE
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search.", "Browse").item(),
-        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Name", "Size").long()
+        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Package", "Size").long()
             .heads("Package", Amounts(["Version", "Size"])).item(),
     ]
 }

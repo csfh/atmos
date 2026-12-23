@@ -109,7 +109,8 @@ pub struct List {
     pub well: bool,
     /// It can be long, so it gets a field to search it.
     pub find: Option<&'static str>,
-    /// What its rows are in the order of, and what else they can be, the heaviest first.
+    /// What its rows are in the order of, and what else they can be, the heaviest first. Both stand over
+    /// the rows, where a press sorts by them, once there are enough rows to search.
     pub orders: Option<[&'static str; 2]>,
     /// What stands over its rows.
     pub heads: Option<Heads>,

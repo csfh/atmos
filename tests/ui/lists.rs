@@ -526,7 +526,14 @@ fn a_list_can_be_sorted_otherwise() {
     let mut rt = app(s, (1040.0, 1600.0));
     let first = |rt: &Runtime<AppState>| texts(rt).into_iter().find(|t| t.starts_with("prog")).unwrap();
     assert_eq!(first(&rt), "prog0");
+    // The heading of a column does it, and says so.
+    let headings = |rt: &Runtime<AppState>| {
+        let names = spoken(rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect::<Vec<_>>();
+        names.into_iter().filter(|name| name.starts_with("Sort")).collect::<Vec<_>>()
+    };
+    assert_eq!(headings(&rt), ["Sorted by Processor", "Sort by Memory"]);
     press(&mut rt, "list system.processes order-Memory");
+    assert_eq!(headings(&rt), ["Sort by Processor", "Sorted by Memory"]);
     assert_eq!(first(&rt), "prog7");
     // While the pointer is there no row moves, whatever comes.
     rt.state.metrics.put(Metric::SystemProcesses, table(4));
@@ -1261,6 +1268,9 @@ fn numbers_have_their_name_above_them() {
             let [_, value, amount] = names.map(head);
             let (values, amounts) = (under("/value-box"), under("/amount-box"));
             assert!(!values.is_empty() && !amounts.is_empty(), "{hub:?}: {values:?}, {amounts:?}");
+            let [name, ..] = names.map(head);
+            let middle = |[_, y, _, h]: [f32; 4]| y + h / 2.0;
+            assert!([value, amount].iter().all(|one| (middle(*one) - middle(name)).abs() < 0.6), "{hub:?} {width}");
             assert!(values.iter().all(|end| (end - ends(value)).abs() < 1.5), "{hub:?} {width}: {value:?}, {values:?}");
             assert!(
                 amounts.iter().all(|end| (end - ends(amount)).abs() < 1.5),

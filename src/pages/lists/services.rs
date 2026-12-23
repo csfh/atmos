@@ -27,6 +27,20 @@ pub(super) fn service_title(name: &str) -> String {
     title
 }
 
+/// What a service says about itself besides its name. For some that is all they say, and others begin with
+/// it: `[limine-snapper-sync.service] automatically synchronizes`, of which a narrow row shows no more.
+pub(super) fn service_about(name: &str, about: &str) -> String {
+    let bare = |text: &str| text.trim_end_matches(".service").to_string();
+    if bare(about) == bare(name) {
+        return String::new();
+    }
+    let rest = about.strip_prefix('[').and_then(|text| text.split_once(']'));
+    match rest.filter(|(own, _)| bare(own) == bare(name)) {
+        Some((_, rest)) => crate::pages::capital(rest.trim_start_matches([':', '-', ' '])),
+        None => about.into(),
+    }
+}
+
 /// What a service is doing, for which systemd has words of its own.
 pub(super) fn doing(state: &str) -> String {
     match state {
@@ -72,9 +86,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let ServicesSystemRow { name, about, state, running, failed, at_start, can_enable } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
     let title = service_title(&name);
-    // Some describe themselves with their name.
-    let about =
-        if about.trim_end_matches(".service") == name.trim_end_matches(".service") { String::new() } else { about };
+    let about = service_about(&name, &about);
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
     // Some are there twice, once for the machine and once for the user, and end something else.
     let which = if user { "your service" } else { "the system service" };

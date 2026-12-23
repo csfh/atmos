@@ -63,6 +63,17 @@ fn services_have_the_names_people_use() {
     ] {
         assert_eq!(service_title(name), title);
     }
+    for (name, about, said) in [
+        ("limine-sync.service", "[limine-sync.service] copies boot entries", "Copies boot entries"),
+        ("limine-sync.service", "[limine-sync]: copies boot entries", "Copies boot entries"),
+        ("limine-sync.service", "[other.service] copies boot entries", "[other.service] copies boot entries"),
+        ("gamemoded.service", "gamemoded", ""),
+        ("one.service", "[one.service]", ""),
+        ("cups.service", "CUPS Scheduler", "CUPS Scheduler"),
+        ("odd.service", "[odd", "[odd"),
+    ] {
+        assert_eq!(service_about(name, about), said);
+    }
     let said = ["running", "dead", "not running", "exited", "start-pre", "stop-sigterm", "auto-restart"].map(doing);
     let want = ["Running", "Not running", "Not running", "Finished", "Starting", "Stopping", "Restarting"];
     assert_eq!(said, want);

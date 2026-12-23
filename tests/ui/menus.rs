@@ -3,7 +3,7 @@
 use rune::{Key, Runtime};
 use serde_json::json;
 
-use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, text_size, texts, write};
+use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -745,5 +745,31 @@ fn choices_that_are_gone_through_are_one_change() {
         (0..2).for_each(|_| key(&mut rt, Key::Right));
         press(&mut rt, "nav-home");
         assert_eq!(sent(&mut rt, metric), by[..2]);
+    }
+}
+
+/// A menu that is searched says what is searched, after its setting.
+#[test]
+fn the_search_of_a_menu_says_what_it_finds() {
+    use atmos::metrics::Offered;
+    for (hub, metric, said) in [
+        (Hub::System, Metric::SystemTimezone, "Search time zones"),
+        (Hub::System, Metric::SystemFormats, "Search date and number formats"),
+        (Hub::Appearance, Metric::AppearanceFont, "Search fonts"),
+        (Hub::Appearance, Metric::AppearanceIcons, "Search app icons"),
+        (Hub::Input, Metric::InputLayout, "Search keyboard layouts"),
+    ] {
+        let mut s = machine(hub);
+        let mut now = s.metrics.get(metric).clone();
+        now.options = (0..30).map(|i| Offered::new(format!("o{i}"), format!("{i}"))).collect();
+        s.metrics.put(metric, now);
+        let mut rt = app(s, (560.0, 2400.0));
+        press(&mut rt, &format!("{}-trigger", metric.name()));
+        settle(&mut rt);
+        assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == said), "no {said}");
+        // On one line, also where the options are narrow.
+        let [_, _, room, _] = rect_of(&rt, "/menu-find");
+        let needs = rune::text::advance(said, atmos::theme::type_::BODY);
+        assert!(needs <= room, "{said} has {room} of {needs}");
     }
 }

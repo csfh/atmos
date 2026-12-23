@@ -128,17 +128,21 @@ fn menu(u: &Ui) {
         collect
     };
 
+    // "Restart" alone could be the machine.
+    const START: &str = "Start the service";
+    const RESTART: &str = "Restart the service";
+    const LOG: &str = "Show the service log";
     let words = |words: &'static str| text(words).key("name").font(type_::BODY).color(p.t.text).a11y_hidden();
     let again = if lost.is_some() && !s.metrics.restarting() {
         let can = !s.metrics.retrying();
-        let row = item(u, "service-start", "Start", can).child(words("Start"));
+        let row = item(u, "service-start", START, can).child(words(START));
         if can { row.pressed(AppState::start_service) } else { row }
     } else {
         let can = lost.is_none() && s.metrics.busy().next().is_none(); // nothing is cut short
-        let row = item(u, "service-restart", "Restart", can).child(words("Restart"));
+        let row = item(u, "service-restart", RESTART, can).child(words(RESTART));
         if can { row.pressed(AppState::restart_service) } else { row }
     };
-    let log = item(u, "service-log", "Show log", true).child(words("Show log")).pressed(AppState::show_service_log);
+    let log = item(u, "service-log", LOG, true).child(words(LOG)).pressed(AppState::show_service_log);
     let items = col().key("items").w_full().gap(1.0).child(collect).child(edge("edge").my(3.0)).child(again).child(log);
 
     let menu = col()

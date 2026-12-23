@@ -266,7 +266,7 @@ fn open_menu(
         .clip_rounded(p.corner(radius::CARD));
     let list = col().key("options").w_full().padding(4.0).gap(1.0);
     let menu = if searched {
-        search_menu(u, options, now, menu, listbox, list, pick)
+        search_menu(u, (label, options), now, menu, listbox, list, pick)
     } else {
         // It opens with the highlight on what is chosen, or on what was typed. Rune would show that
         // only at the first arrow, which then wouldn't move it, so it is drawn here until something
@@ -378,12 +378,22 @@ pub fn pointable(e: El, highlight: fn(&mut AppState) -> &mut Option<String>, to:
     })
 }
 
+/// What the search of a menu says, from the name of its setting: "Search time zones".
+fn searches(label: &str) -> String {
+    // In a list the name of its row follows.
+    let one = label.split(':').next().unwrap_or(label);
+    let mut letters = one.chars();
+    let first = letters.next().map(|first| first.to_lowercase().to_string()).unwrap_or_default();
+    let rest = letters.as_str();
+    format!("Search {first}{rest}{}", if one.ends_with('s') { "" } else { "s" })
+}
+
 /// Fills a menu that is searched. The keyboard stays in its field, where the arrows move a
 /// highlight through the options, the pointer moves the same one, and Enter chooses it. Only the
 /// options in view are built: there are hundreds of time zones.
 fn search_menu(
     u: &Ui,
-    options: &[Offered],
+    (label, options): (&str, &[Offered]),
     now: &str,
     menu: El,
     listbox: El,
@@ -400,8 +410,9 @@ fn search_menu(
         |s: &AppState, found: &[Offered]| found.iter().position(|o| Some(&o.value) == s.pointed.as_ref()).unwrap_or(0);
     let pointed = found.get(at(u.s, &found)).map(|o| o.value.clone());
 
+    let what = searches(label);
     let (by_key, by_enter, choose) = (found.clone(), found.clone(), pick.clone());
-    let mut input = field(p, u.s, MENU_FIND, "Search", "Search")
+    let mut input = field(p, u.s, MENU_FIND, &what, &what)
         .on_input_change(|s: &mut AppState, tx: &mut Tx| {
             no_blank(s.field(MENU_FIND));
             s.pointed = None;
@@ -470,7 +481,9 @@ fn search_menu(
     };
     // As wide as the longest of all options needs, so that it doesn't change with those in view.
     let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
-    let width = (longest as f32 * 7.0 + 52.0).clamp(200.0, MENU_MAX);
+    // What the search says would go on a second line, out of its field.
+    let said = rune::text::advance(&what, type_::BODY).ceil() + 64.0;
+    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(200.0, MENU_MAX);
     menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
 }
 

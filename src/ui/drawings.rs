@@ -1075,15 +1075,24 @@ fn machine(u: &Ui) -> El {
         .fill(p.t.control_track)
         .a11y_hidden()
         .children(drawn);
-    let model = caption(u, Metric::HardwareModel, shown(u, Metric::HardwareModel));
+    // What is in brackets goes on the second line as a whole.
+    let model =
+        caption(u, Metric::HardwareModel, shown(u, Metric::HardwareModel)).map(|name| match name.split_once(" (") {
+            Some((name, more)) => format!("{name} ({}", more.replace(' ', "\u{a0}")),
+            None => name,
+        });
     let system = read(u, Metric::SystemHostname).zip(read(u, Metric::SystemKernel));
     let system = system.map(|(host, kernel)| format!("{host}, Linux {kernel}"));
+    let whole = system.clone().unwrap_or_default();
+    let system = line(p, "system", system, type_::BODY, p.t.text_secondary, 240.0).truncate();
     let identity = col()
         .key("identity")
         .grow(1.0)
         .min_w(0.0)
         .gap(space::S1)
-        .child(line(p, "model", model, type_::HEADING, p.t.text, 180.0).truncate())
-        .child(line(p, "system", system, type_::BODY, p.t.text_secondary, 240.0).truncate());
-    card(p).key("hero-card").child(row().key("hero").padding(18.0).gap(18.0).center_y().child(glyph).child(identity))
+        .child(line(p, "model", model, type_::HEADING, p.t.text, 180.0).wrap().max_lines(2))
+        .child(told_whole(u, system, "system", &whole, type_::BODY));
+    // Many names need two lines on a narrow page. The room is there before the name is, or all below would move.
+    let hero = row().key("hero").padding(18.0).gap(18.0).center_y().min_h(if u.narrow() { 100.0 } else { 0.0 });
+    card(p).key("hero-card").child(hero.child(glyph).child(identity))
 }

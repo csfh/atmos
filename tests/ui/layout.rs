@@ -466,6 +466,31 @@ fn the_captions_of_the_vitals_are_whole() {
     }
 }
 
+/// The name of a machine is all there in a narrow window too, and nothing moves when it comes.
+#[test]
+fn the_name_of_the_machine_is_whole() {
+    for width in [560.0, 1040.0] {
+        let named = |name: &str| {
+            let mut s = machine(Hub::Hardware);
+            s.metrics.put(Metric::HardwareModel, single(State::Ok, Value::Text(name.into())));
+            app(s, (width, 1200.0))
+        };
+        let long = "Framework Desktop (AMD Ryzen AI Max 300 Series)";
+        let rt = named(long);
+        let needs = rune::text::advance(long, atmos::theme::type_::HEADING);
+        let [_, _, wide, high] = rect_of(&rt, "/identity/model");
+        assert!(wide * (high / 20.0).round() >= needs, "{wide} by {high} for {needs} at {width}");
+        // It breaks before the brackets, so its lines are no longer than what is in them.
+        let brackets = rune::text::advance("(AMD Ryzen AI Max 300 Series)", atmos::theme::type_::HEADING);
+        assert!(high < 30.0 || wide >= brackets, "{wide} for {brackets} at {width}");
+        let card = rect_of(&rt, "/hero-card");
+        assert_eq!(card, rect_of(&named("ThinkPad"), "/hero-card"), "at {width}");
+        let mut s = machine(Hub::Hardware);
+        s.metrics.put(Metric::HardwareModel, Reading::default());
+        assert_eq!(card, rect_of(&app(s, (width, 1200.0)), "/hero-card"), "while it is being read, at {width}");
+    }
+}
+
 /// A value that is cut off either way isn't worth a name on two lines.
 #[test]
 fn a_long_value_leaves_a_name_on_one_line() {

@@ -84,11 +84,26 @@ fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
 pub(super) const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
 
 pub fn processes(s: &AppState) -> Vec<Entry> {
+    let all = s.metrics.table::<SystemProcessesRow>();
+    // Started twice, each with processes of its own.
+    let twice = |r: &SystemProcessesRow| {
+        let name = known_as(&r.app, &r.name).0;
+        all.iter().any(|other| other.pid != r.pid && other.parts > 1.0 && known_as(&other.app, &other.name).0 == name)
+    };
     entries(s, |r: SystemProcessesRow| {
         // A browser is one program and dozens of processes.
         let many = Some(r.parts as usize).filter(|parts| *parts > 1);
         let one = format!("process {}", r.pid);
-        let which = many.map_or(one, |parts| format!("{parts} processes"));
+        let others = |parts: usize| match parts - 1 {
+            1 => "1 other".to_string(),
+            n => format!("{n} others"),
+        };
+        let twin = many.is_some() && twice(&r);
+        let which = match many {
+            None => one,
+            Some(parts) if twin => format!("{one} and {}", others(parts)),
+            Some(parts) => format!("{parts} processes"),
+        };
         let (name, also) = known_as(&r.app, &r.name);
         // Most are the user's own, which goes without saying.
         let user = if r.own { "" } else { &r.user };
@@ -96,10 +111,12 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, user, &which])).weight(r.memory);
         let entry = entry.value(format!("{:.1}%", r.cpu)).amount(bytes(r.memory)).mark(Mark::App(r.icon.clone()));
         let asked = match many {
+            Some(parts) if twin => format!("Process {} and {} are asked to close", r.pid, others(parts)),
             Some(_) => "The program is asked to close".into(),
             None => format!("Process {} is asked to close", r.pid),
         };
         let stopped = match many {
+            Some(parts) if twin => format!("Process {} and {} are stopped at once", r.pid, others(parts)),
             Some(parts) => format!("All {parts} of its processes are stopped at once"),
             None => format!("Process {} is stopped at once", r.pid),
         };

@@ -1293,3 +1293,26 @@ fn no_list_has_switches_without_a_name() {
     }
     assert!(named >= 6, "{named}");
 }
+
+/// A program that runs twice, each time with several processes, is two rows. Which is which is told by
+/// their first process, on the row, to who hears its buttons, and before it is ended.
+#[test]
+fn a_program_that_runs_twice_is_told_apart() {
+    let process = |pid: &str, name: &str, parts: u32| json!({"pid": pid, "name": name, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": parts, "app": "", "icon": ""});
+    let mut s = machine(Hub::Monitor);
+    let rows = [process("70", "game", 8), process("80", "game", 8), process("90", "game", 2), process("95", "bar", 8)];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 6000.0));
+    let all = texts(&rt);
+    for told in ["Process 70 and 7 others", "Process 80 and 7 others", "Process 90 and 1 other", "8 processes"] {
+        assert_eq!(all.iter().filter(|text| *text == told).count(), 1, "{told}: {all:?}");
+    }
+    let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
+    let name = "Force quit: game, Process 80 and 7 others";
+    assert_eq!(names.iter().filter(|other| *other == name).count(), 1, "{names:?}");
+    press(&mut rt, "list system.processes 80 button 1");
+    settle(&mut rt);
+    let question = "Process 80 and 7 others are stopped at once. Unsaved work is lost.";
+    assert!(texts(&rt).iter().any(|text| text.replace('\u{a0}', " ") == question), "{:?}", texts(&rt));
+}

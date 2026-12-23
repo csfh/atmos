@@ -84,6 +84,12 @@ pub fn sentence(reason: &str) -> String {
     if said.is_empty() || said.ends_with(['.', '!', '?', '…', ':']) { said } else { said + "." }
 }
 
+/// Has `e`, which says `words`, on one line that is cut off where there is no room. A single name,
+/// such as of a package or a file, is cut in its middle: many begin alike, and differ in how they end.
+pub fn one_line(e: El, words: &str) -> El {
+    if words.contains(char::is_whitespace) { e.truncate() } else { e.truncate_middle() }
+}
+
 /// With a capital to begin with.
 pub fn capital(reason: &str) -> String {
     let first = reason.split(' ').next().unwrap_or_default();

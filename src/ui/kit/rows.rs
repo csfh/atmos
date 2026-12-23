@@ -6,7 +6,7 @@ use rune::{El, Side, Transition, Tx, col, el, icon, row, text};
 use super::buttons::{Pressed, switchable, toggle_switch};
 use super::readings::charge_meter;
 use super::tips::{TIP_DELAY, tipped, told_whole};
-use super::words::{bare, marked, prose, prose_to_copy, sentence, together};
+use super::words::{bare, marked, one_line, prose, prose_to_copy, sentence, together};
 use super::{ROW_PAD, Ringed, Ui};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
@@ -141,10 +141,11 @@ pub fn item_row(
     } else {
         prose(p, &shown.replace(code, &format!("`{code}`")))
     };
-    let line = line.font(type_::HINT).color(p.t.text_secondary).truncate();
+    let line = one_line(line.font(type_::HINT).color(p.t.text_secondary), shown);
     let line = if shown == detail { line } else { line.label(detail) };
     let line = told_whole(u, line, &format!("{key} hint"), detail, type_::HINT);
-    let name = told_whole(u, marked(p, label, query, 1).truncate(), &format!("{key} label"), label, type_::STRONG);
+    let name =
+        told_whole(u, one_line(marked(p, label, query, 1), label), &format!("{key} label"), label, type_::STRONG);
     // A short name leaves its room to the value. While something is done, it has more to say.
     let words = |words, font| rune::text::advance(words, font).ceil() + 1.0;
     let all = words(label, type_::STRONG).max(words(detail, type_::HINT));
@@ -273,7 +274,7 @@ fn value_font(value: &str) -> TextStyle {
 pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, query: &str) -> El {
     let p = u.p;
     let font = if sure { value_font(value) } else { type_::HINT };
-    let words = marked(p, value, query, 1).font(font).color(p.t.text_secondary).shrink().truncate();
+    let words = one_line(marked(p, value, query, 1).font(font).color(p.t.text_secondary).shrink(), value);
     let key = format!("{key} value");
     if exact.is_empty() {
         return told_whole(u, words, &key, value, font);

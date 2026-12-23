@@ -57,7 +57,7 @@ pub fn of(hub: Hub) -> &'static [Section] {
 
 page! { HOME
     "This machine" [Item::Draw(Drawing::Vitals, &[
-        M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemHostname,
+        M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemRestartNeeded,
         M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
     ]), Item::Draw(Drawing::Wellness, &[M::DiagnosticsProblems])]
     "Quick settings" [Item::Draw(Drawing::Quick, &[
@@ -69,7 +69,7 @@ page! { HOME
 
 page! { MONITOR
     "Current usage" [Item::Draw(Drawing::Vitals, &[
-        M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemHostname,
+        M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemRestartNeeded,
         M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
     ])]
     "Processor threads" [Item::Draw(Drawing::Threads, &[M::CpuThreadUsage, M::CpuUsage, M::CpuFrequency])]

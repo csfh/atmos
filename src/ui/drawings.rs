@@ -123,13 +123,17 @@ fn vitals(u: &Ui) -> El {
             el().key("mid").h(HEIGHT).w_full().center_y().child(charge_meter(u, charge)),
         )
     } else {
-        let host = line(p, "hostname", read(u, Metric::SystemHostname), type_::BODY, p.t.text, 80.0);
+        let restart = match s.metrics.text(Metric::SystemRestartNeeded) {
+            Some("No") => "No restart needed",
+            Some(_) => "Restart needed",
+            None => "Since startup",
+        };
         third(
             to(Found::page(Hub::System)),
             "Uptime",
             read(u, Metric::SystemUptime),
-            caption(u, Metric::SystemUptime, "Since startup".into()),
-            row().key("host").h(HEIGHT).items_end().child(host.shrink().truncate()),
+            caption(u, Metric::SystemUptime, restart.into()).filter(|_| !u.reading(Metric::SystemRestartNeeded)),
+            el().key("nothing").h(HEIGHT),
         )
     };
     grid(

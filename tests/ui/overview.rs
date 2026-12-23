@@ -306,7 +306,32 @@ fn home_has_the_battery_if_there_is_one() {
     assert!(low != fine && lowest != fine && low != lowest);
     assert_eq!(tile(at(6.0), "Charging", None).1, fine);
     let (said, level) = tile(reading(State::Unavailable, []), "Unknown", None);
-    assert_eq!((said.as_str(), level), ("Uptime|1 h|laptop|Since startup", None));
+    assert_eq!((said.as_str(), level), ("Uptime|1 h|Restart needed", None));
+}
+
+/// How long a machine has been on matters most when it should have been restarted.
+#[test]
+fn the_uptime_says_whether_a_restart_is_needed() {
+    let text = |why: &str| single(State::Ok, Value::Text(why.into()));
+    for hub in [Hub::Home, Hub::Monitor] {
+        let tile = |restart: Reading| {
+            let mut s = machine(hub);
+            s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+            s.metrics.put(Metric::SystemRestartNeeded, restart);
+            let rt = app(s, (1040.0, 900.0));
+            let all = rt.elements();
+            let mut words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
+            let tile = all.iter().find(|e| e.path.ends_with("/vital-third")).unwrap();
+            (words.next_back().unwrap(), tile.rect)
+        };
+        let (said, place) = tile(text("No"));
+        assert_eq!(said, "No restart needed");
+        assert_eq!(tile(text("Yes, the kernel was updated")), ("Restart needed".into(), place));
+        assert_eq!(tile(reading(State::Failed, [])), ("Since startup".into(), place));
+        // While it is being read nothing is claimed, and nothing moves.
+        let (said, waiting) = tile(reading(State::Pending, []));
+        assert!(!said.contains("estart") && waiting == place, "{said}, {waiting:?}, {place:?}");
+    }
 }
 
 /// A running program has the icon of its app, and one that is no app a plain one in the same place.

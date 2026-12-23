@@ -314,7 +314,11 @@ fn a_profile_says_what_it_changes() {
     s.metrics.put(Metric::ProfilesSaved, serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
     let all = texts(&rt);
-    for want in ["52 settings", "5 changes: Appearance, Windows, and 2 more", "Changes Notifications: Do Not Disturb"] {
+    for want in [
+        "52 settings",
+        "Changes 5 settings in Appearance, Windows, and 2 more",
+        "Changes Do Not Disturb in Notifications",
+    ] {
         assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
     }
     // The one in use is as things are now already.

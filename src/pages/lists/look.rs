@@ -184,11 +184,14 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
 /// What a profile would change: one setting by its name, and more by the pages that they are on.
 fn would_change(settings: &[String]) -> String {
     if let [one] = settings {
-        return format!("Changes {one}");
+        return match one.split_once(": ") {
+            Some((page, name)) => format!("Changes {name} in {page}"),
+            None => format!("Changes {one}"),
+        };
     }
     let mut pages: Vec<_> = settings.iter().map(|name| name.split(": ").next().unwrap_or(name)).collect();
     pages.dedup();
-    format!("{} changes: {}", settings.len(), crate::pages::few(&pages))
+    format!("Changes {} settings in {}", settings.len(), crate::pages::few(&pages))
 }
 
 pub fn profiles(s: &AppState) -> Vec<Entry> {

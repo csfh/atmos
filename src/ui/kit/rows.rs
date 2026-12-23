@@ -1,5 +1,7 @@
 //! The rows of a card: a name, what there is to say about it, and a control or a value.
 
+use std::borrow::Cow;
+
 use rune::tok::{TextStyle, space};
 use rune::{El, Side, Transition, Tx, col, el, icon, row, text};
 
@@ -118,9 +120,31 @@ pub fn parts_within(detail: &str, room: f32) -> &str {
     shown
 }
 
+/// `Old → New` in this room. Both are cut off where they are too long, as the end alone would lose what is
+/// new. A part after that, such as whether it is undone, stays.
+pub fn change_within(detail: &str, room: f32) -> Cow<'_, str> {
+    const TO: &str = " → ";
+    let wide = |words: &str| rune::text::advance(words, type_::HINT);
+    let Some((was, now)) = detail.split_once(TO).filter(|_| wide(detail) > room) else { return detail.into() };
+    let (now, rest) = now.rfind(" · ").map_or((now, ""), |at| now.split_at(at));
+    let both = (room - wide(TO) - wide(rest)).max(0.0);
+    // What one of them doesn't need is for the other.
+    let share = |own: &str, other: &str| (both - wide(other)).max(both / 2.0).min(wide(own));
+    let cut = |words: &str, room: f32| {
+        if wide(words) <= room {
+            return words.to_string();
+        }
+        let ends: Vec<usize> = words.char_indices().map(|(at, _)| at).collect();
+        let short = |at: usize| format!("{}…", words[..at].trim_end());
+        let fits = ends.partition_point(|at| wide(&short(*at)) <= room);
+        short(ends[fits.saturating_sub(1)])
+    };
+    format!("{}{TO}{}{rest}", cut(was, share(was, now)), cut(now, share(now, was))).into()
+}
+
 /// A setting row for an item of a list. Its detail comes from the machine and can be endless, so
 /// it stays on one line.
-/// `shown` is as much of the detail as there is room for: see [`parts_within`].
+/// `shown` is as much of the detail as there is room for: see [`parts_within`] and [`change_within`].
 /// `code` is the part of the detail that is a command, if any. `icon` is [`ICON`] large, and `query` is
 /// what the list is searched for. A row that is `whole` is one
 /// control, which says itself what is written in it.
@@ -186,7 +210,7 @@ fn row_with(p: Paint, key: &str, name: (El, f32), hint: Option<El>, progress: &P
 /// The icon of a list row, and how far its name is from it.
 pub const ICON: f32 = 28.0;
 
-pub(super) const ICON_GAP: f32 = space::S3;
+pub const ICON_GAP: f32 = space::S3;
 
 /// [`row_with`] an icon at its leading edge.
 fn led_row(

@@ -866,3 +866,36 @@ fn the_times_of_changes_line_up() {
         assert!(ends.iter().all(|x| (x - ends[0]).abs() < 1.0), "{ends:?} at {width}");
     }
 }
+
+/// What it was and what it is now are both told, however long they are. The whole is in the tooltip.
+#[test]
+fn a_long_change_tells_both_ends() {
+    let long =
+        |name: &str| format!("/home/user/{name}-wallpaper-with-a-very-long-name-from-a-camera-20260412-183412.jpg");
+    let row = |was: &str, now: &str| json!({"id": "1", "at": 1000.0, "when": "1 Jan 1970, 00:00", "name": "appearance.wallpaper", "was": was, "now": now});
+    for (was, now, starts) in [
+        (long("first"), long("second"), ("First Wall", "Second Wa")),
+        ("/a/first.jpg".into(), long("second"), ("First →", "Second Wallpaper")),
+        (long("first"), "/a/second.jpg".into(), ("First Wallpaper", "Second")),
+    ] {
+        for width in [560.0, 1040.0] {
+            let mut s = machine(Hub::Changes);
+            s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![row(&was, &now)], ..reading(State::Ok, []) });
+            let mut rt = app(s, (width, 900.0));
+            let line = rt.elements().into_iter().find(|e| e.path.ends_with("atmos.changes 1 hint")).expect("no line");
+            let words = line.text.clone().unwrap();
+            let (_, after) = words.split_once(" → ").expect("no arrow");
+            assert!(words.starts_with(starts.0) && after.starts_with(starts.1), "{width}: {words}");
+            let needs = rune::text::advance(&words, atmos::theme::type_::HINT);
+            assert!(needs <= line.rect[2] + 0.5, "{width}: “{words}” needs {needs} of {}", line.rect[2]);
+            if words.contains('…') {
+                rt.pointer_move(line.rect[0] + 5.0, line.rect[1] + 5.0);
+                settle(&mut rt);
+                let whole = |t: &str| !t.contains('…') && t.contains(" → ");
+                assert!(rt.elements().iter().any(|e| e.path.contains("/tip/") && e.text.as_deref().is_some_and(whole)));
+            } else {
+                assert!(width > 1000.0, "{words}");
+            }
+        }
+    }
+}

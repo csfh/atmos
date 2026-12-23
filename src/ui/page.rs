@@ -1,5 +1,6 @@
 //! Draws a page from its data in [`crate::pages`].
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -13,12 +14,12 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{radius, type_};
 use crate::ui::kit::{
-    self, CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight,
-    absent_row, app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row,
-    marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe,
-    said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items,
-    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value,
-    value_row, value_text,
+    self, CONTROL, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui,
+    Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, field, find_box, good_row, heard,
+    icon_badge, item_row, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row,
+    rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
+    skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch,
+    typed_value, value_row, value_text,
 };
 use crate::ui::{LANDING, charts, drawings, icons};
 
@@ -1040,12 +1041,19 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     } else {
         let detail = entry.detail.as_str();
         // What is beside it is as wide as it says. What is searched for has to be seen.
-        let bar = entry.level.zip(u.level_width()).filter(|_| entry.buttons.is_empty() && s.typed(list).is_empty());
-        let shown = bar.map_or(detail, |(_, width)| {
-            let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
-            parts_within(detail, u.name_beside(value + space::S2 + width))
-        });
-        item_row(u, &safe(&key), icon, (title, detail, shown, entry.code), s.typed(list), &progress, (control, whole))
+        let still = s.typed(list).is_empty();
+        let bar = entry.level.zip(u.level_width()).filter(|_| entry.buttons.is_empty() && still);
+        let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
+        let shown = match bar {
+            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width)).into(),
+            None if !entry.exact.is_empty() && still => {
+                let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
+                change_within(detail, u.name_beside(mark + value + (beside.buttons - space::S2).max(0.0)))
+            }
+            None => Cow::Borrowed(detail),
+        };
+        let words = (title, detail, &*shown, entry.code);
+        item_row(u, &safe(&key), icon, words, s.typed(list), &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
     let row = match &entry.switch {

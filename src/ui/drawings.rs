@@ -771,7 +771,13 @@ fn wallpaper(u: &Ui) -> Option<rune::Image> {
 /// and blur. Hyprland puts the inner gap on both sides of a window, so neighbours sit two apart.
 fn desktop(u: &Ui) -> El {
     const SCALE: f32 = 0.4;
+    const HIGH: f32 = 248.0;
     let (s, p) = (u.s, u.p);
+    // Until these are known it would show another desktop, and then change it.
+    let shape = [Metric::WindowsLayout, Metric::WindowsGapsIn, Metric::WindowsGapsOut, Metric::BarPosition];
+    if shape.iter().any(|metric| u.reading(*metric)) {
+        return placeholder(p, el().key("screen").w_full().h(HIGH).radius(p.corner(radius::CARD)));
+    }
     let number = |metric: Metric| s.moved(&metric.into()).or(s.metrics.number(metric)).unwrap_or(0.0);
     let px = |metric| number(metric).max(0.0) as f32 * SCALE;
     let between = px(Metric::WindowsGapsIn) * 2.0;
@@ -860,7 +866,7 @@ fn desktop(u: &Ui) -> El {
         .role("image")
         .label("Preview of the bar, window spacing, borders, and tiling")
         .w_full()
-        .h(248.0)
+        .h(HIGH)
         .radius(p.corner(radius::CARD))
         .clip_rounded(p.corner(radius::CARD))
         .border(p.hair, p.t.card_border)

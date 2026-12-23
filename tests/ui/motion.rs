@@ -215,6 +215,18 @@ fn what_is_missing_is_known_the_next_time() {
     assert!(!rt.state.prefs.missing.contains_key("battery.charge"));
 }
 
+/// The preview of the desktop isn't drawn before it is known how windows are laid out.
+#[test]
+fn the_preview_waits_for_what_it_shows() {
+    for hub in [Hub::Windows, Hub::Bar] {
+        let before = app(unread(hub, AppState::default().prefs), (1040.0, 900.0));
+        assert!(!before.elements().iter().any(|e| e.path.ends_with("/tiles")), "{hub:?}");
+        let after = app(machine(hub), (1040.0, 900.0));
+        assert!(after.elements().iter().any(|e| e.path.ends_with("/tiles")), "{hub:?}");
+        assert_eq!(rect_of(&before, "/screen"), rect_of(&after, "/screen"), "{hub:?}");
+    }
+}
+
 /// Without a touchpad its settings are one line, also while the page is read the next time.
 #[test]
 fn a_missing_touchpad_is_known_the_next_time() {

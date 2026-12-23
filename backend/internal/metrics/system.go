@@ -30,8 +30,8 @@ func init() {
 	})
 	Register(Choice{
 		Name: "system.timezone", On: Every(5 * time.Second), Keep: NoHistory,
-		Find:  func(h *Host) ([]Option, error) { return zones(h) },
-		Read:  func(h *Host) (string, error) { return shown(h, "Timezone", "timedatectl", "show") },
+		Find:  zones,
+		Read:  zone,
 		Write: func(h *Host, zone string) error { return asking(h, "timedatectl", "set-timezone", zone) },
 	})
 	Register(Toggle{
@@ -319,15 +319,6 @@ func shown(h *Host, property, name string, args ...string) (string, error) {
 
 func unitProperty(h *Host, unit, property string) (string, error) {
 	return shown(h, property, "systemctl", "show", unit, "-p", "LoadState,ActiveState,UnitFileState")
-}
-
-func zones(h *Host) ([]Option, error) {
-	out, err := h.Command("timedatectl", "list-timezones")
-	var options []Option
-	for _, zone := range strings.Fields(out) {
-		options = append(options, opt(zone, strings.ReplaceAll(zone, "_", " ")))
-	}
-	return options, err
 }
 
 // kernelFile is named so that it is read after all others, of which many begin with 99: of two files

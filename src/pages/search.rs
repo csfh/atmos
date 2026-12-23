@@ -380,7 +380,7 @@ pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
 
 /// The options of a menu that have every word of a query, or else have them but for a typo. Whole words come
 /// first, then what words begin with: "man" is Managua rather than Tucuman. Those of equal fit stay in the
-/// order of the menu.
+/// order of the menu, and after them all come those that have the words only among their other names.
 pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
     let query = query.to_lowercase();
     if query.trim().is_empty() {
@@ -402,7 +402,14 @@ pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
         each.collect::<Option<Vec<_>>>()?.into_iter().max()
     };
     let labels: Vec<_> = all.iter().map(|o| o.label.to_lowercase()).collect();
-    let mut found: Vec<_> = all.iter().zip(&labels).filter_map(|(o, label)| Some((rank(label)?, o))).collect();
+    let mut found: Vec<_> = all
+        .iter()
+        .zip(&labels)
+        .filter_map(|(o, label)| {
+            let by_other = || rank(&format!("{label} {}", o.also.to_lowercase())).map(|rank| rank + 3);
+            Some((rank(label).or_else(by_other)?, o))
+        })
+        .collect();
     found.sort_by_key(|(rank, _)| *rank);
     if found.is_empty() {
         return all.iter().zip(&labels).filter(|(_, label)| nearly(label, &query)).map(|(o, _)| o).collect();
@@ -792,7 +799,7 @@ mod tests {
             "Europe/London",
             "US/Eastern",
         ]
-        .map(|name| Offered { value: name.into(), label: name.into(), icon: String::new() });
+        .map(|name| Offered::new(name, name));
         for (query, want) in [
             ("us", vec!["US/Eastern", "Africa/Lusaka"]),
             ("lon", vec!["Europe/London", "America/Blanc-Sablon"]),
@@ -806,6 +813,17 @@ mod tests {
             assert_eq!(options(&zones, query).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), want, "{query}");
         }
         assert_eq!(options(&zones, " ").len(), zones.len());
+
+        // Other names find it too, below what is called so.
+        let zones = [("Kolkata, India", "Asia/Calcutta"), ("Calcutta, Ohio", ""), ("New York", "US/Eastern")]
+            .map(|(name, also)| Offered { also: also.into(), ..Offered::new(name, name) });
+        for (query, want) in [
+            ("calcutta", vec!["Calcutta, Ohio", "Kolkata, India"]),
+            ("india asia", vec!["Kolkata, India"]),
+            ("eastern", vec!["New York"]),
+        ] {
+            assert_eq!(options(&zones, query).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), want, "{query}");
+        }
     }
 
     #[test]

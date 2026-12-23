@@ -1,0 +1,158 @@
+package metrics
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+// zoneTables is what the system knows about time zones beside their names. All of it is missing where
+// the tables are, and then the zones go by their own names.
+type zoneTables struct {
+	// country is where a zone is, for those that are in one.
+	country map[string]string
+	// now is what a zone with an old name is called today.
+	now map[string]string
+}
+
+// countryNames has the usual names of countries that the tables turn around.
+var countryNames = map[string]string{
+	"Britain (UK)": "United Kingdom", "Korea (South)": "South Korea", "Korea (North)": "North Korea",
+}
+
+func zonesKnown(h *Host) zoneTables {
+	known := zoneTables{country: map[string]string{}, now: map[string]string{}}
+	table := func(name, between string, row func(cells []string)) {
+		text, _ := h.File("/usr/share/zoneinfo/" + name)
+		for l := range strings.Lines(string(text)) {
+			if !strings.HasPrefix(l, "#") {
+				row(strings.Split(strings.TrimRight(l, "\n"), between))
+			}
+		}
+	}
+	names := map[string]string{}
+	table("iso3166.tab", "\t", func(cells []string) {
+		if len(cells) >= 2 {
+			names[cells[0]] = cmp.Or(countryNames[cells[1]], cells[1])
+		}
+	})
+	table("zone.tab", "\t", func(cells []string) {
+		if len(cells) >= 3 && names[cells[0]] != "" {
+			known.country[cells[2]] = names[cells[0]]
+		}
+	})
+	// "L America/New_York US/Eastern"
+	table("tzdata.zi", " ", func(cells []string) {
+		if len(cells) == 3 && cells[0] == "L" {
+			known.now[cells[2]] = cells[1]
+		}
+	})
+	return known
+}
+
+// today is the present name of a zone. Many of those with a country share the clock of another one,
+// but they aren't old names for it.
+func (known zoneTables) today(zone string) string {
+	for range 5 {
+		to := known.now[zone]
+		if known.country[zone] != "" || to == "" {
+			break
+		}
+		zone = to
+	}
+	return zone
+}
+
+// label is what people call a zone: "Louisville, Kentucky, United States" for
+// America/Kentucky/Louisville.
+func (known zoneTables) label(zone string) string {
+	country := known.country[zone]
+	if country == "" {
+		if hours, ok := fixedHours(zone); ok && hours != 0 {
+			return "UTC" + strings.Replace(signed(hours), "-", "−", 1)
+		}
+		return strings.TrimPrefix(spaced(zone), "Etc/")
+	}
+	parts := strings.Split(spaced(zone), "/")[1:]
+	slices.Reverse(parts)
+	parts = slices.DeleteFunc(parts, func(part string) bool { return part == country })
+	return strings.Join(append(parts, country), ", ")
+}
+
+func spaced(zone string) string { return strings.ReplaceAll(zone, "_", " ") }
+
+func signed(hours int) string {
+	if hours > 0 {
+		return "+" + strconv.Itoa(hours)
+	}
+	return strconv.Itoa(hours)
+}
+
+// fixedHours is how far ahead of UTC a zone without a place is, all year. Their names have it the
+// other way around: Etc/GMT+5 is five hours behind.
+func fixedHours(zone string) (int, bool) {
+	name, ok := strings.CutPrefix(zone, "Etc/")
+	if !ok {
+		return 0, false
+	}
+	if name == "UTC" || name == "GMT" {
+		return 0, true
+	}
+	behind, err := strconv.Atoi(strings.TrimPrefix(name, "GMT"))
+	return -behind, err == nil
+}
+
+// zones offers each time zone once, by its present name: those of a place by their city, after them
+// those with a fixed distance to UTC, and last a few that are only codes.
+func zones(h *Host) ([]Option, error) {
+	out, err := h.Command("timedatectl", "list-timezones")
+	if err != nil {
+		return nil, err
+	}
+	known := zonesKnown(h)
+	also := map[string][]string{}
+	var all []string
+	for _, zone := range strings.Fields(out) {
+		today := known.today(zone)
+		also[today] = append(also[today], spaced(zone))
+		// "Factory" is what a clock has that nobody has set.
+		if zone == today && zone != "Factory" {
+			all = append(all, zone)
+		}
+	}
+	options := make([]Option, 0, len(all))
+	for _, zone := range all {
+		if hours, ok := fixedHours(zone); ok && hours != 0 {
+			also[zone] = append(also[zone], "UTC"+signed(hours))
+		}
+		options = append(options, Option{Value: zone, Label: known.label(zone), Also: strings.Join(also[zone], " ")})
+	}
+	place := func(o Option) (group, hours int) {
+		if known.country[o.Value] != "" {
+			return 0, 0
+		}
+		if hours, ok := fixedHours(o.Value); ok {
+			return 1, hours
+		}
+		return 2, 0
+	}
+	slices.SortStableFunc(options, func(a, b Option) int {
+		aGroup, aHours := place(a)
+		bGroup, bHours := place(b)
+		return cmp.Or(cmp.Compare(aGroup, bGroup), cmp.Compare(aHours, bHours),
+			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)))
+	})
+	return options, nil
+}
+
+// zone is the present name of the time zone that is set, so that it is one of those offered.
+func zone(h *Host) (string, error) {
+	set, err := shown(h, "Timezone", "timedatectl", "show")
+	if err != nil {
+		return "", err
+	}
+	return zonesKnown(h).today(set), nil
+}

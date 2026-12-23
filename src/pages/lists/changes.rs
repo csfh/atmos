@@ -41,6 +41,8 @@ fn option_name(s: &AppState, metric: Metric, value: &str) -> String {
             let name = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['-', '_']);
             words(if name.is_empty() { &stem } else { name })
         }
+        // The city, as in the menu.
+        Metric::SystemTimezone => value.rsplit('/').next().unwrap_or(value).replace('_', " "),
         Metric::AppearanceTheme
         | Metric::DefaultsBrowser
         | Metric::DefaultsTerminal

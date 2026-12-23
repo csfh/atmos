@@ -687,3 +687,14 @@ fn a_service_says_what_ends_with_it() {
         assert_eq!(asked(user, name), ["nothing", "service"], "{name}");
     }
 }
+
+/// The log names a time zone as its menu does, also before the page of that menu was open.
+#[test]
+fn a_time_zone_goes_by_its_city() {
+    let s = AppState::default();
+    for (zone, city) in
+        [("America/New_York", "New York"), ("America/Kentucky/Louisville", "Louisville"), ("UTC", "UTC")]
+    {
+        assert_eq!(super::changes::named(&s, Metric::SystemTimezone, &Value::Text(zone.into())), city);
+    }
+}

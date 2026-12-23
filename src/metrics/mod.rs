@@ -211,11 +211,14 @@ pub struct Offered {
     /// The file of its icon, if it has one.
     #[serde(default)]
     pub icon: String,
+    /// Other names of it, which a search finds it by.
+    #[serde(default)]
+    pub also: String,
 }
 
 impl Offered {
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Offered {
-        Offered { value: value.into(), label: label.into(), icon: String::new() }
+        Offered { value: value.into(), label: label.into(), icon: String::new(), also: String::new() }
     }
 }
 

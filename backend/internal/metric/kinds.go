@@ -64,6 +64,8 @@ type Option struct {
 	Label string `json:"label"`
 	// Icon is a picture of it, a PNG or JPEG file, if it has one.
 	Icon string `json:"icon,omitempty"`
+	// Also has other names of it, which a search finds it by.
+	Also string `json:"also,omitempty"`
 }
 
 // Level is a number that is set, within a range, such as the volume. A reading outside the range

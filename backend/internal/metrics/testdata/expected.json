@@ -140,7 +140,7 @@
   "system.omarchy": {"values":{"":"4.6.1-1"}},
   "system.processes": {"rows":[{"app":"","cpu":0,"icon":"","memory":1610612736,"name":"systemd","own":false,"parts":1,"pid":"1","user":"root"},{"app":"","cpu":0,"icon":"","memory":429019136,"name":"Web Content","own":true,"parts":1,"pid":"77","user":"user"},{"app":"","cpu":0,"icon":"","memory":0,"name":"kworker/0:1","own":false,"parts":1,"pid":"300","user":"root"}]},
   "system.restart_needed": {"values":{"":"Yes, the kernel was updated"}},
-  "system.timezone": {"values":{"":"Europe/Copenhagen"},"options":[{"value":"America/New_York","label":"America/New York"},{"value":"Europe/Copenhagen","label":"Europe/Copenhagen"}]},
+  "system.timezone": {"values":{"":"Europe/Copenhagen"},"options":[{"value":"America/New_York","label":"America/New York","also":"America/New York"},{"value":"Europe/Copenhagen","label":"Europe/Copenhagen","also":"Europe/Copenhagen"}]},
   "system.update_reminder": {"values":{"":false}},
   "system.uptime": {"values":{"":3600.25}},
   "tweaks.cache_pressure": {"values":{"":100}},

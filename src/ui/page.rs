@@ -683,7 +683,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             n => format!("{n} results"),
         };
         let orders = list.table().zip(list.orders).map(|(table, names)| {
-            let options = names.map(|name| Offered { value: name.into(), label: name.into(), icon: String::new() });
+            let options = names.map(|name| Offered::new(name, name));
             let now = names[usize::from(s.turned.contains(&table))];
             let order = move |s: &mut AppState, name: &str| s.turn(table, name == names[1]);
             segmented(p, &safe(&format!("{key} order")), "Sort by", &options, now, order)

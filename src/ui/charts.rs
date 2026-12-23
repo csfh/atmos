@@ -41,9 +41,9 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let unit = metric.unit().unwrap_or(Unit::Count);
     let key = format!("chart {}", metric.name());
     let history = s.metrics.history(metric);
-    let (lines, all) = match history {
+    let (lines, which) = match history {
         Some(Ok(history)) => drawn(s, metric, history),
-        _ => (Vec::new(), 0),
+        _ => (Vec::new(), String::new()),
     };
     let top = scale(metric, unit, &lines);
     let hovered = s.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
@@ -57,8 +57,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     head = head.child(text(label).key("label").font(type_::STRONG).color(p.t.text));
     let single = lines.len() <= 1;
     let mark = |key: &'static str, label: &str| text(label).key(key).font(type_::CAPTION).color(p.t.text_secondary);
-    if all > lines.len() {
-        head = head.child(mark("caption", &format!("The {} highest of {all}", lines.len())));
+    if !which.is_empty() {
+        head = head.child(mark("caption", &which));
     }
     if single {
         let value = lines.first().map_or_else(|| now.number(), |(name, _)| latest(name));
@@ -355,16 +355,16 @@ pub fn legend(s: &AppState, metric: Metric) -> Option<(String, Room)> {
     Some((legend_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0, low: 0 }))
 }
 
-/// The lines that a metric's chart has, and how many there are in all.
-fn drawn<'a>(s: &AppState, metric: Metric, history: &'a History) -> (Vec<Line<'a>>, usize) {
+/// The lines that a metric's chart has, and which ones these are, if not all.
+fn drawn<'a>(s: &AppState, metric: Metric, history: &'a History) -> (Vec<Line<'a>>, String) {
     let now = s.metrics.get(metric);
-    highest(history, |name| now.values.contains_key(name))
+    highest(metric, history, |name| now.values.contains_key(name))
 }
 
 /// The lines with the highest peaks, as many as can be told apart, by name so that each keeps its
-/// color; and how many there are in all. Where there are too many, what isn't measured any more, such
+/// color; and which ones these are, if not all. Where there are too many, what isn't measured any more, such
 /// as a sensor that was unplugged or has another name now, makes room for what is.
-fn highest(history: &History, measured: impl Fn(&str) -> bool) -> (Vec<Line<'_>>, usize) {
+fn highest(metric: Metric, history: &History, measured: impl Fn(&str) -> bool) -> (Vec<Line<'_>>, String) {
     let peak = |points: &[[f64; 4]]| points.iter().map(|q| q[3]).fold(f64::MIN, f64::max);
     let mut lines: Vec<Line> = history
         .points
@@ -372,14 +372,42 @@ fn highest(history: &History, measured: impl Fn(&str) -> bool) -> (Vec<Line<'_>>
         .filter(|(_, points)| !points.is_empty())
         .map(|(name, points)| (name.as_str(), &points[..]))
         .collect();
+    // A mainboard has more connectors than fans.
+    if metric == Metric::SensorsFans && lines.iter().any(|line| peak(line.1) > 0.0) {
+        lines.retain(|line| peak(line.1) > 0.0);
+    }
     if lines.len() > LINES && lines.iter().any(|(name, _)| measured(name)) {
         lines.retain(|(name, _)| measured(name));
     }
     let all = lines.len();
     lines.sort_by(|a, b| peak(b.1).total_cmp(&peak(a.1)));
+    let mut which = if all > LINES { format!("The {LINES} highest of {all}") } else { String::new() };
+    if all > LINES && metric == Metric::SensorsTemperature {
+        // Those of one device go up and down together.
+        let names: Vec<&str> = lines.iter().map(|(name, _)| *name).collect();
+        let mut told = Vec::new();
+        lines.retain(|(name, _)| {
+            let device = device(name, &names);
+            let first = !told.contains(&device);
+            told.push(device);
+            first
+        });
+        which = match lines.len() {
+            devices if devices > LINES => format!("The {LINES} hottest of {devices} devices"),
+            _ => "The hottest sensor of each device".into(),
+        };
+    }
     lines.truncate(LINES);
     lines.sort_by_key(|(name, _)| *name);
-    (lines, all)
+    (lines, which)
+}
+
+/// The device that a sensor is of: `AMD Radeon RX 6900 XT hot spot` is of the one that has the rest of its
+/// name. Those of a mainboard all say what they are near.
+fn device<'a>(sensor: &'a str, all: &[&'a str]) -> &'a str {
+    let of = |device: &str| sensor.strip_prefix(device).is_some_and(|rest| rest.starts_with(' '));
+    let named = all.iter().copied().filter(|device| of(device)).min_by_key(|device| device.len());
+    named.unwrap_or(if of("Mainboard") { "Mainboard" } else { sensor })
 }
 
 /// A value on the scale, which has no digits that say nothing: `20 W`, not `20.0 W`.
@@ -494,8 +522,9 @@ mod tests {
             points: names.iter().enumerate().map(|(i, n)| (n.to_string(), points(i as f64 * 20.0))).collect(),
             ..History::default()
         };
-        let (lines, all) = highest(&history, |_| true);
-        assert_eq!((lines.iter().map(|(n, _)| *n).collect::<Vec<_>>(), all), (vec!["c", "d", "e", "f"], 6));
+        let (lines, which) = highest(Metric::GpuUsage, &history, |_| true);
+        assert_eq!(lines.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["c", "d", "e", "f"]);
+        assert_eq!(which, "The 4 highest of 6");
         assert_eq!(scale(Metric::CpuUsage, Unit::Percent, &lines), 100.0);
         assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &lines), 120.0);
         assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &[]), 60.0);
@@ -506,18 +535,52 @@ mod tests {
         let line = |name: &str, peak: f64| (name.to_string(), vec![[0.0, peak, peak, peak]]);
         let history = |points| History { from: 0, to: 1000, step_ms: 1000, points };
         let names = |history: &History, now: &[&str]| {
-            let (lines, all) = highest(history, |name| now.contains(&name));
-            (lines.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>().join(" "), all)
+            let (lines, which) = highest(Metric::GpuUsage, history, |name| now.contains(&name));
+            (lines.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>().join(" "), which)
         };
         let many =
             history([("a", 9.0), ("b", 8.0), ("c", 1.0), ("d", 2.0), ("e", 3.0)].map(|(n, v)| line(n, v)).into());
-        assert_eq!(names(&many, &["a", "b", "c", "d", "e"]), ("a b d e".into(), 5));
-        assert_eq!(names(&many, &["c", "d", "e"]), ("c d e".into(), 3));
+        assert_eq!(names(&many, &["a", "b", "c", "d", "e"]), ("a b d e".into(), "The 4 highest of 5".into()));
+        assert_eq!(names(&many, &["c", "d", "e"]), ("c d e".into(), String::new()));
         // Nothing was read yet.
-        assert_eq!(names(&many, &[]), ("a b d e".into(), 5));
+        assert_eq!(names(&many, &[]), ("a b d e".into(), "The 4 highest of 5".into()));
         // There is room for the one that is gone.
         let few = history([("a", 9.0), ("c", 1.0)].map(|(n, v)| line(n, v)).into());
-        assert_eq!(names(&few, &["c"]), ("a c".into(), 2));
+        assert_eq!(names(&few, &["c"]), ("a c".into(), String::new()));
+    }
+
+    #[test]
+    fn sensors_that_say_little_make_room() {
+        let shown = |metric, all: &[(&str, f64)]| {
+            let points = all.iter().map(|(name, v)| (name.to_string(), vec![[0.0, *v, *v, *v]])).collect();
+            let history = History { points, ..History::default() };
+            let (lines, which) = highest(metric, &history, |_| true);
+            (lines.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>(), which)
+        };
+        // Connectors without a fan, but not all the fans of a machine that is at rest.
+        let fans = shown(Metric::SensorsFans, &[("Mainboard 1", 900.0), ("Mainboard 2", 0.0), ("RX 6900", 1200.0)]);
+        assert_eq!(fans, (vec!["Mainboard 1".into(), "RX 6900".into()], String::new()));
+        assert_eq!(shown(Metric::SensorsFans, &[("1", 0.0), ("2", 0.0)]).0.len(), 2);
+
+        let mut all = vec![
+            ("AMD Radeon Graphics", 40.0),
+            ("AMD Radeon RX 6900 XT", 61.0),
+            ("AMD Radeon RX 6900 XT hot spot", 95.0),
+            ("AMD Radeon RX 6900 XT memory", 66.0),
+            ("Mainboard near processor", 88.0),
+            ("Mainboard processor estimate", 90.0),
+            ("Processor", 89.0),
+        ];
+        let hottest =
+            ["AMD Radeon Graphics", "AMD Radeon RX 6900 XT hot spot", "Mainboard processor estimate", "Processor"];
+        let (names, which) = shown(Metric::SensorsTemperature, &all);
+        assert_eq!((names, which.as_str()), (hottest.map(String::from).to_vec(), "The hottest sensor of each device"));
+        all.push(("Wi-Fi", 50.0));
+        let (names, which) = shown(Metric::SensorsTemperature, &all);
+        assert!(names.contains(&"Wi-Fi".into()) && names.len() == LINES, "{names:?}");
+        assert_eq!(which, "The 4 hottest of 5 devices");
+        // All of a few are shown.
+        assert_eq!(shown(Metric::SensorsTemperature, &all[1..5]).0.len(), 4);
     }
 
     /// The top of a scale and the middle of it.

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Firefox
+Icon=atmos-test-browser
+Comment=Browse the web
+Exec=firefox %u
+
+[Desktop Action new]
+Name=New window

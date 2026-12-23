@@ -1,0 +1,93 @@
+package metrics
+
+import (
+	"path"
+	"strconv"
+	"strings"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+// iconSize is how large an icon is at least, in pixels, where there is a choice. The window draws
+// them at 28 points, which is twice that on a sharp screen.
+const iconSize = 56
+
+// icons finds the pictures that desktop entries name.
+type icons struct {
+	h  *Host
+	in previewer
+	// best has the file to use for each name in the hicolor theme, where every app has to have its
+	// own icon, and vector the drawings of any size.
+	best, vector map[string]string
+}
+
+func newIcons(h *Host) *icons {
+	out := &icons{h: h, in: newPreviewer(h), best: map[string]string{}, vector: map[string]string{}}
+	sizes := map[string]int{}
+	for _, root := range []string{h.Home(".local/share/icons"), "/var/lib/flatpak/exports/share/icons", "/usr/share/icons"} {
+		folders, _ := h.List(path.Join(root, "hicolor"))
+		for _, folder := range folders {
+			size := 0
+			if width, _, ok := strings.Cut(folder, "x"); ok {
+				size, _ = strconv.Atoi(width)
+			}
+			if size == 0 && folder != "scalable" || strings.Contains(folder, "@") {
+				continue
+			}
+			dir := path.Join(root, "hicolor", folder, "apps")
+			files, _ := h.List(dir)
+			for _, file := range files {
+				name, kind := strings.TrimSuffix(file, path.Ext(file)), path.Ext(file)
+				switch {
+				case kind == ".svg" && out.vector[name] == "":
+					out.vector[name] = path.Join(dir, file)
+				case kind == ".png" && closer(size, sizes[name]):
+					out.best[name], sizes[name] = path.Join(dir, file), size
+				}
+			}
+		}
+	}
+	for name := range out.vector {
+		if sizes[name] < iconSize {
+			delete(out.best, name)
+		}
+	}
+	return out
+}
+
+// closer is whether a size suits better than the one there is, which is 0 for none.
+func closer(size, than int) bool {
+	if than < iconSize {
+		return size > than
+	}
+	return size >= iconSize && size < than
+}
+
+// of is a PNG or JPEG of the icon that an entry names, or "" while there is none.
+func (i *icons) of(name string) string {
+	if name == "" {
+		return ""
+	}
+	file := name
+	if !path.IsAbs(name) {
+		// Some say what kind of file it is, which they shouldn't.
+		if kind := path.Ext(name); kind == ".png" || kind == ".svg" {
+			name = strings.TrimSuffix(name, kind)
+		}
+		file = i.best[name]
+		for _, other := range []string{i.vector[name], "/usr/share/pixmaps/" + name + ".png", "/usr/share/pixmaps/" + name + ".svg"} {
+			if file == "" && other != "" && i.h.Exists(other) {
+				file = other
+			}
+		}
+	}
+	switch strings.ToLower(path.Ext(file)) {
+	case ".png", ".jpg", ".jpeg":
+		if i.h.Exists(file) {
+			return file
+		}
+	case ".svg":
+		return i.in.of(file)
+	}
+	return ""
+}

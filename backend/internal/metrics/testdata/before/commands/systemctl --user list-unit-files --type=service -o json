@@ -1,0 +1,18 @@
+[
+  {
+    "unit_file": "usr-ok.service",
+    "state": "enabled"
+  },
+  {
+    "unit_file": "usr-bad.service",
+    "state": "static"
+  },
+  {
+    "unit_file": "usr-off.service",
+    "state": "disabled"
+  },
+  {
+    "unit_file": "tpl@.service",
+    "state": "disabled"
+  }
+]

@@ -1,0 +1,9 @@
+! model
+  pc86            Generic 86-key PC
+
+! layout
+  dk              Danish
+  us              English (US)
+
+! variant
+  mac             dk: Danish (Macintosh)

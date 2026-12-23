@@ -7,32 +7,353 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "fd0673c3ac4c";
+pub const CATALOGUE: &str = "f49ae826cfaf";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
+    /// `accessibility.cursor_size`, a level
+    AccessibilityCursorSize,
+    /// `accessibility.high_contrast`, a toggle
+    AccessibilityHighContrast,
+    /// `accessibility.reduce_motion`, a toggle
+    AccessibilityReduceMotion,
+    /// `accessibility.zoom`, a level
+    AccessibilityZoom,
+    /// `accounts.full_name`, a text
+    AccountsFullName,
+    /// `accounts.groups`, a text
+    AccountsGroups,
+    /// `accounts.picture`, a text
+    AccountsPicture,
+    /// `accounts.user`, a fact
+    AccountsUser,
+    /// `agents.installed`, a table
+    AgentsInstalled,
+    /// `appearance.accent`, a choice
+    AppearanceAccent,
+    /// `appearance.colors`, a table
+    AppearanceColors,
+    /// `appearance.dark`, a toggle
+    AppearanceDark,
+    /// `appearance.font`, a choice
+    AppearanceFont,
+    /// `appearance.icons`, a choice
+    AppearanceIcons,
+    /// `appearance.text_size`, a level
+    AppearanceTextSize,
+    /// `appearance.theme`, a choice
+    AppearanceTheme,
+    /// `appearance.themes`, a table
+    AppearanceThemes,
+    /// `appearance.wallpaper`, a choice
+    AppearanceWallpaper,
+    /// `appearance.wallpapers`, a table
+    AppearanceWallpapers,
+    /// `apps.installed`, a table
+    AppsInstalled,
+    /// `apps.startup`, a table
+    AppsStartup,
+    /// `atmos.changes`, a table
+    AtmosChanges,
+    /// `atmos.trials`, a table
+    AtmosTrials,
+    /// `audio.input`, a choice
+    AudioInput,
     /// `audio.microphone_muted`, a toggle
     AudioMicrophoneMuted,
+    /// `audio.microphone_volume`, a level
+    AudioMicrophoneVolume,
     /// `audio.muted`, a toggle
     AudioMuted,
+    /// `audio.output`, a choice
+    AudioOutput,
     /// `audio.volume`, a level
     AudioVolume,
+    /// `bar.background`, a choice
+    BarBackground,
+    /// `bar.height`, a level
+    BarHeight,
+    /// `bar.position`, a choice
+    BarPosition,
+    /// `bar.visible`, a toggle
+    BarVisible,
+    /// `bar.width`, a level
+    BarWidth,
+    /// `battery.charge`, a timeseries
+    BatteryCharge,
+    /// `battery.charge_limit`, a toggle
+    BatteryChargeLimit,
+    /// `battery.state`, a text
+    BatteryState,
+    /// `battery.time_left`, a level
+    BatteryTimeLeft,
     /// `bluetooth.devices`, a table
     BluetoothDevices,
+    /// `bluetooth.nearby`, a table
+    BluetoothNearby,
     /// `bluetooth.powered`, a toggle
     BluetoothPowered,
+    /// `capture.recording`, a toggle
+    CaptureRecording,
+    /// `capture.recording_folder`, a text
+    CaptureRecordingFolder,
+    /// `capture.recording_format`, a choice
+    CaptureRecordingFormat,
+    /// `capture.screenshot_folder`, a text
+    CaptureScreenshotFolder,
+    /// `capture.screenshot_format`, a choice
+    CaptureScreenshotFormat,
+    /// `cpu.frequency`, a timeseries
+    CpuFrequency,
     /// `cpu.thread.usage`, a timeseries
     CpuThreadUsage,
     /// `cpu.usage`, a timeseries
     CpuUsage,
+    /// `defaults.agent`, a choice
+    DefaultsAgent,
+    /// `defaults.browser`, a choice
+    DefaultsBrowser,
+    /// `defaults.editor`, a choice
+    DefaultsEditor,
+    /// `defaults.terminal`, a choice
+    DefaultsTerminal,
+    /// `diagnostics.problems`, a table
+    DiagnosticsProblems,
+    /// `disk.read`, a timeseries
+    DiskRead,
+    /// `disk.written`, a timeseries
+    DiskWritten,
+    /// `disks.drives`, a table
+    DisksDrives,
+    /// `disks.mounted`, a table
+    DisksMounted,
+    /// `displays.brightness`, a level
+    DisplaysBrightness,
+    /// `displays.connected`, a table
+    DisplaysConnected,
+    /// `displays.light`, a table
+    DisplaysLight,
+    /// `displays.night_light`, a toggle
+    DisplaysNightLight,
+    /// `displays.night_light_temperature`, a level
+    DisplaysNightLightTemperature,
+    /// `drivers.firmware`, a table
+    DriversFirmware,
+    /// `environment.variables`, a table
+    EnvironmentVariables,
+    /// `gpu.memory_used`, a timeseries
+    GpuMemoryUsed,
+    /// `gpu.power`, a timeseries
+    GpuPower,
+    /// `gpu.usage`, a timeseries
+    GpuUsage,
     /// `hardware.bios`, a fact
     HardwareBios,
+    /// `hardware.form`, a fact
+    HardwareForm,
+    /// `hardware.graphics`, a table
+    HardwareGraphics,
+    /// `hardware.mainboard`, a fact
+    HardwareMainboard,
+    /// `hardware.memory`, a table
+    HardwareMemory,
     /// `hardware.model`, a fact
     HardwareModel,
+    /// `hardware.processor`, a fact
+    HardwareProcessor,
+    /// `hardware.threads`, a fact
+    HardwareThreads,
     /// `history.collecting`, a toggle
     HistoryCollecting,
+    /// `hooks.scripts`, a table
+    HooksScripts,
+    /// `idle.dim`, a level
+    IdleDim,
+    /// `idle.lock`, a level
+    IdleLock,
+    /// `idle.screensaver`, a level
+    IdleScreensaver,
+    /// `idle.screensaver_enabled`, a toggle
+    IdleScreensaverEnabled,
+    /// `idle.stay_awake`, a toggle
+    IdleStayAwake,
+    /// `idle.suspend`, a level
+    IdleSuspend,
+    /// `idle.suspend_in_menu`, a toggle
+    IdleSuspendInMenu,
+    /// `input.acceleration`, a choice
+    InputAcceleration,
+    /// `input.caps_lock`, a choice
+    InputCapsLock,
+    /// `input.devices`, a table
+    InputDevices,
+    /// `input.disable_while_typing`, a toggle
+    InputDisableWhileTyping,
+    /// `input.layout`, a choice
+    InputLayout,
+    /// `input.left_handed`, a toggle
+    InputLeftHanded,
+    /// `input.natural_scroll`, a toggle
+    InputNaturalScroll,
+    /// `input.numlock`, a toggle
+    InputNumlock,
+    /// `input.repeat_delay`, a level
+    InputRepeatDelay,
+    /// `input.repeat_rate`, a level
+    InputRepeatRate,
+    /// `input.scroll_factor`, a level
+    InputScrollFactor,
+    /// `input.sensitivity`, a level
+    InputSensitivity,
+    /// `input.tap_to_click`, a toggle
+    InputTapToClick,
+    /// `input.touchpad_natural_scroll`, a toggle
+    InputTouchpadNaturalScroll,
+    /// `input.touchpad_scroll_factor`, a level
+    InputTouchpadScrollFactor,
+    /// `keys.shortcuts`, a table
+    KeysShortcuts,
+    /// `memory.swap_used`, a timeseries
+    MemorySwapUsed,
+    /// `memory.total`, a fact
+    MemoryTotal,
+    /// `memory.usage`, a timeseries
+    MemoryUsage,
+    /// `memory.used`, a timeseries
+    MemoryUsed,
+    /// `network.address`, a text
+    NetworkAddress,
+    /// `network.dns`, a choice
+    NetworkDns,
+    /// `network.dns_servers`, a text
+    NetworkDnsServers,
+    /// `network.gateway`, a text
+    NetworkGateway,
+    /// `network.interfaces`, a table
+    NetworkInterfaces,
+    /// `network.listening`, a table
+    NetworkListening,
+    /// `network.received`, a timeseries
+    NetworkReceived,
+    /// `network.sent`, a timeseries
+    NetworkSent,
+    /// `network.vpns`, a table
+    NetworkVpns,
+    /// `network.wifi`, a toggle
+    NetworkWifi,
+    /// `network.wifi_name`, a text
+    NetworkWifiName,
+    /// `network.wifi_networks`, a table
+    NetworkWifiNetworks,
+    /// `notifications.do_not_disturb`, a toggle
+    NotificationsDoNotDisturb,
     /// `power.profile`, a choice
     PowerProfile,
+    /// `profiles.saved`, a table
+    ProfilesSaved,
+    /// `security.fingerprint`, a text
+    SecurityFingerprint,
+    /// `security.firewall`, a toggle
+    SecurityFirewall,
+    /// `security.key`, a text
+    SecurityKey,
+    /// `security.passwordless_sudo`, a toggle
+    SecurityPasswordlessSudo,
+    /// `security.ssh_server`, a toggle
+    SecuritySshServer,
+    /// `sensors.fans`, a timeseries
+    SensorsFans,
+    /// `sensors.temperature`, a timeseries
+    SensorsTemperature,
+    /// `services.system`, a table
+    ServicesSystem,
+    /// `services.user`, a table
+    ServicesUser,
+    /// `software.packages`, a table
+    SoftwarePackages,
+    /// `software.updates`, a table
+    SoftwareUpdates,
+    /// `system.automatic_updates`, a toggle
+    SystemAutomaticUpdates,
+    /// `system.channel`, a fact
+    SystemChannel,
+    /// `system.formats`, a choice
+    SystemFormats,
+    /// `system.hostname`, a text
+    SystemHostname,
+    /// `system.kernel`, a fact
+    SystemKernel,
+    /// `system.load`, a timeseries
+    SystemLoad,
+    /// `system.network_time`, a toggle
+    SystemNetworkTime,
+    /// `system.omarchy`, a fact
+    SystemOmarchy,
+    /// `system.processes`, a table
+    SystemProcesses,
+    /// `system.restart_needed`, a text
+    SystemRestartNeeded,
+    /// `system.timezone`, a choice
+    SystemTimezone,
+    /// `system.update_reminder`, a toggle
+    SystemUpdateReminder,
+    /// `system.uptime`, a timeseries
+    SystemUptime,
+    /// `tweaks.cache_pressure`, a level
+    TweaksCachePressure,
+    /// `tweaks.crash_reports`, a toggle
+    TweaksCrashReports,
+    /// `tweaks.dirty_background`, a level
+    TweaksDirtyBackground,
+    /// `tweaks.dirty_ratio`, a level
+    TweaksDirtyRatio,
+    /// `tweaks.file_watches`, a level
+    TweaksFileWatches,
+    /// `tweaks.swappiness`, a level
+    TweaksSwappiness,
+    /// `tweaks.trim`, a toggle
+    TweaksTrim,
+    /// `windows.animations`, a toggle
+    WindowsAnimations,
+    /// `windows.blur`, a toggle
+    WindowsBlur,
+    /// `windows.blur_size`, a level
+    WindowsBlurSize,
+    /// `windows.border`, a level
+    WindowsBorder,
+    /// `windows.corners`, a choice
+    WindowsCorners,
+    /// `windows.dim_inactive`, a toggle
+    WindowsDimInactive,
+    /// `windows.gaps_in`, a level
+    WindowsGapsIn,
+    /// `windows.gaps_out`, a level
+    WindowsGapsOut,
+    /// `windows.inactive_opacity`, a level
+    WindowsInactiveOpacity,
+    /// `windows.layout`, a choice
+    WindowsLayout,
+    /// `windows.shadow`, a toggle
+    WindowsShadow,
+    /// `workspaces.back_and_forth`, a toggle
+    WorkspacesBackAndForth,
+    /// `workspaces.open`, a table
+    WorkspacesOpen,
+    /// `workspaces.rules`, a table
+    WorkspacesRules,
+    /// `workspaces.swipe`, a toggle
+    WorkspacesSwipe,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Kind {
+    Timeseries,
+    Toggle,
+    Choice,
+    Level,
+    Text,
+    Fact,
+    Table,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -46,45 +367,684 @@ pub enum Unit {
     Rpm,
     Seconds,
     Count,
+    Volts,
+    Pixels,
+    Points,
+    Kelvin,
+    Milliseconds,
+    PerSecond,
+    BitsPerSecond,
+    Factor,
+    Moment,
 }
 
 impl Metric {
     pub const ALL: &'static [Metric] = &[
+        Metric::AccessibilityCursorSize,
+        Metric::AccessibilityHighContrast,
+        Metric::AccessibilityReduceMotion,
+        Metric::AccessibilityZoom,
+        Metric::AccountsFullName,
+        Metric::AccountsGroups,
+        Metric::AccountsPicture,
+        Metric::AccountsUser,
+        Metric::AgentsInstalled,
+        Metric::AppearanceAccent,
+        Metric::AppearanceColors,
+        Metric::AppearanceDark,
+        Metric::AppearanceFont,
+        Metric::AppearanceIcons,
+        Metric::AppearanceTextSize,
+        Metric::AppearanceTheme,
+        Metric::AppearanceThemes,
+        Metric::AppearanceWallpaper,
+        Metric::AppearanceWallpapers,
+        Metric::AppsInstalled,
+        Metric::AppsStartup,
+        Metric::AtmosChanges,
+        Metric::AtmosTrials,
+        Metric::AudioInput,
         Metric::AudioMicrophoneMuted,
+        Metric::AudioMicrophoneVolume,
         Metric::AudioMuted,
+        Metric::AudioOutput,
         Metric::AudioVolume,
+        Metric::BarBackground,
+        Metric::BarHeight,
+        Metric::BarPosition,
+        Metric::BarVisible,
+        Metric::BarWidth,
+        Metric::BatteryCharge,
+        Metric::BatteryChargeLimit,
+        Metric::BatteryState,
+        Metric::BatteryTimeLeft,
         Metric::BluetoothDevices,
+        Metric::BluetoothNearby,
         Metric::BluetoothPowered,
+        Metric::CaptureRecording,
+        Metric::CaptureRecordingFolder,
+        Metric::CaptureRecordingFormat,
+        Metric::CaptureScreenshotFolder,
+        Metric::CaptureScreenshotFormat,
+        Metric::CpuFrequency,
         Metric::CpuThreadUsage,
         Metric::CpuUsage,
+        Metric::DefaultsAgent,
+        Metric::DefaultsBrowser,
+        Metric::DefaultsEditor,
+        Metric::DefaultsTerminal,
+        Metric::DiagnosticsProblems,
+        Metric::DiskRead,
+        Metric::DiskWritten,
+        Metric::DisksDrives,
+        Metric::DisksMounted,
+        Metric::DisplaysBrightness,
+        Metric::DisplaysConnected,
+        Metric::DisplaysLight,
+        Metric::DisplaysNightLight,
+        Metric::DisplaysNightLightTemperature,
+        Metric::DriversFirmware,
+        Metric::EnvironmentVariables,
+        Metric::GpuMemoryUsed,
+        Metric::GpuPower,
+        Metric::GpuUsage,
         Metric::HardwareBios,
+        Metric::HardwareForm,
+        Metric::HardwareGraphics,
+        Metric::HardwareMainboard,
+        Metric::HardwareMemory,
         Metric::HardwareModel,
+        Metric::HardwareProcessor,
+        Metric::HardwareThreads,
         Metric::HistoryCollecting,
+        Metric::HooksScripts,
+        Metric::IdleDim,
+        Metric::IdleLock,
+        Metric::IdleScreensaver,
+        Metric::IdleScreensaverEnabled,
+        Metric::IdleStayAwake,
+        Metric::IdleSuspend,
+        Metric::IdleSuspendInMenu,
+        Metric::InputAcceleration,
+        Metric::InputCapsLock,
+        Metric::InputDevices,
+        Metric::InputDisableWhileTyping,
+        Metric::InputLayout,
+        Metric::InputLeftHanded,
+        Metric::InputNaturalScroll,
+        Metric::InputNumlock,
+        Metric::InputRepeatDelay,
+        Metric::InputRepeatRate,
+        Metric::InputScrollFactor,
+        Metric::InputSensitivity,
+        Metric::InputTapToClick,
+        Metric::InputTouchpadNaturalScroll,
+        Metric::InputTouchpadScrollFactor,
+        Metric::KeysShortcuts,
+        Metric::MemorySwapUsed,
+        Metric::MemoryTotal,
+        Metric::MemoryUsage,
+        Metric::MemoryUsed,
+        Metric::NetworkAddress,
+        Metric::NetworkDns,
+        Metric::NetworkDnsServers,
+        Metric::NetworkGateway,
+        Metric::NetworkInterfaces,
+        Metric::NetworkListening,
+        Metric::NetworkReceived,
+        Metric::NetworkSent,
+        Metric::NetworkVpns,
+        Metric::NetworkWifi,
+        Metric::NetworkWifiName,
+        Metric::NetworkWifiNetworks,
+        Metric::NotificationsDoNotDisturb,
         Metric::PowerProfile,
+        Metric::ProfilesSaved,
+        Metric::SecurityFingerprint,
+        Metric::SecurityFirewall,
+        Metric::SecurityKey,
+        Metric::SecurityPasswordlessSudo,
+        Metric::SecuritySshServer,
+        Metric::SensorsFans,
+        Metric::SensorsTemperature,
+        Metric::ServicesSystem,
+        Metric::ServicesUser,
+        Metric::SoftwarePackages,
+        Metric::SoftwareUpdates,
+        Metric::SystemAutomaticUpdates,
+        Metric::SystemChannel,
+        Metric::SystemFormats,
+        Metric::SystemHostname,
+        Metric::SystemKernel,
+        Metric::SystemLoad,
+        Metric::SystemNetworkTime,
+        Metric::SystemOmarchy,
+        Metric::SystemProcesses,
+        Metric::SystemRestartNeeded,
+        Metric::SystemTimezone,
+        Metric::SystemUpdateReminder,
+        Metric::SystemUptime,
+        Metric::TweaksCachePressure,
+        Metric::TweaksCrashReports,
+        Metric::TweaksDirtyBackground,
+        Metric::TweaksDirtyRatio,
+        Metric::TweaksFileWatches,
+        Metric::TweaksSwappiness,
+        Metric::TweaksTrim,
+        Metric::WindowsAnimations,
+        Metric::WindowsBlur,
+        Metric::WindowsBlurSize,
+        Metric::WindowsBorder,
+        Metric::WindowsCorners,
+        Metric::WindowsDimInactive,
+        Metric::WindowsGapsIn,
+        Metric::WindowsGapsOut,
+        Metric::WindowsInactiveOpacity,
+        Metric::WindowsLayout,
+        Metric::WindowsShadow,
+        Metric::WorkspacesBackAndForth,
+        Metric::WorkspacesOpen,
+        Metric::WorkspacesRules,
+        Metric::WorkspacesSwipe,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
+            Metric::AccessibilityCursorSize => "accessibility.cursor_size",
+            Metric::AccessibilityHighContrast => "accessibility.high_contrast",
+            Metric::AccessibilityReduceMotion => "accessibility.reduce_motion",
+            Metric::AccessibilityZoom => "accessibility.zoom",
+            Metric::AccountsFullName => "accounts.full_name",
+            Metric::AccountsGroups => "accounts.groups",
+            Metric::AccountsPicture => "accounts.picture",
+            Metric::AccountsUser => "accounts.user",
+            Metric::AgentsInstalled => "agents.installed",
+            Metric::AppearanceAccent => "appearance.accent",
+            Metric::AppearanceColors => "appearance.colors",
+            Metric::AppearanceDark => "appearance.dark",
+            Metric::AppearanceFont => "appearance.font",
+            Metric::AppearanceIcons => "appearance.icons",
+            Metric::AppearanceTextSize => "appearance.text_size",
+            Metric::AppearanceTheme => "appearance.theme",
+            Metric::AppearanceThemes => "appearance.themes",
+            Metric::AppearanceWallpaper => "appearance.wallpaper",
+            Metric::AppearanceWallpapers => "appearance.wallpapers",
+            Metric::AppsInstalled => "apps.installed",
+            Metric::AppsStartup => "apps.startup",
+            Metric::AtmosChanges => "atmos.changes",
+            Metric::AtmosTrials => "atmos.trials",
+            Metric::AudioInput => "audio.input",
             Metric::AudioMicrophoneMuted => "audio.microphone_muted",
+            Metric::AudioMicrophoneVolume => "audio.microphone_volume",
             Metric::AudioMuted => "audio.muted",
+            Metric::AudioOutput => "audio.output",
             Metric::AudioVolume => "audio.volume",
+            Metric::BarBackground => "bar.background",
+            Metric::BarHeight => "bar.height",
+            Metric::BarPosition => "bar.position",
+            Metric::BarVisible => "bar.visible",
+            Metric::BarWidth => "bar.width",
+            Metric::BatteryCharge => "battery.charge",
+            Metric::BatteryChargeLimit => "battery.charge_limit",
+            Metric::BatteryState => "battery.state",
+            Metric::BatteryTimeLeft => "battery.time_left",
             Metric::BluetoothDevices => "bluetooth.devices",
+            Metric::BluetoothNearby => "bluetooth.nearby",
             Metric::BluetoothPowered => "bluetooth.powered",
+            Metric::CaptureRecording => "capture.recording",
+            Metric::CaptureRecordingFolder => "capture.recording_folder",
+            Metric::CaptureRecordingFormat => "capture.recording_format",
+            Metric::CaptureScreenshotFolder => "capture.screenshot_folder",
+            Metric::CaptureScreenshotFormat => "capture.screenshot_format",
+            Metric::CpuFrequency => "cpu.frequency",
             Metric::CpuThreadUsage => "cpu.thread.usage",
             Metric::CpuUsage => "cpu.usage",
+            Metric::DefaultsAgent => "defaults.agent",
+            Metric::DefaultsBrowser => "defaults.browser",
+            Metric::DefaultsEditor => "defaults.editor",
+            Metric::DefaultsTerminal => "defaults.terminal",
+            Metric::DiagnosticsProblems => "diagnostics.problems",
+            Metric::DiskRead => "disk.read",
+            Metric::DiskWritten => "disk.written",
+            Metric::DisksDrives => "disks.drives",
+            Metric::DisksMounted => "disks.mounted",
+            Metric::DisplaysBrightness => "displays.brightness",
+            Metric::DisplaysConnected => "displays.connected",
+            Metric::DisplaysLight => "displays.light",
+            Metric::DisplaysNightLight => "displays.night_light",
+            Metric::DisplaysNightLightTemperature => "displays.night_light_temperature",
+            Metric::DriversFirmware => "drivers.firmware",
+            Metric::EnvironmentVariables => "environment.variables",
+            Metric::GpuMemoryUsed => "gpu.memory_used",
+            Metric::GpuPower => "gpu.power",
+            Metric::GpuUsage => "gpu.usage",
             Metric::HardwareBios => "hardware.bios",
+            Metric::HardwareForm => "hardware.form",
+            Metric::HardwareGraphics => "hardware.graphics",
+            Metric::HardwareMainboard => "hardware.mainboard",
+            Metric::HardwareMemory => "hardware.memory",
             Metric::HardwareModel => "hardware.model",
+            Metric::HardwareProcessor => "hardware.processor",
+            Metric::HardwareThreads => "hardware.threads",
             Metric::HistoryCollecting => "history.collecting",
+            Metric::HooksScripts => "hooks.scripts",
+            Metric::IdleDim => "idle.dim",
+            Metric::IdleLock => "idle.lock",
+            Metric::IdleScreensaver => "idle.screensaver",
+            Metric::IdleScreensaverEnabled => "idle.screensaver_enabled",
+            Metric::IdleStayAwake => "idle.stay_awake",
+            Metric::IdleSuspend => "idle.suspend",
+            Metric::IdleSuspendInMenu => "idle.suspend_in_menu",
+            Metric::InputAcceleration => "input.acceleration",
+            Metric::InputCapsLock => "input.caps_lock",
+            Metric::InputDevices => "input.devices",
+            Metric::InputDisableWhileTyping => "input.disable_while_typing",
+            Metric::InputLayout => "input.layout",
+            Metric::InputLeftHanded => "input.left_handed",
+            Metric::InputNaturalScroll => "input.natural_scroll",
+            Metric::InputNumlock => "input.numlock",
+            Metric::InputRepeatDelay => "input.repeat_delay",
+            Metric::InputRepeatRate => "input.repeat_rate",
+            Metric::InputScrollFactor => "input.scroll_factor",
+            Metric::InputSensitivity => "input.sensitivity",
+            Metric::InputTapToClick => "input.tap_to_click",
+            Metric::InputTouchpadNaturalScroll => "input.touchpad_natural_scroll",
+            Metric::InputTouchpadScrollFactor => "input.touchpad_scroll_factor",
+            Metric::KeysShortcuts => "keys.shortcuts",
+            Metric::MemorySwapUsed => "memory.swap_used",
+            Metric::MemoryTotal => "memory.total",
+            Metric::MemoryUsage => "memory.usage",
+            Metric::MemoryUsed => "memory.used",
+            Metric::NetworkAddress => "network.address",
+            Metric::NetworkDns => "network.dns",
+            Metric::NetworkDnsServers => "network.dns_servers",
+            Metric::NetworkGateway => "network.gateway",
+            Metric::NetworkInterfaces => "network.interfaces",
+            Metric::NetworkListening => "network.listening",
+            Metric::NetworkReceived => "network.received",
+            Metric::NetworkSent => "network.sent",
+            Metric::NetworkVpns => "network.vpns",
+            Metric::NetworkWifi => "network.wifi",
+            Metric::NetworkWifiName => "network.wifi_name",
+            Metric::NetworkWifiNetworks => "network.wifi_networks",
+            Metric::NotificationsDoNotDisturb => "notifications.do_not_disturb",
             Metric::PowerProfile => "power.profile",
+            Metric::ProfilesSaved => "profiles.saved",
+            Metric::SecurityFingerprint => "security.fingerprint",
+            Metric::SecurityFirewall => "security.firewall",
+            Metric::SecurityKey => "security.key",
+            Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
+            Metric::SecuritySshServer => "security.ssh_server",
+            Metric::SensorsFans => "sensors.fans",
+            Metric::SensorsTemperature => "sensors.temperature",
+            Metric::ServicesSystem => "services.system",
+            Metric::ServicesUser => "services.user",
+            Metric::SoftwarePackages => "software.packages",
+            Metric::SoftwareUpdates => "software.updates",
+            Metric::SystemAutomaticUpdates => "system.automatic_updates",
+            Metric::SystemChannel => "system.channel",
+            Metric::SystemFormats => "system.formats",
+            Metric::SystemHostname => "system.hostname",
+            Metric::SystemKernel => "system.kernel",
+            Metric::SystemLoad => "system.load",
+            Metric::SystemNetworkTime => "system.network_time",
+            Metric::SystemOmarchy => "system.omarchy",
+            Metric::SystemProcesses => "system.processes",
+            Metric::SystemRestartNeeded => "system.restart_needed",
+            Metric::SystemTimezone => "system.timezone",
+            Metric::SystemUpdateReminder => "system.update_reminder",
+            Metric::SystemUptime => "system.uptime",
+            Metric::TweaksCachePressure => "tweaks.cache_pressure",
+            Metric::TweaksCrashReports => "tweaks.crash_reports",
+            Metric::TweaksDirtyBackground => "tweaks.dirty_background",
+            Metric::TweaksDirtyRatio => "tweaks.dirty_ratio",
+            Metric::TweaksFileWatches => "tweaks.file_watches",
+            Metric::TweaksSwappiness => "tweaks.swappiness",
+            Metric::TweaksTrim => "tweaks.trim",
+            Metric::WindowsAnimations => "windows.animations",
+            Metric::WindowsBlur => "windows.blur",
+            Metric::WindowsBlurSize => "windows.blur_size",
+            Metric::WindowsBorder => "windows.border",
+            Metric::WindowsCorners => "windows.corners",
+            Metric::WindowsDimInactive => "windows.dim_inactive",
+            Metric::WindowsGapsIn => "windows.gaps_in",
+            Metric::WindowsGapsOut => "windows.gaps_out",
+            Metric::WindowsInactiveOpacity => "windows.inactive_opacity",
+            Metric::WindowsLayout => "windows.layout",
+            Metric::WindowsShadow => "windows.shadow",
+            Metric::WorkspacesBackAndForth => "workspaces.back_and_forth",
+            Metric::WorkspacesOpen => "workspaces.open",
+            Metric::WorkspacesRules => "workspaces.rules",
+            Metric::WorkspacesSwipe => "workspaces.swipe",
         }
+    }
+
+    pub fn kind(self) -> Kind {
+        match self {
+            Metric::AccessibilityCursorSize => Kind::Level,
+            Metric::AccessibilityHighContrast => Kind::Toggle,
+            Metric::AccessibilityReduceMotion => Kind::Toggle,
+            Metric::AccessibilityZoom => Kind::Level,
+            Metric::AccountsFullName => Kind::Text,
+            Metric::AccountsGroups => Kind::Text,
+            Metric::AccountsPicture => Kind::Text,
+            Metric::AccountsUser => Kind::Fact,
+            Metric::AgentsInstalled => Kind::Table,
+            Metric::AppearanceAccent => Kind::Choice,
+            Metric::AppearanceColors => Kind::Table,
+            Metric::AppearanceDark => Kind::Toggle,
+            Metric::AppearanceFont => Kind::Choice,
+            Metric::AppearanceIcons => Kind::Choice,
+            Metric::AppearanceTextSize => Kind::Level,
+            Metric::AppearanceTheme => Kind::Choice,
+            Metric::AppearanceThemes => Kind::Table,
+            Metric::AppearanceWallpaper => Kind::Choice,
+            Metric::AppearanceWallpapers => Kind::Table,
+            Metric::AppsInstalled => Kind::Table,
+            Metric::AppsStartup => Kind::Table,
+            Metric::AtmosChanges => Kind::Table,
+            Metric::AtmosTrials => Kind::Table,
+            Metric::AudioInput => Kind::Choice,
+            Metric::AudioMicrophoneMuted => Kind::Toggle,
+            Metric::AudioMicrophoneVolume => Kind::Level,
+            Metric::AudioMuted => Kind::Toggle,
+            Metric::AudioOutput => Kind::Choice,
+            Metric::AudioVolume => Kind::Level,
+            Metric::BarBackground => Kind::Choice,
+            Metric::BarHeight => Kind::Level,
+            Metric::BarPosition => Kind::Choice,
+            Metric::BarVisible => Kind::Toggle,
+            Metric::BarWidth => Kind::Level,
+            Metric::BatteryCharge => Kind::Timeseries,
+            Metric::BatteryChargeLimit => Kind::Toggle,
+            Metric::BatteryState => Kind::Text,
+            Metric::BatteryTimeLeft => Kind::Level,
+            Metric::BluetoothDevices => Kind::Table,
+            Metric::BluetoothNearby => Kind::Table,
+            Metric::BluetoothPowered => Kind::Toggle,
+            Metric::CaptureRecording => Kind::Toggle,
+            Metric::CaptureRecordingFolder => Kind::Text,
+            Metric::CaptureRecordingFormat => Kind::Choice,
+            Metric::CaptureScreenshotFolder => Kind::Text,
+            Metric::CaptureScreenshotFormat => Kind::Choice,
+            Metric::CpuFrequency => Kind::Timeseries,
+            Metric::CpuThreadUsage => Kind::Timeseries,
+            Metric::CpuUsage => Kind::Timeseries,
+            Metric::DefaultsAgent => Kind::Choice,
+            Metric::DefaultsBrowser => Kind::Choice,
+            Metric::DefaultsEditor => Kind::Choice,
+            Metric::DefaultsTerminal => Kind::Choice,
+            Metric::DiagnosticsProblems => Kind::Table,
+            Metric::DiskRead => Kind::Timeseries,
+            Metric::DiskWritten => Kind::Timeseries,
+            Metric::DisksDrives => Kind::Table,
+            Metric::DisksMounted => Kind::Table,
+            Metric::DisplaysBrightness => Kind::Level,
+            Metric::DisplaysConnected => Kind::Table,
+            Metric::DisplaysLight => Kind::Table,
+            Metric::DisplaysNightLight => Kind::Toggle,
+            Metric::DisplaysNightLightTemperature => Kind::Level,
+            Metric::DriversFirmware => Kind::Table,
+            Metric::EnvironmentVariables => Kind::Table,
+            Metric::GpuMemoryUsed => Kind::Timeseries,
+            Metric::GpuPower => Kind::Timeseries,
+            Metric::GpuUsage => Kind::Timeseries,
+            Metric::HardwareBios => Kind::Fact,
+            Metric::HardwareForm => Kind::Fact,
+            Metric::HardwareGraphics => Kind::Table,
+            Metric::HardwareMainboard => Kind::Fact,
+            Metric::HardwareMemory => Kind::Table,
+            Metric::HardwareModel => Kind::Fact,
+            Metric::HardwareProcessor => Kind::Fact,
+            Metric::HardwareThreads => Kind::Fact,
+            Metric::HistoryCollecting => Kind::Toggle,
+            Metric::HooksScripts => Kind::Table,
+            Metric::IdleDim => Kind::Level,
+            Metric::IdleLock => Kind::Level,
+            Metric::IdleScreensaver => Kind::Level,
+            Metric::IdleScreensaverEnabled => Kind::Toggle,
+            Metric::IdleStayAwake => Kind::Toggle,
+            Metric::IdleSuspend => Kind::Level,
+            Metric::IdleSuspendInMenu => Kind::Toggle,
+            Metric::InputAcceleration => Kind::Choice,
+            Metric::InputCapsLock => Kind::Choice,
+            Metric::InputDevices => Kind::Table,
+            Metric::InputDisableWhileTyping => Kind::Toggle,
+            Metric::InputLayout => Kind::Choice,
+            Metric::InputLeftHanded => Kind::Toggle,
+            Metric::InputNaturalScroll => Kind::Toggle,
+            Metric::InputNumlock => Kind::Toggle,
+            Metric::InputRepeatDelay => Kind::Level,
+            Metric::InputRepeatRate => Kind::Level,
+            Metric::InputScrollFactor => Kind::Level,
+            Metric::InputSensitivity => Kind::Level,
+            Metric::InputTapToClick => Kind::Toggle,
+            Metric::InputTouchpadNaturalScroll => Kind::Toggle,
+            Metric::InputTouchpadScrollFactor => Kind::Level,
+            Metric::KeysShortcuts => Kind::Table,
+            Metric::MemorySwapUsed => Kind::Timeseries,
+            Metric::MemoryTotal => Kind::Fact,
+            Metric::MemoryUsage => Kind::Timeseries,
+            Metric::MemoryUsed => Kind::Timeseries,
+            Metric::NetworkAddress => Kind::Text,
+            Metric::NetworkDns => Kind::Choice,
+            Metric::NetworkDnsServers => Kind::Text,
+            Metric::NetworkGateway => Kind::Text,
+            Metric::NetworkInterfaces => Kind::Table,
+            Metric::NetworkListening => Kind::Table,
+            Metric::NetworkReceived => Kind::Timeseries,
+            Metric::NetworkSent => Kind::Timeseries,
+            Metric::NetworkVpns => Kind::Table,
+            Metric::NetworkWifi => Kind::Toggle,
+            Metric::NetworkWifiName => Kind::Text,
+            Metric::NetworkWifiNetworks => Kind::Table,
+            Metric::NotificationsDoNotDisturb => Kind::Toggle,
+            Metric::PowerProfile => Kind::Choice,
+            Metric::ProfilesSaved => Kind::Table,
+            Metric::SecurityFingerprint => Kind::Text,
+            Metric::SecurityFirewall => Kind::Toggle,
+            Metric::SecurityKey => Kind::Text,
+            Metric::SecurityPasswordlessSudo => Kind::Toggle,
+            Metric::SecuritySshServer => Kind::Toggle,
+            Metric::SensorsFans => Kind::Timeseries,
+            Metric::SensorsTemperature => Kind::Timeseries,
+            Metric::ServicesSystem => Kind::Table,
+            Metric::ServicesUser => Kind::Table,
+            Metric::SoftwarePackages => Kind::Table,
+            Metric::SoftwareUpdates => Kind::Table,
+            Metric::SystemAutomaticUpdates => Kind::Toggle,
+            Metric::SystemChannel => Kind::Fact,
+            Metric::SystemFormats => Kind::Choice,
+            Metric::SystemHostname => Kind::Text,
+            Metric::SystemKernel => Kind::Fact,
+            Metric::SystemLoad => Kind::Timeseries,
+            Metric::SystemNetworkTime => Kind::Toggle,
+            Metric::SystemOmarchy => Kind::Fact,
+            Metric::SystemProcesses => Kind::Table,
+            Metric::SystemRestartNeeded => Kind::Text,
+            Metric::SystemTimezone => Kind::Choice,
+            Metric::SystemUpdateReminder => Kind::Toggle,
+            Metric::SystemUptime => Kind::Timeseries,
+            Metric::TweaksCachePressure => Kind::Level,
+            Metric::TweaksCrashReports => Kind::Toggle,
+            Metric::TweaksDirtyBackground => Kind::Level,
+            Metric::TweaksDirtyRatio => Kind::Level,
+            Metric::TweaksFileWatches => Kind::Level,
+            Metric::TweaksSwappiness => Kind::Level,
+            Metric::TweaksTrim => Kind::Toggle,
+            Metric::WindowsAnimations => Kind::Toggle,
+            Metric::WindowsBlur => Kind::Toggle,
+            Metric::WindowsBlurSize => Kind::Level,
+            Metric::WindowsBorder => Kind::Level,
+            Metric::WindowsCorners => Kind::Choice,
+            Metric::WindowsDimInactive => Kind::Toggle,
+            Metric::WindowsGapsIn => Kind::Level,
+            Metric::WindowsGapsOut => Kind::Level,
+            Metric::WindowsInactiveOpacity => Kind::Level,
+            Metric::WindowsLayout => Kind::Choice,
+            Metric::WindowsShadow => Kind::Toggle,
+            Metric::WorkspacesBackAndForth => Kind::Toggle,
+            Metric::WorkspacesOpen => Kind::Table,
+            Metric::WorkspacesRules => Kind::Table,
+            Metric::WorkspacesSwipe => Kind::Toggle,
+        }
+    }
+
+    /// Whether Atmos can change it.
+    pub fn writable(self) -> bool {
+        matches!(
+            self,
+            Metric::AccessibilityCursorSize
+                | Metric::AccessibilityHighContrast
+                | Metric::AccessibilityReduceMotion
+                | Metric::AccessibilityZoom
+                | Metric::AccountsFullName
+                | Metric::AppearanceAccent
+                | Metric::AppearanceDark
+                | Metric::AppearanceFont
+                | Metric::AppearanceIcons
+                | Metric::AppearanceTextSize
+                | Metric::AppearanceTheme
+                | Metric::AppearanceWallpaper
+                | Metric::AudioInput
+                | Metric::AudioMicrophoneMuted
+                | Metric::AudioMicrophoneVolume
+                | Metric::AudioMuted
+                | Metric::AudioOutput
+                | Metric::AudioVolume
+                | Metric::BarBackground
+                | Metric::BarHeight
+                | Metric::BarPosition
+                | Metric::BarVisible
+                | Metric::BarWidth
+                | Metric::BatteryChargeLimit
+                | Metric::BluetoothPowered
+                | Metric::CaptureRecordingFolder
+                | Metric::CaptureRecordingFormat
+                | Metric::CaptureScreenshotFolder
+                | Metric::CaptureScreenshotFormat
+                | Metric::DefaultsAgent
+                | Metric::DefaultsBrowser
+                | Metric::DefaultsEditor
+                | Metric::DefaultsTerminal
+                | Metric::DisplaysBrightness
+                | Metric::DisplaysNightLight
+                | Metric::DisplaysNightLightTemperature
+                | Metric::IdleDim
+                | Metric::IdleLock
+                | Metric::IdleScreensaver
+                | Metric::IdleScreensaverEnabled
+                | Metric::IdleStayAwake
+                | Metric::IdleSuspend
+                | Metric::IdleSuspendInMenu
+                | Metric::InputAcceleration
+                | Metric::InputCapsLock
+                | Metric::InputDisableWhileTyping
+                | Metric::InputLayout
+                | Metric::InputLeftHanded
+                | Metric::InputNaturalScroll
+                | Metric::InputNumlock
+                | Metric::InputRepeatDelay
+                | Metric::InputRepeatRate
+                | Metric::InputScrollFactor
+                | Metric::InputSensitivity
+                | Metric::InputTapToClick
+                | Metric::InputTouchpadNaturalScroll
+                | Metric::InputTouchpadScrollFactor
+                | Metric::NetworkDns
+                | Metric::NetworkWifi
+                | Metric::NotificationsDoNotDisturb
+                | Metric::PowerProfile
+                | Metric::SecurityFirewall
+                | Metric::SecuritySshServer
+                | Metric::SystemAutomaticUpdates
+                | Metric::SystemFormats
+                | Metric::SystemHostname
+                | Metric::SystemNetworkTime
+                | Metric::SystemTimezone
+                | Metric::SystemUpdateReminder
+                | Metric::TweaksCachePressure
+                | Metric::TweaksCrashReports
+                | Metric::TweaksDirtyBackground
+                | Metric::TweaksDirtyRatio
+                | Metric::TweaksFileWatches
+                | Metric::TweaksSwappiness
+                | Metric::TweaksTrim
+                | Metric::WindowsAnimations
+                | Metric::WindowsBlur
+                | Metric::WindowsBlurSize
+                | Metric::WindowsBorder
+                | Metric::WindowsCorners
+                | Metric::WindowsDimInactive
+                | Metric::WindowsGapsIn
+                | Metric::WindowsGapsOut
+                | Metric::WindowsInactiveOpacity
+                | Metric::WindowsLayout
+                | Metric::WindowsShadow
+                | Metric::WorkspacesBackAndForth
+                | Metric::WorkspacesSwipe
+        )
+    }
+
+    /// Whether a change to it is taken back unless somebody keeps it.
+    pub fn on_trial(self) -> bool {
+        matches!(
+            self,
+            Metric::InputLayout
+                | Metric::InputLeftHanded
+        )
     }
 
     /// What its numbers are measured in.
     pub fn unit(self) -> Option<Unit> {
         match self {
+            Metric::AccessibilityCursorSize => Some(Unit::Pixels),
+            Metric::AccessibilityZoom => Some(Unit::Factor),
+            Metric::AppearanceTextSize => Some(Unit::Pixels),
+            Metric::AudioMicrophoneVolume => Some(Unit::Percent),
             Metric::AudioVolume => Some(Unit::Percent),
+            Metric::BarHeight => Some(Unit::Pixels),
+            Metric::BarWidth => Some(Unit::Pixels),
+            Metric::BatteryCharge => Some(Unit::Percent),
+            Metric::BatteryTimeLeft => Some(Unit::Seconds),
+            Metric::CpuFrequency => Some(Unit::Hertz),
             Metric::CpuThreadUsage => Some(Unit::Percent),
             Metric::CpuUsage => Some(Unit::Percent),
+            Metric::DiskRead => Some(Unit::BytesPerSecond),
+            Metric::DiskWritten => Some(Unit::BytesPerSecond),
+            Metric::DisplaysBrightness => Some(Unit::Percent),
+            Metric::DisplaysNightLightTemperature => Some(Unit::Kelvin),
+            Metric::GpuMemoryUsed => Some(Unit::Bytes),
+            Metric::GpuPower => Some(Unit::Watts),
+            Metric::GpuUsage => Some(Unit::Percent),
+            Metric::IdleDim => Some(Unit::Seconds),
+            Metric::IdleLock => Some(Unit::Seconds),
+            Metric::IdleScreensaver => Some(Unit::Seconds),
+            Metric::IdleSuspend => Some(Unit::Seconds),
+            Metric::InputRepeatDelay => Some(Unit::Milliseconds),
+            Metric::InputRepeatRate => Some(Unit::PerSecond),
+            Metric::InputScrollFactor => Some(Unit::Factor),
+            Metric::InputSensitivity => Some(Unit::Factor),
+            Metric::InputTouchpadScrollFactor => Some(Unit::Factor),
+            Metric::MemorySwapUsed => Some(Unit::Bytes),
+            Metric::MemoryUsage => Some(Unit::Percent),
+            Metric::MemoryUsed => Some(Unit::Bytes),
+            Metric::NetworkReceived => Some(Unit::BytesPerSecond),
+            Metric::NetworkSent => Some(Unit::BytesPerSecond),
+            Metric::SensorsFans => Some(Unit::Rpm),
+            Metric::SensorsTemperature => Some(Unit::Celsius),
+            Metric::SystemLoad => Some(Unit::Factor),
+            Metric::SystemUptime => Some(Unit::Seconds),
+            Metric::TweaksCachePressure => Some(Unit::Count),
+            Metric::TweaksDirtyBackground => Some(Unit::Percent),
+            Metric::TweaksDirtyRatio => Some(Unit::Percent),
+            Metric::TweaksFileWatches => Some(Unit::Count),
+            Metric::TweaksSwappiness => Some(Unit::Count),
+            Metric::WindowsBlurSize => Some(Unit::Pixels),
+            Metric::WindowsBorder => Some(Unit::Pixels),
+            Metric::WindowsGapsIn => Some(Unit::Pixels),
+            Metric::WindowsGapsOut => Some(Unit::Pixels),
+            Metric::WindowsInactiveOpacity => Some(Unit::Factor),
             _ => None,
         }
     }
@@ -92,14 +1052,618 @@ impl Metric {
     /// How often atmosd reads it while a window watches, unless something else says when.
     pub fn every(self) -> Option<Duration> {
         match self {
+            Metric::AccessibilityCursorSize => Some(Duration::from_millis(2000)),
+            Metric::AccessibilityHighContrast => Some(Duration::from_millis(2000)),
+            Metric::AccessibilityReduceMotion => Some(Duration::from_millis(2000)),
+            Metric::AccessibilityZoom => Some(Duration::from_millis(2000)),
+            Metric::AccountsFullName => Some(Duration::from_millis(5000)),
+            Metric::AccountsGroups => Some(Duration::from_millis(60000)),
+            Metric::AccountsPicture => Some(Duration::from_millis(5000)),
+            Metric::AgentsInstalled => Some(Duration::from_millis(10000)),
+            Metric::AppearanceAccent => Some(Duration::from_millis(2000)),
+            Metric::AppearanceColors => Some(Duration::from_millis(2000)),
+            Metric::AppearanceDark => Some(Duration::from_millis(2000)),
+            Metric::AppearanceFont => Some(Duration::from_millis(5000)),
+            Metric::AppearanceIcons => Some(Duration::from_millis(5000)),
+            Metric::AppearanceTextSize => Some(Duration::from_millis(2000)),
+            Metric::AppearanceTheme => Some(Duration::from_millis(2000)),
+            Metric::AppearanceThemes => Some(Duration::from_millis(60000)),
+            Metric::AppearanceWallpaper => Some(Duration::from_millis(2000)),
+            Metric::AppearanceWallpapers => Some(Duration::from_millis(2000)),
+            Metric::AppsInstalled => Some(Duration::from_millis(10000)),
+            Metric::AppsStartup => Some(Duration::from_millis(5000)),
+            Metric::AudioInput => Some(Duration::from_millis(2000)),
             Metric::AudioMicrophoneMuted => Some(Duration::from_millis(2000)),
+            Metric::AudioMicrophoneVolume => Some(Duration::from_millis(2000)),
             Metric::AudioMuted => Some(Duration::from_millis(2000)),
+            Metric::AudioOutput => Some(Duration::from_millis(2000)),
             Metric::AudioVolume => Some(Duration::from_millis(2000)),
+            Metric::BarBackground => Some(Duration::from_millis(2000)),
+            Metric::BarHeight => Some(Duration::from_millis(2000)),
+            Metric::BarPosition => Some(Duration::from_millis(2000)),
+            Metric::BarVisible => Some(Duration::from_millis(2000)),
+            Metric::BarWidth => Some(Duration::from_millis(2000)),
+            Metric::BatteryCharge => Some(Duration::from_millis(30000)),
+            Metric::BatteryChargeLimit => Some(Duration::from_millis(30000)),
+            Metric::CaptureRecording => Some(Duration::from_millis(2000)),
+            Metric::CaptureRecordingFolder => Some(Duration::from_millis(2000)),
+            Metric::CaptureRecordingFormat => Some(Duration::from_millis(2000)),
+            Metric::CaptureScreenshotFolder => Some(Duration::from_millis(2000)),
+            Metric::CaptureScreenshotFormat => Some(Duration::from_millis(2000)),
+            Metric::CpuFrequency => Some(Duration::from_millis(2000)),
             Metric::CpuThreadUsage => Some(Duration::from_millis(1000)),
             Metric::CpuUsage => Some(Duration::from_millis(1000)),
+            Metric::DefaultsAgent => Some(Duration::from_millis(5000)),
+            Metric::DefaultsBrowser => Some(Duration::from_millis(5000)),
+            Metric::DefaultsEditor => Some(Duration::from_millis(5000)),
+            Metric::DefaultsTerminal => Some(Duration::from_millis(5000)),
+            Metric::DiagnosticsProblems => Some(Duration::from_millis(15000)),
+            Metric::DiskRead => Some(Duration::from_millis(2000)),
+            Metric::DiskWritten => Some(Duration::from_millis(2000)),
+            Metric::DisksDrives => Some(Duration::from_millis(10000)),
+            Metric::DisksMounted => Some(Duration::from_millis(10000)),
+            Metric::DisplaysBrightness => Some(Duration::from_millis(15000)),
+            Metric::DisplaysConnected => Some(Duration::from_millis(2000)),
+            Metric::DisplaysLight => Some(Duration::from_millis(15000)),
+            Metric::DisplaysNightLight => Some(Duration::from_millis(2000)),
+            Metric::DisplaysNightLightTemperature => Some(Duration::from_millis(2000)),
+            Metric::DriversFirmware => Some(Duration::from_millis(21600000)),
+            Metric::EnvironmentVariables => Some(Duration::from_millis(5000)),
+            Metric::GpuMemoryUsed => Some(Duration::from_millis(2000)),
+            Metric::GpuPower => Some(Duration::from_millis(2000)),
+            Metric::GpuUsage => Some(Duration::from_millis(2000)),
+            Metric::HardwareGraphics => Some(Duration::from_millis(3600000)),
+            Metric::HardwareMemory => Some(Duration::from_millis(3600000)),
+            Metric::HooksScripts => Some(Duration::from_millis(5000)),
+            Metric::IdleDim => Some(Duration::from_millis(2000)),
+            Metric::IdleLock => Some(Duration::from_millis(2000)),
+            Metric::IdleScreensaver => Some(Duration::from_millis(2000)),
+            Metric::IdleScreensaverEnabled => Some(Duration::from_millis(2000)),
+            Metric::IdleStayAwake => Some(Duration::from_millis(2000)),
+            Metric::IdleSuspend => Some(Duration::from_millis(2000)),
+            Metric::IdleSuspendInMenu => Some(Duration::from_millis(2000)),
+            Metric::InputAcceleration => Some(Duration::from_millis(2000)),
+            Metric::InputCapsLock => Some(Duration::from_millis(2000)),
+            Metric::InputDevices => Some(Duration::from_millis(5000)),
+            Metric::InputDisableWhileTyping => Some(Duration::from_millis(2000)),
+            Metric::InputLayout => Some(Duration::from_millis(2000)),
+            Metric::InputLeftHanded => Some(Duration::from_millis(2000)),
+            Metric::InputNaturalScroll => Some(Duration::from_millis(2000)),
+            Metric::InputNumlock => Some(Duration::from_millis(2000)),
+            Metric::InputRepeatDelay => Some(Duration::from_millis(2000)),
+            Metric::InputRepeatRate => Some(Duration::from_millis(2000)),
+            Metric::InputScrollFactor => Some(Duration::from_millis(2000)),
+            Metric::InputSensitivity => Some(Duration::from_millis(2000)),
+            Metric::InputTapToClick => Some(Duration::from_millis(2000)),
+            Metric::InputTouchpadNaturalScroll => Some(Duration::from_millis(2000)),
+            Metric::InputTouchpadScrollFactor => Some(Duration::from_millis(2000)),
+            Metric::KeysShortcuts => Some(Duration::from_millis(5000)),
+            Metric::MemorySwapUsed => Some(Duration::from_millis(2000)),
+            Metric::MemoryUsage => Some(Duration::from_millis(2000)),
+            Metric::MemoryUsed => Some(Duration::from_millis(2000)),
+            Metric::NetworkAddress => Some(Duration::from_millis(2000)),
+            Metric::NetworkDns => Some(Duration::from_millis(5000)),
+            Metric::NetworkDnsServers => Some(Duration::from_millis(5000)),
+            Metric::NetworkGateway => Some(Duration::from_millis(2000)),
+            Metric::NetworkInterfaces => Some(Duration::from_millis(2000)),
+            Metric::NetworkListening => Some(Duration::from_millis(5000)),
+            Metric::NetworkReceived => Some(Duration::from_millis(2000)),
+            Metric::NetworkSent => Some(Duration::from_millis(2000)),
+            Metric::NetworkVpns => Some(Duration::from_millis(2000)),
+            Metric::NetworkWifi => Some(Duration::from_millis(2000)),
+            Metric::NetworkWifiName => Some(Duration::from_millis(2000)),
+            Metric::NetworkWifiNetworks => Some(Duration::from_millis(5000)),
+            Metric::NotificationsDoNotDisturb => Some(Duration::from_millis(2000)),
+            Metric::ProfilesSaved => Some(Duration::from_millis(5000)),
+            Metric::SecurityFingerprint => Some(Duration::from_millis(60000)),
+            Metric::SecurityFirewall => Some(Duration::from_millis(5000)),
+            Metric::SecurityKey => Some(Duration::from_millis(60000)),
+            Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(5000)),
+            Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
+            Metric::SensorsFans => Some(Duration::from_millis(2000)),
+            Metric::SensorsTemperature => Some(Duration::from_millis(2000)),
+            Metric::ServicesSystem => Some(Duration::from_millis(5000)),
+            Metric::ServicesUser => Some(Duration::from_millis(5000)),
+            Metric::SoftwarePackages => Some(Duration::from_millis(60000)),
+            Metric::SoftwareUpdates => Some(Duration::from_millis(3600000)),
+            Metric::SystemAutomaticUpdates => Some(Duration::from_millis(5000)),
+            Metric::SystemFormats => Some(Duration::from_millis(5000)),
+            Metric::SystemHostname => Some(Duration::from_millis(5000)),
+            Metric::SystemLoad => Some(Duration::from_millis(5000)),
+            Metric::SystemNetworkTime => Some(Duration::from_millis(5000)),
+            Metric::SystemProcesses => Some(Duration::from_millis(3000)),
+            Metric::SystemRestartNeeded => Some(Duration::from_millis(60000)),
+            Metric::SystemTimezone => Some(Duration::from_millis(5000)),
+            Metric::SystemUpdateReminder => Some(Duration::from_millis(5000)),
+            Metric::SystemUptime => Some(Duration::from_millis(10000)),
+            Metric::TweaksCachePressure => Some(Duration::from_millis(5000)),
+            Metric::TweaksCrashReports => Some(Duration::from_millis(5000)),
+            Metric::TweaksDirtyBackground => Some(Duration::from_millis(5000)),
+            Metric::TweaksDirtyRatio => Some(Duration::from_millis(5000)),
+            Metric::TweaksFileWatches => Some(Duration::from_millis(5000)),
+            Metric::TweaksSwappiness => Some(Duration::from_millis(5000)),
+            Metric::TweaksTrim => Some(Duration::from_millis(5000)),
+            Metric::WindowsAnimations => Some(Duration::from_millis(2000)),
+            Metric::WindowsBlur => Some(Duration::from_millis(2000)),
+            Metric::WindowsBlurSize => Some(Duration::from_millis(2000)),
+            Metric::WindowsBorder => Some(Duration::from_millis(2000)),
+            Metric::WindowsCorners => Some(Duration::from_millis(2000)),
+            Metric::WindowsDimInactive => Some(Duration::from_millis(2000)),
+            Metric::WindowsGapsIn => Some(Duration::from_millis(2000)),
+            Metric::WindowsGapsOut => Some(Duration::from_millis(2000)),
+            Metric::WindowsInactiveOpacity => Some(Duration::from_millis(2000)),
+            Metric::WindowsLayout => Some(Duration::from_millis(2000)),
+            Metric::WindowsShadow => Some(Duration::from_millis(2000)),
+            Metric::WorkspacesBackAndForth => Some(Duration::from_millis(2000)),
+            Metric::WorkspacesOpen => Some(Duration::from_millis(2000)),
+            Metric::WorkspacesRules => Some(Duration::from_millis(2000)),
+            Metric::WorkspacesSwipe => Some(Duration::from_millis(2000)),
             _ => None,
         }
     }
+
+    /// The lowest and highest value of a level, and how finely it is set.
+    pub fn range(self) -> Option<(f64, f64, f64)> {
+        match self {
+            Metric::AccessibilityCursorSize => Some((16.0, 96.0, 8.0)),
+            Metric::AccessibilityZoom => Some((1.0, 5.0, 0.25)),
+            Metric::AppearanceTextSize => Some((9.0, 20.0, 1.0)),
+            Metric::AudioMicrophoneVolume => Some((0.0, 100.0, 1.0)),
+            Metric::AudioVolume => Some((0.0, 100.0, 1.0)),
+            Metric::BarHeight => Some((20.0, 48.0, 1.0)),
+            Metric::BarWidth => Some((20.0, 48.0, 1.0)),
+            Metric::BatteryTimeLeft => Some((0.0, 86400.0, 1.0)),
+            Metric::DisplaysBrightness => Some((1.0, 100.0, 1.0)),
+            Metric::DisplaysNightLightTemperature => Some((2500.0, 5900.0, 100.0)),
+            Metric::IdleDim => Some((0.0, 3600.0, 30.0)),
+            Metric::IdleLock => Some((0.0, 3600.0, 30.0)),
+            Metric::IdleScreensaver => Some((0.0, 3600.0, 30.0)),
+            Metric::IdleSuspend => Some((0.0, 7200.0, 60.0)),
+            Metric::InputRepeatDelay => Some((150.0, 1000.0, 10.0)),
+            Metric::InputRepeatRate => Some((10.0, 100.0, 1.0)),
+            Metric::InputScrollFactor => Some((0.1, 3.0, 0.1)),
+            Metric::InputSensitivity => Some((-1.0, 1.0, 0.05)),
+            Metric::InputTouchpadScrollFactor => Some((0.1, 3.0, 0.1)),
+            Metric::TweaksCachePressure => Some((10.0, 500.0, 10.0)),
+            Metric::TweaksDirtyBackground => Some((1.0, 50.0, 1.0)),
+            Metric::TweaksDirtyRatio => Some((1.0, 80.0, 1.0)),
+            Metric::TweaksFileWatches => Some((65536.0, 2097152.0, 65536.0)),
+            Metric::TweaksSwappiness => Some((0.0, 200.0, 5.0)),
+            Metric::WindowsBlurSize => Some((1.0, 20.0, 1.0)),
+            Metric::WindowsBorder => Some((0.0, 10.0, 1.0)),
+            Metric::WindowsGapsIn => Some((0.0, 40.0, 1.0)),
+            Metric::WindowsGapsOut => Some((0.0, 60.0, 1.0)),
+            Metric::WindowsInactiveOpacity => Some((0.5, 1.0, 0.05)),
+            _ => None,
+        }
+    }
+
+    /// What a choice offers when that is always the same. Others come with the reading.
+    pub fn options(self) -> Option<&'static [&'static str]> {
+        match self {
+            Metric::AppearanceAccent => Some(&["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"]),
+            Metric::BarBackground => Some(&["none", "glassy", "opaque"]),
+            Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
+            Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
+            Metric::CaptureScreenshotFormat => Some(&["png", "jpg", "webp"]),
+            Metric::InputAcceleration => Some(&["default", "flat", "adaptive"]),
+            Metric::InputCapsLock => Some(&["omarchy", "caps", "escape", "ctrl"]),
+            Metric::PowerProfile => Some(&["power-saver", "balanced", "performance"]),
+            Metric::WindowsCorners => Some(&["theme", "sharp", "rounded"]),
+            Metric::WindowsLayout => Some(&["dwindle", "scrolling", "floating"]),
+            _ => None,
+        }
+    }
+
+    /// How far back its history goes.
+    pub fn recorded(self) -> Option<Duration> {
+        match self {
+            Metric::BatteryCharge => Some(Duration::from_secs(5184000)),
+            Metric::CpuThreadUsage => Some(Duration::from_secs(2592000)),
+            Metric::CpuUsage => Some(Duration::from_secs(2592000)),
+            Metric::DiskRead => Some(Duration::from_secs(2592000)),
+            Metric::DiskWritten => Some(Duration::from_secs(2592000)),
+            Metric::GpuPower => Some(Duration::from_secs(2592000)),
+            Metric::GpuUsage => Some(Duration::from_secs(2592000)),
+            Metric::MemoryUsage => Some(Duration::from_secs(2592000)),
+            Metric::NetworkReceived => Some(Duration::from_secs(2592000)),
+            Metric::NetworkSent => Some(Duration::from_secs(2592000)),
+            Metric::SensorsFans => Some(Duration::from_secs(2592000)),
+            Metric::SensorsTemperature => Some(Duration::from_secs(2592000)),
+            Metric::SystemLoad => Some(Duration::from_secs(2592000)),
+            _ => None,
+        }
+    }
+}
+
+/// Something to do that has no value of its own.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Action {
+    AccountsPassword,
+    AccountsSetPicture,
+    AgentsConnect,
+    AppearanceAddWallpaper,
+    AppearanceRemoveWallpaper,
+    AppsOpen,
+    AppsSetStartup,
+    AtmosReset,
+    AudioTest,
+    AudioTestMicrophone,
+    BluetoothConnect,
+    BluetoothDisconnect,
+    BluetoothForget,
+    BluetoothPair,
+    BluetoothScan,
+    CaptureRecord,
+    CaptureScreenshot,
+    CaptureStop,
+    DiagnosticsCopy,
+    DiagnosticsSave,
+    DisksEject,
+    DisplaysArrange,
+    DisplaysIdentify,
+    DisplaysSetBrightness,
+    DisplaysSetMode,
+    DisplaysSetRotation,
+    DisplaysSetScale,
+    DriversUpdateFirmware,
+    EnvironmentRemove,
+    EnvironmentSet,
+    HooksEdit,
+    HooksSet,
+    NetworkSpeedTest,
+    NetworkVpn,
+    NetworkWifiForget,
+    NetworkWifiJoin,
+    NetworkWifiLeave,
+    NetworkWifiScan,
+    NotificationsClear,
+    NotificationsTest,
+    OmafileSave,
+    OmafileUse,
+    PowerLock,
+    PowerLogOut,
+    PowerRestart,
+    PowerShutDown,
+    PowerSuspend,
+    ProfilesRemove,
+    ProfilesSave,
+    ProfilesUpdate,
+    ProfilesUse,
+    SecurityPasswordlessMinutes,
+    SecurityRemoveFingerprint,
+    SecurityRemoveKey,
+    SecuritySetUpFingerprint,
+    SecuritySetUpKey,
+    SecuritySetUpSsh,
+    ServicesDisable,
+    ServicesEnable,
+    ServicesLog,
+    ServicesRestart,
+    ServicesStart,
+    ServicesStop,
+    SoftwareAdd,
+    SoftwareRemove,
+    SystemBootColors,
+    SystemEndProcess,
+    SystemKillProcess,
+    SystemSnapshot,
+    SystemUpdate,
+    WorkspacesAssign,
+    WorkspacesRelease,
+}
+
+impl Action {
+    pub const ALL: &'static [Action] = &[
+        Action::AccountsPassword,
+        Action::AccountsSetPicture,
+        Action::AgentsConnect,
+        Action::AppearanceAddWallpaper,
+        Action::AppearanceRemoveWallpaper,
+        Action::AppsOpen,
+        Action::AppsSetStartup,
+        Action::AtmosReset,
+        Action::AudioTest,
+        Action::AudioTestMicrophone,
+        Action::BluetoothConnect,
+        Action::BluetoothDisconnect,
+        Action::BluetoothForget,
+        Action::BluetoothPair,
+        Action::BluetoothScan,
+        Action::CaptureRecord,
+        Action::CaptureScreenshot,
+        Action::CaptureStop,
+        Action::DiagnosticsCopy,
+        Action::DiagnosticsSave,
+        Action::DisksEject,
+        Action::DisplaysArrange,
+        Action::DisplaysIdentify,
+        Action::DisplaysSetBrightness,
+        Action::DisplaysSetMode,
+        Action::DisplaysSetRotation,
+        Action::DisplaysSetScale,
+        Action::DriversUpdateFirmware,
+        Action::EnvironmentRemove,
+        Action::EnvironmentSet,
+        Action::HooksEdit,
+        Action::HooksSet,
+        Action::NetworkSpeedTest,
+        Action::NetworkVpn,
+        Action::NetworkWifiForget,
+        Action::NetworkWifiJoin,
+        Action::NetworkWifiLeave,
+        Action::NetworkWifiScan,
+        Action::NotificationsClear,
+        Action::NotificationsTest,
+        Action::OmafileSave,
+        Action::OmafileUse,
+        Action::PowerLock,
+        Action::PowerLogOut,
+        Action::PowerRestart,
+        Action::PowerShutDown,
+        Action::PowerSuspend,
+        Action::ProfilesRemove,
+        Action::ProfilesSave,
+        Action::ProfilesUpdate,
+        Action::ProfilesUse,
+        Action::SecurityPasswordlessMinutes,
+        Action::SecurityRemoveFingerprint,
+        Action::SecurityRemoveKey,
+        Action::SecuritySetUpFingerprint,
+        Action::SecuritySetUpKey,
+        Action::SecuritySetUpSsh,
+        Action::ServicesDisable,
+        Action::ServicesEnable,
+        Action::ServicesLog,
+        Action::ServicesRestart,
+        Action::ServicesStart,
+        Action::ServicesStop,
+        Action::SoftwareAdd,
+        Action::SoftwareRemove,
+        Action::SystemBootColors,
+        Action::SystemEndProcess,
+        Action::SystemKillProcess,
+        Action::SystemSnapshot,
+        Action::SystemUpdate,
+        Action::WorkspacesAssign,
+        Action::WorkspacesRelease,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Action::AccountsPassword => "accounts.password",
+            Action::AccountsSetPicture => "accounts.set_picture",
+            Action::AgentsConnect => "agents.connect",
+            Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
+            Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
+            Action::AppsOpen => "apps.open",
+            Action::AppsSetStartup => "apps.set_startup",
+            Action::AtmosReset => "atmos.reset",
+            Action::AudioTest => "audio.test",
+            Action::AudioTestMicrophone => "audio.test_microphone",
+            Action::BluetoothConnect => "bluetooth.connect",
+            Action::BluetoothDisconnect => "bluetooth.disconnect",
+            Action::BluetoothForget => "bluetooth.forget",
+            Action::BluetoothPair => "bluetooth.pair",
+            Action::BluetoothScan => "bluetooth.scan",
+            Action::CaptureRecord => "capture.record",
+            Action::CaptureScreenshot => "capture.screenshot",
+            Action::CaptureStop => "capture.stop",
+            Action::DiagnosticsCopy => "diagnostics.copy",
+            Action::DiagnosticsSave => "diagnostics.save",
+            Action::DisksEject => "disks.eject",
+            Action::DisplaysArrange => "displays.arrange",
+            Action::DisplaysIdentify => "displays.identify",
+            Action::DisplaysSetBrightness => "displays.set_brightness",
+            Action::DisplaysSetMode => "displays.set_mode",
+            Action::DisplaysSetRotation => "displays.set_rotation",
+            Action::DisplaysSetScale => "displays.set_scale",
+            Action::DriversUpdateFirmware => "drivers.update_firmware",
+            Action::EnvironmentRemove => "environment.remove",
+            Action::EnvironmentSet => "environment.set",
+            Action::HooksEdit => "hooks.edit",
+            Action::HooksSet => "hooks.set",
+            Action::NetworkSpeedTest => "network.speed_test",
+            Action::NetworkVpn => "network.vpn",
+            Action::NetworkWifiForget => "network.wifi_forget",
+            Action::NetworkWifiJoin => "network.wifi_join",
+            Action::NetworkWifiLeave => "network.wifi_leave",
+            Action::NetworkWifiScan => "network.wifi_scan",
+            Action::NotificationsClear => "notifications.clear",
+            Action::NotificationsTest => "notifications.test",
+            Action::OmafileSave => "omafile.save",
+            Action::OmafileUse => "omafile.use",
+            Action::PowerLock => "power.lock",
+            Action::PowerLogOut => "power.log_out",
+            Action::PowerRestart => "power.restart",
+            Action::PowerShutDown => "power.shut_down",
+            Action::PowerSuspend => "power.suspend",
+            Action::ProfilesRemove => "profiles.remove",
+            Action::ProfilesSave => "profiles.save",
+            Action::ProfilesUpdate => "profiles.update",
+            Action::ProfilesUse => "profiles.use",
+            Action::SecurityPasswordlessMinutes => "security.passwordless_minutes",
+            Action::SecurityRemoveFingerprint => "security.remove_fingerprint",
+            Action::SecurityRemoveKey => "security.remove_key",
+            Action::SecuritySetUpFingerprint => "security.set_up_fingerprint",
+            Action::SecuritySetUpKey => "security.set_up_key",
+            Action::SecuritySetUpSsh => "security.set_up_ssh",
+            Action::ServicesDisable => "services.disable",
+            Action::ServicesEnable => "services.enable",
+            Action::ServicesLog => "services.log",
+            Action::ServicesRestart => "services.restart",
+            Action::ServicesStart => "services.start",
+            Action::ServicesStop => "services.stop",
+            Action::SoftwareAdd => "software.add",
+            Action::SoftwareRemove => "software.remove",
+            Action::SystemBootColors => "system.boot_colors",
+            Action::SystemEndProcess => "system.end_process",
+            Action::SystemKillProcess => "system.kill_process",
+            Action::SystemSnapshot => "system.snapshot",
+            Action::SystemUpdate => "system.update",
+            Action::WorkspacesAssign => "workspaces.assign",
+            Action::WorkspacesRelease => "workspaces.release",
+        }
+    }
+
+    /// What it needs to know: each name, whether it is a "number", a "flag" or "text", and
+    /// whether it must be given.
+    pub fn takes(self) -> &'static [(&'static str, &'static str, bool)] {
+        match self {
+            Action::AccountsSetPicture => &[("file", "text", true)],
+            Action::AgentsConnect => &[("id", "text", true), ("on", "flag", true)],
+            Action::AppearanceAddWallpaper => &[("file", "text", true)],
+            Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
+            Action::AppsOpen => &[("id", "text", true)],
+            Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
+            Action::BluetoothConnect => &[("address", "text", true)],
+            Action::BluetoothDisconnect => &[("address", "text", true)],
+            Action::BluetoothForget => &[("address", "text", true)],
+            Action::BluetoothPair => &[("address", "text", true)],
+            Action::CaptureRecord => &[("sound", "flag", true), ("fullscreen", "flag", true)],
+            Action::CaptureScreenshot => &[("area", "text", true)],
+            Action::DiagnosticsSave => &[("file", "text", true)],
+            Action::DisksEject => &[("device", "text", true)],
+            Action::DisplaysArrange => &[("layout", "text", true)],
+            Action::DisplaysSetBrightness => &[("display", "text", true), ("brightness", "number", true)],
+            Action::DisplaysSetMode => &[("display", "text", true), ("mode", "text", true)],
+            Action::DisplaysSetRotation => &[("display", "text", true), ("rotation", "text", true)],
+            Action::DisplaysSetScale => &[("display", "text", true), ("scale", "text", true)],
+            Action::EnvironmentRemove => &[("name", "text", true)],
+            Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
+            Action::HooksEdit => &[("path", "text", true)],
+            Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
+            Action::NetworkVpn => &[("id", "text", true), ("on", "flag", true)],
+            Action::NetworkWifiForget => &[("name", "text", true)],
+            Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],
+            Action::OmafileSave => &[("file", "text", true)],
+            Action::OmafileUse => &[("file", "text", true)],
+            Action::ProfilesRemove => &[("name", "text", true)],
+            Action::ProfilesSave => &[("name", "text", true)],
+            Action::ProfilesUpdate => &[("name", "text", true)],
+            Action::ProfilesUse => &[("name", "text", true)],
+            Action::ServicesDisable => &[("name", "text", true), ("user", "flag", true)],
+            Action::ServicesEnable => &[("name", "text", true), ("user", "flag", true)],
+            Action::ServicesLog => &[("name", "text", true), ("user", "flag", true)],
+            Action::ServicesRestart => &[("name", "text", true), ("user", "flag", true)],
+            Action::ServicesStart => &[("name", "text", true), ("user", "flag", true)],
+            Action::ServicesStop => &[("name", "text", true), ("user", "flag", true)],
+            Action::SoftwareRemove => &[("name", "text", true)],
+            Action::SystemEndProcess => &[("pid", "text", true)],
+            Action::SystemKillProcess => &[("pid", "text", true)],
+            Action::WorkspacesAssign => &[("workspace", "text", true), ("display", "text", true), ("persistent", "flag", true)],
+            Action::WorkspacesRelease => &[("workspace", "text", true)],
+            _ => &[],
+        }
+    }
+}
+
+/// A row of `agents.installed`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AgentsInstalledRow {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+    pub can_connect: bool,
+}
+
+impl Row for AgentsInstalledRow {
+    const METRIC: Metric = Metric::AgentsInstalled;
+}
+
+/// A row of `appearance.colors`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppearanceColorsRow {
+    pub name: String,
+    pub value: String,
+}
+
+impl Row for AppearanceColorsRow {
+    const METRIC: Metric = Metric::AppearanceColors;
+}
+
+/// A row of `appearance.themes`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppearanceThemesRow {
+    pub slug: String,
+    pub name: String,
+    pub dark: bool,
+    pub background: Option<String>,
+    pub foreground: Option<String>,
+    pub accent: Option<String>,
+}
+
+impl Row for AppearanceThemesRow {
+    const METRIC: Metric = Metric::AppearanceThemes;
+}
+
+/// A row of `appearance.wallpapers`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppearanceWallpapersRow {
+    pub file: String,
+    pub name: String,
+    pub preview: String,
+    pub own: bool,
+}
+
+impl Row for AppearanceWallpapersRow {
+    const METRIC: Metric = Metric::AppearanceWallpapers;
+}
+
+/// A row of `apps.installed`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppsInstalledRow {
+    pub id: String,
+    pub name: String,
+    pub comment: String,
+    pub source: String,
+    pub icon: String,
+    pub at_login: bool,
+}
+
+impl Row for AppsInstalledRow {
+    const METRIC: Metric = Metric::AppsInstalled;
+}
+
+/// A row of `apps.startup`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppsStartupRow {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub icon: String,
+    pub on: bool,
+}
+
+impl Row for AppsStartupRow {
+    const METRIC: Metric = Metric::AppsStartup;
+}
+
+/// A row of `atmos.changes`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AtmosChangesRow {
+    pub id: String,
+    pub at: f64,
+    pub when: Option<String>,
+    pub name: String,
+    pub was: Option<String>,
+    pub now: String,
+}
+
+impl Row for AtmosChangesRow {
+    const METRIC: Metric = Metric::AtmosChanges;
+}
+
+/// A row of `atmos.trials`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AtmosTrialsRow {
+    pub name: String,
+    pub until: f64,
+    pub change: Option<String>,
+}
+
+impl Row for AtmosTrialsRow {
+    const METRIC: Metric = Metric::AtmosTrials;
 }
 
 /// A row of `bluetooth.devices`.
@@ -107,10 +1671,362 @@ impl Metric {
 pub struct BluetoothDevicesRow {
     pub address: String,
     pub name: String,
+    pub kind: String,
     pub connected: bool,
     pub battery: Option<f64>,
 }
 
 impl Row for BluetoothDevicesRow {
     const METRIC: Metric = Metric::BluetoothDevices;
+}
+
+/// A row of `bluetooth.nearby`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct BluetoothNearbyRow {
+    pub address: String,
+    pub name: String,
+    pub kind: String,
+}
+
+impl Row for BluetoothNearbyRow {
+    const METRIC: Metric = Metric::BluetoothNearby;
+}
+
+/// A row of `diagnostics.problems`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DiagnosticsProblemsRow {
+    pub name: String,
+    pub reason: String,
+}
+
+impl Row for DiagnosticsProblemsRow {
+    const METRIC: Metric = Metric::DiagnosticsProblems;
+}
+
+/// A row of `disks.drives`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DisksDrivesRow {
+    pub device: String,
+    pub model: String,
+    pub size: f64,
+    pub kind: String,
+    pub health: String,
+    pub ejects: Option<bool>,
+    pub temperature: Option<f64>,
+    pub worn: Option<f64>,
+    pub hours: Option<f64>,
+}
+
+impl Row for DisksDrivesRow {
+    const METRIC: Metric = Metric::DisksDrives;
+}
+
+/// A row of `disks.mounted`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DisksMountedRow {
+    pub path: String,
+    pub device: String,
+    pub kind: String,
+    pub size: f64,
+    pub used: f64,
+    pub free: f64,
+}
+
+impl Row for DisksMountedRow {
+    const METRIC: Metric = Metric::DisksMounted;
+}
+
+/// A row of `displays.connected`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DisplaysConnectedRow {
+    pub name: String,
+    pub title: String,
+    pub on: bool,
+    pub mode: String,
+    pub modes: String,
+    pub scale: f64,
+    pub scales: String,
+    pub rotation: String,
+    pub focused: bool,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Row for DisplaysConnectedRow {
+    const METRIC: Metric = Metric::DisplaysConnected;
+}
+
+/// A row of `displays.light`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DisplaysLightRow {
+    pub name: String,
+    pub brightness: f64,
+}
+
+impl Row for DisplaysLightRow {
+    const METRIC: Metric = Metric::DisplaysLight;
+}
+
+/// A row of `drivers.firmware`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DriversFirmwareRow {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub available: String,
+}
+
+impl Row for DriversFirmwareRow {
+    const METRIC: Metric = Metric::DriversFirmware;
+}
+
+/// A row of `environment.variables`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct EnvironmentVariablesRow {
+    pub name: String,
+    pub value: String,
+    pub mine: bool,
+}
+
+impl Row for EnvironmentVariablesRow {
+    const METRIC: Metric = Metric::EnvironmentVariables;
+}
+
+/// A row of `hardware.graphics`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct HardwareGraphicsRow {
+    pub address: String,
+    pub name: String,
+    pub driver: String,
+    pub memory: Option<f64>,
+}
+
+impl Row for HardwareGraphicsRow {
+    const METRIC: Metric = Metric::HardwareGraphics;
+}
+
+/// A row of `hardware.memory`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct HardwareMemoryRow {
+    pub slot: String,
+    pub size: f64,
+    pub kind: String,
+    pub speed: String,
+    pub maker: String,
+}
+
+impl Row for HardwareMemoryRow {
+    const METRIC: Metric = Metric::HardwareMemory;
+}
+
+/// A row of `hooks.scripts`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct HooksScriptsRow {
+    pub path: String,
+    pub name: String,
+    pub event: String,
+    pub on: bool,
+}
+
+impl Row for HooksScriptsRow {
+    const METRIC: Metric = Metric::HooksScripts;
+}
+
+/// A row of `input.devices`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct InputDevicesRow {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
+impl Row for InputDevicesRow {
+    const METRIC: Metric = Metric::InputDevices;
+}
+
+/// A row of `keys.shortcuts`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct KeysShortcutsRow {
+    pub id: String,
+    pub keys: String,
+    pub does: String,
+    pub also: String,
+}
+
+impl Row for KeysShortcutsRow {
+    const METRIC: Metric = Metric::KeysShortcuts;
+}
+
+/// A row of `network.interfaces`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct NetworkInterfacesRow {
+    pub name: String,
+    pub kind: String,
+    pub state: String,
+    pub connection: String,
+    pub address: String,
+    pub hardware: String,
+}
+
+impl Row for NetworkInterfacesRow {
+    const METRIC: Metric = Metric::NetworkInterfaces;
+}
+
+/// A row of `network.listening`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct NetworkListeningRow {
+    pub id: String,
+    pub protocol: String,
+    pub port: f64,
+    pub address: String,
+    pub program: String,
+    pub app: String,
+    pub open: bool,
+}
+
+impl Row for NetworkListeningRow {
+    const METRIC: Metric = Metric::NetworkListening;
+}
+
+/// A row of `network.vpns`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct NetworkVpnsRow {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub on: bool,
+}
+
+impl Row for NetworkVpnsRow {
+    const METRIC: Metric = Metric::NetworkVpns;
+}
+
+/// A row of `network.wifi_networks`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct NetworkWifiNetworksRow {
+    pub name: String,
+    pub signal: f64,
+    pub secure: bool,
+    pub connected: bool,
+    pub saved: bool,
+}
+
+impl Row for NetworkWifiNetworksRow {
+    const METRIC: Metric = Metric::NetworkWifiNetworks;
+}
+
+/// A row of `profiles.saved`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct ProfilesSavedRow {
+    pub name: String,
+    pub settings: f64,
+    pub active: bool,
+    pub differs: String,
+}
+
+impl Row for ProfilesSavedRow {
+    const METRIC: Metric = Metric::ProfilesSaved;
+}
+
+/// A row of `services.system`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct ServicesSystemRow {
+    pub name: String,
+    pub about: String,
+    pub state: String,
+    pub running: bool,
+    pub failed: bool,
+    pub at_start: bool,
+    pub can_enable: bool,
+}
+
+impl Row for ServicesSystemRow {
+    const METRIC: Metric = Metric::ServicesSystem;
+}
+
+/// A row of `services.user`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct ServicesUserRow {
+    pub name: String,
+    pub about: String,
+    pub state: String,
+    pub running: bool,
+    pub failed: bool,
+    pub at_start: bool,
+    pub can_enable: bool,
+}
+
+impl Row for ServicesUserRow {
+    const METRIC: Metric = Metric::ServicesUser;
+}
+
+/// A row of `software.packages`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct SoftwarePackagesRow {
+    pub name: String,
+    pub version: String,
+    pub about: String,
+    pub size: f64,
+    pub source: String,
+}
+
+impl Row for SoftwarePackagesRow {
+    const METRIC: Metric = Metric::SoftwarePackages;
+}
+
+/// A row of `software.updates`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct SoftwareUpdatesRow {
+    pub name: String,
+    pub version: String,
+    pub available: String,
+}
+
+impl Row for SoftwareUpdatesRow {
+    const METRIC: Metric = Metric::SoftwareUpdates;
+}
+
+/// A row of `system.processes`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct SystemProcessesRow {
+    pub pid: String,
+    pub name: String,
+    pub user: String,
+    pub cpu: f64,
+    pub memory: f64,
+    pub own: bool,
+    pub parts: f64,
+    pub app: String,
+    pub icon: String,
+}
+
+impl Row for SystemProcessesRow {
+    const METRIC: Metric = Metric::SystemProcesses;
+}
+
+/// A row of `workspaces.open`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct WorkspacesOpenRow {
+    pub name: String,
+    pub display: String,
+    pub windows: f64,
+}
+
+impl Row for WorkspacesOpenRow {
+    const METRIC: Metric = Metric::WorkspacesOpen;
+}
+
+/// A row of `workspaces.rules`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct WorkspacesRulesRow {
+    pub workspace: String,
+    pub display: String,
+    pub persistent: bool,
+    pub removable: bool,
+}
+
+impl Row for WorkspacesRulesRow {
+    const METRIC: Metric = Metric::WorkspacesRules;
 }

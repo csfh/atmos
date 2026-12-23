@@ -17,6 +17,20 @@ fn home(name: &str, default: &str) -> Option<PathBuf> {
     var(name).or_else(|| Some(var("HOME")?.join(default)))
 }
 
+/// A path as it is written in a sentence, with `~` for the home folder.
+pub fn short(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    shortened(path, &home)
+}
+
+fn shortened(path: &str, home: &str) -> String {
+    let home = home.trim_end_matches('/');
+    match path.strip_prefix(home).filter(|_| !home.is_empty()) {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("~{rest}"),
+        _ => path.into(),
+    }
+}
+
 /// Where windows and commands reach atmosd.
 pub fn socket() -> Option<PathBuf> {
     Some(var("XDG_RUNTIME_DIR")?.join(ID).join("atmosd.sock"))
@@ -46,6 +60,11 @@ pub fn config() -> Option<PathBuf> {
     home("XDG_CONFIG_HOME", ".config")
 }
 
+/// What the window remembers about itself.
+pub fn window() -> Option<PathBuf> {
+    Some(config()?.join(ID).join("window.json"))
+}
+
 /// Omarchy's state, where the original Atmos keeps some of its own.
 pub fn omarchy_state() -> Option<PathBuf> {
     Some(home("XDG_STATE_HOME", ".local/state")?.join("omarchy"))
@@ -54,4 +73,27 @@ pub fn omarchy_state() -> Option<PathBuf> {
 /// The unit file of the login service.
 pub fn service() -> Option<PathBuf> {
     Some(config()?.join("systemd/user").join(format!("{UNIT}.service")))
+}
+
+/// The atmosd that came with this program: next to it, or in `bin` of the source.
+pub fn atmosd() -> Option<PathBuf> {
+    let beside = std::env::current_exe().ok()?.parent()?.join("atmosd");
+    [beside, PathBuf::from("bin/atmosd")].into_iter().find(|file| file.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_home_folder_is_a_tilde() {
+        for home in ["/home/me", "/home/me/"] {
+            assert_eq!(shortened("/home/me/Shots", home), "~/Shots");
+            assert_eq!(shortened("/home/me", home), "~");
+            assert_eq!(shortened("/home/mercy/Shots", home), "/home/mercy/Shots");
+            assert_eq!(shortened("/mnt/home/me", home), "/mnt/home/me");
+        }
+        assert_eq!(shortened("/srv", ""), "/srv");
+        assert_eq!(shortened("/srv", "/"), "/srv");
+    }
 }

@@ -1,0 +1,1232 @@
+## accessibility.cursor_size 32
+$ gsettings set org.gnome.desktop.interface cursor-size 32
+$ hyprctl setcursor Bibata 32
+/home/user/.config/hypr/atmos.lua
+  +hl.env("XCURSOR_SIZE", "32") hl.env("HYPRCURSOR_SIZE", "32") -- atmos:cursor.size
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## accessibility.high_contrast true
+$ gsettings set org.gnome.desktop.a11y.interface high-contrast true
+
+## accessibility.reduce_motion true
+$ gsettings set org.gnome.desktop.interface enable-animations false
+
+## accessibility.zoom 1.5
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ cursor = { zoom_factor = 1.5 } }) -- atmos:cursor.zoom_factor
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## accounts.full_name Other Name
+$ admin usermod --comment Other Name user
+
+## appearance.accent red
+$ gsettings set org.gnome.desktop.interface accent-color red
+
+## appearance.dark false
+$ gsettings set org.gnome.desktop.interface gtk-theme Adwaita
+$ gsettings set org.gnome.desktop.interface color-scheme prefer-light
+
+## appearance.font JetBrainsMono Nerd Font
+$ omarchy-font-set JetBrainsMono Nerd Font
+
+## appearance.icons Papercraft
+$ omarchy-icons-set Papercraft
+
+## appearance.text_size 15
+$ omarchy-display-text-size 15
+
+## appearance.theme catppuccin-latte
+$ omarchy-theme-set catppuccin-latte
+
+## appearance.wallpaper /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
+$ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
+
+## audio.input mic
+$ omarchy-audio-input-set-default 3 mic
+
+## audio.output speakers
+$ omarchy-audio-output-set-default 1 speakers
+
+## audio.muted false
+$ wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+
+## audio.microphone_muted true
+$ wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1
+
+## audio.volume 30
+$ wpctl set-volume @DEFAULT_AUDIO_SINK@ 30%
+
+## audio.microphone_volume 70
+$ wpctl set-volume @DEFAULT_AUDIO_SOURCE@ 70%
+
+## bar.background none
+$ omarchy-bar background none
+
+## bar.position top
+$ omarchy-bar position top
+
+## bar.visible false
+$ omarchy-toggle-bar on
+
+## bar.height 28
+/home/user/.config/omarchy/shell.toml
+  +size-horizontal = 28
+
+## bar.width 40
+/home/user/.config/omarchy/shell.toml
+  -size-vertical = 34 # wide
+  +size-vertical = 40
+
+## battery.charge_limit false
+$ omarchy-battery-limit off
+
+## bluetooth.powered false
+$ omarchy-bluetooth-power off
+
+## capture.recording_folder ~/Clips
+/home/user/.config/hypr/atmos.lua
+  +hl.env("OMARCHY_SCREENRECORD_DIR", "/home/user/Clips") -- atmos:env.OMARCHY_SCREENRECORD_DIR
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## capture.recording_format webm
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "capture.recording_format": "webm"
+  +}
+
+## capture.screenshot_format jpg
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "capture.screenshot_format": "jpg"
+  +}
+
+## capture.screenshot_folder /data/shots
+/home/user/.config/hypr/atmos.lua
+  -hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
+  +hl.env("OMARCHY_SCREENSHOT_DIR", "/data/shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## defaults.agent pi
+$ omarchy-default-agent --select pi
+
+## defaults.browser chromium
+$ omarchy-default-browser chromium
+
+## defaults.editor nvim
+$ omarchy-default-editor nvim
+
+## defaults.terminal foot
+$ omarchy-default-terminal foot
+
+## displays.brightness 40
+$ omarchy-brightness-display --no-osd 40%
+
+## displays.night_light false
+$ omarchy-toggle-nightlight
+
+## displays.night_light_temperature 3500
+$ hyprctl hyprsunset temperature 3500
+
+## idle.dim 120
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "idle.dim": 120
+  +}
+
+## idle.lock 900
+$ omarchy-shell shell reloadConfig
+/home/user/.config/omarchy/shell.json
+  -  "idle": {
+  -    "lock": 600
+  -  },
+  +  },
+  +  "idle": {
+  +    "lock": 900
+
+## idle.screensaver 0
+$ omarchy-shell shell reloadConfig
+/home/user/.config/omarchy/shell.json
+  -  "idle": {
+  -    "lock": 600
+  -  },
+  +  },
+  +  "idle": {
+  +    "lock": 600,
+  +    "screensaver": 0
+
+## idle.screensaver_enabled true
+$ omarchy-toggle-screensaver
+
+## idle.stay_awake false
+$ omarchy-toggle-idle allow-idle
+
+## idle.suspend 1800
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "idle.suspend": 1800
+  +}
+
+## idle.suspend_in_menu false
+$ omarchy-toggle-suspend
+
+## input.acceleration flat
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { accel_profile = "flat" } }) -- atmos:input.accel_profile
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.caps_lock ctrl
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { kb_options = "grp:alts_toggle,ctrl:nocaps" } }) -- atmos:input.kb_options
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.disable_while_typing false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { touchpad = { disable_while_typing = false } } }) -- atmos:input.touchpad.disable_while_typing
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.layout dk
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { kb_layout = "dk" } }) -- atmos:input.kb_layout
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.left_handed true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { left_handed = true } }) -- atmos:input.left_handed
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.natural_scroll true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { natural_scroll = true } }) -- atmos:input.natural_scroll
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.numlock false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { numlock_by_default = false } }) -- atmos:input.numlock_by_default
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.repeat_delay 300
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { repeat_delay = 300 } }) -- atmos:input.repeat_delay
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.repeat_rate 50
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { repeat_rate = 50 } }) -- atmos:input.repeat_rate
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.scroll_factor 1.5
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { scroll_factor = 1.5 } }) -- atmos:input.scroll_factor
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.sensitivity 0.1
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { sensitivity = 0.1 } }) -- atmos:input.sensitivity
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.tap_to_click false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { touchpad = { tap_to_click = false } } }) -- atmos:input.touchpad.tap_to_click
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.touchpad_natural_scroll false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { touchpad = { natural_scroll = false } } }) -- atmos:input.touchpad.natural_scroll
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.touchpad_scroll_factor 0.5
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { touchpad = { scroll_factor = 0.5 } } }) -- atmos:input.touchpad.scroll_factor
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## network.dns Google
+$ omarchy-dns Google
+
+## network.wifi false
+$ omarchy-network-wifi off
+
+## notifications.do_not_disturb false
+$ omarchy-shell notifications setDnd off
+
+## power.profile balanced
+$ omarchy-powerprofiles-set autodetect balanced
+
+## security.firewall false
+$ admin ufw disable
+
+## security.ssh_server false
+$ systemctl disable --now sshd.service
+
+## system.automatic_updates true
+$ admin sh -s
+
+## system.formats en-US
+$ omarchy-region-formats en-US
+
+## system.hostname desk
+$ hostnamectl set-hostname desk
+
+## system.network_time false
+$ timedatectl set-ntp false
+
+## system.timezone America/New_York
+$ timedatectl set-timezone America/New_York
+
+## system.update_reminder true
+$ systemctl --user daemon-reload
+$ systemctl --user enable --now atmos-updates.timer
+/home/user/.config/systemd/user/atmos-updates.service
+  +# Written by Atmos.
+  +[Unit]
+  +Description=Tell when updates are ready
+  +
+  +[Service]
+  +Type=oneshot
+  +ExecStart=/bin/sh -c 'n=$$(checkupdates --nocolor | wc -l); [ "$$n" -eq 0 ] || notify-send --app-name=Atmos "Updates are ready" "$$n packages can be updated. Open Atmos or run omarchy update."'
+/home/user/.config/systemd/user/atmos-updates.timer
+  +# Written by Atmos.
+  +[Unit]
+  +Description=Look for updates every day
+  +
+  +[Timer]
+  +OnCalendar=daily
+  +Persistent=true
+  +RandomizedDelaySec=1h
+  +
+  +[Install]
+  +WantedBy=timers.target
+
+## tweaks.cache_pressure 50
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+
+## tweaks.crash_reports false
+$ omarchy-toggle-crash-capture
+
+## tweaks.dirty_background 5
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+
+## tweaks.dirty_ratio 10
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+
+## tweaks.dirty_ratio 0
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && { sysctl -q --system || :; }
+
+## tweaks.file_watches 1.048576e+06
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+
+## tweaks.swappiness 10
+$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+
+## tweaks.trim true
+$ systemctl enable --now fstrim.timer
+
+## windows.animations false
+$ omarchy-toggle-animations off
+
+## windows.blur false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { blur = { enabled = false } } }) -- atmos:decoration.blur.enabled
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.blur_size 8
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { blur = { size = 8 } } }) -- atmos:decoration.blur.size
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.border 3
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { border_size = 3 } }) -- atmos:general.border_size
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.corners sharp
+$ omarchy-hyprland-corners sharp
+
+## windows.dim_inactive true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { dim_inactive = true } }) -- atmos:decoration.dim_inactive
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.gaps_in 9
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { gaps_in = 9 } }) -- atmos:general.gaps_in
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.gaps_out 20
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { gaps_out = 20 } }) -- atmos:general.gaps_out
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.inactive_opacity 0.9
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { inactive_opacity = 0.9 } }) -- atmos:decoration.inactive_opacity
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.layout dwindle
+$ omarchy-hyprland-workspace-layout-default dwindle
+
+## windows.shadow true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { shadow = { enabled = true } } }) -- atmos:decoration.shadow.enabled
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## workspaces.back_and_forth true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ binds = { workspace_back_and_forth = true } }) -- atmos:binds.workspace_back_and_forth
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## workspaces.swipe false
+/home/user/.config/hypr/atmos.lua
+  -hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" }) -- atmos:workspaces.swipe
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## accounts.password []
+says: Type the new password in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation passwd
+
+## accounts.set_picture [file:/data/me.png]
+logs: 
+/home/user/.face
+  -PNG
+  \ No newline at end of file
+  +GIF8 a picture
+  \ No newline at end of file
+/home/user/.face.icon
+  +GIF8 a picture
+  \ No newline at end of file
+
+## agents.connect [id:claude on:false]
+logs: Claude Code: Off
+$ claude mcp remove --scope user atmos
+
+## agents.connect [id:cursor-agent on:true]
+logs: Cursor: On
+/home/user/.cursor/mcp.json
+  -{"mcpServers":{"other":{"command":"x"}},"kept":1}
+  +{
+  +  "kept": 1,
+  +  "mcpServers": {
+  +    "atmos": {
+  +      "args": [
+  +        "mcp"
+  +      ],
+  +      "command": "atmos"
+  +    },
+  +    "other": {
+  +      "command": "x"
+  +    }
+  +  }
+  +}
+
+## agents.connect [id:copilot on:true]
+logs: GitHub Copilot: On
+$ copilot mcp add atmos -- atmos mcp
+
+## agents.connect [id:grok on:false]
+logs: Grok: Off
+$ grok mcp remove --scope user atmos
+
+## agents.connect [id:pi on:true]
+logs: Pi: On
+/home/user/.pi/agent/mcp.json
+  +{
+  +  "mcpServers": {
+  +    "atmos": {
+  +      "args": [
+  +        "mcp"
+  +      ],
+  +      "command": "atmos"
+  +    }
+  +  }
+  +}
+
+## agents.connect [id:opencode on:true]
+refused: add an MCP server in OpenCode that runs: atmos mcp
+
+## apps.open [id:firefox]
+$ systemd-run --user --quiet --collect -- gtk-launch firefox
+
+## apps.set_startup [id:firefox on:true]
+logs: Firefox: On
+/home/user/.config/autostart/firefox.desktop
+  +[Desktop Entry]
+  +X-Atmos=true
+  +Type=Application
+  +Name=Firefox
+  +Icon=atmos-test-browser
+  +Comment=Browse the web
+  +Exec=firefox %u
+  +
+  +[Desktop Action new]
+  +Name=New window
+
+## apps.set_startup [id:notes on:false]
+logs: Notes: Off
+/home/user/.config/autostart/notes.desktop
+  +Hidden=true
+
+## apps.set_startup [id:tray on:true]
+logs: Tray: On
+/home/user/.config/autostart/tray.desktop
+  -[Desktop Entry]
+  -X-Atmos=true
+  -Hidden=true
+
+## apps.set_startup [id:keyring on:false]
+logs: Keyring: Off
+/home/user/.config/autostart/keyring.desktop
+  +[Desktop Entry]
+  +X-Atmos=true
+  +Hidden=true
+
+## bluetooth.scan []
+says: Found one device. It stays in the list for half a minute.
+$ bluetoothctl --timeout 12 scan on
+
+## bluetooth.pair [address:00:00:00:00:00:04]
+logs: Speaker
+$ omarchy-bluetooth-device pair 00:00:00:00:00:04
+
+## bluetooth.connect [address:00:00:00:00:00:01]
+$ omarchy-bluetooth-device connect 00:00:00:00:00:01
+
+## bluetooth.disconnect [address:00:00:00:00:00:02]
+$ omarchy-bluetooth-device disconnect 00:00:00:00:00:02
+
+## bluetooth.forget [address:00:00:00:00:00:01]
+logs: Keyboard
+$ omarchy-bluetooth-device forget 00:00:00:00:00:01
+
+## capture.record [fullscreen:false sound:true]
+$ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenrecording --with-desktop-audio
+
+## capture.screenshot [area:region]
+$ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenshot region
+
+## capture.stop []
+$ omarchy-capture-screenrecording --stop-recording
+
+## diagnostics.copy []
+says: The report is on the clipboard.
+$ wl-copy
+
+## diagnostics.save [file:~/atmos-report.md]
+says: Saved to /home/user/atmos-report.md
+/home/user/atmos-report.md
+  +# Atmos report
+  +
+  +- Omarchy: 4.6.1-1
+  +- Channel: stable
+  +- Kernel: 7.3.10-1-omarchy
+  +- Machine: Framework Laptop 13
+  +- Processor: AMD Ryzen 7 7840U
+  +- Memory: 15.3 GB
+  +- BIOS: 03.06 (2026-07-13)
+  +- Theme: tokyo-night
+  +- Restart needed: Yes, the kernel was updated
+  +- Graphics: AMD Radeon RX 7600 (amdgpu)
+  +- Graphics: NVIDIA GeForce RTX 4060 Max-Q (nvidia)
+  +- Display: 2256x1504@60 at scale 1.57
+  +
+  +## Problems
+  +
+  +- disk /run/media/…/My stick: 99 % full
+  +- disk sda: Old is failing. Copy what matters off it soon.
+  +- services.system sys-bad.service: This service failed
+  +- services.user usr-bad.service: This service failed
+
+## disks.eject [device:sdc]
+says: You can take out Ultra now.
+$ udisksctl unmount --no-user-interaction -b /dev/sdc1
+$ udisksctl unmount --no-user-interaction -b /dev/mapper/luks-1
+$ udisksctl lock --no-user-interaction -b /dev/sdc2
+$ udisksctl power-off --no-user-interaction -b /dev/sdc
+
+## disks.eject [device:sda]
+refused: "sda" is not a drive that can be ejected
+
+## disks.eject [device:nvme0n1]
+refused: "nvme0n1" is not a drive that can be ejected
+
+## displays.arrange [layout:eDP-1=0x0]
+refused: there is only one display
+
+## displays.identify []
+$ systemd-run --user --quiet --collect --setenv=ATMOS_DISPLAYS={"eDP-1":"Built-in display"} --setenv=ATMOS_BACKGROUND=#1a1b26 --setenv=ATMOS_FOREGROUND=#a9b1d6 -- qs --no-duplicate --path /home/user/.local/state/atmos/identify.qml
+/home/user/.local/state/atmos/identify.qml
+  +// The name of every display on that display, for a few seconds. Hyprland's own notifications
+  +// are only on the display in use. atmosd writes this file and starts it with Quickshell.
+  +import QtQuick
+  +import Quickshell
+  +import Quickshell.Wayland
+  +
+  +ShellRoot {
+  +    id: root
+  +
+  +    // What each display is called, by where it is plugged in.
+  +    readonly property var titles: JSON.parse(Quickshell.env("ATMOS_DISPLAYS") || "{}")
+  +    readonly property color back: Quickshell.env("ATMOS_BACKGROUND") || "#1a1b26"
+  +    readonly property color front: Quickshell.env("ATMOS_FOREGROUND") || "#ffffff"
+  +
+  +    Timer {
+  +        running: true
+  +        interval: 4000
+  +        onTriggered: Qt.quit()
+  +    }
+  +
+  +    Variants {
+  +        model: Quickshell.screens
+  +
+  +        PanelWindow {
+  +            id: panel
+  +            required property var modelData
+  +
+  +            screen: modelData
+  +            implicitWidth: card.width
+  +            implicitHeight: card.height
+  +            color: "transparent"
+  +            exclusionMode: ExclusionMode.Ignore
+  +            WlrLayershell.layer: WlrLayer.Overlay
+  +            WlrLayershell.namespace: "atmos-identify"
+  +            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+  +            // Clicks go to what is below.
+  +            mask: Region {}
+  +
+  +            Rectangle {
+  +                id: card
+  +                width: Math.min(words.implicitWidth + 96, panel.modelData.width - 48)
+  +                height: words.implicitHeight + 64
+  +                radius: 20
+  +                color: root.back
+  +                border.width: 1
+  +                border.color: Qt.alpha(root.front, 0.2)
+  +
+  +                Column {
+  +                    id: words
+  +                    anchors.centerIn: parent
+  +                    spacing: 8
+  +
+  +                    Text {
+  +                        anchors.horizontalCenter: parent.horizontalCenter
+  +                        text: root.titles[panel.modelData.name] || panel.modelData.name
+  +                        textFormat: Text.PlainText
+  +                        color: root.front
+  +                        font.pixelSize: 44
+  +                        font.weight: Font.DemiBold
+  +                    }
+  +                    Text {
+  +                        anchors.horizontalCenter: parent.horizontalCenter
+  +                        visible: !!root.titles[panel.modelData.name]
+  +                        text: panel.modelData.name
+  +                        textFormat: Text.PlainText
+  +                        color: Qt.alpha(root.front, 0.75)
+  +                        font.pixelSize: 22
+  +                    }
+  +                }
+  +            }
+  +        }
+  +    }
+  +}
+
+## displays.set_mode [display:eDP-1 mode:1920x1080@60]
+logs: Built-in display: 2256 × 1504 at 60 Hz → 1920 × 1080 at 60 Hz
+$ omarchy-hyprland-monitor-resolution --monitor eDP-1 1920x1080@60
+
+## displays.set_rotation [display:eDP-1 rotation:90]
+logs: Built-in display: 0° → 90°
+$ omarchy-hyprland-monitor-rotate --monitor eDP-1 90
+
+## displays.set_scale [display:eDP-1 scale:2]
+logs: Built-in display: 1.57× → 2×
+$ omarchy-hyprland-monitor-scaling --monitor eDP-1 2
+
+## drivers.update_firmware []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
+
+## environment.set [name:MOZ_LOG value:a "b" \c]
+logs: MOZ_LOG
+says: Programs that you open from now on have it.
+/home/user/.config/hypr/atmos.lua
+  +hl.env("MOZ_LOG", "a \"b\" \\c") -- atmos:env.MOZ_LOG
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## environment.remove [name:OMARCHY_SCREENSHOT_DIR]
+logs: OMARCHY_SCREENSHOT_DIR
+says: It is gone after the next login.
+/home/user/.config/hypr/atmos.lua
+  -hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## hooks.edit [path:theme-set]
+$ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
+
+## hooks.set [on:true path:font-set.d/show.sample]
+logs: font-set.d/show.sample: On
+/home/user/.config/omarchy/hooks/font-set.d/show
+  +x
+  \ No newline at end of file
+/home/user/.config/omarchy/hooks/font-set.d/show.sample
+  -x
+  \ No newline at end of file
+
+## hooks.set [on:false path:theme-set]
+logs: theme-set: Off
+/home/user/.config/omarchy/hooks/theme-set
+  -x
+  \ No newline at end of file
+/home/user/.config/omarchy/hooks/theme-set.sample
+  +x
+  \ No newline at end of file
+
+## network.speed_test []
+refused: the speed test gave no result
+$ omarchy-network-speedtest down
+
+## network.vpn [id:0a on:true]
+$ nmcli connection up uuid 0a
+
+## network.vpn [id:tailscale on:false]
+$ tailscale down
+
+## network.wifi_forget [name:Cafe]
+logs: Cafe
+$ omarchy-network-wifi forget --ssid Cafe
+
+## network.wifi_join [name:Neighbour password:not-in-the-command]
+logs: Neighbour
+$ omarchy-network-wifi connect --password-stdin -- Neighbour
+
+## network.wifi_join [name:Cafe]
+logs: Cafe
+$ omarchy-network-wifi connect -- Cafe
+
+## network.wifi_join [name:Attic password:not-in-the-command]
+logs: Attic
+$ omarchy-network-wifi connect --hidden --password-stdin -- Attic
+
+## network.wifi_join [name:Neighbour password:short]
+refused: a password is 8 to 63 characters
+
+## network.wifi_leave []
+$ omarchy-network-wifi disconnect
+
+## network.wifi_scan []
+says: 3 networks are in reach.
+$ omarchy-network-wifi scan --json
+
+## appearance.add_wallpaper [file:/data/me.png]
+logs: Me
+$ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/me.png
+/home/user/.config/omarchy/backgrounds/tokyo-night/me.png
+  +GIF8 a picture
+  \ No newline at end of file
+
+## appearance.add_wallpaper [file:/data/my_dog.jpg]
+logs: My Dog
+$ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog-2.jpg
+/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog-2.jpg
+  +GIF8 another dog
+  \ No newline at end of file
+
+## appearance.remove_wallpaper [file:/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg]
+logs: My Dog
+$ gio trash /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
+
+## atmos.reset []
+says: Answer in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation atmos reset
+
+## audio.test []
+$ pw-play --raw --format s16 --rate 48000 --channels 2 -
+
+## audio.test_microphone []
+$ sh -c pw-record --raw --format s16 --rate 48000 --channels 1 - | head -c 288000
+$ pw-play --raw --format s16 --rate 48000 --channels 1 -
+
+## notifications.clear []
+$ omarchy-shell notifications dismissAll
+
+## notifications.test []
+$ omarchy-notification-send Atmos This is what a notification looks like.
+
+## omafile.save [file:~/omafile.md]
+says: Saved to /home/user/omafile.md
+/home/user/omafile.md
+  +# My Omarchy
+  +
+  +Open this file on the Omafile page of Atmos to use these settings.
+  +
+  +```json omafile
+  +{
+  +  "accessibility.cursor_size": 24,
+  +  "accessibility.high_contrast": false,
+  +  "accessibility.reduce_motion": false,
+  +  "appearance.accent": "teal",
+  +  "appearance.dark": true,
+  +  "appearance.font": "Fira Code",
+  +  "appearance.icons": "Arcade",
+  +  "appearance.text_size": 13,
+  +  "appearance.theme": "tokyo-night",
+  +  "bar.background": "glassy",
+  +  "bar.height": 30,
+  +  "bar.position": "bottom",
+  +  "bar.visible": true,
+  +  "bar.width": 34,
+  +  "capture.recording_format": "mp4",
+  +  "capture.screenshot_format": "png",
+  +  "defaults.browser": "firefox",
+  +  "defaults.editor": "zed",
+  +  "defaults.terminal": "foot",
+  +  "displays.night_light": true,
+  +  "idle.dim": 0,
+  +  "idle.lock": 600,
+  +  "idle.screensaver": 150,
+  +  "idle.screensaver_enabled": false,
+  +  "idle.stay_awake": true,
+  +  "idle.suspend": 0,
+  +  "input.acceleration": "default",
+  +  "input.caps_lock": "escape",
+  +  "input.disable_while_typing": true,
+  +  "input.left_handed": false,
+  +  "input.natural_scroll": false,
+  +  "input.numlock": true,
+  +  "input.repeat_delay": 250,
+  +  "input.repeat_rate": 40,
+  +  "input.scroll_factor": 1,
+  +  "input.sensitivity": -0.25,
+  +  "input.tap_to_click": true,
+  +  "input.touchpad_natural_scroll": true,
+  +  "input.touchpad_scroll_factor": 0.4,
+  +  "notifications.do_not_disturb": true,
+  +  "windows.animations": true,
+  +  "windows.blur": true,
+  +  "windows.blur_size": 4,
+  +  "windows.border": 2,
+  +  "windows.corners": "rounded",
+  +  "windows.dim_inactive": false,
+  +  "windows.gaps_in": 5,
+  +  "windows.gaps_out": 10,
+  +  "windows.inactive_opacity": 0.95,
+  +  "windows.layout": "scrolling",
+  +  "windows.shadow": false,
+  +  "workspaces.back_and_forth": false,
+  +  "workspaces.swipe": true
+  +}
+  +```
+
+## omafile.use [file:/data/omafile.md]
+says: 1 setting changed. Not changed: "security.firewall" is not a setting that can be shared.
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { border_size = 7 } }) -- atmos:general.border_size
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## power.lock []
+$ omarchy-system-lock
+
+## power.suspend []
+$ systemctl suspend
+
+## power.restart []
+$ omarchy-system reboot
+
+## power.log_out []
+$ omarchy-system logout
+
+## power.shut_down []
+$ omarchy-system shutdown
+
+## profiles.save [name:Evening]
+logs: Evening
+/home/user/.config/atmos/profiles/Evening.json
+  +{
+  +  "accessibility.cursor_size": 24,
+  +  "accessibility.high_contrast": false,
+  +  "accessibility.reduce_motion": false,
+  +  "appearance.accent": "teal",
+  +  "appearance.dark": true,
+  +  "appearance.font": "Fira Code",
+  +  "appearance.icons": "Arcade",
+  +  "appearance.text_size": 13,
+  +  "appearance.theme": "tokyo-night",
+  +  "bar.background": "glassy",
+  +  "bar.height": 30,
+  +  "bar.position": "bottom",
+  +  "bar.visible": true,
+  +  "bar.width": 34,
+  +  "capture.recording_format": "mp4",
+  +  "capture.screenshot_format": "png",
+  +  "defaults.browser": "firefox",
+  +  "defaults.editor": "zed",
+  +  "defaults.terminal": "foot",
+  +  "displays.night_light": true,
+  +  "idle.dim": 0,
+  +  "idle.lock": 600,
+  +  "idle.screensaver": 150,
+  +  "idle.screensaver_enabled": false,
+  +  "idle.stay_awake": true,
+  +  "idle.suspend": 0,
+  +  "input.acceleration": "default",
+  +  "input.caps_lock": "escape",
+  +  "input.disable_while_typing": true,
+  +  "input.left_handed": false,
+  +  "input.natural_scroll": false,
+  +  "input.numlock": true,
+  +  "input.repeat_delay": 250,
+  +  "input.repeat_rate": 40,
+  +  "input.scroll_factor": 1,
+  +  "input.sensitivity": -0.25,
+  +  "input.tap_to_click": true,
+  +  "input.touchpad_natural_scroll": true,
+  +  "input.touchpad_scroll_factor": 0.4,
+  +  "notifications.do_not_disturb": true,
+  +  "windows.animations": true,
+  +  "windows.blur": true,
+  +  "windows.blur_size": 4,
+  +  "windows.border": 2,
+  +  "windows.corners": "rounded",
+  +  "windows.dim_inactive": false,
+  +  "windows.gaps_in": 5,
+  +  "windows.gaps_out": 10,
+  +  "windows.inactive_opacity": 0.95,
+  +  "windows.layout": "scrolling",
+  +  "windows.shadow": false,
+  +  "workspaces.back_and_forth": false,
+  +  "workspaces.swipe": true
+  +}
+  \ No newline at end of file
+
+## profiles.update [name:Day]
+logs: Day
+/home/user/.config/atmos/profiles/Day.json
+  +  "accessibility.cursor_size": 24,
+  +  "accessibility.high_contrast": false,
+  +  "accessibility.reduce_motion": false,
+  +  "appearance.accent": "teal",
+  -  "windows.border": 2
+  -}
+  +  "appearance.font": "Fira Code",
+  +  "appearance.icons": "Arcade",
+  +  "appearance.text_size": 13,
+  +  "appearance.theme": "tokyo-night",
+  +  "bar.background": "glassy",
+  +  "bar.height": 30,
+  +  "bar.position": "bottom",
+  +  "bar.visible": true,
+  +  "bar.width": 34,
+  +  "capture.recording_format": "mp4",
+  +  "capture.screenshot_format": "png",
+  +  "defaults.browser": "firefox",
+  +  "defaults.editor": "zed",
+  +  "defaults.terminal": "foot",
+  +  "displays.night_light": true,
+  +  "idle.dim": 0,
+  +  "idle.lock": 600,
+  +  "idle.screensaver": 150,
+  +  "idle.screensaver_enabled": false,
+  +  "idle.stay_awake": true,
+  +  "idle.suspend": 0,
+  +  "input.acceleration": "default",
+  +  "input.caps_lock": "escape",
+  +  "input.disable_while_typing": true,
+  +  "input.left_handed": false,
+  +  "input.natural_scroll": false,
+  +  "input.numlock": true,
+  +  "input.repeat_delay": 250,
+  +  "input.repeat_rate": 40,
+  +  "input.scroll_factor": 1,
+  +  "input.sensitivity": -0.25,
+  +  "input.tap_to_click": true,
+  +  "input.touchpad_natural_scroll": true,
+  +  "input.touchpad_scroll_factor": 0.4,
+  +  "notifications.do_not_disturb": true,
+  +  "windows.animations": true,
+  +  "windows.blur": true,
+  +  "windows.blur_size": 4,
+  +  "windows.border": 2,
+  +  "windows.corners": "rounded",
+  +  "windows.dim_inactive": false,
+  +  "windows.gaps_in": 5,
+  +  "windows.gaps_out": 10,
+  +  "windows.inactive_opacity": 0.95,
+  +  "windows.layout": "scrolling",
+  +  "windows.shadow": false,
+  +  "workspaces.back_and_forth": false,
+  +  "workspaces.swipe": true
+  +}
+  \ No newline at end of file
+
+## profiles.use [name:Night]
+logs: Night
+says: 1 setting changed.
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { border_size = 5 } }) -- atmos:general.border_size
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## profiles.remove [name:Night]
+logs: Night
+/home/user/.config/atmos/profiles/Night.json
+  -{
+  -  "windows.border": 5
+  -}
+
+## security.passwordless_minutes []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless 15
+
+## security.remove_fingerprint []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fingerprint
+
+## security.remove_key []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fido2
+
+## security.set_up_fingerprint []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fingerprint
+
+## security.set_up_key []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
+
+## security.set_up_ssh []
+says: Go on in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
+
+## services.disable [name:sys-ok.service user:false]
+logs: sys-ok.service
+$ systemctl disable sys-ok.service
+
+## services.enable [name:usr-off.service user:true]
+logs: usr-off.service
+$ systemctl --user enable usr-off.service
+
+## services.restart [name:sys-ok.service user:false]
+$ systemctl restart sys-ok.service
+
+## services.start [name:sys-off.service user:false]
+logs: sys-off.service
+$ systemctl start sys-off.service
+
+## services.log [name:sys-bad.service user:false]
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation journalctl --system --pager-end --unit 'sys-bad.service'
+
+## services.log [name:app-org.x\x2dy@autostart.service user:true]
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation journalctl --user --pager-end --unit 'app-org.x\x2dy@autostart.service'
+
+## services.log [name:a'; reboot; '.service user:true]
+refused: "a'; reboot; '.service" is not the name of a service
+
+## services.stop [name:usr-ok.service user:true]
+logs: usr-ok.service
+$ systemctl --user stop usr-ok.service
+
+## software.add []
+says: Choose what to add in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-pkg-install
+
+## software.remove [name:aether]
+says: Confirm it in the window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns aether
+
+## system.boot_colors []
+says: The boot and login screens now have the colors of your theme.
+$ omarchy-theme-set-splash
+
+## system.end_process [pid:77]
+$ kill -TERM -- 77
+
+## system.kill_process [pid:77]
+$ kill -KILL -- 77
+
+## system.snapshot []
+says: The snapshot is made in its own window.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
+
+## system.update []
+says: The update runs in its own window.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update
+
+## workspaces.assign [display:eDP-1 persistent:false workspace:2]
+logs: Workspace 2: Built-in display
+/home/user/.config/hypr/atmos.lua
+  +hl.workspace_rule({ workspace = "2", monitor = "eDP-1", persistent = false }) -- atmos:workspace.2
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## workspaces.release [workspace:4]
+logs: Workspace 4
+/home/user/.config/hypr/atmos.lua
+  -hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true }) -- atmos:workspace.4
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## accounts.full_name a:b
+refused: a name has no colon, comma or equals sign, and at most 100 letters
+
+## system.hostname two words
+refused: a name is up to 63 letters, digits and dashes
+
+## windows.gaps_in 400
+refused: 400 is not between 0 and 40
+
+## power.profile warp
+refused: "warp" is not one of its options
+
+## accounts.set_picture [file:/etc/passwd]
+refused: that is not a PNG, JPEG, WebP or GIF picture
+
+## appearance.add_wallpaper [file:/etc/passwd]
+refused: choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video
+
+## appearance.remove_wallpaper [file:/data/me.png]
+refused: only a wallpaper that you have added can be removed
+
+## appearance.remove_wallpaper [file:/home/user/.config/omarchy/backgrounds/tokyo-night/gone.jpg]
+refused: only a wallpaper that you have added can be removed
+
+## appearance.add_wallpaper [file:/data/text.png]
+refused: choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video
+
+## apps.open [id:../x]
+refused: "../x" is not the name of an app
+
+## apps.set_startup [id:nothing on:true]
+refused: there is no app called nothing
+
+## capture.screenshot [area:; reboot]
+refused: there is no "; reboot"
+
+## displays.set_scale [display:eDP-1 scale:9]
+refused: this display doesn't offer 9
+
+## displays.set_mode [display:DP-9 mode:1x1@1]
+refused: no display is called "DP-9"
+
+## displays.set_brightness [brightness:40 display:eDP-1]
+logs: Built-in display: 62% → 40%
+$ omarchy-brightness-display --no-osd --monitor eDP-1 40%
+
+## displays.set_brightness [brightness:0 display:eDP-1]
+refused: brightness is from 1% to 100%
+
+## displays.set_brightness [brightness:40 display:DP-9]
+refused: no display is called "DP-9"
+
+## environment.set [name:LD_PRELOAD value:x]
+refused: LD_PRELOAD is left alone: a wrong value could keep the desktop from starting
+says: Programs that you open from now on have it.
+
+## environment.set [name:A B value:x]
+refused: a name is letters, digits and underscores
+says: Programs that you open from now on have it.
+
+## hooks.set [on:true path:../../x]
+refused: there is no hook "../../x"
+
+## diagnostics.save [file:/etc/passwd]
+refused: there is another file with that name already
+
+## diagnostics.save [file:report.md]
+refused: write the whole path, from / or ~/
+
+## omafile.save [file:/etc/passwd]
+refused: there is another file with that name already
+says: Saved to /etc/passwd
+
+## omafile.use [file:/etc/passwd]
+refused: /etc/passwd is not an Omafile
+
+## profiles.save [name:../x]
+refused: a name is up to 40 letters, digits, spaces and dashes
+
+## profiles.save [name:Day]
+refused: there is a profile called Day already
+
+## profiles.update [name:Evening]
+refused: there is no profile called Evening
+
+## services.stop [name:--now user:true]
+refused: "--now" is not the name of a service
+
+## services.stop [name:atmosd.service user:true]
+refused: this is what does it. Use `atmos service stop` in a terminal
+
+## software.remove [name:a; reboot]
+refused: "a; reboot" is not the name of a package
+
+## system.kill_process [pid:1]
+refused: there is no process "1"
+
+## system.kill_process [pid:-5]
+refused: there is no process "-5"
+
+## workspaces.assign [display:eDP-1 persistent:true workspace:4" })]
+refused: a workspace is a number, or name: and its name, not "4\" })"
+

@@ -2,26 +2,39 @@
 //! generated from the Go definitions, so a name can't be misspelt here.
 //!
 //! [`Feed`] is the window's side. A thread holds the connection: it starts atmosd when none is
-//! running, asks for what the open hub shows and wakes the window when a reading lands. With
-//! nothing to watch it hangs up; atmosd stays and goes on collecting history.
+//! running, asks for what the open hub shows and wakes the window when a reading lands. Changes go
+//! the same way, and each is answered once atmosd has read the machine back.
 
 mod generated;
 mod link;
+pub mod wire;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use rune::Waker;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value as Json, json};
 
+use crate::hub::Hub;
+use crate::state::Lever;
+use crate::{pages, paths};
 pub use generated::*;
-use crate::paths;
 use link::{Link, News};
 
 /// A row of a table metric. The generated structs implement it.
 pub trait Row: DeserializeOwned {
     const METRIC: Metric;
+}
+
+impl Action {
+    pub fn from_name(name: &str) -> Option<Action> {
+        Action::ALL.iter().copied().find(|action| action.name() == name)
+    }
 }
 
 impl Metric {
@@ -40,7 +53,7 @@ impl Metric {
     }
 }
 
-#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Value {
     Number(f64),
@@ -61,21 +74,94 @@ impl Unit {
             Unit::Hertz => format!("{value:.0} Hz"),
             Unit::Watts => format!("{value:.1} W"),
             Unit::Rpm => format!("{value:.0} RPM"),
-            Unit::Seconds => format!("{value:.0} s"),
-            Unit::Count => format!("{value:.0}"),
+            Unit::Seconds => duration(value),
+            Unit::Milliseconds if value < 10.0 => format!("{value:.1} ms"),
+            Unit::Milliseconds => format!("{value:.0} ms"),
+            Unit::Count => grouped(value),
+            Unit::Volts => format!("{value:.2} V"),
+            Unit::Pixels => format!("{value:.0} px"),
+            Unit::Points => format!("{value:.0} pt"),
+            Unit::Kelvin => format!("{value:.0} K"),
+            Unit::PerSecond => format!("{value:.0}/s"),
+            Unit::BitsPerSecond if value >= 1e9 => format!("{:.1} Gbit/s", value / 1e9),
+            Unit::BitsPerSecond => format!("{:.1} Mbit/s", value / 1e6),
+            Unit::Factor => format!("{}", (value * 100.0).round() / 100.0),
+            Unit::Moment => since(value),
         }
     }
 }
 
-fn bytes(value: f64) -> String {
-    let mut value = value;
-    for unit in ["B", "KB", "MB", "GB"] {
-        if value < 1024.0 {
-            return if unit == "B" { format!("{value:.0} B") } else { format!("{value:.1} {unit}") };
-        }
-        value /= 1024.0;
+/// A count, with its digits in threes from five on: `100`, `4096`, `524,288`.
+fn grouped(value: f64) -> String {
+    let digits = format!("{value:.0}");
+    let first = usize::from(digits.starts_with('-'));
+    if digits.len() - first < 5 {
+        return digits;
     }
-    format!("{value:.1} TB")
+    let mut out = String::new();
+    for (i, c) in digits.char_indices() {
+        if i > first && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// With a decimal up to 100, where it still tells something: `1.5 KB`, `250 MB`. Never with more
+/// than three digits, so that a reading keeps its width and the larger of two looks larger.
+fn bytes(value: f64) -> String {
+    let (mut value, mut unit) = (value, "B");
+    for larger in ["KB", "MB", "GB", "TB"] {
+        // What rounds to 1000 is about one of the next.
+        if value < 999.5 {
+            break;
+        }
+        (value, unit) = (value / 1024.0, larger);
+    }
+    let decimals = usize::from(unit != "B" && value < 99.95);
+    format!("{value:.decimals$} {unit}")
+}
+
+/// The two largest parts of a time: `45 s`, `5 min`, `1 h 20 min`, `3 d 4 h`.
+fn duration(seconds: f64) -> String {
+    let s = seconds.max(0.0).round() as u64;
+    let parts = [(s / 86_400, "d"), (s % 86_400 / 3600, "h"), (s % 3600 / 60, "min"), (s % 60, "s")];
+    let first = parts.iter().position(|(n, _)| *n > 0).unwrap_or(3);
+    let shown = parts[first..].iter().take(2).filter(|(n, _)| *n > 0).map(|(n, unit)| format!("{n} {unit}"));
+    let shown: Vec<_> = shown.collect();
+    if shown.is_empty() { "0 s".into() } else { shown.join(" ") }
+}
+
+/// From here on a time is told in months: nobody knows how long 412 days are.
+const MONTHS: f64 = 60.0 * 86_400.0;
+
+/// A long time in one word people know: `5 hours`, `20 days`, `16 months`, `3 years`.
+pub fn span(seconds: f64) -> String {
+    let days = seconds.max(0.0) / 86_400.0;
+    // Only what has passed counts: almost three years are two.
+    let (n, unit) = match days {
+        d if d < 2.0 => (d * 24.0, "hour"),
+        d if seconds < MONTHS => (d, "day"),
+        d if d < 730.5 => (d / 30.4375, "month"),
+        d => (d / 365.25, "year"),
+    };
+    let n = (n + 1e-6).floor();
+    format!("{n:.0} {unit}{}", if n == 1.0 { "" } else { "s" })
+}
+
+/// How long ago a moment was, in Unix milliseconds.
+fn since(moment: f64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+    let ago = now - moment / 1000.0;
+    // One part is enough here.
+    let one = |s: f64| duration(s).split(' ').take(2).collect::<Vec<_>>().join(" ");
+    match ago {
+        a if a < -1.0 => format!("in {}", one(-a)),
+        a if a < 60.0 => "just now".into(),
+        a if a < MONTHS => format!("{} ago", one(a)),
+        a => format!("{} ago", span(a)),
+    }
 }
 
 /// How much a reading can be trusted. atmosd never sends a value it did not read.
@@ -108,7 +194,26 @@ pub struct Reading {
     pub values: BTreeMap<String, Value>,
     /// A table's rows; see [`Feed::table`].
     #[serde(default)]
-    pub rows: Vec<serde_json::Value>,
+    pub rows: Vec<Json>,
+    /// What a choice offers on this machine.
+    #[serde(default)]
+    pub options: Vec<Offered>,
+}
+
+/// One option of a choice, and what to call it.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct Offered {
+    pub value: String,
+    pub label: String,
+    /// The file of its icon, if it has one.
+    #[serde(default)]
+    pub icon: String,
+}
+
+impl Offered {
+    pub fn new(value: impl Into<String>, label: impl Into<String>) -> Offered {
+        Offered { value: value.into(), label: label.into(), icon: String::new() }
+    }
 }
 
 impl Reading {
@@ -131,6 +236,21 @@ impl Reading {
         }
     }
 
+    pub fn text(&self) -> Option<&str> {
+        match self.value() {
+            Some(Value::Text(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The numbers by item.
+    pub fn numbers(&self) -> impl Iterator<Item = (&str, f64)> {
+        self.values.iter().filter_map(|(key, value)| match value {
+            Value::Number(v) => Some((key.as_str(), *v)),
+            _ => None,
+        })
+    }
+
     /// The values of a metric whose items are numbered, in number order. As text, 10 sorts
     /// before 2.
     pub fn by_number(&self) -> Vec<(u32, f64)> {
@@ -146,9 +266,24 @@ impl Reading {
         out
     }
 
-    fn lose(&mut self, reason: &str) {
-        self.state = if self.at == 0 { State::Unavailable } else { State::Stale };
-        self.reason = Some(reason.to_string());
+    /// Whether it says the same, whenever each was read.
+    fn same(&self, other: &Reading) -> bool {
+        let Reading { state, reason, at: _, values, rows, options } = self;
+        (state, reason, values, rows, options)
+            == (&other.state, &other.reason, &other.values, &other.rows, &other.options)
+    }
+
+    /// Whether it was right when atmosd was last heard of.
+    pub fn current(&self) -> bool {
+        self.state == State::Ok || self.state == State::Stale && self.reason.is_none()
+    }
+
+    /// Notes that atmosd is gone. What was read stays, and what it said about the rest is still the
+    /// best there is to say. The reason is not of this reading: [`Feed::lost`] has it.
+    fn lose(&mut self) {
+        if self.state == State::Ok {
+            self.state = State::Stale;
+        }
     }
 }
 
@@ -164,7 +299,8 @@ pub struct History {
     pub points: BTreeMap<String, Vec<[f64; 4]>>,
 }
 
-/// What a page may chart, and how it is asked for again.
+/// What a page charts, and how it is asked for again.
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Chart {
     pub metric: Metric,
     /// How far back it goes, in milliseconds, and in how many steps.
@@ -172,19 +308,161 @@ pub struct Chart {
     pub points: u32,
 }
 
-/// Seconds between asking for a chart again.
-const CHART_EVERY: f64 = 60.0;
+impl Chart {
+    /// Seconds between asking for it again: about one step.
+    fn every(&self) -> f64 {
+        (self.span_ms as f64 / 1000.0 / f64::from(self.points.max(1))).clamp(10.0, 120.0)
+    }
+}
 
-/// The latest reading of every metric being watched. The default is not connected, so a test
-/// that builds an `AppState` never starts or reaches atmosd.
+/// An action with its arguments.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Call {
+    pub action: Action,
+    pub args: Vec<(&'static str, Json)>,
+}
+
+impl Call {
+    pub fn new(action: Action) -> Call {
+        Call { action, args: Vec::new() }
+    }
+
+    pub fn with(mut self, name: &'static str, value: impl Into<Json>) -> Call {
+        self.args.retain(|(had, _)| *had != name);
+        self.args.push((name, value.into()));
+        self
+    }
+
+    /// How atmosd is asked for it.
+    pub fn request(&self) -> Json {
+        let args: serde_json::Map<_, _> = self.args.iter().map(|(name, v)| (name.to_string(), v.clone())).collect();
+        json!({"op": "actions.run", "key": self.action.name(), "value": args})
+    }
+
+    /// What tells it apart from the same action on another item: its first argument, or all of
+    /// them when that isn't the name of anything. A service can be there twice, the user's own and
+    /// the system's.
+    pub fn key(&self) -> String {
+        match &self.args[..] {
+            [(_, Json::String(item)), rest @ ..] => {
+                let own = rest.iter().any(|(name, value)| *name == "user" && *value == true);
+                format!("{} {item}{}", self.action.name(), if own { " of the user" } else { "" })
+            }
+            args => args.iter().fold(self.action.name().to_string(), |key, (_, value)| format!("{key} {value}")),
+        }
+    }
+
+    /// For what flips the switch of a row: whether that is on then.
+    pub fn turns_on(&self) -> bool {
+        match self.action {
+            Action::ServicesEnable => true,
+            Action::ServicesDisable => false,
+            _ => matches!(self.args.last(), Some((_, Json::Bool(true)))),
+        }
+    }
+
+    /// For what flips the switch of a row: what flips it back once that is done.
+    pub fn opposite(&self) -> Call {
+        let mut call = self.clone();
+        match self.action {
+            Action::ServicesEnable => call.action = Action::ServicesDisable,
+            Action::ServicesDisable => call.action = Action::ServicesEnable,
+            _ => {
+                let on = self.turns_on();
+                // The file of a hook has another name while it is off.
+                if let (Action::HooksSet, Some((_, Json::String(path)))) = (self.action, call.args.first_mut()) {
+                    *path = if on { path.trim_end_matches(".sample").into() } else { format!("{path}.sample") };
+                }
+                if let Some((_, last)) = call.args.last_mut() {
+                    *last = json!(!on);
+                }
+            }
+        }
+        call
+    }
+}
+
+/// How a change or an action is going.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Work {
+    Busy,
+    /// What atmosd had to say, which may be nothing.
+    Done(String),
+    Failed(String),
+}
+
+/// A request whose answer is still to come.
+struct Job {
+    key: String,
+    /// The setting it changes, and to what.
+    sets: Option<(Metric, Value)>,
+}
+
+/// What a setting is to be.
+#[derive(Clone, PartialEq, Debug)]
+pub enum To {
+    Set(Metric, Value),
+    Level(Lever, f64),
+    /// The switch or picker of a row, on this page, and what the row is called.
+    Row(Call, Hub, String),
+}
+
+/// One end of a change: how it was before, or how it is since.
+#[derive(Clone, PartialEq, Debug)]
+pub struct End {
+    pub to: To,
+    /// What the value is called, or the display it is of, if that has a name. Another page doesn't
+    /// know it. Of a row, it is all there is to say once it is so again.
+    pub name: Option<String>,
+}
+
+/// A change that can be taken back, or made again.
+struct Made {
+    /// The last request about it.
+    id: u32,
+    key: String,
+    was: End,
+    now: End,
+    at: Instant,
+    /// Whether that request makes it again.
+    again: bool,
+}
+
+/// The latest reading of every metric being watched, and the changes under way. The default is not
+/// connected, so a test that builds an `AppState` never starts or reaches atmosd.
 #[derive(Default)]
 pub struct Feed {
-    readings: BTreeMap<Metric, Reading>,
-    /// The open chart, or why there is none.
-    chart: Option<(Metric, Result<History, String>)>,
-    /// When to ask for the chart again, on Rune's clock.
-    chart_due: f64,
+    /// Each is replaced or copied to change it, so one that is held elsewhere stays as it was.
+    readings: BTreeMap<Metric, Rc<Reading>>,
+    /// The open charts, or why there is none.
+    history: BTreeMap<Metric, Result<History, String>>,
+    charts: Vec<Chart>,
+    /// What [`Feed::look_back`] asked for, once it is there.
+    past: Option<History>,
+    /// When to ask for the charts again, on Rune's clock.
+    charts_due: f64,
+    jobs: BTreeMap<u32, Job>,
+    last_job: u32,
+    work: BTreeMap<String, Work>,
+    /// What was changed in this window, the latest last.
+    made: Vec<Made>,
+    /// What was taken back since, the latest last.
+    unmade: Vec<Made>,
+    /// What each setting was last asked to be, whatever came of it.
+    tried: BTreeMap<Metric, Value>,
+    /// Whether what arrived last had been waited for, with placeholders where it is now.
+    pub awaited: bool,
+    /// Whether [`Feed::put`] has put in a reading since.
+    given: bool,
+    /// Why atmosd isn't there.
+    lost: Option<String>,
+    /// Whether somebody asked to look for it again, and there is no answer yet.
+    retrying: bool,
+    /// Whether somebody had atmosd end, and it isn't back yet.
+    restarting: bool,
     link: Option<Link>,
+    /// Without a connection, what would have been sent.
+    pub unsent: Vec<Json>,
 }
 
 /// Where atmosd is and lives. Without a `state` directory it keeps no history.
@@ -199,12 +477,8 @@ pub struct Place {
 impl Feed {
     /// Lets this feed reach atmosd. `waker` is called when [`Feed::receive`] has news.
     pub fn connect(&mut self, waker: Waker) {
-        let place = Place {
-            socket: paths::socket(),
-            atmosd: crate::backend::atmosd_bin(),
-            state: paths::state(),
-            unit: true,
-        };
+        let place =
+            Place { socket: paths::socket(), atmosd: crate::paths::atmosd(), state: paths::state(), unit: true };
         self.connect_to(place, waker);
     }
 
@@ -213,36 +487,366 @@ impl Feed {
         self.link = Some(Link::start(place, waker));
     }
 
-    /// Keeps the chart of an open page current, or drops it when the page has none.
-    pub fn follow_chart(&mut self, chart: Option<&'static Chart>, clock: f64) {
-        let open = self.chart.as_ref().map(|(metric, _)| *metric);
-        let wanted = chart.map(|c| c.metric);
-        if open != wanted && open.is_some() {
-            self.chart = None;
+    /// Lets a reading arrive as if atmosd had sent it.
+    #[cfg(test)]
+    pub fn arrives(&mut self, metric: Metric, reading: Reading) {
+        self.link = Some(Link::told(vec![News::Reading(metric, reading)]));
+    }
+
+    /// Keeps the charts of an open page current, and drops the others.
+    pub fn follow_charts(&mut self, charts: &[Chart], clock: f64) {
+        if self.charts != charts {
+            self.history.retain(|metric, _| charts.iter().any(|c| c.metric == *metric));
+            self.charts = charts.to_vec();
+            self.charts_due = 0.0;
         }
-        if chart.is_none() {
-            self.chart_due = 0.0;
+        let Some(link) = self.link.as_ref().filter(|_| clock >= self.charts_due && !self.charts.is_empty()) else {
+            return;
+        };
+        self.charts_due = clock + self.charts.iter().map(Chart::every).fold(f64::MAX, f64::min);
+        link.chart(&self.charts);
+    }
+
+    /// Asks once how a metric went lately, whatever is charted.
+    pub fn look_back(&self, chart: &Chart) {
+        if let Some(link) = &self.link {
+            link.past(chart);
+        }
+    }
+
+    pub fn take_past(&mut self) -> Option<History> {
+        self.past.take()
+    }
+
+    /// The history of an open chart. None while it is on its way.
+    pub fn history(&self, metric: Metric) -> Option<Result<&History, &str>> {
+        self.history.get(&metric).map(|found| found.as_ref().map_err(String::as_str))
+    }
+
+    /// Changes a setting. Until atmosd answers, [`Feed::wanted`] is the new value.
+    pub fn set(&mut self, metric: Metric, value: Value) {
+        let was = self.value(metric).filter(|was| **was != value).cloned();
+        let ends = was.map(|was| (self.end(metric, was), self.end(metric, value.clone())));
+        self.put_back(metric, value);
+        if let Some((was, now)) = ends {
+            self.note(metric.name(), was, now);
+        }
+    }
+
+    fn end(&self, metric: Metric, value: Value) -> End {
+        let named = |o: &&Offered| matches!(&value, Value::Text(text) if *text == o.value);
+        let name = self.get(metric).options.iter().find(named).map(|option| option.label.clone());
+        End { to: To::Set(metric, value), name }
+    }
+
+    /// [`Feed::set`] without a way back, for what is one itself.
+    pub fn put_back(&mut self, metric: Metric, value: Value) {
+        let body = match (metric, &value) {
+            // Whether to collect isn't the machine's, so it has a request of its own.
+            (Metric::HistoryCollecting, _) => json!({"op": "metrics.collect", "value": value}),
+            _ => json!({"op": "metrics.set", "key": metric.name(), "value": value}),
+        };
+        self.start(metric.name().to_string(), Some((metric, value)), body);
+    }
+
+    /// Notes how to take back what was just asked for under this key.
+    pub fn note(&mut self, key: &str, was: End, now: End) {
+        /// The steps of a slider that follow each other this fast are one change.
+        const PAUSE: Duration = Duration::from_secs(2);
+        /// Nobody goes back further one by one.
+        const MOST: usize = 50;
+        if self.work(key) != Some(&Work::Busy) {
             return;
         }
-        if clock >= self.chart_due
-            && let Some(link) = &self.link
-        {
-            self.chart_due = clock + CHART_EVERY;
-            link.chart(chart);
+        // From here it goes another way than before.
+        self.unmade.clear();
+        let (id, at) = (link::JOBS + self.last_job, Instant::now());
+        let slides = match &was.to {
+            To::Set(metric, _) => metric.kind() == Kind::Level,
+            To::Level(..) => true,
+            To::Row(..) => false,
+        };
+        if let Some(last) = self.made.last_mut().filter(|last| slides && last.key == key && last.at.elapsed() < PAUSE) {
+            (last.id, last.at, last.now, last.again) = (id, at, now, false);
+            return;
+        }
+        if self.made.len() == MOST {
+            self.made.remove(0);
+        }
+        self.made.push(Made { id, key: key.into(), was, now, at, again: false });
+    }
+
+    /// What [`Feed::go`] would ask for.
+    pub fn next(&self, forth: bool) -> Option<&End> {
+        let all = if forth { &self.unmade } else { &self.made };
+        all.iter().rev().map(|made| if forth { &made.now } else { &made.was }).find(|end| !self.is_so(end))
+    }
+
+    /// Whether going there would change nothing.
+    fn is_so(&self, end: &End) -> bool {
+        matches!(&end.to, To::Set(metric, value) if self.value(*metric) == Some(value))
+    }
+
+    /// Goes back over the latest change that still makes a difference, or forth over the one that
+    /// was taken back last. Says what to ask for, which has to be the next request, and how it was
+    /// until then.
+    pub fn go(&mut self, forth: bool) -> Option<(End, End)> {
+        loop {
+            let mut made = if forth { self.unmade.pop() } else { self.made.pop() }?;
+            let (mut end, mut until) = (made.was.clone(), made.now.clone());
+            if forth {
+                std::mem::swap(&mut end, &mut until);
+            }
+            if self.is_so(&end) {
+                continue;
+            }
+            (made.id, made.again) = (link::JOBS + self.last_job + 1, forth);
+            if forth { &mut self.made } else { &mut self.unmade }.push(made);
+            return Some((end, until));
         }
     }
 
-    /// The history of the open chart. None while it is on its way.
-    pub fn history(&self, metric: Metric) -> Option<Result<&History, &str>> {
-        let (of, found) = self.chart.as_ref()?;
-        (*of == metric).then(|| found.as_ref().map_err(String::as_str))
+    /// Puts a change where it was before the request that has failed. What wasn't made at all is
+    /// forgotten.
+    fn missed(&mut self, id: u32) {
+        if let Some(i) = self.unmade.iter().position(|made| made.id == id) {
+            let made = self.unmade.remove(i);
+            self.made.push(made);
+        } else if let Some(i) = self.made.iter().position(|made| made.id == id) {
+            let made = self.made.remove(i);
+            if made.again {
+                self.unmade.push(made);
+            }
+        }
     }
 
-    /// Pauses or resumes collecting in the background. `Metric::HistoryCollecting` says when it
-    /// has happened.
-    pub fn collect(&self, on: bool) {
+    pub fn run(&mut self, call: &Call) {
+        // What can't be taken back by a key would seem to be, if that went on to an older change.
+        let slides = call.action == Action::DisplaysSetBrightness;
+        if !slides && (pages::deed(call.action).is_some() || call.action == Action::AtmosReset) {
+            self.made.clear();
+            self.unmade.clear();
+        }
+        self.change(call);
+    }
+
+    /// [`Feed::run`] for what can be taken back, or is that itself.
+    pub fn change(&mut self, call: &Call) {
+        // How it went when something else was done to the same thing is no news any more.
+        let key = call.key();
+        let split = |key: &str| {
+            let (action, thing) = key.split_once(' ')?;
+            Some((action.split('.').next()?.to_string(), thing.to_string()))
+        };
+        let same = split(&key);
+        self.work.retain(|had, work| *work == Work::Busy || same.is_none() || split(had) != same);
+        self.start(key, None, call.request());
+    }
+
+    /// Puts what was asked for into a row, by its name, until it is read again.
+    pub fn suppose(&mut self, table: Metric, name: &str, column: &str, value: f64) {
+        let Some(reading) = self.readings.get_mut(&table) else { return };
+        for row in Rc::make_mut(reading).rows.iter_mut().filter(|row| row["name"] == name) {
+            row[column] = json!(value);
+        }
+    }
+
+    /// Has atmosd read again what is shown, for somebody who comes back to the window. It leaves
+    /// out what it read a moment ago and what takes a lot.
+    pub fn refresh(&mut self) {
+        let body = json!({"id": link::REFRESH, "op": "metrics.refresh"});
+        match &self.link {
+            // Without a connection everything is read once there is one.
+            Some(link) => _ = link.send(&body),
+            None => self.unsent.push(body),
+        }
+    }
+
+    /// Settles a change that atmosd takes back by itself unless it is kept.
+    pub fn settle_trial(&mut self, name: &str, keep: bool) {
+        let op = if keep { "trials.keep" } else { "trials.undo" };
+        self.start(format!("trial {name}"), None, json!({"op": op, "key": name}));
+    }
+
+    /// Forgets how settling went for the changes that are no longer on trial. The next one of the
+    /// same setting has nothing to do with it.
+    pub fn forget_trials(&mut self, open: &[AtmosTrialsRow]) {
+        self.work.retain(|key, work| {
+            let name = key.strip_prefix("trial ");
+            *work == Work::Busy || name.is_none_or(|name| open.iter().any(|trial| trial.name == name))
+        });
+    }
+
+    fn start(&mut self, key: String, sets: Option<(Metric, Value)>, mut body: Json) {
+        self.last_job += 1;
+        if let Some((metric, value)) = &sets {
+            self.tried.insert(*metric, value.clone());
+        }
+        let id = link::JOBS + self.last_job;
+        body["id"] = json!(id);
+        let sent = match &self.link {
+            Some(link) => link.send(&body),
+            None => {
+                self.unsent.push(body);
+                true
+            }
+        };
+        if sent {
+            self.jobs.insert(id, Job { key: key.clone(), sets });
+            self.work.insert(key, Work::Busy);
+        } else {
+            let reason = self.lost.clone().unwrap_or_else(|| "atmosd is not running".into());
+            self.work.insert(key, Work::Failed(reason));
+            self.missed(id);
+        }
+    }
+
+    /// How the change with this key is going: a metric's name, or [`Call::key`].
+    pub fn work(&self, key: &str) -> Option<&Work> {
+        self.work.get(key)
+    }
+
+    /// How everything went that is over, by key.
+    pub fn over(&self) -> impl Iterator<Item = (&String, &Work)> {
+        self.work.iter().filter(|(_, work)| **work != Work::Busy)
+    }
+
+    /// The keys of what is under way.
+    pub fn busy(&self) -> impl Iterator<Item = &str> {
+        self.work.iter().filter(|(_, work)| **work == Work::Busy).map(|(key, _)| key.as_str())
+    }
+
+    /// Forgets how finished changes went, but for the ones to `keep`.
+    pub fn tidy(&mut self, keep: impl Fn(&str) -> bool) {
+        self.work.retain(|key, work| *work == Work::Busy || keep(key));
+    }
+
+    /// Says that something couldn't even be asked for.
+    pub fn fail(&mut self, key: &str, reason: String) {
+        self.work.insert(key.to_string(), Work::Failed(reason));
+    }
+
+    pub fn forget(&mut self, key: &str) {
+        self.work.remove(key);
+    }
+
+    /// What the last change of this setting was to be, and how it is going.
+    pub fn attempt(&self, metric: Metric) -> Option<(&Value, &Work)> {
+        Some((self.tried.get(&metric)?, self.work(metric.name())?))
+    }
+
+    /// What a setting is being changed to.
+    pub fn wanted(&self, metric: Metric) -> Option<&Value> {
+        self.jobs.values().rev().find_map(|job| job.sets.as_ref().filter(|(m, _)| *m == metric).map(|(_, v)| v))
+    }
+
+    /// The value to show: the one being set, or the one last read.
+    pub fn value(&self, metric: Metric) -> Option<&Value> {
+        self.wanted(metric).or_else(|| self.get(metric).value())
+    }
+
+    pub fn flag(&self, metric: Metric) -> Option<bool> {
+        match self.value(metric) {
+            Some(Value::Flag(on)) => Some(*on),
+            _ => None,
+        }
+    }
+
+    pub fn number(&self, metric: Metric) -> Option<f64> {
+        match self.value(metric) {
+            Some(Value::Number(v)) => Some(*v),
+            _ => None,
+        }
+    }
+
+    pub fn text(&self, metric: Metric) -> Option<&str> {
+        match self.value(metric) {
+            Some(Value::Text(text)) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// Why there is no atmosd, once that is known.
+    pub fn lost(&self) -> Option<&str> {
+        self.lost.as_deref()
+    }
+
+    /// Whether anything was read yet.
+    pub fn heard(&self) -> bool {
+        self.readings.values().any(|r| r.state != State::Pending)
+    }
+
+    /// Looks for atmosd at once, rather than when it is time to.
+    pub fn retry(&mut self) {
+        self.retrying = true;
         if let Some(link) = &self.link {
-            link.collect(on);
+            link.hurry();
+        }
+    }
+
+    /// Has atmosd end. What keeps the connection starts it again.
+    pub fn restart(&mut self) {
+        self.restarting = true;
+        let body = json!({"id": link::REFRESH, "op": "daemon.stop"});
+        match &self.link {
+            Some(link) => _ = link.send(&body),
+            None => self.unsent.push(body),
+        }
+    }
+
+    /// Opens in a terminal what atmosd said lately. The window does that by itself, as it is of most
+    /// use when atmosd is gone.
+    pub fn show_log(&mut self) -> Result<(), String> {
+        if self.link.is_none() {
+            self.unsent.push(json!({"op": "log"}));
+            return Ok(());
+        }
+        link::show_log().map_err(|e| match e.kind() {
+            ErrorKind::NotFound => "The log can't be shown: Omarchy's command that opens a terminal is missing.".into(),
+            _ => format!("The log can't be shown: {e}"),
+        })
+    }
+
+    /// Whether it is gone because somebody had it end.
+    pub fn restarting(&self) -> bool {
+        self.restarting
+    }
+
+    pub fn retrying(&self) -> bool {
+        self.retrying
+    }
+
+    /// Takes the answer to a request.
+    pub fn answer(&mut self, id: u32, answer: Result<String, String>) {
+        let Some(job) = self.jobs.remove(&id) else {
+            return;
+        };
+        // A later change of the same thing is what counts.
+        let latest = !self.jobs.values().any(|other| other.key == job.key);
+        if let (Some((metric, value)), Ok(_)) = (job.sets, &answer)
+            && latest
+            && let Some(reading) = self.readings.get_mut(&metric)
+        {
+            // atmosd has read it back, and its reading may still be on the way.
+            let reading = Rc::make_mut(reading);
+            reading.values = [(String::new(), value)].into();
+            reading.state = State::Ok;
+        }
+        if answer.is_err() {
+            self.missed(id);
+        }
+        if latest {
+            self.work.insert(job.key, answer.map_or_else(Work::Failed, Work::Done));
+        }
+    }
+
+    /// Whoever asked for this closed the prompt for the password. They know that it wasn't done, so
+    /// there is nothing to say of it.
+    pub fn dismissed(&mut self, id: u32) {
+        let Some(job) = self.jobs.remove(&id) else { return };
+        self.missed(id);
+        if !self.jobs.values().any(|other| other.key == job.key) {
+            self.work.remove(&job.key);
         }
     }
 
@@ -260,24 +864,65 @@ impl Feed {
         }
     }
 
-    /// Takes in what has arrived. True when a reading changed.
+    /// Takes in what has arrived. True when it says something new, and not only that a reading was
+    /// taken again: most are the same as before, and drawing the page for them would be for nothing.
     pub fn receive(&mut self) -> bool {
         let news = self.link.as_ref().map(Link::take).unwrap_or_default();
-        let mut changed = false;
+        let mut changed = std::mem::take(&mut self.given);
+        self.awaited = false;
         for item in news {
             match item {
                 // A reading can still arrive just after its hub closed.
-                News::Reading(metric, reading) if self.readings.contains_key(&metric) => {
-                    changed |= self.readings.insert(metric, reading.clone()) != Some(reading);
+                News::Reading(metric, reading) => {
+                    if let Some(shown) = self.readings.get_mut(&metric) {
+                        changed |= !shown.same(&reading);
+                        self.awaited |= shown.state == State::Pending && reading.state != State::Pending;
+                        *shown = reading.into();
+                    }
                 }
-                News::Reading(..) => {}
                 News::History(metric, history) => {
-                    self.chart = Some((metric, history));
+                    // An answer about another span is late.
+                    let asked = self.charts.iter().find(|c| c.metric == metric);
+                    let fits = history
+                        .as_ref()
+                        .map_or(true, |h| asked.is_some_and(|c| (h.to - h.from - c.span_ms).abs() < 1000));
+                    if asked.is_some() && fits {
+                        self.awaited |= self.history.insert(metric, history).is_none();
+                        changed = true;
+                    }
+                }
+                News::Past(history) => {
+                    self.past = Some(history);
+                    changed = true;
+                }
+                News::Answer(id, answer) => {
+                    self.answer(id, answer);
+                    changed = true;
+                }
+                News::Dismissed(id) => {
+                    self.dismissed(id);
+                    changed = true;
+                }
+                News::Connected => {
+                    self.lost = None;
+                    self.retrying = false;
+                    self.restarting = false;
                     changed = true;
                 }
                 News::Lost(reason) => {
-                    changed |= !self.readings.is_empty();
-                    self.readings.values_mut().for_each(|r| r.lose(&reason));
+                    changed = true;
+                    self.readings.values_mut().for_each(|r| Rc::make_mut(r).lose());
+                    // The first time is what was asked for. After that it failed to start.
+                    self.restarting &= self.lost.is_none();
+                    self.lost = Some(reason);
+                    self.retrying = false;
+                }
+                News::Dropped => {
+                    changed |= !self.jobs.is_empty();
+                    let unknown = "atmosd stopped before it answered, so this may not have happened";
+                    for id in self.jobs.keys().copied().collect::<Vec<_>>() {
+                        self.answer(id, Err(unknown.into()));
+                    }
                 }
             }
         }
@@ -286,9 +931,21 @@ impl Feed {
 
     /// The latest reading, pending when the metric isn't watched.
     pub fn get(&self, metric: Metric) -> &Reading {
-        static PENDING: Reading =
-            Reading { state: State::Pending, reason: None, at: 0, values: BTreeMap::new(), rows: Vec::new() };
-        self.readings.get(&metric).unwrap_or(&PENDING)
+        static PENDING: Reading = Reading {
+            state: State::Pending,
+            reason: None,
+            at: 0,
+            values: BTreeMap::new(),
+            rows: Vec::new(),
+            options: Vec::new(),
+        };
+        self.readings.get(&metric).map_or(&PENDING, Rc::as_ref)
+    }
+
+    /// The latest reading of a watched metric, to hold on to. Another one is in its place as soon as
+    /// it says something else.
+    pub fn held(&self, metric: Metric) -> Option<&Rc<Reading>> {
+        self.readings.get(&metric)
     }
 
     /// The rows of a table, in atmosd's order. Whether they are current is in [`Feed::get`].
@@ -296,14 +953,29 @@ impl Feed {
         self.get(R::METRIC).rows.iter().filter_map(|row| R::deserialize(row).ok()).collect()
     }
 
-    /// Puts a reading in place, for tests and snapshots.
+    /// Puts a reading in place, for tests.
     pub fn put(&mut self, metric: Metric, reading: Reading) {
-        self.readings.insert(metric, reading);
+        self.readings.insert(metric, reading.into());
+        self.given = true;
     }
 
-    /// Puts a history in place, for tests and snapshots.
+    /// Loses atmosd, or finds it again without a reason, for tests.
+    pub fn lose(&mut self, reason: Option<&str>) {
+        if reason.is_some() {
+            self.readings.values_mut().for_each(|r| Rc::make_mut(r).lose());
+        }
+        self.lost = reason.map(Into::into);
+        self.retrying = false;
+    }
+
+    /// Puts what was asked for in place, for tests.
+    pub fn put_past(&mut self, history: History) {
+        self.past = Some(history);
+    }
+
+    /// Puts a history in place, for tests.
     pub fn put_history(&mut self, metric: Metric, history: Result<History, String>) {
-        self.chart = Some((metric, history));
+        self.history.insert(metric, history);
     }
 }
 
@@ -312,14 +984,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn long_times_are_told_in_months_and_years() {
+        let hours = [(1.0, "1 hour"), (47.0, "47 hours"), (48.0, "2 days"), (900.0, "37 days"), (12_000.0, "16 months")];
+        for (hours, want) in hours.into_iter().chain([(17_540.0, "2 years"), (26_000.0, "2 years")]) {
+            assert_eq!(span(hours * 3600.0), want);
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        for (days, want) in [(3.0, "3 d ago"), (59.0, "59 d ago"), (61.0, "2 months ago"), (412.0, "13 months ago")] {
+            assert_eq!(Unit::Moment.format((now - days * 86_400.0) * 1000.0), want);
+        }
+    }
+
+    #[test]
     fn units_are_written_one_way() {
         for (unit, value, want) in [
             (Unit::Percent, 12.4, "12%"),
+            (Unit::Count, 60.0, "60"),
+            (Unit::Count, 4096.0, "4096"),
+            (Unit::Count, 524_288.0, "524,288"),
+            (Unit::Count, -1_048_576.0, "-1,048,576"),
             (Unit::Bytes, 512.0, "512 B"),
             (Unit::Bytes, 106_744_881_152.0, "99.4 GB"),
+            (Unit::Bytes, 0.0, "0 B"),
+            (Unit::Bytes, 999.0, "999 B"),
+            (Unit::Bytes, 1000.0, "1.0 KB"),
+            (Unit::Bytes, 99.96 * 1024.0, "100 KB"),
+            (Unit::Bytes, 999.4 * 1024.0, "999 KB"),
+            (Unit::Bytes, 999.6 * 1024.0, "1.0 MB"),
+            (Unit::Bytes, 1024.0 * 1024.0, "1.0 MB"),
+            (Unit::Bytes, 5000.0 * 1024f64.powi(4), "5000 TB"),
             (Unit::BytesPerSecond, 1536.0, "1.5 KB/s"),
             (Unit::Hertz, 5_100_000_000.0, "5.10 GHz"),
             (Unit::Celsius, 41.6, "42 °C"),
+            (Unit::Seconds, 0.0, "0 s"),
+            (Unit::Seconds, 300.0, "5 min"),
+            (Unit::Seconds, 4800.0, "1 h 20 min"),
+            (Unit::Seconds, 86_460.0, "1 d"),
+            (Unit::Factor, 1.25, "1.25"),
+            (Unit::Factor, 2.0, "2"),
         ] {
             assert_eq!(unit.format(value), want);
         }
@@ -336,24 +1038,31 @@ mod tests {
 
         let mut feed = Feed::default();
         assert!(feed.table::<BluetoothDevicesRow>().is_empty());
-        let rows = r#"{"state":"ok","at":1,"rows":[{"address":"1","name":"Headset","connected":true,"battery":80},
-            {"address":"2","name":"Mouse","connected":false}]}"#;
+        let rows = r#"{"state":"ok","at":1,"rows":[{"address":"1","name":"Headset","kind":"Headset","connected":true,"battery":80},
+            {"address":"2","name":"Mouse","kind":"Mouse","connected":false}]}"#;
         feed.put(Metric::BluetoothDevices, read(rows));
         let rows = feed.table::<BluetoothDevicesRow>();
         assert_eq!((rows[0].battery, rows[1].battery, rows[1].name.as_str()), (Some(80.0), None, "Mouse"));
     }
 
     #[test]
-    fn losing_atmosd_keeps_old_values_but_says_so() {
-        let mut had = Reading { state: State::Ok, at: 1, values: [(String::new(), Value::Number(4.0))].into(), ..Reading::default() };
+    fn losing_atmosd_keeps_what_was_read() {
+        let mut had = Reading {
+            state: State::Ok,
+            at: 1,
+            values: [(String::new(), Value::Number(4.0))].into(),
+            ..Reading::default()
+        };
         let mut never = Reading::default();
         // A table with no rows was read all the same.
         let mut empty = Reading { state: State::Ok, at: 1, ..Reading::default() };
-        empty.lose("gone");
+        // This machine still has none.
+        let why = Some("no battery".to_string());
+        let mut lacks = Reading { state: State::Unavailable, at: 1, reason: why.clone(), ..Reading::default() };
+        [&mut empty, &mut had, &mut never, &mut lacks].into_iter().for_each(Reading::lose);
         assert_eq!(empty.state, State::Stale);
-        had.lose("gone");
-        never.lose("gone");
-        assert_eq!((had.state, had.number()), (State::Stale, Some(4.0)));
-        assert_eq!((never.state, never.value()), (State::Unavailable, None));
+        assert_eq!((had.state, had.number(), &had.reason), (State::Stale, Some(4.0), &None));
+        assert_eq!((never.state, never.value()), (State::Pending, None));
+        assert_eq!((lacks.state, lacks.reason), (State::Unavailable, why));
     }
 }

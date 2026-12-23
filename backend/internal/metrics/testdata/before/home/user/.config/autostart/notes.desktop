@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Exec=notes
+
+[Desktop Action new]
+Name=New window

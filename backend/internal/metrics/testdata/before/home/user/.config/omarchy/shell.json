@@ -1,0 +1,12 @@
+{
+  "idle": {
+    "lock": 600
+  },
+  "bar": {
+    "layout": {
+      "left": [
+        "omarchy"
+      ]
+    }
+  }
+}

@@ -45,6 +45,9 @@ func (c Changes) keep() Keep {
 // recorded is whether the metric has a history, and so is read in the background.
 func (k Keep) recorded() bool { return k.step > 0 || k.changes > 0 }
 
+// Span is how far back a Timeseries' history goes.
+func (k Keep) Span() time.Duration { return max(k.raw, k.rolled) }
+
 func (k Keep) check(every time.Duration) error {
 	switch {
 	case !k.set:

@@ -14,7 +14,10 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // Metric is what the engine runs. Definitions become one when they are registered.
@@ -26,10 +29,19 @@ type Metric struct {
 	Read    Reader
 	Keep    Keep
 	Options []string // Choice
-	Min     float64  // Level
+	Find    func(*Host) ([]Option, error)
+	Min     float64 // Level
 	Max     float64
-	Columns []Column // Table
+	Step    float64
+	Also    []float64
+	// Write changes it, given a value that accept has passed. nil when it can only be read.
+	Write   func(*Host, any) error
+	Trial   Trial
+	Check   func(string) error // Text
+	Columns []Column           // Table
 	Key     string
+	Within  time.Duration
+	Follows string
 }
 
 var registered = map[string]Metric{}
@@ -37,7 +49,7 @@ var registered = map[string]Metric{}
 // Register adds a definition. It panics on a bad one, so atmosd can't start with it.
 func Register(d Definition) {
 	m := d.metric()
-	if err := Check(m); err != nil {
+	if err := Verify(m); err != nil {
 		panic(err)
 	}
 	if _, taken := registered[m.Name]; taken {
@@ -63,8 +75,8 @@ var (
 	validColumn = regexp.MustCompile(`^` + word + `$`)
 )
 
-// Check says what is wrong with a metric.
-func Check(m Metric) error {
+// Verify says what is wrong with a metric.
+func Verify(m Metric) error {
 	if err := m.check(); err != nil {
 		return fmt.Errorf("metric %q: %w", m.Name, err)
 	}
@@ -91,6 +103,9 @@ func (m Metric) check() error {
 		if err := m.Keep.check(m.Beat()); err != nil {
 			return err
 		}
+		if m.Beat() > 0 && m.Keep.changes > 0 {
+			return errors.New("keeping changes would read it all day: use NoHistory, or a Service that says when it changes")
+		}
 	}
 	switch m.Kind {
 	case KindTimeseries, KindLevel:
@@ -105,8 +120,11 @@ func (m Metric) check() error {
 			return errors.New("Max must be above Min")
 		}
 	case KindChoice:
-		if len(m.Options) < 2 || slices.Contains(m.Options, "") || repeats(m.Options) {
-			return errors.New("needs at least two different options")
+		if m.Find != nil && m.Options == nil {
+			return nil
+		}
+		if m.Find != nil || len(m.Options) < 2 || slices.Contains(m.Options, "") || repeats(m.Options) {
+			return errors.New("needs at least two different options, or a way to find them")
 		}
 	case KindTable:
 		return m.checkColumns()
@@ -155,7 +173,7 @@ func (m Metric) holds() holds {
 	switch m.Kind {
 	case KindToggle:
 		return flag
-	case KindChoice, KindFact:
+	case KindChoice, KindText, KindFact:
 		return text
 	}
 	return number
@@ -170,7 +188,7 @@ func (m Metric) verify(s sample) error {
 		if err := m.holds().verify(v); err != nil {
 			return fmt.Errorf("the callback returned %v for %q: %w", v, key, err)
 		}
-		if m.Kind == KindChoice && !slices.Contains(m.Options, v.(string)) {
+		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
 			return fmt.Errorf("%q is not one of its options", v)
 		}
 	}
@@ -203,6 +221,52 @@ func (m Metric) verifyRows(rows []Row) error {
 		seen[row[m.Key]] = true
 	}
 	return nil
+}
+
+// accept checks a value that a client wants to set, and rounds a Level to its step.
+func (m Metric) accept(v any) (any, error) {
+	if m.Write == nil {
+		return nil, fmt.Errorf("%s can't be changed", m.Name)
+	}
+	if err := m.holds().verify(v); err != nil {
+		return nil, fmt.Errorf("%v is %w", v, err)
+	}
+	switch m.Kind {
+	case KindLevel:
+		n := v.(float64)
+		if slices.Contains(m.Also, n) {
+			return n, nil
+		}
+		if n < m.Min || n > m.Max {
+			return nil, fmt.Errorf("%v is not between %v and %v", n, m.Min, m.Max)
+		}
+		// Through text, so that 0.1 steps don't gather noise.
+		n, _ = strconv.ParseFloat(strconv.FormatFloat(m.Min+math.Round((n-m.Min)/m.Step)*m.Step, 'f', 6, 64), 64)
+		return n, nil
+	case KindChoice:
+		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
+			return nil, fmt.Errorf("%q is not one of its options", v)
+		}
+	case KindText:
+		text := v.(string)
+		if strings.ContainsFunc(text, unicode.IsControl) {
+			return nil, errors.New("it must be one line")
+		}
+		if m.Check != nil {
+			return v, m.Check(text)
+		}
+	}
+	return v, nil
+}
+
+// same is whether the machine took the value.
+func (m Metric) same(want, got any) bool {
+	a, ok := want.(float64)
+	b, also := got.(float64)
+	if ok && also {
+		return math.Abs(a-b) <= m.Step/2
+	}
+	return want == got
 }
 
 // holds is what type a value has.
@@ -238,9 +302,12 @@ func (h holds) String() string { return [...]string{"number", "flag", "text"}[h]
 // reached was built from other definitions.
 func Fingerprint(all []Metric) string {
 	h := sha256.New()
-	fmt.Fprintln(h, "wire 2")
+	fmt.Fprintln(h, "wire 3")
 	for _, m := range all {
-		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Columns)
+		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil)
+	}
+	for _, a := range Actions() {
+		fmt.Fprintln(h, a.Name, a.Takes)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)[:6])
 }
@@ -264,10 +331,16 @@ func (m Metric) MarshalJSON() ([]byte, error) {
 		out["options"] = m.Options
 	}
 	if m.Kind == KindLevel {
-		out["min"], out["max"] = m.Min, m.Max
+		out["min"], out["max"], out["step"] = m.Min, m.Max, m.Step
+	}
+	if m.Write != nil {
+		out["writable"] = true
 	}
 	if m.Columns != nil {
 		out["columns"], out["key"] = m.Columns, m.Key
 	}
 	return json.Marshal(out)
 }
+
+// New is the metric of one definition, for a test that needs it without registering it.
+func New(d Definition) Metric { return d.metric() }

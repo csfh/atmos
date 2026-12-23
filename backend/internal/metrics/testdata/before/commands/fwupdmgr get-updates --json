@@ -1,0 +1,22 @@
+{
+  "Devices": [
+    {
+      "DeviceId": "d1",
+      "Name": "System Firmware",
+      "Version": "3.5",
+      "Releases": [
+        {
+          "Version": "3.7"
+        },
+        {
+          "Version": "3.6"
+        }
+      ]
+    },
+    {
+      "DeviceId": "d2",
+      "Name": "Webcam",
+      "Version": "1"
+    }
+  ]
+}

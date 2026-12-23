@@ -1,15 +1,14 @@
 // Package daemon serves metrics to every Atmos window over one Unix socket, so all of them share
-// one set of readings, and keeps collecting history when there is no window. It speaks the same
-// JSON lines as `atmosd serve`.
+// one set of readings, and keeps collecting history when there is no window. Package wire is how
+// they write to each other.
 //
-// It leaves settings alone: they go through one-shot `atmosd request` processes, and a second
-// long-lived copy of settings.json here would overwrite what those save.
+// Changes to the machine go through it too, so every window sees them and one that turns out badly
+// is taken back even when the window that made it is gone.
 package daemon
 
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -22,6 +21,7 @@ import (
 
 	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
+	"github.com/csfh/atmos/backend/internal/wire"
 )
 
 var (
@@ -34,7 +34,7 @@ var (
 const (
 	// answerWithin is how long metrics.get waits for a first reading.
 	answerWithin = 5 * time.Second
-	// backlog is how many lines a client may fall behind before it is dropped.
+	// backlog is how many messages a client may fall behind before it is dropped.
 	backlog = 64
 	// pulse is how often clients hear that atmosd is alive, and how often it looks whether it
 	// has been replaced or its socket is gone.
@@ -45,9 +45,10 @@ const (
 )
 
 type Daemon struct {
-	Metrics  []metric.Metric
-	Root     string
-	Platform protocol.Platform
+	Metrics []metric.Metric
+	// Duties is what it does by itself. None under a test root.
+	Duties []metric.Duty
+	Root   string
 	// Store is the history, or nil for none. Run closes it.
 	Store *metric.Store
 	// Program is the running executable. When another takes its place, Run ends with
@@ -60,6 +61,7 @@ type Daemon struct {
 	stop     context.CancelCauseFunc
 	mu       sync.Mutex
 	sessions map[*session]struct{}
+	changing sync.WaitGroup
 }
 
 // SocketPath is where windows look.
@@ -110,13 +112,22 @@ func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
 
 	ctx, stop := context.WithCancelCause(ctx)
 	var running sync.WaitGroup
-	defer running.Wait()
+	d.engine = metric.NewEngine(d.Metrics, d.Root, d.Store)
+	// First every session ends, then the changes they asked for, and then those still on trial go
+	// back.
+	defer func() {
+		running.Wait()
+		d.changing.Wait()
+		d.engine.EndTrials()
+	}()
 	defer stop(nil)
 	context.AfterFunc(ctx, func() { ln.Close() })
-	d.engine = metric.NewEngine(d.Metrics, d.Root, d.Store)
 	d.sessions, d.stop = map[*session]struct{}{}, stop
 	running.Go(func() { d.engine.Run(ctx) })
 	running.Go(func() { d.keepHistory(ctx) })
+	if d.Root == "" {
+		running.Go(func() { d.engine.Attend(ctx, d.Duties) })
+	}
 	running.Go(func() { d.watchOver(ctx, stop, ln, socket) })
 	for {
 		conn, err := ln.Accept()
@@ -227,8 +238,8 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 		defer close(written)
 		for {
 			select {
-			case line := <-s.out:
-				if _, err := conn.Write(line); err != nil {
+			case message := <-s.out:
+				if _, err := conn.Write(message); err != nil {
 					stop()
 					return
 				}
@@ -253,46 +264,60 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 		"version":   protocol.Version,
 		"catalogue": metric.Fingerprint(d.Metrics),
 	}})
-	lines := bufio.NewScanner(conn)
-	for lines.Scan() {
-		if len(lines.Bytes()) == 0 {
-			continue
+	in := bufio.NewReader(conn)
+	for {
+		body, err := wire.Read(in)
+		if err != nil {
+			return
 		}
 		var req protocol.Request
-		if err := json.Unmarshal(lines.Bytes(), &req); err != nil {
-			s.send(protocol.Err(nil, d.Platform, "bad_request", "invalid JSON: "+err.Error(), nil))
+		if err := wire.Decode(body, &req); err != nil {
+			s.send(protocol.Err(nil, "bad_request", "unreadable: "+err.Error()))
 			continue
 		}
+		req.Value = wire.Plain(req.Value)
 		s.handle(ctx, req)
 	}
 }
 
-// send queues a line. It never blocks: a client that has stopped reading is hung up on, so it
+// send queues a message. It never blocks: a client that has stopped reading is hung up on, so it
 // can't hold up the others.
 func (s *session) send(v any) {
-	line, err := json.Marshal(v)
+	message, err := wire.Encode(v)
 	if err != nil {
 		s.conn.Close()
 		return
 	}
 	select {
-	case s.out <- append(line, '\n'):
+	case s.out <- message:
 	default:
 		s.conn.Close()
 	}
 }
 
+// change answers once a change to the machine has worked or failed. It goes on when the client
+// leaves meanwhile, and Run waits for it, so nothing is left half done.
+func (s *session) change(req protocol.Request, do func() (string, error)) {
+	d := s.daemon
+	d.changing.Go(func() {
+		said, err := do()
+		if err != nil {
+			s.send(protocol.Err(req.ID, metric.Code(err), err.Error()))
+			return
+		}
+		s.send(protocol.OK(req.ID, map[string]any{"said": said}))
+	})
+}
+
 func (s *session) handle(ctx context.Context, req protocol.Request) {
 	d := s.daemon
-	bad := func(code, message string) { s.send(protocol.Err(req.ID, d.Platform, code, message, nil)) }
+	bad := func(code, message string) { s.send(protocol.Err(req.ID, code, message)) }
 	switch req.Op {
 	case "version":
-		s.send(protocol.OK(req.ID, d.Platform, protocol.Version))
+		s.send(protocol.OK(req.ID, protocol.Version))
 	case "daemon.stop":
-		s.send(protocol.OK(req.ID, d.Platform, nil))
+		s.send(protocol.OK(req.ID, nil))
 		time.AfterFunc(50*time.Millisecond, func() { d.stop(nil) }) // for it to be written
-	case "metrics.list":
-		s.send(protocol.OK(req.ID, d.Platform, map[string]any{"metrics": d.Metrics}))
 	case "metrics.get":
 		go func() {
 			ctx, cancel := context.WithTimeout(ctx, answerWithin)
@@ -302,7 +327,7 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 				bad("bad_request", err.Error())
 				return
 			}
-			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"readings": readings}))
+			s.send(protocol.OK(req.ID, map[string]any{"readings": readings}))
 		}()
 	case "metrics.watch":
 		// Take the new set before releasing the old one, so what is in both keeps its place.
@@ -315,7 +340,10 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 		}
 		s.unwatch()
 		s.unwatch = next
-		s.send(protocol.OK(req.ID, d.Platform, map[string]any{"watching": len(req.Names)}))
+		s.send(protocol.OK(req.ID, map[string]any{"watching": len(req.Names)}))
+	case "metrics.refresh":
+		d.engine.Refresh()
+		s.send(protocol.OK(req.ID, nil))
 	case "metrics.history":
 		go func() {
 			if len(req.Names) != 1 {
@@ -335,7 +363,7 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 				bad("unavailable", err.Error())
 				return
 			}
-			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"history": found}))
+			s.send(protocol.OK(req.ID, map[string]any{"history": found}))
 		}()
 	case "metrics.collect":
 		on, ok := req.Value.(bool)
@@ -348,8 +376,31 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 				bad("unavailable", err.Error())
 				return
 			}
-			s.send(protocol.OK(req.ID, d.Platform, map[string]any{"collecting": on}))
+			s.send(protocol.OK(req.ID, map[string]any{"collecting": on}))
 		}()
+	case "metrics.changed":
+		go func() {
+			changed, err := d.Store.Changed()
+			if err != nil {
+				bad("unavailable", err.Error())
+				return
+			}
+			s.send(protocol.OK(req.ID, map[string]any{"changed": changed}))
+		}()
+	case "metrics.set":
+		s.change(req, func() (string, error) { return "", d.engine.Set(req.Key, req.Value) })
+	case "actions.run":
+		s.change(req, func() (string, error) {
+			args, ok := req.Value.(map[string]any)
+			if !ok && req.Value != nil {
+				return "", errors.New("actions.run takes its arguments by name")
+			}
+			return d.engine.Do(req.Key, args)
+		})
+	case "trials.keep":
+		s.change(req, func() (string, error) { return "", d.engine.Keep(req.Key) })
+	case "trials.undo":
+		s.change(req, func() (string, error) { return "", d.engine.Undo(req.Key) })
 	default:
 		bad("bad_request", "atmosd has no such operation: "+req.Op)
 	}

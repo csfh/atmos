@@ -1,0 +1,226 @@
+package metrics
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+const (
+	shellConfig   = ".config/omarchy/shell.json"
+	shellStyle    = ".config/omarchy/shell.toml"
+	shellDefaults = omarchyShare + "config/omarchy/shell.json"
+)
+
+func init() {
+	Register(Choice{
+		Name: "bar.position", Options: []string{"top", "bottom", "left", "right"}, On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-bar", "position") },
+		Write: func(h *Host, side string) error { return h.Run("omarchy-bar", "position", side) },
+	})
+	Register(Choice{
+		Name: "bar.background", Options: []string{"none", "glassy", "opaque"}, On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-bar", "background") },
+		Write: func(h *Host, look string) error { return h.Run("omarchy-bar", "background", look) },
+	})
+	Register(Toggle{
+		Name: "bar.visible", On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (bool, error) { return !h.Exists(h.Home(omarchyState + "toggles/bar-off")), nil },
+		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-bar", onOff(!on)) }, // it asks about hiding
+	})
+	for name, key := range map[string]string{"bar.height": "size-horizontal", "bar.width": "size-vertical"} {
+		usual := map[string]float64{"bar.height": 26, "bar.width": 28}[name]
+		Register(Level{
+			Name: name, Unit: Pixels, Min: 20, Max: 48, On: Every(polled), Keep: NoHistory,
+			Read: func(h *Host) (float64, error) {
+				// The user's file wins over the theme's.
+				for _, file := range []string{shellStyle, currentTheme + "shell.toml"} {
+					text, err := h.Text(h.Home(file))
+					if v, ok := tomlValue(text, "bar", key); err == nil && ok {
+						return strconv.ParseFloat(v, 64)
+					} else if err != nil {
+						return 0, err
+					}
+				}
+				return usual, nil
+			},
+			Write: func(h *Host, v float64) error {
+				return h.Edit(h.Home(shellStyle), func(text string) (string, error) {
+					return withTomlValue(text, "bar", key, luaValue(v)), nil
+				})
+			},
+		})
+	}
+	Register(Toggle{
+		Name: "notifications.do_not_disturb", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			said, err := line(h, "omarchy-shell", "notifications", "isDnd")
+			if err == nil && said != "on" && said != "off" {
+				err = fmt.Errorf("the Omarchy shell said %q", said)
+			}
+			return said == "on", err
+		},
+		Write: func(h *Host, on bool) error { return h.Run("omarchy-shell", "notifications", "setDnd", onOff(on)) },
+	})
+	Offer(Action{Name: "notifications.test", Run: func(h *Host, _ Args) (string, error) {
+		return "", h.Run("omarchy-notification-send", "Atmos", "This is what a notification looks like.")
+	}})
+	Offer(Action{Name: "notifications.clear", Run: func(h *Host, _ Args) (string, error) {
+		return "", h.Run("omarchy-shell", "notifications", "dismissAll")
+	}})
+
+	for name, key := range map[string]string{"idle.screensaver": "screensaver", "idle.lock": "lock"} {
+		Register(Level{ // 0 is never
+			Name: name, Unit: Seconds, Max: 3600, Step: 30, On: Every(polled), Keep: NoHistory,
+			Read:  func(h *Host) (float64, error) { return shellNumber(h, "idle", key) },
+			Write: func(h *Host, v float64) error { return setShell(h, "idle", key, v) },
+		})
+	}
+	Register(Toggle{
+		Name: "idle.stay_awake", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) { return h.Exists(h.Home(omarchyState + "indicators/stay-awake")), nil },
+		Write: func(h *Host, on bool) error {
+			return h.Run("omarchy-toggle-idle", map[bool]string{true: "stay-awake", false: "allow-idle"}[on])
+		},
+	})
+	Register(Toggle{
+		Name: "idle.screensaver_enabled", On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (bool, error) { return !h.Exists(h.Home(omarchyState + "toggles/screensaver-off")), nil },
+		Write: flipped("omarchy-toggle-screensaver", "toggles/screensaver-off"),
+	})
+	Register(Toggle{
+		Name: "idle.suspend_in_menu", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			if h.Exists(sleepOff) {
+				return false, Absent("Omarchy has turned sleep off on this machine")
+			}
+			return !h.Exists(h.Home(omarchyState + "toggles/suspend-off")), nil
+		},
+		Write: flipped("omarchy-toggle-suspend", "toggles/suspend-off"),
+	})
+
+	Register(Toggle{
+		Name: "displays.night_light", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			light, err := nightLight(h)
+			return light.Enabled, err
+		},
+		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-nightlight") }, // only called when it differs
+	})
+	Register(Level{
+		Name: "displays.night_light_temperature", Unit: Kelvin, Min: 2500, Max: 5900, Step: 100, On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (float64, error) {
+			switch light, err := nightLight(h); {
+			case err != nil:
+				return 0, err
+			case !light.Enabled || light.Temperature == nil:
+				return 0, Absent("night light is off")
+			default:
+				return *light.Temperature, nil
+			}
+		},
+		Write: func(h *Host, v float64) error {
+			return h.Run("hyprctl", "hyprsunset", "temperature", luaValue(v))
+		},
+	})
+	// Asking a screen over its cable takes a moment, so not often.
+	Register(Level{
+		Name: "displays.brightness", Unit: Percent, Min: 1, Max: 100, On: Every(15 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (float64, error) {
+			said, err := line(h, "omarchy-brightness-display")
+			if err != nil {
+				return 0, err
+			}
+			v, err := strconv.ParseFloat(strings.TrimSuffix(said, "%"), 64)
+			if err != nil {
+				return 0, Absent("the screen doesn't say how bright it is")
+			}
+			return v, nil
+		},
+		Write: func(h *Host, v float64) error {
+			return h.Run("omarchy-brightness-display", "--no-osd", luaValue(v)+"%")
+		},
+	})
+}
+
+// flipped writes a switch whose command can only flip it. The engine calls it only for a change.
+func flipped(command, off string) func(*Host, bool) error {
+	return func(h *Host, on bool) error {
+		if !h.Exists(h.Home(omarchyState+off)) == on {
+			return nil
+		}
+		return h.Run(command)
+	}
+}
+
+type nightLightState struct {
+	Enabled     bool
+	Temperature *float64
+}
+
+func nightLight(h *Host) (light nightLightState, err error) {
+	return light, askJSON(h, &light, "omarchy-toggle-nightlight", "--status")
+}
+
+// shellNumber is a number in the Omarchy shell's config, or its default.
+func shellNumber(h *Host, section, key string) (float64, error) {
+	for _, file := range []string{h.Home(shellConfig), shellDefaults} {
+		text, err := h.Text(file)
+		if err != nil {
+			return 0, err
+		}
+		if text == "" {
+			continue
+		}
+		var all map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(text), &all); err != nil {
+			return 0, fmt.Errorf("%s: %w", file, err)
+		}
+		var values map[string]any
+		_ = json.Unmarshal(all[section], &values)
+		if v, ok := values[key].(float64); ok {
+			return v, nil
+		}
+	}
+	return 0, Absent("the Omarchy shell has no such setting")
+}
+
+// setShell writes a value the way Omarchy's own commands do, and tells the shell.
+func setShell(h *Host, section, key string, value any) error {
+	defaults, err := h.Text(shellDefaults)
+	if err != nil {
+		return err
+	}
+	err = h.Edit(h.Home(shellConfig), func(text string) (string, error) {
+		if strings.TrimSpace(text) == "" {
+			text = defaults
+		}
+		var all map[string]any
+		numbers := json.NewDecoder(strings.NewReader(text))
+		numbers.UseNumber() // so they are written as they were
+		if err := numbers.Decode(&all); err != nil {
+			return "", fmt.Errorf("~/%s is not valid JSON, so it was left alone: %w", shellConfig, err)
+		}
+		values, _ := all[section].(map[string]any)
+		if values == nil {
+			values = map[string]any{}
+		}
+		values[key] = value
+		all[section] = values
+		var out bytes.Buffer
+		write := json.NewEncoder(&out)
+		write.SetEscapeHTML(false)
+		write.SetIndent("", "  ")
+		err := write.Encode(all)
+		return out.String(), err
+	})
+	if err != nil {
+		return err
+	}
+	return h.Run("omarchy-shell", "shell", "reloadConfig")
+}

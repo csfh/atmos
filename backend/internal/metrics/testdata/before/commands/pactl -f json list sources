@@ -1,0 +1,12 @@
+[
+  {
+    "index": 1,
+    "name": "speakers.monitor",
+    "description": "Monitor of the speakers"
+  },
+  {
+    "index": 3,
+    "name": "mic",
+    "description": "Built-in microphone"
+  }
+]

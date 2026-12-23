@@ -6,18 +6,24 @@ macro_rules! say {
     }};
 }
 
-pub mod backend;
+pub mod arrange;
 pub mod cli;
+mod hub;
 mod install;
 pub mod live;
 pub mod metrics;
+pub mod pages;
 mod paths;
+pub mod picture;
+pub mod prefs;
 mod reset;
+pub mod scale;
 mod service;
 pub mod state;
 pub mod theme;
 pub mod ui;
 
+pub use hub::{Hub, NavGroup};
 pub use paths::APP_ID;
-pub use state::{AppState, Hub, NavGroup};
+pub use state::AppState;
 pub use ui::view;

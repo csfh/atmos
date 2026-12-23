@@ -1,3 +1,8 @@
+version := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml`
+goflags := "-trimpath -ldflags='-s -w -X github.com/csfh/atmos/backend/internal/protocol.Version=" + version + "'"
+# What releases are built in: an older glibc than any Omarchy has, and a linker for ARM.
+builder := "atmos-builder"
+
 # Build the backend and the window.
 build: backend
     cargo build
@@ -6,7 +11,7 @@ build: backend
 backend:
     cd backend && go run ./cmd/metricgen
     # Swapped in whole: a running atmosd notices the new one and becomes it.
-    cd backend && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/atmosd.new ./cmd/atmosd
+    cd backend && CGO_ENABLED=0 go build {{goflags}} -o ../bin/atmosd.new ./cmd/atmosd
     mv -f bin/atmosd.new bin/atmosd
 
 # Open the window.
@@ -30,3 +35,36 @@ _go:
 _rust:
     cargo clippy --all-targets -- -D warnings
     cargo test
+
+# Build the archives of a release into dist/, for x86_64 and ARM. Needs Docker.
+package:
+    docker build -t {{builder}} packaging
+    rm -rf dist && mkdir dist
+    just _package x86_64 amd64
+    just _package aarch64 arm64
+    cd dist && sha256sum *.tar.gz > SHA256SUMS
+
+_package arch goarch:
+    mkdir -p target/release-cargo dist/{{arch}}
+    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos \
+        -e CARGO_HOME=/atmos/target/release-cargo -e CARGO_TARGET_DIR=/atmos/target/release-build \
+        {{builder}} cargo build --release --locked --target {{arch}}-unknown-linux-gnu
+    cp target/release-build/{{arch}}-unknown-linux-gnu/release/atmos LICENSE README.md dist/{{arch}}/
+    cd backend && CGO_ENABLED=0 GOOS=linux GOARCH={{goarch}} go build {{goflags}} -o ../dist/{{arch}}/atmosd ./cmd/atmosd
+    tar -C dist/{{arch}} --owner=0 --group=0 -czf dist/atmos-{{version}}-linux-{{arch}}.tar.gz atmos atmosd LICENSE README.md
+    rm -r dist/{{arch}}
+
+# Outside main it is a pre-release, so it doesn't become the latest of the original Atmos.
+# Publish the version in Cargo.toml on GitHub, with everything tested and built first.
+release: _releasable test package
+    gh release create "v{{version}}" dist/*.tar.gz dist/SHA256SUMS --title "Atmos {{version}}" --generate-notes \
+        --target "$(git rev-parse HEAD)" $([ "$(git branch --show-current)" = main ] || echo --prerelease)
+
+_releasable:
+    #!/bin/sh
+    set -eu
+    fail() { echo "$*" >&2; exit 1; }
+    [ -z "$(git status --porcelain)" ] || fail "Commit everything first."
+    git fetch -q origin
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse '@{u}')" ] || fail "Push this branch first."
+    ! gh release view "v{{version}}" >/dev/null 2>&1 || fail "v{{version}} is out already. Raise the version in Cargo.toml."

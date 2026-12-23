@@ -1,0 +1,108 @@
+//! The pages, in the order and groups of the sidebar.
+
+/// A cluster of pages in the sidebar.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NavGroup {
+    Overview,
+    Look,
+    Input,
+    Device,
+    Apps,
+    Admin,
+}
+
+impl NavGroup {
+    pub const ALL: &'static [NavGroup] =
+        &[NavGroup::Overview, NavGroup::Look, NavGroup::Input, NavGroup::Device, NavGroup::Apps, NavGroup::Admin];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            NavGroup::Overview => "Overview",
+            NavGroup::Look => "Look",
+            NavGroup::Input => "Input",
+            NavGroup::Device => "Device",
+            NavGroup::Apps => "Apps",
+            NavGroup::Admin => "Admin",
+        }
+    }
+}
+
+/// Each page: its group, its name on the command line, its title and what it is for.
+macro_rules! hubs {
+    ($($hub:ident $group:ident $slug:literal $label:literal $about:literal)*) => {
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
+        pub enum Hub { $($hub),* }
+
+        impl Hub {
+            pub const ALL: &'static [Hub] = &[$(Hub::$hub),*];
+
+            pub fn group(self) -> NavGroup {
+                match self { $(Hub::$hub => NavGroup::$group),* }
+            }
+
+            pub fn slug(self) -> &'static str {
+                match self { $(Hub::$hub => $slug),* }
+            }
+
+            pub fn label(self) -> &'static str {
+                match self { $(Hub::$hub => $label),* }
+            }
+
+            pub fn description(self) -> &'static str {
+                match self { $(Hub::$hub => $about),* }
+            }
+        }
+    };
+}
+
+hubs! {
+    Home          Overview "home"          "Home"          "This machine at a glance, and what you change most"
+    Monitor       Overview "monitor"       "Monitor"       "Load, memory, traffic, and temperatures, now and over time"
+    Sentinel      Overview "sentinel"      "Sentinel"      "Heavy programs, open ports, and anything that needs attention"
+    Favorites     Overview "favorites"     "Favorites"     "Pages you added with the star"
+    Appearance    Look     "appearance"    "Appearance"    "Theme, wallpaper, colors, and type"
+    Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light"
+    Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling"
+    Workspaces    Look     "workspaces"    "Workspaces"    "Which display a workspace opens on, and how you move between them"
+    Bar           Look     "bar"           "Bar"           "Where the bar sits and how it looks"
+    Notifications Look     "notifications" "Notifications" "Banners and Do Not Disturb"
+    Profiles      Look     "profiles"      "Profiles"      "Sets of settings to switch between"
+    Input         Input    "input"         "Input"         "Mouse, touchpad, and keyboard"
+    Keybindings   Input    "keybindings"   "Keybindings"   "Every shortcut that works on this desktop"
+    Accessibility Input    "accessibility" "Accessibility" "Motion, contrast, cursor size, and zoom"
+    Sound         Device   "sound"         "Sound"         "Volume, speakers, and microphones"
+    Capture       Device   "capture"       "Capture"       "Screenshots and screen recordings"
+    Hardware      Device   "hardware"      "Hardware"      "What this machine is made of"
+    Drivers       Device   "drivers"       "Drivers"       "Graphics drivers and firmware updates"
+    Disks         Device   "disks"         "Disks"         "Space, drives, and their health"
+    Network       Device   "network"       "Network"       "Wi-Fi, addresses, DNS, and VPN"
+    Bluetooth     Device   "bluetooth"     "Bluetooth"     "Pair and connect devices"
+    Power         Device   "power"         "Power"         "Power profile, battery, and shutting down"
+    Idle          Device   "idle"          "Idle"          "Dimming, screensaver, lock, and suspending"
+    Defaults      Apps     "defaults"      "Defaults"      "Which app opens what"
+    Agentic       Apps     "agentic"       "Agentic"       "Let coding agents read and change these settings"
+    Applications  Apps     "applications"  "Applications"  "Installed apps, and what starts at login"
+    Software      Apps     "software"      "Software"      "Packages and updates"
+    Hooks         Apps     "hooks"         "Hooks"         "Scripts Omarchy runs when something happens"
+    Environment   Apps     "environment"   "Environment"   "Variables that programs start with"
+    System        Admin    "system"        "System"        "Name, time, region, and updates"
+    Tweaks        Admin    "tweaks"        "Tweaks"        "Kernel and memory settings"
+    Omafile       Admin    "omafile"       "Omafile"       "Save your settings to a file, or use one"
+    Accounts      Admin    "accounts"      "Accounts"      "Your name, picture, and password"
+    Security      Admin    "security"      "Security"      "Firewall, remote access, and ways to sign in"
+    Services      Admin    "services"      "Services"      "Programs that run in the background"
+    Diagnostics   Admin    "diagnostics"   "Diagnostics"   "What is wrong, and a report to share"
+    Changes       Admin    "changes"       "Changes"       "What was changed in Atmos, and how to take it back"
+}
+
+impl Hub {
+    pub fn from_slug(slug: &str) -> Option<Hub> {
+        let lower = slug.trim().to_ascii_lowercase();
+        let first = lower.split('/').next().unwrap_or(&lower);
+        Hub::ALL.iter().copied().find(|h| h.slug() == first)
+    }
+
+    pub fn in_group(group: NavGroup) -> impl Iterator<Item = Hub> {
+        Hub::ALL.iter().copied().filter(move |h| h.group() == group)
+    }
+}

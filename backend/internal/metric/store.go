@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ create table if not exists series(id integer primary key, name text not null, ke
 create table if not exists raw(series int, at int, v real, primary key(series, at)) without rowid;
 create table if not exists rolled(series int, at int, avg real, min real, max real, n int, primary key(series, at)) without rowid;
 create table if not exists changes(series int, at int, v, primary key(series, at)) without rowid;
+create table if not exists log(id integer primary key, at int, name text, was, now);
 create table if not exists meta(key text primary key, value) without rowid;
 pragma user_version = 1;`
 
@@ -459,4 +461,127 @@ func StateDir() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	return filepath.Join(home, ".local/state/atmos"), err
+}
+
+// logLimit is how many of the changes made through atmosd are remembered.
+const logLimit = 500
+
+// note remembers a change made through atmosd. Losing one is no reason to fail the change.
+func (s *Store) note(name string, was, now any) {
+	if s.missing() != nil {
+		return
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	show := func(v any) any {
+		if v == nil {
+			return nil
+		}
+		return fmt.Sprint(v)
+	}
+	_, _ = s.db.Exec(`insert into log(at, name, was, now) values(?, ?, ?, ?)`, time.Now().UnixMilli(), name, show(was), show(now))
+	// Changed needs the first and the last of each setting, and of each thing that an action changed.
+	_, _ = s.db.Exec(`with each as (select id, name, case when `+ofOne+` then substr(now, 1, instr(now, ': ')) end as of from log)
+		delete from log where id <= (select max(id) from log) - ?
+		and id not in (select min(id) from each group by name, of union select max(id) from each group by name, of)`, logLimit)
+}
+
+// ofOne finds what an action says about one of several things: `Dell: 1 → 2` or `Dell: taken back`.
+const ofOne = `(was is null and (now like '%: % → %' or now like '%: taken back'))`
+
+// Changed is a setting that was changed through atmosd: what it was before the first change, and
+// what the last one made it.
+type Changed struct {
+	Name string `json:"name"`
+	// Of is which of several things an action changed, such as a display. Was and Now then are in the
+	// words of the log.
+	Of  string `json:"of,omitempty"`
+	Was string `json:"was"`
+	Now string `json:"now"`
+}
+
+// Changed lists them in the order in which they were first changed.
+func (s *Store) Changed() ([]Changed, error) {
+	if err := s.missing(); err != nil {
+		return nil, err
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	found, err := s.db.Query(`select name, was, (select now from log l where l.name = f.name order by id desc limit 1)
+		from log f where id in (select min(id) from log group by name) and was is not null order by id`)
+	if err != nil {
+		return nil, err
+	}
+	defer found.Close()
+	out := []Changed{}
+	for found.Next() {
+		var c Changed
+		if err := found.Scan(&c.Name, &c.Was, &c.Now); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	if err := found.Err(); err != nil {
+		return nil, err
+	}
+	each, err := s.changedEach()
+	return append(out, each...), err
+}
+
+// changedEach is Changed for the things that actions change one of.
+func (s *Store) changedEach() ([]Changed, error) {
+	found, err := s.db.Query(`select name, now from log where ` + ofOne + ` order by id`)
+	if err != nil {
+		return nil, err
+	}
+	defer found.Close()
+	var out []Changed
+	var before []string // the last change of each
+	for found.Next() {
+		var name, said string
+		if err := found.Scan(&name, &said); err != nil {
+			return nil, err
+		}
+		at := strings.LastIndex(said, ": ")
+		of, change := said[:at], said[at+2:]
+		was, now, changed := strings.Cut(change, " → ")
+		i := slices.IndexFunc(out, func(c Changed) bool { return c.Name == name && c.Of == of })
+		switch {
+		case changed && i < 0:
+			out, before = append(out, Changed{Name: name, Of: of, Was: was, Now: now}), append(before, was)
+		case changed:
+			out[i].Now, before[i] = now, was
+		case i >= 0: // it was taken back
+			out[i].Now = before[i]
+		}
+	}
+	return out, found.Err()
+}
+
+func (s *Store) log() ([]Row, error) {
+	if err := s.missing(); err != nil {
+		return nil, err
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	found, err := s.db.Query(`select id, at, name, was, now from log order by id desc limit 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer found.Close()
+	var rows []Row
+	for found.Next() {
+		var id, at int64
+		var name, now string
+		var was sql.NullString
+		if err := found.Scan(&id, &at, &name, &was, &now); err != nil {
+			return nil, err
+		}
+		row := Row{"id": fmt.Sprint(id), "at": float64(at), "name": name, "now": now}
+		if was.Valid {
+			row["was"] = was.String
+		}
+		rows = append(rows, row)
+	}
+	return rows, found.Err()
 }

@@ -12,10 +12,12 @@ type Values map[string]any
 // Counter is a part of a growing total, such as busy time out of all time.
 type Counter struct{ Part, Total float64 }
 
-// sample is what one reading gives: values, or rows for a Table.
+// sample is what one reading gives: values, or rows for a Table. A Choice that finds its options
+// gives those too.
 type sample struct {
-	values Values
-	rows   []Row
+	values  Values
+	rows    []Row
+	options []Option
 }
 
 type sampler func(*Host) (sample, error)
@@ -51,6 +53,22 @@ func single[T float64 | bool | string](read func(*Host) (T, error)) Reader {
 		return func(h *Host) (sample, error) {
 			v, err := read(h)
 			return sample{values: Values{"": v}}, err
+		}
+	}}
+}
+
+func choosing(c Choice) Reader {
+	if c.Find == nil || c.Read == nil {
+		return single(c.Read)
+	}
+	return Reader{start: func() sampler {
+		return func(h *Host) (sample, error) {
+			options, err := c.Find(h)
+			if err != nil {
+				return sample{}, err
+			}
+			v, err := c.Read(h)
+			return sample{values: Values{"": v}, options: options}, err
 		}
 	}}
 }

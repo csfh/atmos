@@ -1,0 +1,488 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/user"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+var hostnameShape = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+func init() {
+	Register(Text{
+		Name: "system.hostname", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) { return trimmed(h, "/proc/sys/kernel/hostname") },
+		Check: func(name string) error {
+			if !hostnameShape.MatchString(name) {
+				return errors.New("a name is up to 63 letters, digits and dashes")
+			}
+			return nil
+		},
+		// systemd asks for the password by itself.
+		Write: func(h *Host, name string) error { return asking(h, "hostnamectl", "set-hostname", name) },
+	})
+	Register(Choice{
+		Name: "system.timezone", On: Every(5 * time.Second), Keep: NoHistory,
+		Find:  func(h *Host) ([]Option, error) { return zones(h) },
+		Read:  func(h *Host) (string, error) { return shown(h, "Timezone", "timedatectl", "show") },
+		Write: func(h *Host, zone string) error { return asking(h, "timedatectl", "set-timezone", zone) },
+	})
+	Register(Toggle{
+		Name: "system.network_time", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			v, err := shown(h, "NTP", "timedatectl", "show")
+			return v == "yes", err
+		},
+		Write: func(h *Host, on bool) error { return asking(h, "timedatectl", "set-ntp", strconv.FormatBool(on)) },
+	})
+	Register(Choice{
+		Name: "system.formats", On: Every(5 * time.Second), Keep: NoHistory,
+		Find: func(h *Host) ([]Option, error) {
+			options := []Option{opt("default", "Same as the language")}
+			out, err := h.Command("omarchy-region-formats", "list")
+			for l := range strings.Lines(out) {
+				if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 2 {
+					options = append(options, opt(f[0], f[1]))
+				}
+			}
+			return options, err
+		},
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-region-formats") },
+		Write: func(h *Host, code string) error { return slowly(h, "omarchy-region-formats", code) },
+	})
+	Register(Timeseries{
+		Name: "system.uptime", Unit: Seconds, Every: 10 * time.Second, Keep: LatestOnly(),
+		Read: One(func(h *Host) (float64, error) { return firstNumber(h, "/proc/uptime") }),
+	})
+	Register(Fact{Name: "system.omarchy", Read: func(h *Host) (string, error) { return line(h, "omarchy-version") }})
+	Register(Fact{Name: "system.kernel", Read: func(h *Host) (string, error) { return trimmed(h, "/proc/sys/kernel/osrelease") }})
+	Register(Fact{Name: "system.channel", Read: func(h *Host) (string, error) { return line(h, "omarchy-channel-current") }})
+	Register(Text{
+		Name: "system.restart_needed", On: Every(time.Minute), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			// An update replaces the modules of the running kernel, and then hardware that is
+			// plugged in may not work.
+			kernel, err := trimmed(h, "/proc/sys/kernel/osrelease")
+			if err != nil || h.Exists("/usr/lib/modules/"+kernel) {
+				return "No", err
+			}
+			return "Yes, the kernel was updated", nil
+		},
+	})
+	// For who wants to start updates, but not to look for them.
+	Register(Toggle{
+		Name: "system.update_reminder", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			return h.Exists(h.Home(userUnits + "timers.target.wants/" + reminder + ".timer")), nil
+		},
+		Write: remindOfUpdates,
+	})
+	Offer(Action{Name: "system.update", Run: func(h *Host, _ Args) (string, error) {
+		return "The update runs in its own window.", inTerminal(h, "omarchy-update")
+	}})
+	Offer(Action{Name: "system.snapshot", Run: func(h *Host, _ Args) (string, error) {
+		return "The snapshot is made in its own window.", inTerminal(h, "omarchy-snapshot create")
+	}})
+	Offer(Action{Name: "system.boot_colors", Run: func(h *Host, _ Args) (string, error) {
+		return "The boot and login screens now have the colors of your theme.", slowly(h, "omarchy-theme-set-splash")
+	}})
+
+	Register(Toggle{
+		Name: "security.firewall", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			text, err := h.File("/etc/ufw/ufw.conf")
+			return strings.Contains(string(text), "\nENABLED=yes"), err
+		},
+		Write: func(h *Host, on bool) error {
+			if on {
+				return h.Admin("ufw", "--force", "enable")
+			}
+			return h.Admin("ufw", "disable")
+		},
+	})
+	Register(Toggle{
+		Name: "security.ssh_server", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			state, err := unitProperty(h, "sshd.service", "LoadState")
+			if err == nil && state != "loaded" {
+				return false, Absent("OpenSSH is not installed")
+			}
+			active, err := unitProperty(h, "sshd.service", "ActiveState")
+			return active == "active", err
+		},
+		Write: func(h *Host, on bool) error {
+			return asking(h, "systemctl", map[bool]string{true: "enable", false: "disable"}[on], "--now", "sshd.service")
+		},
+	})
+	// The kernel counts what it is asked to keep out of memory in its own way; these are files.
+	for name, s := range map[string]struct {
+		file      string
+		unit      Unit
+		low, high float64
+		step      float64
+		also      []float64
+	}{
+		"tweaks.swappiness":     {"vm/swappiness", Count, 0, 200, 5, []float64{1}}, // Omarchy's
+		"tweaks.cache_pressure": {"vm/vfs_cache_pressure", Count, 10, 500, 10, nil},
+		// These are 0 while the limit is a number of bytes, as Omarchy has it.
+		"tweaks.dirty_ratio":      {"vm/dirty_ratio", Percent, 1, 80, 1, []float64{0}},
+		"tweaks.dirty_background": {"vm/dirty_background_ratio", Percent, 1, 50, 1, []float64{0}},
+		"tweaks.file_watches":     {"fs/inotify/max_user_watches", Count, 65536, 2097152, 65536, nil},
+	} {
+		Register(Level{
+			Name: name, Unit: s.unit, Min: s.low, Max: s.high, Step: s.step, Also: s.also, On: Every(5 * time.Second), Keep: NoHistory,
+			Read: func(h *Host) (float64, error) { return firstNumber(h, "/proc/sys/"+s.file) },
+			Write: func(h *Host, v float64) error {
+				if v < s.low && v == 0 {
+					return unsetKernel(h, s.file)
+				}
+				return setKernel(h, s.file, luaValue(v))
+			},
+		})
+	}
+	Register(Toggle{
+		Name: "tweaks.trim", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			state, err := unitProperty(h, "fstrim.timer", "ActiveState")
+			return state == "active", err
+		},
+		Write: func(h *Host, on bool) error {
+			return asking(h, "systemctl", map[bool]string{true: "enable", false: "disable"}[on], "--now", "fstrim.timer")
+		},
+	})
+	Register(Toggle{
+		Name: "tweaks.crash_reports", On: Every(5 * time.Second), Keep: NoHistory,
+		Read:  func(h *Host) (bool, error) { return !h.Exists(h.Home(omarchyState + "toggles/crash-capture-off")), nil },
+		Write: flipped("omarchy-toggle-crash-capture", "toggles/crash-capture-off"),
+	})
+
+	Register(Text{
+		Name: "accounts.full_name", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			account, err := passwd(h)
+			if err != nil {
+				return "", err
+			}
+			name, _, _ := strings.Cut(account[4], ",")
+			return name, nil
+		},
+		Check: func(name string) error {
+			if err := oneLine(name); err != nil {
+				return err
+			}
+			if strings.ContainsAny(name, ":,=") || len(name) > 100 {
+				return errors.New("a name has no colon, comma or equals sign, and at most 100 letters")
+			}
+			return nil
+		},
+		Write: func(h *Host, name string) error {
+			account, err := passwd(h)
+			if err != nil {
+				return err
+			}
+			return h.Admin("usermod", "--comment", name, account[0])
+		},
+	})
+	Register(Fact{Name: "accounts.user", Read: func(h *Host) (string, error) {
+		account, err := passwd(h)
+		if err != nil {
+			return "", err
+		}
+		return account[0], nil
+	}})
+	Register(Text{
+		Name: "accounts.groups", On: Every(time.Minute), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			account, err := passwd(h)
+			if err != nil {
+				return "", err
+			}
+			groups, err := line(h, "id", "-Gn", account[0])
+			return strings.ReplaceAll(groups, " ", ", "), err
+		},
+	})
+	Register(Text{
+		Name: "accounts.picture", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			if file := h.Home(".face"); h.Exists(file) {
+				return file, nil
+			}
+			return "", Absent("no picture")
+		},
+	})
+	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")}, Logs: func(*Host, Args) string { return "" }, Run: func(h *Host, a Args) (string, error) {
+		return "", setPicture(h, a.Text("file"))
+	}})
+	Offer(Action{Name: "accounts.password", Run: func(h *Host, _ Args) (string, error) {
+		return "Type the new password in the window that opens.", inTerminal(h, "passwd")
+	}})
+	Register(Toggle{
+		Name: "security.passwordless_sudo", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			// It answers with its exit status, and prints when it ends.
+			_, err := h.Command("omarchy-sudo-passwordless", "--active")
+			return err == nil, nil
+		},
+	})
+	for name, command := range map[string]string{
+		"security.set_up_fingerprint":   "omarchy-setup-security-fingerprint",
+		"security.set_up_key":           "omarchy-setup-security-fido2",
+		"security.remove_fingerprint":   "omarchy-remove-security-fingerprint",
+		"security.remove_key":           "omarchy-remove-security-fido2",
+		"security.set_up_ssh":           "omarchy-setup-security-sshd",
+		"security.passwordless_minutes": "omarchy-sudo-passwordless 15",
+	} {
+		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) {
+			return "Go on in the window that opens.", inTerminal(h, command)
+		}})
+	}
+	Register(Text{
+		Name: "security.fingerprint", On: Every(time.Minute), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			if _, err := h.Command("omarchy-hw-fingerprint"); err != nil {
+				return "", Absent("no fingerprint reader")
+			}
+			return pamState(h, "pam_fprintd")
+		},
+	})
+	Register(Text{
+		Name: "security.key", On: Every(time.Minute), Keep: NoHistory,
+		Read: func(h *Host) (string, error) { return pamState(h, "pam_u2f") },
+	})
+}
+
+// pamState is whether a way to prove who you are is set up for sudo.
+func pamState(h *Host, module string) (string, error) {
+	text, err := h.Text("/etc/pam.d/sudo")
+	if strings.Contains(text, module) {
+		return "Set up", err
+	}
+	return "Not set up", err
+}
+
+func trimmed(h *Host, path string) (string, error) {
+	text, err := h.File(path)
+	return strings.TrimSpace(string(text)), err
+}
+
+func firstNumber(h *Host, path string) (float64, error) {
+	text, err := trimmed(h, path)
+	if err != nil {
+		return 0, err
+	}
+	first, _, _ := strings.Cut(text, " ")
+	v, err := strconv.ParseFloat(first, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s holds %q", path, text)
+	}
+	return v, nil
+}
+
+// asking runs a command that has the desktop ask for the password by itself.
+func asking(h *Host, name string, args ...string) error {
+	_, err := h.Do(Do{Name: name, Args: args, Within: 3 * time.Minute})
+	return allowed(err)
+}
+
+// allowed puts what systemd's commands say without the password in the words of all others. They say
+// the same when the prompt was closed and when the password was wrong.
+func allowed(err error) error {
+	if err != nil {
+		said := strings.TrimSuffix(err.Error(), ".")
+		if strings.HasSuffix(said, "Access denied") || strings.HasSuffix(said, "nteractive authentication required") {
+			return NotAllowed
+		}
+	}
+	return err
+}
+
+// shown is one property of a command that prints name=value lines.
+func shown(h *Host, property, name string, args ...string) (string, error) {
+	out, err := h.Command(name, args...)
+	if err != nil {
+		return "", err
+	}
+	for l := range strings.Lines(out) {
+		if k, v, _ := strings.Cut(strings.TrimSpace(l), "="); k == property {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("%s does not say %s", name, property)
+}
+
+func unitProperty(h *Host, unit, property string) (string, error) {
+	return shown(h, property, "systemctl", "show", unit, "-p", "LoadState,ActiveState,UnitFileState")
+}
+
+func zones(h *Host) ([]Option, error) {
+	out, err := h.Command("timedatectl", "list-timezones")
+	var options []Option
+	for _, zone := range strings.Fields(out) {
+		options = append(options, opt(zone, strings.ReplaceAll(zone, "_", " ")))
+	}
+	return options, err
+}
+
+// kernelFile is named so that it is read after all others, of which many begin with 99: of two files
+// with the same setting the later one counts. The one there was before came too early for that.
+const (
+	kernelFile  = "/etc/sysctl.d/zz-atmos.conf"
+	kernelEarly = "/etc/sysctl.d/99-atmos.conf"
+)
+
+// setKernel changes a kernel setting now and for the next start.
+func setKernel(h *Host, file, value string) error {
+	return writeKernel(h, file, value, "sysctl -q -p "+kernelFile)
+}
+
+// unsetKernel leaves a kernel setting to the other files again. One of theirs may be for something
+// that this machine doesn't have, which is not what was asked for.
+func unsetKernel(h *Host, file string) error {
+	return writeKernel(h, file, "", "{ sysctl -q --system || :; }")
+}
+
+// kernelText is what Atmos has set, from the early file until there is the other.
+func kernelText(h *Host) (string, error) {
+	text, err := h.Text(kernelFile)
+	if err == nil && text == "" {
+		return h.Text(kernelEarly)
+	}
+	return text, err
+}
+
+func writeKernel(h *Host, file, value, load string) error {
+	text, err := kernelText(h)
+	if err != nil {
+		return err
+	}
+	// One command, so one password: write the file, then load it. The text goes in as input.
+	_, err = h.Do(Do{
+		Name: "sh", Args: []string{"-c", "cat > " + kernelFile + " && chmod 644 " + kernelFile + " && rm -f " + kernelEarly + " && " + load},
+		Input: withKernelLine(text, strings.ReplaceAll(file, "/", "."), value), Admin: true,
+	})
+	return err
+}
+
+// withKernelLine is the text of the file with another value for a setting, or without it for "".
+func withKernelLine(text, key, value string) string {
+	lines := []string{"# Written by Atmos."}
+	for l := range strings.Lines(text) {
+		if name, _, ok := strings.Cut(l, "="); ok && strings.TrimSpace(name) != key {
+			lines = append(lines, strings.TrimSpace(l))
+		}
+	}
+	if value != "" {
+		lines = append(lines, key+" = "+value)
+	}
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// passwd is the user's line in the account list.
+func passwd(h *Host) ([]string, error) {
+	id := strconv.Itoa(os.Getuid())
+	if h.Pretending() {
+		id = "1000"
+	}
+	return accountOf(h, id)
+}
+
+// accountOf returns the fields of an account in /etc/passwd.
+func accountOf(h *Host, id string) ([]string, error) {
+	text, err := h.File("/etc/passwd")
+	if err != nil {
+		return nil, err
+	}
+	for l := range strings.Lines(string(text)) {
+		if f := strings.Split(strings.TrimSpace(l), ":"); len(f) == 7 && f[2] == id {
+			return f, nil
+		}
+	}
+	if u, err := user.Current(); err == nil && u.Uid == id && !h.Pretending() { // kept elsewhere
+		return []string{u.Username, "", u.Uid, u.Gid, u.Name, u.HomeDir, ""}, nil
+	}
+	return nil, errors.New("/etc/passwd does not list this user")
+}
+
+const pictureLimit = 5 << 20
+
+func setPicture(h *Host, file string) error {
+	file, err := chosen(h, file)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(h.Path(file))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() > pictureLimit {
+		return errors.New("choose a picture of at most 5 MB")
+	}
+	data, err := os.ReadFile(h.Path(file))
+	if err != nil {
+		return err
+	}
+	if !isPicture(data) {
+		return errors.New("that is not a PNG, JPEG, WebP or GIF picture")
+	}
+	for _, name := range []string{".face", ".face.icon"} {
+		if err := h.Edit(h.Home(name), func(string) (string, error) { return string(data), nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const (
+	userUnits = ".config/systemd/user/"
+	reminder  = "atmos-updates"
+)
+
+const reminderService = `# Written by Atmos.
+[Unit]
+Description=Tell when updates are ready
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'n=$$(checkupdates --nocolor | wc -l); [ "$$n" -eq 0 ] || notify-send --app-name=Atmos "Updates are ready" "$$n packages can be updated. Open Atmos or run omarchy update."'
+`
+
+const reminderTimer = `# Written by Atmos.
+[Unit]
+Description=Look for updates every day
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target
+`
+
+func remindOfUpdates(h *Host, on bool) error {
+	unit := reminder + ".timer"
+	if !on {
+		if err := h.Run("systemctl", "--user", "disable", "--now", unit); err != nil {
+			return err
+		}
+	}
+	for file, text := range map[string]string{unit: reminderTimer, reminder + ".service": reminderService} {
+		if !on {
+			text = ""
+		}
+		if err := h.Edit(h.Home(userUnits+file), func(string) (string, error) { return text, nil }); err != nil {
+			return err
+		}
+	}
+	if err := h.Run("systemctl", "--user", "daemon-reload"); err != nil || !on {
+		return err
+	}
+	return h.Run("systemctl", "--user", "enable", "--now", unit)
+}

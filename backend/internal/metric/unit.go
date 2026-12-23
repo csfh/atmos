@@ -20,11 +20,23 @@ var (
 	RPM            = Unit{id: "rpm"}
 	Seconds        = Unit{id: "seconds"}
 	Count          = Unit{id: "count"}
+	Volts          = Unit{id: "volts"}
+	Pixels         = Unit{id: "pixels"}
+	Points         = Unit{id: "points"}
+	Kelvin         = Unit{id: "kelvin"}
+	Milliseconds   = Unit{id: "milliseconds"}
+	PerSecond      = Unit{id: "per_second"}
+	BitsPerSecond  = Unit{id: "bits_per_second", rate: true}
+	Factor         = Unit{id: "factor"} // a multiple, or a number with no unit
+	Moment         = Unit{id: "moment"} // Unix milliseconds
 )
 
 // Units lists every unit, for the Rust generator.
 func Units() []Unit {
-	return []Unit{Percent, Bytes, BytesPerSecond, Celsius, Hertz, Watts, RPM, Seconds, Count}
+	return []Unit{
+		Percent, Bytes, BytesPerSecond, Celsius, Hertz, Watts, RPM, Seconds, Count, Volts, Pixels, Points, Kelvin,
+		Milliseconds, PerSecond, BitsPerSecond, Factor, Moment,
+	}
 }
 
 func (u Unit) String() string               { return u.id }

@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -38,6 +39,8 @@ type Reading struct {
 	Values Values `json:"values,omitzero"`
 	// Rows is a Table's. It is empty, not missing, when there are none.
 	Rows []Row `json:"rows,omitzero"`
+	// Options is what a Choice that finds its options can be now.
+	Options []Option `json:"options,omitempty"`
 }
 
 const (
@@ -51,6 +54,12 @@ const (
 	// stops signalling to a few readings a second.
 	settle  = 20 * time.Millisecond
 	breathe = 250 * time.Millisecond
+	// fresh is how old a reading must be for Refresh to repeat it, and rarely is the interval from
+	// which on it leaves a metric alone.
+	fresh  = 10 * time.Second
+	rarely = time.Hour
+	// glance is how often to look whether a path that a metric follows has changed.
+	glance = 3 * time.Second
 	// never is far enough: something else will ask first.
 	never = 1000 * time.Hour
 )
@@ -62,12 +71,15 @@ type Engine struct {
 	metrics map[string]Metric
 	kick    chan struct{}
 	timeout time.Duration
+	glance  time.Duration
 	bus     *bus
 	store   *Store
 
 	// switching orders Collect calls, which write to disk and so can't hold mu.
 	switching sync.Mutex
 	pause     func()
+
+	changes
 
 	mu    sync.Mutex
 	slots map[string]*slot
@@ -83,6 +95,13 @@ type slot struct {
 	due      time.Time
 	busy     bool
 	last     Reading
+	// wrote is when it was last changed from here. A reading begun by then is out of date.
+	wrote time.Time
+	// For a metric that follows a path: when to look at it next, its time of change when last
+	// looked at, and whether it was changing then.
+	look    time.Time
+	changed time.Time
+	moving  bool
 }
 
 type watcher struct {
@@ -93,9 +112,10 @@ type watcher struct {
 // NewEngine reads all under root, which is "" outside tests. store may be nil, for no history.
 func NewEngine(all []Metric, root string, store *Store) *Engine {
 	e := &Engine{
-		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin,
+		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin, glance: glance,
 		store: store, slots: map[string]*slot{},
 	}
+	e.changes.begin()
 	e.bus = newBus(func(s Service) { e.changed(s) })
 	for _, m := range all {
 		e.metrics[m.Name] = m
@@ -277,12 +297,15 @@ func (e *Engine) round() time.Duration {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	now := time.Now()
-	host := NewHost(e.root, now)
-	host.bus, host.collecting = e.bus, e.store.Collecting
+	host := e.host(now)
 	wait := time.Hour
 	for _, s := range e.slots {
 		if s.busy {
 			continue // finishing wakes Run
+		}
+		if s.metric.Follows != "" {
+			e.follow(s, now)
+			wait = min(wait, s.look.Sub(now))
 		}
 		if !s.due.After(now) {
 			s.began, s.due, s.busy = now, now.Add(never), true
@@ -297,6 +320,31 @@ func (e *Engine) round() time.Duration {
 		wait = min(wait, s.due.Sub(now))
 	}
 	return wait
+}
+
+// follow makes a metric due once the path it follows has changed and come to rest, so that an
+// update of many packages is read at its end and not after each.
+func (e *Engine) follow(s *slot, now time.Time) {
+	if s.look.After(now) {
+		return
+	}
+	first := s.look.IsZero()
+	s.look = now.Add(e.glance)
+	var changed time.Time
+	if info, err := os.Stat(filepath.Join("/", e.root, s.metric.Follows)); err == nil {
+		changed = info.ModTime()
+	}
+	moving := !first && !changed.Equal(s.changed)
+	if s.moving && !moving {
+		s.due = now
+	}
+	s.changed, s.moving = changed, moving
+}
+
+func (e *Engine) host(now time.Time) *Host {
+	h := NewHost(e.root, now)
+	h.bus, h.engine, h.collecting = e.bus, e, e.store.Collecting
+	return h
 }
 
 // changed makes everything that waits for source due.
@@ -354,13 +402,14 @@ func (e *Engine) collect(s *slot, host *Host) {
 		}
 	}()
 
-	late := time.NewTimer(e.timeout)
+	within := max(e.timeout, s.metric.Within)
+	late := time.NewTimer(within)
 	defer late.Stop()
 	select {
 	case o := <-done:
 		e.finish(s, host.Now, o, true)
 	case <-late.C:
-		e.finish(s, host.Now, outcome{err: fmt.Errorf("no answer within %v", e.timeout)}, false)
+		e.finish(s, host.Now, outcome{err: fmt.Errorf("no answer within %v", within)}, false)
 		<-done // too late to report, but the next reading can't start before it
 		e.mu.Lock()
 		s.busy = false
@@ -375,6 +424,10 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 	if idle {
 		s.busy = false
 		defer e.wake()
+	}
+	if !at.After(s.wrote) {
+		s.due = s.wrote.Add(1)
+		return
 	}
 	if errors.Is(o.err, errPending) {
 		s.due = at.Add(min(secondSample, s.metric.Beat()))
@@ -397,18 +450,12 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 // after is the reading that follows last. Values are never changed once delivered.
 func after(last Reading, at time.Time, o outcome) Reading {
 	if o.err == nil {
-		return Reading{Name: last.Name, State: OK, At: at.UnixMilli(), Values: maps.Clone(o.values), Rows: o.rows}
+		return Reading{Name: last.Name, State: OK, At: at.UnixMilli(), Values: maps.Clone(o.values), Rows: o.rows, Options: o.options}
 	}
 	next := last
-	next.State, next.Reason = Failed, o.err.Error()
-	var missing absent
-	switch {
-	case last.At != 0:
+	next.State, next.Reason = stateOf(o.err), o.err.Error()
+	if last.At != 0 {
 		next.State = Stale
-	case errors.Is(o.err, fs.ErrNotExist), errors.As(o.err, &missing):
-		next.State = Unavailable
-	case errors.Is(o.err, fs.ErrPermission):
-		next.State = Denied
 	}
 	return next
 }

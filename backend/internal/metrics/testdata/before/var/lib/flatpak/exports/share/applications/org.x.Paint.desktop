@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Paint
+Exec=flatpak run org.x.Paint
+
+[Desktop Action new]
+Name=New window

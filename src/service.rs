@@ -17,11 +17,15 @@ const WRITTEN: &str = "# Written by `atmos service install`.";
 
 pub fn run(args: &[&str]) -> Option<Result<(), String>> {
     Some(match args {
-        ["install"] => crate::backend::atmosd_bin()
+        ["install"] => paths::atmosd()
             .and_then(|bin| bin.canonicalize().ok())
             .ok_or("atmosd is missing. It belongs next to atmos".into())
             .and_then(|bin| install(&bin)),
-        ["uninstall"] => uninstall().map(|done| if !done { say!("The service is not installed.") }),
+        ["uninstall"] => uninstall().map(|done| {
+            if !done {
+                say!("The service is not installed.")
+            }
+        }),
         ["start"] => start(),
         ["stop"] => stop(),
         ["restart"] => installed().and_then(|()| end()).and_then(|()| begin()).map(|()| say!("atmosd is running.")),
@@ -74,6 +78,12 @@ pub fn installed() -> Result<(), String> {
         Some(file) if fs::read_to_string(&file).is_ok_and(|text| text.starts_with(WRITTEN)) => Ok(()),
         _ => Err("the service is not installed. Run `atmos service install`".into()),
     }
+}
+
+/// Makes sure that the service runs, without a word.
+pub fn ready() -> Result<(), String> {
+    installed()?;
+    begin()
 }
 
 fn start() -> Result<(), String> {
@@ -172,7 +182,7 @@ pub fn end() -> Result<(), String> {
     Ok(())
 }
 
-fn systemctl(args: &[&str]) -> Result<(), String> {
+pub fn systemctl(args: &[&str]) -> Result<(), String> {
     let out = Command::new("systemctl").arg("--user").args(args).output().map_err(|e| format!("systemctl: {e}"))?;
     if out.status.success() {
         return Ok(());

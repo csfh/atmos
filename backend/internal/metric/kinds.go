@@ -17,6 +17,7 @@ const (
 	KindToggle     Kind = "toggle"
 	KindChoice     Kind = "choice"
 	KindLevel      Kind = "level"
+	KindText       Kind = "text"
 	KindFact       Kind = "fact"
 	KindTable      Kind = "table"
 )
@@ -31,34 +32,71 @@ type Timeseries struct {
 }
 
 // Toggle is something that is on or off, such as Bluetooth.
+//
+// Like every kind with a Write, it can be changed when it has one. Write only makes the change:
+// the engine reads the value back and reports a failure when the machine says something else.
 type Toggle struct {
-	Name string
-	On   Source
-	Read func(*Host) (bool, error)
-	Keep Changes
+	Name  string
+	On    Source
+	Read  func(*Host) (bool, error)
+	Write func(*Host, bool) error
+	Trial Trial
+	Keep  Changes
 }
 
-// Choice is one of a few named options, such as the power profile. A reading outside Options is
-// reported as a failure.
+// Choice is one of a few named options, such as the power profile. Give Options when they are
+// always the same, and a reading outside them is a failure. Give Find when they depend on the
+// machine, such as the installed themes.
 type Choice struct {
 	Name    string
 	Options []string
+	Find    func(*Host) ([]Option, error)
 	On      Source
 	Read    func(*Host) (string, error)
+	Write   func(*Host, string) error
+	Trial   Trial
 	Keep    Changes
 }
 
-// Level is a number that is set, within a range, such as the volume. A reading outside the range
-// is still reported: the range is what a slider offers, not what the machine can do.
-type Level struct {
-	Name string
-	Unit Unit
-	Min  float64
-	Max  float64
-	On   Source
-	Read func(*Host) (float64, error)
-	Keep Changes
+// Option is one that Find found.
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+	// Icon is a picture of it, a PNG or JPEG file, if it has one.
+	Icon string `json:"icon,omitempty"`
 }
+
+// Level is a number that is set, within a range, such as the volume. A reading outside the range
+// is still reported: the range is what a slider offers, not what the machine can do. Step is how
+// finely it is set, 1 when left out. Also has values that the slider doesn't offer, but that can be
+// set all the same: a machine may come with one, and a change from it can be taken back.
+type Level struct {
+	Name  string
+	Unit  Unit
+	Min   float64
+	Max   float64
+	Step  float64
+	Also  []float64
+	On    Source
+	Read  func(*Host) (float64, error)
+	Write func(*Host, float64) error
+	Trial Trial
+	Keep  Changes
+}
+
+// Text is text that can change, such as the hostname. Check says what is wrong with a new one.
+type Text struct {
+	Name  string
+	On    Source
+	Read  func(*Host) (string, error)
+	Check func(string) error
+	Write func(*Host, string) error
+	Keep  Changes
+}
+
+// Trial marks a change that could leave the screen, the keyboard or the mouse unusable. It is taken back
+// after TrialTime unless somebody says to keep it.
+type Trial bool
 
 // Fact is text that doesn't change while the machine runs, such as its model. It is read once
 // each time somebody starts watching, and has no history.
@@ -76,6 +114,11 @@ type Table struct {
 	Key  string
 	On   Source
 	Read func(*Host) ([]Row, error)
+	// Within is how long Read may take when it asks something slow, such as a package server.
+	Within time.Duration
+	// Follows is a path that changes along with the table. While somebody watches, a change there
+	// has it read again before its time.
+	Follows string
 }
 
 // Row is one item of a Table by column name.
@@ -115,20 +158,41 @@ func (t Timeseries) metric() Metric {
 }
 
 func (t Toggle) metric() Metric {
-	return Metric{Name: t.Name, Kind: KindToggle, When: t.On, Read: single(t.Read), Keep: t.Keep.keep()}
+	return Metric{
+		Name: t.Name, Kind: KindToggle, When: t.On, Read: single(t.Read), Write: writer(t.Write), Trial: t.Trial,
+		Keep: t.Keep.keep(),
+	}
 }
 
 func (c Choice) metric() Metric {
 	return Metric{
-		Name: c.Name, Kind: KindChoice, Options: c.Options, When: c.On, Read: single(c.Read), Keep: c.Keep.keep(),
+		Name: c.Name, Kind: KindChoice, Options: c.Options, Find: c.Find, When: c.On, Read: choosing(c),
+		Write: writer(c.Write), Trial: c.Trial, Keep: c.Keep.keep(),
 	}
 }
 
 func (l Level) metric() Metric {
-	return Metric{
-		Name: l.Name, Kind: KindLevel, Unit: l.Unit, Min: l.Min, Max: l.Max, When: l.On, Read: single(l.Read),
-		Keep: l.Keep.keep(),
+	if l.Step == 0 {
+		l.Step = 1
 	}
+	return Metric{
+		Name: l.Name, Kind: KindLevel, Unit: l.Unit, Min: l.Min, Max: l.Max, Step: l.Step, Also: l.Also, When: l.On,
+		Read: single(l.Read), Write: writer(l.Write), Trial: l.Trial, Keep: l.Keep.keep(),
+	}
+}
+
+func (t Text) metric() Metric {
+	return Metric{
+		Name: t.Name, Kind: KindText, When: t.On, Read: single(t.Read), Write: writer(t.Write), Check: t.Check,
+		Keep: t.Keep.keep(),
+	}
+}
+
+func writer[T any](write func(*Host, T) error) func(*Host, any) error {
+	if write == nil {
+		return nil
+	}
+	return func(h *Host, v any) error { return write(h, v.(T)) }
 }
 
 func (f Fact) metric() Metric { return Metric{Name: f.Name, Kind: KindFact, Read: single(f.Read)} }
@@ -136,6 +200,6 @@ func (f Fact) metric() Metric { return Metric{Name: f.Name, Kind: KindFact, Read
 func (t Table) metric() Metric {
 	return Metric{
 		Name: t.Name, Kind: KindTable, Columns: t.Columns, Key: t.Key, When: t.On, Read: tabled(t.Read),
-		Keep: LatestOnly(),
+		Within: t.Within, Follows: t.Follows, Keep: LatestOnly(),
 	}
 }

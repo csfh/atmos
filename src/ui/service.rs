@@ -1,0 +1,196 @@
+//! How the service behind the pages is doing, at the top of the window, and what can be done with it.
+
+use rune::tok::space;
+use rune::{Align, Color, El, Side, Transition, Vec2, col, el, icon, row, text};
+
+use crate::hub::Hub;
+use crate::metrics::{Metric, Work};
+use crate::state::{AppState, Overlay, Toast};
+use crate::theme::{radius, type_};
+use crate::ui::icons;
+use crate::ui::kit::{self, Pressed as _, Ringed as _, Ui, sentence};
+
+/// What the menu is called among those that can be open.
+pub const MENU: &str = "service";
+const TRIGGER: &str = "live";
+
+/// One ring that spreads from the dot and is gone.
+const SPREADS: &[rune::Beat] = &[rune::Beat::new(0.0).opacity(0.5), rune::Beat::new(1.1).opacity(0.0).scale(3.0)];
+
+/// Whether what the pages show is current. It opens a menu.
+pub fn status(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    // Why it is gone is told over the page, once it is gone for longer than a restart takes.
+    let (color, said) = match s.metrics.lost() {
+        Some(_) if s.alone() => (p.warn, "Not connected"),
+        Some(_) if s.metrics.restarting() => (p.warn, "Restarting…"),
+        Some(_) => (p.warn, "Connecting…"),
+        None if !s.metrics.heard() => (p.text_tertiary, "Connecting…"),
+        None => (p.ok, "Live"),
+    };
+    let open = matches!(&s.overlay, Some(Overlay::Menu(of)) if of == MENU);
+    if open {
+        menu(u);
+    }
+    let ring = (said == "Live" && s.beats > 0).then(|| {
+        el().key(format!("ring-{}", s.beats))
+            .size(6.0, 6.0)
+            .absolute(0.0, 0.0)
+            .radius(3.0)
+            .fill(color)
+            .transition(Transition::none())
+            .sequence(rune::Sequence::new(SPREADS))
+    });
+    row()
+        .key(TRIGGER)
+        .h(28.0)
+        .px(space::S2)
+        .gap(6.0)
+        .center_y()
+        .radius(radius::CONTROL)
+        .role("button")
+        .label(format!("Service: {said}"))
+        .expanded(open)
+        .focusable(true)
+        .ringed(p, TRIGGER)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .pressed(|s: &mut AppState| s.overlay = Some(Overlay::Menu(MENU.into())))
+        .child(el().key("dot").size(6.0, 6.0).radius(3.0).fill(color).children(ring).a11y_hidden())
+        .child(text(said).key("status").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden())
+        .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
+}
+
+fn menu(u: &Ui) {
+    let (s, p) = (u.s, u.p);
+    let lost = s.metrics.lost();
+    let about = match lost {
+        Some(_) if s.metrics.restarting() => "It is back in a moment.".into(),
+        Some(reason) => format!("{}. Until it is back, changes fail.", sentence(reason).trim_end_matches('.')),
+        None => "Reads this machine for these pages and makes your changes.".into(),
+    };
+    let title = match lost {
+        Some(_) if s.metrics.restarting() => "The Atmos service is restarting",
+        Some(_) => "The Atmos service is not running",
+        None => "The Atmos service is running",
+    };
+    let head = col()
+        .key("head")
+        .w_full()
+        .px(space::S2)
+        .pt(space::S2)
+        .pb(space::S3)
+        .gap(2.0)
+        .child(text(title).key("title").font(type_::STRONG).color(p.t.text))
+        .child(kit::prose(p, &about).key("about").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere());
+    let edge = |key: &str| el().key(key).h(p.hair).w_full().fill(p.t.separator).a11y_hidden();
+
+    let on = s.metrics.flag(Metric::HistoryCollecting);
+    let failed = match s.metrics.work(Metric::HistoryCollecting.name()) {
+        Some(Work::Failed(reason)) => Some(sentence(reason)),
+        _ => None,
+    };
+    let hint = kit::prose(p, failed.as_deref().unwrap_or("Also while Atmos is closed."))
+        .key("hint")
+        .font(type_::HINT)
+        .color(if failed.is_some() { p.danger } else { p.t.text_secondary })
+        .wrap_anywhere();
+    let labels = col().key("labels").grow(1.0).min_w(0.0).gap(2.0);
+    let labels = labels.child(text("Collect in the background").key("name").font(type_::BODY).color(p.t.text));
+    let can = lost.is_none() && on.is_some();
+    let collect = item(u, "service-collect", "Collect in the background", can)
+        .role("menuitemcheckbox")
+        .checked(on == Some(true))
+        .py(6.0)
+        .justify_between()
+        .gap(space::S3)
+        .child(labels.child(hint).a11y_hidden())
+        .child(kit::toggle_switch(p, "service-collect switch", on == Some(true)));
+    let collect = if can {
+        collect.pressed(move |s: &mut AppState| {
+            s.metrics.set(Metric::HistoryCollecting, crate::metrics::Value::Flag(on != Some(true)));
+        })
+    } else {
+        collect
+    };
+
+    let words = |words: &'static str| text(words).key("name").font(type_::BODY).color(p.t.text).a11y_hidden();
+    let again = if lost.is_some() && !s.metrics.restarting() {
+        let can = !s.metrics.retrying();
+        let row = item(u, "service-start", "Start", can).child(words("Start"));
+        if can { row.pressed(AppState::start_service) } else { row }
+    } else {
+        let can = lost.is_none() && s.metrics.busy().next().is_none(); // nothing is cut short
+        let row = item(u, "service-restart", "Restart", can).child(words("Restart"));
+        if can { row.pressed(AppState::restart_service) } else { row }
+    };
+    let log = item(u, "service-log", "Show log", true).child(words("Show log")).pressed(AppState::show_service_log);
+    let items = col()
+        .key("items")
+        .w_full()
+        .gap(1.0)
+        .focus_group()
+        .child(collect)
+        .child(edge("edge").my(3.0))
+        .child(again)
+        .child(log);
+
+    let menu = col()
+        .key("service-menu")
+        .role("menu")
+        .label("Service")
+        .w(280.0)
+        .padding(4.0)
+        .fill(p.menu)
+        .focus_return(TRIGGER)
+        .modal(true, |s: &mut AppState| s.overlay = None)
+        .child(head)
+        .child(edge("head-edge").mb(4.0))
+        .child(items);
+    let menu = kit::pops(kit::floating(p, menu), Vec2::new(1.0, 0.0), -space::S2);
+    let mut layer = u.layer.borrow_mut();
+    layer.push(kit::scrim("service-scrim", Color::TRANSPARENT));
+    layer.push(menu.anchored_fit(TRIGGER, Side::Bottom, Align::End, 4.0));
+}
+
+/// One line of the menu.
+fn item(u: &Ui, key: &str, label: &str, can: bool) -> El {
+    let p = u.p;
+    let item = row()
+        .key(key)
+        .role("menuitem")
+        .label(label)
+        .min_h(kit::CONTROL)
+        .w_full()
+        .px(space::S2)
+        .center_y()
+        .radius(5.0)
+        .focusable(true)
+        .disabled(!can);
+    if can { item.focus_highlight(p.selected).hover(p.t.hover).press(p.t.press) } else { item.opacity(0.5) }
+}
+
+impl AppState {
+    /// Looks for the service at once, which starts it. The bar over the page says how that goes.
+    pub fn start_service(&mut self) {
+        self.overlay = None;
+        self.metrics.retry();
+    }
+
+    /// Has the service end, once it has saved its history. The window starts it again.
+    pub fn restart_service(&mut self) {
+        self.overlay = None;
+        self.metrics.restart();
+    }
+
+    /// Opens what the service said lately in a terminal.
+    pub fn show_service_log(&mut self) {
+        self.overlay = None;
+        if let Err(text) = self.metrics.show_log() {
+            // Nothing here has a place to say so.
+            let key = "service log".to_string();
+            self.toasts.retain(|toast| toast.key != key);
+            self.toasts.push(Toast { key, hub: Hub::Services, text, failed: true, until: None });
+        }
+    }
+}

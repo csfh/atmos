@@ -1,0 +1,12 @@
+[
+  {
+    "index": 1,
+    "name": "speakers",
+    "description": "Built-in speakers"
+  },
+  {
+    "index": 7,
+    "name": "headset",
+    "description": "Headset"
+  }
+]

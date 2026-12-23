@@ -1,0 +1,5 @@
+Filesystem Type 1B-blocks Used Avail Mounted on
+/dev/mapper/root btrfs 1000 380 600 /home
+/dev/mapper/root btrfs 1000 380 600 /
+/dev/nvme0n1p1 vfat 500 100 400 /boot
+/dev/sda1 exfat 900 890 10 /run/media/user/My stick

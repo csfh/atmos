@@ -9,11 +9,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/wire"
 )
 
 // start runs a daemon with one metric that counts its reads, and returns its socket, the count
@@ -27,7 +29,7 @@ func start(t *testing.T, d *Daemon, wide int) (string, *atomic.Int64, chan error
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	socket := filepath.Join(dir, "s")
 	reads := &atomic.Int64{}
-	d.Metrics = []metric.Metric{{Name: "a.b", Kind: metric.KindTimeseries, Unit: metric.Count, When: metric.Every(5 * time.Millisecond), Keep: metric.LatestOnly(),
+	d.Metrics = append(d.Metrics, metric.Metric{Name: "a.b", Kind: metric.KindTimeseries, Unit: metric.Count, When: metric.Every(5 * time.Millisecond), Keep: metric.LatestOnly(),
 		Read: metric.Each(func(*metric.Host) (map[string]float64, error) {
 			n := float64(reads.Add(1))
 			out := map[string]float64{"n": n}
@@ -35,7 +37,7 @@ func start(t *testing.T, d *Daemon, wide int) (string, *atomic.Int64, chan error
 				out[fmt.Sprintf("a-rather-long-key-%d", i)] = n
 			}
 			return out, nil
-		})}}
+		})})
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	stopped := make(chan struct{})
@@ -51,9 +53,10 @@ func start(t *testing.T, d *Daemon, wide int) (string, *atomic.Int64, chan error
 	return "", nil, nil
 }
 
+// client writes and shows messages as JSON, which reads better here.
 type client struct {
 	net.Conn
-	lines *bufio.Scanner
+	in *bufio.Reader
 }
 
 func dial(t *testing.T, socket string) *client {
@@ -63,26 +66,47 @@ func dial(t *testing.T, socket string) *client {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	return &client{conn, bufio.NewScanner(conn)}
+	return &client{conn, bufio.NewReader(conn)}
+}
+
+func (c *client) read() (map[string]any, error) {
+	body, err := wire.Read(c.in)
+	if err != nil {
+		return nil, err
+	}
+	var out any
+	err = wire.Decode(body, &out)
+	message, _ := wire.Plain(out).(map[string]any)
+	return message, err
 }
 
 func (c *client) next(t *testing.T) map[string]any {
 	t.Helper()
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second)) // for a busy machine
-	if !c.lines.Scan() {
-		t.Fatalf("the connection ended: %v", c.lines.Err())
+	message, err := c.read()
+	if err != nil {
+		t.Fatalf("the connection ended: %v", err)
 	}
-	var out map[string]any
-	if err := json.Unmarshal(c.lines.Bytes(), &out); err != nil {
+	return message
+}
+
+func (c *client) ask(t *testing.T, text string) {
+	t.Helper()
+	body, err := wire.JSON(json.NewDecoder(strings.NewReader(text)))
+	if err != nil {
 		t.Fatal(err)
 	}
-	return out
+	message, err := wire.Encode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = c.Write(message)
 }
 
 // reply sends a request and skips events until its answer.
 func (c *client) reply(t *testing.T, body string) map[string]any {
 	t.Helper()
-	fmt.Fprintln(c, body)
+	c.ask(t, body)
 	for {
 		if m := c.next(t); m["event"] == nil {
 			return m
@@ -133,16 +157,15 @@ func TestRequests(t *testing.T) {
 	if got["id"] != 7.0 || reading["state"] != "ok" {
 		t.Fatalf("get gave %v", got)
 	}
-	list := c.reply(t, `{"op":"metrics.list"}`)["result"].(map[string]any)["metrics"].([]any)
-	if first := list[0].(map[string]any); first["unit"] != "count" || first["keep"] != "latest" {
-		t.Fatalf("list gave %v", list)
+	if got := c.reply(t, `{"op":"metrics.refresh"}`); got["ok"] != true {
+		t.Fatalf("refresh gave %v", got)
 	}
 	for body, code := range map[string]string{
 		`{"op":"metrics.get","names":["x.y"]}`:           "bad_request",
 		`{"op":"metrics.watch","names":["a.b","x.y"]}`:   "bad_request",
 		`{"op":"metrics.history","names":["a.b"]}`:       "unavailable",
 		`{"op":"settings.set","key":"gapsIn","value":1}`: "bad_request",
-		`nonsense`: "bad_request",
+		`"nonsense"`: "bad_request",
 	} {
 		if got := c.reply(t, body); got["ok"] != false || got["error"].(map[string]any)["code"] != code {
 			t.Errorf("%s gave %v", body, got)
@@ -154,7 +177,7 @@ func TestAClientThatStopsReadingIsDropped(t *testing.T) {
 	d := &Daemon{}
 	socket, _, _ := start(t, d, 2000)
 	stuck, fine := dial(t, socket), dial(t, socket)
-	fmt.Fprintln(stuck, `{"op":"metrics.watch","names":["a.b"]}`)
+	stuck.ask(t, `{"op":"metrics.watch","names":["a.b"]}`)
 	fine.reply(t, `{"op":"metrics.watch","names":["a.b"]}`)
 	connected := func() int {
 		d.mu.Lock()
@@ -251,8 +274,8 @@ func TestItMakesWayForAWorkingBuildOnly(t *testing.T) {
 		t.Fatalf("ended with %v", err)
 	}
 	told := false
-	for c.lines.Scan() {
-		told = told || string(c.lines.Bytes()) == `{"event":"restarting","result":null}`
+	for message, err := c.read(); err == nil; message, err = c.read() {
+		told = told || message["event"] == "restarting"
 	}
 	if !told {
 		t.Error("the window wasn't told")
@@ -315,4 +338,66 @@ func TestASocketLeftByACrashIsReplaced(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	t.Fatal("never listened")
+}
+
+func TestWhatIsNotAMessageEndsTheConnection(t *testing.T) {
+	socket, _, _ := start(t, &Daemon{}, 0)
+	c := dial(t, socket)
+	c.next(t)
+	fmt.Fprintln(c, `{"op":"version"}`) // as a window from before CBOR would
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if m, err := c.read(); err == nil {
+		t.Errorf("answered with %v", m)
+	}
+	dial(t, socket).reply(t, `{"op":"version"}`)
+}
+
+// setting is a switch that is on trial when it changes.
+func setting(on *atomic.Bool, fail error) metric.Metric {
+	return metric.New(metric.Toggle{
+		Name: "a.switch", On: metric.Every(time.Hour), Keep: metric.NoHistory, Trial: true,
+		Read: func(*metric.Host) (bool, error) { return on.Load(), nil },
+		Write: func(_ *metric.Host, v bool) error {
+			if fail == nil {
+				on.Store(v)
+			}
+			return fail
+		},
+	})
+}
+
+func TestAChangeIsAnsweredAndTakenBackWhenItStops(t *testing.T) {
+	var on atomic.Bool
+	socket, _, ended := start(t, &Daemon{Metrics: []metric.Metric{setting(&on, nil)}}, 0)
+	c := dial(t, socket)
+	if got := c.reply(t, `{"id":4,"op":"metrics.set","key":"a.switch","value":"yes"}`); got["ok"] != false {
+		t.Errorf("text for a switch gave %v", got)
+	}
+	if got := c.reply(t, `{"id":5,"op":"metrics.set","key":"a.switch","value":true}`); got["ok"] != true || got["id"] != 5.0 || !on.Load() {
+		t.Errorf("setting gave %v", got)
+	}
+	if got := c.reply(t, `{"op":"trials.keep","key":"a.switch"}`); got["ok"] != true {
+		t.Errorf("keeping gave %v", got)
+	}
+	if got := c.reply(t, `{"op":"trials.undo","key":"a.switch"}`); got["ok"] != false {
+		t.Errorf("undoing what was kept gave %v", got)
+	}
+	c.reply(t, `{"op":"metrics.set","key":"a.switch","value":false}`)
+	c.reply(t, `{"op":"daemon.stop"}`)
+	if err := ends(t, ended); err != nil {
+		t.Error(err)
+	}
+	if !on.Load() {
+		t.Error("a change nobody kept outlived atmosd")
+	}
+}
+
+func TestARefusedChangeSaysWhy(t *testing.T) {
+	var on atomic.Bool
+	d := &Daemon{Metrics: []metric.Metric{setting(&on, fmt.Errorf("not you: %w", os.ErrPermission))}}
+	socket, _, _ := start(t, d, 0)
+	got := dial(t, socket).reply(t, `{"op":"metrics.set","key":"a.switch","value":true}`)
+	if e, _ := got["error"].(map[string]any); e["code"] != "denied" || e["message"] != "not you: permission denied" {
+		t.Errorf("got %v", got)
+	}
 }

@@ -1,0 +1,3 @@
+EDITOR=nvim
+GITHUB_TOKEN=not-shown
+LC_ALL=C.UTF-8

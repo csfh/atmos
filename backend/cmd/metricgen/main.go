@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	if err := os.WriteFile(rustgen.Path, []byte(rustgen.Source(metric.All())), 0o644); err != nil {
+	if err := os.WriteFile(rustgen.Path, []byte(rustgen.Source(metric.All(), metric.Actions())), 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

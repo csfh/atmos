@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Keyring
+Exec=keyring
+OnlyShowIn=GNOME;Hyprland;
+
+[Desktop Action new]
+Name=New window

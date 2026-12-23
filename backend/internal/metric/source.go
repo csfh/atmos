@@ -18,6 +18,15 @@ type collecting struct{}
 // Collecting is the engine's own switch for reading in the background.
 var Collecting Source = collecting{}
 
+type own string
+
+// Trials and Log are the engine's own lists: the changes on trial, and the changes made.
+var (
+	Trials Source = own("trials")
+	Log    Source = own("log")
+)
+
+func (own) source()        {}
 func (Service) source()    {}
 func (beat) source()       {}
 func (collecting) source() {}

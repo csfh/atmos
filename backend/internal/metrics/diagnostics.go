@@ -1,0 +1,145 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Table{
+		// The window has their number on every page, and looking takes a while. After a change it is
+		// looked again at once.
+		Name: "diagnostics.problems", On: Every(15 * time.Second), Key: "name",
+		Columns: []Column{TextColumn("name"), TextColumn("reason")},
+		Read:    problems,
+	})
+	Offer(Action{Name: "diagnostics.copy", Run: func(h *Host, _ Args) (string, error) {
+		_, err := h.Do(Do{Name: "wl-copy", Input: report(h)})
+		return "The report is on the clipboard.", err
+	}})
+	Offer(Action{Name: "diagnostics.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
+		file, err := chosen(h, a.Text("file"))
+		if err != nil {
+			return "", err
+		}
+		err = h.Edit(file, func(had string) (string, error) {
+			if had != "" && !strings.HasPrefix(had, reportStart) {
+				return "", errors.New("there is another file with that name already")
+			}
+			return report(h), nil
+		})
+		if err != nil {
+			return "", err
+		}
+		return "Saved to " + file, nil
+	}})
+}
+
+// problems is what is wrong now: readings that fail, services that crashed, disks that are
+// failing or full, and settings Hyprland complains about.
+func problems(h *Host) ([]Row, error) {
+	rows, err := h.Unread()
+	if err != nil {
+		return nil, err
+	}
+	for _, table := range []string{"services.system", "services.user"} {
+		services, _ := h.Value(table)
+		all, _ := services.([]Row)
+		for _, s := range all {
+			if s["failed"] == true {
+				rows = append(rows, Row{"name": table + " " + s["name"].(string), "reason": "This service failed"})
+			}
+		}
+	}
+	drives, _ := h.Value("disks.drives")
+	all, _ := drives.([]Row)
+	for _, d := range all {
+		if wrong := driveProblem(d); wrong != "" {
+			rows = append(rows, Row{"name": "disk " + d["device"].(string), "reason": wrong})
+		}
+	}
+	mounted, _ := h.Value("disks.mounted")
+	all, _ = mounted.([]Row)
+	for _, m := range all {
+		if used := 100 * m["used"].(float64) / m["size"].(float64); used > 95 {
+			rows = append(rows, Row{"name": "disk " + m["path"].(string), "reason": fmt.Sprintf("%.0f %% full", used)})
+		}
+	}
+	var complaints []string
+	if h.Hyprland("configerrors", &complaints) == nil {
+		for i, c := range complaints {
+			if c = strings.TrimSpace(c); c != "" {
+				rows = append(rows, Row{"name": fmt.Sprintf("Hyprland %d", i+1), "reason": c})
+			}
+		}
+	}
+	sortRows(rows, "name")
+	return rows, nil
+}
+
+// driveProblem says which drive is failing, since few know what theirs is called, and what to do.
+func driveProblem(d Row) string {
+	name, health := d["model"].(string), d["health"].(string)
+	if name == "" {
+		name = "This drive"
+	}
+	switch what, why, _ := strings.Cut(health, ": "); {
+	case what == "Too hot":
+		return name + " is too hot"
+	case what != "Failing":
+		return ""
+	case why != "":
+		return name + " is failing: " + why + ". Copy what matters off it soon."
+	}
+	return name + " is failing. Copy what matters off it soon."
+}
+
+// reportStart tells a report from other files, which are not written over.
+const reportStart = "# Atmos report\n\n"
+
+// report is for a stranger who helps, so it has no names, addresses or serial numbers.
+func report(h *Host) string {
+	var b strings.Builder
+	b.WriteString(reportStart)
+	for _, line := range [][2]string{
+		{"Omarchy", "system.omarchy"}, {"Channel", "system.channel"}, {"Kernel", "system.kernel"}, {"Machine", "hardware.model"},
+		{"Processor", "hardware.processor"}, {"Memory", "memory.total"}, {"BIOS", "hardware.bios"}, {"Theme", "appearance.theme"},
+		{"Restart needed", "system.restart_needed"},
+	} {
+		v, err := h.Value(line[1])
+		if err != nil {
+			v = err
+		}
+		fmt.Fprintf(&b, "- %s: %v\n", line[0], v)
+	}
+	graphics, _ := h.Value("hardware.graphics")
+	cards, _ := graphics.([]Row)
+	for _, c := range cards {
+		fmt.Fprintf(&b, "- Graphics: %v (%v)\n", c["name"], c["driver"])
+	}
+	displays, _ := h.Value("displays.connected")
+	screens, _ := displays.([]Row)
+	for _, d := range screens {
+		fmt.Fprintf(&b, "- Display: %v at scale %v\n", d["mode"], d["scale"])
+	}
+	b.WriteString("\n## Problems\n\n")
+	found, err := problems(h)
+	switch {
+	case err != nil:
+		fmt.Fprintf(&b, "%v\n", err)
+	case len(found) == 0:
+		b.WriteString("None found.\n")
+	}
+	for _, p := range found {
+		fmt.Fprintf(&b, "- %v: %v\n", p["name"], p["reason"])
+	}
+	text := b.String()
+	if account, err := passwd(h); err == nil { // in paths
+		text = strings.ReplaceAll(strings.ReplaceAll(text, h.Home(""), "~"), "/"+account[0]+"/", "/…/")
+	}
+	return text
+}

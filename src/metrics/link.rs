@@ -1,6 +1,6 @@
 //! The connection to the atmosd service, kept by one thread.
 
-use std::io::{BufRead, BufReader, ErrorKind, Write};
+use std::io::{BufReader, ErrorKind};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -10,31 +10,52 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rune::Waker;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use crate::paths::UNIT;
 use crate::service;
 
-use super::{CATALOGUE, Chart, History, Metric, Place, Reading};
+use super::{CATALOGUE, Chart, History, Metric, Place, Reading, wire};
 
 /// How long a started atmosd has to open its socket.
 const STARTUP: Duration = Duration::from_secs(2);
+/// How often it is looked for an atmosd that another has started.
+const LOOK: Duration = Duration::from_millis(300);
 /// The wait before trying again. An atmosd from an older build needs about as long to notice that
 /// it was replaced.
 const RETRY: Duration = Duration::from_secs(5);
+/// How long before the first try after a connection that lasted. An atmosd that was replaced or
+/// restarted is back by then.
+const SOON: Duration = Duration::from_millis(500);
 /// How often atmosd says it is alive.
 const PULSE: Duration = Duration::from_secs(5);
 
+const MISMATCH: &str = "atmosd is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
+
 /// The ids of requests, which their answers carry.
 const WATCH: u32 = 1;
-const CHART: u32 = 2;
-const COLLECT: u32 = 3;
+pub const REFRESH: u32 = 2;
+/// The chart of a metric has this plus its place among all metrics.
+const CHARTS: u32 = 1000;
+/// Asks for what [`Link::past`] does.
+const PAST: u32 = 3;
+/// Changes and actions are numbered from here.
+pub const JOBS: u32 = 1_000_000;
 
 pub enum News {
     Reading(Metric, Reading),
     History(Metric, Result<History, String>),
+    /// How a metric went lately, for who asked with [`Link::past`].
+    Past(History),
+    /// How a change or an action went: what atmosd says about it, or why it failed.
+    Answer(u32, Result<String, String>),
+    /// Whoever asked for a change closed the prompt for the password.
+    Dismissed(u32),
+    Connected,
     /// Readings have stopped, and why.
     Lost(String),
+    /// The connection ended, so what was asked on it stays unanswered.
+    Dropped,
 }
 
 /// Dropping it ends the thread and the connection.
@@ -50,12 +71,14 @@ struct Shared {
 #[derive(Default)]
 struct Inner {
     want: Vec<Metric>,
-    /// The chart of the open page, asked for again on every connection.
-    chart: Option<&'static Chart>,
+    /// The charts of the open page, asked for again on every connection.
+    charts: Vec<Chart>,
     /// The open connection. Taking it out before closing marks the end as intended.
     stream: Option<UnixStream>,
     news: Vec<News>,
     closed: bool,
+    /// Whether to try again at once.
+    hurry: bool,
 }
 
 impl Link {
@@ -66,11 +89,19 @@ impl Link {
         Link(shared)
     }
 
+    /// One that nobody is at the other end of, with this to take.
+    #[cfg(test)]
+    pub fn told(news: Vec<News>) -> Link {
+        let place = Place { socket: None, atmosd: None, state: None, unit: false };
+        let inner = Mutex::new(Inner { news, ..Inner::default() });
+        Link(Arc::new(Shared { place, waker: Arc::new(|| ()), inner, changed: Condvar::new() }))
+    }
+
     pub fn want(&self, metrics: &[Metric]) {
         let mut inner = self.0.lock();
         inner.want = metrics.to_vec();
         if metrics.is_empty() {
-            inner.chart = None;
+            inner.charts.clear();
             inner.hang_up();
         } else if let Some(stream) = &inner.stream {
             // A failed write shows up as the end of the connection.
@@ -79,19 +110,34 @@ impl Link {
         self.0.changed.notify_all();
     }
 
-    /// Asks for a chart. The answer is `News::History`.
-    pub fn chart(&self, chart: Option<&'static Chart>) {
+    /// Asks for charts. The answers are `News::History`.
+    pub fn chart(&self, charts: &[Chart]) {
         let mut inner = self.0.lock();
-        inner.chart = chart;
-        if let (Some(stream), Some(chart)) = (&inner.stream, chart) {
-            let _ = ask_chart(stream, chart);
+        inner.charts = charts.to_vec();
+        if let Some(stream) = &inner.stream {
+            for chart in charts {
+                let _ = ask_chart(stream, chart);
+            }
         }
     }
 
-    pub fn collect(&self, on: bool) {
+    /// Asks once how a metric went lately. The answer is `News::Past`.
+    pub fn past(&self, chart: &Chart) {
         if let Some(stream) = &self.0.lock().stream {
-            let _ = send(stream, &json!({"id": COLLECT, "op": "metrics.collect", "value": on}));
+            let _ = ask_history(stream, PAST, chart);
         }
+    }
+
+    /// Sends a request with an id from [`JOBS`] on. The answer is `News::Answer`. False when there
+    /// is no connection to send it on.
+    pub fn send(&self, body: &Json) -> bool {
+        self.0.lock().stream.as_ref().is_some_and(|stream| send(stream, body).is_ok())
+    }
+
+    /// Tries to connect now rather than in a while.
+    pub fn hurry(&self) {
+        self.0.lock().hurry = true;
+        self.0.changed.notify_all();
     }
 
     pub fn take(&self) -> Vec<News> {
@@ -116,11 +162,13 @@ impl Inner {
     }
 
     /// Queues news in place of any it outdates. A hidden window may not collect it for hours, so
-    /// the queue holds at most one reading per metric, one history and one loss.
+    /// the queue holds at most one reading and one history per metric, and one loss.
     fn push(&mut self, news: News) {
         self.news.retain(|old| match (old, &news) {
             (News::Reading(a, _), News::Reading(b, _)) => a != b,
-            (News::History(..), News::History(..)) | (News::Lost(_), News::Lost(_)) => false,
+            (News::History(a, _), News::History(b, _)) => a != b,
+            (News::Past(_), News::Past(_)) => false,
+            (News::Lost(_) | News::Connected, News::Lost(_) | News::Connected) => false,
             _ => true,
         });
         self.news.push(news);
@@ -149,11 +197,39 @@ impl Shared {
             if waited.unwrap_or_else(PoisonError::into_inner).closed {
                 return;
             }
-            let Err(reason) = self.open().and_then(|stream| self.follow(stream)) else {
+            let begun = Instant::now();
+            let opened = self.open();
+            let answered = opened.is_ok();
+            let ended = opened.and_then(|stream| self.follow(stream));
+            self.post(News::Dropped);
+            let Err(reason) = ended else {
                 continue; // hung up on purpose
             };
             self.post(News::Lost(reason));
-            drop(self.changed.wait_timeout_while(self.lock(), RETRY, |i| i.wanted()));
+            let pause = if begun.elapsed() > RETRY { SOON } else { RETRY };
+            self.rest(pause, answered);
+        }
+    }
+
+    /// Waits before the next try, or until an atmosd is there that wasn't. Others start it too, such as
+    /// an update. One that was there all along is what the last try failed with.
+    fn rest(&self, pause: Duration, answered: bool) {
+        let until = Instant::now() + pause;
+        let mut gone = !answered;
+        loop {
+            let left = until.saturating_duration_since(Instant::now()).min(LOOK);
+            let waited = self.changed.wait_timeout_while(self.lock(), left, |i| i.wanted() && !i.hurry);
+            let (mut inner, timeout) = waited.unwrap_or_else(PoisonError::into_inner);
+            if !timeout.timed_out() || Instant::now() >= until {
+                inner.hurry = false;
+                return;
+            }
+            drop(inner);
+            let there = self.place.socket.as_deref().is_some_and(|socket| UnixStream::connect(socket).is_ok());
+            if there && gone {
+                return;
+            }
+            gone |= !there;
         }
     }
 
@@ -163,8 +239,13 @@ impl Shared {
         if let Ok(stream) = UnixStream::connect(socket) {
             return Ok(stream);
         }
-        let atmosd = self.place.atmosd.as_deref().ok_or("atmosd was not found")?;
-        let mut ways = if self.place.unit { &[Way::Service, Way::Unit, Way::Direct][..] } else { &[Way::Direct] }.iter();
+        let atmosd = self
+            .place
+            .atmosd
+            .as_deref()
+            .ok_or("atmosd was not found. Reinstall Atmos, or run `just build` in its source")?;
+        let mut ways =
+            if self.place.unit { &[Way::Service, Way::Unit, Way::Direct][..] } else { &[Way::Direct] }.iter();
         let mut next = || {
             let mut failed = None;
             for way in ways.by_ref() {
@@ -173,7 +254,8 @@ impl Shared {
                     Err(e) => failed = Some(format!("atmosd did not start: {e}")),
                 }
             }
-            Err(failed.unwrap_or("atmosd stopped as it started. Reinstall Atmos, or run `just build` in its source".into()))
+            Err(failed
+                .unwrap_or("atmosd stopped as it started. Reinstall Atmos, or run `just build` in its source".into()))
         };
         let mut child = next()?;
         let deadline = Instant::now() + STARTUP;
@@ -211,11 +293,12 @@ impl Shared {
                 return Ok(());
             }
             let _ = watch(&stream, &inner.want);
-            if let Some(chart) = inner.chart {
+            for chart in &inner.charts {
                 let _ = ask_chart(&stream, chart);
             }
             inner.stream = Some(stream);
         }
+        self.post(News::Connected);
         let reason = self.read(BufReader::new(reader));
         match self.lock().stream.take() {
             Some(_) => Err(reason),
@@ -223,31 +306,30 @@ impl Shared {
         }
     }
 
-    /// Reads lines until the connection ends, and says why it did.
-    fn read(&self, mut lines: BufReader<UnixStream>) -> String {
-        let mut line = String::new();
+    /// Reads messages until the connection ends, and says why it did.
+    fn read(&self, mut stream: BufReader<UnixStream>) -> String {
         loop {
             // atmosd sends every reading, failed ones too, and a pulse, so silence means it hangs.
             let beat = self.lock().want.iter().filter_map(|m| m.every()).min();
             let quiet = beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3));
-            let _ = lines.get_ref().set_read_timeout(Some(quiet));
-            line.clear();
-            match lines.read_line(&mut line) {
-                Ok(0) => return "atmosd stopped".into(),
-                Ok(_) => {}
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-                    return "atmosd stopped answering".into();
-                }
-                Err(e) => return format!("lost atmosd: {e}"),
-            }
-            match parse(&line) {
-                Message::Reading(metric, reading) => self.post(News::Reading(metric, reading)),
-                Message::History(found) => {
-                    let chart = self.lock().chart;
-                    if let Some(chart) = chart {
-                        self.post(News::History(chart.metric, found));
+            let _ = stream.get_ref().set_read_timeout(Some(quiet));
+            let sent = match wire::read(&mut stream) {
+                Ok(sent) => sent,
+                Err(e) => match e.kind() {
+                    ErrorKind::UnexpectedEof => return "atmosd stopped".into(),
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut => {
+                        return "atmosd stopped answering".into();
                     }
-                }
+                    ErrorKind::InvalidData => return MISMATCH.into(),
+                    _ => return format!("lost atmosd: {e}"),
+                },
+            };
+            match understand(sent) {
+                Message::Reading(metric, reading) => self.post(News::Reading(metric, reading)),
+                Message::History(metric, found) => self.post(News::History(metric, found)),
+                Message::Past(history) => self.post(News::Past(history)),
+                Message::Answer(id, answer) => self.post(News::Answer(id, answer)),
+                Message::Dismissed(id) => self.post(News::Dismissed(id)),
                 Message::Restarting => drop(self.lock().stream.take()),
                 Message::Other => {}
                 Message::Fault(reason) => return reason,
@@ -265,6 +347,16 @@ enum Way {
     /// A unit for this session.
     Unit,
     Direct,
+}
+
+/// Opens the log of atmosd in a terminal of Omarchy's, which stays when this window closes.
+pub fn show_log() -> std::io::Result<()> {
+    let mut terminal = Command::new("omarchy-launch-floating-terminal-with-presentation");
+    terminal.arg(format!("journalctl --user --pager-end --unit {UNIT}")).process_group(0);
+    let mut child = quiet(&mut terminal).spawn()?;
+    // Collects its exit status, so it doesn't stay behind as a zombie.
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 fn start(atmosd: &Path, socket: &Path, state: Option<&Path>, way: &Way) -> std::io::Result<Child> {
@@ -305,21 +397,28 @@ fn watch(stream: &UnixStream, metrics: &[Metric]) -> std::io::Result<()> {
 }
 
 fn ask_chart(stream: &UnixStream, chart: &Chart) -> std::io::Result<()> {
+    ask_history(stream, CHARTS + chart.metric as u32, chart)
+}
+
+fn ask_history(stream: &UnixStream, id: u32, chart: &Chart) -> std::io::Result<()> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
     let body = json!({
-        "id": CHART, "op": "metrics.history", "names": [chart.metric.name()],
+        "id": id, "op": "metrics.history", "names": [chart.metric.name()],
         "since": now - chart.span_ms, "until": now, "points": chart.points,
     });
     send(stream, &body)
 }
 
-fn send(mut stream: &UnixStream, body: &serde_json::Value) -> std::io::Result<()> {
-    stream.write_all(format!("{body}\n").as_bytes())
+fn send(stream: &UnixStream, body: &Json) -> std::io::Result<()> {
+    wire::write(stream, body)
 }
 
 enum Message {
     Reading(Metric, Reading),
-    History(Result<History, String>),
+    History(Metric, Result<History, String>),
+    Past(History),
+    Answer(u32, Result<String, String>),
+    Dismissed(u32),
     /// atmosd is about to become a newer build.
     Restarting,
     Other,
@@ -327,47 +426,70 @@ enum Message {
     Fault(String),
 }
 
-fn parse(line: &str) -> Message {
-    #[derive(Deserialize)]
-    struct Line {
-        id: Option<u32>,
-        event: Option<String>,
-        ok: Option<bool>,
-        #[serde(default)]
-        result: serde_json::Value,
-        error: Option<Error>,
-    }
-    #[derive(Deserialize)]
-    struct Error {
-        message: String,
-    }
-    let Ok(mut line) = serde_json::from_str::<Line>(line) else {
-        return Message::Fault("atmosd sent something unreadable".into());
-    };
-    match line.event.as_deref() {
-        Some("hello") if line.result["catalogue"] != CATALOGUE => {
-            Message::Fault("atmosd is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`".into())
-        }
+/// What atmosd sends: an event, or the answer to the request with the same id.
+#[derive(Deserialize)]
+struct Sent {
+    id: Option<u32>,
+    event: Option<String>,
+    ok: Option<bool>,
+    #[serde(default)]
+    result: Json,
+    error: Option<Refusal>,
+}
+
+#[derive(Deserialize)]
+struct Refusal {
+    #[serde(default)]
+    code: String,
+    message: String,
+}
+
+fn understand(mut sent: Sent) -> Message {
+    match sent.event.as_deref() {
+        Some("hello") if sent.result["catalogue"] != CATALOGUE => Message::Fault(MISMATCH.into()),
         Some("metric") => {
-            let metric = line.result["name"].as_str().and_then(Metric::from_name);
-            match (metric, serde_json::from_value(line.result)) {
+            let metric = sent.result["name"].as_str().and_then(Metric::from_name);
+            match (metric, serde_json::from_value(sent.result)) {
                 (Some(metric), Ok(reading)) => Message::Reading(metric, reading),
                 (None, _) => Message::Other,
                 (_, Err(e)) => Message::Fault(format!("atmosd sent an unreadable reading: {e}")),
             }
         }
         Some("restarting") => Message::Restarting,
-        None if line.ok == Some(false) => {
-            let reason = line.error.map_or_else(|| "atmosd refused".into(), |e| e.message);
-            match line.id {
-                Some(CHART) => Message::History(Err(reason)),
-                // The switch shows what atmosd reports, so it simply doesn't move.
-                Some(COLLECT) => Message::Other,
-                _ => Message::Fault(reason),
+        None => {
+            if let (Some(id), Some(Refusal { code, .. })) = (sent.id, &sent.error)
+                && id >= JOBS
+                && code == "dismissed"
+            {
+                return Message::Dismissed(id);
             }
-        }
-        None if line.id == Some(CHART) => {
-            Message::History(serde_json::from_value(line.result["history"].take()).map_err(|e| e.to_string()))
+            let refused =
+                (sent.ok == Some(false)).then(|| sent.error.map_or_else(|| "atmosd refused".into(), |e| e.message));
+            match (sent.id, refused) {
+                (Some(id), Some(reason)) if id >= JOBS => Message::Answer(id, Err(reason)),
+                (Some(id), None) if id >= JOBS => {
+                    Message::Answer(id, Ok(sent.result["said"].as_str().unwrap_or_default().to_string()))
+                }
+                // Without a history there is nothing to say of it.
+                (Some(PAST), refused) => match refused {
+                    None => serde_json::from_value(sent.result["history"].take()).map_or(Message::Other, Message::Past),
+                    Some(_) => Message::Other,
+                },
+                (Some(id), refused) if id >= CHARTS => {
+                    let Some(&metric) = Metric::ALL.get((id - CHARTS) as usize) else {
+                        return Message::Other;
+                    };
+                    Message::History(
+                        metric,
+                        match refused {
+                            Some(reason) => Err(reason),
+                            None => serde_json::from_value(sent.result["history"].take()).map_err(|e| e.to_string()),
+                        },
+                    )
+                }
+                (_, Some(reason)) => Message::Fault(reason),
+                _ => Message::Other,
+            }
         }
         _ => Message::Other,
     }

@@ -1,0 +1,4 @@
+[mcp_servers.atmos]
+command = "atmos"
+args = ["mcp"]
+enabled = true

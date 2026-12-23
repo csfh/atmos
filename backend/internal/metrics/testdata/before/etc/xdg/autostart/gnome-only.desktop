@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tracker
+OnlyShowIn=GNOME;
+
+[Desktop Action new]
+Name=New window

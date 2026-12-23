@@ -69,7 +69,8 @@ pub fn at<T>(path: &Path, result: io::Result<T>) -> Result<T, String> {
 }
 
 pub fn install(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.starts_with('-') || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c)) {
+    if name.is_empty() || name.starts_with('-') || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
+    {
         return Err(format!("`{name}` can't be a command name: use letters, digits, - and _"));
     }
     let places = Places::find()?;
@@ -88,7 +89,7 @@ pub fn install(name: &str) -> Result<(), String> {
         }
     }
     let window = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
-    let atmosd = crate::backend::atmosd_bin().ok_or("atmosd is missing. It belongs next to atmos")?;
+    let atmosd = crate::paths::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
     if !Command::new(&atmosd).arg("version").stdout(Stdio::null()).status().is_ok_and(|s| s.success()) {
         return Err(format!("{} doesn't run on this machine", atmosd.display()));
     }
@@ -109,6 +110,24 @@ pub fn install(name: &str) -> Result<(), String> {
     }
 
     service::install(&installed_atmosd).map_err(|e| format!("Atmos is installed, but its service is not: {e}"))
+}
+
+/// Installs the newest release over this one, with the script that also installs the first.
+pub fn update() -> Result<(), String> {
+    let places = Places::find()?;
+    let command = places.entries().into_iter().find(|path| path.parent() == Some(&places.commands));
+    let name = command.as_deref().and_then(Path::file_name).and_then(|name| name.to_str());
+    let name = name.ok_or("Atmos is not installed, so there is nothing to update. Run `atmos install` first")?;
+    let script = Command::new("sh")
+        .args(["-c", include_str!("../install.sh")])
+        .env("ATMOS_HAVE", env!("CARGO_PKG_VERSION"))
+        .env("ATMOS_NAME", name)
+        .status();
+    match script {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("nothing was updated".into()),
+        Err(e) => Err(format!("sh: {e}")),
+    }
 }
 
 pub fn uninstall() -> Result<(), String> {

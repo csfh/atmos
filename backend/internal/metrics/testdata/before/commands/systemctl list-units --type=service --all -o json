@@ -1,0 +1,23 @@
+[
+  {
+    "unit": "sys-ok.service",
+    "load": "loaded",
+    "active": "active",
+    "sub": "running",
+    "description": "Fine"
+  },
+  {
+    "unit": "sys-bad.service",
+    "load": "loaded",
+    "active": "failed",
+    "sub": "failed",
+    "description": "Broken"
+  },
+  {
+    "unit": "gone.service",
+    "load": "not-found",
+    "active": "inactive",
+    "sub": "dead",
+    "description": "gone"
+  }
+]

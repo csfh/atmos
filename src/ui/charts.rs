@@ -1,0 +1,539 @@
+//! How metrics went over time.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rune::tok::space;
+use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row, text};
+
+use crate::metrics::{History, Metric, State, Unit, Value};
+use crate::state::AppState;
+use crate::theme::{LINES, type_};
+use crate::ui::kit::{Ringed, Ui, card, floating, heard, placeholder, pops, skeleton_line, told_whole};
+
+const HEIGHT: f32 = 72.0;
+const W: f32 = 720.0;
+/// Room for the scale beside a plot, the same for all so that their times are below each other.
+const SCALE: f32 = 60.0;
+const CARD_PAD: f32 = 14.0;
+/// Room in a legend for `AMD Radeon RX 6900 XT hot spot 48 °C` and its dot.
+const COLUMN: f32 = 250.0;
+/// What marks a line where the pointer is.
+const DOT: f32 = 9.0;
+
+/// One line of a chart: what it is of, and its points as in [`History::points`].
+type Line<'a> = (&'a str, &'a [[f64; 4]]);
+
+/// Charts below each other. Tab stops at one of them, Up and Down go to the others, and Left and
+/// Right are for the readings of the one with the focus.
+pub fn together(charts: Vec<El>) -> El {
+    col().key("charts").w_full().gap(space::S3).role("list").label("Charts").focus_group().children(charts)
+}
+
+/// The metric now and its line over the chosen span. What the pointer or the keyboard is on is told
+/// beside it. None for a metric this machine doesn't have.
+pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
+    let (s, p) = (u.s, u.p);
+    let now = s.metrics.get(metric);
+    if now.state == State::Unavailable {
+        return None;
+    }
+    let unit = metric.unit().unwrap_or(Unit::Count);
+    let key = format!("chart {}", metric.name());
+    let history = s.metrics.history(metric);
+    let (lines, all) = match history {
+        Some(Ok(history)) => drawn(s, metric, history),
+        _ => (Vec::new(), 0),
+    };
+    let top = scale(metric, unit, &lines);
+    let hovered = s.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
+    let latest = |name: &str| match now.values.get(name) {
+        Some(Value::Number(v)) => Some(*v),
+        _ => None,
+    };
+    let write = |v: Option<f64>| v.map_or("—".to_string(), |v| say(metric, v));
+
+    let mut head = row().key("head").w_full().gap(space::S3).items_center().justify_between();
+    head = head.child(text(label).key("label").font(type_::STRONG).color(p.t.text));
+    let single = lines.len() <= 1;
+    let mark = |key: &'static str, label: &str| text(label).key(key).font(type_::CAPTION).color(p.t.text_secondary);
+    if all > lines.len() {
+        head = head.child(mark("caption", &format!("The {} highest of {all}", lines.len())));
+    }
+    if single {
+        let value = lines.first().map_or_else(|| now.number(), |(name, _)| latest(name));
+        // Without a line, several values have no place here.
+        if value.is_some() || !lines.is_empty() {
+            head = head.child(text(write(value)).key("value").font(type_::VALUE).color(p.t.text));
+        }
+    }
+
+    // Why there is nothing to see, if so.
+    let blank = match history {
+        None if s.alone() => Some("Not read yet".into()),
+        None => Some("Reading".to_string()),
+        Some(Err(reason)) => Some(crate::pages::absent(reason)),
+        Some(Ok(_)) if lines.is_empty() => Some("Nothing recorded yet".into()),
+        Some(Ok(_)) => None,
+    };
+    let mut spoken = None;
+
+    let reading = history.is_none() && !s.alone();
+    let mut plot = el().key(key.clone()).w_full().h(HEIGHT).radius(3.0).clip_rounded(3.0);
+    if reading {
+        plot = plot.child(placeholder(p, el().key("reading").w_full().h(HEIGHT)).a11y_hidden());
+    } else if blank.is_some() {
+        plot = plot.fill(p.t.control_track);
+    }
+    if let Some(why) = blank.as_ref().filter(|_| !reading) {
+        let words = text(&**why).font(type_::HINT).color(p.t.text_secondary).max_lines(3).align(Align::Center);
+        let words = told_whole(u, words, &format!("{key} blank"), why, type_::HINT);
+        plot = plot.child(col().key("why").w_full().h(HEIGHT).px(space::S6).center().child(words));
+    }
+    if let Some(Ok(history)) = history.filter(|_| blank.is_none()) {
+        plot = plot.children([0.0, 0.5, 1.0].map(|share| {
+            let line = el().key(format!("grid-{share}")).absolute(0.0, height_of(share, 1.0) - p.hair / 2.0);
+            line.w_full().h(p.hair).fill(p.t.text.alpha(0.13)).a11y_hidden()
+        }));
+        let mut shape = rune::shape::Shape::new().view_box(W, HEIGHT);
+        for (i, (_, points)) in lines.iter().enumerate() {
+            shape = draw(shape, history, points, top, if single { p.accent } else { p.series(i) }, single);
+        }
+        plot = plot.child(el().key("lines").w_full().h(HEIGHT).shape(shape));
+        let width = u.cx.layout_with(&key, |r| r[2]).unwrap_or(W).max(1.0);
+        if let Some(x) = hovered.filter(|_| s.overlay.is_none()) {
+            let pointed = Pointed::at(history, &lines, x);
+            if s.by_keys {
+                spoken = Some(pointed.said(&lines, label, metric));
+            }
+            let across = pointed.x * width;
+            let cross = format!("{key} cross");
+            plot = plot.child(
+                el().key(cross.clone())
+                    .absolute((across - 0.5).clamp(0.0, width - 1.0), 0.0)
+                    .w(1.0)
+                    .h(HEIGHT)
+                    .fill(p.t.text_secondary)
+                    .a11y_hidden(),
+            );
+            for (i, value) in pointed.values.iter().enumerate() {
+                let Some(value) = value else { continue };
+                let (r, color) = (DOT / 2.0, if single { p.accent } else { p.series(i) });
+                // Whole, also at the edges, where the plot would cut it off.
+                let left = (across - r).clamp(0.0, width - DOT);
+                let above = (height_of(*value, top) - r).clamp(0.0, HEIGHT - DOT);
+                let dot = el().key(format!("dot-{i}")).size(DOT, DOT).absolute(left, above).radius(r);
+                plot = plot.child(dot.fill(color).border(1.5, p.t.card).a11y_hidden());
+            }
+            let rows = lines.iter().zip(&pointed.values).enumerate().map(|(i, ((name, _), value))| {
+                let (name, color) = if single { (label, p.accent) } else { (*name, p.series(i)) };
+                row()
+                    .key(format!("at-{i}"))
+                    .w_full()
+                    .gap(space::S2)
+                    .center_y()
+                    .child(el().key("dot").size(8.0, 8.0).radius(2.0).fill(color))
+                    .child(text(name).key("name").font(type_::HINT).color(p.t.text_secondary))
+                    .child(el().key("space").grow(1.0).min_w(space::S2))
+                    .child(text(write(*value)).key("value").font(type_::VALUE).color(p.t.text))
+            });
+            let told = floating(p, col().key("chart-tip"))
+                .fill(p.menu)
+                .min_w(128.0)
+                .px(10.0)
+                .py(space::S2)
+                .gap(space::S1)
+                .a11y_hidden()
+                .child(text(ago(pointed.time)).key("when").font(type_::STRONG).color(p.t.text))
+                .children(rows);
+            u.layer.borrow_mut().push(pops(told, Vec2::new(0.0, 0.5), 0.0).anchored(
+                cross,
+                Side::Right,
+                Align::Center,
+                10.0,
+            ));
+        }
+        plot = plot
+            .on_pointer_move_local(move |s: &mut AppState, at: PointerEvent, _: &mut Tx| {
+                s.hovered = Some((metric, (at.x / width).clamp(0.0, 1.0)));
+                s.by_keys = false;
+            })
+            .on_hover_change(move |s: &mut AppState, inside, _| {
+                if !inside && !s.by_keys && s.hovered.is_some_and(|(of, _)| of == metric) {
+                    s.hovered = None;
+                }
+            });
+    }
+
+    let axis = row()
+        .key("axis")
+        .w_full()
+        .justify_between()
+        .child(mark("from", s.span.ago()))
+        .child(mark("half", s.span.half_ago()))
+        .child(mark("to", "Now"));
+    let mut ticks = col().key("scale").w(SCALE).h(HEIGHT).justify_between().a11y_hidden();
+    if blank.is_none() {
+        let named = [("top", tick(unit, top)), ("middle", tick(unit, top / 2.0)), ("zero", "0".into())];
+        ticks = ticks.children(named.map(|(key, value)| mark(key, &value)));
+    }
+    let mut chart = card(p).key(format!("{key} card")).padding(CARD_PAD).gap(6.0).child(head).child(
+        row()
+            .key("drawn")
+            .w_full()
+            .child(ticks)
+            .child(col().key("over-time").grow(1.0).min_w(0.0).gap(6.0).child(plot).child(axis)),
+    );
+    // Names start below each other, in two columns where the longest fit into them.
+    let columns = if (u.page - 2.0 * CARD_PAD - space::S3) / 2.0 >= COLUMN { 2 } else { 1 };
+    let legend = || col().key("legend").w_full().gap(space::S1);
+    if reading {
+        // The names of its lines will take this many rows.
+        let names = match (now.values.len(), metric) {
+            // What most machines have.
+            (0, Metric::SensorsTemperature) => LINES,
+            (0, Metric::SensorsFans) => 2,
+            (0 | 1, _) => 0,
+            (count, _) => count.min(LINES),
+        };
+        let line = |i| skeleton_line(p, &format!("line-{i}"), type_::HINT, 200.0);
+        if names > 0 {
+            chart = chart.child(legend().a11y_hidden().children((0..names.div_ceil(columns)).map(line)));
+        }
+    }
+    if !single {
+        let entry = |(i, (name, _)): (usize, &Line)| {
+            row()
+                .key(format!("line-{i}"))
+                .w(0.0)
+                .grow(1.0)
+                .gap(6.0)
+                .center_y()
+                .child(el().key("dot").size(8.0, 8.0).radius(2.0).fill(p.series(i)).a11y_hidden())
+                .child(text(*name).key("name").font(type_::HINT).color(p.t.text_secondary).shrink().truncate())
+                .child(text(write(latest(name))).key("value").font(type_::VALUE).color(p.t.text))
+        };
+        let mut entries: Vec<El> = lines.iter().enumerate().map(entry).collect();
+        if !entries.len().is_multiple_of(columns) {
+            entries.push(el().key("none").w(0.0).grow(1.0));
+        }
+        let mut rows = Vec::new();
+        while !entries.is_empty() {
+            let rest = entries.split_off(columns.min(entries.len()));
+            rows.push(row().key(format!("row-{}", rows.len())).w_full().gap(space::S3).children(entries));
+            entries = rest;
+        }
+        chart = chart.child(legend().children(rows));
+    }
+    let about = format!("{label}, {} until now", s.span.ago().to_lowercase());
+    let chart = chart
+        .role("figure")
+        .label(match &blank {
+            Some(why) => format!("{about}. {why}"),
+            None => about,
+        })
+        .description(match &blank {
+            Some(_) => String::new(),
+            None => format!("From 0 to {}. Left and Right tell its readings", tick(unit, top)),
+        })
+        .focusable(true)
+        .focus_selected(s.charted == Some(metric))
+        .ringed(p, &format!("{key} card"))
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, _: &mut Tx| read_on(s, metric, ev))
+        // Only heard, as the card is only seen.
+        .child(heard(spoken.unwrap_or_default()));
+    Some(col().key(format!("{key} place")).w_full().child(chart))
+}
+
+/// A key for the chart that has the focus: from reading to reading, or to the first and the last.
+fn read_on(s: &mut AppState, metric: Metric, ev: &KeyEvent) -> bool {
+    s.charted = Some(metric);
+    let plain = !(ev.mods.ctrl || ev.mods.cmd || ev.mods.alt || ev.mods.shift);
+    if !plain || !matches!(ev.key, Key::Left | Key::Right | Key::Home | Key::End) {
+        // Any other key is for something else, and may take the focus along. Escape has done its
+        // work with this.
+        return s.close_reading() && ev.key == Key::Escape;
+    }
+    let now = s.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
+    let Some(Ok(history)) = s.metrics.history(metric) else { return false };
+    let Some(x) = beside(history, &drawn(s, metric, history).0, now, &ev.key) else { return false };
+    s.hovered = Some((metric, x));
+    s.by_keys = true;
+    true
+}
+
+/// Where the reading is that a key leads to from `now`. The first key leads to the latest.
+fn beside(history: &History, lines: &[Line], now: Option<f32>, key: &Key) -> Option<f32> {
+    let mut times: Vec<f64> = lines.iter().flat_map(|(_, points)| points.iter().map(|q| q[0])).collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup();
+    let last = times.len().checked_sub(1)?;
+    let at = now.map(|x| Pointed::at(history, lines, x).time);
+    let i = match (key, at) {
+        (Key::Home, _) => 0,
+        (Key::Left, Some(at)) => times.partition_point(|t| *t < at).saturating_sub(1),
+        (Key::Right, Some(at)) => times.partition_point(|t| *t <= at).min(last),
+        _ => last,
+    };
+    let (from, span) = (history.from as f64, (history.to - history.from).max(1) as f64);
+    Some(((times[i] - from) / span).clamp(0.0, 1.0) as f32)
+}
+
+/// What a chart has at one place.
+struct Pointed {
+    /// How far across, from 0 to 1: on the nearest reading if there is one, so that the mark is
+    /// where the line really has the value.
+    x: f32,
+    /// In Unix milliseconds.
+    time: f64,
+    /// Of each line. None where it has a gap.
+    values: Vec<Option<f64>>,
+}
+
+impl Pointed {
+    fn at(history: &History, lines: &[Line], x: f32) -> Pointed {
+        let (from, span) = (history.from as f64, (history.to - history.from).max(1) as f64);
+        let step = history.step_ms as f64;
+        let near = |time: f64, points: &[[f64; 4]], within: f64| {
+            let after = points.partition_point(|q| q[0] < time);
+            let around = &points[after.saturating_sub(1)..(after + 1).min(points.len())];
+            let found = around.iter().min_by(|a, b| (a[0] - time).abs().total_cmp(&(b[0] - time).abs()));
+            found.filter(|q| (q[0] - time).abs() <= within).copied()
+        };
+        // The last line goes on for the step that its reading stands for.
+        let pointer = from + f64::from(x) * span;
+        let time = lines
+            .iter()
+            .filter_map(|(_, points)| near(pointer, points, step).map(|q| q[0]))
+            .min_by(|a, b| (a - pointer).abs().total_cmp(&(b - pointer).abs()))
+            .unwrap_or(pointer);
+        let values = lines.iter().map(|(_, points)| near(time, points, step / 2.0).map(|q| q[1])).collect();
+        Pointed { x: ((time - from) / span).clamp(0.0, 1.0) as f32, time, values }
+    }
+
+    /// The same in words. `label` names a line that has no name of its own.
+    fn said(&self, lines: &[Line], label: &str, metric: Metric) -> String {
+        let one = |((name, _), value): (&Line, &Option<f64>)| {
+            let name = if lines.len() == 1 { label } else { name };
+            format!("{name} {}", value.map_or("not recorded".into(), |v| say(metric, v)))
+        };
+        let values: Vec<_> = lines.iter().zip(&self.values).map(one).collect();
+        format!("{}: {}", ago(self.time), values.join(", "))
+    }
+}
+
+/// A value as all of the window writes it.
+fn say(metric: Metric, value: f64) -> String {
+    crate::pages::write(metric, &Value::Number(value))
+}
+
+/// How long ago a time was, closely enough to tell one reading from the next.
+fn ago(time: f64) -> String {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
+    match now - time / 1000.0 {
+        s if s < 60.0 => "Just now".into(),
+        s => format!("{} ago", Unit::Seconds.format(s)),
+    }
+}
+
+/// How far below the top of a plot a value is drawn.
+fn height_of(value: f64, top: f64) -> f32 {
+    (1.0 - (value / top).clamp(0.0, 1.0) as f32) * (HEIGHT - 2.0) + 1.0
+}
+
+/// The lines that a metric's chart has, and how many there are in all.
+fn drawn<'a>(s: &AppState, metric: Metric, history: &'a History) -> (Vec<Line<'a>>, usize) {
+    let now = s.metrics.get(metric);
+    highest(history, |name| now.values.contains_key(name))
+}
+
+/// The lines with the highest peaks, as many as can be told apart, by name so that each keeps its
+/// color; and how many there are in all. Where there are too many, what isn't measured any more, such
+/// as a sensor that was unplugged or has another name now, makes room for what is.
+fn highest(history: &History, measured: impl Fn(&str) -> bool) -> (Vec<Line<'_>>, usize) {
+    let peak = |points: &[[f64; 4]]| points.iter().map(|q| q[3]).fold(f64::MIN, f64::max);
+    let mut lines: Vec<Line> = history
+        .points
+        .iter()
+        .filter(|(_, points)| !points.is_empty())
+        .map(|(name, points)| (name.as_str(), &points[..]))
+        .collect();
+    if lines.len() > LINES && lines.iter().any(|(name, _)| measured(name)) {
+        lines.retain(|(name, _)| measured(name));
+    }
+    let all = lines.len();
+    lines.sort_by(|a, b| peak(b.1).total_cmp(&peak(a.1)));
+    lines.truncate(LINES);
+    lines.sort_by_key(|(name, _)| *name);
+    (lines, all)
+}
+
+/// A value on the scale, which has no digits that say nothing: `20 W`, not `20.0 W`.
+fn tick(unit: Unit, value: f64) -> String {
+    let said = unit.format(value);
+    let end = said.find(|c: char| !(c.is_ascii_digit() || ".,".contains(c))).unwrap_or(said.len());
+    let (number, name) = said.split_at(end);
+    match number.contains('.') {
+        true => format!("{}{name}", number.trim_end_matches('0').trim_end_matches('.')),
+        false => said,
+    }
+}
+
+/// The next round number, in the unit that it is written in.
+fn round_up(unit: Unit, value: f64) -> f64 {
+    let thousand = match unit {
+        Unit::Bytes | Unit::BytesPerSecond => 1024.0,
+        Unit::Hertz | Unit::BitsPerSecond => 1000.0,
+        _ => f64::INFINITY,
+    };
+    let mut one = 1.0;
+    while thousand.is_finite() && value / one > 1000.0 {
+        one *= thousand;
+    }
+    let ten = 10f64.powf((value / one).log10().floor());
+    // Half of it is on the scale, too.
+    let fine: &[f64] = if ten >= 10.0 { &[1.2, 1.6] } else { &[] };
+    let mut steps = [&[1.0], fine, &[2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]].concat().into_iter().map(|n| match n * ten {
+        // A thousand of one unit is written as one of the next, so it has to be that.
+        n if thousand.is_finite() && n > 999.0 => thousand * one,
+        n => n * one,
+    });
+    steps.find(|step| *step >= value * 0.999).unwrap_or(value)
+}
+
+/// The value at the top of a chart. Shares go to 100, so that half full looks half full.
+fn scale(metric: Metric, unit: Unit, lines: &[Line]) -> f64 {
+    if unit == Unit::Percent {
+        return 100.0;
+    }
+    let peak = lines.iter().flat_map(|(_, points)| points.iter()).map(|q| q[3]).fold(0.0, f64::max);
+    // A line of noise isn't news: below these an idle machine draws low.
+    let floor = match unit {
+        Unit::BytesPerSecond => 1024.0 * 1024.0,
+        Unit::Celsius => 60.0,
+        Unit::Rpm => 1000.0,
+        Unit::Watts => 20.0,
+        _ if metric == Metric::SystemLoad => 1.0,
+        _ => 1.0,
+    };
+    round_up(unit, (peak * 1.05).max(floor))
+}
+
+/// The average as a line. A lone one also has the highest as a faint fill. The time axis is what
+/// was asked for, so a time without readings stays empty.
+fn draw(
+    mut shape: rune::shape::Shape,
+    history: &History,
+    points: &[[f64; 4]],
+    top: f64,
+    color: rune::Color,
+    filled: bool,
+) -> rune::shape::Shape {
+    let span = (history.to - history.from).max(1) as f64;
+    let step = history.step_ms as f64;
+    let x = |at: f64| ((at - history.from as f64) / span).clamp(0.0, 1.0) as f32 * W;
+    let y = |v: f64| height_of(v, top);
+    for run in points.chunk_by(|a, b| b[0] - a[0] <= step * 1.5) {
+        let (first, last) = (run[0], run[run.len() - 1]);
+        // Each point stands for the step that begins there.
+        let line = |of: fn(&[f64; 4]) -> f64| {
+            let mut line: Vec<[f32; 2]> = run.iter().map(|q| [x(q[0]), y(of(q))]).collect();
+            line.push([x(last[0] + step), y(of(&last))]);
+            line
+        };
+        if filled {
+            let mut area = line(|q| q[3]);
+            area.extend([[x(last[0] + step), HEIGHT], [x(first[0]), HEIGHT]]);
+            shape = shape.fill(area, color.alpha(0.14));
+        }
+        shape = shape.stroke(line(|q| q[1]), if filled { 1.5 } else { 2.0 }, color);
+    }
+    shape
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pointer_is_on_the_nearest_reading() {
+        let q = |t: f64, v: f64| [t, v, v, v];
+        let history = History { from: 0, to: 1000, step_ms: 100, points: Default::default() };
+        let (a, b) = ([q(0.0, 1.0), q(100.0, 2.0), q(900.0, 3.0)], [q(100.0, 7.0)]);
+        let lines: [Line; 2] = [("a", &a), ("b", &b)];
+        let at = |x| {
+            let p = Pointed::at(&history, &lines, x);
+            ((p.x * 1000.0).round(), p.time.round(), p.values)
+        };
+        assert_eq!(at(0.0), (0.0, 0.0, vec![Some(1.0), None]));
+        assert_eq!(at(0.08), (100.0, 100.0, vec![Some(2.0), Some(7.0)]));
+        // In a gap there is only the time, and that is where the pointer is.
+        assert_eq!(at(0.5), (500.0, 500.0, vec![None, None]));
+        assert_eq!(at(1.0), (900.0, 900.0, vec![Some(3.0), None]));
+    }
+
+    #[test]
+    fn a_chart_shows_the_highest_lines_and_all_of_a_share() {
+        let points = |v: f64| vec![[0.0, v, v, v]];
+        let names = ["a", "b", "c", "d", "e", "f"];
+        let history = History {
+            points: names.iter().enumerate().map(|(i, n)| (n.to_string(), points(i as f64 * 20.0))).collect(),
+            ..History::default()
+        };
+        let (lines, all) = highest(&history, |_| true);
+        assert_eq!((lines.iter().map(|(n, _)| *n).collect::<Vec<_>>(), all), (vec!["c", "d", "e", "f"], 6));
+        assert_eq!(scale(Metric::CpuUsage, Unit::Percent, &lines), 100.0);
+        assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &lines), 120.0);
+        assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &[]), 60.0);
+    }
+
+    #[test]
+    fn what_is_measured_goes_before_what_was() {
+        let line = |name: &str, peak: f64| (name.to_string(), vec![[0.0, peak, peak, peak]]);
+        let history = |points| History { from: 0, to: 1000, step_ms: 1000, points };
+        let names = |history: &History, now: &[&str]| {
+            let (lines, all) = highest(history, |name| now.contains(&name));
+            (lines.iter().map(|(name, _)| name.to_string()).collect::<Vec<_>>().join(" "), all)
+        };
+        let many =
+            history([("a", 9.0), ("b", 8.0), ("c", 1.0), ("d", 2.0), ("e", 3.0)].map(|(n, v)| line(n, v)).into());
+        assert_eq!(names(&many, &["a", "b", "c", "d", "e"]), ("a b d e".into(), 5));
+        assert_eq!(names(&many, &["c", "d", "e"]), ("c d e".into(), 3));
+        // Nothing was read yet.
+        assert_eq!(names(&many, &[]), ("a b d e".into(), 5));
+        // There is room for the one that is gone.
+        let few = history([("a", 9.0), ("c", 1.0)].map(|(n, v)| line(n, v)).into());
+        assert_eq!(names(&few, &["c"]), ("a c".into(), 2));
+    }
+
+    /// The top of a scale and the middle of it.
+    #[test]
+    fn a_scale_has_round_numbers() {
+        let said = |unit, value| {
+            let top = round_up(unit, value);
+            assert!(top >= value * 0.999 && top <= value * 2.0, "{value} up to {top}");
+            [tick(unit, top), tick(unit, top / 2.0)]
+        };
+        const MB: f64 = 1024.0 * 1024.0;
+        assert_eq!(said(Unit::Percent, 100.0), ["100%", "50%"]);
+        assert_eq!(said(Unit::Celsius, 60.0), ["60 °C", "30 °C"]);
+        assert_eq!(said(Unit::Celsius, 97.0), ["100 °C", "50 °C"]);
+        assert_eq!(said(Unit::Factor, 1.0), ["1", "0.5"]);
+        assert_eq!(said(Unit::Factor, 46.2), ["50", "25"]);
+        assert_eq!(said(Unit::Watts, 20.0), ["20 W", "10 W"]);
+        assert_eq!(said(Unit::Rpm, 4300.0), ["5000 RPM", "2500 RPM"]);
+        assert_eq!(said(Unit::BytesPerSecond, MB), ["1 MB/s", "512 KB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, 2.3 * MB), ["3 MB/s", "1.5 MB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, 1010.0 * MB), ["1 GB/s", "512 MB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, 924.0 * MB), ["1 GB/s", "512 MB/s"]);
+        for i in 1..4000 {
+            let value = f64::from(i * i) * 999.0;
+            let [top, _] = said(Unit::BytesPerSecond, value);
+            // What is written there is the number that it is at.
+            let (number, unit) = top.split_once(' ').unwrap();
+            let one =
+                [("KB/s", 1024.0), ("MB/s", MB), ("GB/s", 1024.0 * MB)].iter().find(|(u, _)| *u == unit).unwrap().1;
+            let written = number.parse::<f64>().unwrap() * one;
+            assert!((written / round_up(Unit::BytesPerSecond, value) - 1.0).abs() < 1e-9, "{top} for {value}");
+        }
+    }
+}

@@ -1,0 +1,27 @@
+{
+  "/org/freedesktop/UDisks2/block_devices/nvme0n1": {
+    "org.freedesktop.UDisks2.Block": {
+      "Drive": "/org/freedesktop/UDisks2/drives/a"
+    }
+  },
+  "/org/freedesktop/UDisks2/block_devices/sda": {
+    "org.freedesktop.UDisks2.Block": {
+      "Drive": "/org/freedesktop/UDisks2/drives/b"
+    }
+  },
+  "/org/freedesktop/UDisks2/drives/a": {
+    "org.freedesktop.UDisks2.NVMe.Controller": {
+      "SmartCriticalWarning": [],
+      "SmartTemperature": 316.15,
+      "SmartPowerOnHours": 900
+    }
+  },
+  "/org/freedesktop/UDisks2/drives/b": {
+    "org.freedesktop.UDisks2.Drive.Ata": {
+      "SmartSupported": true,
+      "SmartFailing": true,
+      "SmartTemperature": 303.15,
+      "SmartPowerOnSeconds": 7200
+    }
+  }
+}

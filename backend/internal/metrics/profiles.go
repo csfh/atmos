@@ -1,0 +1,232 @@
+package metrics
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+// carried is what a profile and an Omafile hold: how the desktop looks and behaves. Left out is
+// what belongs to one machine or needs a password. The theme goes first, as it brings its own
+// wallpaper and corners.
+var carried = []string{
+	"appearance.theme", "appearance.dark", "appearance.accent", "appearance.font", "appearance.icons", "appearance.text_size",
+	"windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.blur", "windows.blur_size", "windows.shadow",
+	"windows.dim_inactive", "windows.inactive_opacity", "windows.animations", "windows.layout",
+	"bar.position", "bar.background", "bar.visible", "bar.height", "bar.width",
+	"notifications.do_not_disturb",
+	"idle.dim", "idle.screensaver", "idle.lock", "idle.suspend", "idle.screensaver_enabled", "idle.stay_awake",
+	"displays.night_light",
+	"input.sensitivity", "input.acceleration", "input.natural_scroll", "input.scroll_factor", "input.left_handed",
+	"input.touchpad_natural_scroll", "input.tap_to_click", "input.touchpad_scroll_factor", "input.disable_while_typing",
+	"input.repeat_rate", "input.repeat_delay", "input.numlock", "input.caps_lock",
+	"accessibility.reduce_motion", "accessibility.high_contrast", "accessibility.cursor_size",
+	"workspaces.swipe", "workspaces.back_and_forth",
+	"capture.screenshot_format", "capture.recording_format",
+	"defaults.browser", "defaults.terminal", "defaults.editor",
+}
+
+const profileFolder = ".config/atmos/profiles"
+
+// An Omafile is Markdown with the settings in a block, so it can be read and explained too.
+const omafileStart, omafileEnd = "```json omafile\n", "\n```"
+
+var profileName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$`)
+
+func init() {
+	Register(Table{
+		Name: "profiles.saved", On: Every(5 * time.Second), Key: "name",
+		Columns: []Column{TextColumn("name"), NumberColumn("settings", Count), FlagColumn("active"), TextColumn("differs")},
+		Read:    profiles,
+	})
+	Offer(Action{Name: "profiles.save", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+		file, err := profileFile(h, a.Text("name"))
+		if err != nil {
+			return "", err
+		}
+		return "", h.Edit(file, func(had string) (string, error) {
+			if had != "" {
+				return "", fmt.Errorf("there is a profile called %s already", a.Text("name"))
+			}
+			return gather(h)
+		})
+	}})
+	Offer(Action{Name: "profiles.update", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+		file, err := profileFile(h, a.Text("name"))
+		if err != nil {
+			return "", err
+		}
+		return "", h.Edit(file, func(had string) (string, error) {
+			if had == "" {
+				return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
+			}
+			return gather(h)
+		})
+	}})
+	Offer(Action{Name: "profiles.use", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+		file, err := profileFile(h, a.Text("name"))
+		if err != nil {
+			return "", err
+		}
+		text, err := h.File(file)
+		if err != nil {
+			return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
+		}
+		return put(h, string(text))
+	}})
+	Offer(Action{Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+		file, err := profileFile(h, a.Text("name"))
+		if err != nil {
+			return "", err
+		}
+		return "", h.Edit(file, func(string) (string, error) { return "", nil })
+	}})
+	Offer(Action{Name: "omafile.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
+		file, err := chosen(h, a.Text("file"))
+		if err != nil {
+			return "", err
+		}
+		settings, err := gather(h)
+		if err != nil {
+			return "", err
+		}
+		err = h.Edit(file, func(had string) (string, error) {
+			if had != "" && !strings.Contains(had, omafileStart) {
+				return "", errors.New("there is another file with that name already")
+			}
+			if before, rest, ok := strings.Cut(had, omafileStart); ok { // what was written around it stays
+				_, after, _ := strings.Cut(rest, omafileEnd)
+				return before + omafileStart + settings + omafileEnd + after, nil
+			}
+			return "# My Omarchy\n\nOpen this file on the Omafile page of Atmos to use these settings.\n\n" + omafileStart + settings + omafileEnd + "\n", nil
+		})
+		return "Saved to " + file, err
+	}})
+	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
+		file, err := chosen(h, a.Text("file"))
+		if err != nil {
+			return "", err
+		}
+		if info, err := os.Stat(h.Path(file)); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			return "", fmt.Errorf("there is no Omafile at %s", file)
+		}
+		text, err := h.File(file)
+		if err != nil {
+			return "", err
+		}
+		_, settings, ok := strings.Cut(string(text), omafileStart)
+		if !ok {
+			return "", fmt.Errorf("%s is not an Omafile", file)
+		}
+		settings, _, _ = strings.Cut(settings, omafileEnd)
+		return put(h, settings)
+	}})
+}
+
+func profileFile(h *Host, name string) (string, error) {
+	if !profileName.MatchString(name) {
+		return "", errors.New("a name is up to 40 letters, digits, spaces and dashes")
+	}
+	return h.Home(profileFolder + "/" + name + ".json"), nil
+}
+
+// gather is how the settings are now, as JSON. What can't be read isn't in it.
+func gather(h *Host) (string, error) {
+	now := map[string]any{}
+	for _, name := range carried {
+		if v, err := h.Value(name); err == nil {
+			now[name] = v
+		}
+	}
+	text, err := json.MarshalIndent(now, "", "  ")
+	return string(text), err
+}
+
+// put changes what differs and says what it could not change.
+func put(h *Host, text string) (string, error) {
+	var wanted map[string]any
+	if err := json.Unmarshal([]byte(text), &wanted); err != nil {
+		return "", fmt.Errorf("the settings can't be read: %w", err)
+	}
+	changed := 0
+	var problems []string
+	for _, name := range carried {
+		want, ok := wanted[name]
+		if !ok {
+			continue
+		}
+		if now, err := h.Fresh().Value(name); err == nil && now == want {
+			continue
+		}
+		if err := h.Change(name, want); err != nil {
+			problems = append(problems, strings.ReplaceAll(strings.ReplaceAll(name, ".", " "), "_", " ")+" ("+err.Error()+")")
+			continue
+		}
+		changed++
+	}
+	for name := range wanted {
+		if !slices.Contains(carried, name) {
+			problems = append(problems, fmt.Sprintf("%q is not a setting that can be shared", name))
+		}
+	}
+	slices.Sort(problems)
+	said := fmt.Sprintf("%d settings changed.", changed)
+	if changed == 1 {
+		said = "1 setting changed."
+	}
+	if len(problems) > 0 {
+		said += " Not changed: " + strings.Join(problems, "; ") + "."
+	}
+	return said, nil
+}
+
+// profiles lists them, with the settings that each would change, in the order in which it does.
+func profiles(h *Host) ([]Row, error) {
+	names, err := h.List(h.Home(profileFolder))
+	if err != nil {
+		return nil, err
+	}
+	var rows []Row
+	now := map[string]any{}
+	for _, file := range names {
+		name, ok := strings.CutSuffix(file, ".json")
+		if !ok || !profileName.MatchString(name) {
+			continue
+		}
+		text, err := h.File(h.Home(profileFolder + "/" + file))
+		if err != nil {
+			return nil, err
+		}
+		var settings map[string]any
+		if json.Unmarshal(text, &settings) != nil {
+			continue
+		}
+		var differs []string
+		for _, key := range carried {
+			want, has := settings[key]
+			if !has {
+				continue
+			}
+			if _, known := now[key]; !known {
+				now[key], _ = h.Value(key)
+			}
+			if now[key] != want {
+				differs = append(differs, key)
+			}
+		}
+		active := len(settings) > 0 && len(differs) == 0
+		for key := range settings {
+			active = active && slices.Contains(carried, key)
+		}
+		rows = append(rows, Row{"name": name, "settings": float64(len(settings)), "active": active, "differs": strings.Join(differs, " ")})
+	}
+	sortRows(rows, "name")
+	return rows, nil
+}

@@ -1,0 +1,4 @@
+Timezone=Europe/Copenhagen
+LocalRTC=no
+CanNTP=yes
+NTP=yes

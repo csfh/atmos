@@ -1,0 +1,183 @@
+{
+  "blockdevices": [
+    {
+      "name": "nvme0n1",
+      "type": "disk",
+      "size": 2000,
+      "model": "Fast One ",
+      "rota": false,
+      "tran": "nvme",
+      "rm": false,
+      "path": "/dev/nvme0n1",
+      "hotplug": false,
+      "mountpoints": [
+        null
+      ],
+      "children": [
+        {
+          "name": "nvme0n1p1",
+          "path": "/dev/nvme0n1p1",
+          "type": "part",
+          "size": 800,
+          "model": null,
+          "rota": false,
+          "tran": null,
+          "rm": false,
+          "hotplug": false,
+          "mountpoints": [
+            "/boot"
+          ]
+        },
+        {
+          "name": "nvme0n1p2",
+          "path": "/dev/nvme0n1p2",
+          "type": "part",
+          "size": 800,
+          "model": null,
+          "rota": false,
+          "tran": null,
+          "rm": false,
+          "hotplug": false,
+          "mountpoints": [
+            null
+          ],
+          "children": [
+            {
+              "name": "root",
+              "path": "/dev/mapper/root",
+              "type": "crypt",
+              "size": 800,
+              "model": null,
+              "rota": false,
+              "tran": null,
+              "rm": false,
+              "hotplug": false,
+              "mountpoints": [
+                "/home",
+                "/"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sda",
+      "type": "disk",
+      "size": 900,
+      "model": "Old",
+      "rota": true,
+      "tran": "sata",
+      "rm": false,
+      "path": "/dev/sda",
+      "hotplug": false,
+      "mountpoints": [
+        null
+      ],
+      "children": [
+        {
+          "name": "sda1",
+          "path": "/dev/sda1",
+          "type": "part",
+          "size": 800,
+          "model": null,
+          "rota": false,
+          "tran": null,
+          "rm": false,
+          "hotplug": false,
+          "mountpoints": [
+            "/run/media/user/My stick"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sdb",
+      "type": "disk",
+      "size": 0,
+      "model": "Reader",
+      "rota": false,
+      "tran": "usb",
+      "rm": true,
+      "path": "/dev/sdb",
+      "hotplug": true,
+      "mountpoints": [
+        null
+      ]
+    },
+    {
+      "name": "zram0",
+      "type": "disk",
+      "size": 40,
+      "model": null,
+      "rota": false,
+      "tran": null,
+      "rm": false,
+      "path": "/dev/zram0",
+      "hotplug": false,
+      "mountpoints": [
+        null
+      ]
+    },
+    {
+      "name": "sdc",
+      "path": "/dev/sdc",
+      "type": "disk",
+      "size": 64000000000,
+      "model": "Ultra",
+      "rota": false,
+      "tran": "usb",
+      "rm": true,
+      "hotplug": true,
+      "mountpoints": [
+        null
+      ],
+      "children": [
+        {
+          "name": "sdc1",
+          "path": "/dev/sdc1",
+          "type": "part",
+          "size": 800,
+          "model": null,
+          "rota": false,
+          "tran": null,
+          "rm": false,
+          "hotplug": false,
+          "mountpoints": [
+            "/run/media/user/Films"
+          ]
+        },
+        {
+          "name": "sdc2",
+          "path": "/dev/sdc2",
+          "type": "part",
+          "size": 800,
+          "model": null,
+          "rota": false,
+          "tran": null,
+          "rm": false,
+          "hotplug": false,
+          "mountpoints": [
+            null
+          ],
+          "children": [
+            {
+              "name": "luks-1",
+              "path": "/dev/mapper/luks-1",
+              "type": "crypt",
+              "size": 800,
+              "model": null,
+              "rota": false,
+              "tran": null,
+              "rm": false,
+              "hotplug": false,
+              "mountpoints": [
+                "/run/media/user/Letters"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

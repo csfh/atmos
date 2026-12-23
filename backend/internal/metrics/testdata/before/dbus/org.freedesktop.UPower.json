@@ -1,0 +1,11 @@
+{
+  "/org/freedesktop/UPower/devices/DisplayDevice": {
+    "org.freedesktop.UPower.Device": {
+      "IsPresent": true,
+      "Percentage": 81,
+      "State": 2,
+      "TimeToEmpty": 7200,
+      "TimeToFull": 0
+    }
+  }
+}

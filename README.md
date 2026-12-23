@@ -1,0 +1,67 @@
+# Atmos
+
+Preferences for [Omarchy](https://omarchy.org), in one window: how the desktop looks, sound, network,
+displays, keyboard, power, updates, and what the machine is doing, now and over the last month.
+
+What a page shows is read from the machine, and a change is read back before Atmos says it worked. What
+can't be read says why.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/csfh/atmos/rune/install.sh | sh
+```
+
+It installs for your user only, in `~/.local`, on x86_64 and ARM. Later, `atmos update` gets the newest
+release and `atmos uninstall` removes it again.
+
+## Use
+
+```sh
+atmos                  # open the window
+atmos sound            # on a page
+atmos get cpu.usage    # print a reading
+atmos service          # is the background service running?
+atmos reset            # take back every setting Atmos has changed
+atmos help             # the rest
+```
+
+Press `/` in the window to search pages and settings.
+
+- Changes to the display and the keyboard layout are taken back after 15 seconds unless you keep them.
+- What needs an administrator asks for your password in the system's own dialog. Atmos never sees it.
+- Hyprland settings go in one file, `~/.config/hypr/atmos.lua`. Your own files only get one line, which loads it.
+- The Changes page lists what was changed, and can take it back.
+
+### Coding agents
+
+The Agentic page connects Claude Code, Codex, Gemini and Cursor to `atmos mcp`, an MCP server. An agent can
+read what the pages show, except environment variables, and change most settings. It can't change security,
+accounts, kernel or system settings.
+
+## How it works
+
+`atmos` is the window and the command, in Rust on [Rune](https://github.com/anomalyco/rune). `atmosd` is a
+service in Go that runs as your user. It does all the reading and changing, and records history in
+`~/.local/state/atmos`, which the Monitor page can pause. Small previews of your wallpapers and app icons are in
+`~/.cache/atmos/previews` and can be deleted at any time. The two talk CBOR over a local socket.
+
+Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
+read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in
+`src/pages/hubs.rs`.
+
+## Build
+
+You need Rust 1.96, Go and [just](https://just.systems).
+
+```sh
+just run        # build and open the window
+just test       # everything that must pass
+just install    # install this build
+just package    # the archives of a release, which needs Docker
+just release    # publish them
+```
+
+## License
+
+[MIT](LICENSE)

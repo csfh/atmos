@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tray
+Exec=tray
+
+[Desktop Action new]
+Name=New window

@@ -1,0 +1,820 @@
+//! What the search in the sidebar finds.
+
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
+
+use super::{Entry, Found, Item, Look, Mark, Thing, home_of, list_of, of, theme_place};
+use crate::hub::Hub;
+use crate::metrics::{AppearanceThemesRow, Metric, Offered};
+use crate::state::AppState;
+use crate::theme::Palette;
+
+/// How many settings search lists, after the pages.
+pub const MOST: usize = 24;
+
+/// The tables whose rows are found by name, on whatever page they are. Those of equal fit are listed in
+/// this order.
+pub const THINGS: [Metric; 10] = [
+    Metric::AppsInstalled,
+    Metric::AppearanceThemes,
+    Metric::BluetoothDevices,
+    Metric::NetworkWifiNetworks,
+    Metric::InputDevices,
+    Metric::DisksMounted,
+    Metric::DisksDrives,
+    Metric::ProfilesSaved,
+    Metric::ServicesUser,
+    Metric::ServicesSystem,
+];
+
+/// How many of them search lists.
+const MOST_THINGS: usize = 8;
+
+/// What Omarchy has a shortcut for and no setting, each as in the name of the shortcut.
+const SHORTCUTS: &str = "clipboard emoji calendar calculator dictation email music ocr picker reminder weather";
+
+/// What people also call a page, by its name on the command line, or a row, by its key.
+const ALSO: &[(&str, &str)] = &[
+    ("list keys.shortcuts", SHORTCUTS),
+    ("workspaces", "virtual desktops"),
+    // Pages
+    ("appearance", "style look themes"),
+    ("applications", "autostart startup programs"),
+    ("changes", "undo revert reset history log"),
+    ("defaults", "default apps"),
+    ("diagnostics", "problems errors troubleshoot logs"),
+    ("disks", "storage ssd nvme hard drive free mounted partitions"),
+    (
+        "displays",
+        "arrange arrangement position screen external monitor refresh rate hz scaling hidpi rotate orientation fractional second",
+    ),
+    ("environment", "env path"),
+    ("agentic", "ai mcp claude codex"),
+    ("input", "trackpad"),
+    ("keybindings", "shortcuts hotkeys keys bindings"),
+    ("network", "internet ethernet wireless lan"),
+    ("bluetooth", "earbuds airpods headphones headset gamepad controller joystick"),
+    ("capture", "video screencast"),
+    ("bar", "panel taskbar dock waybar status"),
+    ("bar.visible", "hide"),
+    ("bar.position", "top bottom left right side"),
+    ("power", "energy"),
+    ("hardware", "about this machine computer specs specifications"),
+    ("omafile", "dotfiles"),
+    ("services", "systemd daemons units"),
+    ("software", "uninstall pacman aur programs upgrade"),
+    ("sound", "audio headphones headset"),
+    ("tweaks", "sysctl performance"),
+    ("windows", "hyprland"),
+    // Monitor and hardware
+    ("chart cpu.usage", "cpu"),
+    ("chart network.sent", "bandwidth upload"),
+    ("chart network.received", "bandwidth download"),
+    ("chart memory.usage", "ram"),
+    ("chart gpu.usage", "gpu"),
+    ("chart gpu.power", "gpu watts"),
+    ("chart sensors.temperature", "heat cpu processor gpu"),
+    ("chart sensors.fans", "speed rpm cooling"),
+    ("list system.processes", "processes task manager kill slow lag frozen hangs"),
+    ("list network.listening", "open ports"),
+    ("list diagnostics.problems", "problems errors crash failed broken wrong health"),
+    ("hardware.processor", "cpu"),
+    ("memory.total", "ram"),
+    ("hardware.mainboard", "motherboard"),
+    ("hardware.bios", "bios uefi"),
+    ("list hardware.graphics", "gpu card nvidia amd intel"),
+    // Look
+    ("wallpapers", "background picture image"),
+    ("appearance.add_wallpaper", "own background picture photo image video"),
+    ("appearance.dark", "light mode theme"),
+    ("appearance.text_size", "font size bigger larger"),
+    ("appearance.font", "typeface fonts"),
+    ("system.boot_colors", "plymouth splash"),
+    ("displays.night_light", "blue light mode eye strain"),
+    ("windows.corners", "rounded radius"),
+    ("windows.layout", "layout floating split"),
+    ("windows.gaps_in", "spacing"),
+    ("windows.gaps_out", "spacing margin"),
+    ("windows.inactive_opacity", "transparency transparent"),
+    ("notifications.do_not_disturb", "dnd silence focus"),
+    ("appearance.accent", "colour color highlight"),
+    ("themes", "palette colour"),
+    // Input
+    ("input.sensitivity", "mouse pointer cursor"),
+    ("input.natural_scroll", "direction reverse invert"),
+    ("input.touchpad_natural_scroll", "direction reverse invert"),
+    ("workspaces.swipe", "gestures"),
+    ("input.layout", "language qwerty"),
+    ("accessibility.reduce_motion", "animations"),
+    ("accessibility.cursor_size", "mouse pointer"),
+    ("accessibility.zoom", "magnifier"),
+    ("list input.devices", "usb input mouse keyboard"),
+    // Device
+    ("list disks.mounted", "usb stick"),
+    ("list disks.drives", "usb stick eject unmount remove"),
+    ("network.received", "data usage traffic"),
+    ("network.wifi_join", "password hidden ssid"),
+    ("audio.output", "output speakers headphones headset earphones earbuds"),
+    ("audio.input", "input microphone headset"),
+    ("audio.muted", "silence"),
+    ("atmos.reset", "reset undo all restore original factory defaults"),
+    ("audio.test_microphone", "mic check try hear speak voice"),
+    ("audio.test", "speakers headphones try check no stereo left right"),
+    ("capture.screenshot_format", "jpg jpeg webp"),
+    ("capture.recording_format", "mkv webm gif"),
+    ("network.address", "ip"),
+    ("list network.interfaces", "mac address adapter card"),
+    ("network.gateway", "gateway"),
+    ("network.speed_test", "bandwidth"),
+    ("network.wifi", "wireless wlan airplane flight mode ssid"),
+    ("power.profile", "performance mode saver saving"),
+    ("battery.charge", "percentage level"),
+    ("battery.charge_limit", "battery health threshold"),
+    ("power.suspend", "sleep hibernate"),
+    ("power.log_out", "logout sign exit"),
+    ("power.restart", "reboot"),
+    ("power.shut_down", "poweroff off turn halt"),
+    ("system.restart_needed", "reboot"),
+    ("idle.suspend", "sleep"),
+    ("idle.lock", "screen timeout"),
+    ("idle.stay_awake", "caffeine sleep"),
+    // Apps
+    ("defaults.browser", "default web"),
+    ("defaults.terminal", "default console"),
+    ("defaults.editor", "default text"),
+    ("list apps.startup", "autostart startup boot apps"),
+    ("list software.packages", "uninstall remove"),
+    // Admin
+    ("system.hostname", "computer device name"),
+    ("system.formats", "language locale region format 24 hour clock"),
+    ("system.timezone", "location"),
+    ("system.network_time", "ntp time sync"),
+    ("system.snapshot", "backup restore recovery rollback"),
+    ("system.kernel", "linux version"),
+    ("system.update", "upgrade"),
+    ("system.uptime", "uptime"),
+    ("system.omarchy", "version"),
+    ("omafile.save", "backup export"),
+    ("omafile.use", "restore import"),
+    ("accounts.picture", "avatar photo profile"),
+    ("accounts.user", "username login"),
+    ("security.passwordless_sudo", "sudo"),
+    ("security.key", "yubikey fido passkey"),
+    ("list environment.variables", "proxy"),
+];
+
+/// A page or a row, and what it can be found by.
+struct Place {
+    found: Found,
+    label: Vec<String>,
+    also: Vec<String>,
+    /// What stands around it: its hint, its section and its buttons.
+    about: Vec<String>,
+    /// The name of its page, which narrows a search but finds nothing alone.
+    page: Vec<String>,
+}
+
+/// The words of a text as they are compared, and each two in a row as one: "Wi-Fi" is "wifi" too.
+fn words(text: &str) -> Vec<String> {
+    let mut words = plain(text);
+    let pairs: Vec<_> = words.windows(2).map(<[String]>::concat).collect();
+    words.extend(pairs);
+    words
+}
+
+fn plain(text: &str) -> Vec<String> {
+    let text = text.to_lowercase();
+    text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_string).collect()
+}
+
+static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
+    let mut told = BTreeSet::new();
+    let also = |key: &str| ALSO.iter().find(|(of, _)| *of == key).map_or(Vec::new(), |(_, also)| words(also));
+    let mut places = Vec::new();
+    for &hub in Hub::ALL {
+        places.push(Place {
+            found: Found { hub, key: None, label: hub.label(), section: "", thing: None },
+            label: words(hub.label()),
+            also: also(hub.slug()),
+            about: [words(hub.group().label()), words(hub.description())].concat(),
+            page: Vec::new(),
+        });
+        for section in of(hub) {
+            for item in section.items {
+                let (label, hint) = match item {
+                    Item::Set(_, label, hint) | Item::With(_, label, hint, _) => (*label, *hint),
+                    Item::Run(run) => (run.label, run.hint),
+                    Item::List(_) if !section.title.is_empty() => (section.title, ""),
+                    Item::Chart(_, label) => (*label, "chart history"),
+                    Item::Draw(drawing, _) => match drawing.chooses() {
+                        Some((_, label, _)) => (label, ""),
+                        None => continue,
+                    },
+                    _ => continue,
+                };
+                // A list under a setting of the same name is in the same place.
+                if !told.insert((hub, label)) {
+                    continue;
+                }
+                let mut about = [words(section.title), words(hint)].concat();
+                // What its buttons do is found too.
+                about.extend(item.runs().iter().flat_map(|run| words(run.label)));
+                let key = match item {
+                    // What is drawn has rows of its own.
+                    Item::Draw(drawing, _) => drawing.chooses().map(|(.., place)| place.into()).unwrap_or_default(),
+                    _ => item.key(),
+                };
+                places.push(Place {
+                    label: words(label),
+                    also: also(&key),
+                    about,
+                    page: words(hub.label()),
+                    found: Found { hub, key: Some(key), label, section: section.title, thing: None },
+                });
+            }
+        }
+    }
+    places
+});
+
+/// Whether a word of the query means a word of a place.
+type Means = fn(&str, &str) -> bool;
+
+/// Whether a word has another in it. Of three letters or less that is chance: there is a "lid" in "solid".
+fn within(asked: &str, word: &str) -> bool {
+    asked.chars().count() > 3 && word.contains(asked)
+}
+
+/// The shortcut that a query is about, by a word of its name, for the search of their list.
+pub fn shortcut(query: &str) -> Option<&'static str> {
+    let query = plain(query);
+    let mut all = SHORTCUTS.split(' ');
+    let means = |asked: &String, word: &str| {
+        asked.chars().count() >= 3 && (word.starts_with(asked.as_str()) || within(asked, word) || mistyped(asked, word))
+    };
+    all.find(|word| query.iter().any(|asked| means(asked, word)))
+}
+
+/// Finds pages and settings that have every word of the query, or else the ones that have them but for a
+/// typo, or have the most of it. Pages come first, and names before descriptions.
+pub fn find(query: &str) -> Vec<Found> {
+    let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
+    let found = guess(fitting(query), |query| by(query, &[mistyped]));
+    guess(found, |query| closest(&joined(&whole(query))))
+}
+
+/// "Wi-fi" is one word, or it would find whatever has a "wi" and a "fi". "Sound/volume" is two.
+fn whole(query: &str) -> Vec<String> {
+    query.split_whitespace().map(|word| plain(word).concat()).filter(|word| !word.is_empty()).collect()
+}
+
+/// Finds pages and settings that have every word of the query.
+pub fn fitting(query: &str) -> Vec<Found> {
+    if plain(query).is_empty() {
+        return Hub::ALL.iter().map(|&hub| Found::page(hub)).collect();
+    }
+    // The middle of a word is only looked at when no word begins like that.
+    by(query, &[|asked, word| word.starts_with(asked), within])
+}
+
+/// Finds what has every word of the query, in the first of these ways that finds anything.
+fn by(query: &str, ways: &[Means]) -> Vec<Found> {
+    let (parts, whole) = (plain(query), whole(query));
+    let joined = joined(&whole);
+    let tries = ways.iter().flat_map(|means| [(&joined, *means), (&whole, *means), (&parts, *means)]);
+    tries.map(|(query, means)| search(query, means)).find(|found| !found.is_empty()).unwrap_or_default()
+}
+
+/// All that a table has names for. `home` is where the page has it.
+fn named(s: &AppState, table: Metric, home: &Found) -> Vec<Thing> {
+    if table == Metric::AppearanceThemes {
+        let theme = |theme: AppearanceThemesRow| Thing {
+            place: theme_place(&theme.slug),
+            look: Look::Theme(Palette::of(&theme)),
+            name: theme.name,
+        };
+        return s.metrics.table().into_iter().map(theme).collect();
+    }
+    let Some(list) = &home.key else { return Vec::new() };
+    let thing = |entry: Entry| {
+        let look = match entry.mark {
+            Some(Mark::App(file)) if !file.is_empty() => Look::App(file),
+            _ => Look::Page,
+        };
+        Thing { place: format!("{list} {}", entry.key), name: entry.title, look }
+    };
+    list_of(home.hub, list).map_or(Vec::new(), |of| (of.rows)(s).into_iter().map(thing).collect())
+}
+
+/// Finds what has a name of its own on this machine, such as a device or an app: every word of the
+/// query begins a word of the name, or is within one. A single letter finds none.
+pub fn things(s: &AppState, query: &str) -> Vec<Found> {
+    let asked = plain(query);
+    ranked(s, query, |name| {
+        let all = |means: Means| asked.iter().all(|asked| words(name).iter().any(|word| means(asked, word)));
+        let first = || words(name).first().is_some_and(|word| word.starts_with(&asked[0]));
+        match () {
+            () if all(|asked, word| word.starts_with(asked)) => Some(usize::from(!first())),
+            () if all(within) => Some(2),
+            () => None,
+        }
+    })
+}
+
+/// Finds what has nearly that name, for a query that finds nothing: with a typo in it, or with more words
+/// than the name has, as in "firefox browser".
+pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
+    let asked = plain(query);
+    ranked(s, query, |name| {
+        let (own, all) = (plain(name), words(name));
+        let fits = |asked: &String| all.iter().any(|word| word.starts_with(asked.as_str()) || mistyped(asked, word));
+        let telling = |word: &String| word.chars().count() >= 3 && !ASIDE.contains(&word.as_str());
+        match () {
+            () if asked.iter().all(fits) => Some(0),
+            () if own.iter().all(|word| asked.contains(word)) && own.iter().any(telling) => Some(1),
+            () => None,
+        }
+    })
+}
+
+/// The options of a menu that have every word of a query, or else have them but for a typo. Whole words come
+/// first, then what words begin with: "man" is Managua rather than Tucuman. Those of equal fit stay in the
+/// order of the menu.
+pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
+    let query = query.to_lowercase();
+    if query.trim().is_empty() {
+        return all.iter().collect();
+    }
+    let rank = |label: &str| {
+        let each = query.split_whitespace().map(|asked| {
+            let edge = |text: Option<char>| !text.is_some_and(char::is_alphanumeric);
+            let fits = label.match_indices(asked).map(|(at, _)| {
+                match (edge(label[..at].chars().next_back()), edge(label[at + asked.len()..].chars().next())) {
+                    (true, true) => 0,
+                    (true, false) => 1,
+                    (false, _) => 2,
+                }
+            });
+            fits.min()
+        });
+        // As good as the word that fits worst.
+        each.collect::<Option<Vec<_>>>()?.into_iter().max()
+    };
+    let labels: Vec<_> = all.iter().map(|o| o.label.to_lowercase()).collect();
+    let mut found: Vec<_> = all.iter().zip(&labels).filter_map(|(o, label)| Some((rank(label)?, o))).collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    if found.is_empty() {
+        return all.iter().zip(&labels).filter(|(_, label)| nearly(label, &query)).map(|(o, _)| o).collect();
+    }
+    found.into_iter().map(|(_, o)| o).collect()
+}
+
+/// Whether a text has every word of a lower-case query, but for a typo in some.
+pub fn nearly(text: &str, query: &str) -> bool {
+    let slipped =
+        |asked: &str| text.split(|c: char| !c.is_alphanumeric()).any(|word| !word.is_empty() && mistyped(asked, word));
+    let mut parts = query.split(|c: char| !c.is_alphanumeric()).filter(|part| !part.is_empty()).peekable();
+    parts.peek().is_some() && parts.all(|asked| text.contains(asked) || slipped(asked))
+}
+
+fn ranked(s: &AppState, query: &str, rank: impl Fn(&str) -> Option<usize>) -> Vec<Found> {
+    if query.trim().chars().count() < 2 || plain(query).is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for table in THINGS {
+        let Some(home) = home_of(table) else { continue };
+        for thing in named(s, table, &home) {
+            let Some(rank) = rank(&thing.name) else { continue };
+            found.push((rank, Found { thing: Some(thing), ..home.clone() }));
+        }
+    }
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().take(MOST_THINGS).map(|(_, found)| found).collect()
+}
+
+/// What says that somebody wants to do something, not what it is about.
+const ASIDE: &[&str] = &[
+    "and",
+    "adjust",
+    "check",
+    "open",
+    "change",
+    "configure",
+    "edit",
+    "for",
+    "get",
+    "how",
+    "make",
+    "my",
+    "off",
+    "set",
+    "the",
+    "turn",
+    "with",
+];
+
+/// The places that have the most telling words of a query, for one that no place has all of: of
+/// "change wallpaper" that is the wallpaper. The fewer places have a word, the more it tells.
+fn closest(query: &[String]) -> Vec<Found> {
+    let mut fits = vec![0.0; PLACES.len()];
+    let telling = |word: &&String| word.chars().count() >= 3 && !ASIDE.contains(&word.as_str());
+    for asked in query.iter().filter(telling) {
+        let has = |words: &[String]| words.iter().any(|word| word.starts_with(asked.as_str()));
+        let part = |place: &Place| match () {
+            _ if has(&place.label) || has(&place.also) => 1.0,
+            _ if has(&place.about) => 0.5,
+            _ => 0.0,
+        };
+        let parts: Vec<f64> = PLACES.iter().map(part).collect();
+        // Not by as much as it is rarer, or a word in one description would beat two names.
+        let rare = (parts.iter().filter(|part| **part > 0.0).count() as f64).sqrt();
+        fits.iter_mut().zip(parts).filter(|(_, part)| *part > 0.0).for_each(|(fit, part)| *fit += part / rare);
+    }
+    let best = fits.iter().copied().fold(0.0, f64::max);
+    let mut found: Vec<_> = PLACES.iter().zip(fits).filter(|(_, fit)| *fit > 0.0 && *fit >= best * 0.6).collect();
+    // Pages are listed before settings.
+    found.sort_by(|(a, x), (b, y)| a.found.key.is_some().cmp(&b.found.key.is_some()).then(y.total_cmp(x)));
+    found.into_iter().take(MOST).map(|(place, _)| place.found.clone()).collect()
+}
+
+/// "Wi fi" as one word too. Longer parts say enough by themselves, but these begin a lot of words. Only
+/// where that makes the beginning of what something is called.
+fn joined(words: &[String]) -> Vec<String> {
+    let short = |word: &str| word.chars().count() <= 3;
+    let known = |start: &str| PLACES.iter().any(|p| p.label.iter().chain(&p.also).any(|word| word.starts_with(start)));
+    let mut out: Vec<String> = Vec::new();
+    let mut open = false;
+    for word in words {
+        match out.last_mut().filter(|last| open && short(last) && short(word) && known(&format!("{last}{word}"))) {
+            Some(last) => {
+                last.push_str(word);
+                open = false;
+            }
+            None => {
+                out.push(word.clone());
+                open = true;
+            }
+        }
+    }
+    out
+}
+
+fn search(query: &[String], means: Means) -> Vec<Found> {
+    let mut found: Vec<_> = PLACES
+        .iter()
+        .filter_map(|place| {
+            // Whole words first: "ai" is what one page is about, and how "airpods" begins.
+            let whole = query.iter().all(|asked| place.label.contains(asked) || place.also.contains(asked));
+            Some(((place.found.key.is_some(), rank(place, query, means)?, !whole), &place.found))
+        })
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    // The list that a page is all about, by the same name, is no other place.
+    let pages: Vec<_> = found.iter().filter(|(_, found)| found.key.is_none()).map(|(_, found)| found.hub).collect();
+    let its_list = |found: &Found| {
+        found.key.as_ref().is_some_and(|key| key.starts_with("list ")) && found.label == found.hub.label()
+    };
+    found.retain(|(_, found)| !(its_list(found) && pages.contains(&found.hub)));
+    let pages = found.iter().filter(|(_, found)| found.key.is_none()).count();
+    found.into_iter().take(pages + MOST).map(|(_, found)| found.clone()).collect()
+}
+
+/// Where the words of a query are in a name, as byte ranges from first to last: where a word starts
+/// with one, or else in the middle of a word, if they have `least` letters. "wifi" is in "Wi-Fi" too.
+pub fn marks(name: &str, query: &str, least: usize) -> Vec<(usize, usize)> {
+    // Of the same length, which `to_lowercase` may not be.
+    let name = name.to_ascii_lowercase();
+    let find = |asked: &str| {
+        let all: Vec<usize> = name.match_indices(asked).map(|(at, _)| at).collect();
+        let starts = |at: &&usize| !name[..**at].ends_with(char::is_alphanumeric);
+        let at = all.iter().find(starts).or(all.first().filter(|_| asked.len() >= least));
+        at.map(|at| (*at, at + asked.len())).or_else(|| run_together(&name, asked))
+    };
+    let mut marks: Vec<_> = query.to_lowercase().split_whitespace().filter_map(find).collect();
+    marks.sort();
+    marks.dedup_by(|next, last| {
+        let meet = next.0 <= last.1;
+        if meet {
+            last.1 = last.1.max(next.1);
+        }
+        meet
+    });
+    marks
+}
+
+/// Where a name has `asked` from the start of a word on, but for the spaces and signs in between.
+fn run_together(name: &str, asked: &str) -> Option<(usize, usize)> {
+    // Less than this is no word that goes on in the next.
+    if asked.chars().count() < 3 {
+        return None;
+    }
+    let starts = name.char_indices().filter(|(at, _)| !name[..*at].ends_with(char::is_alphanumeric));
+    starts.filter(|(_, c)| c.is_alphanumeric()).find_map(|(from, _)| {
+        let mut letters = name[from..].char_indices().filter(|(_, c)| c.is_alphanumeric());
+        let mut end = from;
+        asked
+            .chars()
+            .all(|want| {
+                letters.next().is_some_and(|(at, c)| {
+                    end = from + at + c.len_utf8();
+                    c == want
+                })
+            })
+            .then_some((from, end))
+    })
+}
+
+/// How well a place fits, from 0. None when it doesn't.
+fn rank(place: &Place, query: &[String], means: Means) -> Option<usize> {
+    let has = |among: &[&Vec<String>], asked: &String| among.iter().any(|words| words.iter().any(|w| means(asked, w)));
+    let all = |among: &[&Vec<String>]| query.iter().all(|asked| has(among, asked));
+    let Place { label, also, about, page, .. } = place;
+    if label.first().is_some_and(|first| means(&query[0], first)) && all(&[label]) {
+        return Some(0);
+    }
+    let own = [label, also, about];
+    (1..=3).find(|&n| all(&own[..n])).or_else(|| {
+        (all(&[label, also, about, page]) && query.iter().any(|asked| has(&[label, also], asked))).then_some(4)
+    })
+}
+
+/// Whether `asked` is the start of `word` but for one letter that is wrong, missing or too many,
+/// or two that are swapped. The first two letters are right, or "printer" would be a pointer.
+fn mistyped(asked: &str, word: &str) -> bool {
+    // In a short word, one letter is too much of it.
+    if asked.len() < 5 || !asked.chars().take(2).eq(word.chars().take(2)) {
+        return false;
+    }
+    let (asked, word): (Vec<_>, Vec<_>) = (asked.chars().collect(), word.chars().collect());
+    let at = asked.iter().zip(&word).take_while(|(a, b)| a == b).count();
+    let (rest, left) = (&asked[at..], &word[at..]);
+    let starts = |rest: &[char], left: &[char]| left.starts_with(rest);
+    match (rest, left) {
+        ([], _) => true,
+        (_, []) => rest.len() == 1,
+        ([_, a @ ..], [_, b @ ..]) => {
+            starts(a, b)
+                || starts(rest, b)
+                || starts(a, left)
+                || matches!((rest, left), ([a, b, rest @ ..], [c, d, left @ ..]) if a == d && b == c && starts(rest, left))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn first(query: &str) -> Option<(Hub, &'static str)> {
+        find(query).first().map(|f| (f.hub, f.label))
+    }
+
+    #[test]
+    fn every_other_name_is_of_a_place() {
+        for (key, _) in ALSO {
+            let known = PLACES.iter().any(|p| p.found.key.as_deref().unwrap_or(p.found.hub.slug()) == *key);
+            assert!(known, "nothing is called {key}");
+        }
+    }
+
+    #[test]
+    fn search_finds_settings_and_pages() {
+        let has = |query, hub, label| find(query).iter().any(|f| (f.hub, f.label) == (hub, label));
+        assert_eq!(first("blueto"), Some((Hub::Bluetooth, "Bluetooth")));
+        assert!(has("night light", Hub::Displays, "Night light"));
+        assert!(has("inner gaps", Hub::Windows, "Inner gaps"));
+        assert!(has("SWAPP", Hub::Tweaks, "Swappiness"));
+        assert!(find("zzz").is_empty());
+        // By what a button in its row does.
+        assert_eq!(first("remove the fingerprint"), Some((Hub::Security, "Fingerprint")));
+        assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording now")));
+        assert_eq!(find("  ").len(), Hub::ALL.len());
+    }
+
+    #[test]
+    fn search_knows_what_people_ask_for() {
+        for (query, hub, label) in [
+            ("slow", Hub::Sentinel, "Busiest programs"),
+            ("floating", Hub::Windows, "Tiling"),
+            ("dock", Hub::Bar, "Bar"),
+            ("mac address", Hub::Network, "Connection"),
+            ("problems", Hub::Sentinel, "Needs attention"),
+            ("crash", Hub::Sentinel, "Needs attention"),
+            ("health", Hub::Sentinel, "Needs attention"),
+            ("about", Hub::Hardware, "Hardware"),
+            ("jpg", Hub::Capture, "Screenshot format"),
+            ("webm", Hub::Capture, "Recording format"),
+            ("test speakers", Hub::Sound, "Test the sound"),
+            ("no sound", Hub::Sound, "Test the sound"),
+            ("mic test", Hub::Sound, "Test the microphone"),
+            ("factory reset", Hub::Changes, "Take back everything"),
+            ("undo", Hub::Changes, "Take back everything"),
+            ("bar bottom", Hub::Bar, "Position"),
+        ] {
+            let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
+            assert!(found.contains(&(hub, label)), "{query}: {found:?}");
+        }
+        for (query, hub, label) in [
+            ("ai", Hub::Agentic, "Agentic"),
+            ("virtual desktops", Hub::Workspaces, "Workspaces"),
+            ("clipboard", Hub::Keybindings, "Desktop shortcuts"),
+            ("color picker", Hub::Keybindings, "Desktop shortcuts"),
+            ("passkey", Hub::Security, "Security key"),
+            ("proxy", Hub::Environment, "Variables"),
+        ] {
+            assert_eq!(first(query), Some((hub, label)), "{query}");
+        }
+        // Three letters in the middle of a word are chance.
+        assert!(find("lid").is_empty());
+        assert_eq!(shortcut("clipbord"), Some("clipboard"));
+        assert_eq!(shortcut("emo"), Some("emoji"));
+        assert_eq!(shortcut("shortcuts"), None);
+        // The page about the machine, not the first setting that tells about something.
+        assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
+    }
+
+    #[test]
+    fn search_knows_what_people_call_things() {
+        for (query, hub, label) in [
+            ("wifi", Hub::Network, "Network"),
+            ("timezone", Hub::System, "Time zone"),
+            ("cpu", Hub::Monitor, "Processor"),
+            ("font size", Hub::Appearance, "Text size"),
+            ("shortcuts", Hub::Keybindings, "Keybindings"),
+            ("default browser", Hub::Defaults, "Browser"),
+            ("accent", Hub::Appearance, "Accent of apps"),
+            // The page and what is on it.
+            ("sound volume", Hub::Sound, "Sound"),
+            ("input speed", Hub::Input, "Speed"),
+            // A slip of the finger.
+            ("voluem", Hub::Sound, "Sound"),
+            ("blutooth", Hub::Bluetooth, "Bluetooth"),
+            ("brigtness", Hub::Displays, "Displays"),
+        ] {
+            assert_eq!(first(query), Some((hub, label)), "{query}");
+        }
+        // One word with a sign in it, and two words with one between them.
+        let labels = |query| find(query).into_iter().map(|f| f.label).collect::<Vec<_>>();
+        assert_eq!(labels("wi-fi"), labels("wifi"));
+        assert!(!labels("wi-fi").contains(&"Update firmware"));
+        // Also in two, and before all of it is there.
+        assert_eq!(labels("wi fi"), labels("wifi"));
+        assert_eq!(labels("wi f"), labels("wif"));
+        assert_eq!(labels("wi fi network"), labels("wifi network"));
+        assert_eq!(joined(&plain("do not set up a pc")), ["donot", "setup", "a", "pc"]);
+        assert_eq!(first("do not disturb"), Some((Hub::Notifications, "Notifications")));
+        assert_eq!(first("sound/volume"), Some((Hub::Sound, "Sound")));
+        assert!(labels("night & light").contains(&"Night light"));
+        // Not everything on a page for its name, nor the middle of a word while a start fits.
+        assert!(find("sound").len() < 8 && find("printer").is_empty());
+        assert!(find("ai").iter().all(|f| f.label != "Mainboard"));
+    }
+
+    #[test]
+    fn nothing_is_found_twice() {
+        let mut all: Vec<_> =
+            PLACES.iter().filter(|p| p.found.key.is_some()).map(|p| (p.found.hub, p.found.label)).collect();
+        let count = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), count);
+        assert_eq!(find("wifi").iter().filter(|f| f.label == "Wi-Fi").count(), 1);
+        assert_eq!(find("displays").iter().filter(|f| f.label == "Displays").count(), 1);
+        // A switch by the name of its page is something else.
+        assert_eq!(find("bluetooth").iter().filter(|f| f.label == "Bluetooth").count(), 2);
+    }
+
+    #[test]
+    fn what_was_typed_is_marked() {
+        for (name, query, want) in [
+            ("Night light", "LIGHT", vec![(6, 11)]),
+            ("Night light", "li ni", vec![(0, 2), (6, 8)]),
+            // The start of a word before the middle of one.
+            ("Keypad pad", "pad", vec![(7, 10)]),
+            ("Bluetooth", "tooth", vec![(4, 9)]),
+            ("Bluetooth", "blue bluet", vec![(0, 5)]),
+            ("Displays", "s", vec![]),
+            ("Processor", "cpu", vec![]),
+            ("Processor", " ", vec![]),
+            ("Größe", "öß", vec![(2, 6)]),
+            ("1.2-1 · 23 KB", "1.2-1", vec![(0, 5)]),
+            ("Wi-Fi", "wi-fi", vec![(0, 5)]),
+            ("Wi-Fi", "wifi", vec![(0, 5)]),
+            ("Known Wi-Fi", "wif", vec![(6, 10)]),
+            ("Audio Mute", "audiomute", vec![(0, 10)]),
+            ("Größe 2", "größe2", vec![(0, 9)]),
+            ("Bluetooth", "to", vec![]),
+            // A part of a word that isn't there is no reason to be found.
+            ("package-177", "1.2-1 age", vec![(4, 7)]),
+        ] {
+            assert_eq!(marks(name, query, 3), want, "{query} in {name}");
+        }
+    }
+
+    #[test]
+    fn a_menu_lists_the_likeliest_first() {
+        let zones = [
+            "Africa/Lusaka",
+            "America/Argentina/Tucuman",
+            "America/Blanc-Sablon",
+            "America/Managua",
+            "America/New York",
+            "Europe/Copenhagen",
+            "Europe/London",
+            "US/Eastern",
+        ]
+        .map(|name| Offered { value: name.into(), label: name.into(), icon: String::new() });
+        for (query, want) in [
+            ("us", vec!["US/Eastern", "Africa/Lusaka"]),
+            ("lon", vec!["Europe/London", "America/Blanc-Sablon"]),
+            ("man", vec!["America/Managua", "America/Argentina/Tucuman"]),
+            ("york ame", vec!["America/New York"]),
+            ("copenhagn", vec!["Europe/Copenhagen"]),
+            ("lodnno", vec![]),
+            ("londno", vec!["Europe/London"]),
+            ("mars", vec![]),
+        ] {
+            assert_eq!(options(&zones, query).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), want, "{query}");
+        }
+        assert_eq!(options(&zones, " ").len(), zones.len());
+    }
+
+    #[test]
+    fn a_typo_is_one_slip() {
+        for (asked, word) in [
+            ("voluem", "volume"),
+            ("blutooth", "bluetooth"),
+            ("volumme", "volume"),
+            ("vomume", "volume"),
+            ("brigt", "brightness"),
+        ] {
+            assert!(mistyped(asked, word), "{asked}");
+        }
+        for (asked, word) in [
+            ("vlouem", "volume"),
+            ("volt", "volume"),
+            ("printer", "pointer"),
+            ("volumes on", "volume"),
+            ("window", "wide"),
+        ] {
+            assert!(!mistyped(asked, word), "{asked}");
+        }
+    }
+
+    /// Words that people use for what has another name here.
+    #[test]
+    fn a_word_too_many_is_no_dead_end() {
+        for (query, hub, label) in [
+            ("change wallpaper", Hub::Appearance, "Wallpaper"),
+            ("own photo", Hub::Appearance, "Add a wallpaper"),
+            ("make text bigger", Hub::Appearance, "Text size"),
+            ("set my username", Hub::Accounts, "User"),
+            ("wifi password", Hub::Network, "Join another network"),
+            ("battery percentage", Hub::Power, "Charge"),
+            ("volume knob", Hub::Sound, "Volume"),
+            ("shutdown", Hub::Power, "Shut down"),
+            ("sign out", Hub::Power, "Log out"),
+            ("reboot", Hub::Power, "Restart"),
+            ("hide the bar", Hub::Bar, "Show the bar"),
+            ("lock after 5 minutes", Hub::Idle, "Lock after"),
+            ("start an app on boot", Hub::Applications, "Start at login"),
+        ] {
+            assert!(
+                find(query).iter().take(3).any(|f| (f.hub, f.label) == (hub, label)),
+                "{query}: {:?}",
+                first(query)
+            );
+        }
+        // All of the words still say more than some of them.
+        assert!(find("night light").iter().all(|f| f.hub == Hub::Displays));
+        // Nothing is made of nothing.
+        for query in ["zzz", "zzz qqq", "how to zzz"] {
+            assert_eq!(first(query), None, "{query}");
+        }
+    }
+
+    #[test]
+    fn everyday_words_lead_to_what_they_mean() {
+        for (query, hub, key) in [
+            ("wireless", Hub::Network, None),
+            ("panel", Hub::Bar, None),
+            ("video", Hub::Capture, None),
+            ("airpods", Hub::Bluetooth, None),
+            ("partitions", Hub::Disks, None),
+            ("orientation", Hub::Displays, None),
+            ("upgrade", Hub::Software, None),
+            ("uptime", Hub::System, Some("system.uptime")),
+            ("bandwidth", Hub::Monitor, Some("chart network.received")),
+            ("gestures", Hub::Workspaces, Some("workspaces.swipe")),
+            ("earphones", Hub::Sound, Some("audio.output")),
+            ("hibernate", Hub::Power, Some("power.suspend")),
+            ("reboot", Hub::Power, Some("power.restart")),
+            ("listening ports", Hub::Sentinel, Some("list network.listening")),
+        ] {
+            let found = find(query);
+            let first = found.first().map(|first| (first.hub, first.key.as_deref()));
+            assert!(first.is_some_and(|(at, row)| at == hub && (key.is_none() || row == key)), "{query}: {first:?}");
+        }
+    }
+}

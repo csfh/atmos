@@ -1,0 +1,404 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func init() {
+	Register(Toggle{
+		Name: "network.wifi", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			wifi, err := wifiStatus(h)
+			return wifi.Radio == "on", err
+		},
+		Write: func(h *Host, on bool) error { return h.Run("omarchy-network-wifi", onOff(on)) },
+	})
+	Register(Text{
+		Name: "network.wifi_name", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			wifi, err := wifiStatus(h)
+			if err == nil && !wifi.Connected {
+				err = Absent("not connected")
+			}
+			return wifi.SSID, err
+		},
+	})
+	Register(Table{
+		Name: "network.wifi_networks", On: Every(5 * time.Second), Key: "name",
+		Columns: []Column{
+			TextColumn("name"), NumberColumn("signal", Percent), FlagColumn("secure"), FlagColumn("connected"), FlagColumn("saved"),
+		},
+		Read: wifiNetworks,
+	})
+	Offer(Action{Name: "network.wifi_scan", Run: func(h *Host, _ Args) (string, error) {
+		_, err := h.Do(Do{Name: "omarchy-network-wifi", Args: []string{"scan", "--json"}, Within: 30 * time.Second})
+		if err != nil {
+			return "", err
+		}
+		networks, err := wifiNetworks(h.Fresh())
+		return inReach(len(networks)), err
+	}})
+	Offer(Action{
+		Name:  "network.wifi_join",
+		Takes: []Column{TextColumn("name"), TextColumn("password").Optional()},
+		Logs:  func(_ *Host, a Args) string { return a.Text("name") },
+		Run: func(h *Host, a Args) (string, error) {
+			name, password := a.Text("name"), a.Text("password")
+			d := Do{Name: "omarchy-network-wifi", Args: []string{"connect"}, Within: time.Minute}
+			// One that hides its name is only found when it is asked for by name.
+			if seen, err := wifiNetworks(h.Fresh()); err == nil && !slices.ContainsFunc(seen, func(r Row) bool { return r["name"] == name }) {
+				d.Args = append(d.Args, "--hidden")
+			}
+			if password != "" { // else it is saved, or open
+				if err := wifiPassword(password); err != nil {
+					return "", err
+				}
+				d.Args, d.Input = append(d.Args, "--password-stdin"), password+"\n"
+			}
+			d.Args = append(d.Args, "--", name)
+			_, err := h.Do(d)
+			return "", notJoined(err, name, password != "")
+		},
+	})
+	Offer(Action{Name: "network.wifi_leave", Run: func(h *Host, _ Args) (string, error) {
+		return "", h.Run("omarchy-network-wifi", "disconnect")
+	}})
+	Offer(Action{Name: "network.wifi_forget", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+		return "", h.Run("omarchy-network-wifi", "forget", "--ssid", a.Text("name"))
+	}})
+
+	Register(Table{
+		Name: "network.interfaces", On: Every(polled), Key: "name",
+		Columns: []Column{TextColumn("name"), TextColumn("kind"), TextColumn("state"), TextColumn("connection"), TextColumn("address"), TextColumn("hardware")},
+		Read:    interfaces,
+	})
+	Register(Text{
+		Name: "network.address", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (string, error) { return networkField(h, "prefsrc") },
+	})
+	Register(Text{
+		Name: "network.gateway", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (string, error) { return networkField(h, "gateway") },
+	})
+	Register(Text{
+		Name: "network.dns_servers", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			out, err := h.Command("resolvectl", "dns")
+			var servers []string
+			for l := range strings.Lines(out) {
+				list := l // a line that goes on from the one before
+				if !strings.HasPrefix(l, " ") {
+					_, list, _ = strings.Cut(l, ":")
+				}
+				for _, server := range strings.Fields(list) {
+					server, _, _ = strings.Cut(server, "#")
+					if net.ParseIP(server) != nil && !slices.Contains(servers, server) {
+						servers = append(servers, server)
+					}
+				}
+			}
+			if err == nil && len(servers) == 0 {
+				err = Absent("no name server")
+			}
+			return strings.Join(servers, ", "), err
+		},
+	})
+	Register(Choice{
+		Name: "network.dns", On: Every(5 * time.Second), Keep: NoHistory,
+		Find: func(h *Host) ([]Option, error) {
+			options := []Option{opt("DHCP", "From the network"), opt("Cloudflare", "Cloudflare"), opt("Google", "Google"), opt("AliDNS", "AliDNS")}
+			if now, err := line(h, "omarchy-dns"); err != nil {
+				return nil, err
+			} else if now == "Custom" {
+				options = append(options, opt("Custom", "Your own"))
+			}
+			return options, nil
+		},
+		Read: func(h *Host) (string, error) { return line(h, "omarchy-dns") },
+		Write: func(h *Host, provider string) error {
+			_, err := h.Do(Do{Name: "omarchy-dns", Args: []string{provider}, Within: 3 * time.Minute}) // asks for the password itself
+			return err
+		},
+	})
+	Register(Table{
+		Name: "network.vpns", On: Every(polled), Key: "id",
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on")},
+		Read:    vpns,
+	})
+	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Run: func(h *Host, a Args) (string, error) {
+		verb := map[bool]string{true: "up", false: "down"}[a.Flag("on")]
+		if a.Text("id") == "tailscale" {
+			_, err := h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
+			return "", err
+		}
+		_, err := h.Do(Do{Name: "nmcli", Args: []string{"connection", verb, "uuid", a.Text("id")}, Within: time.Minute})
+		return "", err
+	}})
+	Register(Timeseries{
+		Name: "network.received", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(0)),
+		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+	})
+	Register(Timeseries{
+		Name: "network.sent", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(8)),
+		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+	})
+	Offer(Action{Name: "network.speed_test", Run: speedTest})
+}
+
+type wifiState struct {
+	Radio     string
+	Available bool
+	Connected bool
+	SSID      string
+}
+
+func inReach(networks int) string {
+	switch networks {
+	case 0:
+		return "No network is in reach."
+	case 1:
+		return "One network is in reach."
+	}
+	return fmt.Sprintf("%d networks are in reach.", networks)
+}
+
+func wifiStatus(h *Host) (wifi wifiState, err error) {
+	if err = askJSON(h, &wifi, "omarchy-network-wifi", "--json", "status"); err == nil && !wifi.Available {
+		err = Absent("no Wi-Fi adapter")
+	}
+	return wifi, err
+}
+
+// wifiNetworks lists networks by name: the one in use, then by strength. Several access points of
+// one network are one row.
+func wifiNetworks(h *Host) ([]Row, error) {
+	if wifi, err := wifiStatus(h); err != nil {
+		return nil, err
+	} else if wifi.Radio != "on" {
+		return nil, Absent("Wi-Fi is off")
+	}
+	out, err := h.Command("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "no")
+	if err != nil {
+		return nil, err
+	}
+	saved, err := h.Command("nmcli", "-t", "-f", "TYPE,NAME", "connection", "show")
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for l := range strings.Lines(saved) {
+		if f := terse(l); len(f) == 2 && f[0] == "802-11-wireless" {
+			known[f[1]] = true
+		}
+	}
+	byName := map[string]Row{}
+	for l := range strings.Lines(out) {
+		f := terse(l)
+		if len(f) != 4 || f[3] == "" {
+			continue
+		}
+		signal, _ := strconv.ParseFloat(f[1], 64)
+		row := Row{"name": f[3], "signal": signal, "secure": f[2] != "", "connected": f[0] == "*", "saved": known[f[3]]}
+		if had := byName[f[3]]; had == nil || row["connected"] == true || had["connected"] != true && signal > had["signal"].(float64) {
+			byName[f[3]] = row
+		}
+	}
+	var rows []Row
+	for _, row := range byName {
+		rows = append(rows, row)
+	}
+	sortRows(rows, "name")
+	slices.SortStableFunc(rows, func(a, b Row) int {
+		rank := func(r Row) float64 {
+			if r["connected"] == true {
+				return 1000
+			}
+			return r["signal"].(float64)
+		}
+		return int(rank(b) - rank(a))
+	})
+	return rows, nil
+}
+
+// wifiPassword says what is wrong with a password that no network can have.
+func wifiPassword(password string) error {
+	if n := utf8.RuneCountInString(password); n < 8 || n > 64 {
+		return errors.New("a password is 8 to 63 characters")
+	}
+	if strings.TrimSpace(password) != password {
+		return errors.New("a password can't begin or end with a space")
+	}
+	return nil
+}
+
+// notJoined says plainly why a network was not joined, which NetworkManager tells in its own words.
+func notJoined(err error, name string, typed bool) error {
+	if err == nil {
+		return nil
+	}
+	said := strings.ToLower(err.Error())
+	has := func(parts ...string) bool {
+		return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(said, part) })
+	}
+	switch {
+	case has("secrets") && typed:
+		return errors.New("the password was not accepted")
+	case has("secrets"):
+		return errors.New("the saved password was not accepted. Forget this network, then join it again")
+	case has("requires credentials"):
+		return errors.New("a password is needed for this network")
+	case has("could not be found"):
+		return fmt.Errorf("no network called %s is in reach", name)
+	case has("timed out", "timeout expired", "did not answer", "took too long"):
+		return errors.New("the network did not answer. It may be too far away")
+	}
+	return err
+}
+
+// terse splits a line of `nmcli -t`, which writes a colon inside a field as \:.
+func terse(line string) []string {
+	var out []string
+	var field strings.Builder
+	line = strings.TrimRight(line, "\n")
+	for i := 0; i < len(line); i++ {
+		switch {
+		case line[i] == '\\' && i+1 < len(line):
+			i++
+			field.WriteByte(line[i])
+		case line[i] == ':':
+			out = append(out, field.String())
+			field.Reset()
+		default:
+			field.WriteByte(line[i])
+		}
+	}
+	return append(out, field.String())
+}
+
+func interfaces(h *Host) ([]Row, error) {
+	out, err := h.Command("nmcli", "-t", "-f", "GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CONNECTION,GENERAL.HWADDR,IP4.ADDRESS", "device", "show")
+	if err != nil {
+		return nil, err
+	}
+	var rows []Row
+	for block := range strings.SplitSeq(strings.TrimSpace(out), "\n\n") {
+		row := Row{"name": "", "kind": "", "state": "", "connection": "", "address": "", "hardware": ""}
+		for l := range strings.Lines(block) {
+			field, value, _ := strings.Cut(strings.TrimSpace(l), ":")
+			value = strings.ReplaceAll(value, `\:`, ":")
+			switch {
+			case field == "GENERAL.DEVICE":
+				row["name"] = value
+			case field == "GENERAL.TYPE":
+				row["kind"] = map[string]string{"ethernet": "Ethernet", "wifi": "Wi-Fi", "tun": "VPN", "wireguard": "WireGuard", "bridge": "Bridge", "loopback": "Loopback"}[value]
+				if row["kind"] == "" {
+					row["kind"] = value
+				}
+			case field == "GENERAL.STATE": // 100 (connected)
+				_, state, _ := strings.Cut(value, "(")
+				row["state"] = strings.ReplaceAll(strings.Trim(state, "()"), " (externally", "")
+			case field == "GENERAL.CONNECTION":
+				row["connection"] = value
+			case field == "GENERAL.HWADDR":
+				row["hardware"] = value
+			case strings.HasPrefix(field, "IP4.ADDRESS") && row["address"] == "":
+				row["address"] = value
+			}
+		}
+		if row["name"] != "" && row["name"] != "lo" {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
+}
+
+// networkField is from the way out to the internet. Finding it sends nothing.
+func networkField(h *Host, field string) (string, error) {
+	var routes []map[string]any
+	if err := askJSON(h, &routes, "ip", "-j", "route", "get", "1.1.1.1"); err != nil {
+		return "", Absent("not connected")
+	}
+	if len(routes) > 0 {
+		if value, _ := routes[0][field].(string); value != "" {
+			return value, nil
+		}
+	}
+	return "", Absent("not connected")
+}
+
+func vpns(h *Host) ([]Row, error) {
+	out, err := h.Command("nmcli", "-t", "-f", "UUID,NAME,TYPE,ACTIVE", "connection", "show")
+	if err != nil {
+		return nil, err
+	}
+	var rows []Row
+	for l := range strings.Lines(out) {
+		if f := terse(l); len(f) == 4 && (f[2] == "vpn" || f[2] == "wireguard") {
+			kind := map[string]string{"vpn": "VPN", "wireguard": "WireGuard"}[f[2]]
+			rows = append(rows, Row{"id": f[0], "name": f[1], "kind": kind, "on": f[3] == "yes"})
+		}
+	}
+	var tailscale struct{ BackendState string }
+	if err := askJSON(h, &tailscale, "tailscale", "status", "--json", "--peers=false"); err == nil {
+		rows = append(rows, Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": tailscale.BackendState == "Running"})
+	}
+	sortRows(rows, "name", "id")
+	return rows, nil
+}
+
+// traffic reads a column of /proc/net/dev for real network adapters. What goes through a VPN or a
+// bridge also goes through one of them, and would count twice.
+func traffic(column int) func(*Host) (map[string]float64, error) {
+	return func(h *Host) (map[string]float64, error) {
+		text, err := h.File("/proc/net/dev")
+		if err != nil {
+			return nil, err
+		}
+		total := 0.0
+		for l := range strings.Lines(string(text)) {
+			name, numbers, ok := strings.Cut(l, ":")
+			name = strings.TrimSpace(name)
+			fields := strings.Fields(numbers)
+			if !ok || len(fields) <= column || !h.Exists(path.Join("/sys/class/net", name, "device")) {
+				continue
+			}
+			v, err := strconv.ParseFloat(fields[column], 64)
+			if err != nil {
+				return nil, fmt.Errorf("/proc/net/dev: %w", err)
+			}
+			total += v
+		}
+		return map[string]float64{"": total}, nil
+	}
+}
+
+var megabits = regexp.MustCompile(`(\d+(?:\.\d+)?)`)
+
+func speedTest(h *Host, _ Args) (string, error) {
+	said := [2]string{}
+	for i, way := range []string{"down", "up"} {
+		out, err := h.Do(Do{Name: "omarchy-network-speedtest", Args: []string{way}, Within: time.Minute})
+		if err != nil {
+			return "", err
+		}
+		// It prints how fast it is as it goes, so the last number is the result.
+		all := megabits.FindAllString(out, -1)
+		if len(all) == 0 {
+			return "", fmt.Errorf("the speed test gave no result")
+		}
+		v, _ := strconv.ParseFloat(all[len(all)-1], 64)
+		said[i] = fmt.Sprintf("%.0f Mbit/s", v)
+	}
+	return said[0] + " down, " + said[1] + " up", nil
+}

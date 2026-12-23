@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,10 +26,13 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 	good := Timeseries{Name: "a.b", Unit: Count, Every: time.Second, Read: one(1), Keep: LatestOnly()}
 	table := Table{Name: "a.b", Columns: []Column{TextColumn("id"), FlagColumn("on")}, Key: "id", On: often, Read: rows}
 	for _, d := range []Definition{
-		good, table, Fact{"a.b", name}, Toggle{"a.b", Service("x.y"), yes, NoHistory},
-		Choice{"a.b", []string{"a", "b"}, often, name, 5}, Level{"a.b", Percent, 0, 1, often, func(*Host) (float64, error) { return 0, nil }, 5},
+		good, table, Fact{"a.b", name}, Toggle{Name: "a.b", On: Service("x.y"), Read: yes, Keep: NoHistory},
+		Choice{Name: "a.b", Options: []string{"a", "b"}, On: often, Read: name, Keep: NoHistory},
+		Choice{Name: "a.b", Find: func(*Host) ([]Option, error) { return nil, nil }, On: often, Read: name, Keep: NoHistory},
+		Level{Name: "a.b", Unit: Percent, Max: 1, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: NoHistory},
+		Text{Name: "a.b", On: often, Read: name, Keep: NoHistory},
 	} {
-		if err := Check(d.metric()); err != nil {
+		if err := Verify(d.metric()); err != nil {
 			t.Error(err)
 		}
 	}
@@ -52,12 +56,13 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 		{"expire before", but(func(d *Timeseries) { d.Keep = Record(time.Second, hour).ThenAverage(time.Minute, time.Minute) })},
 		{"Share gives", but(func(d *Timeseries) { d.Read = shared })},
 		{"Rate gives", but(func(d *Timeseries) { d.Read = rated })},
-		{"no callback", Toggle{Name: "a.b", On: often, Keep: 1}},
+		{"no callback", Toggle{Name: "a.b", On: often, Keep: NoHistory}},
 		{"nothing says when", Toggle{Name: "a.b", Read: yes, Keep: 1}},
 		{"no service", Toggle{Name: "a.b", On: Service(""), Read: yes, Keep: 1}},
 		{"no pruning", Toggle{Name: "a.b", On: often, Read: yes}},
-		{"different options", Choice{"a.b", []string{"a", "a"}, often, name, 1}},
-		{"above Min", Level{Name: "a.b", Unit: Percent, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: 1}},
+		{"all day", Toggle{Name: "a.b", On: often, Read: yes, Keep: 1}},
+		{"different options", Choice{Name: "a.b", Options: []string{"a", "a"}, On: often, Read: name, Keep: NoHistory}},
+		{"above Min", Level{Name: "a.b", Unit: Percent, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: NoHistory}},
 		{"no callback", Fact{Name: "a.b"}},
 		{"no callback", Table{Name: "a.b", On: often}},
 		{"same name", columns("id", TextColumn("id"), TextColumn("id"))},
@@ -66,7 +71,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 		{"Key must", columns("on", FlagColumn("on"))},
 		{"a column is", columns("id", TextColumn("id"), TextColumn("Bad Name"))},
 	} {
-		if err := Check(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := Verify(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("want an error with %q, got %v", c.want, err)
 		}
 	}
@@ -230,6 +235,76 @@ func TestReadsOnlyWhileWatchedAndStartsOver(t *testing.T) {
 	}
 	if _, err := e.Watch([]string{"no.such"}, func(Reading) {}); err == nil {
 		t.Fatal("watched an unknown metric")
+	}
+}
+
+func TestRefreshReadsWhatIsOldAndCheap(t *testing.T) {
+	reads := map[string]*atomic.Int64{}
+	counted := func(name string, every time.Duration) Metric {
+		n := &atomic.Int64{}
+		reads[name] = n
+		return Metric{Name: name, Kind: KindFact, Unit: Count, When: Every(every), Read: One(func(*Host) (float64, error) {
+			return float64(n.Add(1)), nil
+		})}
+	}
+	e := engine(t, time.Second, counted("a.slow", time.Minute), counted("a.costly", time.Hour))
+	names := []string{"a.slow", "a.costly"}
+	cancel, err := e.Watch(names, func(Reading) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	refreshed := func(slow int64) {
+		t.Helper()
+		time.Sleep(50 * time.Millisecond)
+		e.Refresh()
+		time.Sleep(50 * time.Millisecond)
+		if s, c := reads["a.slow"].Load(), reads["a.costly"].Load(); s != slow || c != 1 {
+			t.Fatalf("read %d and %d times, not %d and 1", s, c, slow)
+		}
+	}
+	refreshed(1) // both were read just now
+	e.mu.Lock()
+	for _, name := range names {
+		e.slots[name].began = time.Now().Add(-fresh)
+	}
+	e.mu.Unlock()
+	refreshed(2)
+	refreshed(2)
+}
+
+func TestAPathThatChangedIsReadOnceItRests(t *testing.T) {
+	dir := t.TempDir()
+	var reads atomic.Int64
+	e := NewEngine([]Metric{{
+		Name: "a.b", Unit: Count, When: Every(time.Hour), Follows: dir,
+		Read: One(func(*Host) (float64, error) { return float64(reads.Add(1)), nil }),
+	}}, "", nil)
+	e.glance = 100 * time.Millisecond
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go e.Run(ctx)
+	cancel, err := e.Watch([]string{"a.b"}, func(Reading) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	time.Sleep(250 * time.Millisecond)
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("read %d times with nothing changed", n)
+	}
+	for i := range 20 { // half a second without rest
+		if err := os.Mkdir(filepath.Join(dir, strconv.Itoa(i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("read %d times while it was changing", n)
+	}
+	time.Sleep(500 * time.Millisecond)
+	if n := reads.Load(); n != 2 {
+		t.Fatalf("read %d times, not once more at the end", n)
 	}
 }
 

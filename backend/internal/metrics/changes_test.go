@@ -1,0 +1,356 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/csfh/atmos/backend/internal/metric"
+)
+
+type change struct {
+	name string
+	to   any // the value, or an action's arguments
+}
+
+type args = map[string]any
+
+// changes is what is tried, one after another but each on a fresh machine. testdata/changes.txt
+// has what each of them does: the commands it runs and the files it leaves different.
+var changes = []change{
+	{"accessibility.cursor_size", 32.0}, {"accessibility.high_contrast", true}, {"accessibility.reduce_motion", true}, {"accessibility.zoom", 1.5},
+	{"accounts.full_name", "Other Name"},
+	{"appearance.accent", "red"}, {"appearance.dark", false}, {"appearance.font", "JetBrainsMono Nerd Font"}, {"appearance.icons", "Papercraft"},
+	{"appearance.text_size", 15.0}, {"appearance.theme", "catppuccin-latte"}, {"appearance.wallpaper", "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"},
+	{"audio.input", "mic"}, {"audio.output", "speakers"}, {"audio.muted", false}, {"audio.microphone_muted", true}, {"audio.volume", 30.0}, {"audio.microphone_volume", 70.0},
+	{"bar.background", "none"}, {"bar.position", "top"}, {"bar.visible", false}, {"bar.height", 28.0}, {"bar.width", 40.0},
+	{"battery.charge_limit", false}, {"bluetooth.powered", false},
+	{"capture.recording_folder", "~/Clips"}, {"capture.recording_format", "webm"}, {"capture.screenshot_format", "jpg"}, {"capture.screenshot_folder", "/data/shots"},
+	{"defaults.agent", "pi"}, {"defaults.browser", "chromium"}, {"defaults.editor", "nvim"}, {"defaults.terminal", "foot"},
+	{"displays.brightness", 40.0}, {"displays.night_light", false}, {"displays.night_light_temperature", 3500.0},
+	{"idle.dim", 120.0}, {"idle.lock", 900.0}, {"idle.screensaver", 0.0}, {"idle.screensaver_enabled", true}, {"idle.stay_awake", false}, {"idle.suspend", 1800.0}, {"idle.suspend_in_menu", false},
+	{"input.acceleration", "flat"}, {"input.caps_lock", "ctrl"}, {"input.disable_while_typing", false}, {"input.layout", "dk"}, {"input.left_handed", true},
+	{"input.natural_scroll", true}, {"input.numlock", false}, {"input.repeat_delay", 300.0}, {"input.repeat_rate", 50.0}, {"input.scroll_factor", 1.5},
+	{"input.sensitivity", 0.1}, {"input.tap_to_click", false}, {"input.touchpad_natural_scroll", false}, {"input.touchpad_scroll_factor", 0.5},
+	{"network.dns", "Google"}, {"network.wifi", false}, {"notifications.do_not_disturb", false}, {"power.profile", "balanced"},
+	{"security.firewall", false}, {"security.ssh_server", false},
+	{"system.automatic_updates", true}, {"system.formats", "en-US"}, {"system.hostname", "desk"}, {"system.network_time", false}, {"system.timezone", "America/New_York"}, {"system.update_reminder", true},
+	{"tweaks.cache_pressure", 50.0}, {"tweaks.crash_reports", false}, {"tweaks.dirty_background", 5.0}, {"tweaks.dirty_ratio", 10.0}, {"tweaks.dirty_ratio", 0.0},
+	{"tweaks.file_watches", 1048576.0}, {"tweaks.swappiness", 10.0}, {"tweaks.trim", true},
+	{"windows.animations", false}, {"windows.blur", false}, {"windows.blur_size", 8.0}, {"windows.border", 3.0}, {"windows.corners", "sharp"},
+	{"windows.dim_inactive", true}, {"windows.gaps_in", 9.0}, {"windows.gaps_out", 20.0}, {"windows.inactive_opacity", 0.9}, {"windows.layout", "dwindle"},
+	{"windows.shadow", true}, {"workspaces.back_and_forth", true}, {"workspaces.swipe", false},
+
+	{"accounts.password", args{}}, {"accounts.set_picture", args{"file": "/data/me.png"}},
+	{"agents.connect", args{"id": "claude", "on": false}}, {"agents.connect", args{"id": "cursor-agent", "on": true}},
+	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
+	{"agents.connect", args{"id": "opencode", "on": true}},
+	{"apps.open", args{"id": "firefox"}},
+	{"apps.set_startup", args{"id": "firefox", "on": true}}, {"apps.set_startup", args{"id": "notes", "on": false}},
+	{"apps.set_startup", args{"id": "tray", "on": true}}, {"apps.set_startup", args{"id": "keyring", "on": false}},
+	{"bluetooth.scan", args{}}, {"bluetooth.pair", args{"address": "00:00:00:00:00:04"}}, {"bluetooth.connect", args{"address": "00:00:00:00:00:01"}},
+	{"bluetooth.disconnect", args{"address": "00:00:00:00:00:02"}}, {"bluetooth.forget", args{"address": "00:00:00:00:00:01"}},
+	{"capture.record", args{"sound": true, "fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}},
+	{"diagnostics.copy", args{}}, {"diagnostics.save", args{"file": "~/atmos-report.md"}},
+	{"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
+	{"displays.arrange", args{"layout": "eDP-1=0x0"}},
+	{"displays.identify", args{}}, {"displays.set_mode", args{"display": "eDP-1", "mode": "1920x1080@60"}},
+	{"displays.set_rotation", args{"display": "eDP-1", "rotation": "90"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "2"}},
+	{"drivers.update_firmware", args{}},
+	{"environment.set", args{"name": "MOZ_LOG", "value": `a "b" \c`}}, {"environment.remove", args{"name": "OMARCHY_SCREENSHOT_DIR"}},
+	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
+	{"network.speed_test", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
+	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
+	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},
+	{"appearance.add_wallpaper", args{"file": "/data/me.png"}}, {"appearance.add_wallpaper", args{"file": "/data/my_dog.jpg"}},
+	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}}, {"atmos.reset", args{}}, {"audio.test", args{}}, {"audio.test_microphone", args{}}, {"notifications.clear", args{}}, {"notifications.test", args{}},
+	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md"}},
+	{"power.lock", args{}}, {"power.suspend", args{}}, {"power.restart", args{}}, {"power.log_out", args{}}, {"power.shut_down", args{}},
+	{"profiles.save", args{"name": "Evening"}}, {"profiles.update", args{"name": "Day"}}, {"profiles.use", args{"name": "Night"}}, {"profiles.remove", args{"name": "Night"}},
+	{"security.passwordless_minutes", args{}}, {"security.remove_fingerprint", args{}}, {"security.remove_key", args{}},
+	{"security.set_up_fingerprint", args{}}, {"security.set_up_key", args{}}, {"security.set_up_ssh", args{}},
+	{"services.disable", args{"name": "sys-ok.service", "user": false}}, {"services.enable", args{"name": "usr-off.service", "user": true}},
+	{"services.restart", args{"name": "sys-ok.service", "user": false}}, {"services.start", args{"name": "sys-off.service", "user": false}},
+	{"services.log", args{"name": "sys-bad.service", "user": false}}, {"services.log", args{"name": `app-org.x\x2dy@autostart.service`, "user": true}},
+	{"services.log", args{"name": "a'; reboot; '.service", "user": true}},
+	{"services.stop", args{"name": "usr-ok.service", "user": true}},
+	{"software.add", args{}}, {"software.remove", args{"name": "aether"}},
+	{"system.boot_colors", args{}}, {"system.end_process", args{"pid": "77"}}, {"system.kill_process", args{"pid": "77"}},
+	{"system.snapshot", args{}}, {"system.update", args{}},
+	{"workspaces.assign", args{"workspace": "2", "display": "eDP-1", "persistent": false}}, {"workspaces.release", args{"workspace": "4"}},
+
+	// What must be refused, before anything runs.
+	{"accounts.full_name", "a:b"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
+	{"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},
+	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/gone.jpg"}}, {"appearance.add_wallpaper", args{"file": "/data/text.png"}},
+	{"apps.open", args{"id": "../x"}}, {"apps.set_startup", args{"id": "nothing", "on": true}},
+	{"capture.screenshot", args{"area": "; reboot"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "9"}},
+	{"displays.set_mode", args{"display": "DP-9", "mode": "1x1@1"}}, {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
+	{"displays.set_brightness", args{"display": "eDP-1", "brightness": 0.0}}, {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
+	{"environment.set", args{"name": "LD_PRELOAD", "value": "x"}}, {"environment.set", args{"name": "A B", "value": "x"}},
+	{"hooks.set", args{"path": "../../x", "on": true}}, {"diagnostics.save", args{"file": "/etc/passwd"}}, {"diagnostics.save", args{"file": "report.md"}}, {"omafile.save", args{"file": "/etc/passwd"}}, {"omafile.use", args{"file": "/etc/passwd"}},
+	{"profiles.save", args{"name": "../x"}}, {"profiles.save", args{"name": "Day"}}, {"profiles.update", args{"name": "Evening"}}, {"services.stop", args{"name": "--now", "user": true}},
+	{"services.stop", args{"name": "atmosd.service", "user": true}}, {"software.remove", args{"name": "a; reboot"}},
+	{"system.kill_process", args{"pid": "1"}}, {"system.kill_process", args{"pid": "-5"}}, {"workspaces.assign", args{"workspace": `4" })`, "display": "eDP-1", "persistent": true}},
+}
+
+// logs is what the log of changes gets of an action, if it gets anything.
+func logs(h *metric.Host, name string, given args) (string, bool) {
+	for _, a := range metric.Actions() {
+		if a.Name == name && a.Logs != nil {
+			return a.Logs(h, metric.Args(given)), true
+		}
+	}
+	return "", false
+}
+
+func TestEveryChangeDoesWhatItShould(t *testing.T) {
+	var out strings.Builder
+	tried := map[string]bool{}
+	for _, c := range changes {
+		tried[c.name] = true
+		root := machine(t, "before")
+		put := func(path, text string) {
+			_ = os.MkdirAll(filepath.Dir(root+path), 0o755)
+			if err := os.WriteFile(root+path, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		put("/data/omafile.md", "Hello\n"+omafileStart+`{"windows.border": 7, "windows.gaps_in": 5, "security.firewall": false}`+omafileEnd+"\n")
+		put("/data/me.png", "GIF8 a picture")
+		put("/data/my_dog.jpg", "GIF8 another dog")
+		put("/data/text.png", "Not a picture")
+		was := t.TempDir()
+		if msg, err := exec.Command("cp", "-a", root+"/.", was).CombinedOutput(); err != nil {
+			t.Fatalf("%s", msg)
+		}
+		h := metric.NewHost(root, time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+		var said string
+		var err error
+		if given, action := c.to.(args); action {
+			said, err = h.Act(c.name, given)
+		} else {
+			err = h.Change(c.name, c.to)
+		}
+		show := strings.NewReplacer(root, "")
+		out.WriteString("## " + c.name + " " + strings.TrimPrefix(strings.ReplaceAll(show.Replace(fmt.Sprint(c.to)), "\n", " "), "map") + "\n")
+		if err != nil {
+			out.WriteString("refused: " + show.Replace(err.Error()) + "\n")
+		}
+		if given, action := c.to.(args); action {
+			// It is asked before it is known whether the action is refused.
+			if text, logged := logs(metric.NewHost(was, h.Now), c.name, given); logged && err == nil {
+				out.WriteString("logs: " + text + "\n")
+				if password, _ := given["password"].(string); password != "" && strings.Contains(text, password) {
+					t.Errorf("%s logs a password", c.name)
+				}
+				if value, _ := given["value"].(string); value != "" && strings.Contains(text, value) {
+					t.Errorf("%s logs a value, which may be a secret", c.name)
+				}
+			}
+		}
+		if said != "" {
+			out.WriteString("says: " + show.Replace(said) + "\n")
+		}
+		for _, line := range h.Did() {
+			if line != "" {
+				out.WriteString("$ " + line + "\n")
+			}
+		}
+		diff, _ := exec.Command("diff", "-rNU0", "--no-dereference", "--exclude=did", was, root).Output()
+		for l := range strings.Lines(string(diff)) {
+			switch {
+			case strings.HasPrefix(l, "diff "):
+				out.WriteString(strings.TrimPrefix(strings.Fields(l)[len(strings.Fields(l))-1], root) + "\n")
+			case strings.HasPrefix(l, "--- "), strings.HasPrefix(l, "+++ "), strings.HasPrefix(l, "@@"):
+			default:
+				out.WriteString("  " + l)
+			}
+		}
+		out.WriteString("\n")
+	}
+	for _, m := range metric.All() {
+		if m.Write != nil && !tried[m.Name] {
+			t.Errorf("%s can be changed, and no test does", m.Name)
+		}
+	}
+	for _, a := range metric.Actions() {
+		if !tried[a.Name] {
+			t.Errorf("no test runs %s", a.Name)
+		}
+	}
+	const file = "testdata/changes.txt"
+	if *update {
+		if err := os.WriteFile(file, []byte(out.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := strings.Split(string(want), "\n## "), strings.Split(out.String(), "\n## ")
+	for _, block := range b {
+		if !slices.Contains(a, block) {
+			t.Errorf("this is not what %s says:\n%s", file, block)
+		}
+	}
+	if len(a) != len(b) {
+		t.Errorf("%s has %d changes, and %d were tried", file, len(a), len(b))
+	}
+}
+
+func TestOneKernelLineChanges(t *testing.T) {
+	had := "# Written by Atmos.\nvm.swappiness = 10\nvm.dirty_ratio = 5\n"
+	want := "# Written by Atmos.\nvm.dirty_ratio = 5\nvm.swappiness = 20\n"
+	if got := withKernelLine(had, "vm.swappiness", "20"); got != want {
+		t.Errorf("got %q", got)
+	}
+	if got := withKernelLine(had, "vm.dirty_ratio", ""); got != "# Written by Atmos.\nvm.swappiness = 10\n" {
+		t.Errorf("without it: %q", got)
+	}
+}
+
+// Of two files with the same setting the one that is later in the alphabet counts at the next start.
+func TestKernelFileIsReadLast(t *testing.T) {
+	for _, other := range []string{"99-omarchy-sysctl.conf", "99-omarchy-desktop.conf", "99-sysctl.conf", "my-own.conf"} {
+		if filepath.Base(kernelFile) < other {
+			t.Errorf("%s has the last word over %s", other, kernelFile)
+		}
+	}
+}
+
+// What the file had under its first name goes with it.
+func TestKernelFileMoves(t *testing.T) {
+	root := t.TempDir()
+	early := filepath.Join(root, kernelEarly)
+	if err := os.MkdirAll(filepath.Dir(early), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(early, []byte("# Written by Atmos.\nvm.swappiness = 10\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := metric.NewHost(root, time.Now())
+	if text, err := kernelText(h); err != nil || !strings.Contains(text, "vm.swappiness = 10") {
+		t.Errorf("it begins with %q, %v", text, err)
+	}
+	if err := setKernel(h, "vm/vfs_cache_pressure", "50"); err != nil {
+		t.Fatal(err)
+	}
+	did := strings.Join(h.Did(), "\n")
+	if !strings.Contains(did, "rm -f "+kernelEarly) {
+		t.Errorf("the early one stays: %s", did)
+	}
+}
+
+// A wallpaper is copied once, and never over another one.
+func TestAWallpaperReplacesNone(t *testing.T) {
+	root := machine(t, "before")
+	put := func(path, text string) {
+		_ = os.MkdirAll(filepath.Dir(root+path), 0o755)
+		if err := os.WriteFile(root+path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := metric.NewHost(root, time.Now())
+	add := func(file string) {
+		if _, err := h.Act("appearance.add_wallpaper", args{"file": file}); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+	}
+	own := "/home/user/.config/omarchy/backgrounds/tokyo-night/"
+	put("/data/a/SEA.JPG", "\xff\xd8\xff one")
+	put("/data/b/SEA.JPG", "\xff\xd8\xff two")
+	put("/data/waves.mp4", "\x00\x00\x00\x20ftypisom")
+	put("/data/waves.webm", "\x1a\x45\xdf\xa3 waves")
+	for _, file := range []string{"/data/a/SEA.JPG", "/data/b/SEA.JPG", "/data/a/SEA.JPG", "/data/b/SEA.JPG", "/data/waves.mp4", "/data/waves.webm", own + "SEA.JPG"} {
+		add(file)
+	}
+	names, err := h.List(own)
+	if want := []string{"SEA-2.JPG", "SEA.JPG", "my_dog.jpg", "waves.mp4", "waves.webm"}; err != nil || !slices.Equal(names, want) {
+		t.Errorf("%v %v", names, err)
+	}
+	if text, _ := h.Text(own + "SEA.JPG"); text != "\xff\xd8\xff one" {
+		t.Errorf("the first one became %q", text)
+	}
+	if text, _ := h.Text(own + "SEA-2.JPG"); text != "\xff\xd8\xff two" {
+		t.Errorf("the second one is %q", text)
+	}
+}
+
+// The wallpaper that is shown goes only once another one is.
+func TestAShownWallpaperIsReplacedFirst(t *testing.T) {
+	defer func(was time.Duration) { switching = was }(switching)
+	switching = 200 * time.Millisecond
+	root := machine(t, "before")
+	h := metric.NewHost(root, time.Now())
+	dog := "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"
+	link := root + "/home/user/.local/state/omarchy/current/background"
+	show := func(file string) {
+		if err := errors.Join(os.Remove(link), os.Symlink(file, link)); err != nil {
+			t.Error(err)
+		}
+	}
+	trashed := func() bool {
+		return slices.ContainsFunc(h.Did(), func(line string) bool { return strings.HasPrefix(line, "gio trash") })
+	}
+	sea, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	show(root + dog)
+	remove := args{"file": dog}
+	if _, err := h.Act("appearance.remove_wallpaper", remove); err == nil || trashed() {
+		t.Fatalf("removed while it is shown: %v", err)
+	}
+	switching = 10 * time.Second
+	time.AfterFunc(100*time.Millisecond, func() { show(sea) })
+	if _, err := h.Act("appearance.remove_wallpaper", remove); err != nil || !trashed() {
+		t.Fatalf("not removed: %v", err)
+	}
+	if set := h.Did()[0]; !strings.HasSuffix(set, "/1-the-sea.png") {
+		t.Errorf("shows something else instead: %s", set)
+	}
+}
+
+// A path may be typed, where the desktop has no dialog for files.
+func TestAFileIsNamedWhole(t *testing.T) {
+	h := metric.NewHost(t.TempDir(), time.Now())
+	for typed, want := range map[string]string{"~/a.png": h.Home("a.png"), "/data/a b.png": "/data/a b.png", "a.png": "", "~": "", "": ""} {
+		if file, err := chosen(h, typed); file != want || (err == nil) != (want != "") {
+			t.Errorf("%q is %q, %v", typed, file, err)
+		}
+	}
+}
+
+// Of two displays of one model the log, and the bar that asks whether to keep a change, say which.
+func TestTwinDisplaysAreToldApart(t *testing.T) {
+	root := t.TempDir()
+	twin := `"make": "Dell Inc.", "model": "U2720Q", "width": 3840, "height": 2160, "scale": 1.5`
+	said := `{"monitors all": [{"name": "eDP-1"}, {"name": "DP-1", ` + twin + `}, {"name": "DP-2", ` + twin + `}]}`
+	if err := os.WriteFile(filepath.Join(root, "hyprland.json"), []byte(said), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := metric.NewHost(root, time.Now())
+	for want, c := range map[string]struct {
+		action string
+		given  args
+	}{
+		"Dell U2720Q (DP-2): 1.5× → 2×":   {"displays.set_scale", args{"display": "DP-2", "scale": "2"}},
+		"Dell U2720Q (DP-1): 40%":         {"displays.set_brightness", args{"display": "DP-1", "brightness": 40.0}},
+		"Built-in display: 40%":           {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
+		"DP-9: 40%":                       {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
+		"Workspace 3: Dell U2720Q (DP-2)": {"workspaces.assign", args{"workspace": "3", "display": "DP-2", "persistent": false}},
+	} {
+		if got, _ := logs(h, c.action, c.given); got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+}

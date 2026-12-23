@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Helper
+NoDisplay=true
+
+[Desktop Action new]
+Name=New window

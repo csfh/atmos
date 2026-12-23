@@ -1,0 +1,1049 @@
+//! Draws a page from its data in [`crate::pages`].
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use rune::tok::space;
+use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, row, text};
+
+use crate::hub::Hub;
+use crate::metrics::{Call, Kind, Metric, Offered, Reading, State, Value, Work};
+use crate::pages::{self, Button, Does, Drawing, Entry, Item, List, Mark, Run, Section, While};
+use crate::prefs::Room;
+use crate::state::{AppState, Dialog, Lever, Step, Target};
+use crate::theme::{radius, type_};
+use crate::ui::kit::{
+    CONTROL, ICON, LOW_ROW, Pressed, Progress, ROW_PAD, Ringed, SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row,
+    app_icon, badge, block, button, copied_row, field, find_box, good_row, heard, icon_badge, item_row, marked, meter,
+    no_match, note_row, picker, problem_row, rows, safe, said_width, segmented, separator, setting_row, shortcuts,
+    side_by_side, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
+    toggle_switch, typed_value, value_row, value_text,
+};
+use crate::ui::{LANDING, charts, drawings, icons};
+
+pub const PAGE: f32 = 720.0;
+
+/// Keyed by hub, so each one opens at its top.
+pub fn page(u: &Ui) -> El {
+    let hub = u.s.active_hub;
+    let sections = pages::of(hub).iter().enumerate().map(|(i, s)| section(u, i, s));
+    let body =
+        col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
+    col()
+        .key(format!("page-scroll-{}", hub.slug()))
+        .focus_return(LANDING)
+        // One page is there where the last was. Faded, both could be seen through each other.
+        .transition(Transition::none())
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(16.0)
+        .scroll_margin(60.0)
+        // What comes and goes above doesn't move what is read. For what is pressed, see `steady_page`.
+        .scroll_anchor()
+        .on_scroll_offset({
+            let scrolled = u.s.scrolled.clone();
+            move |at| scrolled.set([at.offset[1], at.max[1]])
+        })
+        .child(
+            col()
+                .key("page-gutter")
+                .w_full()
+                .px(space::S6)
+                .pt(space::S6)
+                .pb(40.0)
+                .items_center()
+                .child(col().key("page").w_full().max_w(PAGE).child(body)),
+        )
+}
+
+fn header(u: &Ui, hub: Hub) -> El {
+    let p = u.p;
+    col()
+        .key("page-header")
+        .gap(space::S1)
+        .px(space::S1)
+        .child(text(hub.label()).key("title").role("heading").level(1).font(type_::DISPLAY).color(p.t.text))
+        .child(text(together(hub.description())).key("subtitle").font(type_::BODY).color(p.t.text_secondary).wrap())
+}
+
+fn section(u: &Ui, i: usize, section: &'static Section) -> El {
+    let missing = missing(u, section);
+    let mut shown: Vec<El> = Vec::new();
+    // Rows gather in a card until something is drawn on the page itself.
+    let mut gathered: Vec<El> = Vec::new();
+    let mut charted: Vec<El> = Vec::new();
+    let mut aside = None;
+    let close = |shown: &mut Vec<El>, gathered: &mut Vec<El>| {
+        if !gathered.is_empty() {
+            let n = shown.len();
+            shown.push(rows(u.p, std::mem::take(gathered)).key(format!("card-{n}")));
+        }
+    };
+    let mut listed = false;
+    for item in section.items {
+        let below = listed;
+        listed |= matches!(item, Item::List(_));
+        if matches!(item, Item::Draw(pages::Drawing::Span, _)) {
+            aside = Some(drawings::span(u));
+            continue;
+        }
+        if matches!(item, Item::Draw(pages::Drawing::Wellness, _)) {
+            gathered.push(wellness_row(u));
+            continue;
+        }
+        if matches!(item, Item::Draw(pages::Drawing::Arrangement, _)) {
+            if let Some(arrangement) = drawings::arrangement(u) {
+                close(&mut shown, &mut gathered);
+                shown.push(arrangement);
+            }
+            continue;
+        }
+        let lost =
+            |(_, metrics, _): &&(String, Vec<Metric>, String)| matches!(item, Item::Set(m, ..) if metrics.contains(m));
+        if let Some((labels, metrics, reason)) = missing.iter().find(lost) {
+            // One line for all of them, where the first would be.
+            if matches!(item, Item::Set(m, ..) if metrics[0] == *m) {
+                // Who searched for one of them is led here.
+                let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.sought.as_deref() == Some(name));
+                let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
+                // The title says what all of a section would have been about.
+                let told = match metrics.len() == section.items.len() {
+                    true => format!("{}.", pages::absent(reason)),
+                    false => format!("{labels}: {reason}."),
+                };
+                let line = note_row(u.p, &key, &told);
+                gathered.push(if sought.is_some() { line.fill(u.p.selected) } else { line });
+            }
+            continue;
+        }
+        if let Item::Chart(metric, label) = item {
+            close(&mut shown, &mut gathered);
+            charted.extend(charts::chart(u, *metric, label));
+            continue;
+        }
+        if !charted.is_empty() {
+            shown.push(charts::together(std::mem::take(&mut charted)));
+        }
+        if let Item::List(list) = item
+            && list.table() == Some(Metric::DisplaysConnected)
+        {
+            close(&mut shown, &mut gathered);
+            shown.extend(cards(u, item, list));
+            continue;
+        }
+        // Its rows are in the cards of the list then.
+        if matches!(item, Item::Set(metric, ..) if pages::is_apart(u.s, *metric)) {
+            continue;
+        }
+        if item.free() {
+            // The accents are a drawing that sits in a row.
+            if matches!(item, Item::Draw(pages::Drawing::Accents, _)) {
+                let sought = u.s.sought.as_deref() == Some(Metric::AppearanceAccent.name());
+                let row = drawings::accents(u);
+                gathered.push(if sought { row.fill(u.p.selected) } else { row });
+                continue;
+            }
+            close(&mut shown, &mut gathered);
+            if let Item::Draw(drawing, _) = item {
+                shown.push(drawings::draw(u, *drawing));
+            }
+        } else {
+            let mut rows = row_of(u, item);
+            if below && let [_] = rows[..] {
+                // The list above it may grow at any time, and has buttons of its own.
+                rows = rows
+                    .into_iter()
+                    .map(|row| {
+                        row.on_hover_change(|s: &mut AppState, inside, _| {
+                            s.over_row = inside.then_some(item);
+                            s.hold_rows();
+                        })
+                    })
+                    .collect();
+            }
+            gathered.extend(rows);
+        }
+    }
+    close(&mut shown, &mut gathered);
+    if !charted.is_empty() {
+        shown.push(charts::together(charted));
+    }
+    let body = col().key("body").w_full().gap(space::S3).children(shown);
+    let body = body.on_hover_change(|s: &mut AppState, inside, _| {
+        s.over = inside.then_some(section);
+        s.hold_rows();
+    });
+    let sought = |item: &Item| matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
+    let title = (section.title, section.items.iter().any(sought));
+    block(u.p, &format!("section-{i}"), title, aside, body)
+}
+
+/// A list with a card for each entry, as each has the same settings as the others.
+fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
+    let mut all = row_of(u, item);
+    let entries = list.entries(u.s);
+    if entries.is_empty() {
+        // A note, or a row for each that was there the last time.
+        return all.into_iter().enumerate().map(|(i, row)| rows(u.p, vec![row]).key(format!("unread-{i}"))).collect();
+    }
+    let mut out: Vec<El> = Vec::new();
+    // From the last, as a remark about all of them may stand before the first.
+    for entry in entries.iter().rev() {
+        let own = 1 + if entry.picks.len() > 1 { entry.picks.len() } else { 0 } + usize::from(entry.slide.is_some());
+        let own = all.split_off(all.len().saturating_sub(own));
+        out.push(rows(u.p, own).key(safe(&format!("card {}", entry.key))));
+    }
+    if !all.is_empty() {
+        out.push(rows(u.p, all).key("remark"));
+    }
+    out.reverse();
+    out
+}
+
+/// Settings of a section that this machine doesn't have for one and the same reason: their
+/// labels, their metrics, and the reason.
+fn missing(u: &Ui, section: &Section) -> Vec<(String, Vec<Metric>, String)> {
+    let mut all: Vec<(String, Vec<Metric>, String)> = Vec::new();
+    for item in section.items {
+        let Item::Set(metric, label, _) = item else {
+            continue;
+        };
+        let now = u.s.metrics.get(*metric);
+        let reason = match (pages::lacks(u.s, *metric), now.state, &now.reason) {
+            (Some(lacks), ..) => lacks,
+            (None, State::Unavailable, Some(reason)) => reason,
+            _ => continue,
+        };
+        match all.iter_mut().find(|(.., had)| had == reason) {
+            Some((labels, metrics, _)) => {
+                *labels += &format!(", {}", label.to_lowercase());
+                metrics.push(*metric);
+            }
+            None => all.push((label.to_string(), vec![*metric], reason.to_string())),
+        }
+    }
+    all.retain(|(_, metrics, _)| metrics.len() > 1);
+    all
+}
+
+fn row_of(u: &Ui, item: &Item) -> Vec<El> {
+    // For a list it is the title above it that is marked, not whatever happens to come first.
+    let marked = !matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
+    let mut rows = match item {
+        Item::Set(metric, label, hint) => vec![setting(u, *metric, label, hint)],
+        Item::With(metric, label, hint, runs) => vec![reading(u, *metric, label, hint, runs)],
+        Item::Run(run) => {
+            let button = run.button();
+            let progress = Progress::of(u, [button.key()]);
+            let hint = pages::action_waits_for(u.s, run.action).unwrap_or(run.hint);
+            let control = press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain)
+                .description(progress.about(hint));
+            vec![setting_row(u.p, &safe(&item.key()), run.label, hint, &progress, control)]
+        }
+        Item::List(list) => entries(u, &item.key(), list),
+        Item::Link(hub) => vec![link_row(u, *hub)],
+        Item::Note(note) => vec![note_row(u.p, &item.key(), note)],
+        Item::Chart(..) | Item::Draw(..) => Vec::new(),
+    };
+    if marked && !rows.is_empty() {
+        let first = rows.remove(0);
+        rows.insert(0, first.fill(u.p.selected));
+    }
+    rows
+}
+
+// Settings
+
+/// What a reading says about itself when it isn't simply there.
+pub fn remark(now: &Reading) -> Option<String> {
+    let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");
+    match now.state {
+        State::Ok => None,
+        State::Pending => Some("Not read yet".into()),
+        // Without a reason of its own it is atmosd that is gone, which is told once, over the page.
+        State::Stale => now.reason.as_ref().map(|reason| format!("Not updating: {reason}")),
+        State::Unavailable => Some(pages::absent(reason)),
+        State::Denied => Some(format!("Atmos may not read this: {reason}")),
+        State::Failed => Some(format!("Couldn't be read: {reason}")),
+    }
+}
+
+/// The picture of the account in place of its file's name, if it can be shown.
+fn avatar(u: &Ui, metric: Metric, value: &Value) -> Option<El> {
+    const SIZE: f32 = 36.0;
+    let Value::Text(path) = value else { return None };
+    if metric != Metric::AccountsPicture {
+        return None;
+    }
+    let image = u.s.pictures.borrow_mut().of(path.as_ref())?;
+    let circle = row().key("picture").size(SIZE, SIZE).center().radius(SIZE / 2.0).role("image").label("Your picture");
+    Some(match image.is_ready() {
+        // Without a line around it, one with a pale edge would run into the card.
+        true => circle.pixels_fit(image.pixels(), rune::SurfaceFit::Fill).border(u.p.hair, u.p.t.card_border),
+        false => circle
+            .fill(u.p.t.control_track)
+            .child(icon(&icons::ACCOUNTS, 18.0).key("nobody").color(u.p.t.text_secondary).a11y_hidden()),
+    })
+}
+
+/// A reading with the buttons that change it, as far as there are any now.
+fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(While, Run)]) -> El {
+    let (s, p, key) = (u.s, u.p, metric.name());
+    let now = s.metrics.get(metric);
+    let mut offered = pages::offered(runs, now).peekable();
+    if u.reading(metric) || offered.peek().is_none() && s.metrics.value(metric).is_none() {
+        return setting(u, metric, label, hint);
+    }
+    // Of all buttons: one that has done its work may be gone.
+    let progress = Progress::of(u, runs.iter().map(|(_, run)| run.call().key()));
+    let remark = remark(now);
+    let hint = remark.as_deref().unwrap_or(hint);
+    let mut control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink();
+    if let Some(value) = s.metrics.value(metric) {
+        if let Some(picture) = avatar(u, metric, value) {
+            control = control.child(picture);
+        } else {
+            let value = value_text(u, key, (&pages::write(metric, value), ""), true, "");
+            control = control.child(row().key("value-box").max_w(260.0).min_w(0.0).shrink().child(value));
+        }
+    }
+    let buttons = offered.map(|run| {
+        let button = run.button();
+        press(u, &format!("{} button", button.key()), run.label, &button, Weight::Plain)
+            .description(progress.about(hint))
+    });
+    let row = setting_row(p, key, label, hint, &progress, control.children(buttons));
+    let alert = metric == Metric::SystemRestartNeeded && s.metrics.text(metric).is_some_and(|text| text != "No");
+    if alert { row.fill(p.warn.alpha(0.12)) } else { row }
+}
+
+/// A setting with the control for its kind, or its value when it can't be changed.
+pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
+    let (s, p, key) = (u.s, u.p, metric.name());
+    if u.reading(metric) {
+        return skeleton_row(u, metric, label, hint);
+    }
+    let now = s.metrics.get(metric);
+    let progress = Progress::of(u, [key]);
+    let remark = remark(now);
+    let Some(value) = s.metrics.value(metric).cloned() else {
+        let remark = remark.unwrap_or_else(|| "atmosd sent no value".into());
+        // What it would do is of no use then, and would take the room of why it can't.
+        return absent_row(u, key, label, &remark);
+    };
+    // An old value is shown, and said to be old.
+    let hint = remark.as_deref().unwrap_or(hint);
+    // Whether to collect is atmosd's own switch, not a setting of the machine.
+    if !metric.writable() && metric != Metric::HistoryCollecting {
+        let said = pages::write(metric, &value);
+        if pages::is_of_use_elsewhere(metric) && !said.is_empty() {
+            return copied_row(u, key, label, hint, &said);
+        }
+        return value_row(u, key, label, hint, &said, true);
+    }
+    match (metric.kind(), &value) {
+        (Kind::Toggle, Value::Flag(on)) => {
+            let on = *on;
+            switch_row(p, key, label, hint, &progress, on, move |s: &mut AppState| {
+                s.metrics.set(metric, Value::Flag(!on))
+            })
+        }
+        (Kind::Level, Value::Number(v)) => {
+            let lever = Lever::from(metric);
+            let shown = s.moved(&lever).unwrap_or(*v);
+            let held = s.drag.as_ref().is_some_and(|(of, _)| *of == lever);
+            let said = pages::write(metric, &Value::Number(shown));
+            // What was wrong with the value or its last change matters more.
+            let waits = pages::waits_for(s, metric).filter(|_| remark.is_none() && !held);
+            let moot = pages::moot(s, metric).filter(|_| remark.is_none() && !held);
+            let hint = waits.or(moot).unwrap_or(hint);
+            let rests = pages::rests(s, metric);
+            let width = u.slider_width();
+            let control = if waits.is_some() {
+                still_slider(p, width, &lever, label, shown, &said)
+            } else {
+                slider(p, width, lever.clone(), label, shown, &said, (held, rests.is_some()))
+            };
+            // It says itself what its value is, and has a key for typing it.
+            let about = label.to_string();
+            let value = if waits.is_some() {
+                value_text(u, key, (&said, ""), true, "")
+            } else {
+                typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about))
+            };
+            let value = row().key("value-box").w(said_width(metric)).justify_end().child(value.a11y_hidden());
+            // The color says it to those who see it.
+            let spoken = [hint, rests.unwrap_or_default()].join(" ");
+            let control = control.description(progress.about(spoken.trim()));
+            let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
+            let control = if waits.is_some() { control.dim(0.5) } else { control };
+            setting_row(p, key, label, hint, &progress, control)
+        }
+        (Kind::Choice, Value::Text(now)) => {
+            let options = s.options(metric);
+            let choose = move |s: &mut AppState, value: &str| {
+                if s.metrics.text(metric) != Some(value) {
+                    s.metrics.set(metric, Value::Text(value.into()));
+                }
+            };
+            let control = if side_by_side(u, metric, &options) {
+                segmented(p, key, label, &options, now, choose)
+            } else {
+                picker(u, key, label, &options, now, choose)
+            };
+            let control = control.description(progress.about(hint));
+            setting_row(p, key, label, hint, &progress, control)
+        }
+        (_, value) => {
+            let change = Button {
+                label: "Change".into(),
+                does: Does::Edit(metric),
+                confirm: None,
+                title: None,
+                fields: Vec::new(),
+                asks: None,
+                danger: false,
+            };
+            let control = row()
+                .key("control")
+                .gap(space::S3)
+                .center_y()
+                .min_w(0.0)
+                .shrink()
+                .child(row().key("value-box").max_w(260.0).min_w(0.0).shrink().child(value_text(
+                    u,
+                    key,
+                    (&pages::write(metric, value), ""),
+                    true,
+                    "",
+                )))
+                .child(
+                    press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint)),
+                );
+            setting_row(p, key, label, hint, &progress, control)
+        }
+    }
+}
+
+/// A button that does something at once, or asks first.
+fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
+    let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
+    let spoken = if b.label == about { b.label.clone() } else { format!("{}: {about}", b.label) };
+    let own = safe(key);
+    let copied = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
+    let (b, about) = (b.clone(), about.to_string());
+    let (label, spoken) = if copied { ("Copied".to_string(), "Copied".into()) } else { (b.label.clone(), spoken) };
+    if matches!(&b.does, Does::Run(call) if pages::action_waits_for(u.s, call.action).is_some()) {
+        return button(u.p, &own, &label, weight, false).label(spoken);
+    }
+    button(u.p, &own.clone(), &label, weight, !busy).focusable(true).label(spoken).pressed_tx(
+        move |s: &mut AppState, tx: &mut Tx| {
+            // It keeps the focus, for when what it started is done.
+            if busy {
+                return;
+            }
+            s.note_focus(Some(&own));
+            if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
+                return s.with_file(&about, asks, call.clone(), tx);
+            }
+            if let Does::Edit(metric) = b.does {
+                return match pages::is_folder(metric) {
+                    true => s.choose_folder(metric, &about, tx),
+                    false => s.ask_text(metric, &about),
+                };
+            }
+            if let Does::Copy(what) = b.does {
+                tx.copy(what);
+                s.copied = Some((own.clone(), None));
+                return;
+            }
+            if b.confirm.is_none() && b.fields.is_empty() {
+                return match &b.does {
+                    Does::Run(call) => s.run(call),
+                    Does::Set(metric, value) => s.metrics.set(*metric, value.clone()),
+                    Does::Ignore(problem) => s.ignore(problem),
+                    // These are done already.
+                    Does::Edit(_) | Does::Copy(_) => {}
+                };
+            }
+            s.ask(Dialog {
+                title: match &b.title {
+                    Some(title) => title.clone(),
+                    None if b.confirm.is_none() => format!("{} {about}", b.label),
+                    None => format!("{} {about}?", b.label),
+                },
+                body: b.confirm.clone().unwrap_or_default(),
+                fields: b.fields.clone(),
+                button: b.label.clone(),
+                danger: b.danger,
+                target: match &b.does {
+                    Does::Run(call) => Target::Run(call.clone()),
+                    Does::Set(metric, _) => Target::Set(*metric),
+                    // These never ask here.
+                    Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
+                },
+                step: Step::Asking,
+            });
+        },
+    )
+}
+
+/// A row that opens another page.
+pub fn link_row(u: &Ui, hub: Hub) -> El {
+    leading_row(u, hub, icon_badge(u.p, icons::hub(hub), false), hub.label(), hub.description())
+}
+
+/// Whether anything needs attention. It leads to where that is told.
+pub fn wellness_row(u: &Ui) -> El {
+    let p = u.p;
+    let (wrong, what, which) = pages::wellness(u.s);
+    let (glyph, color, fill) = match wrong {
+        Some(true) => (&icons::ALERT, p.danger, p.danger.alpha(0.12)),
+        Some(false) => (&icons::CHECK, p.ok, p.ok.alpha(0.12)),
+        None => (icons::hub(Hub::Sentinel), p.t.text_secondary, p.t.control_track),
+    };
+    leading_row(u, Hub::Sentinel, badge(glyph, color, fill), &what, &which)
+}
+
+fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
+    let p = u.p;
+    let key = format!("open-{}", hub.slug());
+    row()
+        .key(key.clone())
+        .w_full()
+        .min_h(TALL_ROW)
+        .px(ROW_PAD)
+        .py(space::S2)
+        .gap(space::S3)
+        .center_y()
+        .radius(radius::CONTROL)
+        .role("button")
+        .label(label)
+        .description(hint)
+        .focusable(true)
+        .ringed(p, &key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .pressed(move |s: &mut AppState| s.lead(&pages::Found::page(hub), &key))
+        .child(badge)
+        .child(
+            col()
+                .key("labels")
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                // The button says both.
+                .a11y_hidden()
+                .child(text(label).key("label").font(type_::STRONG).color(p.t.text))
+                // It wraps, as what is said about a setting does.
+                .child(text(together(hint)).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap()),
+        )
+        .child(icon(&icons::CHEVRON, 16.0).key("chevron").color(p.text_tertiary).a11y_hidden())
+}
+
+// Lists
+
+/// What the room of a list is remembered by. Pages show different rows of the same table.
+pub fn room_key(hub: Hub, key: &str) -> String {
+    format!("{} {key}", hub.slug())
+}
+
+type Measure = Box<dyn Fn(&AppState) -> Room>;
+
+/// The lists of a page that have to be read, the themes and wallpapers included: what their room is remembered
+/// by, their table, and the room they take.
+pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
+    pages::of(hub).iter().flat_map(|section| section.items).filter_map(move |item| match item {
+        Item::List(list) => {
+            Some((room_key(hub, &item.key()), list.table()?, Box::new(|s: &_| room(s, list)) as Measure))
+        }
+        Item::Draw(drawing @ (Drawing::Themes | Drawing::Wallpapers), _) => {
+            let table = match drawing {
+                Drawing::Themes => Metric::AppearanceThemes,
+                _ => Metric::AppearanceWallpapers,
+            };
+            let count = move |s: &AppState| Room { rows: s.metrics.get(table).rows.len(), height: 0.0 };
+            Some((table.name().into(), table, Box::new(count)))
+        }
+        _ => None,
+    })
+}
+
+/// How many rows of a list show before "Show more".
+const FIRST: usize = 20;
+
+/// The room a list takes with nothing searched for and nothing more shown.
+fn room(s: &AppState, list: &List) -> Room {
+    let all = list.entries(s);
+    let shown = if all.len() <= FIRST + 2 { all.len() } else { FIRST };
+    /// The line between two rows of an entry. It is thinner on some screens, which matters little.
+    const HAIR: f32 = 1.0;
+    // Those that take measuring are as high as two lines, or a little higher.
+    let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
+    if list.find.is_some() && all.len() > pages::SEARCHED {
+        heights.push(CONTROL + 2.0 * space::S2);
+    }
+    if shown < all.len() {
+        heights.push(CONTROL + 2.0 * space::S1);
+    }
+    Room { rows: heights.len(), height: heights.iter().sum() }
+}
+
+fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
+    let (s, p) = (u.s, u.p);
+    let mut out = Vec::new();
+    let all = s.steadied(key, list.entries(s));
+    let now = list.table().map(|table| s.metrics.get(table));
+    if all.is_empty() && list.table().is_some_and(|table| u.reading(table)) {
+        out.extend(skeleton_items(
+            p,
+            key,
+            list.table().is_some_and(pages::marked),
+            s.prefs.lists.get(&room_key(s.active_hub, key)).copied(),
+        ));
+    } else if let Some(remark) = now.and_then(remark) {
+        out.push(note_row(p, &safe(key), &remark));
+    } else if all.is_empty() {
+        let off = list.table().and_then(|table| pages::none_as(s, table));
+        let row = if list.well { good_row } else { note_row };
+        out.push(row(p, &safe(key), off.unwrap_or(list.none)));
+    }
+    let find = list.find.filter(|_| all.len() > pages::SEARCHED);
+    let query = if find.is_some() { s.typed(key).trim().to_lowercase() } else { String::new() };
+    let mut found: Vec<&Entry> = all.iter().filter(|e| e.matches(&query)).collect();
+    if found.is_empty() && !query.is_empty() {
+        found = all.iter().filter(|e| e.nearly_matches(&query)).collect();
+    }
+    if let Some(what) = find {
+        let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
+        let input = field(p, s, key, what, &format!("{what} ({})", all.len()));
+        let input =
+            input.on_input_change(move |s: &mut AppState, _: &mut Tx| crate::ui::kit::no_blank(s.field(&typed)));
+        let input = input.on_input_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            // Takes back the search, and with nothing left to take back leaves the field.
+            match ev.key {
+                Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
+                Key::Escape => s.empty_field(&leave),
+                _ => return false,
+            }
+            true
+        });
+        let count = (!query.is_empty()).then(|| format!("{} of {}", found.len(), all.len()));
+        let clear = move |s: &mut AppState| s.empty_field(&clear);
+        let find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
+        // Only as it is typed: a list of processes changes all the time.
+        let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
+        let said = match found.len() {
+            _ if !typing => String::new(),
+            0 => no_match(s.typed(key)),
+            1 => "1 result".into(),
+            n => format!("{n} results"),
+        };
+        let orders = list.table().zip(list.orders).map(|(table, names)| {
+            let options = names.map(|name| Offered { value: name.into(), label: name.into(), icon: String::new() });
+            let now = names[usize::from(s.turned.contains(&table))];
+            let order = move |s: &mut AppState, name: &str| s.turn(table, name == names[1]);
+            segmented(p, &safe(&format!("{key} order")), "Sort by", &options, now, order)
+        });
+        let find = row()
+            .key(safe(&format!("{key} find")))
+            .w_full()
+            .px(ROW_PAD)
+            .py(space::S2)
+            .gap(space::S2)
+            .radius(radius::CONTROL)
+            .child(find.shrink().min_w(0.0))
+            .children(orders);
+        out.push(find.child(heard(said)));
+        if found.is_empty() && !all.is_empty() {
+            let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed(clear);
+            out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
+        }
+    }
+    let shown = s.shown.get(key).copied().unwrap_or(FIRST);
+    // One or two more aren't worth a button.
+    let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
+    // Of all, so that nothing moves sideways while searching.
+    let beside = Beside::of(&all);
+    if all.len() <= pages::SEARCHED {
+        out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
+    } else if shown > 0 {
+        out.push(long_list(u, key, &found[..shown], beside));
+    }
+    if shown < found.len() {
+        let list = key.to_string();
+        let label = format!("Show all {}", found.len());
+        let more =
+            button(p, &safe(&format!("{key} more")), &label, Weight::Quiet, true).pressed(move |s: &mut AppState| {
+                s.shown.insert(list.clone(), usize::MAX);
+            });
+        out.push(row().key(safe(&format!("{key} rest"))).w_full().py(space::S1).justify_center().child(more));
+    }
+    out
+}
+
+/// How high the rows of an entry are, lines between them included. None if that takes measuring.
+fn height(entry: &Entry, hair: f32) -> Option<f32> {
+    let reason = entry.alert && entry.value.is_empty() && !entry.detail.is_empty();
+    let own = if entry.picks.len() > 1 { entry.picks.len() } else { 0 } + usize::from(entry.slide.is_some());
+    let picks = own as f32 * (LOW_ROW + hair);
+    (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
+}
+
+/// How far beyond the window the rows of a long list are built, so that they are there before they
+/// are seen.
+const BEYOND: f32 = 600.0;
+/// The rows that are built change this many at a time, not with each one scrolled past.
+const STEP: usize = 10;
+
+/// Which rows to build of a list that starts at `y` in a window this high. `tops` says where each
+/// starts in the list, and where one after the last would.
+fn near(tops: &[f32], y: f32, window: f32) -> Range<usize> {
+    let count = tops.len() - 1;
+    let first = tops.partition_point(|top| *top < -y - BEYOND) / STEP * STEP;
+    let last = tops.partition_point(|top| *top < -y + window + BEYOND).next_multiple_of(STEP);
+    // With the list out of reach, its nearest rows stay.
+    first.min(count - STEP)..last.clamp(STEP, count)
+}
+
+/// The rows that may have the focus, which would be lost with its row.
+fn held(s: &AppState, list: &str, entries: &[&Entry]) -> Range<usize> {
+    /// Tab must find the next row that takes the focus, too.
+    const AROUND: usize = 5;
+    let key = s.focused.as_deref().unwrap_or_default();
+    let within = key.strip_prefix(&safe(list)).and_then(|rest| rest.strip_prefix(' '));
+    let has =
+        |entry: &&Entry| within?.strip_prefix(&safe(&entry.key)).filter(|rest| rest.starts_with(' ')).map(str::len);
+    // Of two names that both begin it, the longer one is meant.
+    let found = entries.iter().enumerate().filter_map(|(i, entry)| Some((has(entry)?, i))).min();
+    let rows = match found {
+        Some((_, i)) => i.saturating_sub(AROUND)..i + AROUND + 1,
+        None => s.built.get(list).cloned().unwrap_or(0..0),
+    };
+    rows.start.min(entries.len())..rows.end.min(entries.len())
+}
+
+/// The entries as rows, however many there are. Of more than fit a few screens only those near the
+/// window and the focus are built, with room for the others, so the page is as long as ever.
+fn long_list(u: &Ui, key: &str, entries: &[&Entry], beside: Beside) -> El {
+    /// This many are simply built.
+    const FEW: usize = 60;
+
+    let p = u.p;
+    let count = entries.len();
+    let list_key = safe(&format!("{key} rows"));
+    let mut tops = vec![0.0];
+    if count > FEW {
+        for entry in entries {
+            let Some(height) = height(entry, p.hair) else { break };
+            tops.push(tops[tops.len() - 1] + height + p.hair);
+        }
+    }
+    let windowed = tops.len() == count + 1;
+    let tops: Rc<[f32]> = tops.into();
+    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
+    // The second is for a focus that is far from the window.
+    let mut runs = [0..count, 0..0];
+    if windowed {
+        // Asked for here, it is right in the very frame that scrolls.
+        let tops = tops.clone();
+        let seen = u.cx.window_layout_with(&list_key, move |[_, y, _, _]| near(&tops, y - above, window));
+        let (seen, held) = (seen.unwrap_or(0..FEW), held(u.s, key, entries));
+        runs = if held.is_empty() {
+            [seen, held]
+        } else if held.end < seen.start {
+            [held, seen]
+        } else if seen.end < held.start {
+            [seen, held]
+        } else {
+            [seen.start.min(held.start)..seen.end.max(held.end), 0..0]
+        };
+    }
+
+    let mut list = col().key(list_key).w_full();
+    let room = |key: &str, h: f32| el().key(key).w_full().h(h).a11y_hidden();
+    let mut at = 0;
+    for run in runs.into_iter().filter(|run| !run.is_empty()) {
+        if run.start > at {
+            let gap = tops[run.start] - p.hair - tops[at];
+            list = match at {
+                0 => list.child(room("above", gap)),
+                _ => list.child(separator(p, "line between")).child(room("between", gap)),
+            };
+        }
+        at = run.end;
+        for i in run {
+            for (j, row) in entry_rows(u, key, entries, i, beside).into_iter().enumerate() {
+                if i + j > 0 {
+                    list = list.child(separator(p, &safe(&format!("{} line {j}", entries[i].key))));
+                }
+                list = list.child(row);
+            }
+        }
+    }
+    if at < count {
+        list = list.child(separator(p, "line")).child(room("below", tops[count] - p.hair - tops[at]));
+    }
+    if !windowed {
+        return list;
+    }
+    let (key, zoom) = (key.to_string(), u.zoom);
+    list.on_drawn_layout_tx(move |s: &mut AppState, [_, y, _, _], tx| {
+        s.in_view.insert(key.clone(), near(&tops, y / zoom, window));
+        // For when the focus moves. The view knows by itself.
+        tx.live_only();
+    })
+}
+
+/// What an entry is known by: the icon of an app, or a drawing of what kind of thing it is.
+fn mark(u: &Ui, mark: &Mark) -> El {
+    let p = u.p;
+    let place = row().key("icon").size(ICON, ICON).center().a11y_hidden();
+    let mut unlit = None;
+    let glyph = match mark {
+        Mark::Wifi(strength) => {
+            unlit = Some(&icons::NETWORK);
+            icons::wifi(*strength)
+        }
+        Mark::App(file) => {
+            if let Some(place) = app_icon(u, file, place.clone()) {
+                return place;
+            }
+            &icons::APPLICATIONS
+        }
+        Mark::Page(hub) => icons::hub(*hub),
+        Mark::Reach { open: true } => &icons::GLOBE,
+        Mark::Reach { open: false } => &icons::DISPLAYS,
+        Mark::Device(kind) => icons::device(kind).unwrap_or(match u.s.active_hub {
+            Hub::Bluetooth => &icons::BLUETOOTH,
+            Hub::Disks => &icons::DISKS,
+            _ => &icons::INPUT,
+        }),
+    };
+    place
+        .radius(radius::CONTROL)
+        .fill(p.t.control_track)
+        // The waves that are missing, so that a weak network looks like one and not like a small icon.
+        .children(unlit.map(|all| icon(all, 16.0).key("unlit").absolute(6.0, 6.0).color(p.t.text_secondary.alpha(0.3))))
+        .child(icon(glyph, 16.0).key("glyph").color(p.t.text_secondary))
+}
+
+/// What gets the focus when an entry goes that has it, as one that is removed: the next that can
+/// take it, or the one before. Without any it is the page, or else Tab would start over.
+fn heir(s: &AppState, list: &str, entries: &[&Entry], i: usize) -> String {
+    let next = entries[i + 1..].iter().find(|entry| entry.pressable());
+    match next.or_else(|| entries[..i].iter().rfind(|entry| entry.pressable())) {
+        Some(entry) => safe(&format!("{list} {}", entry.key)),
+        None => format!("page-scroll-{}", s.active_hub.slug()),
+    }
+}
+
+/// The row of a slider that each entry of a list has.
+fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -> El {
+    let (s, p, metric) = (u.s, u.p, slide.lever.metric);
+    let Some(value) = slide.value else {
+        let table = s.metrics.get(Metric::DisplaysLight);
+        if table.state == State::Pending && !s.alone() {
+            return skeleton_row(u, metric, slide.label, "");
+        }
+        return absent_row(u, key, slide.label, slide.none);
+    };
+    let label = format!("{}: {name}", slide.label);
+    let shown = s.moved(&slide.lever).unwrap_or(value);
+    let held = s.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
+    let said = pages::write(metric, &Value::Number(shown));
+    let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, false));
+    let lever = slide.lever.clone();
+    let value = typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &label));
+    let value = row().key("value-box").w(said_width(metric)).justify_end().child(value.a11y_hidden());
+    let control = control.description(about.to_string());
+    let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
+    setting_row(p, key, slide.label, "", &Progress::default(), control)
+}
+
+/// What the rows of a list keep room for, so that they line up, because others of it have it.
+#[derive(Clone, Copy)]
+struct Beside {
+    switches: bool,
+    /// Whether some have buttons before their switch.
+    both: bool,
+    /// How wide the buttons are, if there are numbers before them to compare.
+    buttons: f32,
+}
+
+impl Beside {
+    fn of(all: &[Entry]) -> Beside {
+        let counts = all.iter().any(|entry| entry.amount.is_some());
+        let wide = |b: &Button| rune::text::advance(&b.label, type_::LABEL).ceil() + 2.0 * space::S2;
+        let buttons =
+            all.iter().filter(|_| counts).map(|entry| entry.buttons.iter().map(|b| wide(b) + space::S2).sum());
+        Beside {
+            switches: all.iter().any(|entry| entry.switch.is_some()),
+            both: all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty()),
+            buttons: buttons.fold(0.0, f32::max),
+        }
+    }
+}
+
+/// The rows of one of these entries.
+fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) -> Vec<El> {
+    /// The room to press around a switch.
+    const AROUND: f32 = 3.0;
+    /// As wide as an amount gets: `999 MB`, `99.9 GB`.
+    const AMOUNT: f32 = 58.0;
+    /// What a switch takes with the gap before it.
+    const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
+    let (s, p, entry) = (u.s, u.p, entries[i]);
+    // Devices and programs may tell no name. The buttons must still say what they are for.
+    let title = if entry.title.trim().is_empty() { "No name" } else { entry.title.as_str() };
+    let key = format!("{list} {}", entry.key);
+    let (name, progress) = (entry.name(), Progress::of(u, entry.work_keys()));
+    let about = progress.about(&entry.detail);
+
+    let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
+    if !entry.value.is_empty() {
+        let color = if entry.alert { p.danger } else { p.t.text_secondary };
+        let value =
+            value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, s.typed(list)).color(color);
+        let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
+        control = control.child(row().key("value-box").max_w(room).min_w(0.0).shrink().child(value));
+    }
+    if let Some(amount) = &entry.amount {
+        let words = marked(p, amount, s.typed(list), 1).key("words").font(type_::VALUE).color(p.t.text_secondary);
+        control = control
+            .child(row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words)));
+        if entry.buttons.is_empty() && beside.buttons > 0.0 {
+            // Less the room around the last word, which goes beyond the edge.
+            control = control.mr(beside.buttons - space::S2);
+        }
+    }
+    // After the value, whose length differs, so that the bars of a list line up.
+    if let Some((level, width)) = entry.level.zip(u.level_width()) {
+        control = control.child(row().key("level-box").w(width).child(meter(p, &name, level)));
+    }
+    if !entry.keys.is_empty() {
+        control = control.child(shortcuts(p, &entry.keys, s.typed(list)));
+    }
+    for (i, b) in entry.buttons.iter().enumerate() {
+        let button = press(u, &format!("{key} button {i}"), title, b, Weight::Quiet).description(about.clone());
+        control =
+            control.child(if entry.apart.is_empty() { button } else { button.label(format!("{}: {name}", b.label)) });
+    }
+    if !entry.buttons.is_empty() && entry.picks.is_empty() && entry.switch.is_none() {
+        // The word ends where the values and buttons of other rows do, not the room around it.
+        control = control.mr(if beside.both { SWITCH_ROOM } else { -space::S2 });
+    }
+    let pick = |pick: &pages::Pick| {
+        let (chosen, of) = (pick.clone(), name.to_string());
+        let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
+        // Every row of the list has one of this name.
+        let label = format!("{}: {name}", pick.label);
+        picker(u, &format!("{key} {}", pick.label), &label, &pick.options, &pick.now, run).description(about.clone())
+    };
+    // One picker fits beside the name. More get a line each.
+    let several = entry.picks.len() > 1;
+    if let [only] = &entry.picks[..] {
+        control = control.child(pick(only));
+        if beside.switches && entry.switch.is_none() {
+            // Where others have their switch, so that the pickers of the list line up.
+            control = control.mr(SWITCH_ROOM);
+        }
+    }
+    // With nothing else to press, the row is the switch, as that of a setting is. Beside a button, a
+    // miss would switch something.
+    let troubled = entry.alert && entry.value.is_empty();
+    let whole = entry.switch.is_some() && entry.buttons.is_empty() && entry.picks.is_empty() && !troubled;
+    let flips = |e: El, key: &str, what: &'static str, on: bool, flip: &Call| {
+        let (own, flip, of) = (key.to_string(), flip.clone(), name.to_string());
+        let flip = move |s: &mut AppState| {
+            s.note_focus(Some(&own));
+            s.flip(&flip, what, &of);
+        };
+        switchable(e, p, &format!("{what}: {name}"), on, flip).description(about.clone())
+    };
+    if let Some((what, on, flip)) = &entry.switch {
+        let on = *on;
+        let key = safe(&format!("{key} switch"));
+        let holder = row()
+            .key(key.clone())
+            .padding(AROUND)
+            .radius(14.0)
+            // The switch lines up with those of other rows, not the room to press around it.
+            .mr(-AROUND)
+            .child(toggle_switch(p, &key, on));
+        let switch = if whole { holder } else { flips(holder, &key, what, on, flip) };
+        control = control.child(tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)));
+    }
+
+    if let Some((home, sought)) = entry.leads.clone() {
+        let own = safe(&format!("{key} show"));
+        let show = button(p, &own, "Show", Weight::Quiet, true).label(format!("Show: {name}"));
+        let show = show.description(about.clone()).pressed(move |s: &mut AppState| {
+            s.lead(&home, &own);
+            if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
+                *s.field(list) = rune::TextEdit::new(&sought);
+            }
+        });
+        control = control.mr(-space::S2).child(show);
+    }
+
+    let icon = entry.mark.as_ref().map(|of| mark(u, of));
+    let row = if troubled {
+        problem_row(p, &safe(&key), icon, (title, &entry.detail), s.typed(list), &progress, control)
+    } else {
+        item_row(u, &safe(&key), icon, (title, &entry.detail, entry.code), s.typed(list), &progress, (control, whole))
+    };
+    let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
+    let row = match &entry.switch {
+        Some((what, on, flip)) if whole => flips(row, &safe(&key), what, *on, flip),
+        _ => row,
+    };
+    let mut out = vec![row];
+    if several {
+        for one in &entry.picks {
+            out.push(setting_row(
+                p,
+                &safe(&format!("{key} {} row", one.label)),
+                one.label,
+                "",
+                &Progress::default(),
+                pick(one),
+            ));
+        }
+    }
+    if let Some(slide) = &entry.slide {
+        // Who searched for it is led to the first.
+        let metric = slide.lever.metric.name();
+        let key = if i == 0 { metric.to_string() } else { format!("{metric} {}", slide.lever.item) };
+        let row = slide_row(u, &safe(&key), slide, &name, &about);
+        out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
+    }
+    if entry.pressable() {
+        let heir = heir(s, list, entries, i);
+        out = out.into_iter().map(|row| row.focus_return(heir.as_str())).collect();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slider_has_room_for_all_it_says() {
+        /// How wide a character of a value is.
+        const LETTER: f32 = 7.3;
+        let sliders = Metric::ALL.iter().copied().filter(|m| m.writable() && m.kind() == Kind::Level);
+        for metric in sliders {
+            let Some((min, max, step)) = metric.range() else { continue };
+            let steps = ((max - min) / step).round() as usize;
+            for i in 0..=steps {
+                let said = pages::write(metric, &Value::Number(min + i as f64 * step));
+                let width = said.chars().count() as f32 * LETTER;
+                assert!(width <= said_width(metric), "{}: {said}", metric.name());
+            }
+        }
+    }
+}

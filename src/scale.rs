@@ -1,0 +1,242 @@
+//! Where the values of a slider are along it.
+
+use crate::metrics::{Metric, Unit, Value};
+use crate::pages;
+
+/// Times to choose from, in seconds, each as far along as the next. Evenly spread over hours, the
+/// few minutes that most want would be next to nothing.
+const TIMES: [f64; 17] = [
+    0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 240.0, 300.0, 600.0, 900.0, 1200.0, 1800.0, 2700.0, 3600.0, 5400.0,
+    7200.0,
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Scale {
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    /// The only values to choose from, spread evenly, for what isn't even itself.
+    stops: Vec<f64>,
+}
+
+impl Scale {
+    pub fn of(metric: Metric) -> Scale {
+        let (min, max, step) = metric.range().unwrap_or((0.0, 1.0, 1.0));
+        Scale::new(min, max, step, metric.unit() == Some(Unit::Seconds) && max >= 3600.0)
+    }
+
+    fn new(min: f64, max: f64, step: f64, times: bool) -> Scale {
+        let fits = |v: &f64| (min..=max).contains(v) && (v - min) % step == 0.0;
+        let stops = if times { TIMES.into_iter().filter(fits).collect() } else { Vec::new() };
+        Scale { min, max, step, stops }
+    }
+
+    /// How far along a value is, from 0 to 1. One that isn't a stop is between two.
+    pub fn place(&self, v: f64) -> f64 {
+        let v = v.clamp(self.min, self.max);
+        let Some(next) = self.stops.iter().position(|&stop| stop >= v) else {
+            return (v - self.min) / (self.max - self.min);
+        };
+        let Some(last) = next.checked_sub(1) else { return 0.0 };
+        let part = (v - self.stops[last]) / (self.stops[next] - self.stops[last]);
+        (last as f64 + part) / (self.stops.len() - 1) as f64
+    }
+
+    /// The value to choose that is nearest to there.
+    pub fn at(&self, place: f64) -> f64 {
+        let place = place.clamp(0.0, 1.0);
+        if self.stops.is_empty() {
+            return self.snap(self.min + place * (self.max - self.min));
+        }
+        self.stops[(place * (self.stops.len() - 1) as f64).round() as usize]
+    }
+
+    /// The value some steps up or down from one.
+    pub fn stepped(&self, from: f64, steps: f64) -> f64 {
+        if self.stops.is_empty() {
+            return self.snap(from + steps * self.step);
+        }
+        let count = steps.abs().round().max(1.0) as usize - 1;
+        let next = if steps > 0.0 {
+            self.stops.iter().filter(|&&stop| stop > from).nth(count).or(self.stops.last())
+        } else {
+            self.stops.iter().rev().filter(|&&stop| stop < from).nth(count).or(self.stops.first())
+        };
+        *next.unwrap_or(&from)
+    }
+
+    fn snap(&self, v: f64) -> f64 {
+        let v = (self.min + ((v - self.min) / self.step).round() * self.step).clamp(self.min, self.max);
+        // Without this 0.1 steps end in 0.30000000000000004.
+        (v * 10_000.0).round() / 10_000.0
+    }
+}
+
+/// What somebody typed for a value of a slider, as the nearest one it can have. A time without a
+/// unit is in minutes. Otherwise what to type instead.
+pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
+    let scale = Scale::of(metric);
+    let write = |v: f64| pages::write(metric, &Value::Number(v));
+    let text = text.trim().to_lowercase();
+    let times = metric.unit() == Some(Unit::Seconds);
+    let value = match times {
+        true => time(&text),
+        false => {
+            // Its own unit may be there, as it is written on the page.
+            let own = write(scale.max)
+                .to_lowercase()
+                .trim_start_matches(|c: char| !c.is_alphabetic() && !"%×/".contains(c))
+                .to_string();
+            let number = text.strip_suffix(own.as_str()).unwrap_or(&text);
+            let number = if own == "×" { number.trim_end_matches('x') } else { number };
+            // Counts have their digits in threes. Elsewhere a comma is what many have for a point.
+            let comma = if metric.unit() == Some(Unit::Count) { "" } else { "." };
+            let number = number.trim().replace(',', comma).replace('−', "-").parse::<f64>().ok();
+            // It is told in percent, and is a part.
+            number.map(|v| if metric.unit() == Some(Unit::Factor) && own == "%" { v / 100.0 } else { v })
+        }
+    };
+    let Some(value) = value.filter(|v| v.is_finite()) else {
+        return Err(match times {
+            true => "Type a time, such as 7 min or 1 h 20 min".into(),
+            false => format!("Type a number, such as {}", write(scale.at(0.5))),
+        });
+    };
+    // Not what is off by the last digit of what the page says.
+    if value < scale.min - scale.step / 2.0 {
+        return Err(format!("{} is the least", write(scale.min)));
+    }
+    if value > scale.max + scale.step / 2.0 {
+        return Err(format!("{} is the most", write(scale.max)));
+    }
+    Ok(scale.snap(value))
+}
+
+/// Between what a slider goes, in words.
+pub fn range(metric: Metric) -> String {
+    let scale = Scale::of(metric);
+    let write = |v: f64| pages::write(metric, &Value::Number(v));
+    match metric.unit() {
+        Some(Unit::Seconds) if scale.min == 0.0 => format!("Up to {}. 0 is never", write(scale.max)),
+        _ => format!("From {} to {}", write(scale.min), write(scale.max)),
+    }
+}
+
+/// "7", "7 min", "90 s", "1 h 20" or "1.5 h" in seconds.
+fn time(text: &str) -> Option<f64> {
+    if matches!(text, "never" | "off") {
+        return Some(0.0);
+    }
+    let text = text.replace(',', ".");
+    let (mut rest, mut seconds, mut unit) = (text.trim(), None, 3600.0);
+    while !rest.is_empty() {
+        let end = rest.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(rest.len());
+        let (number, after) = rest.split_at(end);
+        let after = after.trim_start();
+        let (word, after) = after.split_at(after.find(|c: char| !c.is_alphabetic()).unwrap_or(after.len()));
+        unit = match word {
+            "h" | "hr" | "hrs" | "hour" | "hours" => 3600.0,
+            "m" | "min" | "mins" | "minute" | "minutes" => 60.0,
+            "s" | "sec" | "secs" | "second" | "seconds" => 1.0,
+            // The rest of an hour, or of a minute.
+            "" => unit / 60.0,
+            _ => return None,
+        };
+        seconds = Some(seconds.unwrap_or(0.0) + number.parse::<f64>().ok()? * unit);
+        rest = after.trim_start();
+    }
+    seconds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_are_read_as_people_type_them() {
+        use Metric as M;
+        for (metric, text, want) in [
+            (M::IdleLock, "7", 420.0),
+            (M::IdleLock, " 7 min ", 420.0),
+            (M::IdleLock, "25m", 1500.0),
+            (M::IdleLock, "90 s", 90.0),
+            (M::IdleLock, "1 h", 3600.0),
+            (M::IdleSuspend, "1 h 20", 4800.0),
+            (M::IdleSuspend, "1h 20min", 4800.0),
+            (M::IdleSuspend, "1,5 hours", 5400.0),
+            (M::IdleLock, "2 min 30", 150.0),
+            (M::IdleLock, "Never", 0.0),
+            (M::IdleLock, "0", 0.0),
+            // Only half minutes can be set.
+            (M::IdleLock, "100 s", 90.0),
+            (M::AudioVolume, "37", 37.0),
+            (M::AudioVolume, "37 %", 37.0),
+            (M::WindowsGapsIn, "12PX", 12.0),
+            (M::InputSensitivity, "-0,25", -0.25),
+            (M::AccessibilityZoom, "1.5x", 1.5),
+            (M::AccessibilityZoom, "2×", 2.0),
+            (M::WindowsInactiveOpacity, "85%", 0.85),
+            (M::WindowsInactiveOpacity, "100", 1.0),
+            (M::TweaksFileWatches, "524,288", 524_288.0),
+            (M::InputRepeatRate, "40/s", 40.0),
+            (M::DisplaysNightLightTemperature, "4000 k", 4000.0),
+        ] {
+            assert_eq!(typed(metric, text), Ok(want), "{text}");
+        }
+        for (metric, text, why) in [
+            (M::IdleLock, "soon", "Type a time, such as 7 min or 1 h 20 min"),
+            (M::IdleLock, "5 px", "Type a time, such as 7 min or 1 h 20 min"),
+            (M::IdleLock, "", "Type a time, such as 7 min or 1 h 20 min"),
+            (M::IdleLock, "2 h", "1 h is the most"),
+            (M::WindowsGapsIn, "5 min", "Type a number, such as 20 px"),
+            (M::WindowsGapsIn, "NaN", "Type a number, such as 20 px"),
+            (M::WindowsGapsIn, "41", "40 px is the most"),
+            (M::WindowsGapsIn, "-3", "0 px is the least"),
+        ] {
+            assert_eq!(typed(metric, text), Err(why.into()), "{text}");
+        }
+    }
+
+    /// What stands beside a slider can be left as it is, or typed again.
+    #[test]
+    fn every_value_is_read_as_it_is_written() {
+        for &metric in Metric::ALL.iter().filter(|m| m.kind() == crate::metrics::Kind::Level && m.writable()) {
+            let scale = Scale::of(metric);
+            for place in [0.0, 0.2, 0.5, 0.9, 1.0] {
+                let v = scale.at(place);
+                let said = pages::write(metric, &Value::Number(v));
+                let read = typed(metric, &said).unwrap_or_else(|e| panic!("{metric:?} {said}: {e}"));
+                assert!((read - v).abs() < 1e-6, "{metric:?} {said}: {read} for {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn times_are_spread_by_what_is_chosen() {
+        let hour = Scale::new(0.0, 3600.0, 30.0, true);
+        for i in 0..hour.stops.len() {
+            let (stop, place) = (hour.stops[i], i as f64 / (hour.stops.len() - 1) as f64);
+            assert!((hour.place(stop) - place).abs() < 1e-9 && hour.at(place) == stop, "{stop}");
+        }
+        assert_eq!((hour.at(0.0), hour.at(1.0)), (0.0, 3600.0));
+        assert!(hour.place(300.0) > 0.5, "five minutes are more than halfway");
+        // One that was set elsewhere is between its neighbors, and the keys go to them.
+        assert!(hour.place(300.0) < hour.place(420.0) && hour.place(420.0) < hour.place(600.0));
+        assert_eq!((hour.stepped(420.0, 1.0), hour.stepped(420.0, -1.0)), (600.0, 300.0));
+        assert_eq!(
+            (hour.stepped(300.0, 2.0), hour.stepped(3600.0, 1.0), hour.stepped(30.0, -5.0)),
+            (900.0, 3600.0, 0.0)
+        );
+        // Only what atmosd takes.
+        let whole = Scale::new(0.0, 7200.0, 60.0, true);
+        assert!(whole.stops.iter().all(|stop| stop % 60.0 == 0.0) && whole.stops.last() == Some(&7200.0));
+    }
+
+    #[test]
+    fn others_are_even() {
+        let scale = Scale::new(-1.0, 1.0, 0.1, false);
+        assert_eq!((scale.place(0.0), scale.at(0.5), scale.at(0.649)), (0.5, 0.0, 0.3));
+        assert_eq!((scale.stepped(0.2, 1.0), scale.stepped(1.0, 1.0), scale.stepped(0.0, -3.0)), (0.3, 1.0, -0.3));
+        assert_eq!(scale.place(5.0), 1.0);
+    }
+}

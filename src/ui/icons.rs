@@ -1,9 +1,10 @@
 //! Remix Icon glyphs, the same set the Quickshell Atmos uses. See `icons/NOTICE`.
-//! `MOON`, `SUN` and `SEARCH` are drawn for this app.
+//! Those that are lines instead of shapes are drawn for this app, as are `MOON`, `SUN` and `SEARCH`.
 
 use rune::text::Icon;
 
-use crate::state::Hub;
+use crate::hub::Hub;
+use crate::pages::Strength;
 
 pub static HOME: Icon = Icon {
     name: "dashboard-line",
@@ -79,6 +80,11 @@ pub static SOUND: Icon = Icon {
     name: "volume-up-line",
     view: 24.0,
     body: r#"<path d="M6.60282 10.0001L10 7.22056V16.7796L6.60282 14.0001H3V10.0001H6.60282ZM2 16.0001H5.88889L11.1834 20.3319C11.2727 20.405 11.3846 20.4449 11.5 20.4449C11.7761 20.4449 12 20.2211 12 19.9449V4.05519C12 3.93977 11.9601 3.8279 11.887 3.73857C11.7121 3.52485 11.3971 3.49335 11.1834 3.66821L5.88889 8.00007H2C1.44772 8.00007 1 8.44778 1 9.00007V15.0001C1 15.5524 1.44772 16.0001 2 16.0001ZM23 12C23 15.292 21.5539 18.2463 19.2622 20.2622L17.8445 18.8444C19.7758 17.1937 21 14.7398 21 12C21 9.26016 19.7758 6.80629 17.8445 5.15557L19.2622 3.73779C21.5539 5.75368 23 8.70795 23 12ZM18 12C18 10.0883 17.106 8.38548 15.7133 7.28673L14.2842 8.71584C15.3213 9.43855 16 10.64 16 12C16 13.36 15.3213 14.5614 14.2842 15.2841L15.7133 16.7132C17.106 15.6145 18 13.9116 18 12Z"/>"#,
+};
+pub static MUTED: Icon = Icon {
+    name: "volume-mute-line",
+    view: 24.0,
+    body: r#"<path d="M6.60282 10.0001L10 7.22056V16.7796L6.60282 14.0001H3V10.0001H6.60282ZM2 16.0001H5.88889L11.1834 20.3319C11.2727 20.405 11.3846 20.4449 11.5 20.4449C11.7761 20.4449 12 20.2211 12 19.9449V4.05519C12 3.93977 11.9601 3.8279 11.887 3.73857C11.7121 3.52485 11.3971 3.49335 11.1834 3.66821L5.88889 8.00007H2C1.44772 8.00007 1 8.44778 1 9.00007V15.0001C1 15.5524 1.44772 16.0001 2 16.0001ZM20.4142 12L23.9497 15.5355L22.5355 16.9497L19 13.4142L15.4645 16.9497L14.0503 15.5355L17.5858 12L14.0503 8.46447L15.4645 7.05025L19 10.5858L22.5355 7.05025L23.9497 8.46447L20.4142 12Z"/>"#,
 };
 pub static CAPTURE: Icon = Icon {
     name: "screenshot-2-line",
@@ -201,6 +207,160 @@ pub static SEARCH: Icon = Icon {
     body: r#"<circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
 };
 
+pub static CHEVRON_DOWN: Icon = Icon {
+    name: "chevron-down",
+    view: 24.0,
+    body: r#"<path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static COPY: Icon = Icon {
+    name: "copy",
+    view: 24.0,
+    body: r#"<path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static CHECK: Icon = Icon {
+    name: "check",
+    view: 24.0,
+    body: r#"<path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static ALERT: Icon = Icon {
+    name: "alert",
+    view: 24.0,
+    body: r#"<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 8v4.5M12 16h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static UNDO: Icon = Icon {
+    name: "undo",
+    view: 24.0,
+    body: r#"<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static REDO: Icon = Icon {
+    name: "redo",
+    view: 24.0,
+    body: r#"<path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static CLOSE: Icon = Icon {
+    name: "close",
+    view: 24.0,
+    body: r#"<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>"#,
+};
+pub static EYE: Icon = Icon {
+    name: "eye",
+    view: 24.0,
+    body: r#"<path d="M2.5 12C4.5 8 8 5.5 12 5.5S19.5 8 21.5 12C19.5 16 16 18.5 12 18.5S4.5 16 2.5 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static EYE_OFF: Icon = Icon {
+    name: "eye-off",
+    view: 24.0,
+    body: r#"<path d="M10 5.7Q11 5.5 12 5.5C16 5.5 19.5 8 21.5 12Q20.6 13.8 19.3 15.1M6.4 7.2Q4 9 2.5 12C4.5 16 8 18.5 12 18.5Q15 18.5 17.4 17M9.9 10.1a3 3 0 0 0 4.1 4.1M4 4l16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static ENVIRONMENT: Icon = Icon {
+    name: "environment",
+    view: 24.0,
+    body: r#"<path d="M8 5C5.5 5 6.5 11 4 12c2.5 1 1.5 7 4 7M16 5c2.5 0 1.5 6 4 7-2.5 1-1.5 7-4 7M10 12h.01M14 12h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static DIAGNOSTICS: Icon = Icon {
+    name: "diagnostics",
+    view: 24.0,
+    body: r#"<path d="M6 3.5H4V9a5 5 0 0 0 10 0V3.5h-2M9 14v1.5a5 5 0 0 0 10 0V13M19 9a2 2 0 1 0 0 4a2 2 0 1 0 0-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static CHANGES: Icon = Icon {
+    name: "changes",
+    view: 24.0,
+    body: r#"<path d="M4 5v5h5M4.5 10a8 8 0 1 1-.5 4M12 8v4.5l3 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static HEADPHONES: Icon = Icon {
+    name: "headphones",
+    view: 24.0,
+    body: r#"<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H6a2 2 0 0 1-2-2zM20 14h-3v6h1a2 2 0 0 0 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+/// A drive without moving parts: a flat board with its chips.
+pub static SOLID: Icon = Icon {
+    name: "solid-state",
+    view: 24.0,
+    body: r#"<path d="M4 7h16a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM7.5 11v2M12 11v2M16.5 11v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static STICK: Icon = Icon {
+    name: "usb-stick",
+    view: 24.0,
+    body: r#"<path d="M7 10h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM8.5 10V4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6M12 6.5v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static GLOBE: Icon = Icon {
+    name: "globe",
+    view: 24.0,
+    body: r#"<path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static LAPTOP: Icon = Icon {
+    name: "laptop",
+    view: 24.0,
+    body: r#"<path d="M4 16V6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v10zM2.5 19.5h19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static TOWER: Icon = Icon {
+    name: "tower",
+    view: 24.0,
+    body: r#"<path d="M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 7h4M10 11h4M12 17v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static MINI: Icon = Icon {
+    name: "mini-pc",
+    view: 24.0,
+    body: r#"<path d="M4 7h16a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM7 11.5h6M17 11.5v.01M6.5 16v2.5M17.5 16v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static PHONE: Icon = Icon {
+    name: "phone",
+    view: 24.0,
+    body: r#"<path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 17.5h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static CONTROLLER: Icon = Icon {
+    name: "controller",
+    view: 24.0,
+    body: r#"<path d="M7 6.5h10a5.5 5.5 0 0 1 0 11H7a5.5 5.5 0 0 1 0-11zM8 10v4M6 12h4M15.5 13.2v.01M18 10.8v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+pub static WIFI_FAIR: Icon = Icon {
+    name: "wifi-fair",
+    view: 24.0,
+    body: r#"<path d="M3.83124 10.8864C6.0635 9.08119 8.90544 8 11.9999 8C15.0944 8 17.9363 9.08119 20.1686 10.8864L18.9118 12.4424C17.023 10.9149 14.6183 10 11.9999 10C9.38151 10 6.97679 10.9149 5.08796 12.4424L3.83124 10.8864ZM6.97304 14.7763C8.34673 13.6653 10.0956 13 11.9999 13C13.9042 13 15.6531 13.6653 17.0268 14.7763L15.7701 16.3322C14.7398 15.499 13.4281 15 11.9999 15C10.5717 15 9.26002 15.499 8.22975 16.3322L6.97304 14.7763ZM10.1148 18.6661C10.63 18.2495 11.2858 18 11.9999 18C12.714 18 13.3698 18.2495 13.885 18.6661L11.9999 21L10.1148 18.6661Z"/>"#,
+};
+pub static WIFI_WEAK: Icon = Icon {
+    name: "wifi-weak",
+    view: 24.0,
+    body: r#"<path d="M6.97304 14.7763C8.34673 13.6653 10.0956 13 11.9999 13C13.9042 13 15.6531 13.6653 17.0268 14.7763L15.7701 16.3322C14.7398 15.499 13.4281 15 11.9999 15C10.5717 15 9.26002 15.499 8.22975 16.3322L6.97304 14.7763ZM10.1148 18.6661C10.63 18.2495 11.2858 18 11.9999 18C12.714 18 13.3698 18.2495 13.885 18.6661L11.9999 21L10.1148 18.6661Z"/>"#,
+};
+
+/// The waves of `NETWORK` that a network is strong enough for.
+pub fn wifi(strength: Strength) -> &'static Icon {
+    match strength {
+        Strength::Weak => &WIFI_WEAK,
+        Strength::Fair => &WIFI_FAIR,
+        Strength::Strong => &NETWORK,
+    }
+}
+
+/// The icon for a kind of device, as atmosd calls it.
+pub fn device(kind: &str) -> Option<&'static Icon> {
+    Some(match kind {
+        "Headphones" | "Headset" => &HEADPHONES,
+        "Speaker" | "Player" => &SOUND,
+        "Keyboard" => &KEYBINDINGS,
+        "Mouse" | "Touchpad" => &INPUT,
+        "Controller" => &CONTROLLER,
+        "Phone" => &PHONE,
+        "Machine" | "Display" | "Touchscreen" => &DISPLAYS,
+        "Camera" => &CAPTURE,
+        "NVMe SSD" | "SSD" => &SOLID,
+        "Hard disk" => &DISKS,
+        "USB" => &STICK,
+        _ => return None,
+    })
+}
+
+/// The icon for a kind of machine. One with its screen built in is a screen, as is any other.
+pub fn form(kind: &str) -> &'static Icon {
+    match kind {
+        "Laptop" => &LAPTOP,
+        "Desktop" => &TOWER,
+        "Mini PC" => &MINI,
+        _ => &DISPLAYS,
+    }
+}
+
 /// The sidebar icon for a hub.
 pub fn hub(hub: Hub) -> &'static Icon {
     match hub {
@@ -238,5 +398,8 @@ pub fn hub(hub: Hub) -> &'static Icon {
         Hub::Accounts => &ACCOUNTS,
         Hub::Security => &SECURITY,
         Hub::Services => &SERVICES,
+        Hub::Environment => &ENVIRONMENT,
+        Hub::Diagnostics => &DIAGNOSTICS,
+        Hub::Changes => &CHANGES,
     }
 }

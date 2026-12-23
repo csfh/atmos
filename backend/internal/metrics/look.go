@@ -1,0 +1,438 @@
+package metrics
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+const (
+	omarchyShare = "/usr/share/omarchy/"
+	omarchyState = ".local/state/omarchy/"
+	currentTheme = omarchyState + "current/theme/"
+	desktop      = "org.gnome.desktop.interface"
+)
+
+func init() {
+	Register(Choice{
+		Name: "appearance.theme", On: Every(polled), Keep: NoHistory,
+		Find:  themes,
+		Read:  func(h *Host) (string, error) { return stateLine(h, "current/theme.name") },
+		Write: func(h *Host, theme string) error { return slowly(h, "omarchy-theme-set", theme) },
+	})
+	// What the window paints itself with.
+	Register(Table{
+		Name: "appearance.colors", On: Every(polled), Key: "name",
+		Columns: []Column{TextColumn("name"), TextColumn("value")},
+		Read:    themeColors,
+	})
+	// Every installed theme with the colors that a preview of it needs.
+	Register(Table{
+		Name: "appearance.themes", On: Every(time.Minute), Key: "slug",
+		Columns: []Column{
+			TextColumn("slug"), TextColumn("name"), FlagColumn("dark"),
+			TextColumn("background").Optional(), TextColumn("foreground").Optional(), TextColumn("accent").Optional(),
+		},
+		Read: themePalettes,
+	})
+	Register(Toggle{
+		Name: "appearance.dark", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			scheme, err := setting(h, desktop, "color-scheme")
+			return scheme == "prefer-dark", err
+		},
+		Write: func(h *Host, dark bool) error {
+			scheme, theme := "prefer-light", "Adwaita"
+			if dark {
+				scheme, theme = "prefer-dark", "Adwaita-dark"
+			}
+			if err := h.Run("gsettings", "set", desktop, "gtk-theme", theme); err != nil {
+				return err
+			}
+			return h.Run("gsettings", "set", desktop, "color-scheme", scheme)
+		},
+	})
+	Register(Choice{
+		Name: "appearance.accent", On: Every(polled), Keep: NoHistory,
+		Options: []string{"blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"},
+		Read:    func(h *Host) (string, error) { return setting(h, desktop, "accent-color") },
+		Write:   func(h *Host, color string) error { return h.Run("gsettings", "set", desktop, "accent-color", color) },
+	})
+	Register(Choice{
+		Name: "appearance.wallpaper", On: Every(polled), Keep: NoHistory,
+		Find:  wallpapers,
+		Read:  wallpaper,
+		Write: func(h *Host, file string) error { return slowly(h, "omarchy-theme-bg-set", file) },
+	})
+	Offer(Action{
+		Name: "appearance.add_wallpaper", Takes: []Column{TextColumn("file")},
+		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
+		Run:  func(h *Host, a Args) (string, error) { return "", addWallpaper(h, a.Text("file")) },
+	})
+	Offer(Action{
+		Name: "appearance.remove_wallpaper", Takes: []Column{TextColumn("file")},
+		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
+		Run:  func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
+	})
+	// The same ones to look at.
+	Register(Table{
+		Name: "appearance.wallpapers", On: Every(polled), Key: "file",
+		Columns: []Column{TextColumn("file"), TextColumn("name"), TextColumn("preview"), FlagColumn("own")},
+		Read:    wallpaperPreviews, Within: previewing + previewWithin,
+	})
+	Register(Choice{
+		Name: "appearance.font", On: Every(5 * time.Second), Keep: NoHistory,
+		Find:  func(h *Host) ([]Option, error) { return optionLines(h, "omarchy-font-list") },
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-font-current") },
+		Write: func(h *Host, font string) error { return slowly(h, "omarchy-font-set", font) },
+	})
+	Register(Choice{
+		Name: "appearance.icons", On: Every(5 * time.Second), Keep: NoHistory,
+		Find:  func(h *Host) ([]Option, error) { return optionLines(h, "omarchy-icons-list") },
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-icons-current") },
+		Write: func(h *Host, icons string) error { return slowly(h, "omarchy-icons-set", icons) },
+	})
+	Register(Level{
+		Name: "appearance.text_size", Unit: Pixels, Min: 9, Max: 20, On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (float64, error) {
+			text, err := h.Text(h.Home(".config/omarchy/shell.toml"))
+			if size, ok := tomlValue(text, "font", "base-size"); err == nil && ok {
+				return strconv.ParseFloat(size, 64)
+			}
+			return 12, err // what Omarchy uses without the line
+		},
+		Write: func(h *Host, size float64) error { return slowly(h, "omarchy-display-text-size", luaValue(size)) },
+	})
+
+	Register(hyprLevel("windows.gaps_in", "general.gaps_in", Pixels, 0, 40, 1))
+	Register(hyprLevel("windows.gaps_out", "general.gaps_out", Pixels, 0, 60, 1))
+	Register(hyprLevel("windows.border", "general.border_size", Pixels, 0, 10, 1))
+	Register(hyprToggle("windows.blur", "decoration.blur.enabled"))
+	Register(hyprLevel("windows.blur_size", "decoration.blur.size", Pixels, 1, 20, 1))
+	Register(hyprToggle("windows.shadow", "decoration.shadow.enabled"))
+	Register(hyprToggle("windows.dim_inactive", "decoration.dim_inactive"))
+	Register(hyprLevel("windows.inactive_opacity", "decoration.inactive_opacity", Factor, 0.5, 1, 0.05))
+	// These three are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
+	// file would make that menu do nothing.
+	Register(Toggle{
+		Name: "windows.animations", On: Every(polled), Keep: NoHistory,
+		Read:  func(h *Host) (bool, error) { a, err := hyprOption(h, "animations.enabled"); return a.flag(), err },
+		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-animations", onOff(on)) },
+	})
+	Register(Choice{
+		Name: "windows.corners", On: Every(polled), Keep: NoHistory, Options: []string{"theme", "sharp", "rounded"},
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-corners") },
+		Write: func(h *Host, corners string) error { return h.Run("omarchy-hyprland-corners", corners) },
+	})
+	Register(Choice{
+		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: []string{"dwindle", "scrolling", "floating"},
+		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-workspace-layout-default") },
+		Write: func(h *Host, layout string) error { return h.Run("omarchy-hyprland-workspace-layout-default", layout) },
+	})
+}
+
+func opt(value, label string) Option { return Option{Value: value, Label: label} }
+
+// slowly is Run for what repaints the whole desktop.
+func slowly(h *Host, name string, args ...string) error {
+	_, err := h.Do(Do{Name: name, Args: args, Within: time.Minute})
+	return err
+}
+
+// stateLine is a file in Omarchy's state that holds one word or line.
+func stateLine(h *Host, rel string) (string, error) {
+	text, err := h.File(h.Home(omarchyState + rel))
+	return strings.TrimSpace(string(text)), err
+}
+
+// setting reads a GNOME setting, which GTK apps follow.
+func setting(h *Host, schema, key string) (string, error) {
+	v, err := line(h, "gsettings", "get", schema, key)
+	return strings.Trim(v, "'"), err
+}
+
+func optionLines(h *Host, name string, args ...string) ([]Option, error) {
+	out, err := h.Command(name, args...)
+	var options []Option
+	for l := range strings.Lines(out) {
+		if l = strings.TrimSpace(l); l != "" {
+			options = append(options, Option{Value: l, Label: l})
+		}
+	}
+	return options, err
+}
+
+// titled turns tokyo-night into Tokyo Night, as Omarchy's menus do.
+func titled(slug string) string {
+	words := strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' || r == ' ' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+func themes(h *Host) ([]Option, error) {
+	out, err := h.Command("omarchy-theme-list", "--folders")
+	var options []Option
+	for _, slug := range strings.Fields(out) {
+		options = append(options, Option{Value: slug, Label: titled(slug)})
+	}
+	return options, err
+}
+
+var colorLine = regexp.MustCompile(`^\s*(\w+)\s*=\s*"([^"]+)"`)
+
+func themeColors(h *Host) ([]Row, error) {
+	text, err := h.File(h.Home(currentTheme + "colors.toml"))
+	if err != nil {
+		return nil, err
+	}
+	var rows []Row
+	for _, c := range colorsIn(string(text)) {
+		rows = append(rows, Row{"name": c[0], "value": c[1]})
+	}
+	return rows, nil
+}
+
+// colorsIn returns the names and values in a theme's colors.toml.
+func colorsIn(text string) [][2]string {
+	var out [][2]string
+	for l := range strings.Lines(text) {
+		if found := colorLine.FindStringSubmatch(l); found != nil {
+			out = append(out, [2]string{found[1], found[2]})
+		}
+	}
+	return out
+}
+
+// themePalettes leaves the colors of a theme out when it has no colors.toml. A theme of the
+// user's own comes before one of the same name that Omarchy has, as it does for Omarchy.
+func themePalettes(h *Host) ([]Row, error) {
+	all, err := themes(h)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Row
+	for _, theme := range all {
+		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true}
+		for _, dir := range []string{h.Home(".config/omarchy/themes/"), omarchyShare + "themes/"} {
+			text, err := h.File(path.Join(dir, theme.Value, "colors.toml"))
+			if err != nil {
+				continue
+			}
+			for _, c := range colorsIn(string(text)) {
+				switch c[0] {
+				case "background", "foreground", "accent":
+					row[c[0]] = c[1]
+				case "mode":
+					row["dark"] = c[1] != "light"
+				}
+			}
+			break
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+var pictures = []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm"}
+
+// wallpaper is the picture in use, by the path that wallpapers gives it.
+func wallpaper(h *Host) (string, error) {
+	link := h.Path(h.Home(omarchyState + "current/background"))
+	target, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		return "", err
+	}
+	return "/" + strings.TrimPrefix(strings.TrimPrefix(target, h.Path("/")), "/"), nil
+}
+
+// ownWallpapers is the folder of what the user has added to the theme in use.
+func ownWallpapers(h *Host) (string, error) {
+	theme, err := stateLine(h, "current/theme.name")
+	return h.Home(".config/omarchy/backgrounds/" + theme), err
+}
+
+// wallpapers lists what comes with the theme, what the user has added to it, and the one in use.
+func wallpapers(h *Host) ([]Option, error) {
+	own, err := ownWallpapers(h)
+	if err != nil {
+		return nil, err
+	}
+	now, err := wallpaper(h)
+	if err != nil {
+		return nil, err
+	}
+	var options []Option
+	for _, dir := range []string{h.Home(currentTheme + "backgrounds"), own} {
+		names, err := h.List(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			if slices.Contains(pictures, strings.ToLower(path.Ext(name))) {
+				options = append(options, Option{Value: path.Join(dir, name), Label: pictureName(name)})
+			}
+		}
+	}
+	if !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {
+		options = append(options, Option{Value: now, Label: pictureName(now)})
+	}
+	return options, nil
+}
+
+// isPicture is whether a file that begins like this is a PNG, JPEG, WebP or GIF.
+func isPicture(start []byte) bool {
+	kinds := []string{"\x89PNG", "\xff\xd8\xff", "RIFF", "GIF8"}
+	return slices.ContainsFunc(kinds, func(k string) bool { return bytes.HasPrefix(start, []byte(k)) })
+}
+
+// isVideo is whether it is a WebM, or an MP4, which names its kind after four bytes.
+func isVideo(start []byte) bool {
+	return bytes.HasPrefix(start, []byte("\x1a\x45\xdf\xa3")) || len(start) >= 8 && string(start[4:8]) == "ftyp"
+}
+
+// addWallpaper copies a picture or a video to the user's own for this theme, and shows it.
+func addWallpaper(h *Host, file string) error {
+	file, err := chosen(h, file)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(h.Path(file))
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || !slices.Contains(pictures, strings.ToLower(path.Ext(file))) || !showable(h.Path(file)) {
+		return errors.New("choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video")
+	}
+	own, err := ownWallpapers(h)
+	if err != nil {
+		return err
+	}
+	// One that is listed already needs no copy.
+	if dir := path.Dir(file); dir != own && dir != h.Home(currentTheme+"backgrounds") {
+		if file, err = h.CopyInto(own, file); err != nil {
+			return err
+		}
+	}
+	return slowly(h, "omarchy-theme-bg-set", file)
+}
+
+// switching is how long Omarchy may take to show another wallpaper. It lets what moves end first.
+var switching = 10 * time.Second
+
+// removeWallpaper puts one that the user has added in the trash. Another is shown first if need be.
+func removeWallpaper(h *Host, file string) error {
+	own, err := ownWallpapers(h)
+	if err != nil {
+		return err
+	}
+	if path.Dir(file) != own || !h.Exists(file) {
+		return errors.New("only a wallpaper that you have added can be removed")
+	}
+	shown := func() bool {
+		now, _ := filepath.EvalSymlinks(h.Path(h.Home(omarchyState + "current/background")))
+		this, _ := filepath.EvalSymlinks(h.Path(file))
+		return now == this
+	}
+	if shown() {
+		now, err := wallpaper(h)
+		if err != nil {
+			return err
+		}
+		all, err := wallpapers(h)
+		if err != nil {
+			return err
+		}
+		other := slices.IndexFunc(all, func(o Option) bool { return o.Value != file && o.Value != now })
+		if other < 0 {
+			return errors.New("it is the only wallpaper of this theme")
+		}
+		if err := slowly(h, "omarchy-theme-bg-set", all[other].Value); err != nil {
+			return err
+		}
+		for start := time.Now(); shown(); time.Sleep(50 * time.Millisecond) {
+			if time.Since(start) > switching {
+				return errors.New("it is still in use, so it was not removed")
+			}
+		}
+	}
+	return slowly(h, "gio", "trash", file)
+}
+
+// showable is whether a file holds a picture or a video, whatever it is called.
+func showable(file string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	start := make([]byte, 12)
+	n, _ := io.ReadFull(f, start)
+	return isPicture(start[:n]) || isVideo(start[:n])
+}
+
+var pictureNumber = regexp.MustCompile(`^\d+-`)
+
+func pictureName(file string) string {
+	name := strings.TrimSuffix(path.Base(file), path.Ext(file))
+	return titled(pictureNumber.ReplaceAllString(name, ""))
+}
+
+// tomlValue finds a key in a section of the simple TOML that Omarchy's shell reads.
+func tomlValue(text, section, key string) (string, bool) {
+	inside := false
+	for l := range strings.Lines(text) {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			inside = strings.HasPrefix(l, "["+section+"]")
+			continue
+		}
+		name, value, ok := strings.Cut(l, "=")
+		if inside && ok && strings.TrimSpace(name) == key {
+			value, _, _ = strings.Cut(value, " #")
+			return strings.Trim(strings.TrimSpace(value), `"`), true
+		}
+	}
+	return "", false
+}
+
+// withTomlValue sets a key in a section, and adds either when it isn't there.
+func withTomlValue(text, section, key, value string) string {
+	entry := key + " = " + value
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	inside, after := false, -1
+	for i, l := range lines {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "[") {
+			inside = strings.HasPrefix(l, "["+section+"]")
+		}
+		if !inside || l == "" {
+			continue
+		}
+		if name, _, ok := strings.Cut(l, "="); ok && strings.TrimSpace(name) == key {
+			lines[i] = entry
+			return strings.Join(lines, "\n") + "\n"
+		}
+		after = i + 1
+	}
+	if after < 0 {
+		if text != "" {
+			lines = append(lines, "")
+		} else {
+			lines = nil
+		}
+		return strings.Join(append(lines, "["+section+"]", entry), "\n") + "\n"
+	}
+	return strings.Join(slices.Insert(lines, after, entry), "\n") + "\n"
+}

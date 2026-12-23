@@ -1,0 +1,1064 @@
+//! The parts of a page that are more than a row.
+
+use rune::color::hex;
+use rune::tok::{TextStyle, motion, space};
+use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, row, text};
+
+use crate::arrange::{self, Screen};
+use crate::hub::Hub;
+use crate::metrics::{
+    Action, AppearanceThemesRow, AppearanceWallpapersRow, BluetoothDevicesRow, Call, DisplaysConnectedRow, Metric,
+    Unit, Value, Work,
+};
+use crate::pages::{self, Drawing, WALLPAPERS};
+use crate::state::{AppState, Dialog, Span, Step, Target};
+use crate::theme::{Paint, Palette, radius, type_};
+use crate::ui::icons;
+use crate::ui::kit::{
+    CONTROL, LIVE, Pressed, Progress, ROW_PAD, Ringed, TILE_PAD, TIP_DELAY, Ui, Weight, bare, button, card,
+    charge_meter, grid, icon_button, meter, note_row, nothing, placeholder, prose, rows, safe, segmented, sentence,
+    setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped, told_whole, value_row,
+};
+use crate::ui::page::{link_row, remark, wellness_row};
+
+const UNKNOWN: &str = "—";
+
+pub fn draw(u: &Ui, drawing: Drawing) -> El {
+    match drawing {
+        Drawing::Vitals => vitals(u),
+        // A row of the page.
+        Drawing::Wellness => wellness_row(u),
+        Drawing::Quick => quick(u),
+        Drawing::Favorites => favorites(u),
+        Drawing::Threads => threads(u),
+        Drawing::Memory => memory(u),
+        Drawing::Span => span(u),
+        Drawing::Desktop => desktop(u),
+        Drawing::Themes => themes(u),
+        Drawing::Wallpapers => wallpapers(u),
+        Drawing::Accents => accents(u),
+        Drawing::Machine => machine(u),
+        // It may not be there.
+        Drawing::Arrangement => arrangement(u).unwrap_or_else(|| el().key("one-display")),
+    }
+}
+
+/// A metric as text, or a dash while there is none.
+fn shown(u: &Ui, metric: Metric) -> String {
+    u.s.metrics.value(metric).map_or(UNKNOWN.into(), |v| pages::write(metric, v))
+}
+
+/// A metric as text, or None while it is being read.
+fn read(u: &Ui, metric: Metric) -> Option<String> {
+    (!u.reading(metric)).then(|| shown(u, metric))
+}
+
+/// A line for a drawing: `text`, unless the metric has something to say about itself. None while
+/// it is being read.
+fn caption(u: &Ui, metric: Metric, text: String) -> Option<String> {
+    (!u.reading(metric)).then(|| remark(u.s.metrics.get(metric)).unwrap_or(text))
+}
+
+/// `said` in `font`, or a placeholder `w` wide in its place.
+fn line(p: Paint, key: &str, said: Option<String>, font: TextStyle, color: Color, w: f32) -> El {
+    match said {
+        None => skeleton_line(p, key, font, w),
+        Some(said) => text(said).key(key).font(font).color(color),
+    }
+}
+
+// Overview
+
+/// What the battery is doing and for how long, and that in fewer words.
+fn battery_state(u: &Ui) -> (String, String) {
+    let metrics = &u.s.metrics;
+    let time = metrics.value(Metric::BatteryTimeLeft).filter(|_| metrics.get(Metric::BatteryTimeLeft).current());
+    let time = time.map(|time| pages::write(Metric::BatteryTimeLeft, time));
+    let short = match metrics.text(Metric::BatteryState) {
+        Some("Discharging") => "On battery",
+        // As with a limit on charging.
+        Some("Waiting to charge" | "Waiting to discharge") => "Not charging",
+        Some(state) if state != "Unknown" => state,
+        _ => "Charge",
+    };
+    let long = match (short, time) {
+        ("On battery", Some(time)) => format!("{time} left"),
+        ("Charging", Some(time)) => format!("Full in {time}"),
+        _ => short.into(),
+    };
+    (long, short.into())
+}
+
+fn vitals(u: &Ui) -> El {
+    const HEIGHT: f32 = 34.0;
+    let (s, p) = (u.s, u.p);
+    let load = format!("Load {}", shown(u, Metric::SystemLoad));
+    // A caption, or less of it where a tile has no room for all.
+    let fitting = |full: String, short: String| {
+        let needs = rune::text::advance(&full, type_::CAPTION).ceil();
+        if (u.page - 2.0 * space::S3) / 3.0 - 2.0 * TILE_PAD >= needs { full } else { short }
+    };
+    // What it runs on.
+    let load = fitting(format!("{load}, {}", shown(u, Metric::HardwareThreads)), load);
+    let share = s.metrics.number(Metric::MemoryUsage).unwrap_or(0.0) / 100.0;
+    // Its share is right above it.
+    let total = format!("of {}", shown(u, Metric::MemoryTotal));
+    let used = fitting(format!("{} {total}", shown(u, Metric::MemoryUsed)), total);
+    // How full the battery is, or on a machine without one how long it has been on.
+    let battery = s.metrics.number(Metric::BatteryCharge);
+    let third = |label: &str, value, caption, visual| stat_tile(u, "vital-third", label, value, caption, visual);
+    let third = if u.reading(Metric::BatteryCharge) {
+        third("", None, None, el().key("nothing").h(HEIGHT))
+    } else if let Some(charge) = battery {
+        let (long, short) = battery_state(u);
+        third(
+            "Battery",
+            read(u, Metric::BatteryCharge),
+            caption(u, Metric::BatteryCharge, fitting(long, short)),
+            el().key("mid").h(HEIGHT).w_full().center_y().child(charge_meter(u, charge)),
+        )
+    } else {
+        let host = line(p, "hostname", read(u, Metric::SystemHostname), type_::BODY, p.t.text, 80.0);
+        third(
+            "Running for",
+            read(u, Metric::SystemUptime),
+            caption(u, Metric::SystemUptime, "Since startup".into()),
+            row().key("host").h(HEIGHT).items_end().child(host.shrink().truncate()),
+        )
+    };
+    grid(
+        "vitals",
+        3,
+        [
+            stat_tile(
+                u,
+                "vital-cpu",
+                "Processor",
+                read(u, Metric::CpuUsage),
+                caption(u, Metric::CpuUsage, load),
+                sparkline(p, "Recent processor usage", &s.recent, HEIGHT),
+            ),
+            stat_tile(
+                u,
+                "vital-memory",
+                "Memory",
+                read(u, Metric::MemoryUsage),
+                caption(u, Metric::MemoryUsage, used),
+                el().key("mid").h(HEIGHT).w_full().center_y().child(meter(p, "Memory in use", share)),
+            ),
+            third,
+        ],
+    )
+}
+
+/// What Wi-Fi or Bluetooth is connected to, which says more than that it is on.
+fn connected(s: &AppState, metric: Metric) -> Option<String> {
+    match metric {
+        Metric::NetworkWifi => s.metrics.text(Metric::NetworkWifiName).filter(|name| !name.is_empty()).map(Into::into),
+        Metric::BluetoothPowered => {
+            let mut devices = s.metrics.table::<BluetoothDevicesRow>();
+            devices.retain(|device| device.connected);
+            match devices.as_slice() {
+                [] => None,
+                [one] => Some(one.name.clone()).filter(|name| !name.trim().is_empty()),
+                more => Some(format!("{} devices", more.len())),
+            }
+        }
+        _ => None,
+    }
+}
+
+fn quick(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    let glyphs = [
+        (Metric::AppearanceDark, &icons::MOON, "Dark mode"),
+        (Metric::DisplaysNightLight, &icons::SUN, "Night light"),
+        (Metric::NotificationsDoNotDisturb, &icons::NOTIFICATIONS, "Do Not Disturb"),
+        (Metric::NetworkWifi, &icons::NETWORK, "Wi-Fi"),
+        (Metric::BluetoothPowered, &icons::BLUETOOTH, "Bluetooth"),
+        (Metric::AudioMuted, &icons::SOUND, "Mute"),
+    ];
+    let tiles = glyphs.map(|(metric, glyph, label)| {
+        let key = format!("quick {}", metric.name());
+        let failed = match s.metrics.work(metric.name()) {
+            Some(crate::metrics::Work::Failed(reason)) => Some(sentence(reason)),
+            _ => None,
+        };
+        if u.reading(metric) {
+            return tile(u, &key, glyph, label, false, None).role("group").label(format!("{label}: being read"));
+        }
+        let Some(on) = s.metrics.flag(metric) else {
+            let state = remark(s.metrics.get(metric)).unwrap_or(UNKNOWN.into());
+            return tile(u, &key, glyph, label, false, Some(&state)).role("group").label(format!("{label}: {state}"));
+        };
+        // The sound waves would say the opposite.
+        let glyph = if metric == Metric::AudioMuted && on { &icons::MUTED } else { glyph };
+        let more = failed.or_else(|| remark(s.metrics.get(metric))).or_else(|| connected(s, metric).filter(|_| on));
+        let state = more.clone().unwrap_or(if on { "On" } else { "Off" }.into());
+        // That it is on or off is told of any switch.
+        let tile = tile(u, &key, glyph, label, on, Some(&state)).ringed(p, &key).press_scale(0.98);
+        let tile = tile.description(more.as_deref().unwrap_or_default());
+        crate::ui::kit::switchable(tile, p, label, on, move |s: &mut AppState| s.metrics.set(metric, Value::Flag(!on)))
+    });
+    grid("quick", u.columns(3, 2), tiles)
+}
+
+fn favorites(u: &Ui) -> El {
+    let own_page = u.s.active_hub == Hub::Favorites;
+    let link = |hub: Hub| {
+        let link = link_row(u, hub);
+        if !own_page {
+            return link;
+        }
+        let star = star(u, hub, &format!("star-{}", hub.slug()), Some(hub.label()));
+        let link = link.min_w(0.0).grow(1.0);
+        row().key(format!("favorite-{}", hub.slug())).w_full().center_y().pr(space::S2).child(link).child(star)
+    };
+    let links: Vec<_> = u.s.favorites().into_iter().map(link).collect();
+    if links.is_empty() && own_page {
+        let how = "Press the star at the top of a page to add it here and on Home.";
+        return nothing(u.p, "nothing-yet", &icons::FAVORITES, "No favorites yet", how);
+    }
+    if links.is_empty() {
+        return rows(u.p, vec![note_row(u.p, "no-favorites", "Press the star at the top of a page to add it here.")]);
+    }
+    rows(u.p, links)
+}
+
+/// How high the bar of a thread is.
+const THREAD: f32 = 48.0;
+
+/// How busy each thread is.
+fn threads(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    let usage = s.metrics.get(Metric::CpuThreadUsage);
+    let bars = usage.by_number();
+    let frequency =
+        s.metrics.number(Metric::CpuFrequency).map(|v| format!(" at {}", Unit::Hertz.format(v))).unwrap_or_default();
+    let said = caption(
+        u,
+        Metric::CpuThreadUsage,
+        format!("{} in use across {} threads{frequency}", shown(u, Metric::CpuUsage), bars.len()),
+    );
+    card(p)
+        .key("threads-card")
+        .padding(14.0)
+        .gap(10.0)
+        .child(if said.is_none() {
+            placeholder(p, el().key("threads").w_full().h(THREAD).radius(radius::CONTROL))
+        } else {
+            thread_bars(p, &bars, usage.current())
+        })
+        .child(line(p, "caption", said, type_::HINT, p.t.text_secondary, 240.0).wrap())
+}
+
+/// One bar per processor thread, from 0 to 100 percent, in thread order. `current` is false when
+/// the values are old, which greys them.
+fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
+    const PER_ROW: usize = 64;
+    let height = THREAD;
+    let gap = if threads.len() > 24 { 3.0 } else { 5.0 };
+    let rows = threads.chunks(PER_ROW).enumerate().map(|(i, chunk)| {
+        let bars = chunk.iter().map(|&(thread, percent)| {
+            let ratio = (percent as f32 / 100.0).clamp(0.0, 1.0);
+            col()
+                .key(format!("thread-{thread}"))
+                .role("meter")
+                .label(format!("Thread {thread}"))
+                .range_value(percent, 0.0, 100.0)
+                .grow(1.0)
+                .h(height)
+                .radius(3.0)
+                .fill(p.t.control_track)
+                .clip_rounded(3.0)
+                .justify_end()
+                .motion(LIVE)
+                .child(el().key("level").w_full().h(ratio * height).fill(if current {
+                    p.level(ratio)
+                } else {
+                    p.t.control_off
+                }))
+        });
+        row().key(format!("row-{i}")).w_full().gap(gap).children(bars)
+    });
+    col().key("threads").w_full().min_h(height).gap(6.0).children(rows)
+}
+
+fn memory(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    let share = (s.metrics.number(Metric::MemoryUsage).unwrap_or(0.0) / 100.0).clamp(0.0, 1.0) as f32;
+    let widest = rune::text::advance("88.8 GB", type_::VALUE).ceil();
+    // What has a color is a part of the bar.
+    let entry = |key: &'static str, color: Option<Color>, label: &str, value| {
+        let dot = |color| el().key("dot").size(8.0, 8.0).radius(2.0).fill(color).a11y_hidden();
+        // The rest of the bar is nearly as light as the card.
+        let edge = |dot: El| if key == "free" { dot.border(p.hair, p.t.control_off) } else { dot };
+        row()
+            .key(key)
+            .gap(6.0)
+            .center_y()
+            .children(color.map(dot).map(edge))
+            .child(text(label).key("label").font(type_::HINT).color(p.t.text_secondary))
+            // As wide with every reading, so that nothing beside it moves.
+            .child(line(p, "value", value, type_::VALUE, p.t.text, widest).min_w(widest))
+    };
+    // How much there is in all is told as text. Both of these are from the same reading.
+    let free = match (s.metrics.number(Metric::MemoryUsed), s.metrics.number(Metric::MemoryUsage)) {
+        (Some(used), Some(share)) if share > 0.0 => {
+            let free = used * (100.0 - share).max(0.0) / share;
+            Some(pages::write(Metric::MemoryUsed, &Value::Number(free)))
+        }
+        // Why there is none is the same for both.
+        (None, _) => read(u, Metric::MemoryUsed),
+        _ => read(u, Metric::MemoryUsage),
+    };
+    let bar = el().key("bar").w_full().h(14.0).radius(4.0).fill(p.t.control_track).clip_rounded(4.0).motion(LIVE);
+    let legend = row()
+        .key("legend")
+        .gaps(space::S1, space::S6)
+        .flex_wrap()
+        .child(entry("used", Some(p.level(share)), "In use", read(u, Metric::MemoryUsed)))
+        .child(entry("free", Some(p.t.control_track), "Free", free))
+        .child(entry("swap", None, "In swap", read(u, Metric::MemorySwapUsed)));
+    card(p)
+        .key("memory-card")
+        .padding(14.0)
+        .gap(space::S3)
+        .child(bar.child(el().key("used").w_frac(stepped(share)).h(14.0).fill(p.level(share))))
+        .child(legend)
+}
+
+/// How far back the charts of a section go.
+pub fn span(u: &Ui) -> El {
+    let options = Span::ALL.map(|span| crate::metrics::Offered::new(span.label(), span.label()));
+    let choose = |s: &mut AppState, label: &str| {
+        s.look_back(Span::ALL.into_iter().find(|span| span.label() == label).unwrap_or_default());
+    };
+    segmented(u.p, "span", "How far back", &options, u.s.span.label(), choose)
+}
+
+// Look
+
+/// How many themes show before "Show all".
+const THEMES: usize = 9;
+
+/// The installed themes as small windows painted in their own colors, the active one first.
+fn themes(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    let mut all = s.metrics.table::<AppearanceThemesRow>();
+    let now = s.metrics.text(Metric::AppearanceTheme).unwrap_or_default().to_string();
+    if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
+        let blank = |i: usize| {
+            col()
+                .key(format!("theme-{i}"))
+                .padding(6.0)
+                .gap(space::S2)
+                .radius(radius::CARD)
+                .border(p.hair, p.t.card_border)
+                .child(placeholder(p, el().key("preview").w_full().h(72.0).radius(radius::CONTROL)))
+                .child(skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0))
+        };
+        // As many as the last time. Omarchy comes with more than show at first.
+        let count = s.prefs.lists.get(Metric::AppearanceThemes.name()).map_or(THEMES + 1, |room| room.rows);
+        let blanks = grid("themes", u.columns(3, 2), (0..THEMES.min(count.max(1))).map(blank));
+        let more = || row().key("more").w_full().justify_center().child(skeleton(p, "reading", 120.0, CONTROL));
+        return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > THEMES).then(more));
+    }
+    let Some(chosen) = all.iter().position(|t| t.slug == now) else {
+        let said =
+            remark(s.metrics.get(Metric::AppearanceThemes)).or_else(|| remark(s.metrics.get(Metric::AppearanceTheme)));
+        return rows(
+            p,
+            vec![value_row(u, "no-themes", "Themes", "", &said.unwrap_or(format!("{now} is not installed")), false)],
+        );
+    };
+    let lead = s.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first)).unwrap_or(chosen);
+    let first = all.remove(lead);
+    let lead = first.slug.clone();
+    all.insert(0, first);
+    let count = all.len();
+    let shown = if s.shown.contains_key("themes") { count } else { THEMES.min(count) };
+    all.truncate(shown);
+    // How a change went is told on the card that was picked, if it shows.
+    let attempt = s.metrics.attempt(Metric::AppearanceTheme);
+    let told = attempt.is_some_and(|(tried, _)| all.iter().any(|t| *tried == Value::Text(t.slug.clone())));
+    let cards = all.into_iter().map(|theme| {
+        let work = attempt.filter(|(tried, _)| **tried == Value::Text(theme.slug.clone())).map(|(_, work)| work);
+        theme_card(u, theme, &now, &lead, work)
+    });
+    let mut out = col().key("themes-block").w_full().gap(space::S3);
+    if !told && let Some(Work::Failed(reason)) = s.metrics.work(Metric::AppearanceTheme.name()) {
+        out = out.child(prose(p, &sentence(reason)).key("outcome").font(type_::HINT).color(p.danger).wrap_anywhere());
+    }
+    // Arrow keys press the radios they come to. Applying a theme on the way to another is too
+    // much, so these are cells, which wait for Space.
+    out = out.child(grid("themes", u.columns(3, 2), cards).role("grid").label("Theme").focus_group());
+    if shown < count {
+        let more = button(p, "more-themes", &format!("Show all {count} themes"), Weight::Quiet, true).pressed(
+            move |s: &mut AppState| {
+                s.shown.insert("themes".into(), count);
+            },
+        );
+        out = out.child(row().key("more").w_full().justify_center().child(more));
+    }
+    out
+}
+
+/// `lead` is the theme that comes first, and `work` how picking this one is going.
+fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: Option<&Work>) -> El {
+    let p = u.p;
+    let q = Paint::new(Palette::of(&theme), false, 1.0 / p.hair);
+    let line = |key: &'static str, w: f32, c: Color| el().key(key).size(w, 4.0).radius(2.0).fill(c);
+    let side = col()
+        .key("side")
+        .w(34.0)
+        .h_full()
+        .fill(q.sidebar)
+        .px(7.0)
+        .pt(10.0)
+        .gap(6.0)
+        .child(line("s1", 20.0, q.accent))
+        .child(line("s2", 16.0, q.t.control_off))
+        .child(line("s3", 18.0, q.t.control_off));
+    let main = col()
+        .key("main")
+        .grow(1.0)
+        .padding(10.0)
+        .gap(7.0)
+        .child(line("m1", 44.0, q.t.text))
+        .child(line("m2", 64.0, q.t.text_secondary))
+        .child(el().key("mcard").w_full().grow(1.0).radius(4.0).fill(q.t.card).border(p.hair, q.t.card_border));
+    let preview = row()
+        .key("preview")
+        .w_full()
+        .h(72.0)
+        .fill(q.t.bg)
+        .radius(radius::CONTROL)
+        .border(p.hair, p.t.card_border)
+        .clip_rounded(radius::CONTROL)
+        .child(side)
+        .child(main);
+    let (slug, lead) = (theme.slug.clone(), lead.to_string());
+    let on = theme.slug == now;
+    choice_card(
+        u,
+        &pages::theme_place(&theme.slug),
+        (&theme.name, None),
+        on,
+        preview,
+        (work, "Applying…"),
+        move |s| {
+            if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
+                s.first_theme.get_or_insert(lead.clone());
+                s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
+            }
+        },
+    )
+}
+
+/// Puts first what was in use and would be cut off behind the others. What is in sight stays where
+/// it is when it is chosen.
+fn in_sight(all: &mut Vec<AppearanceWallpapersRow>, used: &[&str]) {
+    let at = |file: &str| all.iter().position(|w| w.file == file);
+    let used: Vec<usize> = used.iter().filter_map(|file| at(file)).collect();
+    // Each that goes first may push out another.
+    let mut first = Vec::new();
+    loop {
+        let room = WALLPAPERS.saturating_sub(first.len());
+        let cut: Vec<usize> = used.iter().copied().filter(|at| *at >= room).collect();
+        if cut.len() == first.len() {
+            break;
+        }
+        first = cut;
+    }
+    let mut rest: Vec<_> = std::mem::take(all).into_iter().map(Some).collect();
+    let first: Vec<_> = first.into_iter().filter_map(|at| rest[at].take()).collect();
+    all.extend(first.into_iter().chain(rest.into_iter().flatten()).take(WALLPAPERS));
+}
+
+/// The wallpapers of this theme in small.
+fn wallpapers(u: &Ui) -> El {
+    const TABLE: Metric = Metric::AppearanceWallpapers;
+    const METRIC: Metric = Metric::AppearanceWallpaper;
+    let (s, p) = (u.s, u.p);
+    let columns = u.columns(3, 2);
+    // As a screen is.
+    let screen = || el().key("preview").w_full().aspect_ratio(16.0 / 9.0).radius(radius::CONTROL);
+    let more = |inner: El| row().key("more").w_full().justify_center().child(inner);
+    let block = |cards: El, rest: Option<El>| {
+        let hint =
+            prose(p, "From the theme, and what you add. Yours are in `~/.config/omarchy/backgrounds`.").key("hint");
+        let hint = hint.font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().shrink().min_w(0.0);
+        let hint = row().key("where").w_full().px(space::S1).child(hint);
+        col().key("wallpapers-block").w_full().gap(space::S3).child(cards).children(rest).child(hint)
+    };
+    if u.reading(TABLE) || u.reading(METRIC) {
+        let blank = |i: usize| {
+            let name = skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0);
+            let card = col().key(format!("wallpaper-{i}")).padding(6.0).gap(space::S2).radius(radius::CARD);
+            card.border(p.hair, p.t.card_border).child(placeholder(p, screen())).child(name)
+        };
+        let count = s.prefs.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
+        let blanks = grid("wallpapers", columns, (0..WALLPAPERS.min(count)).map(blank));
+        let rest = (count > WALLPAPERS).then(|| more(skeleton(p, "reading", 120.0, CONTROL)));
+        return block(blanks, rest);
+    }
+    let mut all = s.metrics.table::<AppearanceWallpapersRow>();
+    let now = s.metrics.text(METRIC).unwrap_or_default();
+    if all.is_empty() || s.metrics.value(METRIC).is_none() {
+        let said = remark(s.metrics.get(TABLE)).or_else(|| remark(s.metrics.get(METRIC)));
+        return rows(p, vec![note_row(p, "no-wallpapers", &said.unwrap_or("No wallpapers".into()))]);
+    }
+    let count = all.len();
+    if !s.shown.contains_key("wallpapers") && count > WALLPAPERS {
+        let mut used: Vec<_> = s.used_wallpapers.iter().map(String::as_str).collect();
+        if !used.contains(&now) {
+            used.insert(0, now);
+            used.truncate(WALLPAPERS);
+        }
+        in_sight(&mut all, &used);
+    }
+    let attempt = s.metrics.attempt(METRIC);
+    let shown = all.len();
+    let keys: Vec<_> = all.iter().map(|w| format!("wallpaper-{}", safe(&w.file))).collect();
+    let cards = all.into_iter().enumerate().map(|(i, w)| {
+        let image = match w.preview.is_empty() {
+            true => None,
+            false => s.pictures.borrow_mut().of(w.preview.as_ref()),
+        };
+        let preview = match image {
+            Some(image) if image.is_ready() => {
+                screen().pixels_fit(image.pixels(), rune::SurfaceFit::Fill).border(p.hair, p.t.card_border)
+            }
+            // It is in a moment.
+            Some(_) => screen().fill(p.t.control_track),
+            None => screen()
+                .fill(p.t.control_track)
+                .center()
+                .child(icon(&icons::APPEARANCE, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden()),
+        };
+        let work = attempt.filter(|(tried, _)| **tried == Value::Text(w.file.clone())).map(|(_, work)| work);
+        let (key, on) = (&keys[i], w.file == now);
+        let removal = Call::new(Action::AppearanceRemoveWallpaper).with("file", w.file.as_str());
+        let work = match s.metrics.work(&removal.key()) {
+            Some(going @ (Work::Busy | Work::Failed(_))) => (Some(going), "Removing…"),
+            _ => (work, "Applying…"),
+        };
+        let remove = w.own.then(|| remove_button(u, key, &w.name, on, removal));
+        let card = choice_card(u, key, (&w.name, remove), on, preview, work, move |s| {
+            if s.metrics.text(METRIC) != Some(&w.file) {
+                s.metrics.set(METRIC, Value::Text(w.file.clone()));
+            }
+        });
+        // Whoever removes it goes on from the one beside it.
+        match keys.get(i + 1).or(keys[..i].last()) {
+            Some(beside) => card.focus_return(beside.as_str()),
+            None => card,
+        }
+    });
+    let cards = grid("wallpapers", columns, cards).role("grid").label("Wallpaper").focus_group();
+    let rest = (shown < count).then(|| {
+        let all = button(p, "more-wallpapers", &format!("Show all {count} wallpapers"), Weight::Quiet, true);
+        more(all.pressed(move |s: &mut AppState| {
+            s.shown.insert("wallpapers".into(), count);
+        }))
+    });
+    block(cards, rest)
+}
+
+/// Takes away a wallpaper that the user has added, after asking.
+fn remove_button(u: &Ui, card: &str, name: &str, shown: bool, call: Call) -> El {
+    let (key, about) = (format!("{card} remove"), name.to_string());
+    let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 20.0);
+    // No card is higher for having one.
+    let button = button.my(-3.0).pressed({
+        let key = key.clone();
+        move |s: &mut AppState| {
+            s.note_focus(Some(&key));
+            let next = if shown { ", and another wallpaper is shown" } else { "" };
+            s.ask(Dialog {
+                title: format!("Remove {about}?"),
+                body: format!("The file goes to the trash{next}."),
+                fields: Vec::new(),
+                button: "Remove".into(),
+                danger: true,
+                target: Target::Run(call.clone()),
+                step: Step::Asking,
+            });
+        }
+    });
+    tipped(u, button, &key, "Remove", (Side::Top, TIP_DELAY))
+}
+
+/// Something to choose by its looks. `work` is how it is going, and what to call that meanwhile.
+/// `extra` stands beside its name.
+fn choice_card(
+    u: &Ui,
+    key: &str,
+    (name, extra): (&str, Option<El>),
+    on: bool,
+    preview: El,
+    (work, going): (Option<&Work>, &str),
+    pick: impl Fn(&mut AppState) + 'static,
+) -> El {
+    let p = u.p;
+    // Over the picture, so that no card grows.
+    let failed = match work {
+        Some(Work::Failed(reason)) => Some(
+            col()
+                .key("failed")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .px(space::S2)
+                .justify_center()
+                .radius(radius::CONTROL)
+                .fill(p.t.card)
+                .border(p.hair, p.t.card_border)
+                .transition(Transition::opacity())
+                .child(
+                    told_whole(
+                        u,
+                        prose(p, &sentence(reason)).font(type_::HINT).color(p.danger).wrap_anywhere().max_lines(4),
+                        &format!("{key} outcome"),
+                        &bare(&sentence(reason)),
+                        type_::HINT,
+                    )
+                    .live_region(rune::LiveRegion::Polite),
+                ),
+        ),
+        _ => None,
+    };
+    // Omarchy takes a moment, for a theme more than one.
+    let busy = (work == Some(&Work::Busy))
+        .then(|| text(going).key("busy").font(type_::CAPTION).color(p.t.text_secondary).enter_delay(0.4));
+    col()
+        .key(key)
+        .role("gridcell")
+        .label(name.to_string())
+        .checked(on)
+        .focusable(true)
+        .focus_selected(on)
+        .ringed(p, key)
+        .padding(6.0)
+        .gap(space::S2)
+        .radius(radius::CARD)
+        .fill(match on {
+            // What a search led to.
+            _ if u.s.sought.as_deref() == Some(key) => p.selected,
+            true => p.t.card,
+            false => Color::TRANSPARENT,
+        })
+        .border(if on { 2.0 } else { p.hair }, if on { p.accent } else { p.t.card_border })
+        .hover(p.t.hover)
+        .press_scale(0.98)
+        .on_press(pick)
+        .child(
+            col()
+                .key("picture")
+                .w_full()
+                // Or its edge shows around the reason.
+                .child(preview.opacity(if failed.is_some() { 0.0 } else { 1.0 }))
+                .children(failed),
+        )
+        .child(
+            row()
+                .key("caption")
+                .w_full()
+                .px(space::S1)
+                .pb(2.0)
+                .gap(space::S2)
+                .center_y()
+                .child(told_whole(
+                    u,
+                    text(name)
+                        .font(type_::LABEL)
+                        .color(if on { p.t.text } else { p.t.text_secondary })
+                        .group_color(p.t.text)
+                        .grow(1.0)
+                        .truncate()
+                        .a11y_hidden(),
+                    &format!("{key} name"),
+                    name,
+                    type_::LABEL,
+                ))
+                .children(busy)
+                .children(extra),
+        )
+}
+
+/// GNOME's accents, which apps draw in these.
+const ACCENTS: [(&str, &str); 9] = [
+    ("blue", "#3584e4"),
+    ("teal", "#2190a4"),
+    ("green", "#3a944a"),
+    ("yellow", "#c88800"),
+    ("orange", "#ed5b00"),
+    ("red", "#e62d42"),
+    ("pink", "#d56199"),
+    ("purple", "#9141ac"),
+    ("slate", "#6f8396"),
+];
+
+/// The accents apps can have, with a ring that glides to the chosen one.
+pub fn accents(u: &Ui) -> El {
+    const METRIC: Metric = Metric::AppearanceAccent;
+    let (s, p) = (u.s, u.p);
+    let label = "Accent of apps";
+    let hint = "For apps built with GTK. This window follows the theme.";
+    if u.reading(METRIC) {
+        return setting_row(p, METRIC.name(), label, hint, &Progress::default(), skeleton(p, "reading", 258.0, 18.0));
+    }
+    let Some(now) = s.metrics.text(METRIC) else {
+        let said = remark(s.metrics.get(METRIC)).unwrap_or_default();
+        return value_row(u, METRIC.name(), label, "", &said, false);
+    };
+    let (dot, gap, ring) = (18.0, 12.0, 26.0);
+    let inset = (ring - dot) / 2.0;
+    let mut dots =
+        row().key("swatches").role("radiogroup").label(label).focus_group().gap(gap).mr(inset).motion(motion::SNAPPY);
+    if let Some(chosen) = ACCENTS.iter().position(|(name, _)| *name == now) {
+        dots = dots.child(
+            el().key("ring")
+                .size(ring, ring)
+                .absolute(chosen as f32 * (dot + gap) - inset, -inset)
+                .radius(ring / 2.0)
+                .border(2.0, p.accent)
+                .lead(Spring::new(0.22, 0.0), Spring::new(0.28, 0.0))
+                .a11y_hidden(),
+        );
+    }
+    for (name, color) in ACCENTS {
+        let spoken = pages::option_label(METRIC, name);
+        let key = format!("accent-{name}");
+        let dot = el()
+            .key(key.clone())
+            .role("radio")
+            .label(spoken.clone())
+            .checked(name == now)
+            .focusable(true)
+            .focus_selected(name == now)
+            // Clear of the ring around the chosen one.
+            .ringed_at(inset, p, &key)
+            .size(dot, dot)
+            .radius(dot / 2.0)
+            .fill(hex(color).unwrap_or(p.accent))
+            .hover(p.t.hover)
+            .press_scale(0.92)
+            .on_press(move |s: &mut AppState| s.metrics.set(METRIC, Value::Text(name.into())));
+        dots = dots.child(tipped(u, dot, &key, &spoken, (Side::Top, TIP_DELAY)));
+    }
+    let progress = Progress::of(u, [METRIC.name()]);
+    setting_row(p, METRIC.name(), label, hint, &progress, dots.description(progress.about(hint)))
+}
+
+/// The wallpaper in use, in small, once there is something to see.
+fn wallpaper(u: &Ui) -> Option<rune::Image> {
+    let now = u.s.metrics.text(Metric::AppearanceWallpaper)?;
+    let all = u.s.metrics.table::<AppearanceWallpapersRow>();
+    let used = all.iter().find(|w| w.file == now && !w.preview.is_empty())?;
+    u.s.pictures.borrow_mut().of(used.preview.as_ref()).filter(rune::Image::is_ready)
+}
+
+/// The desktop these settings describe, at about 40% scale: bar, gaps, borders, corners, tiling
+/// and blur. Hyprland puts the inner gap on both sides of a window, so neighbours sit two apart.
+fn desktop(u: &Ui) -> El {
+    const SCALE: f32 = 0.4;
+    let (s, p) = (u.s, u.p);
+    let number = |metric: Metric| s.moved(&metric.into()).or(s.metrics.number(metric)).unwrap_or(0.0);
+    let px = |metric| number(metric).max(0.0) as f32 * SCALE;
+    let between = px(Metric::WindowsGapsIn) * 2.0;
+    let border = number(Metric::WindowsBorder) as f32;
+    // Hyprland's own radius when it rounds. What a theme asks for isn't known here.
+    let round = if s.metrics.text(Metric::WindowsCorners) == Some("rounded") { 10.0 * SCALE } else { 0.0 };
+    let blur = s.metrics.flag(Metric::WindowsBlur) == Some(true);
+
+    let window = |key: &'static str, focused: bool| {
+        let line = |key: &'static str, w: f32, strong: bool| {
+            el().key(key).h(4.0).w_frac(w).radius(2.0).fill(if strong { p.t.text_secondary } else { p.t.control_off })
+        };
+        let mut w = col()
+            .key(key)
+            .grow(1.0)
+            .min_h(0.0)
+            .w_full()
+            .padding(space::S3)
+            .gap(7.0)
+            .radius(round)
+            .clip_rounded(round)
+            // Over any wallpaper what is in it has to stand out.
+            .fill(p.t.bg.alpha(0.9))
+            .child(line("l1", 0.35, focused))
+            .child(line("l2", 0.6, false))
+            .child(line("l3", 0.5, false));
+        if blur {
+            w = w.backdrop_blur(px(Metric::WindowsBlurSize) * 1.5);
+        }
+        if border > 0.0 {
+            // Below about 1 pt the border stops reading as one, so the preview rounds up.
+            w = w.border((border * SCALE).max(1.0), if focused { p.accent } else { p.text_tertiary.alpha(0.6) });
+        }
+        w
+    };
+
+    let stack = |key: &'static str, share: f32| col().key(key).grow(share).min_w(0.0).h_full().gap(between);
+    let tiles = row().key("tiles").grow(1.0).min_h(0.0).min_w(0.0).padding(px(Metric::WindowsGapsOut)).gap(between);
+    let tiles = match s.metrics.text(Metric::WindowsLayout) {
+        Some("scrolling") => tiles
+            .child(stack("left", 1.0).child(window("w1", true)))
+            .child(stack("middle", 1.0).child(window("w2", false)))
+            .child(stack("right", 0.35).child(window("w3", false))),
+        Some("floating") => tiles
+            .padding(26.0)
+            .gap(18.0)
+            .child(stack("left", 1.0).pb(40.0).child(window("w1", true)))
+            .child(stack("right", 0.8).pt(34.0).child(window("w2", false))),
+        _ => {
+            let split = row()
+                .key("split")
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .gap(between)
+                .child(stack("split-a", 1.0).child(window("w3", false)))
+                .child(stack("split-b", 1.0).child(window("w4", false)));
+            tiles
+                .child(stack("left", 1.0).child(window("w1", true)))
+                .child(stack("right", 1.0).child(window("w2", false)).child(split))
+        }
+    };
+
+    let position = s.metrics.text(Metric::BarPosition).unwrap_or("top");
+    let upright = matches!(position, "left" | "right");
+    let see_through = match s.metrics.text(Metric::BarBackground) {
+        Some("none") => 0.0,
+        Some("glassy") => 0.45,
+        _ => 1.0,
+    };
+    let dots = (0..4).map(|i| {
+        let (long, short) = if i == 0 { (12.0, 5.0) } else { (5.0, 5.0) };
+        let (w, h) = if upright { (short, long) } else { (long, short) };
+        el().key(format!("ws-{i}")).size(w, h).radius(2.5).fill(if i == 0 { p.accent } else { p.t.text_secondary })
+    });
+    let bar = if upright {
+        col().w(px(Metric::BarWidth)).h_full().py(space::S2).items_center()
+    } else {
+        row().w_full().h(px(Metric::BarHeight)).px(space::S2).center_y()
+    };
+    let bar = bar.key("bar").gap(space::S1).fill(p.sidebar.alpha(see_through)).children(dots);
+
+    let hue = |h: f32, l: f32| oklch(if p.dark { l } else { l + 0.38 }, 0.06, h);
+    let screen = if upright { row() } else { col() };
+    let screen = screen
+        .key("screen")
+        .role("image")
+        .label("Preview of the bar, window spacing, borders, and tiling")
+        .w_full()
+        .h(248.0)
+        .radius(radius::CARD)
+        .clip_rounded(radius::CARD)
+        .border(p.hair, p.t.card_border)
+        .motion(motion::SNAPPY)
+        .linear_gradient(125.0, [(0.0, hue(265.0, 0.34)), (0.55, hue(300.0, 0.38)), (1.0, hue(340.0, 0.44))]);
+    // It fades in over the colors, which stay for one without a preview.
+    let wallpaper = wallpaper(u).map(|image| {
+        let layer = el().key("wallpaper").absolute(0.0, 0.0).w_full().h_full().a11y_hidden();
+        // It covers the line around the screen.
+        let layer = layer.radius(radius::CARD).border(p.hair, p.t.card_border);
+        layer.pixels_fit(image.pixels(), rune::SurfaceFit::Fill).transition(Transition::opacity())
+    });
+    let screen = screen.children(wallpaper);
+    let bar = (s.metrics.flag(Metric::BarVisible) != Some(false)).then_some(bar);
+    if matches!(position, "bottom" | "right") {
+        screen.child(tiles).children(bar)
+    } else {
+        screen.children(bar).child(tiles)
+    }
+}
+
+/// Words in as many lines as they need to be no wider than `room`.
+fn lines(words: &str, room: f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in words.split(' ') {
+        match lines.last_mut() {
+            Some(line) if rune::text::advance(&format!("{line} {word}"), type_::CAPTION) <= room => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.into()),
+        }
+    }
+    lines
+}
+
+/// Where the displays are, to be dragged to where they stand. One alone has nothing to be beside.
+pub fn arrangement(u: &Ui) -> Option<El> {
+    const HEIGHT: f32 = 240.0;
+    /// What stays free around them, wherever one goes.
+    const EDGE: f32 = 8.0;
+    /// How near an edge has to be to another to line up with it.
+    const SNAP: f32 = 8.0;
+    let (s, p) = (u.s, u.p);
+    let rows = s.metrics.table::<DisplaysConnectedRow>();
+    let now = arrange::screens(&rows);
+    let framed = |ground: El, hint: El| {
+        let hint = row().key("arrangement-hint").w_full().px(ROW_PAD).py(space::S2).child(hint.key("hint"));
+        card(p).key("arrangement").clip_rounded(radius::CARD).child(ground).child(hint)
+    };
+    let ground = el().key("displays-ground").w_full().h(HEIGHT).fill(p.t.control_track);
+    if rows.is_empty() && u.reading(Metric::DisplaysConnected) {
+        // Its room, if there were several the last time.
+        return pages::had_several_displays(s).then(|| framed(ground, skeleton_line(p, "hint", type_::HINT, 224.0)));
+    }
+    if now.len() < 2 {
+        return None;
+    }
+    let work = s.arranged.as_ref().filter(|a| a.from == now).map(|a| (a, s.metrics.work(&a.key)));
+    let busy = matches!(work, Some((_, Some(Work::Busy))));
+    let (shown, failed) = match work {
+        Some((_, Some(Work::Failed(reason)))) => (now.clone(), Some(sentence(reason))),
+        Some((moved, _)) => (moved.to.clone(), None),
+        None => (now.clone(), None),
+    };
+
+    let width = u.page;
+    let [left, top, right, bottom] = arrange::around(&shown).map(|v| v as f32);
+    let [across, down] = arrange::reach(&shown).map(|v| v as f32);
+    let scale = ((width / 2.0 - EDGE) / across).min((HEIGHT / 2.0 - EDGE) / down);
+    let origin = [(width - (left + right) * scale) / 2.0, (HEIGHT - (top + bottom) * scale) / 2.0];
+    let points = move |by: [f32; 2]| by.map(|v| (v / scale).round() as i32);
+    let snap = (SNAP / scale) as i32;
+
+    let held = s.held.as_ref().filter(|(name, _)| !busy && shown.iter().any(|s| s.name == *name));
+    // While one is held the others show how they will be, seen from the first of them.
+    let landing = held.map(|(name, by)| {
+        let next = arrange::moved(&shown, name, points(*by), snap);
+        let first = shown.iter().zip(&next).find(|(s, _)| s.name != *name);
+        let over = first.map_or([0, 0], |(was, is)| [was.x - is.x, was.y - is.y]);
+        next.into_iter().map(|n| Screen { x: n.x + over[0], y: n.y + over[1], ..n }).collect::<Vec<_>>()
+    });
+    let place = |s: &Screen| {
+        let at = [origin[0] + s.x as f32 * scale, origin[1] + s.y as f32 * scale];
+        // A line of the ground stays between them.
+        let size = [s.w, s.h].map(|v| (v as f32 * scale - 3.0).max(12.0));
+        el().absolute(at[0] + 1.5, at[1] + 1.5).size(size[0], size[1]).radius(6.0)
+    };
+    let screen = |(i, at): (usize, &Screen)| {
+        let by = held.filter(|(name, _)| *name == at.name).map(|(_, by)| *by);
+        let row = rows.iter().find(|row| row.name == at.name);
+        let name = row.map_or(at.name.clone(), |row| pages::display_name(row, &rows));
+        let spot = landing.as_ref().filter(|_| by.is_none()).and_then(|next| next.get(i)).unwrap_or(at);
+        let key = safe(&format!("display {}", at.name));
+        // Rune doesn't center what it wraps.
+        let room = (spot.w as f32 * scale - 3.0 - 2.0 * space::S1).max(0.0);
+        let words = lines(&name, room).into_iter().enumerate().map(|(i, line)| {
+            text(line).key(format!("name-{i}")).font(type_::CAPTION).color(p.t.text).max_w(room).truncate()
+        });
+        let words = col().key("name").items_center().a11y_hidden().children(words);
+        let mut one = place(spot)
+            .key(key.clone())
+            .role("button")
+            .label(name)
+            .description("The arrow keys move it.")
+            .focusable(true)
+            .ringed(p, &key)
+            .motion(motion::SNAPPY)
+            .center()
+            .clip_rounded(6.0)
+            .fill(p.raised)
+            .border(p.hair, p.t.card_border)
+            .child(words);
+        if let Some([dx, dy]) = by {
+            // It stays in sight when the pointer leaves the drawing.
+            let stay = |by: f32, from: f32, long: f32, room: f32| by.clamp(-from, (room - from - long).max(-from));
+            let dx = stay(dx, origin[0] + at.x as f32 * scale, at.w as f32 * scale, width);
+            let dy = stay(dy, origin[1] + at.y as f32 * scale, at.h as f32 * scale, HEIGHT);
+            one = one.offset(dx, dy).border(2.0, p.accent).shadow(4.0, 12.0, p.t.shadow);
+        }
+        if busy {
+            return one;
+        }
+        let (all, own, from) = (shown.clone(), at.name.clone(), now.clone());
+        let hand = if by.is_some() { Cursor::Grabbing } else { Cursor::Grab };
+        let one =
+            one.hover(p.t.hover).cursor(hand).on_drag(move |s: &mut AppState, d: &mut rune::Drag, tx| match d.phase {
+                rune::Phase::Down => {}
+                rune::Phase::Move => {
+                    s.held = Some((own.clone(), [d.dx, d.dy]));
+                    tx.instant();
+                }
+                rune::Phase::Up => {
+                    let dropped = s.held.take().filter(|_| !d.cancelled());
+                    let Some((name, by)) = dropped else { return };
+                    let next = arrange::moved(&all, &name, points(by), snap);
+                    if next != all {
+                        s.arrange(from.clone(), next);
+                    }
+                }
+            });
+        let (all, own, from) = (shown.clone(), at.name.clone(), now.clone());
+        one.on_key(move |s: &mut AppState, ev: &rune::KeyEvent, _| {
+            let way = match ev.key {
+                rune::Key::Left => [-1, 0],
+                rune::Key::Right => [1, 0],
+                rune::Key::Up => [0, -1],
+                rune::Key::Down => [0, 1],
+                _ => return false,
+            };
+            if ev.mods != rune::Mods::default() {
+                return false;
+            }
+            if let Some(next) = arrange::stepped(&all, &own, way) {
+                s.arrange(from.clone(), next);
+            }
+            true
+        })
+    };
+    let is_held = |s: &Screen| held.is_some_and(|(name, _)| *name == s.name);
+    let (over, under): (Vec<_>, Vec<_>) = shown.iter().enumerate().partition(|(_, s)| is_held(s));
+    // Where the one that is held goes when it is let go.
+    let spot = landing.as_ref().and_then(|next| next.iter().find(|s| is_held(s)));
+    let spot = spot.map(|s| place(s).key("landing").fill(p.accent.alpha(0.18)).border(p.hair, p.accent).a11y_hidden());
+    let ground = ground
+        // One that is dragged farther doesn't cover the words below.
+        .clip_rounded(0.0)
+        .children(under.into_iter().map(&screen))
+        .children(spot)
+        .children(over.into_iter().map(&screen));
+    let hint = match failed {
+        Some(reason) => {
+            let words = text(reason.clone()).font(type_::HINT).color(p.danger).truncate();
+            told_whole(u, words, "arrangement failed", &reason, type_::HINT).live_region(rune::LiveRegion::Polite)
+        }
+        None => text("Drag them to how they stand on your desk.").font(type_::HINT).color(p.t.text_secondary),
+    };
+    Some(framed(ground, hint))
+}
+
+// Device
+
+fn machine(u: &Ui) -> El {
+    let p = u.p;
+    // Nothing until it is known, or it would show one machine and then another.
+    let form = icons::form(u.s.metrics.text(Metric::HardwareForm).unwrap_or_default());
+    let drawn = (!u.reading(Metric::HardwareForm)).then(|| icon(form, 28.0).key("glyph").color(p.accent_text));
+    let glyph = row()
+        .key("machine")
+        .size(56.0, 56.0)
+        .center()
+        .radius(radius::CARD)
+        .fill(p.t.control_track)
+        .a11y_hidden()
+        .children(drawn);
+    let model = caption(u, Metric::HardwareModel, shown(u, Metric::HardwareModel));
+    let system = read(u, Metric::SystemHostname).zip(read(u, Metric::SystemKernel));
+    let system = system.map(|(host, kernel)| format!("{host}, Linux {kernel}"));
+    let identity = col()
+        .key("identity")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(space::S1)
+        .child(line(p, "model", model, type_::HEADING, p.t.text, 180.0).truncate())
+        .child(line(p, "system", system, type_::BODY, p.t.text_secondary, 240.0).truncate());
+    card(p).key("hero-card").child(row().key("hero").padding(18.0).gap(18.0).center_y().child(glyph).child(identity))
+}

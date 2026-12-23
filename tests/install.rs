@@ -26,9 +26,12 @@ impl Home {
         let home = Home(std::env::temp_dir().join(format!("atmos-install-{name}-{}", std::process::id())));
         fs::create_dir_all(home.0.join("fake")).unwrap();
         fs::create_dir_all(home.0.join("run")).unwrap();
-        let systemctl = home.0.join("fake/systemctl");
-        fs::write(&systemctl, SYSTEMCTL).unwrap();
-        fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
+        // Nothing here may ask for a password.
+        for (name, script) in [("systemctl", SYSTEMCTL), ("pkexec", "#!/bin/sh\n")] {
+            let program = home.0.join("fake").join(name);
+            fs::write(&program, script).unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         home
     }
 
@@ -71,8 +74,7 @@ impl Home {
         for dir in [".local/bin", ".local/share", ".config"] {
             walk(&self.0.join(dir), &mut found);
         }
-        let mut found: Vec<_> =
-            found.iter().map(|p| p.strip_prefix(&self.0).unwrap().display().to_string()).collect();
+        let mut found: Vec<_> = found.iter().map(|p| p.strip_prefix(&self.0).unwrap().display().to_string()).collect();
         found.sort();
         found
     }
@@ -270,12 +272,172 @@ fn reset_takes_back_only_what_is_atmos() {
     assert!(fs::read_to_string(backup.join(".config/hypr/atmos.lua")).unwrap().contains("workspaces begin"));
     assert!(home.atmos(&["reset", "--yes"]).contains("Nothing to reset"));
 
+    // What this Atmos writes.
+    put(".config/hypr/hyprland.lua", "require(\"mine\")\nrequire(\"hypr.atmos\")\n");
+    put(
+        ".config/hypr/atmos.lua",
+        "-- Settings changed in Atmos.\nhl.config({ general = { gaps_in = 5 } }) -- atmos:general.gaps_in\n",
+    );
+    put(".config/atmos/window.json", "{}");
+    put(".config/atmos/atmosd.json", "{}");
+    put(".config/atmos/profiles/evening.json", "{}");
+    put(".config/autostart/mine.desktop", "[Desktop Entry]\n");
+    put(".config/autostart/theirs.desktop", "[Desktop Entry]\nX-Atmos=true\nHidden=true\n");
+    put(".config/systemd/user/atmos-updates.timer", "# Written by Atmos.\n[Timer]\n");
+    put(".config/systemd/user/atmos-updates.service", "# Written by Atmos.\n[Service]\n");
+    home.atmos(&["reset", "--yes"]);
+    assert_eq!(read(".config/hypr/hyprland.lua"), "require(\"mine\")\n");
+    let left: Vec<_> = home.installed().into_iter().filter(|f| !f.starts_with(".config/hypr/")).collect();
+    assert_eq!(left, [".config/autostart/mine.desktop"]);
+    assert!(!home.0.join(".config/atmos").exists());
+    assert!(read("systemctl").contains("disable --now atmos-updates.timer"));
+
     // Lines the user added to atmos.lua keep it, and keep it loaded.
     put(".config/hypr/hyprland.lua", main);
     put(".config/hypr/atmos.lua", &format!("{window}mine()\n\n{}", block("windows")));
     home.atmos(&["reset", "--yes"]);
     assert_eq!(read(".config/hypr/atmos.lua"), format!("{window}mine()\n"));
     assert!(read(".config/hypr/hyprland.lua").contains("require(\"hypr.atmos\")\n"));
+}
+
+/// On a made-up machine, atmosd sets back what it changed, but not what somebody changed since.
+#[test]
+fn reset_sets_values_back() {
+    let home = Home::new("back");
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = home.0.join("root");
+    let copied =
+        Command::new("cp").arg("-r").arg(package.join("backend/internal/metrics/testdata/before")).arg(&root).status();
+    assert!(copied.unwrap().success());
+    fs::create_dir_all(home.0.join("run/atmos")).unwrap();
+    let socket = home.0.join("run/atmos/atmosd.sock");
+    let atmosd = package.join("bin/atmosd");
+    let mut running = Command::new(&atmosd)
+        .arg("--root")
+        .arg(&root)
+        .arg("--socket")
+        .arg(&socket)
+        .arg("--state")
+        .arg(home.0.join(".local/state/atmos"))
+        .arg("daemon")
+        .spawn()
+        .unwrap();
+    while !socket.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let set = |key: &str, value: &str| {
+        let fields = format!(r#"{{"key": "{key}", "value": {value}}}"#);
+        let socket = socket.to_str().unwrap();
+        let out = home.run(&atmosd, &["--socket", socket, "ask", "metrics.set", &fields]);
+        assert!(out.status.success(), "{key}: {out:?}");
+    };
+    // What the made-up display is after each command.
+    let desktop = root.join("hyprland.json");
+    let was = fs::read_to_string(&desktop).unwrap();
+    let monitor = |line: &str, scale: &str, turn: &str| {
+        let to = was.replace("\"scale\": 1.5667", &format!("\"scale\": {scale}"));
+        let to = to.replace("\"transform\": 0", &format!("\"transform\": {turn}"));
+        assert_ne!(to, was);
+        let effect = root.join("effects").join(line);
+        fs::create_dir_all(&effect).unwrap();
+        fs::write(effect.join("hyprland.json"), to).unwrap();
+    };
+    monitor("omarchy-hyprland-monitor-scaling --monitor eDP-1 2", "2", "0");
+    monitor("omarchy-hyprland-monitor-rotate --monitor eDP-1 90", "2", "1");
+    monitor("omarchy-hyprland-monitor-rotate --monitor eDP-1 0", "2", "0");
+    monitor("omarchy-hyprland-monitor-scaling --monitor eDP-1 1.57", "1.5667", "1");
+    let run = |op: &str, fields: &str| {
+        let out = home.run(&atmosd, &["--socket", socket.to_str().unwrap(), "ask", op, fields]);
+        assert!(out.status.success(), "{fields}: {out:?}");
+    };
+    let shown = |key: &str| home.atmos(&["get", key]).trim().split('\t').next_back().unwrap().to_string();
+    let (width, lock) = (shown("bar.width"), shown("idle.lock"));
+    set("bar.width", "40");
+    set("bar.width", "44");
+    set("bar.height", "32");
+    set("idle.lock", "900");
+    set("idle.dim", "120");
+    assert_ne!((shown("bar.width"), shown("idle.lock")), (width.clone(), lock.clone()));
+    let bar = root.join("home/user/.config/omarchy/shell.toml");
+    fs::write(&bar, fs::read_to_string(&bar).unwrap().replace("size-horizontal = 32", "size-horizontal = 46")).unwrap();
+
+    run("actions.run", r#"{"key": "displays.set_scale", "value": {"display": "eDP-1", "scale": "2"}}"#);
+    run("trials.keep", r#"{"key": "displays.set_scale eDP-1"}"#);
+    run("actions.run", r#"{"key": "displays.set_rotation", "value": {"display": "eDP-1", "rotation": "90"}}"#);
+    run("trials.keep", r#"{"key": "displays.set_rotation eDP-1"}"#);
+
+    let said = home.atmos(&["reset", "--yes"]);
+    let turned = said.find("set the rotation of Built-in display back from 90° to 0°");
+    let scaled = said.find("set the scale of Built-in display back from 2× to 1.57×");
+    assert!(turned.is_some() && turned < scaled, "{said}");
+    let trials = home
+        .run(&atmosd, &["--socket", socket.to_str().unwrap(), "ask", "metrics.get", r#"{"names": ["atmos.trials"]}"#]);
+    assert!(!String::from_utf8_lossy(&trials.stdout).contains("displays."), "it would go back: {trials:?}");
+    let did = fs::read_to_string(root.join("did")).unwrap();
+    assert!(
+        did.contains("monitor-rotate --monitor eDP-1 0\n") && did.contains("monitor-scaling --monitor eDP-1 1.57\n"),
+        "{did}"
+    );
+    assert!(said.contains("set Bar: Width back from 44 px to 34 px"), "{said}");
+    assert_eq!((shown("bar.width"), shown("idle.lock")), (width, lock));
+    assert_eq!(shown("bar.height"), "46 px");
+    assert!(said.contains("set Idle: Dim the screen after back from 2 min to Never"), "{said}");
+    assert!(!root.join("home/user/.config/atmos/atmosd.json").exists());
+    assert!(!home.atmos(&["reset", "--yes"]).contains("set "));
+
+    // An agent talks to the same atmosd.
+    let ask = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"names":["bar.width"]}}}"#;
+    let atmos = env!("CARGO_BIN_EXE_atmos");
+    let out = home.run(Path::new("sh"), &["-c", &format!("echo '{ask}' | {atmos} mcp")]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains(r#"\":34"#), "{out:?}");
+    running.kill().unwrap();
+    running.wait().unwrap();
+}
+
+/// The script that installs the first release also brings the next, under the name it has.
+#[test]
+fn a_release_is_installed_and_updated() {
+    let home = Home::new("release");
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = home.0.join("out");
+    let arch = std::env::consts::ARCH;
+    // Newest first, as GitHub lists them, after one of the original.
+    let publish = |version: &str| {
+        let file = format!("atmos-{version}-linux-{arch}.tar.gz");
+        let script = format!(
+            r#"set -e; mkdir -p '{out}/{version}'; cd '{out}/{version}'; mkdir in; cp '{atmos}' '{atmosd}' in; tar -C in -I "gzip -1" -cf {file} atmos atmosd; sha256sum {file} > SHA256SUMS
+            printf '[{{"browser_download_url": "file://{out}/v9/atmos-v9.tar.gz"}}, {{"browser_download_url": "file://{out}/{version}/{file}"}}]' > '{out}/releases'"#,
+            out = out.display(),
+            atmos = env!("CARGO_BIN_EXE_atmos"),
+            atmosd = package.join("bin/atmosd").display(),
+        );
+        assert!(Command::new("sh").args(["-c", &script]).status().unwrap().success());
+        out.join(version).join(file)
+    };
+    let releases = format!("ATMOS_RELEASES=file://{}/releases", out.display());
+    let install = |extra: &str| {
+        let script = package.join("install.sh");
+        home.run(Path::new("env"), &[&releases, extra, "sh", script.to_str().unwrap()])
+    };
+    let update = || home.run(Path::new("env"), &[&releases, env!("CARGO_BIN_EXE_atmos"), "update"]);
+
+    assert!(!update().status.success(), "it updated what isn't installed");
+    publish(env!("CARGO_PKG_VERSION"));
+    let said = install("ATMOS_NAME=prefs");
+    assert!(said.status.success(), "{said:?}");
+    assert_eq!(home.installed(), expected("prefs"));
+
+    let said = update();
+    assert!(String::from_utf8_lossy(&said.stdout).contains("is the newest"), "{said:?}");
+    let archive = publish("99.0.0");
+    let said = update();
+    assert!(String::from_utf8_lossy(&said.stdout).contains("Downloading Atmos 99.0.0"), "{said:?}");
+    assert_eq!(home.installed(), expected("prefs"));
+
+    fs::write(archive, "something else").unwrap();
+    let said = update();
+    assert!(!said.status.success() && String::from_utf8_lossy(&said.stderr).contains("is damaged"), "{said:?}");
+    home.atmos(&["uninstall"]);
 }
 
 /// Whoever reads the output may stop early. The work is done all the same.

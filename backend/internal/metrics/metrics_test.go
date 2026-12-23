@@ -2,8 +2,16 @@ package metrics
 
 import (
 	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"maps"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,39 +19,78 @@ import (
 	"github.com/csfh/atmos/backend/internal/rustgen"
 )
 
-// Every metric is read from testdata/before, then a second later from testdata/after, and must
-// give what expected.json says.
+var update = flag.Bool("update", false, "write what the metrics give to expected.json, to be looked through")
+
+// machine is a made-up laptop with the files of rounds laid over each other.
+func machine(t *testing.T, rounds ...string) string {
+	root := t.TempDir()
+	for _, round := range rounds {
+		if out, err := exec.Command("cp", "-a", "testdata/"+round+"/.", root).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	return root
+}
+
+type expectation struct {
+	Reason  string          `json:"reason,omitempty"`
+	Values  metric.Values   `json:"values,omitempty"`
+	Rows    []metric.Row    `json:"rows,omitempty"`
+	Options []metric.Option `json:"options,omitempty"`
+}
+
+// Every metric is read from testdata/before, then a second later with testdata/after on top, and
+// must give what expected.json says.
 func TestEveryMetricReadsItsFixture(t *testing.T) {
 	data, err := os.ReadFile("testdata/expected.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var expected map[string]struct {
-		Values metric.Values
-		Rows   []metric.Row
-	}
+	var expected map[string]expectation
 	if err := json.Unmarshal(data, &expected); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
-	before, after := metric.NewHost("testdata/before", now), metric.NewHost("testdata/after", now.Add(time.Second))
-	after.SetCollecting(func() (bool, error) { return true, nil })
-	before.SetCollecting(func() (bool, error) { return true, nil })
+	now := time.UnixMilli(1_800_000_000_000)
+	before, after := metric.NewHost(machine(t, "before"), now), metric.NewHost(machine(t, "before", "after"), now.Add(time.Second))
+	for _, h := range []*metric.Host{before, after} {
+		h.SetCollecting(func() (bool, error) { return true, nil })
+	}
+	got := map[string]expectation{}
 	for _, m := range metric.All() {
+		r, err := m.Replay(before, after)
+		if err != nil && r.State != metric.Unavailable {
+			t.Errorf("%s: %v", m.Name, err)
+		}
+		// Through JSON, so that both sides have the same types.
+		text, _ := json.Marshal(expectation{r.Reason, r.Values, r.Rows, r.Options})
+		var e expectation
+		_ = json.Unmarshal(text, &e)
+		got[m.Name] = e
 		want, ok := expected[m.Name]
-		if !ok {
-			t.Errorf("%s has no fixture: add its files to testdata and its values to expected.json", m.Name)
-			continue
+		switch {
+		case *update:
+		case !ok:
+			t.Errorf("%s has no fixture: add its files to testdata and run the test with -update", m.Name)
+		case !reflect.DeepEqual(e, want):
+			t.Errorf("%s: got %+v, want %+v", m.Name, e, want)
 		}
 		delete(expected, m.Name)
-		got, err := m.Replay(before, after)
-		if err != nil {
-			t.Errorf("%s: %v", m.Name, err)
-			continue
+	}
+	if *update {
+		names := slices.Sorted(maps.Keys(got))
+		out := []byte("{\n")
+		for i, name := range names {
+			value, _ := json.Marshal(got[name])
+			out = fmt.Appendf(out, "  %q: %s", name, value)
+			if i < len(names)-1 {
+				out = append(out, ',')
+			}
+			out = append(out, '\n')
 		}
-		if !reflect.DeepEqual(got.Values, want.Values) || !reflect.DeepEqual(got.Rows, want.Rows) {
-			t.Errorf("%s: got %v %v, want %v %v", m.Name, got.Values, got.Rows, want.Values, want.Rows)
+		if err := os.WriteFile("testdata/expected.json", append(out, "}\n"...), 0o644); err != nil {
+			t.Fatal(err)
 		}
+		return
 	}
 	for name := range expected {
 		t.Errorf("expected.json has %s, which is not registered", name)
@@ -55,7 +102,7 @@ func TestTheRustSideIsUpToDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != rustgen.Source(metric.All()) {
+	if string(got) != rustgen.Source(metric.All(), metric.Actions()) {
 		t.Error("src/metrics/generated.rs is out of date: run `just build`")
 	}
 }
@@ -88,6 +135,647 @@ func TestAMachineWithoutBluetoothSaysSo(t *testing.T) {
 			if r, _ := m.Replay(metric.NewHost(dir, time.Now())); r.State != metric.Unavailable || r.Reason != "no Bluetooth adapter" {
 				t.Errorf("got %+v", r)
 			}
+		}
+	}
+}
+
+// A device that a scan has found can still be paired for a while after it.
+func TestPairable(t *testing.T) {
+	type device = map[string]any
+	objects := metric.Objects{"/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": true}}}
+	for name, about := range map[string]device{
+		"Heard":             {"RSSI": int16(-60)},
+		"Heard a while ago": {},
+		"Failed to pair":    {"Trusted": true},
+		"Failed, and back":  {"Trusted": true, "RSSI": int16(-40)},
+		"Paired":            {"Paired": true, "RSSI": int16(-50)},
+		"":                  {"RSSI": int16(-70)},
+	} {
+		about["Address"], about["Name"] = "of "+name, name
+		objects["/org/bluez/hci0/dev_"+name] = map[string]map[string]any{"org.bluez.Device1": about}
+	}
+	var got []string
+	for _, row := range pairable(objects) {
+		got = append(got, row["name"].(string))
+	}
+	if want := []string{"Failed, and back", "Heard", "Heard a while ago"}; !slices.Equal(got, want) {
+		t.Errorf("%q, not %q", got, want)
+	}
+}
+
+// The switch of an agent is about the account that it is used with.
+func TestBluetoothKind(t *testing.T) {
+	for icon, want := range map[any]string{"audio-headset": "Headset", "unknown": "", nil: "", "network-wireless": ""} {
+		if got := bluetoothKind(map[string]any{"Icon": icon}); got != want {
+			t.Errorf("%v is %q, not %q", icon, got, want)
+		}
+	}
+}
+
+func TestAgentAccounts(t *testing.T) {
+	connected := func(files map[string]string) map[any]any {
+		root := machine(t, "before")
+		for path, text := range files {
+			if err := os.MkdirAll(filepath.Dir(root+path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(root+path, []byte(text), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, err := agentList(metric.NewHost(root, time.Now()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		on := map[any]any{}
+		for _, row := range rows {
+			on[row["id"]] = row["connected"]
+		}
+		return on
+	}
+	const asks = "omarchy-agent-account-home"
+	atmos := `{"mcpServers": {"atmos": {}}}`
+	for name, c := range map[string]struct {
+		files        map[string]string
+		claude, grok bool
+	}{
+		"one account": {nil, true, true},
+		"the first of them": {map[string]string{
+			"/usr/bin/" + asks: "", "/commands/" + asks + " claude": "", "/commands/" + asks + " grok": "\n",
+		}, true, true},
+		"others, not connected": {map[string]string{
+			"/usr/bin/" + asks: "", "/commands/" + asks + " claude": "/data/work\n", "/commands/" + asks + " grok": "/data/work\n",
+		}, false, false},
+		"another, connected": {map[string]string{
+			"/usr/bin/" + asks: "", "/commands/" + asks + " claude": "/data/work\n", "/data/work/.claude.json": atmos,
+		}, true, true},
+		"a folder of one's own": {map[string]string{"/environment": "HOME=/home/user CLAUDE_CONFIG_DIR=/data/own"}, false, true},
+	} {
+		on := connected(c.files)
+		if on["claude"] != c.claude || on["grok"] != c.grok {
+			t.Errorf("%s: %v", name, on)
+		}
+	}
+}
+
+func TestDisplayTitle(t *testing.T) {
+	for want, m := range map[string]monitor{
+		"ASUSTek PA32QCV":           {Name: "DP-1", Make: "ASUSTek COMPUTER INC", Model: "PA32QCV"},
+		"Dell U2723QE":              {Name: "DP-2", Make: "Dell Inc.", Model: "U2723QE"},
+		"Samsung Odyssey G9":        {Name: "DP-3", Make: "Samsung Electric Company", Model: "Odyssey G9"},
+		"Shenzhen Some VX1":         {Name: "DP-4", Make: "Shenzhen Some Co., Ltd.", Model: "VX1"},
+		"Electronics X":             {Name: "DP-5", Make: "Electronics", Model: "X"},
+		"Built-in display":          {Name: "eDP-1", Make: "BOE", Model: "0x0BCA"},
+		"What it says about itself": {Name: "HDMI-A-1", Description: "What it says about itself"},
+	} {
+		if got := m.title(); got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+}
+
+func TestDispatched(t *testing.T) {
+	for want, b := range map[string][2]string{
+		"":                         {"__lua", ""},
+		"Runs a command":           {"HL.Dispatcher(exec_cmd)", "476"},
+		"Runs foot -e top":         {"exec", "foot -e top"},
+		"Close the window":         {"killactive", ""},
+		"Movefocus l":              {"movefocus", "l"},
+		"Workspace toggle special": {"HL.Dispatcher(workspace.toggle_special)", "12"},
+	} {
+		if got := dispatched(b[0], b[1]); got != want {
+			t.Errorf("%v: %q, not %q", b, got, want)
+		}
+	}
+}
+
+func TestSlotName(t *testing.T) {
+	for name, want := range map[string]string{
+		"P0 CHANNEL A DIMM 0": "Channel A, DIMM 0",
+		"P1 CHANNEL A DIMM 0": "Processor 1, channel A, DIMM 0",
+		"ChannelA-DIMM0":      "ChannelA-DIMM0",
+	} {
+		if got := slotName(name); got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+}
+
+func TestFlatpakSize(t *testing.T) {
+	for text, want := range map[string]float64{"474.7\u00a0MB": 474.7e6, "1.2 GB": 1.2e9, "12 kB": 12e3, "": 0, "?": 0, "3 things": 0} {
+		if got := flatpakSize(text); got != want {
+			t.Errorf("%q: %v, not %v", text, got, want)
+		}
+	}
+}
+
+func TestWholeDevices(t *testing.T) {
+	rows := wholeDevices(map[string][]string{
+		"Mouse": {
+			"drop-inc.-ctrl-v2-mouse", "drop-inc.-ctrl-v2-consumer-control-1", "razer-razer-viper-1", "razer-razer-viper-mouse",
+			"razer-razer-viper-keyboard-1", "logitech-mx-master-3", "usb-optical-mouse", "some-touchpad", "ydotoold-virtual-device-1",
+		},
+		"Keyboard": {
+			"power-button", "video-bus", "logitech-brio-consumer-control", "hl-virtual-keyboard-fcitx5", "ydotoold-virtual-device",
+			"drop-inc.-ctrl-v2", "drop-inc.-ctrl-v2-keyboard", "drop-inc.-ctrl-v2-system-control", "drop-inc.-ctrl-v2-consumer-control",
+			"razer-razer-viper", "razer-razer-viper-keyboard", "at-translated-set-2-keyboard", "",
+		},
+		"Tablet": {"wacom-one"},
+	}, nil)
+	var got []string
+	for _, r := range rows {
+		got = append(got, fmt.Sprint(r["kind"], ": ", r["name"]))
+	}
+	want := []string{
+		"Keyboard: At Translated Set 2 Keyboard", "Keyboard: Drop Ctrl V2",
+		"Mouse: Logitech Mx Master 3", "Mouse: Razer Viper", "Mouse: Usb Optical Mouse", "Tablet: Wacom One", "Touchpad: Some Touchpad",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestProgramName(t *testing.T) {
+	root := t.TempDir()
+	for pid, line := range map[string]string{
+		"1": "/usr/lib/xdg-desktop-portal-hyprland\x00",
+		"2": "/bin/bash\x00/usr/bin/omarchy-launch-screensaver\x00force\x00",
+		"3": "/opt/some where/superwhisper-indicator --type=renderer --dir=/a/b",
+		"4": "/usr/lib/firefox/firefox\x00-contentproc\x00",
+		"5": "",
+	} {
+		file := filepath.Join(root, "proc", pid, "cmdline")
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := metric.NewHost(root, time.Now())
+	for _, c := range [][3]string{
+		{"1", "xdg-desktop-por", "xdg-desktop-portal-hyprland"},
+		{"2", "omarchy-launch-", "omarchy-launch-screensaver"},
+		{"3", "superwhisper-in", "superwhisper-indicator"},
+		{"4", "Isolated Web Co", "Isolated Web Co"},
+		{"5", "kworker/u64:3-e", "kworker/u64:3-e"},
+		{"6", "xdg-desktop-por", "xdg-desktop-por"},
+		{"1", "xdg-desktop", "xdg-desktop"},
+	} {
+		if got := programName(h, c[0], c[1]); got != c[2] {
+			t.Errorf("%q is called %q, not %q", c[1], got, c[2])
+		}
+	}
+}
+
+func TestChargeLimit(t *testing.T) {
+	for there, want := range map[string]string{"true": "this machine can't limit charging", "false": "no battery"} {
+		root := t.TempDir()
+		for name, text := range map[string]string{
+			"commands/omarchy-battery-limit status": "unsupported\n",
+			"dbus/org.freedesktop.UPower.json": `{"/org/freedesktop/UPower/devices/DisplayDevice": {
+				"org.freedesktop.UPower.Device": {"IsPresent": ` + there + `, "Percentage": 81}}}`,
+		} {
+			file := filepath.Join(root, name)
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := metric.NewHost(root, time.Now()).Value("battery.charge_limit"); err == nil || err.Error() != want {
+			t.Errorf("with a battery %s: %v", there, err)
+		}
+	}
+}
+
+func TestTouchpads(t *testing.T) {
+	device := func(name, properties, keys string) string {
+		return "N: Name=\"" + name + "\"\nB: PROP=" + properties + "\nB: KEY=" + keys + "\n\n"
+	}
+	got := touchpads(device("bcm5974", "5", "e520 10000 0 0 0 0") + // An Apple one.
+		device("Some Mouse", "0", "ff0000 0 0 0 0") +
+		device("Screen", "2", "e520 10000 0 0 0 0") +
+		device("Everything", "0", "ffff ffff ffff ffff ffff ffff") +
+		device("Buttons", "0", "4000"))
+	if !slices.Equal(got, []string{"bcm5974"}) {
+		t.Errorf("%q", got)
+	}
+	rows := wholeDevices(map[string][]string{"Mouse": {"bcm5974", "some-mouse"}}, got)
+	if len(rows) != 2 || rows[1]["kind"] != "Touchpad" || rows[1]["id"] != "bcm5974" {
+		t.Error(rows)
+	}
+}
+
+func TestAudioOptions(t *testing.T) {
+	node := func(about, sent, nick, card string) audioNode {
+		return audioNode{Name: about, Description: about, Properties: map[string]string{
+			"device.profile.description": sent, "node.nick": nick, "device.nick": card,
+		}}
+	}
+	var got []string
+	for _, o := range audioOptions([]audioNode{
+		node("Navi 21/23 HDMI/DP Audio Controller Digital Stereo (HDMI 5) [PA32QCV]", "Digital Stereo (HDMI 5)", "PA32QCV", "HDA ATI HDMI"),
+		node("Navi 21/23 HDMI/DP Audio Controller Digital Stereo (HDMI 2)", "Digital Stereo (HDMI 2)", "HDA ATI HDMI", "HDA ATI HDMI"),
+		node("Seiren V3 Analog Stereo", "Analog Stereo", "Seiren V3", "Seiren V3"),
+		node("Card Analog Stereo", "Analog Stereo", "Card", "Card"),
+		node("Card Digital Stereo (IEC958)", "Digital Stereo (IEC958)", "Card", "Card"),
+		{Description: "Headset"},
+	}) {
+		got = append(got, o.Label)
+	}
+	want := []string{
+		"PA32QCV (display)", "Navi 21/23 HDMI/DP Audio Controller", "Seiren V3",
+		"Card Analog Stereo", "Card Digital Stereo (IEC958)", "Headset",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}
+
+// A browser is one program, a shell and what it runs are two.
+func TestPrograms(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	top := "top - 10:00:00\n\n PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n"
+	for _, p := range []struct{ pid, name, parent, job, exe, cpu string }{
+		{"10", "browser", "1", "10", "/browser", "1.0"},
+		{"11", "browser", "10", "10", "/browser", "2.0"},
+		{"12", "Web (a) Content", "11", "10", "/browser", "40.0"}, // by what it runs
+		{"13", "cat", "10", "10", "/cat", "0.0"},
+		{"20", "bash", "1", "20", "/bash", "5.0"},
+		{"21", "bash", "20", "21", "/bash", "6.0"}, // a script, which is a job of its own
+		{"30", "kworker/1", "2", "0", "", "0.0"},
+		{"31", "kworker/1", "30", "0", "", "0.0"},
+		{"40", "server", "1", "40", "", "0.0"}, // somebody else's
+		{"41", "helper", "40", "40", "", "0.0"},
+	} {
+		write("proc/"+p.pid+"/stat", fmt.Sprintf("%s (%s) S %s %s 1 0", p.pid, p.name, p.parent, p.job))
+		if p.exe != "" {
+			if err := os.Symlink(p.exe, filepath.Join(root, "proc", p.pid, "exe")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		top += fmt.Sprintf("%s user 20 0 9 100 60 S %s 0.1 0:01 %s\n", p.pid, p.cpu, p.name)
+	}
+	// One that ended before it could be asked about.
+	top += "50 user 20 0 9 100 60 S 0.0 0.1 0:01 browser\n"
+	write("commands/top -b -n 2 -d 0.5 -w 512 -e k -E k", top)
+	h := metric.NewHost(root, time.Now())
+	rows, err := processes(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[any][3]any{}
+	for _, row := range rows {
+		got[row["pid"]] = [3]any{row["cpu"], row["memory"], row["parts"]}
+	}
+	const kb = 1024.0
+	alone := func(cpu float64) [3]any { return [3]any{cpu, 100 * kb, 1.0} }
+	want := map[any][3]any{
+		"10": {43.0, 180 * kb, 3.0}, "13": alone(0), "20": alone(5), "21": alone(6), "30": alone(0), "31": alone(0),
+		"40": alone(0), "41": alone(0), "50": alone(0),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, not %v", got, want)
+	}
+	if first := rows[0]["pid"]; first != "10" {
+		t.Errorf("%v is first, but the browser is the busiest", first)
+	}
+	for first, want := range map[string][]string{"10": {"11", "12"}, "11": {"12"}, "12": nil, "20": nil, "50": nil, "99": nil} {
+		if got := partsOf(h, first); !slices.Equal(got, want) {
+			t.Errorf("the parts of %s are %v, not %v", first, got, want)
+		}
+	}
+}
+
+func TestArrange(t *testing.T) {
+	root := machine(t, "before")
+	file := filepath.Join(root, "hyprland.json")
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]json.RawMessage{}
+	if err := json.Unmarshal(text, &said); err != nil {
+		t.Fatal(err)
+	}
+	// Beside the built-in one, of 1440 by 960 points, one that stands upright, and two without a place.
+	said["monitors all"] = json.RawMessage(`[
+		{"name": "eDP-1", "width": 2256, "height": 1504, "scale": 1.5667},
+		{"name": "DP-1", "width": 3840, "height": 2160, "x": 1440, "scale": 2, "transform": 1, "mirrorOf": "none"},
+		{"name": "DP-2", "width": 1920, "height": 1080, "scale": 1, "disabled": true},
+		{"name": "DP-3", "width": 1920, "height": 1080, "scale": 1, "mirrorOf": "eDP-1"}]`)
+	if text, err = json.Marshal(said); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, text, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "Displays: DP-1=1440x0 eDP-1=0x0 → DP-1=0x-960 eDP-1=1080x0"
+	if got := rearranged(metric.NewHost(root, time.Now()), "eDP-1=1080x0 DP-1=0x-960"); got != want {
+		t.Errorf("it logs %q, not %q", got, want)
+	}
+	for to, want := range map[string]string{
+		"eDP-1=0x0 DP-1=1440x0":           "",
+		"DP-1=0x-960 eDP-1=1080x0":        "",
+		"eDP-1=0x0 DP-1=1400x0":           "eDP-1 and DP-1 would overlap",
+		"eDP-1=0x0 DP-1=1500x0":           "every display has to touch another",
+		"eDP-1=0x0 DP-1=1440x960":         "every display has to touch another", // at a corner
+		"eDP-1=0x0":                       "the displays have changed",
+		"eDP-1=0x0 eDP-1=1440x0":          "the displays have changed",
+		"eDP-1=0x0 DP-2=1440x0":           "the displays have changed",
+		"eDP-1=0x0 DP-1=1440x0;reboot":    `"DP-1=1440x0;reboot" is no place`,
+		"eDP-1=0x0 DP-1=":                 `"DP-1=" is no place`,
+		"eDP-1=0x0 DP-1=99999999999999x0": `"DP-1=99999999999999x0" is no place`,
+	} {
+		_ = os.Remove(filepath.Join(root, "did"))
+		h := metric.NewHost(root, time.Now())
+		got := ""
+		if err := place(h, to); err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("%s: %q, not %q", to, got, want)
+		}
+		did := strings.TrimSpace(strings.Join(h.Did(), "\n"))
+		if ran := did == "omarchy-hyprland-monitor-layout "+to; ran != (want == "") {
+			t.Errorf("%s ran %q", to, did)
+		}
+	}
+}
+
+func TestOwner(t *testing.T) {
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"etc/passwd":    "root:x:0:0::/root:/bin/sh\nsystemd-resolve:x:974:974::/:/bin/nologin\nsystemd-timesync:x:973:973::/:/bin/nologin\n",
+		"proc/5/status": "Name:\tresolved\nUid:\t974\t974\t974\t974\n",
+		"proc/6/status": "Name:\tnobody knows\nUid:\t61000\t61000\t61000\t61000\n",
+	} {
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := metric.NewHost(root, time.Now())
+	for _, c := range [][3]string{
+		{"1", "root", "root"}, {"5", "systemd+", "systemd-resolve"}, {"6", "systemd+", "systemd+"},
+		{"7", "systemd+", "systemd+"}, {"8", "999", "account 999"},
+	} {
+		if got := owner(h, c[0], c[1]); got != c[2] {
+			t.Errorf("process %s of %s is of %q, not %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+func TestInReach(t *testing.T) {
+	for networks, want := range []string{"No network is in reach.", "One network is in reach.", "2 networks are in reach."} {
+		if got := inReach(networks); got != want {
+			t.Errorf("%d: %q, not %q", networks, got, want)
+		}
+	}
+}
+
+func TestFirmwareDate(t *testing.T) {
+	for date, want := range map[string]string{
+		"07/08/2026": "2026-07-08",
+		"12/31/09":   "2009-12-31",
+		"2024-05-01": "2024-05-01",
+		"31/12/2026": "31/12/2026",
+		"May 2024":   "May 2024",
+	} {
+		if got := firmwareDate(date); got != want {
+			t.Errorf("%s is written %s, not %s", date, got, want)
+		}
+	}
+}
+
+func TestDriveProblem(t *testing.T) {
+	const off = ". Copy what matters off it soon."
+	for _, c := range []struct {
+		warnings     []any
+		health, says string
+	}{
+		{nil, "Good", ""},
+		{[]any{"temperature"}, "Too hot", "Fast One is too hot"},
+		{[]any{"spare"}, "Failing: its spare space is used up", "Fast One is failing: its spare space is used up" + off},
+		{
+			[]any{"temperature", "degraded", "readonly"}, "Failing: it has had many errors, nothing can be written to it",
+			"Fast One is failing: it has had many errors, nothing can be written to it" + off,
+		},
+		{[]any{"pmr_readonly"}, "Failing: pmr readonly", "Fast One is failing: pmr readonly" + off},
+	} {
+		health := nvmeHealth(c.warnings)
+		if says := driveProblem(metric.Row{"model": "Fast One", "health": health}); health != c.health || says != c.says {
+			t.Errorf("%v: %q, %q", c.warnings, health, says)
+		}
+	}
+	for health, want := range map[string]string{"Failing": "This drive is failing" + off, "It doesn't say": ""} {
+		if says := driveProblem(metric.Row{"model": "", "health": health}); says != want {
+			t.Errorf("%q: %q", health, says)
+		}
+	}
+}
+
+// The icon of a program is that of its own app, not of a web app that opens it with an address.
+func TestProgramLooks(t *testing.T) {
+	root := t.TempDir()
+	write := func(file, text string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Dir(root+file), 0o755), os.WriteFile(root+file, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apps, pictures := "/usr/share/applications/", "/usr/share/icons/hicolor/64x64/apps/"
+	mail, browser := pictures+"mail.png", pictures+"browser.png"
+	write(mail, "")
+	write(browser, "")
+	check := func(want look, names ...string) {
+		t.Helper()
+		if got := programLooks(metric.NewHost(root, time.Now()))(names...); got != want {
+			t.Errorf("%q is %+v, not %+v", names, got, want)
+		}
+	}
+	write(apps+"a-mail.desktop", "[Desktop Entry]\nName=Mail\nIcon=mail\nExec=chromium --app=https://mail.example --new-window\n")
+	check(look{"", mail}, "chromium") // Not called after what it was opened for.
+	write(apps+"browser.desktop", "[Desktop Entry]\nName=Chromium Browser\nIcon=browser\nExec=/usr/bin/chromium %U\n")
+	check(look{"Chromium Browser", browser}, "chromium")
+	check(look{"Chromium Browser", browser}, "Web Content", "chromium")
+	// By what else it is called, and never what only runs others.
+	write(apps+"com.example.Chrome.desktop", "[Desktop Entry]\nName=Chrome\nIcon=mail\nExec=/usr/bin/chrome-stable\n")
+	write(apps+"script.desktop", "[Desktop Entry]\nName=Script\nIcon=mail\nExec=bash -c thing\nStartupWMClass=Thing\n")
+	write(apps+"nothing.desktop", "[Desktop Entry]\nName=Nothing\nExec=nvim %F\n")
+	check(look{"Chrome", mail}, "", "chrome")
+	check(look{"Script", mail}, "thing")
+	write(apps+"portal.desktop", "[Desktop Entry]\nName=Portal\nIcon=mail\nExec=/usr/lib/portal-gtk\nNoDisplay=true\n")
+	check(look{"", mail}, "portal-gtk")
+	for _, name := range []string{"bash", "nvim", "claude"} {
+		check(look{}, name)
+	}
+}
+
+// Keys do several things at once if these are bound alike, not if one is for another mode, for when
+// the keys are held, or for when they are let go.
+func TestSharedShortcuts(t *testing.T) {
+	root := t.TempDir()
+	binds := `{"binds": [
+		{"modmask": 8, "key": "TAB", "description": "Next"},
+		{"modmask": 8, "key": "tab", "description": "Raise"},
+		{"modmask": 8, "key": "TAB", "description": "Let go", "release": true},
+		{"modmask": 8, "key": "TAB", "description": "Hold", "longPress": true},
+		{"modmask": 8, "key": "TAB", "description": "Resize", "submap": "resize"},
+		{"modmask": 9, "key": "TAB", "description": "Previous"}]}`
+	if err := os.WriteFile(filepath.Join(root, "hyprland.json"), []byte(binds), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := shortcuts(metric.NewHost(root, time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"Next": "Raise", "Raise": "Next", "Let go": "", "Hold": "", "Resize": "", "Previous": ""}
+	if len(rows) != len(want) {
+		t.Fatalf("%d shortcuts", len(rows))
+	}
+	for _, row := range rows {
+		if row["also"] != want[row["does"].(string)] {
+			t.Errorf("%v also does %q", row["does"], row["also"])
+		}
+	}
+}
+
+// The desktop's command ends a recording that is running, which nobody asks for who wants to begin one.
+func TestRecordingIsNotEndedByAnother(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	if recording(h) {
+		t.Fatal("a recording runs")
+	}
+	if err := os.MkdirAll(filepath.Join(root, "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "commands", "omarchy-capture-screenrecording --status"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !recording(h.Fresh()) {
+		t.Fatal("no recording runs")
+	}
+	all := metric.Actions()
+	record := all[slices.IndexFunc(all, func(a metric.Action) bool { return a.Name == "capture.record" })]
+	if _, err := record.Run(h.Fresh(), metric.Args{"sound": true, "fullscreen": true}); err == nil || !strings.Contains(err.Error(), "already") {
+		t.Errorf("another begins: %v", err)
+	}
+}
+
+func TestHardwareForm(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "sys/class/dmi/id")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for number, want := range map[string]string{"9": "Laptop", "10": "Laptop", "31": "Laptop", "3": "Desktop", "35": "Mini PC", "13": "All-in-one", "2": "", "1": ""} {
+		if err := os.WriteFile(filepath.Join(dir, "chassis_type"), []byte(number+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := hardwareForm(metric.NewHost(root, time.Now()))
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("%s is %q, %v", number, got, err)
+		}
+	}
+}
+
+// What takes the most memory may be idle, and is listed all the same.
+func TestBusiestHasTheHeaviest(t *testing.T) {
+	var all []metric.Row
+	for i := range 60 {
+		memory := 1.0
+		if i == 50 || i == 3 {
+			memory = 100
+		}
+		all = append(all, metric.Row{"pid": fmt.Sprint(i), "memory": memory + float64(60-i)/100})
+	}
+	got := busiest(all, 40, 5)
+	if len(got) != 41 || got[40]["pid"] != "50" || got[0]["pid"] != "0" {
+		t.Errorf("%d rows, the last is %v", len(got), got[len(got)-1])
+	}
+	if got := busiest(all[:7], 40, 5); len(got) != 7 {
+		t.Errorf("%d of 7", len(got))
+	}
+}
+
+func TestAudible(t *testing.T) {
+	silent := strings.Repeat("\x02\x00\xfe\xff", saidLong/4)
+	at := func(i int) string { return silent[:i] + "\x00\xf0" + silent[i+2:] }
+	for name, c := range map[string]struct {
+		sound string
+		ok    bool
+	}{
+		"silence": {silent, false}, "a voice": {at(saidLong / 2), true}, "a crackle at the start": {at(100), false}, "no recording": {"", false},
+	} {
+		if err := audible(c.sound); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The time zone is the one that is set now, not the one that atmosd was started in.
+func TestChangesAreDated(t *testing.T) {
+	root := t.TempDir()
+	at := float64(time.Date(2026, 1, 5, 23, 30, 0, 0, time.UTC).UnixMilli())
+	when := func() any {
+		rows := []metric.Row{{"at": at}}
+		dated(metric.NewHost(root, time.Now()), rows)
+		return rows[0]["when"]
+	}
+	if got := when(); got != "Mon 5 Jan 2026, 23:30" {
+		t.Errorf("without a time zone: %v", got)
+	}
+	zone, err := os.ReadFile("/usr/share/zoneinfo/Asia/Tokyo")
+	if err != nil {
+		t.Skip("no time zones here")
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Join(root, "etc"), 0o755), os.WriteFile(filepath.Join(root, "etc/localtime"), zone, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if got := when(); got != "Tue 6 Jan 2026, 08:30" {
+		t.Errorf("in Tokyo: %v", got)
+	}
+}
+
+// What NetworkManager says, as omarchy-network-wifi passes it on, is told in plain words.
+func TestWhyANetworkWasNotJoined(t *testing.T) {
+	for _, c := range []struct {
+		said, want string
+		typed      bool
+	}{
+		{"Connection activation failed: Secrets were required, but not provided", "the password was not accepted", true},
+		{"Connection activation failed: No valid secrets", "the saved password was not accepted. Forget this network, then join it again", false},
+		{"Connection activation failed: The Wi-Fi network could not be found", "no network called Attic is in reach", true},
+		{"Timeout expired (28 seconds)", "the network did not answer. It may be too far away", true},
+		{"omarchy-network-wifi: network 'Attic' requires credentials (pass --password-stdin or --identity)", "a password is needed for this network", false},
+		{"omarchy-network-wifi: no Wi-Fi interface found", "omarchy-network-wifi: no Wi-Fi interface found", true},
+	} {
+		if got := notJoined(errors.New(c.said), "Attic", c.typed); got.Error() != c.want {
+			t.Errorf("%q is told as %q, not %q", c.said, got, c.want)
+		}
+	}
+	if notJoined(nil, "Attic", true) != nil {
+		t.Error("a network that was joined has a problem")
+	}
+	for password, fine := range map[string]bool{"1234567": false, "12345678": true, " 12345678": false, strings.Repeat("a", 64): true, strings.Repeat("a", 65): false, "åååååååå": true} {
+		if (wifiPassword(password) == nil) != fine {
+			t.Errorf("%q: %v", password, wifiPassword(password))
 		}
 	}
 }

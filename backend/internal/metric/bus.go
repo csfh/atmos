@@ -17,13 +17,16 @@ import (
 type Objects map[string]map[string]map[string]any
 
 // Objects returns everything a service with an ObjectManager exports.
-func (h *Host) Objects(s Service) (Objects, error) {
+func (h *Host) Objects(s Service) (Objects, error) { return h.ObjectsAt(s, "/") }
+
+// ObjectsAt is Objects for a service whose manager is not at the root.
+func (h *Host) ObjectsAt(s Service, manager string) (Objects, error) {
 	return ask(h, "objects "+string(s), func() (Objects, error) {
 		if h.root != "" {
 			return h.fixture(s)
 		}
 		var found map[dbus.ObjectPath]map[string]map[string]dbus.Variant
-		if err := h.bus.call(s, "/", "org.freedesktop.DBus.ObjectManager.GetManagedObjects", &found); err != nil {
+		if err := h.bus.call(s, manager, "org.freedesktop.DBus.ObjectManager.GetManagedObjects", &found); err != nil {
 			return nil, err
 		}
 		out := Objects{}
@@ -71,7 +74,15 @@ func Property[T float64 | bool | string](h *Host, s Service, path, name string) 
 	})
 }
 
+// plainValue is v as it would be out of JSON, which is what fixtures are.
 func plainValue(v any) any {
+	if words, ok := v.([]string); ok {
+		all := make([]any, len(words))
+		for i, word := range words {
+			all[i] = word
+		}
+		return all
+	}
 	r := reflect.ValueOf(v)
 	switch {
 	case !r.IsValid():

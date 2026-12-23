@@ -1,0 +1,260 @@
+{
+  "getoption general:gaps_in": {
+    "option": "general:gaps_in",
+    "css": "5 5 5 5",
+    "set": true
+  },
+  "getoption general:gaps_out": {
+    "option": "general:gaps_out",
+    "css": "10 10 10 10",
+    "set": true
+  },
+  "getoption general:border_size": {
+    "option": "general:border_size",
+    "int": 2,
+    "set": true
+  },
+  "getoption decoration:blur:enabled": {
+    "option": "decoration:blur:enabled",
+    "bool": true,
+    "set": true
+  },
+  "getoption decoration:blur:size": {
+    "option": "decoration:blur:size",
+    "int": 4,
+    "set": true
+  },
+  "getoption decoration:shadow:enabled": {
+    "option": "decoration:shadow:enabled",
+    "bool": false,
+    "set": true
+  },
+  "getoption decoration:dim_inactive": {
+    "option": "decoration:dim_inactive",
+    "bool": false,
+    "set": true
+  },
+  "getoption decoration:inactive_opacity": {
+    "option": "decoration:inactive_opacity",
+    "float": 0.95,
+    "set": true
+  },
+  "getoption animations:enabled": {
+    "option": "animations:enabled",
+    "bool": true,
+    "set": true
+  },
+  "getoption input:sensitivity": {
+    "option": "input:sensitivity",
+    "float": -0.25,
+    "set": true
+  },
+  "getoption input:accel_profile": {
+    "option": "input:accel_profile",
+    "str": "[[EMPTY]]",
+    "set": true
+  },
+  "getoption input:natural_scroll": {
+    "option": "input:natural_scroll",
+    "bool": false,
+    "set": true
+  },
+  "getoption input:scroll_factor": {
+    "option": "input:scroll_factor",
+    "float": 1,
+    "set": true
+  },
+  "getoption input:left_handed": {
+    "option": "input:left_handed",
+    "bool": false,
+    "set": true
+  },
+  "getoption input:touchpad:natural_scroll": {
+    "option": "input:touchpad:natural_scroll",
+    "bool": true,
+    "set": true
+  },
+  "getoption input:touchpad:tap_to_click": {
+    "option": "input:touchpad:tap_to_click",
+    "bool": true,
+    "set": true
+  },
+  "getoption input:touchpad:scroll_factor": {
+    "option": "input:touchpad:scroll_factor",
+    "float": 0.4,
+    "set": true
+  },
+  "getoption input:touchpad:disable_while_typing": {
+    "option": "input:touchpad:disable_while_typing",
+    "bool": true,
+    "set": true
+  },
+  "getoption input:repeat_rate": {
+    "option": "input:repeat_rate",
+    "int": 40,
+    "set": true
+  },
+  "getoption input:repeat_delay": {
+    "option": "input:repeat_delay",
+    "int": 250,
+    "set": true
+  },
+  "getoption input:numlock_by_default": {
+    "option": "input:numlock_by_default",
+    "bool": true,
+    "set": true
+  },
+  "getoption input:kb_layout": {
+    "option": "input:kb_layout",
+    "str": "us,dk",
+    "set": true
+  },
+  "getoption input:kb_options": {
+    "option": "input:kb_options",
+    "str": "grp:alts_toggle,caps:escape",
+    "set": true
+  },
+  "getoption cursor:zoom_factor": {
+    "option": "cursor:zoom_factor",
+    "float": 1,
+    "set": true
+  },
+  "getoption binds:workspace_back_and_forth": {
+    "option": "binds:workspace_back_and_forth",
+    "int": 0,
+    "set": true
+  },
+  "monitors all": [
+    {
+      "name": "eDP-1",
+      "description": "BOE 0x0BCA",
+      "make": "BOE",
+      "model": "0x0BCA",
+      "width": 2256,
+      "height": 1504,
+      "x": 0,
+      "y": 0,
+      "refreshRate": 59.999,
+      "scale": 1.5667,
+      "transform": 0,
+      "disabled": false,
+      "focused": true,
+      "vrr": false,
+      "availableModes": [
+        "2256x1504@60.00Hz",
+        "1920x1080@60.00Hz",
+        "2256x1504@48.00Hz"
+      ]
+    }
+  ],
+  "workspaces": [
+    {
+      "id": 2,
+      "name": "2",
+      "monitor": "eDP-1",
+      "windows": 3
+    },
+    {
+      "id": 1,
+      "name": "1",
+      "monitor": "eDP-1",
+      "windows": 1
+    }
+  ],
+  "workspacerules": [
+    {
+      "workspaceString": "4",
+      "monitor": "eDP-1",
+      "persistent": true
+    },
+    {
+      "workspaceString": "special:console"
+    }
+  ],
+  "devices": {
+    "mice": [
+      {
+        "address": "0x2",
+        "name": "pixa3854:00-touchpad"
+      }
+    ],
+    "keyboards": [
+      {
+        "address": "0x1",
+        "name": "at-translated-set-2-keyboard"
+      },
+      {
+        "address": "0x9",
+        "name": ""
+      }
+    ],
+    "touch": [],
+    "tablets": []
+  },
+  "binds": [
+    {"modmask": 0, "key": "switch:on:Lid Switch", "keycode": 0, "mouse": false, "submap": "", "description": "", "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "455"},
+    {
+      "modmask": 64,
+      "key": "RETURN",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "Terminal",
+      "dispatcher": "exec",
+      "arg": ""
+    },
+    {
+      "modmask": 65,
+      "key": "Q",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "",
+      "dispatcher": "killactive",
+      "arg": ""
+    },
+    {
+      "modmask": 64,
+      "key": "",
+      "keycode": 10,
+      "mouse": false,
+      "submap": "",
+      "description": "Go to workspace 1",
+      "dispatcher": "exec",
+      "arg": ""
+    },
+    {
+      "modmask": 0,
+      "key": "XF86AudioMute",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "Mute",
+      "dispatcher": "exec",
+      "arg": ""
+    },
+    {
+      "modmask": 64,
+      "key": "Z",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "",
+      "dispatcher": "__lua",
+      "arg": ""
+    },
+    {
+      "modmask": 64,
+      "key": "RETURN",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "Second one",
+      "dispatcher": "exec",
+      "arg": ""
+    }
+  ],
+  "configerrors": [
+    ""
+  ]
+}

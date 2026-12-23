@@ -1,57 +1,184 @@
-pub mod components;
-pub mod hubs;
+mod charts;
+mod drawings;
 pub mod icons;
+pub mod kit;
+mod overlay;
+pub mod page;
+mod service;
+
+use std::cell::RefCell;
+use std::f32::consts::PI;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::tok::space;
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text, text_input};
+use rune::{
+    Color, Curve, Cx, El, Key, KeyEvent, Mods, Phase, PointerButton, ScrollSpec, Side, Tx, col, el, icon, row, text,
+    text_input,
+};
 
-use crate::state::{AppState, Hub, NavGroup};
-use crate::theme::{Paint, radius, type_};
+use crate::hub::{Hub, NavGroup};
+use crate::metrics::Metric;
+use crate::pages::{self, Found, Look};
+use crate::prefs::Prefs;
+use crate::state::{AppState, Landing, Overlay, Pages, Ringed};
+use crate::theme::{Paint, Palette, radius, type_};
+use kit::{Pressed, Ringed as _, TIP_DELAY, Ui, pointable, star, tipped, tipped_with, told_whole};
 
 const SIDEBAR: f32 = 212.0;
 const RAIL: f32 = 56.0;
-const PAGE: f32 = 720.0;
 const BAR: f32 = 46.0;
 /// Below this width the sidebar folds to icons, so a half-tiled window keeps its page readable.
 const FOLD: f32 = 760.0;
+/// What a page needs to be laid out well.
+const LEAST: (f32, f32) = (560.0, 300.0);
+
+/// How wide the page is in a window of this width, with lines as thick as `hair`. It is worked out rather
+/// than measured: Rune builds a view again only twice for what it measures, so when the text size, the
+/// sidebar and the page each waited for the one before, the page kept what suited the last size.
+pub fn page_width(window: f32, hair: f32) -> f32 {
+    let sidebar = if window < FOLD { RAIL } else { SIDEBAR };
+    (window - sidebar - hair - 2.0 * space::S6).clamp(0.0, page::PAGE)
+}
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    cx.reduced_motion(s.settings.reduce_motion);
-    let p = Paint::from_settings(&s.settings, s.accent_index(), cx.env().scale);
-    // Searching needs the full sidebar, so it opens for as long as it is in use.
+    cx.reduced_motion(s.metrics.flag(Metric::AccessibilityReduceMotion) == Some(true));
+    let high = s.metrics.flag(Metric::AccessibilityHighContrast) == Some(true);
+    let room = cx.layout_with("atmos", |[_, _, w, h]| (w, h));
+    // As large as asked for, as long as that leaves a page enough room.
+    let fits = room.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
+    let zoom = s.zoom().min(fits);
+    let mut p = Paint::new(s.palette(), high, cx.env().scale * zoom);
+    p.ringed = match &s.ringed {
+        Some(Ringed::Control(key)) => Some(kit::named(key)),
+        Some(Ringed::In(row, _)) => {
+            let shown = |key: &str| cx.layout_with(key, |_| ()).is_some();
+            first_control(s, row, shown).map(|key| kit::named(&key))
+        }
+        None => None,
+    };
+    // Searching needs the full sidebar. Where it is folded it opens over the page for as long as it
+    // is in use: beside the page it would leave it no room, and lay it out again.
     let searching = s.search_open || !s.search_query.is_empty();
-    let folded = !searching && cx.layout_with("atmos-window", |r| r[2] < FOLD).unwrap_or(false);
+    let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
+    let narrow = width < FOLD;
+    let over = narrow && searching;
+    let u = Ui { s, p, cx, zoom, page: page_width(width, p.hair), layer: RefCell::default() };
 
-    row()
-        .key("atmos-window")
-        .role("window")
+    s.pictures.borrow_mut().turn_to(s.active_hub);
+    let page = page::page(&u);
+    if let Some(Overlay::Dialog(dialog)) = &s.overlay {
+        overlay::dialog(&u, dialog);
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as f64;
+    // A page that is opened is there at once, with its path above it, and not part by part.
+    let opens = s.titled.is_some_and(|last| last != s.active_hub);
+    let content = col().key("content");
+    let content = if opens { content.instant_changes() } else { content };
+    let content = content
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .child(titlebar(&u))
+        .child(hairline(p, "titlebar-edge"))
+        .child(overlay::gone(&u))
+        .child(
+            col()
+                .key("page-area")
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .children(landing(&u))
+                .child(page)
+                .children(overlay::toasts(&u)),
+        )
+        .child(overlay::trials(&u, now));
+    let window = row()
+        .key("window-row")
+        .w_full()
+        .h_full()
+        .child(if over {
+            el().key("sidebar-place").w(RAIL).h_full().fill(p.sidebar).a11y_hidden()
+        } else {
+            sidebar(&u, narrow)
+        })
+        .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
+        .child(content);
+    let opened = over.then(|| {
+        let away = kit::scrim("search-scrim", Color::TRANSPARENT).on_press(AppState::clear_search);
+        let bar = sidebar(&u, false).absolute(0.0, 0.0).border(p.hair, p.t.separator);
+        [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
+    });
+    let zoomed =
+        el().key("atmos-window").child(window).children(opened.into_iter().flatten()).children(u.layer.into_inner());
+    // Laid out in a window as much smaller as everything is then drawn larger, about the middle.
+    let zoomed = match room {
+        Some((w, h)) if zoom != 1.0 => {
+            let (inner_w, inner_h) = (w / zoom, h / zoom);
+            zoomed
+                .size(inner_w, inner_h)
+                .absolute((w - inner_w) / 2.0, (h - inner_h) / 2.0)
+                .scale(zoom)
+                .scale_motion(Curve::Instant)
+        }
+        _ => zoomed.w_full().h_full(),
+    };
+    let root = el().key("atmos");
+    // The pointer takes over from the keyboard, as in menus.
+    let taken_over = |s: &mut AppState, _, _: &mut Tx| {
+        s.ringed = None;
+        s.toasts_reached = false;
+        s.reached = None;
+        s.hold_rows();
+        s.close_reading();
+    };
+    let root = if s.by_keys || s.toasts_reached || s.reached.is_some() || s.ringed.is_some() {
+        root.on_pointer_move_local(taken_over)
+    } else {
+        root
+    };
+    root.role("window")
+        .on_key(note_tab)
+        .on_key_up(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            // The keyboard has gone on to the page, which must not stay covered.
+            let left = |key: &str| !(key == "search" || key == "clear" || key.starts_with("nav-"));
+            if over && ev.key == Key::Tab && tx.focused().is_some_and(left) {
+                s.clear_search();
+            }
+            note_arrival(s, ev, tx)
+        })
+        // The buttons at the side of a mouse.
+        .pointer_buttons([PointerButton::Back, PointerButton::Forward])
+        .on_drag(|s: &mut AppState, drag, tx| {
+            if drag.phase == Phase::Down {
+                match tx.button() {
+                    PointerButton::Back => s.go_back(false),
+                    PointerButton::Forward => s.go_back(true),
+                    _ => {}
+                }
+            }
+        })
         .fill(p.t.bg)
         .w_full()
         .h_full()
-        .child(sidebar(s, p, folded))
-        .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
-        .child(
-            col()
-                .key("content")
-                .grow(1.0)
-                .min_w(0.0)
-                .h_full()
-                .child(titlebar(s, p))
-                .child(hairline(p, "titlebar-edge"))
-                .child(page(s, p, cx))
-                .child(hairline(p, "statusbar-edge"))
-                .child(statusbar(s, p)),
-        )
+        // Much of what the pages start goes on in a terminal, and has changed things by now.
+        .on_window_focus(|s: &mut AppState, here, _| {
+            s.away = !here;
+            if here {
+                s.metrics.refresh();
+            } else {
+                s.settle_nudge();
+            }
+        })
+        .child(zoomed)
 }
 
 fn hairline(p: Paint, key: &str) -> El {
     el().key(key).h(p.hair).w_full().fill(p.t.separator).a11y_hidden()
 }
 
-fn titlebar(s: &AppState, p: Paint) -> El {
+fn titlebar(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
     let hub = s.active_hub;
-    let pinned = s.favorites.contains(&hub);
-    let action = if pinned { "Remove from Favorites" } else { "Add to Favorites" };
     let mut breadcrumb = row().key("breadcrumb").gap(space::S2).center_y();
     // The Input hub is alone in saying the same thing twice.
     if hub.group().label() != hub.label() {
@@ -63,79 +190,160 @@ fn titlebar(s: &AppState, p: Paint) -> El {
         .key("titlebar")
         .h(BAR)
         .w_full()
-        .pl(space::S6)
-        .pr(space::S3)
+        .px(space::S3)
         .center_y()
         .justify_between()
         .window_drag()
         .child(
-            breadcrumb.child(text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text)),
+            row()
+                .key("way")
+                .center_y()
+                .child(way(u, false))
+                .child(way(u, true))
+                .child(el().key("gap").w(space::S2))
+                .child(breadcrumb.child(text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text))),
         )
+        // What is always there is last, so that it stays where it is from page to page. Some have no star.
         .child(
             row()
-                .key("favorite")
-                .size(30.0, 30.0)
-                .center()
-                .radius(radius::CONTROL)
-                .role("button")
-                .label(action)
-                .help(action)
-                .focusable(true)
-                .hover(p.t.hover)
-                .press(p.t.press)
-                .press_scale(0.92)
-                .on_press(move |s: &mut AppState| s.toggle_favorite(hub))
-                .child(
-                    icon(if pinned { &icons::STAR_FILL } else { &icons::FAVORITES }, 16.0)
-                        .key("star")
-                        .color(if pinned { p.accent_text } else { p.t.text_secondary }),
-                ),
+                .key("tools")
+                .gap(space::S2)
+                .center_y()
+                .children(changes(u))
+                .children(Prefs::can_be_favorite(hub).then(|| star(u, hub, "favorite", None)))
+                .child(service::status(u)),
         )
 }
 
-fn sidebar(s: &AppState, p: Paint, folded: bool) -> El {
+/// The button that goes back, or `on` again. It keeps its place while there is nowhere to go.
+fn way(u: &Ui, on: bool) -> El {
+    let p = u.p;
+    let (key, word, to) = if on { ("forward", "Forward", &u.s.ahead) } else { ("back", "Back", &u.s.behind) };
+    let glyph = |c: Color| icon(&icons::CHEVRON, 18.0).key("icon").icon_rotation(if on { 0.0 } else { PI }).color(c);
+    let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button");
+    let Some(visit) = to.last() else {
+        return button.label(word).disabled(true).child(glyph(p.text_tertiary).opacity(0.5));
+    };
+    let said = format!("{word} to {}", visit.hub.label());
+    let button = button
+        .label(said.clone())
+        .focusable(true)
+        .ringed(p, key)
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .pressed(move |s: &mut AppState| s.go_back(on))
+        .child(glyph(p.t.text_secondary).group_color(p.t.text));
+    let shortcut = if on { "Alt + Right" } else { "Alt + Left" };
+    tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
+}
+
+fn sidebar(u: &Ui, folded: bool) -> El {
+    let (s, p) = (u.s, u.p);
     let mut list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
-    if s.search_query.trim().is_empty() || folded {
-        list = list.gap(if folded { space::S2 } else { 14.0 });
+    let listed = !s.searching() || folded;
+    s.pages_shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
+    if listed {
+        // Tab comes to the open page alone, and goes on from there. The arrows open the others.
+        list = list.role("tablist").label("Pages").focus_group().gap(if folded { space::S2 } else { 14.0 });
         for &group in NavGroup::ALL {
-            let mut items = col().key(format!("nav-group-{}", group.label())).w_full().gap(1.0);
+            let mut items =
+                col().key(format!("nav-group-{}", group.label())).role("group").label(group.label()).w_full().gap(1.0);
             if folded {
                 if group != NavGroup::Overview {
                     items = items.child(hairline(p, "edge").mb(space::S2));
                 }
             } else {
-                items = items.child(
-                    text(group.label())
-                        .key("group-label")
-                        .font(type_::CAPTION)
-                        .color(p.text_tertiary)
-                        .ml(space::S2)
-                        .mb(space::S1),
-                );
+                items = items.child(group_label(p, group.label()).a11y_hidden());
             }
-            list = list.child(items.children(Hub::in_group(group).map(|hub| nav_item(s, p, hub, folded))));
+            list = list
+                .child(items.children(Hub::in_group(group).map(|hub| nav_item(u, hub, s.active_hub == hub, folded))));
         }
     } else {
-        let found = s.filtered_hubs();
+        let found = s.found();
         if found.is_empty() {
+            let why = format!("{}. Try another word.", kit::no_match(&s.search_query));
+            let again = kit::button(p, "search-again", "Clear search", kit::Weight::Quiet, true).pressed(clear_search);
+            let words = kit::empty(p, &icons::SEARCH, "No results", &why).a11y_hidden();
+            // What there is on this machine is only now being read, and mostly there in a moment.
+            let reading = pages::THINGS.iter().any(|table| u.reading(*table));
+            let words = words.enter_delay(if reading { 0.4 } else { 0.0 });
             list = list.child(
-                text("No matching settings").key("no-match").font(type_::HINT).color(p.t.text_secondary).ml(space::S2),
+                col()
+                    .key("no-match")
+                    .w_full()
+                    .items_center()
+                    .px(space::S2)
+                    .py(space::S6)
+                    .gap(space::S3)
+                    .child(words)
+                    .child(again),
             );
         }
-        list = list.gap(1.0).children(found.into_iter().map(|hub| nav_item(s, p, hub, false)));
+        let highlighted = s.highlighted(&found);
+        let many = found.iter().filter(|found| found.key.is_some() && found.thing.is_none()).count() == pages::MOST;
+        // Only heard: whoever sees the list needs no count.
+        let said = match found.len() {
+            0 => kit::no_match(&s.search_query),
+            1 => "1 result".into(),
+            n if many => format!("The {n} best matches"),
+            n => format!("{n} results"),
+        };
+        let said = kit::heard(said);
+        let (mut on_pages, mut on_settings, mut on_things) = (Vec::new(), Vec::new(), Vec::new());
+        for (i, found) in found.into_iter().enumerate() {
+            let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
+            let thing = found.thing.is_some();
+            let item = if page { nav_item(u, found.hub, false, false) } else { found_item(u, found) };
+            // The keyboard stays in the search field. The arrows and the pointer move one highlight.
+            let item = item
+                .role("option")
+                .focusable(false)
+                .focus_selected(on)
+                .fill(if on { p.selected } else { Color::TRANSPARENT })
+                .hover(Color::TRANSPARENT);
+            let into = match () {
+                () if page => &mut on_pages,
+                () if thing => &mut on_things,
+                () => &mut on_settings,
+            };
+            into.push(pointable(item, |s| &mut s.found_row, row));
+        }
+        let group = |name: &str, rows: Vec<El>| {
+            let heading = group_label(p, name).a11y_hidden();
+            let group = col().key(format!("found {name}")).role("group").label(name).w_full().gap(1.0);
+            (!rows.is_empty()).then(|| group.child(heading).children(rows))
+        };
+        let groups = [group("Pages", on_pages), group("Settings", on_settings), group("On this machine", on_things)];
+        list = list.role("listbox").label("Search results").gap(14.0).children(groups.into_iter().flatten());
+        if many {
+            let more = format!("These are the {} best matches. Type more to narrow them down.", pages::MOST);
+            list = list.child(
+                text(more)
+                    .key("many")
+                    .font(type_::CAPTION)
+                    .color(p.t.text_secondary)
+                    .mx(space::S2)
+                    .wrap()
+                    .a11y_hidden(),
+            );
+        }
+        list = list.child(said);
     }
 
-    let mut bar = col()
-        .key("sidebar")
-        .w(if folded { RAIL } else { SIDEBAR })
-        .h_full()
-        .fill(p.sidebar);
+    let mut bar = col().key("sidebar").w(if folded { RAIL } else { SIDEBAR }).h_full().fill(p.sidebar);
     if folded {
         bar = bar.child(
             row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(
-                rail_button(p, "search-open", "Search settings", false)
-                    .on_press(AppState::open_search)
-                    .child(icon(&icons::SEARCH, 18.0).key("icon").color(p.t.text_secondary)),
+                tipped_with(
+                    u,
+                    rail_button(p, "search-open", "Search settings", false),
+                    "search-open",
+                    "Search settings",
+                    "/",
+                    (Side::Right, 0.0),
+                )
+                .pressed(AppState::open_search)
+                .child(icon(&icons::SEARCH, 18.0).key("icon").color(p.t.text_secondary).group_color(p.t.text)),
             ),
         );
     } else {
@@ -154,91 +362,249 @@ fn sidebar(s: &AppState, p: Paint, folded: bool) -> El {
     )
 }
 
+fn group_label(p: Paint, name: &str) -> El {
+    text(name).key("group-label").font(type_::CAPTION).color(p.text_tertiary).ml(space::S2).mb(space::S1)
+}
+
 fn search_field(s: &AppState, p: Paint) -> El {
-    let mut field = row()
-        .key("search-box")
-        .h(28.0)
-        .w_full()
-        .px(space::S2)
-        .gap(6.0)
-        .center_y()
-        .radius(radius::CONTROL)
-        .fill(p.t.control_track)
-        .border(p.hair, if s.search.focused { p.accent } else { p.t.card_border })
-        .child(icon(&icons::SEARCH, 14.0).key("glass").color(p.t.text_secondary).a11y_hidden())
-        .child(
-            text_input(&s.search, type_::BODY.lh(20.0))
-                .key("search")
-                .label("Search settings")
-                .single_line()
-                .grow(1.0)
-                .min_w(0.0)
-                .color(p.t.text)
-                .placeholder("Search", p.t.text_secondary)
-                .caret(p.accent, p.accent.alpha(0.3))
-                .on_edit(|s: &mut AppState| &mut s.search)
-                .on_input_change(|s: &mut AppState, _| s.search_query = s.search.text.clone())
-                .on_input_key(|s: &mut AppState, ev: &KeyEvent, tx| match ev.key {
-                    Key::Down => step_hub(s, 1),
-                    Key::Up => step_hub(s, -1),
-                    Key::Escape => {
-                        s.clear_search();
-                        tx.blur();
-                        true
-                    }
-                    _ => false,
-                })
-                .on_submit(|s: &mut AppState, tx| {
-                    let found = s.filtered_hubs();
-                    if !found.contains(&s.active_hub)
-                        && let Some(&first) = found.first()
-                    {
-                        s.active_hub = first;
-                    }
-                    s.clear_search();
-                    tx.blur();
-                }),
-        );
+    let mut input = text_input(&s.search, type_::BODY.lh(20.0))
+        .key("search")
+        .label("Search settings")
+        .single_line()
+        .grow(1.0)
+        .min_w(0.0)
+        .color(p.t.text)
+        .placeholder("Search", p.t.text_secondary)
+        .caret(p.accent, p.accent.alpha(0.3))
+        .on_edit(|s: &mut AppState| &mut s.search)
+        .on_input_change(|s: &mut AppState, tx: &mut Tx| {
+            kit::no_blank(&mut s.search);
+            let had = std::mem::replace(&mut s.search_query, s.search.text.clone());
+            // With a space after a word it finds the same.
+            if had.trim() == s.search_query.trim() {
+                return;
+            }
+            s.found_row = None;
+            tx.scroll_to_y("nav-scroll", 0.0);
+        })
+        .on_input_key(|s: &mut AppState, ev: &KeyEvent, tx| match ev.key {
+            _ if ev.mods.cmd || ev.mods.ctrl => false,
+            Key::Down => step(s, 1, tx),
+            Key::Up => step(s, -1, tx),
+            Key::PageDown => step(s, PAGE, tx),
+            Key::PageUp => step(s, -PAGE, tx),
+            Key::Escape => {
+                s.clear_search();
+                tx.blur();
+                tx.instant();
+                true
+            }
+            _ => false,
+        })
+        .on_submit(|s: &mut AppState, tx| {
+            let found = s.found();
+            if s.searching() {
+                // With nothing to open, what was typed stays to be put right.
+                let Some(chosen) = found.get(s.highlighted(&found)) else { return };
+                to_top(s, chosen.key.is_none().then_some(chosen.hub), tx);
+                // This clears the search.
+                s.go(chosen);
+                s.arriving = true;
+                s.landing = Some(Landing::on(chosen));
+            } else {
+                s.clear_search();
+            }
+            if s.landing.is_none() {
+                tx.blur();
+            }
+            tx.instant();
+        });
+    let found = if s.searching() { s.found() } else { Vec::new() };
+    let on = found.get(s.highlighted(&found));
+    if let Some(on) = on {
+        input = input.active_descendant(on.row());
+    }
+    // Hands the focus to what is opened, see `landing`.
+    let handover = || el().key("handover").absolute(0.0, 0.0).a11y_hidden().focus_return(LANDING);
+    let mut field = kit::find_box(p, "search-box", Some(&s.search), input, None, clear_search)
+        .children(s.searching().then(handover));
     if !s.search.focused && s.search_query.is_empty() {
-        field = field.child(text("/").key("hint").font(type_::VALUE).color(p.text_tertiary).a11y_hidden());
+        field = field.child(kit::key_cap(p, "/", "").a11y_hidden());
     }
     row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(field)
 }
 
-/// Moves through the hubs the sidebar lists.
-fn step_hub(s: &mut AppState, by: isize) -> bool {
-    let hubs = s.filtered_hubs();
-    if hubs.is_empty() {
+/// Has the focus of what opened the page, until that goes on: to what it was opened for, as soon as that
+/// has been read, or else with Tab to the first thing on the page. Rune hands the focus on when an
+/// element goes, from the inside out: what has nothing to press leaves it at the start.
+fn landing(u: &Ui) -> Option<El> {
+    let spot = |key| el().key(key).absolute(0.0, 0.0).size(1.0, 1.0).focus_return(LANDING);
+    let holds = |spot: El| spot.focusable(true).no_focus_ring();
+    Some(match u.s.landing.as_ref()? {
+        Landing::Start => spot("start").child(holds(spot(LANDING)).role("group").label(u.s.active_hub.label())),
+        Landing::At(key, _) => {
+            spot(LANDING).child(holds(spot(ARRIVING)).role("status").label("Loading").focus_return(key))
+        }
+    })
+}
+
+/// The control that Rune gives the focus of a row to, if it is one that can be told from its key. The
+/// row itself is among them where that is what is pressed.
+pub fn first_control(s: &AppState, row: &str, shown: impl Fn(&str) -> bool) -> Option<String> {
+    let chosen =
+        Metric::from_name(row).and_then(|metric| s.metrics.text(metric)).map(|now| format!("-{}", kit::safe(now)));
+    let ends = ["-slider", "-trigger", " copy", " button", " button 0"].map(String::from);
+    ends.into_iter().chain(chosen).chain([String::new()]).map(|end| format!("{row}{end}")).find(|key| shown(key))
+}
+
+/// What has the focus, if that is something to press or to type in.
+fn focused(tx: &Tx) -> Option<&str> {
+    tx.focused().filter(|&key| key != LANDING && key != ARRIVING)
+}
+
+/// Goes back to the top of a page that is chosen while it is open.
+fn to_top(s: &AppState, page: Option<Hub>, tx: &mut Tx) {
+    if page == Some(s.active_hub) {
+        tx.scroll_to_y(format!("page-scroll-{}", s.active_hub.slug()), 0.0);
+    }
+}
+
+/// Empties the search, to type another.
+fn clear_search(s: &mut AppState) {
+    s.clear_search();
+    s.open_search();
+}
+
+/// The key of `landing`, and of what is in it while the page is read.
+pub const LANDING: &str = "landing";
+const ARRIVING: &str = "arriving";
+
+/// How many rows Page Up and Page Down pass.
+const PAGE: isize = 9;
+
+/// Moves through what the sidebar lists: the highlight through the results of a search, or else
+/// from page to page.
+fn step(s: &mut AppState, by: isize, tx: &mut Tx) -> bool {
+    tx.instant();
+    if s.searching() {
+        let found = s.found();
+        let to = s.highlighted(&found).saturating_add_signed(by).min(found.len().saturating_sub(1));
+        if let Some(found) = found.get(to) {
+            tx.scroll_into_view_in("nav-scroll", found.row());
+            s.found_row = Some(found.row());
+        }
         return true;
     }
-    let last = hubs.len() - 1;
-    let next = match hubs.iter().position(|&h| h == s.active_hub) {
-        Some(i) => i.saturating_add_signed(by).min(last),
-        None => 0,
-    };
-    s.active_hub = hubs[next];
+    // From the last to the first, as the arrows do in the sidebar.
+    let at = Hub::ALL.iter().position(|&hub| hub == s.active_hub).unwrap_or(0) as isize;
+    s.walk(Hub::ALL[(at + by).rem_euclid(Hub::ALL.len() as isize) as usize]);
     true
 }
 
-/// Window shortcuts, the ones the Keybindings hub lists.
-pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    // Arrows walk the list unless a control in the page has them.
-    let in_list = tx.focused().is_none_or(|key| key.contains("nav-"));
+/// Nothing is seen at the start of a page, so Tab must not come by there once the focus is elsewhere.
+fn leave_start(s: &mut AppState, there: bool) {
+    s.landing.take_if(|landing| *landing == Landing::Start && !there);
+}
+
+/// Tab moves the focus, and only says from where. It is heard here before it does.
+fn note_tab(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Tab {
+        leave_start(s, tx.focused() == Some(LANDING));
+        s.tip = None;
+        s.moving = true;
+        s.note_focus(tx.focused());
+    }
+    false
+}
+
+/// Shows the tooltip of what the keys have just moved the focus to. That is known once they are
+/// released. Held down, they pass by a lot that nobody needs to be told about.
+fn note_arrival(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.key == Key::Tab {
+        leave_start(s, tx.focused() == Some(LANDING));
+    }
+    if ev.key == Key::Enter && std::mem::take(&mut s.arriving) {
+        // To Rune, Return isn't a key that moves the focus, but here it has.
+        s.ringed = focused(tx).map(|key| Ringed::Control(key.into()));
+        s.hasty = tx.focused() == Some(ARRIVING);
+        return s.ringed.is_some();
+    }
+    let elsewhere = |ringed: &mut Ringed| match ringed {
+        Ringed::Control(key) => tx.focused() != Some(key.as_str()),
+        Ringed::In(row, _) => !tx.focused().is_some_and(|key| key.starts_with(row.as_str())),
+    };
+    let ringed = s.ringed.take_if(elsewhere).is_some();
+    if ev.key == Key::Tab {
+        s.toasts_reached = tx.focused().is_some_and(|key| key.starts_with("toast-"));
+        // From a dialog or a menu it goes back to where it was.
+        if s.overlay.is_none() {
+            s.reach(tx.focused());
+        }
+    }
+    let arrows = matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down) && s.tip.is_some();
+    let Some(key) = tx.focused().filter(|_| ev.key == Key::Tab || arrows) else { return ringed };
+    s.tip = Some(key.into());
+    // Or else it isn't drawn.
+    true
+}
+
+/// Scrolls the page with the keys that do so in a browser. Rune does it from a control in the page,
+/// but a page that was just opened has the focus nowhere, or in the sidebar.
+fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let page = format!("page-scroll-{}", s.active_hub.slug());
+    let plain = Mods { shift: false, ..ev.mods } == Mods::default();
+    if !plain || s.overlay.is_some() {
+        return false;
+    }
+    // In the sidebar it opens a page, unless that is open.
+    let nothing_to_open = focused(tx).is_none_or(|key| key.strip_prefix("nav-") == Some(s.active_hub.slug()));
     match &ev.key {
-        Key::Text(t) if t == "/" => s.open_search(),
-        Key::Command('f') => s.open_search(),
-        Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
-        Key::Command('/') => s.active_hub = Hub::Keybindings,
-        Key::Command('j') => return step_hub(s, 1),
-        Key::Command('k') => return step_hub(s, -1),
-        Key::Down if in_list => return step_hub(s, 1),
-        Key::Up if in_list => return step_hub(s, -1),
+        Key::PageDown => tx.scroll_page(page, 1),
+        Key::PageUp => tx.scroll_page(page, -1),
+        Key::Text(t) if t == " " && nothing_to_open => tx.scroll_page(page, if ev.mods.shift { -1 } else { 1 }),
+        Key::Home => tx.scroll_to_y(page, 0.0),
+        Key::End => tx.scroll_to_bottom(page),
         _ => return false,
     }
     true
 }
 
-/// An icon-only sidebar row, named by its tooltip.
+/// Window shortcuts, the ones the Keybindings hub lists.
+pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    note_tab(s, ev, tx);
+    // Arrows walk the list unless a control in the page has them.
+    let in_list = focused(tx).is_none_or(|key| key.contains("nav-"));
+    if in_list && scroll(s, ev, tx) {
+        return true;
+    }
+    match &ev.key {
+        Key::Text(t) if t == "/" => s.open_search(),
+        Key::Command('f') => s.open_search(),
+        Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
+        Key::Escape if s.tip.is_some() => s.tip = None,
+        Key::Command('/') => s.open(Hub::Keybindings),
+        Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
+        Key::Command('j') => return step(s, 1, tx),
+        Key::Command('k') => return step(s, -1, tx),
+        // There is little time to get to the bar that asks, which is last on the page.
+        Key::Enter if ev.mods.ctrl || ev.mods.cmd => return s.answer_trial(true, tx.key_repeat()),
+        Key::Command('z') if ev.mods.shift => return s.take_back(true, tx.key_repeat()),
+        Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(false, tx.key_repeat()),
+        Key::Down if in_list => return step(s, 1, tx),
+        Key::Up if in_list => return step(s, -1, tx),
+        _ => return false,
+    }
+    // Whoever works from the keyboard doesn't wait for anything to move.
+    tx.instant();
+    true
+}
+
+/// Names a button of the folded sidebar beside it: below, the name would cover the next one.
+fn named(u: &Ui, button: El, key: &str, name: &str) -> El {
+    tipped(u, button, key, name, (Side::Right, 0.0))
+}
+
+/// A sidebar row with only an icon.
 fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
     let button = row()
         .key(key)
@@ -248,83 +614,164 @@ fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
         .radius(radius::CONTROL)
         .role("button")
         .label(label)
-        .help(label)
         .focusable(true)
+        .ringed(p, key)
         .press(p.t.press);
     if active { button.fill(p.selected) } else { button.hover(p.t.hover) }
 }
 
-fn nav_item(s: &AppState, p: Paint, hub: Hub, folded: bool) -> El {
-    let active = s.active_hub == hub;
-    let mut item = rail_button(p, &format!("nav-{}", hub.slug()), hub.label(), active)
+fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
+    let (p, key) = (u.p, format!("nav-{}", hub.slug()));
+    let mut item = rail_button(p, &key, hub.label(), active)
         .role("tab")
-        .checked(active)
-        .on_press(move |s: &mut AppState| {
-            s.active_hub = hub;
-            s.clear_search();
+        .focus_selected(active)
+        .on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
+            // The group presses what the arrows come to.
+            if std::mem::take(&mut s.stepping) {
+                s.walk(hub);
+                tx.instant();
+            } else {
+                to_top(s, Some(hub), tx);
+                s.open(hub);
+                s.clear_search();
+            }
+        })
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+            Key::Enter if ev.mods == Mods::default() => {
+                s.open(hub);
+                s.clear_search();
+                true
+            }
+            // The group would take these for arrows alone.
+            Key::Left | Key::Right if ev.mods.alt => on_key(s, ev, tx),
+            Key::Text(ref t) if t == " " => scroll(s, ev, tx),
+            _ => {
+                s.stepping = matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End)
+                    && !ev.mods.shift;
+                false
+            }
         })
         .child(
             icon(icons::hub(hub), if folded { 18.0 } else { 16.0 })
                 .key("icon")
-                .color(if active { p.accent_text } else { p.t.text_secondary }),
+                .color(if active { p.accent_text } else { p.t.text_secondary })
+                .group_color(if active { p.accent_text } else { p.t.text }),
         );
-    if folded {
-        return item;
+    let troubles = if hub == Hub::Sentinel { pages::troubles(u.s) } else { 0 };
+    if troubles > 0 {
+        item = item.description(pages::need_attention(troubles));
     }
-    item = item.h(29.0).justify_start().px(space::S2).gap(10.0).help("");
+    if folded {
+        // At the corner of the icon, with a rim that sets it off.
+        let dot = || el().key("trouble").size(9.0, 9.0).absolute(27.0, 6.0).radius(4.5);
+        let dot = (troubles > 0).then(|| dot().fill(p.danger).border(1.5, p.sidebar).a11y_hidden());
+        return named(u, item.children(dot), &key, hub.label());
+    }
+    item = item.h(29.0).justify_start().px(space::S2).gap(10.0);
     item.child(
-        text(hub.label())
+        kit::marked(p, hub.label(), &u.s.search_query, 3)
             .key("label")
             .font(if active { type_::STRONG } else { type_::BODY })
             .color(p.t.text)
             .a11y_hidden(),
     )
+    .children((troubles > 0).then(|| {
+        let count = text(troubles.to_string()).key("count").font(type_::CAPTION).color(p.danger);
+        row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(count)
+    }))
 }
 
-fn page(s: &AppState, p: Paint, cx: &Cx<AppState>) -> El {
-    // Keyed by hub, so each one opens at its top.
-    col()
-        .key(format!("page-scroll-{}", s.active_hub.slug()))
-        .grow(1.0)
-        .min_h(0.0)
-        .w_full()
-        .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(16.0)
-        .child(
-            col().key("page-gutter").w_full().px(space::S6).pt(space::S6).pb(40.0).items_center().child(
-                col().key("page").w_full().max_w(PAGE).child(hubs::render_hub(s, p, cx)),
-            ),
-        )
-}
-
-fn statusbar(s: &AppState, p: Paint) -> El {
-    let (dot, backend) = if s.backend_connected {
-        (p.ok, format!("atmosd {}", s.backend_version))
-    } else {
-        (p.warn, "atmosd is not running".into())
-    };
+/// A theme as small as an icon: its accent on its background.
+fn swatch(p: Paint, palette: Palette) -> El {
+    let q = Paint::new(palette, false, 1.0 / p.hair);
     row()
-        .key("statusbar")
-        .h(28.0)
+        .key("icon")
+        .size(16.0, 16.0)
+        .center()
+        .radius(5.0)
+        .fill(q.t.bg)
+        .border(p.hair, p.t.card_border)
+        .a11y_hidden()
+        .child(el().key("accent").size(8.0, 8.0).radius(4.0).fill(q.accent))
+}
+
+/// A setting that search found, with the page it is on.
+fn found_item(u: &Ui, found: Found) -> El {
+    let (p, row_key) = (u.p, found.row());
+    // Its section, too, as a page may be called the same as what is on it.
+    let place = match found.section {
+        section if section.is_empty() || section == found.name() || section == found.hub.label() => {
+            found.hub.label().to_string()
+        }
+        section => format!("{} / {section}", found.hub.label()),
+    };
+    let page = || icon(icons::hub(found.hub), 16.0).key("icon").color(p.text_tertiary);
+    let picture = match found.thing.as_ref().map(|thing| &thing.look) {
+        Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
+        Some(Look::Theme(palette)) => Some(swatch(p, *palette)),
+        Some(Look::Page) | None => None,
+    };
+    let spoken = format!("{}, in {place}", found.name());
+    row()
+        .key(found.row())
         .w_full()
-        .px(space::S6)
-        .gap(space::S6)
+        .px(space::S2)
+        .py(5.0)
+        .gap(10.0)
         .center_y()
-        .justify_between()
+        .radius(radius::CONTROL)
+        .role("button")
+        .label(spoken)
+        .press(p.t.press)
+        .child(picture.unwrap_or_else(page))
         .child(
-            text(s.status_message.as_deref().unwrap_or_default())
-                .key("status-message")
-                .font(type_::CAPTION)
-                .color(p.t.text_secondary)
-                .shrink()
-                .truncate(),
+            col()
+                .key("labels")
+                .grow(1.0)
+                .min_w(0.0)
+                .a11y_hidden()
+                .child(told_whole(
+                    u,
+                    kit::marked(p, found.name(), &u.s.search_query, 3).font(type_::BODY).color(p.t.text).truncate(),
+                    &format!("{row_key} label"),
+                    found.name(),
+                    type_::BODY,
+                ))
+                .child(told_whole(
+                    u,
+                    text(place.clone()).font(type_::CAPTION).color(p.t.text_secondary).truncate(),
+                    &format!("{row_key} page"),
+                    &place,
+                    type_::CAPTION,
+                )),
         )
-        .child(
-            row()
-                .key("backend")
-                .gap(6.0)
-                .center_y()
-                .child(el().key("dot").size(6.0, 6.0).radius(3.0).fill(dot).a11y_hidden())
-                .child(text(backend).key("backend-label").font(type_::CAPTION).color(p.t.text_secondary)),
-        )
+        .on_press(move |s: &mut AppState| s.go(&found))
+}
+
+/// The buttons that take back the last change and make it again, once there was one. Both keep their
+/// place, as the ones that go from page to page.
+fn changes(u: &Ui) -> Option<El> {
+    let (back, forth) = (u.s.next_over(false), u.s.next_over(true));
+    if back.is_none() && forth.is_none() {
+        return None;
+    }
+    let button = |forth: bool, what: Option<String>| {
+        let (key, glyph, word, shortcut) = if forth {
+            ("make-again", &icons::REDO, "Make again", "Ctrl + Shift + Z")
+        } else {
+            ("take-back", &icons::UNDO, "Take back", "Ctrl + Z")
+        };
+        let Some(what) = what else {
+            // Whoever pressed it from the keyboard stays there.
+            let button = row().key(key).size(28.0, 28.0).center().radius(radius::CONTROL).role("button").label(word);
+            let glyph = icon(glyph, 14.0).key("icon").color(u.p.text_tertiary).opacity(0.5).a11y_hidden();
+            return button.focusable(true).ringed(u.p, key).disabled(true).child(glyph);
+        };
+        let said = format!("{word}: {what}");
+        let button = kit::icon_button(u.p, key, glyph, &said, 28.0).pressed(move |s: &mut AppState| {
+            s.go_over(forth);
+        });
+        tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
+    };
+    Some(row().key("changes").child(button(false, back)).child(button(true, forth)))
 }

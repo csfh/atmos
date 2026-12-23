@@ -84,10 +84,20 @@ impl<'a> Progress<'a> {
 /// A label, a line under it, and a control at the trailing edge. The line is the hint, if there is
 /// one, until there is something to say about the last change.
 pub fn setting_row(p: Paint, key: &str, label: &str, hint: &str, progress: &Progress, control: El) -> El {
+    named_row(p, key, (label, NAME), hint, progress, control)
+}
+
+/// [`setting_row`] for words that can be cut off, such as a path. Its name stays on one line.
+pub fn words_row(p: Paint, key: &str, label: &str, hint: &str, progress: &Progress, control: El) -> El {
+    let whole = rune::text::advance(label, type_::STRONG).ceil().clamp(NAME, ON_ONE_LINE);
+    named_row(p, key, (label, whole), hint, progress, control)
+}
+
+fn named_row(p: Paint, key: &str, (label, keeps): (&str, f32), hint: &str, progress: &Progress, control: El) -> El {
     let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     // Its name is one of ours, and never so long that it has to be cut off.
     let name = text(together(label)).key("label").wrap();
-    row_with(p, key, (name, NAME), (!hint.is_empty()).then_some(hint_line), progress, control)
+    row_with(p, key, (name, keeps), (!hint.is_empty()).then_some(hint_line), progress, control)
 }
 
 /// A setting row that is a switch as a whole. It says its name and hint itself, so what is written
@@ -202,6 +212,9 @@ pub const LOW_ROW: f32 = 44.0;
 /// is. The value is cut off first.
 pub(super) const NAME: f32 = 120.0;
 
+/// What a name keeps at most to stay on one line, so that a narrow window has room for its value too.
+const ON_ONE_LINE: f32 = 156.0;
+
 /// `keeps` is how much of the row stays with its name and hint, however long the value.
 fn row_with(p: Paint, key: &str, name: (El, f32), hint: Option<El>, progress: &Progress, control: El) -> El {
     led_row(p, key, None, name, hint, progress, control)
@@ -265,8 +278,8 @@ fn led_row(
             .flex_wrap()
             .gaps(space::S1, space::S6)
             .py(space::S2)
-            .child(labels.w(NAME))
-            .child(control.max_w(room - taken))
+            .child(labels.w(keeps))
+            .child(control.max_w(room - taken - (keeps - NAME).max(0.0)))
             .children(under),
         None => row.py(pad).child(labels).child(control),
     }
@@ -352,7 +365,7 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
         }
         None => words,
     };
-    setting_row(u.p, key, label, hint, &Progress::default(), words)
+    words_row(u.p, key, label, hint, &Progress::default(), words)
 }
 
 /// The button that copies the value of this row, for whoever hears it.
@@ -399,7 +412,7 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
     let words = value_box(words).max_w(350.0);
     let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();
     let control = control.child(button).child(words);
-    setting_row(p, key, label, hint, &Progress::default(), control)
+    words_row(p, key, label, hint, &Progress::default(), control)
 }
 
 /// Its icon ends where the values of other rows do.

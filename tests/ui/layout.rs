@@ -3,7 +3,9 @@
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, key, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, text_size, texts};
+use super::{
+    app, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, text_size, texts,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -461,6 +463,29 @@ fn the_captions_of_the_vitals_are_whole() {
             captions(hub, width);
         }
         assert_eq!(captions(hub, 480.0), ["Load 1.50", "of 15.3 GB", "2 h left"]);
+    }
+}
+
+/// A value that is cut off either way isn't worth a name on two lines.
+#[test]
+fn a_long_value_leaves_a_name_on_one_line() {
+    for width in [560.0, 700.0, 1040.0] {
+        let mut s = machine(Hub::Capture);
+        let folder = "/home/someone/Pictures/Of everything/That was on the screen/Screenshots".to_string();
+        s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(folder)));
+        let mut rt = app(s, (width, 1200.0));
+        let same = |rt: &Runtime<AppState>| {
+            let [x, _, wide, high] = rect_of(rt, "capture.screenshot_folder/labels/title/label");
+            assert_eq!(high, rect_of(rt, "capture.screenshot_format/labels/title/label")[3], "at {width}");
+            let button = rect_of(rt, "capture.screenshot_folder button");
+            assert!(button[0] > x + wide, "the button is below the name at {width}");
+        };
+        same(&rt);
+        // Also when it says below that a change failed.
+        rt.state.metrics.fail("capture.screenshot_folder", long_reason());
+        rt.invalidate();
+        settle(&mut rt);
+        same(&rt);
     }
 }
 

@@ -22,7 +22,7 @@ use crate::ui::kit::{
     no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
     separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
-    value_text,
+    value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -470,7 +470,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 .child(
                     press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint)),
                 );
-            setting_row(p, key, label, hint, &progress, control)
+            words_row(p, key, label, hint, &progress, control)
         }
     }
 }

@@ -458,6 +458,64 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+// Wine starts all processes of a Windows program alike. Only those that say so are parts of another.
+func TestWindowsPrograms(t *testing.T) {
+	root := t.TempDir()
+	const shop, game = `C:\Shop\Shop.exe`, `C:\Shop\Game.exe`
+	top := "top - 10:00:00\n\n PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND\n"
+	for _, p := range []struct{ pid, name, parent, exe, line string }{
+		{"9", "pv-adverb", "1", "/pv-adverb", "pv-adverb"},
+		{"10", "CrBrowserMain", "9", "/wine-preloader", shop + "\x00--from-launcher"},
+		{"11", "CrGpuMain", "9", "/wine-preloader", shop + "\x00--type=gpu-process"},
+		{"12", "CrRendererMain", "9", "/wine-preloader", shop + "\x00--log\x00--type=renderer"},
+		{"13", "Game.exe", "9", "/wine64-preloader", game + "\x00-login"},
+		{"14", "Game.exe", "9", "/wine64-preloader", game}, // opened twice
+		{"15", "CrGpuMain", "9", "/wine64-preloader", game + "\x00--type=gpu-process"},
+		{"16", "CrGpuMain", "8", "/wine-preloader", shop + "\x00--type=gpu-process"}, // of another Wine
+		{"17", "odd", "9", "/odd", shop + "\x00--type=gpu-process"},                  // not of Wine
+	} {
+		dir := filepath.Join(root, "proc", p.pid)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range map[string]string{"stat": fmt.Sprintf("%s (%s) S %s %s 1 0", p.pid, p.name, p.parent, p.pid), "cmdline": p.line + "\x00\x00"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Symlink(p.exe, filepath.Join(dir, "exe")); err != nil {
+			t.Fatal(err)
+		}
+		top += fmt.Sprintf("%s user 20 0 9 100 60 S 1.0 0.1 0:01 %s\n", p.pid, p.name)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "commands", "top -b -n 2 -d 0.5 -w 512 -e k -E k"), []byte(top), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := metric.NewHost(root, time.Now())
+	rows, err := processes(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[any]string{}
+	for _, row := range rows {
+		got[row["pid"]] = fmt.Sprint(row["name"], " ", row["parts"])
+	}
+	want := map[any]string{
+		"9": "pv-adverb 1", "10": "Shop.exe 3", "13": "Game.exe 1", "14": "Game.exe 1", "15": "Game.exe 1", "16": "Shop.exe 1", "17": "odd 1",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, not %v", got, want)
+	}
+	for first, want := range map[string][]string{"10": {"11", "12"}, "11": nil, "13": nil, "9": nil} {
+		if got := partsOf(h, first); !slices.Equal(got, want) {
+			t.Errorf("the parts of %s are %v, not %v", first, got, want)
+		}
+	}
+}
+
 func TestArrange(t *testing.T) {
 	root := machine(t, "before")
 	file := filepath.Join(root, "hyprland.json")

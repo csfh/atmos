@@ -396,6 +396,51 @@ func firstOf(h *Host, all map[string]process, pid string) string {
 	return pid
 }
 
+// windowsProgram is the file of a Windows program that a process runs with Wine, such as
+// `C:\Games\Game.exe`, or "" for any other. A part is one that Chromium started to help the first, and is
+// told what for.
+func windowsProgram(h *Host, pid string) (file string, part bool) {
+	if !strings.HasPrefix(fileName(h, pid), "wine") {
+		return "", false
+	}
+	line, err := h.File("/proc/" + pid + "/cmdline")
+	if err != nil {
+		return "", false // It has ended.
+	}
+	args := strings.Split(string(line), "\x00")
+	if len(args[0]) < 3 || args[0][1:3] != `:\` {
+		return "", false
+	}
+	return args[0], slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--type=") })
+}
+
+// underWine puts the parts of Windows programs under the process that they belong to. Wine starts all of
+// them alike, each as a job of its own. Where a program was opened twice, nothing tells whose they are.
+func underWine(h *Host, all map[string]process) {
+	type program struct{ file, parent string }
+	first, parts := map[program][]string{}, map[string]program{}
+	for pid, p := range all {
+		if p.job == "0" {
+			continue
+		}
+		file, part := windowsProgram(h, pid)
+		of := program{file, p.parent}
+		switch {
+		case file == "":
+		case part:
+			parts[pid] = of
+		default:
+			first[of] = append(first[of], pid)
+		}
+	}
+	for pid, of := range parts {
+		if only := first[of]; len(only) == 1 {
+			main := all[only[0]]
+			all[pid] = process{name: main.name, parent: only[0], job: main.job}
+		}
+	}
+}
+
 // partsOf is the other processes of the program that began with this one.
 func partsOf(h *Host, first string) []string {
 	files, _ := h.List("/proc")
@@ -408,6 +453,7 @@ func partsOf(h *Host, first string) []string {
 			all[name] = p
 		}
 	}
+	underWine(h, all)
 	// One may be asked for that is itself a part, and then what is above it is not meant.
 	top := all[first]
 	top.parent = ""
@@ -465,6 +511,7 @@ func processes(h *Host) ([]Row, error) {
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("top listed nothing")
 	}
+	underWine(h, all)
 	rows = together(h, rows, all, shared)
 	slices.SortStableFunc(rows, func(a, b Row) int {
 		if d := b["cpu"].(float64) - a["cpu"].(float64); d != 0 {
@@ -523,8 +570,12 @@ func busiest(all []Row, first, heaviest int) []Row {
 }
 
 // programName is the whole name of a program. The kernel keeps no more than 15 bytes of it, so the
-// rest comes from what was run: the program itself, or a script that its interpreter was given.
+// rest comes from what was run: the program itself, or a script that its interpreter was given. A Windows
+// program may be called there after what its first thread does, such as CrBrowserMain.
 func programName(h *Host, pid, name string) string {
+	if file, _ := windowsProgram(h, pid); file != "" {
+		return file[strings.LastIndexByte(file, '\\')+1:]
+	}
 	const kept = 15
 	if len(name) != kept {
 		return name

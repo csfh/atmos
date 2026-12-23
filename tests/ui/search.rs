@@ -126,6 +126,27 @@ fn where_a_result_is_can_be_read() {
     assert_eq!(short, 1, "every one fits");
 }
 
+/// The name of a setting is there in full, on two lines if it takes them.
+#[test]
+fn long_names_are_found_in_full() {
+    let label = |rt: &Runtime<AppState>, name: &str| {
+        let all = rt.elements().into_iter();
+        all.filter(|e| e.path.ends_with(" label")).find(|e| e.text.as_deref() == Some(name)).expect(name).rect
+    };
+    let mut rt = app(AppState::default(), (1040.0, 900.0));
+    press(&mut rt, "search");
+    write(&mut rt, "opacity");
+    settle(&mut rt);
+    let [_, y, w, h] = label(&rt, "Opacity of other windows");
+    let font = atmos::theme::type_::BODY;
+    assert!(rune::text::advance("Opacity of other windows", font) > w, "it fits on one line");
+    assert!(h > 1.5 * font.size && h < 4.0 * font.size, "{h} high");
+    // Where it is comes below all of it.
+    let under = rt.elements().into_iter().filter(|e| e.path.ends_with(" page") && e.rect[1] >= y);
+    let next = under.map(|e| e.rect[1]).fold(f32::MAX, f32::min);
+    assert!(next >= y + h - 0.5, "{next} is over {}", y + h);
+}
+
 /// Results say whether they are a page or a setting and where it is, and how many there are.
 #[test]
 fn search_results_say_what_they_are() {

@@ -745,7 +745,11 @@ fn found_item(u: &Ui, found: Found) -> El {
                 .a11y_hidden()
                 .child(told_whole(
                     u,
-                    kit::marked(p, found.name(), &u.s.search_query, 3).font(type_::BODY).color(p.t.text).truncate(),
+                    kit::marked(p, found.name(), &u.s.search_query, 3)
+                        .font(type_::BODY)
+                        .color(p.t.text)
+                        .wrap()
+                        .max_lines(2),
                     &format!("{row_key} label"),
                     found.name(),
                     type_::BODY,

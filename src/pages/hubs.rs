@@ -365,7 +365,7 @@ page! { NETWORK
         set(M::NetworkDns, "DNS provider", "The service that looks up website addresses. Asks for your password."),
         set(M::NetworkDnsServers, "DNS servers", ""),
     ]
-    "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").item()]
+    "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").heads("Name", Switches("Connected")).item()]
     "Internet speed" [run(Action::NetworkSpeedTest, "Speed test", "Measures your download and upload speed.", "Start").item()]
     // Last, as containers add to it and take from it while they run.
     "Network adapters" [list(&[M::NetworkInterfaces], lists::interfaces, "No network adapters").item()]
@@ -429,14 +429,14 @@ page! { DEFAULTS
 
 page! { AGENTIC
     "Coding agents" [
-        list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").item(),
         Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
+        list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").heads("Coding agent", Switches("Connected")).item(),
     ]
     "Related" [Item::Link(Hub::Changes), Item::Link(Hub::Defaults)]
 }
 
 page! { APPLICATIONS
-    "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").item()]
+    "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
     "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").item()]
 }
 
@@ -454,7 +454,7 @@ page! { SOFTWARE
 
 page! { HOOKS
     "Hook scripts" [
-        list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").item(),
+        list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").heads("Script", Switches("Runs")).item(),
         Item::Note("Omarchy runs each script when its event happens. The scripts are in `~/.config/omarchy/hooks`."),
     ]
 }

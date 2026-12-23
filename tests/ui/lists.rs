@@ -1269,3 +1269,27 @@ fn numbers_have_their_name_above_them() {
         }
     }
 }
+
+/// A switch at the end of a row doesn't say what it is for. Something above it has to, in every list.
+#[test]
+fn no_list_has_switches_without_a_name() {
+    let mut named = 0;
+    for &hub in Hub::ALL {
+        let s = machine(hub);
+        let rt = app(machine(hub), (1040.0, 9000.0));
+        for item in atmos::pages::of(hub) {
+            for item in item.items {
+                let atmos::pages::Item::List(list) = item else { continue };
+                let entries = list.entries(&s);
+                let Some((what, ..)) = entries.iter().find_map(|entry| entry.switch.as_ref()) else { continue };
+                let all = texts(&rt);
+                assert!(
+                    all.iter().any(|text| !text.is_empty() && what.starts_with(text.as_str())),
+                    "{hub:?} doesn't say “{what}”"
+                );
+                named += 1;
+            }
+        }
+    }
+    assert!(named >= 6, "{named}");
+}

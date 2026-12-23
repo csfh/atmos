@@ -20,6 +20,7 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
                 label: "Copy command".into(),
                 does: Does::Copy(MCP),
                 confirm: None,
+                tells: String::new(),
                 title: None,
                 fields: Vec::new(),
                 asks: None,
@@ -144,10 +145,12 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
             return entry;
         }
         let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
-        entry.button(change.field(Field::new("value", "Value"))).button(
-            Button::run("Remove", call(Action::EnvironmentRemove))
-                .confirm("Programs you open from now on won't have this variable."),
-        )
+        entry
+            .button(change.field(Field::new("value", "Value")).tells("Applies to programs you open from now on."))
+            .button(
+                Button::run("Remove", call(Action::EnvironmentRemove))
+                    .confirm("Programs you open from now on won't have this variable."),
+            )
     };
     all.into_iter().map(entry).collect()
 }

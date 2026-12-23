@@ -149,6 +149,8 @@ pub struct Button {
     pub title: Option<String>,
     /// What it needs to know.
     pub fields: Vec<Field>,
+    /// What it does, for the dialog that asks for those.
+    pub tells: String,
     /// A file to choose first.
     pub asks: Option<Asks>,
     /// It takes something away.
@@ -175,6 +177,7 @@ impl Button {
             confirm: None,
             title: None,
             fields: Vec::new(),
+            tells: String::new(),
             asks: None,
             danger: false,
         }
@@ -188,6 +191,11 @@ impl Button {
 
     pub(super) fn field(mut self, field: Field) -> Button {
         self.fields.push(field);
+        self
+    }
+
+    pub(super) fn tells(mut self, what: &str) -> Button {
+        self.tells = what.into();
         self
     }
 

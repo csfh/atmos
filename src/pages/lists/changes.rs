@@ -355,6 +355,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
                 label: "Undo".into(),
                 does: Does::Set(metric, value),
                 confirm: None,
+                tells: String::new(),
                 title: None,
                 fields: Vec::new(),
                 asks: None,

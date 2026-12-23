@@ -211,7 +211,7 @@ fn a_dialog_fits_a_small_window() {
                     key(&mut rt, Key::Tab);
                 }
                 settle(&mut rt);
-                for (way, part) in [(Key::PageUp, "/dialog/body/title"), (Key::PageDown, "/problem")] {
+                for (way, part) in [(Key::PageUp, "/dialog/body/about/title"), (Key::PageDown, "/problem")] {
                     for _ in 0..12 {
                         key(&mut rt, way.clone());
                         settle(&mut rt);
@@ -408,7 +408,16 @@ fn dialogs_say_what_they_are_for() {
     settle(&mut rt);
     assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Join ")));
     let join = said(Hub::Network, "network.wifi_join button");
-    assert!(join.0.starts_with("Join another network|Name|") && join.1 == "Name", "{join:?}");
+    let hint = "Connects to a network that hides its name.";
+    assert!(join.0.starts_with(&format!("Join another network|{hint}|Name|")) && join.1 == "Name", "{join:?}");
+    // Whatever asks for something says what for, and nothing of what is on the page behind it.
+    let variable = said(Hub::Environment, "environment.set button");
+    let hint = "Applies to programs you open from now on.";
+    assert!(variable.0.starts_with(&format!("Add a variable|{hint}|Name|")), "{variable:?}");
+    let runs = Hub::ALL.iter().flat_map(|&hub| atmos::pages::of(hub)).flat_map(|section| section.items);
+    for run in runs.flat_map(|item| item.runs()).filter(|run| !run.fields.is_empty()) {
+        assert!(run.button().tells.ends_with('.'), "{} doesn't say what it does", run.label);
+    }
 }
 
 /// A variable that is there already isn't lost without a word when one of its name is added.

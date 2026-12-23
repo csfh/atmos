@@ -30,24 +30,20 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .shrink()
         .min_h(0.0)
         .padding(AROUND)
-        .gap(space::S3)
+        .gap(16.0)
         .scroll(ScrollSpec { stick_bottom: false })
         .scroll_edge_fade(12.0)
         .scroll_margin(space::S3);
+    let title = text(dialog.title.clone()).key("title").role("heading").level(2).font(type_::HEADING);
+    let says = text(together(&dialog.body)).key("text").font(type_::BODY).color(p.t.text_secondary).wrap_anywhere();
     body = body.child(
-        text(dialog.title.clone())
-            .key("title")
-            .role("heading")
-            .level(2)
-            .font(type_::HEADING)
-            .color(p.t.text)
-            .wrap_anywhere(),
+        col()
+            .key("about")
+            .w_full()
+            .gap(6.0)
+            .child(title.color(p.t.text).wrap_anywhere())
+            .children((!dialog.body.is_empty()).then_some(says)),
     );
-    if !dialog.body.is_empty() {
-        body = body.child(
-            text(together(&dialog.body)).key("text").font(type_::BODY).color(p.t.text_secondary).wrap_anywhere(),
-        );
-    }
     let replaces = &s.replaces;
     for f in &dialog.fields {
         let key = f.key();

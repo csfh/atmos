@@ -54,6 +54,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             label: if ignored { "Stop ignoring" } else { "Ignore" }.into(),
             does: Does::Ignore(key),
             confirm: None,
+            tells: String::new(),
             title: None,
             fields: Vec::new(),
             asks: None,

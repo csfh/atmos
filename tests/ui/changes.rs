@@ -473,7 +473,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     // What a dialog asks about is read as it opens.
     let mut rt = app(machine(Hub::Network), (1040.0, 6000.0));
     press(&mut rt, "list network.wifi_networks Home: attic button 1");
-    let body = rt.elements().into_iter().find(|e| e.path.ends_with("/body/text")).and_then(|e| e.text).unwrap();
+    let body = rt.elements().into_iter().find(|e| e.path.ends_with("/body/about/text")).and_then(|e| e.text).unwrap();
     assert_eq!(about(&rt, "dialog"), body.replace('\u{a0}', " "));
 }
 

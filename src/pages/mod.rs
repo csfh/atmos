@@ -231,6 +231,8 @@ impl Run {
             // Its row already says what it does, as in "Remove the fingerprint".
             title: Some(if self.confirm.is_empty() { self.label.into() } else { format!("{}?", self.label) }),
             fields: self.fields.to_vec(),
+            // What follows is about its row.
+            tells: self.hint.split_inclusive(". ").next().unwrap_or_default().trim_end().into(),
             asks: self.asks,
             // As in a list, what has to be confirmed takes something away.
             danger: !self.confirm.is_empty(),

@@ -4,6 +4,8 @@ use rune::TextEdit;
 
 use super::AppState;
 use super::visits::Landing;
+use crate::hub::Hub;
+use crate::metrics::Metric;
 use crate::pages::{self, Found, Item, List};
 use crate::ui::kit::safe;
 
@@ -94,6 +96,19 @@ impl AppState {
     pub fn open_search(&mut self) {
         self.search.focused = true;
         self.search_open = true;
+    }
+
+    /// Looks for what the sidebar has no result for among the packages. There are too many to read all of
+    /// them for each search.
+    pub fn search_packages(&mut self) {
+        let query = self.search_query.trim().to_string();
+        self.open(Hub::Software);
+        self.clear_search();
+        let list = format!("list {}", Metric::SoftwarePackages.name());
+        self.scroll_to = Some(safe(&list));
+        let edit = self.field(&list);
+        *edit = TextEdit::new(&query);
+        edit.focused = true;
     }
 
     /// Goes to the search field of the first long list of the page, or of the one after `from`, with what

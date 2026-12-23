@@ -274,6 +274,8 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         let found = s.found();
         if found.is_empty() {
             let why = format!("{}. Try another word.", kit::no_match(&s.search_query));
+            let packages = kit::button(p, "search-packages", "Search packages", kit::Weight::Plain, true)
+                .pressed(AppState::search_packages);
             let again = kit::button(p, "search-again", "Clear search", kit::Weight::Quiet, true).pressed(clear_search);
             let words = kit::empty(p, &icons::SEARCH, "No results", &why).a11y_hidden();
             // What there is on this machine is only now being read, and mostly there in a moment.
@@ -288,7 +290,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
                     .py(space::S6)
                     .gap(space::S3)
                     .child(words)
-                    .child(again),
+                    .child(col().key("ways").items_center().gap(space::S1).child(packages).child(again)),
             );
         }
         let highlighted = s.highlighted(&found);

@@ -779,3 +779,37 @@ fn a_typo_finds_names_too() {
         assert_eq!(shown, want, "{query}");
     }
 }
+
+/// What nothing here is called may be a package. There are too many of them to look through each time, so
+/// it is offered, and goes on in their list even if that has to be read first.
+#[test]
+fn a_search_without_results_goes_on_in_the_packages() {
+    let list = "list software.packages";
+    let row = |name: &str| json!({"name": name, "version": "1", "about": "", "size": 1, "source": "Package"});
+    let names = (0..20).map(|i| format!("package-{i}")).chain(["xqzutil".into()]);
+    let packages = Reading { rows: names.map(|name| row(&name)).collect(), ..reading(State::Ok, []) };
+    for read in [true, false] {
+        let mut s = machine(Hub::Sound);
+        let table = if read { packages.clone() } else { Reading::default() };
+        s.metrics.put(Metric::SoftwarePackages, table);
+        let mut rt = app(s, (1040.0, 700.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        press(&mut rt, "search");
+        write(&mut rt, "xqzutil");
+        assert!(texts(&rt).contains(&"No results".into()));
+        press(&mut rt, "search-packages");
+        assert_eq!(rt.state.active_hub, Hub::Software);
+        assert!(!rt.state.searching() && !rt.state.search.focused);
+        rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(rt.state.typed(list), "xqzutil");
+        assert!(texts(&rt).contains(&"1 of 21".into()), "{read}");
+        let field = rect_of(&rt, "/list software.packages");
+        assert!(field[1] > 48.0 && field[1] + field[3] < 700.0, "{read}: it is out of sight: {field:?}");
+        // It is typed on there.
+        write(&mut rt, "s");
+        assert_eq!(rt.state.typed(list), "xqzutils", "{read}");
+    }
+}

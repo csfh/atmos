@@ -155,6 +155,11 @@ pub struct Paint {
     pub danger_fill: Color,
     /// Text on a danger fill.
     pub on_danger: Color,
+    /// Text fields: what they are filled with, and their edge.
+    pub field: Color,
+    pub field_edge: Color,
+    /// How much of its color the ring around a text field has. The edge within it has all of it.
+    pub halo: f32,
     /// What stands in for a reading, at its strongest. It pulses down to half of that, which has to show too.
     pub blank: Color,
     /// The shadow of what floats over the page.
@@ -358,6 +363,15 @@ impl Paint {
             danger,
             danger_fill,
             on_danger: label(danger_fill, Color::WHITE),
+            // Gray on a light card it would look switched off.
+            field: if dark { control_track } else { card },
+            field_edge: if high {
+                // It lies on the field, and has to stand out from what is around that as well.
+                outline(ink, &[sidebar, bg, card, raised], 3.8)
+            } else {
+                ink.alpha(if dark { 0.14 } else { 0.22 })
+            },
+            halo: if high { 1.0 } else { 0.4 },
             blank: ink.alpha(0.13),
             lift: Color::BLACK.alpha(if dark { 0.36 } else { 0.13 }),
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
@@ -477,6 +491,18 @@ mod tests {
                 {
                     let got = contrast(laid(blank, p.t.card), p.t.card);
                     assert!(got >= min, "{theme} placeholder {when}: {got:.3}");
+                }
+                for (place, on) in [("sidebar", p.sidebar), ("card", p.t.card)] {
+                    let fill = laid(p.field, on);
+                    let edge = laid(p.field_edge, fill);
+                    // A white field on a gray sidebar is seen by itself.
+                    let (edge, min) = match high {
+                        true => (contrast(edge, on), 3.0),
+                        false => (contrast(edge, on).max(contrast(edge, fill)), 1.3),
+                    };
+                    assert!(edge >= min, "{theme} edge of a field on the {place}: {edge:.2}");
+                    let typed = contrast(p.accent, fill);
+                    assert!(typed >= 3.0, "{theme} edge of a field that is typed in, on the {place}: {typed:.2}");
                 }
                 let icon = contrast(p.icon_on_accent, p.accent);
                 assert!(icon >= 3.0, "{theme} icon on the accent: {icon:.2}");

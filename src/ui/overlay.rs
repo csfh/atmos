@@ -12,7 +12,7 @@ use crate::pages;
 use crate::state::{AppState, Dialog, Field, Step, Toast};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
-    Pressed, RING, ROW_PAD, Ui, Weight, bare, boxed, button, field, floating, icon_button, pops, prose, safe, scrim,
+    Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe, scrim,
     sentence, slider_steps, together, told_whole,
 };
 use crate::ui::{LANDING, icons};
@@ -177,8 +177,7 @@ fn problem(p: Paint, what: &str) -> El {
 /// The box of a field with something wrong. Only the one that is typed in has the ring, as elsewhere,
 /// or several of them would all look typed in.
 fn wrong(p: Paint, field: El, focused: bool) -> El {
-    let ring = if focused { p.danger_fill } else { p.danger_fill.alpha(0.0) };
-    field.border(p.hair, p.danger).outline(RING, 0.0, ring)
+    edged(p, field, p.danger, p.danger_fill, focused)
 }
 
 /// How things went that were left under way, in the corner of the page.

@@ -1,7 +1,7 @@
 //! Text fields.
 
 use rune::tok::space;
-use rune::{El, TextEdit, icon, row, text, text_input};
+use rune::{Color, El, TextEdit, icon, row, text, text_input};
 
 use super::buttons::{Pressed, icon_button};
 use super::{CONTROL, RING, safe};
@@ -29,18 +29,18 @@ pub fn boxed(p: Paint, s: &AppState, key: &str, field: El) -> El {
     field_box(p, &format!("{}-box", safe(key)), focused).child(field)
 }
 
+/// The edge of a text field and the ring around it, in these colors while it is typed in.
+pub fn edged(p: Paint, field: El, edge: Color, ring: Color, focused: bool) -> El {
+    // Whole while typed in: a hairline of a sharp screen would be lost beside the ring.
+    let width = if focused { p.hair.max(1.0) } else { p.hair };
+    field.border(width, edge).outline(RING, 0.0, ring.alpha(if focused { p.halo } else { 0.0 }))
+}
+
 /// The box of every text field. It shows the ring whenever it is typed in, however it got there.
 pub fn field_box(p: Paint, key: &str, focused: bool) -> El {
-    row()
-        .key(key)
-        .h(CONTROL)
-        .w_full()
-        .px(space::S2)
-        .center_y()
-        .radius(p.corner(radius::CONTROL))
-        .fill(p.t.control_track)
-        .border(p.hair, if focused { p.accent } else { p.t.card_border })
-        .outline(RING, 0.0, if focused { p.ring } else { p.ring.alpha(0.0) })
+    let field =
+        row().key(key).h(CONTROL).w_full().px(space::S2).center_y().radius(p.corner(radius::CONTROL)).fill(p.field);
+    edged(p, field, if focused { p.accent } else { p.field_edge }, p.ring, focused)
 }
 
 /// The box of a field that searches: a glass, what is typed, and a cross that takes it back.

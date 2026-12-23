@@ -692,3 +692,21 @@ fn arrows_step_a_number_that_is_typed() {
     key(&mut rt, Key::Up);
     assert_eq!(rt.state.typed("dialog-value"), had);
 }
+
+/// The field that is typed in keeps its place and size as its edge gets stronger, in a sharp window too.
+#[test]
+fn a_field_stays_put_as_it_is_typed_in() {
+    for scale in [1.0, 2.0] {
+        let env = rune::Env::new(true, scale);
+        let mut rt = Runtime::new(machine(Hub::Network), atmos::ui::view, (1040.0, 900.0), env);
+        settle(&mut rt);
+        press(&mut rt, "network.wifi_join button");
+        let place = |rt: &Runtime<AppState>| {
+            ["/dialog-name-box", "/dialog-name", "/dialog-password-box"].map(|end| rect_of(rt, end))
+        };
+        let first = place(&rt);
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        assert_eq!(place(&rt), first, "at {scale}");
+    }
+}

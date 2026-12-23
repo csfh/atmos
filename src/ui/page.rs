@@ -1,6 +1,7 @@
 //! Draws a page from its data in [`crate::pages`].
 
 use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -30,6 +31,7 @@ pub const PAGE: f32 = 720.0;
 /// Keyed by hub, so each one opens at its top.
 pub fn page(u: &Ui) -> El {
     let hub = u.s.active_hub;
+    u.s.looked_at.replace(looked_at(u));
     let sections = pages::of(hub).iter().enumerate().map(|(i, s)| section(u, i, s));
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
@@ -663,7 +665,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         let count = (!query.is_empty()).then(|| format!("{} of {}", found.len(), all.len()));
         let clear = move |s: &mut AppState| s.empty_field(&clear);
         let idle = s.typed(key).is_empty() && !s.fields.get(key).is_some_and(|edit| edit.focused);
-        let next = looked_at(u).as_deref() == Some(key);
+        let next = s.looked_at.borrow().as_deref() == Some(key);
         let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
         let mut find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
         if next && idle {
@@ -742,20 +744,22 @@ fn find_key(list: &str) -> String {
 }
 
 /// The long list that Ctrl+F searches: the first whose search is in the window, or else the one whose rows
-/// are, which begins above it. The view runs again only when that is another one.
+/// are, which begins above it. The view runs again only when one of them comes or goes.
 fn looked_at(u: &Ui) -> Option<String> {
-    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
-    let from = move |[_, y, _, h]: [f32; 4]| y + h / 2.0 - above;
     let mut all: Vec<String> = u.s.long_lists().collect();
-    let within = |list: &String, in_sight: bool| {
-        let is = move |r| if in_sight { (BAR..window).contains(&from(r)) } else { from(r) < BAR };
-        u.cx.window_layout_with(&find_key(list), is) == Some(true)
+    if all.len() < 2 {
+        return all.pop();
+    }
+    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
+    let place = move |[_, y, _, h]: [f32; 4]| match y + h / 2.0 - above {
+        middle if middle < BAR => Ordering::Less,
+        middle if middle < window => Ordering::Equal,
+        _ => Ordering::Greater,
     };
-    let at =
-        all.iter().position(|list| within(list, true)).or_else(|| all.iter().rposition(|list| within(list, false)));
-    let found = (!all.is_empty()).then(|| all.swap_remove(at.unwrap_or(0)));
-    u.s.looked_at.replace(found.clone());
-    found
+    let places: Vec<_> = all.iter().map(|list| u.cx.window_layout_with(&find_key(list), place)).collect();
+    let seen = places.iter().position(|place| *place == Some(Ordering::Equal));
+    let at = seen.or_else(|| places.iter().rposition(|place| *place == Some(Ordering::Less)));
+    Some(all.swap_remove(at.unwrap_or(0)))
 }
 
 /// How far beyond the window the rows of a long list are built, so that they are there before they

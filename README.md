@@ -50,6 +50,22 @@ Everything Atmos knows is a *metric*, registered once in `backend/internal/metri
 read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in
 `src/pages/hubs.rs`.
 
+### Where things are
+
+| | |
+|---|---|
+| `src/pages` | what each page holds: settings, lists, names and search |
+| `src/ui` | how it is drawn. `src/ui/kit` has a file per kind of control |
+| `src/state` | what the window remembers, and what pressing something does |
+| `src/metrics` | the window's side of the metrics, and its connection to `atmosd` |
+| `src/cli` | the commands of `atmos` |
+| `tests/ui` | tests that drive the window, by topic |
+| `backend/internal/metrics` | every metric and action, in a file per subject |
+| `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
+
+To add a setting, register it in `backend/internal/metrics`, run `just build`, and put it on a page in
+`src/pages/hubs.rs`.
+
 ## Build
 
 You need Rust 1.96, Go and [just](https://just.systems).

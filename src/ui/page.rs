@@ -312,6 +312,24 @@ pub fn remark(now: &Reading) -> Option<String> {
     }
 }
 
+/// What a reading says about itself in place of a list, or above one that is old. No label in front of it
+/// says what it is about. Nor does it repeat why, if a button of the page, such as the one that reads the
+/// list again, has just told.
+fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
+    let what = match now.state {
+        State::Failed => "This list couldn't be read",
+        State::Stale if now.reason.is_some() => "This list isn't being updated",
+        _ => return remark(now),
+    };
+    let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");
+    let mut items = pages::of(s.active_hub).iter().flat_map(|section| section.items);
+    let told = items.any(|item| {
+        let Item::Run(run) = item else { return false };
+        matches!(s.metrics.work(run.button().key().as_ref()), Some(Work::Failed(why)) if why == reason)
+    });
+    Some(if told { format!("{what}.") } else { sentence(&format!("{what}: {reason}")) })
+}
+
 /// The picture of the account in place of its file's name, if it can be shown.
 fn avatar(u: &Ui, metric: Metric, value: &Value) -> Option<El> {
     const SIZE: f32 = 36.0;
@@ -673,7 +691,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     } else if all.is_empty() && is_moot(s, list) {
         // Also where atmosd says why.
         return out;
-    } else if let Some(remark) = now.and_then(remark) {
+    } else if let Some(remark) = now.and_then(|now| list_remark(s, now)) {
         out.push(note_row(p, &safe(key), &remark));
     } else if all.is_empty() {
         let row = if list.well { good_row } else { note_row };

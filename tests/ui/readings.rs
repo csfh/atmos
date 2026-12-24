@@ -34,6 +34,29 @@ fn readings_say_what_is_wrong_with_them() {
     assert!(shown(reading(State::Denied, [])).contains(&"Atmos may not read this: it broke.".into()));
 }
 
+/// A list says that it is the list that couldn't be read, and why unless the button above it tells that already.
+#[test]
+fn a_list_says_once_why_it_could_not_be_read() {
+    let shown = |state, failed: Option<&str>| {
+        let mut s = machine(Hub::Software);
+        s.metrics.put(Metric::SoftwareUpdates, reading(state, []));
+        if let Some(why) = failed {
+            s.metrics.fail("software.check_updates", why.into());
+        }
+        texts(&app(s, (1040.0, 900.0)))
+    };
+    for (state, what) in
+        [(State::Failed, "This list couldn't be read"), (State::Stale, "This list isn't being updated")]
+    {
+        let (alone, told) = (format!("{what}: it broke."), format!("{what}."));
+        assert!(shown(state, None).contains(&alone), "{state:?}");
+        let both = shown(state, Some("it broke"));
+        assert!(both.contains(&told) && both.contains(&"It broke.".into()) && !both.contains(&alone), "{both:?}");
+        // Something else went wrong with the button.
+        assert!(shown(state, Some("it is busy")).contains(&alone), "{state:?}");
+    }
+}
+
 /// Settings missing for one reason are one line.
 #[test]
 fn missing_settings_are_told_once() {

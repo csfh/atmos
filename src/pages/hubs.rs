@@ -525,6 +525,7 @@ page! { SYSTEM
     "Time and region" [
         set(M::SystemTimezone, "Time zone", "Asks for your password."),
         set(M::SystemNetworkTime, "Set the time automatically", "Asks for your password."),
+        set(M::SystemLanguage, "Language", "Used by programs you open from now on, but not by Atmos."),
         set(M::SystemFormats, "Date and number format", ""),
     ]
     "Updates" [

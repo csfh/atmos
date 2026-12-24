@@ -206,7 +206,8 @@ const ALSO: &[(&str, &str)] = &[
     ("list software.packages", "uninstall remove apps programs delete"),
     // Admin
     ("system.hostname", "computer device name rename change"),
-    ("system.formats", "language locale region format 24 hour clock currency"),
+    ("system.language", "locale translation translate country"),
+    ("system.formats", "locale region format 24 hour clock currency"),
     ("system.timezone", "location change daylight saving summer clock wrong"),
     ("system.network_time", "ntp time sync clock wrong"),
     ("system.snapshot", "take backup recovery rollback"),
@@ -1220,6 +1221,7 @@ mod tests {
             ("ctrl", Hub::Input, "Caps Lock key"),
             ("tailscale", Hub::Network, "VPN"),
             ("currency", Hub::System, "Date and number format"),
+            ("language", Hub::System, "Language"),
             ("2fa", Hub::Security, "Security key"),
             ("sensitivity", Hub::Input, "Pointer speed"),
             ("trackpad speed", Hub::Input, "Scroll distance on the touchpad"),

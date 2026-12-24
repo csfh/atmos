@@ -46,6 +46,16 @@ func init() {
 		Write: func(h *Host, on bool) error { return asking(h, "timedatectl", "set-ntp", strconv.FormatBool(on)) },
 	})
 	Register(Choice{
+		Name: "system.language", On: Every(5 * time.Second), Keep: NoHistory,
+		Find: languages,
+		Read: func(h *Host) (string, error) {
+			sign := h.SignOf(formatFiles[0], h.Home(".config/omarchy/language"))
+			out, err := h.CommandWhile(sign, "omarchy-language")
+			return strings.TrimSpace(out), err
+		},
+		Write: func(h *Host, code string) error { return asking(h, "omarchy-language", code) },
+	})
+	Register(Choice{
 		Name: "system.formats", On: Every(5 * time.Second), Keep: NoHistory,
 		Find: func(h *Host) ([]Option, error) {
 			options := []Option{opt("default", "Same as the language")}
@@ -62,7 +72,7 @@ func init() {
 			out, err := h.CommandWhile(sign, "omarchy-region-formats")
 			return strings.TrimSpace(out), err
 		},
-		Write: func(h *Host, code string) error { return slowly(h, "omarchy-region-formats", code) },
+		Write: func(h *Host, code string) error { return asking(h, "omarchy-region-formats", code) },
 	})
 	Register(Timeseries{
 		Name: "system.uptime", Unit: Seconds, Every: 10 * time.Second, Keep: LatestOnly(),
@@ -492,4 +502,19 @@ func remindOfUpdates(h *Host, on bool) error {
 		return err
 	}
 	return h.Run("systemctl", "--user", "enable", "--now", unit)
+}
+
+// languages are those that Omarchy speaks, by their English names.
+func languages(h *Host) ([]Option, error) {
+	out, err := h.CommandWhile(h.SignOf(formatFiles[0]), "omarchy-language", "list")
+	var options []Option
+	for l := range strings.Lines(out) {
+		f := strings.Split(strings.TrimSpace(l), "\t")
+		if len(f) < 3 {
+			continue
+		}
+		// Not every script can be drawn in the window, so its own name is only there to be searched for.
+		options = append(options, Option{Value: f[1], Label: f[2], Also: f[0]})
+	}
+	return options, err
 }

@@ -885,6 +885,7 @@ fn the_search_of_a_menu_says_what_it_finds() {
     use atmos::metrics::Offered;
     for (hub, metric, said) in [
         (Hub::System, Metric::SystemTimezone, "Search time zones"),
+        (Hub::System, Metric::SystemLanguage, "Search languages"),
         (Hub::System, Metric::SystemFormats, "Search date and number formats"),
         (Hub::Appearance, Metric::AppearanceFont, "Search fonts"),
         (Hub::Appearance, Metric::AppearanceIcons, "Search app icons"),

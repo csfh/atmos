@@ -331,6 +331,9 @@ $ omarchy-region-formats en-US
 ## system.hostname desk
 $ hostnamectl set-hostname desk
 
+## system.language da
+$ omarchy-language da
+
 ## system.network_time false
 $ timedatectl set-ntp false
 

@@ -149,6 +149,7 @@
   "system.formats": {"values":{"":"en-DK"},"options":[{"value":"default","label":"Same as the language"},{"value":"en-US","label":"English (United States)"},{"value":"en-DK","label":"English (Denmark)"}]},
   "system.hostname": {"values":{"":"laptop"}},
   "system.kernel": {"values":{"":"7.3.10-1-omarchy"}},
+  "system.language": {"values":{"":"en"},"options":[{"value":"en","label":"English","also":"English"},{"value":"da","label":"Danish","also":"Dansk"},{"value":"ja","label":"Japanese","also":"日本語"}]},
   "system.load": {"values":{"":1.5}},
   "system.network_time": {"values":{"":true}},
   "system.omarchy": {"values":{"":"4.6.1-1"}},

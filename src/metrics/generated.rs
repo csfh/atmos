@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "854c318e5213";
+pub const CATALOGUE: &str = "9093f504db7b";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -311,6 +311,8 @@ pub enum Metric {
     SystemHostname,
     /// `system.kernel`, a fact
     SystemKernel,
+    /// `system.language`, a choice
+    SystemLanguage,
     /// `system.load`, a timeseries
     SystemLoad,
     /// `system.network_time`, a toggle
@@ -562,6 +564,7 @@ impl Metric {
         Metric::SystemFormats,
         Metric::SystemHostname,
         Metric::SystemKernel,
+        Metric::SystemLanguage,
         Metric::SystemLoad,
         Metric::SystemNetworkTime,
         Metric::SystemOmarchy,
@@ -748,6 +751,7 @@ impl Metric {
             Metric::SystemFormats => "system.formats",
             Metric::SystemHostname => "system.hostname",
             Metric::SystemKernel => "system.kernel",
+            Metric::SystemLanguage => "system.language",
             Metric::SystemLoad => "system.load",
             Metric::SystemNetworkTime => "system.network_time",
             Metric::SystemOmarchy => "system.omarchy",
@@ -935,6 +939,7 @@ impl Metric {
             Metric::SystemFormats => Kind::Choice,
             Metric::SystemHostname => Kind::Text,
             Metric::SystemKernel => Kind::Fact,
+            Metric::SystemLanguage => Kind::Choice,
             Metric::SystemLoad => Kind::Timeseries,
             Metric::SystemNetworkTime => Kind::Toggle,
             Metric::SystemOmarchy => Kind::Fact,
@@ -1048,6 +1053,7 @@ impl Metric {
                 | Metric::SystemAutomaticUpdates
                 | Metric::SystemFormats
                 | Metric::SystemHostname
+                | Metric::SystemLanguage
                 | Metric::SystemNetworkTime
                 | Metric::SystemTimezone
                 | Metric::SystemUpdateReminder
@@ -1228,6 +1234,7 @@ impl Metric {
             Metric::SystemAutomaticUpdates => Some(Duration::from_millis(5000)),
             Metric::SystemFormats => Some(Duration::from_millis(5000)),
             Metric::SystemHostname => Some(Duration::from_millis(5000)),
+            Metric::SystemLanguage => Some(Duration::from_millis(5000)),
             Metric::SystemLoad => Some(Duration::from_millis(5000)),
             Metric::SystemNetworkTime => Some(Duration::from_millis(5000)),
             Metric::SystemProcesses => Some(Duration::from_millis(3000)),

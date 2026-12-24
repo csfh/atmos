@@ -855,8 +855,17 @@ fn every_dns_server_is_told() {
             let end = format!("/{} value", metric.name());
             let value = all.iter().find(|e| e.path.ends_with(&end)).unwrap();
             assert_eq!(value.text.as_deref(), Some(servers));
-            let needs = rune::text::advance(servers, atmos::theme::type_::HINT);
+            // In code letters, as the other addresses of the page, unless they take a second line.
+            let [plain, code] =
+                [atmos::theme::type_::HINT, atmos::theme::type_::CODE].map(|font| rune::text::advance(servers, font));
+            let needs = if servers == four && width < 760.0 { plain } else { code };
             assert!(value.rect[2] + 1.0 >= needs, "{width}: {} of {needs}", value.rect[2]);
+            let [x, y, w, h] = value.rect;
+            let within =
+                |r: &[f32; 4]| r[0] >= x - 2.0 && r[0] < x + w && r[1] >= y - 4.0 && r[1] + r[3] <= y + h + 4.0;
+            let ends = rt.instances.iter().map(|i| i.rect).filter(within).map(|r| r[0] + r[2] - x);
+            let drawn = ends.fold(0.0, f32::max);
+            assert!((drawn - needs).abs() < 6.0, "{width}, {servers}: {drawn} wide, and not {needs}");
         }
         let all = rt.elements();
         let end = |of: &str| all.iter().find(|e| e.path.ends_with(of)).map(|e| e.rect[0] + e.rect[2]).unwrap();

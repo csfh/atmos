@@ -418,6 +418,9 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
 /// Its icon ends where the values of other rows do.
 pub const COPY_EDGE: f32 = -5.0;
 
+/// What the button that copies a list takes beside it, with the gap.
+const BESIDE_LIST: f32 = 44.0;
+
 /// A row for several values, such as addresses, which are too long for the room beside the name.
 /// They are below it, where all can be read. None while they are being read, which takes the same room.
 pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El {
@@ -425,7 +428,11 @@ pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El
     let name = text(together(label)).key("label").wrap();
     let (below, button) = match values {
         Some(values) => {
-            let words = text(values).key(format!("{key} value")).font(type_::HINT).color(p.t.text_secondary);
+            // Addresses are in letters of one width, as elsewhere, where that takes no second line: the row
+            // must not grow as they come in.
+            let fits = rune::text::advance(values, type_::CODE) <= u.name_beside(BESIDE_LIST);
+            let font = if fits && value_font(values) == type_::CODE { type_::CODE } else { type_::HINT };
+            let words = text(values).key(format!("{key} value")).font(font).color(p.t.text_secondary);
             let words = words.wrap_anywhere().selectable(true).selection_color(p.accent.alpha(0.3));
             let copied = crate::pages::is_of_use_elsewhere(metric);
             (words, if copied { copy_of(u, key, label, "", values).mr(COPY_EDGE) } else { el().key("none") })

@@ -12,6 +12,14 @@ use crate::theme::{Paint, type_};
 /// three words, the first would be left alone instead, so that is only for a last one that is shorter.
 /// A longer text keeps a few more: "for a minute." is little for a line, too.
 pub fn together(words: &str) -> String {
+    match last_two(words) {
+        Some((rest, end)) => more_together(rest, end),
+        None => words.to_string(),
+    }
+}
+
+/// The last two words as one, and what is before them, if they are to stay together.
+fn last_two(words: &str) -> Option<(&str, String)> {
     const LONG: usize = 14;
     match words.rsplit_once(' ') {
         Some((rest, last)) if last.chars().count() <= LONG => {
@@ -22,14 +30,23 @@ pub fn together(words: &str) -> String {
                 2 => last.chars().count() >= first.chars().count(),
                 _ => false,
             };
-            if apart || before.chars().count() > LONG {
-                words.to_string()
-            } else {
-                more_together(&rest[..rest.len() - before.len()], format!("{before}\u{a0}{last}"))
-            }
+            let long = before.chars().count() > LONG;
+            (!apart && !long).then(|| (&rest[..rest.len() - before.len()], format!("{before}\u{a0}{last}")))
         }
-        _ => words.to_string(),
+        _ => None,
     }
+}
+
+/// [`prose`] in a column this narrow, beside a control. Its lines are about equally long, which leaves no word
+/// alone by itself. Kept together, the last few would leave one alone on the line before them.
+pub fn prose_within(p: Paint, words: &str, room: f32) -> El {
+    // Letters of code are as wide as they are, which isn't known here.
+    if words.contains('`') {
+        return prose(p, words);
+    }
+    let said = last_two(words).map_or_else(|| words.to_string(), |(rest, end)| rest.to_string() + &end);
+    let most = balanced(&said, type_::HINT, room);
+    text(said).max_w(most)
 }
 
 /// How wide a text may be so that its lines are about equally long, and no more of them than at `most`. This is
@@ -196,6 +213,7 @@ pub fn no_match(query: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::NAME;
     use super::super::tips::height;
     use super::*;
 
@@ -278,6 +296,19 @@ mod tests {
                 let high = |words: &str| height(words, type_::HINT, w as f32);
                 assert!(high(&together(words)) <= high(words), "{w}: {words}");
             }
+        }
+    }
+
+    /// What is kept together in a hint fits beside a control in the narrowest window, or it would part anywhere,
+    /// such as within a number.
+    #[test]
+    fn what_is_kept_together_fits_beside_a_control() {
+        let hints = Hub::ALL.iter().flat_map(|&hub| pages::of(hub)).flat_map(|section| section.items);
+        for item in hints {
+            let Item::Set(_, _, hint) = item else { continue };
+            let piece = |words: &str| rune::text::measure(words, &[], type_::HINT, Some(0.0)).0;
+            let widest = hint.split(' ').map(piece).fold(0.0, f32::max);
+            assert!(widest <= NAME, "{widest}: {hint}");
         }
     }
 }

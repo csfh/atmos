@@ -10,7 +10,7 @@ use super::editing::{copied_value, copyable};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
-use super::words::{balanced, bare, marked, news, one_line, prose, prose_to_copy, sentence, together};
+use super::words::{bare, marked, news, one_line, prose, prose_to_copy, prose_within, sentence, together};
 use super::{ROW_PAD, Ringed, Ui, skeleton_line};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
@@ -120,12 +120,8 @@ pub fn folder_row(u: &Ui, key: &str, label: &str, path: Option<&str>, progress: 
 }
 
 fn named_row(p: Paint, key: &str, (label, keeps): (&str, f32), hint: &str, progress: &Progress, control: El) -> El {
-    let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
-    // Letters of code are as wide as they are, which isn't known here.
-    let hint_line = match progress.line.filter(|_| !hint.contains('`')) {
-        Some(room) => hint_line.max_w(balanced(&together(hint), type_::HINT, room)),
-        None => hint_line,
-    };
+    let hint_line = progress.line.map_or_else(|| prose(p, hint), |room| prose_within(p, hint, room));
+    let hint_line = hint_line.key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     // Its name is one of ours, and never so long that it has to be cut off.
     let name = text(together(label)).key("label").wrap();
     row_with(p, key, (name, keeps), (!hint.is_empty()).then_some(hint_line), progress, control)

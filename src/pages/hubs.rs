@@ -535,7 +535,7 @@ page! { TWEAKS
         set(M::TweaksDirtyRatio, "Unwritten data limit", "Beyond this, programs wait until unwritten data is on the disk. Linux\u{a0}default:\u{a0}20%."),
     ]
     "Files and crash reports" [
-        set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch. Arch\u{a0}Linux\u{a0}default:\u{a0}524,288."),
+        set(M::TweaksFileWatches, "File watch limit", "How many files programs such as editors can watch. Arch\u{a0}Linux default:\u{a0}524,288."),
         set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free once a week, which keeps them fast."),
         set(M::TweaksCrashReports, "Notify me about crashes", ""),
     ]

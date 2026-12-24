@@ -1092,3 +1092,12 @@ fn hints_beside_controls_have_even_lines() {
         assert!(shown[2] <= room && shown[3] < 50.0, "{width}: {shown:?} of {room}");
     }
 }
+
+/// On a narrow page no word of a hint is left between two lines that would have had room for it.
+#[test]
+fn no_word_of_a_hint_is_alone_in_the_middle() {
+    let rt = app(machine(Hub::Idle), (480.0, 2400.0));
+    let hint = rect_of(&rt, "/idle.dim/labels/about/hint");
+    let line = rune::text::advance("is restored when", atmos::theme::type_::HINT);
+    assert!(hint[2] < line * 1.4 && hint[3] < 50.0, "three lines about this long: {hint:?}, {line}");
+}

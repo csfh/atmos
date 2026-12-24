@@ -48,8 +48,13 @@ const (
 	answerWithin = 2 * time.Second
 	// secondSample is how soon a Rate or Share gets the sample that gives its first value.
 	secondSample = 250 * time.Millisecond
-	// retry is how soon a failed reading that no clock would repeat is tried again.
-	retry = 5 * time.Second
+	// retry is how soon a failed reading that no clock would repeat, or none for a while, is tried again. One
+	// that a clock does repeat waits longer each time, up to patience: its list may come over a network that
+	// is down, or from a server that has enough to do.
+	retry    = 5 * time.Second
+	patience = 5 * time.Minute
+	// seldom is the interval from which on that is too long to wait for a clock.
+	seldom = time.Minute
 	// settle lets a burst of signals become one reading, and breathe keeps a service that never
 	// stops signalling to a few readings a second.
 	settle  = 20 * time.Millisecond
@@ -226,7 +231,22 @@ func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
 
 // slipped is whether reading it went wrong only now, and is about to be tried again. That is no problem
 // yet: most often it goes well then, and what was said of it would be gone as soon as it was read.
-func (s *slot) slipped() bool { return s.failed == 1 && s.interval() <= 15*time.Second }
+func (s *slot) slipped() bool {
+	return s.failed == 1 && (s.interval() <= 15*time.Second || s.metric.Beat() >= seldom)
+}
+
+// again is how soon to read it once more when it went wrong failed times in a row, if that isn't left to its
+// clock.
+func again(beat time.Duration, failed int) (time.Duration, bool) {
+	if beat < seldom {
+		return retry, beat == 0
+	}
+	wait := retry
+	for range failed - 1 {
+		wait = min(3*wait, patience)
+	}
+	return wait, true
+}
 
 // interval is how often to read on a clock. In the background that is only as often as the
 // history needs.
@@ -459,8 +479,11 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 		if e.store != nil && s.metric.Keep.recorded() {
 			e.store.add(s.metric, s.last)
 		}
-	} else if again := at.Add(retry); (s.metric.Beat() == 0 || e.hears(s.metric.When, at)) && !gone && again.Before(s.due) {
-		s.due = again
+	} else if wait, soon := again(s.metric.Beat(), s.failed); (soon || e.hears(s.metric.When, at)) && !gone {
+		// From when it ended, which may be long after it began.
+		if next := time.Now().Add(wait); next.Before(s.due) {
+			s.due = next
+		}
 	}
 	for w := range s.watchers {
 		w.deliver(s.last)

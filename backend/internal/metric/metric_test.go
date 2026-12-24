@@ -445,12 +445,13 @@ func ExampleFingerprint() {
 	// Output: true false
 }
 
-// What goes wrong once and is soon read again is no problem yet. What is read rarely, or goes wrong
-// again, is.
+// What goes wrong once and is soon read again is no problem yet. What waits longer for its clock, or
+// goes wrong again, is.
 func TestOneFailureIsNoProblemYet(t *testing.T) {
 	often, rarely := Metric{Name: "a.often", When: Every(time.Second)}, Metric{Name: "a.rarely", When: Every(time.Hour)}
+	slowly := Metric{Name: "a.slowly", When: Every(30 * time.Second)}
 	signals := Metric{Name: "a.signals", When: Log}
-	e := NewEngine([]Metric{often, rarely, signals}, "", nil)
+	e := NewEngine([]Metric{often, rarely, signals, slowly}, "", nil)
 	at := time.Now()
 	round := func(err error) string {
 		at = at.Add(time.Second)
@@ -465,7 +466,7 @@ func TestOneFailureIsNoProblemYet(t *testing.T) {
 		slices.Sort(told)
 		return strings.Join(told, " ")
 	}
-	for _, m := range []Metric{often, rarely, signals} {
+	for _, m := range []Metric{often, rarely, signals, slowly} {
 		w := &watcher{deliver: func(Reading) {}}
 		e.slots[m.Name] = &slot{metric: m, watchers: map[*watcher]struct{}{w: {}}}
 	}
@@ -474,12 +475,41 @@ func TestOneFailureIsNoProblemYet(t *testing.T) {
 		err  error
 		want string
 	}{
-		{nil, ""}, {wrong, "a.rarely"}, {nil, ""}, {wrong, "a.rarely"}, {wrong, "a.often a.rarely a.signals"},
-		{wrong, "a.often a.rarely a.signals"}, {nil, ""}, {Absent("none"), ""}, {Absent("none"), ""},
-		{wrong, "a.rarely"},
+		{nil, ""}, {wrong, "a.slowly"}, {nil, ""}, {wrong, "a.slowly"}, {wrong, "a.often a.rarely a.signals a.slowly"},
+		{wrong, "a.often a.rarely a.signals a.slowly"}, {nil, ""}, {Absent("none"), ""}, {Absent("none"), ""},
+		{wrong, "a.slowly"},
 	} {
 		if got := round(step.err); got != step.want {
 			t.Errorf("step %d tells of %q, not %q", i, got, step.want)
+		}
+	}
+}
+
+// A list that is read once an hour isn't gone for an hour because the network was down for a moment. As long
+// as it stays down, it is asked for less and less.
+func TestWhatIsReadRarelyIsTriedAgainSoon(t *testing.T) {
+	hourly := Metric{Name: "a.hourly", When: Every(time.Hour)}
+	e, wrong := NewEngine([]Metric{hourly}, "", nil), errors.New("no answer")
+	s := &slot{metric: hourly, watchers: map[*watcher]struct{}{}}
+	for i, step := range []struct {
+		err  error
+		want time.Duration
+	}{
+		{wrong, 5 * time.Second}, {wrong, 15 * time.Second}, {wrong, 45 * time.Second}, {wrong, 135 * time.Second},
+		{wrong, 5 * time.Minute}, {wrong, 5 * time.Minute}, {nil, time.Hour}, {wrong, 5 * time.Second},
+		// What the machine doesn't have won't be there in a moment.
+		{Absent("none"), time.Hour},
+	} {
+		now := time.Now()
+		s.due = now.Add(time.Hour)
+		e.finish(s, now, outcome{err: step.err}, true)
+		if got := s.due.Sub(now); got < step.want || got > step.want+time.Second {
+			t.Errorf("step %d is read again in %v, not %v", i, got, step.want)
+		}
+	}
+	for _, beat := range []time.Duration{time.Second, 15 * time.Second} {
+		if _, soon := again(beat, 1); soon {
+			t.Errorf("what is read every %v has its clock", beat)
 		}
 	}
 }

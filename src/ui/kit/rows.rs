@@ -17,9 +17,11 @@ use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 
-/// How a change is going, and where a row is told.
+/// How a change is going, and where a row is told. The default is for a row that only shows something.
 #[derive(Default)]
 pub struct Progress<'a> {
+    /// Whether the row can be changed at all.
+    changes: bool,
     now: Option<&'a Work>,
     /// How it went, once the focus has moved on: see [`AppState::known`].
     known: Option<&'a Work>,
@@ -33,7 +35,8 @@ impl<'a> Progress<'a> {
     /// Of all changes with these keys.
     pub fn of(u: &Ui<'a>, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Progress<'a> {
         let s = u.s;
-        let mut progress = Progress { room: u.narrow().then(|| u.left_beside(0.0)), ..Progress::default() };
+        let mut progress =
+            Progress { changes: true, room: u.narrow().then(|| u.left_beside(0.0)), ..Progress::default() };
         for key in keys {
             let (now, known) = (s.metrics.work(key.as_ref()), s.known.get(key.as_ref()));
             progress.now = progress.now.filter(|now| **now == Work::Busy).or(now).or(progress.now);
@@ -270,6 +273,9 @@ fn led_row(
     // its place. Without a hint, the row is just high enough for both lines.
     let (height, pad) = if hint.is_some() { (TALL_ROW, space::S2) } else { (LOW_ROW, 3.0) };
     let labels = col().key("labels").grow(1.0).min_w(keeps).gap(2.0).transition(Transition::none()).child(title);
+    // They have what a value leaves them, which is another width with every other reading. Nobody sees how they
+    // get there, and the window would draw half a second for it.
+    let labels = if progress.changes { labels } else { labels.instant_changes() };
     let labels = match hint {
         Some(hint) => {
             let hint = hint.grid_cell(0).min_w(0.0).transition(Transition::none());

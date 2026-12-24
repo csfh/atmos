@@ -97,6 +97,40 @@ fn a_page_at_rest_draws_nothing() {
     }
 }
 
+/// A value that is only shown and gets longer or shorter is there at once. The room beside it, which nobody
+/// sees change, doesn't keep the window drawing.
+#[test]
+fn another_width_of_a_value_is_drawn_once() {
+    let mut seen = 0;
+    for hub in [Hub::Disks, Hub::Network, Hub::Power, Hub::System] {
+        let mut s = machine(hub);
+        s.away = true;
+        for chart in atmos::pages::charts(hub, s.span) {
+            let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: Default::default() };
+            s.metrics.put_history(chart.metric, Ok(history));
+        }
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        (0..4).for_each(|_| settle(&mut rt));
+        for metric in atmos::pages::metrics(hub) {
+            // The charge has a bar, which moves.
+            if metric.writable() || metric == Metric::BatteryCharge || rt.find(metric.name()).is_none() {
+                continue;
+            }
+            let Some(&Value::Number(now)) = rt.state.metrics.value(metric) else { continue };
+            for to in [now * 13.0 + 3.0, now] {
+                let before = texts(&rt);
+                rt.state.metrics.put(metric, super::single(State::Ok, Value::Number(to)));
+                rt.invalidate();
+                let drawn = frames(&mut rt);
+                seen += usize::from(texts(&rt) != before);
+                assert!(drawn <= 2, "{hub:?}: {} takes {drawn} frames", metric.name());
+            }
+        }
+    }
+    assert!(seen >= 10, "only {seen} were seen to change");
+}
+
 /// Whoever walks through the pages with the keys sees one at a time, at once.
 #[test]
 fn pages_change_at_once() {

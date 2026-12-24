@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,11 +24,11 @@ func init() {
 	Register(Table{
 		Name: "software.updates", On: Every(time.Hour), Key: "name",
 		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available")},
-		Read:    updates, Within: 45 * time.Second, Follows: packageFolder,
+		Read:    func(h *Host) ([]Row, error) { return updates(h, false) }, Within: 45 * time.Second, Follows: packageFolder,
 	})
 	// All that is watched is read again after an action, so the list shows what this found.
 	Offer(Action{Name: "software.check_updates", Run: func(h *Host, _ Args) (string, error) {
-		found, err := updates(h.Fresh())
+		found, err := updates(h.Fresh(), true)
 		if err != nil {
 			return "", err
 		}
@@ -128,16 +129,46 @@ func updatable(packages int) string {
 	return fmt.Sprintf("%d packages can be updated.", packages)
 }
 
-// looking is held while the package lists are downloaded. Only one can do so at a time in the same folder.
-var looking sync.Mutex
+// A looked keeps what checkupdates printed for a while. Every visit to the page, and every action there, reads
+// the list again, and each time it would download the package lists.
+type looked struct {
+	sync.Mutex // Only one can look at a time in the same folder.
+	out        string
+	at         time.Time // as the clock on the wall has it, which goes on while the machine sleeps
+	packages   time.Time
+}
 
-func updates(h *Host) ([]Row, error) {
-	looking.Lock()
-	defer looking.Unlock()
+const lookedFor = 10 * time.Minute
+
+// get looks if nobody has lately, or again is set. Packages is when the installed ones last changed.
+func (l *looked) get(packages time.Time, again bool, look func() (string, error)) (string, error) {
+	l.Lock()
+	defer l.Unlock()
+	age := time.Now().Round(0).Sub(l.at)
+	if !again && age >= 0 && age < lookedFor && packages.Equal(l.packages) {
+		return l.out, nil
+	}
+	out, err := look()
+	if err != nil {
+		l.at = time.Time{}
+		return "", err
+	}
+	l.out, l.at, l.packages = out, time.Now().Round(0), packages
+	return out, nil
+}
+
+var lastLooked looked
+
+func updates(h *Host, again bool) ([]Row, error) {
 	// It ends with 2 when there is nothing. Where it usually keeps the package lists, only one can look at a
 	// time, and Omarchy's bar looks as well.
-	const look = `CHECKUPDATES_DB="$HOME/.cache/atmos/updates" checkupdates --nocolor; [ $? -ne 1 ]`
-	out, err := h.Slow(40*time.Second, "sh", "-c", look)
+	const command = `CHECKUPDATES_DB="$HOME/.cache/atmos/updates" checkupdates --nocolor; [ $? -ne 1 ]`
+	look := func() (string, error) { return h.Slow(40*time.Second, "sh", "-c", command) }
+	var changed time.Time
+	if info, err := os.Stat(h.Path(packageFolder)); err == nil {
+		changed = info.ModTime()
+	}
+	out, err := lastLooked.get(changed, again || h.Pretending(), look)
 	if err != nil {
 		return nil, notLooked(err)
 	}

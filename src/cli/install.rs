@@ -163,22 +163,80 @@ fn put(from: &Path, to: &Path) -> Result<(), String> {
     at(to, fs::rename(&new, to))
 }
 
+/// What Atmos is found by in the launcher, besides its name: what somebody types there who wants to change it.
+/// Omarchy's finds a part of a word, too, and nothing else that is said of an app here.
+const KEYWORDS: [&str; 35] = [
+    "omarchy",
+    "settings",
+    "preferences",
+    "control panel",
+    "wifi",
+    "wi-fi",
+    "network",
+    "vpn",
+    "bluetooth",
+    "sound",
+    "volume",
+    "microphone",
+    "display",
+    "resolution",
+    "brightness",
+    "night light",
+    "dark mode",
+    "theme",
+    "wallpaper",
+    "font",
+    "mouse",
+    "touchpad",
+    "keyboard",
+    "shortcuts",
+    "notifications",
+    "power",
+    "battery",
+    "lock screen",
+    "disk space",
+    "updates",
+    "packages",
+    "startup apps",
+    "firewall",
+    "password",
+    "timezone",
+];
+
 fn desktop_entry(name: &str, atmos: &Path) -> String {
     let shown = if name == "atmos" { "Atmos".to_string() } else { format!("Atmos ({name})") };
-    let path = atmos.display();
+    let (path, keywords) = (atmos.display(), KEYWORDS.join(";"));
     format!(
         "[Desktop Entry]
 Type=Application
 Name={shown}
+GenericName=Settings
 Comment=Preferences for Omarchy
 Exec=\"{path}\"
 TryExec={path}
 Icon=preferences-system
 Terminal=false
 Categories=Settings;DesktopSettings;
-Keywords=atmos;omarchy;settings;preferences;
+Keywords={keywords};
 StartupNotify=true
 StartupWMClass={APP_ID}
 "
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pages::fitting;
+
+    /// Who finds Atmos by a word finds what it says in there, too.
+    #[test]
+    fn the_launcher_promises_nothing_that_is_not_there() {
+        // These are all of it.
+        for word in &KEYWORDS[4..] {
+            assert!(!fitting(word).is_empty(), "{word}");
+        }
+        let entry = desktop_entry("atmos", Path::new("/home/user/.local/share/atmos/bin/atmos"));
+        assert!(entry.contains("\nKeywords=omarchy;settings;") && entry.contains(";wifi;"), "{entry}");
+    }
 }

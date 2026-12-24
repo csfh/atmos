@@ -439,6 +439,9 @@ $ omarchy-hyprland-corners sharp
 ## windows.layout dwindle
 $ omarchy-hyprland-workspace-layout-default dwindle
 
+## windows.single_square true
+$ omarchy-hyprland-toggle single-window-aspect-ratio on
+
 ## windows.shadow true
 /home/user/.config/hypr/atmos.lua
   +hl.config({ decoration = { shadow = { enabled = true } } }) -- atmos:decoration.shadow.enabled
@@ -902,6 +905,7 @@ says: Saved to /home/user/omafile.md
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
+  +  "windows.single_square": false,
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}
@@ -995,6 +999,7 @@ logs: Evening
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
+  +  "windows.single_square": false,
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}
@@ -1059,6 +1064,7 @@ logs: Day
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
+  +  "windows.single_square": false,
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5ed49fa1c99e";
+pub const CATALOGUE: &str = "4ec90c9d5dd8";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -353,6 +353,8 @@ pub enum Metric {
     WindowsRounding,
     /// `windows.shadow`, a toggle
     WindowsShadow,
+    /// `windows.single_square`, a toggle
+    WindowsSingleSquare,
     /// `workspaces.back_and_forth`, a toggle
     WorkspacesBackAndForth,
     /// `workspaces.open`, a table
@@ -569,6 +571,7 @@ impl Metric {
         Metric::WindowsLayout,
         Metric::WindowsRounding,
         Metric::WindowsShadow,
+        Metric::WindowsSingleSquare,
         Metric::WorkspacesBackAndForth,
         Metric::WorkspacesOpen,
         Metric::WorkspacesRules,
@@ -748,6 +751,7 @@ impl Metric {
             Metric::WindowsLayout => "windows.layout",
             Metric::WindowsRounding => "windows.rounding",
             Metric::WindowsShadow => "windows.shadow",
+            Metric::WindowsSingleSquare => "windows.single_square",
             Metric::WorkspacesBackAndForth => "workspaces.back_and_forth",
             Metric::WorkspacesOpen => "workspaces.open",
             Metric::WorkspacesRules => "workspaces.rules",
@@ -928,6 +932,7 @@ impl Metric {
             Metric::WindowsLayout => Kind::Choice,
             Metric::WindowsRounding => Kind::Level,
             Metric::WindowsShadow => Kind::Toggle,
+            Metric::WindowsSingleSquare => Kind::Toggle,
             Metric::WorkspacesBackAndForth => Kind::Toggle,
             Metric::WorkspacesOpen => Kind::Table,
             Metric::WorkspacesRules => Kind::Table,
@@ -1031,6 +1036,7 @@ impl Metric {
                 | Metric::WindowsInactiveOpacity
                 | Metric::WindowsLayout
                 | Metric::WindowsShadow
+                | Metric::WindowsSingleSquare
                 | Metric::WorkspacesBackAndForth
                 | Metric::WorkspacesSwipe
         )
@@ -1215,6 +1221,7 @@ impl Metric {
             Metric::WindowsLayout => Some(Duration::from_millis(2000)),
             Metric::WindowsRounding => Some(Duration::from_millis(2000)),
             Metric::WindowsShadow => Some(Duration::from_millis(2000)),
+            Metric::WindowsSingleSquare => Some(Duration::from_millis(2000)),
             Metric::WorkspacesBackAndForth => Some(Duration::from_millis(2000)),
             Metric::WorkspacesOpen => Some(Duration::from_millis(2000)),
             Metric::WorkspacesRules => Some(Duration::from_millis(2000)),

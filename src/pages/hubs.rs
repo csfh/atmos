@@ -179,6 +179,7 @@ page! { WINDOWS
     ]
     "Layout and effects" [
         set(M::WindowsLayout, "Tiling layout", "Dwindle splits the space in half. Scrolling puts windows in a row."),
+        set(M::WindowsSingleSquare, "Keep a single window square", "A window that is alone doesn't fill the width of a wide screen."),
         set(M::WindowsAnimations, "Animations", "Animates windows as they open, close, and move."),
         set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
         set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),

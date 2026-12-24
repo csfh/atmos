@@ -692,3 +692,14 @@ fn a_dock_that_is_never_shown_says_so() {
     };
     assert_eq!(["always", "first-app", "hidden", "off"].map(said), [0, 0, 0, 2]);
 }
+
+/// Floating windows have the size that they are given, alone or not.
+#[test]
+fn a_floating_window_is_not_kept_square() {
+    let said = |layout: &str| {
+        let mut s = machine(Hub::Windows);
+        s.metrics.put(Metric::WindowsLayout, single(State::Ok, Value::Text(layout.into())));
+        texts(&app(s, (1040.0, 2000.0))).iter().any(|t| plain(t) == "Not used while the tiling layout is Floating.")
+    };
+    assert_eq!(["dwindle", "floating"].map(said), [false, true]);
+}

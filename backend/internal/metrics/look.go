@@ -148,12 +148,22 @@ func init() {
 	Register(hyprToggle("windows.shadow", "decoration.shadow.enabled"))
 	Register(hyprToggle("windows.dim_inactive", "decoration.dim_inactive"))
 	Register(hyprLevel("windows.inactive_opacity", "decoration.inactive_opacity", Factor, 0.5, 1, 0.05))
-	// These three are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
+	// These four are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
 	// file would make that menu do nothing.
 	Register(Toggle{
 		Name: "windows.animations", On: Every(polled), Keep: NoHistory,
 		Read:  func(h *Host) (bool, error) { a, err := hyprOption(h, "animations.enabled"); return a.flag(), err },
 		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-animations", onOff(on)) },
+	})
+	Register(Toggle{
+		Name: "windows.single_square", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			a, err := hyprOption(h, "layout.single_window_aspect_ratio")
+			return a.flag(), err
+		},
+		Write: func(h *Host, on bool) error {
+			return h.Run("omarchy-hyprland-toggle", "single-window-aspect-ratio", onOff(on))
+		},
 	})
 	Register(Choice{
 		Name: "windows.corners", On: Every(polled), Keep: NoHistory, Options: []string{"theme", "sharp", "rounded"},

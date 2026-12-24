@@ -124,6 +124,10 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
         return still.then_some("Not played while Animations is off on the Windows page.");
     }
+    if metric == Metric::WindowsSingleSquare {
+        let floating = s.metrics.text(Metric::WindowsLayout) == Some("floating");
+        return floating.then_some("Not used while the tiling layout is Floating.");
+    }
     if matches!(metric, Metric::DockPosition | Metric::DockBackground) {
         let off = s.metrics.text(Metric::DockVisibility) == Some("off");
         return off.then_some("Not used while the dock is never shown.");

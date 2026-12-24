@@ -48,9 +48,13 @@ type hyprAnswer struct {
 	Bool  *bool
 	Str   *string
 	CSS   *string
+	Vec2  []float64
 }
 
-func (a hyprAnswer) flag() bool { return a.Bool != nil && *a.Bool || a.number() != 0 }
+func (a hyprAnswer) flag() bool {
+	set := func(v float64) bool { return v != 0 }
+	return a.Bool != nil && *a.Bool || a.number() != 0 || slices.ContainsFunc(a.Vec2, set)
+}
 
 func (a hyprAnswer) number() float64 {
 	switch {

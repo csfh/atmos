@@ -1,4 +1,9 @@
 {
+  "getoption layout:single_window_aspect_ratio": {
+    "option": "layout:single_window_aspect_ratio",
+    "vec2": [0, 0],
+    "set": false
+  },
   "getoption general:gaps_in": {
     "option": "general:gaps_in",
     "css": "5 5 5 5",

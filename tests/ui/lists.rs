@@ -1846,3 +1846,44 @@ fn a_value_is_heard_with_the_name_of_its_column() {
     let rt = app(machine(Hub::Input), (1040.0, 4000.0));
     assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Touchpad"));
 }
+
+/// Far down a list nothing else says what a switch is for. The headings go when the last row does.
+#[test]
+fn the_headings_of_a_list_stay_in_view() {
+    let app_row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "You", "icon": "", "at_login": i == 19});
+    let mut s = machine(Hub::Applications);
+    let rows: Vec<_> = (0..20).map(app_row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::AppsInstalled, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 700.0));
+    let heads = "list apps.installed heads";
+    let row = |rt: &Runtime<AppState>, i: usize| rect_of(rt, &format!("app{i:02} label"));
+    let page = rect_of(&rt, &format!("{}-scroll-area", atmos::state::page_key(Hub::Applications)));
+    let natural = rect_of(&rt, heads)[1] - row(&rt, 0)[1];
+
+    let scrolled = |rt: &mut Runtime<AppState>, by: f32| {
+        rt.wheel(700.0, 400.0, by);
+        settle(rt);
+    };
+    let down = row(&rt, 8)[1] - 300.0;
+    scrolled(&mut rt, -down);
+    let [_, top, _, high] = rect_of(&rt, heads);
+    assert!((top - page[1]).abs() < 1.0, "it is at {top}, and the page at {}", page[1]);
+    assert!(row(&rt, 0)[1] < top);
+    // What is below it isn't reached through it.
+    let (x, y) = rt.find("list apps.installed order-Starts at login").unwrap();
+    assert!(y > top && y < top + high);
+
+    // Sorted by the other column, the first of the new order is right below it, and it is where it was.
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    let after = rect_of(&rt, heads);
+    assert!((after[1] - top).abs() < 1.0, "from {top} to {}", after[1]);
+    let first = row(&rt, 19)[1];
+    assert!((after[1] - first - natural).abs() < 1.5, "the first is at {first}, and the headings at {}", after[1]);
+
+    scrolled(&mut rt, -5000.0);
+    let last = rect_of(&rt, "app18 label");
+    assert!(rect_of(&rt, heads)[1] <= last[1], "it goes with the last row");
+}

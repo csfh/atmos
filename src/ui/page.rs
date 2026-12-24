@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use rune::tok::space;
-use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, Shadow, Side, Transition, Tx, col, el, icon, row, text};
 
 use crate::hub::Hub;
 use crate::live::with_results;
@@ -774,7 +774,7 @@ fn room(s: &AppState, list: &List) -> Room {
     let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
     let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
     if list.find.is_some() && all.len() > pages::SEARCHED {
-        heights.push(CONTROL + 2.0 * space::S2);
+        heights.push(FIND);
     }
     if shown < all.len() {
         heights.push(CONTROL + 2.0 * space::S1);
@@ -872,11 +872,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         // Nothing to see, only to scroll to. It is never longer than the list.
         let results = found.len().min(RESULTS) as f32 * LOW_ROW;
         let heads = list.heads.map_or(0.0, |_| LOW_ROW);
-        let with_results = el()
-            .key(with_results(&safe(key)))
-            .absolute(0.0, 0.0)
-            .size(1.0, CONTROL + 2.0 * space::S2 + heads + results)
-            .a11y_hidden();
+        let with_results =
+            el().key(with_results(&safe(key))).absolute(0.0, 0.0).size(1.0, FIND + heads + results).a11y_hidden();
         let find = row()
             .key(find_key(key))
             .w_full()
@@ -935,6 +932,9 @@ fn height(entry: &Entry, hair: f32) -> Option<f32> {
     (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
 }
 
+/// How high the row with the search of a list is.
+const FIND: f32 = CONTROL + 2.0 * space::S2;
+
 /// The key of the row with the search of a list.
 fn find_key(list: &str) -> String {
     safe(&format!("{list} find"))
@@ -947,16 +947,20 @@ fn looked_at(u: &Ui) -> Option<String> {
     if all.len() < 2 {
         return all.pop();
     }
-    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
-    let place = move |[_, y, _, h]: [f32; 4]| match y + h / 2.0 - above {
-        middle if middle < BAR => Ordering::Less,
-        middle if middle < window => Ordering::Equal,
-        _ => Ordering::Greater,
-    };
-    let places: Vec<_> = all.iter().map(|list| u.cx.window_layout_with(&find_key(list), place)).collect();
+    let places: Vec<_> = all.iter().map(|list| place(u, &find_key(list))).collect();
     let seen = places.iter().position(|place| *place == Some(Ordering::Equal));
     let at = seen.or_else(|| places.iter().rposition(|place| *place == Some(Ordering::Less)));
     Some(all.swap_remove(at.unwrap_or(0)))
+}
+
+/// Whether the middle of what has this key is above the part of the page that shows, in it or below it.
+fn place(u: &Ui, key: &str) -> Option<Ordering> {
+    let [_, above, _, window] = u.cx.layout_with("atmos-window", |r| r).unwrap_or([0.0, 0.0, 0.0, PAGE]);
+    u.cx.window_layout_with(key, move |[_, y, _, h]| match y + h / 2.0 - above {
+        middle if middle < BAR => Ordering::Less,
+        middle if middle < window => Ordering::Equal,
+        _ => Ordering::Greater,
+    })
 }
 
 /// How far beyond the window the rows of a long list are built, so that they are there before they
@@ -1204,9 +1208,12 @@ const AMOUNT: f32 = 58.0;
 type Orders = (Metric, &'static [&'static str], &'static str);
 
 /// What stands over the rows of a list and the columns beside them, once it is known where these are.
-/// A press on one that the list can be sorted by does so.
+/// A press on one that the list can be sorted by does so. It stays at the top of the page as long as any of
+/// the rows are there: what a switch is for is only said here.
 fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: Option<Orders>) -> El {
     let p = u.p;
+    let search = find_key(list);
+    let stuck = orders.is_some() && place(u, &search) == Some(Ordering::Less);
     // Whoever hears a row is told by itself.
     let plain = |words: &str| text(words).key(words).font(type_::CAPTION).color(p.t.text_secondary).a11y_hidden();
     let head = |words: &'static str| {
@@ -1216,10 +1223,15 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
         let does =
             if now { kit::capital(&format!("{rows} sorted by {words}")) } else { format!("Sort {rows} by {words}") };
         let key = safe(&format!("{list} order-{words}"));
+        let search = search.clone();
         sorting(p, &key, words, now, words == heads.rows).label(does).pressed_tx(move |s, tx| {
             s.turn(table, order);
             // As when programs change places by themselves.
             tx.instant();
+            if stuck {
+                // The first rows of the new order are below it, and it stays under the pointer.
+                tx.scroll_key_to(search.clone(), -(FIND + p.hair));
+            }
         })
     };
     let columns = beside.map(|beside| {
@@ -1245,7 +1257,8 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
         }
     });
     let line = row().key(safe(&format!("{list} heads"))).w_full().px(ROW_PAD).py(space::S2).justify_between();
-    line.center_y().child(head(heads.rows)).children(columns)
+    let edge = Shadow { y: p.hair, color: p.t.separator, ..Shadow::default() };
+    line.fill(p.t.card).sticky_top(0.0).stuck_shadow(edge).center_y().child(head(heads.rows)).children(columns)
 }
 
 /// What shows the order beside the name of a column, and the gap between them.

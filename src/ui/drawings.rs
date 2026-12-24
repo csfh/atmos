@@ -99,7 +99,7 @@ fn vitals(u: &Ui) -> El {
         if (u.page - 2.0 * space::S3) / 3.0 - 2.0 * TILE_PAD >= needs { full } else { short }
     };
     // What it runs on.
-    let load = fitting(format!("{load}, {}", shown(u, Metric::HardwareThreads)), load);
+    let load = fitting(format!("{load} · {}", shown(u, Metric::HardwareThreads)), load);
     let share = s.metrics.number(Metric::MemoryUsage).unwrap_or(0.0) / 100.0;
     // Its share is right above it.
     let total = format!("of {}", shown(u, Metric::MemoryTotal));

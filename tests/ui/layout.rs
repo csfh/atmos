@@ -499,7 +499,7 @@ fn the_captions_of_the_vitals_are_whole() {
         })
     };
     for hub in [Hub::Home, Hub::Monitor] {
-        assert_eq!(captions(hub, 1040.0), ["Load 1.50, 2 cores, 4 threads", "3.8 GB of 15.3 GB", "2 h left"]);
+        assert_eq!(captions(hub, 1040.0), ["Load 1.50 · 2 cores, 4 threads", "3.8 GB of 15.3 GB", "2 h left"]);
         for width in [480.0, 620.0, 760.0, 800.0] {
             captions(hub, width);
         }

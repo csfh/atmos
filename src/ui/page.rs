@@ -603,7 +603,7 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
         if b.confirm.is_none() && b.fields.is_empty() {
             return match &b.does {
                 Does::Run(call) => s.run(call),
-                Does::Set(metric, value) => s.metrics.set(*metric, value.clone()),
+                Does::Set(metric, value) => s.set_here(*metric, value.clone()),
                 Does::Ignore(problem) => s.ignore(problem),
                 // These are done already.
                 Does::Edit(_) | Does::Copy(_) => {}

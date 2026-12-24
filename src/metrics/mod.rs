@@ -615,8 +615,12 @@ impl Feed {
 
     /// Changes a setting. Until atmosd answers, [`Feed::wanted`] is the new value.
     pub fn set(&mut self, metric: Metric, value: Value) {
-        let was = self.value(metric).filter(|was| **was != value).cloned();
-        let ends = was.map(|was| (self.end(metric, was), self.end(metric, value.clone())));
+        self.set_from(metric, self.value(metric).cloned(), value);
+    }
+
+    /// The same for one that isn't watched, by who knows what it is.
+    pub fn set_from(&mut self, metric: Metric, was: Option<Value>, value: Value) {
+        let ends = was.filter(|was| *was != value).map(|was| (self.end(metric, was), self.end(metric, value.clone())));
         self.put_back(metric, value);
         if let Some((was, now)) = ends {
             self.note(metric.name(), was, now);

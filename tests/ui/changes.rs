@@ -294,6 +294,42 @@ fn the_log_takes_back_switches_like_their_rows() {
     }
 }
 
+/// The same for a setting, which the log doesn't read. Its latest value stands there. Without that, a press on the
+/// wrong row would lose what was chosen, as all that was tried in a row is one row.
+#[test]
+fn the_log_takes_back_settings_like_their_pages() {
+    for known in [false, true] {
+        let mut s = machine(Hub::Changes);
+        let row = |id: u32, was: &str, now: &str| json!({"id": id.to_string(), "at": 1000 * id, "name": "capture.screenshot_format", "was": was, "now": now});
+        let rows = vec![row(2, "jpg", "webp"), row(1, "png", "jpg")];
+        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+        // Where the setting is read, that counts, as it may have been changed elsewhere.
+        let jpg = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "jpg"}})).unwrap();
+        let read = if known { jpg } else { Reading::default() };
+        s.metrics.put(Metric::CaptureScreenshotFormat, read);
+        let mut rt = app(s, (1040.0, 900.0));
+        let label = |rt: &Runtime<AppState>, key: &str| {
+            rt.elements()
+                .iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .and_then(|e| e.label.clone())
+                .unwrap_or_default()
+        };
+        press(&mut rt, "list atmos.changes 1 button 0");
+        assert_eq!(asked(&mut rt)["value"], json!("png"));
+        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(label(&rt, "take-back"), "Undo: Screenshot format");
+        press(&mut rt, "take-back");
+        assert_eq!(asked(&mut rt)["value"], json!(if known { "jpg" } else { "webp" }));
+        rt.state.metrics.answer(1_000_002, Ok(String::new()));
+        rt.state.tell(1.0);
+        let toast = rt.state.toasts.last().unwrap();
+        assert_eq!(toast.text, if known { "Back to JPG" } else { "Back to WebP" });
+    }
+}
+
 /// Adding, changing and removing a variable can be taken back, and leaves what was changed before.
 #[test]
 fn a_variable_is_taken_back() {

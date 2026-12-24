@@ -4,8 +4,8 @@ use super::AppState;
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To, Value, Work,
-    WorkspacesRulesRow,
+    Action, AtmosChangesRow, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To,
+    Value, Work, WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -186,6 +186,17 @@ impl AppState {
         let known = self.metrics.over().map(|(key, work)| (key.clone(), work.clone())).collect();
         self.known_at = None;
         std::mem::replace(&mut self.known, known) != self.known
+    }
+
+    /// Sets a setting from the page that is open, which may not be its own. What it is now is in the log then, and
+    /// is needed to take this back.
+    pub fn set_here(&mut self, metric: Metric, value: Value) {
+        let last = || {
+            let all = self.metrics.table::<AtmosChangesRow>();
+            pages::logged(metric, &all.iter().find(|row| row.name == metric.name())?.now)
+        };
+        let was = self.metrics.value(metric).cloned().or_else(last);
+        self.metrics.set_from(metric, was, value);
     }
 
     /// Asks for an action of a button.

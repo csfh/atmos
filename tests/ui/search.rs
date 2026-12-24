@@ -851,6 +851,29 @@ fn a_name_comes_before_a_description() {
     }
 }
 
+/// All keys of a shortcut can be read in the sidebar, and a single one says that it is a key.
+#[test]
+fn a_shortcut_found_shows_all_its_keys() {
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let long = "Super + Ctrl + Alt + Shift + Space";
+    let rows = vec![row(long, "Clipboard menu"), row("AudioRaiseVolume", "Clipboard louder")];
+    for window in [(1040.0, 900.0), (560.0, 480.0)] {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        let mut rt = app(s, window);
+        rt.on_key = Some(atmos::ui::on_key);
+        key(&mut rt, Key::Text("/".into()));
+        settle(&mut rt);
+        write(&mut rt, "clipboard");
+        let all = rt.elements();
+        let of = |what: &str| all.iter().find(|e| e.text.as_deref() == Some(what)).unwrap_or_else(|| panic!("{what}"));
+        let (keys, one) = (of(long).rect, of("Volume up key").rect);
+        let needs = rune::text::advance(long, atmos::theme::type_::CAPTION);
+        assert!(needs > keys[2], "it fits on a line, so this tests nothing");
+        assert!(keys[3] > one[3] * 1.8, "{keys:?} {one:?}");
+    }
+}
+
 /// Services come after what is looked for more often, and don't take its room.
 #[test]
 fn services_come_last() {

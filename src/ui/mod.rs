@@ -752,10 +752,15 @@ fn found_item(u: &Ui, found: Found) -> El {
     let (place, shown, spoken) = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::Keys(keys)) => {
             let keys = kit::keys_said(keys);
+            // By itself it could be anything: that of "Volume up" is called the same.
+            let alone = !keys.contains(" + ") && !keys.contains(" or ");
+            let keys = if alone { format!("{keys} key") } else { keys };
             (keys.clone(), keys.clone(), format!("{}, {keys}", found.name()))
         }
         _ => (place, shown, spoken),
     };
+    let by_keys = found.is_shortcut() && !found.is_all();
+    let below = text(shown).font(type_::CAPTION).color(p.t.text_secondary);
     row()
         .key(found.row())
         .w_full()
@@ -787,7 +792,8 @@ fn found_item(u: &Ui, found: Found) -> El {
                 ))
                 .child(told_whole(
                     u,
-                    text(shown).font(type_::CAPTION).color(p.t.text_secondary).truncate(),
+                    // Without its last key a shortcut says nothing.
+                    if by_keys { below.wrap().max_lines(2) } else { below.truncate() },
                     &format!("{row_key} page"),
                     &place,
                     type_::CAPTION,

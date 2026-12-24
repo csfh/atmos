@@ -1,6 +1,6 @@
 //! Parts of the machine, and what it is connected to.
 
-use super::{bytes, entries, joined};
+use super::{entries, in_memory, joined, storage};
 use crate::metrics::{
     Action, BluetoothDevicesRow, BluetoothNearbyRow, Call, DisksDrivesRow, DisksMountedRow, DriversFirmwareRow,
     HardwareGraphicsRow, HardwareMemoryRow, NetworkInterfacesRow, NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
@@ -10,7 +10,7 @@ use crate::state::{AppState, Field};
 
 pub fn graphics(s: &AppState) -> Vec<Entry> {
     entries(s, |r: HardwareGraphicsRow| {
-        Entry::new(r.address, r.name).value(r.memory.map(|m| format!("{} memory", bytes(m))).unwrap_or_default())
+        Entry::new(r.address, r.name).value(r.memory.map(|m| format!("{} memory", in_memory(m))).unwrap_or_default())
     })
 }
 
@@ -30,13 +30,13 @@ pub fn memory(s: &AppState) -> Vec<Entry> {
     let all = s.metrics.table::<HardwareMemoryRow>();
     let first = all.first().filter(|_| all.len() > SLOTS);
     if let Some(first) = first.filter(|first| all.iter().all(|r| r.size == first.size && about(r) == about(first))) {
-        let title = format!("{} modules of {}", all.len(), bytes(first.size));
-        let total = bytes(all.iter().map(|r| r.size).sum());
+        let title = format!("{} modules of {}", all.len(), in_memory(first.size));
+        let total = in_memory(all.iter().map(|r| r.size).sum());
         return vec![Entry::new("alike", title).detail(about(first)).value(total)];
     }
     entries(s, |r: HardwareMemoryRow| {
         let about = about(&r);
-        Entry::new(r.slot.clone(), r.slot).detail(about).value(bytes(r.size))
+        Entry::new(r.slot.clone(), r.slot).detail(about).value(in_memory(r.size))
     })
 }
 
@@ -63,7 +63,7 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
         let share = if r.size > 0.0 { r.used / r.size } else { 0.0 };
         let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(joined(&[&r.path, &r.device, &r.kind]));
         entry.level = Some(share);
-        entry.value(format!("{} of {} free", bytes(r.free), bytes(r.size))).alert(share > 0.95)
+        entry.value(format!("{} of {} free", storage(r.free), storage(r.size))).alert(share > 0.95)
     })
 }
 
@@ -74,7 +74,7 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
         let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
         // An NVMe drive also says why.
         let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
-        let detail = joined(&[&crate::pages::capital(why), &r.kind, &bytes(r.size), &temperature, &worn, &hours]);
+        let detail = joined(&[&crate::pages::capital(why), &r.kind, &storage(r.size), &temperature, &worn, &hours]);
         let alert = matches!(health, "Failing" | "Too hot");
         let health = if health == "It doesn't say" { "Health unknown" } else { health };
         let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);

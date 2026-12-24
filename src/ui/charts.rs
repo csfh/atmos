@@ -560,8 +560,8 @@ fn tick(unit: Unit, value: f64) -> String {
 /// The next round number, in the unit that it is written in.
 fn round_up(unit: Unit, value: f64) -> f64 {
     let thousand = match unit {
-        Unit::Bytes | Unit::BytesPerSecond => 1024.0,
-        Unit::Hertz | Unit::BitsPerSecond => 1000.0,
+        Unit::Bytes => 1024.0,
+        Unit::BytesPerSecond | Unit::Hertz | Unit::BitsPerSecond => 1000.0,
         _ => f64::INFINITY,
     };
     let mut one = 1.0;
@@ -587,7 +587,7 @@ fn scale(metric: Metric, unit: Unit, lines: &[Line]) -> f64 {
     let peak = lines.iter().flat_map(|(_, points)| points.iter()).map(|q| q[3]).fold(0.0, f64::max);
     // A line of noise isn't news: below these an idle machine draws low.
     let floor = match unit {
-        Unit::BytesPerSecond => 1024.0 * 1024.0,
+        Unit::BytesPerSecond => 1e6,
         Unit::Celsius => 60.0,
         Unit::Rpm => 1000.0,
         Unit::Watts => 20.0,
@@ -787,7 +787,7 @@ mod tests {
             assert!(top >= value * 0.999 && top <= value * 2.0, "{value} up to {top}");
             [tick(unit, top), tick(unit, top / 2.0)]
         };
-        const MB: f64 = 1024.0 * 1024.0;
+        const MB: f64 = 1e6;
         assert_eq!(said(Unit::Percent, 100.0), ["100%", "50%"]);
         assert_eq!(said(Unit::Celsius, 60.0), ["60 °C", "30 °C"]);
         assert_eq!(said(Unit::Celsius, 97.0), ["100 °C", "50 °C"]);
@@ -795,17 +795,16 @@ mod tests {
         assert_eq!(said(Unit::Factor, 46.2), ["50", "25"]);
         assert_eq!(said(Unit::Watts, 20.0), ["20 W", "10 W"]);
         assert_eq!(said(Unit::Rpm, 4300.0), ["5000 RPM", "2500 RPM"]);
-        assert_eq!(said(Unit::BytesPerSecond, MB), ["1 MB/s", "512 KB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, MB), ["1 MB/s", "500 KB/s"]);
         assert_eq!(said(Unit::BytesPerSecond, 2.3 * MB), ["3 MB/s", "1.5 MB/s"]);
-        assert_eq!(said(Unit::BytesPerSecond, 1010.0 * MB), ["1 GB/s", "512 MB/s"]);
-        assert_eq!(said(Unit::BytesPerSecond, 924.0 * MB), ["1 GB/s", "512 MB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, 1010.0 * MB), ["2 GB/s", "1 GB/s"]);
+        assert_eq!(said(Unit::BytesPerSecond, 924.0 * MB), ["1 GB/s", "500 MB/s"]);
         for i in 1..4000 {
             let value = f64::from(i * i) * 999.0;
             let [top, _] = said(Unit::BytesPerSecond, value);
             // What is written there is the number that it is at.
             let (number, unit) = top.split_once(' ').unwrap();
-            let one =
-                [("KB/s", 1024.0), ("MB/s", MB), ("GB/s", 1024.0 * MB)].iter().find(|(u, _)| *u == unit).unwrap().1;
+            let one = [("KB/s", 1e3), ("MB/s", MB), ("GB/s", 1e3 * MB)].iter().find(|(u, _)| *u == unit).unwrap().1;
             let written = number.parse::<f64>().unwrap() * one;
             assert!((written / round_up(Unit::BytesPerSecond, value) - 1.0).abs() < 1e-9, "{top} for {value}");
         }

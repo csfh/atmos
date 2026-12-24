@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::changes::bare;
-use super::{bytes, entries};
+use super::{entries, storage};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, EnvironmentVariablesRow, HooksScriptsRow,
@@ -123,7 +123,7 @@ pub fn updates(s: &AppState) -> Vec<Entry> {
 pub fn packages(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SoftwarePackagesRow| {
         // Nothing takes no room: then it isn't known.
-        let size = if r.size > 0.0 { bytes(r.size) } else { String::new() };
+        let size = if r.size > 0.0 { storage(r.size) } else { String::new() };
         let remove = Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone()));
         Entry::new(r.name.clone(), r.name)
             .about(r.about)

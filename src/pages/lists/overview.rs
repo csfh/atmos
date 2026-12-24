@@ -4,7 +4,7 @@ use std::net::IpAddr;
 
 use super::device::volume;
 use super::services::service_title;
-use super::{bytes, entries, joined};
+use super::{entries, in_memory, joined};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, Reading,
@@ -140,7 +140,7 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         // First what tells one from another of its name, as the end is cut off where there is little room.
         let entry = Entry::new(r.pid.clone(), name).detail(joined(&[&capital(&which), also, user])).weight(r.memory);
         // What the kernel has is not counted by process, which isn't the same as nothing.
-        let memory = if r.memory > 0.0 { bytes(r.memory) } else { String::new() };
+        let memory = if r.memory > 0.0 { in_memory(r.memory) } else { String::new() };
         let entry = entry.value(format!("{:.1}%", r.cpu)).amount(memory).mark(Mark::App(r.icon.clone()));
         let asked = match many {
             Some(parts) if twin => format!("Process {} and {} are asked to close", r.pid, others(parts)),

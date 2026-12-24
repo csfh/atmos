@@ -376,11 +376,11 @@ fn the_span_is_beside_its_title() {
 /// can be read.
 #[test]
 fn a_chart_has_its_scale_beside_it() {
-    const MB: f64 = 1024.0 * 1024.0;
+    const MB: f64 = 1e6;
     let cases = [
         (Metric::CpuUsage, 30.0, ["100%", "50%", "0"]),
-        (Metric::NetworkReceived, 880.0 * MB, ["1 GB/s", "512 MB/s", "0"]),
-        (Metric::NetworkReceived, 0.0, ["1 MB/s", "512 KB/s", "0"]),
+        (Metric::NetworkReceived, 880.0 * MB, ["1 GB/s", "500 MB/s", "0"]),
+        (Metric::NetworkReceived, 0.0, ["1 MB/s", "500 KB/s", "0"]),
     ];
     for (metric, peak, want) in cases {
         let mut s = machine(Hub::Monitor);

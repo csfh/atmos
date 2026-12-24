@@ -20,7 +20,7 @@ pub use look::*;
 pub use overview::*;
 pub use services::*;
 
-use crate::metrics::{Row, Unit};
+use crate::metrics::{Row, Unit, storage};
 use crate::pages::Entry;
 use crate::state::AppState;
 
@@ -33,6 +33,6 @@ fn joined(parts: &[&str]) -> String {
     parts.iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
-fn bytes(v: f64) -> String {
+fn in_memory(v: f64) -> String {
     Unit::Bytes.format(v)
 }

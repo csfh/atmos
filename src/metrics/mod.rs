@@ -69,8 +69,8 @@ impl Unit {
     pub fn format(self, value: f64) -> String {
         match self {
             Unit::Percent => format!("{value:.0}%"),
-            Unit::Bytes => bytes(value),
-            Unit::BytesPerSecond => format!("{}/s", bytes(value)),
+            Unit::Bytes => size(value, 1024.0),
+            Unit::BytesPerSecond => format!("{}/s", storage(value)),
             Unit::Celsius => format!("{value:.0} °C"),
             Unit::Hertz if value >= 1e9 => format!("{:.2} GHz", value / 1e9),
             Unit::Hertz if value >= 1e6 => format!("{:.0} MHz", value / 1e6),
@@ -111,16 +111,22 @@ fn grouped(value: f64) -> String {
     out
 }
 
+/// How much a drive or a file holds. As on the label of a drive, a kilobyte is 1000 bytes, and so it is for
+/// speeds. In memory, which is [`Unit::Bytes`], it is 1024: a module of 16 GB says so too.
+pub fn storage(value: f64) -> String {
+    size(value, 1000.0)
+}
+
 /// With a decimal up to 100, where it still tells something: `1.5 KB`, `250 MB`. Never with more
 /// than three digits, so that a reading keeps its width and the larger of two looks larger.
-fn bytes(value: f64) -> String {
+fn size(value: f64, thousand: f64) -> String {
     let (mut value, mut unit) = (value, "B");
     for larger in ["KB", "MB", "GB", "TB"] {
         // What rounds to 1000 is about one of the next.
         if value < 999.5 {
             break;
         }
-        (value, unit) = (value / 1024.0, larger);
+        (value, unit) = (value / thousand, larger);
     }
     let decimals = usize::from(unit != "B" && value < 99.95);
     format!("{value:.decimals$} {unit}")
@@ -1345,7 +1351,8 @@ mod tests {
             (Unit::Bytes, 999.6 * 1024.0, "1.0 MB"),
             (Unit::Bytes, 1024.0 * 1024.0, "1.0 MB"),
             (Unit::Bytes, 5000.0 * 1024f64.powi(4), "5000 TB"),
-            (Unit::BytesPerSecond, 1536.0, "1.5 KB/s"),
+            (Unit::BytesPerSecond, 1500.0, "1.5 KB/s"),
+            (Unit::BytesPerSecond, 999.6e3, "1.0 MB/s"),
             (Unit::Hertz, 5_100_000_000.0, "5.10 GHz"),
             (Unit::Celsius, 41.6, "42 °C"),
             (Unit::Seconds, 0.0, "0 s"),
@@ -1357,6 +1364,15 @@ mod tests {
         ] {
             assert_eq!(unit.format(value), want);
         }
+    }
+
+    /// A drive has the size that is printed on it, and memory too, though they count differently.
+    #[test]
+    fn drives_and_memory_have_the_size_on_their_label() {
+        assert_eq!(storage(4_000_787_030_016.0), "4.0 TB");
+        assert_eq!(storage(1_000_204_886_016.0), "1.0 TB");
+        assert_eq!(storage(512_110_190_592.0), "512 GB");
+        assert_eq!(Unit::Bytes.format(16.0 * 1024f64.powi(3)), "16.0 GB");
     }
 
     /// Until every chart of another time span is there, all of them show the one before.

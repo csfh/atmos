@@ -120,7 +120,7 @@ fn only_what_makes_sense_is_offered() {
 fn a_package_without_a_size_has_none() {
     let mut s = machine(Hub::Software);
     let row = |name: &str, size: f64| json!({"name": name, "version": "2.0", "about": "", "size": size, "source": ""});
-    let table = json!({"state": "ok", "at": 1, "rows": [row("known", 1024.0), row("unknown", 0.0)]});
+    let table = json!({"state": "ok", "at": 1, "rows": [row("known", 1000.0), row("unknown", 0.0)]});
     s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 1200.0)));
     let after = |name: &str| all.iter().skip_while(|t| *t != name).skip(1).take(3).collect::<Vec<_>>();
@@ -345,4 +345,25 @@ fn the_color_temperature_waits_for_night_light() {
         assert_eq!(row(true, gone()), (off, false), "{size:?}");
         assert_eq!(row(true, single(State::Ok, Value::Number(4000.0))), (off, false), "{size:?}");
     }
+}
+
+/// The drive that says 4000GB in its name isn't one of 3.6 TB, and modules of 16 GB aren't of 17.2.
+#[test]
+fn drives_and_memory_have_the_size_on_their_label() {
+    let mut s = machine(Hub::Disks);
+    let drive = json!({"device": "nvme0n1", "model": "Fast 4000GB", "size": 4_000_787_030_016u64, "kind": "NVMe SSD", "health": "good"});
+    let full = json!({"path": "/", "device": "/dev/nvme0n1p1", "kind": "ext4", "size": 4_000_000_000_000u64, "used": 0, "free": 1_500_000_000_000u64});
+    let module = json!({"slot": "A1", "size": 17_179_869_184u64, "kind": "DDR5", "speed": "", "maker": ""});
+    for (metric, row) in [(Metric::DisksDrives, drive), (Metric::DisksMounted, full), (Metric::HardwareMemory, module)]
+    {
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+    }
+    let mut rt = app(s, (1040.0, 3000.0));
+    let shown = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|text| plain(text).contains(words));
+    assert!(shown(&rt, "NVMe SSD · 4.0 TB"), "{:?}", texts(&rt));
+    assert!(shown(&rt, "1.5 TB of 4.0 TB free"), "{:?}", texts(&rt));
+    rt.state.open(Hub::Hardware);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(shown(&rt, "16.0 GB"), "{:?}", texts(&rt));
 }

@@ -436,7 +436,7 @@ pub fn metrics(hub: Hub) -> Vec<Metric> {
     let items = || of(hub).iter().flat_map(|s| s.items);
     let shown = items().flat_map(|item| item.metrics().iter().copied());
     let counted = items().flat_map(Item::runs).filter_map(|run| run.count.map(|(table, _)| table));
-    let told = items().flat_map(|item| item.metrics().iter().filter_map(|metric| shown_by(*metric)));
+    let told = items().flat_map(|item| item.metrics().iter().flat_map(|metric| told_with(*metric)).copied());
     let mut all: Vec<_> = ALWAYS.into_iter().chain(shown).chain(counted).chain(told).collect();
     all.sort_unstable();
     all.dedup();

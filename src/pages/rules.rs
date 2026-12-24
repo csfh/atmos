@@ -23,18 +23,26 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
     }
 }
 
-/// What tells whether this machine has what a setting is for, where the setting doesn't say so itself.
-pub fn shown_by(metric: Metric) -> Option<Metric> {
+/// What else tells whether a setting is of use, where the setting doesn't say so itself. It may be on another
+/// page.
+pub fn told_with(metric: Metric) -> &'static [Metric] {
+    match metric {
+        Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],
+        _ if for_touchpads(metric) => &[Metric::InputDevices],
+        _ => &[],
+    }
+}
+
+fn for_touchpads(metric: Metric) -> bool {
     use Metric as M;
-    let touchpad = matches!(
+    matches!(
         metric,
         M::InputTouchpadNaturalScroll
             | M::InputTapToClick
             | M::InputDisableWhileTyping
             | M::InputTouchpadScrollFactor
             | M::WorkspacesSwipe
-    );
-    touchpad.then_some(M::InputDevices)
+    )
 }
 
 /// What this machine doesn't have, for a setting that is there all the same. It says so only once
@@ -51,7 +59,7 @@ pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
             && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
     };
-    (shown_by(metric).is_some() && none()).then_some(NONE)
+    (for_touchpads(metric) && none()).then_some(NONE)
 }
 
 /// Whether a setting is in a list instead, for each of several that have it.
@@ -83,11 +91,26 @@ pub fn is_needless(s: &AppState, action: Action) -> bool {
     }
 }
 
-/// Why the value of a level isn't what counts now, which its row says in place of what it is for.
+/// Why the value of a setting isn't what counts now, which its row says in place of what it is for.
 pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
+    if metric == Metric::CaptureRecordingSound {
+        return unheard(s);
+    }
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);
     too_late(s, metric).or(fixed.then_some("Currently a fixed size. Changing this sets a percentage of memory."))
+}
+
+/// Why the microphone won't be heard in recordings that are to have it.
+fn unheard(s: &AppState) -> Option<&'static str> {
+    if !matches!(s.metrics.text(Metric::CaptureRecordingSound), Some("microphone" | "both")) {
+        return None;
+    }
+    if s.metrics.flag(Metric::AudioMicrophoneMuted) == Some(true) {
+        return Some("Your microphone is muted on the Sound page.");
+    }
+    let silent = s.metrics.number(Metric::AudioMicrophoneVolume) == Some(0.0);
+    silent.then_some("Your microphone volume is 0% on the Sound page.")
 }
 
 /// Why something never happens, for a time after which something else has long ended the wait:

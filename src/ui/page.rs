@@ -510,7 +510,8 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             // Set elsewhere, such as to another layout that Hyprland has.
             let other = metric.options().is_some() && remark.is_none() && !options.iter().any(|o| o.value == *now);
             let other = other.then(|| format!("Set to “{now}” outside Atmos."));
-            let hint = other.as_deref().unwrap_or(hint);
+            let moot = pages::moot(s, metric).filter(|_| remark.is_none());
+            let hint = other.as_deref().or(moot).unwrap_or(hint);
             let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
             let control = if side_by_side(u, metric, &options) {
                 // As on the card, or the chosen one would sink into it where the row is marked.

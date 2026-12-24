@@ -305,7 +305,7 @@ page! { SOUND
         set(M::AudioMicrophoneMuted, "Mute microphone", ""),
         run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
     ]
-    "Related" [Item::Link(Hub::Bluetooth)]
+    "Related" [Item::Link(Hub::Capture), Item::Link(Hub::Bluetooth)]
 }
 
 page! { CAPTURE
@@ -328,6 +328,7 @@ page! { CAPTURE
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
         set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]
+    "Related" [Item::Link(Hub::Sound)]
 }
 
 page! { HARDWARE

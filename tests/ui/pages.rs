@@ -367,6 +367,30 @@ fn the_sound_of_recordings_is_chosen() {
     assert_eq!((&asked["key"], &asked["value"]), (&json!("capture.recording_sound"), &json!("both")));
 }
 
+/// A recording that is to have the microphone says when that won't be heard, in the room of what it says else.
+#[test]
+fn a_muted_microphone_is_told_before_recording() {
+    let row = |sound: &str, muted: bool, volume: f64, width: f32| {
+        let mut s = machine(Hub::Capture);
+        s.metrics.put(Metric::CaptureRecordingSound, single(State::Ok, Value::Text(sound.into())));
+        s.metrics.put(Metric::AudioMicrophoneMuted, single(State::Ok, Value::Flag(muted)));
+        s.metrics.put(Metric::AudioMicrophoneVolume, single(State::Ok, Value::Number(volume)));
+        let rt = app(s, (width, 1400.0));
+        let said = texts(&rt).into_iter().find(|t| t.contains("microphone") && t.contains("Sound page"));
+        (said, rect_of(&rt, "/capture.recording_sound")[3])
+    };
+    let shown = atmos::pages::metrics(Hub::Capture);
+    assert!([Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume].iter().all(|m| shown.contains(m)));
+    for width in [1040.0, 560.0] {
+        let (none, high) = row("desktop", true, 0.0, width);
+        assert_eq!(none, None);
+        assert_eq!(row("both", false, 50.0, width), (None, high));
+        assert_eq!(row("both", true, 50.0, width), (Some("Your microphone is muted on the Sound page.".into()), high));
+        let silent = "Your microphone volume is 0% on the Sound page.";
+        assert_eq!(row("microphone", false, 0.0, width), (Some(silent.into()), high));
+    }
+}
+
 /// The desktop has one command to begin and to end a recording, so "Record" would end the one that runs.
 #[test]
 fn a_recording_is_not_ended_by_another() {

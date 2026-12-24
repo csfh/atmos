@@ -29,20 +29,33 @@ func init() {
 		Name: "capture.recording", On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (bool, error) { return recording(h), nil },
 	})
+	Register(Choice{
+		Name: "capture.recording_sound", Options: []string{"none", "desktop", "microphone", "both"}, On: Every(polled), Keep: NoHistory,
+		Read:  recordingSound,
+		Write: func(h *Host, v string) error { return setOwn(h, "capture.recording_sound", v, "desktop") },
+	})
 	Offer(Action{Name: "capture.screenshot", Takes: []Column{TextColumn("area")}, Run: func(h *Host, a Args) (string, error) {
 		if !slices.Contains([]string{"smart", "region", "windows", "fullscreen"}, a.Text("area")) {
 			return "", fmt.Errorf("there is no %q", a.Text("area"))
 		}
 		return "", h.LaunchWith(captureFolders(h), "omarchy-capture-screenshot", a.Text("area"))
 	}})
-	Offer(Action{Name: "capture.record", Takes: []Column{FlagColumn("sound"), FlagColumn("fullscreen")}, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "capture.record", Takes: []Column{FlagColumn("fullscreen")}, Run: func(h *Host, a Args) (string, error) {
 		// The command is a switch, and would end the one there is.
 		if recording(h) {
 			return "", errors.New("a recording is already in progress")
 		}
+		// Without knowing it, nobody's voice is recorded.
+		sound, err := recordingSound(h)
+		if err != nil {
+			return "", err
+		}
 		var args []string
-		if a.Flag("sound") {
+		if sound == "desktop" || sound == "both" {
 			args = append(args, "--with-desktop-audio")
+		}
+		if sound == "microphone" || sound == "both" {
+			args = append(args, "--with-microphone-audio")
 		}
 		if a.Flag("fullscreen") {
 			args = append(args, "--fullscreen")
@@ -63,6 +76,12 @@ func init() {
 		}
 		return "", openFolder(h, dir)
 	}})
+}
+
+// recordingSound is what is heard in recordings started from here. Omarchy takes it with each one, and has no
+// setting for it.
+func recordingSound(h *Host) (string, error) {
+	return own(h, "capture.recording_sound", "desktop")
 }
 
 // openFolder shows a folder in the user's file manager. Those of captures are made with the first one.

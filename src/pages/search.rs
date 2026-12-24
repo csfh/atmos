@@ -163,6 +163,7 @@ const ALSO: &[(&str, &str)] = &[
     ("capture.screenshot_folder", "folder directory save location"),
     ("capture.recording_folder", "folder directory save location"),
     ("capture.screenshot_format", "jpg jpeg webp"),
+    ("capture.recording_sound", "audio microphone mic voice silent mute without"),
     ("capture.recording_format", "mkv webm gif"),
     ("network.connection", "ethernet lan cable wired link speed"),
     ("network.address", "ip"),

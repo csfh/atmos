@@ -100,6 +100,14 @@ $ omarchy-bluetooth-power off
   +  "capture.recording_format": "webm"
   +}
 
+## capture.recording_sound both
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "capture.recording_sound": "both"
+  +}
+
+## capture.recording_sound desktop
+
 ## capture.screenshot_format jpg
 /home/user/.config/atmos/atmosd.json
   +{
@@ -573,7 +581,7 @@ $ omarchy-bluetooth-device disconnect 00:00:00:00:00:02
 logs: Keyboard
 $ omarchy-bluetooth-device forget 00:00:00:00:00:01
 
-## capture.record [fullscreen:false sound:true]
+## capture.record [fullscreen:false]
 $ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenrecording --with-desktop-audio
 
 ## capture.screenshot [area:region]

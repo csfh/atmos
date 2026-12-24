@@ -350,6 +350,23 @@ fn shared_shortcuts_say_what_else_they_do() {
     assert_eq!(said, ["Also: Raise it", "Also: Focus on next window"]);
 }
 
+/// What is heard in a recording is chosen, and no longer said beside each button.
+#[test]
+fn the_sound_of_recordings_is_chosen() {
+    let mut rt = app(machine(Hub::Capture), (1040.0, 1400.0));
+    assert!(!texts(&rt).iter().any(|t| t.contains("Includes sound")));
+    press(&mut rt, "capture.recording_sound-trigger");
+    settle(&mut rt);
+    let both = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Desktop and microphone")).unwrap().rect;
+    let (x, y) = (both[0] + both[2] / 2.0, both[1] + both[3] / 2.0);
+    rt.pointer_down(x, y);
+    rt.frame(1.0 / 60.0);
+    rt.pointer_up(x, y);
+    settle(&mut rt);
+    let asked = asked(&mut rt);
+    assert_eq!((&asked["key"], &asked["value"]), (&json!("capture.recording_sound"), &json!("both")));
+}
+
 /// The desktop has one command to begin and to end a recording, so "Record" would end the one that runs.
 #[test]
 fn a_recording_is_not_ended_by_another() {

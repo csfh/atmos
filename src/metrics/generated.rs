@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "cf50652cdc7d";
+pub const CATALOGUE: &str = "df8acf65ac0f";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -99,6 +99,8 @@ pub enum Metric {
     CaptureRecordingFolder,
     /// `capture.recording_format`, a choice
     CaptureRecordingFormat,
+    /// `capture.recording_sound`, a choice
+    CaptureRecordingSound,
     /// `capture.screenshot_folder`, a text
     CaptureScreenshotFolder,
     /// `capture.screenshot_format`, a choice
@@ -430,6 +432,7 @@ impl Metric {
         Metric::CaptureRecording,
         Metric::CaptureRecordingFolder,
         Metric::CaptureRecordingFormat,
+        Metric::CaptureRecordingSound,
         Metric::CaptureScreenshotFolder,
         Metric::CaptureScreenshotFormat,
         Metric::CpuFrequency,
@@ -603,6 +606,7 @@ impl Metric {
             Metric::CaptureRecording => "capture.recording",
             Metric::CaptureRecordingFolder => "capture.recording_folder",
             Metric::CaptureRecordingFormat => "capture.recording_format",
+            Metric::CaptureRecordingSound => "capture.recording_sound",
             Metric::CaptureScreenshotFolder => "capture.screenshot_folder",
             Metric::CaptureScreenshotFormat => "capture.screenshot_format",
             Metric::CpuFrequency => "cpu.frequency",
@@ -777,6 +781,7 @@ impl Metric {
             Metric::CaptureRecording => Kind::Toggle,
             Metric::CaptureRecordingFolder => Kind::Text,
             Metric::CaptureRecordingFormat => Kind::Choice,
+            Metric::CaptureRecordingSound => Kind::Choice,
             Metric::CaptureScreenshotFolder => Kind::Text,
             Metric::CaptureScreenshotFormat => Kind::Choice,
             Metric::CpuFrequency => Kind::Timeseries,
@@ -936,6 +941,7 @@ impl Metric {
                 | Metric::BluetoothPowered
                 | Metric::CaptureRecordingFolder
                 | Metric::CaptureRecordingFormat
+                | Metric::CaptureRecordingSound
                 | Metric::CaptureScreenshotFolder
                 | Metric::CaptureScreenshotFormat
                 | Metric::DefaultsAgent
@@ -1084,6 +1090,7 @@ impl Metric {
             Metric::CaptureRecording => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingFormat => Some(Duration::from_millis(2000)),
+            Metric::CaptureRecordingSound => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFormat => Some(Duration::from_millis(2000)),
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
@@ -1229,6 +1236,7 @@ impl Metric {
             Metric::BarBackground => Some(&["none", "glassy", "opaque"]),
             Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
             Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
+            Metric::CaptureRecordingSound => Some(&["none", "desktop", "microphone", "both"]),
             Metric::CaptureScreenshotFormat => Some(&["png", "jpg", "webp"]),
             Metric::InputAcceleration => Some(&["default", "flat", "adaptive"]),
             Metric::InputCapsLock => Some(&["omarchy", "caps", "escape", "ctrl"]),
@@ -1514,7 +1522,7 @@ impl Action {
             Action::BluetoothForget => &[("address", "text", true)],
             Action::BluetoothPair => &[("address", "text", true)],
             Action::CaptureOpenFolder => &[("recordings", "flag", true)],
-            Action::CaptureRecord => &[("sound", "flag", true), ("fullscreen", "flag", true)],
+            Action::CaptureRecord => &[("fullscreen", "flag", true)],
             Action::CaptureScreenshot => &[("area", "text", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],

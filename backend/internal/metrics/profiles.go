@@ -14,7 +14,8 @@ import (
 )
 
 // carried is what a profile and an Omafile hold: how the desktop looks and behaves. Left out is
-// what belongs to one machine or needs a password. The theme goes first, as it brings its own
+// what belongs to one machine or needs a password, and whether the microphone is recorded, which a file
+// from somebody else shouldn't turn on. The theme goes first, as it brings its own
 // wallpaper and corners.
 var carried = []string{
 	"appearance.theme", "appearance.dark", "appearance.accent", "appearance.font", "appearance.icons", "appearance.text_size",

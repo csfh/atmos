@@ -19,8 +19,8 @@ const newest = "2025-06-18"
 var spoken = []string{"2024-11-05", "2025-03-26", newest}
 
 // refused is what an agent may read and not change: who gets in, and who the user is. Kernel
-// settings are the same for every user of the machine.
-var refused = []string{"security.", "accounts.", "tweaks.", "system."}
+// settings are the same for every user of the machine. Nor may it have the microphone recorded.
+var refused = []string{"security.", "accounts.", "tweaks.", "system.", "capture.recording_sound"}
 
 // private is what an agent may not even read: variables often hold passwords and keys.
 var private = []string{"environment.variables"}

@@ -317,13 +317,14 @@ page! { CAPTURE
         set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats keep the original PNG for a minute."),
     ]
     "Screen recordings" [
-        run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window. Includes sound.", "Record")
-            .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(false))]).item(),
-        run(Action::CaptureRecord, "Record the whole screen", "Records the screen that this window is on. Includes sound.", "Record")
-            .args(&[("sound", Arg::Flag(true)), ("fullscreen", Arg::Flag(true))]).item(),
+        run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window.", "Record")
+            .args(&[("fullscreen", Arg::Flag(false))]).item(),
+        run(Action::CaptureRecord, "Record the whole screen", "Records the screen that this window is on.", "Record")
+            .args(&[("fullscreen", Arg::Flag(true))]).item(),
         with(M::CaptureRecording, "Recording status", "", &[
             (While::Is(true), run(Action::CaptureStop, "Stop recording", "", "Stop")),
         ]),
+        set(M::CaptureRecordingSound, "Recording sound", "Desktop is the sound that your programs play."),
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
         set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]

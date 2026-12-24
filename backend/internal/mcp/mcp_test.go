@@ -29,6 +29,7 @@ func TestAnAgentReadsAndSetsWhatItMay(t *testing.T) {
 		{"set", `{"name":"windows.border","value":3}`, "done"},
 		{"set", `{"name":"security.firewall","value":false}`, "only be changed by the user"},
 		{"set", `{"name":"tweaks.swappiness","value":3}`, "only be changed by the user"},
+		{"set", `{"name":"capture.recording_sound","value":"both"}`, "only be changed by the user"},
 		{"set", `{"name":"cpu.usage","value":3}`, "only be changed by the user"},
 		{"set", `{"name":"no.such","value":3}`, "no setting"},
 		{"read", `{"names":["cpu.usage","environment.variables"]}`, "passwords and keys"},

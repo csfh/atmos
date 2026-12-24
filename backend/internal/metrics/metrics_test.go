@@ -931,8 +931,42 @@ func TestRecordingIsNotEndedByAnother(t *testing.T) {
 	}
 	all := metric.Actions()
 	record := all[slices.IndexFunc(all, func(a metric.Action) bool { return a.Name == "capture.record" })]
-	if _, err := record.Run(h.Fresh(), metric.Args{"sound": true, "fullscreen": true}); err == nil || !strings.Contains(err.Error(), "already") {
+	if _, err := record.Run(h.Fresh(), metric.Args{"fullscreen": true}); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Errorf("another begins: %v", err)
+	}
+}
+
+// What is heard in a recording is as it was set, and no recording starts while that can't be known.
+func TestRecordingSound(t *testing.T) {
+	all := metric.Actions()
+	record := all[slices.IndexFunc(all, func(a metric.Action) bool { return a.Name == "capture.record" })]
+	const desktop, microphone = " --with-desktop-audio", " --with-microphone-audio"
+	for setting, want := range map[string]string{
+		"": desktop, `{"capture.recording_sound": "none"}`: "", `{"capture.recording_sound": "microphone"}`: microphone,
+		`{"capture.recording_sound": "both"}`: desktop + microphone, "{broken": "refused",
+	} {
+		root := t.TempDir()
+		h := metric.NewHost(root, time.Now())
+		file := filepath.Join(root, h.Home(".config/atmos/atmosd.json"))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if setting != "" {
+			if err := os.WriteFile(file, []byte(setting), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := record.Run(h, metric.Args{"fullscreen": false})
+		if want == "refused" {
+			if err == nil {
+				t.Errorf("%s: it records", setting)
+			}
+			continue
+		}
+		ran := strings.Join(h.Did(), "\n")
+		if !strings.HasSuffix(ran, "omarchy-capture-screenrecording"+want) {
+			t.Errorf("%s: ran %q, want%s", setting, ran, want)
+		}
 	}
 }
 

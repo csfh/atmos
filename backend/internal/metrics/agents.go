@@ -146,23 +146,18 @@ func connectAgent(h *Host, a Args) (string, error) {
 
 // withServer changes only Atmos's entry of a JSON file with mcpServers.
 func withServer(text string, on bool) (string, error) {
-	config := map[string]json.RawMessage{}
-	if strings.TrimSpace(text) != "" {
-		if err := json.Unmarshal([]byte(text), &config); err != nil {
-			return "", fmt.Errorf("the file is not plain JSON, so it was left alone: %w", err)
-		}
+	if strings.TrimSpace(text) == "" {
+		text = "{\n}\n"
 	}
-	servers := map[string]json.RawMessage{}
-	if config["mcpServers"] != nil {
-		if err := json.Unmarshal(config["mcpServers"], &servers); err != nil {
-			return "", fmt.Errorf("mcpServers: %w", err)
-		}
+	var config struct {
+		McpServers map[string]json.RawMessage `json:"mcpServers"`
 	}
-	delete(servers, "atmos")
+	if err := json.Unmarshal([]byte(text), &config); err != nil {
+		return "", fmt.Errorf("the file is not plain JSON, so it was left alone: %w", err)
+	}
+	var server any
 	if on {
-		servers["atmos"], _ = json.Marshal(map[string]any{"command": serve[0], "args": serve[1:]})
+		server = map[string]any{"command": serve[0], "args": serve[1:]}
 	}
-	config["mcpServers"], _ = json.Marshal(servers)
-	out, err := json.MarshalIndent(config, "", "  ")
-	return string(out) + "\n", err
+	return withJSON(text, server, "mcpServers", "atmos")
 }

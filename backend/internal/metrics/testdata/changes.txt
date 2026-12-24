@@ -79,7 +79,7 @@ $ omarchy-toggle-bar on
 ## bar.width 40
 /home/user/.config/omarchy/shell.toml
   -size-vertical = 34 # wide
-  +size-vertical = 40
+  +size-vertical = 40 # wide
 
 ## battery.charge_limit false
 $ omarchy-battery-limit off
@@ -155,21 +155,13 @@ $ hyprctl hyprsunset temperature 3500
 ## idle.lock 900
 $ omarchy-shell shell reloadConfig
 /home/user/.config/omarchy/shell.json
-  -  "idle": {
   -    "lock": 600
-  -  },
-  +  },
-  +  "idle": {
   +    "lock": 900
 
 ## idle.screensaver 0
 $ omarchy-shell shell reloadConfig
 /home/user/.config/omarchy/shell.json
-  -  "idle": {
   -    "lock": 600
-  -  },
-  +  },
-  +  "idle": {
   +    "lock": 600,
   +    "screensaver": 0
 
@@ -479,20 +471,7 @@ $ claude mcp remove --scope user atmos
 logs: Cursor CLI: On
 /home/user/.cursor/mcp.json
   -{"mcpServers":{"other":{"command":"x"}},"kept":1}
-  +{
-  +  "kept": 1,
-  +  "mcpServers": {
-  +    "atmos": {
-  +      "args": [
-  +        "mcp"
-  +      ],
-  +      "command": "atmos"
-  +    },
-  +    "other": {
-  +      "command": "x"
-  +    }
-  +  }
-  +}
+  +{"mcpServers":{"other":{"command":"x"}, "atmos": {"args":["mcp"],"command":"atmos"}},"kept":1}
 
 ## agents.connect [id:copilot on:true]
 logs: GitHub Copilot: On

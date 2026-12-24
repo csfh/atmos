@@ -447,7 +447,8 @@ func tomlValue(text, section, key string) (string, bool) {
 	return "", false
 }
 
-// withTomlValue sets a key in a section, and adds either when it isn't there.
+// withTomlValue sets a key in a section, and adds either when it isn't there. What somebody noted beside the
+// value stays.
 func withTomlValue(text, section, key, value string) string {
 	entry := key + " = " + value
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
@@ -460,8 +461,13 @@ func withTomlValue(text, section, key, value string) string {
 		if !inside || l == "" {
 			continue
 		}
-		if name, _, ok := strings.Cut(l, "="); ok && strings.TrimSpace(name) == key {
-			lines[i] = entry
+		if name, had, ok := strings.Cut(lines[i], "="); ok && strings.TrimSpace(name) == key {
+			had, note, noted := strings.Cut(had, " #")
+			space := had[:len(had)-len(strings.TrimLeft(had, " \t"))]
+			lines[i] = name + "=" + space + value
+			if noted {
+				lines[i] += had[len(strings.TrimRight(had, " \t")):] + " #" + note
+			}
 			return strings.Join(lines, "\n") + "\n"
 		}
 		after = i + 1

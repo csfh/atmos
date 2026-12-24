@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -198,7 +197,7 @@ func shellNumber(h *Host, section, key string) (float64, error) {
 	return 0, Absent("this version of Omarchy doesn't have this setting")
 }
 
-// setShell writes a value the way Omarchy's own commands do, and tells the shell.
+// setShell writes a value where Omarchy's own commands do, and tells the shell.
 func setShell(h *Host, section, key string, value any) error {
 	defaults, err := h.Text(shellDefaults)
 	if err != nil {
@@ -208,24 +207,11 @@ func setShell(h *Host, section, key string, value any) error {
 		if strings.TrimSpace(text) == "" {
 			text = defaults
 		}
-		var all map[string]any
-		numbers := json.NewDecoder(strings.NewReader(text))
-		numbers.UseNumber() // so they are written as they were
-		if err := numbers.Decode(&all); err != nil {
+		text, err := withJSON(text, value, section, key)
+		if err != nil {
 			return "", fmt.Errorf("~/%s is not valid JSON, so it was left alone: %w", shellConfig, err)
 		}
-		values, _ := all[section].(map[string]any)
-		if values == nil {
-			values = map[string]any{}
-		}
-		values[key] = value
-		all[section] = values
-		var out bytes.Buffer
-		write := json.NewEncoder(&out)
-		write.SetEscapeHTML(false)
-		write.SetIndent("", "  ")
-		err := write.Encode(all)
-		return out.String(), err
+		return text, nil
 	})
 	if err != nil {
 		return err

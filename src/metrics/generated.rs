@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "9eeddd7c4011";
+pub const CATALOGUE: &str = "747fede5c0fa";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -223,6 +223,8 @@ pub enum Metric {
     MemoryUsed,
     /// `network.address`, a text
     NetworkAddress,
+    /// `network.connection`, a text
+    NetworkConnection,
     /// `network.dns`, a choice
     NetworkDns,
     /// `network.dns_servers`, a text
@@ -488,6 +490,7 @@ impl Metric {
         Metric::MemoryUsage,
         Metric::MemoryUsed,
         Metric::NetworkAddress,
+        Metric::NetworkConnection,
         Metric::NetworkDns,
         Metric::NetworkDnsServers,
         Metric::NetworkGateway,
@@ -659,6 +662,7 @@ impl Metric {
             Metric::MemoryUsage => "memory.usage",
             Metric::MemoryUsed => "memory.used",
             Metric::NetworkAddress => "network.address",
+            Metric::NetworkConnection => "network.connection",
             Metric::NetworkDns => "network.dns",
             Metric::NetworkDnsServers => "network.dns_servers",
             Metric::NetworkGateway => "network.gateway",
@@ -831,6 +835,7 @@ impl Metric {
             Metric::MemoryUsage => Kind::Timeseries,
             Metric::MemoryUsed => Kind::Timeseries,
             Metric::NetworkAddress => Kind::Text,
+            Metric::NetworkConnection => Kind::Text,
             Metric::NetworkDns => Kind::Choice,
             Metric::NetworkDnsServers => Kind::Text,
             Metric::NetworkGateway => Kind::Text,

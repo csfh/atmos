@@ -105,6 +105,7 @@
   "memory.usage": {"values":{"":25}},
   "memory.used": {"values":{"":4096000000}},
   "network.address": {"values":{"":"192.0.2.7"}},
+  "network.connection": {"values":{"":"Wi-Fi"}},
   "network.dns": {"values":{"":"Custom"},"options":[{"value":"DHCP","label":"From the network"},{"value":"Cloudflare","label":"Cloudflare"},{"value":"Google","label":"Google"},{"value":"AliDNS","label":"AliDNS"},{"value":"Custom","label":"Custom"}]},
   "network.dns_servers": {"values":{"":"1.1.1.1, 2606:4700:4700::1111, 192.0.2.1"}},
   "network.gateway": {"values":{"":"192.0.2.1"}},

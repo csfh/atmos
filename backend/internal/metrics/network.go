@@ -85,6 +85,16 @@ func init() {
 		Read:    interfaces,
 	})
 	Register(Text{
+		Name: "network.connection", On: routes, Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			device, err := networkField(h, "dev")
+			if err != nil {
+				return "", err
+			}
+			return connection(h, device), nil
+		},
+	})
+	Register(Text{
 		Name: "network.address", On: routes, Keep: NoHistory,
 		Read: func(h *Host) (string, error) { return networkField(h, "prefsrc") },
 	})
@@ -391,6 +401,39 @@ func networkField(h *Host, field string) (string, error) {
 		}
 	}
 	return "", Absent("not connected")
+}
+
+// What the kernel calls the kinds of network device. It has no word for Ethernet and for most VPNs.
+var deviceKinds = map[string]string{
+	"wlan": "Wi-Fi", "wwan": "Mobile broadband", "wireguard": "WireGuard",
+	"bridge": "Bridge", "vlan": "VLAN", "bond": "Bond", "bluetooth": "Bluetooth",
+}
+
+// connection is what a network device connects by. For a cable that is also the speed that both ends
+// agreed on, which is lower than expected with a bad one.
+func connection(h *Host, device string) string {
+	dir := path.Join("/sys/class/net", device)
+	about, _ := h.Text(path.Join(dir, "uevent"))
+	for l := range strings.Lines(about) {
+		if kind, ok := strings.CutPrefix(strings.TrimSpace(l), "DEVTYPE="); ok && deviceKinds[kind] != "" {
+			return deviceKinds[kind]
+		}
+	}
+	switch {
+	case h.Exists(path.Join(dir, "tun_flags")):
+		return "VPN"
+	case !h.Exists(path.Join(dir, "device")):
+		return device
+	}
+	said, _ := h.Text(path.Join(dir, "speed")) // -1 if it isn't known
+	speed, _ := strconv.Atoi(strings.TrimSpace(said))
+	switch {
+	case speed <= 0:
+		return "Ethernet"
+	case speed < 1000:
+		return fmt.Sprintf("Ethernet · %d Mbit/s", speed)
+	}
+	return fmt.Sprintf("Ethernet · %s Gbit/s", strconv.FormatFloat(float64(speed)/1000, 'f', -1, 64))
 }
 
 func vpns(h *Host) ([]Row, error) {

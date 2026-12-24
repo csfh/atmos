@@ -362,6 +362,7 @@ page! { NETWORK
             .fields(&[Field::new("name", "Name"), Field::new("password", "Password").secret().optional()]).item(),
     ]
     "Network connection" [
+        set(M::NetworkConnection, "Connection type", ""),
         set(M::NetworkAddress, "IP address", ""),
         set(M::NetworkGateway, "Router address", ""),
         set(M::NetworkReceived, "Download speed", ""),

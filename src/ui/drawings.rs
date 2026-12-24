@@ -2,7 +2,7 @@
 
 use rune::color::hex;
 use rune::tok::{TextStyle, motion, space};
-use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, Mods, Side, Spring, Transition, Tx, col, el, icon, oklch, row, text};
 
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
@@ -16,8 +16,9 @@ use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
     self, CONTROL, LIVE, Pressed, Progress, ROW_PAD, Rest, Ringed, TILE_PAD, TIP_DELAY, Ui, bare, card, charge_meter,
-    grid, icon_button, meter, note_row, nothing, placeholder, prose, rows, safe, segmented, sentence, setting_row,
-    skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped, told_whole, value_row,
+    grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose, rows, safe, segmented,
+    sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped, told_whole,
+    value_row,
 };
 use crate::ui::page::{link_row, remark, wellness_row};
 
@@ -217,23 +218,43 @@ fn quick(u: &Ui) -> El {
 fn favorites(u: &Ui) -> El {
     let own_page = u.s.active_hub == Hub::Favorites;
     let link = |hub: Hub| {
-        let link = link_row(u, hub);
+        let key = format!("favorite-{}", hub.slug());
+        let link = moved_page(u, &key, hub, link_row(u, hub)).min_w(0.0).grow(1.0);
+        let row = row().key(key).w_full().center_y().child(link).on_key(
+            move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+                let by = match ev.key {
+                    Key::Up => -1,
+                    Key::Down => 1,
+                    _ => return false,
+                };
+                if ev.mods != (Mods { alt: true, ..Mods::default() }) {
+                    return false;
+                }
+                s.move_favorite(hub, by);
+                tx.scroll_into_view(format!("favorite-{}", hub.slug()));
+                true
+            },
+        );
         if !own_page {
-            return link;
+            return row;
         }
-        let star = star(u, hub, &format!("star-{}", hub.slug()), Some(hub.label()));
-        let link = link.min_w(0.0).grow(1.0);
-        row().key(format!("favorite-{}", hub.slug())).w_full().center_y().pr(space::S2).child(link).child(star)
+        row.pr(space::S2).child(star(u, hub, &format!("star-{}", hub.slug()), Some(hub.label())))
     };
-    let links: Vec<_> = u.s.favorites().into_iter().map(link).collect();
+    let all = u.s.favorites();
+    let mut links: Vec<_> = all.iter().copied().map(link).collect();
     if links.is_empty() && own_page {
-        let how = "Press the star at the top of a page to add it here and on Home.";
+        let how = "Right-click a page in the sidebar, or press the star at its top, to add it here and on Home.";
         return nothing(u.p, "nothing-yet", &icons::FAVORITES, "No favorites yet", how);
     }
     if links.is_empty() {
         return rows(u.p, vec![note_row(u.p, "no-favorites", "Press the star at the top of a page to add it here.")]);
     }
-    rows(u.p, links)
+    if own_page && all.len() > 1 {
+        links.insert(0, note_row(u.p, "moving", "Right-click a page to move it up or down."));
+    }
+    let moved = u.s.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
+    let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));
+    rows(u.p, links).child(heard(said.unwrap_or_default()))
 }
 
 /// How high the bar of a thread is.

@@ -253,13 +253,17 @@ enum Offer {
     Copy(String),
     /// Makes a page a favorite, or no longer.
     Star(Hub),
+    /// Moves a favorite up (-1) or down (1).
+    Move(Hub, isize),
 }
+
+/// What it is called, its shortcut, what it does, and whether it can for now.
+type Offered = (&'static str, &'static str, Offer, bool);
 
 /// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ContextMenu {
-    /// What it offers, each with its name and its shortcut.
-    offers: Vec<(&'static str, &'static str, Offer)>,
+    offers: Vec<Offered>,
     /// The row that it is about, if it is all of one.
     pub row: Option<String>,
     /// Where in the window it was asked for.
@@ -289,7 +293,7 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 words.clone()
             });
             s.context = Some(ContextMenu {
-                offers: vec![("Copy", "Ctrl+C", Offer::Copy(text))],
+                offers: vec![("Copy", "Ctrl+C", Offer::Copy(text), true)],
                 row: None,
                 at: (at.x, at.y),
                 from: tx.focused().map(Into::into),
@@ -302,18 +306,29 @@ pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El 
     // The keys copy what is selected, and not a row.
     let offers =
         [("Copy name", name), ("Copy details", detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
-    about(u, key, offers.map(|(does, text)| (does, "", Offer::Copy(text.into()))).collect(), row)
+    about(u, key, offers.map(|(does, text)| (does, "", Offer::Copy(text.into()), true)).collect(), row)
 }
 
 /// Lets a page be made a favorite from the sidebar, without opening it.
 pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };
     let can = Prefs::can_be_favorite(hub);
-    about(u, key, can.then(|| (star_words(u, hub), shortcut, Offer::Star(hub))).into_iter().collect(), row)
+    about(u, key, can.then(|| (star_words(u, hub), shortcut, Offer::Star(hub), true)).into_iter().collect(), row)
+}
+
+/// Lets a favorite be moved among the others, or be taken off.
+pub fn moved_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
+    let to = |by| u.s.neighbor(hub, by).is_some();
+    let offers = vec![
+        ("Move up", "Alt+Up", Offer::Move(hub, -1), to(-1)),
+        ("Move down", "Alt+Down", Offer::Move(hub, 1), to(1)),
+        (star_words(u, hub), "", Offer::Star(hub), true),
+    ];
+    about(u, key, offers, row)
 }
 
 /// Has a row open a menu. While that is open the row is lit, to show which one it is about.
-fn about(u: &Ui, key: &str, offers: Vec<(&'static str, &'static str, Offer)>, row: El) -> El {
+fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
     if offers.is_empty() {
         return row;
     }
@@ -334,19 +349,22 @@ fn about(u: &Ui, key: &str, offers: Vec<(&'static str, &'static str, Offer)>, ro
 /// would press the button below it that had it before.
 pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.context.as_ref()?;
-    let items = menu.offers.iter().enumerate().map(|(i, (does, shortcut, offer))| {
+    let items = menu.offers.iter().enumerate().map(|(i, (does, shortcut, offer, can))| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
-        item(u, (*does, *shortcut, &key), true, false).focusable(true).focus_highlight(u.p.selected).on_press_tx(
-            move |s: &mut AppState, tx: &mut Tx| {
-                s.context = None;
-                match &offer {
-                    Offer::Copy(text) => tx.copy(text.clone()),
-                    Offer::Star(hub) => s.star_from_afar(*hub),
-                }
-            },
-        )
+        let item = item(u, (*does, *shortcut, &key), *can, false);
+        if !can {
+            return item;
+        }
+        item.focusable(true).focus_highlight(u.p.selected).on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
+            s.context = None;
+            match &offer {
+                Offer::Copy(text) => tx.copy(text.clone()),
+                Offer::Star(hub) => s.star_from_afar(*hub),
+                Offer::Move(hub, by) => s.move_favorite(*hub, *by),
+            }
+        })
     });
-    let needs = menu.offers.iter().map(|(does, shortcut, _)| {
+    let needs = menu.offers.iter().map(|(does, shortcut, ..)| {
         let beside = if shortcut.is_empty() { 0.0 } else { space::S6 + rune::text::advance(shortcut, type_::HINT) };
         rune::text::advance(does, type_::LABEL) + beside + 2.0 * (space::S2 + PAD)
     });

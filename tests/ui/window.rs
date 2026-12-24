@@ -197,6 +197,81 @@ fn a_favorite_is_taken_off_in_the_list() {
     assert!(rt.find("open-sound").is_none() && rt.find("open-input").is_some());
 }
 
+/// Favorites are put in order in the menu of each, or with Alt and an arrow, on their page and on Home. The
+/// keyboard stays on the one that moves. One that was just taken off keeps its place among them.
+#[test]
+fn favorites_have_an_order() {
+    for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 560.0)] {
+        let mut s = machine(hub);
+        [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
+        let mut rt = app(s, (width, 1200.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let kept = |rt: &Runtime<AppState>| {
+            let mut seen = ["sound", "bar", "input"].map(|of| (rect_of(rt, &format!("/open-{of}"))[1], of));
+            seen.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let saved: Vec<_> = rt.state.prefs.favorites().map(Hub::slug).collect();
+            (seen.map(|(_, of)| of), saved)
+        };
+        let choose = |rt: &mut Runtime<AppState>, of: &str, does: &str| {
+            let (x, y) = rt.find(&format!("open-{of}")).unwrap();
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+            settle(rt);
+            let item = rt.elements().into_iter().find(|e| e.label.as_deref() == Some(does) && e.role == "menuitem");
+            let (item, faint) = item.map(|e| (e.key.unwrap(), e.opacity < 0.9)).unwrap();
+            if faint {
+                key(rt, Key::Escape);
+                settle(rt);
+                return false;
+            }
+            press(rt, &item);
+            settle(rt);
+            true
+        };
+        assert!(!choose(&mut rt, "sound", "Move up") && !choose(&mut rt, "input", "Move down"));
+        assert!(choose(&mut rt, "input", "Move up"));
+        assert_eq!(kept(&rt), (["sound", "input", "bar"], vec!["sound", "input", "bar"]), "{hub:?}");
+        assert!(choose(&mut rt, "sound", "Move down"));
+        assert_eq!(kept(&rt), (["input", "sound", "bar"], vec!["input", "sound", "bar"]));
+        assert_eq!(rt.state.active_hub, hub);
+
+        for _ in 0..90 {
+            if rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("open-sound")) {
+                break;
+            }
+            key(&mut rt, Key::Tab);
+        }
+        // Once more than there is room for.
+        for _ in 0..2 {
+            rt.key(KeyEvent { key: Key::Down, mods: Mods { alt: true, ..Mods::default() } });
+            settle(&mut rt);
+        }
+        assert_eq!(kept(&rt), (["input", "bar", "sound"], vec!["input", "bar", "sound"]));
+        assert!(rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("open-sound")), "{hub:?}");
+        assert!(rt.accessibility_json().to_string().contains("Sound, 3 of 3"));
+
+        if hub == Hub::Favorites {
+            assert!(choose(&mut rt, "bar", "Remove from Favorites"));
+            assert!(choose(&mut rt, "sound", "Move up"));
+            assert_eq!(kept(&rt), (["input", "sound", "bar"], vec!["input", "sound"]));
+            assert!(choose(&mut rt, "bar", "Add to Favorites"));
+            assert_eq!(kept(&rt).1, ["input", "sound", "bar"]);
+            assert!(rt.state.toasts.is_empty(), "the stars of the list show it");
+
+            // From the sidebar, too.
+            let (x, y) = rt.find("nav-monitor").unwrap();
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+            settle(&mut rt);
+            press(&mut rt, "offer-0");
+            settle(&mut rt);
+            assert!(rect_of(&rt, "/open-monitor")[1] > rect_of(&rt, "/open-bar")[1]);
+        }
+    }
+}
+
 /// For Tab the sidebar is one stop, at the open page. From there the arrows open the others, and the
 /// focus goes with them. However many they pass, going back is one step.
 #[test]
@@ -223,6 +298,7 @@ fn the_sidebar_is_one_stop() {
             let to = Hub::ALL[at + step];
             assert_eq!(go(Key::Down, false, false), (to, format!("nav-{}", to.slug()), 1));
         }
+        assert_eq!(go(Key::Down, true, false), (Hub::ALL[at + 3], format!("nav-{}", Hub::ALL[at + 3].slug()), 1));
         assert_eq!(go(Key::Up, false, false).0, Hub::ALL[at + 2]);
         assert_eq!(go(Key::Home, false, false), (Hub::ALL[0], format!("nav-{}", Hub::ALL[0].slug()), 1));
         assert_eq!((go(Key::Left, true, false).0, go(Key::Right, true, false).0), (Hub::Sound, Hub::ALL[0]), "{width}");

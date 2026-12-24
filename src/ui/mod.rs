@@ -648,7 +648,7 @@ fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 fn nudge(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     /// About a row of settings.
     const STEP: f32 = 60.0;
-    if ev.mods != Mods::default() || s.overlay.is_some() {
+    if s.overlay.is_some() {
         return false;
     }
     let [at, most] = s.scrolled.get();
@@ -670,6 +670,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if !in_page && scroll(s, ev, tx) {
         return true;
     }
+    let plain = ev.mods == Mods::default();
     match &ev.key {
         Key::Text(t) if t == "/" => s.open_search(),
         Key::Command('f') => s.search_list(None),
@@ -684,9 +685,9 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Enter if ev.mods.ctrl || ev.mods.cmd => return s.answer_trial(true, tx.key_repeat()),
         Key::Command('z') if ev.mods.shift => return s.take_back(true, tx.key_repeat()),
         Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(false, tx.key_repeat()),
-        Key::Down if in_list => return step(s, 1, tx),
-        Key::Up if in_list => return step(s, -1, tx),
-        Key::Down | Key::Up => return nudge(s, ev, tx),
+        Key::Down if in_list && plain => return step(s, 1, tx),
+        Key::Up if in_list && plain => return step(s, -1, tx),
+        Key::Down | Key::Up if plain => return nudge(s, ev, tx),
         _ => return false,
     }
     // Whoever works from the keyboard doesn't wait for anything to move.

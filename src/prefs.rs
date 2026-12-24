@@ -99,9 +99,12 @@ impl Prefs {
         } else {
             self.favorites.push(hub.slug().into());
         }
-        if !order.is_empty() {
-            self.favorites.sort_by_key(|slug| order.iter().position(|of| of.slug() == slug).unwrap_or(usize::MAX));
-        }
+        if order.is_empty() { self.save() } else { self.order_favorites(order) }
+    }
+
+    /// What isn't in `order` comes after it.
+    pub fn order_favorites(&mut self, order: &[Hub]) -> Result<(), String> {
+        self.favorites.sort_by_key(|slug| order.iter().position(|of| of.slug() == slug).unwrap_or(usize::MAX));
         self.save()
     }
 

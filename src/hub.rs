@@ -59,7 +59,7 @@ hubs! {
     Home          Overview "home"          "Home"          "This machine at a glance, and the settings you change most."
     Monitor       Overview "monitor"       "Monitor"       "Load, memory, traffic, and temperatures, live and over time."
     Sentinel      Overview "sentinel"      "Sentinel"      "Heavy programs, open ports, and anything that needs attention."
-    Favorites     Overview "favorites"     "Favorites"     "Pages you added with the star."
+    Favorites     Overview "favorites"     "Favorites"     "Pages you added, in your own order."
     Appearance    Look     "appearance"    "Appearance"    "Theme, wallpaper, colors, and text."
     Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light."
     Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling."

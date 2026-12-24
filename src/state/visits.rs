@@ -136,6 +136,7 @@ impl AppState {
             self.used_wallpapers.clear();
             self.listed.clear();
             self.starred = false;
+            self.moved_favorite = None;
             self.measured.clear();
             self.gliding = None;
             self.hovered = None;
@@ -180,7 +181,9 @@ impl AppState {
     /// The favorites to list. On their own page, one that was just taken off stays until the page is
     /// left, so that it can be put back.
     pub fn favorites(&self) -> Vec<Hub> {
-        if self.listed.is_empty() { self.prefs.favorites().collect() } else { self.listed.clone() }
+        // One can be added from the sidebar meanwhile.
+        let new = self.prefs.favorites().filter(|hub| !self.listed.contains(hub));
+        self.listed.iter().copied().chain(new).collect()
     }
 
     pub fn toggle_favorite(&mut self, hub: Hub) {
@@ -190,6 +193,26 @@ impl AppState {
         }
         if let Err(reason) = self.prefs.toggle_favorite(hub, &self.listed) {
             eprintln!("atmos: the favorites were not saved: {reason}");
+        }
+    }
+
+    /// Where a favorite is among those that are listed, and the place above (-1) or below (1) it, if there is one.
+    pub fn neighbor(&self, hub: Hub, by: isize) -> Option<(usize, usize)> {
+        let all = self.favorites();
+        let at = all.iter().position(|&of| of == hub)?;
+        at.checked_add_signed(by).filter(|to| *to < all.len()).map(|to| (at, to))
+    }
+
+    pub fn move_favorite(&mut self, hub: Hub, by: isize) {
+        let Some((at, to)) = self.neighbor(hub, by) else { return };
+        let mut all = self.favorites();
+        all.swap(at, to);
+        self.moved_favorite = Some(hub);
+        if let Err(reason) = self.prefs.order_favorites(&all) {
+            eprintln!("atmos: the favorites were not saved: {reason}");
+        }
+        if !self.listed.is_empty() {
+            self.listed = all;
         }
     }
 
@@ -203,13 +226,17 @@ impl AppState {
         can
     }
 
-    /// From the sidebar. The star of the open page shows it, and of any other nothing would.
+    /// From a menu. The star of the open page shows it, and those on the page of the favorites. Of any other
+    /// page nothing would.
     pub fn star_from_afar(&mut self, hub: Hub) {
         if hub == self.active_hub {
             self.star_page(false);
             return;
         }
         self.toggle_favorite(hub);
+        if self.active_hub == Hub::Favorites {
+            return;
+        }
         let text = if self.prefs.is_favorite(hub) { "Added to Favorites" } else { "Removed from Favorites" };
         self.toasts.retain(|toast| toast.key != STARRED);
         self.toasts.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });

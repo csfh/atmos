@@ -558,8 +558,8 @@ page! { SECURITY
     ]
     "Administrator access" [
         with(M::SecurityPasswordlessSudo, "Skip password prompts", "Lets every program you run make system changes for 15 minutes.", &[
-            (While::Is(false), run(Action::SecurityPasswordlessMinutes, "Allow skipping the password", "", "Allow")
-                .confirm("Until it ends, any program you run can change the whole system without asking.")),
+            (While::Is(false), run(Action::SecurityPasswordlessMinutes, "Allow skipping passwords for 15 minutes", "", "Allow")
+                .confirm("Meanwhile, any program you run can change the whole system without asking.")),
         ]),
     ]
     "Related" [Item::Link(Hub::Sentinel)]

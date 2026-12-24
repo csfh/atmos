@@ -81,6 +81,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 // What a callback returns must be what the definition says.
 func TestVerify(t *testing.T) {
 	choice := Metric{Kind: KindChoice, Options: []string{"a", "b"}}
+	others := Metric{Kind: KindChoice, Options: []string{"a", "b"}, Others: true}
 	table := Metric{Kind: KindTable, Key: "id", Columns: []Column{TextColumn("id"), NumberColumn("n", Count).Optional()}}
 	value := func(v any) sample { return sample{values: Values{"": v}} }
 	for _, c := range []struct {
@@ -93,6 +94,9 @@ func TestVerify(t *testing.T) {
 		{Metric{Kind: KindLevel}, value(math.Inf(1)), false},
 		{choice, value("b"), true},
 		{choice, value("c"), false},
+		{others, value("c"), true},
+		{others, value(""), false},
+		{others, value("Usage: choose a or b"), false},
 		{table, sample{rows: []Row{{"id": "x", "n": 1.0}, {"id": "y"}}}, true},
 		{table, sample{rows: []Row{{"n": 1.0}}}, false},
 		{table, sample{rows: []Row{{"id": "x"}, {"id": "x"}}}, false},

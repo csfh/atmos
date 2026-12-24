@@ -46,10 +46,12 @@ type Toggle struct {
 
 // Choice is one of a few named options, such as the power profile. Give Options when they are
 // always the same, and a reading outside them is a failure. Give Find when they depend on the
-// machine, such as the installed themes.
+// machine, such as the installed themes. Others is that it may have been set elsewhere to what isn't
+// among the Options, which is then reported, but can't be chosen.
 type Choice struct {
 	Name    string
 	Options []string
+	Others  bool
 	Find    func(*Host) ([]Option, error)
 	On      Source
 	Read    func(*Host) (string, error)
@@ -168,7 +170,7 @@ func (t Toggle) metric() Metric {
 
 func (c Choice) metric() Metric {
 	return Metric{
-		Name: c.Name, Kind: KindChoice, Options: c.Options, Find: c.Find, When: c.On, Read: choosing(c),
+		Name: c.Name, Kind: KindChoice, Options: c.Options, Others: c.Others, Find: c.Find, When: c.On, Read: choosing(c),
 		Write: writer(c.Write), Trial: c.Trial, Keep: c.Keep.keep(),
 	}
 }

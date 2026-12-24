@@ -141,7 +141,8 @@ func profileFile(h *Host, name string) (string, error) {
 func gather(h *Host) (string, error) {
 	now := map[string]any{}
 	for _, name := range carried {
-		if v, err := h.Value(name); err == nil {
+		// What was set elsewhere to a value of its own can't be set again.
+		if v, err := h.Value(name); err == nil && h.Takes(name, v) {
 			now[name] = v
 		}
 	}

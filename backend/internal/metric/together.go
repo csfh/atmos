@@ -27,6 +27,12 @@ func (h *Host) Value(name string) (any, error) {
 	return s.values[""], nil
 }
 
+// Takes is whether another metric can be set to a value.
+func (h *Host) Takes(name string, value any) bool {
+	_, err := registered[name].accept(value)
+	return err == nil
+}
+
 // Change sets another metric the way a window does.
 func (h *Host) Change(name string, value any) error {
 	if h.engine != nil {

@@ -645,3 +645,19 @@ fn a_wallpaper_that_is_gone_leaves_the_others() {
     press(&mut rt, &format!("wallpaper-{}", first.replace('/', "∕")));
     assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": first}));
 }
+
+/// Hyprland has more layouts than are on offer. Whoever set another sees which, and can still pick one of these.
+#[test]
+fn a_layout_set_elsewhere_can_be_changed() {
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Windows);
+        s.metrics.put(Metric::WindowsLayout, single(State::Ok, Value::Text("master".into())));
+        let mut rt = app(s, (width, 2000.0));
+        let says = "Set to “master” outside Atmos.";
+        assert!(texts(&rt).contains(&says.into()), "{width}: {:?}", texts(&rt));
+        if width > 600.0 {
+            press(&mut rt, "windows.layout-dwindle");
+            assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.layout", "value": "dwindle"}));
+        }
+    }
+}

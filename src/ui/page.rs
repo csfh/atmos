@@ -458,6 +458,10 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
         }
         (Kind::Choice, Value::Text(now)) => {
             let options = s.options(metric);
+            // Set elsewhere, such as to another layout that Hyprland has.
+            let other = metric.options().is_some() && remark.is_none() && !options.iter().any(|o| o.value == *now);
+            let other = other.then(|| format!("Set to “{now}” outside Atmos."));
+            let hint = other.as_deref().unwrap_or(hint);
             let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
             let control = if side_by_side(u, metric, &options) {
                 segmented(p, key, label, &options, now, choose)

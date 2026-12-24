@@ -142,8 +142,9 @@ func init() {
 	})
 	Register(Choice{
 		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: []string{"dwindle", "scrolling", "floating"},
-		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-workspace-layout-default") },
-		Write: func(h *Host, layout string) error { return h.Run("omarchy-hyprland-workspace-layout-default", layout) },
+		Others: true, // Hyprland has more
+		Read:   func(h *Host) (string, error) { return line(h, "omarchy-hyprland-workspace-layout-default") },
+		Write:  func(h *Host, layout string) error { return h.Run("omarchy-hyprland-workspace-layout-default", layout) },
 	})
 }
 

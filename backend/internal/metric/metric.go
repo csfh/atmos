@@ -37,6 +37,7 @@ type Metric struct {
 	// Write changes it, given a value that accept has passed. nil when it can only be read.
 	Write   func(*Host, any) error
 	Trial   Trial
+	Others  bool
 	Check   func(string) error // Text
 	Columns []Column           // Table
 	Key     string
@@ -179,6 +180,9 @@ func (m Metric) holds() holds {
 	return number
 }
 
+// oneWord tells a value that was set elsewhere from what a command says when it fails.
+var oneWord = regexp.MustCompile(`^[\w-]{1,32}$`)
+
 // verify refuses a sample that isn't what the definition says, so nothing odd reaches a window.
 func (m Metric) verify(s sample) error {
 	if m.Kind == KindTable {
@@ -188,7 +192,7 @@ func (m Metric) verify(s sample) error {
 		if err := m.holds().verify(v); err != nil {
 			return fmt.Errorf("the callback returned %v for %q: %w", v, key, err)
 		}
-		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
+		if m.Options != nil && !slices.Contains(m.Options, v.(string)) && !(m.Others && oneWord.MatchString(v.(string))) {
 			return fmt.Errorf("%q is not one of the options", v)
 		}
 	}

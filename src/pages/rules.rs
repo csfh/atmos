@@ -185,6 +185,11 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         let off = s.metrics.text(Metric::DockVisibility) == Some("off");
         return off.then_some("Not used while the dock is never shown.");
     }
+    // Who set a time for the lock has to know that the screen isn't locked.
+    let timed = matches!(metric, Metric::IdleDim | Metric::IdleScreensaver | Metric::IdleLock | Metric::IdleSuspend);
+    if timed && s.metrics.flag(Metric::IdleStayAwake) == Some(true) {
+        return Some("Has no effect while Stay awake is turned on.");
+    }
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);
     too_late(s, metric).or(fixed.then_some("Currently a fixed size. Changing this sets a percentage of memory."))
@@ -234,12 +239,7 @@ pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
     match metric {
         Metric::AudioVolume if on(Metric::AudioMuted) => Some("Muted."),
         Metric::AudioMicrophoneVolume if on(Metric::AudioMicrophoneMuted) => Some("Muted."),
-        Metric::IdleDim | Metric::IdleScreensaver | Metric::IdleLock | Metric::IdleSuspend
-            if on(Metric::IdleStayAwake) =>
-        {
-            Some("Turn off Stay awake to use this.")
-        }
-        // This one the page tells.
+        // These the page tells.
         _ => moot(s, metric).map(|_| ""),
     }
 }

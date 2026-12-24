@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, texts, unread};
+use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts, unread};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -188,6 +188,7 @@ fn a_time_that_comes_too_late_says_so() {
             s.metrics.put(metric, single(State::Ok, Value::Number(v)));
         }
         s.metrics.put(Metric::IdleScreensaverEnabled, single(State::Ok, Value::Flag(on)));
+        s.metrics.put(Metric::IdleStayAwake, single(State::Ok, Value::Flag(false)));
         let all = texts(&app(s, (1040.0, 1200.0)));
         all.into_iter().filter(|t| t.starts_with("Never ")).collect::<Vec<_>>()
     };
@@ -201,6 +202,41 @@ fn a_time_that_comes_too_late_says_so() {
     assert!(said(0.0, 300.0, 300.0, 0.0, true).is_empty());
     assert!(said(0.0, 0.0, 300.0, 60.0, true).is_empty());
     assert!(said(0.0, 600.0, 300.0, 0.0, false).is_empty());
+}
+
+/// While the machine is kept awake its screen isn't locked either, whatever time is set for that. Each of the times
+/// says so, and nothing moves.
+#[test]
+fn stay_awake_is_told_where_it_counts() {
+    const SAYS: &str = "Has no effect while Stay awake is turned on.";
+    let open_in = |width: f32, awake: bool, saver: bool| {
+        let mut s = machine(Hub::Idle);
+        for (metric, v) in [
+            (Metric::IdleDim, 60.0),
+            (Metric::IdleScreensaver, 150.0),
+            (Metric::IdleLock, 300.0),
+            (Metric::IdleSuspend, 1800.0),
+        ] {
+            s.metrics.put(metric, single(State::Ok, Value::Number(v)));
+        }
+        s.metrics.put(Metric::IdleScreensaverEnabled, single(State::Ok, Value::Flag(saver)));
+        s.metrics.put(Metric::IdleStayAwake, single(State::Ok, Value::Flag(awake)));
+        app(s, (width, 1200.0))
+    };
+    let open = |awake, saver| open_in(1040.0, awake, saver);
+    let count = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| plain(t) == SAYS).count();
+    let (idle, awake) = (open(false, true), open(true, true));
+    assert_eq!((count(&idle), count(&awake)), (0, 4));
+    // One that is off for another reason tells that.
+    assert_eq!(count(&open(true, false)), 3);
+    for width in [560.0, 640.0, 700.0, 1040.0] {
+        let (idle, awake) = (open_in(width, false, true), open_in(width, true, true));
+        for row in ["idle.dim", "idle.lock", "idle.suspend", "idle.suspend_in_menu"] {
+            assert_eq!(rect_of(&idle, row), rect_of(&awake, row), "{row} in {width}");
+        }
+    }
+    let lock = spoken(&awake).into_iter().find(|(node, _)| node["name"] == "Lock the screen after").unwrap().0;
+    assert_eq!(lock["description"], SAYS);
 }
 
 /// A machine without a touchpad has one line about it. While that isn't sure, the settings are there.

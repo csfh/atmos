@@ -459,9 +459,9 @@ page! { IDLE
         set(M::IdleStayAwake, "Stay awake", "Prevents dimming, locking, and suspending while this is on."),
         set(M::IdleDim, "Dim the screen after", "The brightness is restored when you return."),
         set(M::IdleScreensaverEnabled, "Screensaver", ""),
-        set(M::IdleScreensaver, "Start the screensaver after", "Counted from when you last used the keyboard or mouse."),
-        set(M::IdleLock, "Lock the screen after", ""),
-        set(M::IdleSuspend, "Suspend after", "Waits while a program keeps the machine awake."),
+        set(M::IdleScreensaver, "Start the screensaver after", "Counted from your last use of the machine."),
+        set(M::IdleLock, "Lock the screen after", "The screen is also locked before suspending."),
+        set(M::IdleSuspend, "Suspend after", "Waits while an app keeps the machine awake."),
     ]
     "System menu" [set(M::IdleSuspendInMenu, "Show Suspend in the system menu", "Adds Suspend to Omarchy's system menu.")]
     "Related" [Item::Link(Hub::Power)]

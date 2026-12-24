@@ -647,11 +647,11 @@ fn a_list_can_be_sorted_otherwise() {
     // The heading of a column does it, and says so.
     let headings = |rt: &Runtime<AppState>| {
         let names = spoken(rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect::<Vec<_>>();
-        names.into_iter().filter(|name| name.starts_with("Sort")).collect::<Vec<_>>()
+        names.into_iter().filter(|name| name.to_lowercase().contains("sort")).collect::<Vec<_>>()
     };
-    assert_eq!(headings(&rt), ["Sorted by Processor", "Sort by Memory"]);
+    assert_eq!(headings(&rt), ["Programs sorted by Processor", "Sort programs by Memory"]);
     press(&mut rt, "list system.processes order-Memory");
-    assert_eq!(headings(&rt), ["Sort by Processor", "Sorted by Memory"]);
+    assert_eq!(headings(&rt), ["Sort programs by Processor", "Programs sorted by Memory"]);
     assert_eq!(first(&rt), "prog7");
     // While the pointer is there no row moves, whatever comes.
     rt.state.metrics.put(Metric::SystemProcesses, table(4));
@@ -1227,6 +1227,11 @@ fn the_states_of_services_stand_below_each_other() {
             })
             .into();
         assert!(ends.iter().all(|end| (end - ends[0]).abs() < 1.0), "{ends:?} at {width}");
+        // What they are stands over them, and ends where they do.
+        let head =
+            all.iter().find(|e| e.path.contains("list services.user heads") && e.text.as_deref() == Some("Status"));
+        let [x, _, w, _] = head.unwrap().rect;
+        assert!((x + w - ends[0]).abs() < 1.0, "the heading ends at {} at {width}", x + w);
     }
 }
 
@@ -1261,6 +1266,17 @@ fn services_are_in_the_order_of_their_names() {
         ];
         assert_eq!(names, want);
     }
+    // By their names alone, once there are enough of them to be sorted.
+    let more = ["b", "c", "d", "e"].map(|name| (name, name != "c", false));
+    s.metrics.put(
+        Metric::ServicesUser,
+        Reading { rows: all.into_iter().chain(more).map(row).collect(), ..reading(State::Ok, []) },
+    );
+    let mut rt = app(s, (1040.0, 1600.0));
+    press(&mut rt, "list services.user order-Service");
+    let entries = atmos::pages::list_of(Hub::Services, "list services.user").unwrap().entries(&rt.state);
+    let names: Vec<_> = entries.iter().map(|e| e.title.to_lowercase()).collect();
+    assert!(names.is_sorted() && names.len() == 11, "{names:?}");
 }
 
 /// What programs and shells keep for themselves is not what anybody looks for.

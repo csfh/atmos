@@ -817,7 +817,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
     let beside = Beside { searched: find.is_some(), ..Beside::of(p, &all) };
-    let orders = list.table().zip(list.orders).filter(|_| find.is_some());
+    let named = |find: &'static str| find.trim_start_matches("Search ");
+    let orders = list.table().zip(list.orders).zip(find).map(|((table, names), find)| (table, names, named(find)));
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
     if all.len() <= pages::SEARCHED {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
@@ -1088,11 +1089,16 @@ impl Beside {
     }
 }
 
+/// The room to press around a switch.
+const AROUND: f32 = 3.0;
+/// What a switch takes with the gap before it.
+const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
+
 /// As wide as an amount gets: `999 MB`, `99.9 GB`.
 const AMOUNT: f32 = 58.0;
 
-/// The orders of a list: those of which table, and what they are called.
-type Orders = (Metric, [&'static str; 2]);
+/// The orders of a list: those of which table, what they are called, and what is in it, such as `your services`.
+type Orders = (Metric, [&'static str; 2], &'static str);
 
 /// What stands over the rows of a list and the columns beside them, once it is known where these are.
 /// A press on one that the list can be sorted by does so.
@@ -1101,9 +1107,14 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
     // Whoever hears a row is told by itself.
     let plain = |words: &str| text(words).key(words).font(type_::CAPTION).color(p.t.text_secondary).a11y_hidden();
     let head = |words: &'static str| {
-        let Some((table, names)) = orders.filter(|(_, names)| names.contains(&words)) else { return plain(words) };
+        let Some((table, names, rows)) = orders.filter(|(_, names, _)| names.contains(&words)) else {
+            return plain(words);
+        };
         let now = words == names[usize::from(u.s.turned.contains(&table))];
-        sorting(p, &safe(&format!("{list} order-{words}")), words, now, words == heads.rows).pressed_tx(move |s, tx| {
+        let does =
+            if now { kit::capital(&format!("{rows} sorted by {words}")) } else { format!("Sort {rows} by {words}") };
+        let key = safe(&format!("{list} order-{words}"));
+        sorting(p, &key, words, now, words == heads.rows).label(does).pressed_tx(move |s, tx| {
             s.turn(table, words == names[1]);
             // As when programs change places by themselves.
             tx.instant();
@@ -1116,6 +1127,14 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
             Columns::Amounts([value, amount]) => {
                 let amount = row().key("amount-box").w(AMOUNT).justify_end().center_y().child(head(amount));
                 columns.child(head(value)).child(amount.mr((beside.buttons - beside.reach).max(0.0)))
+            }
+            // Where the values are isn't known before the buttons after them.
+            Columns::Both(_, switches) if beside.buttons == 0.0 => columns.child(head(switches)),
+            Columns::Both(value, switches) => {
+                // From the end of the values to where the name of the switches begins.
+                let between = beside.buttons + SWITCH_ROOM - rune::text::advance(switches, type_::CAPTION).ceil();
+                let value = row().key("value-box").child(head(value)).mr((between - space::S2).max(0.0));
+                columns.child(value).child(head(switches))
             }
         }
     });
@@ -1134,7 +1153,7 @@ fn sorting(p: Paint, key: &str, words: &'static str, now: bool, first: bool) -> 
     let arrow = if now { arrow } else { arrow.opacity(0.4) };
     let button =
         row().key(key).h(HIGH).my(-space::S1).px(space::S1).gap(2.0).center().radius(p.corner(radius::CONTROL));
-    let button = button.role("button").label(format!("{} {words}", if now { "Sorted by" } else { "Sort by" }));
+    let button = button.role("button");
     let button = button.focusable(true).ringed(p, key).hover(p.t.hover).press(p.t.press);
     match first {
         true => button.ml(-space::S1).children([words_shown, arrow]),
@@ -1144,10 +1163,6 @@ fn sorting(p: Paint, key: &str, words: &'static str, now: bool, first: bool) -> 
 
 /// The rows of one of these entries.
 fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) -> Vec<El> {
-    /// The room to press around a switch.
-    const AROUND: f32 = 3.0;
-    /// What a switch takes with the gap before it.
-    const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
     let (s, p, entry) = (u.s, u.p, entries[i]);
     // What was typed before a list became too short to search, or on the way here, marks nothing.
     let typed = if beside.searched { s.typed(list) } else { "" };

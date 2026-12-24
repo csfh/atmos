@@ -112,7 +112,7 @@ pub struct List {
     pub well: bool,
     /// It can be long, so it gets a field to search it.
     pub find: Option<&'static str>,
-    /// What its rows are in the order of, and what else they can be, the heaviest first. Both stand over
+    /// What its rows are in the order of, and what else they can be, by [`Entry::weight`]. Both stand over
     /// the rows, where a press sorts by them, once there are enough rows to search.
     pub orders: Option<[&'static str; 2]>,
     /// What stands over its rows.
@@ -139,6 +139,8 @@ pub enum Columns {
     Value(&'static str),
     /// What their value and their amount are.
     Amounts([&'static str; 2]),
+    /// What their value is, which stands before their buttons, and what their switches do.
+    Both(&'static str, &'static str),
 }
 
 /// How many wallpapers show before the button for the rest.

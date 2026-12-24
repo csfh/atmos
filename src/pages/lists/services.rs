@@ -145,8 +145,11 @@ pub fn system_services(s: &AppState) -> Vec<Entry> {
     in_order(false, s.metrics.table())
 }
 
-/// What failed comes first, and then what runs, each by the name that is shown.
+/// What failed comes first, and then what runs, each by the name that is shown. Their other order is that of
+/// the names alone.
 fn in_order(user: bool, mut all: Vec<ServicesSystemRow>) -> Vec<Entry> {
-    all.sort_by_cached_key(|r| (!r.failed, !r.running, service_title(&r.name).to_lowercase()));
-    all.into_iter().map(|r| service(user, r)).collect()
+    all.sort_by_cached_key(|r| service_title(&r.name).to_lowercase());
+    let mut all: Vec<_> = all.into_iter().enumerate().collect();
+    all.sort_by_key(|(_, r)| (!r.failed, !r.running));
+    all.into_iter().map(|(place, r)| Entry { weight: -(place as f64), ..service(user, r) }).collect()
 }

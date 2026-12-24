@@ -158,6 +158,46 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
+/// The preview has the dock at its edge, inside of a bar that is there too, and only on the page of its settings.
+#[test]
+fn the_dock_is_drawn_where_it_comes_out() {
+    let drawn = |hub: Hub, shown: &str, dock: &str, bar: &str| {
+        let mut s = machine(hub);
+        let text = |value: &str| single(State::Ok, Value::Text(value.into()));
+        s.metrics.put(Metric::DockVisibility, text(shown));
+        s.metrics.put(Metric::DockPosition, text(dock));
+        s.metrics.put(Metric::BarPosition, text(bar));
+        let rt = app(s, (1040.0, 1000.0));
+        let all = rt.elements();
+        let of = |end: &str| all.iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
+        Some((of("/dock/shelf")?, of("/screen")?, of("/screen/bar")?))
+    };
+    for bar in ["top", "bottom", "left", "right"] {
+        for at in ["top", "bottom", "left", "right"] {
+            let (dock, screen, bar_at) = drawn(Hub::Bar, "always", at, bar).expect("the dock");
+            // How far each side of it is from that of the screen.
+            let left = dock[0] - screen[0];
+            let top = dock[1] - screen[1];
+            let right = screen[2] - left - dock[2];
+            let bottom = screen[3] - top - dock[3];
+            let (own, across, upright) = match at {
+                "top" => (top, left - right, false),
+                "bottom" => (bottom, left - right, false),
+                "left" => (left, top - bottom, true),
+                _ => (right, top - bottom, true),
+            };
+            let thick = bar_at[2].min(bar_at[3]);
+            let expected = if bar == at { 2.0 + thick } else { 2.0 };
+            assert!((own - expected).abs() < 1.0, "{at}, with the bar {bar}: {own} and not {expected}");
+            assert!(across.abs() < 1.0, "{at}: it is {across} off the middle");
+            assert_eq!(dock[3] > dock[2], upright, "{at}");
+        }
+    }
+    assert!(drawn(Hub::Bar, "hidden", "left", "top").is_some());
+    assert!(drawn(Hub::Bar, "off", "left", "top").is_none());
+    assert!(drawn(Hub::Windows, "always", "left", "top").is_none());
+}
+
 /// Displays are dragged to where they stand, and atmosd is asked once, as one is let go.
 #[test]
 fn displays_are_arranged_by_dragging() {

@@ -887,6 +887,8 @@ fn corners_follow_those_of_windows() {
             let part = e.path.rsplit('/').next().unwrap();
             let pill =
                 e.radius >= w.min(h) / 2.0 - 0.1 || part.ends_with("switch") || part == "level" || part == "halo";
+            // Omarchy's dock and the icons on it are round everywhere, and drawn as they are.
+            let pill = pill || e.path.contains("/screen/dock/shelf");
             assert!(e.radius == 0.0 || pill, "{hub:?}: {} has corners of {}", e.path, e.radius);
         }
     }

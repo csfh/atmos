@@ -1035,7 +1035,11 @@ fn desktop(u: &Ui) -> El {
     let screen = screen
         .key("screen")
         .role("image")
-        .label("Preview of the bar, window spacing, borders, and tiling")
+        .label(if s.active_hub == Hub::Bar {
+            "Preview of the bar, the dock, and the windows"
+        } else {
+            "Preview of the bar, window spacing, borders, and tiling"
+        })
         .w_full()
         .h(HIGH)
         .radius(p.corner(radius::CARD))
@@ -1052,11 +1056,46 @@ fn desktop(u: &Ui) -> El {
     });
     let screen = screen.children(wallpaper);
     let bar = (s.metrics.flag(Metric::BarVisible) != Some(false)).then_some(bar);
-    if matches!(position, "bottom" | "right") {
+    let thick = px(if upright { Metric::BarWidth } else { Metric::BarHeight });
+    let dock = dock(u, SCALE, (position, if bar.is_some() { thick } else { 0.0 }));
+    let screen = if matches!(position, "bottom" | "right") {
         screen.child(tiles).children(bar)
     } else {
         screen.children(bar).child(tiles)
+    };
+    screen.children(dock)
+}
+
+/// The dock over the windows of that drawing, beside a bar that is at the same edge. It is only on the page that has
+/// its settings, and faint while it hides, to show where it would come out.
+fn dock(u: &Ui, scale: f32, (bar, thick): (&str, f32)) -> Option<El> {
+    const APPS: usize = 6;
+    let (s, p) = (u.s, u.p);
+    let shown = s.metrics.text(Metric::DockVisibility).filter(|shown| *shown != "off")?;
+    let position = s.metrics.text(Metric::DockPosition).filter(|_| s.active_hub == Hub::Bar)?;
+    let upright = matches!(position, "left" | "right");
+    // As large as Omarchy has them.
+    let (icon, around) = (36.0 * scale, 6.0 * scale);
+    let app = |i| el().key(format!("app-{i}")).size(icon, icon).radius(3.5).fill(p.t.text_secondary);
+    let shelf = if upright { col() } else { row() };
+    let mut shelf = shelf.key("shelf").gap(2.0 * around).padding(around).radius(4.0).children((0..APPS).map(app));
+    // There are windows here, for which an automatic one is glassy.
+    if s.metrics.text(Metric::DockBackground) != Some("none") {
+        shelf = shelf.fill(p.raised.alpha(0.8)).border(1.0, p.text_tertiary.alpha(0.6)).backdrop_blur(6.0);
     }
+    let shelf = shelf.opacity(if shown == "always" { 1.0 } else { 0.4 });
+    let edge = 2.0 + if bar == position { thick } else { 0.0 };
+    let layer = if upright { row().center_y() } else { col().items_center() };
+    let layer = layer.key("dock").absolute(0.0, 0.0).w_full().h_full().a11y_hidden();
+    Some(
+        match position {
+            "top" => layer.pt(edge),
+            "left" => layer.pl(edge),
+            "right" => layer.justify_end().pr(edge),
+            _ => layer.justify_end().pb(edge),
+        }
+        .child(shelf),
+    )
 }
 
 /// Words in as many lines as they need to be no wider than `room`.

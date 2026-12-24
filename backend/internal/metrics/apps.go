@@ -63,6 +63,28 @@ func readEntry(h *Host, file string) (entry, error) {
 	return e, nil
 }
 
+// plainProgram is a name or a path without quotes, variables or anything else to work out.
+var plainProgram = regexp.MustCompile(`^/?[\w.+-][\w./+-]*$`)
+
+// starts is whether the program of an entry is there. Some entries stay when a program is removed, and
+// nothing happens when they are opened. One that can't be told is taken to be there.
+func (e entry) starts(h *Host) bool {
+	first, _, _ := strings.Cut(e["Exec"], " ")
+	for _, program := range []string{e["TryExec"], first} {
+		if !plainProgram.MatchString(program) {
+			continue
+		}
+		if strings.Contains(program, "/") {
+			if path.IsAbs(program) && !h.Exists(program) {
+				return false
+			}
+		} else if !h.Has(program) {
+			return false
+		}
+	}
+	return true
+}
+
 var desktopShape = regexp.MustCompile(`^[\w][\w .@+-]*$`)
 
 func desktopID(id string) error {
@@ -104,7 +126,7 @@ func installedApps(h *Host) ([]Row, error) {
 			}
 			seen[id] = true
 			e, err := readEntry(h, path.Join(dir, file))
-			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" {
+			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
 			}
 			on := false
@@ -134,6 +156,11 @@ func startupApps(h *Host) ([]Row, error) {
 			id, ok := strings.CutSuffix(file, ".desktop")
 			e, err := readEntry(h, path.Join(dir, file))
 			if !ok || err != nil || !forHyprland(e) {
+				continue
+			}
+			// A user's file that only turns the system's off says nothing of its own.
+			if !e.starts(h) || by[id] == nil && e["Exec"] == "" {
+				delete(by, id)
 				continue
 			}
 			row := Row{"id": id, "name": cmp.Or(e["Name"], id), "command": e["Exec"], "icon": icons.of(e["Icon"]), "on": !e.yes("Hidden")}

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Tried
+TryExec=/opt/tried/bin
+Exec=sh -c "tried"

@@ -90,7 +90,7 @@ func init() {
 	})
 
 	Register(Toggle{
-		Name: "accessibility.reduce_motion", On: Every(polled), Keep: NoHistory,
+		Name: "accessibility.reduce_motion", On: settingsFile, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
 			v, err := setting(h, desktop, "enable-animations")
 			return v == "false", err
@@ -100,7 +100,7 @@ func init() {
 		},
 	})
 	Register(Toggle{
-		Name: "accessibility.high_contrast", On: Every(polled), Keep: NoHistory,
+		Name: "accessibility.high_contrast", On: settingsFile, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
 			v, err := setting(h, "org.gnome.desktop.a11y.interface", "high-contrast")
 			return v == "true", err
@@ -110,7 +110,7 @@ func init() {
 		},
 	})
 	Register(Level{
-		Name: "accessibility.cursor_size", Unit: Pixels, Min: 16, Max: 96, Step: 8, On: Every(polled), Keep: NoHistory,
+		Name: "accessibility.cursor_size", Unit: Pixels, Min: 16, Max: 96, Step: 8, On: settingsFile, Keep: NoHistory,
 		Read: func(h *Host) (float64, error) {
 			v, err := setting(h, desktop, "cursor-size")
 			if err != nil {

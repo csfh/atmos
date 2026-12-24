@@ -120,10 +120,10 @@ func Source(all []metric.Metric, actions []metric.Action) string {
 		return "Unit::" + camel(m.Unit.String())
 	})
 	some("How often atmosd reads it while a window watches, unless something else says when.", "every", "Duration", func(m metric.Metric) string {
-		if m.Beat() == 0 {
+		if m.Clock() == 0 {
 			return ""
 		}
-		return fmt.Sprintf("Duration::from_millis(%d)", m.Beat().Milliseconds())
+		return fmt.Sprintf("Duration::from_millis(%d)", m.Clock().Milliseconds())
 	})
 	some("The lowest and highest value of a level, and how finely it is set.", "range", "(f64, f64, f64)", func(m metric.Metric) string {
 		if m.Kind != metric.KindLevel {

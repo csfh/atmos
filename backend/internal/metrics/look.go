@@ -24,17 +24,27 @@ const (
 	desktop      = "org.gnome.desktop.interface"
 )
 
+// The files that say how the desktop looks. Whoever changes them, the window follows at once.
+var (
+	colorsFile   = Files(polled/4, currentTheme+"colors.toml")
+	styleFiles   = Files(polled, shellStyle, currentTheme+"shell.toml")
+	configFile   = Files(polled, shellConfig)
+	settingsFile = Files(polled, ".config/dconf/user")
+	themeFiles   = Files(polled, omarchyState+"current/theme.name", ".config/omarchy/themes/")
+	iconFiles    = Files(5*time.Second, omarchyState+"current/icons.name", ".config/omarchy/icons/")
+	fontFile     = Files(5*time.Second, ".config/fontconfig/fonts.conf")
+)
+
 func init() {
 	Register(Choice{
-		Name: "appearance.theme", On: Every(polled), Keep: NoHistory,
+		Name: "appearance.theme", On: themeFiles, Keep: NoHistory,
 		Find:  themes,
 		Read:  func(h *Host) (string, error) { return stateLine(h, "current/theme.name") },
 		Write: func(h *Host, theme string) error { return slowly(h, "omarchy-theme-set", theme) },
 	})
-	// What the window paints itself with. It is read more often than the rest, as the whole desktop changes
-	// its colors at once, and one small file.
+	// What the window paints itself with.
 	Register(Table{
-		Name: "appearance.colors", On: Every(polled / 4), Key: "name",
+		Name: "appearance.colors", On: colorsFile, Key: "name",
 		Columns: []Column{TextColumn("name"), TextColumn("value")},
 		Read:    themeColors,
 	})
@@ -48,7 +58,7 @@ func init() {
 		Read: themePalettes,
 	})
 	Register(Toggle{
-		Name: "appearance.dark", On: Every(polled), Keep: NoHistory,
+		Name: "appearance.dark", On: settingsFile, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
 			scheme, err := setting(h, desktop, "color-scheme")
 			return scheme == "prefer-dark", err
@@ -65,7 +75,7 @@ func init() {
 		},
 	})
 	Register(Choice{
-		Name: "appearance.accent", On: Every(polled), Keep: NoHistory,
+		Name: "appearance.accent", On: settingsFile, Keep: NoHistory,
 		Options: []string{"blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"},
 		Read:    func(h *Host) (string, error) { return setting(h, desktop, "accent-color") },
 		Write:   func(h *Host, color string) error { return h.Run("gsettings", "set", desktop, "accent-color", color) },
@@ -93,19 +103,19 @@ func init() {
 		Read:    wallpaperPreviews, Within: previewing + previewWithin,
 	})
 	Register(Choice{
-		Name: "appearance.font", On: Every(5 * time.Second), Keep: NoHistory,
+		Name: "appearance.font", On: fontFile, Keep: NoHistory,
 		Find:  func(h *Host) ([]Option, error) { return optionLines(h, "omarchy-font-list") },
 		Read:  func(h *Host) (string, error) { return line(h, "omarchy-font-current") },
 		Write: func(h *Host, font string) error { return slowly(h, "omarchy-font-set", font) },
 	})
 	Register(Choice{
-		Name: "appearance.icons", On: Every(5 * time.Second), Keep: NoHistory,
+		Name: "appearance.icons", On: iconFiles, Keep: NoHistory,
 		Find:  func(h *Host) ([]Option, error) { return optionLines(h, "omarchy-icons-list") },
 		Read:  func(h *Host) (string, error) { return line(h, "omarchy-icons-current") },
 		Write: func(h *Host, icons string) error { return slowly(h, "omarchy-icons-set", icons) },
 	})
 	Register(Level{
-		Name: "appearance.text_size", Unit: Pixels, Min: 9, Max: 20, On: Every(polled), Keep: NoHistory,
+		Name: "appearance.text_size", Unit: Pixels, Min: 9, Max: 20, On: styleFiles, Keep: NoHistory,
 		Read: func(h *Host) (float64, error) {
 			text, err := h.Text(h.Home(".config/omarchy/shell.toml"))
 			if size, ok := tomlValue(text, "font", "base-size"); err == nil && ok {

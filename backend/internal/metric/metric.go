@@ -98,8 +98,8 @@ func (m Metric) check() error {
 		if b, ok := m.When.(beat); ok && b <= 0 {
 			return errors.New("no interval")
 		}
-		if t, ok := m.When.(*teller); ok && (t.every <= 0 || t.about == nil || t.name == "") {
-			return errors.New("it needs an interval, and a program that tells of it")
+		if t, ok := m.When.(*teller); ok && (t.every <= 0 || len(t.files) == 0 && (t.about == nil || t.name == "")) {
+			return errors.New("it needs an interval, and a program or files that tell of it")
 		}
 		if s, ok := m.When.(Service); ok && s == "" {
 			return errors.New("no service")
@@ -175,6 +175,15 @@ func (m Metric) Beat() time.Duration {
 		return when.every
 	}
 	return 0
+}
+
+// Clock is Beat for what goes on being read that often. Beat is also how often to read what is told of while
+// nobody tells.
+func (m Metric) Clock() time.Duration {
+	if _, told := m.When.(*teller); told {
+		return 0
+	}
+	return m.Beat()
 }
 
 // holds is the type of the metric's values.
@@ -336,7 +345,10 @@ func (m Metric) MarshalJSON() ([]byte, error) {
 	case Service:
 		out["on"] = string(when)
 	case *teller:
-		out["everyMs"] = when.every.Milliseconds()
+		out["on"] = "files"
+		if when.name != "" {
+			out["on"] = when.name
+		}
 	}
 	if m.Kind != KindFact && m.Kind != KindTable {
 		out["keep"] = m.Keep

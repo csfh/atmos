@@ -2,17 +2,17 @@ package metric
 
 import (
 	"bufio"
-	"os"
 	"os/exec"
 	"time"
 )
 
-// teller is a program that prints a line whenever something changes.
+// teller tells of changes: a program that prints a line whenever something changes, or the kernel, of files.
 type teller struct {
 	every time.Duration
 	about func(line string) bool
 	name  string
 	args  []string
+	files []string
 }
 
 // Told reads again when a program, which goes on until it is stopped, prints a line that is about it. The
@@ -37,15 +37,15 @@ type ear struct {
 	next time.Time
 	on   bool
 	// since is when it began to run, which is never while it doesn't.
-	since   time.Time
-	process *os.Process
-	ended   bool
+	since time.Time
+	stop  func()
+	ended bool
 }
 
 func (a *ear) end() {
 	a.ended = true
-	if a.process != nil {
-		_ = a.process.Kill()
+	if a.stop != nil {
+		a.stop()
 	}
 }
 
@@ -97,35 +97,47 @@ func (e *Engine) hears(source Source, now time.Time) bool {
 	return !since.IsZero() && now.Sub(since) >= e.trust
 }
 
+// began is that a listens from now on, until stop is called.
+func (e *Engine) began(a *ear, stop func()) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a.since, a.stop = time.Now(), stop
+	if a.ended {
+		stop()
+	}
+}
+
 // hear passes on what a teller says, until it ends.
 func (e *Engine) hear(t *teller, a *ear) {
-	cmd := exec.Command(t.name, t.args...)
-	cmd.Env, cmd.Dir = session.environment(), "/"
-	out, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
-	if err == nil {
-		e.mu.Lock()
-		a.since, a.process = time.Now(), cmd.Process
-		if a.ended {
-			a.end()
-		}
-		e.mu.Unlock()
-		for lines := bufio.NewScanner(out); lines.Scan(); {
-			if t.about(lines.Text()) {
-				e.changed(t)
-			}
-		}
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+	if t.files != nil {
+		e.touches(t, a)
+	} else {
+		e.lines(t, a)
 	}
 	e.mu.Lock()
-	a.on, a.since, a.process = false, time.Time{}, nil
+	a.on, a.since, a.stop = false, time.Time{}, nil
 	a.next = time.Now().Add(untold)
 	e.mu.Unlock()
 	// Back to the clock.
 	e.changed(t)
+}
+
+// lines passes on what a program prints.
+func (e *Engine) lines(t *teller, a *ear) {
+	cmd := exec.Command(t.name, t.args...)
+	cmd.Env, cmd.Dir = session.environment(), "/"
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return
+	}
+	e.began(a, func() { _ = cmd.Process.Kill() })
+	for lines := bufio.NewScanner(out); lines.Scan(); {
+		if t.about(lines.Text()) {
+			e.changed(t)
+		}
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
 }
 
 // deafen stops all tellers.

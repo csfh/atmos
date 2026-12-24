@@ -19,12 +19,12 @@ const (
 
 func init() {
 	Register(Choice{
-		Name: "bar.position", Options: []string{"top", "bottom", "left", "right"}, On: Every(polled), Keep: NoHistory,
+		Name: "bar.position", Options: []string{"top", "bottom", "left", "right"}, On: configFile, Keep: NoHistory,
 		Read:  func(h *Host) (string, error) { return lineOf(h, shellConfig, "omarchy-bar", "position") },
 		Write: func(h *Host, side string) error { return h.Run("omarchy-bar", "position", side) },
 	})
 	Register(Choice{
-		Name: "bar.background", Options: []string{"none", "glassy", "opaque"}, On: Every(polled), Keep: NoHistory,
+		Name: "bar.background", Options: []string{"none", "glassy", "opaque"}, On: configFile, Keep: NoHistory,
 		Read:  func(h *Host) (string, error) { return lineOf(h, shellConfig, "omarchy-bar", "background") },
 		Write: func(h *Host, look string) error { return h.Run("omarchy-bar", "background", look) },
 	})
@@ -36,7 +36,7 @@ func init() {
 	for name, key := range map[string]string{"bar.height": "size-horizontal", "bar.width": "size-vertical"} {
 		usual := map[string]float64{"bar.height": 26, "bar.width": 28}[name]
 		Register(Level{
-			Name: name, Unit: Pixels, Min: 20, Max: 48, On: Every(polled), Keep: NoHistory,
+			Name: name, Unit: Pixels, Min: 20, Max: 48, On: styleFiles, Keep: NoHistory,
 			Read: func(h *Host) (float64, error) {
 				// The user's file wins over the theme's.
 				for _, file := range []string{shellStyle, currentTheme + "shell.toml"} {

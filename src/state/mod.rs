@@ -61,6 +61,8 @@ pub struct AppState {
     /// How large the window is, and how large it was in the frame before.
     pub room: Cell<Option<(f32, f32)>>,
     pub room_before: Option<(f32, f32)>,
+    /// The colors of the theme as of the last reading.
+    pub painted: Option<Palette>,
     /// The page that the title of the window names, for whoever looks for it among others.
     pub titled: Option<Hub>,
     /// When that was, on Rune's clock.
@@ -238,6 +240,7 @@ impl Default for AppState {
             pages_shown: Cell::new(None),
             room: Cell::new(None),
             room_before: None,
+            painted: None,
             sought: None,
             landing: None,
             arriving: false,

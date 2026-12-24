@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "a1eb39783cb5";
+pub const CATALOGUE: &str = "5d2eb06d8e22";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1067,7 +1067,7 @@ impl Metric {
             Metric::AccountsPicture => Some(Duration::from_millis(5000)),
             Metric::AgentsInstalled => Some(Duration::from_millis(10000)),
             Metric::AppearanceAccent => Some(Duration::from_millis(2000)),
-            Metric::AppearanceColors => Some(Duration::from_millis(2000)),
+            Metric::AppearanceColors => Some(Duration::from_millis(500)),
             Metric::AppearanceDark => Some(Duration::from_millis(2000)),
             Metric::AppearanceFont => Some(Duration::from_millis(5000)),
             Metric::AppearanceIcons => Some(Duration::from_millis(5000)),

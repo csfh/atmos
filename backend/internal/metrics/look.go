@@ -31,9 +31,10 @@ func init() {
 		Read:  func(h *Host) (string, error) { return stateLine(h, "current/theme.name") },
 		Write: func(h *Host, theme string) error { return slowly(h, "omarchy-theme-set", theme) },
 	})
-	// What the window paints itself with.
+	// What the window paints itself with. It is read more often than the rest, as the whole desktop changes
+	// its colors at once, and one small file.
 	Register(Table{
-		Name: "appearance.colors", On: Every(polled), Key: "name",
+		Name: "appearance.colors", On: Every(polled / 4), Key: "name",
 		Columns: []Column{TextColumn("name"), TextColumn("value")},
 		Read:    themeColors,
 	})

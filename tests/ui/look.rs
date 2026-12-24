@@ -680,3 +680,34 @@ fn no_place_stays_empty_among_the_first_themes() {
         assert_eq!(previews(s), first, "{width}");
     }
 }
+
+/// Another theme is there at once, as in the rest of the desktop. Halfway from dark to light, the text would be
+/// as gray as what is under it.
+#[test]
+fn another_theme_is_there_at_once() {
+    let colors = |rt: &Runtime<AppState>| {
+        // The dot at the top beats all the time.
+        let all = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && !e.path.contains("/live/dot/"));
+        all.map(|e| (e.path, e.fill.hex(), e.text_color.map(|c| c.hex()))).collect::<Vec<_>>()
+    };
+    for hub in [Hub::Home, Hub::Windows, Hub::Monitor, Hub::Appearance] {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        for (background, foreground, accent) in [("#eff1f5", "#4c4f69", "#1e66f5"), ("#1a1b26", "#c0caf5", "#7aa2f7")] {
+            let before = colors(&rt);
+            rt.update(|s, _| {
+                let rows = [("background", background), ("foreground", foreground), ("accent", accent)];
+                let rows = rows.map(|(name, value)| json!({"name": name, "value": value})).into();
+                s.metrics.put(Metric::AppearanceColors, Reading { rows, ..reading(State::Ok, []) });
+            });
+            (0..2).for_each(|_| _ = rt.frame(1.0 / 60.0));
+            let at_once = colors(&rt);
+            settle(&mut rt);
+            let then = colors(&rt);
+            assert_ne!(before, then, "{hub:?}");
+            let differs = at_once.iter().zip(&then).find(|(got, want)| got != want);
+            assert!(differs.is_none(), "{hub:?} in {background}: {differs:?}");
+        }
+    }
+}

@@ -48,6 +48,11 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let asked = s.metrics.table::<AtmosTrialsRow>().len();
     let changed = s.metrics.receive();
     if changed {
+        let colors = Some(s.palette());
+        if std::mem::replace(&mut s.painted, colors).is_some_and(|before| Some(before) != colors) {
+            // Another theme is there at once. Halfway from dark to light, the text would be as gray as the page.
+            tx.settle();
+        }
         remember(s);
         let had = s.above.clone();
         s.look_again();

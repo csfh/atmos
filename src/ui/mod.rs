@@ -55,13 +55,17 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let fits = room.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
     let zoom = s.zoom().min(fits);
     let mut p = Paint::new(s.palette(), high, cx.env().scale * zoom).rounded(s.rounding());
-    p.ringed = match &s.ringed {
-        Some(Ringed::Control(key)) => Some(kit::named(key)),
-        Some(Ringed::In(row, _)) => {
+    p.ringed = match (&s.ringed, &s.overlay) {
+        // What a dialog or a menu was opened with gets the focus back from it. Meanwhile a dialog that only
+        // asks has it on its first button, and fields and options show that by themselves.
+        (Some(_), Some(Overlay::Menu(_))) => None,
+        (Some(_), Some(Overlay::Dialog(dialog))) => dialog.fields.is_empty().then(|| kit::named(overlay::CANCEL)),
+        (Some(Ringed::Control(key)), _) => Some(kit::named(key)),
+        (Some(Ringed::In(row, _)), _) => {
             let shown = |key: &str| cx.layout_with(key, |_| ()).is_some();
             first_control(s, row, shown).map(|key| kit::named(&key))
         }
-        None => None,
+        (None, _) => None,
     };
     // Searching needs the full sidebar. Where it is folded it opens over the page for as long as it
     // is in use: beside the page it would leave it no room, and lay it out again.

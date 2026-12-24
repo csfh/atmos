@@ -514,3 +514,49 @@ fn the_focus_ring_stands_out_from_what_is_colored() {
         assert!((got - clear).abs() <= 0.5, "{to}: {got}");
     }
 }
+
+/// After a search the ring is drawn by the app, for Return isn't a key that Rune shows it for. It is on
+/// one thing at a time all the same: not behind a dialog or a menu, and back once that closes.
+#[test]
+fn the_ring_goes_into_a_dialog_and_comes_back() {
+    let around = |rt: &Runtime<AppState>| {
+        let ring = atmos::theme::Paint::new(rt.state.palette(), false, 1.0).ring.premul(1.0);
+        let all: Vec<_> = rt.instances.iter().filter(|i| i.border == ring).map(|i| i.rect).collect();
+        let at = |[x, y, w, h]: [f32; 4]| (x + w / 2.0, y + h / 2.0);
+        let inside = |(x, y): (f32, f32), [l, t, w, h]: [f32; 4]| x > l && x < l + w && y > t && y < t + h;
+        let elements = rt.elements();
+        // The last there is what is on top. What can't be reached has no name here.
+        let on = |rect| {
+            elements
+                .iter()
+                .rfind(|e| e.focusable && inside(at(rect), e.rect))
+                .and_then(|e| e.key.clone())
+                .unwrap_or_default()
+        };
+        all.into_iter().map(on).collect::<Vec<_>>()
+    };
+    for (hub, asked, control, within) in [
+        (Hub::Security, "skip password prompts", "security.passwordless_minutes button", Some("dialog-cancel")),
+        (Hub::Environment, "add a variable", "environment.set button", None),
+        (Hub::Input, "keyboard layout", "input.layout-trigger", None),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 700.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        key(&mut rt, Key::Text("/".into()));
+        settle(&mut rt);
+        write(&mut rt, asked);
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
+        settle(&mut rt);
+        assert_eq!(around(&rt), [control], "{asked}");
+        key(&mut rt, Key::Text(" ".into()));
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_some(), "{asked}");
+        assert_eq!(around(&rt), within.into_iter().collect::<Vec<_>>(), "{asked}");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert_eq!((around(&rt), rt.state.overlay.is_none()), (vec![control.to_string()], true), "{asked}");
+    }
+}

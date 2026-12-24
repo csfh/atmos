@@ -17,6 +17,9 @@ use crate::ui::kit::{
 };
 use crate::ui::{LANDING, icons, service};
 
+/// The key of the button that closes a dialog and does nothing. One without fields opens with the focus on it.
+pub const CANCEL: &str = "dialog-cancel";
+
 pub fn dialog(u: &Ui, dialog: &Dialog) {
     /// The least space between a dialog and the edge of the window, and that around its body.
     const EDGE: f32 = 16.0;
@@ -106,7 +109,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .justify_end()
         .center_y()
         .children(busy.then_some(waits))
-        .child(button(p, "dialog-cancel", "Cancel", Weight::Plain, true).pressed(AppState::dismiss))
+        .child(button(p, CANCEL, "Cancel", Weight::Plain, true).pressed(AppState::dismiss))
         .child(button(p, "dialog-accept", accept, weight, !busy).pressed(AppState::accept));
     let panel = col()
         .key("dialog")
@@ -138,6 +141,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
 fn tabbed(s: &mut AppState, ev: &KeyEvent, _: &mut Tx) -> bool {
     if ev.key == Key::Tab {
         s.select_fields();
+        // From here on Rune shows where the focus is.
+        s.ringed = None;
     }
     false
 }

@@ -4,6 +4,7 @@ use rune::tok::space;
 use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row, text};
 
 use crate::metrics::{History, Metric, State, Unit, Value};
+use crate::pages;
 use crate::prefs::Room;
 use crate::state::{AppState, Span};
 use crate::theme::{LINES, Paint, type_};
@@ -20,6 +21,8 @@ const CARD_PAD: f32 = 14.0;
 const HOUR: i64 = 60 * 60 * 1000;
 /// Room in a legend for `AMD Radeon RX 6900 XT hot spot 48 °C` and its dot.
 const COLUMN: f32 = 250.0;
+/// How many readings Shift goes along.
+const LEAP: usize = 10;
 /// What marks a line where the pointer is.
 const DOT: f32 = 9.0;
 
@@ -259,25 +262,51 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     Some(col().key(format!("{key} place")).w_full().child(chart.grow(1.0)))
 }
 
-/// A key for the chart that has the focus: from reading to reading, or to the first and the last.
+/// A key for the chart that has the focus: from reading to reading, ten at once with Shift as on a slider, or
+/// to the first and the last.
 fn read_on(s: &mut AppState, metric: Metric, ev: &KeyEvent) -> bool {
     s.charted = Some(metric);
-    let plain = !(ev.mods.ctrl || ev.mods.cmd || ev.mods.alt || ev.mods.shift);
-    if !plain || !matches!(ev.key, Key::Left | Key::Right | Key::Home | Key::End) {
+    let shift = ev.mods.shift;
+    let plain = !(ev.mods.ctrl || ev.mods.cmd || ev.mods.alt);
+    if plain && !shift && matches!(ev.key, Key::Up | Key::Down) && s.by_keys {
+        // The focus goes on by itself, and what is open goes along to the same moment.
+        if let Some((next, x)) = read_along(s, metric, ev.key == Key::Down) {
+            (s.hovered, s.charted) = (Some((next, x)), Some(next));
+            return false;
+        }
+    }
+    let along = matches!(ev.key, Key::Left | Key::Right);
+    if !plain || !(along || !shift && matches!(ev.key, Key::Home | Key::End)) {
         // Any other key is for something else, and may take the focus along. Escape has done its
         // work with this.
         return s.close_reading() && ev.key == Key::Escape;
     }
     let now = s.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
     let Some(Ok(history)) = s.metrics.history(metric) else { return false };
-    let Some(x) = beside(history, &drawn(s, metric, history).0, now, &ev.key) else { return false };
+    let Some(x) = beside(history, &drawn(s, metric, history).0, now, &ev.key, if shift { LEAP } else { 1 }) else {
+        return false;
+    };
     s.hovered = Some((metric, x));
     s.by_keys = true;
     true
 }
 
-/// Where the reading is that a key leads to from `now`. The first key leads to the latest.
-fn beside(history: &History, lines: &[Line], now: Option<f32>, key: &Key) -> Option<f32> {
+/// The chart that Up or Down leads to, and where it has the moment that is read. None if it has no line there.
+fn read_along(s: &AppState, metric: Metric, down: bool) -> Option<(Metric, f32)> {
+    let charts = pages::charts(s.active_hub, s.span);
+    let there = charts.iter().map(|c| c.metric).filter(|m| s.metrics.get(*m).state != State::Unavailable);
+    let there: Vec<_> = there.collect();
+    let at = there.iter().position(|m| *m == metric)?;
+    // The focus stays at the first and the last.
+    let next = if down { at + 1 } else { at.wrapping_sub(1) };
+    let Some(&next) = there.get(next) else { return s.hovered };
+    let history = s.metrics.history(next)?.ok()?;
+    let read = drawn(s, next, history).0.iter().any(|(_, points)| !points.is_empty());
+    Some((next, pointed_beside(s, next, history).filter(|_| read)?))
+}
+
+/// Where the reading is that a key leads to from `now`, `far` readings on. The first key leads to the latest.
+fn beside(history: &History, lines: &[Line], now: Option<f32>, key: &Key, far: usize) -> Option<f32> {
     let mut times: Vec<f64> = lines.iter().flat_map(|(_, points)| points.iter().map(|q| q[0])).collect();
     times.sort_by(f64::total_cmp);
     times.dedup();
@@ -285,8 +314,8 @@ fn beside(history: &History, lines: &[Line], now: Option<f32>, key: &Key) -> Opt
     let at = now.map(|x| Pointed::at(history, lines, x).time);
     let i = match (key, at) {
         (Key::Home, _) => 0,
-        (Key::Left, Some(at)) => times.partition_point(|t| *t < at).saturating_sub(1),
-        (Key::Right, Some(at)) => times.partition_point(|t| *t <= at).min(last),
+        (Key::Left, Some(at)) => times.partition_point(|t| *t < at).saturating_sub(far),
+        (Key::Right, Some(at)) => (times.partition_point(|t| *t <= at) + far - 1).min(last),
         _ => last,
     };
     let (from, span) = (history.from as f64, (history.to - history.from).max(1) as f64);

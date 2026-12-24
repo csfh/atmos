@@ -220,12 +220,17 @@ fn a_chart_is_read_from_the_keyboard() {
     assert!(!heard(&rt, "Processor usage 287%"));
     assert_eq!(on(&rt).as_deref(), Some("chart cpu.usage card"), "it keeps the focus");
 
-    // Up and Down go from chart to chart, and what was open closes.
-    go(&mut rt, Key::Left);
+    // Up and Down go from chart to chart, and take along what is open.
     go(&mut rt, Key::Down);
     assert_eq!((on(&rt).as_deref(), tip(&rt)), (Some("chart system.load card"), None));
+    go(&mut rt, Key::Up);
     go(&mut rt, Key::Left);
-    assert!(tip(&rt).is_some());
+    go(&mut rt, Key::Left);
+    go(&mut rt, Key::Down);
+    assert_eq!((on(&rt).as_deref(), tip(&rt).as_deref()), (Some("chart system.load card"), Some("50.00")));
+    go(&mut rt, Key::Up);
+    assert_eq!((on(&rt).as_deref(), tip(&rt).as_deref()), (Some("chart cpu.usage card"), Some("50%")));
+    go(&mut rt, Key::Down);
     // For Tab they are one stop, and it leads back to the same one.
     go(&mut rt, Key::Tab);
     assert!(!on(&rt).unwrap().starts_with("chart "), "{:?}", on(&rt));
@@ -487,4 +492,64 @@ fn a_chart_is_labelled_with_the_time_it_shows() {
     rt.update(|s, _| s.metrics.put_history(Metric::CpuUsage, Ok(history(30 * 86_400_000))));
     settle(&mut rt);
     assert_eq!(from(&rt), "30 days ago");
+}
+
+/// Shift goes ten readings along, as on a slider. The chart that Up and Down lead to has the focus and tells the
+/// same moment, down to the last, and one without a line tells nothing.
+#[test]
+fn a_moment_is_kept_from_chart_to_chart() {
+    let points: Vec<_> = (0..288).map(|i| [f64::from(i) * 300_000.0, f64::from(i) / 10.0, 0.0, 100.0]).collect();
+    let blank = Metric::MemoryUsage;
+    for width in [1040.0, 1700.0] {
+        let mut s = machine(Hub::Monitor);
+        let charts = atmos::pages::charts(Hub::Monitor, atmos::state::Span::Day);
+        for chart in &charts {
+            let points = if chart.metric == blank { vec![] } else { vec![(String::new(), points.clone())] };
+            let points = points.into_iter().collect();
+            let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points };
+            s.metrics.put_history(chart.metric, Ok(history));
+        }
+        let mut rt = app(s, (width, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let read = |rt: &Runtime<AppState>| {
+            let all = rt.elements();
+            let focused = all.iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap();
+            (focused, all.iter().find(|e| e.path.ends_with("chart-tip/when")).and_then(|e| e.text.clone()))
+        };
+        let go = |rt: &mut Runtime<AppState>, to: Key, shift: bool| {
+            rt.key(KeyEvent { key: to, mods: Mods { shift, ..Mods::default() } });
+            settle(rt);
+            read(rt)
+        };
+        press(&mut rt, "span-Day");
+        go(&mut rt, Key::Tab, false);
+        go(&mut rt, Key::Left, true);
+        assert_eq!(rt.state.hovered.unwrap().1, 287.0 / 288.0, "the first leads to the latest");
+        go(&mut rt, Key::Left, true);
+        assert_eq!(rt.state.hovered.unwrap().1, 277.0 / 288.0);
+        go(&mut rt, Key::Left, true);
+        let (first, moment) = go(&mut rt, Key::Right, true);
+        assert_eq!(rt.state.hovered.unwrap().1, 277.0 / 288.0);
+        let mut seen = vec![first];
+        loop {
+            let (focused, when) = go(&mut rt, Key::Down, false);
+            if seen.last() == Some(&focused) {
+                assert_eq!(when, moment, "{width}: it closed at the last");
+                break;
+            }
+            let none = focused == format!("chart {} card", blank.name());
+            assert_eq!(when, moment.clone().filter(|_| !none), "{width}: {focused}");
+            seen.push(focused);
+            if none {
+                // From there it starts anew.
+                go(&mut rt, Key::Down, false);
+                go(&mut rt, Key::Left, false);
+                let (focused, when) = go(&mut rt, Key::Left, true);
+                assert_eq!(when, moment);
+                seen.push(focused);
+            }
+        }
+        let want = charts.iter().map(|c| format!("chart {} card", c.metric.name()));
+        assert_eq!(seen, want.collect::<Vec<_>>(), "{width}");
+    }
 }

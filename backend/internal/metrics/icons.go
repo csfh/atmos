@@ -12,6 +12,9 @@ import (
 // them at 28 points, which is twice that on a sharp screen.
 const iconSize = 56
 
+// systemIcons are the folders where apps bring their icons.
+var systemIcons = []string{"/var/lib/flatpak/exports/share/icons", "/usr/share/icons"}
+
 // icons finds the pictures that desktop entries name. It prefers what Omarchy's launcher does, or an app would
 // look different here: a drawing goes first, and among those one of the user, where Omarchy puts icons in the
 // colors of the theme.
@@ -23,12 +26,15 @@ type icons struct {
 	best, vector map[string]string
 }
 
-func newIcons(h *Host) *icons {
+func newIcons(h *Host, folders ...string) *icons {
+	if len(folders) == 0 {
+		folders = append([]string{h.Home(".local/share/icons")}, systemIcons...)
+	}
 	out := &icons{h: h, in: newPreviewer(h), best: map[string]string{}, vector: map[string]string{}}
 	sizes := map[string]int{}
-	for _, root := range []string{h.Home(".local/share/icons"), "/var/lib/flatpak/exports/share/icons", "/usr/share/icons"} {
-		folders, _ := h.List(path.Join(root, "hicolor"))
-		for _, folder := range folders {
+	for _, root := range folders {
+		sizesOf, _ := h.List(path.Join(root, "hicolor"))
+		for _, folder := range sizesOf {
 			size := 0
 			if width, _, ok := strings.Cut(folder, "x"); ok {
 				size, _ = strconv.Atoi(width)

@@ -143,11 +143,11 @@ page! { APPEARANCE
         set(M::AppearanceWallpaperIntros, "Play intro videos", "Some wallpapers have one. It plays when you log in or choose the wallpaper or its theme."),
         Item::Draw(Drawing::Wallpapers, &[M::AppearanceWallpaper, M::AppearanceWallpapers]),
     ]
-    "Colors and icons" [
+    "Colors" [
         set(M::AppearanceDark, "Dark mode", "Asks apps to use their dark appearance. Changing the theme also sets this."),
         Item::Draw(Drawing::Accents, &[M::AppearanceAccent]),
-        set(M::AppearanceIcons, "App icons", ""),
     ]
+    "App icons" [Item::Draw(Drawing::IconSets, &[M::AppearanceIcons, M::AppearanceIconSets])]
     "Fonts and text" [
         set(M::AppearanceFont, "Font", "Used in terminals, the bar, and menus."),
         set(M::AppearanceTextSize, "Text size", "Used in the bar, menus, and this window."),

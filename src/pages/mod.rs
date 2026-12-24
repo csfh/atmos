@@ -198,6 +198,8 @@ pub enum Drawing {
     Desktop,
     Themes,
     Wallpapers,
+    /// The sets of app icons.
+    IconSets,
     Accents,
     Machine,
     /// How the displays sit beside each other, where there are several.
@@ -210,6 +212,7 @@ impl Drawing {
         Some(match self {
             Drawing::Themes => (Metric::AppearanceTheme, "Theme", "themes"),
             Drawing::Wallpapers => (Metric::AppearanceWallpaper, "Wallpaper", "wallpapers"),
+            Drawing::IconSets => (Metric::AppearanceIcons, "App icons", "icon-sets"),
             Drawing::Accents => (Metric::AppearanceAccent, "Accent color", Metric::AppearanceAccent.name()),
             _ => return None,
         })

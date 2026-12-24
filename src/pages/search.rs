@@ -124,7 +124,7 @@ const ALSO: &[(&str, &str)] = &[
     ),
     ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom tiny small bigger everything"),
     ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn upside down"),
-    ("appearance.icons", "icon theme"),
+    ("icon-sets", "icon theme"),
     ("bar.background", "transparent transparency opacity"),
     ("windows.corners", "rounded radius"),
     ("windows.layout", "layout floating split snap"),

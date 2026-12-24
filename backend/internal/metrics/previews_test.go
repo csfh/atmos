@@ -90,7 +90,7 @@ func TestMakePreview(t *testing.T) {
 			t.Skipf("%v: %s", err, out)
 		}
 		small, _ := previewOf(h, file)
-		err := makePreview(h, file, small)
+		err := makePreview(h, file, file, small)
 		about, statErr := os.Stat(small)
 		if statErr != nil || (err == nil) != (about.Size() > 0) || (err == nil) == broken {
 			t.Errorf("%s: %v, %v", name, err, statErr)
@@ -107,7 +107,7 @@ func TestMakePreview(t *testing.T) {
 			t.Fatal(err)
 		}
 		small, _ = previewOf(h, file)
-		if err := makePreview(h, file, small); err != nil {
+		if err := makePreview(h, file, file, small); err != nil {
 			t.Fatal(err)
 		}
 	}

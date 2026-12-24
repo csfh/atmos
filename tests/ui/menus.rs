@@ -888,7 +888,6 @@ fn the_search_of_a_menu_says_what_it_finds() {
         (Hub::System, Metric::SystemLanguage, "Search languages"),
         (Hub::System, Metric::SystemFormats, "Search date and number formats"),
         (Hub::Appearance, Metric::AppearanceFont, "Search fonts"),
-        (Hub::Appearance, Metric::AppearanceIcons, "Search app icons"),
         (Hub::Input, Metric::InputLayout, "Search keyboard layouts"),
     ] {
         let mut s = machine(hub);
@@ -962,10 +961,10 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             }
         }
     }
-    // The accent colors begin where the menu below them does.
+    // The accent colors begin where the menus of the page do.
     let rt = app(machine(Hub::Appearance), (1040.0, 3000.0));
     let dot = rt.elements().into_iter().find(|e| e.path.contains("/accent-blue") && e.path.ends_with("/dot")).unwrap();
-    assert_eq!(dot.rect[0], rect_of(&rt, "/appearance.icons-trigger")[0]);
+    assert_eq!(dot.rect[0], rect_of(&rt, "/appearance.font-trigger")[0]);
     // Nor is an open menu narrower than its button, whether it can be searched or not.
     for (hub, key) in [(Hub::Defaults, "defaults.agent"), (Hub::System, "system.timezone")] {
         for size in [(1040.0, 1400.0), (560.0, 1400.0)] {

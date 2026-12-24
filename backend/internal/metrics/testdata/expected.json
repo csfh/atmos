@@ -12,6 +12,7 @@
   "appearance.colors": {"rows":[{"name":"mode","value":"dark"},{"name":"accent","value":"#7aa2f7"},{"name":"background","value":"#1a1b26"},{"name":"foreground","value":"#a9b1d6"}]},
   "appearance.dark": {"values":{"":true}},
   "appearance.font": {"values":{"":"Fira Code"},"options":[{"value":"Fira Code","label":"Fira Code"},{"value":"JetBrainsMono Nerd Font","label":"JetBrainsMono Nerd Font"}]},
+  "appearance.icon_sets": {"rows":[{"examples":"/usr/share/icons/hicolor/64x64/apps/foot.png","name":"Arcade"},{"examples":"/usr/share/icons/hicolor/64x64/apps/foot.png","name":"Papercraft"}]},
   "appearance.icons": {"values":{"":"Arcade"},"options":[{"value":"Arcade","label":"Arcade"},{"value":"Papercraft","label":"Papercraft"}]},
   "appearance.text_size": {"values":{"":13}},
   "appearance.theme": {"values":{"":"tokyo-night"},"options":[{"value":"catppuccin-latte","label":"Catppuccin Latte"},{"value":"tokyo-night","label":"Tokyo Night"}]},

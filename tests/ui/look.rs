@@ -841,3 +841,33 @@ fn light_and_dark_themes_can_be_looked_at_apart() {
     settle(&mut rt);
     assert!(!rt.elements().iter().any(|e| e.path.contains("shades")));
 }
+
+/// A set of app icons is chosen by its looks. One whose pictures can't be had is still there by its name.
+#[test]
+fn icon_sets_are_chosen_by_their_looks() {
+    let mut s = machine(Hub::Appearance);
+    /// One red dot.
+    const PNG: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\xdac\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\xf7\x03AC\x00\x00\x00\x00IEND\xaeB`\x82";
+    let picture = std::env::temp_dir().join(format!("atmos-icon-{}.png", std::process::id()));
+    std::fs::write(&picture, PNG).unwrap();
+    let picture = picture.to_str().unwrap();
+    let row = json!({"name": "Arcade", "examples": format!("{picture}\n{picture}")});
+    let row = serde_json::from_value(row).unwrap();
+    s.metrics.put(Metric::AppearanceIconSets, Reading { rows: vec![row], ..reading(State::Ok, []) });
+    let now = s.metrics.text(Metric::AppearanceIcons).unwrap().to_string();
+    assert_eq!(now, "Arcade");
+    let mut rt = app(s, (1040.0, 2400.0));
+    let within = |rt: &Runtime<AppState>, end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
+    assert!(within(&rt, "icon-set-Arcade/picture/examples/example-1"));
+    assert!(!within(&rt, "icon-set-Arcade/picture/examples/nothing"));
+    assert!(within(&rt, "icon-set-Papercraft/picture/examples/nothing"));
+    std::fs::remove_file(picture).unwrap();
+    // All cards are as high.
+    assert_eq!(rect_of(&rt, "/icon-set-Arcade")[3], rect_of(&rt, "/icon-set-Papercraft")[3]);
+
+    // The one in use has nothing to do.
+    press(&mut rt, "icon-set-Arcade");
+    press(&mut rt, "icon-set-Papercraft");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.icons", "value": "Papercraft"}));
+    assert!(within(&rt, "icon-set-Papercraft/caption/busy"));
+}

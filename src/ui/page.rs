@@ -713,9 +713,10 @@ pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
         Item::List(list) => {
             Some((room_key(hub, &item.key()), list.table()?, Box::new(|s: &_| room(s, list)) as Measure))
         }
-        Item::Draw(drawing @ (Drawing::Themes | Drawing::Wallpapers), _) => {
+        Item::Draw(drawing @ (Drawing::Themes | Drawing::Wallpapers | Drawing::IconSets), _) => {
             let table = match drawing {
                 Drawing::Themes => Metric::AppearanceThemes,
+                Drawing::IconSets => Metric::AppearanceIconSets,
                 _ => Metric::AppearanceWallpapers,
             };
             let count = move |s: &AppState| Room { rows: s.metrics.get(table).rows.len(), height: 0.0, low: 0 };

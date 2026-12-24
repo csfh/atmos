@@ -7,8 +7,8 @@ use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, ro
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BluetoothDevicesRow, Call,
-    DisplaysConnectedRow, Metric, State, Unit, Value, Work,
+    Action, AppearanceIconSetsRow, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BluetoothDevicesRow,
+    Call, DisplaysConnectedRow, Metric, State, Unit, Value, Work,
 };
 use crate::pages::{self, Drawing, Found, WALLPAPERS};
 use crate::state::{AppState, Dialog, Span, Step, Target};
@@ -37,6 +37,7 @@ pub fn draw(u: &Ui, drawing: Drawing) -> El {
         Drawing::Desktop => desktop(u),
         Drawing::Themes => themes(u),
         Drawing::Wallpapers => wallpapers(u),
+        Drawing::IconSets => icon_sets(u),
         Drawing::Accents => accents(u),
         Drawing::Machine => machine(u),
         // It may not be there.
@@ -651,6 +652,60 @@ fn wallpapers(u: &Ui) -> El {
         kit::rest(p, "wallpapers", count, "wallpapers", which)
     });
     block(cards, rest)
+}
+
+/// The sets of app icons, each with a few of its icons.
+fn icon_sets(u: &Ui) -> El {
+    const METRIC: Metric = Metric::AppearanceIcons;
+    const TABLE: Metric = Metric::AppearanceIconSets;
+    let (s, p) = (u.s, u.p);
+    let columns = u.columns(3, 2);
+    let ground = || {
+        let ground = row().key("examples").w_full().h(64.0).center().gap(space::S2);
+        ground.radius(p.corner(radius::CONTROL)).fill(p.t.control_track)
+    };
+    let block = |cards: El| {
+        let about = "Original keeps the icons that apps come with. Your own sets are in `~/.config/omarchy/icons`.";
+        let hint = prose(p, about).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+        let hint = row().key("about-sets").w_full().px(space::S1).child(hint.shrink().min_w(0.0));
+        col().key("icon-sets-block").w_full().gap(space::S3).child(cards).child(hint)
+    };
+    if u.reading(METRIC) {
+        let blank = |i: usize| {
+            let name = skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0);
+            let card = col().key(format!("icon-set-{i}")).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
+            card.border(p.hair, p.t.card_border).child(placeholder(p, ground())).child(name)
+        };
+        let count = s.prefs.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
+        return block(grid("icon-sets", columns, (0..count).map(blank)));
+    }
+    let now = s.metrics.text(METRIC).unwrap_or_default();
+    let sets = &s.metrics.get(METRIC).options;
+    if sets.is_empty() {
+        let said = remark(s.metrics.get(METRIC)).unwrap_or("No icon sets".into());
+        return rows(p, vec![note_row(p, "no-icon-sets", &said)]);
+    }
+    let looks = s.metrics.table::<AppearanceIconSetsRow>();
+    let attempt = s.metrics.attempt(METRIC);
+    let cards = sets.iter().map(|set| {
+        let examples = looks.iter().find(|look| look.name == set.value).map_or("", |look| &look.examples);
+        let place = |i: usize| el().key(format!("example-{i}")).size(kit::ICON, kit::ICON).a11y_hidden();
+        let icons: Vec<_> =
+            examples.lines().enumerate().filter_map(|(i, file)| kit::app_icon(s, file, place(i))).collect();
+        // They come a moment later, or can't be drawn.
+        let plain = (icons.is_empty() && !u.reading(TABLE))
+            .then(|| icon(&icons::APPLICATIONS, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden());
+        let work = attempt.filter(|(tried, _)| **tried == Value::Text(set.value.clone())).map(|(_, work)| work);
+        let (key, on, value) = (format!("icon-set-{}", safe(&set.value)), set.value == now, set.value.clone());
+        let picture = ground().children(icons).children(plain);
+        let card = choice_card(u, &key, (&set.label, None), on, picture, (work, "Applying…"), move |s| {
+            if s.metrics.text(METRIC) != Some(&value) {
+                s.metrics.set(METRIC, Value::Text(value.clone()));
+            }
+        });
+        u.needs_service(&key, card)
+    });
+    block(grid("icon-sets", columns, cards).role("grid").label("App icons").focus_group())
 }
 
 /// Takes away a wallpaper that the user has added, after asking.

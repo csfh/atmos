@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f319fd42b0ea";
+pub const CATALOGUE: &str = "bd34829d2bd3";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -37,6 +37,8 @@ pub enum Metric {
     AppearanceDark,
     /// `appearance.font`, a choice
     AppearanceFont,
+    /// `appearance.icon_sets`, a table
+    AppearanceIconSets,
     /// `appearance.icons`, a choice
     AppearanceIcons,
     /// `appearance.text_size`, a level
@@ -427,6 +429,7 @@ impl Metric {
         Metric::AppearanceColors,
         Metric::AppearanceDark,
         Metric::AppearanceFont,
+        Metric::AppearanceIconSets,
         Metric::AppearanceIcons,
         Metric::AppearanceTextSize,
         Metric::AppearanceTheme,
@@ -614,6 +617,7 @@ impl Metric {
             Metric::AppearanceColors => "appearance.colors",
             Metric::AppearanceDark => "appearance.dark",
             Metric::AppearanceFont => "appearance.font",
+            Metric::AppearanceIconSets => "appearance.icon_sets",
             Metric::AppearanceIcons => "appearance.icons",
             Metric::AppearanceTextSize => "appearance.text_size",
             Metric::AppearanceTheme => "appearance.theme",
@@ -802,6 +806,7 @@ impl Metric {
             Metric::AppearanceColors => Kind::Table,
             Metric::AppearanceDark => Kind::Toggle,
             Metric::AppearanceFont => Kind::Choice,
+            Metric::AppearanceIconSets => Kind::Table,
             Metric::AppearanceIcons => Kind::Choice,
             Metric::AppearanceTextSize => Kind::Level,
             Metric::AppearanceTheme => Kind::Choice,
@@ -1702,6 +1707,17 @@ pub struct AppearanceColorsRow {
 
 impl Row for AppearanceColorsRow {
     const METRIC: Metric = Metric::AppearanceColors;
+}
+
+/// A row of `appearance.icon_sets`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AppearanceIconSetsRow {
+    pub name: String,
+    pub examples: String,
+}
+
+impl Row for AppearanceIconSetsRow {
+    const METRIC: Metric = Metric::AppearanceIconSets;
 }
 
 /// A row of `appearance.themes`.

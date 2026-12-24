@@ -777,7 +777,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
-    let beside = Beside::of(&all);
+    let beside = Beside { searched: find.is_some(), ..Beside::of(&all) };
     let orders = list.table().zip(list.orders).filter(|_| find.is_some());
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
     if all.len() <= pages::SEARCHED {
@@ -1014,6 +1014,8 @@ struct Beside {
     both: bool,
     /// How wide the buttons are, if there are numbers, times or states before them to compare.
     buttons: f32,
+    /// Whether the list has its search field, whose words are marked in the rows.
+    searched: bool,
 }
 
 impl Beside {
@@ -1021,7 +1023,8 @@ impl Beside {
         let both = all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty());
         let compared = both || all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
         let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of);
-        Beside { switches: all.iter().any(|entry| entry.switch.is_some()), both, buttons: buttons.fold(0.0, f32::max) }
+        let switches = all.iter().any(|entry| entry.switch.is_some());
+        Beside { switches, both, buttons: buttons.fold(0.0, f32::max), searched: false }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1101,6 +1104,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     /// What a switch takes with the gap before it.
     const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
     let (s, p, entry) = (u.s, u.p, entries[i]);
+    // What was typed before a list became too short to search, or on the way here, marks nothing.
+    let typed = if beside.searched { s.typed(list) } else { "" };
     // Devices and programs may tell no name. The buttons must still say what they are for.
     let title = if entry.title.trim().is_empty() { "No name" } else { entry.title.as_str() };
     let key = format!("{list} {}", entry.key);
@@ -1114,14 +1119,13 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     }
     if !entry.value.is_empty() {
         let color = if entry.alert { p.danger } else { p.t.text_secondary };
-        let value =
-            value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, s.typed(list)).color(color);
+        let value = value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, typed).color(color);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = if entry.exact.is_empty() && !beside.both { 0.0 } else { beside.room_after(entry) };
         control = control.child(value_box(value).max_w(room).mr(after));
     }
     if let Some(amount) = &entry.amount {
-        let words = marked(p, amount, s.typed(list), 1).key("words").font(type_::VALUE).color(p.t.text_secondary);
+        let words = marked(p, amount, typed, 1).key("words").font(type_::VALUE).color(p.t.text_secondary);
         let amount = row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words));
         control = control.child(amount.mr(beside.room_after(entry)));
     }
@@ -1130,7 +1134,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.child(row().key("level-box").w(width).child(meter(p, &name, level)));
     }
     if !entry.keys.is_empty() {
-        control = control.child(shortcuts(p, &entry.keys, s.typed(list)));
+        control = control.child(shortcuts(p, &entry.keys, typed));
     }
     for (i, b) in entry.buttons.iter().enumerate() {
         let button = press(u, &format!("{key} button {i}"), title, b, Weight::Quiet).description(about.clone());
@@ -1214,11 +1218,11 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
 
     let icon = entry.mark.as_ref().map(|of| mark(u, of));
     let row = if troubled {
-        problem_row(p, &safe(&key), icon, (title, &entry.detail), s.typed(list), &progress, control)
+        problem_row(p, &safe(&key), icon, (title, &entry.detail), typed, &progress, control)
     } else {
         let detail = entry.detail.as_str();
         // What is beside it is as wide as it says. What is searched for has to be seen.
-        let still = s.typed(list).is_empty();
+        let still = typed.is_empty();
         let bar = entry.level.zip(u.level_width()).filter(|_| entry.buttons.is_empty() && still);
         let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
         let shown = match bar {
@@ -1230,7 +1234,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             None => Cow::Borrowed(detail),
         };
         let words = (title, detail, &*shown, entry.code);
-        item_row(u, &safe(&key), icon, words, s.typed(list), &progress, (control, whole))
+        item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
     let row = match &entry.switch {

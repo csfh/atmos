@@ -139,6 +139,22 @@ fn a_list_shows_what_was_found() {
     assert!(marks[..3] == [true; 3] && !marks[3..].contains(&true), "{marks:?}");
 }
 
+/// A list too short to be searched has no marks, though a link to one of its rows brings the name along.
+#[test]
+fn a_short_list_marks_nothing() {
+    let colors = |typed: &str| {
+        let mut s = machine(Hub::Services);
+        s.field("list services.user").text = typed.into();
+        let rt = app(s, (1040.0, 900.0));
+        let [x, y, w, h] = rect_of(&rt, "/list services.user usr-bad.service label");
+        let within = |r: &[f32; 4]| r[0] >= x - 2.0 && r[0] < x + w && r[1] >= y - 4.0 && r[1] + r[3] <= y + h + 4.0;
+        rt.instances.iter().filter(|i| within(&i.rect)).map(|i| i.fill).collect::<Vec<_>>()
+    };
+    let plain = colors("");
+    assert!(plain.len() > 4);
+    assert_eq!(colors("usr-bad"), plain);
+}
+
 /// The keys of a shortcut and the value of a row show it too, as they are searched like the rest.
 #[test]
 fn a_list_shows_what_was_found_on_its_right() {

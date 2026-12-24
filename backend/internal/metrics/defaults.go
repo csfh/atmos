@@ -88,7 +88,7 @@ func installed(h *Host, command string, offers []known) ([]Option, error) {
 	looks := programLooks(h)
 	for _, k := range offers {
 		if h.Has(k.command) || k.value == now {
-			options = append(options, Option{Value: k.value, Label: k.label, Icon: looks(k.command, "omarchy-agent-"+k.command).icon})
+			options = append(options, Option{Value: k.value, Label: k.label, Icon: looks(k.command).icon})
 		}
 	}
 	if now != "" && !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {

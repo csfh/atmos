@@ -282,6 +282,12 @@ func programLooks(h *Host) func(names ...string) look {
 	}
 	icons := newIcons(h)
 	return func(names ...string) look {
+		// Omarchy has an entry for each coding agent, by the agent's own name.
+		for _, name := range names {
+			if name != "" {
+				names = append(names, "omarchy-agent-"+name)
+			}
+		}
 		var found look
 		for _, by := range []map[string]look{opened, called} {
 			for _, name := range names {

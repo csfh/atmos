@@ -835,6 +835,11 @@ func TestProgramLooks(t *testing.T) {
 	for _, name := range []string{"bash", "nvim", "claude"} {
 		check(look{}, name)
 	}
+	// A coding agent is opened by Omarchy, which isn't the agent.
+	write(apps+"omarchy-agent-claude.desktop", "[Desktop Entry]\nName=Claude Code\nIcon=mail\nExec=omarchy-agent --agent claude\n")
+	check(look{"Claude Code", mail}, "claude")
+	check(look{"Claude Code", mail}, "", "claude")
+	check(look{}, "omarchy")
 	// One that the menu has twice hides one of them.
 	write(apps+"com.example.Surf.desktop", "[Desktop Entry]\nName=Surf\nIcon=mail\nExec=/usr/bin/surf-stable %U\nNoDisplay=true\n")
 	check(look{"", mail}, "surf")

@@ -29,6 +29,7 @@ var (
 	colorsFile   = Files(polled/4, currentTheme+"colors.toml")
 	styleFiles   = Files(polled, shellStyle, currentTheme+"shell.toml")
 	configFile   = Files(polled, shellConfig)
+	switchFiles  = Files(polled, omarchyState+"toggles/", omarchyState+"indicators/")
 	settingsFile = Files(polled, ".config/dconf/user")
 	themeFiles   = Files(polled, omarchyState+"current/theme.name", ".config/omarchy/themes/")
 	iconFiles    = Files(5*time.Second, omarchyState+"current/icons.name", ".config/omarchy/icons/")

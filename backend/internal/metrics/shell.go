@@ -29,7 +29,7 @@ func init() {
 		Write: func(h *Host, look string) error { return h.Run("omarchy-bar", "background", look) },
 	})
 	Register(Toggle{
-		Name: "bar.visible", On: Every(polled), Keep: NoHistory,
+		Name: "bar.visible", On: switchFiles, Keep: NoHistory,
 		Read:  func(h *Host) (bool, error) { return !h.Exists(h.Home(omarchyState + "toggles/bar-off")), nil },
 		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-bar", onOff(!on)) }, // it asks about hiding
 	})
@@ -57,7 +57,9 @@ func init() {
 		})
 	}
 	Register(Toggle{
-		Name: "notifications.do_not_disturb", On: Every(polled), Keep: NoHistory,
+		Name: "notifications.do_not_disturb", Keep: NoHistory,
+		// The shell writes it down for its next start. What it says itself is right without that, too.
+		On: Files(polled, omarchyState+"notifications/quiet.json"),
 		Read: func(h *Host) (bool, error) {
 			said, err := line(h, "omarchy-shell", "notifications", "isDnd")
 			if err == nil && said != "on" && said != "off" {
@@ -76,25 +78,25 @@ func init() {
 
 	for name, key := range map[string]string{"idle.screensaver": "screensaver", "idle.lock": "lock"} {
 		Register(Level{ // 0 is never
-			Name: name, Unit: Seconds, Max: 3600, Step: 30, On: Every(polled), Keep: NoHistory,
+			Name: name, Unit: Seconds, Max: 3600, Step: 30, On: configFile, Keep: NoHistory,
 			Read:  func(h *Host) (float64, error) { return shellNumber(h, "idle", key) },
 			Write: func(h *Host, v float64) error { return setShell(h, "idle", key, v) },
 		})
 	}
 	Register(Toggle{
-		Name: "idle.stay_awake", On: Every(polled), Keep: NoHistory,
+		Name: "idle.stay_awake", On: switchFiles, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) { return h.Exists(h.Home(omarchyState + "indicators/stay-awake")), nil },
 		Write: func(h *Host, on bool) error {
 			return h.Run("omarchy-toggle-idle", map[bool]string{true: "stay-awake", false: "allow-idle"}[on])
 		},
 	})
 	Register(Toggle{
-		Name: "idle.screensaver_enabled", On: Every(polled), Keep: NoHistory,
+		Name: "idle.screensaver_enabled", On: switchFiles, Keep: NoHistory,
 		Read:  func(h *Host) (bool, error) { return !h.Exists(h.Home(omarchyState + "toggles/screensaver-off")), nil },
 		Write: flipped("omarchy-toggle-screensaver", "toggles/screensaver-off"),
 	})
 	Register(Toggle{
-		Name: "idle.suspend_in_menu", On: Every(polled), Keep: NoHistory,
+		Name: "idle.suspend_in_menu", On: switchFiles, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
 			if h.Exists(sleepOff) {
 				return false, Absent("Omarchy has turned sleep off on this machine")

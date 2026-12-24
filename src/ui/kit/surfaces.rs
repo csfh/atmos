@@ -61,9 +61,9 @@ pub fn rows(p: Paint, rows: Vec<El>) -> El {
     let mut body = card(p).key("card").padding(space::S1);
     for (i, r) in rows.into_iter().enumerate() {
         if i > 0 {
-            body = body.child(separator(p, &format!("sep-{i}")));
+            body = body.child(makes_way(separator(p, &format!("sep-{i}"))));
         }
-        body = body.child(r);
+        body = body.child(makes_way(r));
     }
     body
 }
@@ -104,6 +104,12 @@ pub fn pops(e: El, origin: Vec2, slide: f32) -> El {
 /// can't be read.
 pub fn gives_way() -> Transition {
     Transition::opacity().springs(SpringPair::new(POP.enter, Spring::NONE))
+}
+
+/// A part of the page that others are below. When it goes, they move up into its place, and when it comes,
+/// they make room for it first. Fading meanwhile, it would lie under them.
+pub fn makes_way(e: El) -> El {
+    e.transition(gives_way()).enter_delay(0.15)
 }
 
 /// Catches presses beside what is open, and dims the page in step with it.

@@ -18,10 +18,11 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
     TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, field,
-    find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, marked, maybe_nothing, meter, no_match,
-    note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator,
-    setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
-    switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row, value_text, words_row,
+    find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked, maybe_nothing, meter,
+    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
+    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
+    value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -194,14 +195,14 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
     if !charted.is_empty() {
         shown.push(charts::together(charted));
     }
-    let body = col().key("body").w_full().gap(space::S3).children(shown);
+    let body = col().key("body").w_full().gap(space::S3).children(shown.into_iter().map(makes_way));
     let body = body.on_hover_change(|s: &mut AppState, inside, _| {
         s.over = inside.then_some(section);
         s.hold_rows();
     });
     let sought = |item: &Item| matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
     let title = (section.title, section.items.iter().any(sought));
-    block(u.p, &format!("section-{i}"), title, aside, body)
+    makes_way(block(u.p, &format!("section-{i}"), title, aside, body))
 }
 
 /// What a list that its page is there for shows without rows, or None if it has some.

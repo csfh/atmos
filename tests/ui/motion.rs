@@ -616,3 +616,37 @@ fn nothing_is_drawn_over_what_it_replaces() {
     (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
     assert_eq!(count(&rt, line), hint);
 }
+
+/// A line that goes with a switch is gone before the ones below move up, and comes once they have made room.
+#[test]
+fn lines_that_come_and_go_are_not_moved_over() {
+    let mut s = machine(Hub::Network);
+    s.metrics.put(Metric::NetworkWifiNetworks, reading(State::Ok, []));
+    let mut rt = app(s, (1040.0, 2000.0));
+    let find = |rt: &Runtime<AppState>, words: &str| {
+        let is = |text: &str| text.replace('\u{a0}', " ") == words;
+        let line = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(is));
+        line.map(|e| (e.rect[1], e.rect[1] + e.rect[3], e.opacity))
+    };
+    let (none, below) = ("No networks nearby", "Connect to another network");
+    let (_, end, _) = find(&rt, none).expect("the list is empty");
+    let place = find(&rt, below).unwrap().0;
+    let mut flip = |goes: bool| {
+        let (x, y) = rt.find("network.wifi").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        let mut moved = 0;
+        for frame in 0..40 {
+            rt.frame(1.0 / 60.0);
+            let (top, ..) = find(&rt, below).unwrap();
+            moved += usize::from(top > end - 10.0 && top < place - 1.0);
+            let seen = find(&rt, none).map_or(0.0, |(.., opacity)| opacity);
+            assert!(seen < 0.05 || (!goes && top > end), "frame {frame}: {seen} with the next line at {top}");
+        }
+        assert!(moved > 3, "it still glides");
+        settle(&mut rt);
+        find(&rt, none).map(|(.., opacity)| opacity)
+    };
+    assert_eq!(flip(true), None);
+    assert_eq!(flip(false), Some(1.0));
+}

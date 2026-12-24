@@ -397,7 +397,7 @@ fn a_slider_marks_and_catches_what_is_usual() {
             "{hint} {said}"
         );
 
-        let (min, max, _) = metric.range().unwrap();
+        let (min, max, step) = metric.range().unwrap();
         let mut s = machine(hub);
         s.metrics.put(metric, reading(State::Ok, [(String::new(), if usual - min < max - usual { max } else { min })]));
         let mut rt = app(s, (1040.0, 1600.0));
@@ -405,15 +405,21 @@ fn a_slider_marks_and_catches_what_is_usual() {
         let [x, _, w, _] = rect_of(&rt, &format!("{slider}/usual"));
         let [_, y, _, h] = rect_of(&rt, &slider);
         let (x, y) = (x + w / 2.0, y + h / 2.0);
-        for off in [-3.5, 3.5] {
+        // How far apart two values are on the bar, which is a knob wider than the way of the knob.
+        let [_, _, bar, _] = rect_of(&rt, &format!("{slider}/track"));
+        let apart = (step / (max - min)) as f32 * (bar - 16.0);
+        for side in [-1.0, 1.0] {
+            let off = side * apart.min(4.0) * 0.9;
             rt.pointer_down(x + off, y);
             rt.frame(1.0 / 60.0);
             assert_eq!(rt.state.moved(&metric.into()), Some(usual), "{metric:?} {off}");
-            rt.pointer_move(x + off * 6.0, y);
+            // The values beside it can be chosen, too.
+            rt.pointer_move(x + side * apart * 1.25, y);
             rt.frame(1.0 / 60.0);
-            assert_ne!(rt.state.moved(&metric.into()), Some(usual), "{metric:?} can't leave it");
+            let beside = rt.state.moved(&metric.into()).unwrap();
+            assert!((beside - usual - f64::from(side) * step).abs() < 1e-6, "{metric:?}: {beside} beside {usual}");
             key(&mut rt, Key::Escape);
-            rt.pointer_up(x + off * 6.0, y);
+            rt.pointer_up(x, y);
             settle(&mut rt);
         }
     }

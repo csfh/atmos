@@ -64,8 +64,10 @@ impl Scale {
         self.stops[(place * (self.stops.len() - 1) as f64).round() as usize]
     }
 
-    /// As [`Scale::at`], but near what is usual it is that: `near` is how near, as a share of the slider.
+    /// As [`Scale::at`], but near what is usual it is that: `near` is how near, as a share of the slider. It is
+    /// never more than a step, or the values beside it could not be chosen.
     pub fn caught(&self, place: f64, near: f64) -> f64 {
+        let near = near.min(self.step / (self.max - self.min));
         self.usual.filter(|usual| (self.place(*usual) - place).abs() <= near).unwrap_or_else(|| self.at(place))
     }
 

@@ -861,8 +861,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
     } else if shown > 0 {
         let rows = long_list(u, key, &found[..shown], beside);
-        // Programs change places every few seconds. On their way there they would lie over each other.
-        let restless = list.table() == Some(Metric::SystemProcesses);
+        // These change places every few seconds. On their way there they would lie over each other.
+        let restless = matches!(list.table(), Some(Metric::SystemProcesses | Metric::SensorsTemperature));
         out.push(if restless { rows.instant_changes() } else { rows });
     }
     let rest = if shown < found.len() {

@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts};
+use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -231,6 +231,40 @@ fn temperatures_are_told_with_their_limits() {
     };
     assert_eq!(color("Card"), color("Wi-Fi"));
     assert_ne!(color("Card"), color("Drive"));
+}
+
+/// Many sensors can be searched, and be in the order of how hot they are, as other long lists.
+#[test]
+fn the_hottest_sensor_can_be_first() {
+    let list = "list sensors.temperature";
+    let sensors = |count: usize| {
+        let mut s = machine(Hub::Monitor);
+        let now = (0..count).map(|i| (format!("Sensor {i:02}"), 40.0 + ((i * 7) % 12) as f64 + 0.1 * i as f64));
+        s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now.collect::<Vec<_>>()));
+        s.metrics.put(Metric::SensorsLimits, reading(State::Ok, [("Sensor 00".to_string(), 110.0)]));
+        app(s, (1040.0, 5000.0))
+    };
+    let names = |rt: &Runtime<AppState>| {
+        let named = |t: &String| t.strip_prefix("Sensor ").filter(|n| n.len() == 2).map(str::to_string);
+        texts(rt).iter().filter_map(named).collect::<Vec<_>>()
+    };
+    let few = sensors(6);
+    assert!(few.find(&format!("{list} order-Temperature")).is_none(), "all of them are in sight");
+    let mut rt = sensors(12);
+    let by_name = names(&rt);
+    assert!(by_name.is_sorted() && by_name.len() == 12, "{by_name:?}");
+    press(&mut rt, &format!("{list} order-Temperature"));
+    settle(&mut rt);
+    let hottest = names(&rt);
+    // The numbers are those of i * 7 modulo 12.
+    assert_eq!((hottest[0].as_str(), hottest[11].as_str()), ("05", "00"), "{hottest:?}");
+    press(&mut rt, &format!("{list} order-Sensor"));
+    settle(&mut rt);
+    assert_eq!(names(&rt), by_name);
+    press(&mut rt, list);
+    write(&mut rt, "sensor 07");
+    settle(&mut rt);
+    assert_eq!(names(&rt), ["07"]);
 }
 
 /// Graphics memory is told of how much there is, with a bar as for a disk. A card that doesn't tell its total, or

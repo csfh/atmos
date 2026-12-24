@@ -101,6 +101,7 @@ page! { MONITOR
     ]
     "Temperature sensors" [
         list(&[M::SensorsTemperature, M::SensorsLimits], lists::temperatures, "No temperature sensors")
+            .find("Search sensors").orders("Sensor", "Temperature")
             .heads("Sensor", Amounts(["Temperature", "Limit"])).item(),
     ]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]

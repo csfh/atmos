@@ -273,7 +273,8 @@ fn each(s: &AppState, metric: Metric) -> Vec<Entry> {
     let unit = metric.unit().unwrap_or(Unit::Count);
     let entry = |(name, v): (&str, f64)| {
         let value = if unit == Unit::Rpm && v == 0.0 { "Stopped".into() } else { unit.format(v) };
-        Entry::new(name, name).value(value)
+        // In the order of what can be read, or those that say the same would change places all the time.
+        Entry::new(name, name).value(value).weight(v.round())
     };
     s.metrics.get(metric).numbers().map(entry).collect()
 }

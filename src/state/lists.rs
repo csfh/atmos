@@ -118,11 +118,16 @@ impl AppState {
         Rc::new(all)
     }
 
-    /// Puts a list in the first or the other of its two orders.
-    pub fn turn(&mut self, table: Metric, other: bool) {
-        self.turned.retain(|had| *had != table);
-        if other {
-            self.turned.push(table);
+    /// Which of its orders a list is in. The first is the usual one.
+    pub fn order_of(&self, table: Metric) -> usize {
+        self.turned.iter().find(|(of, _)| *of == table).map_or(0, |(_, order)| *order)
+    }
+
+    /// Puts a list in one of its orders.
+    pub fn turn(&mut self, table: Metric, order: usize) {
+        self.turned.retain(|(had, _)| *had != table);
+        if order > 0 {
+            self.turned.push((table, order));
         }
         self.prefs.remember_views(self.span, &self.turned);
         // The places that were kept are those of the order before.

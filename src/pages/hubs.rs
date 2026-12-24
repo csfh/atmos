@@ -96,12 +96,12 @@ page! { MONITOR
     ]
     "Busiest programs" [
         Item::Note(FULL),
-        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory")
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders(&["Processor", "Memory"])
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
     "Temperature sensors" [
         list(&[M::SensorsTemperature, M::SensorsLimits], lists::temperatures, "No temperature sensors")
-            .find("Search sensors").orders("Sensor", "Temperature")
+            .find("Search sensors").orders(&["Sensor", "Temperature"])
             .heads("Sensor", Amounts(["Temperature", "Limit"])).item(),
     ]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]
@@ -117,7 +117,7 @@ page! { SENTINEL
     "Needs attention" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
     "Busiest programs" [
         Item::Note(FULL),
-        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory")
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders(&["Processor", "Memory"])
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
     "Open ports" [
@@ -455,7 +455,7 @@ page! { AGENTIC
 
 page! { APPLICATIONS
     "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
-    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").heads("App", Switches("Starts at login")).kept().item()]
+    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item()]
 }
 
 page! { SOFTWARE
@@ -466,7 +466,7 @@ page! { SOFTWARE
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Choose one in Omarchy's package search. Opens in a terminal window.", "Browse").item(),
-        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Package", "Size").long()
+        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders(&["Package", "Size"]).long()
             .heads("Package", Amounts(["Version", "Size"])).item(),
     ]
 }
@@ -586,12 +586,12 @@ page! { SERVICES
     "Your services" [
         // Most have none, and nothing else would say why.
         Item::Note("Most services without a switch start when something needs them."),
-        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").orders("Status", "Service")
+        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").orders(&["Status", "Service", "Starts at login"])
             .heads("Service", Both("Status", "Starts at login")).kept().item(),
     ]
     "System services" [
         Item::Note("Changes ask for your password. Most services without a switch start when something needs them."),
-        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").orders("Status", "Service")
+        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").orders(&["Status", "Service", "Starts at boot"])
             .heads("Service", Both("Status", "Starts at boot")).kept().item(),
     ]
 }

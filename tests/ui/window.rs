@@ -757,9 +757,9 @@ fn a_window_opens_as_the_last_was_left() {
     press(&mut rt, "span-Month");
     let next = AppState::remembering(rt.state.prefs.clone());
     assert_eq!((next.span, next.turned.len()), (Span::Month, 0));
-    rt.state.turn(Metric::SoftwarePackages, true);
+    rt.state.turn(Metric::SoftwarePackages, 1);
     let next = AppState::remembering(rt.state.prefs.clone());
-    assert_eq!((next.span, next.turned.as_slice()), (Span::Month, &[Metric::SoftwarePackages][..]));
+    assert_eq!((next.span, next.turned.as_slice()), (Span::Month, &[(Metric::SoftwarePackages, 1)][..]));
 
     // A list too short to have the control is in its usual order.
     let mut s = machine(Hub::Software);

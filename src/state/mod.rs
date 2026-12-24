@@ -215,8 +215,8 @@ pub struct AppState {
     pub picked: Option<Picked>,
     /// How many rows of a long list are shown, by list.
     pub shown: BTreeMap<String, usize>,
-    /// The lists that are in the other of their two orders, by table.
-    pub turned: Vec<Metric>,
+    /// The lists that aren't in their usual order, by table, and which of theirs they are in.
+    pub turned: Vec<(Metric, usize)>,
     pub span: Span,
     /// What the pointer rests on that a tooltip can say more about, by its key.
     pub tip: Option<String>,

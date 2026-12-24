@@ -123,15 +123,20 @@ impl Prefs {
     }
 
     /// How the charts and the lists were last looked at. What a later Atmos no longer has is left out.
-    pub fn views(&self) -> (Span, Vec<Metric>) {
+    pub fn views(&self) -> (Span, Vec<(Metric, usize)>) {
         let span = Span::ALL.into_iter().find(|span| span.label() == self.span).unwrap_or_default();
-        (span, self.turned.iter().filter_map(|table| Metric::from_name(table)).collect())
+        let order = |kept: &String| {
+            // Once there were only two, and the name of a list stood for the other one.
+            let (table, order) = kept.split_once(' ').unwrap_or((kept, "1"));
+            Some((Metric::from_name(table)?, order.parse().ok()?))
+        };
+        (span, self.turned.iter().filter_map(order).collect())
     }
 
-    pub fn remember_views(&mut self, span: Span, turned: &[Metric]) {
+    pub fn remember_views(&mut self, span: Span, turned: &[(Metric, usize)]) {
         if self.views() != (span, turned.to_vec()) {
             self.span = span.label().into();
-            self.turned = turned.iter().map(|table| table.name().into()).collect();
+            self.turned = turned.iter().map(|(table, order)| format!("{} {order}", table.name())).collect();
             let _ = self.save();
         }
     }
@@ -195,14 +200,15 @@ mod tests {
     fn views_are_remembered() {
         let mut prefs = Prefs::unsaved();
         assert_eq!(prefs.views(), (Span::Day, vec![]));
-        prefs.remember_views(Span::Month, &[Metric::SoftwarePackages]);
+        prefs.remember_views(Span::Month, &[(Metric::SoftwarePackages, 1)]);
         let text = serde_json::to_string(&prefs).unwrap();
         let again: Prefs = serde_json::from_str(&text).unwrap();
-        assert_eq!(again.views(), (Span::Month, vec![Metric::SoftwarePackages]));
+        assert_eq!(again.views(), (Span::Month, vec![(Metric::SoftwarePackages, 1)]));
         // From another Atmos, and from before there were any.
         let other: Prefs =
-            serde_json::from_str(r#"{"favorites": ["bar"], "span": "Year", "turned": ["gone"]}"#).unwrap();
-        assert_eq!(other.views(), (Span::Day, vec![]));
+            serde_json::from_str(r#"{"favorites": ["bar"], "span": "Year", "turned": ["gone", "services.user 2", "software.packages", "system.processes x"]}"#).unwrap();
+        let known = vec![(Metric::ServicesUser, 2), (Metric::SoftwarePackages, 1)];
+        assert_eq!(other.views(), (Span::Day, known));
         assert!(other.is_favorite(Hub::Bar));
     }
 

@@ -1280,6 +1280,37 @@ fn services_are_in_the_order_of_their_names() {
     assert!(names.is_sorted() && names.len() == 11, "{names:?}");
 }
 
+/// What starts at login comes first where the list is sorted by its switches, in the usual order among itself. What
+/// has no switch comes last.
+#[test]
+fn a_list_is_sorted_by_its_switches() {
+    let row = |i: usize| json!({"name": format!("prog{i:02}.service"), "about": "", "state": "running", "running": i != 3, "failed": false, "at_start": i % 4 == 3, "can_enable": i % 2 == 1});
+    let rows = (0..12).map(row).collect();
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesUser, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1600.0));
+    let names = |rt: &Runtime<AppState>| {
+        let entries = atmos::pages::list_of(Hub::Services, "list services.user").unwrap().entries(&rt.state);
+        entries.iter().map(|e| e.title.trim_start_matches("prog").parse::<usize>().unwrap()).collect::<Vec<_>>()
+    };
+    let usual = names(&rt);
+    press(&mut rt, "list services.user order-Starts at login");
+    assert_eq!(names(&rt), [7, 11, 3, 1, 5, 9, 0, 2, 4, 6, 8, 10]);
+    let said: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
+    for heading in ["Your services sorted by Starts at login", "Sort your services by Status"] {
+        assert!(said.iter().any(|name| name == heading), "{heading}: {said:?}");
+    }
+    // The next window has it so, too.
+    let next = AppState::remembering(rt.state.prefs.clone());
+    assert_eq!(next.order_of(Metric::ServicesUser), 2);
+    // Its name stands over the switches, as without a button around it.
+    let [x, _, w, _] = rect_of(&rt, "order-Starts at login/Starts at login");
+    let [sx, _, sw, _] = rect_of(&rt, "/list services.user prog07.service switch");
+    assert!(((x + w) - (sx + sw)).abs() < 4.0, "{x} {w}, {sx} {sw}");
+    press(&mut rt, "list services.user order-Status");
+    assert_eq!(names(&rt), usual);
+}
+
 /// What programs and shells keep for themselves is not what anybody looks for.
 #[test]
 fn internal_variables_come_last() {

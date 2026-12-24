@@ -122,9 +122,10 @@ pub struct List {
     /// The list on its page whose search looks through this one, too, by its key. Where it finds nothing in it,
     /// this one doesn't show.
     pub along: Option<&'static str>,
-    /// What its rows are in the order of, and what else they can be, by [`Entry::weight`]. Both stand over
-    /// the rows, where a press sorts by them, once there are enough rows to search.
-    pub orders: Option<[&'static str; 2]>,
+    /// What its rows are in the order of, and what else they can be: by their switches, if it is called as these
+    /// are, or else by [`Entry::weight`]. All stand over the rows, where a press sorts by them, once there are
+    /// enough rows to search.
+    pub orders: &'static [&'static str],
     /// What stands over its rows.
     pub heads: Option<Heads>,
     /// It can have hundreds of rows, which are made once for each reading, not each time it is drawn.
@@ -154,6 +155,14 @@ pub enum Columns {
 }
 
 impl Columns {
+    /// What their switches do, if they have any.
+    pub fn switches(self) -> Option<&'static str> {
+        match self {
+            Columns::Switches(what) | Columns::Both(_, what) => Some(what),
+            Columns::Value(_) | Columns::Amounts(_) => None,
+        }
+    }
+
     /// What their value and their amount are called, if they are.
     pub fn names(self) -> [Option<&'static str>; 2] {
         match self {
@@ -170,8 +179,8 @@ pub const WALLPAPERS: usize = 6;
 /// A list this long gets its search field.
 pub const SEARCHED: usize = 10;
 
-/// The rows of a list, the reading they were made from, and whether they are in the other of its two orders.
-pub type Made = (Rc<Reading>, Rc<Vec<Entry>>, bool);
+/// The rows of a list, the reading they were made from, and which of its orders they are in.
+pub type Made = (Rc<Reading>, Rc<Vec<Entry>>, usize);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drawing {
@@ -225,7 +234,7 @@ const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, non
         well: false,
         find: None,
         along: None,
-        orders: None,
+        orders: &[],
         heads: None,
         kept: false,
         long: false,
@@ -308,8 +317,8 @@ impl List {
         self
     }
 
-    const fn orders(mut self, usual: &'static str, other: &'static str) -> List {
-        self.orders = Some([usual, other]);
+    const fn orders(mut self, names: &'static [&'static str]) -> List {
+        self.orders = names;
         self
     }
 
@@ -343,11 +352,16 @@ impl List {
 
     /// Its rows as they are now, told apart.
     pub fn entries(&self, s: &AppState) -> Rc<Vec<Entry>> {
-        let turned = self.table().is_some_and(|table| s.turned.contains(&table));
+        let order = self.table().map_or(0, |table| s.order_of(table));
+        let switches = self.heads.and_then(|heads| heads.beside.switches());
+        let by_switch = self.orders.get(order).is_some_and(|name| switches == Some(*name));
         let make = || {
             let mut all = (self.rows)(s);
             tell_apart(&mut all);
-            if turned && all.len() > SEARCHED {
+            if all.len() > SEARCHED && by_switch {
+                // What is on, what is off, and what can't be either.
+                all.sort_by_key(|entry| entry.switch.as_ref().map_or(2, |(_, on, _)| usize::from(!on)));
+            } else if all.len() > SEARCHED && order > 0 {
                 all.sort_by(|a, b| b.weight.total_cmp(&a.weight));
             }
             Rc::new(all)
@@ -356,7 +370,7 @@ impl List {
         let Some((table, reading)) = held else { return make() };
         if let Some((from, all, was)) = s.made.borrow().get(&table)
             && Rc::ptr_eq(from, reading)
-            && *was == turned
+            && *was == order
         {
             return all.clone();
         }
@@ -364,7 +378,7 @@ impl List {
         let mut made = s.made.borrow_mut();
         // Those of a page that isn't open any more take room for nothing.
         made.retain(|&table, _| s.metrics.held(table).is_some());
-        made.insert(table, (reading.clone(), all.clone(), turned));
+        made.insert(table, (reading.clone(), all.clone(), order));
         all
     }
 }

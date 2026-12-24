@@ -200,7 +200,7 @@ fn a_dialog_fits_a_small_window() {
             let case = format!("{window:?} with {fields} fields");
             let inside =
                 |[_, y, _, h]: [f32; 4], [_, top, _, tall]: [f32; 4]| y >= top - 0.5 && y + h <= top + tall + 0.5;
-            let (dialog, body) = (rect_of(&rt, "/dialog"), rect_of(&rt, "/dialog/body"));
+            let (dialog, body) = (rect_of(&rt, "/dialog"), rect_of(&rt, "/dialog/body-area/body"));
             assert!(inside(dialog, [0.0, 0.0, 0.0, window.1]), "{case}: {dialog:?}");
             assert!(inside(rect_of(&rt, "/dialog-accept"), dialog), "{case}: the buttons are outside");
             let why = rect_of(&rt, "/problem");
@@ -211,12 +211,14 @@ fn a_dialog_fits_a_small_window() {
                     key(&mut rt, Key::Tab);
                 }
                 settle(&mut rt);
-                for (way, part) in [(Key::PageUp, "/dialog/body/about/title"), (Key::PageDown, "/problem")] {
+                for (way, part) in
+                    [(Key::PageUp, "/dialog/body-area/body/held/about/title"), (Key::PageDown, "/problem")]
+                {
                     for _ in 0..12 {
                         key(&mut rt, way.clone());
                         settle(&mut rt);
                     }
-                    let (at, body) = (rect_of(&rt, part), rect_of(&rt, "/dialog/body"));
+                    let (at, body) = (rect_of(&rt, part), rect_of(&rt, "/dialog/body-area/body"));
                     let shown = if way == Key::PageUp {
                         at[1] >= body[1] - 0.5
                     } else {
@@ -227,6 +229,61 @@ fn a_dialog_fits_a_small_window() {
             }
         }
     }
+}
+
+/// What of a long dialog is out of sight is reached with its scroll bar, which lies beside the fields, and
+/// whoever types goes on typing.
+#[test]
+fn a_long_dialog_has_a_scroll_bar() {
+    use atmos::state::{Dialog, Field, Step, Target};
+    let mut s = machine(Hub::System);
+    text_size(&mut s, 20.0);
+    s.ask(Dialog {
+        title: "Add a variable".into(),
+        body: [long_reason(), long_reason()].join(" "),
+        fields: vec![Field::new("name", "Name"), Field::new("value", "Value")],
+        button: "Add".into(),
+        danger: false,
+        target: Target::Set(Metric::SystemHostname),
+        step: Step::Asking,
+    });
+    let mut rt = app(s, (560.0, 420.0));
+    settle(&mut rt);
+    let typing = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).map(|e| e.path.clone());
+    let before = typing(&rt);
+    assert!(before.is_some(), "no field has the focus");
+    let (body, field) = (rect_of(&rt, "/dialog/body-area/body"), rect_of(&rt, "/dialog-name"));
+    // It shows with the pointer at the edge.
+    let x = body[0] + body[2] - 4.0;
+    rt.pointer_move(x, body[1] + 4.0);
+    settle(&mut rt);
+    let thumb = |rt: &Runtime<AppState>| rect_of(rt, "/body-area/scroll-bar/thumb-slot/thumb");
+    let bar = thumb(&rt);
+    assert!(bar[3] > 0.0 && bar[3] < body[3], "{bar:?} of {body:?}");
+    assert!(bar[0] >= field[0] + field[2], "{bar:?} covers the field {field:?}");
+    for (to, part) in [(-400.0, "/about/title"), (800.0, "/dialog-value")] {
+        let [_, y, _, h] = thumb(&rt);
+        rt.pointer_move(x, y + h / 2.0);
+        rt.pointer_down(x, y + h / 2.0);
+        rt.pointer_move(x, y + to);
+        rt.pointer_up(x, y + to);
+        settle(&mut rt);
+        let at = rect_of(&rt, part);
+        assert!(at[1] >= body[1] - 0.5 && at[1] + at[3] <= body[1] + body[3] + 0.5, "{part}: {at:?} in {body:?}");
+    }
+    assert_eq!(typing(&rt), before, "the field lost the focus");
+    // One that fits shows nothing of it.
+    let seen = |rt: &Runtime<AppState>| {
+        let thumb = rt.elements().into_iter().find(|e| e.path.ends_with("/body-area/scroll-bar/thumb-slot/thumb"));
+        thumb.unwrap().fill.a > 0.0
+    };
+    assert!(seen(&rt));
+    let Some(atmos::state::Overlay::Dialog(dialog)) = &mut rt.state.overlay else { panic!("the dialog closed") };
+    dialog.body = "Short.".into();
+    text_size(&mut rt.state, 13.0);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!seen(&rt), "a dialog that fits has a scroll bar");
 }
 
 /// What ends the session asks first, whatever it is.
@@ -358,7 +415,7 @@ fn a_typed_path_is_explained() {
         let drawn = rt
             .elements()
             .into_iter()
-            .find(|e| e.path.ends_with("/dialog/body/about/text"))
+            .find(|e| e.path.ends_with("/dialog/body-area/body/held/about/text"))
             .and_then(|e| e.text)
             .unwrap();
         assert!(!drawn.contains("~/") || drawn.contains("~/\u{2060}example."), "{drawn:?}");
@@ -447,7 +504,11 @@ fn dialogs_say_what_they_are_for() {
     let said = |hub, button: &str| {
         let mut rt = app(machine(hub), (1040.0, 1400.0));
         press(&mut rt, button);
-        let words = rt.elements().into_iter().filter(|e| e.path.contains("/dialog/body/")).filter_map(|e| e.text);
+        let words = rt
+            .elements()
+            .into_iter()
+            .filter(|e| e.path.contains("/dialog/body-area/body/held/"))
+            .filter_map(|e| e.text);
         let words = words.collect::<Vec<_>>().join("|").replace('\u{a0}', " ");
         let field = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.label).unwrap_or_default();
         (words, field)

@@ -13,7 +13,7 @@ use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
-    pops, prose, safe, scrim, sentence, slider_steps, told_whole,
+    pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -25,21 +25,14 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     const EDGE: f32 = 16.0;
     const AROUND: f32 = 4.0;
     let (s, p) = (u.s, u.p);
+    /// The space around all that the dialog holds.
+    const PAD: f32 = 20.0;
     // In a low window the body scrolls, so that the buttons are always there. The space around it is
-    // part of it, for the rings around its fields.
-    let mut body = col()
-        .key("body")
-        .w_full()
-        .shrink()
-        .min_h(0.0)
-        .padding(AROUND)
-        .gap(16.0)
-        .scroll(ScrollSpec { stick_bottom: false })
-        .scroll_edge_fade(12.0)
-        .scroll_margin(space::S3);
+    // part of it, for the rings around its fields, and at the right for its scroll bar.
+    let mut held = col().key("held").w_full().padding(AROUND).pr(PAD).gap(16.0);
     let title = text(dialog.title.clone()).key("title").role("heading").level(2).font(type_::HEADING);
     let says = prose(p, &dialog.body).key("text").font(type_::BODY).color(p.t.text_secondary).wrap_anywhere();
-    body = body.child(
+    held = held.child(
         col()
             .key("about")
             .w_full()
@@ -91,7 +84,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         let to = key.clone();
         let written = text(label).key("label").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden();
         let written = written.on_press(move |s: &mut AppState| s.enter_field(&to));
-        body = body.child(
+        held = held.child(
             col()
                 .key(format!("{key}-field"))
                 .w_full()
@@ -104,7 +97,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         );
     }
     if let Step::Refused(reason, None) = &dialog.step {
-        body = body.child(problem(p, reason).live_region(rune::LiveRegion::Assertive));
+        held = held.child(problem(p, reason).live_region(rune::LiveRegion::Assertive));
     }
     let weight = if dialog.danger { Weight::Danger } else { Weight::Strong };
     let busy = matches!(dialog.step, Step::Sent(_));
@@ -113,7 +106,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let buttons = row()
         .key("buttons")
         .w_full()
-        .px(AROUND)
+        .pl(AROUND)
+        .pr(PAD)
         .pb(AROUND)
         .gap(space::S2)
         .justify_end()
@@ -121,6 +115,14 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .children(busy.then_some(waits))
         .child(button(p, CANCEL, "Cancel", Weight::Plain, true).pressed(AppState::dismiss))
         .child(button(p, "dialog-accept", accept, weight, !busy).pressed(AppState::accept));
+    let body = col()
+        .w_full()
+        .shrink()
+        .min_h(0.0)
+        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll_edge_fade(12.0)
+        .scroll_margin(space::S3)
+        .child(held);
     let panel = col()
         .key("dialog")
         // One that only asks whether to go on interrupts, and is announced as such.
@@ -131,13 +133,14 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .w_full()
         .max_w(400.0)
         .max_h(u.cx.layout_with("atmos-window", |[_, _, _, h]| h - 2.0 * EDGE).unwrap_or(f32::MAX))
-        .padding(20.0 - AROUND)
+        .padding(PAD - AROUND)
+        .pr(0.0)
         .gap(space::S6 - AROUND)
         .fill(p.t.card)
         .modal(!s.wants_answer(dialog), AppState::dismiss)
         // The window doesn't hear the keys that are pressed in here, and this none of its fields.
         .on_key(tabbed)
-        .child(body)
+        .child(with_scroll_bar(u, "body-area", "body", "held", body).shrink())
         .child(buttons);
     let mut layer = u.layer.borrow_mut();
     layer.push(scrim("dialog-scrim", Color::BLACK.alpha(if p.dark { 0.5 } else { 0.3 })));

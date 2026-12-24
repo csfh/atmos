@@ -65,7 +65,7 @@ pub fn page(u: &Ui) -> El {
                 .child(col().key("page").w_full().max_w(if u.page > PAGE { WIDE } else { PAGE }).child(body)),
         );
     // The bar has the gutter to itself.
-    with_scroll_bar(u.p, &format!("{key}-scroll-area"), &key, scrolled).grow(1.0)
+    with_scroll_bar(u, &format!("{key}-scroll-area"), &key, "page-gutter", scrolled).grow(1.0)
 }
 
 fn header(u: &Ui, hub: Hub) -> El {

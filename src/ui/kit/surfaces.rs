@@ -3,10 +3,10 @@
 use rune::tok::space;
 use rune::{Align, Color, El, Icon, Shadow, Spring, SpringPair, Transition, Vec2, col, el, icon, row, text};
 
-use super::ROW_PAD;
 use super::rows::ICON;
 use super::skeletons::{placeholder, skeleton_line};
 use super::words::together;
+use super::{ROW_PAD, Ui};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
 
@@ -90,9 +90,14 @@ pub fn floating(p: Paint, e: El) -> El {
 
 /// `scrolled`, which gets the key `key`, with a bar at its right edge that shows while it moves and with the
 /// pointer there. Size what this returns as `scrolled` would be. It is kept by `area`, so nothing else has that.
-pub fn with_scroll_bar(p: Paint, area: &str, key: &str, scrolled: El) -> El {
-    let mut kit = rune_kit::Kit::neutral(p.dark);
-    [kit.c.border_base, kit.c.border_strong] = p.scroll_bar;
+/// `held` is the key of the one element in it, which holds all the rest.
+pub fn with_scroll_bar(u: &Ui, area: &str, key: &str, held: &str, scrolled: El) -> El {
+    let mut kit = rune_kit::Kit::neutral(u.p.dark);
+    let room = u.cx.layout_with(&format!("{area}/{key}"), |[.., h]| h).unwrap_or(f32::MAX);
+    // Rune's has no height where all fits, but is drawn as a dash if it comes to lie on half a point.
+    let more = u.cx.layout_with(&format!("{key}/{held}"), move |[.., h]| h > room + 0.5);
+    let clear = [Color::TRANSPARENT; 2];
+    [kit.c.border_base, kit.c.border_strong] = if more == Some(true) { u.p.scroll_bar } else { clear };
     // It is there as soon as what it is a part of, which may come in its own way.
     rune_kit::scroll_bar(&kit, area, key, scrolled).transition(Transition::none()).w_full().min_h(0.0)
 }

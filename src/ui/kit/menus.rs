@@ -332,7 +332,8 @@ fn open_menu(
         // The letters that opened it. When more follow, its options are built again: then the focus,
         // which can't be sent anywhere, goes to the one that they lead to.
         let typed = u.s.word.as_ref().map_or("", |(typed, _)| typed);
-        let list = if typed.is_empty() { list } else { list.key(safe(&format!("options {typed}"))) };
+        let held = if typed.is_empty() { "options".to_string() } else { safe(&format!("options {typed}")) };
+        let list = list.key(held.clone());
         let listbox = listbox.focus_return(option_key(start.unwrap_or(now)));
         let listbox = listbox.focus_group().on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             /// Letters that follow each other this fast are one word.
@@ -380,7 +381,12 @@ fn open_menu(
             }
             false
         });
-        menu.min_w(u.control_width()).max_w(MENU_MAX).child(scrolling(p, key, listbox.child(list.children(rows))))
+        menu.min_w(u.control_width()).max_w(MENU_MAX).child(scrolling(
+            u,
+            key,
+            &held,
+            listbox.child(list.children(rows)),
+        ))
     };
     // The side is chosen for all options, so that searching them doesn't move the menu.
     let rows = if searched {
@@ -407,8 +413,8 @@ fn open_menu(
 
 /// The options of the menu of `key`, with a scroll bar where they are many. Pressing that leaves the keyboard
 /// where it is.
-fn scrolling(p: Paint, key: &str, listbox: El) -> El {
-    with_scroll_bar(p, &format!("{key}-options-area"), "listbox", listbox).shrink().preserve_focus_on_press(true)
+fn scrolling(u: &Ui, key: &str, held: &str, listbox: El) -> El {
+    with_scroll_bar(u, &format!("{key}-options-area"), "listbox", held, listbox).shrink().preserve_focus_on_press(true)
 }
 
 /// Tells the highlighted option in full if its name is cut off: beside the menu, where it hides
@@ -552,7 +558,7 @@ fn search_menu(
     const AROUND: f32 = 52.0;
     let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
     let width = (longest + BESIDE_NAME + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
-    menu.w(width).child(find).child(scrolling(p, key, listbox.preserve_focus_on_press(true)))
+    menu.w(width).child(find).child(scrolling(u, key, "options", listbox.preserve_focus_on_press(true)))
 }
 
 /// Below the trigger, unless a menu this high only fits above it, or fits neither way and has

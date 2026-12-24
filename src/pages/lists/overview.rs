@@ -74,11 +74,17 @@ pub(super) fn setting(name: &str) -> String {
 }
 
 /// What a program is called: as the app that it is, and then also by its own name, if that says
-/// something else. That a file is a Windows program is nothing else.
+/// something else: `chrome` says nothing that "Google Chrome" doesn't, and `agy` does of "Antigravity". That
+/// a file is a Windows program is nothing else.
 fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
+    fn words(name: &str) -> impl Iterator<Item = &str> {
+        name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty())
+    }
+    let bare = program.strip_suffix(".exe").unwrap_or(program);
+    let said = |word: &str| words(app).any(|of| of.eq_ignore_ascii_case(word));
     match app {
         "" => (program, ""),
-        _ if app.eq_ignore_ascii_case(program.strip_suffix(".exe").unwrap_or(program)) => (app, ""),
+        _ if words(bare).all(said) => (app, ""),
         _ => (app, program),
     }
 }

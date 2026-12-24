@@ -785,7 +785,9 @@ fn apps_of_the_dock_are_moved() {
         |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let ids = ["folio", "foot", "maps", "notes"];
     let app = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false});
-    s.metrics.put(Metric::AppsInstalled, table(json!(ids.iter().map(app).collect::<Vec<_>>())));
+    // One is not there any more, which its row says in a second line.
+    let there = ids.iter().filter(|id| **id != "maps").map(app);
+    s.metrics.put(Metric::AppsInstalled, table(json!(there.collect::<Vec<_>>())));
     let pinned = |ids: &[&str]| table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
     s.metrics.put(Metric::DockPinned, pinned(&ids));
     let mut rt = self::app(s, (1040.0, 2400.0));
@@ -816,6 +818,14 @@ fn apps_of_the_dock_are_moved() {
     };
     drag(&mut rt, 110.0);
     assert!((y(&rt, "folio") - first - 110.0).abs() < 1.0, "it isn't where the pointer is");
+    settle(&mut rt);
+    // The line below each is where the row ends, though they aren't all as high.
+    let lines = rt.elements().into_iter().filter(|e| e.path.contains("section-4/") && e.path.contains("/sep-"));
+    let lines: Vec<_> = lines.map(|e| e.rect[1]).collect();
+    for id in ["foot", "maps"] {
+        let [_, y, _, h] = rect_of(&rt, &format!("/list dock.pinned {id}"));
+        assert!(lines.iter().any(|line| (line - y - h).abs() < 1.0), "{id}: {lines:?}, {}", y + h);
+    }
     rt.pointer_up(x, from + 110.0);
     settle(&mut rt);
     let moved = |id: &str, at: usize| json!({"op": "actions.run", "key": "dock.move", "value": {"id": id, "at": at}});

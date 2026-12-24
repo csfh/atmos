@@ -97,6 +97,8 @@ pub struct Ui<'a> {
     pub layer: RefCell<Vec<El>>,
     /// What lies over that: the menu of a text field, which may be in a dialog.
     pub top: RefCell<Option<El>>,
+    /// How far the lines above the last rows of a card are from their own places while one of those is dragged.
+    pub lines: RefCell<Vec<f32>>,
 }
 
 impl Ui<'_> {

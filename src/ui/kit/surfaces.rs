@@ -58,10 +58,17 @@ pub fn block(p: Paint, key: &str, (title, marked): (&str, bool), aside: Option<E
 
 /// A card of rows with hairlines between them.
 pub fn rows(p: Paint, rows: Vec<El>) -> El {
+    rows_between(p, rows, &[])
+}
+
+/// [`rows`] with the lines above the last of them this far from their own places.
+pub fn rows_between(p: Paint, rows: Vec<El>, lines: &[f32]) -> El {
+    let first = rows.len().saturating_sub(lines.len());
     let mut body = card(p).key("card").padding(space::S1);
     for (i, r) in rows.into_iter().enumerate() {
         if i > 0 {
-            body = body.child(makes_way(separator(p, &format!("sep-{i}"))));
+            let by = i.checked_sub(first).and_then(|i| lines.get(i)).copied().unwrap_or(0.0);
+            body = body.child(makes_way(separator(p, &format!("sep-{i}")).offset(0.0, by)));
         }
         body = body.child(makes_way(r));
     }

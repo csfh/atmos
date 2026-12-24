@@ -16,6 +16,8 @@ pub struct Moving {
     /// Each with the line below it. None if there is only one.
     heights: Vec<f32>,
     held: Option<(usize, Vec<f32>)>,
+    /// Where the lines above them are meanwhile, from their own places. None unless one is dragged.
+    pub lines: Vec<f32>,
     placed: Placed,
 }
 
@@ -26,8 +28,10 @@ impl Moving {
         let heights: Vec<f32> = if keys.len() > 1 { keys.iter().map(height).collect() } else { Vec::new() };
         let held = u.s.carried.as_ref().filter(|_| !heights.is_empty());
         let held = held.and_then(|held| Some((keys.iter().position(|key| *key == held.key)?, held.by())));
-        let held = held.map(|(at, by)| (at, carried(&heights, at, by).1));
-        Moving { keys, heights, held, placed: Rc::new(placed) }
+        let held = held.map(|(at, by)| (at, carried(&heights, at, by)));
+        let lines = held.as_ref().map(|(at, (to, _))| lines(&heights, *at, *to)).unwrap_or_default();
+        let held = held.map(|(at, (_, from_own))| (at, from_own));
+        Moving { keys, heights, held, lines, placed: Rc::new(placed) }
     }
 
     /// Whether there is another place to go to.
@@ -88,6 +92,17 @@ impl Moving {
     }
 }
 
+/// How far from its own place the line above each row is while the one `at` a place would go `to` another. As high
+/// as the row is that it is below then, which may be higher or lower than the one that was there.
+fn lines(heights: &[f32], at: usize, to: usize) -> Vec<f32> {
+    let line = |i: usize| match i {
+        _ if at < i && i <= to => heights[i] - heights[at],
+        _ if to < i && i <= at => heights[at] - heights[i - 1],
+        _ => 0.0,
+    };
+    (0..heights.len()).map(line).collect()
+}
+
 /// Alt with an arrow moves the row that has the keyboard up (-1) or down (1).
 pub fn by_keys(
     moves: impl Fn(&mut AppState, isize, &mut Tx) + 'static,
@@ -135,6 +150,23 @@ fn carried(heights: &[f32], at: usize, by: f32) -> (usize, Vec<f32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lines are between the rows wherever those are.
+    #[test]
+    fn lines_go_along_with_the_rows() {
+        let heights = [40.0, 60.0, 80.0];
+        let tops = |heights: &[f32]| (0..heights.len()).map(|i| heights[..i].iter().sum()).collect::<Vec<f32>>();
+        for at in 0..3 {
+            for to in 0..3 {
+                let mut moved = heights.to_vec();
+                let own = moved.remove(at);
+                moved.insert(to, own);
+                let lines = lines(&heights, at, to);
+                let now: Vec<_> = tops(&heights).iter().zip(&lines).map(|(top, by)| top + by).collect();
+                assert_eq!(now, tops(&moved), "{at} to {to}");
+            }
+        }
+    }
 
     /// Whoever is dragged past the middle of another takes its place, however high they are, and nobody leaves
     /// the list.

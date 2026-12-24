@@ -17,8 +17,8 @@ use crate::ui::icons;
 use crate::ui::kit::{
     self, CONTROL, LIVE, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed, TILE_PAD, TIP_DELAY, Ui, app_icon, bare,
     by_keys, card, charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose,
-    rows, safe, segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile,
-    tipped, told_whole, value_row,
+    rows, rows_between, safe, segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile,
+    stepped, tile, tipped, told_whole, value_row,
 };
 use crate::ui::page::{link_row_by, remark, wellness_row};
 
@@ -259,7 +259,7 @@ fn favorites(u: &Ui) -> El {
     }
     let moved = u.s.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
     let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));
-    rows(u.p, links).child(heard(said.unwrap_or_default()))
+    rows_between(u.p, links, &moving.lines).child(heard(said.unwrap_or_default()))
 }
 
 /// How high the bar of a thread is.

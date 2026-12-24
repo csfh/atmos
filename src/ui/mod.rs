@@ -82,6 +82,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         page: page_width(s.active_hub, width, p.hair),
         layer: RefCell::default(),
         top: RefCell::default(),
+        lines: RefCell::default(),
     };
 
     s.pictures.borrow_mut().turn_to(s.active_hub);

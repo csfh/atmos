@@ -20,10 +20,10 @@ use crate::ui::kit::{
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
     copied_entry, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard,
     icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app, no_match,
-    note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator,
-    setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
-    switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row, value_text,
-    with_scroll_bar, words_row,
+    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
+    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
+    value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -90,7 +90,8 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
     let close = |shown: &mut Vec<El>, gathered: &mut Vec<El>| {
         if !gathered.is_empty() {
             let n = shown.len();
-            shown.push(rows(u.p, std::mem::take(gathered)).key(format!("card-{n}")));
+            let lines = u.lines.take();
+            shown.push(rows_between(u.p, std::mem::take(gathered), &lines).key(format!("card-{n}")));
         }
     };
     let mut listed = false;
@@ -1421,6 +1422,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let (own, detail) = (safe(&key), kit::bare(&entry.detail));
     let mut out = match moving {
         Some((moving, at)) => {
+            u.lines.replace(moving.lines.clone());
             let count = entries.iter().filter(|entry| entry.moves).count();
             let row = moved_app(u, &own, (&entry.key, at, count), (&entry.title, &detail), row);
             let (id, of) = (entry.key.clone(), own.clone());

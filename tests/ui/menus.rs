@@ -1037,3 +1037,37 @@ fn the_button_of_an_open_menu_stays_lit() {
         assert_eq!(fill(&rt, trigger), before, "{trigger} stays lit");
     }
 }
+
+/// A menu that is searched can tell more of its options on a second line. All of them are as high then, also one
+/// that has nothing more to tell, or those further down would not be where they are looked for.
+#[test]
+fn an_option_tells_more_below_its_name() {
+    use atmos::metrics::Offered;
+    let mut s = machine(Hub::System);
+    let mut now = s.metrics.get(Metric::SystemFormats).clone();
+    let about = |i: usize| if i == 0 { String::new() } else { format!("{i}/11/2026 14:30") };
+    let option = |i: usize| Offered { about: about(i), ..Offered::new(format!("o{i}"), format!("Format {i}")) };
+    now.options = (0..30).map(option).collect();
+    s.metrics.put(Metric::SystemFormats, now);
+    let mut rt = app(s, (1040.0, 1600.0));
+    press(&mut rt, "system.formats-trigger");
+    settle(&mut rt);
+    let boxes: Vec<_> = (0..4).map(|i| rect_of(&rt, &format!("/option-o{i}"))).collect();
+    for pair in boxes.windows(2) {
+        assert!(pair[0][3] == pair[1][3] && pair[0][3] > 40.0, "{pair:?}");
+        assert!(pair[1][1] >= pair[0][1] + pair[0][3], "{pair:?}");
+    }
+    let [_, y, _, h] = rect_of(&rt, "/option-o2");
+    let [_, top, _, high] = rect_of(&rt, "/option-o2/what/words/about");
+    assert!(top > y && top + high <= y + h, "it is in its option");
+    // Whoever can't see it hears it.
+    assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Format 2" && node["description"] == "2/11/2026 14:30"));
+    // The arrows still show the option that they lead to.
+    for _ in 0..20 {
+        key(&mut rt, Key::Down);
+    }
+    settle(&mut rt);
+    let [_, y, _, h] = rect_of(&rt, "/option-o20");
+    let [_, from, _, room] = rect_of(&rt, "/listbox");
+    assert!(y >= from && y + h <= from + room, "{y} {h} in {from} {room}");
+}

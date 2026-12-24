@@ -214,11 +214,20 @@ pub struct Offered {
     /// Other names of it, which a search finds it by.
     #[serde(default)]
     pub also: String,
+    /// What tells more of it, below its label.
+    #[serde(default)]
+    pub about: String,
 }
 
 impl Offered {
     pub fn new(value: impl Into<String>, label: impl Into<String>) -> Offered {
-        Offered { value: value.into(), label: label.into(), icon: String::new(), also: String::new() }
+        Offered {
+            value: value.into(),
+            label: label.into(),
+            icon: String::new(),
+            also: String::new(),
+            about: String::new(),
+        }
     }
 }
 

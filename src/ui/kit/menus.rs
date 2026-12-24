@@ -23,6 +23,9 @@ const OPTION: f32 = 28.0;
 
 const MENU_GAP: f32 = 4.0;
 
+/// How high the options are where a second line tells more of them.
+const TALL_OPTION: f32 = 44.0;
+
 /// The widest a menu gets, which fits the narrowest window at the largest text size, and what an
 /// option has beside its name. It is at least as wide as its button.
 const MENU_MAX: f32 = 340.0;
@@ -228,31 +231,45 @@ fn wrapped(label: &str, icon: bool) -> f32 {
     (words + 10.0).max(OPTION)
 }
 
+/// How high each option of a menu that is searched is. All are told more of, or none.
+fn high_as(options: &[Offered]) -> f32 {
+    if options.iter().any(|o| !o.about.is_empty()) { TALL_OPTION } else { OPTION }
+}
+
 /// One option of a menu, `i` of `count`. `on` is the chosen one. Its name and check mark look as those of
 /// the button do, and stand right below them. A long name wraps, unless all options must be of the same height.
-/// `query` is what a menu that is searched, where names don't wrap, is searched for.
+/// `searched` is what a menu where names don't wrap is searched for, and how high each of its options is.
 fn option_row(
     p: Paint,
     option: &Offered,
     picture: Option<El>,
     on: bool,
     (i, count): (usize, usize),
-    query: Option<&str>,
+    searched: Option<(&str, f32)>,
 ) -> El {
-    let wraps = query.is_none();
-    let name = marked(p, &option.label, query.unwrap_or_default(), 1)
-        .key(name_key(&option.value))
-        .font(type_::LABEL)
-        .color(p.t.text)
-        .shrink();
+    let wraps = searched.is_none();
+    let (query, high) = searched.unwrap_or_else(|| ("", wrapped(&option.label, picture.is_some())));
+    let name =
+        marked(p, &option.label, query, 1).key(name_key(&option.value)).font(type_::LABEL).color(p.t.text).shrink();
     let name = if wraps { name.wrap_anywhere().min_w(0.0) } else { name.truncate() };
-    row()
-        .key(option_key(&option.value))
-        .role("option")
+    let name = name.a11y_hidden();
+    let about = !wraps && !option.about.is_empty();
+    let line = about.then(|| {
+        let about = text(option.about.clone()).key("about").font(type_::HINT).color(p.t.text_secondary);
+        about.shrink().truncate().a11y_hidden()
+    });
+    let what = row().key("what").gap(space::S2).center_y().shrink().min_w(0.0).children(picture);
+    let what = match line {
+        Some(line) => what.child(col().key("words").shrink().min_w(0.0).child(name).child(line)),
+        None => what.child(name),
+    };
+    let row = row().key(option_key(&option.value));
+    let row = if about { row.description(option.about.clone()) } else { row };
+    row.role("option")
         .label(option.label.clone())
         .checked(on)
         .position_in_set(i + 1, count)
-        .h(if wraps { wrapped(&option.label, picture.is_some()) } else { OPTION })
+        .h(high)
         .w_full()
         .pl(space::S2)
         .pr(space::S1)
@@ -261,9 +278,7 @@ fn option_row(
         .justify_between()
         .radius(p.corner(5.0))
         .press(p.t.press)
-        .child(
-            row().key("what").gap(space::S2).center_y().shrink().min_w(0.0).children(picture).child(name.a11y_hidden()),
-        )
+        .child(what)
         .child(
             icon(&icons::CHECK, 14.0)
                 .key("check")
@@ -391,7 +406,7 @@ fn open_menu(
     };
     // The side is chosen for all options, so that searching them doesn't move the menu.
     let rows = if searched {
-        options.len() as f32 * (OPTION + 1.0)
+        options.len() as f32 * (high_as(options) + 1.0)
     } else {
         options.iter().map(|o| wrapped(&o.label, pictures) + 1.0).sum()
     };
@@ -540,17 +555,17 @@ fn search_menu(
         )
     } else {
         let (count, now, keys) = (found.len(), now.to_string(), found.clone());
-        let of = key.to_string();
+        let (of, high) = (key.to_string(), high_as(options));
         listbox.child(list.growth(GrowthSpec::default()).virtual_rows(
             count,
-            OPTION,
+            high,
             move |_: &AppState, i| option_key(&keys[i].value).into(),
             move |s: &AppState, i| {
                 let option = &found[i];
                 let picture = pictures.then(|| option_icon(p, s, &of, option));
                 let highlighted = pointed.as_ref() == Some(&option.value);
                 let (pick, value, over) = (pick.clone(), option.value.clone(), option.value.clone());
-                let row = option_row(p, option, picture, option.value == now, (i, count), Some(&query))
+                let row = option_row(p, option, picture, option.value == now, (i, count), Some((&query, high)))
                     .focus_selected(highlighted)
                     .fill(if highlighted { p.selected } else { Color::TRANSPARENT })
                     .on_press(move |s: &mut AppState| pick(s, &value));
@@ -564,6 +579,8 @@ fn search_menu(
     let most = options.iter().map(letters).max().unwrap_or(0);
     let long = options.iter().filter(|o| letters(o) * 10 >= most * 9);
     let longest = long.map(|o| rune::text::advance(&o.label, type_::LABEL).ceil()).fold(0.0, f32::max);
+    let told = options.iter().filter(|o| !o.about.is_empty());
+    let longest = told.map(|o| rune::text::advance(&o.about, type_::HINT).ceil()).fold(longest, f32::max);
     // What the search says would go on a second line, out of its field. It has a glass before it, and the edges
     // of the field and the menu around it.
     const AROUND: f32 = 52.0;

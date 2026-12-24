@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -47,26 +48,13 @@ func init() {
 	})
 	Register(Choice{
 		Name: "system.language", On: Every(5 * time.Second), Keep: NoHistory,
-		Find: languages,
-		Read: func(h *Host) (string, error) {
-			sign := h.SignOf(formatFiles[0], h.Home(".config/omarchy/language"))
-			out, err := h.CommandWhile(sign, "omarchy-language")
-			return strings.TrimSpace(out), err
-		},
+		Find:  languages,
+		Read:  language,
 		Write: func(h *Host, code string) error { return asking(h, "omarchy-language", code) },
 	})
 	Register(Choice{
 		Name: "system.formats", On: Every(5 * time.Second), Keep: NoHistory,
-		Find: func(h *Host) ([]Option, error) {
-			options := []Option{opt("default", "Same as the language")}
-			out, err := h.CommandWhile(h.SignOf(formatFiles...), "omarchy-region-formats", "list")
-			for l := range strings.Lines(out) {
-				if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 2 {
-					options = append(options, opt(f[0], f[1]))
-				}
-			}
-			return options, err
-		},
+		Find: formats,
 		Read: func(h *Host) (string, error) {
 			sign := h.SignOf(append(formatFiles, h.Home(".config/uwsm/env.d/51-omarchy-region"))...)
 			out, err := h.CommandWhile(sign, "omarchy-region-formats")
@@ -506,6 +494,48 @@ func remindOfUpdates(h *Host, on bool) error {
 		return err
 	}
 	return h.Run("systemctl", "--user", "enable", "--now", unit)
+}
+
+func language(h *Host) (string, error) {
+	sign := h.SignOf(formatFiles[0], h.Home(".config/omarchy/language"))
+	out, err := h.CommandWhile(sign, "omarchy-language")
+	return strings.TrimSpace(out), err
+}
+
+// formats are the ways to write dates and numbers, each with an example. Those of a language go by its English
+// name, as they do in the list of languages.
+func formats(h *Host) ([]Option, error) {
+	var known map[string]struct{ EnglishName, Locale string }
+	var examples map[string]string
+	// Without these files there are still the names that the command gives.
+	for i, into := range map[int]any{0: &known, 2: &examples} {
+		if data, err := h.File(formatFiles[i]); err == nil {
+			if err := json.Unmarshal(data, into); err != nil {
+				return nil, fmt.Errorf("%s: %w", formatFiles[i], err)
+			}
+		}
+	}
+	same := opt("default", "Same as the language")
+	if now, err := language(h); err == nil {
+		same.About = examples[known[now].Locale]
+	}
+	options := []Option{same}
+	out, err := h.CommandWhile(h.SignOf(formatFiles...), "omarchy-region-formats", "list")
+	for l := range strings.Lines(out) {
+		f := strings.Split(strings.TrimSpace(l), "\t")
+		if len(f) < 2 {
+			continue
+		}
+		option := opt(f[0], f[1])
+		if name := known[f[0]].EnglishName; name != "" {
+			option.Label, option.Also = name, f[1]
+		}
+		if len(f) > 2 {
+			option.About = f[2]
+		}
+		options = append(options, option)
+	}
+	return options, err
 }
 
 // languages are those that Omarchy speaks, by their English names.

@@ -146,7 +146,7 @@
   "software.updates": {"rows":[{"available":"7.3.11-1","name":"linux","version":"7.3.10-1"}]},
   "system.automatic_updates": {"values":{"":false}},
   "system.channel": {"values":{"":"stable"}},
-  "system.formats": {"values":{"":"en-DK"},"options":[{"value":"default","label":"Same as the language"},{"value":"en-US","label":"English (United States)"},{"value":"en-DK","label":"English (Denmark)"}]},
+  "system.formats": {"values":{"":"en-DK"},"options":[{"value":"default","label":"Same as the language","about":"11/18/2026 02:30 PM · 1,234.5"},{"value":"en-US","label":"English (United States)","about":"11/18/2026 02:30 PM · 1,234.5"},{"value":"en-DK","label":"English (Denmark)","about":"2026-11-18 14:30 · 1.234,5"},{"value":"da","label":"Danish","also":"Dansk","about":"18-11-2026 14:30 · 1.234,5"}]},
   "system.hostname": {"values":{"":"laptop"}},
   "system.kernel": {"values":{"":"7.3.10-1-omarchy"}},
   "system.language": {"values":{"":"en"},"options":[{"value":"en","label":"English","also":"English"},{"value":"da","label":"Danish","also":"Dansk"},{"value":"ja","label":"Japanese","also":"日本語"}]},

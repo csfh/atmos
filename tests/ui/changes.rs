@@ -489,7 +489,7 @@ fn a_failed_change_has_room_to_say_why() {
             let mut s = machine(hub);
             s.metrics.fail(metric.name(), why.into());
             let after = app(s, (480.0, 4000.0)).elements();
-            let Some(line) = after.iter().find(|e| e.path == format!("{}/outcome", row.path)) else {
+            let Some(line) = after.iter().find(|e| e.path == format!("{}/{} outcome", row.path, metric.name())) else {
                 panic!("{end} doesn't say why below the row");
             };
             assert!(line.rect[2] > 300.0 && line.rect[3] < 40.0, "{end}: {:?}", line.rect);
@@ -518,7 +518,7 @@ fn a_failed_change_has_room_to_say_why() {
     rt.state.metrics.fail("input.sensitivity", why.into());
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.elements().iter().any(|e| e.path.ends_with("/input.sensitivity/outcome")));
+    assert!(rt.elements().iter().any(|e| e.path.ends_with("/input.sensitivity outcome")));
     assert_eq!(focused(&rt), Some(on));
 }
 

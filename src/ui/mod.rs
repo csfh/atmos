@@ -127,11 +127,13 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         let bar = sidebar(&u, OVER).absolute(0.0, 0.0).border(p.hair, p.t.separator);
         [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
     });
+    let point = kit::copy_menu(&u);
     let zoomed = el()
         .key("atmos-window")
         .child(window)
         .children(opened.into_iter().flatten())
         .children(u.layer.into_inner())
+        .children(point)
         .children(u.top.into_inner());
     // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
     // be seen through each other.
@@ -643,6 +645,9 @@ fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Window shortcuts, the ones the Keybindings hub lists.
 pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if kit::copy_menu_hears(s, ev, tx) {
+        return true;
+    }
     note_tab(s, ev, tx);
     // Arrows walk the list unless a control in the page has them.
     let in_list = focused(tx).is_none_or(|key| key.contains("nav-"));

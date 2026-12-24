@@ -6,6 +6,7 @@ use rune::tok::{TextStyle, space};
 use rune::{Curve, El, Side, Transition, Tx, col, el, icon, row, text};
 
 use super::buttons::{Pressed, switchable, toggle_switch};
+use super::editing::copyable;
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
@@ -68,16 +69,16 @@ impl<'a> Progress<'a> {
     }
 
     /// What to say in place of a row's hint.
-    fn line(&self, p: Paint) -> Option<El> {
+    fn line(&self, p: Paint, key: &str) -> Option<El> {
         let (said, color) = match self.now? {
             Work::Busy => (self.says?.to_string(), p.accent_text),
             Work::Failed(reason) => (sentence(reason), p.danger),
             Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
             _ => return None,
         };
-        let line = prose_to_copy(&said).key("outcome").font(type_::HINT).color(color).wrap_anywhere();
+        let line = prose_to_copy(&said).font(type_::HINT).color(color).wrap_anywhere();
         // To look an error up, or send it to somebody.
-        let line = line.selectable(true).selection_color(p.accent.alpha(0.3));
+        let line = copyable(p, &format!("{key} outcome"), &bare(&said), line);
         Some(line.live_region(rune::LiveRegion::Polite).transition(gives_way()))
     }
 }
@@ -248,7 +249,7 @@ fn led_row(
         title =
             title.child(text("Working…").key("busy").font(type_::CAPTION).color(p.t.text_secondary).enter_delay(0.4));
     }
-    let (mut outcome, mut under) = (progress.line(p), None);
+    let (mut outcome, mut under) = (progress.line(p, key), None);
     let below = progress.below();
     if below.is_some() {
         under = outcome.take().map(|line| line.w_full());
@@ -354,14 +355,15 @@ pub fn absent_row(u: &Ui, key: &str, label: &str, why: &str) -> El {
         return value_row(u, key, label, "", why, false);
     }
     let p = u.p;
-    let why = text(together(&sentence(why))).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
-    let why = why.selectable(true).selection_color(p.accent.alpha(0.3));
+    let why = sentence(why);
+    let line = text(together(&why)).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    let why = copyable(p, &format!("{key} why"), &why, line);
     let name = text(together(label)).key("label").wrap();
     row_with(p, key, (name, NAME), Some(why), &Progress::default(), el().key("none"))
 }
 
 pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: bool) -> El {
-    let words = value_text(u, key, (value, ""), sure, "").selectable(true).selection_color(u.p.accent.alpha(0.3));
+    let words = copyable(u.p, &format!("{key} value"), value, value_text(u, key, (value, ""), sure, ""));
     let words = value_box(words).max_w(380.0);
     let charge = u.s.metrics.number(Metric::BatteryCharge).filter(|_| key == Metric::BatteryCharge.name());
     let words = match charge.zip(u.level_width()) {
@@ -416,7 +418,7 @@ pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, va
 pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
     let p = u.p;
     let button = copy_of(u, key, label, hint, value);
-    let words = value_text(u, key, (value, ""), true, "").selectable(true).selection_color(p.accent.alpha(0.3));
+    let words = copyable(p, &format!("{key} value"), value, value_text(u, key, (value, ""), true, ""));
     let words = value_box(words).max_w(350.0);
     let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();
     let control = control.child(button).child(words);
@@ -440,8 +442,8 @@ pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El
             // must not grow as they come in.
             let fits = rune::text::advance(values, type_::CODE) <= u.name_beside(BESIDE_LIST);
             let font = if fits && value_font(values) == type_::CODE { type_::CODE } else { type_::HINT };
-            let words = text(values).key(format!("{key} value")).font(font).color(p.t.text_secondary);
-            let words = words.wrap_anywhere().selectable(true).selection_color(p.accent.alpha(0.3));
+            let words = text(values).font(font).color(p.t.text_secondary).wrap_anywhere();
+            let words = copyable(p, &format!("{key} value"), values, words);
             let copied = crate::pages::is_of_use_elsewhere(metric);
             (words, if copied { copy_of(u, key, label, "", values).mr(COPY_EDGE) } else { el().key("none") })
         }

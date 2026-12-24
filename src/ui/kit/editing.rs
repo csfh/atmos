@@ -1,4 +1,4 @@
-//! What can be done with the text in a field, in a menu where it is right-clicked, as everywhere else.
+//! What can be done with a text, in a menu where it is right-clicked, as everywhere else.
 
 use std::rc::Rc;
 
@@ -8,7 +8,7 @@ use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, r
 use super::surfaces::{floating, pops, scrim};
 use super::{CONTROL, Ui};
 use crate::state::AppState;
-use crate::theme::type_;
+use crate::theme::{Paint, type_};
 
 const WIDTH: f32 = 180.0;
 const PAD: f32 = 4.0;
@@ -184,62 +184,131 @@ impl Editing {
     }
 
     fn show(&self, u: &Ui, menu: &EditMenu, edit: &TextEdit) {
-        /// Reaches over the whole window from wherever the menu is.
-        const FAR: f32 = 10_000.0;
-        let p = u.p;
         let items = Edit::ALL.map(|does| {
-            let (name, shortcut, key) = does.words();
-            let can = does.can(edit, self.fixed);
-            let item = row()
-                .key(key)
-                .role("menuitem")
-                .label(name)
-                .h(CONTROL)
-                .w_full()
-                .px(space::S2)
-                .center_y()
-                .justify_between()
-                .radius(p.corner(5.0))
-                .disabled(!can)
-                .child(text(name).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden())
-                .child(text(shortcut).key("shortcut").font(type_::HINT).color(p.t.text_secondary).a11y_hidden());
-            if !can {
-                return item.opacity(0.5);
+            let item = item(u, does.words(), does.can(edit, self.fixed), menu.on == Some(does));
+            if !does.can(edit, self.fixed) {
+                return item;
             }
             let own = self.clone();
-            let item = item
-                .fill(if menu.on == Some(does) { p.selected } else { Color::TRANSPARENT })
-                .press(p.t.press)
-                .on_press_tx(move |s: &mut AppState, tx: &mut Tx| own.perform(s, does, tx));
-            item.on_hover_change(move |s: &mut AppState, inside, _| {
-                if let Some(menu) = &mut s.editing {
-                    menu.on = inside.then_some(does);
-                }
-            })
+            item.on_press_tx(move |s: &mut AppState, tx: &mut Tx| own.perform(s, does, tx)).on_hover_change(
+                move |s: &mut AppState, inside, _| {
+                    if let Some(menu) = &mut s.editing {
+                        menu.on = inside.then_some(does);
+                    }
+                },
+            )
         });
-        let close = |s: &mut AppState| s.editing = None;
-        let beside = scrim("edit-scrim", Color::TRANSPARENT)
-            .absolute(-FAR, -FAR)
-            .size(2.0 * FAR, 2.0 * FAR)
-            .on_press(close)
-            .on_secondary_press(move |s: &mut AppState, _, _| close(s));
-        let edge = el().key("edge").h(p.hair).mx(-PAD).my(3.0).fill(p.t.separator).a11y_hidden();
+        let edge = el().key("edge").h(u.p.hair).mx(-PAD).my(3.0).fill(u.p.t.separator).a11y_hidden();
         let [cut, copy, paste, all] = items;
-        let list = col()
-            .key("edit-menu")
-            .role("menu")
-            .label("Edit")
-            .w(WIDTH)
-            .padding(PAD)
-            .gap(1.0)
-            .fill(p.menu)
-            .child(cut)
-            .child(copy)
-            .child(paste)
-            .child(edge)
-            .child(all);
-        let place = el().key("edit-layer").keeps_text_selection().child(beside).child(floating(p, list));
-        let place = pops(place, Vec2::new(0.0, 0.0), 0.0).anchored(POINT, Side::Bottom, Align::Start, 0.0);
-        *u.top.borrow_mut() = Some(place);
+        show(u, |s| s.editing = None, vec![cut, copy, paste, edge, all]);
     }
+}
+
+/// One line of the menu, `on` with the highlight.
+fn item(u: &Ui, (name, shortcut, key): (&str, &str, &str), can: bool, on: bool) -> El {
+    let p = u.p;
+    let item = row()
+        .key(key)
+        .role("menuitem")
+        .label(name)
+        .h(CONTROL)
+        .w_full()
+        .px(space::S2)
+        .center_y()
+        .justify_between()
+        .radius(p.corner(5.0))
+        .disabled(!can)
+        .child(text(name).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden())
+        .child(text(shortcut).key("shortcut").font(type_::HINT).color(p.t.text_secondary).a11y_hidden());
+    if can { item.fill(if on { p.selected } else { Color::TRANSPARENT }).press(p.t.press) } else { item.opacity(0.5) }
+}
+
+/// Shows the menu at [`POINT`]. What is selected stays so, and so does the keyboard.
+fn show(u: &Ui, close: fn(&mut AppState), items: Vec<El>) {
+    /// Reaches over the whole window from wherever the menu is.
+    const FAR: f32 = 10_000.0;
+    let p = u.p;
+    let beside = scrim("edit-scrim", Color::TRANSPARENT)
+        .absolute(-FAR, -FAR)
+        .size(2.0 * FAR, 2.0 * FAR)
+        .on_press(close)
+        .on_secondary_press(move |s: &mut AppState, _, _| close(s));
+    let list = col().key("edit-menu").role("menu").label("Edit").w(WIDTH).padding(PAD).gap(1.0).fill(p.menu);
+    let place = el().key("edit-layer").keeps_text_selection().child(beside).child(floating(p, list.children(items)));
+    let place = pops(place, Vec2::new(0.0, 0.0), 0.0).anchored(POINT, Side::Bottom, Align::Start, 0.0);
+    *u.top.borrow_mut() = Some(place);
+}
+
+/// The open menu of a text that can be read and copied.
+#[derive(Clone, PartialEq, Debug)]
+pub struct CopyMenu {
+    /// What it copies.
+    text: String,
+    /// Where in the window it was asked for.
+    at: (f32, f32),
+    on: bool,
+}
+
+/// Lets a text be selected and copied, by keys or in a menu. `words` are all of it, also where it is cut off.
+/// Its key is alone in the window.
+pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
+    // Without the spaces that keep two words on a line.
+    let clean = |text: &str| text.replace('\u{a0}', " ");
+    let (own, words) = (key.to_string(), words.to_string());
+    line.key(key)
+        .selectable(true)
+        .selection_color(p.accent.alpha(0.3))
+        .selection_copy(move |selected| Some(clean(selected.text())))
+        .on_secondary_press(move |s: &mut AppState, at, tx: &mut Tx| {
+            let part = tx.text_selection().and_then(|all| {
+                let here = all.texts().iter().any(|text| text.key() == Some(&own) && text.is_selected());
+                here.then(|| clean(all.text()))
+            });
+            // With nothing selected it is about all of it, which is shown.
+            let text = part.unwrap_or_else(|| {
+                tx.select_all_text(own.clone());
+                words.clone()
+            });
+            s.copying = Some(CopyMenu { text, at: (at.x, at.y), on: false });
+        })
+}
+
+/// The menu of a text while it is open, and where it points to.
+pub fn copy_menu(u: &Ui) -> Option<El> {
+    let menu = u.s.copying.as_ref()?;
+    let item = item(u, ("Copy", "Ctrl+C", "edit-copy"), true, menu.on)
+        .on_press_tx(|s: &mut AppState, tx: &mut Tx| {
+            copy_text(s, tx);
+        })
+        .on_hover_change(|s: &mut AppState, inside, _| {
+            if let Some(menu) = &mut s.copying {
+                menu.on = inside;
+            }
+        });
+    show(u, |s| s.copying = None, vec![item]);
+    let (x, y) = menu.at;
+    Some(el().key(POINT).absolute(x / u.zoom, y / u.zoom).size(1.0, 1.0).a11y_hidden())
+}
+
+fn copy_text(s: &mut AppState, tx: &mut Tx) {
+    if let Some(menu) = s.copying.take() {
+        tx.copy(menu.text);
+    }
+}
+
+/// Whether the open menu of a text took the key. Any that it has no use for closes it.
+pub fn copy_menu_hears(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(menu) = &mut s.copying else { return false };
+    match ev.key {
+        Key::Modifier { .. } => return false,
+        Key::Down | Key::Up | Key::Home | Key::End => menu.on = true,
+        Key::Enter if menu.on => copy_text(s, tx),
+        Key::Escape => s.copying = None,
+        _ => {
+            s.copying = None;
+            return false;
+        }
+    }
+    tx.instant();
+    true
 }

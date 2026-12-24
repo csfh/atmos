@@ -1,13 +1,13 @@
 //! The menu of a text field: what a right click offers to do with its text.
 
-use atmos::metrics::{Metric, Offered};
+use atmos::metrics::{Metric, Offered, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::clipboard::{MemoryClipboard, memory};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, key, machine, plain, press, rect_of, settle, texts, write};
+use super::{app, key, machine, plain, press, rect_of, settle, single, texts, write};
 
 fn right_click(rt: &mut Runtime<AppState>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
@@ -172,4 +172,56 @@ fn every_field_has_the_menu() {
     press(&mut rt, "edit-paste");
     assert!(rt.state.overlay.is_some(), "the menu that it is in stays open");
     assert!(rt.find("option-Zone∕31").is_some() && rt.find("option-Zone∕3").is_none());
+}
+
+/// A value or a message is copied whole, or the part of it that was selected.
+#[test]
+fn a_text_can_be_copied_with_the_mouse() {
+    let (mut rt, clipboard) = window(Hub::Network, (1040.0, 2400.0));
+    let address = Metric::NetworkAddress;
+    rt.state.metrics.put(address, single(State::Ok, Value::Text("two words".into())));
+    // In a row that holds what was tried, its words kept on one line with other spaces.
+    rt.state.metrics.fail(Metric::NetworkDns.name(), "the change of this was not allowed by it".into());
+    rt.invalidate();
+    settle(&mut rt);
+    right_click(&mut rt, "network.address value");
+    assert_eq!(can(&rt), ["Copy"]);
+    press(&mut rt, "edit-copy");
+    assert_eq!(held(&clipboard), "two words");
+    assert!(rt.state.copying.is_none());
+
+    // A word of it, by a double click.
+    let (x, y) = rt.find("network.address value").unwrap();
+    let left = rect_of(&rt, "/network.address value")[0] + 4.0;
+    rt.pointer_down(x, y - 400.0);
+    rt.pointer_up(x, y - 400.0);
+    settle(&mut rt);
+    for _ in 0..2 {
+        rt.pointer_down(left, y);
+        rt.pointer_up(left, y);
+        rt.frame(1.0 / 60.0);
+    }
+    right_click(&mut rt, "network.address value");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!((held(&clipboard).as_str(), rt.state.copying.is_none()), ("two", true));
+
+    right_click(&mut rt, &format!("{} outcome", Metric::NetworkDns.name()));
+    press(&mut rt, "edit-copy");
+    assert_eq!(held(&clipboard), "The change of this was not allowed by it.");
+
+    // Escape and a press beside it close it, and change nothing.
+    for by_key in [true, false] {
+        right_click(&mut rt, "network.address value");
+        assert!(rt.state.copying.is_some());
+        if by_key {
+            key(&mut rt, Key::Escape);
+        } else {
+            rt.pointer_down(10.0, 2390.0);
+            rt.pointer_up(10.0, 2390.0);
+        }
+        settle(&mut rt);
+        assert!(rt.state.copying.is_none() && rt.state.active_hub == Hub::Network);
+    }
 }

@@ -285,7 +285,7 @@ fn a_missing_setting_leaves_out_its_hint() {
         s.metrics.put(metric, Reading { reason: Some(reason), ..reading(State::Unavailable, []) });
         let all = app(s, (480.0, 2000.0)).elements();
         let line = all.iter().find(|e| e.text.as_ref().is_some_and(|t| t.replace('\u{a0}', " ") == why)).unwrap();
-        let below = line.path.ends_with("/why");
+        let below = line.path.ends_with(" why");
         let font = if below { atmos::theme::type_::HINT } else { atmos::theme::type_::VALUE };
         let whole = line.rect[2] >= rune::text::advance(why, font) - 0.5 || below && line.rect[3] > 30.0;
         assert!(whole && below == (why.len() > 30), "“{why}” at {:?}", line.rect);

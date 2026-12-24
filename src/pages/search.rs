@@ -46,7 +46,7 @@ const ALSO: &[(&str, &str)] = &[
     ("changes", "undo revert reset history log"),
     ("defaults", "default app open with"),
     ("diagnostics", "problems errors troubleshoot logs help support bug"),
-    ("disks", "storage ssd nvme hard drive free mounted partitions"),
+    ("disks", "storage ssd nvme hard drive free full mounted partitions"),
     (
         "displays",
         "arrange arrangement position screen external monitor refresh rate hz scaling hidpi rotate orientation fractional second multiple projector tv hdmi",
@@ -60,7 +60,7 @@ const ALSO: &[(&str, &str)] = &[
     ("capture", "video screencast"),
     ("bar", "panel taskbar dock waybar status"),
     ("bar.visible", "hide"),
-    ("bar.position", "top bottom left right side"),
+    ("bar.position", "move top bottom left right side"),
     ("power", "energy"),
     ("hardware", "about this machine computer specs specifications"),
     ("omafile", "dotfiles"),
@@ -81,7 +81,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list sensors.temperature", "heat hot"),
     ("list sensors.fans", "rpm cooling noise noisy"),
     ("list gpu.memory_used", "vram gpu video"),
-    ("list system.processes", "processes task manager kill slow lag frozen hangs running"),
+    ("list system.processes", "processes task manager kill slow lag frozen hangs running using memory"),
     ("list network.listening", "open ports"),
     ("list diagnostics.problems", "problems errors crash failed broken wrong health"),
     ("hardware.processor", "cpu"),
@@ -112,7 +112,7 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.accent", "colour color highlight gtk"),
     ("themes", "palette colour"),
     // Input
-    ("input.sensitivity", "mouse pointer cursor"),
+    ("input.sensitivity", "mouse pointer cursor fast"),
     ("input.left_handed", "right click"),
     ("input.scroll_factor", "speed"),
     ("input.touchpad_scroll_factor", "speed"),
@@ -148,17 +148,17 @@ const ALSO: &[(&str, &str)] = &[
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth"),
     ("network.wifi", "wireless wlan airplane flight mode ssid"),
-    ("power.profile", "performance mode saver saving eco economy"),
+    ("power.profile", "performance battery mode saver saving eco economy"),
     ("battery.charge", "percentage level"),
     ("battery.charge_limit", "battery health threshold"),
     ("power.suspend", "sleep hibernate"),
-    ("power.log_out", "logout sign exit"),
+    ("power.log_out", "logout logoff sign exit"),
     ("power.restart", "reboot"),
     ("power.shut_down", "poweroff off turn halt"),
     ("system.restart_needed", "reboot"),
     ("idle.suspend", "sleep"),
-    ("idle.lock", "screen timeout off turn blank"),
-    ("idle.stay_awake", "caffeine sleep"),
+    ("idle.lock", "screen timeout off turn turns blank"),
+    ("idle.stay_awake", "caffeine sleep keep screen on turning"),
     // Apps
     ("defaults.browser", "default web"),
     ("defaults.terminal", "default console shell"),
@@ -169,7 +169,7 @@ const ALSO: &[(&str, &str)] = &[
     // Admin
     ("system.hostname", "computer device name"),
     ("system.formats", "language locale region format 24 hour clock currency"),
-    ("system.timezone", "location"),
+    ("system.timezone", "location change"),
     ("system.network_time", "ntp time sync"),
     ("system.snapshot", "backup restore recovery rollback"),
     ("system.kernel", "linux version"),
@@ -513,6 +513,7 @@ const ASIDE: &[&str] = &[
     "make",
     "manager",
     "my",
+    "not",
     "off",
     "open",
     "options",
@@ -522,10 +523,13 @@ const ASIDE: &[&str] = &[
     "setting",
     "settings",
     "the",
+    "too",
     "turn",
     "use",
+    "what",
     "where",
     "with",
+    "working",
 ];
 
 /// The places that have the most telling words of a query, for one that no place has all of: of
@@ -536,7 +540,9 @@ fn closest(query: &[String]) -> Vec<Found> {
     for asked in query.iter().filter(telling) {
         let has = |words: &[String]| words.iter().any(|word| word.starts_with(asked.as_str()));
         let part = |place: &Place| match () {
-            _ if has(&place.label) || has(&place.also) => 1.0,
+            _ if has(&place.label) => 1.0,
+            // Of two that fit alike, the one that is called so.
+            _ if has(&place.also) => 0.95,
             _ if has(&place.about) => 0.5,
             _ => 0.0,
         };
@@ -780,6 +786,26 @@ mod tests {
         assert!(labels("save settings").contains(&"Save settings to a file"));
         // The page about the machine, not the first setting that tells about something.
         assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
+    }
+
+    #[test]
+    fn search_understands_whole_phrases() {
+        for (query, hub, label) in [
+            ("disk full", Hub::Disks, "Disks"),
+            ("battery saver", Hub::Power, "Power profile"),
+            ("what is using memory", Hub::Monitor, "Busiest programs"),
+            ("microphone not working", Hub::Sound, "Microphone volume"),
+            ("mouse too fast", Hub::Input, "Pointer speed"),
+            ("keep screen on", Hub::Idle, "Stay awake"),
+            ("stop screen from turning off", Hub::Idle, "Stay awake"),
+            ("screen turns off", Hub::Idle, "Lock the screen after"),
+            ("change my password", Hub::Accounts, "Password"),
+            ("change time", Hub::System, "Time zone"),
+            ("log off", Hub::Power, "Log out"),
+            ("move the bar", Hub::Bar, "Position"),
+        ] {
+            assert_eq!(first(query), Some((hub, label)), "{query}: {:?}", find(query));
+        }
     }
 
     #[test]

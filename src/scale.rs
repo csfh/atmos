@@ -71,8 +71,17 @@ impl Scale {
         self.usual.filter(|usual| (self.place(*usual) - place).abs() <= near).unwrap_or_else(|| self.at(place))
     }
 
+    /// Where a slider goes that was at `had` and is moved to `to`. One that was set past its end elsewhere, such
+    /// as a volume of 125%, stays there: more of it would make it less.
+    pub fn moved(&self, had: f64, to: f64) -> f64 {
+        if had > self.max && to >= self.max || had < self.min && to <= self.min { had } else { to }
+    }
+
     /// The value some steps up or down from one.
     pub fn stepped(&self, from: f64, steps: f64) -> f64 {
+        if steps > 0.0 && from > self.max || steps < 0.0 && from < self.min {
+            return from;
+        }
         if self.stops.is_empty() {
             return self.snap(from + steps * self.step);
         }

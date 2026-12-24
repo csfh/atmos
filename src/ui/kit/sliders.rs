@@ -61,7 +61,7 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
         .on_step_limit(move |s: &mut AppState, most, tx| {
             tx.instant();
             let now = s.moved(&by_limit).or(s.level(&by_limit)).unwrap_or(value);
-            let end = if most { ends.max } else { ends.min };
+            let end = ends.moved(now, if most { ends.max } else { ends.min });
             if end != now {
                 s.nudge(&by_limit, end);
             }
@@ -97,7 +97,7 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
                 Phase::Move => {
                     let start = f64::from(d.start_x);
                     let grab = if on_knob(start, ratio) { start - half - ratio * travel } else { 0.0 };
-                    s.drag = Some((lever.clone(), at(f64::from(d.x) - grab)));
+                    s.drag = Some((lever.clone(), scale.moved(had, at(f64::from(d.x) - grab))));
                     tx.instant();
                 }
                 Phase::Up => {

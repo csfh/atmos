@@ -424,3 +424,50 @@ fn a_slider_marks_and_catches_what_is_usual() {
         }
     }
 }
+
+/// Set elsewhere, a value can be past the end of its slider. More of it must not make it less.
+#[test]
+fn more_of_what_is_past_the_end_is_not_less() {
+    let most = |metric: Metric| metric.range().unwrap().1;
+    for (metric, hub) in [
+        (Metric::AudioVolume, Hub::Sound),
+        (Metric::WindowsGapsIn, Hub::Windows),
+        // Of those with their own stops.
+        (Metric::IdleLock, Hub::Idle),
+    ] {
+        let past = most(metric) * 1.25;
+        let open = || {
+            let mut s = machine(hub);
+            s.metrics.put(metric, reading(State::Ok, [(String::new(), past)]));
+            app(s, (1040.0, 1600.0))
+        };
+        let slider = format!("{}-slider", metric.name());
+        for (pressed, want) in [(Key::Right, None), (Key::End, None), (Key::PageUp, None), (Key::Left, Some(()))] {
+            let mut rt = open();
+            for _ in 0..90 {
+                if !rt.elements().iter().any(|e| e.focused && e.path.ends_with(&slider)) {
+                    key(&mut rt, Key::Tab);
+                }
+            }
+            key(&mut rt, pressed.clone());
+            let now = rt.state.moved(&metric.into());
+            assert_eq!(now.map(|_| ()), want, "{metric:?} {pressed:?}: {now:?}");
+            assert!(now.is_none_or(|now| now <= most(metric)));
+        }
+        // A knob that is taken and hardly moved stays, too, and goes back from there.
+        let mut rt = open();
+        let [x, y, w, h] = rect_of(&rt, &format!("/{slider}/knob"));
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        rt.pointer_down(x, y);
+        rt.pointer_move(x + 6.0, y);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.moved(&metric.into()), Some(past), "{metric:?}");
+        rt.pointer_up(x + 6.0, y);
+        settle(&mut rt);
+        assert!(rt.state.metrics.unsent.iter().all(|a| a["key"] != metric.name()));
+        rt.pointer_down(x, y);
+        rt.pointer_move(x - 60.0, y);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.state.moved(&metric.into()).unwrap() < most(metric), "{metric:?}");
+    }
+}

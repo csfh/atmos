@@ -7,7 +7,7 @@ use super::{bytes, entries};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, EnvironmentVariablesRow, HooksScriptsRow,
-    Offered, SoftwarePackagesRow, SoftwareUpdatesRow,
+    Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State,
 };
 use crate::pages::{Button, Does, Entry, Mark, Pick};
 use crate::state::{AppState, Field};
@@ -56,6 +56,10 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
 /// The apps that are always in the dock, in its order, and a menu of the others.
 pub fn docked(s: &AppState) -> Vec<Entry> {
     let (pinned, apps) = (s.docked(), s.metrics.table::<AppsInstalledRow>());
+    if s.metrics.get(Metric::DockPinned).state == State::Unavailable {
+        // There is no dock to add one to.
+        return Vec::new();
+    }
     let others = apps.iter().filter(|app| !pinned.contains(&app.id));
     let others = others.map(|app| Offered { icon: app.icon.clone(), ..Offered::new(&*app.id, &*app.name) });
     let add = Pick {

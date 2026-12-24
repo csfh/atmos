@@ -146,7 +146,9 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
             }
             continue;
         }
-        if matches!(item, Item::Run(run) if pages::is_needless(u.s, run.action)) {
+        if matches!(item, Item::Run(run) if pages::is_needless(u.s, run.action))
+            || matches!(item, Item::Note(note) if pages::is_idle(u.s, note))
+        {
             continue;
         }
         // Charts and displays have a card each, so what is said of all of them stands on the page itself.

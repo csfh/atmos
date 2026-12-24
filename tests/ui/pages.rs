@@ -888,3 +888,32 @@ fn apps_of_the_dock_are_moved() {
     press(&mut rt, "take-back");
     assert_eq!(asked(&mut rt), moved("foot", 0));
 }
+
+/// How apps of the dock are moved is said where there are several, and none can be added where there is no dock. The
+/// next time the page keeps the room for what there is.
+#[test]
+fn the_dock_offers_only_what_can_be_done() {
+    let table =
+        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
+    let none = Reading { reason: Some("there is no dock".into()), ..reading(State::Unavailable, []) };
+    let pinned = |ids: &[&str]| table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
+    for (now, moves, adds) in [
+        (pinned(&[]), false, true),
+        (pinned(&["a"]), false, true),
+        (pinned(&["a", "b"]), true, true),
+        (none, false, false),
+    ] {
+        let mut s = machine(Hub::Bar);
+        s.metrics.put(Metric::AppsInstalled, table(json!([])));
+        s.metrics.put(Metric::DockPinned, now);
+        let mut rt = app(s, (1040.0, 2400.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let has = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|text| plain(text).starts_with(what));
+        assert_eq!((has(&rt, "Drag an app"), has(&rt, "Add an app")), (moves, adds));
+        rt.state.metrics.put(Metric::DockPinned, reading(State::Pending, []));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(has(&rt, "Drag an app"), moves, "while it is read");
+    }
+}

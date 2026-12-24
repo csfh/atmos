@@ -56,6 +56,9 @@ pub fn of(hub: Hub) -> &'static [Section] {
 
 // Overview
 
+/// Only shown where there are several.
+pub const MOVE_APPS: &str = "Drag an app by its icon to move it, or right-click it.";
+
 /// The share of a program is of one thread, that of the machine is of all.
 const FULL: &str = "A program that keeps one processor thread fully busy shows 100%.";
 
@@ -240,7 +243,7 @@ page! { BAR
         set(M::DockBackground, "Dock background", "Automatic is clear until a window opens, then glassy."),
     ]
     "Apps in the dock" [
-        Item::Note("Drag an app by its icon to move it, or right-click it."),
+        Item::Note(MOVE_APPS),
         list(&[M::DockPinned, M::AppsInstalled], lists::docked, "No apps in the dock").item(),
     ]
 }

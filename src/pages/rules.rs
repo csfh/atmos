@@ -1,5 +1,6 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
+use super::hubs::MOVE_APPS;
 use super::{Found, absent};
 use crate::hub::Hub;
 use crate::metrics::{Action, DisplaysConnectedRow, InputDevicesRow, Metric, State};
@@ -112,6 +113,21 @@ pub fn is_needless(s: &AppState, action: Action) -> bool {
         State::Pending => !had_several_displays(s),
         // Those that are off count too, as they do for the room that is kept.
         _ => s.metrics.table::<DisplaysConnectedRow>().len() == 1,
+    }
+}
+
+/// Whether a note has nothing to be about, so that it is left out: a single app of the dock can't be moved.
+pub fn is_idle(s: &AppState, note: &str) -> bool {
+    if note != MOVE_APPS {
+        return false;
+    }
+    match s.metrics.get(Metric::DockPinned).state {
+        State::Pending => {
+            // As many as there were the last time, below the row that adds one.
+            let key = crate::ui::page::room_key(Hub::Bar, "list dock.pinned");
+            s.prefs.lists.get(&key).is_some_and(|room| room.rows < 3)
+        }
+        _ => s.docked().len() < 2,
     }
 }
 

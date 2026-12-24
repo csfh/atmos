@@ -1064,3 +1064,32 @@ fn a_page_found_says_why() {
         assert!(!rt.elements().iter().any(|e| e.path.ends_with(" about")), "{query}");
     }
 }
+
+/// So does a setting that is found by the line below its name. Its tooltip has all of that, and where it is.
+#[test]
+fn a_setting_found_says_why() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    for (query, key, why) in [
+        ("evening", "displays.night_light", "…your eyes in the evening"),
+        ("programs", "tweaks.swappiness", "…values keep programs in…"),
+        ("programs", "power.lock", "Your programs keep running"),
+        // By its section, which has no room beside the page.
+        ("borders", "windows.gaps_in", "Gaps, borders, and corners"),
+        // By its name.
+        ("swappiness", "tweaks.swappiness", "Tweaks"),
+        ("updates", "system.restart_needed", "System / Updates"),
+        // By another name, which stands nowhere.
+        ("clock", "system.formats", "System / Time and region"),
+    ] {
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        let below = rt.elements().into_iter().find(|e| e.path.contains(key) && e.path.ends_with(" page"));
+        let below = below.unwrap_or_else(|| panic!("{query}: {:?}", rt.state.found()));
+        assert_eq!(below.text.as_deref(), Some(why), "{query}");
+        assert!(below.rect[2] <= 154.0, "{query}: {:?}", below.rect);
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(&mut rt);
+    }
+}

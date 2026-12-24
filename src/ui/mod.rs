@@ -750,9 +750,18 @@ fn found_item(u: &Ui, found: Found) -> El {
         section if found.is_service() => section.to_string(),
         section => format!("{} / {section}", found.hub.label()),
     };
-    // The page alone where there is no room for both. The tooltip has the rest.
-    let fits = rune::text::advance(&place, type_::CAPTION) <= FOUND;
-    let shown = if fits { place.clone() } else { found.hub.label().to_string() };
+    let query = &u.s.search_query;
+    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= FOUND;
+    let why = pages::found_in(&found, query, fits);
+    // Only one of them where there is no room for both: the page, unless the other is what was looked for. Its
+    // icon is that of the page, and the tooltip has all of it.
+    let by_section = || !pages::marks(found.section, query, 5).is_empty();
+    let shown = match &why {
+        Some((part, _)) => part.clone(),
+        None if fits(&place) => place.clone(),
+        None if found.thing.is_none() && fits(found.section) && by_section() => found.section.to_string(),
+        None => found.hub.label().to_string(),
+    };
     let page = || icon(icons::hub(found.hub), 16.0).key("icon").color(p.text_tertiary);
     let picture = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
@@ -761,6 +770,7 @@ fn found_item(u: &Ui, found: Found) -> El {
         Some(Look::Page | Look::Keys(_)) | None => None,
     };
     let spoken = format!("{}, in {place}", found.name());
+    let place = why.as_ref().map_or(place.clone(), |(_, sentence)| format!("{place}: {sentence}."));
     // What was looked for is the keys. They are all on the same page.
     let (place, shown, spoken) = match found.thing.as_ref().map(|thing| &thing.look) {
         Some(Look::Keys(keys)) => {

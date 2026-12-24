@@ -30,6 +30,16 @@ impl Found {
     }
 }
 
+/// What stands below the name of what has this key on a page, or nothing.
+pub fn hint_of(hub: Hub, key: &str) -> &'static str {
+    let item = of(hub).iter().flat_map(|section| section.items).find(|item| item.key() == key);
+    match item {
+        Some(Item::Set(_, _, hint) | Item::With(_, _, hint, _)) => hint,
+        Some(Item::Run(run)) => run.hint,
+        _ => "",
+    }
+}
+
 /// Something of this machine that has a name, such as a device or an app.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Thing {

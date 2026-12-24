@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, home_of, list_of, of, sought, theme_place};
+use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, sought, theme_place};
 use crate::hub::Hub;
 use crate::metrics::{AppearanceThemesRow, Metric, Offered};
 use crate::state::AppState;
@@ -619,6 +619,29 @@ pub fn told_by(hub: Hub, query: &str, fits: impl Fn(&str) -> bool) -> Option<Str
         Some(part) if !fits(whole) => super::words::capital(part),
         _ => whole.into(),
     })
+}
+
+/// What a setting is found by when neither its name nor its place says so: the sentence below its name that has
+/// a word of the query, and as many of its words around that one as `fits` allows.
+pub fn found_in(found: &Found, query: &str, fits: impl Fn(&str) -> bool) -> Option<(String, String)> {
+    let key = found.key.as_ref().filter(|_| found.thing.is_none())?;
+    let has = |text: &str, word: &str| !marks(text, word, 5).is_empty();
+    let around = [found.name(), found.section, found.hub.label()];
+    let mut unsaid = query.split_whitespace().filter(|word| !around.iter().any(|text| has(text, word)));
+    let hint = what_it_is(hint_of(found.hub, key));
+    let (sentence, asked) = unsaid.find_map(|word| Some((hint.split(". ").find(|part| has(part, word))?, word)))?;
+    let sentence = sentence.trim().trim_end_matches('.');
+    let words: Vec<&str> = sentence.split(' ').collect();
+    let at = words.iter().position(|word| has(word, asked))?;
+    let part = |from: usize, to: usize| {
+        let [before, after] = [from > 0, to < words.len()].map(|cut| if cut { "…" } else { "" });
+        let part = words[from..to].join(" ");
+        format!("{before}{}{after}", if to < words.len() { part.trim_end_matches(',') } else { &part })
+    };
+    // From as far before it as there is room for, on to as far after it.
+    let from = (0..=at).find(|&from| fits(&part(from, at + 1)))?;
+    let to = (at + 1..=words.len()).rev().find(|&to| fits(&part(from, to)))?;
+    Some((part(from, to), sentence.to_string()))
 }
 
 /// Where the words of a query are in a name, as byte ranges from first to last: where a word starts

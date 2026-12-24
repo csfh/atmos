@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "326f11ff3935";
+pub const CATALOGUE: &str = "854c318e5213";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -269,6 +269,10 @@ pub enum Metric {
     NetworkWifiNetworks,
     /// `notifications.do_not_disturb`, a toggle
     NotificationsDoNotDisturb,
+    /// `power.firmware_settings`, a fact
+    PowerFirmwareSettings,
+    /// `power.hibernation`, a fact
+    PowerHibernation,
     /// `power.profile`, a choice
     PowerProfile,
     /// `profiles.saved`, a table
@@ -537,6 +541,8 @@ impl Metric {
         Metric::NetworkWifiName,
         Metric::NetworkWifiNetworks,
         Metric::NotificationsDoNotDisturb,
+        Metric::PowerFirmwareSettings,
+        Metric::PowerHibernation,
         Metric::PowerProfile,
         Metric::ProfilesSaved,
         Metric::SecurityFingerprint,
@@ -721,6 +727,8 @@ impl Metric {
             Metric::NetworkWifiName => "network.wifi_name",
             Metric::NetworkWifiNetworks => "network.wifi_networks",
             Metric::NotificationsDoNotDisturb => "notifications.do_not_disturb",
+            Metric::PowerFirmwareSettings => "power.firmware_settings",
+            Metric::PowerHibernation => "power.hibernation",
             Metric::PowerProfile => "power.profile",
             Metric::ProfilesSaved => "profiles.saved",
             Metric::SecurityFingerprint => "security.fingerprint",
@@ -906,6 +914,8 @@ impl Metric {
             Metric::NetworkWifiName => Kind::Text,
             Metric::NetworkWifiNetworks => Kind::Table,
             Metric::NotificationsDoNotDisturb => Kind::Toggle,
+            Metric::PowerFirmwareSettings => Kind::Fact,
+            Metric::PowerHibernation => Kind::Fact,
             Metric::PowerProfile => Kind::Choice,
             Metric::ProfilesSaved => Kind::Table,
             Metric::SecurityFingerprint => Kind::Text,
@@ -1385,6 +1395,8 @@ pub enum Action {
     NotificationsTest,
     OmafileSave,
     OmafileUse,
+    PowerFirmware,
+    PowerHibernate,
     PowerLock,
     PowerLogOut,
     PowerRestart,
@@ -1471,6 +1483,8 @@ impl Action {
         Action::NotificationsTest,
         Action::OmafileSave,
         Action::OmafileUse,
+        Action::PowerFirmware,
+        Action::PowerHibernate,
         Action::PowerLock,
         Action::PowerLogOut,
         Action::PowerRestart,
@@ -1557,6 +1571,8 @@ impl Action {
             Action::NotificationsTest => "notifications.test",
             Action::OmafileSave => "omafile.save",
             Action::OmafileUse => "omafile.use",
+            Action::PowerFirmware => "power.firmware",
+            Action::PowerHibernate => "power.hibernate",
             Action::PowerLock => "power.lock",
             Action::PowerLogOut => "power.log_out",
             Action::PowerRestart => "power.restart",

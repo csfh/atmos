@@ -436,8 +436,10 @@ page! { POWER
     "Lock, suspend, and shut down" [
         run(Action::PowerLock, "Lock", "Locks the screen. Your programs keep running.", "Lock").item(),
         run(Action::PowerSuspend, "Suspend", "Puts the machine to sleep. Your programs stay open.", "Suspend").item(),
+        run(Action::PowerHibernate, "Hibernate", "Turns the machine off. Your programs are open again when you start it.", "Hibernate").item(),
         run(Action::PowerLogOut, "Log out", "Closes your programs. The machine stays on.", "Log out").confirm(CLOSES).item(),
         run(Action::PowerRestart, "Restart", "Closes your programs, and starts the machine again.", "Restart").confirm(CLOSES).item(),
+        run(Action::PowerFirmware, "Restart into firmware settings", "Opens the BIOS or UEFI settings when the machine starts again.", "Restart").confirm(CLOSES).item(),
         run(Action::PowerShutDown, "Shut down", "Closes your programs, and turns the machine off.", "Shut down").confirm(CLOSES).item(),
     ]
     "Related" [Item::Link(Hub::Idle)]

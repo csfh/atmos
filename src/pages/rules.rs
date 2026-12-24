@@ -32,6 +32,8 @@ pub fn told_with(metric: Metric) -> &'static [Metric] {
         Metric::CaptureRecording => &[Metric::CaptureRecordingTime],
         Metric::AppearanceWallpaperIntros => &[Metric::WindowsAnimations],
         Metric::AppsInstalled => &[Metric::DockPinned],
+        // Of the buttons on its page.
+        Metric::PowerProfile => &[Metric::PowerHibernation, Metric::PowerFirmwareSettings],
         Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],
         _ if for_touchpads(metric) => &[Metric::InputDevices],
         _ => &[],
@@ -222,6 +224,7 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     let silent = |volume| s.metrics.number(volume) == Some(0.0);
     // It is there in all other cases, as far as anyone knows.
     let without = |radio| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.ends_with(" adapter"));
+    let cannot = |metric| s.metrics.get(metric).state == State::Unavailable;
     let no_microphone = || has_no(s, Metric::AudioMicrophoneMuted, "microphone");
     let no_speakers = || has_no(s, Metric::AudioMuted, "speakers or headphones");
     match action {
@@ -237,6 +240,14 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {
             Some("Turn on Bluetooth first.")
         }
+        Action::PowerHibernate if cannot(Metric::PowerHibernation) => {
+            // atmosd has two reasons.
+            Some(match s.metrics.get(Metric::PowerHibernation).reason.as_deref() {
+                Some("sleep is turned off") => "Sleep is turned off on this machine.",
+                _ => "Run omarchy-hibernation-setup in a terminal first.",
+            })
+        }
+        Action::PowerFirmware if cannot(Metric::PowerFirmwareSettings) => Some("Needs a machine with UEFI firmware."),
         Action::AudioTestMicrophone if no_microphone() => Some("Needs a microphone."),
         Action::AudioTest | Action::AudioTestMicrophone if no_speakers() => Some("Needs speakers or headphones."),
         Action::AudioTestMicrophone if on(Metric::AudioMicrophoneMuted) => Some("Turn off Mute microphone first."),

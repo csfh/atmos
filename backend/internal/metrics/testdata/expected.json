@@ -128,6 +128,8 @@
   "network.wifi_name": {"values":{"":"Home: attic"}},
   "network.wifi_networks": {"rows":[{"connected":true,"name":"Home: attic","saved":true,"secure":true,"signal":64},{"connected":false,"name":"Neighbour","saved":false,"secure":true,"signal":90},{"connected":false,"name":"Cafe","saved":false,"secure":false,"signal":30}]},
   "notifications.do_not_disturb": {"values":{"":true}},
+  "power.firmware_settings": {"values":{"":"Available"}},
+  "power.hibernation": {"values":{"":"Available"}},
   "power.profile": {"values":{"":"power-saver"}},
   "profiles.saved": {"rows":[{"active":true,"differs":"","name":"Day","settings":2},{"active":false,"differs":"windows.border","name":"Night","settings":1}]},
   "security.fingerprint": {"values":{"":"Not set up"}},

@@ -983,6 +983,12 @@ $ omarchy-system logout
 ## power.shut_down []
 $ omarchy-system shutdown
 
+## power.firmware []
+$ omarchy-system firmware
+
+## power.hibernate []
+$ systemctl hibernate
+
 ## profiles.save [name:Evening]
 logs: Evening
 /home/user/.config/atmos/profiles/Evening.json

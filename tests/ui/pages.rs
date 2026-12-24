@@ -962,3 +962,43 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     settle(&mut rt);
     assert_eq!(menu(&mut rt), ["Copy name", "Copy details"], "there is no dock");
 }
+
+/// What a machine can't do is told in the row of its button, which can't be pressed then.
+#[test]
+fn a_machine_that_cannot_hibernate_says_why() {
+    let mut s = machine(Hub::Power);
+    for metric in [Metric::PowerHibernation, Metric::PowerFirmwareSettings] {
+        s.metrics.put(metric, single(State::Ok, Value::Text("Available".into())));
+    }
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "power.hibernate button");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "power.hibernate", "value": {}}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    // That one closes everything, and asks first.
+    press(&mut rt, "power.firmware button");
+    assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
+
+    for (reason, says) in [
+        ("hibernation is not set up", "Run omarchy-hibernation-setup in a terminal first."),
+        ("sleep is turned off", "Sleep is turned off on this machine."),
+    ] {
+        let mut s = machine(Hub::Power);
+        let none = |reason: &str| Reading { reason: Some(reason.into()), ..reading(State::Unavailable, []) };
+        s.metrics.put(Metric::PowerHibernation, none(reason));
+        s.metrics.put(Metric::PowerFirmwareSettings, none("no UEFI firmware"));
+        let mut rt = app(s, (1040.0, 1200.0));
+        let texts: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
+        for says in [says, "Needs a machine with UEFI firmware."] {
+            assert!(texts.iter().any(|text| text == says), "{says}: {texts:?}");
+        }
+        for button in ["power.hibernate button", "power.firmware button"] {
+            if let Some((x, y)) = rt.find(button) {
+                rt.pointer_move(x, y);
+                rt.pointer_down(x, y);
+                rt.pointer_up(x, y);
+                settle(&mut rt);
+            }
+        }
+        assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_none());
+    }
+}

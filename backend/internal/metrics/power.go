@@ -24,6 +24,8 @@ func init() {
 		Write:   func(h *Host, profile string) error { return h.Run("omarchy-powerprofiles-set", "autodetect", profile) },
 		Keep:    500,
 	})
+	Register(Fact{Name: "power.hibernation", Read: hibernation})
+	Register(Fact{Name: "power.firmware_settings", Read: firmwareSettings})
 	Register(Timeseries{
 		Name: "battery.charge", Unit: Percent, Every: 30 * time.Second,
 		Read: One(func(h *Host) (float64, error) { return batteryNumber(h, "Percentage") }),
@@ -73,10 +75,32 @@ func init() {
 		"power.lock": {"omarchy-system-lock"}, "power.suspend": {"systemctl", "suspend"},
 		// These close the apps first, in a unit of their own, and tell by themselves if they fail.
 		"power.log_out": {"omarchy-system", "logout"}, "power.restart": {"omarchy-system", "reboot"},
-		"power.shut_down": {"omarchy-system", "shutdown"},
+		"power.shut_down": {"omarchy-system", "shutdown"}, "power.firmware": {"omarchy-system", "firmware"},
+		"power.hibernate": {"systemctl", "hibernate"},
 	} {
 		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) { return "", h.Run(run[0], run[1:]...) }})
 	}
+}
+
+// available is what is said of what this machine can do. What it can't has a reason.
+const available = "Available"
+
+// hibernation is whether the machine can hibernate, as Omarchy finds out for its own menu.
+func hibernation(h *Host) (string, error) {
+	if h.Exists("/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf") {
+		return "", Absent("sleep is turned off")
+	}
+	if _, err := h.Command("omarchy-hibernation-available"); err != nil {
+		return "", Absent("hibernation is not set up")
+	}
+	return available, nil
+}
+
+func firmwareSettings(h *Host) (string, error) {
+	if !h.Exists("/sys/firmware/efi") {
+		return "", Absent("no UEFI firmware")
+	}
+	return available, nil
 }
 
 func powerProfile(h *Host) (string, error) {

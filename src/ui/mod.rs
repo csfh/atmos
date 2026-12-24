@@ -773,7 +773,9 @@ fn found_item(u: &Ui, found: Found) -> El {
         _ => (place, shown, spoken),
     };
     let by_keys = found.is_shortcut() && !found.is_all();
-    let below = text(shown).font(type_::CAPTION).color(p.t.text_secondary);
+    // A section is found by its name, too.
+    let query = if found.thing.is_some() { "" } else { &u.s.search_query };
+    let below = kit::marked(p, &shown, query, 5).font(type_::CAPTION).color(p.t.text_secondary);
     row()
         .key(found.row())
         .w_full()

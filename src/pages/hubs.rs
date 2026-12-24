@@ -597,16 +597,16 @@ page! { ACCOUNTS
 page! { SECURITY
     "Network access" [
         set(M::SecurityFirewall, "Firewall", "Blocks incoming connections you haven't allowed. Asks for your password."),
-        set(M::SecuritySshServer, "SSH server", "Lets other machines sign in to this one. Asks for your password."),
-        run(Action::SecuritySetUpSsh, "Set up SSH", "Choose who can sign in over SSH. Opens in a terminal window.", "Set up").item(),
+        run(Action::SecuritySetUpSsh, "Set up SSH", "Adds a key for signing in, turns off passwords for SSH, and opens the firewall. Opens in a terminal window.", "Set up").item(),
+        set(M::SecuritySshServer, "SSH server", "Lets other machines sign in to this one. Use Set up SSH first. Asks for your password."),
     ]
     "Sign-in methods" [
-        with(M::SecurityFingerprint, "Fingerprint", "Use your fingerprint instead of your password.", &[
+        with(M::SecurityFingerprint, "Fingerprint", "Approves system changes and unlocks the screen instead of your password.", &[
             (While::Says("Not set up"), run(Action::SecuritySetUpFingerprint, "Set up a fingerprint", "", "Set up")),
             (While::Says("Set up"), run(Action::SecurityRemoveFingerprint, "Remove the fingerprint", "", "Remove")
                 .confirm("You will need your password again.")),
         ]),
-        with(M::SecurityKey, "Security key", "Use a hardware key instead of your password.", &[
+        with(M::SecurityKey, "Security key", "Approves system changes instead of your password, but doesn't unlock the screen.", &[
             (While::Says("Not set up"), run(Action::SecuritySetUpKey, "Set up a security key", "", "Set up")),
             (While::Says("Set up"), run(Action::SecurityRemoveKey, "Remove the security key", "", "Remove")
                 .confirm("You will need your password again.")),

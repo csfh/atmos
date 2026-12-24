@@ -1518,12 +1518,13 @@ mod tests {
     #[test]
     fn what_only_asks_for_the_password_is_not_about_it() {
         let labels = |query: &str| find(query).into_iter().map(|found| found.label).collect::<Vec<_>>();
-        // The last two are there to use instead.
+        // SSH is set up to do without, and the last two are there to use instead.
         let about = [
             "Accounts",
             "Password",
             "Skip password prompts",
             "Connect to another network",
+            "Set up SSH",
             "Fingerprint",
             "Security key",
         ];

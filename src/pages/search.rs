@@ -150,7 +150,7 @@ const ALSO: &[(&str, &str)] = &[
     ("network.dns", "servers resolver nameserver"),
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth"),
-    ("network.wifi", "wireless wlan airplane flight mode ssid"),
+    ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify"),
     ("power.profile", "performance battery mode saver saving eco economy"),
     ("battery.charge", "percentage level"),
     ("battery.charge_limit", "battery health threshold"),
@@ -324,6 +324,7 @@ fn look_for(query: &str) -> Vec<Found> {
     let query = subject(query);
     let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
     let found = guess(meant(query), |query| by(query, &[mistyped]));
+    let found = guess(found, misspelled);
     guess(found, |query| closest(&joined(&whole(query))))
 }
 
@@ -764,6 +765,39 @@ fn rank(place: &Place, query: &[String], means: Means) -> Option<usize> {
     })
 }
 
+/// Finds what is called what is asked for but for a letter near the start of a word, or in a short one. Only
+/// names are looked at: among all that is told of them, some word is always close.
+fn misspelled(query: &str) -> Vec<Found> {
+    let query = whole(query);
+    let means: Means = |asked, word| word.starts_with(asked) || slipped(asked, word);
+    let called =
+        |place: &&Place| query.iter().all(|asked| place.label.iter().chain(&place.also).any(|word| means(asked, word)));
+    let named: Vec<_> = PLACES.iter().filter(called).map(|place| &place.found).collect();
+    let mut found = if named.is_empty() { Vec::new() } else { search(&query, means) };
+    found.retain(|found| named.contains(&found));
+    found
+}
+
+/// Whether `asked` is the start of `word`, or all of it if it is short, but for one slip anywhere: a letter
+/// left out, two swapped, or in longer words one too many or a wrong one. A wrong one says the least, or
+/// "printer" would be a pointer.
+fn slipped(asked: &str, word: &str) -> bool {
+    let (asked, word): (Vec<_>, Vec<_>) = (asked.chars().collect(), word.chars().collect());
+    let long = asked.len();
+    let at = asked.iter().zip(&word).take_while(|(a, b)| a == b).count();
+    if long < 4 || at == long || at == word.len() || at == 0 && long < 6 {
+        return false;
+    }
+    let (rest, left) = (&asked[at..], &word[at..]);
+    let fits = |rest: &[char], left: &[char]| if long < 5 { left == rest } else { left.starts_with(rest) };
+    let swapped =
+        matches!((rest, left), ([a, b, rest @ ..], [c, d, left @ ..]) if a == d && b == c && fits(rest, left));
+    fits(rest, &left[1..])
+        || swapped
+        || long >= 6 && fits(&rest[1..], left)
+        || long >= 8 && fits(&rest[1..], &left[1..])
+}
+
 /// Whether `asked` is the start of `word` but for one letter that is wrong, missing or too many,
 /// or two that are swapped. The first two letters are right, or "printer" would be a pointer.
 fn mistyped(asked: &str, word: &str) -> bool {
@@ -1100,6 +1134,27 @@ mod tests {
             ("window", "wide"),
         ] {
             assert!(!mistyped(asked, word), "{asked}");
+        }
+    }
+
+    #[test]
+    fn a_slip_in_a_name_is_understood_anywhere_in_it() {
+        for (query, hub, label) in [
+            ("pssword", Hub::Accounts, "Password"),
+            ("buletooth", Hub::Bluetooth, "Bluetooth"),
+            ("kayboard", Hub::Input, "Keyboard layout"),
+            ("vlume", Hub::Sound, "Volume"),
+            ("tehme", Hub::Appearance, "Theme"),
+            ("powr", Hub::Power, "Power"),
+            ("sond", Hub::Sound, "Sound"),
+            ("wfi", Hub::Network, "Wi-Fi"),
+        ] {
+            let found = find(query);
+            assert!(found.iter().take(4).any(|f| (f.hub, f.label) == (hub, label)), "{query}: {found:?}");
+        }
+        // What isn't here isn't taken for something else.
+        for query in ["printer", "webcam", "hotspot", "camera", "email", "gps", "lid", "ping", "mail"] {
+            assert!(find(query).is_empty(), "{query}: {:?}", find(query));
         }
     }
 

@@ -92,6 +92,17 @@ pub fn list_of(hub: Hub, key: &str) -> Option<&'static List> {
     })
 }
 
+/// The list that is searched together with the one that has this key.
+pub fn searched_with(hub: Hub, key: &str) -> Option<&'static List> {
+    if let Some(other) = list_of(hub, key)?.along {
+        return list_of(hub, other);
+    }
+    of(hub).iter().flat_map(|section| section.items).find_map(|item| match item {
+        Item::List(list) if list.along == Some(key) => Some(list),
+        _ => None,
+    })
+}
+
 /// Where a metric is at home: not on a page that sums up others, unless it is only there. Where it has a row
 /// of its own comes before a drawing that is made of it, such as the preview of the desktop.
 pub fn home_of(metric: Metric) -> Option<Found> {

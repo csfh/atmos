@@ -160,7 +160,7 @@ fn every_field_has_the_menu() {
     right_click(&mut rt, "list keys.shortcuts");
     press(&mut rt, "edit-paste");
     assert_eq!(rt.state.typed("list keys.shortcuts"), "something 27");
-    assert!(texts(&rt).contains(&"1 of 40".into()));
+    assert!(texts(&rt).contains(&"1 of 56".into()));
 
     rt.state.open(Hub::System);
     rt.invalidate();

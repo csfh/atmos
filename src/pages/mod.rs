@@ -117,6 +117,9 @@ pub struct List {
     pub well: bool,
     /// It can be long, so it gets a field to search it.
     pub find: Option<&'static str>,
+    /// The list on its page whose search looks through this one, too, by its key. Where it finds nothing in it,
+    /// this one doesn't show.
+    pub along: Option<&'static str>,
     /// What its rows are in the order of, and what else they can be, by [`Entry::weight`]. Both stand over
     /// the rows, where a press sorts by them, once there are enough rows to search.
     pub orders: Option<[&'static str; 2]>,
@@ -208,6 +211,7 @@ const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, non
         filled: None,
         well: false,
         find: None,
+        along: None,
         orders: None,
         heads: None,
         kept: false,
@@ -298,6 +302,11 @@ impl List {
 
     const fn heads(mut self, rows: &'static str, beside: Columns) -> List {
         self.heads = Some(Heads { rows, beside });
+        self
+    }
+
+    const fn along(mut self, other: &'static str) -> List {
+        self.along = Some(other);
         self
     }
 

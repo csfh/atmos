@@ -270,7 +270,7 @@ page! { INPUT
 
 page! { KEYBINDINGS
     "Desktop shortcuts" [list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").kept().item()]
-    "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").item()]
+    "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").along("list keys.shortcuts").item()]
 }
 
 page! { ACCESSIBILITY

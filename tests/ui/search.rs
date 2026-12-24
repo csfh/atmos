@@ -1191,4 +1191,23 @@ fn the_shortcuts_of_the_window_are_found() {
         let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(name)).unwrap().rect;
         assert!(row[1] > 40.0 && row[1] + row[3] < 700.0, "{asked}: {row:?}");
     }
+
+    // The search on the page looks through both.
+    let mut rt = app(rt.state, (1040.0, 1600.0));
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    press(&mut rt, "list keys.shortcuts");
+    write(&mut rt, "undo");
+    settle(&mut rt);
+    assert!(says(&rt, "Undo the last change") && !says(&rt, "Next page") && says(&rt, "1 of 27"));
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("No match")), "{:?}", texts(&rt));
+    press(&mut rt, "clear");
+    write(&mut rt, "thing 3");
+    settle(&mut rt);
+    assert!(says(&rt, "Thing 3") && !says(&rt, "Atmos shortcuts"));
+    // Its key leads to them also while something else is searched for.
+    let found = Found::own_shortcuts();
+    rt.state.go(&found);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(says(&rt, "Atmos shortcuts") && says(&rt, "Undo the last change"));
 }

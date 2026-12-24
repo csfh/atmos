@@ -92,6 +92,11 @@ impl AppState {
         self.open(found.hub);
         self.sought = if found.thing.is_some() { found.place() } else { found.key.clone() };
         self.scroll_to = found.place().as_deref().map(safe);
+        // What was typed there might hide it.
+        let list = found.key.as_ref().and_then(|key| pages::list_of(found.hub, key));
+        if let Some(other) = list.and_then(|list| list.along) {
+            self.fields.remove(other);
+        }
         if let Some((list, thing)) = found.key.as_ref().zip(found.thing.as_ref()) {
             self.uncover(list, &thing.name);
         }

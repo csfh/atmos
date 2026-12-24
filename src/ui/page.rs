@@ -34,7 +34,7 @@ pub const WIDE: f32 = 1104.0;
 pub fn page(u: &Ui) -> El {
     let hub = u.s.active_hub;
     u.s.looked_at.replace(looked_at(u));
-    let sections = pages::of(hub).iter().enumerate().map(|(i, s)| section(u, i, s));
+    let sections = pages::of(hub).iter().enumerate().filter_map(|(i, s)| section(u, i, s));
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
     let key = page_key(hub);
@@ -78,7 +78,8 @@ fn header(u: &Ui, hub: Hub) -> El {
         .child(text(together(hub.description())).key("subtitle").font(type_::BODY).color(p.t.text_secondary).wrap())
 }
 
-fn section(u: &Ui, i: usize, section: &'static Section) -> El {
+/// Nothing where its lists have nothing to show.
+fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
     let missing = missing(u, section);
     let mut shown: Vec<El> = Vec::new();
     // Rows gather in a card until something is drawn on the page itself.
@@ -202,6 +203,9 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
     if !charted.is_empty() {
         shown.push(charts::together(u, charted));
     }
+    if shown.is_empty() {
+        return None;
+    }
     let body = col().key("body").w_full().gap(space::S3).children(shown.into_iter().map(makes_way));
     let body = body.on_hover_change(|s: &mut AppState, inside, _| {
         s.over = inside.then_some(section);
@@ -209,7 +213,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
     });
     let sought = |item: &Item| matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
     let title = (section.title, section.items.iter().any(sought));
-    makes_way(block(u.p, &format!("section-{i}"), title, aside, body))
+    Some(makes_way(block(u.p, &format!("section-{i}"), title, aside, body)))
 }
 
 /// What a list that its page is there for shows without rows, or None if it has some.
@@ -757,11 +761,21 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         out.push(row(p, &safe(key), list.none));
     }
     let find = list.find.filter(|_| all.len() > pages::SEARCHED);
-    let query = if find.is_some() { s.typed(key).trim().to_lowercase() } else { String::new() };
-    let found = pages::sought(&all, &query);
+    let with = pages::searched_with(s.active_hub, key).filter(|_| !reads);
+    let with = with.map(|other| other.entries(s)).unwrap_or_default();
+    // The key of the search that looks through this list. A short one has none.
+    let search = if find.is_some() { Some(key) } else { list.along.filter(|_| with.len() > pages::SEARCHED) };
+    // What was typed before a list became too short to search, or on the way here, finds and marks nothing.
+    let typed = search.map_or("", |search| s.typed(search));
+    let query = typed.trim().to_lowercase();
+    let every: Vec<&Entry> = all.iter().chain(&*with).collect();
+    let mut found = pages::sought_in(&every, &query);
+    // Those of the other list are drawn with that.
+    let hits = found.len();
+    found.retain(|entry| all.as_ptr_range().contains(&std::ptr::from_ref(*entry)));
     if let Some(what) = find {
         let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
-        let input = field(p, s, key, what, &format!("{what} ({})", all.len()));
+        let input = field(p, s, key, what, &format!("{what} ({})", every.len()));
         let editing = Editing::of(key, move |s: &mut AppState, tx: &mut Tx| {
             crate::ui::kit::no_blank(s.field(&typed));
             // What is found is there at once, and so is its card.
@@ -780,7 +794,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             }
             true
         });
-        let count = (!query.is_empty()).then(|| format!("{} of {}", found.len(), all.len()));
+        let count = (!query.is_empty()).then(|| format!("{hits} of {}", every.len()));
         let clear = move |s: &mut AppState| s.empty_field(&clear);
         let idle = s.typed(key).is_empty() && !s.fields.get(key).is_some_and(|edit| edit.focused);
         let next = s.looked_at.borrow().as_deref() == Some(key);
@@ -793,7 +807,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         let find = editing.menu(u, s.fields.get(key), find);
         // Only as it is typed: a list of processes changes all the time.
         let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
-        let said = match found.len() {
+        let said = match hits {
             _ if !typing => String::new(),
             0 => no_match(s.typed(key)),
             1 => "1 result".into(),
@@ -817,7 +831,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             .child(find.shrink().min_w(0.0))
             .child(with_results);
         out.push(find.child(heard(said)));
-        if found.is_empty() && !all.is_empty() {
+        if hits == 0 {
             let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
                 clear(s);
                 tx.instant();
@@ -833,7 +847,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
-    let beside = Beside { searched: find.is_some(), ..Beside::of(p, &all) };
+    let beside = Beside { typed, ..Beside::of(p, &all) };
     let named = |find: &'static str| find.trim_start_matches("Search ");
     let orders = list.table().zip(list.orders).zip(find).map(|((table, names), find)| (table, names, named(find)));
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
@@ -1067,7 +1081,7 @@ const SHOW: &str = "Show";
 
 /// What the rows of a list keep room for, so that they line up, because others of it have it.
 #[derive(Clone, Copy, Default)]
-struct Beside {
+struct Beside<'a> {
     switches: bool,
     /// Whether some have buttons before their switch.
     both: bool,
@@ -1076,18 +1090,18 @@ struct Beside {
     buttons: f32,
     /// How far the last button of a row goes beyond the edge: see `Paint::quiet_reach`.
     reach: f32,
-    /// Whether the list has its search field, whose words are marked in the rows.
-    searched: bool,
+    /// What was typed into the search that looks through the list, whose words are marked in the rows.
+    typed: &'a str,
 }
 
-impl Beside {
-    fn of(p: Paint, all: &[Entry]) -> Beside {
+impl Beside<'_> {
+    fn of(p: Paint, all: &[Entry]) -> Self {
         let both = all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty());
         let compared = both || all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
         let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of).fold(0.0, f32::max);
         let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
-        Beside { switches, both, buttons, reach: p.quiet_reach(), searched: false }
+        Beside { switches, both, buttons, reach: p.quiet_reach(), typed: "" }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1181,8 +1195,7 @@ fn sorting(p: Paint, key: &str, words: &'static str, now: bool, first: bool) -> 
 /// The rows of one of these entries.
 fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) -> Vec<El> {
     let (s, p, entry) = (u.s, u.p, entries[i]);
-    // What was typed before a list became too short to search, or on the way here, marks nothing.
-    let typed = if beside.searched { s.typed(list) } else { "" };
+    let typed = beside.typed;
     // Devices and programs may tell no name. The buttons must still say what they are for.
     let title = if entry.title.trim().is_empty() { "No name" } else { entry.title.as_str() };
     let key = format!("{list} {}", entry.key);

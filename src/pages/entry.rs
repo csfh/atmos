@@ -362,9 +362,14 @@ pub fn tell_apart(all: &mut [Entry]) {
 /// The rows that a list's own search finds for a lower-case query. If none has every word, those that do but
 /// for a typo. Shortcuts are found by their keys, too, the ones with just these first.
 pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
+    sought_in(&all.iter().collect::<Vec<_>>(), query)
+}
+
+/// The same in the rows of more than one list.
+pub fn sought_in<'a>(all: &[&'a Entry], query: &str) -> Vec<&'a Entry> {
     let by_keys = |chord: &Chord| {
-        let rank = |entry: &'a Entry| Some((entry.keys.iter().filter_map(|keys| chord.rank(keys)).min()?, entry));
-        let mut found: Vec<_> = all.iter().filter_map(rank).collect();
+        let rank = |entry: &&'a Entry| Some((entry.keys.iter().filter_map(|keys| chord.rank(keys)).min()?, *entry));
+        let mut found: Vec<(_, &'a Entry)> = all.iter().filter_map(rank).collect();
         found.sort_by_key(|(rank, _)| *rank);
         found
     };
@@ -377,7 +382,7 @@ pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
     // What is half typed may become a key or a word.
     let mut found: Vec<&Entry> = begun.into_iter().map(|(_, entry)| entry).collect();
     let by_words =
-        all.iter().filter(|entry| entry.matches(query) && !found.iter().any(|had| std::ptr::eq(*had, *entry)));
+        all.iter().copied().filter(|entry| entry.matches(query) && !found.iter().any(|had| std::ptr::eq(*had, *entry)));
     let by_words: Vec<&Entry> = by_words.collect();
     found.extend(by_words);
     if !found.is_empty() || query.is_empty() {
@@ -387,6 +392,6 @@ pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
     if !single.is_empty() {
         return single.into_iter().map(|(_, entry)| entry).collect();
     }
-    let near: Vec<&Entry> = all.iter().filter(|entry| entry.nearly_matches(query)).collect();
-    if near.is_empty() { all.iter().filter(|entry| resembles(&entry.title, query)).collect() } else { near }
+    let near: Vec<&Entry> = all.iter().copied().filter(|entry| entry.nearly_matches(query)).collect();
+    if near.is_empty() { all.iter().copied().filter(|entry| resembles(&entry.title, query)).collect() } else { near }
 }

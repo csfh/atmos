@@ -18,12 +18,18 @@ const (
 	microphone = "@DEFAULT_AUDIO_SOURCE@"
 )
 
-// PipeWire has no D-Bus service, so these are read with its commands on a beat. They keep no
-// history: that would run them every two seconds all day.
+// soundChanges is when to read what is said about sound. PipeWire has no D-Bus service, but its commands
+// tell of changes, such as those that the keys for the volume make. They also tell of each program that
+// plays or asks something, which is of no interest here.
+var soundChanges = Told(polled, func(line string) bool {
+	return strings.Contains(line, " on sink #") || strings.Contains(line, " on source #") || strings.Contains(line, " on server #")
+}, "pactl", "subscribe")
+
+// They keep no history: that would run a command every few seconds all day.
 func init() {
 	for name, device := range map[string]string{"audio.volume": speaker, "audio.microphone_volume": microphone} {
 		Register(Level{
-			Name: name, Unit: Percent, Max: 100, On: Every(polled), Keep: NoHistory,
+			Name: name, Unit: Percent, Max: 100, On: soundChanges, Keep: NoHistory,
 			Read: func(h *Host) (float64, error) { v, _, err := volume(h, device); return v, err },
 			Write: func(h *Host, v float64) error {
 				return h.Run("wpctl", "set-volume", device, fmt.Sprintf("%.0f%%", v))
@@ -32,7 +38,7 @@ func init() {
 	}
 	for name, device := range map[string]string{"audio.muted": speaker, "audio.microphone_muted": microphone} {
 		Register(Toggle{
-			Name: name, On: Every(polled), Keep: NoHistory,
+			Name: name, On: soundChanges, Keep: NoHistory,
 			Read: func(h *Host) (bool, error) { _, muted, err := volume(h, device); return muted, err },
 			Write: func(h *Host, on bool) error {
 				return h.Run("wpctl", "set-mute", device, map[bool]string{true: "1", false: "0"}[on])
@@ -196,7 +202,7 @@ func audioDevice(name, kind, one, set string) Choice {
 		return out, nil
 	}
 	return Choice{
-		Name: name, On: Every(polled), Keep: NoHistory,
+		Name: name, On: soundChanges, Keep: NoHistory,
 		Find: func(h *Host) ([]Option, error) {
 			all, err := nodes(h)
 			return audioOptions(all), err

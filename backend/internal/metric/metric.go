@@ -98,6 +98,9 @@ func (m Metric) check() error {
 		if b, ok := m.When.(beat); ok && b <= 0 {
 			return errors.New("no interval")
 		}
+		if t, ok := m.When.(*teller); ok && (t.every <= 0 || t.about == nil || t.name == "") {
+			return errors.New("it needs an interval, and a program that tells of it")
+		}
 		if s, ok := m.When.(Service); ok && s == "" {
 			return errors.New("no service")
 		}
@@ -165,8 +168,13 @@ func repeats(s []string) bool {
 
 // Beat is how often the metric is read on a clock, or 0 when something else says when.
 func (m Metric) Beat() time.Duration {
-	b, _ := m.When.(beat)
-	return time.Duration(b)
+	switch when := m.When.(type) {
+	case beat:
+		return time.Duration(when)
+	case *teller:
+		return when.every
+	}
+	return 0
 }
 
 // holds is the type of the metric's values.
@@ -327,6 +335,8 @@ func (m Metric) MarshalJSON() ([]byte, error) {
 		out["everyMs"] = time.Duration(when).Milliseconds()
 	case Service:
 		out["on"] = string(when)
+	case *teller:
+		out["everyMs"] = when.every.Milliseconds()
 	}
 	if m.Kind != KindFact && m.Kind != KindTable {
 		out["keep"] = m.Keep

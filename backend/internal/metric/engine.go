@@ -72,6 +72,7 @@ type Engine struct {
 	kick    chan struct{}
 	timeout time.Duration
 	glance  time.Duration
+	trust   time.Duration
 	bus     *bus
 	store   *Store
 
@@ -84,6 +85,7 @@ type Engine struct {
 
 	mu    sync.Mutex
 	slots map[string]*slot
+	ears  map[*teller]*ear
 }
 
 // slot is a metric being read. It is dropped with its last watcher, and its sampler's memory
@@ -115,8 +117,8 @@ type watcher struct {
 // NewEngine reads all under root, which is "" outside tests. store may be nil, for no history.
 func NewEngine(all []Metric, root string, store *Store) *Engine {
 	e := &Engine{
-		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin, glance: glance,
-		store: store, slots: map[string]*slot{},
+		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin, glance: glance, trust: trust,
+		store: store, slots: map[string]*slot{}, ears: map[*teller]*ear{},
 	}
 	e.changes.begin()
 	e.bus = newBus(func(s Service) { e.changed(s) })
@@ -218,6 +220,7 @@ func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
 				}
 			}
 		}
+		e.wake() // for what nobody listens to any more
 	}, nil
 }
 
@@ -281,6 +284,7 @@ func (e *Engine) Get(ctx context.Context, names []string) ([]Reading, error) {
 func (e *Engine) Run(ctx context.Context) {
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
+	defer e.deafen()
 	for {
 		timer.Reset(e.round())
 		select {
@@ -305,7 +309,7 @@ func (e *Engine) round() time.Duration {
 	defer e.mu.Unlock()
 	now := time.Now()
 	host := e.host(now)
-	wait := time.Hour
+	wait := e.listen(now)
 	for _, s := range e.slots {
 		if s.busy {
 			continue // finishing wakes Run
@@ -317,6 +321,9 @@ func (e *Engine) round() time.Duration {
 		if !s.due.After(now) {
 			s.began, s.due, s.busy = now, now.Add(never), true
 			if beat := s.interval(); beat > 0 {
+				if e.hears(s.metric.When, now) {
+					beat = max(beat, untold)
+				}
 				s.due = nextDue(now, beat)
 			} else if _, signals := s.metric.When.(Service); signals && e.root != "" {
 				s.due = now.Add(time.Second) // a fixture can't signal
@@ -452,7 +459,7 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 		if e.store != nil && s.metric.Keep.recorded() {
 			e.store.add(s.metric, s.last)
 		}
-	} else if again := at.Add(retry); s.metric.Beat() == 0 && !gone && again.Before(s.due) {
+	} else if again := at.Add(retry); (s.metric.Beat() == 0 || e.hears(s.metric.When, at)) && !gone && again.Before(s.due) {
 		s.due = again
 	}
 	for w := range s.watchers {

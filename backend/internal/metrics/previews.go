@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -63,6 +64,14 @@ func wallpaperPreviews(h *Host) ([]Row, error) {
 	return rows, nil
 }
 
+// previewsOf is what all previews of a file begin with, whatever was in it.
+func previewsOf(h *Host, file string) string { return h.Home(previews + sum("%s", file) + "-") }
+
+func sum(format string, of ...any) string {
+	id := md5.Sum(fmt.Appendf(nil, format, of...))
+	return hex.EncodeToString(id[:])
+}
+
 var errNoPreview = errors.New("it has no preview")
 
 // previewOf is where the preview of a file is, or would be: then with os.ErrNotExist. A file that
@@ -72,8 +81,7 @@ func previewOf(h *Host, file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id := md5.Sum(fmt.Appendf(nil, "%s\t%d\t%d", file, about.Size(), about.ModTime().UnixNano()))
-	small := h.Home(previews + hex.EncodeToString(id[:]))
+	small := previewsOf(h, file) + sum("%d\t%d", about.Size(), about.ModTime().UnixNano())
 	done, err := os.Stat(h.Path(small))
 	switch {
 	case err != nil:
@@ -109,7 +117,33 @@ func makePreview(h *Host, file, small string) error {
 		// Or it would be tried again with every reading.
 		return errors.Join(err, os.WriteFile(h.Path(small), nil, 0o600))
 	}
-	return os.Rename(unfinished, h.Path(small))
+	if err := os.Rename(unfinished, h.Path(small)); err != nil {
+		return err
+	}
+	dropEarlier(h.Path(h.Home(previews)), path.Base(previewsOf(h, file)), path.Base(small))
+	return nil
+}
+
+// dropEarlier removes the previews that begin like this, except this one and the one before it, which the window
+// shows until it hears of the new one. Every theme draws the icons of all apps again.
+func dropEarlier(dir, begins, except string) {
+	var earlier []os.FileInfo
+	all, _ := os.ReadDir(dir)
+	for _, e := range all {
+		name := e.Name()
+		if !strings.HasPrefix(name, begins) || name == except || strings.HasSuffix(name, ".new") {
+			continue
+		}
+		if about, err := e.Info(); err == nil {
+			earlier = append(earlier, about)
+		}
+	}
+	slices.SortFunc(earlier, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
+	for i, about := range earlier {
+		if i > 0 {
+			_ = os.Remove(path.Join(dir, about.Name()))
+		}
+	}
 }
 
 // tidyPreviews removes old ones, such as those of themes that are gone. One that is still of use is

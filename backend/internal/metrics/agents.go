@@ -22,7 +22,7 @@ func init() {
 	Register(Table{
 		Name: "agents.installed", On: Every(10 * time.Second), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("icon"), FlagColumn("connected"), FlagColumn("can_connect")},
-		Read:    agentList,
+		Read:    agentList, Within: previewing + previewWithin,
 	})
 	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
 		agents, _ := agentList(h)

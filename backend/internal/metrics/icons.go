@@ -12,12 +12,14 @@ import (
 // them at 28 points, which is twice that on a sharp screen.
 const iconSize = 56
 
-// icons finds the pictures that desktop entries name.
+// icons finds the pictures that desktop entries name. It prefers what Omarchy's launcher does, or an app would
+// look different here: a drawing goes first, and among those one of the user, where Omarchy puts icons in the
+// colors of the theme.
 type icons struct {
 	h  *Host
 	in previewer
-	// best has the file to use for each name in the hicolor theme, where every app has to have its
-	// own icon, and vector the drawings of any size.
+	// vector has the drawing for each name in the hicolor theme, where every app has to have its own icon, and
+	// best the picture of the size that suits best.
 	best, vector map[string]string
 }
 
@@ -74,8 +76,11 @@ func (i *icons) of(name string) string {
 		if kind := path.Ext(name); kind == ".png" || kind == ".svg" {
 			name = strings.TrimSuffix(name, kind)
 		}
+		if small := i.drawn(i.vector[name]); small != "" {
+			return small
+		}
 		file = i.best[name]
-		for _, other := range []string{i.vector[name], "/usr/share/pixmaps/" + name + ".png", "/usr/share/pixmaps/" + name + ".svg"} {
+		for _, other := range []string{"/usr/share/pixmaps/" + name + ".png", "/usr/share/pixmaps/" + name + ".svg"} {
 			if file == "" && other != "" && i.h.Exists(other) {
 				file = other
 			}
@@ -87,7 +92,15 @@ func (i *icons) of(name string) string {
 			return file
 		}
 	case ".svg":
-		return i.in.of(file)
+		return i.drawn(file)
 	}
 	return ""
+}
+
+// drawn is a picture of a drawing, or "" while there is none.
+func (i *icons) drawn(file string) string {
+	if file == "" {
+		return ""
+	}
+	return i.in.of(file)
 }

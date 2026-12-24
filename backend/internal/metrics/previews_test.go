@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,9 @@ func TestPreviews(t *testing.T) {
 	write(small, "", now.Add(-25*time.Hour))
 	if got, err := previewOf(h, file); got != small || !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a day after it failed: %q, %v", got, err)
+	}
+	if folder := h.Home(previews); filepath.Dir(small) != filepath.Clean(folder) {
+		t.Errorf("%s is not in %s", small, folder)
 	}
 	write(file, "another", now)
 	if other, _ := previewOf(h, file); other == small || other == "" {
@@ -95,6 +99,21 @@ func TestMakePreview(t *testing.T) {
 			t.Errorf("%s left something unfinished", name)
 		}
 	}
+	// One that changes twice has two, the last of which is of what it is now.
+	file, small := filepath.Join(home, "sea.png"), ""
+	for i := range 2 {
+		at := time.Now().Add(time.Duration(i+1) * time.Hour)
+		if err := os.Chtimes(file, at, at); err != nil {
+			t.Fatal(err)
+		}
+		small, _ = previewOf(h, file)
+		if err := makePreview(h, file, small); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if all, _ := filepath.Glob(previewsOf(h, file) + "*"); len(all) != 2 || !slices.Contains(all, small) {
+		t.Errorf("%v, of which %s is the last", all, small)
+	}
 }
 
 func TestIcons(t *testing.T) {
@@ -123,5 +142,50 @@ func TestIcons(t *testing.T) {
 		if got := icons.of(name); got != want {
 			t.Errorf("%q has %q, not %q", name, got, want)
 		}
+	}
+}
+
+// Every theme draws the icons again. The preview before the last one stays, as the window may still show it.
+func TestEarlierPreviewsGo(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	for name, age := range map[string]int{"a-1": 4, "a-2": 3, "a-3": 2, "a-4": 1, "b-1": 9, "a-5.7.new": 9} {
+		file, at := filepath.Join(dir, name), now.Add(-time.Duration(age)*time.Hour)
+		if err := errors.Join(os.WriteFile(file, []byte("x"), 0o600), os.Chtimes(file, at, at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropEarlier(dir, "a-", "a-4")
+	var left []string
+	all, _ := os.ReadDir(dir)
+	for _, e := range all {
+		left = append(left, e.Name())
+	}
+	if want := []string{"a-3", "a-4", "a-5.7.new", "b-1"}; !slices.Equal(left, want) {
+		t.Errorf("left %v, not %v", left, want)
+	}
+}
+
+// An app looks as it does in Omarchy's launcher: a drawing goes before a picture, and the user's before that of
+// the system. Until there is a preview of it the picture stands in.
+func TestDrawingsGoFirst(t *testing.T) {
+	root := t.TempDir()
+	const system, own = "/usr/share/icons/hicolor/", "/home/user/.local/share/icons/hicolor/"
+	h := metric.NewHost(root, time.Now())
+	put := func(file string) {
+		t.Helper()
+		if err := errors.Join(os.MkdirAll(filepath.Dir(h.Path(file)), 0o700), os.WriteFile(h.Path(file), []byte("x"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, file := range []string{system + "128x128/apps/a.png", system + "scalable/apps/a.svg", own + "scalable/apps/a.svg"} {
+		put(file)
+	}
+	if got, want := newIcons(h).of("a"), system+"128x128/apps/a.png"; got != want {
+		t.Errorf("without a preview: %q, not %q", got, want)
+	}
+	small, _ := previewOf(h, own+"scalable/apps/a.svg")
+	put(small)
+	if got := newIcons(h).of("a"); got != small {
+		t.Errorf("with one: %q, not %q", got, small)
 	}
 }

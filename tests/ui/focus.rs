@@ -71,7 +71,7 @@ fn the_focus_brings_the_tooltip() {
     }
     assert_eq!(seen["nav-sound"], ["Sound"]);
     assert_eq!(seen["back"], ["Back to Home", "Alt", "Left"]);
-    assert_eq!(seen["favorite"], ["Add to Favorites"]);
+    assert_eq!(seen["favorite"], ["Add to Favorites", "Ctrl", "D"]);
 
     // Tab takes it away, and so does Escape. Passing by with the key held shows none.
     for _ in 0..60 {

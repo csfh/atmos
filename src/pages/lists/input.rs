@@ -21,6 +21,7 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
         entry("Previous page", "Ctrl + K"),
         entry("Back", "Alt + Left"),
         entry("Forward", "Alt + Right"),
+        entry("Add or remove a favorite page", "Ctrl + D"),
         entry("Show keyboard shortcuts", "Ctrl + /"),
         entry("Keep a change that needs confirming", "Ctrl + Enter"),
         entry("Undo the last change", "Ctrl + Z"),

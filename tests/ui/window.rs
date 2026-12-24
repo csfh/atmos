@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
+use super::{announced, app, asked, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Span;
 use atmos::{AppState, Hub};
@@ -24,6 +24,33 @@ fn favorites_are_pinned_with_the_star() {
     press(&mut rt, "nav-favorites");
     press(&mut rt, "open-sound");
     assert_eq!(rt.state.active_hub, Hub::Sound);
+}
+
+/// Ctrl+D does what the star does, wherever the focus is, and says so to whoever can't see the star.
+#[test]
+fn a_page_is_made_a_favorite_from_the_keyboard() {
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let starred = |rt: &mut Runtime<AppState>| {
+        rt.key(KeyEvent { key: Key::Command('d'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
+        settle(rt);
+        (rt.state.prefs.favorites().collect::<Vec<_>>(), announced(rt).join(" "))
+    };
+    assert_eq!(starred(&mut rt), (vec![Hub::Sound], "Added to Favorites".into()));
+    assert_eq!(starred(&mut rt), (vec![], "Removed from Favorites".into()));
+    press(&mut rt, "nav-displays");
+    assert_eq!(announced(&rt).join(" "), "", "that was about another page");
+    assert_eq!(starred(&mut rt).0, [Hub::Displays]);
+    // Home and Favorites list them, and can't be one.
+    press(&mut rt, "nav-home");
+    assert_eq!(starred(&mut rt), (vec![Hub::Displays], String::new()));
+    // The star tells its shortcut.
+    press(&mut rt, "nav-sound");
+    let [x, y, ..] = rect_of(&rt, "/favorite");
+    rt.pointer_move(x + 10.0, y + 10.0);
+    settle(&mut rt);
+    let tip: Vec<_> = rt.elements().into_iter().filter(|e| e.path.contains("/tip/")).filter_map(|e| e.text).collect();
+    assert_eq!(tip, ["Add to Favorites", "Ctrl", "D"]);
 }
 
 #[test]

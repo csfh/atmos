@@ -69,6 +69,8 @@ pub struct AppState {
     pub opened_at: f64,
     /// The favorites as their page listed them before one was taken off, while it is open.
     pub listed: Vec<Hub>,
+    /// Whether the open page was made a favorite, or no longer, from the keyboard.
+    pub starred: bool,
     /// The setting that search opened the page for, by key. It is marked.
     pub sought: Option<String>,
     /// The element to scroll to. On a page that is still being read, it stays until all is there.
@@ -237,6 +239,7 @@ impl Default for AppState {
             search_open: false,
             revealed: None,
             listed: Vec::new(),
+            starred: false,
             titled: None,
             opened_at: 0.0,
             pages_shown: Cell::new(None),

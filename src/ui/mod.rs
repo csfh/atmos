@@ -188,6 +188,12 @@ fn hairline(p: Paint, key: &str) -> El {
 fn titlebar(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
     let hub = s.active_hub;
+    // The star shows it, but the focus is elsewhere.
+    let starred = match (s.starred, s.prefs.is_favorite(hub)) {
+        (false, _) => "",
+        (true, true) => "Added to Favorites",
+        (true, false) => "Removed from Favorites",
+    };
     let mut breadcrumb = row().key("breadcrumb").gap(space::S2).center_y();
     // The Input hub is alone in saying the same thing twice.
     if hub.group().label() != hub.label() {
@@ -220,7 +226,8 @@ fn titlebar(u: &Ui) -> El {
                 .center_y()
                 .children(changes(u))
                 .children(Prefs::can_be_favorite(hub).then(|| star(u, hub, "favorite", None)))
-                .child(service::status(u)),
+                .child(service::status(u))
+                .child(kit::heard(starred.into())),
         )
 }
 
@@ -623,6 +630,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
         Key::Escape if s.tip.is_some() => s.tip = None,
         Key::Command('/') => s.open(Hub::Keybindings),
+        Key::Command('d') => return s.star_page(tx.key_repeat()),
         Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
         Key::Command('j') => return step(s, 1, tx),
         Key::Command('k') => return step(s, -1, tx),

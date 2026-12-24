@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::tok::{motion, space};
 use rune::{El, Icon, Key, KeyEvent, Mods, Side, Transition, Tx, el, icon, row, text};
 
-use super::tips::{TIP_DELAY, tipped};
+use super::tips::{TIP_DELAY, tipped, tipped_with};
 use super::{CLEAR, CONTROL, Ringed, SWITCH, Ui, safe};
 use crate::hub::Hub;
 use crate::state::AppState;
@@ -28,7 +28,8 @@ pub fn icon_button(p: Paint, key: &str, glyph: &'static Icon, label: &str, size:
         .child(icon(glyph, 14.0).key("icon").color(p.t.text_secondary).group_color(p.t.text).a11y_hidden())
 }
 
-/// The button that makes a page a favorite, or no longer. Among others it says which page, `of`.
+/// The button that makes a page a favorite, or no longer. Among others it says which page, `of`. The one
+/// for the open page has a shortcut.
 pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
     let (p, on) = (u.p, u.s.prefs.is_favorite(hub));
     let says = if on { "Remove from Favorites" } else { "Add to Favorites" };
@@ -47,7 +48,11 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
         .press_scale(0.92)
         .pressed(move |s: &mut AppState| s.toggle_favorite(hub))
         .child(icon(glyph, 16.0).key("star").color(color).group_color(if on { p.accent_text } else { p.t.text }));
-    tipped(u, button, key, says, (Side::Bottom, TIP_DELAY))
+    let how = (Side::Bottom, TIP_DELAY);
+    match of {
+        Some(_) => tipped(u, button, key, says, how),
+        None => tipped_with(u, button, key, says, "Ctrl + D", how),
+    }
 }
 
 /// How a control is pressed: by the pointer and Space, as Rune has it, and by Enter too. Rune only

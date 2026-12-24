@@ -9,6 +9,7 @@ use super::toasts::Toast;
 use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::pages::{self, Found};
+use crate::prefs::Prefs;
 use crate::ui::kit::safe;
 
 /// How many pages the way back remembers.
@@ -134,6 +135,7 @@ impl AppState {
             self.first_theme = None;
             self.used_wallpapers.clear();
             self.listed.clear();
+            self.starred = false;
             self.measured.clear();
             self.hovered = None;
             self.by_keys = false;
@@ -188,6 +190,16 @@ impl AppState {
         if let Err(reason) = self.prefs.toggle_favorite(hub, &self.listed) {
             eprintln!("atmos: the favorites were not saved: {reason}");
         }
+    }
+
+    /// Ctrl+D, as in browsers. Held down, it does this once. Not for a page that can't be a favorite.
+    pub fn star_page(&mut self, repeated: bool) -> bool {
+        let can = Prefs::can_be_favorite(self.active_hub);
+        if can && !repeated {
+            self.starred = true;
+            self.toggle_favorite(self.active_hub);
+        }
+        can
     }
 
     /// Remembers the wallpaper in use while its page is open.

@@ -200,3 +200,18 @@ fn how_to_use_a_section_is_told_first() {
         }
     }
 }
+
+/// What was changed, or couldn't be, leads to where it is set, not to a preview that is made of it.
+#[test]
+fn a_setting_is_at_home_where_it_is_set() {
+    for &hub in Hub::ALL {
+        for item in of(hub).iter().flat_map(|section| section.items) {
+            if let Item::Set(metric, ..) = item
+                && metric.writable()
+            {
+                let home = home_of(*metric).unwrap();
+                assert_eq!((home.hub, home.key), (hub, Some(item.key())), "{}", metric.name());
+            }
+        }
+    }
+}

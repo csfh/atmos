@@ -82,21 +82,29 @@ pub fn list_of(hub: Hub, key: &str) -> Option<&'static List> {
     })
 }
 
-/// Where a metric is at home: not on a page that sums up others, unless it is only there.
+/// Where a metric is at home: not on a page that sums up others, unless it is only there. Where it has a row
+/// of its own comes before a drawing that is made of it, such as the preview of the desktop.
 pub fn home_of(metric: Metric) -> Option<Found> {
     let sums_up = [Hub::Home, Hub::Sentinel, Hub::Favorites, Hub::Monitor, Hub::Diagnostics];
     let pages = Hub::ALL.iter().filter(|hub| !sums_up.contains(hub)).chain([&Hub::Monitor]);
-    pages.copied().find_map(|hub| {
-        of(hub).iter().find_map(|section| {
-            let item = section.items.iter().find(|item| item.metrics().contains(&metric))?;
-            let key = match item {
-                // What is drawn has places of its own.
-                Item::Draw(drawing, _) => drawing.chooses().map_or(item.key(), |(.., place)| place.into()),
-                _ => item.key(),
-            };
-            Some(Found { hub, key: Some(key), label: hub.label(), section: section.title, thing: None })
+    let is_own = |item: &&Item| match item {
+        Item::Draw(drawing, _) => drawing.chooses().is_some_and(|(chosen, ..)| chosen == metric),
+        _ => true,
+    };
+    let find = |fits: &dyn Fn(&&Item) -> bool| {
+        pages.clone().copied().find_map(|hub| {
+            of(hub).iter().find_map(|section| {
+                let item = section.items.iter().find(|item| item.metrics().contains(&metric) && fits(item))?;
+                let key = match item {
+                    // What is drawn has places of its own.
+                    Item::Draw(drawing, _) => drawing.chooses().map_or(item.key(), |(.., place)| place.into()),
+                    _ => item.key(),
+                };
+                Some(Found { hub, key: Some(key), label: hub.label(), section: section.title, thing: None })
+            })
         })
-    })
+    };
+    find(&is_own).or_else(|| find(&|_| true))
 }
 
 impl Found {

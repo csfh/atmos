@@ -813,7 +813,12 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
         // turn into that as the window gets wider: a red bar on the way.
         let dot = || el().key("trouble-dot").size(9.0, 9.0).absolute(27.0, 6.0).radius(4.5);
         let dot = (troubles > 0).then(|| dot().fill(p.danger).border(1.5, p.sidebar).a11y_hidden());
-        return named(u, item.children(dot), &key, hub.label());
+        // The dot alone doesn't say what it is for.
+        let name = match troubles {
+            0 => hub.label().to_string(),
+            n => format!("{}: {}", hub.label(), pages::need_attention(n)),
+        };
+        return named(u, item.children(dot), &key, &name);
     }
     let count = (troubles > 0)
         .then(|| row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(trouble_count(p, troubles)));
@@ -823,7 +828,14 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
     let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;
     let about = if u.s.searching() { pages::told_by(hub, query, fits) } else { None };
     item = item.h(if about.is_some() { 41.0 } else { 29.0 }).justify_start().px(space::S2).gap(10.0);
-    let Some(about) = about else { return item.child(label).children(count) };
+    let Some(about) = about else {
+        let item = item.child(label).children(count);
+        // Nor does the number.
+        return match troubles {
+            0 => item,
+            n => tipped(u, item, &key, &pages::need_attention(n), (Side::Right, TIP_DELAY)),
+        };
+    };
     let below = found_by(p, &about, query, 5).font(type_::CAPTION).color(p.t.text_secondary).truncate().a11y_hidden();
     let below = told_whole(u, below, &format!("{key} about"), &about, type_::CAPTION);
     item.description(about).child(col().key("labels").shrink().min_w(0.0).child(label).child(below)).children(count)

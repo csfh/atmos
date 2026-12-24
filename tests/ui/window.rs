@@ -847,10 +847,23 @@ fn the_sidebar_counts_what_needs_attention() {
     let (row, count) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble/count"));
     assert!((row[0] + row[2] - count[0] - count[2] - 8.0).abs() < 1.0, "{row:?} {count:?}");
     // Folded there is room for a dot.
-    let rt = open(&["Hyprland 1"], 600.0);
+    let mut rt = open(&["Hyprland 1"], 600.0);
     let (row, dot) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble-dot"));
     assert!(dot[0] > row[0] && dot[0] + dot[2] < row[0] + row[2] && badge(&rt).len() == 1, "{row:?} {dot:?}");
     assert_eq!(told(&rt), "1 thing needs attention");
+    // Both tell what they are for where the pointer rests.
+    let tip = |rt: &mut Runtime<AppState>| {
+        let [x, y, w, h] = rect_of(rt, "nav-sentinel");
+        rt.pointer_move(x + w / 2.0, y + h / 2.0);
+        for _ in 0..60 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.elements().into_iter().filter(|e| e.path.contains("/tip/")).filter_map(|e| e.text).collect::<Vec<_>>()
+    };
+    assert_eq!(tip(&mut rt), ["Sentinel: 1 thing needs attention"]);
+    assert_eq!(tip(&mut open(&["disk sda", "disk sdb"], 1040.0)), ["2 things need attention"]);
+    assert!(tip(&mut open(&[], 1040.0)).is_empty());
+    assert_eq!(tip(&mut open(&[], 600.0)), ["Sentinel"]);
     for width in [1040.0, 600.0] {
         let rt = open(&["audio.volume"], width);
         assert!(badge(&rt).is_empty() && told(&rt).is_empty());

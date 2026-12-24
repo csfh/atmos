@@ -224,10 +224,38 @@ fn would_change(settings: &[String]) -> String {
     format!("Changes {} settings in {}", settings.len(), crate::pages::few(&pages))
 }
 
-/// What a settings file would change, before it does: a few settings by their names, or how many there are on
-/// which pages.
+/// What a settings file would change, before it does.
 pub fn file_would_change(differs: &str) -> String {
     let all: Vec<_> = differs.split_whitespace().map(setting).collect();
+    match all.len() {
+        1 => format!("This changes 1 setting: {}.", which(&all)),
+        n @ 0..=FEW => format!("This changes {n} settings: {}.", which(&all)),
+        _ => format!("This changes {}.", which(&all)),
+    }
+}
+
+/// What atmosd says of settings of which it couldn't change some, with the names that they have on the pages. Of
+/// anything else that it says this is nothing.
+pub fn told_of_missed(said: &str) -> Option<String> {
+    const MISSED: &str = "Couldn't change ";
+    let mut parts = said.split(MISSED);
+    let mut told = parts.next()?.to_string();
+    let mut any = false;
+    for part in parts {
+        any = true;
+        let (names, reason) = part.split_once(": ")?;
+        let known = |name: &str| if name.starts_with('"') { name.to_string() } else { setting(name) };
+        let names: Vec<_> = names.split(", ").map(known).collect();
+        told += &format!("{MISSED}{}: {reason}", which(&names));
+    }
+    any.then_some(told)
+}
+
+/// How many settings are told one by one.
+const FEW: usize = 6;
+
+/// A few settings by their names, or how many there are on which pages.
+fn which(all: &[String]) -> String {
     let mut pages: Vec<(&str, Vec<&str>)> = Vec::new();
     for (page, name) in all.iter().map(|name| name.split_once(": ").unwrap_or(("", name))) {
         match pages.iter_mut().find(|(of, _)| *of == page) {
@@ -235,14 +263,17 @@ pub fn file_would_change(differs: &str) -> String {
             None => pages.push((page, vec![name])),
         }
     }
-    let count = if all.len() == 1 { "1 setting".to_string() } else { format!("{} settings", all.len()) };
-    if all.len() > 6 {
-        let pages: Vec<_> = pages.iter().map(|(page, _)| *page).collect();
-        return format!("This changes {count} in {}.", in_words(&pages));
+    if all.len() > FEW {
+        let pages: Vec<_> = pages.iter().map(|(page, _)| *page).filter(|page| !page.is_empty()).collect();
+        let on = if pages.is_empty() { String::new() } else { format!(" in {}", in_words(&pages)) };
+        return format!("{} settings{on}", all.len());
     }
     // "Height" alone could be that of anything.
-    let each: Vec<_> = pages.iter().map(|(page, names)| format!("{} in {page}", in_words(names))).collect();
-    format!("This changes {count}: {}.", in_words(&each.iter().map(String::as_str).collect::<Vec<_>>()))
+    let each: Vec<_> = pages
+        .iter()
+        .map(|(page, names)| if page.is_empty() { in_words(names) } else { format!("{} in {page}", in_words(names)) })
+        .collect();
+    in_words(&each.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 /// "Theme", "Theme and Font", "Theme, Font, and Border".

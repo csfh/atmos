@@ -916,7 +916,7 @@ says: Saved to /home/user/omafile.md
 says: windows.border
 
 ## omafile.use [check:false file:/data/omafile.md]
-says: 1 setting changed. Not changed: "security.firewall" is not a setting that can be shared.
+says: 1 setting changed. Couldn't change security.firewall: not allowed in settings files and profiles.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 7 } }) -- atmos:general.border_size
 /home/user/.config/hypr/hyprland.lua

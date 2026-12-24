@@ -415,6 +415,8 @@ pub enum Work {
     Busy,
     /// What atmosd had to say, which may be nothing.
     Done(String),
+    /// Some of it was done, and some wasn't: what atmosd says of both.
+    Partly(String),
     Failed(String),
 }
 
@@ -928,7 +930,16 @@ impl Feed {
             self.missed(id);
         }
         if latest {
-            self.work.insert(job.key, answer.map_or_else(Work::Failed, Work::Done));
+            self.work.insert(
+                job.key,
+                match answer {
+                    Ok(said) => match pages::told_of_missed(&said) {
+                        Some(told) => Work::Partly(told),
+                        None => Work::Done(said),
+                    },
+                    Err(reason) => Work::Failed(reason),
+                },
+            );
         }
     }
 

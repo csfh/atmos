@@ -102,7 +102,8 @@ impl AppState {
     pub fn answer_trial(&mut self, keep: bool, held: bool) -> bool {
         let trials = self.metrics.table::<AtmosTrialsRow>();
         let Some(first) = trials.first().filter(|_| self.overlay.is_none()) else { return false };
-        let settled = matches!(self.metrics.work(&format!("trial {}", first.name)), Some(Work::Busy | Work::Done(_)));
+        let work = self.metrics.work(&format!("trial {}", first.name));
+        let settled = matches!(work, Some(Work::Busy | Work::Done(_) | Work::Partly(_)));
         if !held && !settled {
             self.metrics.settle_trial(&first.name, keep);
         }

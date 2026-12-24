@@ -44,14 +44,14 @@ impl AppState {
         for key in done {
             if self.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
                 // The row says why it failed. If it went well the row is about to go.
-                if matches!(self.metrics.work(&key), Some(Work::Failed(_)) | None) {
+                if matches!(self.metrics.work(&key), Some(Work::Failed(_) | Work::Partly(_)) | None) {
                     self.left.remove(&key);
                 }
                 continue;
             }
             let Some(hub) = self.left.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
-                Some(Work::Failed(reason)) => (reason.clone(), true),
+                Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
                 Some(Work::Done(said)) if !said.is_empty() => (said.clone(), false),
                 _ => continue,
             };

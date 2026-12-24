@@ -18,7 +18,9 @@ mod words;
 
 pub use attention::*;
 pub use entry::*;
-pub use lists::{DisplayChanged, display_name, displays_back, file_would_change, is_of_rate, named, told_of_display};
+pub use lists::{
+    DisplayChanged, display_name, displays_back, file_would_change, is_of_rate, named, told_of_display, told_of_missed,
+};
 pub use places::*;
 pub use rules::*;
 pub use search::{

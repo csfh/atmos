@@ -345,7 +345,7 @@ impl AppState {
         };
         let Some(call) = self.checking.take() else { return false };
         if differs.is_empty() {
-            self.metrics.finish(&key, "Your settings already match this file.");
+            self.metrics.finish(&key, "Nothing in this file would change your settings.");
             return true;
         }
         self.metrics.forget(&key);
@@ -421,7 +421,7 @@ impl AppState {
                 }
                 self.sent.clear();
             }
-            Some(Work::Done(_)) => self.dismiss(),
+            Some(Work::Done(_) | Work::Partly(_)) => self.dismiss(),
         }
         true
     }

@@ -517,7 +517,11 @@ fn a_settings_file_tells_what_it_would_change() {
 
         // Nothing to do is no question.
         let rt = answered("");
-        assert!(rt.state.overlay.is_none() && says(&rt, "Your settings already match this file."), "{:?}", texts(&rt));
+        assert!(
+            rt.state.overlay.is_none() && says(&rt, "Nothing in this file would change your settings."),
+            "{:?}",
+            texts(&rt)
+        );
 
         let mut rt = open();
         rt.state.metrics.answer(1_000_001, Err("/data/omafile.md is not an Omafile".into()));
@@ -525,6 +529,47 @@ fn a_settings_file_tells_what_it_would_change() {
         settle(&mut rt);
         assert!(says(&rt, "/data/omafile.md is not an Omafile") && rt.state.checking.is_none(), "{:?}", texts(&rt));
         assert_eq!(rt.state.overlay.is_some(), typed);
+    }
+}
+
+/// Settings that a file or a profile couldn't change are told by the names on their pages, and not as if all went
+/// well. Whoever has gone to another page is told there, for as long as it takes to see it.
+#[test]
+fn settings_that_did_not_change_are_told() {
+    let said = "2 settings changed. Couldn't change windows.gaps_out, windows.border: the change had no effect. \
+                Couldn't change security.firewall, \"Hello, you\": not allowed in settings files and profiles.";
+    let told = "2 settings changed. Couldn't change Outer gaps and Border in Windows: the change had no effect.";
+    for (hub, button) in [(Hub::Omafile, "omafile.use button"), (Hub::Profiles, "list profiles.saved Night button 0")] {
+        for leaves in [false, true] {
+            let mut rt = app(machine(hub), (1040.0, 900.0));
+            rt.poll = Some(atmos::live::poll);
+            press(&mut rt, button);
+            if hub == Hub::Omafile {
+                rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
+                settle(&mut rt);
+                asked(&mut rt);
+                rt.state.metrics.answer(1_000_001, Ok("windows.border".into()));
+                rt.invalidate();
+                settle(&mut rt);
+                press(&mut rt, "dialog-accept");
+            }
+            asked(&mut rt);
+            if leaves {
+                rt.state.open(Hub::Home);
+            }
+            let id = if hub == Hub::Omafile { 1_000_002 } else { 1_000_001 };
+            rt.state.metrics.answer(id, Ok(said.into()));
+            rt.invalidate();
+            settle(&mut rt);
+            let line = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.text.as_deref().is_some_and(|t| crate::plain(t).starts_with(told)));
+            let line = line.unwrap_or_else(|| panic!("{hub:?} {leaves}: {:?}", texts(&rt)));
+            assert!(crate::plain(line.text.as_deref().unwrap()).contains("Firewall in Security"), "{:?}", line.text);
+            assert_eq!(rt.state.toasts.len(), usize::from(leaves));
+            assert!(rt.state.toasts.iter().all(|toast| toast.failed && toast.until.is_none()));
+        }
     }
 }
 

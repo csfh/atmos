@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -182,14 +184,22 @@ func differing(h *Host, wanted, now map[string]any) []string {
 	return differs
 }
 
-// put changes what differs and says what it could not change.
+// put changes what differs and says what it could not change, by the reason. The window looks for "Couldn't
+// change" and puts the names of the settings on its pages in place of these.
 func put(h *Host, text string) (string, error) {
 	wanted, err := readSettings(text)
 	if err != nil {
 		return "", err
 	}
 	changed := 0
-	var problems []string
+	var reasons []string
+	missed := map[string][]string{}
+	miss := func(name, reason string) {
+		if _, had := missed[reason]; !had {
+			reasons = append(reasons, reason)
+		}
+		missed[reason] = append(missed[reason], name)
+	}
 	for _, name := range carried {
 		want, ok := wanted[name]
 		if !ok {
@@ -199,23 +209,30 @@ func put(h *Host, text string) (string, error) {
 			continue
 		}
 		if err := h.Change(name, want); err != nil {
-			problems = append(problems, strings.ReplaceAll(strings.ReplaceAll(name, ".", " "), "_", " ")+" ("+Why(err)+")")
+			miss(name, strings.TrimRight(Why(err), "."))
 			continue
 		}
 		changed++
 	}
-	for name := range wanted {
-		if !slices.Contains(carried, name) {
-			problems = append(problems, fmt.Sprintf("%q is not a setting that can be shared", name))
+	for _, name := range slices.Sorted(maps.Keys(wanted)) {
+		if slices.Contains(carried, name) {
+			continue
 		}
+		// It may be anything that somebody has written.
+		if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz._") != "" {
+			name = strconv.Quote(name)
+		}
+		miss(name, "not allowed in settings files and profiles")
 	}
-	slices.Sort(problems)
 	said := fmt.Sprintf("%d settings changed.", changed)
-	if changed == 1 {
+	switch changed {
+	case 0:
+		said = "No settings changed."
+	case 1:
 		said = "1 setting changed."
 	}
-	if len(problems) > 0 {
-		said += " Not changed: " + strings.Join(problems, "; ") + "."
+	for _, reason := range reasons {
+		said += fmt.Sprintf(" Couldn't change %s: %s.", strings.Join(missed[reason], ", "), reason)
 	}
 	return said, nil
 }

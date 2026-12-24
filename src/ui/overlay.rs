@@ -372,7 +372,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
     };
     let work = u.s.metrics.work(&format!("trial {}", trial.name));
     // The bar is there until atmosd says that the change is settled.
-    let open = !matches!(work, Some(Work::Busy | Work::Done(_)));
+    let open = !matches!(work, Some(Work::Busy | Work::Done(_) | Work::Partly(_)));
     // Which of several displays it is, and how it was.
     let change = match trial.name.as_str() {
         name if name == Action::DisplaysArrange.name() => {

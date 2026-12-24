@@ -14,7 +14,7 @@ use crate::metrics::{Call, Kind, Metric, Reading, State, Value, Work};
 use crate::pages::{self, Button, Columns, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
-use crate::theme::{Paint, radius, type_};
+use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
     TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, field,
@@ -464,7 +464,8 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let hint = other.as_deref().unwrap_or(hint);
             let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
             let control = if side_by_side(u, metric, &options) {
-                segmented(p, key, label, &options, now, choose)
+                // As on the card, or the chosen one would sink into it where the row is marked.
+                segmented(p, key, label, &options, now, choose).fill(laid(p.t.control_track, p.t.card))
             } else {
                 picker(u, key, label, &options, now, choose)
             };

@@ -73,7 +73,8 @@ pub fn segmented(
             .size(seg, h - 2.0 * pad)
             .center()
             .radius((p.corner(radius::CONTROL) - pad).max(0.0))
-            .hover(if on { Color::TRANSPARENT } else { p.t.hover })
+            // Its name lights up. Only the chosen one has a box, or it would look as if two were.
+            .hover_group()
             .press(if on { Color::TRANSPARENT } else { p.t.press })
             .on_press(move |s: &mut AppState| choose(s, &value))
             .child(

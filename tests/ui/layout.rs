@@ -388,6 +388,45 @@ fn controls_answer_the_pointer() {
     assert_eq!(roles.len(), 4, "{roles:?}");
 }
 
+/// Of a few choices only the chosen one has a box: the name of another lights up under the pointer.
+#[test]
+fn one_choice_looks_chosen() {
+    let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
+    // What is drawn there: whether there is a box, and the color of the name.
+    let drawn = |rt: &Runtime<AppState>, end: &str| {
+        let [x, y, w, h] = rect_of(rt, end);
+        let within = |r: &[f32; 4]| r[0] >= x - 1.0 && r[0] + r[2] <= x + w + 1.0 && r[1] >= y - 1.0 && r[1] < y + h;
+        let there: Vec<_> = rt.instances.iter().filter(|i| within(&i.rect)).collect();
+        let is_box = |r: &[f32; 4]| r[2] >= w - 2.0;
+        let boxed = there.iter().any(|i| is_box(&i.rect) && i.fill[3] > 0.0);
+        (boxed, there.iter().find(|i| !is_box(&i.rect)).unwrap().fill)
+    };
+    let (chosen, other) = ("bar.position-bottom", "bar.position-left");
+    let (boxed, bright) = drawn(&rt, chosen);
+    assert!(boxed);
+    let (boxed, quiet) = drawn(&rt, other);
+    assert!(!boxed && quiet != bright);
+    let [x, y, w, h] = rect_of(&rt, other);
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    assert_eq!(drawn(&rt, other), (false, bright));
+}
+
+/// Where a row is marked, what is chosen in it stands out as much as elsewhere.
+#[test]
+fn a_choice_stands_out_in_a_marked_row() {
+    let track = |sought: Option<&str>| {
+        let mut s = machine(Hub::Bar);
+        s.sought = sought.map(Into::into);
+        let rt = app(s, (1040.0, 900.0));
+        let row = rt.elements().into_iter().find(|e| e.path.ends_with("bar.position-options"));
+        let track = row.unwrap().fill;
+        assert_eq!(track.a, 1.0, "what is behind it shows through");
+        track
+    };
+    assert_eq!(track(Some("bar.position")), track(None));
+}
+
 /// What can be pressed in a row doesn't look like what the row tells.
 #[test]
 fn buttons_dont_look_like_values() {

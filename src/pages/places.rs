@@ -107,6 +107,16 @@ pub fn home_of(metric: Metric) -> Option<Found> {
     find(&is_own).or_else(|| find(&|_| true))
 }
 
+/// Whether what has this key on a page is a single row: one of a list or a setting, not a list as a whole
+/// or a drawing, which may be higher than the window.
+pub fn is_row(hub: Hub, key: &str) -> bool {
+    of(hub).iter().flat_map(|section| section.items).all(|item| match item {
+        Item::Draw(drawing, _) => item.key() != key && drawing.chooses().is_none_or(|(.., place)| place != key),
+        Item::List(_) => item.key() != key,
+        _ => true,
+    })
+}
+
 impl Found {
     /// A page itself.
     pub fn page(hub: Hub) -> Found {

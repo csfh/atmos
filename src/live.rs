@@ -9,6 +9,7 @@ use crate::hub::Hub;
 use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric, State, Work};
 use crate::pages;
 use crate::state::{AppState, Followed, Landing, Pages, Ringed};
+use crate::ui::kit::safe;
 use crate::ui::{charts, page};
 
 /// How far back the recent samples of processor usage go, in milliseconds.
@@ -275,9 +276,15 @@ fn follow(s: &mut AppState, tx: &mut Tx) {
             return;
         }
     }
-    // The search of a list with some of what it finds, and in a low window at least the search.
-    tx.scroll_into_view(with_results(&key));
-    tx.scroll_into_view(key.clone());
+    let is_row = |sought: &String| safe(sought) == key && pages::is_row(s.active_hub, sought);
+    if s.sought.as_ref().is_some_and(is_row) {
+        // With what is around it, not at the edge of the window.
+        tx.scroll_center(key.clone());
+    } else {
+        // The search of a list with some of what it finds, and in a low window at least the search.
+        tx.scroll_into_view(with_results(&key));
+        tx.scroll_into_view(key.clone());
+    }
     // What is in a dialog doesn't wait for the page.
     if waiting == 0 || s.overlay.is_some() {
         (s.scroll_to, s.followed) = (None, None);

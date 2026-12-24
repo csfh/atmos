@@ -963,3 +963,42 @@ fn a_group_that_is_cut_leads_to_all() {
         assert!(!rt.state.found().iter().any(Found::is_all));
     }
 }
+
+/// What was looked for is in the middle of the window, with what is around it, unless the page ends
+/// before that. What is higher than the window is seen from its start.
+#[test]
+fn what_was_looked_for_is_in_the_middle() {
+    let mut ends = 0;
+    for size in [(1040.0, 900.0), (560.0, 420.0)] {
+        for (hub, query, end) in [
+            (Hub::Windows, "tiling layout", "windows.layout"),
+            (Hub::Windows, "blur strength", "windows.blur_size"),
+            (Hub::Windows, "inner gaps", "windows.gaps_in"),
+        ] {
+            let mut rt = app(machine(hub), size);
+            rt.poll = Some(atmos::live::poll);
+            rt.state.search_query = query.into();
+            let found = rt.state.found().into_iter().find(|f| f.key.as_deref() == Some(end)).unwrap();
+            rt.update(|s, _| s.go(&found));
+            settle(&mut rt);
+            let all = rt.elements();
+            let [_, top, _, height] = all.iter().find(|e| e.path.ends_with("/page-scroll-windows")).unwrap().rect;
+            let [_, y, _, h] = rect_of(&rt, end);
+            let (middle, at) = (top + height / 2.0, y + h / 2.0);
+            let [scrolled, most] = rt.state.scrolled.get();
+            // Below the middle where there is no more to scroll to, above it where nothing is above.
+            let is_end = at > middle && scrolled > most - 1.0 || at < middle && scrolled < 1.0;
+            assert!(is_end || (middle - at).abs() < 2.0, "{size:?}, {query}: at {at}, the middle is at {middle}");
+            ends += usize::from(is_end);
+        }
+    }
+    assert!(ends <= 3, "{ends} of 6 are at an end");
+    let mut rt = app(machine(Hub::Appearance), (1040.0, 420.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.state.search_query = "theme".into();
+    let found = rt.state.found().into_iter().find(|f| f.key.as_deref() == Some("themes")).unwrap();
+    rt.update(|s, _| s.go(&found));
+    settle(&mut rt);
+    let page = rect_of(&rt, "/page-scroll-appearance");
+    assert!(rect_of(&rt, "/themes")[1] >= page[1]);
+}

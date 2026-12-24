@@ -197,8 +197,9 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
                     .tells("Applies to programs you open from now on."),
             )
             .button(
+                // Hyprland sets variables as it reads its settings again, but forgets none.
                 Button::run("Remove", call(Action::EnvironmentRemove))
-                    .confirm("Programs you open from now on won't have this variable."),
+                    .confirm("Programs you open can still have this variable until you log in again."),
             )
     };
     all.into_iter().map(entry).collect()

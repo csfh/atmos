@@ -363,6 +363,8 @@ fn a_variable_is_taken_back() {
     goes(&mut rt);
 
     press(&mut rt, "list environment.variables EDITOR button 1");
+    // Hyprland goes on giving it to programs, and what is said mustn't promise more.
+    assert!(texts(&rt).iter().any(|t| plain(t).contains("until you log in again")), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), remove("EDITOR"));
     goes(&mut rt);
@@ -400,6 +402,7 @@ fn a_variable_is_taken_back() {
         press(&mut rt, "take-back");
         assert_eq!(asked(&mut rt), remove(name));
         goes(&mut rt);
+        assert!(has(&rt, &format!("{name} is removed the next time you log in")), "{:?}", texts(&rt));
     }
     let left = rt.elements().iter().find(|e| e.key.as_deref() == Some("take-back")).and_then(|e| e.label.clone());
     assert_eq!(left.as_deref(), Some("Undo: Firewall"));

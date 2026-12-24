@@ -77,7 +77,7 @@ impl AppState {
                 Some(_) if !open => format!("{name} is set again"),
                 Some(value) if value.chars().count() <= SHORT => format!("{name} is “{value}” again"),
                 Some(_) => format!("{name} is as it was"),
-                None => format!("{name} is removed again"),
+                None => format!("{name} is removed the next time you log in"),
             };
             (call, said)
         };

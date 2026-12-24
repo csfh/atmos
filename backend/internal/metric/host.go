@@ -82,6 +82,57 @@ func (h *Host) Slow(within time.Duration, name string, args ...string) (string, 
 	})
 }
 
+// still is how long the answer of a program is kept while the file behind it is the same: it could have
+// another one behind it, too.
+const still = time.Minute
+
+// kept are answers of programs that say what is in a file.
+type kept struct {
+	mu   sync.Mutex
+	said map[string]said
+}
+
+type said struct {
+	words string
+	at    time.Time
+	file  os.FileInfo
+}
+
+func (k *kept) forget() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	clear(k.said)
+}
+
+// CommandOf is Command for a program that only says what is in a file. It isn't started again as long as the
+// file is the same: that is cheap to see, and starting it every other second isn't.
+func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
+	// Looked at first, or a change while it runs would go unnoticed.
+	info, err := os.Stat(h.Path(file))
+	if err != nil || h.engine == nil || h.Pretending() {
+		return h.Command(name, args...)
+	}
+	k, line := &h.engine.kept, strings.Join(append([]string{name}, args...), " ")
+	k.mu.Lock()
+	last, ok := k.said[line]
+	k.mu.Unlock()
+	same := ok && os.SameFile(last.file, info) && last.file.ModTime().Equal(info.ModTime()) && last.file.Size() == info.Size()
+	if age := h.Now.Sub(last.at); same && age >= 0 && age < still {
+		return last.words, nil
+	}
+	words, err := h.Command(name, args...)
+	if err != nil {
+		return words, err
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.said == nil {
+		k.said = map[string]said{}
+	}
+	k.said[line] = said{words: words, at: h.Now, file: info}
+	return words, nil
+}
+
 // Collecting is whether atmosd reads in the background for its history.
 func (h *Host) Collecting() (bool, error) {
 	if h.collecting == nil {

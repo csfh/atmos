@@ -204,6 +204,7 @@ func (e *Engine) refresh() {
 // Refresh reads what is watched again, for somebody who looks once more. What was read a moment
 // ago, or is read so rarely because it takes a lot, such as asking a server, keeps its time.
 func (e *Engine) Refresh() {
+	e.kept.forget()
 	now := time.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()

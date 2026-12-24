@@ -66,6 +66,9 @@ func (h *Host) Do(d Do) (string, error) {
 	if h.root != "" {
 		return h.pretend(d.line())
 	}
+	if h.engine != nil {
+		defer h.engine.kept.forget()
+	}
 	if d.Within == 0 {
 		d.Within = changeWithin
 	}

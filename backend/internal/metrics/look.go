@@ -165,8 +165,8 @@ func stateLine(h *Host, rel string) (string, error) {
 
 // setting reads a GNOME setting, which GTK apps follow.
 func setting(h *Host, schema, key string) (string, error) {
-	v, err := line(h, "gsettings", "get", schema, key)
-	return strings.Trim(v, "'"), err
+	v, err := h.CommandOf(h.Home(".config/dconf/user"), "gsettings", "get", schema, key)
+	return strings.Trim(strings.TrimSpace(v), "'"), err
 }
 
 func optionLines(h *Host, name string, args ...string) ([]Option, error) {

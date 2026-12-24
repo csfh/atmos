@@ -80,6 +80,7 @@ type Engine struct {
 	pause     func()
 
 	changes
+	kept kept
 
 	mu    sync.Mutex
 	slots map[string]*slot

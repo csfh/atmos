@@ -1336,6 +1336,24 @@ fn a_long_variable_is_copied_whole() {
     assert!(said.ends_with("…”.") && said.chars().count() < 150, "{said}");
 }
 
+/// A tooltip of two lines has them about equally long, and is no wider than they need.
+#[test]
+fn a_tooltip_is_as_wide_as_its_lines() {
+    let about = "Reads the sensors of this machine for other programs";
+    let mut s = machine(Hub::Services);
+    let row = json!({"name": "reader.service", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    s.metrics.put(Metric::ServicesUser, Reading { rows: vec![row], ..reading(State::Ok, []) });
+    let mut rt = app(s, (560.0, 900.0));
+    let line = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(about)).unwrap().rect;
+    rt.pointer_move(line[0] + 20.0, line[1] + line[3] / 2.0);
+    settle(&mut rt);
+    let (tip, words) = (rect_of(&rt, "/tip"), rect_of(&rt, "/tip/what"));
+    let whole = rune::text::advance(about, atmos::theme::type_::HINT);
+    assert!(words[3] > 30.0 && words[3] < 34.0, "{words:?} isn't two lines");
+    assert!(words[2] > whole / 2.0 && words[2] < whole * 0.65, "{words:?} for {whole}");
+    assert!((tip[2] - words[2] - 16.0).abs() < 2.0, "{tip:?} around {words:?}");
+}
+
 /// Whoever has scrolled to another list searches that one, and isn't taken back to the first.
 #[test]
 fn ctrl_f_searches_the_list_that_is_in_sight() {

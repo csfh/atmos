@@ -336,7 +336,7 @@ fn long_options_can_be_read_whole() {
         let menu = rect_of(&rt, "system.timezone-menu");
         let beside = x + tw <= menu[0] || x >= menu[0] + menu[2];
         assert!(beside || y >= find[1] + find[3] || y + th <= find[1], "it covers the search field");
-        assert_eq!(beside, w > 1000.0 && size == 12.0);
+        assert!(beside || w < 1000.0 || size > 12.0, "there is room beside the menu");
         key(&mut rt, Key::Down);
         settle(&mut rt);
         assert_eq!(tip(&rt), None, "it stays for an option that isn't cut off");

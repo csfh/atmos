@@ -310,7 +310,8 @@ fn sidebar(u: &Ui, width: f32) -> El {
             let packages = kit::button(p, "search-packages", "Search packages", kit::Weight::Plain, true)
                 .pressed(AppState::search_packages);
             let again = kit::button(p, "search-again", "Clear search", kit::Weight::Quiet, true).pressed(clear_search);
-            let words = kit::empty(p, &icons::SEARCH, "No results", &why).a11y_hidden();
+            let words =
+                kit::empty(p, &icons::SEARCH, "No results", &why, width - 4.0 * space::S2 - p.hair).a11y_hidden();
             // What there is on this machine is only now being read, and mostly there in a moment.
             let reading = pages::THINGS.iter().any(|table| u.reading(*table));
             let words = words.enter_delay(if reading { 0.4 } else { 0.0 });

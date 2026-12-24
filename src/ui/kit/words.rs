@@ -1,5 +1,7 @@
 //! Sentences, and commands and matches in them.
 
+use rune::text::RichLayoutOptions;
+use rune::tok::TextStyle;
 use rune::{El, el, text};
 
 use crate::paths::UNIT;
@@ -28,6 +30,32 @@ pub fn together(words: &str) -> String {
         }
         _ => words.to_string(),
     }
+}
+
+/// How wide a text may be so that its lines are about equally long, and no more of them than at `most`. This is
+/// for what stands by itself, in the middle or in a tooltip, where a short last line looks like a mistake.
+pub fn balanced(words: &str, style: TextStyle, most: f32) -> f32 {
+    /// Nobody sees it in more lines than this, and it takes longer to find.
+    const LINES: f32 = 6.0;
+    /// For the letters of another zoom, which may be a little wider.
+    const SPARE: f32 = 2.0;
+    let anywhere = RichLayoutOptions::new().wrap_anywhere();
+    let high = |width: f32| rune::text::measure_with(words, &[], style, Some(width), anywhere).1;
+    let (one, all) = (high(f32::MAX), high(most));
+    if all <= one || all > one * LINES {
+        return most;
+    }
+    // Narrower than its longest word, that would part.
+    let word = rune::text::measure(words, &[], style, Some(0.0)).0.min(most);
+    if high(word) <= all {
+        return (word + SPARE).min(most);
+    }
+    let (mut less, mut enough) = (word, most);
+    while enough - less > 2.0 {
+        let half = f32::midpoint(less, enough);
+        if high(half) > all { less = half } else { enough = half }
+    }
+    (enough + SPARE).min(most)
 }
 
 /// Joins to the end of a text the words of its sentence before it, until that is enough for a line. It is
@@ -193,6 +221,23 @@ mod tests {
     }
     use crate::hub::Hub;
     use crate::pages::{self, Item};
+
+    /// The lines of what stands alone are about as long as each other, no more than they were, and no word parts.
+    #[test]
+    fn lines_are_balanced() {
+        let two = "Right-click a page in the sidebar, or press the star at its top, to add it here and on Home.";
+        for (words, most) in [(two, 270.0), (two, 340.0), ("No page or setting matches this. Try another word.", 180.0)]
+        {
+            let wide = balanced(words, type_::BODY, most);
+            assert!(wide < most, "{wide} of {most}: {words}");
+            assert_eq!(height(words, type_::BODY, wide), height(words, type_::BODY, most), "{words}");
+            assert!(height(words, type_::BODY, wide - 6.0) > height(words, type_::BODY, most), "{words}");
+        }
+        // One line stays one, and a long word whole.
+        assert_eq!(balanced("Mute", type_::HINT, 264.0), 264.0);
+        let word = rune::text::advance("A_VARIABLE_WITH_A_LONG_NAME", type_::HINT);
+        assert!(balanced("Sets A_VARIABLE_WITH_A_LONG_NAME now", type_::HINT, word + 10.0) >= word);
+    }
 
     #[test]
     fn the_last_line_has_some_words() {

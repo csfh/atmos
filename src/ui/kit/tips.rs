@@ -8,6 +8,7 @@ use rune::{Align, El, Side, Vec2, row, text};
 use super::Ui;
 use super::shortcuts::keys_of;
 use super::surfaces::pops;
+use super::words::balanced;
 use crate::state::AppState;
 use crate::theme::type_;
 
@@ -67,6 +68,9 @@ fn tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side) {
     }
 }
 
+/// How wide a tooltip can be.
+const TIP: f32 = 280.0;
+
 /// The most lines of a tooltip. What is longer, such as a variable with a whole program in it, would cover the page.
 const TIP_LINES: usize = 12;
 
@@ -84,11 +88,14 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
         row().key(format!("cap-{i}")).h(16.0).min_w(16.0).px(space::S1).center().radius(p.corner(4.0)).child(name)
     });
     let caps = caps.map(|cap| cap.fill(p.t.bg.alpha(0.16)));
+    // Beside keys it has less room, which only the layout knows.
+    let around = 2.0 * space::S2;
+    let widest = if shortcut.is_empty() { balanced(what, type_::HINT, TIP - around) + around } else { TIP };
     let tip = row()
         .key("tip")
         .gap(space::S1)
         .center_y()
-        .max_w(280.0)
+        .max_w(widest)
         .px(space::S2)
         .py(5.0)
         .radius(p.corner(6.0))

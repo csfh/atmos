@@ -5,7 +5,7 @@ use rune::{Align, Color, El, Icon, Shadow, Spring, SpringPair, Transition, Vec2,
 
 use super::rows::ICON;
 use super::skeletons::{placeholder, skeleton_line};
-use super::words::together;
+use super::words::balanced;
 use super::{ROW_PAD, Ui};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
@@ -156,7 +156,7 @@ fn square(size: f32, corners: f32, fill: Color) -> El {
 
 /// A page with nothing on it yet, and how something comes to be on it.
 pub fn nothing(p: Paint, key: &str, glyph: &'static Icon, title: &str, how: &str) -> El {
-    card(p).key(key).w_full().px(space::S6).py(40.0).child(empty(p, glyph, title, how))
+    card(p).key(key).w_full().px(space::S6).py(40.0).child(empty(p, glyph, title, how, 270.0))
 }
 
 /// What stands for that while it isn't known yet whether there is nothing, as high with a line for each.
@@ -169,8 +169,8 @@ pub fn maybe_nothing(p: Paint, key: &str) -> El {
     card(p).key(key).w_full().px(space::S6).py(40.0).child(empty)
 }
 
-/// What stands where there is nothing: why, and what helps.
-pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str) -> El {
+/// What stands where there is nothing: why, and what helps, in lines of at most `room`.
+pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str, room: f32) -> El {
     let glyph = icon(glyph, 24.0).key("glyph").color(p.t.text_secondary);
     col()
         .key("empty")
@@ -182,15 +182,16 @@ pub fn empty(p: Paint, glyph: &'static Icon, title: &str, how: &str) -> El {
             col()
                 .key("words")
                 .items_center()
-                .max_w(270.0)
+                .max_w(room)
                 .gap(space::S1)
                 .child(text(title).key("title").font(type_::HEADING).color(p.t.text).wrap().align(Align::Center))
                 .child(
-                    text(together(how))
+                    text(how)
                         .key("how")
                         .font(type_::BODY)
                         .color(p.t.text_secondary)
                         .wrap_anywhere()
+                        .max_w(balanced(how, type_::BODY, room))
                         .align(Align::Center),
                 ),
         )

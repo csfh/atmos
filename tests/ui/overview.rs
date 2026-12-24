@@ -192,13 +192,45 @@ fn each_kind_of_sensor_has_a_section() {
     let mut s = machine(Hub::Monitor);
     let one = |v: f64| reading(State::Ok, [("Card".to_string(), v)]);
     s.metrics.put(Metric::SensorsTemperature, one(47.0));
+    s.metrics.put(Metric::SensorsLimits, reading(State::Unavailable, []));
     s.metrics.put(Metric::SensorsFans, reading(State::Ok, []));
     s.metrics.put(Metric::GpuMemoryUsed, one(1_073_741_824.0));
     let all = texts(&app(s, (1040.0, 5000.0)));
     let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
-    let want = ["Temperature sensors", "Card", "47 °C", "Fan speeds", "No fans"];
-    assert_eq!(all[from..][..5], want);
-    assert_eq!(all[from + 5..][..3], ["Graphics memory in use", "Card", "1.0 GB"]);
+    let want = ["Temperature sensors", "Sensor", "Temperature", "Card", "47 °C", "Fan speeds", "No fans"];
+    assert_eq!(all[from..][..7], want);
+    assert_eq!(all[from + 7..][..3], ["Graphics memory in use", "Card", "1.0 GB"]);
+}
+
+/// Each temperature stands beside how hot its sensor may get, below the names of both. One that is as hot is red,
+/// and one without a limit has only what it measures.
+#[test]
+fn temperatures_are_told_with_their_limits() {
+    let mut s = machine(Hub::Monitor);
+    let now = [("Card".to_string(), 53.2), ("Drive".to_string(), 94.0), ("Wi-Fi".to_string(), 40.0)];
+    s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now));
+    let limits = [("Card".to_string(), 110.0), ("Drive".to_string(), 93.85)];
+    s.metrics.put(Metric::SensorsLimits, reading(State::Ok, limits));
+    let rt = app(s, (560.0, 5000.0));
+    let all = texts(&rt);
+    let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
+    let want =
+        ["Sensor", "Temperature", "Limit", "Card", "53 °C", "110 °C", "Drive", "94 °C", "94 °C", "Wi-Fi", "40 °C"];
+    assert_eq!(all[from + 1..][..want.len()], want);
+    // The columns end where their names do.
+    let end = |path: &str| {
+        let [x, _, w, _] = rect_of(&rt, path);
+        x + w
+    };
+    let list = "list sensors.temperature";
+    assert!((end(&format!("/{list} heads/columns/Temperature")) - end(&format!("/{list} Card value"))).abs() < 1.0);
+    assert!((end("/amount-box/Limit") - end(&format!("/{list} Card/control/amount-box/words"))).abs() < 1.0);
+    let color = |name: &str| {
+        let all = rt.elements();
+        all.iter().find(|e| e.path.ends_with(&format!("/{list} {name} value"))).unwrap().text_color
+    };
+    assert_eq!(color("Card"), color("Wi-Fi"));
+    assert_ne!(color("Card"), color("Drive"));
 }
 
 /// Graphics memory is told of how much there is, with a bar as for a disk. A card that doesn't tell its total, or

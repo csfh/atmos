@@ -7,7 +7,8 @@ use super::services::service_title;
 use super::{bytes, entries, joined};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, SystemProcessesRow, Unit,
+    Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, Reading,
+    SystemProcessesRow, Unit,
 };
 use crate::pages::{Button, Does, Entry, Mark, label};
 use crate::state::AppState;
@@ -234,8 +235,21 @@ pub fn ports(s: &AppState) -> Vec<Entry> {
     groups.into_iter().map(entry).collect()
 }
 
+/// What each sensor measures, and how hot it may get, for those that say so. One that is as hot is a problem.
 pub fn temperatures(s: &AppState) -> Vec<Entry> {
-    each(s, Metric::SensorsTemperature)
+    let (now, limits) = (s.metrics.get(Metric::SensorsTemperature), s.metrics.get(Metric::SensorsLimits));
+    let all = each(s, Metric::SensorsTemperature);
+    // On some machines none does.
+    if limits.numbers().next().is_none() {
+        return all;
+    }
+    let entry = |entry: Entry| {
+        let of = |reading: &Reading| reading.numbers().find(|(name, _)| *name == entry.key).map(|(_, v)| v);
+        let limit = of(limits);
+        let hot = of(now).zip(limit).is_some_and(|(now, limit)| now >= limit);
+        entry.amount(limit.map_or(String::new(), |v| Unit::Celsius.format(v))).alert(hot)
+    };
+    all.into_iter().map(entry).collect()
 }
 
 pub fn fans(s: &AppState) -> Vec<Entry> {

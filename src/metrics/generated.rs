@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d3df625ca70e";
+pub const CATALOGUE: &str = "cf50652cdc7d";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -265,6 +265,8 @@ pub enum Metric {
     SecuritySshServer,
     /// `sensors.fans`, a timeseries
     SensorsFans,
+    /// `sensors.limits`, a timeseries
+    SensorsLimits,
     /// `sensors.temperature`, a timeseries
     SensorsTemperature,
     /// `services.system`, a table
@@ -511,6 +513,7 @@ impl Metric {
         Metric::SecurityPasswordlessSudo,
         Metric::SecuritySshServer,
         Metric::SensorsFans,
+        Metric::SensorsLimits,
         Metric::SensorsTemperature,
         Metric::ServicesSystem,
         Metric::ServicesUser,
@@ -683,6 +686,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
             Metric::SecuritySshServer => "security.ssh_server",
             Metric::SensorsFans => "sensors.fans",
+            Metric::SensorsLimits => "sensors.limits",
             Metric::SensorsTemperature => "sensors.temperature",
             Metric::ServicesSystem => "services.system",
             Metric::ServicesUser => "services.user",
@@ -856,6 +860,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
             Metric::SecuritySshServer => Kind::Toggle,
             Metric::SensorsFans => Kind::Timeseries,
+            Metric::SensorsLimits => Kind::Timeseries,
             Metric::SensorsTemperature => Kind::Timeseries,
             Metric::ServicesSystem => Kind::Table,
             Metric::ServicesUser => Kind::Table,
@@ -1042,6 +1047,7 @@ impl Metric {
             Metric::NetworkReceived => Some(Unit::BytesPerSecond),
             Metric::NetworkSent => Some(Unit::BytesPerSecond),
             Metric::SensorsFans => Some(Unit::Rpm),
+            Metric::SensorsLimits => Some(Unit::Celsius),
             Metric::SensorsTemperature => Some(Unit::Celsius),
             Metric::SystemLoad => Some(Unit::Factor),
             Metric::SystemUptime => Some(Unit::Seconds),
@@ -1136,6 +1142,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
             Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
             Metric::SensorsFans => Some(Duration::from_millis(2000)),
+            Metric::SensorsLimits => Some(Duration::from_millis(60000)),
             Metric::SensorsTemperature => Some(Duration::from_millis(2000)),
             Metric::ServicesSystem => Some(Duration::from_millis(5000)),
             Metric::ServicesUser => Some(Duration::from_millis(5000)),

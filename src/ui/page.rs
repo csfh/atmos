@@ -1094,6 +1094,8 @@ struct Beside<'a> {
     /// How wide the buttons are, if there are numbers, times or states before them to compare, with
     /// what keeps the first further from these than from the next button.
     buttons: f32,
+    /// Whether any of them has an amount after its value.
+    amounts: bool,
     /// How far the last button of a row goes beyond the edge: see `Paint::quiet_reach`.
     reach: f32,
     /// What was typed into the search that looks through the list, whose words are marked in the rows.
@@ -1107,7 +1109,8 @@ impl Beside<'_> {
         let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of).fold(0.0, f32::max);
         let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
-        Beside { switches, both, buttons, reach: p.quiet_reach(), typed: "" }
+        let amounts = all.iter().any(|entry| entry.amount.is_some());
+        Beside { switches, both, buttons, amounts, reach: p.quiet_reach(), typed: "" }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1161,6 +1164,7 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
         let columns = row().key("columns").gap(space::S2).center_y();
         match heads.beside {
             Columns::Switches(what) | Columns::Value(what) => columns.child(head(what)),
+            Columns::Amounts([value, _]) if !beside.amounts => columns.child(head(value)),
             Columns::Amounts([value, amount]) => {
                 let amount = row().key("amount-box").w(AMOUNT).justify_end().center_y().child(head(amount));
                 columns.child(head(value)).child(amount.mr((beside.buttons - beside.reach).max(0.0)))

@@ -99,7 +99,10 @@ page! { MONITOR
         list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders("Processor", "Memory")
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
-    "Temperature sensors" [list(&[M::SensorsTemperature], lists::temperatures, "No temperature sensors").item()]
+    "Temperature sensors" [
+        list(&[M::SensorsTemperature, M::SensorsLimits], lists::temperatures, "No temperature sensors")
+            .heads("Sensor", Amounts(["Temperature", "Limit"])).item(),
+    ]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]
     "Graphics memory in use" [list(&[M::GpuMemoryUsed, M::HardwareGraphics], lists::graphics_memory, "No graphics card reports this").item()]
     "History recording" [

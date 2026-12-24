@@ -126,6 +126,7 @@
   "security.passwordless_sudo": {"values":{"":false}},
   "security.ssh_server": {"values":{"":true}},
   "sensors.fans": {"values":{"Mainboard":2100,"Mainboard (2)":0}},
+  "sensors.limits": {"values":{"AMD Radeon RX 7600":100,"AMD Radeon RX 7600 hot spot":110,"WD_BLACK SN850X 1000GB":93.85}},
   "sensors.temperature": {"values":{"AMD Radeon RX 7600":47,"AMD Radeon RX 7600 hot spot":50,"Disk":39,"Mainboard near processor":44.8,"Processor":54.25,"WD_BLACK SN850X 1000GB":40.85}},
   "services.system": {"rows":[{"about":"Broken","at_start":false,"can_enable":false,"failed":true,"name":"sys-bad.service","running":false,"state":"failed"},{"about":"Fine","at_start":true,"can_enable":true,"failed":false,"name":"sys-ok.service","running":true,"state":"running"},{"about":"","at_start":false,"can_enable":true,"failed":false,"name":"sys-off.service","running":false,"state":"not running"}]},
   "services.user": {"rows":[{"about":"Broken","at_start":false,"can_enable":false,"failed":true,"name":"usr-bad.service","running":false,"state":"failed"},{"about":"Fine","at_start":true,"can_enable":true,"failed":false,"name":"usr-ok.service","running":true,"state":"running"},{"about":"","at_start":false,"can_enable":true,"failed":false,"name":"usr-off.service","running":false,"state":"not running"}]},

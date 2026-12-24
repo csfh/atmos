@@ -49,6 +49,7 @@ func init() {
 	Register(Timeseries{Name: "disk.read", Unit: BytesPerSecond, Every: polled, Keep: day(), Read: Rate(diskTraffic(5))})
 	Register(Timeseries{Name: "disk.written", Unit: BytesPerSecond, Every: polled, Keep: day(), Read: Rate(diskTraffic(9))})
 	Register(Timeseries{Name: "sensors.temperature", Unit: Celsius, Every: polled, Keep: day(), Read: Each(sensors("temp", 1000))})
+	Register(Timeseries{Name: "sensors.limits", Unit: Celsius, Every: time.Minute, Keep: LatestOnly(), Read: Each(sensorLimits)})
 	Register(Timeseries{Name: "sensors.fans", Unit: RPM, Every: polled, Keep: day(), Read: Each(sensors("fan", 1))})
 	Register(Timeseries{Name: "gpu.usage", Unit: Percent, Every: polled, Keep: day(), Read: Each(func(h *Host) (map[string]float64, error) {
 		return eachCard(h, "gpu_busy_percent")
@@ -215,67 +216,105 @@ func chipName(h *Host, dir, chip string) string {
 // sensors reads what the kernel's sensor chips measure, by "Chip label".
 func sensors(kind string, scale float64) func(*Host) (map[string]float64, error) {
 	return func(h *Host) (map[string]float64, error) {
-		const root = "/sys/class/hwmon"
-		found, err := h.List(root)
-		if err != nil {
-			return nil, err
-		}
+		found, err := measured(h, kind)
 		out := map[string]float64{}
-		// What the firmware has without a label is only for where nothing else knows the mainboard.
-		unnamed := map[string]float64{}
-		for _, hwmon := range found {
-			dir := path.Join(root, hwmon)
-			chip, err := trimmed(h, dir+"/name")
-			if err != nil {
-				continue
-			}
-			title, into := chipName(h, dir, chip), out
-			if chip == "acpitz" {
-				into = unnamed
-			}
-			files, _ := h.List(dir)
-			alone := !slices.Contains(files, kind+"2_input")
-			for _, file := range files {
-				number, input := strings.CutSuffix(file, "_input")
-				if !input || !strings.HasPrefix(number, kind) {
-					continue
-				}
-				v, err := firstNumber(h, dir+"/"+file)
-				if err != nil || kind == "temp" && (v <= 0 || v > 150000) { // nothing is connected there
-					continue
-				}
-				name := title
-				if label, err := trimmed(h, dir+"/"+number+"_label"); err == nil && label != "" {
-					label, _, _ = strings.Cut(label, "@")
-					if words, known := sensorLabels[label]; known {
-						label = words
-					}
-					name += " " + label
-				} else if number != kind+"1" || kind == "fan" && !alone {
-					name += " " + strings.TrimPrefix(number, kind)
-				}
-				if name = strings.TrimSpace(name); has(into, name) {
-					for n := 2; ; n++ {
-						if again := fmt.Sprintf("%s (%d)", name, n); !has(into, again) {
-							name = again
-							break
-						}
-					}
-				}
-				into[name] = v / scale
-			}
+		for name, sensor := range found {
+			out[name] = sensor.value / scale
 		}
-		if !slices.ContainsFunc(slices.Collect(maps.Keys(out)), func(name string) bool { return strings.HasPrefix(name, "Mainboard") }) {
-			maps.Copy(out, unnamed)
-		}
-		if len(out) == 0 {
-			return nil, Absent(map[string]string{"temp": "no temperature sensor", "fan": "no fan that says how fast it turns"}[kind])
-		}
-		return out, nil
+		return out, err
 	}
 }
 
-func has(of map[string]float64, name string) bool {
+// sensorLimits reads how hot each of the same sensors may get, for those that say so.
+func sensorLimits(h *Host) (map[string]float64, error) {
+	found, err := measured(h, "temp")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for name, sensor := range found {
+		// The first is where harm begins, the other what is still fine. Where neither is set, some chips
+		// have zero or the most that fits there.
+		for _, limit := range []string{"_crit", "_max"} {
+			if v, err := firstNumber(h, sensor.file+limit); err == nil && v >= 40000 && v <= 126000 {
+				out[name] = v / 1000
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, Absent("no temperature sensor says how hot it may get")
+	}
+	return out, nil
+}
+
+// sensor is what one of them measures, and where its files are: "/sys/class/hwmon/hwmon1/temp1".
+type sensor struct {
+	value float64
+	file  string
+}
+
+func measured(h *Host, kind string) (map[string]sensor, error) {
+	const root = "/sys/class/hwmon"
+	found, err := h.List(root)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]sensor{}
+	// What the firmware has without a label is only for where nothing else knows the mainboard.
+	unnamed := map[string]sensor{}
+	for _, hwmon := range found {
+		dir := path.Join(root, hwmon)
+		chip, err := trimmed(h, dir+"/name")
+		if err != nil {
+			continue
+		}
+		title, into := chipName(h, dir, chip), out
+		if chip == "acpitz" {
+			into = unnamed
+		}
+		files, _ := h.List(dir)
+		alone := !slices.Contains(files, kind+"2_input")
+		for _, file := range files {
+			number, input := strings.CutSuffix(file, "_input")
+			if !input || !strings.HasPrefix(number, kind) {
+				continue
+			}
+			v, err := firstNumber(h, dir+"/"+file)
+			if err != nil || kind == "temp" && (v <= 0 || v > 150000) { // nothing is connected there
+				continue
+			}
+			name := title
+			if label, err := trimmed(h, dir+"/"+number+"_label"); err == nil && label != "" {
+				label, _, _ = strings.Cut(label, "@")
+				if words, known := sensorLabels[label]; known {
+					label = words
+				}
+				name += " " + label
+			} else if number != kind+"1" || kind == "fan" && !alone {
+				name += " " + strings.TrimPrefix(number, kind)
+			}
+			if name = strings.TrimSpace(name); has(into, name) {
+				for n := 2; ; n++ {
+					if again := fmt.Sprintf("%s (%d)", name, n); !has(into, again) {
+						name = again
+						break
+					}
+				}
+			}
+			into[name] = sensor{v, dir + "/" + number}
+		}
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(out)), func(name string) bool { return strings.HasPrefix(name, "Mainboard") }) {
+		maps.Copy(out, unnamed)
+	}
+	if len(out) == 0 {
+		return nil, Absent(map[string]string{"temp": "no temperature sensor", "fan": "no fan that says how fast it turns"}[kind])
+	}
+	return out, nil
+}
+
+func has(of map[string]sensor, name string) bool {
 	_, ok := of[name]
 	return ok
 }

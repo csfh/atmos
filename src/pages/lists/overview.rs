@@ -110,8 +110,8 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let (name, also) = known_as(&r.app, &r.name);
         // Most are the user's own, which goes without saying.
         let user = if r.own { "" } else { &r.user };
-        let which = if joined(&[also, user]).is_empty() { capital(&which) } else { which };
-        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, user, &which])).weight(r.memory);
+        // First what tells one from another of its name, as the end is cut off where there is little room.
+        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[&capital(&which), also, user])).weight(r.memory);
         // What the kernel has is not counted by process, which isn't the same as nothing.
         let memory = if r.memory > 0.0 { bytes(r.memory) } else { String::new() };
         let entry = entry.value(format!("{:.1}%", r.cpu)).amount(memory).mark(Mark::App(r.icon.clone()));

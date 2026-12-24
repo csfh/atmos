@@ -513,9 +513,25 @@ fn programs_have_the_names_of_their_apps() {
     let all = texts(&rt);
     assert_eq!(all.iter().filter(|t| *t == "Google Chrome").count(), 2);
     for want in
-        ["chrome · process 1", "Ghostty", "Process 2", "atmosd", "Process 3", "Shop", "Process 4", "root · process 5"]
+        ["Process 1 · chrome", "Ghostty", "Process 2", "atmosd", "Process 3", "Shop", "Process 4", "Process 5 · root"]
     {
         assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
+    }
+}
+
+/// Programs of one name differ in the number of their process, which is there in the narrowest window too.
+#[test]
+fn the_number_of_a_process_is_never_cut_off() {
+    let mut s = machine(Hub::Sentinel);
+    let row = |pid: &str, user: &str| json!({"pid": pid, "name": "claude", "app": "Claude Code", "user": user, "own": user == "me", "cpu": 1234.5, "memory": 999.0 * 1048576.0, "parts": 1, "icon": ""});
+    let rows = [row("4194303", "me"), row("4194302", "systemd-resolve")];
+    s.metrics
+        .put(Metric::SystemProcesses, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let rt = app(s, (560.0, 2000.0));
+    for line in ["Process 4194303 · claude", "Process 4194302 · claude · systemd-resolve"] {
+        let told = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(line)).expect(line);
+        let number = rune::text::advance("Process 4194303…", atmos::theme::type_::HINT);
+        assert!(told.rect[2] >= number, "{line}: {} of {number}", told.rect[2]);
     }
 }
 

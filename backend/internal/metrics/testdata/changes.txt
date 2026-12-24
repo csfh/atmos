@@ -45,6 +45,9 @@ $ omarchy-theme-set catppuccin-latte
 ## appearance.wallpaper /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 $ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 
+## appearance.wallpaper_intros false
+$ omarchy-theme-bg-intro disable
+
 ## audio.input mic
 $ omarchy-audio-input-set-default 3 mic
 
@@ -844,6 +847,7 @@ says: Saved to /home/user/omafile.md
   +  "appearance.icons": "Arcade",
   +  "appearance.text_size": 13,
   +  "appearance.theme": "tokyo-night",
+  +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
   +  "bar.height": 30,
   +  "bar.position": "bottom",
@@ -933,6 +937,7 @@ logs: Evening
   +  "appearance.icons": "Arcade",
   +  "appearance.text_size": 13,
   +  "appearance.theme": "tokyo-night",
+  +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
   +  "bar.height": 30,
   +  "bar.position": "bottom",
@@ -993,6 +998,7 @@ logs: Day
   +  "appearance.icons": "Arcade",
   +  "appearance.text_size": 13,
   +  "appearance.theme": "tokyo-night",
+  +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
   +  "bar.height": 30,
   +  "bar.position": "bottom",

@@ -29,6 +29,7 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
 pub fn told_with(metric: Metric) -> &'static [Metric] {
     match metric {
         Metric::CaptureRecording => &[Metric::CaptureRecordingTime],
+        Metric::AppearanceWallpaperIntros => &[Metric::WindowsAnimations],
         Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],
         _ if for_touchpads(metric) => &[Metric::InputDevices],
         _ => &[],
@@ -118,6 +119,10 @@ pub fn is_needless(s: &AppState, action: Action) -> bool {
 pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     if metric == Metric::CaptureRecordingSound {
         return unheard(s);
+    }
+    if metric == Metric::AppearanceWallpaperIntros {
+        let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
+        return still.then_some("Not played while Animations is off on the Windows page.");
     }
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);

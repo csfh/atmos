@@ -475,6 +475,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     match (metric.kind(), &value) {
         (Kind::Toggle, Value::Flag(on)) => {
             let on = *on;
+            let hint = pages::moot(s, metric).filter(|_| remark.is_none()).unwrap_or(hint);
             switch_row(u, key, label, hint, &progress, on, move |s: &mut AppState| {
                 s.metrics.set(metric, Value::Flag(!on))
             })

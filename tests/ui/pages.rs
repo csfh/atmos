@@ -660,3 +660,21 @@ fn a_needed_restart_has_a_button() {
         }
     }
 }
+
+/// Omarchy plays no intro video while windows aren't animated. The switch can still be set, and says so.
+#[test]
+fn intro_videos_need_animations() {
+    let said = |on: Option<bool>| {
+        let mut s = machine(Hub::Appearance);
+        let animations = on.map_or_else(Reading::default, |on| single(State::Ok, Value::Flag(on)));
+        s.metrics.put(Metric::WindowsAnimations, animations);
+        let rt = app(s, (1040.0, 2000.0));
+        let all = rt.elements();
+        let of = |e: &&rune::ElementInfo| e.path.contains("/appearance.wallpaper_intros/");
+        all.iter()
+            .filter(of)
+            .filter_map(|e| e.text.clone())
+            .any(|text| text.contains("Not played while Animations is off"))
+    };
+    assert_eq!([Some(true), Some(false), None].map(said), [false, true, false]);
+}

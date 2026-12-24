@@ -87,6 +87,19 @@ func init() {
 		Read:  wallpaper,
 		Write: func(h *Host, file string) error { return slowly(h, "omarchy-theme-bg-set", file) },
 	})
+	// Omarchy plays a video that a wallpaper has of its own, until it stops at the picture.
+	Register(Toggle{
+		Name: "appearance.wallpaper_intros", On: switchFiles, Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			if !h.Has(introSwitch) {
+				return false, Absent("this version of Omarchy doesn't have this setting")
+			}
+			return !h.Exists(h.Home(omarchyState + "toggles/background-intros-off")), nil
+		},
+		Write: func(h *Host, on bool) error {
+			return h.Run(introSwitch, map[bool]string{true: "enable", false: "disable"}[on])
+		},
+	})
 	Offer(Action{
 		Name: "appearance.add_wallpaper", Takes: []Column{TextColumn("file")},
 		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
@@ -280,6 +293,8 @@ func themePalettes(h *Host) ([]Row, error) {
 }
 
 var pictures = []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm"}
+
+const introSwitch = "omarchy-theme-bg-intro"
 
 var errNoWallpaper = Absent("the current wallpaper is missing")
 

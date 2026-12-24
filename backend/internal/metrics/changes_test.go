@@ -29,7 +29,7 @@ var changes = []change{
 	{"accessibility.cursor_size", 32.0}, {"accessibility.high_contrast", true}, {"accessibility.reduce_motion", true}, {"accessibility.zoom", 1.5},
 	{"accounts.full_name", "Other Name"},
 	{"appearance.accent", "red"}, {"appearance.dark", false}, {"appearance.font", "JetBrainsMono Nerd Font"}, {"appearance.icons", "Papercraft"},
-	{"appearance.text_size", 15.0}, {"appearance.theme", "catppuccin-latte"}, {"appearance.wallpaper", "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"},
+	{"appearance.text_size", 15.0}, {"appearance.theme", "catppuccin-latte"}, {"appearance.wallpaper", "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}, {"appearance.wallpaper_intros", false},
 	{"audio.input", "mic"}, {"audio.output", "speakers"}, {"audio.muted", false}, {"audio.microphone_muted", true}, {"audio.volume", 30.0}, {"audio.microphone_volume", 70.0},
 	{"bar.background", "none"}, {"bar.position", "top"}, {"bar.visible", false}, {"bar.height", 28.0}, {"bar.width", 40.0},
 	{"battery.charge_limit", false}, {"bluetooth.powered", false},

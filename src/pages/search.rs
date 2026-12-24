@@ -107,6 +107,7 @@ const ALSO: &[(&str, &str)] = &[
     // Look
     ("wallpapers", "background picture image"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
+    ("appearance.wallpaper_intros", "background animation animated moving wallpaper startup"),
     ("appearance.dark", "light mode theme"),
     ("appearance.text_size", "font size bigger larger tiny small everything"),
     ("appearance.font", "typeface fonts family monospace"),
@@ -993,6 +994,8 @@ mod tests {
             ("change password", Hub::Accounts, "Password"),
             ("change theme", Hub::Appearance, "Theme"),
             ("set wallpaper", Hub::Appearance, "Wallpaper"),
+            ("background intros", Hub::Appearance, "Play intro videos"),
+            ("animated wallpaper", Hub::Appearance, "Play intro videos"),
             ("change resolution", Hub::Displays, "Resolution"),
             ("disable firewall", Hub::Security, "Firewall"),
             ("turn off animations", Hub::Windows, "Animations"),

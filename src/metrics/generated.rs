@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "c8e4b1531869";
+pub const CATALOGUE: &str = "4ae88c619929";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -47,6 +47,8 @@ pub enum Metric {
     AppearanceThemes,
     /// `appearance.wallpaper`, a choice
     AppearanceWallpaper,
+    /// `appearance.wallpaper_intros`, a toggle
+    AppearanceWallpaperIntros,
     /// `appearance.wallpapers`, a table
     AppearanceWallpapers,
     /// `apps.installed`, a table
@@ -408,6 +410,7 @@ impl Metric {
         Metric::AppearanceTheme,
         Metric::AppearanceThemes,
         Metric::AppearanceWallpaper,
+        Metric::AppearanceWallpaperIntros,
         Metric::AppearanceWallpapers,
         Metric::AppsInstalled,
         Metric::AppsStartup,
@@ -583,6 +586,7 @@ impl Metric {
             Metric::AppearanceTheme => "appearance.theme",
             Metric::AppearanceThemes => "appearance.themes",
             Metric::AppearanceWallpaper => "appearance.wallpaper",
+            Metric::AppearanceWallpaperIntros => "appearance.wallpaper_intros",
             Metric::AppearanceWallpapers => "appearance.wallpapers",
             Metric::AppsInstalled => "apps.installed",
             Metric::AppsStartup => "apps.startup",
@@ -759,6 +763,7 @@ impl Metric {
             Metric::AppearanceTheme => Kind::Choice,
             Metric::AppearanceThemes => Kind::Table,
             Metric::AppearanceWallpaper => Kind::Choice,
+            Metric::AppearanceWallpaperIntros => Kind::Toggle,
             Metric::AppearanceWallpapers => Kind::Table,
             Metric::AppsInstalled => Kind::Table,
             Metric::AppsStartup => Kind::Table,
@@ -931,6 +936,7 @@ impl Metric {
                 | Metric::AppearanceTextSize
                 | Metric::AppearanceTheme
                 | Metric::AppearanceWallpaper
+                | Metric::AppearanceWallpaperIntros
                 | Metric::AudioInput
                 | Metric::AudioMicrophoneMuted
                 | Metric::AudioMicrophoneVolume

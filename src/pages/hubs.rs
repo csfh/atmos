@@ -137,6 +137,7 @@ page! { APPEARANCE
         run(Action::AppearanceAddWallpaper, "Add a wallpaper", "Adds a picture or video to the current theme.", "Choose")
             .file(Asks::Open(&["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"]))
             .item(),
+        set(M::AppearanceWallpaperIntros, "Play intro videos", "Some wallpapers have one. It plays when you log in or choose the wallpaper or its theme."),
         Item::Draw(Drawing::Wallpapers, &[M::AppearanceWallpaper, M::AppearanceWallpapers]),
     ]
     "Colors and icons" [

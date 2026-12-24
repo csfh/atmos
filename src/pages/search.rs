@@ -17,11 +17,13 @@ pub const MOST: usize = 24;
 
 /// The tables whose rows are found by name, on whatever page they are. Those of equal fit are listed in
 /// this order.
-pub const THINGS: [Metric; 11] = [
+pub const THINGS: [Metric; 13] = [
     Metric::AppsInstalled,
+    Metric::AgentsInstalled,
     Metric::AppearanceThemes,
     Metric::BluetoothDevices,
     Metric::NetworkWifiNetworks,
+    Metric::NetworkVpns,
     Metric::InputDevices,
     Metric::DisksMounted,
     Metric::DisksDrives,

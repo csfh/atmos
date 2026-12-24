@@ -487,6 +487,22 @@ fn search_finds_things_by_name() {
     assert_eq!(search(&mut rt, "latte"), [(Hub::Appearance, "Catppuccin Latte".into())]);
     assert_eq!(rt.state.found().len(), 1);
 
+    // A coding agent is an app that opens, and is connected on a page of its own. A VPN has the name it was given.
+    let agent = json!({"id": "agy", "name": "Antigravity", "icon": "", "connected": false, "can_connect": true});
+    rt.state.metrics.put(Metric::AgentsInstalled, Reading { rows: vec![agent], ..reading(State::Ok, []) });
+    let app = json!({"id": "agy", "name": "Antigravity", "comment": "", "source": "", "icon": "", "at_login": false});
+    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
+    let vpn = json!({"id": "0a", "name": "Harbour Office", "kind": "VPN", "on": false});
+    rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
+    rt.state.clear_search();
+    let both = [(Hub::Applications, "Antigravity".into()), (Hub::Agentic, "Antigravity".into())];
+    assert_eq!(search(&mut rt, "antigrav"), both);
+    rt.state.clear_search();
+    assert_eq!(search(&mut rt, "harbour"), [(Hub::Network, "Harbour Office".into())]);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(rt.state.sought.as_deref(), Some("list network.vpns 0a"));
+
     // One letter would find too many, and a page still comes first.
     rt.state.clear_search();
     assert!(search(&mut rt, "u").is_empty());

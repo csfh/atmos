@@ -3,10 +3,11 @@
 use std::borrow::Cow;
 
 use rune::tok::{TextStyle, space};
-use rune::{El, Side, Transition, Tx, col, el, icon, row, text};
+use rune::{Curve, El, Side, Transition, Tx, col, el, icon, row, text};
 
 use super::buttons::{Pressed, switchable, toggle_switch};
 use super::readings::charge_meter;
+use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
 use super::words::{bare, marked, one_line, prose, prose_to_copy, sentence, together};
 use super::{ROW_PAD, Ringed, Ui, skeleton_line};
@@ -77,7 +78,7 @@ impl<'a> Progress<'a> {
         let line = prose_to_copy(&said).key("outcome").font(type_::HINT).color(color).wrap_anywhere();
         // To look an error up, or send it to somebody.
         let line = line.selectable(true).selection_color(p.accent.alpha(0.3));
-        Some(line.live_region(rune::LiveRegion::Polite).transition(Transition::opacity()))
+        Some(line.live_region(rune::LiveRegion::Polite).transition(gives_way()))
     }
 }
 
@@ -256,12 +257,12 @@ fn led_row(
     let labels = col().key("labels").grow(1.0).min_w(keeps).gap(2.0).transition(Transition::none()).child(title);
     let labels = match hint {
         Some(hint) => {
-            let hint = hint.grid_cell(0).min_w(0.0).transition(Transition::none()).opacity(if outcome.is_some() {
-                0.0
-            } else {
-                1.0
-            });
-            let hint = if outcome.is_some() { hint.a11y_hidden() } else { hint };
+            let hint = hint.grid_cell(0).min_w(0.0).transition(Transition::none());
+            // The hint makes way for it at once too, and fades in again.
+            let hint = match outcome {
+                Some(_) => hint.opacity(0.0).opacity_motion(Curve::Instant).a11y_hidden(),
+                None => hint,
+            };
             let outcome = outcome.map(|line| line.grid_cell(0).min_w(0.0));
             let about = el().key("about").transition(Transition::none());
             labels.child(about.w_full().equal_columns(1).child(hint).children(outcome))

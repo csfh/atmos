@@ -100,6 +100,12 @@ pub fn pops(e: El, origin: Vec2, slide: f32) -> El {
     e.transition(Transition::asymmetric(enter, zoom).springs(POP)).instant_changes()
 }
 
+/// Fades in, and is gone at once: for what something else takes the place of. Two lines over each other
+/// can't be read.
+pub fn gives_way() -> Transition {
+    Transition::opacity().springs(SpringPair::new(POP.enter, Spring::NONE))
+}
+
 /// Catches presses beside what is open, and dims the page in step with it.
 pub fn scrim(key: &str, color: Color) -> El {
     el().key(key)

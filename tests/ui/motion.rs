@@ -581,3 +581,38 @@ fn the_page_dims_in_step_with_its_dialog() {
     follow(&mut rt, "closing");
     assert!(seen > 5, "{seen}");
 }
+
+/// What takes the place of something else is alone there from the first frame. With both half there, neither
+/// the hint nor why the change failed could be read, and an arrow was pushed over the star beside it.
+#[test]
+fn nothing_is_drawn_over_what_it_replaces() {
+    let mut rt = app(machine(Hub::Windows), (1040.0, 1600.0));
+    settle(&mut rt);
+    let star = rect_of(&rt, "/star");
+    let arrows = [star[0] - 90.0, star[1], 90.0, star[3]];
+    let count = |rt: &Runtime<AppState>, [x, y, w, h]: [f32; 4]| {
+        let middle = |i: &&rune::render::Instance| (i.rect[0] + i.rect[2] / 2.0, i.rect[1] + i.rect[3] / 2.0);
+        let inside = |(a, b): (f32, f32)| a > x && a < x + w && b > y && b < y + h;
+        // The row is much wider than the letters in it.
+        rt.instances.iter().filter(|i| i.rect[2] < 30.0 && inside(middle(i))).count()
+    };
+    let line = rect_of(&rt, "windows.blur/labels/about/hint");
+    let line = [line[0], line[1], 400.0, line[3]];
+    let hint = count(&rt, line);
+    assert_eq!(count(&rt, arrows), 0);
+    press(&mut rt, "windows.blur");
+    assert!(count(&rt, arrows) > 0);
+    rt.update(|s, _| s.metrics.answer(1_000_001, Err("it broke".into())));
+    // Something this faint isn't drawn in the very first frame.
+    (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    let (failed, left) = (count(&rt, line), count(&rt, arrows));
+    settle(&mut rt);
+    assert_eq!((failed, left), (count(&rt, line), 0));
+    assert!(failed > 0 && failed != hint, "{failed} {hint}");
+    // Another try takes the message away.
+    let (x, y) = rt.find("windows.blur").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert_eq!(count(&rt, line), hint);
+}

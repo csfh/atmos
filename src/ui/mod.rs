@@ -834,5 +834,6 @@ fn changes(u: &Ui) -> Option<El> {
         });
         tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
     };
-    Some(row().key("changes").child(button(false, back)).child(button(true, forth)))
+    // Fading out, they would be pushed over the star beside them.
+    Some(row().key("changes").transition(kit::gives_way()).child(button(false, back)).child(button(true, forth)))
 }

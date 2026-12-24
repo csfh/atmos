@@ -170,9 +170,9 @@ pub fn change_within(detail: &str, room: f32) -> Cow<'_, str> {
 /// A setting row for an item of a list. Its detail comes from the machine and can be endless, so
 /// it stays on one line.
 /// `shown` is as much of the detail as there is room for: see [`parts_within`] and [`change_within`].
-/// `code` is the part of the detail that is a command, if any. `icon` is [`ICON`] large, and `query` is
-/// what the list is searched for. A row that is `whole` is one
-/// control, which says itself what is written in it.
+/// `code` is the part of the detail that is a command, if any. Where that is all of it, only its letters tell.
+/// `icon` is [`ICON`] large, and `query` is what the list is searched for. A row that is `whole` is one control,
+/// which says itself what is written in it.
 pub fn item_row(
     u: &Ui,
     key: &str,
@@ -184,20 +184,21 @@ pub fn item_row(
 ) -> El {
     let p = u.p;
     let silent = |e: El| if whole { e.a11y_hidden() } else { e };
+    let font = if !code.is_empty() && code == detail { type_::CODE } else { type_::HINT };
     // In a search, what was found is what to see.
-    let line = if code.is_empty() || !query.is_empty() {
+    let line = if code.is_empty() || code == detail || !query.is_empty() {
         marked(p, shown, query, 1)
     } else {
         prose(p, &shown.replace(code, &format!("`{code}`")))
     };
-    let line = one_line(line.font(type_::HINT).color(p.t.text_secondary), shown);
+    let line = one_line(line.font(font).color(p.t.text_secondary), shown);
     let line = if shown == detail { line } else { line.label(detail) };
-    let line = told_whole(u, line, &format!("{key} hint"), detail, type_::HINT);
+    let line = told_whole(u, line, &format!("{key} hint"), detail, font);
     let name =
         told_whole(u, one_line(marked(p, label, query, 1), label), &format!("{key} label"), label, type_::STRONG);
     // A short name leaves its room to the value. While something is done, it has more to say.
     let words = |words, font| rune::text::advance(words, font).ceil() + 1.0;
-    let all = words(label, type_::STRONG).max(words(detail, type_::HINT));
+    let all = words(label, type_::STRONG).max(words(detail, font));
     let keeps = if progress.now.is_some() { NAME } else { all.min(NAME) };
     led_row(p, key, icon, (silent(name), keeps), (!detail.is_empty()).then(|| silent(line)), progress, control)
 }

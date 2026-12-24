@@ -1279,7 +1279,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             }
             None => Cow::Borrowed(detail),
         };
-        let words = (title, detail, &*shown, entry.code);
+        let words = (title, detail, &*shown, if entry.copied { detail } else { entry.code });
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };

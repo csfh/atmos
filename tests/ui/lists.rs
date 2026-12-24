@@ -1596,3 +1596,24 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
         assert!(ends.len() >= 3 && ends.iter().all(|end| (end - ends[0]).abs() < 0.6), "high {high}: {ends:?}");
     }
 }
+
+/// The value of a variable is read letter by letter, whatever is in it. In the letters of the page, so many
+/// narrow ones would fit, and all of them told by a tooltip when they don't.
+#[test]
+fn variables_are_in_code_letters() {
+    let tells = |letters: usize| {
+        let value = "i".repeat(letters);
+        let row = json!({"name": "NARROW", "value": value, "mine": true});
+        let mut s = machine(Hub::Environment);
+        let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
+        s.metrics.put(Metric::EnvironmentVariables, table);
+        let mut rt = app(s, (560.0, 900.0));
+        let [x, y, _, h] = rect_of(&rt, "/list environment.variables NARROW hint");
+        rt.pointer_move(x + 20.0, y + h / 2.0);
+        for _ in 0..90 {
+            rt.frame(1.0 / 60.0);
+        }
+        rt.elements().iter().any(|e| e.path.ends_with("/tip/what") && e.text.as_ref() == Some(&value))
+    };
+    assert_eq!((tells(12), tells(60)), (false, true));
+}

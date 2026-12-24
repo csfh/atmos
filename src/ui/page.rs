@@ -18,9 +18,9 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
     TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_entry,
-    copied_row, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row, key_cap,
-    level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker,
-    problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
+    copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row,
+    key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within,
+    picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
     skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
     toggle_switch, typed_value, value_box, value_row, value_text, words_row,
 };
@@ -510,11 +510,12 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 let progress = Progress::of(u, [key, open.key().as_ref()]);
                 let open = press(u, &format!("{key} open"), about, &open, Weight::Plain);
                 let control = control.child(open.description(progress.about(hint))).child(button(&progress));
-                return folder_row(u, key, label, Some(&said), &progress, control);
+                let row = folder_row(u, key, label, Some(&said), &progress, control);
+                return copied_value(u, key, "Copy path", s.metrics.text(metric).unwrap_or(&said), row);
             }
             let value = value_box(value_text(u, key, (&said, ""), true, "")).max_w(260.0);
             let control = control.child(value).child(button(&progress));
-            words_row(p, key, label, hint, &progress, control)
+            copied_value(u, key, "Copy value", &said, words_row(p, key, label, hint, &progress, control))
         }
     }
 }

@@ -6,7 +6,7 @@ use rune::tok::{TextStyle, space};
 use rune::{Curve, El, Side, Transition, Tx, col, el, icon, row, text};
 
 use super::buttons::{Pressed, switchable, toggle_switch};
-use super::editing::copyable;
+use super::editing::{copied_value, copyable};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
@@ -387,7 +387,8 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
         }
         None => words,
     };
-    words_row(u.p, key, label, hint, &Progress::default(), words)
+    let row = words_row(u.p, key, label, hint, &Progress::default(), words);
+    if sure { copied_value(u, key, "Copy value", value, row) } else { row }
 }
 
 /// The button that copies the value of this row, for whoever hears it.
@@ -434,7 +435,7 @@ pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El
     let words = value_box(words).max_w(350.0);
     let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();
     let control = control.child(button).child(words);
-    words_row(p, key, label, hint, &Progress::default(), control)
+    copied_value(u, key, "Copy value", value, words_row(p, key, label, hint, &Progress::default(), control))
 }
 
 /// Its icon ends where the values of other rows do.
@@ -461,7 +462,8 @@ pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El
         }
         None => (skeleton_line(p, "reading", type_::HINT, 168.0), el().key("none")),
     };
-    row_with(p, key, (name, NAME), Some(below), &Progress::default(), button)
+    let row = row_with(p, key, (name, NAME), Some(below), &Progress::default(), button);
+    copied_value(u, key, "Copy value", values.unwrap_or_default(), row)
 }
 
 /// Above and below a row that only says something: as much as a [`TALL_ROW`] has around its two lines.

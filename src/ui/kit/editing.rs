@@ -316,6 +316,15 @@ pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El 
     about(u, key, offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect(), row)
 }
 
+/// Lets the value that a row shows be copied from anywhere on it, and not only from the few letters it has. `does`
+/// says so.
+pub fn copied_value(u: &Ui, key: &str, does: &str, value: &str, row: El) -> El {
+    // Without the spaces that keep two words on a line.
+    let value = value.trim().replace('\u{a0}', " ");
+    let offers = (!value.is_empty()).then(|| (does.into(), "", Offer::Copy(value), true));
+    about(u, key, offers.into_iter().collect(), row)
+}
+
 /// Lets a page be made a favorite from the sidebar, without opening it.
 pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };

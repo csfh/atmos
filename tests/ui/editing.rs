@@ -265,6 +265,40 @@ fn an_entry_of_a_list_can_be_copied() {
     assert_eq!(can(&rt), ["Copy name"], "there is nothing below it");
 }
 
+/// A row that shows a value lets it be copied wherever it is right-clicked, also where a button is beside it.
+#[test]
+fn the_value_of_a_row_can_be_copied_from_all_of_it() {
+    let rows = [
+        (Hub::Network, "network.address", "Copy value"),
+        (Hub::System, "system.hostname", "Copy value"),
+        (Hub::System, "system.uptime", "Copy value"),
+        (Hub::Capture, "capture.screenshot_folder", "Copy path"),
+    ];
+    for (hub, key, does) in rows {
+        let (mut rt, clipboard) = window(hub, (1040.0, 2000.0));
+        let metric = Metric::from_name(key).unwrap();
+        let value = rt.state.metrics.value(metric).cloned().unwrap();
+        right_click(&mut rt, key);
+        assert_eq!(can(&rt), [does], "{key}");
+        press(&mut rt, "offer-0");
+        let said = plain(&atmos::pages::write(metric, &value));
+        let path = rt.state.metrics.text(metric).unwrap_or_default();
+        assert!([said.as_str(), path].contains(&held(&clipboard).as_str()), "{key}: {}", held(&clipboard));
+        assert!(rt.state.overlay.is_none() && rt.state.context.is_none());
+
+        // With nothing to copy there is no menu.
+        rt.state
+            .metrics
+            .put(metric, serde_json::from_value(json!({"state": "unavailable", "reason": "none"})).unwrap());
+        rt.invalidate();
+        settle(&mut rt);
+        if rt.find(key).is_some() {
+            right_click(&mut rt, key);
+            assert!(!can(&rt).contains(&does.to_string()), "{key}");
+        }
+    }
+}
+
 /// Return belongs to the open menu, and not to the button that has the keyboard below it.
 #[test]
 fn the_menu_of_an_entry_has_the_keyboard() {

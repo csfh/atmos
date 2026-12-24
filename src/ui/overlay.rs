@@ -459,10 +459,12 @@ fn alert(u: &Ui) -> Option<El> {
     let (s, p) = (u.s, u.p);
     let reason = s.metrics.lost().filter(|_| s.alone())?;
     let about =
-        format!("{} Until the connection is back, values may be outdated and changes fail.", service::why_lost(reason));
+        format!("{} Until {}, values may be outdated and changes fail.", service::why_lost(reason), service::until(s));
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
-    let (does, can) = if s.metrics.restarting() {
+    let (does, can) = if s.metrics.updated() {
+        (service::REOPEN, true)
+    } else if s.metrics.restarting() {
         ("Restarting…", false)
     } else if s.metrics.retrying() {
         ("Trying…", false)
@@ -475,6 +477,9 @@ fn alert(u: &Ui) -> Option<El> {
         // It keeps the focus while it waits.
         .focusable(true)
         .pressed(|s: &mut AppState| {
+            if s.metrics.updated() {
+                return s.reopen();
+            }
             if s.metrics.restarting() || s.metrics.retrying() {
                 return;
             }

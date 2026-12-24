@@ -865,6 +865,11 @@ impl Feed {
         self.lost.as_deref() == Some(link::HANGS)
     }
 
+    /// Whether another version was installed since this one was started, which only that one gets on with.
+    pub fn updated(&self) -> bool {
+        self.lost.as_deref() == Some(link::UPDATED)
+    }
+
     /// Opens in a terminal what atmosd said lately. The window does that by itself, as it is of most
     /// use when atmosd is gone.
     pub fn show_log(&mut self) -> Result<(), String> {

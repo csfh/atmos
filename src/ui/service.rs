@@ -71,12 +71,20 @@ pub fn status(u: &Ui) -> El {
 /// What is said when atmosd is gone. It may well be running.
 pub const LOST: &str = "Not connected to the Atmos service";
 
+/// For a window that is older than the service.
+pub const REOPEN: &str = "Reopen Atmos";
+
 /// Why it is, as a sentence below [`LOST`], which has named the service.
 pub fn why_lost(reason: &str) -> String {
     match reason.strip_prefix("the Atmos service ") {
         Some(did) => sentence(&format!("it {did}")),
         None => sentence(reason),
     }
+}
+
+/// What brings the connection back, after "Until".
+pub fn until(s: &AppState) -> &'static str {
+    if s.metrics.updated() { "you reopen it" } else { "the connection is back" }
 }
 
 fn open_menu(s: &mut AppState) {
@@ -89,7 +97,7 @@ fn menu(u: &Ui) {
     let lost = s.metrics.lost();
     let about = match lost {
         Some(_) if s.metrics.restarting() => "It will be back in a moment.".into(),
-        Some(reason) => format!("{} Until the connection is back, changes fail.", why_lost(reason)),
+        Some(reason) => format!("{} Until {}, changes fail.", why_lost(reason), until(s)),
         None => "Reads this machine for these pages and makes your changes.".into(),
     };
     let title = match lost {
@@ -145,7 +153,9 @@ fn menu(u: &Ui) {
     const LOG: &str = "Show the service log";
     let words = |words: &'static str| text(words).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden();
     let hangs = s.metrics.hangs();
-    let again = if lost.is_some() && !hangs && !s.metrics.restarting() {
+    let again = if s.metrics.updated() {
+        item(u, "service-reopen", REOPEN, true).child(words(REOPEN)).pressed(AppState::reopen)
+    } else if lost.is_some() && !hangs && !s.metrics.restarting() {
         let can = !s.metrics.retrying();
         let row = item(u, "service-start", START, can).child(words(START));
         if can { row.pressed(AppState::start_service) } else { row }
@@ -208,6 +218,16 @@ impl AppState {
         if let Err(text) = self.metrics.restart() {
             self.service_failed("service restart", text);
         }
+    }
+
+    /// Starts the version that was installed since, in place of this window and on its page.
+    pub fn reopen(&mut self) {
+        self.overlay = None;
+        let why = crate::single::reopen(self.active_hub);
+        self.service_failed(
+            "reopen",
+            format!("Atmos couldn't be reopened: {why}. Close this window and open it again."),
+        );
     }
 
     /// Opens what the service said lately in a terminal.

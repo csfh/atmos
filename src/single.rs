@@ -7,6 +7,9 @@ use std::net::Shutdown;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
+use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
+use std::process::Command;
 use std::time::Duration;
 
 use rustix::net::sockopt::socket_peercred;
@@ -64,6 +67,26 @@ pub fn start(args: &[String]) -> Start {
 /// The page that is named in the arguments.
 pub fn page(args: &[String]) -> Option<Hub> {
     args.iter().find_map(|arg| Hub::from_slug(arg))
+}
+
+/// The program that was put in the place of this one, as an install does.
+pub fn replaced() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let place = PathBuf::from(program.to_str()?.strip_suffix(" (deleted)")?);
+    place.is_file().then_some(place)
+}
+
+/// Becomes the program that was put in the place of this one, on a page. It returns only if that fails, and says why.
+pub fn reopen(hub: Hub) -> String {
+    let Some(program) = replaced() else { return "the new version was not found".into() };
+    let mut command = Command::new(program);
+    command.arg(hub.slug());
+    // One of two on purpose stays that.
+    if std::env::args().any(|arg| arg == NEW) {
+        command.arg(NEW);
+    }
+    // It was for the first start.
+    command.env_remove("XDG_ACTIVATION_TOKEN").exec().to_string()
 }
 
 fn meet(name: &str, asked: &Asked) -> Start {

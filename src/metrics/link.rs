@@ -35,8 +35,16 @@ const PULSE: Duration = Duration::from_secs(5);
 /// Why there is no atmosd when there is one that hangs.
 pub const HANGS: &str = "the Atmos service stopped answering";
 
+/// Why there is no atmosd for a window that was open while another version was installed.
+pub const UPDATED: &str = "Atmos was updated while it was open";
+
 const MISMATCH: &str =
     "the Atmos service is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
+
+/// Why an atmosd of another build is of no use here.
+fn mismatch() -> String {
+    if crate::single::replaced().is_some() { UPDATED } else { MISMATCH }.into()
+}
 
 /// The ids of requests, which their answers carry.
 const WATCH: u32 = 1;
@@ -369,7 +377,7 @@ impl Shared {
                     ErrorKind::WouldBlock | ErrorKind::TimedOut => {
                         return HANGS.into();
                     }
-                    ErrorKind::InvalidData => return MISMATCH.into(),
+                    ErrorKind::InvalidData => return mismatch(),
                     _ => return format!("the connection to the Atmos service was lost: {e}"),
                 },
             };
@@ -501,7 +509,7 @@ struct Refusal {
 
 fn understand(mut sent: Sent) -> Message {
     match sent.event.as_deref() {
-        Some("hello") if sent.result["catalogue"] != CATALOGUE => Message::Fault(MISMATCH.into()),
+        Some("hello") if sent.result["catalogue"] != CATALOGUE => Message::Fault(mismatch()),
         Some("metric") => {
             let metric = sent.result["name"].as_str().and_then(Metric::from_name);
             match (metric, serde_json::from_value(sent.result)) {

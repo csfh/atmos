@@ -180,6 +180,31 @@ fn a_service_that_hangs_can_be_restarted() {
     }
 }
 
+/// A window that was open during an install can only be reopened, which it does by itself. Trying again is no use.
+#[test]
+fn a_window_from_before_an_update_can_be_reopened() {
+    for from in ["service-reopen", "try-again"] {
+        let mut rt = app(machine(Hub::Sound), (560.0, 720.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.state.metrics.lose(Some("Atmos was updated while it was open"));
+        rt.invalidate();
+        (0..2).for_each(|_| settle(&mut rt));
+        let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+        assert!(says(&rt, "Reopen Atmos") && !says(&rt, "Try again"), "{:?}", texts(&rt));
+        if from == "service-reopen" {
+            press(&mut rt, "live");
+            let about = "Atmos was updated while it was open. Until you reopen it, changes fail.";
+            assert!(says(&rt, about) && !says(&rt, "Start the service"), "{:?}", texts(&rt));
+        }
+        press(&mut rt, from);
+        settle(&mut rt);
+        // This program was not replaced, so there is nothing to start.
+        let told = &rt.state.toasts[0].text;
+        assert!(told.starts_with("Atmos couldn't be reopened: the new version was not found."), "{told}");
+        assert!(rt.state.overlay.is_none() && !rt.state.metrics.retrying(), "{from}");
+    }
+}
+
 /// The dot beats while there is something to be live about and somebody to see it.
 #[test]
 fn the_dot_beats_now_and_then() {

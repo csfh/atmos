@@ -569,10 +569,19 @@ fn home_tells_what_needs_attention() {
     assert_eq!(told(&of(&[])), is("Nothing needs attention", watched));
     // That a setting can't be read is told where it is.
     assert_eq!(told(&of(&["audio.volume"])), is("Nothing needs attention", watched));
-    assert_eq!(told(&of(&units[..1])), is("1 thing needs attention", "a"));
-    assert_eq!(told(&of(&units[..3])), is("3 things need attention", "a, b, c"));
+    assert_eq!(told(&of(&units[..1])), is("1 thing needs attention", "a: This service failed"));
+    assert_eq!(told(&of(&units[..3])), is("3 things need attention", "Services: a, b, c"));
+    // Of several kinds, each has the name of its page once. Hyprland has a row for each line it complains about.
+    let kinds = ["disk /", "disk sda", "services.user a.service", "Hyprland 1", "Hyprland 2"];
+    let all = "Disks: System, sda · Services: a · Hyprland's configuration";
+    assert_eq!(told(&of(&kinds)), is("5 things need attention", all));
+    assert_eq!(told(&of(&kinds[3..4])).1, "Hyprland's configuration: This service failed");
+    let long = json!({"name": "Hyprland 1", "reason": "invalid value for a very long option ".repeat(30)});
+    let rt = open(Reading { rows: vec![long], ..reading(State::Ok, []) });
+    let tall = rect_of(&rt, "open-sentinel")[3];
+    assert!(tall > 56.0 && tall < 100.0, "it is {tall} high");
     let mut rt = of(&units);
-    assert_eq!(told(&rt), is("4 things need attention", "a, b, and 2 more"));
+    assert_eq!(told(&rt), is("4 things need attention", "Services: a, b, and 2 more"));
     press(&mut rt, "open-sentinel");
     assert_eq!(rt.state.active_hub, Hub::Sentinel);
     let mut rt = of(&units[..1]);

@@ -1,6 +1,6 @@
 //! What is wrong with the machine, in short.
 
-use super::lists;
+use super::{Entry, lists};
 use crate::metrics::{Metric, State};
 use crate::state::AppState;
 
@@ -33,12 +33,38 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
     }
     let (alert, quiet): (Vec<_>, Vec<_>) =
         lists::problems(s).into_iter().filter(|e| e.key.contains(' ')).partition(|e| e.alert);
-    let named = few(&alert.iter().map(|e| e.title.as_str()).collect::<Vec<_>>());
     match (alert.len(), quiet.len()) {
         (0, 0) => (Some(false), "Nothing needs attention".into(), WATCHED.into()),
         (0, n) => (Some(false), "Nothing needs attention".into(), format!("{n} ignored")),
-        (n, _) => (Some(true), need_attention(n), named),
+        (n, _) => (Some(true), need_attention(n), summed_up(&alert)),
     }
+}
+
+/// What is wrong, in one line: one problem with its reason, or the names of several by the page that has them.
+fn summed_up(all: &[Entry]) -> String {
+    let of = |entry: &Entry| entry.leads.as_ref().map(|(home, _)| home.hub.label());
+    // The page says itself what kind of thing it is. Hyprland's complaints have numbers, which say nothing.
+    let name = |entry: &Entry| match of(entry) {
+        None => "Hyprland's configuration".to_string(),
+        Some(page) => entry.title.strip_prefix(&format!("{page}: ")).unwrap_or(&entry.title).to_string(),
+    };
+    if let [one] = all {
+        return format!("{}: {}", name(one), one.detail);
+    }
+    let mut pages: Vec<(Option<&str>, Vec<String>)> = Vec::new();
+    for entry in all {
+        let (page, name) = (of(entry), name(entry));
+        match pages.iter_mut().find(|(own, _)| *own == page) {
+            Some((_, names)) if !names.contains(&name) => names.push(name),
+            Some(_) => {}
+            None => pages.push((page, vec![name])),
+        }
+    }
+    let told = pages.iter().map(|(page, names)| match page {
+        Some(page) => format!("{page}: {}", few(names)),
+        None => few(names),
+    });
+    told.collect::<Vec<_>>().join(" · ")
 }
 
 /// Names in one line: all of three, or else the first two and how many there are besides.

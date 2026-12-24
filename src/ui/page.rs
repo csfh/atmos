@@ -682,8 +682,10 @@ fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
                 // The button says both.
                 .a11y_hidden()
                 .child(text(label).key("label").font(type_::STRONG).color(p.t.text))
-                // It wraps, as what is said about a setting does.
-                .child(text(together(hint)).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap()),
+                // It wraps, as what is said about a setting does. What Hyprland complains about can be very long.
+                .child(
+                    text(together(hint)).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap().max_lines(3),
+                ),
         )
         .child(icon(&icons::CHEVRON, 16.0).key("chevron").color(p.text_tertiary).a11y_hidden())
 }

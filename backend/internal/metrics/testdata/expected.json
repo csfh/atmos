@@ -68,6 +68,7 @@
   "displays.night_light": {"values":{"":true}},
   "displays.night_light_temperature": {"values":{"":4000}},
   "dock.background": {"values":{"":"auto"}},
+  "dock.pinned": {"rows":[{"id":"org.x.Paint"},{"id":"gone"}]},
   "dock.position": {"values":{"":"bottom"}},
   "dock.visibility": {"values":{"":"first-app"}},
   "drivers.firmware": {"rows":[{"available":"3.7","id":"d1","name":"System Firmware","version":"3.5"}]},

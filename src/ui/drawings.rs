@@ -10,16 +10,16 @@ use rune::{
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AppearanceThemesRow, AppearanceWallpapersRow, BluetoothDevicesRow, Call, DisplaysConnectedRow, Metric,
-    Unit, Value, Work,
+    Action, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BluetoothDevicesRow, Call,
+    DisplaysConnectedRow, DockPinnedRow, Metric, State, Unit, Value, Work,
 };
 use crate::pages::{self, Drawing, Found, WALLPAPERS};
 use crate::state::{AppState, Carried, Dialog, Span, Step, Target, page_key};
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    self, CONTROL, LIVE, Pressed, Progress, ROW_PAD, Rest, Ringed, TALL_ROW, TILE_PAD, TIP_DELAY, Ui, bare, card,
-    charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose, rows, safe,
+    self, CONTROL, LIVE, Pressed, Progress, ROW_PAD, Rest, Ringed, TALL_ROW, TILE_PAD, TIP_DELAY, Ui, app_icon, bare,
+    card, charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose, rows, safe,
     segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped,
     told_whole, value_row,
 };
@@ -1069,16 +1069,27 @@ fn desktop(u: &Ui) -> El {
 /// The dock over the windows of that drawing, beside a bar that is at the same edge. It is only on the page that has
 /// its settings, and faint while it hides, to show where it would come out.
 fn dock(u: &Ui, scale: f32, (bar, thick): (&str, f32)) -> Option<El> {
+    /// How many there are while that isn't known, with the button of all apps, and at most.
     const APPS: usize = 6;
+    const MOST: usize = 12;
     let (s, p) = (u.s, u.p);
     let shown = s.metrics.text(Metric::DockVisibility).filter(|shown| *shown != "off")?;
     let position = s.metrics.text(Metric::DockPosition).filter(|_| s.active_hub == Hub::Bar)?;
     let upright = matches!(position, "left" | "right");
     // As large as Omarchy has them.
     let (icon, around) = (36.0 * scale, 6.0 * scale);
-    let app = |i| el().key(format!("app-{i}")).size(icon, icon).radius(3.5).fill(p.t.text_secondary);
+    let place = |i: usize| el().key(format!("app-{i}")).size(icon, icon);
+    let plain = |i| place(i).radius(3.5).fill(p.t.text_secondary);
+    let (pinned, apps) = (s.metrics.table::<DockPinnedRow>(), s.metrics.table::<AppsInstalledRow>());
+    let known = !pinned.is_empty() || s.metrics.get(Metric::DockPinned).state == State::Ok;
+    let count = if known { (pinned.len() + 1).min(MOST) } else { APPS };
+    let app = |i: usize| {
+        let of = i.checked_sub(1).and_then(|i| pinned.get(i));
+        let file = of.and_then(|of| apps.iter().find(|app| app.id == of.id)).map(|app| &*app.icon);
+        file.and_then(|file| app_icon(u.s, file, place(i))).unwrap_or_else(|| plain(i))
+    };
     let shelf = if upright { col() } else { row() };
-    let mut shelf = shelf.key("shelf").gap(2.0 * around).padding(around).radius(4.0).children((0..APPS).map(app));
+    let mut shelf = shelf.key("shelf").gap(2.0 * around).padding(around).radius(4.0).children((0..count).map(app));
     // There are windows here, for which an automatic one is glassy.
     if s.metrics.text(Metric::DockBackground) != Some("none") {
         shelf = shelf.fill(p.raised.alpha(0.8)).border(1.0, p.text_tertiary.alpha(0.6)).backdrop_blur(6.0);

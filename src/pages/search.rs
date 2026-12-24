@@ -1078,6 +1078,7 @@ mod tests {
             ("dock", Hub::Bar, "Show the dock"),
             ("clock", Hub::Bar, "Clock format"),
             ("24-hour", Hub::Bar, "Clock format"),
+            ("pin app", Hub::Bar, "Apps in the dock"),
             ("ultrawide", Hub::Windows, "Keep a single window square"),
             ("window ratio", Hub::Windows, "Keep a single window square"),
             ("mac address", Hub::Network, "Network adapters"),

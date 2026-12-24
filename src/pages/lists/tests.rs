@@ -521,7 +521,9 @@ fn every_row_can_do_what_it_offers() {
                     let mut subjects: Vec<_> = pick.options.iter().map(|o| (pick.choose)(&o.value).subject()).collect();
                     subjects.dedup();
                     assert_eq!(subjects.len(), 1, "{name}: {}", pick.label);
-                    assert!(pick.options.iter().any(|o| o.value == pick.now), "{name}: {} isn't offered", pick.now);
+                    // One that adds something has nothing chosen.
+                    let chosen = row.key == "add" || pick.options.iter().any(|o| o.value == pick.now);
+                    assert!(chosen, "{name}: {} isn't offered", pick.now);
                 }
             }
         }

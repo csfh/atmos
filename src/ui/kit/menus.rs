@@ -52,7 +52,7 @@ pub fn picker(
     let open = matches!(&u.s.overlay, Some(Overlay::Menu(of)) if *of == key);
     let chosen = options.iter().find(|o| o.value == now);
     let shown = chosen.map_or(now, |o| o.label.as_str());
-    let picture = chosen.and_then(|o| option_icon(u, &key, o, options));
+    let picture = chosen.filter(|_| has_icons(&key, options)).map(|o| option_icon(p, u.s, &key, o));
     let (menu, many, chosen) = (key.clone(), options.len() > SEARCHED, now.to_string());
     let own = trigger_key.clone();
     // With what is typed on it, it opens where that leads. It chooses nothing by itself: one key
@@ -201,8 +201,8 @@ fn name_key(value: &str) -> String {
 const OPTION_ICON: f32 = 16.0;
 
 /// Draws an app's icon in its place, if it has one.
-pub fn app_icon(u: &Ui, file: &str, place: El) -> Option<El> {
-    let image = if file.is_empty() { None } else { u.s.pictures.borrow_mut().of(file.as_ref()) };
+pub fn app_icon(s: &AppState, file: &str, place: El) -> Option<El> {
+    let image = if file.is_empty() { None } else { s.pictures.borrow_mut().of(file.as_ref()) };
     // It draws nothing for the moment until it is ready.
     Some(place.pixels_fit(image?.pixels(), rune::SurfaceFit::Fit))
 }
@@ -214,14 +214,11 @@ fn has_icons(key: &str, options: &[Offered]) -> bool {
 }
 
 /// The icon of an option. One that has none where others do gets a plain one, so that names line up.
-fn option_icon(u: &Ui, key: &str, option: &Offered, options: &[Offered]) -> Option<El> {
-    if !has_icons(key, options) {
-        return None;
-    }
+fn option_icon(p: Paint, s: &AppState, key: &str, option: &Offered) -> El {
     let plain = if key == Metric::DefaultsAgent.name() { &icons::AGENTIC } else { &icons::APPLICATIONS };
     let place = || el().key("icon").size(OPTION_ICON, OPTION_ICON).a11y_hidden();
-    let plain = || place().child(icon(plain, OPTION_ICON).key("glyph").color(u.p.t.text_secondary));
-    Some(app_icon(u, &option.icon, place()).unwrap_or_else(plain))
+    let plain = || place().child(icon(plain, OPTION_ICON).key("glyph").color(p.t.text_secondary));
+    app_icon(s, &option.icon, place()).unwrap_or_else(plain)
 }
 
 /// How high an option is that wraps its name, beside an icon or not.
@@ -323,10 +320,11 @@ fn open_menu(
         let rows = options.iter().enumerate().map(|(i, option)| {
             let on = option.value == now;
             let (pick, value) = (pick.clone(), option.value.clone());
-            let row = option_row(p, option, option_icon(u, key, option, options), on, (i, options.len()), None)
-                .focusable(true)
-                .focus_selected(option.value == start.unwrap_or(now))
-                .on_press(move |s: &mut AppState| pick(s, &value));
+            let row =
+                option_row(p, option, pictures.then(|| option_icon(p, u.s, key, option)), on, (i, options.len()), None)
+                    .focusable(true)
+                    .focus_selected(option.value == start.unwrap_or(now))
+                    .on_press(move |s: &mut AppState| pick(s, &value));
             if start == Some(option.value.as_str()) {
                 return row.fill(p.selected);
             }
@@ -474,6 +472,7 @@ fn search_menu(
     /// How many options Page Up and Page Down pass.
     const PAGE: isize = 9;
     let p = u.p;
+    let pictures = has_icons(key, options);
     let query = u.s.typed(MENU_FIND).trim().to_lowercase();
     let found: Rc<[Offered]> = crate::pages::options(options, &query).into_iter().cloned().collect();
     // The highlighted option, which is the first one after the search has changed.
@@ -541,15 +540,17 @@ fn search_menu(
         )
     } else {
         let (count, now, keys) = (found.len(), now.to_string(), found.clone());
+        let of = key.to_string();
         listbox.child(list.growth(GrowthSpec::default()).virtual_rows(
             count,
             OPTION,
             move |_: &AppState, i| option_key(&keys[i].value).into(),
-            move |_: &AppState, i| {
+            move |s: &AppState, i| {
                 let option = &found[i];
+                let picture = pictures.then(|| option_icon(p, s, &of, option));
                 let highlighted = pointed.as_ref() == Some(&option.value);
                 let (pick, value, over) = (pick.clone(), option.value.clone(), option.value.clone());
-                let row = option_row(p, option, None, option.value == now, (i, count), Some(&query))
+                let row = option_row(p, option, picture, option.value == now, (i, count), Some(&query))
                     .focus_selected(highlighted)
                     .fill(if highlighted { p.selected } else { Color::TRANSPARENT })
                     .on_press(move |s: &mut AppState| pick(s, &value));
@@ -567,7 +568,8 @@ fn search_menu(
     // of the field and the menu around it.
     const AROUND: f32 = 52.0;
     let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
-    let width = (longest + BESIDE_NAME + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
+    let beside = BESIDE_NAME + if pictures { OPTION_ICON + space::S2 } else { 0.0 };
+    let width = (longest + beside + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
     menu.w(width).child(find).child(scrolling(u, key, "options", listbox.preserve_focus_on_press(true)))
 }
 

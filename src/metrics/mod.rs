@@ -392,6 +392,8 @@ impl Call {
             // Its file has another name while it is off.
             Action::HooksSet => format!("hook {}", of.as_str()?.trim_end_matches(".sample")),
             Action::WorkspacesAssign | Action::WorkspacesRelease => format!("workspace {of}"),
+            // There is one menu for all of them.
+            Action::DockPin => self.action.name().into(),
             _ => return None,
         })
     }

@@ -4,8 +4,8 @@ use super::AppState;
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AtmosChangesRow, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To,
-    Value, Work, WorkspacesRulesRow,
+    Action, AppsInstalledRow, AtmosChangesRow, AtmosTrialsRow, Call, DisplaysConnectedRow, DockPinnedRow, End,
+    EnvironmentVariablesRow, Metric, To, Value, Work, WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -45,7 +45,7 @@ impl AppState {
             return;
         }
         if !pick.goes_back {
-            return self.metrics.run(&(pick.choose)(value));
+            return self.run(&(pick.choose)(value));
         }
         let end = |value: &str| {
             let option = pick.options.iter().find(|option| option.value == value);
@@ -209,11 +209,33 @@ impl AppState {
         {
             return self.use_settings(call, &format!("profile {name}"));
         }
+        if matches!(call.action, Action::DockPin | Action::DockUnpin) {
+            return self.pin(call);
+        }
         self.metrics.run(call);
         if call.action == Action::DisksEject {
             // Its row goes, and with it the place that would say so.
             self.left.insert(call.key(), self.active_hub);
         }
+    }
+
+    /// Adds an app to the dock, or removes it. One that comes back does so where it was.
+    fn pin(&mut self, call: &Call) {
+        let Some(id) = call.args.first().and_then(|(_, id)| id.as_str()) else { return };
+        let apps = self.metrics.table::<AppsInstalledRow>();
+        let name = apps.into_iter().find(|app| app.id == id).map_or_else(|| id.to_string(), |app| app.name);
+        let back = match call.action {
+            Action::DockPin => Call::new(Action::DockUnpin).with("id", id),
+            _ => {
+                let at = self.metrics.table::<DockPinnedRow>().iter().position(|r| r.id == id).unwrap_or(0);
+                Call::new(Action::DockPin).with("id", id).with("at", at)
+            }
+        };
+        let end = |call: Call| {
+            let is = if call.action == Action::DockPin { "in the dock again" } else { "removed from the dock again" };
+            (call, format!("{name} is {is}"))
+        };
+        self.change_row(&name, end(back), end(call.clone()));
     }
 
     /// Uses the settings of a profile or a file. All that this changes is taken back at once: atmosd remembers

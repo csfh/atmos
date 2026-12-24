@@ -564,6 +564,22 @@ logs: Keyring: Off
   +X-Atmos=true
   +Hidden=true
 
+## dock.pin [id:firefox]
+logs: Firefox
+$ omarchy-dock pin firefox
+
+## dock.pin [at:1 id:firefox]
+logs: Firefox
+$ omarchy-dock pinned org.x.Paint firefox gone
+
+## dock.pin [at:0 id:gone]
+logs: gone
+$ omarchy-dock pinned gone org.x.Paint
+
+## dock.unpin [id:org.x.Paint]
+logs: Paint
+$ omarchy-dock unpin org.x.Paint
+
 ## bluetooth.scan []
 says: Found one device. It stays in the list for 30 seconds.
 $ bluetoothctl --timeout 12 scan on
@@ -1224,6 +1240,12 @@ refused: only a wallpaper that you have added can be removed
 
 ## appearance.add_wallpaper [file:/data/text.png]
 refused: choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video
+
+## dock.pin [id:../x]
+refused: "../x" is not the name of an app
+
+## dock.unpin [id:--help]
+refused: "--help" is not the name of an app
 
 ## apps.open [id:../x]
 refused: "../x" is not the name of an app

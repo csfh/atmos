@@ -1,4 +1,7 @@
 {
+  "dock": {
+    "pinned": ["org.x.Paint", "gone.desktop", "gone"]
+  },
   "idle": {
     "lock": 300,
     "screensaver": 150

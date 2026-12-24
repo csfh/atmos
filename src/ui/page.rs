@@ -1041,7 +1041,7 @@ fn mark(u: &Ui, mark: &Mark) -> El {
             icons::wifi(*strength)
         }
         Mark::App(file) => {
-            if let Some(place) = app_icon(u, file, place.clone()) {
+            if let Some(place) = app_icon(u.s, file, place.clone()) {
                 return place;
             }
             &icons::APPLICATIONS

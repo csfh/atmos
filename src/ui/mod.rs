@@ -839,7 +839,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
     };
     let page = || icon(icons::hub(found.hub), 16.0).key("icon").color(p.text_tertiary);
     let picture = match found.thing.as_ref().map(|thing| &thing.look) {
-        Some(Look::App(file)) => kit::app_icon(u, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
+        Some(Look::App(file)) => kit::app_icon(u.s, file, el().key("icon").size(16.0, 16.0).a11y_hidden()),
         Some(Look::Theme(palette)) => Some(swatch(p, *palette)),
         Some(Look::All) => Some(icon(&icons::SEARCH, 16.0).key("icon").color(p.text_tertiary)),
         Some(Look::Page | Look::Keys(_)) | None => None,

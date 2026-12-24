@@ -724,3 +724,52 @@ fn the_clock_of_the_other_kind_of_bar_says_so() {
         [[false, true], [false, true], [true, false], [true, false]]
     );
 }
+
+/// Apps are added to the dock and removed from it on the Bar page. One that comes back has its old place.
+#[test]
+fn apps_of_the_dock_are_chosen() {
+    let mut s = machine(Hub::Bar);
+    let table =
+        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
+    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    s.metrics.put(
+        Metric::AppsInstalled,
+        table(json!([app("firefox", "Firefox"), app("folio", "Folio"), app("foot", "Foot")])),
+    );
+    s.metrics.put(Metric::DockPinned, table(json!([{"id": "folio"}, {"id": "gone"}, {"id": "foot"}])));
+    let mut rt = self::app(s, (1040.0, 2400.0));
+    let row = |rt: &Runtime<AppState>, id: &str| {
+        let texts = rt.elements().into_iter().filter(|e| e.path.contains(&format!("/list dock.pinned {id}/")));
+        texts.filter_map(|e| e.text).map(|t| plain(&t)).collect::<Vec<_>>()
+    };
+    assert_eq!(row(&rt, "folio"), ["Folio", "Remove"]);
+    assert_eq!(row(&rt, "gone"), ["gone", "Not an installed app", "Remove"]);
+    // The preview has them, and the button of all apps before them.
+    assert_eq!(rt.elements().iter().filter(|e| e.path.contains("/shelf/app-")).count(), 4);
+
+    press(&mut rt, "list dock.pinned foot button 0");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.unpin", "value": {"id": "foot"}}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt)["value"], json!({"id": "foot", "at": 2}));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.tell(1.0);
+    assert_eq!(rt.state.toasts.last().unwrap().text, "Foot is in the dock again");
+
+    // Only those that aren't there yet are offered.
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "list dock.pinned add App-trigger");
+    assert!(rt.find("option-firefox").is_some() && rt.find("option-folio").is_none());
+    // More than a few have a search, and icons all the same.
+    let many: Vec<_> = (0..30).map(|i| app(&format!("app{i}"), &format!("App {i}"))).collect();
+    let icon = json!({"id": "firefox", "name": "Firefox", "comment": "", "source": "", "icon": "/none.png", "at_login": false});
+    rt.state.metrics.put(Metric::AppsInstalled, table(json!([vec![icon], many].concat())));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.elements().iter().any(|e| e.path.contains("option-firefox/") && e.path.ends_with("/icon")));
+    press(&mut rt, "option-firefox");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
+}

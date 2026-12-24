@@ -110,6 +110,8 @@ pub fn home_of(metric: Metric) -> Option<Found> {
     let pages = Hub::ALL.iter().filter(|hub| !sums_up.contains(hub)).chain([&Hub::Monitor]);
     let is_own = |item: &&Item| match item {
         Item::Draw(drawing, _) => drawing.chooses().is_some_and(|(chosen, ..)| chosen == metric),
+        // It may only take its names from another.
+        Item::List(list) => list.table() == Some(metric),
         _ => true,
     };
     let find = |fits: &dyn Fn(&&Item) -> bool| {

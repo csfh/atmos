@@ -205,6 +205,8 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::DisplaysSetMode => (Hub::Displays, "Resolution"),
         A::DisplaysSetRotation => (Hub::Displays, "Rotation"),
         A::DisplaysSetScale => (Hub::Displays, "Scale"),
+        A::DockPin => (Hub::Bar, "Added to the dock"),
+        A::DockUnpin => (Hub::Bar, "Removed from the dock"),
         A::EnvironmentRemove => (Hub::Environment, "Variable removed"),
         A::EnvironmentSet => (Hub::Environment, "Variable set"),
         A::HooksSet => (Hub::Hooks, "Script changed"),

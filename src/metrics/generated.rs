@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f156c8762ce2";
+pub const CATALOGUE: &str = "10168d81c47e";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -149,6 +149,8 @@ pub enum Metric {
     DisplaysNightLightTemperature,
     /// `dock.background`, a choice
     DockBackground,
+    /// `dock.pinned`, a table
+    DockPinned,
     /// `dock.position`, a choice
     DockPosition,
     /// `dock.visibility`, a choice
@@ -473,6 +475,7 @@ impl Metric {
         Metric::DisplaysNightLight,
         Metric::DisplaysNightLightTemperature,
         Metric::DockBackground,
+        Metric::DockPinned,
         Metric::DockPosition,
         Metric::DockVisibility,
         Metric::DriversFirmware,
@@ -655,6 +658,7 @@ impl Metric {
             Metric::DisplaysNightLight => "displays.night_light",
             Metric::DisplaysNightLightTemperature => "displays.night_light_temperature",
             Metric::DockBackground => "dock.background",
+            Metric::DockPinned => "dock.pinned",
             Metric::DockPosition => "dock.position",
             Metric::DockVisibility => "dock.visibility",
             Metric::DriversFirmware => "drivers.firmware",
@@ -838,6 +842,7 @@ impl Metric {
             Metric::DisplaysNightLight => Kind::Toggle,
             Metric::DisplaysNightLightTemperature => Kind::Level,
             Metric::DockBackground => Kind::Choice,
+            Metric::DockPinned => Kind::Table,
             Metric::DockPosition => Kind::Choice,
             Metric::DockVisibility => Kind::Choice,
             Metric::DriversFirmware => Kind::Table,
@@ -1353,6 +1358,8 @@ pub enum Action {
     DisplaysSetMode,
     DisplaysSetRotation,
     DisplaysSetScale,
+    DockPin,
+    DockUnpin,
     DriversUpdateFirmware,
     EnvironmentRemove,
     EnvironmentSet,
@@ -1434,6 +1441,8 @@ impl Action {
         Action::DisplaysSetMode,
         Action::DisplaysSetRotation,
         Action::DisplaysSetScale,
+        Action::DockPin,
+        Action::DockUnpin,
         Action::DriversUpdateFirmware,
         Action::EnvironmentRemove,
         Action::EnvironmentSet,
@@ -1515,6 +1524,8 @@ impl Action {
             Action::DisplaysSetMode => "displays.set_mode",
             Action::DisplaysSetRotation => "displays.set_rotation",
             Action::DisplaysSetScale => "displays.set_scale",
+            Action::DockPin => "dock.pin",
+            Action::DockUnpin => "dock.unpin",
             Action::DriversUpdateFirmware => "drivers.update_firmware",
             Action::EnvironmentRemove => "environment.remove",
             Action::EnvironmentSet => "environment.set",
@@ -1591,6 +1602,8 @@ impl Action {
             Action::DisplaysSetMode => &[("display", "text", true), ("mode", "text", true)],
             Action::DisplaysSetRotation => &[("display", "text", true), ("rotation", "text", true)],
             Action::DisplaysSetScale => &[("display", "text", true), ("scale", "text", true)],
+            Action::DockPin => &[("id", "text", true), ("at", "number", false)],
+            Action::DockUnpin => &[("id", "text", true)],
             Action::EnvironmentRemove => &[("name", "text", true)],
             Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
             Action::HooksEdit => &[("path", "text", true)],
@@ -1832,6 +1845,16 @@ pub struct DisplaysLightRow {
 
 impl Row for DisplaysLightRow {
     const METRIC: Metric = Metric::DisplaysLight;
+}
+
+/// A row of `dock.pinned`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DockPinnedRow {
+    pub id: String,
+}
+
+impl Row for DockPinnedRow {
+    const METRIC: Metric = Metric::DockPinned;
 }
 
 /// A row of `drivers.firmware`.

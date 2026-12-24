@@ -88,17 +88,19 @@ pub fn floating(p: Paint, e: El) -> El {
         .box_shadow(shadow(3.0, 6.0, -2.0))
 }
 
+/// How fast what floats over the page comes and goes. Leaving is quicker.
+const POP: SpringPair = SpringPair::new(Spring::new(0.18, 0.0), Spring::new(0.13, 0.0));
+
 /// How menus and dialogs come and go: they fade and grow a little from `origin`, a fraction of
-/// their size, and `slide` in from that many points away. Leaving is quicker, and stays in place.
+/// their size, and `slide` in from that many points away. Leaving, they stay in place.
 pub fn pops(e: El, origin: Vec2, slide: f32) -> El {
     let zoom = Transition::scale_anchor(0.95, origin);
     let enter = zoom.combined(Transition::offset(0.0, slide));
-    let springs = SpringPair::new(Spring::new(0.18, 0.0), Spring::new(0.13, 0.0));
     // What is inside comes along. By itself each part would fade in once more, and lag behind.
-    e.transition(Transition::asymmetric(enter, zoom).springs(springs)).instant_changes()
+    e.transition(Transition::asymmetric(enter, zoom).springs(POP)).instant_changes()
 }
 
-/// Catches presses beside what is open.
+/// Catches presses beside what is open, and dims the page in step with it.
 pub fn scrim(key: &str, color: Color) -> El {
     el().key(key)
         .role("none")
@@ -106,6 +108,7 @@ pub fn scrim(key: &str, color: Color) -> El {
         .w_full()
         .h_full()
         .fill(color)
+        .transition(Transition::opacity().springs(POP))
         .a11y_hidden()
         .on_press(AppState::press_outside)
 }

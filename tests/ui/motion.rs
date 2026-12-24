@@ -548,3 +548,36 @@ fn a_value_stays_at_its_edge() {
     }
     assert!(on_the_way > 0, "nothing came above it");
 }
+
+/// The page is as dim as the dialog is there. Dimmed later, it was read through the dialog as that came, and
+/// stayed dark for a moment after it had left.
+#[test]
+fn the_page_dims_in_step_with_its_dialog() {
+    let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
+    settle(&mut rt);
+    // How much of the dimming and of the dialog is there. Both are drawn over the window, which is the first.
+    let there = |rt: &Runtime<AppState>| {
+        let large = || rt.instances.iter().filter(|i| i.rect[2] > 900.0 && i.rect[3] > 700.0).skip(1);
+        // The dialog grows, while the dimming has the size of the window.
+        let dims = |i: &rune::render::Instance| i.rect[2] == 1040.0 && i.fill[3] <= 0.5;
+        (large().find(|i| dims(i)).map_or(0.0, |i| i.fill[3] / 0.5), large().find(|i| !dims(i)).map(|i| i.fill[3]))
+    };
+    let mut seen = 0;
+    let mut follow = |rt: &mut Runtime<AppState>, when: &str| {
+        for frame in 0..30 {
+            rt.frame(1.0 / 60.0);
+            let (dim, dialog) = there(rt);
+            let open = rt.elements().iter().any(|e| e.path.ends_with("/dialog-layer/dialog"));
+            let dialog = dialog.unwrap_or(if open { 1.0 } else { 0.0 });
+            assert!((dim - dialog).abs() < 0.05, "{when}, frame {frame}: the page is at {dim}, the dialog at {dialog}");
+            seen += usize::from(dialog > 0.1 && dialog < 0.9);
+        }
+    };
+    let (x, y) = rt.find("profiles.save button").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    follow(&mut rt, "opening");
+    rt.key(KeyEvent { key: Key::Escape, mods: Mods::default() });
+    follow(&mut rt, "closing");
+    assert!(seen > 5, "{seen}");
+}

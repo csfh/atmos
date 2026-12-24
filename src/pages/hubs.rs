@@ -303,7 +303,7 @@ page! { CAPTURE
             .args(&[("area", Arg::Text("smart"))]).item(),
         run(Action::CaptureScreenshot, "Capture the whole screen", "Captures the screen that this window is on.", "Capture").args(&[("area", Arg::Text("fullscreen"))]).item(),
         set(M::CaptureScreenshotFolder, "Save screenshots in", ""),
-        set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats are converted from a PNG, which is deleted after a minute."),
+        set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats keep the original PNG for a minute."),
     ]
     "Screen recordings" [
         run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window. Includes sound.", "Record")

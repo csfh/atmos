@@ -74,7 +74,7 @@ pub fn picker(
     row()
         .key(trigger_key.clone())
         .h(CONTROL)
-        .w(u.picker_width())
+        .w(u.control_width())
         .pl(space::S3)
         .pr(space::S2)
         .gap(space::S2)
@@ -330,7 +330,7 @@ fn open_menu(
             }
             false
         });
-        menu.min_w(u.picker_width()).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
+        menu.min_w(u.control_width()).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
     };
     // The side is chosen for all options, so that searching them doesn't move the menu.
     let rows = if searched {
@@ -489,7 +489,7 @@ fn search_menu(
     let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
     // What the search says would go on a second line, out of its field.
     let said = rune::text::advance(&what, type_::BODY).ceil() + 64.0;
-    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(u.picker_width(), MENU_MAX);
+    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(u.control_width(), MENU_MAX);
     menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
 }
 

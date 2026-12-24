@@ -100,9 +100,9 @@ impl Ui<'_> {
         if self.narrow() { self.left_beside(SECONDS + space::S3).clamp(80.0, 108.0) } else { SLIDER }
     }
 
-    /// How wide a picker is: as a slider with its value, so that the controls below each other line up. As
-    /// wide as what is chosen, they wouldn't, and would change their size with it.
-    pub fn picker_width(&self) -> f32 {
+    /// How wide a picker is, and choices side by side: as a slider with its value, so that the controls
+    /// below each other line up. As wide as what is chosen, a picker would change its size with that.
+    pub fn control_width(&self) -> f32 {
         self.slider_width() + space::S3 + skeletons::SAID
     }
 

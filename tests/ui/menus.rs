@@ -812,6 +812,26 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             assert!((menu[0] + menu[2] - button[0] - button[2]).abs() < 0.5, "{key} {size:?}: {menu:?} {button:?}");
         }
     }
+    // Nor are choices side by side of another width, and none of their names touches its ends.
+
+    for hub in [Hub::Bar, Hub::Windows, Hub::Input, Hub::Capture, Hub::Power] {
+        let rt = app(machine(hub), (1040.0, 3000.0));
+        let elements = rt.elements();
+        let of = |role: &str| elements.iter().filter(|e| e.role == role).map(|e| e.rect).collect::<Vec<_>>();
+        let groups = of("radiogroup");
+        assert!(!groups.is_empty(), "{hub:?}");
+        for group in &groups {
+            assert_eq!((group[0], group[2]), (groups[0][0], 254.0), "{hub:?}");
+            let inside = |at: &&[f32; 4]| at[1] >= group[1] && at[1] < group[1] + group[3];
+            let ends = of("radio").iter().filter(inside).map(|at| at[0] + at[2]).fold(0.0, f32::max);
+            assert_eq!(ends, group[0] + group[2] - 2.0, "{hub:?}");
+        }
+        for radio in elements.iter().filter(|e| e.role == "radio") {
+            let name = radio.label.clone().unwrap_or_default();
+            let room = radio.rect[2] - rune::text::advance(&name, atmos::theme::type_::LABEL);
+            assert!(room >= 16.0, "{name}: {room}");
+        }
+    }
     let rt = app(AppState { active_hub: Hub::System, ..AppState::default() }, (1040.0, 1400.0));
     let width = |rt: &Runtime<AppState>, end: &str| {
         rt.elements().into_iter().find(|e| e.path.contains("system.timezone") && e.path.ends_with(end)).unwrap().rect[2]

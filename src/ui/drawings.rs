@@ -339,11 +339,12 @@ fn memory(u: &Ui) -> El {
 
 /// How far back the charts of a section go.
 pub fn span(u: &Ui) -> El {
+    const WIDTH: f32 = 179.0;
     let options = Span::ALL.map(|span| crate::metrics::Offered::new(span.label(), span.label()));
     let choose = |s: &mut AppState, label: &str| {
         s.look_back(Span::ALL.into_iter().find(|span| span.label() == label).unwrap_or_default());
     };
-    segmented(u.p, "span", "Time range", &options, u.s.span.label(), choose)
+    segmented(u.p, "span", "Time range", &options, u.s.span.label(), WIDTH, choose)
 }
 
 // Look
@@ -1095,7 +1096,7 @@ fn machine(u: &Ui) -> El {
             None => name,
         });
     let system = read(u, Metric::SystemHostname).zip(read(u, Metric::SystemKernel));
-    let system = system.map(|(host, kernel)| format!("{host}, Linux {kernel}"));
+    let system = system.map(|(host, kernel)| format!("{host} · Linux {kernel}"));
     let whole = system.clone().unwrap_or_default();
     let system = line(p, "system", system, type_::BODY, p.t.text_secondary, 240.0).truncate();
     let identity = col()

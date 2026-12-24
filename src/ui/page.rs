@@ -466,7 +466,8 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
             let control = if side_by_side(u, metric, &options) {
                 // As on the card, or the chosen one would sink into it where the row is marked.
-                segmented(p, key, label, &options, now, choose).fill(laid(p.t.control_track, p.t.card))
+                segmented(p, key, label, &options, now, u.control_width(), choose)
+                    .fill(laid(p.t.control_track, p.t.card))
             } else {
                 picker(u, key, label, &options, now, choose)
             };

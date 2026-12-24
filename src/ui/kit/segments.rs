@@ -1,6 +1,6 @@
 //! Choices side by side.
 
-use rune::tok::motion;
+use rune::tok::{motion, space};
 use rune::{Color, El, el, row, text};
 
 use super::{CONTROL, Ringed, Ui, safe};
@@ -12,28 +12,39 @@ use crate::theme::{Paint, radius, type_};
 /// the chosen one.
 const SEGMENTS_PAD: f32 = 2.0;
 
-/// How wide all of them are, with the room around them.
-pub(super) fn segments(options: &[Offered]) -> f32 {
-    options.len() as f32 * (segment(options) + SEGMENTS_PAD) + SEGMENTS_PAD
+/// How wide each of them is, of this much in all. They are equal, unless the longest name would touch the
+/// ends of its own: then each has the same room beside its name.
+fn shares(options: &[Offered], width: f32) -> Vec<f32> {
+    let names: Vec<f32> = options.iter().map(|o| rune::text::advance(&o.label, type_::LABEL).ceil()).collect();
+    let count = names.len().max(1) as f32;
+    let room = width - SEGMENTS_PAD * (count + 1.0);
+    let longest = names.iter().copied().fold(0.0, f32::max);
+    if room / count >= longest + 2.0 * space::S2 {
+        return vec![room / count; names.len()];
+    }
+    let beside = (room - names.iter().sum::<f32>()) / count;
+    // On whole pixels, and together as wide as all.
+    let mut end = 0.0_f32;
+    let share = |name: f32| {
+        let start = end.round();
+        end += name + beside;
+        end.round() - start
+    };
+    names.into_iter().map(share).collect()
 }
 
-/// How wide each of them is.
-fn segment(options: &[Offered]) -> f32 {
-    let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
-    (longest as f32 * 7.0 + 22.0).max(52.0)
-}
-
-/// A few exclusive choices, with a thumb that slides to the chosen one.
+/// A few exclusive choices that share this width, with a thumb that slides to the chosen one.
 pub fn segmented(
     p: Paint,
     key: &str,
     label: &str,
     options: &[Offered],
     now: &str,
+    width: f32,
     choose: impl Fn(&mut AppState, &str) + Clone + 'static,
 ) -> El {
     let (h, pad) = (CONTROL, SEGMENTS_PAD);
-    let seg = segment(options);
+    let shares = shares(options, width);
     let chosen = options.iter().position(|o| o.value == now);
 
     let mut control = p
@@ -42,15 +53,15 @@ pub fn segmented(
         .role("radiogroup")
         .label(label)
         .focus_group()
-        .size(segments(options), h)
+        .size(width, h)
         .padding(pad)
         .radius(p.corner(radius::CONTROL))
         .motion(motion::SNAPPY);
     if let Some(i) = chosen {
         control = control.child(
             el().key("thumb")
-                .size(seg, h - 2.0 * pad)
-                .absolute(pad + i as f32 * (seg + pad), pad)
+                .size(shares[i], h - 2.0 * pad)
+                .absolute(pad + shares[..i].iter().map(|share| share + pad).sum::<f32>(), pad)
                 .radius((p.corner(radius::CONTROL) - pad).max(0.0))
                 .fill(p.raised)
                 .border(p.hair, p.t.card_border)
@@ -70,7 +81,7 @@ pub fn segmented(
             .focusable(true)
             .focus_selected(on)
             .ringed(p, &own)
-            .size(seg, h - 2.0 * pad)
+            .size(shares[i], h - 2.0 * pad)
             .center()
             .radius((p.corner(radius::CONTROL) - pad).max(0.0))
             // Its name lights up. Only the chosen one has a box, or it would look as if two were.

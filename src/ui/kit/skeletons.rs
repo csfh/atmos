@@ -4,7 +4,6 @@ use rune::tok::{TextStyle, space};
 use rune::{El, LoopSpec, col, el, row, text};
 
 use super::rows::{ICON, ICON_GAP, LOW_ROW, Progress, TALL_ROW, setting_row};
-use super::segments::{segments, side_by_side};
 use super::surfaces::rows;
 use super::{CONTROL, ROW_PAD, SWITCH, Ui, safe};
 use crate::metrics::{Kind, Metric, Unit};
@@ -48,11 +47,8 @@ pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let changes = metric.writable() || metric == Metric::HistoryCollecting;
     let (w, h) = match metric.kind() {
         Kind::Toggle if changes => (SWITCH.0, SWITCH.1),
-        Kind::Choice if changes => {
-            let options = u.s.options(metric);
-            // A hint beside it wraps as it will beside the control.
-            (if side_by_side(u, metric, &options) { segments(&options) } else { u.picker_width() }, CONTROL)
-        }
+        // A hint beside it wraps as it will beside the control.
+        Kind::Choice if changes => (u.control_width(), CONTROL),
         Kind::Level if changes => (u.slider_width() + space::S3 + said_width(metric), 8.0),
         _ => (72.0, 12.0),
     };
@@ -124,7 +120,7 @@ pub fn skeleton_cards(u: &Ui, key: &str, room: Option<Room>) -> Vec<El> {
             .center_y()
             .justify_between()
             .child(skeleton(p, "label", LABELS[i % LABELS.len()], 12.0))
-            .child(skeleton(p, "control", u.picker_width(), CONTROL))
+            .child(skeleton(p, "control", u.control_width(), CONTROL))
     };
     let card = |i: usize| {
         let heading = col().key("heading").w_full().h(TALL_ROW).px(ROW_PAD).justify_center().gap(space::S2);

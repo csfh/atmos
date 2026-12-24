@@ -284,7 +284,10 @@ fn sidebar(u: &Ui, width: f32) -> El {
     let (folded, room) = (width <= RAIL, width - BESIDE_FOUND);
     let mut list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
     let listed = !s.searching() || folded;
-    s.pages_room.set(u.cx.layout_with("nav-scroll", |[_, _, _, h]| h));
+    let list_at = u.cx.layout_with("nav-scroll", |[_, y, _, h]| (y, h));
+    s.pages_room.set(list_at.map(|(_, h)| h));
+    let open = u.cx.layout_with(&format!("nav-{}", s.active_hub.slug()), |[_, y, _, h]| (y, y + h));
+    s.page_row.set(list_at.zip(open).map(|((top, _), (from, to))| (from - top, to - top)));
     s.pages_shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
     if listed {
         // Tab comes to the open page alone, and goes on from there. The arrows open the others.
@@ -419,6 +422,10 @@ fn sidebar(u: &Ui, width: f32) -> El {
             .scroll(ScrollSpec { stick_bottom: false })
             .scroll_edge_fade(18.0)
             .scroll_margin(space::S6)
+            .on_scroll_offset({
+                let scrolled = s.pages_scrolled.clone();
+                move |at| scrolled.set([at.offset[1], at.max[1]])
+            })
             .child(list),
     )
 }

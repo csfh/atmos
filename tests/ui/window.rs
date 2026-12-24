@@ -716,6 +716,56 @@ fn the_open_page_is_in_view_in_the_sidebar() {
     }
 }
 
+/// The desktop gives a window another height whenever others open or close. The sidebar goes on showing the open page,
+/// as if the window had opened like that, unless somebody has scrolled it.
+#[test]
+fn the_open_page_stays_in_view_when_the_window_gets_lower() {
+    let open = |hub: Hub| {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.invalidate();
+        (0..3).for_each(|_| settle(&mut rt));
+        rt
+    };
+    let to = |rt: &mut Runtime<AppState>, height: f32| {
+        rt.set_viewport((1040.0, height), 1.0);
+        (0..3).for_each(|_| settle(rt));
+    };
+    for hub in [Hub::Home, Hub::Power, Hub::Hooks, Hub::System, Hub::Changes] {
+        let row = format!("/nav-{}", hub.slug());
+        let mut rt = open(hub);
+        let before = rect_of(&rt, &row);
+        for height in [600.0, 420.0, 1300.0] {
+            to(&mut rt, height);
+            let [_, y, _, h] = rect_of(&rt, &row);
+            let [_, top, ..] = rect_of(&rt, "/nav-scroll");
+            assert!(y >= top && y + h + 12.0 <= height, "{hub:?} at {height}: {y}");
+        }
+        to(&mut rt, 900.0);
+        assert_eq!(rect_of(&rt, &row), before, "{hub:?}");
+    }
+
+    // Scrolled a little, the list stays where it is as long as the page is seen.
+    let mut rt = open(Hub::System);
+    let place = |rt: &Runtime<AppState>| rect_of(rt, "/nav-system")[1];
+    let before = place(&rt);
+    rt.wheel(100.0, 400.0, -60.0);
+    settle(&mut rt);
+    let scrolled = place(&rt);
+    assert_eq!(scrolled, before - 60.0);
+    to(&mut rt, 860.0);
+    assert_eq!(place(&rt), scrolled);
+    to(&mut rt, 600.0);
+    assert!(place(&rt) < 560.0, "{}", place(&rt));
+    // Scrolled away from it, nothing brings it back.
+    rt.wheel(100.0, 400.0, 2000.0);
+    settle(&mut rt);
+    let away = place(&rt);
+    assert!(away > 900.0, "{away}");
+    to(&mut rt, 500.0);
+    assert_eq!(place(&rt), away);
+}
+
 /// The sidebar tells on every page how much needs attention, and nothing while nothing does.
 #[test]
 fn the_sidebar_counts_what_needs_attention() {

@@ -8,7 +8,7 @@ use crate::alarm::Alarm;
 use crate::hub::Hub;
 use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric, State, Work};
 use crate::pages;
-use crate::state::{AppState, Followed, Landing, Overlay, Pages, Ringed, page_key};
+use crate::state::{AppState, Followed, Landing, Overlay, Pages, Revealed, Ringed, page_key};
 use crate::ui::kit::safe;
 use crate::ui::{charts, crumbs, page, service};
 
@@ -291,7 +291,8 @@ fn waiting(s: &AppState, hub: Hub) -> usize {
 
 /// Keeps the open page in view in the sidebar: when another is opened, and when the list of pages is
 /// back after a search or is laid out anew, which loses its place. It is at its top then, unless the page would
-/// be out of sight, so that the first pages aren't gone for nothing.
+/// be out of sight, so that the first pages aren't gone for nothing. The same goes when the window gets another
+/// height, as it does when the desktop makes room for the next one.
 fn reveal(s: &mut AppState, tx: &mut Tx) {
     /// What is left below the open page, for some of those after it.
     const AFTER: f32 = 100.0;
@@ -301,12 +302,33 @@ fn reveal(s: &mut AppState, tx: &mut Tx) {
         return;
     };
     let Some(room) = s.pages_room.get() else { return };
-    let item = format!("nav-{}", hub.slug());
-    match s.revealed.replace((hub, pages)) {
-        Some(before) if before == (hub, pages) => {}
-        Some((_, before)) if before == pages => tx.scroll_into_view(item),
-        _ => tx.scroll_key_to(item, (room - AFTER).max(room / 2.0)),
+    let (item, [at, most]) = (format!("nav-{}", hub.slug()), s.pages_scrolled.get());
+    // Clear of where the list fades out at its lower edge.
+    let seen =
+        |room: f32| s.page_row.get().is_some_and(|(from, to)| from >= at && to + rune::tok::space::S3 <= at + room);
+    let mut now = Revealed { hub, pages, room, placed: false, landed: None };
+    let place = match s.revealed {
+        Some(before) if (before.hub, before.pages) == (hub, pages) => {
+            let landed = before.landed.unwrap_or(at);
+            now.placed = before.placed && (at - landed.min(most)).abs() <= 1.0;
+            now.landed = Some(landed);
+            // Whoever has scrolled it keeps their place, as long as that shows the page as well as before.
+            room != before.room && (now.placed || seen(before.room) && !seen(room))
+        }
+        Some(before) if before.pages == pages => {
+            tx.scroll_into_view(item.clone());
+            false
+        }
+        _ => {
+            now.placed = true;
+            true
+        }
+    };
+    if place {
+        now.landed = None;
+        tx.scroll_key_to(item, (room - AFTER).max(room / 2.0));
     }
+    s.revealed = Some(now);
 }
 
 /// The key of the room that the search of a list takes together with the first of its rows.

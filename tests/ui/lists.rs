@@ -1703,6 +1703,21 @@ fn a_secret_variable_is_not_shown() {
     write(&mut rt, "API_KEY");
     hides(&rt);
     assert!(texts(&rt).iter().any(|text| text.starts_with("This replaces the current value")));
+    // What is typed for it is dots, also what was there before the name said so.
+    let secure = |rt: &Runtime<AppState>| rt.state.fields["dialog-value"].is_secure();
+    assert!(secure(&rt) && rt.find("dialog-value-reveal").is_some());
+    key(&mut rt, Key::Backspace);
+    settle(&mut rt);
+    assert!(!secure(&rt) && rt.find("dialog-value-reveal").is_none());
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "hunter2");
+    assert!(texts(&rt).iter().any(|text| text == "hunter2"));
+    press(&mut rt, "dialog-name");
+    key(&mut rt, Key::End);
+    write(&mut rt, "Y");
+    settle(&mut rt);
+    assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-value")), ("API_KEY", "hunter2"));
+    hides(&rt);
     key(&mut rt, Key::Escape);
 
     // Changing it begins with what it is, as dots. The space that a key was copied with is no part of it.

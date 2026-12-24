@@ -472,7 +472,7 @@ page! { HOOKS
 page! { ENVIRONMENT
     "Environment variables" [
         run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Your own variables are listed first.", "Add")
-            .fields(&[Field::new("name", "Name"), Field::new("value", "Value").long()]).item(),
+            .fields(&[Field::new("name", "Name"), Field::new("value", "Value").long().named()]).item(),
         list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").kept().item(),
     ]
 }

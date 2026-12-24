@@ -77,6 +77,8 @@ pub struct Field {
     pub optional: bool,
     /// It can be long, and is read letter by letter.
     pub long: bool,
+    /// Whether it is a secret is told by the name that is typed beside it.
+    pub named: bool,
 }
 
 impl Field {
@@ -84,7 +86,7 @@ impl Field {
     const ONE_LINE: usize = 48;
 
     pub const fn new(name: &'static str, label: &'static str) -> Field {
-        Field { name, label, secret: false, optional: false, long: false }
+        Field { name, label, secret: false, optional: false, long: false, named: false }
     }
 
     /// The only thing its dialog is about, which the title names.
@@ -107,10 +109,34 @@ impl Field {
         self
     }
 
+    pub const fn named(mut self) -> Field {
+        self.named = true;
+        self
+    }
+
     /// Where its text is while the dialog is open.
     pub fn key(&self) -> String {
         format!("dialog-{}", self.name)
     }
+}
+
+/// Whether a variable of this name may hold a password or key. atmosd hides the value of one by the same names.
+fn may_be_secret(name: &str) -> bool {
+    const WITHIN: [&str; 10] = [
+        "token",
+        "secret",
+        "passw",
+        "passphrase",
+        "apikey",
+        "api_key",
+        "accesskey",
+        "access_key",
+        "credential",
+        "private",
+    ];
+    const LAST: [&str; 5] = ["_key", "_pass", "_pwd", "_pat", "_auth"];
+    let name = name.to_ascii_lowercase();
+    WITHIN.iter().any(|part| name.contains(part)) || LAST.iter().any(|end| name.ends_with(end))
 }
 
 /// Which file a button asks for before it does anything.
@@ -413,6 +439,18 @@ impl AppState {
         if let Some(Overlay::Dialog(dialog)) = &self.overlay {
             self.replaces = self.replaced(dialog);
         }
+        self.hide_named();
+    }
+
+    /// Hides what is typed as the value of something that is called like a password or a key.
+    fn hide_named(&mut self) {
+        let secret = may_be_secret(self.typed("dialog-name").trim());
+        let Some(Overlay::Dialog(dialog)) = &mut self.overlay else { return };
+        let Some(field) = dialog.fields.iter_mut().find(|field| field.named && field.secret != secret) else { return };
+        // Dots have one line.
+        (field.secret, field.long) = (secret, !secret);
+        let key = field.key();
+        self.field(&key).set_secure(secret);
     }
 
     /// Takes the ends of lines out of a field that wraps. They come with what is pasted, and a value has one line.
@@ -559,5 +597,22 @@ fn endings(kinds: &[&str]) -> String {
         Some((last, [first])) => format!("{first} or {last}"),
         Some((last, others)) => format!("{}, or {last}", others.join(", ")),
         None => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_be_secret;
+
+    /// atmosd is tested with the same names.
+    #[test]
+    fn what_may_be_secret_is_known_by_its_name() {
+        let all = include_str!("../../backend/internal/metrics/testdata/secrets.json");
+        let all: serde_json::Value = serde_json::from_str(all).unwrap();
+        let names = all["names"].as_array().unwrap();
+        assert!(!names.is_empty() && names.iter().all(|name| may_be_secret(name.as_str().unwrap())), "{names:?}");
+        for other in all["others"].as_array().unwrap() {
+            assert!(!may_be_secret(other[0].as_str().unwrap()), "{other}");
+        }
     }
 }

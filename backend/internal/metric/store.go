@@ -21,6 +21,7 @@ create table if not exists raw(series int, at int, v real, primary key(series, a
 create table if not exists rolled(series int, at int, avg real, min real, max real, n int, primary key(series, at)) without rowid;
 create table if not exists changes(series int, at int, v, primary key(series, at)) without rowid;
 create table if not exists log(id integer primary key, at int, name text, was, now);
+create table if not exists names(name text, value text, label text, primary key(name, value)) without rowid;
 create table if not exists meta(key text primary key, value) without rowid;
 pragma user_version = 1;`
 
@@ -466,8 +467,9 @@ func StateDir() (string, error) {
 // logLimit is how many of the changes made through atmosd are remembered.
 const logLimit = 500
 
-// note remembers a change made through atmosd. Losing one is no reason to fail the change.
-func (s *Store) note(name string, was, now any) {
+// note remembers a change made through atmosd, and what of its options is in the log is called: a headset
+// that is unplugged can't be asked any more. Losing one is no reason to fail the change.
+func (s *Store) note(name string, was, now any, options ...Option) {
 	if s.missing() != nil {
 		return
 	}
@@ -484,6 +486,24 @@ func (s *Store) note(name string, was, now any) {
 	_, _ = s.db.Exec(`with each as (select id, name, case when `+ofOne+` then substr(now, 1, instr(now, ': ')) end as of from log)
 		delete from log where id <= (select max(id) from log) - ?
 		and id not in (select min(id) from each group by name, of union select max(id) from each group by name, of)`, logLimit)
+	for _, o := range options {
+		if o.Label != "" && o.Label != o.Value {
+			_, _ = s.db.Exec(`insert or replace into names select ?1, ?2, ?3
+				where exists (select 1 from log where name = ?1 and ?2 in (was, now))`, name, o.Value, o.Label)
+		}
+	}
+	_, _ = s.db.Exec(`delete from names where not exists (select 1 from log where log.name = names.name and value in (was, now))`)
+}
+
+// called is what an option in the log was called, or its value.
+func (s *Store) called(name string, value any) string {
+	label := fmt.Sprint(value)
+	if s.missing() == nil {
+		s.writing.Lock()
+		defer s.writing.Unlock()
+		_ = s.db.QueryRow(`select label from names where name = ? and value = ?`, name, label).Scan(&label)
+	}
+	return label
 }
 
 // ofOne finds what an action says about one of several things: `Dell: 1 → 2` or `Dell: taken back`.
@@ -564,7 +584,9 @@ func (s *Store) log() ([]Row, error) {
 	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	found, err := s.db.Query(`select id, at, name, was, now from log order by id desc limit 100`)
+	found, err := s.db.Query(`select id, at, name, was, now,
+		(select label from names n where n.name = log.name and value = was),
+		(select label from names n where n.name = log.name and value = now) from log order by id desc limit 100`)
 	if err != nil {
 		return nil, err
 	}
@@ -573,13 +595,15 @@ func (s *Store) log() ([]Row, error) {
 	for found.Next() {
 		var id, at int64
 		var name, now string
-		var was sql.NullString
-		if err := found.Scan(&id, &at, &name, &was, &now); err != nil {
+		var was, wasCalled, nowCalled sql.NullString
+		if err := found.Scan(&id, &at, &name, &was, &now, &wasCalled, &nowCalled); err != nil {
 			return nil, err
 		}
 		row := Row{"id": fmt.Sprint(id), "at": float64(at), "name": name, "now": now}
-		if was.Valid {
-			row["was"] = was.String
+		for column, text := range map[string]sql.NullString{"was": was, "was_called": wasCalled, "now_called": nowCalled} {
+			if text.Valid {
+				row[column] = text.String
+			}
 		}
 		rows = append(rows, row)
 	}

@@ -71,7 +71,7 @@ func (e *Engine) Set(name string, value any) error {
 func (e *Engine) set(m Metric, value any, try bool) error {
 	before, unread := e.read(m)
 	if m.Find != nil && unread == nil && !offers(before.options, value) {
-		return fmt.Errorf("%v is not available here", value)
+		return fmt.Errorf("%s is not available here", e.store.called(m.Name, value))
 	}
 	was := before.values[""]
 	if unread == nil && m.same(value, was) {
@@ -91,7 +91,7 @@ func (e *Engine) set(m Metric, value any, try bool) error {
 			err = errors.New("the change had no effect")
 		} else {
 			// Such as the nearest that the device can do.
-			e.store.note(m.Name, was, now)
+			e.store.note(m.Name, was, now, slices.Concat(before.options, after.options)...)
 			e.changed(Log)
 		}
 	}
@@ -101,7 +101,7 @@ func (e *Engine) set(m Metric, value any, try bool) error {
 	}
 	e.publish(m, after)
 	e.refresh()
-	e.store.note(m.Name, was, value)
+	e.store.note(m.Name, was, value, slices.Concat(before.options, after.options)...)
 	e.changed(Log)
 	if try && unread == nil && !e.wentBack(m, value) {
 		e.try(trial{name: m.Name, of: m.Name, was: was, undo: func() error { return e.set(m, was, false) }})

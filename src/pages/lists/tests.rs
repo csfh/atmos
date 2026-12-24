@@ -30,6 +30,23 @@ fn what_was_taken_back_says_so() {
     assert_eq!(all, want.map(|(detail, buttons)| (detail.to_string(), buttons)));
 }
 
+/// Something that was chosen and is gone by now is told by the name it had, and what is still there by the one it
+/// has.
+#[test]
+fn what_is_gone_keeps_its_name_in_the_log() {
+    let mut s = AppState::default();
+    let rows = [
+        json!({"id": "2", "name": "audio.output", "at": 2e12, "was": "usb-1", "now": "pci-2", "was_called": "Headset", "now_called": "Speakers"}),
+        json!({"id": "1", "name": "audio.output", "at": 1e12, "was": "pci-2", "now": "usb-1", "was_called": "Speakers", "now_called": "Headset"}),
+    ];
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let all = |s: &AppState| changes(s).into_iter().map(|e| e.detail).collect::<Vec<_>>();
+    assert_eq!(all(&s), ["Headset → Speakers", "Speakers → Headset · undone"]);
+    let now = json!({"state": "ok", "at": 1, "values": {"": "pci-2"}, "options": [{"value": "pci-2", "label": "Desk speakers"}]});
+    s.metrics.put(Metric::AudioOutput, serde_json::from_value(now).unwrap());
+    assert_eq!(all(&s), ["Headset → Desk speakers", "Desk speakers → Headset · undone"]);
+}
+
 #[test]
 fn versions_and_disks_are_told_plainly() {
     let said = ["1:7.3.10-4", "3.35.11-1", "r12.ab-c-2", "5"].map(version);

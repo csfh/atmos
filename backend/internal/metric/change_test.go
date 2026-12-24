@@ -131,6 +131,60 @@ func TestSetChangesAndReportsWhatTheMachineSays(t *testing.T) {
 	}
 }
 
+// What a headset is called can't be asked once it is unplugged. The log knows it from when it was chosen.
+func TestTheLogKeepsWhatWasChosenByName(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenStore(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As it is after an update: there are changes, but the names were never noted.
+	store.note("a.output", "gone", "usb-1")
+	if _, err := store.db.Exec(`drop table names`); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if store, err = OpenStore(dir, nil); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	at := "usb-1"
+	all := []Option{{Value: "usb-1", Label: "Headset"}, {Value: "pci-2", Label: "Speakers"}, {Value: "hdmi", Label: "Display"}, {Value: "same", Label: "same"}}
+	e := running(t, store, Choice{
+		Name: "a.output", On: Every(time.Hour), Keep: NoHistory,
+		Find:  func(*Host) ([]Option, error) { mu.Lock(); defer mu.Unlock(); return slices.Clone(all), nil },
+		Read:  func(*Host) (string, error) { mu.Lock(); defer mu.Unlock(); return at, nil },
+		Write: func(_ *Host, to string) error { mu.Lock(); defer mu.Unlock(); at = to; return nil },
+	})
+	for _, to := range []string{"pci-2", "same"} {
+		if err := e.Set("a.output", to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mu.Lock()
+	all = all[1:]
+	mu.Unlock()
+	log, err := e.host(time.Now()).Log()
+	if err != nil || len(log) != 3 {
+		t.Fatalf("%v %v", log, err)
+	}
+	var got [][2]any
+	for _, row := range log {
+		got = append(got, [2]any{row["was_called"], row["now_called"]})
+	}
+	if want := [][2]any{{"Speakers", nil}, {"Headset", "Speakers"}, {nil, "Headset"}}; !slices.Equal(got, want) {
+		t.Errorf("called %v, want %v", got, want)
+	}
+	wants(t, e.Set("a.output", "usb-1"), "Headset is not available here")
+	// Only what is in the log is kept.
+	var kept int
+	if err := store.db.QueryRow(`select count(*) from names`).Scan(&kept); err != nil || kept != 2 {
+		t.Errorf("%d names are kept, %v", kept, err)
+	}
+}
+
 // A lamp with three steps takes the nearest. That is a change, and it isn't what was asked for.
 func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	store, err := OpenStore(t.TempDir(), nil)

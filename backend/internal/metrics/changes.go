@@ -14,8 +14,13 @@ func init() {
 	})
 	Register(Table{
 		Name: "atmos.changes", On: Log, Key: "id",
-		Columns: []Column{TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(), TextColumn("name"), TextColumn("was").Optional(), TextColumn("now")},
-		Read:    changeLog,
+		Columns: []Column{
+			TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(), TextColumn("name"),
+			TextColumn("was").Optional(), TextColumn("now"),
+			// What they were called where they were chosen, if that is something else.
+			TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
+		},
+		Read: changeLog,
 	})
 	// It lists what it would do, and asks.
 	Offer(Action{Name: "atmos.reset", Run: func(h *Host, _ Args) (string, error) {

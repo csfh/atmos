@@ -329,7 +329,17 @@ fn tried(rows: Vec<AtmosChangesRow>) -> Vec<Tries> {
 }
 
 pub fn changes(s: &AppState) -> Vec<Entry> {
-    let all = tried(at_once(s.metrics.table()));
+    let log = s.metrics.table::<AtmosChangesRow>();
+    // What was chosen may be gone by now, as a headset that is unplugged.
+    let mut called: BTreeMap<(String, String), String> = BTreeMap::new();
+    for row in &log {
+        for (value, name) in [(row.was.as_ref(), &row.was_called), (Some(&row.now), &row.now_called)] {
+            if let Some((value, name)) = value.zip(name.as_ref()) {
+                called.insert((row.name.clone(), value.clone()), name.clone());
+            }
+        }
+    }
+    let all = tried(at_once(log));
     let rows = || all.iter().map(|tries| &tries.row);
     // What each setting was changed to last. The latest is first.
     let mut last: BTreeMap<String, String> = BTreeMap::new();
@@ -379,7 +389,11 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
             _ => setting(&r.name),
         };
         let show = |text: &str| match metric.and_then(|m| Some((m, logged(m, text)?))) {
-            Some((metric, value)) => named(s, metric, &value),
+            Some((metric, value)) => {
+                let offered = s.metrics.get(metric).options.iter().any(|option| option.value == text);
+                let before = called.get(&(r.name.clone(), text.into())).filter(|_| !offered);
+                before.cloned().unwrap_or_else(|| named(s, metric, &value))
+            }
             None if switched.is_some() => switched.as_ref().map(Switched::title).unwrap_or_default(),
             None if r.name.starts_with("services.") => served(text),
             None if r.name == Action::DisplaysArrange.name() => {

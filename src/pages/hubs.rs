@@ -531,7 +531,7 @@ page! { ACCOUNTS
             (While::Always, run(Action::AccountsSetPicture, "Change the picture", "", "Choose")
                 .file(Asks::Open(&["png", "jpg", "jpeg", "webp"]))),
         ]),
-        run(Action::AccountsPassword, "Password", "Changed in a terminal, so Atmos never sees it.", "Change").item(),
+        run(Action::AccountsPassword, "Password", "Atmos never sees your password. Opens in a terminal window.", "Change").item(),
         set(M::AccountsGroups, "Groups", ""),
         Item::Note("Your groups decide what you can access."),
     ]

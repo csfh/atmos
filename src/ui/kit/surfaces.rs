@@ -88,6 +88,15 @@ pub fn floating(p: Paint, e: El) -> El {
         .box_shadow(shadow(3.0, 6.0, -2.0))
 }
 
+/// `scrolled`, which gets the key `key`, with a bar at its right edge that shows while it moves and with the
+/// pointer there. Size what this returns as `scrolled` would be. It is kept by `area`, so nothing else has that.
+pub fn with_scroll_bar(p: Paint, area: &str, key: &str, scrolled: El) -> El {
+    let mut kit = rune_kit::Kit::neutral(p.dark);
+    [kit.c.border_base, kit.c.border_strong] = p.scroll_bar;
+    // It is there as soon as what it is a part of, which may come in its own way.
+    rune_kit::scroll_bar(&kit, area, key, scrolled).transition(Transition::none()).w_full().min_h(0.0)
+}
+
 /// How fast what floats over the page comes and goes. Leaving is quicker.
 const POP: SpringPair = SpringPair::new(Spring::new(0.18, 0.0), Spring::new(0.13, 0.0));
 

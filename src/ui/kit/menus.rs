@@ -9,7 +9,7 @@ use rune::{Align, Color, El, GrowthSpec, Key, KeyEvent, Mods, Side, TextEdit, Tx
 use super::editing::Editing;
 use super::fields::{field, find_box, no_blank};
 use super::rows::note_row;
-use super::surfaces::{floating, pops, scrim};
+use super::surfaces::{floating, pops, scrim, with_scroll_bar};
 use super::tips::{TIP_DELAY, cut_off, height, show_tip, told_whole};
 use super::words::{heard, marked, no_match};
 use super::{CONTROL, Ringed, Ui, safe};
@@ -297,7 +297,6 @@ fn open_menu(
         .modal(true, |s: &mut AppState| s.overlay = None);
     let menu = floating(p, menu);
     let listbox = col()
-        .key("listbox")
         .role("listbox")
         .label(label)
         .w_full()
@@ -311,7 +310,7 @@ fn open_menu(
         .clip_rounded(p.corner(radius::CARD));
     let list = col().key("options").w_full().padding(4.0).gap(1.0);
     let menu = if searched {
-        search_menu(u, (label, options), now, menu, listbox, list, pick)
+        search_menu(u, (key, label, options), now, menu, listbox, list, pick)
     } else {
         // It opens with the highlight on what is chosen, or on what was typed. Rune would show that
         // only at the first arrow, which then wouldn't move it, so it is drawn here until something
@@ -381,7 +380,7 @@ fn open_menu(
             }
             false
         });
-        menu.min_w(u.control_width()).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
+        menu.min_w(u.control_width()).max_w(MENU_MAX).child(scrolling(p, key, listbox.child(list.children(rows))))
     };
     // The side is chosen for all options, so that searching them doesn't move the menu.
     let rows = if searched {
@@ -404,6 +403,12 @@ fn open_menu(
     if searched {
         tell_option(u, key, options);
     }
+}
+
+/// The options of the menu of `key`, with a scroll bar where they are many. Pressing that leaves the keyboard
+/// where it is.
+fn scrolling(p: Paint, key: &str, listbox: El) -> El {
+    with_scroll_bar(p, &format!("{key}-options-area"), "listbox", listbox).shrink().preserve_focus_on_press(true)
 }
 
 /// Tells the highlighted option in full if its name is cut off: beside the menu, where it hides
@@ -450,7 +455,7 @@ fn searches(label: &str) -> String {
 /// options in view are built: there are hundreds of time zones.
 fn search_menu(
     u: &Ui,
-    (label, options): (&str, &[Offered]),
+    (key, label, options): (&str, &str, &[Offered]),
     now: &str,
     menu: El,
     listbox: El,
@@ -547,7 +552,7 @@ fn search_menu(
     const AROUND: f32 = 52.0;
     let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
     let width = (longest + BESIDE_NAME + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
-    menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
+    menu.w(width).child(find).child(scrolling(p, key, listbox.preserve_focus_on_press(true)))
 }
 
 /// Below the trigger, unless a menu this high only fits above it, or fits neither way and has

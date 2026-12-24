@@ -156,6 +156,23 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     settle(&mut rt);
     assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "Enter changed the time zone");
 
+    // How far down it is shows at its edge, where the list is dragged. The keyboard stays in the search.
+    let mut rt = open();
+    let bar = |rt: &Runtime<AppState>| {
+        let all = rt.elements().into_iter().filter(|e| e.path.contains("system.timezone-options-area"));
+        all.filter(|e| e.key.as_deref() == Some("thumb")).map(|e| e.rect).next_back().unwrap()
+    };
+    let ([x, y, w, h], listed) = (bar(&rt), rect_of(&rt, "/listbox"));
+    assert!(x + w <= listed[0] + listed[2] && y > listed[1] + listed[3] / 2.0, "{:?} of {listed:?}", bar(&rt));
+    let (x, y) = (x + w - 2.0, y + h / 2.0);
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, listed[1]);
+    rt.pointer_up(x, listed[1]);
+    settle(&mut rt);
+    assert!(in_view(&rt, "option-Zone∕0") && typing(&rt) && rt.state.overlay.is_some());
+
     // The arrows move from there, and what they reach comes into view.
     let mut rt = open();
     key(&mut rt, Key::Up);

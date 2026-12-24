@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 use rune::tok::space;
 use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, row, text};
-use rune_kit::Kit;
 
 use crate::hub::Hub;
 use crate::live::with_results;
@@ -23,7 +22,7 @@ use crate::ui::kit::{
     key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within,
     picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
     skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
-    toggle_switch, typed_value, value_box, value_row, value_text, words_row,
+    toggle_switch, typed_value, value_box, value_row, value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -65,11 +64,8 @@ pub fn page(u: &Ui) -> El {
                 .items_center()
                 .child(col().key("page").w_full().max_w(if u.page > PAGE { WIDE } else { PAGE }).child(body)),
         );
-    // Seen while the page moves, and with the pointer at the edge. It has the gutter to itself.
-    let mut kit = Kit::neutral(u.p.dark);
-    [kit.c.border_base, kit.c.border_strong] = u.p.scroll_bar;
-    let area = rune_kit::scroll_bar(&kit, &format!("{key}-scroll-area"), &key, scrolled);
-    area.transition(Transition::none()).grow(1.0).min_h(0.0).w_full()
+    // The bar has the gutter to itself.
+    with_scroll_bar(u.p, &format!("{key}-scroll-area"), &key, scrolled).grow(1.0)
 }
 
 fn header(u: &Ui, hub: Hub) -> El {

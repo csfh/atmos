@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "4ae88c619929";
+pub const CATALOGUE: &str = "5ed49fa1c99e";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -143,6 +143,12 @@ pub enum Metric {
     DisplaysNightLight,
     /// `displays.night_light_temperature`, a level
     DisplaysNightLightTemperature,
+    /// `dock.background`, a choice
+    DockBackground,
+    /// `dock.position`, a choice
+    DockPosition,
+    /// `dock.visibility`, a choice
+    DockVisibility,
     /// `drivers.firmware`, a table
     DriversFirmware,
     /// `environment.variables`, a table
@@ -458,6 +464,9 @@ impl Metric {
         Metric::DisplaysLight,
         Metric::DisplaysNightLight,
         Metric::DisplaysNightLightTemperature,
+        Metric::DockBackground,
+        Metric::DockPosition,
+        Metric::DockVisibility,
         Metric::DriversFirmware,
         Metric::EnvironmentVariables,
         Metric::GpuMemoryUsed,
@@ -634,6 +643,9 @@ impl Metric {
             Metric::DisplaysLight => "displays.light",
             Metric::DisplaysNightLight => "displays.night_light",
             Metric::DisplaysNightLightTemperature => "displays.night_light_temperature",
+            Metric::DockBackground => "dock.background",
+            Metric::DockPosition => "dock.position",
+            Metric::DockVisibility => "dock.visibility",
             Metric::DriversFirmware => "drivers.firmware",
             Metric::EnvironmentVariables => "environment.variables",
             Metric::GpuMemoryUsed => "gpu.memory_used",
@@ -811,6 +823,9 @@ impl Metric {
             Metric::DisplaysLight => Kind::Table,
             Metric::DisplaysNightLight => Kind::Toggle,
             Metric::DisplaysNightLightTemperature => Kind::Level,
+            Metric::DockBackground => Kind::Choice,
+            Metric::DockPosition => Kind::Choice,
+            Metric::DockVisibility => Kind::Choice,
             Metric::DriversFirmware => Kind::Table,
             Metric::EnvironmentVariables => Kind::Table,
             Metric::GpuMemoryUsed => Kind::Timeseries,
@@ -962,6 +977,9 @@ impl Metric {
                 | Metric::DisplaysBrightness
                 | Metric::DisplaysNightLight
                 | Metric::DisplaysNightLightTemperature
+                | Metric::DockBackground
+                | Metric::DockPosition
+                | Metric::DockVisibility
                 | Metric::IdleDim
                 | Metric::IdleLock
                 | Metric::IdleScreensaver
@@ -1251,6 +1269,9 @@ impl Metric {
             Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
             Metric::CaptureRecordingSound => Some(&["none", "desktop", "microphone", "both"]),
             Metric::CaptureScreenshotFormat => Some(&["png", "jpg", "webp"]),
+            Metric::DockBackground => Some(&["auto", "none", "glassy"]),
+            Metric::DockPosition => Some(&["top", "bottom", "left", "right"]),
+            Metric::DockVisibility => Some(&["always", "first-app", "hidden", "off"]),
             Metric::InputAcceleration => Some(&["default", "flat", "adaptive"]),
             Metric::InputCapsLock => Some(&["omarchy", "caps", "escape", "ctrl"]),
             Metric::PowerProfile => Some(&["power-saver", "balanced", "performance"]),

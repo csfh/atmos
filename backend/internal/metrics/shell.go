@@ -14,6 +14,7 @@ const (
 	shellConfig   = ".config/omarchy/shell.json"
 	shellStyle    = ".config/omarchy/shell.toml"
 	shellDefaults = omarchyShare + "config/omarchy/shell.json"
+	dock          = "omarchy-dock"
 )
 
 func init() {
@@ -53,6 +54,20 @@ func init() {
 					return withTomlValue(text, "bar", key, luaValue(v)), nil
 				})
 			},
+		})
+	}
+	for name, options := range map[string][]string{
+		"position": {"top", "bottom", "left", "right"}, "visibility": {"always", "first-app", "hidden", "off"}, "background": {"auto", "none", "glassy"},
+	} {
+		Register(Choice{
+			Name: "dock." + name, Options: options, On: configFile, Keep: NoHistory,
+			Read: func(h *Host) (string, error) {
+				if !h.Has(dock) {
+					return "", Absent("this version of Omarchy doesn't have a dock")
+				}
+				return lineOf(h, shellConfig, dock, name)
+			},
+			Write: func(h *Host, value string) error { return h.Run(dock, name, value) },
 		})
 	}
 	Register(Toggle{

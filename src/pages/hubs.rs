@@ -229,6 +229,11 @@ page! { BAR
         set(M::BarHeight, "Height", "Used when the bar is at the top or bottom."),
         set(M::BarWidth, "Width", "Used when the bar is on the left or right."),
     ]
+    "Dock" [
+        set(M::DockVisibility, "Show the dock", "A hidden dock appears when you point at its edge."),
+        set(M::DockPosition, "Dock position", ""),
+        set(M::DockBackground, "Dock background", "Automatic is clear until a window opens, then glassy."),
+    ]
 }
 
 page! { NOTIFICATIONS

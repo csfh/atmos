@@ -84,6 +84,15 @@ $ omarchy-toggle-bar on
   -size-vertical = 34 # wide
   +size-vertical = 40 # wide
 
+## dock.background glassy
+$ omarchy-dock background glassy
+
+## dock.position left
+$ omarchy-dock position left
+
+## dock.visibility off
+$ omarchy-dock visibility off
+
 ## battery.charge_limit false
 $ omarchy-battery-limit off
 
@@ -859,6 +868,9 @@ says: Saved to /home/user/omafile.md
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.background": "auto",
+  +  "dock.position": "bottom",
+  +  "dock.visibility": "first-app",
   +  "idle.dim": 0,
   +  "idle.lock": 600,
   +  "idle.screensaver": 150,
@@ -949,6 +961,9 @@ logs: Evening
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.background": "auto",
+  +  "dock.position": "bottom",
+  +  "dock.visibility": "first-app",
   +  "idle.dim": 0,
   +  "idle.lock": 600,
   +  "idle.screensaver": 150,
@@ -1010,6 +1025,9 @@ logs: Day
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.background": "auto",
+  +  "dock.position": "bottom",
+  +  "dock.visibility": "first-app",
   +  "idle.dim": 0,
   +  "idle.lock": 600,
   +  "idle.screensaver": 150,

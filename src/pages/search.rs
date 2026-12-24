@@ -67,7 +67,7 @@ const ALSO: &[(&str, &str)] = &[
     ("network", "internet ethernet wireless lan wired cable"),
     ("bluetooth", "earbuds airpods headphones headset gamepad controller joystick"),
     ("capture", "video screencast print screen printscreen prtsc take"),
-    ("bar", "panel taskbar dock waybar status"),
+    ("bar", "panel taskbar waybar status"),
     ("bar.visible", "hide"),
     ("bar.position", "move top bottom left right side"),
     ("power", "energy"),
@@ -107,6 +107,7 @@ const ALSO: &[(&str, &str)] = &[
     // Look
     ("wallpapers", "background picture image"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
+    ("dock.visibility", "launcher taskbar hide autohide"),
     ("appearance.wallpaper_intros", "background animation animated moving wallpaper startup"),
     ("appearance.dark", "light mode theme"),
     ("appearance.text_size", "font size bigger larger tiny small everything"),
@@ -1072,7 +1073,7 @@ mod tests {
         for (query, hub, label) in [
             ("slow", Hub::Sentinel, "Busiest programs"),
             ("floating", Hub::Windows, "Tiling layout"),
-            ("dock", Hub::Bar, "Bar"),
+            ("dock", Hub::Bar, "Show the dock"),
             ("mac address", Hub::Network, "Network adapters"),
             ("problems", Hub::Sentinel, "Needs attention"),
             ("crash", Hub::Sentinel, "Needs attention"),

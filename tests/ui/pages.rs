@@ -678,3 +678,17 @@ fn intro_videos_need_animations() {
     };
     assert_eq!([Some(true), Some(false), None].map(said), [false, true, false]);
 }
+
+/// Where the dock is and what it looks like doesn't matter while it is never shown. Both can still be set.
+#[test]
+fn a_dock_that_is_never_shown_says_so() {
+    let said = |shown: &str| {
+        let mut s = machine(Hub::Bar);
+        s.metrics.put(Metric::DockVisibility, single(State::Ok, Value::Text(shown.into())));
+        let rt = app(s, (1040.0, 2000.0));
+        let all = rt.elements();
+        let says = |e: &&rune::ElementInfo| e.text.as_deref().is_some_and(|t| plain(t).contains("dock is never shown"));
+        all.iter().filter(says).count()
+    };
+    assert_eq!(["always", "first-app", "hidden", "off"].map(said), [0, 0, 0, 2]);
+}

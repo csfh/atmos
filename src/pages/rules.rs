@@ -124,6 +124,10 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
         return still.then_some("Not played while Animations is off on the Windows page.");
     }
+    if matches!(metric, Metric::DockPosition | Metric::DockBackground) {
+        let off = s.metrics.text(Metric::DockVisibility) == Some("off");
+        return off.then_some("Not used while the dock is never shown.");
+    }
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);
     too_late(s, metric).or(fixed.then_some("Currently a fixed size. Changing this sets a percentage of memory."))

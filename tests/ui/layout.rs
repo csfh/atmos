@@ -673,13 +673,21 @@ fn both_switches_of_an_app_are_one() {
 fn no_two_controls_of_a_page_have_one_name() {
     for &hub in Hub::ALL {
         let mut names = std::collections::HashSet::new();
-        for (node, _) in spoken(&app(machine(hub), (1040.0, 6000.0))) {
+        let all = spoken(&app(machine(hub), (1040.0, 6000.0)));
+        // One of several choices is told with the name of all of them, which have to differ then.
+        let mut group = String::new();
+        for (node, _) in all {
+            if node["role"] == "radio-group" {
+                group = node["name"].as_str().unwrap_or("").into();
+                assert!(names.insert((node["role"].to_string(), group.clone())), "{hub:?}: {group} twice");
+            }
             if !node["actions"].as_array().is_some_and(|all| all.iter().any(|action| action == "focus")) {
                 continue;
             }
             let name = node["name"].as_str().unwrap_or("");
             assert!(!name.is_empty(), "{hub:?}: {} has no name", node["key"]);
-            let new = names.insert((node["role"].to_string(), name.to_string()));
+            let told = if node["role"] == "radio-button" { format!("{group}: {name}") } else { name.to_string() };
+            let new = names.insert((node["role"].to_string(), told));
             assert!(new || is_one_switch(hub, name), "{hub:?}: {name} twice");
         }
     }

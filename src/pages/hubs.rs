@@ -541,9 +541,8 @@ page! { ACCOUNTS
                 .file(Asks::Open(&["png", "jpg", "jpeg", "webp"]))),
         ]),
         run(Action::AccountsPassword, "Password", "Atmos never sees your password. Opens in a terminal window.", "Change").item(),
-        set(M::AccountsGroups, "Groups", ""),
-        Item::Note("Your groups decide what you can access."),
     ]
+    "Your groups" [list(&[M::AccountsGroups, M::AccountsUser], lists::groups, "No groups").item()]
     "Related" [Item::Link(Hub::Security)]
 }
 

@@ -88,7 +88,7 @@ hubs! {
     System        Admin    "system"        "System"        "Hostname, time, region, and updates."
     Tweaks        Admin    "tweaks"        "Tweaks"        "Kernel and memory settings."
     Omafile       Admin    "omafile"       "Omafile"       "Save your settings to a file, or load them from one."
-    Accounts      Admin    "accounts"      "Accounts"      "Your name, picture, and password."
+    Accounts      Admin    "accounts"      "Accounts"      "Your name, picture, password, and groups."
     Security      Admin    "security"      "Security"      "Firewall, remote access, and sign-in methods."
     Services      Admin    "services"      "Services"      "Programs that run in the background."
     Diagnostics   Admin    "diagnostics"   "Diagnostics"   "Problems on this machine, and a report to share."

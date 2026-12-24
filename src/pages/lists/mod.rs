@@ -1,5 +1,6 @@
 //! The rows of the lists on the pages, from the tables atmosd reports.
 
+mod accounts;
 mod apps;
 mod changes;
 mod device;
@@ -10,6 +11,7 @@ mod services;
 #[cfg(test)]
 mod tests;
 
+pub use accounts::*;
 pub use apps::*;
 pub use changes::*;
 pub use device::*;

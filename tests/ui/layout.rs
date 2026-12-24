@@ -907,24 +907,26 @@ fn every_dns_server_is_told() {
     }
 }
 
-/// All the groups of an account can be read, over the whole width of the row.
+/// Each group of an account has a row that says what it allows. One that nobody knows here has only its name.
 #[test]
 fn every_group_is_told() {
-    let groups = "someone, wheel, input, render, video, docker, gamemode, libvirt, wireshark, storage, audio, uucp";
     for width in [1040.0, 560.0] {
         let mut s = machine(Hub::Accounts);
-        s.metrics.put(Metric::AccountsGroups, single(State::Ok, Value::Text(groups.into())));
-        let rt = app(s, (width, 1200.0));
-        let all = rt.elements();
-        let value = all.iter().find(|e| e.path.ends_with("/accounts.groups value")).unwrap();
-        assert_eq!(value.text.as_deref(), Some(groups));
-        let [_, below, ..] = value.rect;
-        let [_, y, _, high] = rect_of(&rt, "accounts.groups/labels/title/label");
-        assert!(below >= y + high, "beside its name at {width}");
-        let needs = rune::text::advance(groups, atmos::theme::type_::HINT);
-        let lines = (value.rect[3] / 16.0).round();
-        assert!(value.rect[2] * lines >= needs, "{:?} for {needs} at {width}", value.rect);
-        assert!(lines <= if width > 1000.0 { 1.0 } else { 2.0 }, "{lines} lines at {width}");
+        s.metrics.put(Metric::AccountsUser, single(State::Ok, Value::Text("someone".into())));
+        s.metrics.put(Metric::AccountsGroups, single(State::Ok, Value::Text("someone, wheel, docker, club".into())));
+        let all = texts(&app(s, (width, 1200.0)));
+        let from = all.iter().position(|t| t == "Your groups").unwrap();
+        let want = [
+            "someone",
+            "Your own group, for the files you create.",
+            "wheel",
+            "Can make changes as an administrator.",
+            "docker",
+            "Can control Docker, which gives full access to this machine.",
+            "club",
+            "Related",
+        ];
+        assert_eq!(all[from + 1..][..want.len()], want, "{width}");
     }
 }
 

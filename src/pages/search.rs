@@ -95,6 +95,7 @@ const ALSO: &[(&str, &str)] = &[
     ("hardware.mainboard", "motherboard"),
     ("hardware.bios", "bios uefi"),
     ("list hardware.graphics", "gpu card nvidia amd intel"),
+    ("list accounts.groups", "membership member permissions rights access"),
     // Look
     ("wallpapers", "background picture image"),
     ("appearance.add_wallpaper", "own background picture photo image video"),

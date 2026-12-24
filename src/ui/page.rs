@@ -575,7 +575,12 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
 
 /// A row that opens another page.
 pub fn link_row(u: &Ui, hub: Hub) -> El {
-    leading_row(u, hub, icon_badge(u.p, icons::hub(hub), false), hub.label(), hub.description())
+    link_row_by(u, hub, |icon| icon)
+}
+
+/// One whose icon does something, too.
+pub fn link_row_by(u: &Ui, hub: Hub, does: impl FnOnce(El) -> El) -> El {
+    leading_row(u, hub, does(icon_badge(u.p, icons::hub(hub), false)), hub.label(), hub.description())
 }
 
 /// Whether anything needs attention. It leads to where that is told.

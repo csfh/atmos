@@ -272,7 +272,7 @@ fn favorites_have_an_order() {
     }
 }
 
-/// A favorite is dragged to its place. It follows the pointer, the others make room, and letting it go opens
+/// A favorite is dragged to its place by its icon. It follows the pointer, the others make room, and letting it go opens
 /// nothing. Escape puts it back, and a press still opens its page.
 #[test]
 fn a_favorite_is_dragged_to_its_place() {
@@ -286,7 +286,7 @@ fn a_favorite_is_dragged_to_its_place() {
         let saved = |rt: &Runtime<AppState>| rt.state.prefs.favorites().map(Hub::slug).collect::<Vec<_>>();
         let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/open-{of}"))[1];
         let places = ["sound", "bar", "input"].map(|of| y(&rt, of));
-        let (x, from) = rt.find("open-sound").unwrap();
+        let (x, from) = rt.find("handle-sound").unwrap();
         let drag = |rt: &mut Runtime<AppState>, by: f32| {
             rt.pointer_move(x, from);
             rt.pointer_down(x, from);
@@ -319,6 +319,31 @@ fn a_favorite_is_dragged_to_its_place() {
         rt.pointer_up(x, from + 2.0);
         settle(&mut rt);
         assert_eq!(rt.state.active_hub, Hub::Bar, "a hand is never quite still");
+    }
+}
+
+/// A finger on a favorite scrolls the page, as anywhere else. Only on its icon it moves the favorite.
+#[test]
+fn a_finger_scrolls_over_the_favorites() {
+    use rune::TouchPhase::{Ended, Moved, Started};
+    let mut s = machine(Hub::Favorites);
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::prefs::Prefs::can_be_favorite(hub)).collect();
+    all.iter().for_each(|&hub| s.toggle_favorite(hub));
+    let mut rt = app(s, (1040.0, 700.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    for (on, moves) in [("open", false), ("handle", true)] {
+        let (x, y) = rt.find(&format!("{on}-{}", all[5].slug())).unwrap();
+        rt.touch(1, Started, x, y, 0.0);
+        for step in 1..=10 {
+            rt.touch(1, Moved, x, y - 13.0 * step as f32, f64::from(step) * 0.02);
+            rt.frame(1.0 / 60.0);
+        }
+        rt.touch(1, Ended, x, y - 130.0, 0.5);
+        settle(&mut rt);
+        let at = rt.state.prefs.favorites().position(|hub| hub == all[5]);
+        assert_eq!((at, rt.state.active_hub), (Some(if moves { 3 } else { 5 }), Hub::Favorites), "{on}");
+        assert!(rt.state.scrolled.get()[0] > 100.0, "{on}: {:?}", rt.state.scrolled.get());
     }
 }
 

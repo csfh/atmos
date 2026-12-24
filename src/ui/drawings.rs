@@ -23,7 +23,7 @@ use crate::ui::kit::{
     segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped,
     told_whole, value_row,
 };
-use crate::ui::page::{link_row, remark, wellness_row};
+use crate::ui::page::{link_row_by, remark, wellness_row};
 
 const UNKNOWN: &str = "—";
 
@@ -257,33 +257,38 @@ fn favorites(u: &Ui) -> El {
     let held = held.filter(|_| !heights.is_empty()).map(|(at, by)| (at, carried(&heights, at, by).1));
     let link = |(at, hub): (usize, Hub)| {
         let key = key_of(hub);
-        let mut link = moved_page(u, &key, hub, link_row(u, hub)).min_w(0.0).grow(1.0);
-        if !heights.is_empty() {
+        // Its icon is the handle: a finger on the rest scrolls the page.
+        let handle = |icon: El| {
+            if heights.is_empty() {
+                return icon;
+            }
             let (heights, zoom) = (heights.clone(), u.zoom);
-            link = link
-                .on_press(move |s: &mut AppState| {
-                    if !s.dropped {
-                        s.lead(&Found::page(hub), &format!("open-{}", hub.slug()));
+            let hand = if held.as_ref().is_some_and(|(held, _)| *held == at) { Cursor::Grabbing } else { Cursor::Grab };
+            let icon = icon.key(format!("handle-{}", hub.slug())).cursor(hand);
+            icon.on_press(move |s: &mut AppState| {
+                if !s.dropped {
+                    s.lead(&Found::page(hub), &format!("open-{}", hub.slug()));
+                }
+            })
+            .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
+                Phase::Down => {}
+                Phase::Move => {
+                    if s.carried.is_some() || d.dy.abs() > DRAG {
+                        s.carried = Some((hub, d.dy / zoom));
+                        // The others step aside. This one is where the pointer is.
+                        tx.animated();
                     }
-                })
-                .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
-                    Phase::Down => {}
-                    Phase::Move => {
-                        if s.carried.is_some() || d.dy.abs() > DRAG {
-                            s.carried = Some((hub, d.dy / zoom));
-                            // The others step aside. This one is where the pointer is.
-                            tx.animated();
-                        }
+                }
+                Phase::Up => {
+                    let Some((_, by)) = s.carried.take() else { return };
+                    s.dropped = true;
+                    if !d.cancelled() {
+                        s.place_favorite(at, carried(&heights, at, by).0);
                     }
-                    Phase::Up => {
-                        let Some((_, by)) = s.carried.take() else { return };
-                        s.dropped = true;
-                        if !d.cancelled() {
-                            s.place_favorite(at, carried(&heights, at, by).0);
-                        }
-                    }
-                });
-        }
+                }
+            })
+        };
+        let link = moved_page(u, &key, hub, link_row_by(u, hub, handle)).min_w(0.0).grow(1.0);
         let mut row = row().key(key).w_full().center_y().child(link).on_key(
             move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
                 let by = match ev.key {
@@ -307,8 +312,7 @@ fn favorites(u: &Ui) -> El {
                     .raise()
                     .radius(u.p.corner(radius::CONTROL))
                     .fill(u.p.menu)
-                    .shadow(4.0, 12.0, u.p.t.shadow)
-                    .cursor(Cursor::Grabbing);
+                    .shadow(4.0, 12.0, u.p.t.shadow);
             }
         }
         if !own_page {
@@ -325,7 +329,7 @@ fn favorites(u: &Ui) -> El {
         return rows(u.p, vec![note_row(u.p, "no-favorites", "Press the star at the top of a page to add it here.")]);
     }
     if own_page && all.len() > 1 {
-        links.insert(0, note_row(u.p, "moving", "Drag a page to move it, or right-click it."));
+        links.insert(0, note_row(u.p, "moving", "Drag a page by its icon to move it, or right-click it."));
     }
     let moved = u.s.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
     let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));

@@ -1,6 +1,6 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
-use super::hubs::MOVE_APPS;
+use super::hubs::{KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
 use super::{Found, absent};
 use crate::hub::Hub;
 use crate::metrics::{Action, DisplaysConnectedRow, InputDevicesRow, Metric, State};
@@ -112,6 +112,11 @@ pub fn is_needless(s: &AppState, action: Action) -> bool {
     if action != Action::DisplaysIdentify {
         return false;
     }
+    has_one_display(s)
+}
+
+/// Whether there is one display alone, or was the last time.
+fn has_one_display(s: &AppState) -> bool {
     match s.metrics.get(Metric::DisplaysConnected).state {
         State::Pending => !had_several_displays(s),
         // Those that are off count too, as they do for the room that is kept.
@@ -119,10 +124,14 @@ pub fn is_needless(s: &AppState, action: Action) -> bool {
     }
 }
 
-/// Whether a note has nothing to be about, so that it is left out: a single app of the dock can't be moved.
+/// Whether a note has nothing to be about, so that it is left out: a single app of the dock can't be moved, and
+/// among several displays a workspace needs one before it can be kept open.
 pub fn is_idle(s: &AppState, note: &str) -> bool {
-    if note != MOVE_APPS {
-        return false;
+    match note {
+        MOVE_APPS => {}
+        KEEP_OPEN => return !has_one_display(s),
+        KEEP_OPEN_ON => return has_one_display(s),
+        _ => return false,
     }
     match s.metrics.get(Metric::DockPinned).state {
         State::Pending => {

@@ -59,6 +59,10 @@ pub fn of(hub: Hub) -> &'static [Section] {
 /// Only shown where there are several.
 pub const MOVE_APPS: &str = "Drag an app by its icon to move it, or right-click it.";
 
+/// What it is to keep a workspace open: with one display, and with several, where it needs one of them for that.
+pub const KEEP_OPEN: &str = "A workspace that is kept open stays there even when it is empty.";
+pub const KEEP_OPEN_ON: &str = "Choose a display for a workspace to keep it open even when it is empty.";
+
 /// The share of a program is of one thread, that of the machine is of all.
 const FULL: &str = "A program that keeps one processor thread fully busy shows 100%.";
 
@@ -214,7 +218,8 @@ const DESKTOP: &[M] = &[
 
 page! { WORKSPACES
     "Display for each workspace" [
-        Item::Note("A workspace that is kept open stays on its display, even when it is empty."),
+        Item::Note(KEEP_OPEN),
+        Item::Note(KEEP_OPEN_ON),
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", Switches("Keep open")).item(),
     ]
     "Switching workspaces" [

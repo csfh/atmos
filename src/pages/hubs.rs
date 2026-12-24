@@ -187,14 +187,14 @@ page! { WINDOWS
     "Layout and effects" [
         set(M::WindowsLayout, "Tiling layout", "Dwindle splits the space in half. Scrolling puts windows in a row."),
         set(M::WindowsSingleSquare, "Keep a single window square", "A window that is alone doesn't fill the width of a wide screen."),
-        set(M::WindowsAnimations, "Animations", "Animates windows as they open, close, and move."),
+        set(M::WindowsAnimations, "Animations", "Animates windows, menus, and the bar. Turning this off can also turn off blur and shadows."),
         set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
         set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),
         set(M::WindowsShadow, "Shadows", ""),
         set(M::WindowsDimInactive, "Dim other windows", "Darkens every window except the active one."),
         set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is fully opaque."),
     ]
-    "Related" [Item::Link(Hub::Workspaces)]
+    "Related" [Item::Link(Hub::Workspaces), Item::Link(Hub::Accessibility)]
 }
 
 /// What the drawing of the desktop shows.
@@ -308,12 +308,12 @@ page! { KEYBINDINGS
 
 page! { ACCESSIBILITY
     "Vision and motion" [
-        set(M::AccessibilityReduceMotion, "Reduce motion", "Turns off animations in windows and controls."),
+        set(M::AccessibilityReduceMotion, "Reduce motion", "Turns off animations in apps that offer it. For the desktop, use Animations on the Windows page."),
         set(M::AccessibilityHighContrast, "High contrast", "Stronger text, borders, and outlines in apps that offer it."),
         set(M::AccessibilityCursorSize, "Cursor size", ""),
         set(M::AccessibilityZoom, "Zoom", "Enlarges the screen around the pointer."),
     ]
-    "Related" [Item::Link(Hub::Appearance), Item::Link(Hub::Input)]
+    "Related" [Item::Link(Hub::Appearance), Item::Link(Hub::Windows), Item::Link(Hub::Input)]
 }
 
 // Device

@@ -60,7 +60,9 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         steady_page(s, had, tx);
         let trials = s.metrics.table::<AtmosTrialsRow>();
         s.metrics.forget_trials(&trials);
-        if s.metrics.awaited || clock - s.opened_at < AT_ONCE {
+        // On their way to other places, rows would lie over each other and over the one that leaves.
+        let moved = s.rows_changed();
+        if s.metrics.awaited || moved || clock - s.opened_at < AT_ONCE {
             tx.instant();
         } else if trials.len() < asked {
             tx.motion(LEAVES);
@@ -458,9 +460,9 @@ mod tests {
     use crate::Hub;
     use crate::metrics::Reading;
 
-    /// What had a placeholder is there as soon as it is read. What wasn't there before fades in.
+    /// What had a placeholder is there as soon as it is read, and so is a row that wasn't there before.
     #[test]
-    fn what_was_waited_for_does_not_fade_in() {
+    fn what_is_read_does_not_fade_in() {
         for frames in [1, 8, 30] {
             let state = AppState { active_hub: Hub::Displays, ..AppState::default() };
             let mut rt = Runtime::new(state, crate::view, (1040.0, 900.0), Env::new(true, 1.0));
@@ -503,12 +505,8 @@ mod tests {
             });
             arrive(&mut rt, vec![first, second]);
             assert!(seen(&rt, "Built-in display") > 0.99);
-            assert!(seen(&rt, "Dell") < 0.5, "it is new, and fades in");
-            // As one with its card, and so it can be read soon.
-            (0..5).for_each(|_| {
-                rt.frame(1.0 / 60.0);
-            });
-            assert!(seen(&rt, "Dell") > 0.5, "{}", seen(&rt, "Dell"));
+            // Rows make room for a new one at once, so it is there at once too.
+            assert!(seen(&rt, "Dell") > 0.99, "after {frames} frames");
         }
     }
 }

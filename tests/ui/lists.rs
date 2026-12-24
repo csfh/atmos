@@ -1498,3 +1498,36 @@ fn values_have_their_name_above_them() {
         assert!(!app(s, (1040.0, 2000.0)).elements().iter().any(|e| e.path.contains(&heads)), "{table:?}");
     }
 }
+
+/// A row that leaves makes room at once, and one that comes has its room. On its way, the row below would lie
+/// over it, one name and one switch over the other.
+#[test]
+fn a_row_that_leaves_is_gone_at_once() {
+    let mut rt = app(machine(Hub::Applications), (1040.0, 1600.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let mut read = |names: &[&str]| {
+        let row = |name: &&str| json!({"id": name, "name": name, "command": "", "on": true, "icon": ""});
+        let rows: Vec<_> = names.iter().map(row).collect();
+        rt.update(|s, _| s.metrics.put(Metric::AppsStartup, Reading { rows, ..reading(State::Ok, []) }));
+        let drawn = |rt: &Runtime<AppState>| {
+            // Without the dot at the top, which beats all the time.
+            let all = rt.instances.iter().filter(|i| i.rect[1] > 60.0);
+            all.map(|i| (i.rect.map(f32::round), i.fill.map(|v| (v * 50.0).round()))).collect::<Vec<_>>()
+        };
+        // Whether anything moved is known with the first frame, and what is in sight with the second.
+        (0..2).for_each(|_| _ = rt.frame(1.0 / 60.0));
+        let at_once = drawn(&rt);
+        settle(&mut rt);
+        assert_eq!(at_once.len(), drawn(&rt).len(), "{names:?}");
+        assert_eq!(at_once, drawn(&rt), "{names:?}");
+        rect_of(&rt, "list apps.startup Tray")[1]
+    };
+    read(&["Keyring", "Notes", "Tray"]);
+    // The next reading isn't what a placeholder stood for.
+    let below = read(&["Keyring", "Notes", "Tray"]);
+    let above = read(&["Keyring", "Tray"]);
+    assert!(above < below - 30.0, "{above} {below}");
+    assert_eq!(read(&["Keyring", "Notes", "Tray"]), below);
+    assert!(read(&["Tray", "Keyring", "Notes"]) < above);
+}

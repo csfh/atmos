@@ -1,6 +1,7 @@
 //! The rows of lists, which stay in place under the pointer and the keyboard.
 
 use std::collections::{BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use super::AppState;
@@ -39,6 +40,23 @@ impl AppState {
         if times == 1 && self.reached.is_none() {
             self.steady.remove(&format!("list {}", PROGRAMS.name()));
         }
+    }
+
+    /// Whether rows of the open page came, went or changed places since this was last asked. Programs do all
+    /// the time, and [`crate::ui::page`] sees to them.
+    pub fn rows_changed(&mut self) -> bool {
+        let mut rows = DefaultHasher::new();
+        for item in pages::of(self.active_hub).iter().flat_map(|section| section.items) {
+            if let Item::List(list) = item
+                && list.table() != Some(Metric::SystemProcesses)
+            {
+                let key = item.key();
+                key.hash(&mut rows);
+                self.steadied(&key, list.entries(self)).iter().for_each(|entry| entry.key.hash(&mut rows));
+            }
+        }
+        let now = (self.active_hub, rows.finish());
+        self.rows.replace(now).is_some_and(|had| had.0 == now.0 && had.1 != now.1)
     }
 
     /// The key of what is to stay in its place, and how many rows the lists above it have: the row with

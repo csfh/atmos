@@ -179,6 +179,16 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             };
             return entry.value(format!("{place}, set in your own configuration"));
         }
+        // The picker and the switch each send what the other says, so they go by what was chosen just now.
+        let chosen = s.metrics.asked(&Call::new(Action::WorkspacesAssign).with("workspace", name.as_str()));
+        let part = |of: &str| chosen?.args.iter().find(|(name, _)| *name == of).map(|(_, value)| value);
+        let (display, persistent) = match chosen {
+            Some(_) => (
+                part("display").and_then(|v| v.as_str()).unwrap_or_default(),
+                part("persistent").is_some_and(|v| *v == true),
+            ),
+            None => (display, persistent),
+        };
         let mut options = vec![Offered::new(ANYWHERE, "Any display")];
         options.extend(displays.iter().map(|d| Offered::new(d.name.clone(), display_name(d, &displays))));
         let assign = |workspace: &str, display: &str, kept: bool| {

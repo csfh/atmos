@@ -376,18 +376,24 @@ impl Call {
         }
     }
 
-    /// Whether this flips the switch of a row.
-    pub fn is_switch(&self) -> bool {
-        matches!(
-            self.action,
+    /// What this changes for the switch or a picker of a row, and nothing for all else. It is the same for all that
+    /// can be chosen there.
+    pub fn subject(&self) -> Option<String> {
+        let (_, of) = self.args.first()?;
+        Some(match self.action {
             Action::AgentsConnect
-                | Action::AppsSetStartup
-                | Action::HooksSet
-                | Action::NetworkVpn
-                | Action::ServicesEnable
-                | Action::ServicesDisable
-                | Action::WorkspacesAssign
-        )
+            | Action::AppsSetStartup
+            | Action::NetworkVpn
+            | Action::DisplaysSetMode
+            | Action::DisplaysSetScale
+            | Action::DisplaysSetRotation => self.key(),
+            // One of the same name may be the user's own.
+            Action::ServicesEnable | Action::ServicesDisable => format!("services at start {:?}", self.args),
+            // Its file has another name while it is off.
+            Action::HooksSet => format!("hook {}", of.as_str()?.trim_end_matches(".sample")),
+            Action::WorkspacesAssign | Action::WorkspacesRelease => format!("workspace {of}"),
+            _ => return None,
+        })
     }
 
     /// For what flips the switch of a row: whether that is on then.
@@ -444,11 +450,10 @@ struct Job {
     sets: Option<(Metric, Value)>,
 }
 
-/// A switch of a row that was flipped, until the row is read again.
-struct Flip {
-    /// The [`Call::key`] of what flips it.
-    by: String,
-    on: bool,
+/// What was asked for with the switch or a picker of a row, until the row is read again.
+struct Asked {
+    subject: String,
+    call: Call,
     /// When atmosd said that it is done.
     done: Option<Instant>,
 }
@@ -507,8 +512,7 @@ pub struct Feed {
     jobs: BTreeMap<u32, Job>,
     last_job: u32,
     work: BTreeMap<String, Work>,
-    /// The latest last.
-    flips: Vec<Flip>,
+    asked: Vec<Asked>,
     /// What was changed in this window, the latest last.
     made: Vec<Made>,
     /// What was taken back since, the latest last.
@@ -742,36 +746,35 @@ impl Feed {
         };
         let same = split(&key);
         self.work.retain(|had, work| *work == Work::Busy || same.is_none() || split(had) != same);
-        if call.is_switch() {
-            let back = call.opposite().key();
-            self.flips.retain(|flip| flip.by != key && flip.by != back);
-            self.flips.push(Flip { by: key.clone(), on: call.turns_on(), done: None });
+        if let Some(subject) = call.subject() {
+            self.asked.retain(|asked| asked.subject != subject);
+            self.asked.push(Asked { subject, call: call.clone(), done: None });
         }
         self.start(key, None, call.request());
     }
 
-    /// What the switch of a row was flipped to, by what flips it as the row was read last. It moves at once, and
-    /// stays there until the row is read again, which is a moment after atmosd has done it.
-    pub fn flipped(&self, call: &Call) -> Option<bool> {
-        let (key, back) = (call.key(), call.opposite().key());
-        let flip = self.flips.iter().find(|flip| flip.by == key || flip.by == back)?;
-        match self.work(&flip.by) {
-            Some(Work::Busy) => Some(flip.on),
-            Some(Work::Done(_)) if flip.done.is_some_and(|at| at.elapsed() < READ_AGAIN) => Some(flip.on),
-            _ => None,
+    /// What was asked for last with the control of a row that this is one choice of. It shows that at once, and
+    /// until the row is read again, which is a moment after atmosd has done it.
+    pub fn asked(&self, choice: &Call) -> Option<&Call> {
+        let subject = choice.subject()?;
+        self.asked.iter().find(|asked| asked.subject == subject && self.counts(asked)).map(|asked| &asked.call)
+    }
+
+    fn counts(&self, asked: &Asked) -> bool {
+        match self.work(&asked.call.key()) {
+            Some(Work::Busy) => true,
+            Some(Work::Done(_)) => asked.done.is_some_and(|at| at.elapsed() < READ_AGAIN),
+            _ => false,
         }
     }
 
-    /// Forgets the switches whose rows have been read again by now, and says in how long the next one is.
-    pub fn settle_flips(&mut self) -> (bool, Option<Duration>) {
-        let had = self.flips.len();
-        self.flips.retain(|flip| match self.work.get(&flip.by) {
-            Some(Work::Busy) => true,
-            Some(Work::Done(_)) => flip.done.is_some_and(|at| at.elapsed() < READ_AGAIN),
-            _ => false,
-        });
-        let next = self.flips.iter().filter_map(|flip| Some(READ_AGAIN.saturating_sub(flip.done?.elapsed()))).min();
-        (self.flips.len() != had, next)
+    /// Forgets what was asked for of rows that have been read again by now, and says in how long the next one is.
+    pub fn settle_asked(&mut self) -> (bool, Option<Duration>) {
+        let all = std::mem::take(&mut self.asked);
+        let had = all.len();
+        self.asked = all.into_iter().filter(|asked| self.counts(asked)).collect();
+        let next = self.asked.iter().filter_map(|asked| Some(READ_AGAIN.saturating_sub(asked.done?.elapsed()))).min();
+        (self.asked.len() != had, next)
     }
 
     /// Puts what was asked for into a row, by its name, until it is read again.
@@ -795,6 +798,10 @@ impl Feed {
 
     /// Settles a change that atmosd takes back by itself unless it is kept.
     pub fn settle_trial(&mut self, name: &str, keep: bool) {
+        if !keep {
+            // Its picker shows what it was again.
+            self.asked.retain(|asked| asked.call.key() != name);
+        }
         let op = if keep { "trials.keep" } else { "trials.undo" };
         self.start(format!("trial {name}"), None, json!({"op": op, "key": name}));
     }
@@ -987,8 +994,8 @@ impl Feed {
             self.missed(id);
         }
         if latest {
-            if let Some(flip) = self.flips.iter_mut().find(|flip| flip.by == job.key) {
-                flip.done = Some(Instant::now());
+            if let Some(asked) = self.asked.iter_mut().find(|asked| asked.call.key() == job.key) {
+                asked.done = Some(Instant::now());
             }
             self.work.insert(
                 job.key,

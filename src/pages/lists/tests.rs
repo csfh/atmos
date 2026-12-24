@@ -440,16 +440,19 @@ fn every_row_can_do_what_it_offers() {
                 for button in &row.buttons {
                     check(button, name);
                 }
-                assert!(
-                    row.switch.iter().all(|(.., call)| call.is_switch()),
-                    "{name}: its switches don't move at once"
-                );
                 let calls = row.switch.iter().map(|(label, _, call)| (*label, call.clone()));
                 let picked = row.picks.iter().flat_map(|p| p.options.iter().map(|o| (p.label, (p.choose)(&o.value))));
                 for (label, call) in calls.chain(picked) {
+                    assert!(call.subject().is_some(), "{name}: {label} doesn't show at once what was chosen");
                     check(&Button::run(label, call), name);
                 }
+                if let Some((.., call)) = &row.switch {
+                    assert_eq!(call.subject(), call.opposite().subject(), "{name}");
+                }
                 for pick in &row.picks {
+                    let mut subjects: Vec<_> = pick.options.iter().map(|o| (pick.choose)(&o.value).subject()).collect();
+                    subjects.dedup();
+                    assert_eq!(subjects.len(), 1, "{name}: {}", pick.label);
                     assert!(pick.options.iter().any(|o| o.value == pick.now), "{name}: {} isn't offered", pick.now);
                 }
             }

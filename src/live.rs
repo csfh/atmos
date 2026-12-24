@@ -108,7 +108,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let gone = gone(s, clock, tx);
     let nudged = nudged(s, clock, tx);
     let known = known(s, clock, tx);
-    let (read, next) = s.metrics.settle_flips();
+    let (read, next) = s.metrics.settle_asked();
     if let Some(left) = next {
         s.alarm.wake_after(tx, left);
     }

@@ -151,13 +151,14 @@ func init() {
 	})
 	Offer(Action{
 		Name:  "workspaces.assign",
+		Queue: "workspaces.rules",
 		Takes: []Column{TextColumn("workspace"), TextColumn("display"), FlagColumn("persistent")},
 		Run:   assignWorkspace,
 		Logs: func(h *Host, a Args) string {
 			return "Workspace " + a.Text("workspace") + ": " + displayName(h, a.Text("display"))
 		},
 	})
-	Offer(Action{Name: "workspaces.release", Takes: []Column{TextColumn("workspace")}, Logs: func(_ *Host, a Args) string { return "Workspace " + a.Text("workspace") }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "workspaces.release", Queue: "workspaces.rules", Takes: []Column{TextColumn("workspace")}, Logs: func(_ *Host, a Args) string { return "Workspace " + a.Text("workspace") }, Run: func(h *Host, a Args) (string, error) {
 		setting := "workspace." + a.Text("workspace")
 		if hyprLine(h, setting) == "" {
 			return "", Absent("Atmos has no rule for that workspace")

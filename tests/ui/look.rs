@@ -617,8 +617,17 @@ fn a_workspace_moves_with_all_it_has() {
     assert!(!says(&rt, "Hyprland is busy."));
     assert_eq!(choose(&mut rt, "-"), release);
     answer(&mut rt, Ok(String::new()));
+    // It goes back to where it was right before that.
     undo(&mut rt);
-    assert_eq!(asked(&mut rt), assign(&first));
+    assert_eq!(asked(&mut rt), assign(&json!("DP-9")));
+    answer(&mut rt, Ok(String::new()));
+
+    // The switch is flipped for the display that was chosen just now, though the row says another still.
+    assert_eq!(choose(&mut rt, "eDP-1"), assign(&first));
+    assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
+    press(&mut rt, "list workspaces.rules 4 switch");
+    let let_go = json!({"workspace": "4", "display": "DP-9", "persistent": false});
+    assert_eq!(asked(&mut rt)["value"], let_go);
 }
 
 /// Tab goes through the drawn displays as they stand, whichever the machine lists first.

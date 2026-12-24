@@ -10,7 +10,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, r
 
 use crate::hub::Hub;
 use crate::live::with_results;
-use crate::metrics::{Call, Kind, Metric, Reading, State, Value, Work};
+use crate::metrics::{Call, Kind, Metric, Offered, Reading, State, Value, Work};
 use crate::pages::{self, Button, Columns, Count, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target, page_key};
@@ -1274,12 +1274,20 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.child(copy_button(u, &safe(&key), named, "", &entry.copies)).mr(COPY_EDGE);
     }
     let pick = |pick: &pages::Pick| {
-        let (chosen, of) = (pick.clone(), name.to_string());
+        // As it was chosen, and not only once that is done.
+        let mut chosen = pick.clone();
+        let choice = |option: &Offered| (pick.choose)(&option.value);
+        if let Some(asked) = pick.options.first().and_then(|any| s.metrics.asked(&choice(any)))
+            && let Some(option) = pick.options.iter().find(|option| choice(option) == *asked)
+        {
+            chosen.now = option.value.clone();
+        }
+        let (now, of) = (chosen.now.clone(), name.to_string());
         let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
         // Every row of the list has one of this name.
         let label = format!("{}: {name}", pick.label);
         let own = format!("{key} {}", pick.label);
-        let picker = picker(u, &own, &label, &pick.options, &pick.now, run);
+        let picker = picker(u, &own, &label, &pick.options, &now, run);
         u.needs_service(&safe(&format!("{own}-trigger")), picker.description(about.clone()))
     };
     // One picker fits beside the name. More get a line each.
@@ -1322,7 +1330,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             control.child(tipped(u, row().key(around.clone()).child(switch), &around, first, (Side::Top, TIP_DELAY)));
     }
     // As it was flipped, and not only once that is done.
-    let switch = entry.switch.as_ref().map(|(what, on, flip)| match s.metrics.flipped(flip) {
+    let switch = entry.switch.as_ref().map(|(what, on, flip)| match s.metrics.asked(flip).map(Call::turns_on) {
         Some(now) if now != *on => (*what, now, flip.opposite()),
         _ => (*what, *on, flip.clone()),
     });

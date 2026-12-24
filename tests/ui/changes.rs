@@ -889,6 +889,82 @@ fn a_switch_of_a_row_moves_at_once() {
     }
 }
 
+/// So does a picker of a row show at once what was chosen, and can be used again meanwhile.
+#[test]
+fn a_picker_of_a_row_shows_its_choice_at_once() {
+    let scale = "list displays.connected eDP-1 Scale";
+    let pickers = [
+        (Hub::Displays, "list displays.connected eDP-1 Resolution"),
+        (Hub::Displays, "list displays.connected eDP-1 Refresh rate"),
+        (Hub::Displays, scale),
+        (Hub::Displays, "list displays.connected eDP-1 Rotation"),
+        (Hub::Workspaces, "list workspaces.rules 4 Display"),
+    ];
+    let mut waits = Vec::new();
+    for (hub, picker) in pickers {
+        let mut s = machine(hub);
+        let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
+        let mut second = both.rows[0].clone();
+        second["name"] = json!("DP-9");
+        second["title"] = json!("Other");
+        both.rows.push(second);
+        s.metrics.put(Metric::DisplaysConnected, both);
+        let mut rt = app(s, (1040.0, 3000.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let trigger = format!("{picker}-trigger");
+        let shown = |rt: &Runtime<AppState>| {
+            let own = format!("/{trigger}/");
+            rt.elements().into_iter().find(|e| e.path.contains(&own) && e.text.is_some()).and_then(|e| e.text).unwrap()
+        };
+        // Chooses the first option that says something else, and tells what that is.
+        let other = |rt: &mut Runtime<AppState>| {
+            let was = shown(rt);
+            press(rt, &trigger);
+            let options =
+                rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("option-")));
+            let names = options.filter(|e| e.role == "option").map(|e| (e.key.unwrap(), e.label.unwrap_or_default()));
+            let (key, name) = names.into_iter().find(|(_, name)| *name != was).unwrap();
+            press(rt, &key);
+            (was, name, asked(rt))
+        };
+        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<String, String>| {
+            rt.state.metrics.answer(id, answer);
+            rt.invalidate();
+            settle(rt);
+        };
+        let (was, chosen, _) = other(&mut rt);
+        assert_eq!(shown(&rt), chosen, "{picker} waits");
+        answer(&mut rt, 1_000_001, Err("it broke".into()));
+        assert_eq!(shown(&rt), was, "{picker} doesn't tell that it failed");
+
+        let (_, chosen, _) = other(&mut rt);
+        let (before, again, _) = other(&mut rt);
+        assert_eq!((&before, shown(&rt)), (&chosen, again.clone()), "{picker} can't be used again");
+        answer(&mut rt, 1_000_002, Ok(String::new()));
+        answer(&mut rt, 1_000_003, Ok(String::new()));
+        assert_eq!(shown(&rt), again, "{picker} goes back before its row is read again");
+        if picker == scale {
+            // What isn't kept is gone at once.
+            let (_, chosen, _) = other(&mut rt);
+            answer(&mut rt, 1_000_004, Ok(String::new()));
+            assert_eq!(shown(&rt), chosen);
+            rt.state.metrics.settle_trial("displays.set_scale eDP-1", false);
+            rt.invalidate();
+            settle(&mut rt);
+            assert_eq!(shown(&rt), was);
+        }
+        waits.push((picker, rt, trigger, was));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    for (picker, mut rt, trigger, was) in waits {
+        settle(&mut rt);
+        let own = format!("/{trigger}/");
+        let shown = rt.elements().into_iter().find(|e| e.path.contains(&own) && e.text.is_some()).and_then(|e| e.text);
+        assert_eq!(shown.unwrap(), was, "{picker}");
+    }
+}
+
 /// Whoever is asked to keep a new arrangement is told which it is, and not where each display is in points.
 #[test]
 fn a_new_arrangement_is_told_in_words() {

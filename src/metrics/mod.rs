@@ -501,6 +501,8 @@ pub struct Feed {
     kept: BTreeMap<Metric, Rc<Reading>>,
     /// The watched ones that are still what was kept.
     dated: BTreeSet<Metric>,
+    /// What was read of sound while that is started again, which shows once it has been.
+    held: BTreeMap<Metric, Reading>,
     /// The open charts, or why there is none.
     history: BTreeMap<Metric, Result<History, String>>,
     charts: Vec<Chart>,
@@ -1082,20 +1084,10 @@ impl Feed {
         self.awaited = false;
         for item in news {
             match item {
-                // A reading can still arrive just after its hub closed.
-                News::Reading(metric, reading) => {
-                    if let Some(shown) = self.readings.get_mut(&metric) {
-                        if reading.state == State::Pending {
-                            // atmosd is still reading it, as after it was started again. What was there says
-                            // more than that.
-                            changed |= shown.state != State::Pending && self.dated.insert(metric);
-                            continue;
-                        }
-                        changed |= !shown.same(&reading);
-                        self.awaited |= self.dated.remove(&metric) || shown.state == State::Pending;
-                        *shown = reading.into();
-                    }
+                News::Reading(metric, reading) if self.holds(metric) => {
+                    self.held.insert(metric, reading);
                 }
+                News::Reading(metric, reading) => changed |= self.take_in(metric, reading),
                 News::History(metric, history) => {
                     // An answer about another span is late.
                     let asked = self.charts.iter().find(|c| c.metric == metric);
@@ -1139,6 +1131,11 @@ impl Feed {
                 }
             }
         }
+        if !self.restarts_audio() {
+            for (metric, reading) in std::mem::take(&mut self.held) {
+                changed |= self.take_in(metric, reading);
+            }
+        }
         // The charts go over to another time span together. One by one, some would still show the old one.
         let old = |c: &Chart| matches!(self.history.get(&c.metric), Some(Ok(history)) if !history.fits(c));
         if !self.charts.iter().any(|c| old(c) && !self.coming.contains_key(&c.metric)) {
@@ -1148,6 +1145,29 @@ impl Feed {
             }
         }
         changed
+    }
+
+    /// Takes in a reading, and says whether it is another. One can still arrive just after its hub closed.
+    fn take_in(&mut self, metric: Metric, reading: Reading) -> bool {
+        let Some(shown) = self.readings.get_mut(&metric) else { return false };
+        if reading.state == State::Pending {
+            // atmosd is still reading it, as after it was started again. What was there says more than that.
+            return shown.state != State::Pending && self.dated.insert(metric);
+        }
+        let changed = !shown.same(&reading);
+        self.awaited |= self.dated.remove(&metric) || shown.state == State::Pending;
+        *shown = reading.into();
+        changed
+    }
+
+    /// Whether what is read of this now has to wait. A page that was opened meanwhile shows what there is.
+    fn holds(&self, metric: Metric) -> bool {
+        self.restarts_audio() && metric.name().starts_with("audio.") && self.get(metric).state != State::Pending
+    }
+
+    /// Whether sound is on its way back. Until it is there are no speakers and no microphone for a moment.
+    fn restarts_audio(&self) -> bool {
+        self.work(Action::AudioRestart.name()) == Some(&Work::Busy)
     }
 
     /// Notes that atmosd is there.
@@ -1258,6 +1278,31 @@ mod tests {
         assert_eq!(arrives(&mut feed, State::Pending, None), (true, Some(0.5), true));
         assert_eq!(arrives(&mut feed, State::Pending, None), (false, Some(0.5), true));
         assert_eq!(arrives(&mut feed, State::Ok, Some(0.25)), (true, Some(0.25), false));
+    }
+
+    /// While audio is started again there are no speakers for a moment. The page doesn't lose their settings for
+    /// that, and says so afterwards if they are still missing.
+    #[test]
+    fn sound_stays_while_it_is_started_again() {
+        const METRIC: Metric = Metric::AudioVolume;
+        let mut feed = Feed::default();
+        feed.watch(&[METRIC]);
+        let arrives = |feed: &mut Feed, state: State, value: Option<f64>| {
+            let values = value.into_iter().map(|v| (String::new(), Value::Number(v))).collect();
+            feed.arrives(METRIC, Reading { state, values, ..Reading::default() });
+            (feed.receive(), feed.number(METRIC), feed.get(METRIC).state)
+        };
+        feed.run(&Call::new(Action::AudioRestart));
+        assert_eq!(arrives(&mut feed, State::Ok, Some(80.0)).1, Some(80.0), "nothing was there before");
+        for (last, after) in [(Some(80.0), State::Ok), (None, State::Unavailable)] {
+            feed.link = None;
+            feed.run(&Call::new(Action::AudioRestart));
+            assert_eq!(arrives(&mut feed, State::Unavailable, None), (false, Some(80.0), State::Ok));
+            assert_eq!(arrives(&mut feed, after, last), (false, Some(80.0), State::Ok));
+            feed.link = None;
+            feed.finish(Action::AudioRestart.name(), "");
+            assert_eq!((feed.receive(), feed.number(METRIC), feed.get(METRIC).state), (last.is_none(), last, after));
+        }
     }
 
     #[test]

@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -28,6 +30,10 @@ func init() {
 	Register(Toggle{
 		Name: "capture.recording", On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (bool, error) { return recording(h), nil },
+	})
+	Register(Timeseries{
+		Name: "capture.recording_time", Unit: Seconds, Every: time.Second, Keep: LatestOnly(),
+		Read: One(recordingTime),
 	})
 	Register(Choice{
 		Name: "capture.recording_sound", Options: []string{"none", "desktop", "microphone", "both"}, On: Every(polled), Keep: NoHistory,
@@ -162,6 +168,22 @@ func captureFolders(h *Host) []string {
 		}
 	}
 	return out
+}
+
+// recordingTime is how long the recording has been going on. Omarchy writes down the number of the recorder's
+// process as that begins, and leaves it there if the recorder ends by itself.
+func recordingTime(h *Host) (float64, error) {
+	none := Absent("not recording")
+	file := h.Path(filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "omarchy-screenrecord-pid"))
+	info, err := os.Stat(file)
+	if err != nil {
+		return 0, none
+	}
+	id, err := os.ReadFile(file)
+	if number := strings.TrimSpace(string(id)); err != nil || number == "" || !h.Exists("/proc/"+number) {
+		return 0, none
+	}
+	return max(0, h.Now.Sub(info.ModTime()).Seconds()), nil
 }
 
 // recording is whether the screen is being recorded, by whatever began it.

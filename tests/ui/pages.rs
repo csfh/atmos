@@ -456,6 +456,28 @@ fn a_recording_is_not_ended_by_another() {
     assert_eq!(asked(&mut rt)["key"], "capture.record");
 }
 
+/// How long a recording has been going on is told as recorders do, and nothing of it once it has ended.
+#[test]
+fn a_recording_tells_its_length() {
+    let mut s = machine(Hub::Capture);
+    s.metrics.put(Metric::CaptureRecording, single(State::Ok, Value::Flag(true)));
+    let mut rt = app(s, (560.0, 1400.0));
+    let status = |rt: &Runtime<AppState>| texts(rt).into_iter().find(|t| t.contains("ecording") && t.contains('·'));
+    let row = rect_of(&rt, "/capture.recording");
+    assert_eq!(status(&rt), None);
+    for (time, told) in [(0.4, "0:00"), (59.9, "0:59"), (134.0, "2:14"), (3729.0, "1:02:09"), (90_000.0, "25:00:00")] {
+        rt.state.metrics.put(Metric::CaptureRecordingTime, single(State::Ok, Value::Number(time)));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(status(&rt).unwrap(), format!("Recording · {told}"));
+        assert_eq!(rect_of(&rt, "/capture.recording"), row, "nothing moves");
+    }
+    rt.state.metrics.put(Metric::CaptureRecording, single(State::Ok, Value::Flag(false)));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(status(&rt).is_none() && texts(&rt).contains(&"Not recording".into()));
+}
+
 /// Where captures are saved can be opened from there. A folder that is not there yet says so in its row, and only
 /// there.
 #[test]

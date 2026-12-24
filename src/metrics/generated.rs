@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d5c2fb6d2c83";
+pub const CATALOGUE: &str = "969628ebcd3c";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -101,6 +101,8 @@ pub enum Metric {
     CaptureRecordingFormat,
     /// `capture.recording_sound`, a choice
     CaptureRecordingSound,
+    /// `capture.recording_time`, a timeseries
+    CaptureRecordingTime,
     /// `capture.screenshot_folder`, a text
     CaptureScreenshotFolder,
     /// `capture.screenshot_format`, a choice
@@ -433,6 +435,7 @@ impl Metric {
         Metric::CaptureRecordingFolder,
         Metric::CaptureRecordingFormat,
         Metric::CaptureRecordingSound,
+        Metric::CaptureRecordingTime,
         Metric::CaptureScreenshotFolder,
         Metric::CaptureScreenshotFormat,
         Metric::CpuFrequency,
@@ -607,6 +610,7 @@ impl Metric {
             Metric::CaptureRecordingFolder => "capture.recording_folder",
             Metric::CaptureRecordingFormat => "capture.recording_format",
             Metric::CaptureRecordingSound => "capture.recording_sound",
+            Metric::CaptureRecordingTime => "capture.recording_time",
             Metric::CaptureScreenshotFolder => "capture.screenshot_folder",
             Metric::CaptureScreenshotFormat => "capture.screenshot_format",
             Metric::CpuFrequency => "cpu.frequency",
@@ -782,6 +786,7 @@ impl Metric {
             Metric::CaptureRecordingFolder => Kind::Text,
             Metric::CaptureRecordingFormat => Kind::Choice,
             Metric::CaptureRecordingSound => Kind::Choice,
+            Metric::CaptureRecordingTime => Kind::Timeseries,
             Metric::CaptureScreenshotFolder => Kind::Text,
             Metric::CaptureScreenshotFormat => Kind::Choice,
             Metric::CpuFrequency => Kind::Timeseries,
@@ -1028,6 +1033,7 @@ impl Metric {
             Metric::BarWidth => Some(Unit::Pixels),
             Metric::BatteryCharge => Some(Unit::Percent),
             Metric::BatteryTimeLeft => Some(Unit::Seconds),
+            Metric::CaptureRecordingTime => Some(Unit::Seconds),
             Metric::CpuFrequency => Some(Unit::Hertz),
             Metric::CpuThreadUsage => Some(Unit::Percent),
             Metric::CpuUsage => Some(Unit::Percent),
@@ -1091,6 +1097,7 @@ impl Metric {
             Metric::CaptureRecordingFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingFormat => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingSound => Some(Duration::from_millis(2000)),
+            Metric::CaptureRecordingTime => Some(Duration::from_millis(1000)),
             Metric::CaptureScreenshotFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFormat => Some(Duration::from_millis(2000)),
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),

@@ -44,6 +44,7 @@
   "capture.recording_folder": {"values":{"":"/home/user/Film"}},
   "capture.recording_format": {"values":{"":"mp4"}},
   "capture.recording_sound": {"values":{"":"desktop"}},
+  "capture.recording_time": {"reason":"not recording"},
   "capture.screenshot_folder": {"values":{"":"/home/user/Shots"}},
   "capture.screenshot_format": {"values":{"":"png"}},
   "cpu.frequency": {"values":{"":2500000000}},

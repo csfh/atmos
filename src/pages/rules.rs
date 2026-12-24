@@ -27,6 +27,7 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
 /// page.
 pub fn told_with(metric: Metric) -> &'static [Metric] {
     match metric {
+        Metric::CaptureRecording => &[Metric::CaptureRecordingTime],
         Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],
         _ if for_touchpads(metric) => &[Metric::InputDevices],
         _ => &[],

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -413,6 +414,36 @@ func TestNoSoundDevices(t *testing.T) {
 	} {
 		if options, err := choice.Find(h); err != noSound[device] {
 			t.Errorf("%s: %v, %v", device, options, err)
+		}
+	}
+}
+
+// The recorder's file says when it began, and is left behind by one that crashed.
+func TestRecordingTime(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", "/run/user/7")
+	root, now := t.TempDir(), time.Now()
+	file := filepath.Join(root, "run/user/7/omarchy-screenrecord-pid")
+	for _, dir := range []string{filepath.Dir(file), filepath.Join(root, "proc/41")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		pid   string
+		began time.Duration
+		want  float64 // less than none if there is none
+	}{{"", 0, -1}, {"41\n", 90 * time.Second, 90}, {"41\n", -time.Minute, 0}, {"42\n", time.Minute, -1}, {"\n", time.Minute, -1}} {
+		if c.pid != "" {
+			if err := os.WriteFile(file, []byte(c.pid), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(file, now, now.Add(-c.began)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := recordingTime(metric.NewHost(root, now))
+		if c.want < 0 && (err == nil || err.Error() != "not recording") || c.want >= 0 && (err != nil || math.Abs(got-c.want) > 0.01) {
+			t.Errorf("%q since %v: %v, %v", c.pid, c.began, got, err)
 		}
 	}
 }

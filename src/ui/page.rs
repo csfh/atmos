@@ -411,7 +411,7 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
         control = control.child(picture);
         unseen = (hidden && remark.is_none()).then_some("No preview for this picture.");
     } else if let Some(value) = s.metrics.value(metric) {
-        let value = value_text(u, key, (&pages::write(metric, value), ""), true, "");
+        let value = value_text(u, key, (&pages::write_with_time(s, metric, value), ""), true, "");
         control = control.child(value_box(value).max_w(260.0));
     }
     let hint = unseen.unwrap_or(hint);

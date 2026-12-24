@@ -4,6 +4,7 @@ use super::places::home_of;
 use super::{Button, Item, Section, of};
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, Kind, Metric, Unit, Value};
+use crate::state::AppState;
 
 /// Whether a value is often needed outside this window, in a terminal or in a report.
 pub fn is_of_use_elsewhere(metric: Metric) -> bool {
@@ -61,6 +62,23 @@ pub fn write(metric: Metric, value: &Value) -> String {
         (_, Value::Text(text)) if metric.options().is_some() => option_label(metric, text),
         _ => metric.format(value),
     }
+}
+
+/// What is read, with how long it has been so where that is known: "Recording · 2:14".
+pub fn write_with_time(s: &AppState, metric: Metric, value: &Value) -> String {
+    let said = write(metric, value);
+    let time = s.metrics.number(Metric::CaptureRecordingTime);
+    match time.filter(|_| metric == Metric::CaptureRecording && *value == Value::Flag(true)) {
+        Some(time) => format!("{said} · {}", clock(time)),
+        None => said,
+    }
+}
+
+/// A time as recorders show it: "0:07", "12:30", "1:02:09".
+fn clock(seconds: f64) -> String {
+    let all = seconds as u64;
+    let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
+    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }
 
 /// What the row of a setting says below its name.

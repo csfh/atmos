@@ -4,8 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, key, long_reason, machine, on_trial, press, reading, rect_of, settle, spoken, text_size,
-    texts,
+    SMALL, announced, app, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle, spoken,
+    text_size, texts,
 };
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::Toast;
@@ -163,6 +163,40 @@ fn a_toast_leads_to_its_row() {
         key(&mut rt, Key::Tab);
         let at = rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default();
         assert!(at.contains("unit097"), "{now}: the keyboard is at {at}");
+    }
+}
+
+/// What a toast says has all of the width below its title, which ends before the buttons beside it. Where it
+/// is cut off, resting on it tells the whole.
+#[test]
+fn a_toast_uses_all_of_its_width() {
+    for (width, size) in [(1040.0, 12.0), (560.0, 12.0), (560.0, 16.0)] {
+        let mut s = machine(Hub::Home);
+        text_size(&mut s, size);
+        let toast = |key: &str, hub, text: String| Toast { key: key.into(), hub, text, failed: true, until: None };
+        s.toasts = vec![
+            toast("network.dns", Hub::Network, long_reason()),
+            toast("input.touchpad_natural_scroll", Hub::Input, "Omarchy was busy with another theme".into()),
+        ];
+        let mut rt = app(s, (width, 720.0));
+        for key in ["network.dns", "input.touchpad_natural_scroll"] {
+            let of = |end: &str| rect_of(&rt, &format!("/toast {key}{end}"));
+            let (card, about, words, buttons) =
+                (of(""), of("/labels/about"), of(&format!("/labels/toast {key} text")), of("/buttons"));
+            let case = format!("{key}, {width}, {size}: {card:?} {about:?} {words:?} {buttons:?}");
+            assert!(about[0] + about[2] <= buttons[0], "{case}");
+            assert!(words[1] >= buttons[1] + buttons[3] - 2.0, "{case}");
+            assert!((words[0] + words[2] - buttons[0] - buttons[2]).abs() < 5.0 * size as f32 / 12.0, "{case}");
+        }
+        let short = rect_of(&rt, "/toast input.touchpad_natural_scroll text");
+        assert!(short[3] < 17.0 * size as f32 / 12.0, "it wraps: {short:?}");
+        let [x, y, w, h] = rect_of(&rt, "/toast network.dns text");
+        rt.pointer_move(x + w / 2.0, y + h / 2.0);
+        settle(&mut rt);
+        let whole = plain(&long_reason());
+        let told = rt.elements().into_iter().filter(|e| e.path.contains("tip")).filter_map(|e| e.text);
+        let told: Vec<_> = told.map(|t| plain(&t)).collect();
+        assert!(told.iter().any(|t| t.contains(&whole[whole.len() - 30..])), "{width}, {size}: {told:?}");
     }
 }
 

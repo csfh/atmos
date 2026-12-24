@@ -208,6 +208,8 @@ pub fn toasts(u: &Ui) -> Option<El> {
 }
 
 fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
+    const SHOW: &str = "Show";
+    const CLOSE: f32 = 24.0;
     let p = u.p;
     let about = pages::place_of(toast.hub, &toast.key).map_or(toast.hub.label(), |(name, _)| name);
     let (glyph, color) = if toast.failed { (&icons::ALERT, p.danger) } else { (&icons::CHECK, p.ok) };
@@ -224,6 +226,9 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
     let words = prose(p, &said).font(type_::HINT).color(p.t.text_secondary).wrap().max_lines(lines);
     let said = bare(&said);
     let words = told_whole(u, words, &format!("{toast_key} text"), &said, type_::HINT);
+    // The buttons are on the line of the title. What it says has all of the width below them.
+    let show = if here { 0.0 } else { rune::text::advance(SHOW, type_::LABEL).ceil() + 2.0 * space::S2 + space::S1 };
+    let taken = show + CLOSE + space::S2;
     let labels = col()
         .key("labels")
         .grow(1.0)
@@ -233,21 +238,27 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
         // here in one piece, and the buttons stay outside.
         .role(if toast.failed { "alert" } else { "status" })
         .label(format!("{about}: {said}"))
-        .child(text(about).key("about").font(type_::STRONG).color(p.t.text).truncate().a11y_hidden())
+        .child(text(about).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden())
         .child(words.a11y_hidden());
-    let close = icon_button(p, "toast-close", &icons::CLOSE, &format!("Close: {about}"), 24.0)
-        .mt(-space::S1)
+    let close = icon_button(p, "toast-close", &icons::CLOSE, &format!("Close: {about}"), CLOSE)
         .focus_return(after)
         .pressed(move |s: &mut AppState| s.toasts.retain(|toast| toast.key != key));
+    let show = (!here).then(|| {
+        button(p, "toast-show", SHOW, Weight::Quiet, true)
+            .label(format!("Show: {about}"))
+            .h(CLOSE)
+            .pressed(move |s: &mut AppState| s.follow(&shown))
+    });
+    // Level with the title, which is not as high as they are.
+    let buttons = row().key("buttons").pin(None, Some(space::S2), Some(space::S2), None).gap(space::S1);
+    let buttons = buttons.children(show).child(close);
     // Up from the edge it sits at, and out the same way.
     let springs = SpringPair::new(Spring::new(0.24, 0.0), Spring::new(0.16, 0.0));
     let rise = Transition::offset(0.0, space::S6).combined(Transition::opacity()).springs(springs);
     let card = row()
         .key(toast_key)
         .w(width)
-        .pl(space::S3)
-        .pr(space::S2)
-        .py(space::S3)
+        .padding(space::S3)
         .gap(space::S3)
         .items_start()
         .fill(p.menu)
@@ -256,15 +267,7 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
         .focus_return(LANDING)
         .child(icon(glyph, 16.0).key("glyph").color(color).a11y_hidden())
         .child(labels)
-        // Level with the title, which is not as high as they are.
-        .children((!here).then(|| {
-            button(p, "toast-show", "Show", Weight::Quiet, true)
-                .label(format!("Show: {about}"))
-                .h(24.0)
-                .mt(-space::S1)
-                .pressed(move |s: &mut AppState| s.follow(&shown))
-        }))
-        .child(close);
+        .child(buttons);
     floating(p, card)
 }
 

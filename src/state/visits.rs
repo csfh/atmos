@@ -137,6 +137,7 @@ impl AppState {
             self.listed.clear();
             self.starred = false;
             self.moved_favorite = None;
+            self.carried = None;
             self.measured.clear();
             self.gliding = None;
             self.hovered = None;
@@ -205,8 +206,17 @@ impl AppState {
 
     pub fn move_favorite(&mut self, hub: Hub, by: isize) {
         let Some((at, to)) = self.neighbor(hub, by) else { return };
+        self.place_favorite(at, to);
+    }
+
+    /// Has the favorite listed `at` a place go `to` another. Those between make room.
+    pub fn place_favorite(&mut self, at: usize, to: usize) {
         let mut all = self.favorites();
-        all.swap(at, to);
+        if at == to || at.max(to) >= all.len() {
+            return;
+        }
+        let hub = all.remove(at);
+        all.insert(to, hub);
         self.moved_favorite = Some(hub);
         if let Err(reason) = self.prefs.order_favorites(&all) {
             eprintln!("atmos: the favorites were not saved: {reason}");

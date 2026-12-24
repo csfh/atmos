@@ -272,6 +272,56 @@ fn favorites_have_an_order() {
     }
 }
 
+/// A favorite is dragged to its place. It follows the pointer, the others make room, and letting it go opens
+/// nothing. Escape puts it back, and a press still opens its page.
+#[test]
+fn a_favorite_is_dragged_to_its_place() {
+    for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 1040.0), (Hub::Favorites, 560.0)] {
+        let mut s = machine(hub);
+        [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
+        let mut rt = app(s, (width, 1200.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let saved = |rt: &Runtime<AppState>| rt.state.prefs.favorites().map(Hub::slug).collect::<Vec<_>>();
+        let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/open-{of}"))[1];
+        let places = ["sound", "bar", "input"].map(|of| y(&rt, of));
+        let (x, from) = rt.find("open-sound").unwrap();
+        let drag = |rt: &mut Runtime<AppState>, by: f32| {
+            rt.pointer_move(x, from);
+            rt.pointer_down(x, from);
+            for step in 1..=10 {
+                rt.pointer_move(x, from + by * step as f32 / 10.0);
+                rt.frame(1.0 / 60.0);
+            }
+        };
+
+        drag(&mut rt, 70.0);
+        assert!((y(&rt, "sound") - places[0] - 70.0).abs() < 1.0, "{hub:?}: it isn't where the pointer is");
+        settle(&mut rt);
+        assert!((y(&rt, "bar") - places[0]).abs() < 1.0 && y(&rt, "input") == places[2], "{hub:?}");
+        assert_eq!(saved(&rt), ["sound", "bar", "input"], "not before it is let go");
+        rt.pointer_up(x, from + 70.0);
+        settle(&mut rt);
+        assert_eq!((rt.state.active_hub, saved(&rt)), (hub, vec!["bar", "sound", "input"]));
+        assert_eq!(["bar", "sound", "input"].map(|of| y(&rt, of)), places, "{hub:?}");
+
+        // The first of them is another now.
+        drag(&mut rt, 400.0);
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        rt.pointer_up(x, from + 400.0);
+        settle(&mut rt);
+        assert_eq!((rt.state.active_hub, saved(&rt)), (hub, vec!["bar", "sound", "input"]), "Escape");
+        assert_eq!(["bar", "sound", "input"].map(|of| y(&rt, of)), places, "{hub:?}: Escape");
+
+        drag(&mut rt, 2.0);
+        rt.pointer_up(x, from + 2.0);
+        settle(&mut rt);
+        assert_eq!(rt.state.active_hub, Hub::Bar, "a hand is never quite still");
+    }
+}
+
 /// For Tab the sidebar is one stop, at the open page. From there the arrows open the others, and the
 /// focus goes with them. However many they pass, going back is one step.
 #[test]

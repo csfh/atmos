@@ -7,8 +7,9 @@ use rune::{
 
 use crate::arrange;
 use crate::hub::Hub;
-use crate::metrics::{Action, AtmosTrialsRow, DisplaysConnectedRow, Metric, Work};
+use crate::metrics::{Action, AtmosTrialsRow, DisplaysConnectedRow, Metric, Value, Work};
 use crate::pages;
+use crate::scale::Scale;
 use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
@@ -103,6 +104,14 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let busy = matches!(dialog.step, Step::Sent(_));
     let accept = if replaces.is_some() { "Replace" } else { &dialog.button };
     let waits = text("Working…").key("busy").font(type_::HINT).color(p.t.text_secondary).enter_delay(0.4);
+    // At the other side, as it takes nothing of what was typed.
+    let reset = dialog.target.lever().and_then(|lever| {
+        let usual = Scale::of(lever.metric).usual.filter(|usual| s.level(&lever) != Some(*usual))?;
+        let does = format!("Reset to default ({})", pages::write(lever.metric, &Value::Number(usual)));
+        let reset = button(p, "dialog-reset", "Reset to default", Weight::Quiet, !busy).label(does);
+        // Its words begin where those above it do.
+        Some(reset.ml(-space::S2).pressed(AppState::accept_usual))
+    });
     let buttons = row()
         .key("buttons")
         .w_full()
@@ -112,6 +121,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .gap(space::S2)
         .justify_end()
         .center_y()
+        .children(reset)
+        .child(el().key("between").grow(1.0))
         .children(busy.then_some(waits))
         .child(button(p, CANCEL, "Cancel", Weight::Plain, true).pressed(AppState::dismiss))
         .child(button(p, "dialog-accept", accept, weight, !busy).pressed(AppState::accept));

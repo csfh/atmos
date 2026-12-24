@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts, write};
+use super::{app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -353,6 +353,41 @@ fn a_value_can_be_typed() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+}
+
+/// Where a value is typed, the default is named and can be taken with one press, whatever was typed. It is
+/// offered only while the value is another, and only for what has a default.
+#[test]
+fn a_typed_value_can_be_the_default() {
+    let open = |hub: Hub, metric: Metric, value: f64, size: f64, window: (f32, f32)| {
+        let mut s = machine(hub);
+        s.metrics.put(metric, single(State::Ok, Value::Number(value)));
+        text_size(&mut s, size);
+        let mut rt = app(s, window);
+        press(&mut rt, &format!("{} type", metric.name()));
+        settle(&mut rt);
+        rt
+    };
+    for (window, size) in [((1040.0, 1200.0), 12.0), ((560.0, 1200.0), 12.0), ((560.0, 1200.0), 20.0)] {
+        let mut rt = open(Hub::Tweaks, Metric::TweaksFileWatches, 65_536.0, size, window);
+        let says = "Type a value from 65,536 to 2,097,152. The default is 524,288.";
+        assert!(texts(&rt).iter().any(|t| t.replace('\u{a0}', " ") == says), "{:?}", texts(&rt));
+        let (dialog, reset) = (rect_of(&rt, "/dialog"), rect_of(&rt, "/dialog-reset"));
+        let (cancel, set) = (rect_of(&rt, "/dialog-cancel"), rect_of(&rt, "/dialog-accept"));
+        let title = rect_of(&rt, "/about/title");
+        assert!((reset[0] + 8.0 - title[0]).abs() < 0.6, "{reset:?} isn't in line with {title:?}");
+        assert!(reset[0] >= dialog[0] && reset[0] + reset[2] <= cancel[0], "{reset:?} is over {cancel:?}");
+        assert!(set[0] + set[2] <= dialog[0] + dialog[2], "{set:?} leaves {dialog:?}");
+        write(&mut rt, "nonsense");
+        press(&mut rt, "dialog-reset");
+        settle(&mut rt);
+        let set = asked(&mut rt);
+        assert_eq!((&set["key"], &set["value"]), (&json!("tweaks.file_watches"), &json!(524_288.0)));
+    }
+    let rt = open(Hub::Tweaks, Metric::TweaksSwappiness, 60.0, 12.0, (1040.0, 1200.0));
+    assert!(rt.find("dialog-reset").is_none(), "it is the default already");
+    let rt = open(Hub::Windows, Metric::WindowsGapsIn, 7.0, 12.0, (1040.0, 1200.0));
+    assert!(rt.find("dialog-reset").is_none(), "nobody knows its default");
 }
 
 /// Omarchy limits what waits for the disk to a number of bytes. The kernel then says 0 for the share

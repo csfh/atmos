@@ -3,10 +3,12 @@
 use std::rc::Rc;
 
 use super::AppState;
-use super::dialogs::{Dialog, Field, Step, Target};
+use rune::TextEdit;
+
+use super::dialogs::{Dialog, Field, Overlay, Step, Target};
 use crate::metrics::{Action, Call, DisplaysConnectedRow, DisplaysLightRow, End, Metric, To, Value};
-use crate::pages::{self};
-use crate::scale;
+use crate::pages;
+use crate::scale::{self, Scale};
 use crate::ui::kit::safe;
 
 /// What a slider moves: a level of the machine, or that of one of its displays.
@@ -147,9 +149,10 @@ impl AppState {
     pub fn ask_value(&mut self, lever: &Lever, label: &str) {
         self.settle_nudge();
         self.note_focus(Some(&lever.key()));
+        let usual = usual(lever.metric).map_or(String::new(), |usual| format!(" The default is {usual}."));
         self.ask(Dialog {
             title: label.into(),
-            body: format!("{}.", scale::range(lever.metric)),
+            body: format!("{}.{usual}", scale::range(lever.metric)),
             fields: vec![Field::titled("value")],
             button: "Set".into(),
             danger: false,
@@ -160,4 +163,19 @@ impl AppState {
             step: Step::Asking,
         });
     }
+
+    /// Sets the level that is being typed to what it is unless somebody changes it.
+    pub fn accept_usual(&mut self) {
+        let Some(Overlay::Dialog(dialog)) = &self.overlay else { return };
+        let (Some(lever), [field]) = (dialog.target.lever(), &dialog.fields[..]) else { return };
+        let Some(usual) = usual(lever.metric) else { return };
+        let key = field.key();
+        *self.field(&key) = TextEdit::new(usual);
+        self.accept();
+    }
+}
+
+/// What a level is unless somebody changes it, where that is known, as its page writes it.
+pub fn usual(metric: Metric) -> Option<String> {
+    Some(pages::write(metric, &Value::Number(Scale::of(metric).usual?)))
 }

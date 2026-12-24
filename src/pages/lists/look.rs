@@ -224,6 +224,37 @@ fn would_change(settings: &[String]) -> String {
     format!("Changes {} settings in {}", settings.len(), crate::pages::few(&pages))
 }
 
+/// What a settings file would change, before it does: a few settings by their names, or how many there are on
+/// which pages.
+pub fn file_would_change(differs: &str) -> String {
+    let all: Vec<_> = differs.split_whitespace().map(setting).collect();
+    let mut pages: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (page, name) in all.iter().map(|name| name.split_once(": ").unwrap_or(("", name))) {
+        match pages.iter_mut().find(|(of, _)| *of == page) {
+            Some((_, names)) => names.push(name),
+            None => pages.push((page, vec![name])),
+        }
+    }
+    let count = if all.len() == 1 { "1 setting".to_string() } else { format!("{} settings", all.len()) };
+    if all.len() > 6 {
+        let pages: Vec<_> = pages.iter().map(|(page, _)| *page).collect();
+        return format!("This changes {count} in {}.", in_words(&pages));
+    }
+    // "Height" alone could be that of anything.
+    let each: Vec<_> = pages.iter().map(|(page, names)| format!("{} in {page}", in_words(names))).collect();
+    format!("This changes {count}: {}.", in_words(&each.iter().map(String::as_str).collect::<Vec<_>>()))
+}
+
+/// "Theme", "Theme and Font", "Theme, Font, and Border".
+fn in_words(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [one, other] => format!("{one} and {other}"),
+        [others @ .., last] => format!("{}, and {last}", others.join(", ")),
+    }
+}
+
 pub fn profiles(s: &AppState) -> Vec<Entry> {
     entries(s, |r: ProfilesSavedRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());

@@ -154,6 +154,8 @@ pub struct AppState {
     pub dark_themes: Option<bool>,
     /// The desktop's dialog for a file or a folder is open. There is only one at a time.
     pub choosing: bool,
+    /// The settings file that is looked at, to say what it would change before it does.
+    pub checking: Option<crate::metrics::Call>,
     /// The wallpapers that were in use while the page is open, the latest to come first. They stay
     /// in sight, to go back to.
     pub used_wallpapers: Vec<String>,
@@ -312,6 +314,7 @@ impl Default for AppState {
             first_theme: None,
             dark_themes: None,
             choosing: false,
+            checking: None,
             used_wallpapers: Vec::new(),
             left: BTreeMap::new(),
             taken: BTreeMap::new(),

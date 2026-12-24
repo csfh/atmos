@@ -110,7 +110,7 @@ func init() {
 		})
 		return "Saved to " + file, err
 	}})
-	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {
 			return "", err
@@ -127,6 +127,10 @@ func init() {
 			return "", fmt.Errorf("%s is not an Omafile", file)
 		}
 		settings, _, _ = strings.Cut(settings, omafileEnd)
+		if a.Flag("check") { // only says what it would change
+			wanted, err := readSettings(settings)
+			return strings.Join(differing(h, wanted, map[string]any{}), " "), err
+		}
 		return put(h, settings)
 	}})
 }
@@ -151,11 +155,38 @@ func gather(h *Host) (string, error) {
 	return string(text), err
 }
 
-// put changes what differs and says what it could not change.
-func put(h *Host, text string) (string, error) {
+func readSettings(text string) (map[string]any, error) {
 	var wanted map[string]any
 	if err := json.Unmarshal([]byte(text), &wanted); err != nil {
-		return "", fmt.Errorf("the settings can't be read: %w", err)
+		return nil, fmt.Errorf("the settings can't be read: %w", err)
+	}
+	return wanted, nil
+}
+
+// differing is which of these settings are another way now, in the order in which they are changed. What was
+// read for it is kept in now.
+func differing(h *Host, wanted, now map[string]any) []string {
+	var differs []string
+	for _, key := range carried {
+		want, has := wanted[key]
+		if !has {
+			continue
+		}
+		if _, known := now[key]; !known {
+			now[key], _ = h.Value(key)
+		}
+		if now[key] != want {
+			differs = append(differs, key)
+		}
+	}
+	return differs
+}
+
+// put changes what differs and says what it could not change.
+func put(h *Host, text string) (string, error) {
+	wanted, err := readSettings(text)
+	if err != nil {
+		return "", err
 	}
 	changed := 0
 	var problems []string
@@ -210,19 +241,7 @@ func profiles(h *Host) ([]Row, error) {
 		if json.Unmarshal(text, &settings) != nil {
 			continue
 		}
-		var differs []string
-		for _, key := range carried {
-			want, has := settings[key]
-			if !has {
-				continue
-			}
-			if _, known := now[key]; !known {
-				now[key], _ = h.Value(key)
-			}
-			if now[key] != want {
-				differs = append(differs, key)
-			}
-		}
+		differs := differing(h, settings, now)
 		active := len(settings) > 0 && len(differs) == 0
 		for key := range settings {
 			active = active && slices.Contains(carried, key)

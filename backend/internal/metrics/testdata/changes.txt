@@ -912,7 +912,10 @@ says: Saved to /home/user/omafile.md
   +}
   +```
 
-## omafile.use [file:/data/omafile.md]
+## omafile.use [check:true file:/data/omafile.md]
+says: windows.border
+
+## omafile.use [check:false file:/data/omafile.md]
 says: 1 setting changed. Not changed: "security.firewall" is not a setting that can be shared.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 7 } }) -- atmos:general.border_size
@@ -1243,7 +1246,7 @@ refused: enter a full path that starts with / or ~/
 refused: a file with that name already exists
 says: Saved to /etc/passwd
 
-## omafile.use [file:/etc/passwd]
+## omafile.use [check:true file:/etc/passwd]
 refused: /etc/passwd is not an Omafile
 
 ## profiles.save [name:../x]

@@ -354,8 +354,19 @@ impl Call {
 
     /// What tells it apart from the same action on another item: its first argument, or all of
     /// them when that isn't the name of anything. A service can be there twice, the user's own and
-    /// the system's.
+    /// the system's. A file that is chosen for a button is no part of it: its row was there before.
     pub fn key(&self) -> String {
+        let has_a_row = matches!(
+            self.action,
+            Action::AccountsSetPicture
+                | Action::AppearanceAddWallpaper
+                | Action::DiagnosticsSave
+                | Action::OmafileSave
+                | Action::OmafileUse
+        );
+        if has_a_row {
+            return self.action.name().into();
+        }
         match &self.args[..] {
             [(_, Json::String(item)), rest @ ..] => {
                 let own = rest.iter().any(|(name, value)| *name == "user" && *value == true);
@@ -785,6 +796,11 @@ impl Feed {
     /// Says that something couldn't even be asked for.
     pub fn fail(&mut self, key: &str, reason: String) {
         self.work.insert(key.to_string(), Work::Failed(reason));
+    }
+
+    /// Says how something is that needed no change.
+    pub fn finish(&mut self, key: &str, said: &str) {
+        self.work.insert(key.to_string(), Work::Done(said.into()));
     }
 
     pub fn forget(&mut self, key: &str) {

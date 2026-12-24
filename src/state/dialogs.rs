@@ -270,10 +270,11 @@ impl AppState {
                 // Saving never replaces a profile by itself, and here that was said.
                 let call = match call.action {
                     Action::ProfilesSave if self.replaces.is_some() => Call { action: Action::ProfilesUpdate, ..call },
-                    _ => call,
+                    _ => on_file(call),
                 };
                 match call.action {
                     Action::EnvironmentSet | Action::EnvironmentRemove => self.change_variable(&call),
+                    Action::OmafileUse => self.run_on_file(&call),
                     _ => self.metrics.run(&call),
                 }
                 call.key()
@@ -318,6 +319,48 @@ impl AppState {
             dialog.step = Step::Sent(key);
             self.overlay = Some(Overlay::Dialog(dialog));
         }
+    }
+
+    /// Runs a call on the file that was chosen for it. A settings file is only looked at first: see
+    /// [`AppState::settle_check`].
+    fn run_on_file(&mut self, call: &Call) {
+        if call.action == Action::OmafileUse && call.args.contains(&("check", true.into())) {
+            self.checking = Some(call.clone());
+        }
+        self.metrics.run(call);
+    }
+
+    /// Once it is known what a settings file would change, asks whether to do so. Says whether anything changed.
+    pub fn settle_check(&mut self) -> bool {
+        let Some(call) = &self.checking else { return false };
+        let key = call.key();
+        let differs = match self.metrics.work(&key) {
+            Some(Work::Busy) => return false,
+            Some(Work::Done(differs)) => differs.clone(),
+            // Its row or its dialog tells why.
+            _ => {
+                self.checking = None;
+                return false;
+            }
+        };
+        let Some(call) = self.checking.take() else { return false };
+        if differs.is_empty() {
+            self.metrics.finish(&key, "Your settings already match this file.");
+            return true;
+        }
+        self.metrics.forget(&key);
+        let file = call.args.iter().find(|(name, _)| *name == "file").and_then(|(_, file)| file.as_str());
+        let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
+        self.ask(Dialog {
+            title: format!("Load the settings from {file}?"),
+            body: format!("{} You can undo each one on the Changes page.", pages::file_would_change(&differs)),
+            fields: Vec::new(),
+            button: "Load".into(),
+            danger: false,
+            target: Target::Run(call.with("check", false)),
+            step: Step::Asking,
+        });
+        true
     }
 
     /// Whether a refusal is about what was typed in this field: "a name is ...", "the password is
@@ -535,7 +578,7 @@ impl AppState {
             s.choosing = false;
             match chosen {
                 Ok(Some(path)) => match path.to_str() {
-                    Some(path) => s.metrics.run(&call.clone().with("file", path)),
+                    Some(path) => s.run_on_file(&on_file(call.clone().with("file", path))),
                     None => s.metrics.fail(&call.key(), "the name of that file can't be read".into()),
                 },
                 Ok(None) => {}
@@ -582,6 +625,12 @@ impl AppState {
         edit.set_selection(0, edit.text.len());
         edit.focused = true;
     }
+}
+
+/// A call on the file that was chosen for it. Before a settings file changes anything, it is only looked at.
+fn on_file(call: Call) -> Call {
+    let asked = call.args.iter().any(|(name, _)| *name == "check");
+    if call.action == Action::OmafileUse && !asked { call.with("check", true) } else { call }
 }
 
 /// Why something is typed that is chosen otherwise.

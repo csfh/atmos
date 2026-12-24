@@ -457,6 +457,104 @@ fn a_typed_path_is_explained() {
     }
 }
 
+/// A settings file can change dozens of settings at once, so first it is told which, and nothing is changed before
+/// somebody agrees. So it is for a path that was typed.
+#[test]
+fn a_settings_file_tells_what_it_would_change() {
+    let choose = "omafile.use button";
+    let sent = |check: bool| json!({"op": "actions.run", "key": "omafile.use", "value": {"file": "/data/omafile.md", "check": check}});
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
+    for typed in [false, true] {
+        let open = || {
+            let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
+            rt.poll = Some(atmos::live::poll);
+            press(&mut rt, choose);
+            if typed {
+                rt.state.choosing = false;
+                press(&mut rt, choose);
+                rt.state.field("dialog-file").text = "/data/omafile.md".into();
+                press(&mut rt, "dialog-accept");
+            } else {
+                rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
+            }
+            settle(&mut rt);
+            assert_eq!(asked(&mut rt), sent(true));
+            rt
+        };
+        let answered = |differs: &str| {
+            let mut rt = open();
+            rt.state.metrics.answer(1_000_001, Ok(differs.into()));
+            rt.invalidate();
+            settle(&mut rt);
+            rt
+        };
+        let mut rt = answered("appearance.theme windows.border");
+        assert!(says(&rt, "Load the settings from omafile.md?"), "{:?}", texts(&rt));
+        assert!(says(&rt, "This changes 2 settings: Theme in Appearance and Border in Windows."), "{:?}", texts(&rt));
+        let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.label);
+        assert_eq!(focused.as_deref(), Some("Cancel"), "typed: {typed}");
+        assert!(
+            rt.state.metrics.unsent.is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
+        );
+        press(&mut rt, "dialog-accept");
+        assert_eq!(asked(&mut rt), sent(false));
+        rt.state.metrics.answer(1_000_002, Ok("2 settings changed.".into()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && says(&rt, "2 settings changed."), "{:?}", texts(&rt));
+
+        // Whoever doesn't agree has nothing changed.
+        let mut rt = answered("windows.border");
+        assert!(says(&rt, "This changes 1 setting: Border in Windows."));
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+
+        // Of many it tells the pages.
+        let many =
+            "appearance.theme appearance.font windows.gaps_in windows.gaps_out windows.border bar.position idle.lock";
+        assert!(says(&answered(many), "This changes 7 settings in Appearance, Windows, Bar, and Idle."));
+
+        // Nothing to do is no question.
+        let rt = answered("");
+        assert!(rt.state.overlay.is_none() && says(&rt, "Your settings already match this file."), "{:?}", texts(&rt));
+
+        let mut rt = open();
+        rt.state.metrics.answer(1_000_001, Err("/data/omafile.md is not an Omafile".into()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(says(&rt, "/data/omafile.md is not an Omafile") && rt.state.checking.is_none(), "{:?}", texts(&rt));
+        assert_eq!(rt.state.overlay.is_some(), typed);
+    }
+}
+
+/// How it went with a file that was chosen is told in the row of its button.
+#[test]
+fn what_became_of_a_chosen_file_is_told() {
+    for (hub, action) in [
+        (Hub::Diagnostics, "diagnostics.save"),
+        (Hub::Omafile, "omafile.save"),
+        (Hub::Appearance, "appearance.add_wallpaper"),
+        (Hub::Accounts, "accounts.set_picture"),
+    ] {
+        for (answer, says) in [
+            (Ok("Saved to /data/a.md".to_string()), "Saved to /data/a.md"),
+            (Err("access to /data was denied".to_string()), "Access to /data was denied."),
+        ] {
+            let mut rt = app(machine(hub), (1040.0, 4000.0));
+            rt.poll = Some(atmos::live::poll);
+            press(&mut rt, &format!("{action} button"));
+            rt.resolve_file_dialog(Some("/data/a.md".into())).unwrap();
+            settle(&mut rt);
+            assert_eq!(asked(&mut rt)["key"], action);
+            rt.state.metrics.answer(1_000_001, answer);
+            rt.invalidate();
+            settle(&mut rt);
+            assert_eq!(texts(&rt).iter().filter(|t| *t == says).count(), 1, "{action}: {:?}", texts(&rt));
+        }
+    }
+}
+
 /// What is wrong with a path that was typed is told at its field.
 #[test]
 fn a_wrong_path_is_marked() {

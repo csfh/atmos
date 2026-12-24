@@ -102,6 +102,10 @@ pub fn check(button: &Button, place: &str) {
     let mut given: Vec<_> = call.args.iter().map(|(name, _)| *name).collect();
     given.extend(button.fields.iter().map(|f| f.name));
     given.extend(button.asks.map(|_| "file"));
+    let chosen = call.clone().with("file", "/data/a.png");
+    assert!(button.asks.is_none() || chosen.key() == call.key(), "{place}: its row won't tell how it went");
+    // The window adds it once it has the file.
+    given.extend((call.action == Action::OmafileUse).then_some("check"));
     for (name, holds, needed) in call.action.takes() {
         assert!(!needed || given.contains(name), "{place}: {} needs {name}", call.action.name());
         if let Some((_, value)) = call.args.iter().find(|(had, _)| had == name) {

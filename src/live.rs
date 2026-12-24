@@ -98,7 +98,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let carried = carry(s, clock, tx);
     let sampled = sample(s);
     let aged = age(s, clock, tx);
-    let settled = s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
+    let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
     let (told, next) = s.tell(clock);
     if let Some(seconds) = next {
         s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));

@@ -534,7 +534,7 @@ page! { OMAFILE
     "Settings file" [
         run(Action::OmafileSave, "Save settings to a file", "Writes your settings as Markdown, which you can read, keep, and share.", "Save as")
             .file(Asks::Save("omafile.md")).item(),
-        run(Action::OmafileUse, "Load settings from a file", "Replaces your settings with the ones in the file.", "Choose")
+        run(Action::OmafileUse, "Load settings from a file", "Shows what would change before replacing your settings.", "Choose")
             .file(Asks::Open(&["md"])).item(),
         Item::Note("The file contains no passwords, and can't change settings that need one."),
     ]

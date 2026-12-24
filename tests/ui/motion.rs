@@ -131,13 +131,57 @@ fn another_width_of_a_value_is_drawn_once() {
     assert!(seen >= 10, "only {seen} were seen to change");
 }
 
+/// How far down a long page is shows while it moves and at its edge, where it can be dragged.
+#[test]
+fn a_long_page_has_a_scroll_bar() {
+    let seen = |rt: &Runtime<AppState>| {
+        let bar = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("scroll-bar")).unwrap();
+        (bar.opacity, bar.rect)
+    };
+    let title = |rt: &Runtime<AppState>| rect_of(rt, "page-header/title")[1];
+    let mut rt = app(machine(Hub::Keybindings), (1040.0, 500.0));
+    assert_eq!(seen(&rt).0, 0.0, "seen at rest");
+    let top = title(&rt);
+
+    rt.pointer_move(700.0, 300.0);
+    rt.wheel(700.0, 300.0, -60.0);
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(seen(&rt).0 > 0.9, "not seen while the page moves");
+    settle(&mut rt);
+    for _ in 0..180 {
+        rt.frame(1.0 / 60.0);
+    }
+    let ([x, _, w, _], moved) = (seen(&rt).1, title(&rt));
+    assert!(seen(&rt).0 < 0.01 && moved < top, "still seen");
+
+    // It is beside the cards, and takes nothing from them.
+    let edge = rt.elements().into_iter().filter(|e| e.path.ends_with("/page")).map(|e| e.rect[0] + e.rect[2]);
+    assert!(edge.fold(0.0, f32::max) <= x, "over the page");
+    let thumb = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("thumb")).unwrap().rect;
+    let (x, y) = (x + w - 5.0, thumb[1] + thumb[3] / 2.0);
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert!(seen(&rt).0 > 0.9, "not seen at the edge");
+    rt.pointer_down(x, y);
+    rt.pointer_move(x, y + 60.0);
+    settle(&mut rt);
+    assert!(title(&rt) < moved - 60.0, "the page didn't come along");
+    rt.pointer_up(x, y + 60.0);
+
+    let short = app(machine(Hub::Accessibility), (1040.0, 1400.0));
+    assert_eq!(seen(&short).1[3], 0.0, "a page that has room for all of it has one");
+}
+
 /// Whoever walks through the pages with the keys sees one at a time, at once.
 #[test]
 fn pages_change_at_once() {
     let mut rt = app(machine(Hub::Displays), (1040.0, 720.0));
     rt.on_key = Some(atmos::ui::on_key);
     let seen = |rt: &Runtime<AppState>| -> Vec<(String, f32)> {
-        let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("page-scroll-")));
+        let page = |k: &str| k.starts_with("page-scroll-");
+        let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(page));
         all.filter(|e| e.opacity > 0.0).map(|e| (e.key.unwrap(), e.opacity)).collect()
     };
     for (i, hub) in ["windows", "workspaces", "bar"].into_iter().enumerate() {
@@ -149,7 +193,10 @@ fn pages_change_at_once() {
             rt.key(KeyEvent { key: Key::Command('j'), mods: Mods { ctrl: true, ..Mods::default() } });
         }
         rt.frame(1.0 / 60.0);
-        assert_eq!(seen(&rt), [(format!("page-scroll-{hub}"), 1.0)]);
+        assert_eq!(
+            seen(&rt),
+            [format!("page-scroll-{hub}-scroll-area"), format!("page-scroll-{hub}")].map(|key| (key, 1.0))
+        );
         if i < 2 {
             let more = frames(&mut rt);
             assert!(more <= 2, "{hub} moves for {more} frames");

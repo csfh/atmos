@@ -358,6 +358,8 @@ fn passing_over_rows_draws_nothing_again() {
     let reading = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(reading).unwrap());
     let mut rt = Runtime::new(s, counted, (1040.0, 720.0), Env::new(true, 1.0));
+    // A debug build looks now and then whether what follows the pointer by itself is right.
+    rt.check_live_only(false);
     settle(&mut rt);
 
     let first = rt.elements().into_iter().find(|e| e.path.ends_with("package-1 hint")).unwrap().rect;

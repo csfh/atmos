@@ -129,6 +129,8 @@ pub struct Paint {
     /// What a slider's knob runs in. Quieter than a switch that is off, or in a muted theme the filled
     /// part would not stand out from it. The knob and the number say where it is.
     pub groove: Color,
+    /// The scroll bar, and while the pointer is on it.
+    pub scroll_bar: [Color; 2],
     /// The active sidebar row.
     pub selected: Color,
     pub accent: Color,
@@ -364,6 +366,7 @@ impl Paint {
                 readable(&[(card, PART), (laid(control_track, card), PART)], tone, dark)
             }),
             groove: if high { outline(ink, &[card], 3.2) } else { ink.alpha(if dark { 0.17 } else { 0.22 }) },
+            scroll_bar: if high { [0.6, 0.85] } else { [0.3, 0.5] }.map(|strong| ink.alpha(strong)),
             text_raised: readable(
                 &[(worst, secondary), (laid(wash(0.05), raised), TEXT)],
                 (start, fg_c * 0.5, fg_h),

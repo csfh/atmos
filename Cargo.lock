@@ -321,6 +321,7 @@ dependencies = [
  "ciborium",
  "image",
  "rune",
+ "rune-kit",
  "rustix 1.1.7",
  "serde",
  "serde_json",
@@ -2485,6 +2486,16 @@ dependencies = [
  "xkbcommon",
  "zbus 6.8.0",
  "zeroize",
+]
+
+[[package]]
+name = "rune-kit"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b#7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b"
+dependencies = [
+ "rune",
+ "rune-motion",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use rune::tok::space;
 use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, row, text};
+use rune_kit::Kit;
 
 use crate::hub::Hub;
 use crate::live::with_results;
@@ -37,8 +38,8 @@ pub fn page(u: &Ui) -> El {
     let sections = pages::of(hub).iter().enumerate().map(|(i, s)| section(u, i, s));
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
-    col()
-        .key(page_key(hub))
+    let key = page_key(hub);
+    let scrolled = col()
         .focus_return(LANDING)
         // One page is there where the last was. Faded, both could be seen through each other.
         .transition(Transition::none())
@@ -63,7 +64,12 @@ pub fn page(u: &Ui) -> El {
                 .pb(40.0)
                 .items_center()
                 .child(col().key("page").w_full().max_w(if u.page > PAGE { WIDE } else { PAGE }).child(body)),
-        )
+        );
+    // Seen while the page moves, and with the pointer at the edge. It has the gutter to itself.
+    let mut kit = Kit::neutral(u.p.dark);
+    [kit.c.border_base, kit.c.border_strong] = u.p.scroll_bar;
+    let area = rune_kit::scroll_bar(&kit, &format!("{key}-scroll-area"), &key, scrolled);
+    area.transition(Transition::none()).grow(1.0).min_h(0.0).w_full()
 }
 
 fn header(u: &Ui, hub: Hub) -> El {

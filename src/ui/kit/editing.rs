@@ -257,6 +257,8 @@ fn put(u: &Ui, place: El) {
 /// What a menu does to what was right-clicked.
 #[derive(Clone, PartialEq, Debug)]
 enum Offer {
+    /// Does what a button of the row does.
+    Press(Act),
     Copy(String),
     /// Makes a page a favorite, or no longer.
     Star(Hub),
@@ -272,6 +274,41 @@ enum Offer {
     Type(Lever, String),
 }
 
+/// What a button of a row does.
+#[derive(Clone)]
+pub struct Act {
+    /// What it is called, and the key of the button.
+    pub does: String,
+    pub own: String,
+    /// Whether it can for now.
+    pub can: bool,
+    /// It takes something away.
+    pub danger: bool,
+    pub run: Pressing,
+}
+
+type Pressing = Rc<dyn Fn(&mut AppState, &mut Tx)>;
+
+impl PartialEq for Act {
+    fn eq(&self, other: &Act) -> bool {
+        (&self.does, &self.own, self.can) == (&other.does, &other.own, other.can)
+    }
+}
+
+impl std::fmt::Debug for Act {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{} by {}", self.does, self.own)
+    }
+}
+
+/// What the buttons of a row do around the rest of its menu. What takes something away comes last, far from the
+/// pointer.
+fn amid(acts: Vec<Act>, rest: impl IntoIterator<Item = Offered>) -> Vec<Offered> {
+    let (last, first): (Vec<_>, Vec<_>) = acts.into_iter().partition(|act| act.danger);
+    let offered = |act: Act| (act.does.clone(), "", Offer::Press(act.clone()), act.can);
+    first.into_iter().map(offered).chain(rest).chain(last.into_iter().map(offered)).collect()
+}
+
 impl Offer {
     /// Those next to each other that are alike have no line between them.
     fn like(&self, other: &Offer) -> bool {
@@ -280,6 +317,7 @@ impl Offer {
             Offer::Move(..) | Offer::MoveApp(..) => 1,
             Offer::Star(_) | Offer::Pin(_) => 2,
             Offer::Level(..) | Offer::Type(..) => 3,
+            Offer::Press(_) => 4,
         };
         kind(self) == kind(other)
     }
@@ -329,9 +367,9 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
         })
 }
 
-/// Lets the name of an entry be copied, and what stands below it.
-pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El {
-    about(u, key, copies(name, detail), row)
+/// Lets the name of an entry be copied, and what stands below it, and does what its buttons do.
+pub fn copied_entry(u: &Ui, key: &str, (name, detail): (&str, &str), acts: Vec<Act>, row: El) -> El {
+    about(u, key, amid(acts, copies(name, detail)), row)
 }
 
 fn copies(name: &str, detail: &str) -> Vec<Offered> {
@@ -343,7 +381,7 @@ fn copies(name: &str, detail: &str) -> Vec<Offered> {
 
 /// [`copied_entry`] for an installed app, which can be added to the dock, or removed from it. Not where there is no
 /// dock.
-pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), row: El) -> El {
+pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), acts: Vec<Act>, row: El) -> El {
     let known = matches!(u.s.metrics.get(Metric::DockPinned).state, State::Ok | State::Stale);
     let pin = known.then(|| {
         let there = u.s.docked().iter().any(|other| other == id);
@@ -351,7 +389,7 @@ pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), row
             if there { ("Remove from the dock", Action::DockUnpin) } else { ("Add to the dock", Action::DockPin) };
         (does.into(), "", Offer::Pin(Call::new(action).with("id", id)), !u.s.alone())
     });
-    about(u, key, pin.into_iter().chain(copies(name, detail)).collect(), row)
+    about(u, key, amid(acts, pin.into_iter().chain(copies(name, detail))), row)
 }
 
 /// [`copied_entry`] for the app at this place of the dock, of so many, which can be moved among them.
@@ -360,6 +398,7 @@ pub fn moved_app(
     key: &str,
     (id, at, count): (&str, usize, usize),
     (name, detail): (&str, &str),
+    acts: Vec<Act>,
     row: El,
 ) -> El {
     let to = |does: &str, shortcut, by: isize| {
@@ -367,7 +406,7 @@ pub fn moved_app(
         (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some() && !u.s.alone())
     };
     let moves = [to("Move up", "Alt+Up", -1), to("Move down", "Alt+Down", 1)];
-    about(u, key, moves.into_iter().chain(copies(name, detail)).collect(), row)
+    about(u, key, amid(acts, moves.into_iter().chain(copies(name, detail))), row)
 }
 
 /// Lets the value that a row shows be copied from anywhere on it, and not only from the few letters it has. `does`
@@ -447,6 +486,7 @@ pub fn context_menu(u: &Ui) -> Option<El> {
         item.focusable(true).focus_highlight(u.p.selected).on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
             s.context = None;
             match &offer {
+                Offer::Press(act) => (act.run)(s, tx),
                 Offer::Copy(text) => tx.copy(text.clone()),
                 Offer::Star(hub) => s.star_from_afar(*hub),
                 Offer::Move(hub, by) => s.move_favorite(*hub, *by),

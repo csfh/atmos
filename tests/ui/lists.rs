@@ -429,6 +429,26 @@ fn rows_stay_in_place_under_the_pointer() {
     rt.pointer_move(2.0, 2.0);
     settle(&mut rt);
     assert_eq!(order(&rt, &["two", "three"]), ["three", "two"]);
+
+    // Nor while the menu of a row is open, which offers to end it. The pointer is on the menu then.
+    let [x, y, w, h] = rect_of(&rt, "two label");
+    rt.pointer_move(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    rt.secondary_down(x + w / 2.0, y + h / 2.0);
+    rt.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    let (x, y) = rt.find("offer-0").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    let before = order(&rt, &["two", "three"]);
+    read(&mut rt, reading(4, &[("two", 20.0), ("three", 5.0)]));
+    read(&mut rt, reading(5, &[("three", 20.0), ("two", 5.0)]));
+    read(&mut rt, reading(6, &[("two", 20.0), ("three", 5.0)]));
+    assert_eq!(order(&rt, &["two", "three"]), before);
+    press(&mut rt, "edit-scrim");
+    rt.pointer_move(2.0, 2.0);
+    settle(&mut rt);
+    assert_eq!(order(&rt, &["two", "three"]), ["two", "three"]);
 }
 
 /// On their way to other places rows would lie over each other, and the window would draw all the while.

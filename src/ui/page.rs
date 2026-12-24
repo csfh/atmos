@@ -575,11 +575,7 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
     let copied = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
     let (b, about) = (b.clone(), about.to_string());
     let (label, spoken) = if copied { ("Copied".to_string(), "Copied".into()) } else { (b.label.clone(), spoken) };
-    let can = match &b.does {
-        Does::Run(call) => !u.s.alone() && pages::action_waits_for(u.s, call.action).is_none(),
-        Does::Set(..) | Does::Edit(_) => !u.s.alone(),
-        Does::Copy(_) | Does::Ignore(_) => true,
-    };
+    let can = can_press(u.s, &b);
     let needs = !matches!(b.does, Does::Copy(_) | Does::Ignore(_));
     if !can {
         let button = button(u.p, &own, &label, weight, false).label(spoken);
@@ -587,11 +583,44 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
     }
     let button = button(u.p, &own, &label, weight, !busy).focusable(true).label(spoken);
     let button = if needs { u.served(&own, button) } else { button };
+    let does = pressing(own, about, b);
     button.pressed_tx(move |s: &mut AppState, tx: &mut Tx| {
         // It keeps the focus, for when what it started is done.
-        if busy {
-            return;
+        if !busy {
+            does(s, tx);
         }
+    })
+}
+
+/// Whether what a button does can be done now.
+fn can_press(s: &AppState, b: &Button) -> bool {
+    match &b.does {
+        Does::Run(call) => !s.alone() && pages::action_waits_for(s, call.action).is_none(),
+        Does::Set(..) | Does::Edit(_) => !s.alone(),
+        Does::Copy(_) | Does::Ignore(_) => true,
+    }
+}
+
+/// What the buttons of an entry do, for the menu of its row. What copies has its own line there.
+fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
+    let buttons = entry.buttons.iter().enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
+    let act = |(i, b): (usize, &Button)| {
+        let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
+        let own = safe(&format!("{key} button {i}"));
+        let does = pressing(own.clone(), entry.title.clone(), b.clone());
+        kit::Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
+    };
+    let show = entry.leads.clone().map(|(home, sought)| {
+        let own = safe(&format!("{key} show"));
+        let does = shows(own.clone(), home, sought);
+        kit::Act { does: SHOW.into(), can: true, danger: false, own, run: Rc::new(move |s, _| does(s)) }
+    });
+    buttons.map(act).chain(show).collect()
+}
+
+/// What happens when the button `own` is pressed, which belongs to `about`.
+fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mut Tx) {
+    move |s, tx| {
         s.note_focus(Some(&own));
         if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
             return s.with_file(&about, asks, call.clone(), tx);
@@ -634,7 +663,7 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
             },
             step: Step::Asking,
         });
-    })
+    }
 }
 
 /// A row that opens another page.
@@ -1107,6 +1136,16 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
 /// The button that leads to the page of what a row is about.
 const SHOW: &str = "Show";
 
+/// What that button does, `own` being its key: it goes there, and searches the list there for `sought`.
+fn shows(own: String, home: pages::Found, sought: String) -> impl Fn(&mut AppState) {
+    move |s| {
+        s.lead(&home, &own);
+        if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
+            *s.field(list) = rune::TextEdit::new(&sought);
+        }
+    }
+}
+
 /// What the rows of a list keep room for, so that they line up, because others of it have it.
 #[derive(Clone, Copy, Default)]
 struct Beside<'a> {
@@ -1367,12 +1406,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     if let Some((home, sought)) = entry.leads.clone() {
         let own = safe(&format!("{key} show"));
         let show = button(p, &own, SHOW, Weight::Quiet, true).label(format!("Show: {name}"));
-        let show = show.description(about.clone()).pressed(move |s: &mut AppState| {
-            s.lead(&home, &own);
-            if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
-                *s.field(list) = rune::TextEdit::new(&sought);
-            }
-        });
+        let show = show.description(about.clone()).pressed(shows(own, home, sought));
         control = control.mr(-p.quiet_reach()).child(show);
     }
 
@@ -1427,7 +1461,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         Some((moving, at)) => {
             u.lines.replace(moving.lines.clone());
             let count = entries.iter().filter(|entry| entry.moves).count();
-            let row = moved_app(u, &own, (&entry.key, at, count), (&entry.title, &detail), row);
+            let row = moved_app(u, &own, (&entry.key, at, count), (&entry.title, &detail), acts(u, &key, entry), row);
             let (id, of) = (entry.key.clone(), own.clone());
             let row = row.on_key(by_keys(move |s, by, tx| {
                 if let Some(to) = at.checked_add_signed(by) {
@@ -1438,8 +1472,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
-        None if entry.docks => vec![docked_app(u, &own, &entry.key, (&entry.title, &detail), row)],
-        None => vec![copied_entry(u, &own, &entry.title, &detail, row)],
+        None if entry.docks => {
+            vec![docked_app(u, &own, &entry.key, (&entry.title, &detail), acts(u, &key, entry), row)]
+        }
+        None => vec![copied_entry(u, &own, (&entry.title, &detail), acts(u, &key, entry), row)],
     };
     if several {
         for one in &entry.picks {

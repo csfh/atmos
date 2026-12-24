@@ -1,13 +1,13 @@
 //! The menu of a text field: what a right click offers to do with its text.
 
-use atmos::metrics::{Metric, Offered, State, Value};
+use atmos::metrics::{Metric, Offered, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::clipboard::{MemoryClipboard, memory};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, plain, press, rect_of, settle, single, texts, write};
+use super::{app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, write};
 
 fn right_click(rt: &mut Runtime<AppState>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
@@ -244,7 +244,7 @@ fn an_entry_of_a_list_can_be_copied() {
     };
     let plain = fill(&rt);
     right_click(&mut rt, &key);
-    assert_eq!(can(&rt), ["Copy name", "Copy details"]);
+    assert_eq!(can(&rt), ["Copy name", "Copy details", "Remove"]);
     press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), long);
     rt.pointer_move(5.0, 5.0);
@@ -262,7 +262,7 @@ fn an_entry_of_a_list_can_be_copied() {
     assert_eq!(held(&clipboard), "What it is for");
 
     right_click(&mut rt, "list software.packages silent");
-    assert_eq!(can(&rt), ["Copy name"], "there is nothing below it");
+    assert_eq!(can(&rt), ["Copy name", "Remove"], "there is nothing below it");
 }
 
 /// A row that shows a value lets it be copied wherever it is right-clicked, also where a button is beside it.
@@ -326,11 +326,12 @@ fn the_menu_of_an_entry_has_the_keyboard() {
             rt.key(KeyEvent { key: Key::ContextMenu, mods: Mods::default() });
             settle(&mut rt);
         }
-        assert_eq!(can(&rt), ["Copy name", "Copy details"]);
+        assert_eq!(can(&rt), ["Restart", "Copy name", "Copy details", "Stop"]);
         // Opened by a key, it has its first line lit already.
         if by_mouse {
             super::key(&mut rt, Key::Down);
         }
+        super::key(&mut rt, Key::Down);
         super::key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!(held(&clipboard), "web", "by mouse: {by_mouse}");
@@ -499,4 +500,55 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
     let (mut rt, _) = window(Hub::Windows, (1040.0, 1200.0));
     right_click(&mut rt, "windows.gaps_in-slider");
     assert_eq!(can(&rt), ["Type a value"]);
+}
+
+/// What the buttons of a row do is in its menu too, before what copies. It asks first where they do, and can't
+/// without the service.
+#[test]
+fn the_menu_of_a_row_does_what_its_buttons_do() {
+    let row =
+        json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false});
+    let mut s = machine(Hub::Applications);
+    let rows = vec![serde_json::from_value(row).unwrap()];
+    s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 900.0));
+    let open = "list apps.installed firefox button 0";
+    assert!(rt.find(open).is_some());
+    let menu = |rt: &mut Runtime<AppState>, row: &str| {
+        let [x, y, w, h] = rect_of(rt, &format!("/{row}"));
+        rt.secondary_down(x + w / 3.0, y + h / 2.0);
+        rt.secondary_up(x + w / 3.0, y + h / 2.0);
+        settle(rt);
+        can(rt)
+    };
+    assert_eq!(menu(&mut rt, "list apps.installed firefox")[0], "Open");
+    press(&mut rt, "offer-0");
+    assert!(rt.state.context.is_none());
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.open", "value": {"id": "firefox"}}));
+
+    let mut rt = app(machine(Hub::Services), (1040.0, 3000.0));
+    let stop = rt.elements().into_iter().find(|e| e.label.as_deref().is_some_and(|label| label.starts_with("Stop: ")));
+    let key = stop.unwrap().key.unwrap().to_string();
+    let row = key.rsplit_once(" button ").unwrap().0;
+    let title = |rt: &Runtime<AppState>| match &rt.state.overlay {
+        Some(Overlay::Dialog(dialog)) => dialog.title.clone(),
+        _ => String::new(),
+    };
+    press(&mut rt, &key);
+    let asks = title(&rt);
+    assert!(asks.starts_with("Stop ") && asks.ends_with('?'), "{asks}");
+    rt.state.dismiss();
+    rt.invalidate();
+    settle(&mut rt);
+    let at = menu(&mut rt, row).iter().position(|does| does == "Stop").unwrap();
+    press(&mut rt, &format!("offer-{at}"));
+    assert_eq!(title(&rt), asks);
+
+    rt.state.dismiss();
+    rt.state.metrics.lose(Some("it is gone"));
+    rt.state.gone = Some((0.0, true));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!menu(&mut rt, row).contains(&"Stop".to_string()));
+    assert_eq!(offered(&rt).last(), Some(&("Stop".to_string(), false)));
 }

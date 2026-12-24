@@ -7,7 +7,7 @@ use std::rc::Rc;
 use super::AppState;
 use crate::Hub;
 use crate::metrics::{Metric, Reading};
-use crate::pages::{self, Entry, Item};
+use crate::pages::{self, Entry, Item, Section};
 use crate::ui::kit::safe;
 
 /// The rows of a page, and the readings they were made of.
@@ -18,11 +18,13 @@ pub struct Rows {
 }
 
 impl AppState {
-    /// Keeps the rows of the lists with the pointer or the keyboard where they are, with a place at
-    /// the end for those that came since. The other lists are free to change.
+    /// Keeps the rows of the lists with the pointer, the keyboard or the open menu of a row where they are, with
+    /// a place at the end for those that came since. The other lists are free to change.
     pub fn hold_rows(&mut self) {
         let mut had = std::mem::take(&mut self.steady);
-        for item in [self.over, self.reached].into_iter().flatten().flat_map(|section| section.items) {
+        for item in
+            [self.over, self.reached, self.menu_section()].into_iter().flatten().flat_map(|section| section.items)
+        {
             let Some(list) = item.reorders() else { continue };
             let key = item.key();
             let rows = self.steadied(&key, list.entries(self));
@@ -45,7 +47,7 @@ impl AppState {
             return;
         }
         self.looks = (times + 1, at);
-        if times == 1 && self.reached.is_none() {
+        if times == 1 && self.reached.or(self.menu_section()).is_none() {
             self.steady.remove(&format!("list {}", PROGRAMS.name()));
         }
     }
@@ -83,7 +85,7 @@ impl AppState {
     /// the pointer if it is below a list of its section, or else the section with the pointer or the
     /// keyboard.
     fn rows_above(&self) -> Option<(String, usize)> {
-        let held = self.over.or(self.reached)?;
+        let held = self.over.or(self.reached).or(self.menu_section())?;
         let all = pages::of(self.active_hub);
         let at = all.iter().position(|section| std::ptr::eq(section, held))?;
         let row = self.over_row.and_then(|row| held.items.iter().position(|item| std::ptr::eq(item, row)));
@@ -96,12 +98,20 @@ impl AppState {
 
     /// Notes which list the keyboard has gone to, if any.
     pub fn reach(&mut self, focused: Option<&str>) {
-        let has = |item: &Item| {
-            let within = |key: &str| key.strip_prefix(&safe(&item.key())).is_some_and(|rest| rest.starts_with(' '));
-            matches!(item, Item::List(_)) && focused.is_some_and(within)
-        };
-        self.reached = pages::of(self.active_hub).iter().find(|section| section.items.iter().any(has));
+        self.reached = focused.and_then(|key| self.listing(key));
         self.hold_rows();
+    }
+
+    /// The section with the list that has the row, or a part of a row, of this key.
+    fn listing(&self, key: &str) -> Option<&'static Section> {
+        let within = |list: &str| key.strip_prefix(list).is_some_and(|rest| rest.starts_with(' '));
+        let has = |item: &Item| matches!(item, Item::List(_)) && within(&safe(&item.key()));
+        pages::of(self.active_hub).iter().find(|section| section.items.iter().any(has))
+    }
+
+    /// The section with the row whose menu is open. The menu has the pointer.
+    fn menu_section(&self) -> Option<&'static Section> {
+        self.listing(self.context.as_ref()?.row.as_deref()?)
     }
 
     /// The rows of a list in the places that are kept for them, if any are. Those that came since

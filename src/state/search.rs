@@ -100,6 +100,15 @@ impl AppState {
         self.search_open = true;
     }
 
+    /// Opens the search with these words in it, to go on typing after them.
+    pub fn look_for(&mut self, words: &str) {
+        self.search = TextEdit::new(words);
+        self.search.set_selection(words.len(), words.len());
+        self.search_query = words.into();
+        self.found_row = None;
+        self.open_search();
+    }
+
     /// Looks for what the sidebar has no result for among the packages. There are too many to read all of
     /// them for each search.
     pub fn search_packages(&mut self) {

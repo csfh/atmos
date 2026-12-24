@@ -16,9 +16,13 @@ use rustix::net::sockopt::socket_peercred;
 use rustix::process::getuid;
 
 use crate::Hub;
+use crate::state::Call;
 
 /// Opens another window all the same.
 pub const NEW: &str = "--new-window";
+
+/// Opens the window at its search, for the words after it.
+pub const SEARCH: &str = "search";
 
 /// How long the open window has to answer. One that hangs is of no use to anybody.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -26,8 +30,8 @@ const PATIENCE: Duration = Duration::from_secs(2);
 /// What another start of Atmos asks the open window for.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Asked {
-    /// None leaves it on the page that it shows.
-    pub page: Option<Hub>,
+    /// None leaves it as it is.
+    pub call: Option<Call>,
     /// What lets the window come to the front, if whoever started Atmos gave it that.
     pub token: String,
 }
@@ -54,19 +58,40 @@ fn name() -> Option<String> {
     Some(format!("{}/window/{:016x}", crate::APP_ID, hash.finish()))
 }
 
-/// Asks the open window for the page in `args`, or becomes the one to ask.
+/// Asks the open window for what is in `args`, or becomes the one to ask.
 pub fn start(args: &[String]) -> Start {
     // With Rune's own flags it draws a picture, or is looked into.
     if args.iter().any(|arg| arg.starts_with('-')) {
         return Start::Beside;
     }
     let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
-    name().map_or(Start::Beside, |name| meet(&name, &Asked { page: page(args), token }))
+    name().map_or(Start::Beside, |name| meet(&name, &Asked { call: call(args), token }))
 }
 
-/// The page that is named in the arguments.
-pub fn page(args: &[String]) -> Option<Hub> {
-    args.iter().find_map(|arg| Hub::from_slug(arg))
+/// The page that is named in the arguments, or what is to be searched for.
+pub fn call(args: &[String]) -> Option<Call> {
+    let mut words = args.iter().map(String::as_str).filter(|arg| *arg != NEW);
+    match words.next()? {
+        // On one line, as it is handed on.
+        SEARCH => Some(Call::Search(words.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" "))),
+        first => Hub::from_slug(first).or_else(|| words.find_map(Hub::from_slug)).map(Call::Page),
+    }
+}
+
+impl Call {
+    fn write(&self) -> String {
+        match self {
+            Call::Page(hub) => hub.slug().into(),
+            Call::Search(words) => format!("{SEARCH} {words}"),
+        }
+    }
+
+    fn read(line: &str) -> Option<Call> {
+        match line.strip_prefix(SEARCH).and_then(|rest| rest.strip_prefix(' ')) {
+            Some(words) => Some(Call::Search(words.into())),
+            None => Hub::from_slug(line).map(Call::Page),
+        }
+    }
 }
 
 /// The program that was put in the place of this one, as an install does.
@@ -110,7 +135,7 @@ fn ask(at: &SocketAddr, asked: &Asked) -> std::io::Result<()> {
     }
     stream.set_read_timeout(Some(PATIENCE))?;
     stream.set_write_timeout(Some(PATIENCE))?;
-    write!(stream, "{}\n{}", asked.page.map_or("", Hub::slug), asked.token)?;
+    write!(stream, "{}\n{}", asked.call.as_ref().map(Call::write).unwrap_or_default(), asked.token)?;
     stream.shutdown(Shutdown::Write)?;
     stream.read_exact(&mut [0])
 }
@@ -125,8 +150,8 @@ impl Listener {
                 if (&stream).take(4096).read_to_string(&mut said).is_err() {
                     continue;
                 }
-                let (page, token) = said.split_once('\n').unwrap_or_default();
-                let asked = Asked { page: Hub::from_slug(page), token: token.into() };
+                let (call, token) = said.split_once('\n').unwrap_or_default();
+                let asked = Asked { call: Call::read(call), token: token.into() };
                 does(asked, Box::new(move || _ = stream.write_all(b"1")));
             }
         });
@@ -141,28 +166,36 @@ mod tests {
     #[test]
     fn the_second_window_is_the_first() {
         let name = format!("atmos-test/{}", std::process::id());
-        let asked = |page| Asked { page, token: "a token".into() };
-        let Start::First(listener) = meet(&name, &asked(None)) else { panic!("it is the first") };
+        let asked = |call: &Option<Call>| Asked { call: call.clone(), token: "a token".into() };
+        let search = |words: &str| Some(Call::Search(words.into()));
+        let hangs = Some(Call::Page(Hub::Power));
+        let Start::First(listener) = meet(&name, &asked(&None)) else { panic!("it is the first") };
         let (tell, told) = channel();
         listener.serve(move |asked, done| {
             // One that hangs says nothing.
-            if asked.page != Some(Hub::Power) {
+            if asked.call != Some(Call::Page(Hub::Power)) {
                 done();
             }
             tell.send(asked).unwrap();
         });
-        for page in [Some(Hub::Sound), None] {
-            assert!(matches!(meet(&name, &asked(page)), Start::Shown));
-            assert_eq!(told.recv().unwrap(), asked(page));
+        for call in [Some(Call::Page(Hub::Sound)), None, search(""), search("night light")] {
+            assert!(matches!(meet(&name, &asked(&call)), Start::Shown));
+            assert_eq!(told.recv().unwrap(), asked(&call));
         }
-        assert!(matches!(meet(&name, &asked(Some(Hub::Power))), Start::Beside), "it opens its own window then");
-        assert!(matches!(meet(&format!("{name} 2"), &asked(None)), Start::First(_)), "another desktop or build");
+        assert!(matches!(meet(&name, &asked(&hangs)), Start::Beside), "it opens its own window then");
+        assert!(matches!(meet(&format!("{name} 2"), &asked(&None)), Start::First(_)), "another desktop or build");
     }
 
     #[test]
     fn flags_are_for_another_window() {
         let args = |all: &[&str]| all.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
         assert!(matches!(start(&args(&["sound", NEW])), Start::Beside));
-        assert_eq!(page(&args(&[NEW, "sound"])), Some(Hub::Sound));
+        for all in [&[NEW, "sound"], &["sound", NEW]] {
+            assert_eq!(call(&args(all)), Some(Call::Page(Hub::Sound)));
+        }
+        let search = |words: &str| Some(Call::Search(words.into()));
+        assert_eq!(call(&args(&["search", "sound", NEW])), search("sound"), "a page is searched for, too");
+        assert_eq!(call(&args(&["search", " night\n light"])), search("night light"));
+        assert_eq!((call(&args(&["search"])), call(&[])), (search(""), None));
     }
 }

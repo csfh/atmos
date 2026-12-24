@@ -165,8 +165,8 @@ pub struct AppState {
     pub toasts_reached: bool,
     /// Whether something held them when it was last looked.
     pub toasts_waited: bool,
-    /// The page that another start of Atmos asked this window for.
-    pub called: Option<Hub>,
+    /// What another start of Atmos asked this window for.
+    pub called: Option<Call>,
     /// Another window is in use.
     pub away: bool,
     /// The sections with the pointer and the keyboard. The rows of their lists stay where they are:

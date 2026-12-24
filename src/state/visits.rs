@@ -88,6 +88,14 @@ pub fn page_key(hub: Hub) -> String {
     format!("page-scroll-{}", hub.slug())
 }
 
+/// What Atmos is started for.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Call {
+    Page(Hub),
+    /// The search, with these words in it.
+    Search(String),
+}
+
 /// A page as it was left.
 pub struct Visit {
     pub hub: Hub,
@@ -113,18 +121,22 @@ impl AppState {
         self.show(hub);
     }
 
-    /// Opens the page that another start of Atmos asked for. A dialog comes first: what is typed in it would be lost.
+    /// Does what another start of Atmos asked for. A dialog comes first: what is typed in it would be lost.
     /// Says whether it did.
     pub fn follow_call(&mut self) -> bool {
         if matches!(self.overlay, Some(Overlay::Dialog(_))) {
             return false;
         }
-        let Some(hub) = self.called.take() else { return false };
+        let Some(call) = self.called.take() else { return false };
         self.clear_search();
-        (self.editing, self.context) = (None, None);
-        if hub != self.active_hub {
-            self.open(hub);
-            self.landing = Some(Landing::Start);
+        (self.editing, self.context, self.overlay) = (None, None, None);
+        match call {
+            Call::Page(hub) if hub == self.active_hub => {}
+            Call::Page(hub) => {
+                self.open(hub);
+                self.landing = Some(Landing::Start);
+            }
+            Call::Search(words) => self.look_for(&words),
         }
         true
     }

@@ -20,6 +20,7 @@ Atmos, preferences for Omarchy
 
   atmos [PAGE]             open the window, on a page such as monitor or sound
         [--new-window]     open another window instead of showing the open one
+  atmos search [WORDS...]  open the window at its search
   atmos get [METRIC...]    print live readings, of every metric if none is named
   atmos install            install Atmos and its service for this user
         [--as NAME]        use another name for the command
@@ -62,6 +63,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["mcp"] => mcp(),
         ["service", ref command @ ..] if let Some(done) = service::run(command) => done,
         ["get", ref names @ ..] => get(names),
+        ["search", ..] => return None,
         // For another window, and Rune's own, for snapshots and the like.
         [flag, ..] if flag.starts_with('-') => return None,
         [page, ..] if Hub::from_slug(page).is_some() => return None,
@@ -91,7 +93,8 @@ fn pages() -> String {
 /// What somebody may have wanted who asked for something that isn't there: how a command is used, one that is
 /// spelled nearly so, or the pages that the search in the window leads to.
 fn instead(args: &[&str]) -> String {
-    const COMMANDS: [&str; 9] = ["get", "help", "install", "mcp", "reset", "service", "uninstall", "update", "version"];
+    const COMMANDS: [&str; 10] =
+        ["get", "help", "install", "mcp", "reset", "search", "service", "uninstall", "update", "version"];
     /// More would be a list to read, and not an answer.
     const PAGES: usize = 3;
     let uses = |line: &str, command: &str| {

@@ -20,6 +20,7 @@ release and `atmos uninstall` removes it again.
 ```sh
 atmos                  # open the window
 atmos sound            # on a page; an open window goes there
+atmos search wifi      # with what the search finds
 atmos get cpu.usage    # print a reading
 atmos service          # is the background service running?
 atmos reset            # undo every setting Atmos has changed

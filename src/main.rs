@@ -1,13 +1,16 @@
 use atmos::prefs::Prefs;
 use atmos::single::{self, Start};
+use atmos::state::Call;
 use atmos::{APP_ID, AppState, cli, live, ui, view};
 use rune::{App, AppSpec};
 
 fn init() -> AppState {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut state = AppState::remembering(Prefs::load());
-    if let Some(hub) = single::page(&args) {
-        state.active_hub = hub;
+    match single::call(&args) {
+        Some(Call::Page(hub)) => state.active_hub = hub,
+        Some(Call::Search(words)) => state.look_for(&words),
+        None => {}
     }
     state
 }
@@ -38,7 +41,7 @@ fn main() {
         let window = app.handle();
         listener.serve(move |asked, done| {
             window.update(move |s, _| {
-                s.called = asked.page;
+                s.called = asked.call;
                 done();
             });
             window.activate(asked.token);

@@ -576,6 +576,7 @@ fn home_tells_what_needs_attention() {
     let all = "Disks: System, sda · Services: a · Hyprland's configuration";
     assert_eq!(told(&of(&kinds)), is("5 things need attention", all));
     assert_eq!(told(&of(&kinds[3..4])).1, "Hyprland's configuration: This service failed");
+    assert_eq!(told(&of(&["Hyprland input.lua:12"])).1, "input.lua, line 12: This service failed");
     let long = json!({"name": "Hyprland 1", "reason": "invalid value for a very long option ".repeat(30)});
     let rt = open(Reading { rows: vec![long], ..reading(State::Ok, []) });
     let tall = rect_of(&rt, "open-sentinel")[3];

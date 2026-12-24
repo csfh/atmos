@@ -97,7 +97,7 @@ var changes = []change{
 	{"displays.set_mode", args{"display": "DP-9", "mode": "1x1@1"}}, {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
 	{"displays.set_brightness", args{"display": "eDP-1", "brightness": 0.0}}, {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
 	{"environment.set", args{"name": "LD_PRELOAD", "value": "x"}}, {"environment.set", args{"name": "A B", "value": "x"}},
-	{"hooks.set", args{"path": "../../x", "on": true}}, {"diagnostics.save", args{"file": "/etc/passwd"}}, {"diagnostics.save", args{"file": "report.md"}}, {"omafile.save", args{"file": "/etc/passwd"}}, {"omafile.use", args{"file": "/etc/passwd", "check": true}},
+	{"hooks.set", args{"path": "../../x", "on": true}}, {"diagnostics.save", args{"file": "/etc/passwd"}}, {"diagnostics.save", args{"file": "report.md"}}, {"diagnostics.edit", args{"file": "/home/user/.config/hypr/hyprland.lua"}}, {"omafile.save", args{"file": "/etc/passwd"}}, {"omafile.use", args{"file": "/etc/passwd", "check": true}},
 	{"profiles.save", args{"name": "../x"}}, {"profiles.save", args{"name": "Day"}}, {"profiles.update", args{"name": "Evening"}}, {"services.stop", args{"name": "--now", "user": true}},
 	{"services.stop", args{"name": "atmosd.service", "user": true}}, {"software.remove", args{"name": "a; reboot"}},
 	{"system.kill_process", args{"pid": "1"}}, {"system.kill_process", args{"pid": "-5"}}, {"workspaces.assign", args{"workspace": `4" })`, "display": "eDP-1", "persistent": true}},

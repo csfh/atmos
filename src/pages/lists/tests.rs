@@ -132,13 +132,33 @@ fn a_problem_is_called_what_its_page_calls_it() {
     assert_eq!(titles(&s)[2..], [said("sys-bad", failed), said("usr-bad", failed)]);
     let rows = json!([
         {"name": "Hyprland 1", "reason": "line 3"},
+        {"name": "Hyprland 2", "reason": "line 4"},
+        {"name": "Hyprland input.lua:12", "reason": "unknown config key 'a'", "file": "/home/user/.config/hypr/input.lua"},
+        {"name": "Hyprland /usr/share/a.lua:3", "reason": "unknown config key 'a'"},
+        {"name": "Hyprland hyprland.conf", "reason": "Unclosed category at EOF"},
         {"name": "disks.drives", "reason": "no answer"},
         {"name": "idle.lock", "reason": "no answer"},
     ]);
     let rows: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::DiagnosticsProblems, rows);
     let titles: Vec<_> = titles(&s).into_iter().map(|(title, _)| title).collect();
-    assert_eq!(titles, ["Hyprland 1", "Disks: Drives", "Idle: Lock the screen after"]);
+    let want = [
+        "Hyprland's configuration",
+        "Hyprland's configuration (2)",
+        "Hyprland: input.lua, line 12",
+        "Hyprland: /usr/share/a.lua, line 3",
+        "Hyprland: hyprland.conf",
+        "Disks: Drives",
+        "Idle: Lock the screen after",
+    ];
+    assert_eq!(titles, want);
+    // What is the user's own can be opened from there.
+    let buttons = |e: &Entry| e.buttons.iter().map(|b| b.label.clone()).collect::<Vec<_>>();
+    let all = problems(&s);
+    assert_eq!(
+        (buttons(&all[2]), buttons(&all[3])),
+        (vec!["Ignore".into(), "Edit".into()], vec!["Ignore".to_string()])
+    );
 }
 
 #[test]

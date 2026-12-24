@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "969628ebcd3c";
+pub const CATALOGUE: &str = "cdb88fe52e54";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1298,6 +1298,7 @@ pub enum Action {
     CaptureScreenshot,
     CaptureStop,
     DiagnosticsCopy,
+    DiagnosticsEdit,
     DiagnosticsSave,
     DisksEject,
     DisplaysArrange,
@@ -1378,6 +1379,7 @@ impl Action {
         Action::CaptureScreenshot,
         Action::CaptureStop,
         Action::DiagnosticsCopy,
+        Action::DiagnosticsEdit,
         Action::DiagnosticsSave,
         Action::DisksEject,
         Action::DisplaysArrange,
@@ -1458,6 +1460,7 @@ impl Action {
             Action::CaptureScreenshot => "capture.screenshot",
             Action::CaptureStop => "capture.stop",
             Action::DiagnosticsCopy => "diagnostics.copy",
+            Action::DiagnosticsEdit => "diagnostics.edit",
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
             Action::DisplaysArrange => "displays.arrange",
@@ -1534,6 +1537,7 @@ impl Action {
             Action::CaptureOpenFolder => &[("recordings", "flag", true)],
             Action::CaptureRecord => &[("fullscreen", "flag", true)],
             Action::CaptureScreenshot => &[("area", "text", true)],
+            Action::DiagnosticsEdit => &[("file", "text", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],
             Action::DisplaysArrange => &[("layout", "text", true)],
@@ -1711,6 +1715,7 @@ impl Row for BluetoothNearbyRow {
 pub struct DiagnosticsProblemsRow {
     pub name: String,
     pub reason: String,
+    pub file: Option<String>,
 }
 
 impl Row for DiagnosticsProblemsRow {

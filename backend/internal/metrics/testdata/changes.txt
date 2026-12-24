@@ -1224,6 +1224,9 @@ refused: a file with that name already exists
 ## diagnostics.save [file:report.md]
 refused: enter a full path that starts with / or ~/
 
+## diagnostics.edit [file:/home/user/.config/hypr/hyprland.lua]
+refused: nothing is wrong with hyprland.lua any more
+
 ## omafile.save [file:/etc/passwd]
 refused: a file with that name already exists
 says: Saved to /etc/passwd

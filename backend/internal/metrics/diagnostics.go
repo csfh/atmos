@@ -14,9 +14,10 @@ func init() {
 		// The window has their number on every page, and looking takes a while. After a change it is
 		// looked again at once.
 		Name: "diagnostics.problems", On: Every(15 * time.Second), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("reason")},
+		Columns: []Column{TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional()},
 		Read:    problems,
 	})
+	Offer(Action{Name: "diagnostics.edit", Takes: []Column{TextColumn("file")}, Run: editProblem})
 	Offer(Action{Name: "diagnostics.copy", Run: func(h *Host, _ Args) (string, error) {
 		_, err := h.Do(Do{Name: "wl-copy", Input: report(h)})
 		return "The report was copied to the clipboard.", err
@@ -71,11 +72,7 @@ func problems(h *Host) ([]Row, error) {
 	}
 	var complaints []string
 	if h.Hyprland("configerrors", &complaints) == nil {
-		for i, c := range complaints {
-			if c = strings.TrimSpace(c); c != "" {
-				rows = append(rows, Row{"name": fmt.Sprintf("Hyprland %d", i+1), "reason": c})
-			}
-		}
+		rows = append(rows, configProblems(h, complaints)...)
 	}
 	sortRows(rows, "name")
 	return rows, nil

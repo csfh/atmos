@@ -43,14 +43,16 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
 /// What is wrong, in one line: one problem with its reason, or the names of several by the page that has them.
 fn summed_up(all: &[Entry]) -> String {
     let of = |entry: &Entry| entry.leads.as_ref().map(|(home, _)| home.hub.label());
-    // The page says itself what kind of thing it is. Hyprland's complaints have numbers, which say nothing.
-    let name = |entry: &Entry| match of(entry) {
-        None => "Hyprland's configuration".to_string(),
-        Some(page) => entry.title.strip_prefix(&format!("{page}: ")).unwrap_or(&entry.title).to_string(),
+    // The page says itself what kind of thing it is.
+    let bare = |entry: &Entry| {
+        let kind = format!("{}: ", of(entry).unwrap_or("Hyprland"));
+        entry.title.strip_prefix(&kind).unwrap_or(&entry.title).to_string()
     };
     if let [one] = all {
-        return format!("{}: {}", name(one), one.detail);
+        return format!("{}: {}", bare(one), one.detail);
     }
+    // Hyprland has no page. Which files and lines they are would be long.
+    let name = |entry: &Entry| of(entry).map_or(lists::CONFIGURATION.to_string(), |_| bare(entry));
     let mut pages: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for entry in all {
         let (page, name) = (of(entry), name(entry));
@@ -81,8 +83,9 @@ const WATCHED: &str = "Disks, drives, services, and Hyprland's configuration";
 /// What a problem is ignored by. Something else that is wrong with the same thing is another one,
 /// and so is a disk with next to nothing left, which was only getting full before.
 pub fn problem_key(name: &str, reason: &str) -> String {
-    // Its complaints are numbered as they come.
-    let name = name.strip_prefix("Hyprland ").map_or(name, |_| "Hyprland");
+    // Its complaints that name no file are numbered as they come.
+    let numbered = name.strip_prefix("Hyprland ").is_some_and(|place| place.parse::<u32>().is_ok());
+    let name = if numbered { "Hyprland" } else { name };
     match reason.strip_suffix(" % full").and_then(|used| used.parse::<f64>().ok()) {
         Some(used) if used >= 99.0 => format!("{name}: full to the brim"),
         Some(_) => format!("{name}: full"),

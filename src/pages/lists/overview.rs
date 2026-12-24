@@ -29,6 +29,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             Some(("services.system" | "services.user", service)) => service_title(service),
             Some(("disk", path)) if path.starts_with('/') => format!("Disks: {}", volume(path)),
             Some(("disk", disk)) => format!("Disks: {disk}"),
+            Some(("Hyprland", place)) => configured(place),
             Some(_) => r.name.clone(),
             None => setting(&r.name),
         };
@@ -55,7 +56,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         if !lasts {
             return entry;
         }
-        entry.button(Button {
+        let entry = entry.button(Button {
             label: if ignored { "Stop ignoring" } else { "Ignore" }.into(),
             does: Does::Ignore(key),
             confirm: None,
@@ -64,11 +65,28 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             fields: Vec::new(),
             asks: None,
             danger: false,
-        })
+        });
+        // In the user's own files. Once one is saved, Hyprland reads it again.
+        match r.file {
+            Some(file) => entry.button(Button::run("Edit", Call::new(Action::DiagnosticsEdit).with("file", file))),
+            None => entry,
+        }
     });
     all.sort_by_key(|entry| !entry.alert);
     all
 }
+
+/// Where in Hyprland's configuration a mistake is: `input.lua:12`, or only a number if it doesn't say.
+fn configured(place: &str) -> String {
+    match place.rsplit_once(':') {
+        Some((file, line)) => format!("Hyprland: {file}, line {line}"),
+        None if place == "1" => CONFIGURATION.into(),
+        None if place.parse::<u32>().is_ok() => format!("{CONFIGURATION} ({place})"),
+        None => format!("Hyprland: {place}"),
+    }
+}
+
+pub const CONFIGURATION: &str = "Hyprland's configuration";
 
 /// What the pages call the metric or action with this name, or the name in words.
 pub(super) fn setting(name: &str) -> String {

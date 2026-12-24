@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 
+use crate::hub::NavGroup;
 use crate::metrics::{Metric, Reading, State, Value, wire};
+use crate::pages::{find, resembles};
 use crate::{Hub, paths};
 
 const HELP: &str = "\
@@ -43,7 +45,7 @@ pub fn run(args: &[String]) -> Option<i32> {
     let done = match args[..] {
         [] => return None,
         ["help" | "--help" | "-h", ..] => {
-            say!("{}", HELP.trim_end());
+            say!("{HELP}\n{}", pages());
             Ok(())
         }
         ["version" | "--version" | "-V"] => {
@@ -63,7 +65,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         [flag, ..] if flag.starts_with('-') => return None,
         [page, ..] if Hub::from_slug(page).is_some() => return None,
         _ => {
-            eprintln!("atmos: no such command or page: atmos {}\n\n{HELP}", args.join(" "));
+            eprintln!("atmos: no such command or page: atmos {}\n\n{}", args.join(" "), instead(&args));
             return Some(2);
         }
     };
@@ -74,6 +76,51 @@ pub fn run(args: &[String]) -> Option<i32> {
             1
         }
     })
+}
+
+/// What each page is called here, those of a group on a line.
+fn pages() -> String {
+    let groups = NavGroup::ALL.iter().map(|&group| {
+        let all: Vec<_> = Hub::in_group(group).map(Hub::slug).collect();
+        format!("  {}", all.join(", "))
+    });
+    format!("Pages:\n\n{}", groups.collect::<Vec<_>>().join("\n"))
+}
+
+/// What somebody may have wanted who asked for something that isn't there: how a command is used, one that is
+/// spelled nearly so, or the pages that the search in the window leads to.
+fn instead(args: &[&str]) -> String {
+    const COMMANDS: [&str; 9] = ["get", "help", "install", "mcp", "reset", "service", "uninstall", "update", "version"];
+    /// More would be a list to read, and not an answer.
+    const PAGES: usize = 3;
+    let uses = |line: &str, command: &str| {
+        let rest = line.strip_prefix("  atmos ").and_then(|line| line.strip_prefix(command));
+        rest.is_some_and(|rest| !rest.starts_with(char::is_alphabetic))
+    };
+    let first = args.first().copied().unwrap_or_default();
+    let (known, asked) = (COMMANDS.contains(&first), args.join(" "));
+    // A page can be about these, too.
+    let other = match first {
+        "upgrade" => "update",
+        "remove" => "uninstall",
+        _ => "",
+    };
+    let meant = |command: &&str| [first, other].contains(command) || !known && resembles(command, first);
+    let commands: Vec<&str> = COMMANDS.into_iter().filter(meant).collect();
+    let used = HELP.lines().filter(|line| commands.iter().any(|command| uses(line, command)));
+    let mut lines: Vec<String> = used.map(Into::into).collect();
+    if lines.is_empty() || !other.is_empty() {
+        let mut found: Vec<Hub> = Vec::new();
+        for hub in find(&asked).into_iter().map(|found| found.hub) {
+            if !found.contains(&hub) {
+                found.push(hub);
+            }
+        }
+        // In the columns of the help.
+        lines.extend(found.iter().take(PAGES).map(|hub| format!("  atmos {:<18} {}", hub.slug(), hub.description())));
+    }
+    let all = "All commands and pages: atmos help";
+    if lines.is_empty() { all.into() } else { format!("Did you mean:\n\n{}\n\n{all}", lines.join("\n")) }
 }
 
 /// Becomes atmosd's MCP server. Its output belongs to the agent, so nothing else is said there.

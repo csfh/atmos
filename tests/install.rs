@@ -1,6 +1,7 @@
 //! `atmos` on the command line, run as a program in a home directory of its own. A stand-in for
 //! systemctl keeps the tests away from the real session.
 
+use atmos::Hub;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
@@ -458,6 +459,38 @@ fn mistakes_are_told_and_help_is_there() {
     let home = Home::new("help");
     assert!(home.refused(&["instal"]).contains("no such command or page: atmos instal"));
     assert!(home.refused(&["service", "begin"]).contains("no such command or page: atmos service begin"));
-    assert!(home.atmos(&["help"]).contains("atmos uninstall"));
+    let help = home.atmos(&["help"]);
+    assert!(help.contains("atmos uninstall"));
+    let unnamed: Vec<_> = Hub::ALL.iter().filter(|hub| !help.contains(hub.slug())).collect();
+    assert!(unnamed.is_empty(), "{unnamed:?}");
     assert_eq!(home.atmos(&["version"]).trim(), env!("CARGO_PKG_VERSION"));
+}
+
+/// Who guesses the name of a page or a command is told what it is called, in a line or a few, and not all there
+/// is. Nothing is done on a guess.
+#[test]
+fn a_guess_leads_to_the_name() {
+    let home = Home::new("guess");
+    let told = |said: &str| -> Vec<String> {
+        let lines = said.lines().filter_map(|line| line.strip_prefix("  atmos "));
+        lines.map(|line| line.split_whitespace().next().unwrap_or_default().to_string()).collect()
+    };
+    for (guess, names) in [
+        (&["wifi"][..], &["network"][..]),
+        (&["Wi-Fi"], &["network"]),
+        (&["storage"], &["disks"]),
+        (&["night", "light"], &["displays"]),
+        (&["dispalys"], &["displays"]),
+        (&["instal"], &["install"]),
+        (&["reset", "now"], &["reset"]),
+        (&["upgrade"], &["update", "software", "system"]),
+        (&["service", "begin"], &["service"; 7]),
+        (&["zzz"], &[]),
+    ] {
+        let said = home.refused(guess);
+        assert_eq!(told(&said), names, "{guess:?}: {said}");
+        assert_eq!(said.contains("Did you mean:"), !names.is_empty(), "{guess:?}");
+        assert!(said.trim_end().ends_with("All commands and pages: atmos help"), "{guess:?}");
+    }
+    assert!(home.installed().is_empty());
 }

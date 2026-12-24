@@ -149,6 +149,7 @@ impl AppState {
         self.landing = None;
         self.ringed = None;
         self.hasty = false;
+        self.landed = None;
         self.overlay = None;
         self.sent.clear();
         self.tip = None;

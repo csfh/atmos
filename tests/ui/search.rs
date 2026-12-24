@@ -5,7 +5,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{announced, app, key, machine, press, reading, rect_of, settle, single, spoken, texts, unread, write};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Action, Call, Metric, Reading, State, Value};
 use atmos::state::{Landing, Ringed};
 use atmos::{AppState, Hub};
 
@@ -1001,4 +1001,32 @@ fn what_was_looked_for_is_in_the_middle() {
     settle(&mut rt);
     let page = rect_of(&rt, "/page-scroll-appearance");
     assert!(rect_of(&rt, "/themes")[1] >= page[1]);
+}
+
+/// Return pressed twice in the search opens what was found, and doesn't press what has the focus there:
+/// that would restart a service.
+#[test]
+fn pressing_return_twice_presses_nothing_on_the_page() {
+    let mut rt = app(machine(Hub::Services), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, "search");
+    write(&mut rt, "usr-ok");
+    let work = |rt: &Runtime<AppState>| {
+        let restart = Call::new(Action::ServicesRestart).with("name", "usr-ok.service").with("user", true);
+        rt.state.metrics.work(&restart.key()).is_some()
+    };
+    key(&mut rt, Key::Enter);
+    (0..12).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    let focus = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path);
+    let on = focus(&rt).unwrap();
+    assert!(on.ends_with("usr-ok.service button 0"), "{on}");
+    key(&mut rt, Key::Enter);
+    (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    assert!(!work(&rt), "it was restarted");
+    assert_eq!(focus(&rt).unwrap(), on);
+
+    settle(&mut rt);
+    key(&mut rt, Key::Enter);
+    assert!(work(&rt), "it can't be pressed any more");
 }

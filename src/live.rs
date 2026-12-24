@@ -64,6 +64,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.note_wallpaper();
     measure(s);
     let landed = land(s);
+    calmed(s, clock, tx);
     let sought = s.seek();
     if sought {
         // The focus goes on to the row with the next frame.
@@ -221,6 +222,12 @@ fn tips_cooled(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     is_over(&s.alarm, &mut s.tip_left, NEXT, clock, tx)
 }
 
+/// Has Return press what search led to, a moment after that got the focus.
+fn calmed(s: &mut AppState, clock: f64, tx: &mut Tx) {
+    const TWICE: f64 = 0.5;
+    is_over(&s.alarm, &mut s.landed, TWICE, clock, tx);
+}
+
 /// Forgets something that lasts so many `seconds` once they are over. Says whether they are.
 fn is_over(alarm: &Alarm, what: &mut Option<(String, Option<f64>)>, seconds: f64, clock: f64, tx: &mut Tx) -> bool {
     let Some((_, until)) = what else { return false };
@@ -309,6 +316,7 @@ fn land(s: &mut AppState) -> bool {
         if std::mem::take(&mut s.hasty) {
             s.ringed = Some(Ringed::In(row.clone(), 2));
         }
+        s.landed = Some((row.clone(), None));
         s.landing = Some(Landing::Start);
     }
     read

@@ -71,7 +71,7 @@ impl Pressed for El {
             move |s: &mut AppState, ev: &KeyEvent, tx| {
                 let enter = ev.key == Key::Enter && ev.mods == Mods::default();
                 // Held down, it presses once.
-                if enter && !tx.key_repeat() {
+                if enter && !tx.key_repeat() && s.landed.is_none() {
                     by_enter(s, tx);
                 }
                 enter
@@ -86,7 +86,7 @@ impl Pressed for El {
             move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
                 let presses = ev.key == Key::Enter || matches!(&ev.key, Key::Text(typed) if typed == " ");
                 let presses = presses && ev.mods == Mods::default();
-                if presses && !tx.key_repeat() {
+                if presses && !tx.key_repeat() && s.landed.is_none() {
                     by_key(s, true, tx);
                 }
                 presses

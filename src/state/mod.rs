@@ -76,6 +76,9 @@ pub struct AppState {
     pub arriving: bool,
     /// It was let go before that had been read.
     pub hasty: bool,
+    /// The row that has just got the focus this way, and until when Return presses nothing in it, on Rune's
+    /// clock. The next frame sets that. Pressed twice for the search, it would restart a service.
+    pub landed: Option<(String, Option<f64>)>,
     /// What this led to. It shows its focus ring until the focus goes on.
     pub ringed: Option<Ringed>,
     pub followed: Option<Followed>,
@@ -234,6 +237,7 @@ impl Default for AppState {
             landing: None,
             arriving: false,
             hasty: false,
+            landed: None,
             ringed: None,
             scroll_to: None,
             seeking: None,

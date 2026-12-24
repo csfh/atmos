@@ -226,6 +226,12 @@ func line(h *Host, name string, args ...string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
+// lineOf is line for a program that only says what is in a file of the user's.
+func lineOf(h *Host, file, name string, args ...string) (string, error) {
+	out, err := h.CommandOf(h.Home(file), name, args...)
+	return strings.TrimSpace(out), err
+}
+
 func askJSON(h *Host, into any, name string, args ...string) error {
 	out, err := h.Command(name, args...)
 	if err != nil {

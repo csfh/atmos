@@ -144,8 +144,17 @@ func init() {
 	Register(Choice{
 		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: []string{"dwindle", "scrolling", "floating"},
 		Others: true, // Hyprland has more
-		Read:   func(h *Host) (string, error) { return line(h, "omarchy-hyprland-workspace-layout-default") },
-		Write:  func(h *Host, layout string) error { return h.Run("omarchy-hyprland-workspace-layout-default", layout) },
+		Read: func(h *Host) (string, error) {
+			const chosen = omarchyState + "workspace-layouts/default.lua"
+			if !h.Exists(h.Home(chosen)) {
+				// Then it is Hyprland's own, which is quicker to ask than the script that would.
+				if own, err := hyprOption(h, "general.layout"); err == nil && own.text() != "" {
+					return own.text(), nil
+				}
+			}
+			return lineOf(h, chosen, "omarchy-hyprland-workspace-layout-default")
+		},
+		Write: func(h *Host, layout string) error { return h.Run("omarchy-hyprland-workspace-layout-default", layout) },
 	})
 }
 
@@ -165,8 +174,8 @@ func stateLine(h *Host, rel string) (string, error) {
 
 // setting reads a GNOME setting, which GTK apps follow.
 func setting(h *Host, schema, key string) (string, error) {
-	v, err := h.CommandOf(h.Home(".config/dconf/user"), "gsettings", "get", schema, key)
-	return strings.Trim(strings.TrimSpace(v), "'"), err
+	v, err := lineOf(h, ".config/dconf/user", "gsettings", "get", schema, key)
+	return strings.Trim(v, "'"), err
 }
 
 func optionLines(h *Host, name string, args ...string) ([]Option, error) {

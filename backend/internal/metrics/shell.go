@@ -20,12 +20,12 @@ const (
 func init() {
 	Register(Choice{
 		Name: "bar.position", Options: []string{"top", "bottom", "left", "right"}, On: Every(polled), Keep: NoHistory,
-		Read:  func(h *Host) (string, error) { return line(h, "omarchy-bar", "position") },
+		Read:  func(h *Host) (string, error) { return lineOf(h, shellConfig, "omarchy-bar", "position") },
 		Write: func(h *Host, side string) error { return h.Run("omarchy-bar", "position", side) },
 	})
 	Register(Choice{
 		Name: "bar.background", Options: []string{"none", "glassy", "opaque"}, On: Every(polled), Keep: NoHistory,
-		Read:  func(h *Host) (string, error) { return line(h, "omarchy-bar", "background") },
+		Read:  func(h *Host) (string, error) { return lineOf(h, shellConfig, "omarchy-bar", "background") },
 		Write: func(h *Host, look string) error { return h.Run("omarchy-bar", "background", look) },
 	})
 	Register(Toggle{

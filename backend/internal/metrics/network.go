@@ -80,16 +80,16 @@ func init() {
 	}})
 
 	Register(Table{
-		Name: "network.interfaces", On: Every(polled), Key: "name",
+		Name: "network.interfaces", On: networkManager, Key: "name",
 		Columns: []Column{TextColumn("name"), TextColumn("kind"), TextColumn("state"), TextColumn("connection"), TextColumn("address"), TextColumn("hardware")},
 		Read:    interfaces,
 	})
 	Register(Text{
-		Name: "network.address", On: Every(polled), Keep: NoHistory,
+		Name: "network.address", On: routes, Keep: NoHistory,
 		Read: func(h *Host) (string, error) { return networkField(h, "prefsrc") },
 	})
 	Register(Text{
-		Name: "network.gateway", On: Every(polled), Keep: NoHistory,
+		Name: "network.gateway", On: routes, Keep: NoHistory,
 		Read: func(h *Host) (string, error) { return networkField(h, "gateway") },
 	})
 	Register(Text{
@@ -132,8 +132,9 @@ func init() {
 			return err
 		},
 	})
+	// Tailscale tells nobody when it is switched.
 	Register(Table{
-		Name: "network.vpns", On: Every(polled), Key: "id",
+		Name: "network.vpns", On: Every(5 * time.Second), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on")},
 		Read:    vpns,
 	})
@@ -158,6 +159,10 @@ func init() {
 }
 
 const networkManager = Service("org.freedesktop.NetworkManager")
+
+// routes is when to look for the way out to the internet: whenever the kernel tells of a change to
+// anything that it goes by.
+var routes = Told(polled, func(line string) bool { return line != "" }, "ip", "-o", "monitor", "link", "address", "route", "rule")
 
 // wifiState is whether Wi-Fi is on, and the name of the network that it is connected to.
 type wifiState struct {

@@ -9,7 +9,7 @@ use super::buttons::{Pressed, switchable, toggle_switch};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
-use super::words::{bare, marked, one_line, prose, prose_to_copy, sentence, together};
+use super::words::{bare, marked, news, one_line, prose, prose_to_copy, sentence, together};
 use super::{ROW_PAD, Ringed, Ui, skeleton_line};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
@@ -312,7 +312,12 @@ fn value_font(value: &str) -> TextStyle {
 pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, query: &str) -> El {
     let p = u.p;
     let font = if sure { value_font(value) } else { type_::HINT };
-    let words = one_line(marked(p, value, query, 1).font(font).color(p.t.text_secondary).shrink(), value);
+    // How much of a version an update changes, as package managers show it.
+    let words = match news(value).filter(|_| !sure && query.trim().is_empty()) {
+        Some(from) => text(value).spans(vec![rune::Span::new(from, value.len()).color(p.t.text)]),
+        None => marked(p, value, query, 1),
+    };
+    let words = one_line(words.font(font).color(p.t.text_secondary).shrink(), value);
     let key = format!("{key} value");
     if exact.is_empty() {
         return told_whole(u, words, &key, value, font);

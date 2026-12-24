@@ -142,6 +142,20 @@ pub fn marked(p: Paint, words: &str, query: &str, least: usize) -> El {
     text(words).spans(marks.map(|(from, to)| rune::Span::new(from, to).color(p.accent_text)).collect::<Vec<_>>())
 }
 
+/// Where in `1.14.0 → 1.15.1` the new version is no longer as the old one: at its `15.1`. Numbers are
+/// compared as a whole. None if this isn't two versions, or nothing is new.
+pub fn news(versions: &str) -> Option<usize> {
+    let (was, now) = versions.split_once(" → ")?;
+    let same: usize = was.chars().zip(now.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum();
+    let ends = |rest: &str| !rest.starts_with(char::is_alphanumeric);
+    let from = if ends(&was[same..]) && ends(&now[same..]) {
+        same + now[same..].find(char::is_alphanumeric)?
+    } else {
+        now[..same].rfind(|c: char| !c.is_alphanumeric()).map_or(0, |at| at + 1)
+    };
+    Some(versions.len() - now.len() + from)
+}
+
 /// Told to whoever listens, as it changes, and not seen. Nothing is told while it is empty.
 pub fn heard(words: String) -> El {
     el().key("said").absolute(0.0, 0.0).size(1.0, 1.0).role("status").label(words)
@@ -156,6 +170,27 @@ pub fn no_match(query: &str) -> String {
 mod tests {
     use super::super::tips::height;
     use super::*;
+
+    #[test]
+    fn what_is_new_about_a_version_is_known() {
+        for (versions, new) in [
+            ("3.35.11 → 3.36.4", "36.4"),
+            ("7.3.10-4 → 7.3.10-6", "6"),
+            ("1.1.4 → 1.1.8", "8"),
+            ("1.9 → 1.10", "10"),
+            ("1.1 → 1.10", "10"),
+            ("1.1 → 1.1.2", "2"),
+            ("5.0-1 → 1:5.0-1", "1:5.0-1"),
+            ("2026.12.14 → 2027.01.02", "2027.01.02"),
+            ("r12.ab3f → r13.c01d", "r13.c01d"),
+            ("1.0+é1 → 1.0+é2", "é2"),
+        ] {
+            assert_eq!(news(versions).map(|from| &versions[from..]), Some(new), "{versions}");
+        }
+        for same in ["3.35.11", "", "1.1 → 1.1", "1.1.2 → 1.1", "No updates"] {
+            assert_eq!(news(same), None, "{same}");
+        }
+    }
     use crate::hub::Hub;
     use crate::pages::{self, Item};
 

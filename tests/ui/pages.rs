@@ -242,6 +242,10 @@ fn the_account_shows_its_picture() {
     assert_eq!(page(&mut rt), (true, false));
     assert_ne!(id(&rt), red, "it is still the old one");
 
+    let webp = b"RIFF<\x00\x00\x00WEBPVP8 0\x00\x00\x00\xd0\x01\x00\x9d\x01*\x08\x00\x08\x00\x01@&%\xa0\x02t\xba\x01\xf8\x00\x03\xb0\x00\xfe\xf2\xeb\x7f\xfc\xd8\x15\xcds\xef\xf7\xff\xd2\xe0\xfd.\x0f\xd2\xe0\xff\xd2\x90\x00\x00";
+    std::fs::write(&file, webp).unwrap();
+    assert_eq!(page(&mut rt), (true, false), "Choose offers those, too");
+
     std::fs::write(&file, "RIFF, as a WebP has it").unwrap();
     assert_eq!(page(&mut rt), (false, true));
     std::fs::remove_dir_all(&folder).unwrap();

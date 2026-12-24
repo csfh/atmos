@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 ciborium = "0.2"
+# Never called here. Rune reads pictures with it, and only PNG and JPEG on its own.
+image = { version = "0.25", default-features = false, features = ["webp"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false, features = ["accessibility", "native-file-dialog"] }
 rustix = { version = "1", features = ["net", "process"] }
 serde = { version = "1", features = ["derive"] }

@@ -336,7 +336,7 @@ fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
 }
 
 /// The picture of the account, with somebody in its place while there is none that can be drawn. And whether there
-/// is one that can't, as a WebP, which others may well show.
+/// is one that can't.
 fn avatar(u: &Ui) -> (El, bool) {
     const SIZE: f32 = 36.0;
     let path = u.s.metrics.text(Metric::AccountsPicture);

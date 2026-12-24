@@ -286,6 +286,41 @@ fn a_long_dialog_has_a_scroll_bar() {
     assert!(!seen(&rt), "a dialog that fits has a scroll bar");
 }
 
+/// A long value is wrapped in a field that grows with it. From the seventh line on it scrolls, and has a scroll
+/// bar beside the text.
+#[test]
+fn a_long_value_shows_that_there_is_more_of_it() {
+    use atmos::state::{Dialog, Field, Step, Target};
+    let mut s = machine(Hub::Environment);
+    s.ask(Dialog {
+        title: "Change EDITOR".into(),
+        body: String::new(),
+        fields: vec![Field::new("value", "Value").long()],
+        button: "Change".into(),
+        danger: false,
+        target: Target::Set(Metric::SystemHostname),
+        step: Step::Asking,
+    });
+    let mut rt = app(s, (1040.0, 900.0));
+    let bar = |rt: &Runtime<AppState>| {
+        let end = "/dialog-value-area/scroll-bar/thumb-slot/thumb";
+        let thumb = rt.elements().into_iter().find(|e| e.path.ends_with(end)).unwrap();
+        (thumb.fill.a > 0.0).then_some(thumb.rect)
+    };
+    let tall = |rt: &Runtime<AppState>| rect_of(rt, "/dialog-value-box")[3];
+    let one = tall(&rt);
+    write(&mut rt, &"/usr/share/folder:".repeat(8));
+    let some = tall(&rt);
+    assert!(some > one && bar(&rt).is_none(), "{some} after {one}, {:?}", bar(&rt));
+    write(&mut rt, &"/usr/share/folder:".repeat(24));
+    let ([x, _, w, h], boxed) = (bar(&rt).unwrap(), rect_of(&rt, "/dialog-value-box"));
+    assert_eq!(boxed[3], one + 100.0, "it is six lines high at most");
+    let text = rect_of(&rt, "/dialog-value-area/scroll/dialog-value");
+    assert!(h > 0.0 && h < boxed[3] && x >= text[0] + text[2] && x + w <= boxed[0] + boxed[2]);
+    // The text has moved on to where one types.
+    assert!((text[1] + text[3] - (boxed[1] + boxed[3])).abs() < 6.0, "{text:?} in {boxed:?}");
+}
+
 /// What ends the session asks first, whatever it is.
 #[test]
 fn a_session_does_not_end_by_a_slip() {

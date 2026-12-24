@@ -4,7 +4,8 @@ use rune::tok::{TextStyle, space};
 use rune::{Color, El, TextEdit, auto_grow, icon, row, text, text_input};
 
 use super::buttons::{Pressed, icon_button};
-use super::{CONTROL, RING, safe};
+use super::surfaces::with_scroll_bar;
+use super::{CONTROL, RING, Ui, safe};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
@@ -38,12 +39,17 @@ pub fn boxed(p: Paint, s: &AppState, key: &str, field: El) -> El {
     field_box(p, &format!("{}-box", safe(key)), focused).child(field)
 }
 
-/// The box of a [`long_field`]. It grows with what is typed, and scrolls from the seventh line on.
-pub fn grown(p: Paint, s: &AppState, key: &str, field: El) -> El {
+/// The box of a [`long_field`]. It grows with what is typed, and scrolls from the seventh line on. Then a line
+/// fades at the edge that more of it lies behind, and the scroll bar has the space beside the text.
+pub fn grown(u: &Ui, key: &str, field: El) -> El {
     const LINES: usize = 6;
-    let focused = s.fields.get(key).is_some_and(|edit| edit.focused);
-    let field = auto_grow(field, 1, LINES).grow(1.0).min_w(0.0);
-    frame(p, &format!("{}-box", safe(key)), focused).min_h(CONTROL).py((CONTROL - LINE) / 2.0).child(field)
+    const FADE: f32 = 12.0;
+    let own = safe(key);
+    let focused = u.s.fields.get(key).is_some_and(|edit| edit.focused);
+    let field = auto_grow(field, 1, LINES).pr(space::S2).scroll_edge_fade(FADE).scroll_margin(FADE);
+    let field = with_scroll_bar(u, &format!("{own}-area"), "scroll", &own, field).grow(1.0).min_w(0.0);
+    let frame = frame(u.p, &format!("{own}-box"), focused).pr(0.0);
+    frame.min_h(CONTROL).py((CONTROL - LINE) / 2.0).child(field)
 }
 
 /// The edge of a text field and the ring around it, in these colors while it is typed in.

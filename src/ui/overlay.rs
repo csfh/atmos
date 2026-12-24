@@ -77,7 +77,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         if lacks || refused.is_some() {
             input = input.invalid(true).description(refused.cloned().unwrap_or(wants.clone()));
         }
-        let filled = if f.long { grown(p, s, &key, input) } else { boxed(p, s, &key, input) };
+        let filled = if f.long { grown(u, &key, input) } else { boxed(p, s, &key, input) };
         let filled = filled.gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
         let filled = editing.menu(u, s.fields.get(&key), filled);
         // Its field is a target as large as both.

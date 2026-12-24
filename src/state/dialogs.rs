@@ -409,10 +409,14 @@ impl AppState {
 
     /// Asks for another text.
     pub fn ask_text(&mut self, metric: Metric, label: &str) {
+        let (title, body) = match pages::is_folder(metric) {
+            // Its label is a sentence already: "Save screenshots in".
+            true => (label.into(), instead_of_picker("the path of a folder, for example ~/Pictures")),
+            false => (format!("Change {}", label.to_lowercase()), pages::hint(metric).into()),
+        };
         self.ask(Dialog {
-            // That of a folder is a sentence already: "Save screenshots in".
-            title: if pages::is_folder(metric) { label.into() } else { format!("Change {}", label.to_lowercase()) },
-            body: pages::hint(metric).into(),
+            title,
+            body,
             fields: vec![Field::titled("value")],
             button: "Change".into(),
             danger: false,
@@ -457,15 +461,18 @@ impl AppState {
 
     /// Has the path of a file typed, then runs `call` on it.
     fn ask_path(&mut self, title: &str, asks: Asks, call: Call) {
-        let (button, path) = match asks {
-            Asks::Open(_) => ("Choose", String::new()),
-            Asks::Save(name) => ("Save", format!("~/{name}")),
+        let (button, path, what) = match asks {
+            Asks::Open(kinds) => {
+                let example = kinds.first().map_or(String::new(), |kind| format!(", for example ~/example.{kind}"));
+                ("Use file", String::new(), format!("the path of a {} file{example}", endings(kinds)))
+            }
+            Asks::Save(name) => ("Save", format!("~/{name}"), "where to save the file".into()),
         };
         let field = Field::new("file", "Path");
         let key = field.key();
         self.ask(Dialog {
             title: title.into(),
-            body: String::new(),
+            body: instead_of_picker(&what),
             fields: vec![field],
             button: button.into(),
             danger: false,
@@ -476,5 +483,21 @@ impl AppState {
         *edit = TextEdit::new(path);
         edit.set_selection(0, edit.text.len());
         edit.focused = true;
+    }
+}
+
+/// Why something is typed that is chosen otherwise.
+fn instead_of_picker(what: &str) -> String {
+    format!("The desktop's file picker didn't open. Enter {what}.")
+}
+
+/// The kinds of files that fit, in a sentence: ".png, .jpg, or .webp".
+fn endings(kinds: &[&str]) -> String {
+    let all: Vec<_> = kinds.iter().map(|kind| format!(".{kind}")).collect();
+    match all.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, [first])) => format!("{first} or {last}"),
+        Some((last, others)) => format!("{}, or {last}", others.join(", ")),
+        None => String::new(),
     }
 }

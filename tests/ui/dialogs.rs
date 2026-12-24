@@ -328,6 +328,33 @@ fn a_folder_is_chosen_not_typed() {
     rt.state.choosing = false;
     press(&mut rt, change);
     assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.len() == 1));
+    assert!(
+        texts(&rt).iter().any(|t| t.ends_with("Enter the path of a folder, for example ~/Pictures.")),
+        "{:?}",
+        texts(&rt)
+    );
+}
+
+/// Where a path has to be typed, the dialog says why, which files fit, and how a path is written.
+#[test]
+fn a_typed_path_is_explained() {
+    for (hub, button, says) in [
+        (Hub::Omafile, "omafile.use button", "Enter the path of a .md file, for example ~/example.md."),
+        (
+            Hub::Accounts,
+            "accounts.set_picture button",
+            "a .png, .jpg, .jpeg, or .webp file, for example ~/example.png.",
+        ),
+        (Hub::Omafile, "omafile.save button", "Enter where to save the file."),
+    ] {
+        let mut rt = app(machine(hub), (560.0, 900.0));
+        // The desktop refuses, as here a second one.
+        press(&mut rt, button);
+        rt.state.choosing = false;
+        press(&mut rt, button);
+        let said = texts(&rt).into_iter().find(|t| t.contains("didn't open")).unwrap_or_else(|| panic!("{button}"));
+        assert!(said.ends_with(says), "{said}");
+    }
 }
 
 /// A report goes where one likes. Where the desktop has no dialog for files, the path is typed.

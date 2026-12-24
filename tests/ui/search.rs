@@ -869,8 +869,10 @@ fn a_shortcut_found_shows_all_its_keys() {
         let of = |what: &str| all.iter().find(|e| e.text.as_deref() == Some(what)).unwrap_or_else(|| panic!("{what}"));
         let (keys, one) = (of(long).rect, of("Volume up key").rect);
         let needs = rune::text::advance(long, atmos::theme::type_::CAPTION);
-        assert!(needs > keys[2], "it fits on a line, so this tests nothing");
-        assert!(keys[3] > one[3] * 1.8, "{keys:?} {one:?}");
+        // Over a narrow page the search is wide enough for it.
+        let lines = if window.0 > 760.0 { 2.0 } else { 1.0 };
+        assert_eq!(needs > keys[2], lines == 2.0, "{window:?}: {needs} in {keys:?}");
+        assert!((keys[3] / one[3] - lines).abs() < 0.2, "{keys:?} {one:?}");
     }
 }
 
@@ -1092,4 +1094,27 @@ fn a_setting_found_says_why() {
         rt.invalidate();
         settle(&mut rt);
     }
+}
+
+/// Over a narrow page the search takes no room from it, so it is wider than the sidebar and says in full why
+/// something was found. The page is still to be seen beside it.
+#[test]
+fn a_search_over_the_page_says_more() {
+    let why = |width: f32| {
+        let mut rt = app(machine(Hub::Home), (width, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        key(&mut rt, Key::Text("/".into()));
+        settle(&mut rt);
+        write(&mut rt, "wall");
+        let [x, _, w, _] = rect_of(&rt, "/sidebar");
+        assert!(x == 0.0 && w <= 0.6 * width, "{width}: {w}");
+        let all = rt.elements();
+        let row = all.iter().find(|e| e.text.as_deref() == Some("Background")).unwrap();
+        let labels = row.path.rsplit_once('/').unwrap().0;
+        let below = all.iter().filter(|e| e.path.starts_with(labels)).filter_map(|e| e.text.clone()).nth(1);
+        (w, below.unwrap())
+    };
+    let ((narrow, whole), (wide, cut)) = (why(560.0), why(1040.0));
+    assert!(narrow > wide + 100.0);
+    assert!(cut.ends_with('…') && whole.len() > cut.len() && !whole.ends_with('…'), "{cut:?}, {whole:?}");
 }

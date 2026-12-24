@@ -26,8 +26,11 @@ use kit::{Pressed, Ringed as _, TIP_DELAY, Ui, pointable, star, tipped, tipped_w
 
 const SIDEBAR: f32 = 212.0;
 const RAIL: f32 = 56.0;
-/// What the words of a search result have of the sidebar, beside its icon and the space around both.
-const FOUND: f32 = SIDEBAR - 4.0 * space::S2 - 16.0 - 10.0;
+/// The sidebar while it is open over the page. It takes no room from that, so what is found can say more. The
+/// page is still to be seen in the narrowest window.
+const OVER: f32 = 320.0;
+/// What a search result has beside its words: its icon and the space around both.
+const BESIDE_FOUND: f32 = 4.0 * space::S2 + 16.0 + 10.0;
 const BAR: f32 = 46.0;
 /// Below this width the sidebar folds to icons, so a half-tiled window keeps its page readable.
 const FOLD: f32 = 760.0;
@@ -103,13 +106,13 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .child(if over {
             el().key("sidebar-place").w(RAIL).h_full().fill(p.sidebar).a11y_hidden()
         } else {
-            sidebar(&u, narrow)
+            sidebar(&u, if narrow { RAIL } else { SIDEBAR })
         })
         .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
         .child(content);
     let opened = over.then(|| {
         let away = kit::scrim("search-scrim", Color::TRANSPARENT).on_press(AppState::clear_search);
-        let bar = sidebar(&u, false).absolute(0.0, 0.0).border(p.hair, p.t.separator);
+        let bar = sidebar(&u, OVER).absolute(0.0, 0.0).border(p.hair, p.t.separator);
         [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
     });
     let zoomed =
@@ -263,8 +266,9 @@ fn way(u: &Ui, on: bool) -> El {
     tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
 }
 
-fn sidebar(u: &Ui, folded: bool) -> El {
+fn sidebar(u: &Ui, width: f32) -> El {
     let (s, p) = (u.s, u.p);
+    let (folded, room) = (width <= RAIL, width - BESIDE_FOUND);
     let mut list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
     let listed = !s.searching() || folded;
     s.pages_shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
@@ -281,8 +285,9 @@ fn sidebar(u: &Ui, folded: bool) -> El {
             } else {
                 items = items.child(group_label(p, group.label()).a11y_hidden());
             }
-            list = list
-                .child(items.children(Hub::in_group(group).map(|hub| nav_item(u, hub, s.active_hub == hub, folded))));
+            list = list.child(
+                items.children(Hub::in_group(group).map(|hub| nav_item(u, hub, s.active_hub == hub, (folded, room)))),
+            );
         }
     } else {
         let found = s.found();
@@ -323,7 +328,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         for (i, found) in found.into_iter().enumerate() {
             let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
             let (thing, keys, service) = (found.thing.is_some(), found.is_shortcut(), found.is_service());
-            let item = if page { nav_item(u, found.hub, false, false) } else { found_item(u, found) };
+            let item = if page { nav_item(u, found.hub, false, (false, room)) } else { found_item(u, found, room) };
             // The keyboard stays in the search field. The arrows and the pointer move one highlight.
             let item = item
                 .role("option")
@@ -371,7 +376,7 @@ fn sidebar(u: &Ui, folded: bool) -> El {
         list = list.child(said);
     }
 
-    let mut bar = col().key("sidebar").w(if folded { RAIL } else { SIDEBAR }).h_full().fill(p.sidebar);
+    let mut bar = col().key("sidebar").w(width).h_full().fill(p.sidebar);
     if folded {
         bar = bar.child(
             row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(
@@ -668,7 +673,7 @@ fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
     if active { button.fill(p.selected) } else { button.hover(p.t.hover) }
 }
 
-fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
+fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
     let (p, key) = (u.p, format!("nav-{}", hub.slug()));
     let mut item = rail_button(p, &key, hub.label(), active)
         .role("tab")
@@ -724,7 +729,7 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
     let query = &u.s.search_query;
     let label = kit::marked(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
     // Why a page is among the results, where its name doesn't say it.
-    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= FOUND;
+    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;
     let about = if u.s.searching() { pages::told_by(hub, query, fits) } else { None };
     item = item.h(if about.is_some() { 41.0 } else { 29.0 }).justify_start().px(space::S2).gap(10.0);
     let Some(about) = about else { return item.child(label).children(count) };
@@ -749,7 +754,7 @@ fn swatch(p: Paint, palette: Palette) -> El {
 }
 
 /// A setting that search found, with the page it is on.
-fn found_item(u: &Ui, found: Found) -> El {
+fn found_item(u: &Ui, found: Found, room: f32) -> El {
     let (p, row_key) = (u.p, found.row());
     // Its section, too, as a page may be called the same as what is on it.
     let place = match found.section {
@@ -761,7 +766,7 @@ fn found_item(u: &Ui, found: Found) -> El {
         section => format!("{} / {section}", found.hub.label()),
     };
     let query = &u.s.search_query;
-    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= FOUND;
+    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;
     let why = pages::found_in(&found, query, fits);
     // Only one of them where there is no room for both: the page, unless the other is what was looked for. Its
     // icon is that of the page, and the tooltip has all of it.

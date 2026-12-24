@@ -44,13 +44,9 @@ pub fn startup(s: &AppState) -> Vec<Entry> {
 pub fn apps(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsInstalledRow| {
         let call = |action| Call::new(action).with("id", r.id.clone());
+        let flip = call(Action::AppsSetStartup).with("on", !r.at_login);
         let entry = Entry::new(r.id.clone(), r.name.clone()).about(r.comment.clone()).mark(Mark::App(r.icon.clone()));
-        let entry = if r.at_login {
-            entry
-        } else {
-            entry.button(Button::run("Start at login", call(Action::AppsSetStartup).with("on", true)))
-        };
-        entry.button(Button::run("Open", call(Action::AppsOpen)))
+        entry.button(Button::run("Open", call(Action::AppsOpen))).switch("Starts at login", r.at_login, flip)
     })
 }
 

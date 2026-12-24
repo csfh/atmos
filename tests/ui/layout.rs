@@ -641,6 +641,33 @@ fn a_link_is_told_whole() {
     }
 }
 
+/// An app that starts at login is in both lists of apps, with the same switch.
+fn is_one_switch(hub: Hub, name: &str) -> bool {
+    hub == Hub::Applications && name.starts_with("Starts at login: ")
+}
+
+/// Whichever of the two is flipped, the same is asked for, and neither says something else than the other
+/// meanwhile.
+#[test]
+fn both_switches_of_an_app_are_one() {
+    let mut requests = Vec::new();
+    for list in ["apps.installed", "apps.startup"] {
+        let mut rt = app(machine(Hub::Applications), (1040.0, 3000.0));
+        let on = |rt: &Runtime<AppState>| {
+            let all = super::spoken(rt).into_iter().filter(|(node, _)| node["name"] == "Starts at login: Notes");
+            all.map(|(node, _)| node["states"].to_string().contains("\"checked")).collect::<Vec<_>>()
+        };
+        let before = on(&rt);
+        assert_eq!(before, [true, true]);
+        press(&mut rt, &format!("list {list} notes switch"));
+        let after = on(&rt);
+        assert!(after.len() == 2 && after[0] == after[1], "{list}: {after:?}");
+        requests.push(super::asked(&mut rt));
+    }
+    assert_eq!(requests[0], requests[1]);
+    assert_eq!(requests[0]["value"], json!({"id": "notes", "on": false}));
+}
+
 /// Without the row beside it, a name must say which of several things a control is for.
 #[test]
 fn no_two_controls_of_a_page_have_one_name() {
@@ -652,7 +679,8 @@ fn no_two_controls_of_a_page_have_one_name() {
             }
             let name = node["name"].as_str().unwrap_or("");
             assert!(!name.is_empty(), "{hub:?}: {} has no name", node["key"]);
-            assert!(names.insert((node["role"].to_string(), name.to_string())), "{hub:?}: {name} twice");
+            let new = names.insert((node["role"].to_string(), name.to_string()));
+            assert!(new || is_one_switch(hub, name), "{hub:?}: {name} twice");
         }
     }
 }
@@ -950,7 +978,8 @@ fn all_that_is_pressed_is_large_enough_and_has_its_own_name() {
                 if roles.contains(&role.as_str()) {
                     let name = node["name"].as_str().unwrap_or_default().to_string();
                     assert!(!name.trim().is_empty(), "{hub:?} at {width}: a {role} has no name: {node}");
-                    assert!(names.insert((role, name.clone())), "{hub:?} at {width}: “{name}” is there twice");
+                    let new = names.insert((role, name.clone()));
+                    assert!(new || is_one_switch(hub, &name), "{hub:?} at {width}: “{name}” is there twice");
                     seen += 1;
                 }
             }

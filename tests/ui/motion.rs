@@ -487,7 +487,7 @@ fn a_page_stays_where_it_is_pressed() {
             rt.wheel(700.0, 400.0, -130.0);
             settle(&mut rt);
         }
-        let button = "list apps.installed app02 button 0";
+        let button = "list apps.installed app02 switch";
         let top = |rt: &Runtime<AppState>| rect_of(rt, &format!("/{button}"))[1];
         press(&mut rt, button);
         if by_key {

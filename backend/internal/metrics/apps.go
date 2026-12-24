@@ -107,7 +107,7 @@ func appDirs(h *Host) []string {
 }
 
 func installedApps(h *Host) ([]Row, error) {
-	startup, err := h.List(h.Home(".config/autostart"))
+	atLogin, err := startsAtLogin(h)
 	if err != nil {
 		return nil, err
 	}
@@ -129,17 +129,32 @@ func installedApps(h *Host) ([]Row, error) {
 			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
 			}
-			on := false
-			if slices.Contains(startup, file) {
-				if auto, err := readEntry(h, h.Home(".config/autostart/"+file)); err == nil {
-					on = !auto.yes("Hidden")
-				}
-			}
-			rows = append(rows, Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": on})
+			rows = append(rows, Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": atLogin(file)})
 		}
 	}
 	sortRows(rows, "name", "id")
 	return rows, nil
+}
+
+// startsAtLogin tells whether a login starts what has this file. See startupApps.
+func startsAtLogin(h *Host) (func(file string) bool, error) {
+	dirs := []string{h.Home(".config/autostart"), "/etc/xdg/autostart"}
+	var files [2][]string
+	for i, dir := range dirs {
+		var err error
+		if files[i], err = h.List(dir); err != nil {
+			return nil, err
+		}
+	}
+	return func(file string) bool {
+		for i, dir := range dirs {
+			if slices.Contains(files[i], file) {
+				e, err := readEntry(h, path.Join(dir, file))
+				return err == nil && !e.yes("Hidden") && forHyprland(e)
+			}
+		}
+		return false
+	}, nil
 }
 
 // startupApps lists what a login starts from autostart folders. A user's file of the same name

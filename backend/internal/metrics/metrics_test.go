@@ -1071,3 +1071,38 @@ func TestWhyANetworkWasNotJoined(t *testing.T) {
 		}
 	}
 }
+
+// Both lists of apps say the same of one that the system itself starts at login, also once somebody has turned
+// that off.
+func TestAppsThatTheSystemStarts(t *testing.T) {
+	root := t.TempDir()
+	put := func(file, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(root+file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+file, []byte("[Desktop Entry]\nType=Application\n"+text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"on", "off", "gnome", "never"} {
+		put("/usr/share/applications/"+id+".desktop", "Name="+id+"\n")
+	}
+	for _, id := range []string{"on", "off", "gnome"} {
+		more := map[string]string{"gnome": "OnlyShowIn=GNOME;\n"}[id]
+		put("/etc/xdg/autostart/"+id+".desktop", "Name="+id+"\nExec=sh\n"+more)
+	}
+	h := metric.NewHost(root, time.Now())
+	put(strings.TrimPrefix(h.Home(".config/autostart/off.desktop"), root), "Hidden=true\n")
+	rows, err := installedApps(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, row := range rows {
+		got[row["id"].(string)] = row["at_login"].(bool)
+	}
+	if want := map[string]bool{"on": true, "off": false, "gnome": false, "never": false}; !maps.Equal(got, want) {
+		t.Errorf("they start at login: %v, not %v", got, want)
+	}
+}

@@ -4,8 +4,8 @@ use super::AppState;
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AppsInstalledRow, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To,
-    Value, Work, WorkspacesRulesRow,
+    Action, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To, Value, Work,
+    WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -193,13 +193,6 @@ impl AppState {
         // The same as a switch, on this page or on another.
         if let Some((what, of)) = self.switch_of(call) {
             return self.flip(call, what, &of);
-        }
-        if call.action == Action::AppsSetStartup {
-            // The same as the switch that the app gets by it.
-            let mut all = self.metrics.table::<AppsInstalledRow>().into_iter();
-            if let Some(app) = all.find(|r| call.args.iter().any(|(name, id)| *name == "id" && *id == *r.id)) {
-                return self.flip(call, "Starts at login", &app.name);
-            }
         }
         self.metrics.run(call);
         if call.action == Action::DisksEject {

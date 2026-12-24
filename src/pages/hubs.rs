@@ -455,7 +455,7 @@ page! { AGENTIC
 
 page! { APPLICATIONS
     "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
-    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").kept().item()]
+    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").heads("App", Switches("Starts at login")).kept().item()]
 }
 
 page! { SOFTWARE

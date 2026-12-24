@@ -1,7 +1,5 @@
 //! How metrics went over time.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use rune::tok::space;
 use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row, text};
 
@@ -18,6 +16,8 @@ const W: f32 = 720.0;
 /// Room for the scale beside a plot, the same for all so that their times are below each other.
 const SCALE: f32 = 60.0;
 const CARD_PAD: f32 = 14.0;
+/// In milliseconds.
+const HOUR: i64 = 60 * 60 * 1000;
 /// Room in a legend for `AMD Radeon RX 6900 XT hot spot 48 °C` and its dot.
 const COLUMN: f32 = 250.0;
 /// What marks a line where the pointer is.
@@ -121,7 +121,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         if let Some(x) = hovered.filter(|_| s.overlay.is_none()) {
             let pointed = Pointed::at(history, &lines, x);
             if s.by_keys {
-                spoken = Some(pointed.said(&lines, label, metric));
+                spoken = Some(pointed.said(history, &lines, label, metric));
             }
             let cross = format!("{key} cross");
             plot = plot.children(pointed.marks(p, &cross, p.t.text_secondary, width, top));
@@ -143,12 +143,12 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
             });
             let told = floating(p, col().key("chart-tip"))
                 .fill(p.menu)
-                .min_w(128.0)
+                .min_w((ago_width(history) + 20.0).max(128.0))
                 .px(10.0)
                 .py(space::S2)
                 .gap(space::S1)
                 .a11y_hidden()
-                .child(text(ago(pointed.time)).key("when").font(type_::STRONG).color(p.t.text))
+                .child(text(ago(history, pointed.time)).key("when").font(type_::STRONG).color(p.t.text))
                 .children(rows);
             u.layer.borrow_mut().push(pops(told, Vec2::new(0.0, 0.5), 0.0).anchored(
                 cross,
@@ -396,14 +396,14 @@ impl Pointed {
     }
 
     /// The same in words. `label` names a line that has no name of its own.
-    fn said(&self, lines: &[Line], label: &str, metric: Metric) -> String {
+    fn said(&self, history: &History, lines: &[Line], label: &str, metric: Metric) -> String {
         let one = |((name, _), value): (&Line, &Option<f64>)| {
             let name = if lines.len() == 1 { label } else { name };
             format!("{name} {}", value.map_or("not recorded".into(), |v| say(metric, v)))
         };
         let mut values: Vec<_> = lines.iter().zip(&self.values).map(one).collect();
         values.extend(self.highest.map(|v| format!("highest {}", say(metric, v))));
-        format!("{}: {}", ago(self.time), values.join(", "))
+        format!("{}: {}", ago(history, self.time), values.join(", "))
     }
 }
 
@@ -412,13 +412,33 @@ fn say(metric: Metric, value: f64) -> String {
     crate::pages::write(metric, &Value::Number(value))
 }
 
-/// How long ago a time was, closely enough to tell one reading from the next.
-fn ago(time: f64) -> String {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64();
-    match now - time / 1000.0 {
-        s if s < 60.0 => "Just now".into(),
-        s => format!("{} ago", Unit::Seconds.format(s)),
-    }
+/// How long before the end of a chart a time was, in the words of its axis and no closer than its readings
+/// tell: `36 minutes ago`, `12 hours 35 minutes ago`, `18 days 1 hour ago`.
+fn ago(history: &History, time: f64) -> String {
+    let minutes = ((history.to as f64 - time) / 60_000.0).max(0.0);
+    let parts = if history.step_ms < HOUR {
+        let minutes = minutes.round() as u64;
+        [(minutes / 60, "hour"), (minutes % 60, "minute")]
+    } else {
+        let hours = (minutes / 60.0).round() as u64;
+        [(hours / 24, "day"), (hours % 24, "hour")]
+    };
+    let said: Vec<_> = parts
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, unit)| format!("{n} {unit}{}", if n == 1 { "" } else { "s" }))
+        .collect();
+    if said.is_empty() { "Just now".into() } else { format!("{} ago", said.join(" ")) }
+}
+
+/// Room for any time of a chart, so that what tells it keeps its width on the way.
+fn ago_width(history: &History) -> f32 {
+    let longest = match history.to - history.from {
+        _ if history.step_ms >= HOUR => "28 days 20 hours ago",
+        length if length > HOUR => "20 hours 48 minutes ago",
+        _ => "48 minutes ago",
+    };
+    rune::text::advance(longest, type_::STRONG).ceil()
 }
 
 /// How far below the top of a plot a value is drawn.
@@ -608,6 +628,36 @@ mod tests {
             }
         }
         assert_eq!(strips(&[[0.0, 0.0]]).count(), 0);
+    }
+
+    #[test]
+    fn a_time_is_told_as_closely_as_the_readings_are() {
+        const MINUTE: i64 = 60 * 1000;
+        let to = 1_800_000_000_000;
+        for (span, before, want) in [
+            (Span::Hour, 0, "Just now"),
+            (Span::Hour, 20 * 1000, "Just now"),
+            (Span::Hour, 36 * MINUTE + 17_000, "36 minutes ago"),
+            (Span::Hour, HOUR, "1 hour ago"),
+            (Span::Day, 5 * MINUTE, "5 minutes ago"),
+            (Span::Day, 61 * MINUTE, "1 hour 1 minute ago"),
+            (Span::Day, 12 * HOUR + 35 * MINUTE, "12 hours 35 minutes ago"),
+            // As the axis says it.
+            (Span::Day, 24 * HOUR, "24 hours ago"),
+            (Span::Month, 15 * HOUR + 20 * MINUTE, "15 hours ago"),
+            (Span::Month, 18 * 24 * HOUR + HOUR, "18 days 1 hour ago"),
+            (Span::Month, 30 * 24 * HOUR, "30 days ago"),
+        ] {
+            let (length, steps) = span.steps();
+            let history = History { from: to - length, to, step_ms: length / i64::from(steps), ..History::default() };
+            assert_eq!(ago(&history, (to - before) as f64), want);
+            // Any other time takes no more room.
+            for minute in 0..length / MINUTE {
+                let said = ago(&history, (to - minute * MINUTE) as f64);
+                let width = rune::text::advance(&said, type_::STRONG);
+                assert!(width <= ago_width(&history).max(108.0) + 0.5, "{said}: {width}");
+            }
+        }
     }
 
     #[test]

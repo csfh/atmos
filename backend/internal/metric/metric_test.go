@@ -255,6 +255,41 @@ func TestAProgramThatReadsAFileIsAskedOnceForEachOfItsContents(t *testing.T) {
 	}
 }
 
+func TestANoIsKeptAsLongAsAYes(t *testing.T) {
+	dir := t.TempDir()
+	rules, runs := filepath.Join(dir, "rules"), filepath.Join(dir, "runs")
+	if err := os.Mkdir(rules, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e, now := NewEngine(nil, "", nil), time.Now()
+	asked := func(after time.Duration, script string, want bool, times int) {
+		t.Helper()
+		h := e.host(now.Add(after))
+		if got := h.AgreesWhile(h.SignOf(filepath.Join(dir, "nothing"), rules), "sh", "-c", `echo >> "$1"; `+script, rules, runs); got != want {
+			t.Fatalf("got %v, not %v", got, want)
+		}
+		if n, _ := os.ReadFile(runs); len(n) != times {
+			t.Fatalf("it ran %d times, not %d", len(n), times)
+		}
+	}
+	const rule = `[ -e "$0/rule" ]`
+	asked(0, rule, false, 1)
+	asked(2*time.Second, rule, false, 1)
+	if err := os.WriteFile(filepath.Join(rules, "rule"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked(4*time.Second, rule, true, 2)
+	asked(6*time.Second, rule, true, 2)
+	if err := os.Remove(filepath.Join(rules, "rule")); err != nil {
+		t.Fatal(err)
+	}
+	asked(8*time.Second, rule, false, 3)
+	asked(2*time.Minute, rule, false, 4)
+	// One that didn't get to answer is asked again.
+	asked(0, "kill -9 $$", false, 5)
+	asked(2*time.Second, "kill -9 $$", false, 6)
+}
+
 func TestReadsOnlyWhileWatchedAndStartsOver(t *testing.T) {
 	var reads atomic.Int64
 	m := Metric{Name: "a.b", Unit: Percent, When: Every(10 * time.Millisecond), Read: Share(func(*Host) (map[string]Counter, error) {

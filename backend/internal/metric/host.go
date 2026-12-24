@@ -3,6 +3,7 @@ package metric
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,6 +97,7 @@ type kept struct {
 
 type said struct {
 	words string
+	err   error
 	at    time.Time
 	sign  string
 }
@@ -110,19 +112,51 @@ func (k *kept) forget() {
 // file is the same: that is cheap to see, and starting it every other second isn't.
 func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
 	// Looked at first, or a change while it runs would go unnoticed.
-	sign := ""
-	if info, err := os.Stat(h.Path(file)); err == nil {
-		sign = fmt.Sprint(info.Size(), info.ModTime().UnixNano())
-		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-			sign += fmt.Sprint(" ", stat.Dev, stat.Ino)
-		}
-	}
+	sign, _ := h.signOf(file)
 	return h.CommandWhile(sign, name, args...)
+}
+
+// signOf is another one whenever something else is in a file, or in a folder whose files are only replaced.
+func (h *Host) signOf(file string) (string, bool) {
+	info, err := os.Stat(h.Path(file))
+	if err != nil {
+		return "", false
+	}
+	sign := fmt.Sprint(info.Size(), info.ModTime().UnixNano())
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+		sign += fmt.Sprint(" ", stat.Dev, stat.Ino)
+	}
+	return sign, true
+}
+
+// SignOf is the sign for CommandWhile of a program that several files are behind. One that isn't there is
+// also a sign, as long as it isn't.
+func (h *Host) SignOf(files ...string) string {
+	signs := make([]string, len(files))
+	for i, file := range files {
+		signs[i], _ = h.signOf(file)
+	}
+	return strings.Join(signs, "|")
 }
 
 // CommandWhile is Command for a program whose answer can only be another when the sign is. "" is no sign, and
 // then it is asked every time.
 func (h *Host) CommandWhile(sign, name string, args ...string) (string, error) {
+	return h.while(sign, func(err error) bool { return err == nil }, name, args...)
+}
+
+// AgreesWhile is whether a program that answers with its exit status says yes. A no is kept like a yes, while
+// the sign is the same. That it couldn't be asked is no answer, and isn't.
+func (h *Host) AgreesWhile(sign, name string, args ...string) bool {
+	answered := func(err error) bool {
+		var no refusal
+		return err == nil || errors.As(err, &no)
+	}
+	_, err := h.while(sign, answered, name, args...)
+	return err == nil
+}
+
+func (h *Host) while(sign string, keep func(error) bool, name string, args ...string) (string, error) {
 	if sign == "" || h.engine == nil || h.Pretending() {
 		return h.Command(name, args...)
 	}
@@ -131,10 +165,10 @@ func (h *Host) CommandWhile(sign, name string, args ...string) (string, error) {
 	last, ok := k.said[line]
 	k.mu.Unlock()
 	if age := h.Now.Sub(last.at); ok && last.sign == sign && age >= 0 && age < still {
-		return last.words, nil
+		return last.words, last.err
 	}
 	words, err := h.Command(name, args...)
-	if err != nil {
+	if !keep(err) {
 		return words, err
 	}
 	k.mu.Lock()
@@ -142,8 +176,8 @@ func (h *Host) CommandWhile(sign, name string, args ...string) (string, error) {
 	if k.said == nil {
 		k.said = map[string]said{}
 	}
-	k.said[line] = said{words: words, at: h.Now, sign: sign}
-	return words, nil
+	k.said[line] = said{words: words, err: err, at: h.Now, sign: sign}
+	return words, err
 }
 
 // Collecting is whether atmosd reads in the background for its history.

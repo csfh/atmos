@@ -108,7 +108,7 @@ func fixedHours(zone string) (int, bool) {
 // zones offers each time zone once, by its present name: those of a place by their city, after them
 // those with a fixed distance to UTC, and last a few that are only codes.
 func zones(h *Host) ([]Option, error) {
-	out, err := h.Command("timedatectl", "list-timezones")
+	out, err := h.CommandOf("/usr/share/zoneinfo/tzdata.zi", "timedatectl", "list-timezones")
 	if err != nil {
 		return nil, err
 	}

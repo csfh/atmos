@@ -205,15 +205,27 @@ func (h *Host) run(d Do) (string, error) {
 	case d.Name == "pkexec" && errors.As(err, &exit) && exit.ExitCode() == 127:
 		return "", NotAllowed
 	}
+	errors.As(err, &exit)
 	for _, all := range []string{problem.String(), out.String()} {
 		if text := complaint(name, all); text != "" {
-			return "", errors.New(text)
+			return "", refused(exit, errors.New(text))
 		}
 	}
-	if exit != nil || errors.As(err, &exit) {
-		return "", fmt.Errorf("%s failed without giving a reason (%s)", name, exit)
+	if exit != nil {
+		return "", refused(exit, fmt.Errorf("%s failed without giving a reason (%s)", name, exit))
 	}
 	return "", fmt.Errorf("%s: %w", name, err)
+}
+
+// refusal is the error of a program that ran to its end, which for some is how they say no.
+type refusal struct{ error }
+
+func refused(exit *exec.ExitError, err error) error {
+	// One that was stopped from outside has no exit code.
+	if exit != nil && exit.ExitCode() > 0 {
+		return refusal{err}
+	}
+	return err
 }
 
 var (

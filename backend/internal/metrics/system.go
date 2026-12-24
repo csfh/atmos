@@ -15,6 +15,9 @@ import (
 
 var hostnameShape = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 
+// formatFiles are what Omarchy knows of regional formats.
+var formatFiles = []string{omarchyShare + "default/i18n/locales.json", omarchyShare + "default/i18n/regions.json", omarchyShare + "default/i18n/format-samples.json"}
+
 func init() {
 	Register(Text{
 		Name: "system.hostname", On: Every(5 * time.Second), Keep: NoHistory,
@@ -46,7 +49,7 @@ func init() {
 		Name: "system.formats", On: Every(5 * time.Second), Keep: NoHistory,
 		Find: func(h *Host) ([]Option, error) {
 			options := []Option{opt("default", "Same as the language")}
-			out, err := h.Command("omarchy-region-formats", "list")
+			out, err := h.CommandWhile(h.SignOf(formatFiles...), "omarchy-region-formats", "list")
 			for l := range strings.Lines(out) {
 				if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) >= 2 {
 					options = append(options, opt(f[0], f[1]))
@@ -54,7 +57,11 @@ func init() {
 			}
 			return options, err
 		},
-		Read:  func(h *Host) (string, error) { return line(h, "omarchy-region-formats") },
+		Read: func(h *Host) (string, error) {
+			sign := h.SignOf(append(formatFiles, h.Home(".config/uwsm/env.d/51-omarchy-region"))...)
+			out, err := h.CommandWhile(sign, "omarchy-region-formats")
+			return strings.TrimSpace(out), err
+		},
 		Write: func(h *Host, code string) error { return slowly(h, "omarchy-region-formats", code) },
 	})
 	Register(Timeseries{
@@ -224,11 +231,11 @@ func init() {
 		return "Enter your new password in the terminal window that opens.", inTerminal(h, "passwd")
 	}})
 	Register(Toggle{
-		Name: "security.passwordless_sudo", On: Every(5 * time.Second), Keep: NoHistory,
+		Name: "security.passwordless_sudo", On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
-			// It answers with its exit status, and prints when it ends.
-			_, err := h.Command("omarchy-sudo-passwordless", "--active")
-			return err == nil, nil
+			// It answers with its exit status, and prints when it ends. It asks sudo, which takes a while and
+			// can only say something else after its rules have changed: also when time is up, a rule goes.
+			return h.AgreesWhile(h.SignOf("/etc/sudoers", "/etc/sudoers.d"), "omarchy-sudo-passwordless", "--active"), nil
 		},
 	})
 	for name, command := range map[string]string{

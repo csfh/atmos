@@ -14,7 +14,7 @@ use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
-    pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar,
+    pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -103,7 +103,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let weight = if dialog.danger { Weight::Danger } else { Weight::Strong };
     let busy = matches!(dialog.step, Step::Sent(_));
     let accept = if replaces.is_some() { "Replace" } else { &dialog.button };
-    let waits = text("Working…").key("busy").font(type_::HINT).color(p.t.text_secondary).enter_delay(0.4);
+    let waits = working(p, "Working…", type_::HINT);
     // At the other side, as it takes nothing of what was typed.
     let reset = dialog.target.lever().and_then(|lever| {
         let usual = Scale::of(lever.metric).usual.filter(|usual| s.level(&lever) != Some(*usual))?;

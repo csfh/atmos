@@ -217,6 +217,12 @@ pub static COPY: Icon = Icon {
     view: 24.0,
     body: r#"<path d="M11 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
+/// Most of a circle, which turns while something is being done.
+pub static WORKING: Icon = Icon {
+    name: "atmos-working",
+    view: 24.0,
+    body: r#"<path d="M21 12a9 9 0 1 1-6.22-8.56" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>"#,
+};
 pub static CHECK: Icon = Icon {
     name: "check",
     view: 24.0,

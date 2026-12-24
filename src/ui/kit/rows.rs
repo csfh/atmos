@@ -11,7 +11,7 @@ use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
 use super::words::{bare, marked, news, one_line, prose, prose_to_copy, prose_within, sentence, together};
-use super::{ROW_PAD, Ringed, Ui, skeleton_line};
+use super::{ROW_PAD, Ringed, Ui, skeleton_line, working};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
@@ -271,9 +271,7 @@ fn led_row(
     let mut title = row().key("title").gap(6.0).center_y().w_full().transition(Transition::none());
     title = title.child(name.font(type_::STRONG).color(p.t.text).shrink().min_w(0.0).transition(Transition::none()));
     if progress.busy() && progress.says.is_none() {
-        // Most changes take a few milliseconds; the word is for those that don't.
-        title =
-            title.child(text("Working…").key("busy").font(type_::CAPTION).color(p.t.text_secondary).enter_delay(0.4));
+        title = title.child(working(p, "Working…", type_::CAPTION));
     }
     let (mut outcome, mut under) = (progress.line(p, key), None);
     let below = progress.below();

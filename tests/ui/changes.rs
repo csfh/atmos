@@ -1198,3 +1198,28 @@ fn the_log_asks_for_the_names_it_needs() {
     rt.state.open(Hub::Home);
     assert!(!follows(&rt, Metric::DefaultsEditor), "only where the log is");
 }
+
+/// A circle turns beside "Working…", so that something slow doesn't look stuck. It goes with the words, and
+/// moves nothing in its row.
+#[test]
+fn a_circle_turns_while_something_is_done() {
+    let mut rt = app(machine(Hub::Windows), (1040.0, 1600.0));
+    let before = rect_of(&rt, "/windows.blur");
+    let circle = |rt: &Runtime<AppState>| {
+        rt.elements().iter().find(|e| e.path.ends_with("/busy/circle")).map(|e| (e.path.clone(), e.rect))
+    };
+    assert!(circle(&rt).is_none());
+    press(&mut rt, "windows.blur");
+    let (path, [_, y, w, h]) = circle(&rt).expect("a circle");
+    assert!(path.contains("windows.blur") && w == h, "{path} {w} {h}");
+    let [_, top, _, high] = rect_of(&rt, "/busy/says");
+    assert!(((y + h / 2.0) - (top + high / 2.0)).abs() < 1.0, "it stands beside the middle of the words");
+    assert_eq!(rect_of(&rt, "/windows.blur"), before);
+    // Only the words are read out.
+    assert!(!rt.accessibility_json().to_string().contains("circle"));
+
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(circle(&rt).is_none());
+}

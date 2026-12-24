@@ -1,7 +1,7 @@
-//! What stands in for something that is being read.
+//! What stands in for something that is being read, or tells that something is being done.
 
 use rune::tok::{TextStyle, space};
-use rune::{El, LoopSpec, col, el, row, text};
+use rune::{El, LoopSpec, col, el, icon, row, text};
 
 use super::rows::{ICON, ICON_GAP, LOW_ROW, NOTE_PAD, Progress, TALL_ROW, setting_row};
 use super::surfaces::rows;
@@ -9,6 +9,7 @@ use super::{CONTROL, ROW_PAD, SWITCH, Ui, safe};
 use crate::metrics::{Kind, Metric, Unit};
 use crate::prefs::Room;
 use crate::theme::{Paint, radius, type_};
+use crate::ui::icons;
 
 /// Makes `e` a placeholder for what is being read. Most readings are there at once, so it waits
 /// a moment before it shows. It begins at its strongest: most are gone before they would get there, and
@@ -16,6 +17,15 @@ use crate::theme::{Paint, radius, type_};
 pub fn placeholder(p: Paint, e: El) -> El {
     const PULSE: LoopSpec = LoopSpec::opacity(2.0, 0.0, 1.0, 0.5);
     e.fill(p.blank).role("image").label("Reading").looping(PULSE).enter_delay(0.15)
+}
+
+/// Tells that something is being done, such as "Working…". Most changes take a few milliseconds; this is for
+/// those that don't, so it waits before it shows. With less motion its circle stands still.
+pub fn working(p: Paint, says: &str, font: TextStyle) -> El {
+    const TURN: LoopSpec = LoopSpec::rotation(1.0);
+    let circle = icon(&icons::WORKING, 12.0).key("circle").color(p.t.text_secondary).looping(TURN).a11y_hidden();
+    let says = text(says).key("says").font(font).color(p.t.text_secondary);
+    row().key("busy").gap(space::S1).center_y().child(circle).child(says).enter_delay(0.4)
 }
 
 /// A placeholder of this size.

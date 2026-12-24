@@ -717,8 +717,7 @@ fn choice_card(
         _ => None,
     };
     // Omarchy takes a moment, for a theme more than one.
-    let busy = (work == Some(&Work::Busy))
-        .then(|| text(going).key("busy").font(type_::CAPTION).color(p.t.text_secondary).enter_delay(0.4));
+    let busy = (work == Some(&Work::Busy)).then(|| kit::working(p, going, type_::CAPTION));
     col()
         .key(key)
         .role("gridcell")

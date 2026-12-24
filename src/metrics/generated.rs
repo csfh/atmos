@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "7d5bbfbd6b12";
+pub const CATALOGUE: &str = "d3df625ca70e";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -2002,6 +2002,7 @@ pub struct WorkspacesOpenRow {
     pub name: String,
     pub display: String,
     pub windows: f64,
+    pub apps: String,
 }
 
 impl Row for WorkspacesOpenRow {

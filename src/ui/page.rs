@@ -1261,7 +1261,9 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     // One picker fits beside the name. More get a line each.
     let several = entry.picks.len() > 1;
     if let [only] = &entry.picks[..] {
-        control = control.child(pick(only));
+        // In a very narrow row it gives way before the switch after it leaves the card, by as much as the others.
+        let room = u.left_beside(if beside.switches { SWITCH_ROOM } else { 0.0 });
+        control = control.child(pick(only).w(u.control_width().min(room)).shrink().min_w(0.0));
         if beside.switches && entry.switch.is_none() && entry.locked.is_none() {
             // Where others have their switch, so that the pickers of the list line up.
             control = control.mr(SWITCH_ROOM);

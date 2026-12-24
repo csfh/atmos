@@ -119,7 +119,7 @@ impl Ui<'_> {
     }
 
     /// What a row has left beside its name and something this wide.
-    fn left_beside(&self, taken: f32) -> f32 {
+    pub fn left_beside(&self, taken: f32) -> f32 {
         self.name_beside(taken) - NAME
     }
 

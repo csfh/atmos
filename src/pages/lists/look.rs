@@ -136,13 +136,14 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
     names.extend(rules.iter().map(|r| r.workspace.clone()).filter(|w| w.parse().is_ok_and(|n: u32| n > 10)));
     let entry = |name: String| {
         let rule = rules.iter().find(|r| r.workspace == name);
-        let windows = open.iter().find(|w| w.name == name).map_or(0.0, |w| w.windows);
+        let (windows, apps) = open.iter().find(|w| w.name == name).map_or((0.0, ""), |w| (w.windows, w.apps.as_str()));
         let detail = match windows as u32 {
             // It has as many lines as with windows, so that nothing below it moves as they come and go.
             0 => "No windows".into(),
             1 => "1 window".into(),
             n => format!("{n} windows"),
         };
+        let detail = if windows > 0.0 && !apps.is_empty() { format!("{detail} · {apps}") } else { detail };
         let display = rule.map_or("", |r| r.display.as_str());
         let persistent = rule.is_some_and(|r| r.persistent);
         let entry = Entry::new(name.clone(), format!("Workspace {name}")).detail(detail);

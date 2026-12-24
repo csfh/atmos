@@ -1739,3 +1739,18 @@ fn a_secret_variable_is_not_shown() {
     hides(&rt);
     assert!(texts(&rt).iter().any(|text| text == "API_KEY is set again"), "{:?}", texts(&rt));
 }
+
+/// Which apps are on a workspace is told beside how many windows it has. Where that isn't known, only the number.
+#[test]
+fn a_workspace_tells_its_apps() {
+    let mut rt = app(machine(Hub::Workspaces), (1040.0, 1200.0));
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|text| text == what);
+    assert!(says(&rt, "1 window · Firefox"), "{:?}", texts(&rt));
+    assert!(says(&rt, "3 windows · Firefox, mail.example.com, org.example.Terminal"));
+    assert!(says(&rt, "No windows"));
+    let rows = vec![json!({"name": "1", "display": "eDP-1", "windows": 2, "apps": ""})];
+    rt.state.metrics.put(Metric::WorkspacesOpen, Reading { rows, ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(says(&rt, "2 windows"));
+}

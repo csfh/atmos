@@ -166,6 +166,48 @@
       "windows": 1
     }
   ],
+  "clients": [
+    {
+      "class": "org.example.Terminal",
+      "mapped": true,
+      "workspace": {
+        "id": 2,
+        "name": "2"
+      }
+    },
+    {
+      "class": "firefox",
+      "mapped": true,
+      "workspace": {
+        "id": 2,
+        "name": "2"
+      }
+    },
+    {
+      "class": "firefox",
+      "mapped": true,
+      "workspace": {
+        "id": 1,
+        "name": "1"
+      }
+    },
+    {
+      "class": "chrome-mail.example.com__inbox-Default",
+      "mapped": true,
+      "workspace": {
+        "id": 2,
+        "name": "2"
+      }
+    },
+    {
+      "class": "gone",
+      "mapped": false,
+      "workspace": {
+        "id": 1,
+        "name": "1"
+      }
+    }
+  ],
   "workspacerules": [
     {
       "workspaceString": "4",

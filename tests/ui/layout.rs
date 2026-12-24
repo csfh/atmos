@@ -719,6 +719,37 @@ fn a_page_looks_the_same_however_it_got_its_size() {
     assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// It is so at once: nothing fades or moves there, or the sidebar and the folded one would be seen through
+/// each other.
+#[test]
+fn a_window_that_changes_its_size_lands_at_once() {
+    let seen = |rt: &Runtime<AppState>| {
+        // The dot at the top beats all the time.
+        let all = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && !e.path.contains("/live/dot/"));
+        // The colors too: the red dot of the folded sidebar was a red bar on its way to a number.
+        let tone = |c: rune::Color| (c.a > 0.02).then(|| c.hex());
+        all.map(|e| (e.path, e.rect.map(f32::round), (e.opacity * 100.0).round(), tone(e.fill))).collect::<Vec<_>>()
+    };
+    let mut wrong = Vec::new();
+    for hub in [Hub::Home, Hub::Windows, Hub::Appearance, Hub::Services] {
+        let mut rt = app(machine(hub), (1040.0, 720.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        for width in [620.0, 1040.0, 800.0, 560.0, 1300.0] {
+            rt.set_viewport((width, 720.0), 1.0);
+            // The sidebar goes to the open page with the second frame, without a glide.
+            (0..2).for_each(|_| _ = rt.frame(1.0 / 60.0));
+            let at_once = seen(&rt);
+            settle(&mut rt);
+            let then = seen(&rt);
+            if let Some((got, want)) = at_once.iter().zip(&then).find(|(got, want)| got != want) {
+                wrong.push(format!("{hub:?} in {width}: {got:?}, later {want:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.join("\n"));
+}
+
 /// How wide the page is said to be is how wide it is.
 #[test]
 fn the_width_of_the_page_is_known() {

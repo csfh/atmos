@@ -443,7 +443,7 @@ fn the_sidebar_counts_what_needs_attention() {
     assert!((row[0] + row[2] - count[0] - count[2] - 8.0).abs() < 1.0, "{row:?} {count:?}");
     // Folded there is room for a dot.
     let rt = open(&["Hyprland 1"], 600.0);
-    let (row, dot) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble"));
+    let (row, dot) = (rect_of(&rt, "nav-sentinel"), rect_of(&rt, "nav-sentinel/trouble-dot"));
     assert!(dot[0] > row[0] && dot[0] + dot[2] < row[0] + row[2] && badge(&rt).len() == 1, "{row:?} {dot:?}");
     assert_eq!(told(&rt), "1 thing needs attention");
     for width in [1040.0, 600.0] {

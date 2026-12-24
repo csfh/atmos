@@ -35,6 +35,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.instant();
         tx.set_title(format!("{} – Atmos", s.active_hub.label()));
     }
+    s.room_before = s.room.get();
     reveal(s, tx);
     if s.pages_shown.get() == Some(Pages::Folded) && !s.search_open {
         // The field left with the focus, and Rune only takes it from one that is there.

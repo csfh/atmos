@@ -58,6 +58,9 @@ pub struct AppState {
     pub revealed: Option<(Hub, Pages)>,
     /// How the sidebar lists the pages, as last drawn, or none while it lists what a search found.
     pub pages_shown: Cell<Option<Pages>>,
+    /// How large the window is, and how large it was in the frame before.
+    pub room: Cell<Option<(f32, f32)>>,
+    pub room_before: Option<(f32, f32)>,
     /// The page that the title of the window names, for whoever looks for it among others.
     pub titled: Option<Hub>,
     /// When that was, on Rune's clock.
@@ -233,6 +236,8 @@ impl Default for AppState {
             titled: None,
             opened_at: 0.0,
             pages_shown: Cell::new(None),
+            room: Cell::new(None),
+            room_before: None,
             sought: None,
             landing: None,
             arriving: false,

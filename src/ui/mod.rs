@@ -112,6 +112,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     });
     let zoomed =
         el().key("atmos-window").child(window).children(opened.into_iter().flatten()).children(u.layer.into_inner());
+    // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
+    // be seen through each other.
+    s.room.set(room);
+    let resized = s.room_before.is_some_and(|before| Some(before) != room);
+    let zoomed = if resized { zoomed.instant_changes() } else { zoomed };
     // Laid out in a window as much smaller as everything is then drawn larger, about the middle.
     let zoomed = match room {
         Some((w, h)) if zoom != 1.0 => {
@@ -696,8 +701,9 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
         item = item.description(pages::need_attention(troubles));
     }
     if folded {
-        // At the corner of the icon, with a rim that sets it off.
-        let dot = || el().key("trouble").size(9.0, 9.0).absolute(27.0, 6.0).radius(4.5);
+        // At the corner of the icon, with a rim that sets it off. It isn't named as the number is, or it would
+        // turn into that as the window gets wider: a red bar on the way.
+        let dot = || el().key("trouble-dot").size(9.0, 9.0).absolute(27.0, 6.0).radius(4.5);
         let dot = (troubles > 0).then(|| dot().fill(p.danger).border(1.5, p.sidebar).a11y_hidden());
         return named(u, item.children(dot), &key, hub.label());
     }

@@ -348,12 +348,13 @@ pub fn span(u: &Ui) -> El {
 
 // Look
 
-/// How many themes show before "Show all".
-const THEMES: usize = 9;
+/// How many themes show before "Show all": whole rows, whether there are three beside each other or two.
+const THEMES: (usize, usize) = (9, 8);
 
 /// The installed themes as small windows painted in their own colors, the active one first.
 fn themes(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
+    let few = u.columns(THEMES.0, THEMES.1);
     let mut all = s.metrics.table::<AppearanceThemesRow>();
     let now = s.metrics.text(Metric::AppearanceTheme).unwrap_or_default().to_string();
     if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
@@ -368,10 +369,10 @@ fn themes(u: &Ui) -> El {
                 .child(skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0))
         };
         // As many as the last time. Omarchy comes with more than show at first.
-        let count = s.prefs.lists.get(Metric::AppearanceThemes.name()).map_or(THEMES + 1, |room| room.rows);
-        let blanks = grid("themes", u.columns(3, 2), (0..THEMES.min(count.max(1))).map(blank));
+        let count = s.prefs.lists.get(Metric::AppearanceThemes.name()).map_or(few + 1, |room| room.rows);
+        let blanks = grid("themes", u.columns(3, 2), (0..few.min(count.max(1))).map(blank));
         let more = || row().key("more").w_full().justify_center().child(skeleton(p, "reading", 120.0, CONTROL));
-        return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > THEMES).then(more));
+        return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > few).then(more));
     }
     if all.is_empty() || now.is_empty() {
         let said =
@@ -386,7 +387,7 @@ fn themes(u: &Ui) -> El {
     let lead = first.slug.clone();
     all.insert(0, first);
     let count = all.len();
-    let shown = if s.shown.contains_key("themes") { count } else { THEMES.min(count) };
+    let shown = if s.shown.contains_key("themes") { count } else { few.min(count) };
     let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
     all.truncate(shown);
     // How a change went is told on the card that was picked, if it shows.
@@ -409,7 +410,7 @@ fn themes(u: &Ui) -> El {
     // much, so these are cells, which wait for Space.
     out = out.child(grid("themes", u.columns(3, 2), cards).role("grid").label("Theme").focus_group());
     // Without a next one all of them show.
-    out.children((count > THEMES).then(|| {
+    out.children((count > few).then(|| {
         let which = next.map_or(Rest::Fewer, Rest::More);
         kit::rest(p, "themes", count, "themes", which)
     }))

@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use super::{BLUE, app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, write};
+use super::{BLUE, app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, unread, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Lever;
 use atmos::{AppState, Hub};
@@ -659,5 +659,24 @@ fn a_layout_set_elsewhere_can_be_changed() {
             press(&mut rt, "windows.layout-dwindle");
             assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.layout", "value": "dwindle"}));
         }
+    }
+}
+
+/// The themes that show at first fill their rows at any width, also while they are being read.
+#[test]
+fn no_place_stays_empty_among_the_first_themes() {
+    for (width, first) in [(1040.0, 9), (560.0, 8)] {
+        let previews = |s: AppState| {
+            let all = app(s, (width, 1600.0)).elements();
+            all.iter().filter(|e| e.path.contains("/themes/theme-") && e.path.ends_with("/preview")).count()
+        };
+        assert_eq!(previews(unread(Hub::Appearance, Default::default())), first, "{width}, being read");
+
+        let mut s = machine(Hub::Appearance);
+        let theme = |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": true});
+        let table = json!({"state": "ok", "at": 1, "rows": (0..20).map(theme).collect::<Vec<_>>()});
+        s.metrics.put(Metric::AppearanceThemes, serde_json::from_value(table).unwrap());
+        s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t00".into())));
+        assert_eq!(previews(s), first, "{width}");
     }
 }

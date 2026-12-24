@@ -418,7 +418,7 @@ impl AppState {
     pub fn ask_text(&mut self, metric: Metric, label: &str) {
         let (title, body) = match pages::is_folder(metric) {
             // Its label is a sentence already: "Save screenshots in".
-            true => (label.into(), instead_of_picker("the path of a folder, for example ~/Pictures")),
+            true => (label.into(), instead_of_picker("the path of a folder, for example `~/Pictures`")),
             false => (format!("Change {}", label.to_lowercase()), pages::hint(metric).into()),
         };
         self.ask(Dialog {
@@ -470,7 +470,7 @@ impl AppState {
     fn ask_path(&mut self, title: &str, asks: Asks, call: Call) {
         let (button, path, what) = match asks {
             Asks::Open(kinds) => {
-                let example = kinds.first().map_or(String::new(), |kind| format!(", for example ~/example.{kind}"));
+                let example = kinds.first().map_or(String::new(), |kind| format!(", for example `~/example.{kind}`"));
                 ("Use file", String::new(), format!("the path of a {} file{example}", endings(kinds)))
             }
             Asks::Save(name) => ("Save", format!("~/{name}"), "where to save the file".into()),

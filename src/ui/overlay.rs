@@ -13,7 +13,7 @@ use crate::state::{AppState, Dialog, Field, Step, Toast};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe, scrim,
-    sentence, slider_steps, together, told_whole,
+    sentence, slider_steps, told_whole,
 };
 use crate::ui::{LANDING, icons};
 
@@ -35,7 +35,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .scroll_edge_fade(12.0)
         .scroll_margin(space::S3);
     let title = text(dialog.title.clone()).key("title").role("heading").level(2).font(type_::HEADING);
-    let says = text(together(&dialog.body)).key("text").font(type_::BODY).color(p.t.text_secondary).wrap_anywhere();
+    let says = prose(p, &dialog.body).key("text").font(type_::BODY).color(p.t.text_secondary).wrap_anywhere();
     body = body.child(
         col()
             .key("about")
@@ -114,7 +114,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .role(if dialog.fields.is_empty() { "alertdialog" } else { "dialog" })
         .label(dialog.title.clone())
         // What it is about to do is read as it opens, not only by who looks for it.
-        .description(dialog.body.clone())
+        .description(bare(&dialog.body))
         .w_full()
         .max_w(400.0)
         .max_h(u.cx.layout_with("atmos-window", |[_, _, _, h]| h - 2.0 * EDGE).unwrap_or(f32::MAX))

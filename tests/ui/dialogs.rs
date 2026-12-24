@@ -354,6 +354,14 @@ fn a_typed_path_is_explained() {
         press(&mut rt, button);
         let said = texts(&rt).into_iter().find(|t| t.contains("didn't open")).unwrap_or_else(|| panic!("{button}"));
         assert!(said.ends_with(says), "{said}");
+        // An example is on one line.
+        let drawn = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.path.ends_with("/dialog/body/about/text"))
+            .and_then(|e| e.text)
+            .unwrap();
+        assert!(!drawn.contains("~/") || drawn.contains("~/\u{2060}example."), "{drawn:?}");
     }
 }
 

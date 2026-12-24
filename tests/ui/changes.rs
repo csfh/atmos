@@ -477,7 +477,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     assert_eq!(about(&rt, "list network.wifi_networks Cafe button 0"), "Weak · Open to anyone");
     assert_eq!(about(&rt, "open-security"), Hub::Security.description());
     let rt = app(machine(Hub::Appearance), (1040.0, 6000.0));
-    assert_eq!(about(&rt, "appearance.text_size-slider"), "Used in the bar, menus, and this window.");
+    assert_eq!(about(&rt, "appearance.text_size-slider"), "Used in the bar, menus, terminals, and many apps.");
     assert_eq!(about(&rt, "swatches"), "Used by GTK apps, but not by Atmos.");
 
     // A switch is its whole row, whose words would be read a second time.

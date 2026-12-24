@@ -143,6 +143,17 @@ pub fn is_idle(s: &AppState, note: &str) -> bool {
     }
 }
 
+/// What is to be known of a setting on a machine like this one, in place of what is said on others.
+pub fn told_here(s: &AppState, metric: Metric) -> Option<&'static str> {
+    let battery = || match s.metrics.get(Metric::BatteryCharge).state {
+        // As it was the last time.
+        State::Pending => !s.prefs.missing.contains_key(Metric::BatteryCharge.name()),
+        state => state != State::Unavailable,
+    };
+    // Omarchy changes to the other one as the machine is plugged in or unplugged.
+    (metric == Metric::PowerProfile && battery()).then_some("Remembered separately for battery and wall power.")
+}
+
 /// Why the value of a setting isn't what counts now, which its row says in place of what it is for.
 pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     if metric == Metric::CaptureRecordingSound {

@@ -695,6 +695,28 @@ fn a_dock_that_is_never_shown_says_so() {
     assert_eq!(["always", "first-app", "hidden", "off"].map(said), [0, 0, 0, 2]);
 }
 
+/// With a battery there are two power profiles, and Omarchy changes from one to the other. Until the battery is
+/// read, it is as it was the last time.
+#[test]
+fn a_laptop_remembers_two_power_profiles() {
+    let said = |state: State, missing: bool| {
+        let mut s = machine(Hub::Power);
+        let known = single(state, Value::Number(80.0));
+        s.metrics.put(Metric::BatteryCharge, known);
+        s.prefs.missing.clear();
+        if missing {
+            s.prefs.missing.insert(Metric::BatteryCharge.name().into(), "no battery".into());
+        }
+        let texts = texts(&app(s, (1040.0, 2000.0)));
+        let says = |words: &str| texts.iter().any(|t| plain(t) == words);
+        let two = says("Remembered separately for battery and wall power.");
+        assert_ne!(two, says("Balances speed and power use."), "{texts:?}");
+        two
+    };
+    assert!(said(State::Ok, false) && said(State::Stale, false));
+    assert!(!said(State::Unavailable, false) && !said(State::Pending, true));
+}
+
 /// Nothing is seen of what a hidden bar looks like. What is for a bar on another side says that instead, and the
 /// side still counts: panels that are opened with a shortcut appear there.
 #[test]

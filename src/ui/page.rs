@@ -436,6 +436,7 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
 pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let (s, p, key) = (u.s, u.p, metric.name());
     let below = pages::is_a_list(metric);
+    let hint = pages::told_here(s, metric).unwrap_or(hint);
     if u.reading(metric) {
         return match below {
             true => list_row(u, metric, label, None),

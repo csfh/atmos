@@ -154,7 +154,7 @@ page! { APPEARANCE
     "App icons" [Item::Draw(Drawing::IconSets, &[M::AppearanceIcons, M::AppearanceIconSets])]
     "Fonts and text" [
         set(M::AppearanceFont, "Font", "Used in terminals, the bar, and menus."),
-        set(M::AppearanceTextSize, "Text size", "Used in the bar, menus, and this window."),
+        set(M::AppearanceTextSize, "Text size", "Used in the bar, menus, terminals, and many apps."),
     ]
     "Boot and login" [run(Action::SystemBootColors, "Boot and login screens", "Applies the theme's colors to them. Asks for your password.", "Apply colors").item()]
     "Related" [Item::Link(Hub::Accessibility)]

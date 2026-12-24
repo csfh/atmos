@@ -10,11 +10,23 @@ const TIMES: [f64; 17] = [
     7200.0,
 ];
 
+/// See [`Scale::usual`]. Those of the kernel are Linux's own, and of the files that can be watched Arch's.
+pub const USUAL: [(Metric, f64); 6] = [
+    (Metric::InputSensitivity, 0.0),
+    (Metric::TweaksSwappiness, 60.0),
+    (Metric::TweaksCachePressure, 100.0),
+    (Metric::TweaksDirtyBackground, 10.0),
+    (Metric::TweaksDirtyRatio, 20.0),
+    (Metric::TweaksFileWatches, 524_288.0),
+];
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Scale {
     pub min: f64,
     pub max: f64,
     pub step: f64,
+    /// What it is unless somebody changes it, where the page says that. The slider shows where it is.
+    pub usual: Option<f64>,
     /// The only values to choose from, spread evenly, for what isn't even itself.
     stops: Vec<f64>,
 }
@@ -22,13 +34,14 @@ pub struct Scale {
 impl Scale {
     pub fn of(metric: Metric) -> Scale {
         let (min, max, step) = metric.range().unwrap_or((0.0, 1.0, 1.0));
-        Scale::new(min, max, step, metric.unit() == Some(Unit::Seconds) && max >= 3600.0)
+        let usual = USUAL.iter().find(|(of, _)| *of == metric).map(|(_, usual)| *usual);
+        Scale { usual, ..Scale::new(min, max, step, metric.unit() == Some(Unit::Seconds) && max >= 3600.0) }
     }
 
     fn new(min: f64, max: f64, step: f64, times: bool) -> Scale {
         let fits = |v: &f64| (min..=max).contains(v) && (v - min) % step == 0.0;
         let stops = if times { TIMES.into_iter().filter(fits).collect() } else { Vec::new() };
-        Scale { min, max, step, stops }
+        Scale { min, max, step, usual: None, stops }
     }
 
     /// How far along a value is, from 0 to 1. One that isn't a stop is between two.
@@ -49,6 +62,11 @@ impl Scale {
             return self.snap(self.min + place * (self.max - self.min));
         }
         self.stops[(place * (self.stops.len() - 1) as f64).round() as usize]
+    }
+
+    /// As [`Scale::at`], but near what is usual it is that: `near` is how near, as a share of the slider.
+    pub fn caught(&self, place: f64, near: f64) -> f64 {
+        self.usual.filter(|usual| (self.place(*usual) - place).abs() <= near).unwrap_or_else(|| self.at(place))
     }
 
     /// The value some steps up or down from one.

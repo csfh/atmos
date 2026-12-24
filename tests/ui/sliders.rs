@@ -48,7 +48,7 @@ fn a_slider_is_filled_from_zero() {
         (
             part(&rt, "fill").unwrap(),
             part(&rt, "track").unwrap(),
-            part(&rt, "zero").map(middle),
+            part(&rt, "usual").map(middle),
             part(&rt, "knob").map(middle).unwrap(),
         )
     };
@@ -367,4 +367,54 @@ fn a_fixed_size_is_not_no_share() {
     rt.pointer_up(x, y);
     settle(&mut rt);
     assert_eq!(asked(&mut rt)["value"], json!(0.0));
+}
+
+/// A slider marks what is usual where the page names it, and nowhere else. The knob goes there from nearby.
+#[test]
+fn a_slider_marks_and_catches_what_is_usual() {
+    use atmos::pages;
+    use atmos::scale::{Scale, USUAL};
+    // Where each slider is, with what its page says about it.
+    let mut named = Vec::new();
+    for &hub in Hub::ALL {
+        for section in pages::of(hub) {
+            for item in section.items {
+                let pages::Item::Set(metric, _, hint) = item else { continue };
+                let hint = hint.replace('\u{a0}', " ");
+                if metric.range().is_some() && hint.contains("default") {
+                    named.push((hub, *metric, hint));
+                }
+            }
+        }
+    }
+    let known: Vec<_> = USUAL.iter().map(|(metric, _)| *metric).collect();
+    assert_eq!(named.len(), known.len(), "{named:?}");
+    for (hub, metric, hint) in named {
+        let usual = Scale::of(metric).usual.unwrap_or_else(|| panic!("{hint}"));
+        let said = pages::write(metric, &Value::Number(usual)).replace('\u{a0}', " ").replace("0.00", "0");
+        assert!(
+            hint.contains(&format!("default: {said}.")) || hint.starts_with(&format!("{said} is")),
+            "{hint} {said}"
+        );
+
+        let (min, max, _) = metric.range().unwrap();
+        let mut s = machine(hub);
+        s.metrics.put(metric, reading(State::Ok, [(String::new(), if usual - min < max - usual { max } else { min })]));
+        let mut rt = app(s, (1040.0, 1600.0));
+        let slider = format!("/{}-slider", metric.name());
+        let [x, _, w, _] = rect_of(&rt, &format!("{slider}/usual"));
+        let [_, y, _, h] = rect_of(&rt, &slider);
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        for off in [-3.5, 3.5] {
+            rt.pointer_down(x + off, y);
+            rt.frame(1.0 / 60.0);
+            assert_eq!(rt.state.moved(&metric.into()), Some(usual), "{metric:?} {off}");
+            rt.pointer_move(x + off * 6.0, y);
+            rt.frame(1.0 / 60.0);
+            assert_ne!(rt.state.moved(&metric.into()), Some(usual), "{metric:?} can't leave it");
+            key(&mut rt, Key::Escape);
+            rt.pointer_up(x + off * 6.0, y);
+            settle(&mut rt);
+        }
+    }
 }

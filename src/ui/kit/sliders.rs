@@ -12,6 +12,9 @@ use crate::theme::Paint;
 
 const KNOB: f32 = 16.0;
 
+/// How near the pointer comes to what is usual for the knob to go there: hitting it exactly is hard.
+const CATCH: f64 = 4.0;
+
 /// As far as Page Up and Page Down go, which not every keyboard has. Shift and an arrow go as far.
 const LEAP: f64 = 10.0;
 
@@ -85,7 +88,7 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
             // Where the knob was before the drag: `value` follows the pointer by now.
             let had = s.level(&lever).unwrap_or(value);
             let ratio = scale.place(had);
-            let at = |x: f64| scale.at((x - half) / travel);
+            let at = |x: f64| scale.caught((x - half) / travel, CATCH / travel);
             match d.phase {
                 Phase::Down => {
                     let start = if on_knob(f64::from(d.x), ratio) { had } else { at(f64::from(d.x)) };
@@ -134,6 +137,7 @@ fn slider_look(
         Some(middle) => (half + ratio.min(middle) * travel, half + ratio.max(middle) * travel),
         None => (0.0, half + ratio * travel),
     };
+    let usual = scale.usual.map(|usual| scale.place(usual));
     let key = lever.key();
     el().key(key.clone())
         .role("slider")
@@ -160,10 +164,10 @@ fn slider_look(
                 .fill(if rests && !held { p.t.control_off } else { p.accent })
                 .a11y_hidden(),
         )
-        .children(middle.map(|middle| {
-            el().key("zero")
+        .children(usual.map(|usual| {
+            el().key("usual")
                 .size(2.0, bar + 6.0)
-                .absolute((half + middle * travel) as f32 - 1.0, (h - bar) / 2.0 - 3.0)
+                .absolute((half + usual * travel) as f32 - 1.0, (h - bar) / 2.0 - 3.0)
                 .radius(1.0)
                 .fill(p.t.text_secondary)
                 .a11y_hidden()

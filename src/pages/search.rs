@@ -171,7 +171,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system.formats", "language locale region format 24 hour clock currency"),
     ("system.timezone", "location change"),
     ("system.network_time", "ntp time sync"),
-    ("system.snapshot", "backup restore recovery rollback"),
+    ("system.snapshot", "take backup restore recovery rollback"),
     ("system.kernel", "linux version"),
     ("system.update", "upgrade"),
     ("system.uptime", "uptime"),

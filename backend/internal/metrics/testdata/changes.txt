@@ -1118,7 +1118,7 @@ $ kill -TERM -- 77
 $ kill -KILL -- 77
 
 ## system.snapshot []
-says: The snapshot is taken in a terminal window.
+says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
 
 ## system.update []

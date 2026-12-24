@@ -448,7 +448,7 @@ page! { SOFTWARE
         list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").item(),
     ]
     "Installed packages" [
-        run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search.", "Browse").item(),
+        run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search in a terminal window.", "Browse").item(),
         list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Package", "Size").long()
             .heads("Package", Amounts(["Version", "Size"])).item(),
     ]
@@ -486,13 +486,13 @@ page! { SYSTEM
     ]
     "Updates" [
         run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
-        set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and takes a snapshot first. Asks for your password only once."),
+        set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once."),
         set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[
             (While::Says("Yes, the kernel was updated"), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
-        run(Action::SystemSnapshot, "Take a snapshot", "Saves the system as it is now, so you can return to it if an update goes wrong.", "Take").item(),
+        run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),
     ]
     "Related" [Item::Link(Hub::Software), Item::Link(Hub::Hardware), Item::Link(Hub::Diagnostics)]
 }
@@ -592,6 +592,6 @@ page! { CHANGES
         list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").item(),
     ]
     "Undo" [
-        run(Action::AtmosReset, "Undo all changes", "Lists everything Atmos has changed, and asks before undoing it.", "Review").item(),
+        run(Action::AtmosReset, "Undo all changes", "Lists everything Atmos has changed, and asks before undoing it. Opens in a terminal window.", "Review").item(),
     ]
 }

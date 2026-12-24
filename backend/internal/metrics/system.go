@@ -88,7 +88,7 @@ func init() {
 		return "The update runs in a terminal window.", inTerminal(h, "omarchy-update")
 	}})
 	Offer(Action{Name: "system.snapshot", Run: func(h *Host, _ Args) (string, error) {
-		return "The snapshot is taken in a terminal window.", inTerminal(h, "omarchy-snapshot create")
+		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-snapshot create")
 	}})
 	Offer(Action{Name: "system.boot_colors", Run: func(h *Host, _ Args) (string, error) {
 		return "The boot and login screens now use the colors of your theme.", slowly(h, "omarchy-theme-set-splash")

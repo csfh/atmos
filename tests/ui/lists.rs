@@ -1641,3 +1641,30 @@ fn variables_are_in_code_letters() {
     };
     assert_eq!((tells(12), tells(60)), (false, true));
 }
+
+/// Whether there is anything to update stands beside the button that does it, on the page without the list.
+#[test]
+fn the_update_button_says_how_much_there_is() {
+    let rows = |names: &[&str]| {
+        let row = |name: &&str| json!({"name": name, "version": "1.0-1", "available": "1.1-1"});
+        let rows: Vec<_> = names.iter().map(row).collect();
+        serde_json::from_value::<Reading>(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
+    };
+    assert!(atmos::pages::metrics(Hub::System).contains(&Metric::SoftwareUpdates));
+    let mut rt = app(machine(Hub::System), (1040.0, 1400.0));
+    for (names, says) in [(&[][..], "Up to date"), (&["one"], "1 update"), (&["one", "two"], "2 updates")] {
+        rt.state.metrics.put(Metric::SoftwareUpdates, rows(names));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(texts(&rt).iter().any(|text| text == says), "{says}: {:?}", texts(&rt));
+    }
+    // What isn't known is not "Up to date".
+    rt.state.metrics.put(Metric::SoftwareUpdates, reading(State::Failed, []));
+    rt.invalidate();
+    settle(&mut rt);
+    let all = texts(&rt);
+    assert!(
+        !all.iter().any(|text| text.ends_with("updates") && text.starts_with('2') || text == "Up to date"),
+        "{all:?}"
+    );
+}

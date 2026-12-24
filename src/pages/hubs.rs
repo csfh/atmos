@@ -493,7 +493,8 @@ page! { SYSTEM
         set(M::SystemFormats, "Date and number format", ""),
     ]
     "Updates" [
-        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
+        run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update")
+            .count(M::SoftwareUpdates, lists::waiting).item(),
         set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once."),
         set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[

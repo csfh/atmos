@@ -11,7 +11,7 @@ use rune::{El, Key, KeyEvent, ScrollSpec, Side, Transition, Tx, col, el, icon, r
 use crate::hub::Hub;
 use crate::live::with_results;
 use crate::metrics::{Call, Kind, Metric, Reading, State, Value, Work};
-use crate::pages::{self, Button, Columns, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
+use crate::pages::{self, Button, Columns, Count, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target, page_key};
 use crate::theme::{Paint, laid, radius, type_};
@@ -21,8 +21,8 @@ use crate::ui::kit::{
     copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row,
     key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within,
     picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
-    skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
-    toggle_switch, typed_value, value_box, value_row, value_text, with_scroll_bar, words_row,
+    skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
+    together, toggle_switch, typed_value, value_box, value_row, value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -287,6 +287,10 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
             let hint = pages::action_waits_for(u.s, run.action).unwrap_or(run.hint);
             let control = press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain)
                 .description(progress.about(hint));
+            let control = match run.count.and_then(|count| counted(u, &item.key(), count)) {
+                Some(count) => row().key("control").gap(space::S3).center_y().child(count).child(control),
+                None => control,
+            };
             vec![setting_row(u.p, &safe(&item.key()), run.label, hint, &progress, control)]
         }
         Item::List(list) => entries(u, &item.key(), list),
@@ -299,6 +303,16 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
         rows.insert(0, first.fill(u.p.selected));
     }
     rows
+}
+
+/// How much there is for a button to do. Nothing where that can't be told: the page with the list says why.
+fn counted(u: &Ui, key: &str, (table, says): Count) -> Option<El> {
+    if u.reading(table) {
+        return Some(skeleton(u.p, "reading", 72.0, 12.0));
+    }
+    let now = u.s.metrics.get(table);
+    let known = matches!(now.state, State::Ok | State::Stale);
+    known.then(|| value_box(value_text(u, key, (&says(now.rows.len()), ""), true, "")))
 }
 
 // Settings

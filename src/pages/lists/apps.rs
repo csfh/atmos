@@ -66,6 +66,15 @@ pub(super) fn version(version: &str) -> &str {
     all.rsplit_once('-').map_or(all, |(own, _)| own)
 }
 
+/// How many updates there are, beside the button that installs them.
+pub fn waiting(updates: usize) -> String {
+    match updates {
+        0 => "Up to date".into(),
+        1 => "1 update".into(),
+        n => format!("{n} updates"),
+    }
+}
+
 pub fn updates(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SoftwareUpdatesRow| {
         let (old, new) = (version(&r.version), version(&r.available));

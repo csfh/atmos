@@ -91,7 +91,11 @@ pub struct Run {
     pub confirm: &'static str,
     pub fields: &'static [Field],
     pub asks: Option<Asks>,
+    pub count: Option<Count>,
 }
+
+/// The table of what a button is for, and what to say of that many rows.
+pub type Count = (Metric, fn(usize) -> String);
 
 #[derive(Clone, Copy)]
 pub enum Arg {
@@ -192,7 +196,7 @@ const fn with(metric: Metric, label: &'static str, hint: &'static str, runs: &'s
 }
 
 const fn run(action: Action, label: &'static str, hint: &'static str, button: &'static str) -> Run {
-    Run { action, args: &[], label, hint, button, confirm: "", fields: &[], asks: None }
+    Run { action, args: &[], label, hint, button, confirm: "", fields: &[], asks: None, count: None }
 }
 
 const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
@@ -223,6 +227,11 @@ impl Run {
 
     const fn fields(mut self, fields: &'static [Field]) -> Run {
         self.fields = fields;
+        self
+    }
+
+    const fn count(mut self, table: Metric, says: fn(usize) -> String) -> Run {
+        self.count = Some((table, says));
         self
     }
 
@@ -403,8 +412,10 @@ const ALWAYS: [Metric; 8] = [
 
 /// The metrics to read while a page is open.
 pub fn metrics(hub: Hub) -> Vec<Metric> {
-    let shown = of(hub).iter().flat_map(|s| s.items).flat_map(|item| item.metrics().iter().copied());
-    let mut all: Vec<_> = ALWAYS.into_iter().chain(shown).collect();
+    let items = || of(hub).iter().flat_map(|s| s.items);
+    let shown = items().flat_map(|item| item.metrics().iter().copied());
+    let counted = items().flat_map(Item::runs).filter_map(|run| run.count.map(|(table, _)| table));
+    let mut all: Vec<_> = ALWAYS.into_iter().chain(shown).chain(counted).collect();
     all.sort_unstable();
     all.dedup();
     all

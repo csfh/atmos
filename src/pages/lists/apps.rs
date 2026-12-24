@@ -49,7 +49,8 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
         let call = |action| Call::new(action).with("id", r.id.clone());
         let flip = call(Action::AppsSetStartup).with("on", !r.at_login);
         let entry = Entry::new(r.id.clone(), r.name.clone()).about(r.comment.clone()).mark(Mark::App(r.icon.clone()));
-        entry.button(Button::run("Open", call(Action::AppsOpen))).switch("Starts at login", r.at_login, flip)
+        let entry = Entry { docks: true, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
+        entry.switch("Starts at login", r.at_login, flip)
     })
 }
 

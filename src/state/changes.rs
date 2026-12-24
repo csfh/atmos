@@ -267,6 +267,11 @@ impl AppState {
             (call, format!("{name} is {is}"))
         };
         self.change_row(&name, end(back), end(call.clone()));
+        if self.active_hub != Hub::Bar {
+            // Nothing else here would show it.
+            let how = if call.action == Action::DockPin { "added to" } else { "removed from" };
+            self.taken.insert(call.key(), (Hub::Bar, format!("{name} was {how} the dock")));
+        }
     }
 
     /// Uses the settings of a profile or a file. All that this changes is taken back at once: atmosd remembers

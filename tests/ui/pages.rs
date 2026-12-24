@@ -917,3 +917,48 @@ fn the_dock_offers_only_what_can_be_done() {
         assert_eq!(has(&rt, "Drag an app"), moves, "while it is read");
     }
 }
+
+/// An app can be added to the dock where all of them are listed, too: from the menu of a right-click. What came of it
+/// is told, as nothing on that page shows it.
+#[test]
+fn an_app_is_added_to_the_dock_from_its_menu() {
+    let table =
+        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
+    let mut s = machine(Hub::Applications);
+    let firefox = json!({"id": "firefox", "name": "Firefox", "comment": "Browse the web", "source": "", "icon": "", "at_login": false});
+    s.metrics.put(Metric::AppsInstalled, table(json!([firefox])));
+    s.metrics.put(Metric::DockPinned, table(json!([])));
+    let mut rt = app(s, (1040.0, 900.0));
+    let menu = |rt: &mut Runtime<AppState>| {
+        let [x, y, w, h] = rect_of(rt, "/list apps.installed firefox");
+        rt.secondary_down(x + w / 2.0, y + h / 2.0);
+        rt.secondary_up(x + w / 2.0, y + h / 2.0);
+        settle(rt);
+        let all = rt.elements().into_iter().filter(|e| e.path.contains("/edit-menu/"));
+        let all = all.filter(|e| e.path.ends_with("/name") || e.path.contains("/edge"));
+        all.map(|e| e.text.map_or("-".into(), |text| plain(&text))).collect::<Vec<_>>()
+    };
+    assert_eq!(menu(&mut rt), ["Add to the dock", "-", "Copy name", "Copy details"]);
+    press(&mut rt, "offer-0");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.tell(1.0);
+    assert_eq!(rt.state.toasts.last().unwrap().text, "Firefox was added to the dock");
+
+    rt.state.toasts.clear();
+    rt.state.metrics.put(Metric::DockPinned, table(json!([{"id": "firefox"}])));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(menu(&mut rt)[0], "Remove from the dock");
+    press(&mut rt, "offer-0");
+    assert_eq!(asked(&mut rt)["key"], "dock.unpin");
+    rt.state.metrics.answer(1_000_002, Err("it was not possible".into()));
+    rt.state.tell(2.0);
+    assert!(rt.state.toasts.last().unwrap().failed);
+
+    rt.state.toasts.clear();
+    rt.state.metrics.put(Metric::DockPinned, reading(State::Unavailable, []));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(menu(&mut rt), ["Copy name", "Copy details"], "there is no dock");
+}

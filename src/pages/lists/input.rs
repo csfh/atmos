@@ -22,7 +22,7 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
         entry("Back", "Alt + Left"),
         entry("Forward", "Alt + Right"),
         entry("Add or remove a favorite page", "Ctrl + D"),
-        entry("Move a favorite page up or down", "Alt + Up").keys("Alt + Down"),
+        entry("Move a favorite page or a dock app", "Alt + Up").keys("Alt + Down"),
         entry("Show keyboard shortcuts", "Ctrl + /"),
         entry("Keep a change that needs confirming", "Ctrl + Enter"),
         entry("Undo the last change", "Ctrl + Z"),

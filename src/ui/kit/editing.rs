@@ -8,7 +8,7 @@ use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, r
 use super::surfaces::{floating, pops, scrim};
 use super::{CONTROL, Ui, star_words};
 use crate::hub::Hub;
-use crate::metrics::Value;
+use crate::metrics::{Action, Call, Metric, State, Value};
 use crate::pages;
 use crate::prefs::Prefs;
 use crate::scale::Scale;
@@ -203,12 +203,16 @@ impl Editing {
                 },
             )
         });
-        let edge = el().key("edge").h(u.p.hair).mx(-PAD).my(3.0).fill(u.p.t.separator).a11y_hidden();
         let [cut, copy, paste, all] = items;
         // The keyboard stays in the field.
-        let (list, place) = parts(u, |s| s.editing = None, vec![cut, copy, paste, edge, all]);
+        let (list, place) = parts(u, |s| s.editing = None, vec![cut, copy, paste, edge(u.p), all]);
         put(u, place.child(list));
     }
+}
+
+/// The line between two groups of a menu.
+fn edge(p: Paint) -> El {
+    el().key("edge").h(p.hair).mx(-PAD).my(3.0).fill(p.t.separator).a11y_hidden()
 }
 
 /// One line of the menu, `on` with the highlight.
@@ -258,12 +262,27 @@ enum Offer {
     Star(Hub),
     /// Moves a favorite up (-1) or down (1).
     Move(Hub, isize),
+    /// Adds an app to the dock, or removes it.
+    Pin(Call),
     /// Has an app of the dock go to this place.
     MoveApp(String, usize),
     /// Sets a slider.
     Level(Lever, f64),
     /// Asks for the value of a slider, which has this name.
     Type(Lever, String),
+}
+
+impl Offer {
+    /// Those next to each other that are alike have no line between them.
+    fn like(&self, other: &Offer) -> bool {
+        let kind = |offer: &Offer| match offer {
+            Offer::Copy(_) => 0,
+            Offer::Move(..) | Offer::MoveApp(..) => 1,
+            Offer::Star(_) | Offer::Pin(_) => 2,
+            Offer::Level(..) | Offer::Type(..) => 3,
+        };
+        kind(self) == kind(other)
+    }
 }
 
 /// What it is called, its shortcut, what it does, and whether it can for now.
@@ -322,6 +341,19 @@ fn copies(name: &str, detail: &str) -> Vec<Offered> {
     offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect()
 }
 
+/// [`copied_entry`] for an installed app, which can be added to the dock, or removed from it. Not where there is no
+/// dock.
+pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), row: El) -> El {
+    let known = matches!(u.s.metrics.get(Metric::DockPinned).state, State::Ok | State::Stale);
+    let pin = known.then(|| {
+        let there = u.s.docked().iter().any(|other| other == id);
+        let (does, action) =
+            if there { ("Remove from the dock", Action::DockUnpin) } else { ("Add to the dock", Action::DockPin) };
+        (does.into(), "", Offer::Pin(Call::new(action).with("id", id)), !u.s.alone())
+    });
+    about(u, key, pin.into_iter().chain(copies(name, detail)).collect(), row)
+}
+
 /// [`copied_entry`] for the app at this place of the dock, of so many, which can be moved among them.
 pub fn moved_app(
     u: &Ui,
@@ -332,7 +364,7 @@ pub fn moved_app(
 ) -> El {
     let to = |does: &str, shortcut, by: isize| {
         let to = at.checked_add_signed(by).filter(|to| *to < count);
-        (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some())
+        (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some() && !u.s.alone())
     };
     let moves = [to("Move up", "Alt+Up", -1), to("Move down", "Alt+Down", 1)];
     about(u, key, moves.into_iter().chain(copies(name, detail)).collect(), row)
@@ -406,7 +438,7 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: 
 /// would press the button below it that had it before.
 pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.context.as_ref()?;
-    let items = menu.offers.iter().enumerate().map(|(i, (does, shortcut, offer, can))| {
+    let one = |(i, (does, shortcut, offer, can)): (usize, &Offered)| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
         let item = item(u, (does, *shortcut, &key), *can, false);
         if !can {
@@ -419,6 +451,7 @@ pub fn context_menu(u: &Ui) -> Option<El> {
                 Offer::Star(hub) => s.star_from_afar(*hub),
                 Offer::Move(hub, by) => s.move_favorite(*hub, *by),
                 Offer::MoveApp(id, to) => s.move_app(id, *to),
+                Offer::Pin(call) => s.run(call),
                 Offer::Level(lever, to) => {
                     s.settle_nudge();
                     s.set_level(lever, *to);
@@ -426,13 +459,20 @@ pub fn context_menu(u: &Ui) -> Option<El> {
                 Offer::Type(lever, label) => s.ask_value(lever, label),
             }
         })
-    });
+    };
+    let mut items = Vec::new();
+    for (i, offered) in menu.offers.iter().enumerate() {
+        if i > 0 && !offered.2.like(&menu.offers[i - 1].2) {
+            items.push(edge(u.p).key(format!("edge-{i}")));
+        }
+        items.push(one((i, offered)));
+    }
     let needs = menu.offers.iter().map(|(does, shortcut, ..)| {
         let beside = if shortcut.is_empty() { 0.0 } else { space::S6 + rune::text::advance(shortcut, type_::HINT) };
         rune::text::advance(does, type_::LABEL) + beside + 2.0 * (space::S2 + PAD)
     });
     let width = needs.fold(WIDTH, f32::max).ceil();
-    let (list, place) = parts(u, |s| s.context = None, items.collect());
+    let (list, place) = parts(u, |s| s.context = None, items);
     let place =
         place.modal(true, |s: &mut AppState| s.context = None).child(list.label("Actions").w(width).focus_group());
     let place = match &menu.from {

@@ -18,11 +18,11 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
-    copied_entry, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard,
-    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app, no_match,
-    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
-    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
+    copied_entry, copied_row, copied_value, copy_button, docked_app, faint, field, find_box, folder_row, good_row,
+    heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app,
+    no_match, note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented,
+    sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row,
+    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
     value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
@@ -1437,6 +1437,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
+        None if entry.docks => vec![docked_app(u, &own, &entry.key, (&entry.title, &detail), row)],
         None => vec![copied_entry(u, &own, &entry.title, &detail, row)],
     };
     if several {

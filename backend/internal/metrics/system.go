@@ -435,8 +435,8 @@ const (
 	reminder  = "atmos-updates"
 )
 
-// It looks where Atmos does, as only one can look at a time where Omarchy's bar looks. There may be no network
-// yet, so it tries for an hour.
+// It looks where Atmos does, as only one can look at a time where Omarchy's bar looks, and takes turns with it.
+// There may be no network yet, so it tries for an hour.
 const reminderService = `# Written by Atmos.
 [Unit]
 Description=Tell when updates are ready
@@ -445,8 +445,9 @@ Description=Tell when updates are ready
 Type=oneshot
 ExecStart=/bin/sh -c '\
   export CHECKUPDATES_DB="%h/.cache/atmos/updates"; \
+  mkdir -p "$$CHECKUPDATES_DB"; \
   for try in 1 2 3 4 5 6 7 8 9 10 11 12; do \
-    found=$$(checkupdates --nocolor); \
+    found=$$(flock -o "$$CHECKUPDATES_DB" checkupdates --nocolor); \
     [ $$? -eq 1 ] || break; \
     sleep 300; \
   done; \

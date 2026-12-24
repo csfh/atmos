@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,6 +37,16 @@ func TestLookedForUpdates(t *testing.T) {
 		out, err := l.get(c.packages, c.again, look)
 		if looks != c.looks || err != c.fails || (err == nil && out != "found") {
 			t.Errorf("%s: %q, %v after %d looks", c.name, out, err, looks)
+		}
+	}
+}
+
+// The daemon and the reminder look in the same folder, so they have to take turns the same way.
+func TestLookingTakesTurns(t *testing.T) {
+	const folder, turns = "/.cache/atmos/updates", `flock -o "`
+	for name, text := range map[string]string{"daemon": lookForUpdates, "reminder": reminderService} {
+		if !strings.Contains(text, folder) || !strings.Contains(text, turns) {
+			t.Errorf("the %s doesn't: %s", name, text)
 		}
 	}
 }

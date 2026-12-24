@@ -132,7 +132,7 @@ func updatable(packages int) string {
 // A looked keeps what checkupdates printed for a while. Every visit to the page, and every action there, reads
 // the list again, and each time it would download the package lists.
 type looked struct {
-	sync.Mutex // Only one can look at a time in the same folder.
+	sync.Mutex // Who comes while somebody looks gets what they find.
 	out        string
 	at         time.Time // as the clock on the wall has it, which goes on while the machine sleeps
 	packages   time.Time
@@ -159,11 +159,12 @@ func (l *looked) get(packages time.Time, again bool, look func() (string, error)
 
 var lastLooked looked
 
+// It ends with 2 when there is nothing. Where it usually keeps the package lists, only one can look at a
+// time, and Omarchy's bar looks as well. In this folder the daily reminder does, and they take turns.
+const lookForUpdates = `d="$HOME/.cache/atmos/updates"; mkdir -p "$d"; CHECKUPDATES_DB="$d" flock -o "$d" checkupdates --nocolor; [ $? -ne 1 ]`
+
 func updates(h *Host, again bool) ([]Row, error) {
-	// It ends with 2 when there is nothing. Where it usually keeps the package lists, only one can look at a
-	// time, and Omarchy's bar looks as well.
-	const command = `CHECKUPDATES_DB="$HOME/.cache/atmos/updates" checkupdates --nocolor; [ $? -ne 1 ]`
-	look := func() (string, error) { return h.Slow(40*time.Second, "sh", "-c", command) }
+	look := func() (string, error) { return h.Slow(40*time.Second, "sh", "-c", lookForUpdates) }
 	var changed time.Time
 	if info, err := os.Stat(h.Path(packageFolder)); err == nil {
 		changed = info.ModTime()

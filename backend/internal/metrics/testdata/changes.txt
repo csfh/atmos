@@ -320,8 +320,9 @@ $ systemctl --user enable --now atmos-updates.timer
   +Type=oneshot
   +ExecStart=/bin/sh -c '\
   +  export CHECKUPDATES_DB="%h/.cache/atmos/updates"; \
+  +  mkdir -p "$$CHECKUPDATES_DB"; \
   +  for try in 1 2 3 4 5 6 7 8 9 10 11 12; do \
-  +    found=$$(checkupdates --nocolor); \
+  +    found=$$(flock -o "$$CHECKUPDATES_DB" checkupdates --nocolor); \
   +    [ $$? -eq 1 ] || break; \
   +    sleep 300; \
   +  done; \

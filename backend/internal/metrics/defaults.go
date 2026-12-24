@@ -8,6 +8,11 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+// defaultFiles are what Omarchy's commands look into for the default apps, and write.
+var defaultFiles = Files(5*time.Second, ".config/mimeapps.list", ".config/hyprland-mimeapps.list",
+	".local/share/applications/mimeapps.list", ".config/xdg-terminals.list",
+	omarchyState+"defaults/editor", ".config/omarchy/defaults/agent")
+
 func init() {
 	for name, d := range map[string]struct {
 		command string
@@ -19,7 +24,7 @@ func init() {
 		"defaults.agent":    {"omarchy-default-agent", agents},
 	} {
 		Register(Choice{
-			Name: name, On: Every(5 * time.Second), Keep: NoHistory,
+			Name: name, On: defaultFiles, Keep: NoHistory,
 			Find: func(h *Host) ([]Option, error) { return installed(h, d.command, d.offers) },
 			Read: func(h *Host) (string, error) { return defaultApp(h, d.command, d.offers) },
 			Write: func(h *Host, app string) error {

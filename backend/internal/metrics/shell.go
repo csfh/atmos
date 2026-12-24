@@ -165,7 +165,13 @@ type nightLightState struct {
 	Temperature *float64
 }
 
+// nightLight asks Omarchy, unless nothing runs that could tint the screen. That is so on most machines for
+// most of the day, and asking takes two programs each time.
 func nightLight(h *Host) (light nightLightState, err error) {
+	listening, err := h.Text("/proc/net/unix")
+	if err == nil && listening != "" && !strings.Contains(listening, "/.hyprsunset.sock") {
+		return light, nil
+	}
 	return light, askJSON(h, &light, "omarchy-toggle-nightlight", "--status")
 }
 

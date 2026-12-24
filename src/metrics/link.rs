@@ -76,6 +76,8 @@ struct Inner {
     charts: Vec<Chart>,
     /// The open connection. Taking it out before closing marks the end as intended.
     stream: Option<UnixStream>,
+    /// Whether atmosd said anything on it. The system connects also to one that hangs.
+    heard: bool,
     news: Vec<News>,
     closed: bool,
     /// Whether to try again at once.
@@ -130,9 +132,11 @@ impl Link {
     }
 
     /// Sends a request with an id from [`JOBS`] on. The answer is `News::Answer`. False when there
-    /// is no connection to send it on.
+    /// is nobody to send it to.
     pub fn send(&self, body: &Json) -> bool {
-        self.0.lock().stream.as_ref().is_some_and(|stream| send(stream, body).is_ok())
+        let inner = self.0.lock();
+        // One that hangs would do it whenever it goes on, long after it is said to have failed.
+        inner.heard && inner.stream.as_ref().is_some_and(|stream| send(stream, body).is_ok())
     }
 
     /// Tries to connect now rather than in a while.
@@ -302,8 +306,8 @@ impl Shared {
                 let _ = ask_chart(&stream, chart);
             }
             inner.stream = Some(stream);
+            inner.heard = false;
         }
-        self.post(News::Connected);
         let reason = self.read(BufReader::new(reader));
         match self.lock().stream.take() {
             Some(_) => Err(reason),
@@ -313,10 +317,15 @@ impl Shared {
 
     /// Reads messages until the connection ends, and says why it did.
     fn read(&self, mut stream: BufReader<UnixStream>) -> String {
+        let mut heard = false;
         loop {
-            // atmosd sends every reading, failed ones too, and a pulse, so silence means it hangs.
+            // atmosd greets at once, and then sends every reading, failed ones too, and a pulse. So silence
+            // means it hangs.
             let beat = self.lock().want.iter().filter_map(|m| m.every()).min();
-            let quiet = beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3));
+            let quiet = match heard {
+                true => beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3)),
+                false => PULSE,
+            };
             let _ = stream.get_ref().set_read_timeout(Some(quiet));
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
@@ -329,7 +338,13 @@ impl Shared {
                     _ => return format!("the connection to the Atmos service was lost: {e}"),
                 },
             };
-            match understand(sent) {
+            let message = understand(sent);
+            if !heard && !matches!(message, Message::Fault(_)) {
+                heard = true;
+                self.lock().heard = true;
+                self.post(News::Connected);
+            }
+            match message {
                 Message::Reading(metric, reading) => self.post(News::Reading(metric, reading)),
                 Message::History(metric, found) => self.post(News::History(metric, found)),
                 Message::Past(history) => self.post(News::Past(history)),

@@ -314,6 +314,46 @@ fn told_by(name: &str, bytes: Vec<u8>) -> String {
     why_lost(&mut feed)
 }
 
+/// How atmosd greets.
+fn hello() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    wire::write(&mut bytes, &json!({"event": "hello", "result": {"catalogue": CATALOGUE}})).unwrap();
+    bytes
+}
+
+/// The system still connects to an atmosd that hangs. That doesn't make it one that answers, and it is
+/// sent no change, which it would make whenever it goes on.
+#[test]
+fn an_atmosd_that_hangs_stays_lost() {
+    let dir = Dir::new("hangs");
+    let server = UnixListener::bind(dir.socket()).unwrap();
+    let (mut feed, _) = feed(&dir, None);
+    feed.watch(&[Metric::CpuUsage]);
+    assert!(why_lost(&mut feed).contains("stopped answering"));
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until {
+        feed.receive();
+        assert!(feed.lost().is_some(), "it counts as back");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    feed.set(Metric::HistoryCollecting, Value::Flag(false));
+    assert!(matches!(feed.work(Metric::HistoryCollecting.name()), Some(Work::Failed(_))));
+    // It goes on.
+    std::thread::spawn(move || {
+        let mut clients = Vec::new();
+        for mut client in server.incoming().flatten() {
+            let _ = client.write_all(&hello());
+            clients.push(client);
+        }
+    });
+    let there = Instant::now();
+    while feed.lost().is_some() {
+        feed.receive();
+        assert!(there.elapsed() < Duration::from_secs(2), "it isn't found again");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Who has the window try again right as an atmosd ends may get the one that is ending. The next try
 /// comes soon after.
 #[test]
@@ -327,8 +367,9 @@ fn a_try_that_meets_an_ending_atmosd_is_made_again() {
     let left = ending.clone();
     std::thread::spawn(move || {
         let mut clients = Vec::new();
-        for client in server.incoming().flatten() {
+        for mut client in server.incoming().flatten() {
             if left.load(Ordering::SeqCst) == 0 {
+                let _ = client.write_all(&hello());
                 clients.push(client);
             } else {
                 left.fetch_sub(1, Ordering::SeqCst);

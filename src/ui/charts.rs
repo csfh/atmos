@@ -9,7 +9,9 @@ use crate::metrics::{History, Metric, State, Unit, Value};
 use crate::prefs::Room;
 use crate::state::{AppState, Span};
 use crate::theme::{LINES, Paint, type_};
-use crate::ui::kit::{Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, told_whole};
+use crate::ui::kit::{
+    Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, straightened, told_whole,
+};
 
 const HEIGHT: f32 = 72.0;
 const W: f32 = 720.0;
@@ -562,7 +564,7 @@ fn draw(
         let line = |of: fn(&[f64; 4]) -> f64| {
             let mut line: Vec<[f32; 2]> = run.iter().map(|q| [x(q[0]), y(of(q))]).collect();
             line.push([x(last[0] + step), y(of(&last))]);
-            line
+            straightened(&line)
         };
         if filled {
             for strip in strips(&line(|q| q[3])) {

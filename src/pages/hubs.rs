@@ -244,7 +244,7 @@ page! { PROFILES
 page! { INPUT
     "Pointer" [
         set(M::InputSensitivity, "Pointer speed", "0 is the default speed."),
-        set(M::InputAcceleration, "Pointer acceleration", "Flat keeps the pointer speed the same, however fast you move the mouse."),
+        set(M::InputAcceleration, "Pointer acceleration", "Flat ignores how fast you move the mouse."),
         set(M::InputNaturalScroll, "Natural scrolling", "Content moves in the same direction as your fingers, like on a phone."),
         set(M::InputScrollFactor, "Scroll distance", ""),
         set(M::InputLeftHanded, "Left-handed mouse", "Swaps the left and right mouse buttons. Asks you to confirm."),

@@ -651,6 +651,57 @@ fn a_menu_opens_where_typing_leads() {
     assert_eq!(asked(&mut rt)["value"], "Harbour");
 }
 
+/// Letters also lead to a word further on in a name, however the menu was opened. A space among them is a part of
+/// the name, and chooses nothing.
+#[test]
+fn typing_finds_a_word_within_a_name() {
+    let names: Vec<_> = ["Brave", "Google Chrome", "Google Earth", "Chromium", "Web-View"].map(String::from).into();
+    let at = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap_or_default()
+    };
+    for by_mouse in [true, false] {
+        for (typed, to) in [
+            ("chrome", "Google Chrome"),
+            // What begins like that comes first.
+            ("c", "Chromium"),
+            ("e", "Google Earth"),
+            ("google e", "Google Earth"),
+            ("vi", "Web-View"),
+            // Not from within a word.
+            ("goo", "Google Chrome"),
+        ] {
+            let mut rt = app(choices(&names, "Brave"), (1040.0, 1200.0));
+            rt.on_key = Some(atmos::ui::on_key);
+            if by_mouse {
+                press(&mut rt, "system.timezone-trigger");
+            } else {
+                while at(&rt) != "system.timezone-trigger" {
+                    key(&mut rt, Key::Tab);
+                }
+            }
+            for letter in typed.chars() {
+                key(&mut rt, Key::Text(letter.to_string()));
+            }
+            settle(&mut rt);
+            assert_eq!(at(&rt), format!("option-{to}"), "{typed}, by mouse: {by_mouse}");
+            assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some(), "{typed} chose it");
+            key(&mut rt, Key::Enter);
+            assert_eq!(asked(&mut rt)["value"], to);
+        }
+    }
+    // Nothing has a word like that.
+    let mut rt = app(choices(&names, "Brave"), (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    key(&mut rt, Key::Text("o".into()));
+    settle(&mut rt);
+    assert_eq!(at(&rt), "option-Brave");
+    // By itself a space chooses, as in any menu.
+    key(&mut rt, Key::Text(" ".into()));
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none());
+}
+
 /// The arrows open a menu from its button, as Enter and Space do, and in it letters lead to a line.
 #[test]
 fn a_menu_opens_with_the_arrows() {

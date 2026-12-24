@@ -175,13 +175,15 @@ fn named_values(options: &[Offered]) -> Rc<[(String, String)]> {
     options.iter().map(|o| (o.label.to_lowercase(), o.value.clone())).collect()
 }
 
-/// The first option that begins with what was typed. A single letter leads on `from` an option to
-/// the next one.
+/// The first option that begins with what was typed, or else has a word that does: few would look for a browser
+/// under its maker. A single letter leads on `from` an option to the next one.
 fn begins(names: &[(String, String)], typed: &str, from: Option<usize>) -> Option<String> {
     let typed = typed.to_lowercase();
     let skip = from.filter(|_| typed.chars().count() == 1).map_or(0, |i| i + 1);
     let mut order = names.iter().skip(skip).chain(names.iter().take(skip));
-    order.find(|(name, _)| name.starts_with(&typed)).map(|(_, value)| value.clone())
+    let has_word = |name: &str| name.match_indices(&typed).any(|(i, _)| !name[..i].ends_with(char::is_alphanumeric));
+    let first = order.clone().find(|(name, _)| name.starts_with(&typed));
+    first.or_else(|| order.find(|(name, _)| has_word(name))).map(|(_, value)| value.clone())
 }
 
 fn option_key(value: &str) -> String {
@@ -336,19 +338,31 @@ fn open_menu(
         let listbox = listbox.focus_group().on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             /// Letters that follow each other this fast are one word.
             const PAUSE: Duration = Duration::from_secs(1);
-            if let Some((typed, at)) = &mut s.word
-                && let Some(more) = letter(ev).filter(|_| at.is_some_and(|at| at.elapsed() < PAUSE))
-            {
-                *at = Some(Instant::now());
+            let typed = s.word.as_ref().filter(|(_, at)| at.is_some_and(|at| at.elapsed() < PAUSE));
+            let typed = typed.map_or(String::new(), |(typed, _)| typed.clone());
+            // In the middle of a name a space is a part of it, and chooses nothing.
+            let space = matches!(&ev.key, Key::Text(key) if key == " ") && !typed.is_empty();
+            if let Some(more) = letter(ev).or(space.then_some(" ")) {
+                let whole = format!("{typed}{more}");
                 // The same one again leads on to the next option.
-                let again = typed.to_lowercase().ends_with(&more.to_lowercase())
-                    && begins(&names, &format!("{typed}{more}"), None).is_none();
-                let now = names.iter().position(|(_, value)| Some(value) == s.pointed.as_ref());
-                let word = if again { more.to_string() } else { format!("{typed}{more}") };
-                if let Some(to) = begins(&names, &word, now) {
-                    typed.push_str(more);
-                    s.pointed = Some(to);
-                    tx.instant();
+                let again = !space
+                    && typed.to_lowercase().ends_with(&more.to_lowercase())
+                    && begins(&names, &whole, None).is_none();
+                let on = tx.focused().map(|key| key.to_string());
+                let on = |value: &str| match &s.pointed {
+                    Some(pointed) => pointed == value,
+                    None => on.as_ref().is_some_and(|key| *key == option_key(value)),
+                };
+                let now = names.iter().position(|(_, value)| on(value));
+                match begins(&names, if again { more } else { &whole }, now) {
+                    Some(to) => {
+                        s.pointed = Some(to);
+                        s.word = Some((whole, Some(Instant::now())));
+                        tx.instant();
+                    }
+                    // What was typed until then still counts.
+                    None if !typed.is_empty() => s.word = Some((typed, Some(Instant::now()))),
+                    None => {}
                 }
                 return true;
             }

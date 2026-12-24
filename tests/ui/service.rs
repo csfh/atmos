@@ -210,7 +210,7 @@ fn a_window_from_before_an_update_can_be_reopened() {
 fn the_dot_beats_now_and_then() {
     let beats = |rt: &mut Runtime<AppState>| {
         let had = rt.state.beats;
-        (0..10).for_each(|_| settle(rt));
+        (0..16).for_each(|_| settle(rt));
         rt.state.beats - had
     };
     let mut rt = app(machine(Hub::Home), (1040.0, 720.0));

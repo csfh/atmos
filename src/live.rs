@@ -149,8 +149,11 @@ fn steady_page(s: &AppState, had: Option<(String, usize)>, tx: &mut Tx) {
 
 /// Has the dot at the top beat now and then while atmosd is there and somebody is in the window. In
 /// between nothing is drawn for it. Says whether it does now.
+///
+/// Every frame of a beat draws all of the window, and on a page where nothing changes that is nearly all
+/// it does: so it is short, and not often.
 fn beat(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    const EVERY: f64 = 6.0;
+    const EVERY: f64 = 10.0;
     let still = s.metrics.flag(Metric::AccessibilityReduceMotion) == Some(true);
     if s.away || still || s.metrics.lost().is_some() || !s.metrics.heard() {
         return false;

@@ -15,7 +15,7 @@ pub const MENU: &str = "service";
 const TRIGGER: &str = "live";
 
 /// One ring that spreads from the dot and is gone.
-const SPREADS: &[rune::Beat] = &[rune::Beat::new(0.0).opacity(0.5), rune::Beat::new(1.1).opacity(0.0).scale(3.0)];
+const SPREADS: &[rune::Beat] = &[rune::Beat::new(0.0).opacity(0.5), rune::Beat::new(0.8).opacity(0.0).scale(3.0)];
 
 /// Whether what the pages show is current. It opens a menu.
 pub fn status(u: &Ui) -> El {

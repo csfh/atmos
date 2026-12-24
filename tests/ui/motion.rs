@@ -86,10 +86,12 @@ fn a_page_at_rest_draws_nothing() {
         rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         (0..5).for_each(|_| settle(&mut rt));
-        let drawn = (0..480).filter(|_| rt.frame(1.0 / 60.0)).count();
-        assert!((60..=200).contains(&drawn), "{hub:?} draws {drawn} frames of 480");
+        // It beats twice in that time.
+        let drawn = (0..1200).filter(|_| rt.frame(1.0 / 60.0)).count();
+        assert!((60..=130).contains(&drawn), "{hub:?} draws {drawn} frames of 1200");
         rt.state.away = true;
-        (0..5).for_each(|_| settle(&mut rt));
+        // It still wakes for the beat that was due.
+        (0..8).for_each(|_| settle(&mut rt));
         let drawn = (0..120).filter(|_| rt.frame(1.0 / 60.0)).count();
         assert_eq!((drawn, rt.wake_deadline()), (0, None), "{hub:?}");
     }

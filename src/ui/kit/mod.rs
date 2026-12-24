@@ -136,7 +136,7 @@ impl Ui<'_> {
     /// A control that is of no use without atmosd: it is faint and dead while that is gone. Why is told once,
     /// over the page.
     pub fn needs_service(&self, control: El) -> El {
-        if self.s.alone() { control.inert().dim(0.5) } else { control }
+        if self.s.alone() { faint(control.inert()) } else { control }
     }
 
     /// Whether a metric's first value is on its way. Without atmosd none is, and nothing may
@@ -145,6 +145,12 @@ impl Ui<'_> {
         let metrics = &self.s.metrics;
         metrics.get(metric).state == State::Pending && metrics.value(metric).is_none() && !self.s.alone()
     }
+}
+
+/// How a control looks that can't be used. It fades as a whole: with each of its parts faded, what is behind a
+/// knob would be seen through it.
+pub fn faint(control: El) -> El {
+    control.opacity(0.5)
 }
 
 /// A key without the slash that would make it a path.

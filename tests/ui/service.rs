@@ -368,3 +368,19 @@ fn the_machine_is_told_as_far_as_it_is_known() {
     assert_eq!(system(&[Metric::SystemKernel]).as_deref(), Some(host));
     assert_eq!(system(&[Metric::SystemHostname, Metric::SystemKernel]), None);
 }
+
+/// A control that is off fades as a whole. Each part faded by itself, the bar would show through the knob.
+#[test]
+fn a_control_that_is_off_fades_as_a_whole() {
+    let mut s = machine(Hub::Input);
+    s.metrics.lose(Some("the Atmos service stopped"));
+    s.gone = Some((0.0, true));
+    let rt = app(s, (1040.0, 3000.0));
+    let all = rt.elements();
+    let of = |end: &str| all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}"));
+    let slider = of("/input.sensitivity/control");
+    assert!((slider.opacity - 0.5).abs() < 0.01, "{}", slider.opacity);
+    // Its name stays easy to read.
+    let name = all.iter().find(|e| e.text.as_deref() == Some("Pointer speed")).unwrap();
+    assert!((name.opacity - 1.0).abs() < 0.01);
+}

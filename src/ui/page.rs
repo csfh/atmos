@@ -17,8 +17,8 @@ use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
-    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, field,
-    find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked, maybe_nothing, meter,
+    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, faint,
+    field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked, maybe_nothing, meter,
     no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
     separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
     still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
@@ -456,7 +456,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let spoken = [hint, rests.unwrap_or_default()].join(" ");
             let control = control.description(progress.about(spoken.trim()));
             let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-            let control = if waits.is_some() { control.dim(0.5) } else { u.needs_service(control) };
+            let control = if waits.is_some() { faint(control) } else { u.needs_service(control) };
             setting_row(p, key, label, hint, &progress, control)
         }
         (Kind::Choice, Value::Text(now)) => {
@@ -1208,7 +1208,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     if let Some((what, first)) = entry.locked {
         let key = safe(&format!("{key} switch"));
         let switch = holder(&key, false);
-        let switch = if s.alone() { switch } else { switch.dim(0.5) };
+        let switch = if s.alone() { switch } else { faint(switch) };
         let switch = switch.role("switch").checked(false).disabled(true);
         let switch = switch.label(format!("{what}: {name}")).description(first);
         // What is disabled doesn't hear the pointer.

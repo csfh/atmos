@@ -144,6 +144,9 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                     .child(el().key("space").grow(1.0).min_w(space::S2))
                     .child(text(write(value)).key("value").font(type_::VALUE).color(p.t.text))
             });
+            let none = pointed.highest.is_none() && pointed.values.iter().all(Option::is_none);
+            let nothing =
+                none.then(|| text("Nothing recorded").key("nothing").font(type_::HINT).color(p.t.text_secondary));
             let told = floating(p, col().key("chart-tip"))
                 .fill(p.menu)
                 .min_w((ago_width(history) + 20.0).max(128.0))
@@ -152,7 +155,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                 .gap(space::S1)
                 .a11y_hidden()
                 .child(text(ago(history, pointed.time)).key("when").font(type_::STRONG).color(p.t.text))
-                .children(rows);
+                .children(nothing)
+                .children(rows.filter(|_| !none));
             u.layer.borrow_mut().push(pops(told, Vec2::new(0.0, 0.5), 0.0).anchored(
                 cross,
                 Side::Right,

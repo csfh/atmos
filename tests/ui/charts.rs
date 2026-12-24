@@ -99,7 +99,8 @@ fn charts_say_what_they_show() {
     assert!(tip[0] + tip[2] <= 1040.0, "{tip:?} is cut off");
     rt.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert_eq!(find(&rt, "chart-tip/at-0/value").unwrap().text.as_deref(), Some("—"));
+    assert_eq!(find(&rt, "chart-tip/nothing").unwrap().text.as_deref(), Some("Nothing recorded"));
+    assert!(find(&rt, "chart-tip/at-0/value").is_none(), "a row for what there is nothing of");
     assert!(find(&rt, "chart cpu.usage/dot-0").is_none());
     rt.pointer_move(x + w / 2.0, y - 100.0);
     settle(&mut rt);

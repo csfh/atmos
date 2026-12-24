@@ -300,7 +300,7 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
 
 /// What a reading says about itself when it isn't simply there.
 pub fn remark(now: &Reading) -> Option<String> {
-    let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");
+    let reason = now.reason.as_deref().unwrap_or("the Atmos service gave no reason");
     match now.state {
         State::Ok => None,
         // Shown only without atmosd: else something still holds its place. A banner over the page tells why.
@@ -323,7 +323,7 @@ fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
         State::Stale if now.reason.is_some() => "This list may be out of date",
         _ => return remark(now),
     };
-    let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");
+    let reason = now.reason.as_deref().unwrap_or("the Atmos service gave no reason");
     let mut items = pages::of(s.active_hub).iter().flat_map(|section| section.items);
     let told = items.any(|item| {
         let Item::Run(run) = item else { return false };
@@ -401,7 +401,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 (None, _) => {}
             }
         }
-        let remark = remark.unwrap_or_else(|| "atmosd sent no value".into());
+        let remark = remark.unwrap_or_else(|| "The Atmos service sent no value".into());
         // What it would do is of no use then, and would take the room of why it can't.
         return absent_row(u, key, label, &remark);
     };

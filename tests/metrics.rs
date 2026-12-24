@@ -165,6 +165,18 @@ fn a_known_machine_gives_the_expected_values() {
     assert_eq!(shown, [("Headset", true, Some(80.0)), ("Keyboard", false, None)]);
 }
 
+/// What is changed without atmosd fails at once, in words that say so by themselves.
+#[test]
+fn a_change_without_atmosd_fails() {
+    let dir = Dir::new("alone");
+    let (mut feed, _) = feed(&dir, Some(dir.0.join("nothing")));
+    feed.watch(BOTH);
+    why_lost(&mut feed);
+    feed.set(Metric::AudioMuted, Value::Flag(true));
+    let failed = Work::Failed("not connected to the Atmos service".into());
+    assert_eq!(feed.work(Metric::AudioMuted.name()), Some(&failed));
+}
+
 /// The window starts atmosd, says when it dies and brings it back. atmosd stays when it is let go.
 #[test]
 fn atmosd_outlives_the_window() {
@@ -182,7 +194,7 @@ fn atmosd_outlives_the_window() {
 
     dir.signal("-KILL");
     let lost = wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state != State::Ok);
-    assert_eq!((lost.state, &lost.reason, feed.lost()), (State::Stale, &None, Some("atmosd stopped")));
+    assert_eq!((lost.state, &lost.reason, feed.lost()), (State::Stale, &None, Some("the Atmos service stopped")));
     assert_eq!(lost.values.len(), threads.values.len());
     wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state == State::Ok);
 

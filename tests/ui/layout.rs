@@ -742,7 +742,7 @@ fn every_text_can_be_read_on_what_is_under_it() {
         on_trial(&mut s);
         look(&app(s, (1040.0, 900.0)), "bar".into());
         let mut s = themed(Hub::Sound);
-        s.metrics.lose(Some("atmosd stopped"));
+        s.metrics.lose(Some("the Atmos service stopped"));
         s.gone = Some((0.0, true));
         look(&app(s, (1040.0, 900.0)), "strip".into());
         let mut s = themed(Hub::Sound);

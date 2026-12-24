@@ -23,7 +23,7 @@ fn a_lost_atmosd_is_told_on_every_page() {
             rt.elements().iter().any(|e| e.path.ends_with("/gone/labels") && e.role == "alert")
         };
         let wait = |rt: &mut Runtime<AppState>, frames: usize| (0..frames).for_each(|_| _ = rt.frame(1.0 / 60.0));
-        rt.state.metrics.lose(Some("atmosd stopped"));
+        rt.state.metrics.lose(Some("the Atmos service stopped"));
         rt.invalidate();
         wait(&mut rt, 60);
         rt.state.metrics.lose(None);
@@ -48,7 +48,7 @@ fn a_lost_atmosd_is_told_on_every_page() {
         press(&mut rt, "try-again");
         assert!(rt.state.metrics.retrying() && texts(&rt).contains(&"Trying…".into()));
         // The next failure ends the try, and the button is there for another.
-        rt.state.metrics.lose(Some("atmosd did not answer"));
+        rt.state.metrics.lose(Some("the Atmos service did not answer"));
         rt.invalidate();
         settle(&mut rt);
         assert!(told(&rt) && texts(&rt).contains(&"Try again".into()));
@@ -73,13 +73,13 @@ fn the_status_is_true() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(status(&rt), "Live");
-    rt.state.metrics.lose(Some("atmosd did not answer"));
+    rt.state.metrics.lose(Some("the Atmos service did not answer"));
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(status(&rt), "Connecting…");
     settle(&mut rt);
     assert_eq!(status(&rt), "Not connected");
-    assert_eq!(texts(&rt).iter().filter(|t| t.contains("atmosd did not answer")).count(), 1);
+    assert_eq!(texts(&rt).iter().filter(|t| t.contains("The Atmos service did not answer")).count(), 1);
     rt.state.metrics.lose(None);
     rt.invalidate();
     settle(&mut rt);
@@ -114,7 +114,7 @@ fn the_service_has_a_menu() {
         press(&mut rt, "service-restart");
         assert_eq!(asked(&mut rt)["op"], "daemon.stop");
         assert!(!is_open(&rt));
-        rt.state.metrics.lose(Some("atmosd stopped"));
+        rt.state.metrics.lose(Some("the Atmos service stopped"));
         rt.invalidate();
         settle(&mut rt);
         assert_eq!(status(&rt), "Restarting…");
@@ -135,12 +135,12 @@ fn the_service_has_a_menu() {
 
     // When it is gone it can be started, and its log says why. It is told as it is written, in full.
     let mut rt = app(machine(Hub::Home), (1040.0, 720.0));
-    rt.state.metrics.lose(Some("atmosd stopped"));
+    rt.state.metrics.lose(Some("the Atmos service stopped"));
     rt.invalidate();
     settle(&mut rt);
     press(&mut rt, "live");
     assert!(
-        texts(&rt).iter().any(|t| t == "atmosd stopped. Until the connection is back, changes fail."),
+        texts(&rt).iter().any(|t| t == "The Atmos service stopped. Until the connection is back, changes fail."),
         "{:?}",
         texts(&rt)
     );
@@ -191,7 +191,7 @@ fn collecting_has_its_own_request() {
 fn without_atmosd_nothing_pretends_to_load() {
     for &hub in Hub::ALL {
         let mut s = AppState { active_hub: hub, ..AppState::default() };
-        s.metrics.lose(Some("atmosd is not running"));
+        s.metrics.lose(Some("the Atmos service is not running"));
         s.gone = Some((0.0, true));
         let rt = app(s, (1040.0, 3000.0));
         assert_eq!(placeholders(&rt), 0, "{hub:?}");
@@ -242,7 +242,7 @@ fn a_lost_atmosd_pushes_the_page_without_covering_it() {
         let top = rect_of(&rt, "/page-area")[1];
         let mut took = Vec::new();
         for lost in [true, false] {
-            rt.state.metrics.lose(lost.then_some("atmosd stopped"));
+            rt.state.metrics.lose(lost.then_some("the Atmos service stopped"));
             rt.state.gone = lost.then_some((0.0, true)).or(rt.state.gone);
             rt.invalidate();
             let mut last = rect_of(&rt, "/page-area")[1];
@@ -279,7 +279,7 @@ fn a_lost_atmosd_leaves_the_rows_alone() {
             rt.elements().into_iter().filter(|e| on(&e.path)).map(|e| (e.path, e.rect, e.text)).collect::<Vec<_>>()
         };
         let before = page(&rt);
-        rt.state.metrics.lose(Some("atmosd stopped"));
+        rt.state.metrics.lose(Some("the Atmos service stopped"));
         rt.invalidate();
         settle(&mut rt);
         let after = page(&rt);

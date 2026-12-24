@@ -314,7 +314,7 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     settle(&mut rt);
     assert!(on_page(&rt), "{:?}", at(&rt));
     let mut s = machine(Hub::Windows);
-    s.metrics.lose(Some("atmosd stopped"));
+    s.metrics.lose(Some("the Atmos service stopped"));
     s.gone = Some((0.0, true));
     let mut rt = app(s, (1040.0, 900.0));
     tab_to(&mut rt, "try-again");
@@ -386,7 +386,7 @@ fn nothing_is_asked_while_atmosd_is_gone() {
     let shown = |rt: &Runtime<AppState>| rt.find("trial-keep").is_some();
     assert!(shown(&rt));
 
-    rt.state.metrics.lose(Some("atmosd stopped"));
+    rt.state.metrics.lose(Some("the Atmos service stopped"));
     rt.invalidate();
     settle(&mut rt);
     assert!(!shown(&rt), "it asks what nobody can answer");

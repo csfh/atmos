@@ -27,7 +27,7 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
         }
         (State::Pending, _) => return (None, "Checking for problems".into(), WATCHED.into()),
         (_, reason) => {
-            let why = reason.as_deref().unwrap_or("atmosd gave no reason");
+            let why = reason.as_deref().unwrap_or("the Atmos service gave no reason");
             return (None, "Couldn't check for problems".into(), crate::ui::kit::sentence(why));
         }
     }

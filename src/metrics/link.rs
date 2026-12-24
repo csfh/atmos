@@ -30,7 +30,8 @@ const SOON: Duration = Duration::from_millis(500);
 /// How often atmosd says it is alive.
 const PULSE: Duration = Duration::from_secs(5);
 
-const MISMATCH: &str = "atmosd is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
+const MISMATCH: &str =
+    "the Atmos service is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
 
 /// The ids of requests, which their answers carry.
 const WATCH: u32 = 1;
@@ -246,7 +247,7 @@ impl Shared {
             .place
             .atmosd
             .as_deref()
-            .ok_or("atmosd was not found. Reinstall Atmos, or run `just build` in its source")?;
+            .ok_or("the Atmos service was not found. Reinstall Atmos, or run `just build` in its source")?;
         let mut ways =
             if self.place.unit { &[Way::Service, Way::Unit, Way::Direct][..] } else { &[Way::Direct] }.iter();
         let mut next = || {
@@ -254,11 +255,12 @@ impl Shared {
             for way in ways.by_ref() {
                 match start(atmosd, socket, self.place.state.as_deref(), way) {
                     Ok(child) => return Ok(child),
-                    Err(e) => failed = Some(format!("atmosd did not start: {e}")),
+                    Err(e) => failed = Some(format!("the Atmos service did not start: {e}")),
                 }
             }
-            Err(failed
-                .unwrap_or("atmosd stopped as it started. Reinstall Atmos, or run `just build` in its source".into()))
+            Err(failed.unwrap_or(
+                "the Atmos service stopped as it started. Reinstall Atmos, or run `just build` in its source".into(),
+            ))
         };
         let mut child = next()?;
         let deadline = Instant::now() + STARTUP;
@@ -276,7 +278,7 @@ impl Shared {
                 }
             }
             if Instant::now() > deadline {
-                break Err("atmosd did not answer".to_string());
+                break Err("the Atmos service did not answer".to_string());
             }
             std::thread::sleep(Duration::from_millis(5));
         };
@@ -319,12 +321,12 @@ impl Shared {
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
                 Err(e) => match e.kind() {
-                    ErrorKind::UnexpectedEof => return "atmosd stopped".into(),
+                    ErrorKind::UnexpectedEof => return "the Atmos service stopped".into(),
                     ErrorKind::WouldBlock | ErrorKind::TimedOut => {
-                        return "atmosd stopped answering".into();
+                        return "the Atmos service stopped answering".into();
                     }
                     ErrorKind::InvalidData => return MISMATCH.into(),
-                    _ => return format!("lost atmosd: {e}"),
+                    _ => return format!("the connection to the Atmos service was lost: {e}"),
                 },
             };
             match understand(sent) {
@@ -455,7 +457,7 @@ fn understand(mut sent: Sent) -> Message {
             match (metric, serde_json::from_value(sent.result)) {
                 (Some(metric), Ok(reading)) => Message::Reading(metric, reading),
                 (None, _) => Message::Other,
-                (_, Err(e)) => Message::Fault(format!("atmosd sent an unreadable reading: {e}")),
+                (_, Err(e)) => Message::Fault(format!("the Atmos service sent an unreadable reading: {e}")),
             }
         }
         Some("restarting") => Message::Restarting,
@@ -466,8 +468,8 @@ fn understand(mut sent: Sent) -> Message {
             {
                 return Message::Dismissed(id);
             }
-            let refused =
-                (sent.ok == Some(false)).then(|| sent.error.map_or_else(|| "atmosd refused".into(), |e| e.message));
+            let refused = (sent.ok == Some(false))
+                .then(|| sent.error.map_or_else(|| "the Atmos service refused".into(), |e| e.message));
             match (sent.id, refused) {
                 (Some(id), Some(reason)) if id >= JOBS => Message::Answer(id, Err(reason)),
                 (Some(id), None) if id >= JOBS => {

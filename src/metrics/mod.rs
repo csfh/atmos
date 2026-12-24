@@ -745,8 +745,8 @@ impl Feed {
             self.jobs.insert(id, Job { key: key.clone(), sets });
             self.work.insert(key, Work::Busy);
         } else {
-            let reason = self.lost.clone().unwrap_or_else(|| "atmosd is not running".into());
-            self.work.insert(key, Work::Failed(reason));
+            // The banner over the page tells why.
+            self.work.insert(key, Work::Failed("not connected to the Atmos service".into()));
             self.missed(id);
         }
     }
@@ -998,7 +998,7 @@ impl Feed {
                 }
                 News::Dropped => {
                     changed |= !self.jobs.is_empty();
-                    let unknown = "atmosd stopped before it answered, so this may not have happened";
+                    let unknown = "the Atmos service stopped before it answered, so this may not have happened";
                     for id in self.jobs.keys().copied().collect::<Vec<_>>() {
                         self.answer(id, Err(unknown.into()));
                     }

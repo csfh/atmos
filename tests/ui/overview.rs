@@ -469,7 +469,7 @@ fn home_tells_what_needs_attention() {
     assert_eq!(told(&open(Reading::default())), is("Checking for problems", watched));
     // Nobody looks while atmosd is gone.
     let mut rt = open(Reading::default());
-    rt.state.metrics.lose(Some("atmosd was not found"));
+    rt.state.metrics.lose(Some("the Atmos service was not found"));
     rt.state.gone = Some((0.0, true));
     rt.invalidate();
     settle(&mut rt);

@@ -333,7 +333,7 @@ fn the_bar_at_the_top_has_room() {
         let on = s.metrics.flag(Metric::SecurityFirewall).unwrap();
         s.metrics.set(Metric::SecurityFirewall, Value::Flag(!on));
         s.metrics.answer(1_000_001, Ok(String::new()));
-        s.metrics.lose(Some("atmosd stopped"));
+        s.metrics.lose(Some("the Atmos service stopped"));
         s.gone = Some((-100.0, true));
         let rt = app(s, (560.0, 700.0));
         assert!(texts(&rt).contains(&"Not connected".into()));

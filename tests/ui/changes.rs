@@ -819,6 +819,69 @@ fn a_switch_of_a_row_is_taken_back() {
     }
 }
 
+/// All that a profile or a settings file changes is taken back at once, and made again. What was changed before it
+/// isn't taken back in its place.
+#[test]
+fn a_profile_and_a_file_are_taken_back() {
+    for (hub, of) in [(Hub::Profiles, "profile Night"), (Hub::Omafile, "file omafile.md")] {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        let mut answered = 0;
+        let mut answer = |rt: &mut Runtime<AppState>, said: &str| {
+            answered += 1;
+            rt.state.metrics.answer(1_000_000 + answered, Ok(said.into()));
+            rt.invalidate();
+            settle(rt);
+        };
+        let ctrl_z = |rt: &mut Runtime<AppState>, shift: bool| {
+            rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, shift, ..Mods::default() } });
+            settle(rt);
+        };
+        rt.state.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(true)));
+        rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(false));
+        asked(&mut rt);
+        answer(&mut rt, "");
+        if hub == Hub::Profiles {
+            press(&mut rt, "list profiles.saved Night button 0");
+        } else {
+            press(&mut rt, "omafile.use button");
+            rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
+            settle(&mut rt);
+            asked(&mut rt);
+            answer(&mut rt, "windows.border");
+            press(&mut rt, "dialog-accept");
+        }
+        let used = asked(&mut rt);
+        let name = used["value"]["as"].as_str().unwrap_or_else(|| panic!("{used}")).to_string();
+        answer(&mut rt, "2 settings changed.");
+        let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+        assert!(says(&rt, "2 settings changed."), "{:?}", texts(&rt));
+        let undo = rt.elements().into_iter().find(|e| e.path.ends_with("/take-back")).and_then(|e| e.label);
+        assert_eq!(undo.unwrap(), format!("Undo: {}{}", of[..1].to_uppercase(), &of[1..]));
+
+        ctrl_z(&mut rt, false);
+        let restore = json!({"op": "actions.run", "key": "profiles.restore", "value": {"as": name}});
+        assert_eq!(asked(&mut rt), restore);
+        answer(&mut rt, "2 settings changed.");
+        let back = format!("Your settings are back to how they were before you used the {of}");
+        assert_eq!(rt.state.toasts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), [&back]);
+        assert!(!says(&rt, "2 settings changed."), "its row says what isn't so any more");
+
+        ctrl_z(&mut rt, true);
+        assert_eq!(asked(&mut rt), used, "the same again, by the same name");
+        answer(&mut rt, "2 settings changed.");
+        // What couldn't be put back is told.
+        ctrl_z(&mut rt, false);
+        asked(&mut rt);
+        answer(&mut rt, "1 setting changed. Couldn't change windows.border: the change had no effect.");
+        let told = "1 setting changed. Couldn't change Border in Windows: the change had no effect.";
+        assert!(rt.state.toasts.iter().any(|t| t.failed && t.text == told), "{:?}", rt.state.toasts);
+        ctrl_z(&mut rt, false);
+        assert_eq!(asked(&mut rt)["key"], "displays.night_light", "what was before it");
+    }
+}
+
 /// The switch of a row moves as it is flipped, not only once that is done, and can be flipped back meanwhile. It
 /// goes back if it couldn't be done, and otherwise stays until the row is read again.
 #[test]

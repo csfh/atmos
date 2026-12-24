@@ -131,7 +131,7 @@ impl AppState {
                 pages::place_of(hub, metric.name()).map_or(hub.label(), |(label, _)| label).into()
             }
             To::Level(..) => format!("Brightness of {}", end.name.as_deref().unwrap_or("the display")),
-            To::Row(.., of) => of.clone(),
+            To::Row(.., of) => pages::capital(of),
         })
     }
 
@@ -194,11 +194,25 @@ impl AppState {
         if let Some((what, of)) = self.switch_of(call) {
             return self.flip(call, what, &of);
         }
+        if let (Action::ProfilesUse, Some(name)) = (call.action, call.args.first().and_then(|(_, name)| name.as_str()))
+        {
+            return self.use_settings(call, &format!("profile {name}"));
+        }
         self.metrics.run(call);
         if call.action == Action::DisksEject {
             // Its row goes, and with it the place that would say so.
             self.left.insert(call.key(), self.active_hub);
         }
+    }
+
+    /// Uses the settings of a profile or a file. All that this changes is taken back at once: atmosd remembers
+    /// what it was, by a name that no other window gives it.
+    pub(super) fn use_settings(&mut self, call: &Call, what: &str) {
+        let name = format!("{}-{}", std::process::id(), self.metrics.next_job());
+        let back = Call::new(Action::ProfilesRestore).with("as", name.as_str());
+        let there = call.clone().with("as", name);
+        let said = format!("Your settings are back to how they were before you used the {what}");
+        self.change_row(what, (back, said), (there, format!("The {what} is used again")));
     }
 
     /// The switch that this would flip: what that is for, and what its row is called.

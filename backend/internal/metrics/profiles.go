@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -73,7 +74,7 @@ func init() {
 			return gather(h)
 		})
 	}})
-	Offer(Action{Name: "profiles.use", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "profiles.use", Takes: []Column{TextColumn("name"), TextColumn("as").Optional()}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
 		file, err := profileFile(h, a.Text("name"))
 		if err != nil {
 			return "", err
@@ -82,7 +83,15 @@ func init() {
 		if err != nil {
 			return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
 		}
-		return put(h, string(text))
+		return earlier.keep(h, a.Text("as"), func() (string, error) { return put(h, string(text)) })
+	}})
+	// It puts back what was there before a profile or an Omafile was used as this.
+	Offer(Action{Name: "profiles.restore", Takes: []Column{TextColumn("as")}, Run: func(h *Host, a Args) (string, error) {
+		settings, ok := earlier.of(a.Text("as"))
+		if !ok {
+			return "", errors.New("the settings from before are no longer known. The Changes page can undo them one by one")
+		}
+		return put(h, settings)
 	}})
 	Offer(Action{Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
 		file, err := profileFile(h, a.Text("name"))
@@ -112,7 +121,7 @@ func init() {
 		})
 		return "Saved to " + file, err
 	}})
-	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check")}, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check"), TextColumn("as").Optional()}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {
 			return "", err
@@ -133,8 +142,51 @@ func init() {
 			wanted, err := readSettings(settings)
 			return strings.Join(differing(h, wanted, map[string]any{}), " "), err
 		}
-		return put(h, settings)
+		return earlier.keep(h, a.Text("as"), func() (string, error) { return put(h, settings) })
 	}})
+}
+
+// earlier is how the settings were before profiles and Omafiles were used, by what whoever asked called that.
+var earlier before
+
+type before struct {
+	mu       sync.Mutex
+	names    []string // the latest last
+	settings map[string]string
+}
+
+// keep notes all that is another way after use, which may be more than it says itself: a theme brings its
+// own wallpaper and corners.
+func (b *before) keep(h *Host, name string, use func() (string, error)) (string, error) {
+	// More than the window goes back.
+	const most = 64
+	if name == "" {
+		return use()
+	}
+	was := settingsNow(h.Fresh())
+	said, err := use()
+	now := settingsNow(h.Fresh())
+	maps.DeleteFunc(was, func(name string, v any) bool { return now[name] == v })
+	text, _ := json.Marshal(was)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.settings == nil {
+		b.settings = map[string]string{}
+	}
+	b.names = append(slices.DeleteFunc(b.names, func(had string) bool { return had == name }), name)
+	b.settings[name] = string(text)
+	if len(b.names) > most {
+		delete(b.settings, b.names[0])
+		b.names = b.names[1:]
+	}
+	return said, err
+}
+
+func (b *before) of(name string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	settings, ok := b.settings[name]
+	return settings, ok
 }
 
 func profileFile(h *Host, name string) (string, error) {
@@ -146,6 +198,11 @@ func profileFile(h *Host, name string) (string, error) {
 
 // gather is how the settings are now, as JSON. What can't be read isn't in it.
 func gather(h *Host) (string, error) {
+	text, err := json.MarshalIndent(settingsNow(h), "", "  ")
+	return string(text), err
+}
+
+func settingsNow(h *Host) map[string]any {
 	now := map[string]any{}
 	for _, name := range carried {
 		// What was set elsewhere to a value of its own can't be set again.
@@ -153,8 +210,7 @@ func gather(h *Host) (string, error) {
 			now[name] = v
 		}
 	}
-	text, err := json.MarshalIndent(now, "", "  ")
-	return string(text), err
+	return now
 }
 
 func readSettings(text string) (map[string]any, error) {

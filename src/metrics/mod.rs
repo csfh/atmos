@@ -815,6 +815,11 @@ impl Feed {
         });
     }
 
+    /// The number of the next request, which no other one has.
+    pub fn next_job(&self) -> u32 {
+        self.last_job + 1
+    }
+
     fn start(&mut self, key: String, sets: Option<(Metric, Value)>, mut body: Json) {
         self.last_job += 1;
         if let Some((metric, value)) = &sets {

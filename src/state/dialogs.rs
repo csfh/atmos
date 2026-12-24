@@ -326,6 +326,10 @@ impl AppState {
     fn run_on_file(&mut self, call: &Call) {
         if call.action == Action::OmafileUse && call.args.contains(&("check", true.into())) {
             self.checking = Some(call.clone());
+        } else if call.action == Action::OmafileUse {
+            let file = call.args.iter().find(|(name, _)| *name == "file").and_then(|(_, file)| file.as_str());
+            let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
+            return self.use_settings(call, &format!("file {file}"));
         }
         self.metrics.run(call);
     }
@@ -351,9 +355,11 @@ impl AppState {
         self.metrics.forget(&key);
         let file = call.args.iter().find(|(name, _)| *name == "file").and_then(|(_, file)| file.as_str());
         let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
+        // The path may have been typed. The keyboard would stay in that field.
+        self.dismiss();
         self.ask(Dialog {
             title: format!("Load the settings from {file}?"),
-            body: format!("{} You can undo each one on the Changes page.", pages::file_would_change(&differs)),
+            body: format!("{} You can undo all of it with Ctrl + Z.", pages::file_would_change(&differs)),
             fields: Vec::new(),
             button: "Load".into(),
             danger: false,

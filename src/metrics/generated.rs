@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e483edb3fa4f";
+pub const CATALOGUE: &str = "d5c2fb6d2c83";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1321,6 +1321,7 @@ pub enum Action {
     PowerShutDown,
     PowerSuspend,
     ProfilesRemove,
+    ProfilesRestore,
     ProfilesSave,
     ProfilesUpdate,
     ProfilesUse,
@@ -1400,6 +1401,7 @@ impl Action {
         Action::PowerShutDown,
         Action::PowerSuspend,
         Action::ProfilesRemove,
+        Action::ProfilesRestore,
         Action::ProfilesSave,
         Action::ProfilesUpdate,
         Action::ProfilesUse,
@@ -1479,6 +1481,7 @@ impl Action {
             Action::PowerShutDown => "power.shut_down",
             Action::PowerSuspend => "power.suspend",
             Action::ProfilesRemove => "profiles.remove",
+            Action::ProfilesRestore => "profiles.restore",
             Action::ProfilesSave => "profiles.save",
             Action::ProfilesUpdate => "profiles.update",
             Action::ProfilesUse => "profiles.use",
@@ -1539,11 +1542,12 @@ impl Action {
             Action::NetworkWifiForget => &[("name", "text", true)],
             Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],
             Action::OmafileSave => &[("file", "text", true)],
-            Action::OmafileUse => &[("file", "text", true), ("check", "flag", true)],
+            Action::OmafileUse => &[("file", "text", true), ("check", "flag", true), ("as", "text", false)],
             Action::ProfilesRemove => &[("name", "text", true)],
+            Action::ProfilesRestore => &[("as", "text", true)],
             Action::ProfilesSave => &[("name", "text", true)],
             Action::ProfilesUpdate => &[("name", "text", true)],
-            Action::ProfilesUse => &[("name", "text", true)],
+            Action::ProfilesUse => &[("name", "text", true), ("as", "text", false)],
             Action::ServicesDisable => &[("name", "text", true), ("user", "flag", true)],
             Action::ServicesEnable => &[("name", "text", true), ("user", "flag", true)],
             Action::ServicesLog => &[("name", "text", true), ("user", "flag", true)],

@@ -124,7 +124,7 @@ pub fn absent(reason: &str) -> String {
 }
 
 /// Words with a capital in front.
-pub(super) fn capital(words: &str) -> String {
+pub(crate) fn capital(words: &str) -> String {
     let mut letters = words.chars();
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }

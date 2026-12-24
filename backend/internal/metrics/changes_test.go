@@ -3,10 +3,12 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,7 +73,7 @@ var changes = []change{
 	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},
 	{"appearance.add_wallpaper", args{"file": "/data/me.png"}}, {"appearance.add_wallpaper", args{"file": "/data/my_dog.jpg"}},
 	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}}, {"atmos.reset", args{}}, {"audio.test", args{}}, {"audio.test_microphone", args{}}, {"notifications.clear", args{}}, {"notifications.test", args{}},
-	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}},
+	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}}, {"profiles.restore", args{"as": "nothing"}},
 	{"power.lock", args{}}, {"power.suspend", args{}}, {"power.restart", args{}}, {"power.log_out", args{}}, {"power.shut_down", args{}},
 	{"profiles.save", args{"name": "Evening"}}, {"profiles.update", args{"name": "Day"}}, {"profiles.use", args{"name": "Night"}}, {"profiles.remove", args{"name": "Night"}},
 	{"security.passwordless_minutes", args{}}, {"security.remove_fingerprint", args{}}, {"security.remove_key", args{}},
@@ -354,5 +356,59 @@ func TestTwinDisplaysAreToldApart(t *testing.T) {
 		if got, _ := logs(h, c.action, c.given); got != want {
 			t.Errorf("%q, not %q", got, want)
 		}
+	}
+}
+
+// All that a file or a profile changes can be put back at once, and nothing else is changed by that.
+func TestSettingsArePutBack(t *testing.T) {
+	root := machine(t, "before")
+	h := metric.NewHost(root, time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	file := filepath.Join(root, "data", "other.md")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	was := settingsNow(h.Fresh())
+	text := omafileStart + `{"bar.height": 41, "idle.lock": 1200, "idle.dim": 60}` + omafileEnd
+	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	do := func(name string, given args) (string, error) { return h.Fresh().Act(name, given) }
+	said, err := do("omafile.use", args{"file": "/data/other.md", "check": false, "as": "one"})
+	if err != nil || strings.Contains(said, "Couldn't") {
+		t.Fatalf("%s, %v", said, err)
+	}
+	changed := settingsNow(h.Fresh())
+	if changed["bar.height"] != 41.0 || changed["idle.lock"] != 1200.0 {
+		t.Fatalf("it wasn't used: %v, %v", changed["bar.height"], changed["idle.lock"])
+	}
+	// What somebody changes since stays.
+	if err := h.Fresh().Change("bar.width", 44.0); err != nil {
+		t.Fatal(err)
+	}
+	was["bar.width"] = 44.0
+	if said, err = do("profiles.restore", args{"as": "one"}); err != nil || strings.Contains(said, "Couldn't") {
+		t.Fatalf("%s, %v", said, err)
+	}
+	if now := settingsNow(h.Fresh()); !maps.Equal(now, was) {
+		for name := range was {
+			if now[name] != was[name] {
+				t.Errorf("%s is %v, not %v", name, now[name], was[name])
+			}
+		}
+	}
+	// Without a name nothing is kept, and only so many are.
+	if _, err := do("profiles.restore", args{"as": ""}); err == nil {
+		t.Error("it put back what nobody asked to keep")
+	}
+	var b before
+	for i := range 70 {
+		if _, err := b.keep(h, strconv.Itoa(i), func() (string, error) { return "", nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, first := b.of("0")
+	_, last := b.of("69")
+	if first || !last || len(b.settings) != 64 {
+		t.Errorf("it keeps %d, the first %v, the last %v", len(b.settings), first, last)
 	}
 }

@@ -66,7 +66,8 @@ impl AppState {
                 Some(Work::Failed(_)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
                     continue;
                 }
-                Some(Work::Failed(reason)) => (reason.clone(), true),
+                // Not all that a profile changed could be put back.
+                Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
                 // It was called off.
                 None => continue,
                 _ => (said, false),

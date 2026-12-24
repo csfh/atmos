@@ -457,6 +457,34 @@ fn a_typed_path_is_explained() {
     }
 }
 
+/// The keyboard doesn't stay in the path that was typed for a settings file, which would keep Ctrl+Z from it.
+#[test]
+fn a_typed_settings_file_can_be_taken_back() {
+    let mut rt = app(machine(Hub::Omafile), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    // The desktop refuses, as here a second one.
+    press(&mut rt, "omafile.use button");
+    rt.state.choosing = false;
+    press(&mut rt, "omafile.use button");
+    write(&mut rt, "/data/omafile.md");
+    press(&mut rt, "dialog-accept");
+    asked(&mut rt);
+    for (n, said) in [(1, "windows.border"), (2, "1 setting changed.")] {
+        rt.state.metrics.answer(1_000_000 + n, Ok(said.into()));
+        rt.invalidate();
+        settle(&mut rt);
+        if n == 1 {
+            press(&mut rt, "dialog-accept");
+            assert_eq!(asked(&mut rt)["value"]["check"], false);
+        }
+    }
+    assert!(rt.state.overlay.is_none() && rt.state.fields.is_empty(), "{:?}", rt.state.fields.keys());
+    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["key"], "profiles.restore");
+}
+
 /// A settings file can change dozens of settings at once, so first it is told which, and nothing is changed before
 /// somebody agrees. So it is for a path that was typed.
 #[test]
@@ -497,7 +525,9 @@ fn a_settings_file_tells_what_it_would_change() {
             rt.state.metrics.unsent.is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
         );
         press(&mut rt, "dialog-accept");
-        assert_eq!(asked(&mut rt), sent(false));
+        let mut used = asked(&mut rt);
+        assert!(used["value"].as_object_mut().unwrap().remove("as").is_some(), "{used}");
+        assert_eq!(used, sent(false));
         rt.state.metrics.answer(1_000_002, Ok("2 settings changed.".into()));
         rt.invalidate();
         settle(&mut rt);

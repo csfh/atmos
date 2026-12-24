@@ -923,6 +923,9 @@ says: 1 setting changed. Couldn't change security.firewall: not allowed in setti
   +
   +require("hypr.atmos")
 
+## profiles.restore [as:nothing]
+refused: the settings from before are no longer known. The Changes page can undo them one by one
+
 ## power.lock []
 $ omarchy-system-lock
 

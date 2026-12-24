@@ -186,10 +186,16 @@ func titled(slug string) string {
 	return strings.Join(words, " ")
 }
 
+// themes leaves out links to folders that are gone. Omarchy lists them, but can't apply them.
 func themes(h *Host) ([]Option, error) {
 	out, err := h.Command("omarchy-theme-list", "--folders")
 	var options []Option
 	for _, slug := range strings.Fields(out) {
+		own := h.Home(".config/omarchy/themes/" + slug)
+		_, gone := os.Readlink(h.Path(own))
+		if gone == nil && !h.Exists(own) && !h.Exists(omarchyShare+"themes/"+slug) {
+			continue
+		}
 		options = append(options, Option{Value: slug, Label: titled(slug)})
 	}
 	return options, err

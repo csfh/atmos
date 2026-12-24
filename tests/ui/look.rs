@@ -608,3 +608,27 @@ fn displays_are_reached_from_left_to_right() {
     }
     assert_eq!(order, ["LEFT", "RIGHT"]);
 }
+
+/// A theme may be removed while it is in use. Another can still be picked, and the page says why none is marked.
+#[test]
+fn a_theme_that_is_gone_leaves_the_others() {
+    let mut s = machine(Hub::Appearance);
+    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("old-one".into())));
+    let mut rt = app(s, (560.0, 1600.0));
+    assert!(texts(&rt).contains(&"The current theme, old-one, is no longer installed.".into()), "{:?}", texts(&rt));
+    press(&mut rt, "theme-catppuccin-latte");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "catppuccin-latte"}));
+}
+
+/// A theme that doesn't say which colors it has isn't shown in others.
+#[test]
+fn a_theme_without_colors_shows_none() {
+    let mut s = machine(Hub::Appearance);
+    let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
+    themes.rows.push(json!({"slug": "plain", "name": "Plain", "dark": true}));
+    s.metrics.put(Metric::AppearanceThemes, themes);
+    let rt = app(s, (1040.0, 1600.0));
+    let has = |end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
+    assert!(has("theme-plain/picture/preview/nothing") && !has("theme-plain/picture/preview/main"));
+    assert!(has("theme-catppuccin-latte/picture/preview/main"));
+}

@@ -373,15 +373,15 @@ fn themes(u: &Ui) -> El {
         let more = || row().key("more").w_full().justify_center().child(skeleton(p, "reading", 120.0, CONTROL));
         return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > THEMES).then(more));
     }
-    let Some(chosen) = all.iter().position(|t| t.slug == now) else {
+    if all.is_empty() || now.is_empty() {
         let said =
             remark(s.metrics.get(Metric::AppearanceThemes)).or_else(|| remark(s.metrics.get(Metric::AppearanceTheme)));
-        return rows(
-            p,
-            vec![value_row(u, "no-themes", "Themes", "", &said.unwrap_or(format!("{now} is not installed")), false)],
-        );
-    };
-    let lead = s.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first)).unwrap_or(chosen);
+        return rows(p, vec![note_row(p, "no-themes", &said.unwrap_or("No themes".into()))]);
+    }
+    // One that was removed while it was in use still colors the desktop. Another can be picked.
+    let chosen = all.iter().position(|t| t.slug == now);
+    let first = s.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first));
+    let lead = first.or(chosen).unwrap_or(0);
     let first = all.remove(lead);
     let lead = first.slug.clone();
     all.insert(0, first);
@@ -399,6 +399,11 @@ fn themes(u: &Ui) -> El {
     let mut out = col().key("themes-block").w_full().gap(space::S3);
     if !told && let Some(Work::Failed(reason)) = s.metrics.work(Metric::AppearanceTheme.name()) {
         out = out.child(prose(p, &sentence(reason)).key("outcome").font(type_::HINT).color(p.danger).wrap_anywhere());
+    }
+    if chosen.is_none() {
+        let said = format!("The current theme, {now}, is no longer installed.");
+        let hint = text(said).key("gone-theme").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+        out = out.child(row().key("gone").w_full().px(space::S1).child(hint.shrink().min_w(0.0)));
     }
     // Arrow keys press the radios they come to. Applying a theme on the way to another is too
     // much, so these are cells, which wait for Space.
@@ -436,16 +441,15 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
         .child(
             el().key("mcard").w_full().grow(1.0).radius(p.corner(4.0)).fill(q.t.card).border(p.hair, q.t.card_border),
         );
-    let preview = row()
-        .key("preview")
-        .w_full()
-        .h(72.0)
-        .fill(q.t.bg)
-        .radius(p.corner(radius::CONTROL))
-        .border(p.hair, p.t.card_border)
-        .clip_rounded(p.corner(radius::CONTROL))
-        .child(side)
-        .child(main);
+    let preview =
+        row().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL)).border(p.hair, p.t.card_border);
+    let preview = if theme.background.is_some() && theme.foreground.is_some() {
+        preview.fill(q.t.bg).clip_rounded(p.corner(radius::CONTROL)).child(side).child(main)
+    } else {
+        // It doesn't say which colors it has, so none are made up.
+        let nothing = icon(&icons::APPEARANCE, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden();
+        preview.fill(p.t.control_track).center().child(nothing)
+    };
     let (slug, lead) = (theme.slug.clone(), lead.to_string());
     let on = theme.slug == now;
     choice_card(

@@ -267,7 +267,7 @@ page! { INPUT
 
 page! { KEYBINDINGS
     "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").item()]
-    "Desktop shortcuts" [list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").item()]
+    "Desktop shortcuts" [list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").kept().item()]
 }
 
 page! { ACCESSIBILITY
@@ -438,14 +438,14 @@ page! { AGENTIC
 
 page! { APPLICATIONS
     "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
-    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").item()]
+    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").kept().item()]
 }
 
 page! { SOFTWARE
     "Updates" [
         run(Action::SoftwareCheckUpdates, "Check for updates", "The list is also refreshed every hour.", "Check").item(),
         run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
-        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").heads("Package", Value("Version")).item(),
+        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").heads("Package", Value("Version")).kept().item(),
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Choose one in Omarchy's package search. Opens in a terminal window.", "Browse").item(),
@@ -465,7 +465,7 @@ page! { ENVIRONMENT
     "Environment variables" [
         run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Your own variables are listed first.", "Add")
             .fields(&[Field::new("name", "Name"), Field::new("value", "Value")]).item(),
-        list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").item(),
+        list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").kept().item(),
     ]
 }
 
@@ -569,11 +569,11 @@ page! { SERVICES
     "Your services" [
         // Most have none, and nothing else would say why.
         Item::Note("Most services without a switch start when something needs them."),
-        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", Switches("Starts at login")).item(),
+        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").heads("Service", Switches("Starts at login")).kept().item(),
     ]
     "System services" [
         Item::Note("Changes ask for your password. Most services without a switch start when something needs them."),
-        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", Switches("Starts at boot")).item(),
+        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").heads("Service", Switches("Starts at boot")).kept().item(),
     ]
 }
 

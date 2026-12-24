@@ -116,7 +116,7 @@ pub struct AppState {
     pub focused: Option<String>,
     pub built: BTreeMap<String, Range<usize>>,
     /// See [`pages::List::entries`].
-    pub made: RefCell<Option<pages::Made>>,
+    pub made: RefCell<BTreeMap<Metric, pages::Made>>,
     /// What the search in the sidebar finds by name.
     pub names: RefCell<Option<Rc<pages::Names>>>,
     /// How changes went, for the controls to say it as the focus comes back to them. A screen reader

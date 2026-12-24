@@ -366,13 +366,16 @@ fn a_shortcut_is_found_by_its_keys() {
 }
 
 #[test]
-fn a_long_list_is_made_once_for_each_reading() {
+fn a_large_list_is_made_once_for_each_reading() {
     let mut s = machine();
     let items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
     let lists = items.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
-    let long: Vec<_> = lists.filter(|list| list.long).collect();
-    assert!(!long.is_empty());
-    for list in long {
+    let kept: Vec<_> = lists.filter(|list| list.kept).collect();
+    assert!(kept.len() >= 7);
+    // Several are kept at once, as a page may have more than one.
+    let first: Vec<_> = kept.iter().map(|list| list.entries(&s)).collect();
+    assert!(kept.iter().zip(&first).all(|(list, all)| Rc::ptr_eq(all, &list.entries(&s))));
+    for list in kept {
         let table = list.table().unwrap();
         let all = list.entries(&s);
         assert!(!all.is_empty() && Rc::ptr_eq(&all, &list.entries(&s)), "{table:?}");

@@ -116,8 +116,10 @@ pub struct List {
     pub orders: Option<[&'static str; 2]>,
     /// What stands over its rows.
     pub heads: Option<Heads>,
-    /// It has so many rows that they are made once for each reading, not each time it is drawn.
+    /// It can have hundreds of rows, which are made once for each reading, not each time it is drawn.
     /// They must say nothing but what is in its table.
+    pub kept: bool,
+    /// It has thousands, always in the order of their names.
     pub long: bool,
 }
 
@@ -144,8 +146,7 @@ pub const WALLPAPERS: usize = 6;
 /// A list this long gets its search field.
 pub const SEARCHED: usize = 10;
 
-/// The rows of the last long list, the reading they were made from, and whether they are in the other
-/// of its two orders.
+/// The rows of a list, the reading they were made from, and whether they are in the other of its two orders.
 pub type Made = (Rc<Reading>, Rc<Vec<Entry>>, bool);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -192,7 +193,18 @@ const fn run(action: Action, label: &'static str, hint: &'static str, button: &'
 }
 
 const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
-    List { metrics, rows, none, filled: None, well: false, find: None, orders: None, heads: None, long: false }
+    List {
+        metrics,
+        rows,
+        none,
+        filled: None,
+        well: false,
+        find: None,
+        orders: None,
+        heads: None,
+        kept: false,
+        long: false,
+    }
 }
 
 impl Run {
@@ -276,9 +288,14 @@ impl List {
         self
     }
 
+    const fn kept(mut self) -> List {
+        self.kept = true;
+        self
+    }
+
     const fn long(mut self) -> List {
         self.long = true;
-        self
+        self.kept()
     }
 
     const fn item(self) -> Item {
@@ -300,14 +317,20 @@ impl List {
             }
             Rc::new(all)
         };
-        let Some(reading) = self.table().filter(|_| self.long).and_then(|table| s.metrics.held(table)) else {
-            return make();
-        };
-        let mut made = s.made.borrow_mut();
-        match &*made {
-            Some((from, all, was)) if Rc::ptr_eq(from, reading) && *was == turned => all.clone(),
-            _ => made.insert((reading.clone(), make(), turned)).1.clone(),
+        let held = self.table().filter(|_| self.kept).and_then(|table| Some((table, s.metrics.held(table)?)));
+        let Some((table, reading)) = held else { return make() };
+        if let Some((from, all, was)) = s.made.borrow().get(&table)
+            && Rc::ptr_eq(from, reading)
+            && *was == turned
+        {
+            return all.clone();
         }
+        let all = make();
+        let mut made = s.made.borrow_mut();
+        // Those of a page that isn't open any more take room for nothing.
+        made.retain(|&table, _| s.metrics.held(table).is_some());
+        made.insert(table, (reading.clone(), all.clone(), turned));
+        all
     }
 }
 

@@ -24,6 +24,24 @@ fn links_are_at_the_end() {
     }
 }
 
+/// Who follows a link finds one back on the other page, and links are in the order of the sidebar.
+#[test]
+fn links_go_both_ways() {
+    let related = |hub| {
+        let links = of(hub).iter().flat_map(|s| s.items);
+        links.filter_map(|item| if let Item::Link(to) = item { Some(*to) } else { None }).collect::<Vec<_>>()
+    };
+    // Below hundreds of rows nobody would see them.
+    let long = [Hub::Applications, Hub::Software, Hub::Changes];
+    for &hub in Hub::ALL {
+        let links = related(hub);
+        assert!(links.is_sorted_by(|a, b| a < b), "{hub:?}: {links:?}");
+        for to in links {
+            assert!(long.contains(&to) || related(to).contains(&hub), "{to:?} doesn't link to {hub:?}");
+        }
+    }
+}
+
 /// The rows of a list come and go, and a button below them would go with them, or be far down.
 #[test]
 fn a_button_stands_above_its_list() {

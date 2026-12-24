@@ -106,7 +106,7 @@ page! { MONITOR
         set(M::HistoryCollecting, "Record history in the background",
             "Keeps recording while Atmos is closed. Turning this off leaves a gap in the charts."),
     ]
-    "Related" [Item::Link(Hub::Sentinel)]
+    "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Hardware), Item::Link(Hub::Disks)]
 }
 
 page! { SENTINEL
@@ -120,7 +120,7 @@ page! { SENTINEL
         list(&[M::NetworkListening, M::SecurityFirewall], lists::ports, "No open ports").item(),
         Item::Note("These programs accept connections. Other machines can reach the ones that are open to the network, unless the firewall blocks them."),
     ]
-    "Related" [Item::Link(Hub::Security)]
+    "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Security), Item::Link(Hub::Diagnostics)]
 }
 
 page! { FAVORITES "Favorite pages" [Item::Draw(Drawing::Favorites, &[])] }
@@ -145,6 +145,7 @@ page! { APPEARANCE
         set(M::AppearanceTextSize, "Text size", "Used in the bar, menus, and this window."),
     ]
     "Boot and login" [run(Action::SystemBootColors, "Boot and login screens", "Applies the theme's colors to them. Asks for your password.", "Apply colors").item()]
+    "Related" [Item::Link(Hub::Accessibility)]
 }
 
 page! { DISPLAYS
@@ -237,6 +238,7 @@ page! { PROFILES
         list(&[M::ProfilesSaved], lists::profiles, "No profiles yet").item(),
         Item::Note("Profiles don't include settings that need your password, such as the firewall."),
     ]
+    "Related" [Item::Link(Hub::Omafile)]
 }
 
 // Input
@@ -263,6 +265,7 @@ page! { INPUT
         set(M::InputNumlock, "Turn on Num Lock at startup", ""),
     ]
     "Connected devices" [list(&[M::InputDevices], lists::devices, "No devices").item()]
+    "Related" [Item::Link(Hub::Accessibility)]
 }
 
 page! { KEYBINDINGS
@@ -295,6 +298,7 @@ page! { SOUND
         set(M::AudioMicrophoneMuted, "Mute microphone", ""),
         run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
     ]
+    "Related" [Item::Link(Hub::Bluetooth)]
 }
 
 page! { CAPTURE
@@ -329,7 +333,7 @@ page! { HARDWARE
     ]
     "Graphics cards" [list(&[M::HardwareGraphics], lists::graphics, "No graphics card").item()]
     "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No memory modules").item()]
-    "Related" [Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::Monitor)]
+    "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::System)]
 }
 
 page! { DRIVERS
@@ -339,13 +343,14 @@ page! { DRIVERS
         // Only what has an update is listed, whatever else could have one.
         list(&[M::DriversFirmware], lists::firmware, "No firmware updates available").heads("Device", Value("Version")).item(),
     ]
+    "Related" [Item::Link(Hub::Hardware)]
 }
 
 page! { DISKS
     "Disk space" [list(&[M::DisksMounted], lists::mounts, "No mounted disks").item()]
     "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
     "Disk activity" [set(M::DiskRead, "Read speed", ""), set(M::DiskWritten, "Write speed", "")]
-    "Related" [Item::Link(Hub::Monitor)]
+    "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Hardware)]
 }
 
 page! { NETWORK
@@ -380,6 +385,7 @@ page! { BLUETOOTH
         run(Action::BluetoothScan, "Scan for devices", "Put the device in pairing mode first.", "Scan").item(),
         list(&[M::BluetoothNearby], lists::nearby, "No new devices nearby").item(),
     ]
+    "Related" [Item::Link(Hub::Sound), Item::Link(Hub::Network)]
 }
 
 /// What to know before a session ends.
@@ -413,6 +419,7 @@ page! { IDLE
         set(M::IdleSuspend, "Suspend after", "Waits while a program keeps the machine awake."),
     ]
     "System menu" [set(M::IdleSuspendInMenu, "Show Suspend in the system menu", "Adds Suspend to Omarchy's system menu.")]
+    "Related" [Item::Link(Hub::Power)]
 }
 
 // Apps
@@ -425,7 +432,7 @@ page! { DEFAULTS
         set(M::DefaultsAgent, "Coding agent", ""),
         Item::Note("Only installed apps are listed."),
     ]
-    "Related" [Item::Link(Hub::Applications)]
+    "Related" [Item::Link(Hub::Agentic), Item::Link(Hub::Applications)]
 }
 
 page! { AGENTIC
@@ -433,7 +440,7 @@ page! { AGENTIC
         Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
         list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").heads("Coding agent", Switches("Connected")).item(),
     ]
-    "Related" [Item::Link(Hub::Changes), Item::Link(Hub::Defaults)]
+    "Related" [Item::Link(Hub::Defaults), Item::Link(Hub::Changes)]
 }
 
 page! { APPLICATIONS
@@ -494,7 +501,7 @@ page! { SYSTEM
         ]),
         run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),
     ]
-    "Related" [Item::Link(Hub::Software), Item::Link(Hub::Hardware), Item::Link(Hub::Diagnostics)]
+    "Related" [Item::Link(Hub::Hardware), Item::Link(Hub::Software), Item::Link(Hub::Diagnostics)]
 }
 
 page! { TWEAKS
@@ -562,7 +569,7 @@ page! { SECURITY
                 .confirm("Meanwhile, any program you run can change the whole system without asking.")),
         ]),
     ]
-    "Related" [Item::Link(Hub::Sentinel)]
+    "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Network), Item::Link(Hub::Accounts)]
 }
 
 page! { SERVICES
@@ -584,7 +591,7 @@ page! { DIAGNOSTICS
         run(Action::DiagnosticsSave, "Save a report", "Saves the same report as a file.", "Save as")
             .file(Asks::Save("atmos-report.md")).item(),
     ]
-    "Related" [Item::Link(Hub::System), Item::Link(Hub::Sentinel)]
+    "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::System)]
 }
 
 page! { CHANGES

@@ -909,6 +909,38 @@ fn the_search_of_a_menu_says_what_it_finds() {
     }
 }
 
+/// The search of a menu is a part of it: a line parts it from the options, its glass stands above their names, and
+/// its cross above their check marks.
+#[test]
+fn the_search_of_a_menu_lines_up_with_its_options() {
+    let names: Vec<_> = (0..40).map(|i| format!("Zone {i}")).collect();
+    for (w, size) in [(1040.0, 12.0), (560.0, 12.0), (1040.0, 19.0)] {
+        let mut s = choices(&names, "Zone 1");
+        text_size(&mut s, size);
+        let mut rt = app(s, (w, 1200.0));
+        press(&mut rt, "system.timezone-trigger");
+        write(&mut rt, "zone 1");
+        let menu = rect_of(&rt, "system.timezone-menu");
+        let line = rect_of(&rt, "/find-edge");
+        assert_eq!((line[0], line[2]), (menu[0], menu[2]));
+        let list = rect_of(&rt, "/listbox");
+        assert!(list[1] >= line[1] + line[3], "{list:?} begins above {line:?}");
+        let (glass, name) = (rect_of(&rt, "menu-find-box/glass"), rect_of(&rt, "option-Zone 1 name"));
+        assert!((glass[0] - name[0]).abs() < 1.0, "{glass:?} and {name:?}");
+        let all = rt.elements();
+        let end = |path: &str| {
+            let e = all.iter().find(|e| e.path.contains("system.timezone-menu") && e.path.ends_with(path));
+            e.map(|e| e.rect[0] + e.rect[2]).unwrap()
+        };
+        assert!((end("/clear") - end("option-Zone 1/check")).abs() < 4.0, "{} and {}", end("/clear"), end("/check"));
+        // So does what is said when nothing is found.
+        write(&mut rt, "zone 1q");
+        let none =
+            rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| t.starts_with("Nothing matches")));
+        assert!((none.expect("it says nothing").rect[0] - name[0]).abs() < 1.0);
+    }
+}
+
 /// Pickers are as wide as a slider with its value, whatever is chosen: below each other they line up, and
 /// none changes its size with what is chosen. So is what stands for one that is being read.
 #[test]

@@ -79,6 +79,18 @@ pub fn find_box(
     note: Option<String>,
     clear: impl Fn(&mut AppState) + 'static,
 ) -> El {
+    glass(p, field_box(p, key, edit.is_some_and(|edit| edit.focused)), edit, input, note, clear)
+}
+
+/// The same in a `place` that isn't a box of its own, such as the top of a menu.
+pub fn glass(
+    p: Paint,
+    place: El,
+    edit: Option<&TextEdit>,
+    input: El,
+    note: Option<String>,
+    clear: impl Fn(&mut AppState) + 'static,
+) -> El {
     let typed = edit.is_some_and(|edit| !edit.text.is_empty());
     let cross = || {
         icon_button(p, "clear", &icons::CLOSE, "Clear search", 20.0).mr(-space::S1).pressed_tx(move |s, tx| {
@@ -87,7 +99,7 @@ pub fn find_box(
         })
     };
     let note = note.map(|note| text(note).key("count").font(type_::CAPTION).color(p.t.text_secondary));
-    field_box(p, key, edit.is_some_and(|edit| edit.focused))
+    place
         .gap(6.0)
         .child(icon(&icons::SEARCH, 14.0).key("glass").color(p.t.text_secondary).a11y_hidden())
         .child(input)

@@ -7,7 +7,7 @@ use rune::tok::space;
 use rune::{Align, Color, El, GrowthSpec, Key, KeyEvent, Mods, Side, TextEdit, Tx, Vec2, col, el, icon, row, text};
 
 use super::editing::Editing;
-use super::fields::{field, find_box, no_blank};
+use super::fields::{field, glass, no_blank};
 use super::rows::note_row;
 use super::surfaces::{floating, pops, scrim, with_scroll_bar};
 use super::tips::{TIP_DELAY, cut_off, height, show_tip, told_whole};
@@ -31,6 +31,9 @@ const BESIDE_NAME: f32 = 8.0 + space::S2 + space::S1 + space::S3 + 14.0;
 
 /// With more options than this a menu can be searched.
 const SEARCHED: usize = 12;
+
+/// How high the search of a menu is.
+const FIND: f32 = 36.0;
 
 pub const MENU_FIND: &str = "menu-find";
 
@@ -395,7 +398,7 @@ fn open_menu(
         options.iter().map(|o| wrapped(&o.label, pictures) + 1.0).sum()
     };
     let rows = rows - 1.0 + 8.0;
-    let find = if searched { CONTROL + space::S2 } else { 0.0 };
+    let find = if searched { FIND + p.hair } else { 0.0 };
     let height = rows.min(300.0) + find;
     let (side, room) = menu_side(u, &trigger, height);
     // It stands on what opened it, so its top, with the search field, would sink as results go.
@@ -517,7 +520,10 @@ fn search_menu(
         s.pointed = None;
     };
     let edit = u.s.fields.get(MENU_FIND);
-    let find = editing.menu(u, edit, find_box(p, "menu-find-box", edit, input, None, clear));
+    // The keyboard is in it for as long as the menu is open, so it needs no box and no ring to say so. Its glass
+    // stands above the names of the options, and its cross above their check marks.
+    let bar = row().key("menu-find-box").w_full().h(FIND).px(space::S3).center_y();
+    let find = editing.menu(u, edit, glass(p, bar, edit, input, None, clear));
     // Only heard, as the keyboard stays in the field: how many options are left.
     let said = match found.len() {
         _ if query.trim().is_empty() => String::new(),
@@ -525,10 +531,14 @@ fn search_menu(
         1 => "1 option".into(),
         n => format!("{n} options"),
     };
-    let find = row().key("find").w_full().px(space::S2).pt(space::S2).child(find).child(heard(said));
+    // What scrolls goes under the line, and not under what is typed.
+    let line = el().key("find-edge").w_full().h(p.hair).fill(p.t.separator).a11y_hidden();
+    let find = col().key("find").w_full().child(find).child(line).child(heard(said));
 
     let listbox = if found.is_empty() {
-        listbox.child(list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).py(space::S2).a11y_hidden()))
+        listbox.child(
+            list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).px(space::S2).py(space::S2).a11y_hidden()),
+        )
     } else {
         let (count, now, keys) = (found.len(), now.to_string(), found.clone());
         listbox.child(list.growth(GrowthSpec::default()).virtual_rows(

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -258,10 +259,15 @@ func themePalettes(h *Host) ([]Row, error) {
 
 var pictures = []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm"}
 
+var errNoWallpaper = Absent("the current wallpaper is missing")
+
 // wallpaper is the picture in use, by the path that wallpapers gives it.
 func wallpaper(h *Host) (string, error) {
 	link := h.Path(h.Home(omarchyState + "current/background"))
 	target, err := filepath.EvalSymlinks(link)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", errNoWallpaper
+	}
 	if err != nil {
 		return "", err
 	}
@@ -280,8 +286,9 @@ func wallpapers(h *Host) ([]Option, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Another can still be chosen when its file was deleted.
 	now, err := wallpaper(h)
-	if err != nil {
+	if err != nil && !errors.Is(err, errNoWallpaper) {
 		return nil, err
 	}
 	var options []Option
@@ -296,7 +303,7 @@ func wallpapers(h *Host) ([]Option, error) {
 			}
 		}
 	}
-	if !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {
+	if now != "" && !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {
 		options = append(options, Option{Value: now, Label: pictureName(now)})
 	}
 	return options, nil

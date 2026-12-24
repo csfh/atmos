@@ -40,3 +40,30 @@ func TestAThemeWhoseFolderIsGoneIsLeftOut(t *testing.T) {
 		t.Errorf("listed %q", got)
 	}
 }
+
+// The file of a wallpaper may be deleted while it is shown. The others can still be chosen.
+func TestAWallpaperThatIsGoneLeavesTheOthers(t *testing.T) {
+	root := t.TempDir()
+	current := filepath.Join(root, "home/user/.local/state/omarchy/current")
+	write := func(file, text string) {
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(current, "theme.name"), "nord\n")
+	write(filepath.Join(current, "theme/backgrounds/1-sea.png"), "x")
+	if err := os.Symlink("/home/user/gone.png", filepath.Join(current, "background")); err != nil {
+		t.Fatal(err)
+	}
+	h := metric.NewHost(root, time.Now())
+	if _, err := wallpaper(h); err == nil || metric.Why(err) != "the current wallpaper is missing" {
+		t.Errorf("the one in use gave %v", err)
+	}
+	all, err := wallpapers(h)
+	if err != nil || len(all) != 1 || all[0].Label != "Sea" {
+		t.Errorf("listed %v, %v", all, err)
+	}
+}

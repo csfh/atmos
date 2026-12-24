@@ -497,13 +497,21 @@ fn wallpapers(u: &Ui) -> El {
     // As a screen is.
     let screen = || el().key("preview").w_full().aspect_ratio(16.0 / 9.0).radius(p.corner(radius::CONTROL));
     let more = |inner: El| row().key("more").w_full().justify_center().child(inner);
-    let block = |cards: El, rest: Option<El>| {
+    // Its file may be gone. Another can be picked.
+    let missing = (!u.reading(METRIC) && s.metrics.value(METRIC).is_none())
+        .then(|| remark(s.metrics.get(METRIC)))
+        .flatten()
+        .map(|why| {
+            let why = text(sentence(&why)).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+            row().key("missing").w_full().px(space::S1).child(why.shrink().min_w(0.0))
+        });
+    let block = move |cards: El, rest: Option<El>| {
         let hint =
             prose(p, "Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.")
                 .key("hint");
         let hint = hint.font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().shrink().min_w(0.0);
         let hint = row().key("where").w_full().px(space::S1).child(hint);
-        col().key("wallpapers-block").w_full().gap(space::S3).child(cards).children(rest).child(hint)
+        col().key("wallpapers-block").w_full().gap(space::S3).children(missing).child(cards).children(rest).child(hint)
     };
     if u.reading(TABLE) || u.reading(METRIC) {
         let blank = |i: usize| {
@@ -518,7 +526,7 @@ fn wallpapers(u: &Ui) -> El {
     }
     let mut all = s.metrics.table::<AppearanceWallpapersRow>();
     let now = s.metrics.text(METRIC).unwrap_or_default();
-    if all.is_empty() || s.metrics.value(METRIC).is_none() {
+    if all.is_empty() {
         let said = remark(s.metrics.get(TABLE)).or_else(|| remark(s.metrics.get(METRIC)));
         return rows(p, vec![note_row(p, "no-wallpapers", &said.unwrap_or("No wallpapers".into()))]);
     }

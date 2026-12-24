@@ -632,3 +632,16 @@ fn a_theme_without_colors_shows_none() {
     assert!(has("theme-plain/picture/preview/nothing") && !has("theme-plain/picture/preview/main"));
     assert!(has("theme-catppuccin-latte/picture/preview/main"));
 }
+
+/// The file of a wallpaper may be deleted while it is shown. Another can still be picked.
+#[test]
+fn a_wallpaper_that_is_gone_leaves_the_others() {
+    let mut s = machine(Hub::Appearance);
+    let gone = Reading { reason: Some("the current wallpaper is missing".into()), ..reading(State::Unavailable, []) };
+    s.metrics.put(Metric::AppearanceWallpaper, gone);
+    let first = s.metrics.get(Metric::AppearanceWallpapers).rows[0]["file"].as_str().unwrap().to_string();
+    let mut rt = app(s, (560.0, 1600.0));
+    assert!(texts(&rt).contains(&"The current wallpaper is missing.".into()), "{:?}", texts(&rt));
+    press(&mut rt, &format!("wallpaper-{}", first.replace('/', "∕")));
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": first}));
+}

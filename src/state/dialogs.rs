@@ -64,11 +64,16 @@ pub struct Field {
     pub secret: bool,
     /// It may be left empty, and is then left out.
     pub optional: bool,
+    /// It can be long, and is read letter by letter.
+    pub long: bool,
 }
 
 impl Field {
+    /// What a long one has room for in one line.
+    const ONE_LINE: usize = 48;
+
     pub const fn new(name: &'static str, label: &'static str) -> Field {
-        Field { name, label, secret: false, optional: false }
+        Field { name, label, secret: false, optional: false, long: false }
     }
 
     /// The only thing its dialog is about, which the title names.
@@ -83,6 +88,11 @@ impl Field {
 
     pub const fn optional(mut self) -> Field {
         self.optional = true;
+        self
+    }
+
+    pub const fn long(mut self) -> Field {
+        self.long = true;
         self
     }
 
@@ -105,8 +115,10 @@ impl AppState {
     pub fn ask(&mut self, dialog: Dialog) {
         for (i, field) in dialog.fields.iter().enumerate() {
             let mut edit = TextEdit::new(self.now(&dialog.target, field));
-            // Typing replaces what is there, and an arrow key keeps it.
-            edit.set_selection(0, edit.text.len());
+            // Typing replaces what is there, and an arrow key keeps it. Of a search path only a part is changed, and
+            // all of it would be gone with one key.
+            let kept = field.long && edit.text.chars().count() > Field::ONE_LINE;
+            edit.set_selection(if kept { edit.text.len() } else { 0 }, edit.text.len());
             if field.secret {
                 edit = edit.secure();
             }
@@ -387,6 +399,19 @@ impl AppState {
         }
         if let Some(Overlay::Dialog(dialog)) = &self.overlay {
             self.replaces = self.replaced(dialog);
+        }
+    }
+
+    /// Takes the ends of lines out of a field that wraps. They come with what is pasted, and a value has one line.
+    pub fn one_line(&mut self, key: &str) {
+        let edit = self.field(key);
+        let whole = |text: &str| text.replace(['\r', '\n'], "");
+        if edit.text.contains(['\r', '\n']) {
+            let (at, text) = (whole(&edit.text[..edit.range().1]).len(), whole(&edit.text));
+            let focused = edit.focused;
+            *edit = TextEdit::new(text);
+            edit.set_selection(at, at);
+            edit.focused = focused;
         }
     }
 

@@ -12,8 +12,8 @@ use crate::pages;
 use crate::state::{AppState, Dialog, Field, Step, Toast};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
-    Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe,
-    scrim, sentence, slider_steps, told_whole,
+    Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
+    pops, prose, safe, scrim, sentence, slider_steps, told_whole,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -59,8 +59,16 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         let lacks = dialog.step == Step::Missing && s.lacks(f);
         let focused = s.fields.get(&key).is_some_and(|edit| edit.focused);
         let sent = matches!(dialog.step, Step::Sent(_));
-        let editing = Editing::of(&key, |s: &mut AppState, _: &mut Tx| s.reconsider()).fixed(sent);
-        let input = field(p, s, &key, &label, "").on_submit(|s: &mut AppState, _: &mut Tx| s.accept());
+        let (own, long) = (key.clone(), f.long);
+        let changed = move |s: &mut AppState, _: &mut Tx| {
+            if long {
+                s.one_line(&own);
+            }
+            s.reconsider();
+        };
+        let editing = Editing::of(&key, changed).fixed(sent);
+        let input = if f.long { long_field(p, s, &key, &label) } else { field(p, s, &key, &label, "") };
+        let input = input.on_submit(|s: &mut AppState, _: &mut Tx| s.accept());
         let mut input = editing.input(s, input, |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             slider_steps(ev).is_some_and(|steps| s.step_value(steps)) || tabbed(s, ev, tx)
         });
@@ -76,7 +84,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         if lacks || refused.is_some() {
             input = input.invalid(true).description(refused.cloned().unwrap_or(wants.clone()));
         }
-        let filled = boxed(p, s, &key, input).gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
+        let filled = if f.long { grown(p, s, &key, input) } else { boxed(p, s, &key, input) };
+        let filled = filled.gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
         let filled = editing.menu(u, s.fields.get(&key), filled);
         // Its field is a target as large as both.
         let to = key.clone();

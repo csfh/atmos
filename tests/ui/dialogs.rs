@@ -815,3 +815,59 @@ fn the_same_number_is_not_set_again() {
         assert_eq!(rt.state.overlay.is_some(), sets, "{typed}");
     }
 }
+
+/// All of a search path can be seen while a part of it is changed, and one key doesn't replace it all. It has one
+/// line, whatever is pasted, and its field has the keys of the others.
+#[test]
+fn a_long_value_can_be_seen_whole() {
+    let paths: Vec<_> = (0..12).map(|i| format!("/usr/lib/one-of-many-{i}")).collect();
+    let long = paths.join(":");
+    let open = |value: &str| {
+        let mut s = machine(Hub::Environment);
+        let rows = [json!({"name": "LIBRARIES", "value": value, "mine": true})];
+        let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+        s.metrics.put(Metric::EnvironmentVariables, table);
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        press(&mut rt, "list environment.variables LIBRARIES button 0");
+        rt
+    };
+    let high = |rt: &Runtime<AppState>| rect_of(rt, "/dialog-value-box")[3];
+    let now = |rt: &Runtime<AppState>| rt.state.typed("dialog-value").to_string();
+
+    // What fits is typed over, as in the other fields, and its field is as high as they are.
+    let mut rt = open("/usr/lib/one");
+    assert_eq!((high(&rt), rt.state.fields["dialog-value"].selected()), (28.0, "/usr/lib/one"));
+    write(&mut rt, "x");
+    assert_eq!(now(&rt), "x");
+
+    let mut rt = open(&long);
+    let lines = high(&rt);
+    assert!((68.0..=128.0).contains(&lines), "{lines}");
+    write(&mut rt, "x");
+    assert_eq!(now(&rt), format!("{long}x"));
+
+    let shift = Mods { shift: true, ..Mods::default() };
+    rt.key(KeyEvent { key: Key::Enter, mods: shift });
+    settle(&mut rt);
+    rt.paste(":/a\n:/b\r\n:/c\n");
+    settle(&mut rt);
+    write(&mut rt, "y");
+    assert_eq!(now(&rt), format!("{long}x:/a:/b:/cy"));
+
+    // It scrolls once it would take too much of the window.
+    rt.paste(format!(":{long}").repeat(4));
+    settle(&mut rt);
+    assert_eq!(high(&rt), 128.0);
+    let all = now(&rt);
+    key(&mut rt, Key::Tab);
+    settle(&mut rt);
+    assert_eq!((now(&rt), rt.state.fields["dialog-value"].focused), (all.clone(), false));
+
+    rt.key(KeyEvent { key: Key::Tab, mods: shift });
+    settle(&mut rt);
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    let value = json!({"name": "LIBRARIES", "value": all});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
+}

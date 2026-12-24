@@ -146,7 +146,9 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
         }
         let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
         entry
-            .button(change.field(Field::new("value", "Value")).tells("Applies to programs you open from now on."))
+            .button(
+                change.field(Field::new("value", "Value").long()).tells("Applies to programs you open from now on."),
+            )
             .button(
                 Button::run("Remove", call(Action::EnvironmentRemove))
                     .confirm("Programs you open from now on won't have this variable."),

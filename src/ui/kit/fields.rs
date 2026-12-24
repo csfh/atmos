@@ -1,7 +1,7 @@
 //! Text fields.
 
-use rune::tok::space;
-use rune::{Color, El, TextEdit, icon, row, text, text_input};
+use rune::tok::{TextStyle, space};
+use rune::{Color, El, TextEdit, auto_grow, icon, row, text, text_input};
 
 use super::buttons::{Pressed, icon_button};
 use super::{CONTROL, RING, safe};
@@ -11,15 +11,24 @@ use crate::ui::icons;
 
 /// The text field with this key, bare. [`boxed`] puts it in its box.
 pub fn field(p: Paint, s: &AppState, key: &str, label: &str, placeholder: &str) -> El {
+    let field = input(p, s, key, label, type_::BODY.lh(LINE)).single_line().grow(1.0).min_w(0.0);
+    field.placeholder(placeholder, p.t.text_secondary)
+}
+
+/// One for what can be long and is read letter by letter, such as a search path: it wraps, so that all of it can
+/// be seen. [`grown`] puts it in its box.
+pub fn long_field(p: Paint, s: &AppState, key: &str, label: &str) -> El {
+    input(p, s, key, label, type_::CODE.lh(LINE)).w_full().wrap_anywhere()
+}
+
+const LINE: f32 = 20.0;
+
+fn input(p: Paint, s: &AppState, key: &str, label: &str, font: TextStyle) -> El {
     let (blank, own) = (TextEdit::new(""), key.to_string());
-    text_input(s.fields.get(key).unwrap_or(&blank), type_::BODY.lh(20.0))
+    text_input(s.fields.get(key).unwrap_or(&blank), font)
         .key(safe(key))
         .label(label)
-        .single_line()
-        .grow(1.0)
-        .min_w(0.0)
         .color(p.t.text)
-        .placeholder(placeholder, p.t.text_secondary)
         .caret(p.accent, p.accent.alpha(0.3))
         .on_edit(rune::edit_access(move |s: &mut AppState| s.field(&own)))
 }
@@ -27,6 +36,14 @@ pub fn field(p: Paint, s: &AppState, key: &str, label: &str, placeholder: &str) 
 pub fn boxed(p: Paint, s: &AppState, key: &str, field: El) -> El {
     let focused = s.fields.get(key).is_some_and(|edit| edit.focused);
     field_box(p, &format!("{}-box", safe(key)), focused).child(field)
+}
+
+/// The box of a [`long_field`]. It grows with what is typed, and scrolls from the seventh line on.
+pub fn grown(p: Paint, s: &AppState, key: &str, field: El) -> El {
+    const LINES: usize = 6;
+    let focused = s.fields.get(key).is_some_and(|edit| edit.focused);
+    let field = auto_grow(field, 1, LINES).grow(1.0).min_w(0.0);
+    frame(p, &format!("{}-box", safe(key)), focused).min_h(CONTROL).py((CONTROL - LINE) / 2.0).child(field)
 }
 
 /// The edge of a text field and the ring around it, in these colors while it is typed in.
@@ -38,8 +55,11 @@ pub fn edged(p: Paint, field: El, edge: Color, ring: Color, focused: bool) -> El
 
 /// The box of every text field. It shows the ring whenever it is typed in, however it got there.
 pub fn field_box(p: Paint, key: &str, focused: bool) -> El {
-    let field =
-        row().key(key).h(CONTROL).w_full().px(space::S2).center_y().radius(p.corner(radius::CONTROL)).fill(p.field);
+    frame(p, key, focused).h(CONTROL)
+}
+
+fn frame(p: Paint, key: &str, focused: bool) -> El {
+    let field = row().key(key).w_full().px(space::S2).center_y().radius(p.corner(radius::CONTROL)).fill(p.field);
     edged(p, field, if focused { p.accent } else { p.field_edge }, p.ring, focused)
 }
 

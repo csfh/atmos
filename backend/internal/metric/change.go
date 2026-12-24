@@ -226,7 +226,7 @@ func (e *Engine) Do(name string, given map[string]any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer e.busy.lock(name)()
+	defer e.busy.lock(cmp.Or(a.Queue, name))()
 	defer e.refresh()
 	var undo func(*Host) error
 	var said, logs string

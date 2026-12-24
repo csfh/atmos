@@ -290,6 +290,42 @@ func TestAReadingFromBeforeAChangeIsDropped(t *testing.T) {
 	}
 }
 
+// What turns something on and what turns it off wait for each other, and nothing else waits for them.
+func TestActionsOfOneQueueWait(t *testing.T) {
+	defer func() { actions = map[string]Action{} }()
+	actions = map[string]Action{}
+	began, end := make(chan string, 3), make(chan struct{})
+	for name, queue := range map[string]string{"a.on": "a", "a.off": "a", "a.other": ""} {
+		Offer(Action{Name: name, Queue: queue, Run: func(*Host, Args) (string, error) {
+			began <- name
+			<-end
+			return "", nil
+		}})
+	}
+	e := running(t, nil)
+	var all sync.WaitGroup
+	do := func(name string) { all.Go(func() { _, _ = e.Do(name, nil) }) }
+	do("a.on")
+	if got := <-began; got != "a.on" {
+		t.Fatal(got)
+	}
+	do("a.off")
+	do("a.other")
+	if got := <-began; got != "a.other" {
+		t.Errorf("%s began first", got)
+	}
+	select {
+	case got := <-began:
+		t.Errorf("%s didn't wait", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(end)
+	all.Wait()
+	if got := <-began; got != "a.off" {
+		t.Error(got)
+	}
+}
+
 func TestActions(t *testing.T) {
 	defer func() { actions = map[string]Action{} }()
 	actions = map[string]Action{}

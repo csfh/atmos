@@ -23,6 +23,9 @@ type Action struct {
 	// Logs is for an action that changes something to stay. It says to what, for the log of changes,
 	// and looks before Run. Never let it tell what is secret: the log is a plain file.
 	Logs func(*Host, Args) string
+	// Queue is the same for actions that wait for each other, as what turns something on and what turns it off
+	// must. Without one an action waits only for itself.
+	Queue string
 }
 
 // Args is what an action is given, checked against Takes.

@@ -440,6 +440,10 @@ fn every_row_can_do_what_it_offers() {
                 for button in &row.buttons {
                     check(button, name);
                 }
+                assert!(
+                    row.switch.iter().all(|(.., call)| call.is_switch()),
+                    "{name}: its switches don't move at once"
+                );
                 let calls = row.switch.iter().map(|(label, _, call)| (*label, call.clone()));
                 let picked = row.picks.iter().flat_map(|p| p.options.iter().map(|o| (p.label, (p.choose)(&o.value))));
                 for (label, call) in calls.chain(picked) {

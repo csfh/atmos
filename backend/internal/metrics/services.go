@@ -35,7 +35,11 @@ func init() {
 		if verb == "restart" { // it runs as before, so nothing else would tell
 			logs, did = nil, "The service restarted."
 		}
-		Offer(Action{Name: "services." + verb, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
+		queue := ""
+		if verb == "enable" || verb == "disable" { // a switch may be flipped back before it is done
+			queue = "services.at_start"
+		}
+		Offer(Action{Name: "services." + verb, Queue: queue, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
 			if !unitName.MatchString(a.Text("name")) {
 				return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
 			}

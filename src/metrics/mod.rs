@@ -376,6 +376,20 @@ impl Call {
         }
     }
 
+    /// Whether this flips the switch of a row.
+    pub fn is_switch(&self) -> bool {
+        matches!(
+            self.action,
+            Action::AgentsConnect
+                | Action::AppsSetStartup
+                | Action::HooksSet
+                | Action::NetworkVpn
+                | Action::ServicesEnable
+                | Action::ServicesDisable
+                | Action::WorkspacesAssign
+        )
+    }
+
     /// For what flips the switch of a row: whether that is on then.
     pub fn turns_on(&self) -> bool {
         match self.action {
@@ -409,6 +423,9 @@ impl Call {
 /// Why something wasn't even asked for, while atmosd is gone and once it is back.
 pub const UNSENT: [&str; 2] = ["not connected to the Atmos service", "the Atmos service was not connected"];
 
+/// How long after a change the rows that it is about are read again at most.
+const READ_AGAIN: Duration = Duration::from_secs(2);
+
 /// How a change or an action is going.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Work {
@@ -425,6 +442,15 @@ struct Job {
     key: String,
     /// The setting it changes, and to what.
     sets: Option<(Metric, Value)>,
+}
+
+/// A switch of a row that was flipped, until the row is read again.
+struct Flip {
+    /// The [`Call::key`] of what flips it.
+    by: String,
+    on: bool,
+    /// When atmosd said that it is done.
+    done: Option<Instant>,
 }
 
 /// What a setting is to be.
@@ -481,6 +507,8 @@ pub struct Feed {
     jobs: BTreeMap<u32, Job>,
     last_job: u32,
     work: BTreeMap<String, Work>,
+    /// The latest last.
+    flips: Vec<Flip>,
     /// What was changed in this window, the latest last.
     made: Vec<Made>,
     /// What was taken back since, the latest last.
@@ -714,7 +742,36 @@ impl Feed {
         };
         let same = split(&key);
         self.work.retain(|had, work| *work == Work::Busy || same.is_none() || split(had) != same);
+        if call.is_switch() {
+            let back = call.opposite().key();
+            self.flips.retain(|flip| flip.by != key && flip.by != back);
+            self.flips.push(Flip { by: key.clone(), on: call.turns_on(), done: None });
+        }
         self.start(key, None, call.request());
+    }
+
+    /// What the switch of a row was flipped to, by what flips it as the row was read last. It moves at once, and
+    /// stays there until the row is read again, which is a moment after atmosd has done it.
+    pub fn flipped(&self, call: &Call) -> Option<bool> {
+        let (key, back) = (call.key(), call.opposite().key());
+        let flip = self.flips.iter().find(|flip| flip.by == key || flip.by == back)?;
+        match self.work(&flip.by) {
+            Some(Work::Busy) => Some(flip.on),
+            Some(Work::Done(_)) if flip.done.is_some_and(|at| at.elapsed() < READ_AGAIN) => Some(flip.on),
+            _ => None,
+        }
+    }
+
+    /// Forgets the switches whose rows have been read again by now, and says in how long the next one is.
+    pub fn settle_flips(&mut self) -> (bool, Option<Duration>) {
+        let had = self.flips.len();
+        self.flips.retain(|flip| match self.work.get(&flip.by) {
+            Some(Work::Busy) => true,
+            Some(Work::Done(_)) => flip.done.is_some_and(|at| at.elapsed() < READ_AGAIN),
+            _ => false,
+        });
+        let next = self.flips.iter().filter_map(|flip| Some(READ_AGAIN.saturating_sub(flip.done?.elapsed()))).min();
+        (self.flips.len() != had, next)
     }
 
     /// Puts what was asked for into a row, by its name, until it is read again.
@@ -930,6 +987,9 @@ impl Feed {
             self.missed(id);
         }
         if latest {
+            if let Some(flip) = self.flips.iter_mut().find(|flip| flip.by == job.key) {
+                flip.done = Some(Instant::now());
+            }
             self.work.insert(
                 job.key,
                 match answer {

@@ -661,7 +661,7 @@ fn both_switches_of_an_app_are_one() {
         assert_eq!(before, [true, true]);
         press(&mut rt, &format!("list {list} notes switch"));
         let after = on(&rt);
-        assert!(after.len() == 2 && after[0] == after[1], "{list}: {after:?}");
+        assert_eq!(after, [false, false], "{list}");
         requests.push(super::asked(&mut rt));
     }
     assert_eq!(requests[0], requests[1]);

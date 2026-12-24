@@ -1321,7 +1321,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control =
             control.child(tipped(u, row().key(around.clone()).child(switch), &around, first, (Side::Top, TIP_DELAY)));
     }
-    if let Some((what, on, flip)) = &entry.switch {
+    // As it was flipped, and not only once that is done.
+    let switch = entry.switch.as_ref().map(|(what, on, flip)| match s.metrics.flipped(flip) {
+        Some(now) if now != *on => (*what, now, flip.opposite()),
+        _ => (*what, *on, flip.clone()),
+    });
+    if let Some((what, on, flip)) = &switch {
         let on = *on;
         let key = safe(&format!("{key} switch"));
         let holder = holder(&key, on);
@@ -1367,7 +1372,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
-    let row = match &entry.switch {
+    let row = match &switch {
         Some((what, on, flip)) if whole => {
             let row = flips(row, &safe(&key), what, *on, flip);
             u.served(&safe(&key), row)

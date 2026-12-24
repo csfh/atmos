@@ -819,6 +819,76 @@ fn a_switch_of_a_row_is_taken_back() {
     }
 }
 
+/// The switch of a row moves as it is flipped, not only once that is done, and can be flipped back meanwhile. It
+/// goes back if it couldn't be done, and otherwise stays until the row is read again.
+#[test]
+fn a_switch_of_a_row_moves_at_once() {
+    let lists = [
+        (Hub::Applications, "apps.installed"),
+        (Hub::Applications, "apps.startup"),
+        (Hub::Agentic, "agents.installed"),
+        (Hub::Network, "network.vpns"),
+        (Hub::Hooks, "hooks.scripts"),
+        (Hub::Services, "services.user"),
+        (Hub::Services, "services.system"),
+        (Hub::Workspaces, "workspaces.rules"),
+    ];
+    let mut waits = Vec::new();
+    for (hub, list) in lists {
+        let mut rt = app(machine(hub), (1040.0, 6000.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let own = format!("/list {list} ");
+        let all = rt.elements();
+        let switch = all.iter().find(|e| e.role == "switch" && e.path.contains(&own) && e.focusable);
+        let switch = switch.unwrap_or_else(|| panic!("no switch in {list}")).clone();
+        let on = |rt: &Runtime<AppState>| {
+            let all = crate::spoken(rt);
+            let (node, _) = all.iter().find(|(node, _)| node["name"] == switch.label.as_deref().unwrap()).unwrap();
+            node["states"].to_string().contains("\"checked")
+        };
+        let flip = |rt: &mut Runtime<AppState>| {
+            let [x, y, w, h] = switch.rect;
+            rt.pointer_move(x + w - 20.0, y + h / 2.0);
+            rt.pointer_down(x + w - 20.0, y + h / 2.0);
+            rt.pointer_up(x + w - 20.0, y + h / 2.0);
+            settle(rt);
+            asked(rt)
+        };
+        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<String, String>| {
+            rt.state.metrics.answer(id, answer);
+            rt.invalidate();
+            settle(rt);
+        };
+        let was = on(&rt);
+        let there = flip(&mut rt);
+        assert_eq!(on(&rt), !was, "{list} waits");
+        let back = flip(&mut rt);
+        assert_eq!(on(&rt), was, "{list} can't be flipped back");
+        assert_ne!(there, back, "{list}");
+        assert_eq!(flip(&mut rt), there, "{list}");
+        // What was asked for before is done, and the row may have been read in between.
+        answer(&mut rt, 1_000_001, Ok(String::new()));
+        answer(&mut rt, 1_000_002, Ok(String::new()));
+        assert_eq!(on(&rt), !was, "{list}");
+        answer(&mut rt, 1_000_003, Err("it broke".into()));
+        assert_eq!(on(&rt), was, "{list} doesn't tell that it failed");
+
+        assert_eq!(flip(&mut rt), there, "{list}");
+        answer(&mut rt, 1_000_004, Ok(String::new()));
+        assert_eq!(on(&rt), !was, "{list} goes back before its row is read again");
+        waits.push((list, rt, was, switch.label.clone().unwrap()));
+    }
+    // What is read counts in the end, whatever was said.
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    for (list, mut rt, was, name) in waits {
+        settle(&mut rt);
+        let all = crate::spoken(&rt);
+        let (node, _) = all.iter().find(|(node, _)| node["name"] == *name).unwrap();
+        assert_eq!(node["states"].to_string().contains("\"checked"), was, "{list}");
+    }
+}
+
 /// Whoever is asked to keep a new arrangement is told which it is, and not where each display is in points.
 #[test]
 fn a_new_arrangement_is_told_in_words() {

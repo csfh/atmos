@@ -219,7 +219,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
     let said: Vec<_> = all.iter().map(|e| (e.key.as_str(), e.detail.as_str())).collect();
     let want = [
         ("9", "40% → 55%"),
-        ("6", "10% → 40%"),
+        ("6", "10% → 40% · changed since"),
         ("4", "Back to 5 min · 2 changes"),
         ("2", "Back to On · 2 changes"),
         ("1", "Chromium → Brave Origin"),
@@ -260,7 +260,7 @@ fn what_was_tried_is_one_change() {
         ("3", "On → Off", 1),
         ("2", "Nord → Gruvbox · undone", 0),
         ("1", "Lupine → Nord", 1),
-        ("0", "White → Gruvbox", 1),
+        ("0", "White → Gruvbox · changed since", 0),
     ];
     assert_eq!(said, want);
     assert!(matches!(&all[0].buttons[0].does, Does::Set(_, Value::Text(v)) if v == "gruvbox"));
@@ -276,6 +276,39 @@ fn what_was_tried_is_one_change() {
     let all = put(json!(rows));
     assert_eq!((all[0].key.as_str(), all[0].detail.as_str()), ("4", "Back to Gruvbox · 4 changes"));
     assert!(all[0].buttons.is_empty());
+}
+
+/// What came after a change is undone before it, or undoing the change would skip that: step by step it goes back
+/// to how it was at first.
+#[test]
+fn changes_are_undone_from_the_latest() {
+    let hour = |n: usize| n as f64 * 3_600_000.0;
+    let mut log = vec![("clear", "glassy"), ("solid", "clear"), ("glassy", "solid")];
+    log.reverse();
+    let mut now = "glassy".to_string();
+    let mut been = Vec::new();
+    // Each is logged as it is undone, like any other change.
+    for _ in 0..3 {
+        let mut s = AppState::default();
+        let row = |(id, (was, now)): (usize, &(&str, &str))| json!({"id": id.to_string(), "name": "bar.background", "was": was, "now": now, "at": hour(id)});
+        let rows: Vec<_> = log.iter().enumerate().map(row).rev().collect();
+        s.metrics
+            .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        let all = changes(&s);
+        for entry in &all {
+            let told = entry.detail.ends_with("undone") || entry.detail.ends_with("changed since");
+            assert_eq!(entry.buttons.is_empty(), told, "{}", entry.detail);
+        }
+        // The first three are what was done, below what undid them.
+        let next = all.iter().filter(|e| e.key.parse::<usize>().unwrap() < 3).find(|e| !e.buttons.is_empty()).unwrap();
+        let Does::Set(_, Value::Text(to)) = &next.buttons[0].does else { panic!("{}", next.detail) };
+        let to: &'static str = ["glassy", "solid", "clear"].into_iter().find(|at| at == to).unwrap();
+        let from: &'static str = ["glassy", "solid", "clear"].into_iter().find(|at| *at == now).unwrap();
+        been.push(to);
+        log.push((from, to));
+        now = to.into();
+    }
+    assert_eq!(been, ["clear", "solid", "glassy"]);
 }
 
 /// What was changed on one of several displays can be taken back, as the settings can.
@@ -635,8 +668,8 @@ fn an_arrangement_can_be_taken_back() {
     let want = [
         ("Built-in display above Dell → Dell left of Built-in display", "DP-1=0x0 eDP-1=0x-1000"),
         ("Taken back", ""),
-        ("Built-in display above Dell, moved along", "DP-1=0x0 eDP-1=0x-1000"),
-        ("Built-in display left of Dell → Built-in display above Dell", "DP-1=1000x0 eDP-1=0x0"),
+        ("Built-in display above Dell, moved along · changed since", ""),
+        ("Built-in display left of Dell → Built-in display above Dell · changed since", ""),
         ("Taken back", ""),
         ("", ""),
     ];

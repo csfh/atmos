@@ -359,10 +359,19 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let undone = |c: &Switched| states.get(&(r.name.clone(), c.what.into())) != Some(&c.on);
         let flipped = switched.as_ref().is_some_and(undone);
         let of_display = Action::from_name(&r.name).zip(OfDisplay::read(&r.now));
-        let as_before = of_display.as_ref().is_some_and(|(_, change)| {
-            shown.get(&(r.name.clone(), change.display.into())).and_then(Option::as_deref) == Some(change.was)
-        });
-        let back = of_display.filter(|_| !as_before).and_then(|(action, change)| change.back(s, action));
+        let display_now = of_display
+            .as_ref()
+            .and_then(|(_, change)| shown.get(&(r.name.clone(), change.display.into())).and_then(Option::as_deref));
+        let is_now = |value: fn(&OfDisplay) -> String| {
+            of_display.as_ref().zip(display_now).is_some_and(|((_, change), now)| value(change) == now)
+        };
+        let as_before = is_now(|change| change.was.into());
+        // To undo it would skip what came after it. That has to be undone first.
+        let replaced = match display_now {
+            Some(_) => !is_now(|change| change.now.into()),
+            None => r.was.is_some() && last.get(&r.name) != Some(&r.now),
+        };
+        let back = of_display.filter(|_| !as_before && !replaced).and_then(|(action, change)| change.back(s, action));
         let back = back.or_else(|| switched.as_ref().filter(|_| !flipped)?.back(s));
         let title = match (&switched, Action::from_name(&r.name).and_then(crate::pages::deed)) {
             (Some(change), Some((hub, _))) => format!("{}: {}", hub.label(), change.done()),
@@ -389,7 +398,12 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let detail = if many { joined(&[&detail, &format!("{} changes", steps.len())]) } else { detail };
         // By its button here or in any other way. There is nothing more to take back then.
         let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
-        let detail = if undone && !nothing { joined(&[&detail, "undone"]) } else { detail };
+        let detail = match () {
+            () if nothing => detail,
+            () if undone => joined(&[&detail, "undone"]),
+            () if replaced => joined(&[&detail, "changed since"]),
+            () => detail,
+        };
         let deed = || Action::from_name(&r.name).and_then(crate::pages::deed).map(|(hub, _)| Found::page(hub));
         let home = metric.and_then(crate::pages::home_of).or_else(deed);
         let page = home.as_ref().map_or(Hub::Changes, |home| home.hub);
@@ -410,7 +424,10 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         if let Some(call) = back {
             return entry.button(Button::run("Undo", call));
         }
-        match metric.filter(|m| m.writable() && !undone && !nothing).and_then(|m| Some((m, logged(m, was?)?))) {
+        match metric
+            .filter(|m| m.writable() && !undone && !replaced && !nothing)
+            .and_then(|m| Some((m, logged(m, was?)?)))
+        {
             Some((metric, value)) => entry.button(Button {
                 label: "Undo".into(),
                 does: Does::Set(metric, value),

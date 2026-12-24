@@ -43,7 +43,11 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         tx.instant();
         tx.set_title(format!("{} – Atmos", s.active_hub.label()));
     }
-    s.room_before = s.room.get();
+    let room = s.room.get();
+    if s.room_before.is_some() && s.room_before != room {
+        hold(s, tx);
+    }
+    s.room_before = room;
     reveal(s, tx);
     if s.pages_shown.get() == Some(Pages::Folded) && !s.search_open {
         // The field left with the focus, and Rune only takes it from one that is there.
@@ -329,6 +333,22 @@ fn reveal(s: &mut AppState, tx: &mut Tx) {
         tx.scroll_key_to(item, (room - AFTER).max(room / 2.0));
     }
     s.revealed = Some(now);
+}
+
+/// Keeps what is being used in view when the window gets another size: the button that a menu belongs to, and the result
+/// that Return opens.
+fn hold(s: &mut AppState, tx: &mut Tx) {
+    // What was pressed with the right button isn't under them anymore.
+    (s.context, s.editing) = (None, None);
+    let result =
+        s.searching().then(|| s.found()).and_then(|found| found.get(s.highlighted(&found)).map(pages::Found::row));
+    if let Some(Overlay::Menu(key)) = &s.overlay {
+        tx.scroll_into_view(format!("{key}-trigger"));
+        tx.instant();
+    } else if let Some(row) = result {
+        tx.scroll_into_view_in("nav-scroll", row);
+        tx.instant();
+    }
 }
 
 /// The key of the room that the search of a list takes together with the first of its rows.

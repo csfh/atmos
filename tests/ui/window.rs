@@ -766,6 +766,62 @@ fn the_open_page_stays_in_view_when_the_window_gets_lower() {
     assert_eq!(place(&rt), away);
 }
 
+/// What is being used is still there when the desktop gives the window another size: the button under its menu, and the
+/// result that Return opens. A menu of the right button would no longer be at what it is for.
+#[test]
+fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
+    let open = |hub: Hub| {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        rt.invalidate();
+        settle(&mut rt);
+        rt
+    };
+    let to = |rt: &mut Runtime<AppState>, size: (f32, f32)| {
+        rt.set_viewport(size, 1.0);
+        (0..3).for_each(|_| settle(rt));
+    };
+    let small = [(1040.0, 500.0), (560.0, 420.0)];
+
+    let mut rt = open(Hub::System);
+    press(&mut rt, "system.timezone-trigger");
+    settle(&mut rt);
+    for size in small {
+        to(&mut rt, size);
+        assert!(rt.state.overlay.is_some());
+        let [_, y, _, h] = rect_of(&rt, "/system.timezone-trigger");
+        assert!(y >= 46.0 && y + h <= size.1, "the button is at {y} of {size:?}");
+    }
+
+    let mut rt = open(Hub::Home);
+    key(&mut rt, Key::Text("/".into()));
+    settle(&mut rt);
+    write(&mut rt, "s");
+    settle(&mut rt);
+    for _ in 0..11 {
+        key(&mut rt, Key::Down);
+        settle(&mut rt);
+    }
+    let found = rt.state.found();
+    let row = format!("/{}", found[rt.state.highlighted(&found)].row());
+    assert!(rect_of(&rt, &row)[1] > 420.0, "it would be out of sight");
+    for size in small {
+        to(&mut rt, size);
+        let [_, y, _, h] = rect_of(&rt, &row);
+        assert!(y >= 46.0 && y + h <= size.1, "the result is at {y} of {size:?}");
+    }
+
+    let mut rt = open(Hub::System);
+    let [x, y, w, h] = rect_of(&rt, "/nav-tweaks");
+    rt.secondary_down(x + w / 2.0, y + h / 2.0);
+    rt.secondary_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    assert!(rt.state.context.is_some());
+    to(&mut rt, small[0]);
+    assert!(rt.state.context.is_none());
+}
+
 /// The sidebar tells on every page how much needs attention, and nothing while nothing does.
 #[test]
 fn the_sidebar_counts_what_needs_attention() {

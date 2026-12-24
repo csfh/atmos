@@ -53,6 +53,7 @@ pub fn status(u: &Ui) -> El {
         .expanded(open)
         .focusable(true)
         .ringed(p, TRIGGER)
+        .fill(kit::trigger_fill(p, None, open))
         .hover(p.t.hover)
         .press(p.t.press)
         .on_press(open_menu)

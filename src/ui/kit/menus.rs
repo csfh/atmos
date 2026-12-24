@@ -15,7 +15,7 @@ use super::words::{heard, marked, no_match};
 use super::{CONTROL, Ringed, Ui, safe};
 use crate::metrics::{Metric, Offered};
 use crate::state::{AppState, Overlay};
-use crate::theme::{Paint, radius, type_};
+use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::icons;
 
 /// The height of an option in a menu, and how far a menu is from what opened it.
@@ -82,7 +82,7 @@ pub fn picker(
         .center_y()
         .justify_between()
         .radius(p.corner(radius::CONTROL))
-        .fill(p.raised)
+        .fill(trigger_fill(p, Some(p.raised), open))
         .border(p.hair, p.t.card_border)
         .shadow(1.0, 1.0, p.t.shadow_soft)
         .role("combobox")
@@ -118,6 +118,16 @@ pub fn picker(
             type_::LABEL,
         )))
         .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
+}
+
+/// What a button that opens a menu is filled with, over its own `fill`: as under the pointer for as long as the
+/// menu is open, to show where it belongs. The layer around the menu keeps the pointer from it then.
+pub fn trigger_fill(p: Paint, fill: Option<Color>, open: bool) -> Color {
+    match fill {
+        Some(fill) if open => laid(p.t.hover, fill),
+        None if open => p.t.hover,
+        fill => fill.unwrap_or(Color::TRANSPARENT),
+    }
 }
 
 /// Whether a key opens the menu of the button that it is pressed on. Space does too, as it presses it.

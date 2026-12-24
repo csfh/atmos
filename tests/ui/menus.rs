@@ -884,3 +884,22 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
     };
     assert_eq!(width(&rt, "/reading"), width(&app(machine(Hub::System), (1040.0, 1400.0)), "-trigger"));
 }
+
+/// The button of an open menu looks as it does under the pointer, or nothing would tell whose menu it is.
+#[test]
+fn the_button_of_an_open_menu_stays_lit() {
+    let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
+    let fill = |rt: &Runtime<AppState>, key: &str| {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}")).fill
+    };
+    let first = rt.elements().into_iter().find(|e| e.role == "combobox").and_then(|e| e.key).unwrap();
+    for trigger in ["group", "live", &first] {
+        let before = fill(&rt, trigger);
+        press(&mut rt, trigger);
+        settle(&mut rt);
+        assert_ne!(fill(&rt, trigger), before, "{trigger} is as if it were closed");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert_eq!(fill(&rt, trigger), before, "{trigger} stays lit");
+    }
+}

@@ -28,8 +28,18 @@ func init() {
 			Find: func(h *Host) ([]Option, error) { return installed(h, d.command, d.offers) },
 			Read: func(h *Host) (string, error) { return defaultApp(h, d.command, d.offers) },
 			Write: func(h *Host, app string) error {
-				if d.command == "omarchy-default-agent" { // without this it opens too
-					return slowly(h, d.command, "--select", app)
+				if d.command == "omarchy-default-agent" { // without --select it opens too
+					args := []string{"--select", app}
+					if app == localModel { // without its model Omarchy forgets which it was
+						model, err := h.Text(h.Home(".config/omarchy/defaults/local-model"))
+						if err != nil {
+							return err
+						}
+						if model = strings.TrimSpace(model); model != "" {
+							args = append(args, model)
+						}
+					}
+					return slowly(h, d.command, args...)
 				}
 				return slowly(h, d.command, app)
 			},
@@ -38,6 +48,8 @@ func init() {
 }
 
 type known struct{ value, label, command string }
+
+const localModel = "local"
 
 var (
 	browsers = []known{
@@ -53,9 +65,16 @@ var (
 		{"zed", "Zed", "zeditor"}, {"sublime_text", "Sublime Text", "subl"}, {"helix", "Helix", "helix"}, {"vim", "Vim", "vim"},
 		{"emacs", "Emacs", "emacs"},
 	}
+	// All that Omarchy can open, by name.
 	agents = []known{
-		{"claude", "Claude Code", "claude"}, {"codex", "Codex", "codex"}, {"opencode", "OpenCode", "opencode"}, {"pi", "Pi", "pi"},
-		{"crush", "Crush", "crush"}, {"grok", "Grok", "grok"},
+		{"amp", "Amp", "amp"}, {"agy", "Antigravity", "agy"}, {"claude", "Claude Code", "claude"}, {"codex", "Codex", "codex"},
+		{"crush", "Crush", "crush"}, {"cursor-agent", "Cursor CLI", "cursor-agent"}, {"dsh", "DeepSeek Harness", "dsh"}, {"devin", "Devin CLI", "devin"},
+		{"freebuff", "Freebuff", "freebuff"}, {"copilot", "GitHub Copilot", "copilot"}, {"grok", "Grok", "grok"}, {"hermes", "Hermes", "hermes"},
+		{"kilo", "Kilo", "kilo"}, {"kimi", "Kimi", "kimi"}, {"mcode", "MiniMax Code", "mcode"}, {"muse", "Muse Code", "muse"},
+		{"omp", "Oh My Pi", "omp"}, {"openclaw", "OpenClaw", "openclaw"}, {"opencode", "OpenCode", "opencode"}, {"ori", "Ori", "ori"},
+		{"pi", "Pi", "pi"}, {"qwen", "Qwen Code", "qwen"},
+		// Opens in Pi. No program is called that, so it is only offered where it is set already.
+		{localModel, "Local model", localModel},
 	}
 )
 
@@ -69,7 +88,7 @@ func installed(h *Host, command string, offers []known) ([]Option, error) {
 	looks := programLooks(h)
 	for _, k := range offers {
 		if h.Has(k.command) || k.value == now {
-			options = append(options, Option{Value: k.value, Label: k.label, Icon: looks(k.command).icon})
+			options = append(options, Option{Value: k.value, Label: k.label, Icon: looks(k.command, "omarchy-agent-"+k.command).icon})
 		}
 	}
 	if now != "" && !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {

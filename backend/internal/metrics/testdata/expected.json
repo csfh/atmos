@@ -48,7 +48,7 @@
   "cpu.frequency": {"values":{"":2500000000}},
   "cpu.thread.usage": {"values":{"0":0,"1":25,"10":100,"2":55}},
   "cpu.usage": {"values":{"":25}},
-  "defaults.agent": {"values":{"":"claude"},"options":[{"value":"claude","label":"Claude Code"},{"value":"opencode","label":"OpenCode"},{"value":"pi","label":"Pi"},{"value":"grok","label":"Grok"}]},
+  "defaults.agent": {"values":{"":"claude"},"options":[{"value":"claude","label":"Claude Code"},{"value":"cursor-agent","label":"Cursor CLI"},{"value":"copilot","label":"GitHub Copilot"},{"value":"grok","label":"Grok"},{"value":"opencode","label":"OpenCode"},{"value":"pi","label":"Pi"}]},
   "defaults.browser": {"values":{"":"firefox"},"options":[{"value":"chromium","label":"Chromium"},{"value":"firefox","label":"Firefox","icon":"/usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png"}]},
   "defaults.editor": {"values":{"":"zed"},"options":[{"value":"nvim","label":"Neovim"},{"value":"zed","label":"Zed"}]},
   "defaults.terminal": {"values":{"":"foot"},"options":[{"value":"foot","label":"Foot"}]},

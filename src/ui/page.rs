@@ -303,7 +303,8 @@ pub fn remark(now: &Reading) -> Option<String> {
     let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");
     match now.state {
         State::Ok => None,
-        State::Pending => Some("Not read yet".into()),
+        // Shown only without atmosd: else something still holds its place. A banner over the page tells why.
+        State::Pending => Some("Couldn't be read".into()),
         // Without a reason of its own it is atmosd that is gone, which is told once, over the page.
         State::Stale => now.reason.as_ref().map(|reason| sentence(&format!("Not updating: {reason}"))),
         State::Unavailable => Some(pages::absent(reason)),
@@ -318,6 +319,7 @@ pub fn remark(now: &Reading) -> Option<String> {
 fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
     let what = match now.state {
         State::Failed => "This list couldn't be read",
+        State::Pending => return Some("This list couldn't be read.".into()),
         State::Stale if now.reason.is_some() => "This list may be out of date",
         _ => return remark(now),
     };

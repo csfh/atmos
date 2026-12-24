@@ -71,7 +71,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
 
     // Why there is nothing to see, if so.
     let blank = match history {
-        None if s.alone() => Some("Not read yet".into()),
+        None if s.alone() => Some("Couldn't be read".into()),
         None => Some("Reading".to_string()),
         Some(Err(reason)) => Some(crate::pages::absent(reason)),
         Some(Ok(_)) if lines.is_empty() => Some("Nothing recorded yet".into()),

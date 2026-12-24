@@ -196,6 +196,13 @@ fn without_atmosd_nothing_pretends_to_load() {
         let rt = app(s, (1040.0, 3000.0));
         assert_eq!(placeholders(&rt), 0, "{hub:?}");
         assert!(rt.elements().iter().all(|e| e.loop_phase.is_none()), "{hub:?} keeps moving");
+        // Nor sound as if one only had to wait.
+        let says = match hub {
+            Hub::Home | Hub::Monitor | Hub::Displays => "Couldn't be read",
+            Hub::Software | Hub::Services => "This list couldn't be read.",
+            _ => continue,
+        };
+        assert!(texts(&rt).iter().any(|t| t == says), "{hub:?}: {:?}", texts(&rt));
     }
 }
 

@@ -282,6 +282,13 @@ fn a_slider_without_effect_is_gray() {
     let (blue, gray) = (fill(&on, "audio.volume"), fill(&muted, "audio.volume"));
     assert_ne!(blue, gray);
     assert_eq!(fill(&muted, "audio.microphone_volume"), blue, "only the speakers are muted");
+    // What shows around the knob under the pointer goes with it.
+    let halo = |rt: &Runtime<AppState>, name: &str| {
+        let end = format!("{name}-slider/halo");
+        rt.elements().into_iter().find(|e| e.path.ends_with(&end)).unwrap_or_else(|| panic!("no {end}")).fill
+    };
+    assert_ne!(halo(&on, "audio.volume"), halo(&muted, "audio.volume"));
+    assert_eq!(halo(&on, "audio.volume"), halo(&muted, "audio.microphone_volume"));
     let told = |rt: &Runtime<AppState>, name: &str| {
         let (node, _) = spoken(rt).into_iter().find(|(n, _)| n["role"] == "slider" && n["name"] == name).unwrap();
         node["description"].as_str().unwrap_or_default().to_string()

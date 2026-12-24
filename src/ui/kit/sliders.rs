@@ -140,6 +140,7 @@ fn slider_look(
         None => (0.0, half + ratio * travel),
     };
     let usual = scale.usual.map(|usual| scale.place(usual));
+    let color = if rests && !held { p.t.control_off } else { p.accent };
     let key = lever.key();
     el().key(key.clone())
         .role("slider")
@@ -163,7 +164,7 @@ fn slider_look(
                 .size((to - from) as f32, bar)
                 .absolute(from as f32, (h - bar) / 2.0)
                 .radius(if middle.is_some() { 0.0 } else { bar / 2.0 })
-                .fill(if rests && !held { p.t.control_off } else { p.accent })
+                .fill(color)
                 .a11y_hidden(),
         )
         .children(usual.map(|usual| {
@@ -180,7 +181,7 @@ fn slider_look(
                 .size(knob + 8.0, knob + 8.0)
                 .absolute((ratio * travel) as f32 - 4.0, (h - knob) / 2.0 - 4.0)
                 .radius(knob / 2.0 + 4.0)
-                .fill(p.accent.alpha(0.25))
+                .fill(color.alpha(0.25))
                 .group_opacity(if held { 1.0 } else { 0.0 }, 1.0)
                 .a11y_hidden(),
         )

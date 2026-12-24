@@ -80,7 +80,7 @@ var changes = []change{
 	{"services.log", args{"name": "sys-bad.service", "user": false}}, {"services.log", args{"name": `app-org.x\x2dy@autostart.service`, "user": true}},
 	{"services.log", args{"name": "a'; reboot; '.service", "user": true}},
 	{"services.stop", args{"name": "usr-ok.service", "user": true}},
-	{"software.add", args{}}, {"software.remove", args{"name": "aether"}},
+	{"software.add", args{}}, {"software.check_updates", args{}}, {"software.remove", args{"name": "aether"}},
 	{"system.boot_colors", args{}}, {"system.end_process", args{"pid": "77"}}, {"system.kill_process", args{"pid": "77"}},
 	{"system.snapshot", args{}}, {"system.update", args{}},
 	{"workspaces.assign", args{"workspace": "2", "display": "eDP-1", "persistent": false}}, {"workspaces.release", args{"workspace": "4"}},

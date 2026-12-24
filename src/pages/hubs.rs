@@ -443,6 +443,7 @@ page! { APPLICATIONS
 
 page! { SOFTWARE
     "Updates" [
+        run(Action::SoftwareCheckUpdates, "Check for updates", "The list is also refreshed every hour.", "Check").item(),
         run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
         list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").item(),
     ]

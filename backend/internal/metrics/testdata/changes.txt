@@ -1099,6 +1099,9 @@ $ systemctl --user stop usr-ok.service
 says: Choose a package in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-pkg-install
 
+## software.check_updates []
+says: 1 package can be updated.
+
 ## software.remove [name:aether]
 says: Confirm in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns aether

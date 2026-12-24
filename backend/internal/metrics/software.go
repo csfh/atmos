@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -24,6 +25,14 @@ func init() {
 		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available")},
 		Read:    updates, Within: 45 * time.Second, Follows: packageFolder,
 	})
+	// All that is watched is read again after an action, so the list shows what this found.
+	Offer(Action{Name: "software.check_updates", Run: func(h *Host, _ Args) (string, error) {
+		found, err := updates(h.Fresh())
+		if err != nil {
+			return "", err
+		}
+		return updatable(len(found)), nil
+	}})
 	Offer(Action{Name: "software.add", Run: func(h *Host, _ Args) (string, error) {
 		return "Choose a package in the terminal window that opens.", inTerminal(h, "omarchy-pkg-install")
 	}})
@@ -108,7 +117,23 @@ func notLooked(err error) error {
 	return err
 }
 
+// updatable says how many packages have a newer version.
+func updatable(packages int) string {
+	switch packages {
+	case 0:
+		return "Everything is up to date."
+	case 1:
+		return "1 package can be updated."
+	}
+	return fmt.Sprintf("%d packages can be updated.", packages)
+}
+
+// looking is held while the package lists are downloaded. Only one can do so at a time in the same folder.
+var looking sync.Mutex
+
 func updates(h *Host) ([]Row, error) {
+	looking.Lock()
+	defer looking.Unlock()
 	// It ends with 2 when there is nothing. Where it usually keeps the package lists, only one can look at a
 	// time, and Omarchy's bar looks as well.
 	const look = `CHECKUPDATES_DB="$HOME/.cache/atmos/updates" checkupdates --nocolor; [ $? -ne 1 ]`

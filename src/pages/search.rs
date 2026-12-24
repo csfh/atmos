@@ -803,6 +803,8 @@ mod tests {
             ("change time", Hub::System, "Time zone"),
             ("log off", Hub::Power, "Log out"),
             ("move the bar", Hub::Bar, "Position"),
+            ("check for updates", Hub::Software, "Check for updates"),
+            ("refresh updates", Hub::Software, "Check for updates"),
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}: {:?}", find(query));
         }

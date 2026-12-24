@@ -47,3 +47,11 @@ func TestReminderOfUpdates(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdatable(t *testing.T) {
+	for n, want := range []string{"Everything is up to date.", "1 package can be updated.", "2 packages can be updated."} {
+		if got := updatable(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}

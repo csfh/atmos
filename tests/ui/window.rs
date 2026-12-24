@@ -457,7 +457,7 @@ fn the_sidebar_is_one_stop() {
         };
         go(Key::Tab, false, false);
         assert_eq!(go(Key::Tab, false, false), (Hub::Sound, "nav-sound".into(), 0));
-        assert_eq!(go(Key::Tab, false, false).1, "favorite", "{width}");
+        assert_eq!(go(Key::Tab, false, false).1, "group", "{width}");
         assert_eq!(go(Key::Tab, false, true).1, "nav-sound");
 
         let at = Hub::ALL.iter().position(|&hub| hub == Hub::Sound).unwrap();
@@ -817,4 +817,60 @@ fn another_start_turns_the_window_to_its_page() {
         call(&mut rt, hub);
         assert_eq!((rt.state.active_hub, rt.state.behind.len()), (Hub::Sound, 1), "{hub:?}");
     }
+}
+
+/// The group in the breadcrumb opens a menu of its pages, with the mouse and from the keyboard, also without the
+/// service. Input is called like its group, and has one name for both.
+#[test]
+fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
+    let shown = |rt: &Runtime<AppState>, path_end: &str| {
+        rt.elements().iter().filter(|e| !e.exiting && e.path.ends_with(path_end)).count()
+    };
+    let is_open = |rt: &Runtime<AppState>| shown(rt, "/pages-menu") > 0;
+    for width in [560.0, 1040.0] {
+        let mut rt = app(machine(Hub::Sound), (width, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let title = rect_of(&rt, "/active-hub-label");
+        press(&mut rt, "group");
+        settle(&mut rt);
+        assert!(is_open(&rt));
+        assert_eq!((shown(&rt, "/page-sound/check"), shown(&rt, "/check")), (1, 1));
+        assert_eq!(rect_of(&rt, "/active-hub-label"), title, "it moved");
+        press(&mut rt, "page-disks");
+        settle(&mut rt);
+        assert!(!is_open(&rt));
+        assert_eq!((rt.state.active_hub, rt.state.behind.len()), (Hub::Disks, 1));
+
+        // The keyboard is on the open page, and goes on from there.
+        rt.state.metrics.lose(Some("the Atmos service stopped"));
+        rt.state.gone = Some((0.0, true));
+        rt.invalidate();
+        settle(&mut rt);
+        press(&mut rt, "group");
+        settle(&mut rt);
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(!is_open(&rt));
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert!(is_open(&rt), "it closes without the service");
+        // As in any menu, the first shows where it is.
+        (0..2).for_each(|_| key(&mut rt, Key::Down));
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!((rt.state.active_hub, is_open(&rt)), (Hub::Network, false));
+        let on = rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
+        assert_eq!(on.as_deref(), Some("group"));
+    }
+
+    let mut rt = app(machine(Hub::Input), (560.0, 720.0));
+    let bar = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Input").count();
+    assert_eq!(bar(&rt), 2, "in the bar and as the title: {:?}", texts(&rt));
+    press(&mut rt, "group");
+    settle(&mut rt);
+    press(&mut rt, "page-keybindings");
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Keybindings);
 }

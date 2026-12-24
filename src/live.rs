@@ -10,7 +10,7 @@ use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric,
 use crate::pages;
 use crate::state::{AppState, Followed, Landing, Overlay, Pages, Ringed, page_key};
 use crate::ui::kit::safe;
-use crate::ui::{charts, page, service};
+use crate::ui::{charts, crumbs, page, service};
 
 /// How far back the recent samples of processor usage go, in milliseconds.
 pub const RECENT: i64 = 120_000;
@@ -210,7 +210,9 @@ fn gone(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     // Nothing in the menu of a setting can be chosen any more. It goes first, so that the focus is with its button
     // by the time that this can't be used either.
-    if left <= 0.0 && matches!(&s.overlay, Some(Overlay::Menu(of)) if of != service::MENU) {
+    if left <= 0.0
+        && matches!(&s.overlay, Some(Overlay::Menu(of)) if ![service::MENU, crumbs::MENU].contains(&of.as_str()))
+    {
         s.alarm.wake_after(tx, Duration::ZERO);
         s.dismiss();
         return true;

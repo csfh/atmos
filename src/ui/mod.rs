@@ -1,4 +1,5 @@
 pub(crate) mod charts;
+pub mod crumbs;
 mod drawings;
 pub mod icons;
 pub mod kit;
@@ -207,7 +208,7 @@ fn hairline(p: Paint, key: &str) -> El {
 }
 
 fn titlebar(u: &Ui) -> El {
-    let (s, p) = (u.s, u.p);
+    let s = u.s;
     let hub = s.active_hub;
     // The star shows it, but the focus is elsewhere.
     let starred = match (s.starred, s.prefs.is_favorite(hub)) {
@@ -215,13 +216,6 @@ fn titlebar(u: &Ui) -> El {
         (true, true) => "Added to Favorites",
         (true, false) => "Removed from Favorites",
     };
-    let mut breadcrumb = row().key("breadcrumb").gap(space::S2).center_y();
-    // The Input hub is alone in saying the same thing twice.
-    if hub.group().label() != hub.label() {
-        breadcrumb = breadcrumb
-            .child(text(hub.group().label()).key("group").font(type_::BODY).color(p.t.text_secondary))
-            .child(text("/").key("slash").font(type_::BODY).color(p.text_tertiary).a11y_hidden());
-    }
     row()
         .key("titlebar")
         .h(BAR)
@@ -236,8 +230,8 @@ fn titlebar(u: &Ui) -> El {
                 .center_y()
                 .child(way(u, false))
                 .child(way(u, true))
-                .child(el().key("gap").w(space::S2))
-                .child(breadcrumb.child(text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text))),
+                .child(el().key("gap").w(2.0))
+                .child(crumbs::breadcrumb(u)),
         )
         // What is always there is last, so that it stays where it is from page to page. Some have no star.
         .child(

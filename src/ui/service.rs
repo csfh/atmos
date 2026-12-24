@@ -1,7 +1,7 @@
 //! How the service behind the pages is doing, at the top of the window, and what can be done with it.
 
 use rune::tok::space;
-use rune::{Align, Color, El, KeyEvent, Side, Transition, Tx, Vec2, col, el, icon, row, text};
+use rune::{Align, El, KeyEvent, Transition, Tx, col, el, icon, row, text};
 
 use crate::hub::Hub;
 use crate::metrics::{Metric, Work};
@@ -130,7 +130,7 @@ fn menu(u: &Ui) {
     let labels = col().key("labels").grow(1.0).min_w(0.0).gap(2.0);
     let labels = labels.child(text("Record history in the background").key("name").font(type_::LABEL).color(p.t.text));
     let can = lost.is_none() && on.is_some();
-    let collect = item(u, "service-collect", "Record history in the background", can)
+    let collect = kit::menu_item(p, "service-collect", "Record history in the background", can)
         .role("menuitemcheckbox")
         .checked(on == Some(true))
         .py(6.0)
@@ -154,18 +154,18 @@ fn menu(u: &Ui) {
     let words = |words: &'static str| text(words).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden();
     let hangs = s.metrics.hangs();
     let again = if s.metrics.updated() {
-        item(u, "service-reopen", REOPEN, true).child(words(REOPEN)).pressed(AppState::reopen)
+        kit::menu_item(p, "service-reopen", REOPEN, true).child(words(REOPEN)).pressed(AppState::reopen)
     } else if lost.is_some() && !hangs && !s.metrics.restarting() {
         let can = !s.metrics.retrying();
-        let row = item(u, "service-start", START, can).child(words(START));
+        let row = kit::menu_item(p, "service-start", START, can).child(words(START));
         if can { row.pressed(AppState::start_service) } else { row }
     } else {
         // Nothing is cut short.
         let can = if hangs { !s.metrics.restarting() } else { lost.is_none() && s.metrics.busy().next().is_none() };
-        let row = item(u, "service-restart", RESTART, can).child(words(RESTART));
+        let row = kit::menu_item(p, "service-restart", RESTART, can).child(words(RESTART));
         if can { row.pressed(AppState::restart_service) } else { row }
     };
-    let log = item(u, "service-log", LOG, true).child(words(LOG)).pressed(AppState::show_service_log);
+    let log = kit::menu_item(p, "service-log", LOG, true).child(words(LOG)).pressed(AppState::show_service_log);
     let items = col().key("items").w_full().gap(1.0).child(collect).child(edge("edge").my(3.0)).child(again).child(log);
 
     let menu = col()
@@ -176,33 +176,10 @@ fn menu(u: &Ui) {
         .focus_group()
         .w(280.0)
         .padding(PAD)
-        .fill(p.menu)
-        .focus_return(TRIGGER)
-        .modal(true, |s: &mut AppState| s.overlay = None)
         .child(head)
         .child(edge("head-edge").mb(4.0))
         .child(items);
-    let menu = kit::pops(kit::floating(p, menu), Vec2::new(1.0, 0.0), -space::S2);
-    let mut layer = u.layer.borrow_mut();
-    layer.push(kit::scrim("service-scrim", Color::TRANSPARENT));
-    layer.push(menu.anchored_fit(TRIGGER, Side::Bottom, Align::End, 4.0));
-}
-
-/// One line of the menu.
-fn item(u: &Ui, key: &str, label: &str, can: bool) -> El {
-    let p = u.p;
-    let item = row()
-        .key(key)
-        .role("menuitem")
-        .label(label)
-        .min_h(kit::CONTROL)
-        .w_full()
-        .px(space::S2)
-        .center_y()
-        .radius(p.corner(5.0))
-        .focusable(true)
-        .disabled(!can);
-    if can { item.focus_highlight(p.selected).press(p.t.press) } else { item.opacity(0.5) }
+    kit::drop_menu(u, TRIGGER, Align::End, menu);
 }
 
 impl AppState {

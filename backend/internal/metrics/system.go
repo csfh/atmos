@@ -435,13 +435,24 @@ const (
 	reminder  = "atmos-updates"
 )
 
+// It looks where Atmos does, as only one can look at a time where Omarchy's bar looks. There may be no network
+// yet, so it tries for an hour.
 const reminderService = `# Written by Atmos.
 [Unit]
 Description=Tell when updates are ready
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'n=$$(checkupdates --nocolor | wc -l); [ "$$n" -eq 0 ] || notify-send --app-name=Atmos "Updates are ready" "$$n packages can be updated. Open Atmos or run omarchy update."'
+ExecStart=/bin/sh -c '\
+  export CHECKUPDATES_DB="%h/.cache/atmos/updates"; \
+  for try in 1 2 3 4 5 6 7 8 9 10 11 12; do \
+    found=$$(checkupdates --nocolor); \
+    [ $$? -eq 1 ] || break; \
+    sleep 300; \
+  done; \
+  n=$$(echo "$$found" | grep -c .); \
+  case $$n in 0) exit 0 ;; 1) what="1 package" ;; *) what="$$n packages" ;; esac; \
+  notify-send --app-name=Atmos "Updates are ready" "$$what can be updated. Open Atmos or run omarchy update."'
 `
 
 const reminderTimer = `# Written by Atmos.

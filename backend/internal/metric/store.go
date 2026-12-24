@@ -518,6 +518,8 @@ type Changed struct {
 	Of  string `json:"of,omitempty"`
 	Was string `json:"was"`
 	Now string `json:"now"`
+	// WasCalled is what Was was called where it was chosen, if that is something else.
+	WasCalled string `json:"was_called,omitempty"`
 }
 
 // Changed lists them in the order in which they were first changed.
@@ -527,7 +529,8 @@ func (s *Store) Changed() ([]Changed, error) {
 	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	found, err := s.db.Query(`select name, was, (select now from log l where l.name = f.name order by id desc limit 1)
+	found, err := s.db.Query(`select name, was, (select now from log l where l.name = f.name order by id desc limit 1),
+		coalesce((select label from names n where n.name = f.name and value = was), '')
 		from log f where id in (select min(id) from log group by name) and was is not null order by id`)
 	if err != nil {
 		return nil, err
@@ -536,7 +539,7 @@ func (s *Store) Changed() ([]Changed, error) {
 	out := []Changed{}
 	for found.Next() {
 		var c Changed
-		if err := found.Scan(&c.Name, &c.Was, &c.Now); err != nil {
+		if err := found.Scan(&c.Name, &c.Was, &c.Now, &c.WasCalled); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

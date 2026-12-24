@@ -11,7 +11,7 @@ use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, AtmosChangesRow, Call, DisplaysConnectedRow,
-    DisplaysLightRow, HooksScriptsRow, Kind, Metric, Unit, Value,
+    DisplaysLightRow, HooksScriptsRow, Kind, Metric, Reading, Unit, Value,
 };
 use crate::pages::{Button, Does, Entry, Found, Mark, logged, write};
 use crate::state::AppState;
@@ -20,7 +20,7 @@ use crate::ui::kit::capital;
 /// What a value is called where it is chosen.
 pub fn named(s: &AppState, metric: Metric, value: &Value) -> String {
     match value {
-        Value::Text(text) if metric.kind() == Kind::Choice => option_name(s, metric, text),
+        Value::Text(text) if metric.kind() == Kind::Choice => option_name(s.metrics.get(metric), metric, text),
         Value::Text(ids) if metric == Metric::DockApps => {
             let apps = s.metrics.table::<AppsInstalledRow>();
             let name = |id: &str| apps.iter().find(|app| app.id == id).map_or(id.to_string(), |app| app.name.clone());
@@ -30,9 +30,9 @@ pub fn named(s: &AppState, metric: Metric, value: &Value) -> String {
     }
 }
 
-/// What an option in the log was called. What a menu offers is known only once its page was open.
-fn option_name(s: &AppState, metric: Metric, value: &str) -> String {
-    if let Some(option) = s.metrics.get(metric).options.iter().find(|option| option.value == value) {
+/// What an option in the log is called. What a menu offers is known only once its page was open.
+pub fn option_name(reading: &Reading, metric: Metric, value: &str) -> String {
+    if let Some(option) = reading.options.iter().find(|option| option.value == value) {
         return option.label.clone();
     }
     let words = |slug: &str| {

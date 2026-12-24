@@ -178,6 +178,9 @@ func TestTheLogKeepsWhatWasChosenByName(t *testing.T) {
 		t.Errorf("called %v, want %v", got, want)
 	}
 	wants(t, e.Set("a.output", "usb-1"), "Headset is not available here")
+	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.output", Was: "gone", Now: "same"}}) {
+		t.Errorf("changed: %v %v", changed, err)
+	}
 	// Only what is in the log is kept.
 	var kept int
 	if err := store.db.QueryRow(`select count(*) from names`).Scan(&kept); err != nil || kept != 2 {
@@ -590,7 +593,7 @@ func TestEachIsOnTrialByItself(t *testing.T) {
 		store.note("a.scale", nil, fmt.Sprintf("C: %d → %d", i, i+1))
 	}
 	changed, err := store.Changed()
-	want := []Changed{{"a.scale", "A", "1", "2"}, {"a.scale", "C", "0", "510"}}
+	want := []Changed{{"a.scale", "A", "1", "2", ""}, {"a.scale", "C", "0", "510", ""}}
 	if err != nil || !slices.Equal(slices.DeleteFunc(changed, func(c Changed) bool { return c.Of == "B" }), want) {
 		t.Errorf("changed: %v %v", changed, err)
 	}

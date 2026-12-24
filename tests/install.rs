@@ -310,6 +310,10 @@ fn reset_sets_values_back() {
     let copied =
         Command::new("cp").arg("-r").arg(package.join("backend/internal/metrics/testdata/before")).arg(&root).status();
     assert!(copied.unwrap().success());
+    // It is called something else than its code.
+    let sinks = root.join("commands/pactl -f json list sinks");
+    let named = fs::read_to_string(&sinks).unwrap().replace("\"Headset\"", "\"USB headset\"");
+    fs::write(&sinks, named).unwrap();
     fs::create_dir_all(home.0.join("run/atmos")).unwrap();
     let socket = home.0.join("run/atmos/atmosd.sock");
     let atmosd = package.join("bin/atmosd");
@@ -367,7 +371,20 @@ fn reset_sets_values_back() {
     run("actions.run", r#"{"key": "displays.set_rotation", "value": {"display": "eDP-1", "rotation": "90"}}"#);
     run("trials.keep", r#"{"key": "displays.set_rotation eDP-1"}"#);
 
+    let chosen = root.join("effects/omarchy-audio-output-set-default 1 speakers/commands");
+    fs::create_dir_all(&chosen).unwrap();
+    fs::write(chosen.join("pactl get-default-sink"), "speakers\n").unwrap();
+    set("audio.output", "\"speakers\"");
+    let asked = home.run(Path::new(env!("CARGO_BIN_EXE_atmos")), &["reset"]);
+    let asked = String::from_utf8_lossy(&asked.stdout).to_string();
+    assert!(asked.contains("set Sound: Output device back from Built-in speakers to USB headset"), "{asked}");
+    // It is unplugged.
+    let mut all: Vec<serde_json::Value> = serde_json::from_str(&fs::read_to_string(&sinks).unwrap()).unwrap();
+    all.retain(|sink| sink["name"] != "headset");
+    fs::write(&sinks, serde_json::to_string(&all).unwrap()).unwrap();
+
     let said = home.atmos(&["reset", "--yes"]);
+    assert!(said.contains("USB headset is not available, so Sound: Output device can't be set back to it."), "{said}");
     let turned = said.find("set the rotation of Built-in display back from 90° to 0°");
     let scaled = said.find("set the scale of Built-in display back from 2× to 1.57×");
     assert!(turned.is_some() && turned < scaled, "{said}");
@@ -384,7 +401,7 @@ fn reset_sets_values_back() {
     assert_eq!(shown("bar.height"), "46 px");
     assert!(said.contains("set Idle: Dim the screen after back from 2 min to Never"), "{said}");
     assert!(!root.join("home/user/.config/atmos/atmosd.json").exists());
-    assert!(!home.atmos(&["reset", "--yes"]).contains("set "));
+    assert!(!home.atmos(&["reset", "--yes"]).contains("  set "));
 
     // An agent talks to the same atmosd.
     let ask = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"names":["bar.width"]}}}"#;

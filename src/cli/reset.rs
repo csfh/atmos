@@ -18,8 +18,8 @@ use serde_json::json;
 use crate::cli::Atmosd;
 use crate::cli::install::at;
 use crate::cli::service;
-use crate::metrics::{Action, Metric, Reading, Row, State, Value};
-use crate::pages::{DisplayChanged, displays_back, label, logged, write as written};
+use crate::metrics::{Action, Kind, Metric, Reading, Row, State, Value};
+use crate::pages::{DisplayChanged, displays_back, label, logged, option_name, write as written};
 use crate::paths;
 
 /// The files in `~/.config` that the original writes marked blocks to.
@@ -199,6 +199,8 @@ fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back>, Vec<Stri
         name: String,
         was: String,
         now: String,
+        #[serde(default)]
+        was_called: Option<String>,
     }
     // Without a history there is nothing to go by.
     let Ok(mut answer) = atmosd.ask(json!({"op": "metrics.changed"})) else { return Ok(Default::default()) };
@@ -213,7 +215,7 @@ fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back>, Vec<Stri
         .iter()
         .filter_map(|c| {
             let metric = Metric::from_name(&c.name).filter(|m| m.writable())?;
-            Some((metric, logged(metric, &c.was)?, logged(metric, &c.now)?))
+            Some((metric, logged(metric, &c.was)?, logged(metric, &c.now)?, c.was_called.as_deref()))
         })
         .filter(|(metric, ..)| !rooted.iter().any(|r| r.holds.contains(metric)))
         .collect();
@@ -226,16 +228,31 @@ fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back>, Vec<Stri
     }
     let mut readings: BTreeMap<_, _> = atmosd.readings(&names)?.into_iter().collect();
 
-    let mut backs = Vec::new();
-    for (metric, was, now) in found {
+    let (mut backs, mut out_of_reach) = (Vec::new(), Vec::new());
+    for (metric, was, now, called) in found {
         let Some(reading) = readings.get(metric.name()).filter(|r| r.state == State::Ok) else { continue };
         let Some(value) = reading.value().filter(|value| same(metric, value, &now) && !same(metric, value, &was))
         else {
             continue;
         };
         let title = label(metric.name()).unwrap_or_else(|| metric.name().into());
+        let named = |value: &Value| match value {
+            Value::Text(text) if metric.kind() == Kind::Choice => option_name(reading, metric, text),
+            _ => written(metric, value),
+        };
+        // As a headset that is unplugged. A wallpaper may only be there once its theme is back.
+        let stays = metric != Metric::AppearanceWallpaper;
+        let missing =
+            |text: &str| stays && !reading.options.is_empty() && reading.options.iter().all(|o| o.value != text);
+        if let Value::Text(text) = &was
+            && missing(text)
+        {
+            let name = called.map_or_else(|| named(&was), Into::into);
+            out_of_reach.push(format!("{name} is not available, so {title} can't be set back to it."));
+            continue;
+        }
         backs.push(Back {
-            what: format!("set {title} back from {} to {}", written(metric, value), written(metric, &was)),
+            what: format!("set {title} back from {} to {}", named(value), named(&was)),
             trial: metric.on_trial().then(|| metric.name().into()),
             request: json!({"op": "metrics.set", "key": metric.name(), "value": was}),
         });
@@ -250,6 +267,7 @@ fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back>, Vec<Stri
     }
     let (all, light) = (rows(&readings), rows(&readings));
     let (ours, gone) = displays_back(&displays, &all, &light);
+    out_of_reach.extend(gone);
     backs.extend(ours.into_iter().map(|(what, call)| Back {
         what,
         trial: match call.action {
@@ -260,7 +278,7 @@ fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back>, Vec<Stri
         },
         request: call.request(),
     }));
-    Ok((backs, gone))
+    Ok((backs, out_of_reach))
 }
 
 fn rows<R: Row>(readings: &BTreeMap<String, Reading>) -> Vec<R> {

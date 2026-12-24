@@ -744,10 +744,29 @@ func serviceOf(group string) string {
 	return strings.ReplaceAll(name, `\x2d`, "-")
 }
 
+// waiting is every socket that waits for others, as the kernel lists them, or "" if it doesn't. That is quickly
+// read, while ss goes through all files that all programs have open to find whose they are.
+func waiting(h *Host) string {
+	var all strings.Builder
+	for _, list := range []struct{ file, state string }{{"tcp", "0A"}, {"tcp6", "0A"}, {"udp", "07"}, {"udp6", "07"}} {
+		text, err := h.Text("/proc/net/" + list.file) // without IPv6 two of them aren't there
+		if err != nil {
+			return ""
+		}
+		for l := range strings.Lines(text) {
+			// 0: 0100007F:B559 00000000:0000 0A … uid timeout inode, and a socket keeps its inode.
+			if f := strings.Fields(l); len(f) > 9 && f[3] == list.state {
+				fmt.Fprintln(&all, list.file, f[1], f[7], f[9])
+			}
+		}
+	}
+	return all.String()
+}
+
 // listening lists the ports that something waits on. Without being root, ss names only the user's
 // own programs. Of all others the kernel tells the service.
 func listening(h *Host) ([]Row, error) {
-	out, err := h.Command("ss", "-H", "-tulnp", "--cgroup")
+	out, err := h.CommandWhile(waiting(h), "ss", "-H", "-tulnp", "--cgroup")
 	if err != nil {
 		return nil, err
 	}

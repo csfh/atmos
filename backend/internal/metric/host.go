@@ -3,10 +3,12 @@ package metric
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -82,11 +84,11 @@ func (h *Host) Slow(within time.Duration, name string, args ...string) (string, 
 	})
 }
 
-// still is how long the answer of a program is kept while the file behind it is the same: it could have
-// another one behind it, too.
+// still is how long the answer of a program is kept while what is behind it is the same: it could have
+// something else behind it, too.
 const still = time.Minute
 
-// kept are answers of programs that say what is in a file.
+// kept are answers of programs, and the sign that each was given for.
 type kept struct {
 	mu   sync.Mutex
 	said map[string]said
@@ -95,7 +97,7 @@ type kept struct {
 type said struct {
 	words string
 	at    time.Time
-	file  os.FileInfo
+	sign  string
 }
 
 func (k *kept) forget() {
@@ -108,16 +110,27 @@ func (k *kept) forget() {
 // file is the same: that is cheap to see, and starting it every other second isn't.
 func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
 	// Looked at first, or a change while it runs would go unnoticed.
-	info, err := os.Stat(h.Path(file))
-	if err != nil || h.engine == nil || h.Pretending() {
+	sign := ""
+	if info, err := os.Stat(h.Path(file)); err == nil {
+		sign = fmt.Sprint(info.Size(), info.ModTime().UnixNano())
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+			sign += fmt.Sprint(" ", stat.Dev, stat.Ino)
+		}
+	}
+	return h.CommandWhile(sign, name, args...)
+}
+
+// CommandWhile is Command for a program whose answer can only be another when the sign is. "" is no sign, and
+// then it is asked every time.
+func (h *Host) CommandWhile(sign, name string, args ...string) (string, error) {
+	if sign == "" || h.engine == nil || h.Pretending() {
 		return h.Command(name, args...)
 	}
 	k, line := &h.engine.kept, strings.Join(append([]string{name}, args...), " ")
 	k.mu.Lock()
 	last, ok := k.said[line]
 	k.mu.Unlock()
-	same := ok && os.SameFile(last.file, info) && last.file.ModTime().Equal(info.ModTime()) && last.file.Size() == info.Size()
-	if age := h.Now.Sub(last.at); same && age >= 0 && age < still {
+	if age := h.Now.Sub(last.at); ok && last.sign == sign && age >= 0 && age < still {
 		return last.words, nil
 	}
 	words, err := h.Command(name, args...)
@@ -129,7 +142,7 @@ func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
 	if k.said == nil {
 		k.said = map[string]said{}
 	}
-	k.said[line] = said{words: words, at: h.Now, file: info}
+	k.said[line] = said{words: words, at: h.Now, sign: sign}
 	return words, nil
 }
 

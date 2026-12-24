@@ -1017,7 +1017,8 @@ struct Beside {
     switches: bool,
     /// Whether some have buttons before their switch.
     both: bool,
-    /// How wide the buttons are, if there are numbers, times or states before them to compare.
+    /// How wide the buttons are, if there are numbers, times or states before them to compare, with
+    /// what keeps the first further from these than from the next button.
     buttons: f32,
     /// Whether the list has its search field, whose words are marked in the rows.
     searched: bool,
@@ -1027,9 +1028,10 @@ impl Beside {
     fn of(all: &[Entry]) -> Beside {
         let both = all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty());
         let compared = both || all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
-        let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of);
+        let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of).fold(0.0, f32::max);
+        let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
-        Beside { switches, both, buttons: buttons.fold(0.0, f32::max), searched: false }
+        Beside { switches, both, buttons, searched: false }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1126,7 +1128,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let color = if entry.alert { p.danger } else { p.t.text_secondary };
         let value = value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, typed).color(color);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
-        let after = if entry.exact.is_empty() && !beside.both { 0.0 } else { beside.room_after(entry) };
+        let after = match entry.exact.is_empty() && !beside.both {
+            false => beside.room_after(entry),
+            // Further from a button than buttons are from each other, as in lists that are compared.
+            true if entry.amount.is_none() && Beside::buttons_of(entry) > 0.0 => space::S2,
+            true => 0.0,
+        };
         control = control.child(value_box(value).max_w(room).mr(after));
     }
     if let Some(amount) = &entry.amount {

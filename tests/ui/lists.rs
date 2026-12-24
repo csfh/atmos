@@ -1499,6 +1499,36 @@ fn values_have_their_name_above_them() {
     }
 }
 
+/// What a row says of a thing isn't closer to its buttons than these are to each other, or it would seem to
+/// be one of them.
+#[test]
+fn a_value_keeps_away_from_the_buttons() {
+    let mut seen = std::collections::BTreeSet::new();
+    for width in [1040.0, 560.0] {
+        for &hub in Hub::ALL {
+            let rt = app(machine(hub), (width, 4000.0));
+            let mut rows: std::collections::BTreeMap<String, Vec<(f32, f32, bool)>> = Default::default();
+            for e in rt.elements().into_iter().filter(|e| e.text.is_some() && e.rect[2] > 0.0) {
+                if let Some((row, inside)) = e.path.split_once("/control/") {
+                    let button = inside.contains(" button ") && inside.ends_with("/label") || inside.contains(" show/");
+                    rows.entry(row.into()).or_default().push((e.rect[0], e.rect[0] + e.rect[2], button));
+                }
+            }
+            for (row, mut texts) in rows {
+                texts.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for two in texts.windows(2).filter(|two| two[1].2 && !two[0].2) {
+                    // Buttons are 24 apart. All is drawn smaller in the narrow window.
+                    assert!(two[1].0 - two[0].1 >= 24.0 * 0.9, "{hub:?} {width} {row}: {two:?}");
+                    seen.insert(hub.slug());
+                }
+            }
+        }
+    }
+    for hub in ["sentinel", "software", "services", "disks"] {
+        assert!(seen.contains(hub), "{hub} has none: {seen:?}");
+    }
+}
+
 /// A row that leaves makes room at once, and one that comes has its room. On its way, the row below would lie
 /// over it, one name and one switch over the other.
 #[test]

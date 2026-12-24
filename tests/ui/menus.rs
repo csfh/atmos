@@ -802,6 +802,10 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             }
         }
     }
+    // The accent colors begin where the menu below them does.
+    let rt = app(machine(Hub::Appearance), (1040.0, 3000.0));
+    let dot = rt.elements().into_iter().find(|e| e.path.contains("/accent-blue") && e.path.ends_with("/dot")).unwrap();
+    assert_eq!(dot.rect[0], rect_of(&rt, "/appearance.icons-trigger")[0]);
     // Nor is an open menu narrower than its button, whether it can be searched or not.
     for (hub, key) in [(Hub::Defaults, "defaults.agent"), (Hub::System, "system.timezone")] {
         for size in [(1040.0, 1400.0), (560.0, 1400.0)] {

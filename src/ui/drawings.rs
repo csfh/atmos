@@ -730,13 +730,14 @@ pub fn accents(u: &Ui) -> El {
     let label = "Accent color";
     let hint = "Used by GTK apps. This window uses the colors of the theme.";
     if u.reading(METRIC) {
-        return setting_row(p, METRIC.name(), label, hint, &Progress::default(), skeleton(p, "reading", 258.0, 18.0));
+        return setting_row(p, METRIC.name(), label, hint, &Progress::default(), skeleton(p, "reading", 254.0, 18.0));
     }
     let Some(now) = s.metrics.text(METRIC) else {
         let said = remark(s.metrics.get(METRIC)).unwrap_or_default();
         return value_row(u, METRIC.name(), label, "", &said, false);
     };
-    let (dot, gap, ring) = (18.0, 12.0, 26.0);
+    // With the ring as wide as the other controls, so that they begin where those do.
+    let (dot, gap, ring) = (18.0, 11.0, 26.0);
     let inset = (ring - dot) / 2.0;
     // Each is pressed up to the next one, and all of them take no more room than their dots and the ring.
     let around = gap / 2.0;

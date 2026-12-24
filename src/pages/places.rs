@@ -138,6 +138,11 @@ impl Found {
         Found { key: Some(key), ..Found::page(hub) }
     }
 
+    /// The shortcuts that work in this window.
+    pub fn own_shortcuts() -> Found {
+        Found { label: "Atmos shortcuts", ..Found::on(Hub::Keybindings, "list own".into()) }
+    }
+
     /// Whether it is a service by its name, not the page or a setting.
     pub fn is_service(&self) -> bool {
         self.hub == Hub::Services && self.thing.is_some()

@@ -1163,3 +1163,32 @@ fn names_are_found_as_they_are_now() {
         assert!(found(&mut s, query).is_empty(), "{query}: {:?}", s.found().len());
     }
 }
+
+/// The shortcuts of the window itself stand below those of the desktop, so their key leads down to them, also
+/// while the others have yet to be read. Search finds them by what they do and by their keys.
+#[test]
+fn the_shortcuts_of_the_window_are_found() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    rt.key(KeyEvent { key: Key::Command('/'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
+    settle(&mut rt);
+    let row = |i: usize| json!({"id": format!("k{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": ""});
+    let table = Reading { rows: (1..12).map(row).collect(), ..reading(State::Ok, []) };
+    rt.state.metrics.put(Metric::KeysShortcuts, table);
+    rt.invalidate();
+    settle(&mut rt);
+    let heading = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Atmos shortcuts")).unwrap().rect;
+    assert!(heading[1] > 0.0 && heading[1] < 600.0, "{heading:?}");
+
+    for (asked, name) in [("ctrl+z", "Undo the last change"), ("next page", "Next page")] {
+        rt.state.search_query = asked.into();
+        let found = rt.state.found().into_iter().find(|f| f.name() == name).unwrap_or_else(|| panic!("{asked}"));
+        assert!(found.is_shortcut());
+        rt.state.go(&found);
+        rt.invalidate();
+        settle(&mut rt);
+        let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(name)).unwrap().rect;
+        assert!(row[1] > 40.0 && row[1] + row[3] < 700.0, "{asked}: {row:?}");
+    }
+}

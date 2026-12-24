@@ -440,7 +440,7 @@ fn named(s: &AppState, table: Metric, home: &Found) -> Vec<Thing> {
     let thing = |entry: Entry| {
         let look = match entry.mark {
             Some(Mark::App(file)) if !file.is_empty() => Look::App(file),
-            None if table == Metric::KeysShortcuts => Look::Keys(entry.keys.join(" or ")),
+            None if home.hub == Hub::Keybindings => Look::Keys(entry.keys.join(" or ")),
             _ => Look::Page,
         };
         Thing { place: format!("{list} {}", entry.key), name: entry.title, look }
@@ -485,8 +485,8 @@ fn names(s: &AppState) -> Rc<Names> {
         return names.clone();
     }
     let mut all = Vec::new();
-    for table in THINGS {
-        let Some(home) = home_of(table) else { continue };
+    let homes = THINGS.into_iter().filter_map(|table| Some((table, home_of(table)?)));
+    for (table, home) in homes.chain([(Metric::KeysShortcuts, Found::own_shortcuts())]) {
         all.extend(named(s, table, &home).into_iter().map(|thing| Named {
             own: plain(&thing.name),
             all: words(&thing.name),

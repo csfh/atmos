@@ -334,6 +334,8 @@ fn follow(s: &mut AppState, tx: &mut Tx) {
         // The search of a list with some of what it finds, and in a low window at least the search.
         tx.scroll_into_view(with_results(&key));
         tx.scroll_into_view(key.clone());
+        // Of a section that is higher than the window, where it begins.
+        tx.scroll_into_view(format!("{key}/heading"));
     }
     // What is in a dialog doesn't wait for the page.
     if waiting == 0 || s.overlay.is_some() {

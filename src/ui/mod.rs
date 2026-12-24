@@ -680,7 +680,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('f') => s.search_list(None),
         Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
         Key::Escape if s.tip.is_some() => s.tip = None,
-        Key::Command('/') => s.open(Hub::Keybindings),
+        Key::Command('/') => s.go(&Found::own_shortcuts()),
         Key::Command('d') => return s.star_page(tx.key_repeat()),
         Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
         Key::Command('j') => return step(s, 1, tx),
@@ -845,6 +845,8 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
             // By itself it could be anything: that of "Volume up" is called the same.
             let alone = !keys.contains(" + ") && !keys.contains(" or ");
             let keys = if alone { format!("{keys} key") } else { keys };
+            let within = found.key == Found::own_shortcuts().key;
+            let keys = if within { format!("{keys} in Atmos") } else { keys };
             (keys.clone(), keys.clone(), format!("{}, {keys}", found.name()))
         }
         _ => (place, shown, spoken),

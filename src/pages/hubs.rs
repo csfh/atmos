@@ -327,7 +327,7 @@ page! { HARDWARE
     "Main components" [
         set(M::HardwareProcessor, "Processor", ""),
         set(M::HardwareThreads, "Processor cores", ""),
-        set(M::MemoryTotal, "Memory", ""),
+        set(M::MemoryTotal, "Memory", "Without what the firmware and graphics reserve."),
         set(M::HardwareMainboard, "Mainboard", ""),
         set(M::HardwareBios, "Firmware", ""),
     ]

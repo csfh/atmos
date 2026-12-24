@@ -21,9 +21,22 @@ pub fn graphics_drivers(s: &AppState) -> Vec<Entry> {
     })
 }
 
+/// As many modules as a desktop has slots for, where it matters which is in which.
+const SLOTS: usize = 4;
+
+/// The memory modules. More than anyone could put in are one row if they are all alike.
 pub fn memory(s: &AppState) -> Vec<Entry> {
+    let about = |r: &HardwareMemoryRow| joined(&[&r.maker, &r.kind, &r.speed]);
+    let all = s.metrics.table::<HardwareMemoryRow>();
+    let first = all.first().filter(|_| all.len() > SLOTS);
+    if let Some(first) = first.filter(|first| all.iter().all(|r| r.size == first.size && about(r) == about(first))) {
+        let title = format!("{} modules of {}", all.len(), bytes(first.size));
+        let total = bytes(all.iter().map(|r| r.size).sum());
+        return vec![Entry::new("alike", title).detail(about(first)).value(total)];
+    }
     entries(s, |r: HardwareMemoryRow| {
-        Entry::new(r.slot.clone(), r.slot).detail(joined(&[&r.maker, &r.kind, &r.speed])).value(bytes(r.size))
+        let about = about(&r);
+        Entry::new(r.slot.clone(), r.slot).detail(about).value(bytes(r.size))
     })
 }
 

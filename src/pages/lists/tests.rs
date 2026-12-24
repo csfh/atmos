@@ -573,6 +573,24 @@ fn an_arrangement_can_be_taken_back() {
     assert!(backs.is_empty() && gone.len() == 1);
 }
 
+/// Eight modules that are alike are one row. As many as fit in a desktop are not, and none that differ.
+#[test]
+fn many_equal_memory_modules_are_one_row() {
+    let said = |sizes: &[f64]| {
+        let module = |(i, gigabytes): (usize, &f64)| json!({"slot": format!("Slot {i}"), "size": gigabytes * 1073741824.0, "kind": "DDR5", "speed": "8000 MT/s", "maker": "Micron"});
+        let rows: Vec<_> = sizes.iter().enumerate().map(module).collect();
+        let mut s = AppState::default();
+        let reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+        s.metrics.put(Metric::HardwareMemory, reading);
+        device::memory(&s).iter().map(|e| format!("{} | {} | {}", e.title, e.detail, e.value)).collect::<Vec<_>>()
+    };
+    assert_eq!(said(&[16.0; 8]), ["8 modules of 16.0 GB | Micron · DDR5 · 8000 MT/s | 128 GB"]);
+    assert_eq!(said(&[16.0; 4]).len(), 4);
+    assert_eq!(said(&[16.0; 4])[0], "Slot 0 | Micron · DDR5 · 8000 MT/s | 16.0 GB");
+    assert_eq!(said(&[16.0, 16.0, 16.0, 16.0, 16.0, 32.0]).len(), 6);
+    assert!(said(&[]).is_empty());
+}
+
 /// What is on or off is told by what was done, and goes back by the opposite, while it still is so.
 #[test]
 fn what_was_switched_can_be_switched_back() {

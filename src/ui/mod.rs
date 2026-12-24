@@ -20,7 +20,7 @@ use crate::hub::{Hub, NavGroup};
 use crate::metrics::Metric;
 use crate::pages::{self, Found, Look};
 use crate::prefs::Prefs;
-use crate::state::{AppState, Landing, Overlay, Pages, Ringed};
+use crate::state::{AppState, Landing, Overlay, Pages, Ringed, page_key};
 use crate::theme::{Paint, Palette, radius, type_};
 use kit::{Pressed, Ringed as _, TIP_DELAY, Ui, pointable, star, tipped, tipped_with, told_whole};
 
@@ -538,7 +538,7 @@ fn focused(tx: &Tx) -> Option<&str> {
 /// Goes back to the top of a page that is chosen while it is open.
 fn to_top(s: &AppState, page: Option<Hub>, tx: &mut Tx) {
     if page == Some(s.active_hub) {
-        tx.scroll_to_y(format!("page-scroll-{}", s.active_hub.slug()), 0.0);
+        tx.scroll_to_y(page_key(s.active_hub), 0.0);
     }
 }
 
@@ -625,7 +625,7 @@ fn note_arrival(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// Scrolls the page with the keys that do so in a browser. Rune does it from a control in the page,
 /// but a page that was just opened has the focus nowhere, or in the sidebar.
 fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let page = format!("page-scroll-{}", s.active_hub.slug());
+    let page = page_key(s.active_hub);
     let plain = Mods { shift: false, ..ev.mods } == Mods::default();
     if !plain || s.overlay.is_some() {
         return false;
@@ -656,7 +656,7 @@ fn nudge(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let from = s.gliding.filter(under_way).map_or(at, |(_, to)| to);
     let to = (from + if ev.key == Key::Down { STEP } else { -STEP }).clamp(0.0, most.max(0.0));
     s.gliding = Some((at, to));
-    tx.scroll_to_with(format!("page-scroll-{}", s.active_hub.slug()), 0.0, to, Spring::new(0.18, 0.0));
+    tx.scroll_to_with(page_key(s.active_hub), 0.0, to, Spring::new(0.18, 0.0));
     true
 }
 

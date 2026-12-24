@@ -77,8 +77,8 @@ pub struct AppState {
     pub starred: bool,
     /// The favorite that was moved last, while the page is open.
     pub moved_favorite: Option<Hub>,
-    /// The favorite that is dragged, and how far down.
-    pub carried: Option<(Hub, f32)>,
+    /// The favorite that is dragged.
+    pub carried: Option<Carried>,
     /// It was let go in this frame, which is no press.
     pub dropped: bool,
     /// The setting that search opened the page for, by key. It is marked.

@@ -322,6 +322,98 @@ fn a_favorite_is_dragged_to_its_place() {
     }
 }
 
+/// Held at the edge of the window, a favorite scrolls the page to the places that are out of sight, and stays
+/// under the pointer. That ends with the last place, and with letting go. The wheel scrolls under it, too.
+#[test]
+fn a_dragged_favorite_scrolls_the_page() {
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::prefs::Prefs::can_be_favorite(hub)).collect();
+    for (hub, size) in [(Hub::Favorites, (1040.0, 700.0)), (Hub::Home, (1040.0, 700.0)), (Hub::Home, (560.0, 420.0))] {
+        let mut s = machine(hub);
+        all.iter().for_each(|&hub| s.toggle_favorite(hub));
+        let mut rt = app(s, size);
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        let middle = |rt: &Runtime<AppState>, of: &str| {
+            let [_, y, _, h] = rect_of(rt, &format!("/open-{of}"));
+            y + h / 2.0
+        };
+        let frames = |rt: &mut Runtime<AppState>, count: usize| (0..count).for_each(|_| _ = rt.frame(1.0 / 60.0));
+        let place = |rt: &Runtime<AppState>, of: Hub| rt.state.prefs.favorites().position(|hub| hub == of).unwrap();
+        let scrolled = |rt: &Runtime<AppState>| rt.state.scrolled.get()[0];
+
+        // To the end from the first that can be seen.
+        let down = middle(&rt, all[3].slug()) - 150.0;
+        rt.wheel(size.0 * 0.6, size.1 / 2.0, -down);
+        settle(&mut rt);
+        let seen = |rt: &Runtime<AppState>, of: &Hub| (120.0..size.1 - 60.0).contains(&middle(rt, of.slug()));
+        let taken = *all.iter().find(|of| seen(&rt, of)).unwrap();
+        let (x, from) = rt.find(&format!("handle-{}", taken.slug())).unwrap();
+        let last = all.len() - 1;
+        rt.pointer_move(x, from);
+        rt.pointer_down(x, from);
+        frames(&mut rt, 30);
+        let still = scrolled(&rt);
+        rt.pointer_move(x, from + 10.0);
+        frames(&mut rt, 2);
+        assert_eq!(scrolled(&rt), still, "{hub:?}: not in the middle of the window");
+        rt.pointer_move(x, size.1 - 6.0);
+        frames(&mut rt, 3);
+        let mut before = scrolled(&rt);
+        for _ in 0..40 {
+            frames(&mut rt, 1);
+            let now = scrolled(&rt);
+            assert!(now > before && now - before <= 16.0, "{hub:?}: {now} after {before}");
+            let off = middle(&rt, taken.slug()) - (size.1 - 6.0);
+            assert!(off.abs() < 1.5, "{hub:?}: {off} from the pointer");
+            before = now;
+        }
+        frames(&mut rt, 600);
+        let end = scrolled(&rt);
+        frames(&mut rt, 30);
+        assert_eq!(scrolled(&rt), end, "{hub:?}");
+        assert!(rect_of(&rt, &format!("/open-{}", taken.slug()))[1] + 56.0 <= size.1, "{hub:?}: it can be seen");
+        rt.pointer_up(x, size.1 - 6.0);
+        settle(&mut rt);
+        assert_eq!((place(&rt, taken), rt.state.active_hub), (last, hub));
+        assert!((scrolled(&rt) - end).abs() < 1.0, "{hub:?}: letting go moves nothing");
+
+        // And back to the start. Escape leaves it where it was.
+        for escapes in [true, false] {
+            let (x, from) = rt.find(&format!("handle-{}", taken.slug())).unwrap();
+            rt.pointer_move(x, from);
+            rt.pointer_down(x, from);
+            rt.pointer_move(x, from - 10.0);
+            rt.pointer_move(x, 60.0);
+            frames(&mut rt, 900);
+            if escapes {
+                key(&mut rt, Key::Escape);
+            }
+            rt.pointer_up(x, 60.0);
+            settle(&mut rt);
+            assert_eq!(place(&rt, taken), if escapes { last } else { 0 }, "{hub:?}");
+            rt.wheel(size.0 * 0.6, size.1 / 2.0, -9000.0);
+            settle(&mut rt);
+        }
+        assert_eq!(rt.state.active_hub, hub);
+
+        // Under the wheel it stays with the pointer.
+        let (x, from) = rt.find(&format!("handle-{}", all[last].slug())).unwrap();
+        rt.pointer_move(x, from);
+        rt.pointer_down(x, from);
+        rt.pointer_move(x, 220.0);
+        frames(&mut rt, 5);
+        let before = scrolled(&rt);
+        rt.wheel(x, 220.0, 120.0);
+        settle(&mut rt);
+        assert!(scrolled(&rt) < before - 60.0, "{hub:?}");
+        let off = middle(&rt, all[last].slug()) - 220.0;
+        assert!(off.abs() < 1.5, "{hub:?}: {off} from the pointer after the wheel");
+        rt.pointer_up(x, 220.0);
+        settle(&mut rt);
+    }
+}
+
 /// A finger on a favorite scrolls the page, as anywhere else. Only on its icon it moves the favorite.
 #[test]
 fn a_finger_scrolls_over_the_favorites() {

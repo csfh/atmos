@@ -14,7 +14,7 @@ use crate::metrics::{
     Unit, Value, Work,
 };
 use crate::pages::{self, Drawing, Found, WALLPAPERS};
-use crate::state::{AppState, Dialog, Span, Step, Target};
+use crate::state::{AppState, Carried, Dialog, Span, Step, Target, page_key};
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
@@ -253,7 +253,7 @@ fn favorites(u: &Ui) -> El {
     // Each with the line below it.
     let height = |hub: &Hub| u.cx.layout_size(&key_of(*hub)).map_or(TALL_ROW, |[_, h]| h) + u.p.hair;
     let heights: Vec<f32> = if all.len() > 1 { all.iter().map(height).collect() } else { Vec::new() };
-    let held = u.s.carried.and_then(|(hub, by)| Some((all.iter().position(|&of| of == hub)?, by)));
+    let held = u.s.carried.and_then(|held| Some((all.iter().position(|&of| of == held.hub)?, held.by())));
     let held = held.filter(|_| !heights.is_empty()).map(|(at, by)| (at, carried(&heights, at, by).1));
     let link = |(at, hub): (usize, Hub)| {
         let key = key_of(hub);
@@ -263,6 +263,12 @@ fn favorites(u: &Ui) -> El {
                 return icon;
             }
             let (heights, zoom) = (heights.clone(), u.zoom);
+            // As if the page weren't scrolled.
+            let place = |key: &str| u.cx.layout_with(key, |[_, y, _, h]| [y, h]).unwrap_or_default();
+            let ([page, room], [top, height]) = (place(&page_key(u.s.active_hub)), place(&key_of(hub)));
+            let above: f32 = heights[..at].iter().sum();
+            let reach = [-above, heights[at + 1..].iter().sum()];
+            let lifted = Carried { hub, dy: 0.0, scrolled: [0.0; 2], top: top - page, height, reach, room, at: None };
             let hand = if held.as_ref().is_some_and(|(held, _)| *held == at) { Cursor::Grabbing } else { Cursor::Grab };
             let icon = icon.key(format!("handle-{}", hub.slug())).cursor(hand);
             icon.on_press(move |s: &mut AppState| {
@@ -274,16 +280,18 @@ fn favorites(u: &Ui) -> El {
                 Phase::Down => {}
                 Phase::Move => {
                     if s.carried.is_some() || d.dy.abs() > DRAG {
-                        s.carried = Some((hub, d.dy / zoom));
+                        let from = s.scrolled.get()[0];
+                        let held = s.carried.get_or_insert(Carried { scrolled: [from; 2], ..lifted });
+                        held.dy = d.dy / zoom;
                         // The others step aside. This one is where the pointer is.
                         tx.animated();
                     }
                 }
                 Phase::Up => {
-                    let Some((_, by)) = s.carried.take() else { return };
+                    let Some(held) = s.carried.take() else { return };
                     s.dropped = true;
                     if !d.cancelled() {
-                        s.place_favorite(at, carried(&heights, at, by).0);
+                        s.place_favorite(at, carried(&heights, at, held.by()).0);
                     }
                 }
             })

@@ -8,7 +8,7 @@ use crate::alarm::Alarm;
 use crate::hub::Hub;
 use crate::metrics::{Action, AppearanceColorsRow, AtmosTrialsRow, Chart, Metric, State, Work};
 use crate::pages;
-use crate::state::{AppState, Followed, Landing, Overlay, Pages, Ringed};
+use crate::state::{AppState, Followed, Landing, Overlay, Pages, Ringed, page_key};
 use crate::ui::kit::safe;
 use crate::ui::{charts, page, service};
 
@@ -88,6 +88,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     follow(s, tx);
     resume(s, tx);
+    let carried = carry(s, clock, tx);
     let sampled = sample(s);
     let aged = age(s, clock, tx);
     let settled = s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
@@ -108,6 +109,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.alarm.wake_after(tx, Duration::from_millis(500));
     }
     changed
+        || carried
         || sampled
         || aged
         || settled
@@ -391,11 +393,33 @@ fn resume(s: &mut AppState, tx: &mut Tx) {
     // Whoever scrolls meanwhile knows better.
     let moved = at > 0.0 && (at - y.min(most)).abs() > 1.0;
     if !moved {
-        tx.scroll_to_instant(format!("page-scroll-{}", s.active_hub.slug()), 0.0, y);
+        tx.scroll_to_instant(page_key(s.active_hub), 0.0, y);
     }
     if moved || !waiting {
         s.resume = None;
     }
+}
+
+/// Scrolls the page while a favorite is held at its edge, so that it can go to a place that is out of sight, and
+/// keeps it under the pointer however the page is scrolled. Says whether it moved.
+fn carry(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    let [at, most] = s.scrolled.get();
+    let Some(held) = &mut s.carried else { return false };
+    let before = std::mem::replace(&mut held.scrolled[1], at);
+    let speed = held.scrolls();
+    let last = held.at.replace(clock).unwrap_or(clock);
+    // After a frame that took long, it goes on from where it is.
+    let to = (at + speed * (clock - last).min(0.05) as f32).clamp(0.0, most.max(0.0));
+    if speed == 0.0 || (speed < 0.0 && at <= 0.0) || (speed > 0.0 && at >= most) {
+        held.at = None;
+    } else {
+        s.alarm.wake_after(tx, Duration::ZERO);
+    }
+    if to != at {
+        held.scrolled[1] = to;
+        tx.scroll_to_instant(page_key(s.active_hub), 0.0, to);
+    }
+    to != before
 }
 
 /// Keeps the recent samples, with those that atmosd recorded before the page was open. Says whether

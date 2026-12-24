@@ -9,7 +9,7 @@ use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{Action, AtmosTrialsRow, DisplaysConnectedRow, Metric, Work};
 use crate::pages;
-use crate::state::{AppState, Dialog, Field, Step, Toast};
+use crate::state::{AppState, Dialog, Field, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
@@ -236,7 +236,7 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
     let all = &u.s.toasts;
     let at = all.iter().position(|other| other.key == toast.key).unwrap_or(0);
     let next = all.get(at + 1).or_else(|| all[..at].last());
-    let after = next.map_or_else(|| page_key(u.s), key_of);
+    let after = next.map_or_else(|| page_key(u.s.active_hub), key_of);
     let said = if toast.failed { sentence(&toast.text) } else { toast.text.clone() };
     let words = prose(p, &said).font(type_::HINT).color(p.t.text_secondary).wrap().max_lines(lines);
     let said = bare(&said);
@@ -330,12 +330,7 @@ fn after_trial(s: &AppState, trials: &[AtmosTrialsRow], i: usize) -> String {
         _ if name == layout => Some(format!("{layout}-trigger")),
         _ => (name == Metric::InputLeftHanded.name()).then(|| name.into()),
     });
-    of.unwrap_or_else(|| page_key(s))
-}
-
-/// The page, whose first control gets the focus.
-fn page_key(s: &AppState) -> String {
-    format!("page-scroll-{}", s.active_hub.slug())
+    of.unwrap_or_else(|| page_key(s.active_hub))
 }
 
 fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
@@ -492,7 +487,7 @@ fn alert(u: &Ui) -> Option<El> {
         .child(words.a11y_hidden());
     let alert = row()
         .key("gone")
-        .focus_return(page_key(s))
+        .focus_return(page_key(s.active_hub))
         .w_full()
         .max_w(crate::ui::page::PAGE)
         .px(ROW_PAD)

@@ -13,7 +13,7 @@ use crate::live::with_results;
 use crate::metrics::{Call, Kind, Metric, Reading, State, Value, Work};
 use crate::pages::{self, Button, Columns, Does, Drawing, Entry, Heads, Item, List, Mark, Run, Section, While};
 use crate::prefs::Room;
-use crate::state::{AppState, Dialog, Lever, Step, Target};
+use crate::state::{AppState, Dialog, Lever, Step, Target, page_key};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
@@ -38,7 +38,7 @@ pub fn page(u: &Ui) -> El {
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
     col()
-        .key(format!("page-scroll-{}", hub.slug()))
+        .key(page_key(hub))
         .focus_return(LANDING)
         // One page is there where the last was. Faded, both could be seen through each other.
         .transition(Transition::none())
@@ -1009,7 +1009,7 @@ fn heir(s: &AppState, list: &str, before: &[&Entry], after: &[&Entry]) -> String
     let next = after.iter().find(|entry| entry.pressable());
     match next.or_else(|| before.iter().rfind(|entry| entry.pressable())) {
         Some(entry) => safe(&format!("{list} {}", entry.key)),
-        None => format!("page-scroll-{}", s.active_hub.slug()),
+        None => page_key(s.active_hub),
     }
 }
 

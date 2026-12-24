@@ -45,8 +45,7 @@ fn a_list_says_once_why_it_could_not_be_read() {
         }
         texts(&app(s, (1040.0, 900.0)))
     };
-    for (state, what) in
-        [(State::Failed, "This list couldn't be read"), (State::Stale, "This list isn't being updated")]
+    for (state, what) in [(State::Failed, "This list couldn't be read"), (State::Stale, "This list may be out of date")]
     {
         let (alone, told) = (format!("{what}: it broke."), format!("{what}."));
         assert!(shown(state, None).contains(&alone), "{state:?}");

@@ -318,7 +318,7 @@ pub fn remark(now: &Reading) -> Option<String> {
 fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
     let what = match now.state {
         State::Failed => "This list couldn't be read",
-        State::Stale if now.reason.is_some() => "This list isn't being updated",
+        State::Stale if now.reason.is_some() => "This list may be out of date",
         _ => return remark(now),
     };
     let reason = now.reason.as_deref().unwrap_or("atmosd gave no reason");

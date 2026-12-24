@@ -407,6 +407,32 @@ fn a_page_starred_by_mistake_is_put_back() {
     assert!(rt.state.toasts.is_empty() && all(&rt) == before);
 }
 
+/// The keys that the list of shortcuts names open the menu of whatever has the keyboard.
+#[test]
+fn the_keys_for_a_right_click_open_its_menu() {
+    let rows = [
+        (Hub::Network, "network.address copy", "Copy value"),
+        (Hub::Tweaks, "tweaks.swappiness-slider", "Type a value"),
+        (Hub::Network, "nav-network", "Add to Favorites"),
+    ];
+    let (rt, _) = window(Hub::Keybindings, (560.0, 1400.0));
+    assert!(texts(&rt).iter().any(|text| plain(text) == "Open the right-click menu"));
+    let shifted = KeyEvent { key: Key::Function(10), mods: Mods { shift: true, ..Mods::default() } };
+    for (hub, key, first) in rows {
+        for pressed in [&shifted, &KeyEvent { key: Key::ContextMenu, mods: Mods::default() }] {
+            let (mut rt, _) = window(hub, (1040.0, 1400.0));
+            for _ in 0..90 {
+                if !rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some(key)) {
+                    super::key(&mut rt, Key::Tab);
+                }
+            }
+            rt.key(pressed.clone());
+            settle(&mut rt);
+            assert!(can(&rt).first().is_some_and(|name| name.starts_with(first)), "{key}: {:?}", can(&rt));
+        }
+    }
+}
+
 /// The menu of a slider has its default, by its value, and asks for one to be typed, which few would know that
 /// Enter does.
 #[test]

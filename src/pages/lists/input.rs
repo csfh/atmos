@@ -29,6 +29,7 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
         entry("Redo the last change", "Ctrl + Shift + Z"),
         entry("Move ten steps on a slider or chart", "Shift + Left").keys("Shift + Right"),
         entry("Type a value on a slider", "Enter"),
+        entry("Open the right-click menu", "Shift + F10").keys("Menu"),
         entry("Close, or clear the search", "Esc"),
     ]
 }

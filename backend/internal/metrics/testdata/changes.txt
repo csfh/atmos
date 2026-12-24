@@ -811,6 +811,10 @@ logs: theme-set: Off
 refused: the speed test returned no result
 $ omarchy-network-speedtest down
 
+## disks.speed_test []
+refused: the speed test returned no result
+$ omarchy-disk-speedtest
+
 ## network.vpn [id:0a on:true]
 $ nmcli connection up uuid 0a
 

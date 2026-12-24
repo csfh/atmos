@@ -382,7 +382,11 @@ page! { DRIVERS
 page! { DISKS
     "Disk space" [list(&[M::DisksMounted], lists::mounts, "No mounted disks").item()]
     "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
-    "Disk activity" [set(M::DiskRead, "Read speed", ""), set(M::DiskWritten, "Write speed", "")]
+    "Disk activity" [
+        set(M::DiskRead, "Read speed", ""),
+        set(M::DiskWritten, "Write speed", ""),
+        run(Action::DisksSpeedTest, "Drive speed test", "Tests the drive that holds your home folder. Takes about 20 seconds.", "Start").item(),
+    ]
     "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Hardware)]
 }
 

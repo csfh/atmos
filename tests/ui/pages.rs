@@ -218,8 +218,10 @@ fn the_account_shows_its_picture() {
         for _ in 0..200 {
             settle(rt);
             let ends = |end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
-            if !ends("/picture/nobody") {
-                return (ends("/accounts.picture/control/picture"), ends("/accounts.picture value"));
+            assert!(ends("/accounts.picture/control/picture"), "there is always something round");
+            let unseen = texts(rt).iter().any(|t| plain(t) == "No preview for this picture.");
+            if unseen || !ends("/picture/nobody") {
+                return (!ends("/picture/nobody"), unseen);
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
@@ -243,6 +245,14 @@ fn the_account_shows_its_picture() {
     std::fs::write(&file, "RIFF, as a WebP has it").unwrap();
     assert_eq!(page(&mut rt), (false, true));
     std::fs::remove_dir_all(&folder).unwrap();
+
+    // Nor does the row move when there is none at all.
+    rt.state.metrics.put(Metric::AccountsPicture, reading(State::Unavailable, []));
+    rt.invalidate();
+    settle(&mut rt);
+    let all = rt.elements();
+    assert!(all.iter().any(|e| e.path.ends_with("/accounts.picture/control/picture/nobody")));
+    assert_eq!(rect_of(&rt, "/accounts.picture"), row);
 }
 
 /// Apps have their icons in front, and the names of those without one are in line with the rest,

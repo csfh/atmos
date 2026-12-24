@@ -335,22 +335,26 @@ fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
     Some(if told { format!("{what}.") } else { sentence(&format!("{what}: {reason}")) })
 }
 
-/// The picture of the account in place of its file's name, if it can be shown.
-fn avatar(u: &Ui, metric: Metric, value: &Value) -> Option<El> {
+/// The picture of the account, with somebody in its place while there is none that can be drawn. And whether there
+/// is one that can't, as a WebP, which others may well show.
+fn avatar(u: &Ui) -> (El, bool) {
     const SIZE: f32 = 36.0;
-    let Value::Text(path) = value else { return None };
-    if metric != Metric::AccountsPicture {
-        return None;
-    }
-    let image = u.s.pictures.borrow_mut().of(path.as_ref())?;
-    let circle = row().key("picture").size(SIZE, SIZE).center().radius(SIZE / 2.0).role("image").label("Your picture");
-    Some(match image.is_ready() {
+    let path = u.s.metrics.text(Metric::AccountsPicture);
+    let image = path.and_then(|path| u.s.pictures.borrow_mut().of(path.as_ref()));
+    let circle = row().key("picture").size(SIZE, SIZE).center().radius(SIZE / 2.0);
+    let drawn = match image.as_ref().filter(|image| image.is_ready()) {
         // Without a line around it, one with a pale edge would run into the card.
-        true => circle.pixels_fit(image.pixels(), rune::SurfaceFit::Fill).border(u.p.hair, u.p.t.card_border),
-        false => circle
+        Some(image) => circle
+            .role("image")
+            .label("Your picture")
+            .pixels_fit(image.pixels(), rune::SurfaceFit::Fill)
+            .border(u.p.hair, u.p.t.card_border),
+        None => circle
             .fill(u.p.t.control_track)
-            .child(icon(&icons::ACCOUNTS, 18.0).key("nobody").color(u.p.t.text_secondary).a11y_hidden()),
-    })
+            .child(icon(&icons::ACCOUNTS, 18.0).key("nobody").color(u.p.t.text_secondary))
+            .a11y_hidden(),
+    };
+    (drawn, path.is_some() && image.is_none())
 }
 
 /// A reading with the buttons that change it, as far as there are any now.
@@ -366,14 +370,16 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
     let remark = remark(now);
     let hint = remark.as_deref().unwrap_or(hint);
     let mut control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
-    if let Some(value) = s.metrics.value(metric) {
-        if let Some(picture) = avatar(u, metric, value) {
-            control = control.child(picture);
-        } else {
-            let value = value_text(u, key, (&pages::write(metric, value), ""), true, "");
-            control = control.child(value_box(value).max_w(260.0));
-        }
+    let mut unseen = None;
+    if metric == Metric::AccountsPicture {
+        let (picture, hidden) = avatar(u);
+        control = control.child(picture);
+        unseen = (hidden && remark.is_none()).then_some("No preview for this picture.");
+    } else if let Some(value) = s.metrics.value(metric) {
+        let value = value_text(u, key, (&pages::write(metric, value), ""), true, "");
+        control = control.child(value_box(value).max_w(260.0));
     }
+    let hint = unseen.unwrap_or(hint);
     let buttons = offered.map(|run| {
         let button = run.button();
         press(u, &format!("{} button", button.key()), run.label, &button, Weight::Plain)

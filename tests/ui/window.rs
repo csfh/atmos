@@ -457,7 +457,7 @@ fn the_sidebar_is_one_stop() {
         };
         go(Key::Tab, false, false);
         assert_eq!(go(Key::Tab, false, false), (Hub::Sound, "nav-sound".into(), 0));
-        assert_eq!(go(Key::Tab, false, false).1, "group", "{width}");
+        assert_eq!(go(Key::Tab, false, false).1, "page-menu", "{width}");
         assert_eq!(go(Key::Tab, false, true).1, "nav-sound");
 
         let at = Hub::ALL.iter().position(|&hub| hub == Hub::Sound).unwrap();
@@ -833,7 +833,7 @@ fn another_start_turns_the_window_to_its_page() {
 
     // Tab goes on from the start of that page, wherever the keyboard was.
     let on = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
-    for from in ["", "live", "group"] {
+    for from in ["", "live", "page-menu"] {
         call(&mut rt, Some(Call::Page(Hub::Accounts)));
         if !from.is_empty() {
             press(&mut rt, from);
@@ -867,7 +867,7 @@ fn another_start_turns_the_window_to_its_page() {
     for (words, typed, first) in
         [("night", " light", Some("Night light")), ("", "volume", Some("Volume")), ("", "", None)]
     {
-        press(&mut rt, "group");
+        press(&mut rt, "page-menu");
         call(&mut rt, Some(Call::Search(words.into())));
         assert!(rt.state.overlay.is_none() && rt.state.search_open, "{words}");
         if !typed.is_empty() {
@@ -881,7 +881,7 @@ fn another_start_turns_the_window_to_its_page() {
     }
 }
 
-/// The group in the breadcrumb opens a menu of its pages, with the mouse and from the keyboard, also without the
+/// The page in the breadcrumb opens a menu of those beside it, with the mouse and from the keyboard, also without the
 /// service. Input is called like its group, and has one name for both.
 #[test]
 fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
@@ -895,9 +895,12 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         let title = rect_of(&rt, "/active-hub-label");
-        press(&mut rt, "group");
+        press(&mut rt, "page-menu");
         settle(&mut rt);
         assert!(is_open(&rt));
+        // It hangs from what it changes, which is the page and not the group.
+        let [menu, trigger] = ["/pages-menu", "/page-menu"].map(|end| rect_of(&rt, end)[0]);
+        assert!((menu - trigger).abs() < 1.0 && title[0] > trigger, "{width}: {menu}, {trigger}, {title:?}");
         assert_eq!((shown(&rt, "/page-sound/check"), shown(&rt, "/check")), (1, 1));
         assert_eq!(rect_of(&rt, "/active-hub-label"), title, "it moved");
         press(&mut rt, "page-disks");
@@ -910,7 +913,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         rt.state.gone = Some((0.0, true));
         rt.invalidate();
         settle(&mut rt);
-        press(&mut rt, "group");
+        press(&mut rt, "page-menu");
         settle(&mut rt);
         key(&mut rt, Key::Escape);
         settle(&mut rt);
@@ -924,14 +927,14 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         settle(&mut rt);
         assert_eq!((rt.state.active_hub, is_open(&rt)), (Hub::Network, false));
         let on = rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
-        assert_eq!(on.as_deref(), Some("group"));
+        assert_eq!(on.as_deref(), Some("page-menu"));
     }
 
     // Where there is only a dot in the sidebar, the menu has the number.
     let mut rt = app(machine(Hub::Home), (560.0, 720.0));
     let troubles = atmos::pages::troubles(&rt.state);
     assert!(troubles > 0 && shown(&rt, "/count") == 0);
-    press(&mut rt, "group");
+    press(&mut rt, "page-menu");
     settle(&mut rt);
     let count = rt.elements().into_iter().find(|e| e.path.ends_with("/page-sentinel/count")).and_then(|e| e.text);
     assert_eq!((count, shown(&rt, "/count")), (Some(troubles.to_string()), 1));
@@ -939,7 +942,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
     let mut rt = app(machine(Hub::Input), (560.0, 720.0));
     let bar = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Input").count();
     assert_eq!(bar(&rt), 2, "in the bar and as the title: {:?}", texts(&rt));
-    press(&mut rt, "group");
+    press(&mut rt, "page-menu");
     settle(&mut rt);
     press(&mut rt, "page-keybindings");
     settle(&mut rt);

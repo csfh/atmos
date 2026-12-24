@@ -12,25 +12,28 @@ use crate::ui::kit::{self, Ringed as _, Ui};
 
 /// What the menu is called among those that can be open.
 pub const MENU: &str = "pages";
-const TRIGGER: &str = "group";
+const TRIGGER: &str = "page-menu";
+/// The room beside a name, which the fill of the trigger needs.
+const ASIDE: f32 = 6.0;
 
-/// The group of the open page and its name. The group opens a menu of its pages, which has their names where the
-/// sidebar has only icons.
+/// The group of the open page and its name. The name opens a menu of the pages beside it, which has their names
+/// where the sidebar has only icons.
 pub fn breadcrumb(u: &Ui) -> El {
     let (hub, p) = (u.s.active_hub, u.p);
     let crumbs = row().key("breadcrumb").gap(space::S1).center_y();
     // Input is alone in being called like its group.
     if hub.group().label() == hub.label() {
-        return crumbs.child(group(u, text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text)));
+        return crumbs.child(page(u));
     }
-    let name = text(hub.group().label()).key("group-label").font(type_::BODY).color(p.t.text_secondary);
+    let group = text(hub.group().label()).key("group-label").font(type_::BODY).color(p.t.text_secondary);
     let slash = text("/").key("slash").font(type_::BODY).color(p.text_tertiary).a11y_hidden();
-    let page = text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text);
-    crumbs.child(group(u, name)).child(slash).child(page.ml(4.0))
+    crumbs.child(group.ml(ASIDE).mr(ASIDE - 2.0)).child(slash).child(page(u))
 }
 
-fn group(u: &Ui, name: El) -> El {
-    let (s, p) = (u.s, u.p);
+/// The name of the open page, and what opens the menu.
+fn page(u: &Ui) -> El {
+    let (s, p, hub) = (u.s, u.p, u.s.active_hub);
+    let name = text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text);
     let open = matches!(&s.overlay, Some(Overlay::Menu(of)) if of == MENU);
     if open {
         menu(u);
@@ -38,13 +41,13 @@ fn group(u: &Ui, name: El) -> El {
     row()
         .key(TRIGGER)
         .h(kit::CONTROL)
-        .pl(6.0)
+        .pl(ASIDE)
         .pr(2.0)
         .gap(2.0)
         .center_y()
         .radius(p.corner(radius::CONTROL))
         .role("button")
-        .label(format!("Pages under {}", s.active_hub.group().label()))
+        .label(format!("{}, one of the pages under {}", hub.label(), hub.group().label()))
         .expanded(open)
         .focusable(true)
         .ringed(p, TRIGGER)

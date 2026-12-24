@@ -944,7 +944,7 @@ fn the_button_of_an_open_menu_stays_lit() {
         rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("no {key}")).fill
     };
     let first = rt.elements().into_iter().find(|e| e.role == "combobox").and_then(|e| e.key).unwrap();
-    for trigger in ["group", "live", &first] {
+    for trigger in ["page-menu", "live", &first] {
         let before = fill(&rt, trigger);
         press(&mut rt, trigger);
         settle(&mut rt);

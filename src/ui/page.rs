@@ -99,6 +99,9 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
             aside = Some(drawings::span(u));
             continue;
         }
+        if matches!(item, Item::Draw(pages::Drawing::Themes, _)) {
+            aside = drawings::shades(u);
+        }
         if matches!(item, Item::Draw(pages::Drawing::Wellness, _)) {
             gathered.push(wellness_row(u));
             continue;

@@ -116,7 +116,7 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.inactive_opacity", "transparency transparent"),
     ("notifications.do_not_disturb", "dnd silence mute focus"),
     ("appearance.accent", "colour color highlight gtk"),
-    ("themes", "palette colour"),
+    ("themes", "palette colour light dark"),
     // Input
     ("input.sensitivity", "mouse pointer cursor fast slow"),
     ("input.left_handed", "right click"),
@@ -997,6 +997,10 @@ mod tests {
             ("my mic is muted", Hub::Sound, "Mute microphone"),
             ("how do I change my wallpaper", Hub::Appearance, "Wallpaper"),
             ("everything is tiny", Hub::Appearance, "Text size"),
+            ("light theme", Hub::Appearance, "Theme"),
+            ("dark theme", Hub::Appearance, "Theme"),
+            ("dark", Hub::Appearance, "Dark mode"),
+            ("dark mode", Hub::Appearance, "Dark mode"),
             // Not the button that does the opposite.
             ("never sleep", Hub::Idle, "Stay awake"),
             ("don't sleep", Hub::Idle, "Stay awake"),
@@ -1012,6 +1016,7 @@ mod tests {
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}");
         }
+        assert!(find("dark themes").iter().any(|found| found.key.as_deref() == Some("themes")));
     }
 
     #[test]

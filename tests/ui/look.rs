@@ -711,3 +711,49 @@ fn another_theme_is_there_at_once() {
         }
     }
 }
+
+/// Among many themes, only the light or the dark ones can be shown. What search leads to shows in any case.
+#[test]
+fn light_and_dark_themes_can_be_looked_at_apart() {
+    let mut s = machine(Hub::Appearance);
+    let theme = |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": i % 6 != 5});
+    let table = |n: usize| {
+        let rows: Vec<_> = (0..n).map(theme).collect();
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
+    };
+    s.metrics.put(Metric::AppearanceThemes, table(30));
+    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t07".into())));
+    let mut rt = app(s, (1040.0, 1600.0));
+    let cards = |rt: &Runtime<AppState>| -> Vec<String> {
+        let all =
+            rt.elements().into_iter().filter(|e| e.path.contains("/themes/theme-") && e.path.ends_with("/preview"));
+        all.map(|e| e.path.rsplit('/').nth(2).unwrap().to_string()).collect()
+    };
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    assert!(cards(&rt).len() == 9 && says(&rt, "Show all 30 themes"));
+
+    press(&mut rt, "shades-Light");
+    settle(&mut rt);
+    assert_eq!(cards(&rt), ["theme-t05", "theme-t11", "theme-t17", "theme-t23", "theme-t29"]);
+    assert!(!texts(&rt).iter().any(|t| t.starts_with("Show all") && t.ends_with("themes")), "all of them show");
+
+    // The one in use still comes first where it belongs, also after another kind was looked at.
+    press(&mut rt, "theme-t11");
+    press(&mut rt, "shades-Dark");
+    settle(&mut rt);
+    assert_eq!((cards(&rt).len(), cards(&rt)[0].as_str()), (9, "theme-t07"));
+    assert!(says(&rt, "Show all 25 dark themes"));
+
+    rt.state.search_query = "theme 5".into();
+    let found = rt.state.found().into_iter().find(|f| f.place().as_deref() == Some("theme-t05")).unwrap();
+    rt.state.go(&found);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(cards(&rt).contains(&"theme-t05".into()));
+
+    // Among a few there is nothing to choose.
+    rt.state.metrics.put(Metric::AppearanceThemes, table(8));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!rt.elements().iter().any(|e| e.path.contains("shades")));
+}

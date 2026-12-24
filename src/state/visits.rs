@@ -210,6 +210,7 @@ impl AppState {
             self.steady.clear();
             self.looks = (0, 0);
             self.first_theme = None;
+            self.dark_themes = None;
             self.used_wallpapers.clear();
             self.listed.clear();
             self.starred = false;

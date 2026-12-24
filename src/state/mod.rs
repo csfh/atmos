@@ -150,6 +150,8 @@ pub struct AppState {
     /// The theme whose card is first, once another was picked. The cards stay where they are
     /// until the page is left.
     pub first_theme: Option<String>,
+    /// Whether only the dark themes show, or only the light ones. Without it all do.
+    pub dark_themes: Option<bool>,
     /// The desktop's dialog for a file or a folder is open. There is only one at a time.
     pub choosing: bool,
     /// The wallpapers that were in use while the page is open, the latest to come first. They stay
@@ -308,6 +310,7 @@ impl Default for AppState {
             beat_at: 0.0,
             listening: None,
             first_theme: None,
+            dark_themes: None,
             choosing: false,
             used_wallpapers: Vec::new(),
             left: BTreeMap::new(),

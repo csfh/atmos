@@ -51,6 +51,9 @@ impl AppState {
         if all > pages::SEARCHED {
             *self.field(list) = TextEdit::new(name.trim());
         }
+        if list == "themes" {
+            self.dark_themes = None;
+        }
         // It may be among those that only show when all do.
         self.shown.insert(list.into(), usize::MAX);
     }

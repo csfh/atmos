@@ -468,6 +468,27 @@ pub fn span(u: &Ui) -> El {
 /// How many themes show before "Show all": whole rows, whether there are three beside each other or two.
 const THEMES: (usize, usize) = (9, 8);
 
+/// Whether all themes show, or only the light or the dark ones. Among a few, or where all are alike, there is
+/// nothing to choose.
+pub fn shades(u: &Ui) -> Option<El> {
+    const WIDTH: f32 = 163.0;
+    const SHADES: [(&str, Option<bool>); 3] = [("All", None), ("Light", Some(false)), ("Dark", Some(true))];
+    let s = u.s;
+    let useful = if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
+        // As the last time, so that the heading keeps its height.
+        s.prefs.lists.get(Metric::AppearanceThemes.name()).is_none_or(|room| room.rows > THEMES.0)
+    } else {
+        let all = s.metrics.table::<AppearanceThemesRow>();
+        all.len() > THEMES.0 && all.iter().any(|t| t.dark) && all.iter().any(|t| !t.dark)
+    };
+    let now = SHADES.iter().find(|(_, dark)| *dark == s.dark_themes).map_or("", |(label, _)| label);
+    let options = SHADES.map(|(label, _)| crate::metrics::Offered::new(label, label));
+    let choose = |s: &mut AppState, label: &str| {
+        s.dark_themes = SHADES.iter().find(|(own, _)| *own == label).and_then(|(_, dark)| *dark);
+    };
+    useful.then(|| segmented(u.p, "shades", "Themes to show", &options, now, WIDTH, choose))
+}
+
 /// The installed themes as small windows painted in their own colors, the active one first.
 fn themes(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
@@ -503,6 +524,13 @@ fn themes(u: &Ui) -> El {
     let first = all.remove(lead);
     let lead = first.slug.clone();
     all.insert(0, first);
+    // Not where the choice is gone, as when the last light theme was removed.
+    let (kept, what) = match s.dark_themes.filter(|dark| all.iter().any(|t| t.dark == *dark)) {
+        Some(true) => (Some(true), "dark themes"),
+        Some(false) => (Some(false), "light themes"),
+        None => (None, "themes"),
+    };
+    all.retain(|t| kept.is_none_or(|dark| t.dark == dark));
     let count = all.len();
     let shown = if s.shown.contains_key("themes") { count } else { few.min(count) };
     let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
@@ -529,7 +557,7 @@ fn themes(u: &Ui) -> El {
     // Without a next one all of them show.
     out.children((count > few).then(|| {
         let which = next.map_or(Rest::Fewer, Rest::More);
-        kit::rest(p, "themes", count, "themes", which)
+        kit::rest(p, "themes", count, what, which)
     }))
 }
 

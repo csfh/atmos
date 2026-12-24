@@ -395,6 +395,9 @@ impl Call {
     }
 }
 
+/// Why something wasn't even asked for, while atmosd is gone and once it is back.
+pub const UNSENT: [&str; 2] = ["not connected to the Atmos service", "the Atmos service was not connected"];
+
 /// How a change or an action is going.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Work {
@@ -754,7 +757,7 @@ impl Feed {
             self.work.insert(key, Work::Busy);
         } else {
             // The banner over the page tells why.
-            self.work.insert(key, Work::Failed("not connected to the Atmos service".into()));
+            self.work.insert(key, Work::Failed(UNSENT[0].into()));
             self.missed(id);
         }
     }
@@ -998,7 +1001,7 @@ impl Feed {
                     changed = true;
                 }
                 News::Connected => {
-                    self.lost = None;
+                    self.found();
                     self.retrying = false;
                     self.restarting = false;
                     changed = true;
@@ -1029,6 +1032,14 @@ impl Feed {
             }
         }
         changed
+    }
+
+    /// Notes that atmosd is there.
+    fn found(&mut self) {
+        self.lost = None;
+        for work in self.work.values_mut().filter(|work| matches!(work, Work::Failed(why) if why == UNSENT[0])) {
+            *work = Work::Failed(UNSENT[1].into());
+        }
     }
 
     /// Notes that atmosd is gone in all that was read. As it ends it takes back what is on trial, so
@@ -1089,8 +1100,9 @@ impl Feed {
 
     /// Loses atmosd, or finds it again without a reason, for tests.
     pub fn lose(&mut self, reason: Option<&str>) {
-        if reason.is_some() {
-            self.outdate();
+        match reason {
+            Some(_) => self.outdate(),
+            None => self.found(),
         }
         self.lost = reason.map(Into::into);
         self.retrying = false;

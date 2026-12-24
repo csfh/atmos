@@ -4,7 +4,7 @@ pub mod icons;
 pub mod kit;
 mod overlay;
 pub mod page;
-mod service;
+pub mod service;
 
 use std::cell::RefCell;
 use std::f32::consts::PI;

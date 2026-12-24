@@ -6,7 +6,7 @@ use rune::{FileDialogOptions, TextEdit, Tx};
 
 use super::AppState;
 use super::levels::Lever;
-use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, Value, Work};
+use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work};
 use crate::pages::{self};
 use crate::scale::{self, Scale};
 
@@ -286,6 +286,12 @@ impl AppState {
     /// whether anything changed.
     pub fn settle_dialog(&mut self) -> bool {
         let Some(Overlay::Dialog(dialog)) = &self.overlay else { return false };
+        if matches!(&dialog.step, Step::Refused(why, _) if why == UNSENT[0]) && self.metrics.lost().is_none() {
+            if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
+                dialog.step = Step::Refused(UNSENT[1].into(), None);
+            }
+            return true;
+        }
         let Step::Sent(key) = &dialog.step else { return false };
         match self.metrics.work(key) {
             Some(Work::Busy) => return false,

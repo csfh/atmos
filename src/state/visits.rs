@@ -266,6 +266,8 @@ impl AppState {
 
     pub fn toggle_favorite(&mut self, hub: Hub) {
         self.tip = None;
+        // What it says may not be so any more.
+        self.toasts.retain(|toast| toast.key != STARRED);
         if self.active_hub == Hub::Favorites {
             self.listed = self.favorites();
         }
@@ -320,13 +322,24 @@ impl AppState {
             self.star_page(false);
             return;
         }
+        self.before_star = self.prefs.favorites().collect();
         self.toggle_favorite(hub);
         if self.active_hub == Hub::Favorites {
             return;
         }
         let text = if self.prefs.is_favorite(hub) { "Added to Favorites" } else { "Removed from Favorites" };
-        self.toasts.retain(|toast| toast.key != STARRED);
         self.toasts.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
+    }
+
+    /// Takes back what [`AppState::star_from_afar`] did last. One that was taken off goes back to its place.
+    pub fn unstar_from_afar(&mut self, hub: Hub) {
+        self.toasts.retain(|toast| toast.key != STARRED);
+        let before = std::mem::take(&mut self.before_star);
+        if self.prefs.is_favorite(hub) != before.contains(&hub)
+            && let Err(reason) = self.prefs.toggle_favorite(hub, &before)
+        {
+            eprintln!("atmos: the favorites were not saved: {reason}");
+        }
     }
 
     /// Remembers the wallpaper in use while its page is open.

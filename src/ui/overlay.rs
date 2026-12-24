@@ -9,7 +9,7 @@ use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{Action, AtmosTrialsRow, DisplaysConnectedRow, Metric, Work};
 use crate::pages;
-use crate::state::{AppState, Dialog, Field, Step, Toast, page_key};
+use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
@@ -228,13 +228,15 @@ pub fn toasts(u: &Ui) -> Option<El> {
 }
 
 fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
-    const SHOW: &str = "Show";
     const CLOSE: f32 = 24.0;
     let p = u.p;
     let about = pages::place_of(toast.hub, &toast.key).map_or(toast.hub.label(), |(name, _)| name);
     let (glyph, color) = if toast.failed { (&icons::ALERT, p.danger) } else { (&icons::CHECK, p.ok) };
     let (key, shown) = (toast.key.clone(), toast.clone());
-    let here = toast.hub == u.s.active_hub;
+    // Which page it was is known. That it was the wrong one may not have been.
+    let undo = toast.key == STARRED;
+    let does = if undo { "Undo" } else { "Show" };
+    let here = toast.hub == u.s.active_hub && !undo;
     let key_of = |toast: &Toast| format!("toast {}", safe(&toast.key));
     let toast_key = key_of(toast);
     // Closed, it leaves the focus to the next one or the page. "Show" leaves it to what it opens.
@@ -247,7 +249,7 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
     let said = bare(&said);
     let words = told_whole(u, words, &format!("{toast_key} text"), &said, type_::HINT);
     // The buttons are on the line of the title. What it says has all of the width below them.
-    let show = if here { 0.0 } else { rune::text::advance(SHOW, type_::LABEL).ceil() + 2.0 * space::S2 + space::S1 };
+    let show = if here { 0.0 } else { rune::text::advance(does, type_::LABEL).ceil() + 2.0 * space::S2 + space::S1 };
     let taken = show + CLOSE + space::S2;
     let labels = col()
         .key("labels")
@@ -261,13 +263,15 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
         .child(text(about).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden())
         .child(words.a11y_hidden());
     let close = icon_button(p, "toast-close", &icons::CLOSE, &format!("Close: {about}"), CLOSE)
-        .focus_return(after)
+        .focus_return(after.clone())
         .pressed(move |s: &mut AppState| s.toasts.retain(|toast| toast.key != key));
     let show = (!here).then(|| {
-        button(p, "toast-show", SHOW, Weight::Quiet, true)
-            .label(format!("Show: {about}"))
-            .h(CLOSE)
-            .pressed(move |s: &mut AppState| s.follow(&shown))
+        let button = button(p, if undo { "toast-undo" } else { "toast-show" }, does, Weight::Quiet, true);
+        let button = button.label(format!("{does}: {about}")).h(CLOSE);
+        match undo {
+            true => button.focus_return(after).pressed(move |s: &mut AppState| s.unstar_from_afar(shown.hub)),
+            false => button.pressed(move |s: &mut AppState| s.follow(&shown)),
+        }
     });
     // Level with the title, which is not as high as they are.
     let buttons = row().key("buttons").pin(None, Some(space::S2), Some(space::S2), None).gap(space::S1);

@@ -75,6 +75,8 @@ pub struct AppState {
     pub opened_at: f64,
     /// The favorites as their page listed them before one was taken off, while it is open.
     pub listed: Vec<Hub>,
+    /// The favorites as they were before one was added or taken off from afar, to undo that.
+    pub before_star: Vec<Hub>,
     /// Whether the open page was made a favorite, or no longer, from the keyboard.
     pub starred: bool,
     /// The favorite that was moved last, while the page is open.
@@ -261,6 +263,7 @@ impl Default for AppState {
             search_open: false,
             revealed: None,
             listed: Vec::new(),
+            before_star: Vec::new(),
             starred: false,
             moved_favorite: None,
             carried: None,

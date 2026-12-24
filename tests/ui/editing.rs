@@ -380,6 +380,33 @@ fn a_page_can_be_starred_in_the_sidebar() {
     }
 }
 
+/// What was done to the favorites from the sidebar is undone in the notification that tells of it. One that was
+/// taken off is where it was.
+#[test]
+fn a_page_starred_by_mistake_is_put_back() {
+    let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
+    settle(&mut rt);
+    [Hub::Sound, Hub::Bluetooth, Hub::Bar].into_iter().for_each(|hub| rt.state.toggle_favorite(hub));
+    let all = |rt: &Runtime<AppState>| rt.state.prefs.favorites().collect::<Vec<_>>();
+    let before = all(&rt);
+    for (hub, words) in [(Hub::Bluetooth, "Removed from Favorites"), (Hub::Power, "Added to Favorites")] {
+        right_click(&mut rt, &format!("nav-{}", hub.slug()));
+        press(&mut rt, "offer-0");
+        assert_eq!(rt.state.toasts[0].text, words);
+        assert_ne!(all(&rt), before);
+        assert!(rt.find("toast-show").is_none(), "it leads to a page that is in the sidebar");
+        press(&mut rt, "toast-undo");
+        settle(&mut rt);
+        assert_eq!(all(&rt), before);
+        assert!(rt.state.toasts.is_empty() && rt.state.active_hub == Hub::Network);
+    }
+    // Changed by its star since, there is nothing left to undo.
+    right_click(&mut rt, "nav-power");
+    press(&mut rt, "offer-0");
+    rt.state.toggle_favorite(Hub::Power);
+    assert!(rt.state.toasts.is_empty() && all(&rt) == before);
+}
+
 /// The menu of a slider has its default, by its value, and asks for one to be typed, which few would know that
 /// Enter does.
 #[test]

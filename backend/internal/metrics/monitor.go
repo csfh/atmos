@@ -434,10 +434,17 @@ func fileName(h *Host, pid string) string {
 	return file[strings.LastIndexByte(file, '/')+1:]
 }
 
+// What the kernel itself does begins with this process. In a container it isn't there, and the number is
+// that of any other.
+const kernelPid, kernelProcess = "2", "kthreadd"
+
 // firstOf is the process that a program began with, for one of its own: a browser has dozens. One
 // belongs to the process that started it if it is of the same job and the same program. What a
-// shell starts is a job of its own.
+// shell starts is a job of its own. The kernel has hundreds, one for each thing that it does.
 func firstOf(h *Host, all map[string]process, pid string) string {
+	if all[pid].parent == kernelPid && all[kernelPid].name == kernelProcess {
+		return kernelPid
+	}
 	for range len(all) {
 		p := all[pid]
 		parent, known := all[p.parent]
@@ -652,6 +659,9 @@ func busiest(all []Row, first, heaviest int) []Row {
 // program may be called there after what its first thread does, such as CrBrowserMain, and so may what Node
 // runs. One that started itself again through /proc/self/exe is called exe.
 func programName(h *Host, pid, name string) string {
+	if pid == kernelPid && name == kernelProcess {
+		return "Linux kernel"
+	}
 	if file, _ := windowsProgram(h, pid); file != "" {
 		return file[strings.LastIndexByte(file, '\\')+1:]
 	}

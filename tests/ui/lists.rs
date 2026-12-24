@@ -902,8 +902,13 @@ fn a_hook_stays_where_it_is() {
 #[test]
 fn numbers_of_a_list_line_up() {
     let process = |pid: &str, own: bool, cpu: f64, memory: f64| json!({"pid": pid, "name": "some-program-with-a-long-name", "user": "me", "own": own, "cpu": cpu, "memory": memory, "parts": 1, "app": "", "icon": ""});
-    let rows =
-        [process("7", true, 1234.5, 999.0 * 1048576.0), process("8", false, 0.0, 0.0), process("9", true, 12.5, 1.5e9)];
+    // Nothing tells the memory of the last, which is the kernel.
+    let rows = [
+        process("7", true, 1234.5, 999.0 * 1048576.0),
+        process("8", false, 0.0, 7.0),
+        process("9", true, 12.5, 1.5e9),
+        process("2", false, 8.5, 0.0),
+    ];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     for width in [560.0, 760.0, 1040.0] {
         let mut s = machine(Hub::Sentinel);
@@ -915,8 +920,9 @@ fn numbers_of_a_list_line_up() {
                 all.iter().find(|e| e.text.as_deref() == Some(text)).unwrap_or_else(|| panic!("{width}: no {text}"));
             of.rect[0] + of.rect[2]
         };
-        for column in [["1234.5%", "0.0%", "12.5%"], ["999 MB", "0 B", "1.4 GB"]] {
-            let ends = column.map(ends);
+        assert!(!all.iter().any(|e| e.text.as_deref() == Some("0 B")), "{width}");
+        for column in [&["1234.5%", "0.0%", "12.5%", "8.5%"][..], &["999 MB", "7 B", "1.4 GB"]] {
+            let ends: Vec<f32> = column.iter().map(|text| ends(text)).collect();
             assert!(ends.iter().all(|x| (x - ends[0]).abs() < 0.1), "{width}: {column:?} end at {ends:?}");
         }
     }

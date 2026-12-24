@@ -580,6 +580,36 @@ func TestProgramsOfThisMachine(t *testing.T) {
 	t.Error("this test isn't among them")
 }
 
+// The hundreds of processes of the kernel are one row. In a container the number of the first is another's.
+func TestTheKernelIsOneProgram(t *testing.T) {
+	for first, want := range map[string]map[any]any{
+		"kthreadd": {"Linux kernel": 3.0, "bash": 1.0},
+		"nginx":    {"nginx": 1.0, "kworker/0:1": 1.0, "ksoftirqd/0": 1.0, "bash": 1.0},
+	} {
+		root := t.TempDir()
+		for _, p := range []aProcess{
+			{pid: "2", name: first, parent: "0", job: "0"},
+			{pid: "30", name: "kworker/0:1", parent: "2", job: "0"},
+			{pid: "31", name: "ksoftirqd/0", parent: "2", job: "0"},
+			{pid: "40", name: "bash", parent: "1", job: "40"},
+		} {
+			p.began = "5"
+			p.write(t, root)
+		}
+		rows, err := new(workload).programs(metric.NewHost(root, time.Now()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[any]any{}
+		for _, row := range rows {
+			got[row["name"]] = row["parts"]
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: %v, not %v", first, got, want)
+		}
+	}
+}
+
 // Wine starts all processes of a Windows program alike. Only those that say so are parts of another.
 func TestWindowsPrograms(t *testing.T) {
 	root := t.TempDir()

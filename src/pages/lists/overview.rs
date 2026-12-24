@@ -112,7 +112,9 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let user = if r.own { "" } else { &r.user };
         let which = if joined(&[also, user]).is_empty() { capital(&which) } else { which };
         let entry = Entry::new(r.pid.clone(), name).detail(joined(&[also, user, &which])).weight(r.memory);
-        let entry = entry.value(format!("{:.1}%", r.cpu)).amount(bytes(r.memory)).mark(Mark::App(r.icon.clone()));
+        // What the kernel has is not counted by process, which isn't the same as nothing.
+        let memory = if r.memory > 0.0 { bytes(r.memory) } else { String::new() };
+        let entry = entry.value(format!("{:.1}%", r.cpu)).amount(memory).mark(Mark::App(r.icon.clone()));
         let asked = match many {
             Some(parts) if twin => format!("Process {} and {} are asked to close", r.pid, others(parts)),
             Some(_) => "The program is asked to close".into(),

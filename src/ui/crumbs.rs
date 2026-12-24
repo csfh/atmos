@@ -4,6 +4,7 @@ use rune::tok::space;
 use rune::{Align, El, KeyEvent, Tx, col, icon, row, text};
 
 use crate::hub::Hub;
+use crate::pages;
 use crate::state::{AppState, Overlay};
 use crate::theme::{radius, type_};
 use crate::ui::icons;
@@ -25,7 +26,7 @@ pub fn breadcrumb(u: &Ui) -> El {
     let name = text(hub.group().label()).key("group-label").font(type_::BODY).color(p.t.text_secondary);
     let slash = text("/").key("slash").font(type_::BODY).color(p.text_tertiary).a11y_hidden();
     let page = text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text);
-    crumbs.child(group(u, name)).child(slash).child(page.ml(2.0))
+    crumbs.child(group(u, name)).child(slash).child(page.ml(4.0))
 }
 
 fn group(u: &Ui, name: El) -> El {
@@ -38,7 +39,7 @@ fn group(u: &Ui, name: El) -> El {
         .key(TRIGGER)
         .h(kit::CONTROL)
         .pl(6.0)
-        .pr(space::S1)
+        .pr(2.0)
         .gap(2.0)
         .center_y()
         .radius(p.corner(radius::CONTROL))
@@ -71,8 +72,11 @@ fn menu(u: &Ui) {
         let on = hub == active;
         let tint = if on { p.accent_text } else { p.t.text_secondary };
         let check = icon(&icons::CHECK, 14.0).key("check").color(p.accent_text).a11y_hidden();
-        kit::menu_item(p, &format!("page-{}", hub.slug()), hub.label(), true)
-            .role("menuitemradio")
+        let troubles = if hub == Hub::Sentinel { pages::troubles(u.s) } else { 0 };
+        let count = (troubles > 0).then(|| super::trouble_count(p, troubles));
+        let item = kit::menu_item(p, &format!("page-{}", hub.slug()), hub.label(), true);
+        let item = if troubles > 0 { item.description(pages::need_attention(troubles)) } else { item };
+        item.role("menuitemradio")
             .checked(on)
             .focus_selected(on)
             .gap(10.0)
@@ -87,6 +91,7 @@ fn menu(u: &Ui) {
             })
             .child(icon(icons::hub(hub), 16.0).key("icon").color(tint).a11y_hidden())
             .child(text(hub.label()).key("name").font(type_::LABEL).color(p.t.text).grow(1.0).min_w(0.0).a11y_hidden())
+            .children(count)
             .children(on.then_some(check))
     });
     let menu = col()

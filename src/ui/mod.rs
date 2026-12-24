@@ -711,6 +711,11 @@ fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
     if active { button.fill(p.selected) } else { button.hover(p.t.hover) }
 }
 
+/// How many things need attention, beside the name of the page that lists them.
+fn trouble_count(p: Paint, troubles: usize) -> El {
+    text(troubles.to_string()).key("count").font(type_::CAPTION).color(p.danger).a11y_hidden()
+}
+
 fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
     let (p, key) = (u.p, format!("nav-{}", hub.slug()));
     let item = kit::starred_page(u, &key, hub, rail_button(p, &key, hub.label(), active));
@@ -762,10 +767,8 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
         let dot = (troubles > 0).then(|| dot().fill(p.danger).border(1.5, p.sidebar).a11y_hidden());
         return named(u, item.children(dot), &key, hub.label());
     }
-    let count = (troubles > 0).then(|| {
-        let count = text(troubles.to_string()).key("count").font(type_::CAPTION).color(p.danger);
-        row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(count)
-    });
+    let count = (troubles > 0)
+        .then(|| row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(trouble_count(p, troubles)));
     let query = &u.s.search_query;
     let label = kit::marked(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
     // Why a page is among the results, where its name doesn't say it.

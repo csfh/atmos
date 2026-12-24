@@ -893,6 +893,15 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         assert_eq!(on.as_deref(), Some("group"));
     }
 
+    // Where there is only a dot in the sidebar, the menu has the number.
+    let mut rt = app(machine(Hub::Home), (560.0, 720.0));
+    let troubles = atmos::pages::troubles(&rt.state);
+    assert!(troubles > 0 && shown(&rt, "/count") == 0);
+    press(&mut rt, "group");
+    settle(&mut rt);
+    let count = rt.elements().into_iter().find(|e| e.path.ends_with("/page-sentinel/count")).and_then(|e| e.text);
+    assert_eq!((count, shown(&rt, "/count")), (Some(troubles.to_string()), 1));
+
     let mut rt = app(machine(Hub::Input), (560.0, 720.0));
     let bar = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Input").count();
     assert_eq!(bar(&rt), 2, "in the bar and as the title: {:?}", texts(&rt));

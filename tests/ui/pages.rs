@@ -695,6 +695,28 @@ fn a_dock_that_is_never_shown_says_so() {
     assert_eq!(["always", "first-app", "hidden", "off"].map(said), [0, 0, 0, 2]);
 }
 
+/// Nothing is seen of what a hidden bar looks like. What is for a bar on another side says that instead, and the
+/// side still counts: panels that are opened with a shortcut appear there.
+#[test]
+fn a_hidden_bar_says_so() {
+    let said = |visible: bool, side: &str| {
+        let mut s = machine(Hub::Bar);
+        s.metrics.put(Metric::BarVisible, single(State::Ok, Value::Flag(visible)));
+        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        let rt = app(s, (1040.0, 2000.0));
+        let says = |e: &rune::ElementInfo| {
+            e.text.as_deref().is_some_and(|t| plain(t) == "Not visible while the bar is hidden.")
+        };
+        let at: Vec<_> = rt.elements().into_iter().filter(says).map(|e| e.path).collect();
+        let of = |metric: &&str| at.iter().any(|path| path.contains(&format!("/{metric}/")));
+        let all = ["bar.position", "bar.background", "bar.height", "bar.width", "bar.clock", "bar.clock_side"];
+        all.into_iter().filter(of).collect::<Vec<_>>()
+    };
+    assert!(said(true, "top").is_empty());
+    assert_eq!(said(false, "top"), ["bar.background", "bar.height", "bar.clock"]);
+    assert_eq!(said(false, "left"), ["bar.background", "bar.width", "bar.clock_side"]);
+}
+
 /// Floating windows have the size that they are given, alone or not.
 #[test]
 fn a_floating_window_is_not_kept_square() {

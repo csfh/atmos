@@ -152,11 +152,18 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
         return still.then_some("Not played while Animations is off on the Windows page.");
     }
-    if let Metric::BarClock | Metric::BarClockSide = metric {
-        let upright = matches!(s.metrics.text(Metric::BarPosition)?, "left" | "right");
+    // Not its position: what is opened with a shortcut still appears on that side.
+    let of_bar = matches!(
+        metric,
+        Metric::BarBackground | Metric::BarHeight | Metric::BarWidth | Metric::BarClock | Metric::BarClockSide
+    );
+    if of_bar {
+        let upright = s.metrics.text(Metric::BarPosition).map(|at| matches!(at, "left" | "right"));
+        let hidden = s.metrics.flag(Metric::BarVisible) == Some(false);
         return match metric {
-            Metric::BarClock => upright.then_some("Only used when the bar is at the top or bottom."),
-            _ => (!upright).then_some("Only used when the bar is on the left or right."),
+            Metric::BarClock if upright == Some(true) => Some("Only used when the bar is at the top or bottom."),
+            Metric::BarClockSide if upright == Some(false) => Some("Only used when the bar is on the left or right."),
+            _ => hidden.then_some("Not visible while the bar is hidden."),
         };
     }
     if metric == Metric::WindowsSingleSquare {

@@ -61,12 +61,16 @@ func init() {
 		if err != nil {
 			return "", err
 		}
-		// The first capture makes it.
-		if info, err := os.Stat(h.Path(dir)); err != nil || !info.IsDir() {
-			return "", errors.New("this folder doesn't exist yet")
-		}
-		return "", h.Launch("xdg-open", dir)
+		return "", openFolder(h, dir)
 	}})
+}
+
+// openFolder shows a folder in the user's file manager. Those of captures are made with the first one.
+func openFolder(h *Host, dir string) error {
+	if info, err := os.Stat(h.Path(dir)); err != nil || !info.IsDir() {
+		return errors.New("this folder doesn't exist yet")
+	}
+	return h.Launch("xdg-open", dir)
 }
 
 func folder(dir string) error {

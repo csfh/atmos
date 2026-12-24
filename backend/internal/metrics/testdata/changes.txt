@@ -736,6 +736,9 @@ says: The variable is removed the next time you log in.
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
+## hooks.open_folder []
+$ systemd-run --user --quiet --collect -- xdg-open /home/user/.config/omarchy/hooks
+
 ## hooks.set [on:true path:font-set.d/show.sample]
 logs: font-set.d/show.sample: On
 /home/user/.config/omarchy/hooks/font-set.d/show

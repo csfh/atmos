@@ -65,7 +65,7 @@ var changes = []change{
 	{"displays.set_rotation", args{"display": "eDP-1", "rotation": "90"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "2"}},
 	{"drivers.update_firmware", args{}},
 	{"environment.set", args{"name": "MOZ_LOG", "value": `a "b" \c`}}, {"environment.remove", args{"name": "OMARCHY_SCREENSHOT_DIR"}},
-	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
+	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
 	{"network.speed_test", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
 	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},

@@ -456,8 +456,8 @@ page! { SOFTWARE
 
 page! { HOOKS
     "Hook scripts" [
+        run(Action::HooksOpenFolder, "Add a script", "Put it in the folder of the event that runs it, in `~/.config/omarchy/hooks`.", "Open folder").item(),
         list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").heads("Script", Switches("Runs")).item(),
-        Item::Note("Omarchy runs each script when its event happens. The scripts are in `~/.config/omarchy/hooks`."),
     ]
 }
 

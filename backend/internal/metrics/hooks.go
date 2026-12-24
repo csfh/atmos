@@ -20,7 +20,10 @@ func init() {
 		if _, err := findHook(h, a.Text("path")); err != nil {
 			return "", err
 		}
-		return "", h.Launch("omarchy-launch-editor", h.Home(".config/omarchy/hooks/"+a.Text("path")))
+		return "", h.Launch("omarchy-launch-editor", h.Home(hookFolder+"/"+a.Text("path")))
+	}})
+	Offer(Action{Name: "hooks.open_folder", Run: func(h *Host, _ Args) (string, error) {
+		return "", openFolder(h, h.Home(hookFolder))
 	}})
 }
 

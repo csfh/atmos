@@ -32,6 +32,10 @@ const SOON: Duration = Duration::from_millis(500);
 /// How often atmosd says it is alive.
 const PULSE: Duration = Duration::from_secs(5);
 
+/// For how long news stays uncollected until nobody can be seeing the window: it is drawn for each, but not on
+/// a workspace that isn't shown, or behind a lock screen. A window that is only behind another one is, too.
+const UNSEEN: Duration = Duration::from_secs(10);
+
 /// Why there is no atmosd when there is one that hangs.
 pub const HANGS: &str = "the Atmos service stopped answering";
 
@@ -92,6 +96,11 @@ struct Inner {
     /// Whether atmosd said anything on it. The system connects also to one that hangs.
     heard: bool,
     news: Vec<News>,
+    /// Since when some of it waits to be taken.
+    waits: Option<Instant>,
+    /// Whether atmosd reads nothing for this window, as nobody sees it. For one that is left open on another
+    /// workspace it would go on around the clock, and take from the battery.
+    rests: bool,
     closed: bool,
     /// Whether to try again at once.
     hurry: bool,
@@ -116,6 +125,7 @@ impl Link {
     pub fn want(&self, metrics: &[Metric]) {
         let mut inner = self.0.lock();
         inner.want = metrics.to_vec();
+        inner.rests = false;
         if metrics.is_empty() {
             inner.charts.clear();
             inner.hang_up();
@@ -187,8 +197,16 @@ impl Link {
         Ok(())
     }
 
+    /// What there is to tell. Whoever takes it is about to show it.
     pub fn take(&self) -> Vec<News> {
-        std::mem::take(&mut self.0.lock().news)
+        let mut inner = self.0.lock();
+        inner.waits = None;
+        if std::mem::take(&mut inner.rests)
+            && let Some(stream) = &inner.stream
+        {
+            let _ = watch(stream, &inner.want);
+        }
+        std::mem::take(&mut inner.news)
     }
 }
 
@@ -219,6 +237,17 @@ impl Inner {
             _ => true,
         });
         self.news.push(news);
+        self.waits.get_or_insert_with(Instant::now);
+    }
+
+    /// Has atmosd read nothing more once the window isn't seen.
+    fn rest(&mut self) {
+        if self.rests || self.waits.is_none_or(|since| since.elapsed() < UNSEEN) {
+            return;
+        }
+        if let Some(stream) = &self.stream {
+            self.rests = watch(stream, &[]).is_ok();
+        }
     }
 
     fn wanted(&self) -> bool {
@@ -349,6 +378,7 @@ impl Shared {
             }
             inner.stream = Some(stream);
             inner.heard = false;
+            inner.rests = false;
         }
         let reason = self.read(BufReader::new(reader));
         match self.lock().stream.take() {
@@ -363,7 +393,11 @@ impl Shared {
         loop {
             // atmosd greets at once, and then sends every reading, failed ones too, and a pulse. So silence
             // means it hangs.
-            let beat = self.lock().want.iter().filter_map(|m| m.every()).min();
+            let beat = {
+                let mut inner = self.lock();
+                inner.rest();
+                if inner.rests { None } else { inner.want.iter().filter_map(|m| m.every()).min() }
+            };
             let quiet = match heard {
                 true => beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3)),
                 false => PULSE,

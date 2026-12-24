@@ -489,6 +489,34 @@ fn a_reading_that_repeats_the_last_is_no_news() {
     assert_eq!(send("stale", 3000, 6.0), (true, 3000));
 }
 
+/// For a window that nobody sees, which takes no news, atmosd stops reading. It goes on as the window is back, and
+/// what was read before is there until then.
+#[test]
+fn nothing_is_read_for_a_window_that_is_not_seen() {
+    let dir = Dir::new("unseen");
+    let (mut feed, wakes) = feed(&dir, Some(atmosd()));
+    feed.watch(BOTH);
+    wait_for(&mut feed, Metric::CpuUsage, |r| r.state == State::Ok);
+    // As long as it is taken, it goes on.
+    let count = |secs: f32| {
+        let before = wakes.load(Ordering::Relaxed);
+        std::thread::sleep(Duration::from_secs_f32(secs));
+        wakes.load(Ordering::Relaxed) - before
+    };
+    assert!(count(2.5) >= 1);
+    feed.receive();
+    count(13.0);
+    assert_eq!(count(3.5), 0, "it is still read");
+    assert_eq!(feed.lost(), None);
+
+    feed.receive();
+    assert_eq!(feed.get(Metric::CpuUsage).state, State::Ok);
+    // What was recorded meanwhile may come first.
+    let back = now_ms();
+    wait_for(&mut feed, Metric::CpuUsage, |r| r.at >= back);
+    assert!(count(2.5) >= 1);
+}
+
 /// atmosd tells what was called off at the prompt for the password from what failed.
 #[test]
 fn what_was_called_off_is_no_failure() {

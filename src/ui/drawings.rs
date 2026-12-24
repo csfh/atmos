@@ -208,7 +208,8 @@ fn quick(u: &Ui) -> El {
         // That it is on or off is told of any switch.
         let tile = tile(u, &key, glyph, label, on, Some(&state)).ringed(p, &key).press_scale(0.98);
         let tile = tile.description(more.as_deref().unwrap_or_default());
-        crate::ui::kit::switchable(tile, p, label, on, move |s: &mut AppState| s.metrics.set(metric, Value::Flag(!on)))
+        let flip = move |s: &mut AppState| s.metrics.set(metric, Value::Flag(!on));
+        u.needs_service(crate::ui::kit::switchable(tile, p, label, on, flip))
     });
     grid("quick", u.columns(3, 2), tiles)
 }
@@ -461,7 +462,7 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
     };
     let (slug, lead) = (theme.slug.clone(), lead.to_string());
     let on = theme.slug == now;
-    choice_card(
+    let card = choice_card(
         u,
         &pages::theme_place(&theme.slug),
         (&theme.name, None),
@@ -474,7 +475,8 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
                 s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
             }
         },
-    )
+    );
+    u.needs_service(card)
 }
 
 /// Puts first what was in use and would be cut off behind the others. What is in sight stays where
@@ -582,6 +584,7 @@ fn wallpapers(u: &Ui) -> El {
                 s.metrics.set(METRIC, Value::Text(w.file.clone()));
             }
         });
+        let card = u.needs_service(card);
         // Whoever removes it goes on from the one beside it.
         match keys.get(i + 1).or(keys[..i].last()) {
             Some(beside) => card.focus_return(beside.as_str()),
@@ -787,7 +790,8 @@ pub fn accents(u: &Ui) -> El {
         dots = dots.child(tipped(u, dot, &key, &spoken, (Side::Top, TIP_DELAY)));
     }
     let progress = Progress::of(u, [METRIC.name()]);
-    setting_row(p, METRIC.name(), label, hint, &progress, dots.description(progress.about(hint)))
+    let dots = u.needs_service(dots.description(progress.about(hint)));
+    setting_row(p, METRIC.name(), label, hint, &progress, dots)
 }
 
 /// The wallpaper in use, in small, once there is something to see.
@@ -1079,7 +1083,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             text("Drag the displays to match how they stand on your desk.").font(type_::HINT).color(p.t.text_secondary)
         }
     };
-    Some(framed(ground, hint))
+    Some(framed(u.needs_service(ground), hint))
 }
 
 // Device
@@ -1103,17 +1107,26 @@ fn machine(u: &Ui) -> El {
             Some((name, more)) => format!("{name} ({}", more.replace(' ', "\u{a0}")),
             None => name,
         });
-    let system = read(u, Metric::SystemHostname).zip(read(u, Metric::SystemKernel));
-    let system = system.map(|(host, kernel)| format!("{host} · Linux {kernel}"));
-    let whole = system.clone().unwrap_or_default();
-    let system = line(p, "system", system, type_::BODY, p.t.text_secondary, 240.0).truncate();
+    // As much of it as could be read.
+    let known = |metric| u.s.metrics.value(metric).map(|value| pages::write(metric, value));
+    let kernel = known(Metric::SystemKernel).map(|kernel| format!("Linux {kernel}"));
+    let parts: Vec<_> = known(Metric::SystemHostname).into_iter().chain(kernel).collect();
+    let whole = parts.join(" · ");
+    let system = match u.reading(Metric::SystemHostname) || u.reading(Metric::SystemKernel) {
+        true => Some(line(p, "system", None, type_::BODY, p.t.text_secondary, 240.0)),
+        false if parts.is_empty() => None,
+        false => {
+            let system = line(p, "system", Some(whole.clone()), type_::BODY, p.t.text_secondary, 0.0).truncate();
+            Some(told_whole(u, system, "system", &whole, type_::BODY))
+        }
+    };
     let identity = col()
         .key("identity")
         .grow(1.0)
         .min_w(0.0)
         .gap(space::S1)
         .child(line(p, "model", model, type_::HEADING, p.t.text, 180.0).wrap().max_lines(2))
-        .child(told_whole(u, system, "system", &whole, type_::BODY));
+        .children(system);
     // Many names need two lines on a narrow page. The room is there before the name is, or all below would move.
     let hero = row().key("hero").padding(18.0).gap(18.0).center_y().min_h(if u.narrow() { 100.0 } else { 0.0 });
     card(p).key("hero-card").child(hero.child(glyph).child(identity))

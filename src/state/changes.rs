@@ -121,7 +121,8 @@ impl AppState {
 
     /// [`AppState::take_back`], wherever the keyboard is.
     pub fn go_over(&mut self, forth: bool) -> bool {
-        if self.overlay.is_some() {
+        // Without atmosd it would only fail, and not be there to be made again.
+        if self.overlay.is_some() || self.alone() {
             return false;
         }
         self.settle_nudge();

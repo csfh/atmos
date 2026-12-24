@@ -4,7 +4,8 @@ use rune::{Key, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, app, asked, key, long_reason, machine, placeholders, press, rect_of, settle, single, text_size, texts,
+    SMALL, app, asked, key, long_reason, machine, placeholders, press, reading, rect_of, settle, single, text_size,
+    texts,
 };
 use atmos::metrics::{Metric, State, Value, Work};
 use atmos::{AppState, Hub};
@@ -312,4 +313,58 @@ fn a_lost_atmosd_leaves_the_rows_alone() {
         let changed = before.iter().zip(&after).find(|(before, after)| before != after);
         assert!(changed.is_none() && before.len() == after.len(), "{hub:?}: {changed:?}");
     }
+}
+
+/// Without atmosd a change would only fail. So nothing on any page takes one, nor opens a dialog for it, but
+/// what works without atmosd still does.
+#[test]
+fn without_atmosd_nothing_offers_a_change() {
+    let gone = |hub: Hub| {
+        let mut s = machine(hub);
+        s.metrics.lose(Some("the Atmos service stopped"));
+        s.gone = Some((0.0, true));
+        s
+    };
+    for &hub in Hub::ALL {
+        let able = |rt: &Runtime<AppState>| {
+            let on = format!("/hub-{}/", hub.slug());
+            let all = rt.elements().into_iter().filter(|e| e.path.contains(&on) && e.focusable && !e.inert);
+            all.filter_map(|e| Some((e.key?, e.role))).collect::<Vec<_>>()
+        };
+        let size = (1040.0, 9000.0);
+        let (with, without) = (able(&app(machine(hub), size)), able(&app(gone(hub), size)));
+        assert!(without.len() <= with.len(), "{hub:?}");
+        for (key, role) in without {
+            assert!(
+                !["switch", "slider", "radio", "combobox"].contains(&role) || key.contains("span"),
+                "{hub:?}: {key}"
+            );
+            let mut rt = app(gone(hub), size);
+            press(&mut rt, &key);
+            assert!(rt.state.metrics.unsent.is_empty(), "{hub:?}: {key} asks for something");
+            assert!(
+                !matches!(rt.state.overlay, Some(atmos::state::Overlay::Dialog(..))),
+                "{hub:?}: {key} opens a dialog"
+            );
+        }
+    }
+}
+
+/// The line below the name of the machine says what is known of it, without a mark for what isn't.
+#[test]
+fn the_machine_is_told_as_far_as_it_is_known() {
+    let system = |unknown: &[Metric]| {
+        let mut s = machine(Hub::Hardware);
+        for &metric in unknown {
+            s.metrics.put(metric, reading(State::Failed, []));
+        }
+        let rt = app(s, (1040.0, 900.0));
+        rt.elements().into_iter().find(|e| e.path.ends_with("/identity/system")).and_then(|e| e.text)
+    };
+    let whole = system(&[]).unwrap();
+    let (host, kernel) = whole.split_once(" · ").unwrap();
+    assert!(kernel.starts_with("Linux 7"), "{whole}");
+    assert_eq!(system(&[Metric::SystemHostname]).as_deref(), Some(kernel));
+    assert_eq!(system(&[Metric::SystemKernel]).as_deref(), Some(host));
+    assert_eq!(system(&[Metric::SystemHostname, Metric::SystemKernel]), None);
 }

@@ -133,6 +133,12 @@ impl Ui<'_> {
         self.columns(0, 1) == 1
     }
 
+    /// A control that is of no use without atmosd: it is faint and dead while that is gone. Why is told once,
+    /// over the page.
+    pub fn needs_service(&self, control: El) -> El {
+        if self.s.alone() { control.inert().dim(0.5) } else { control }
+    }
+
     /// Whether a metric's first value is on its way. Without atmosd none is, and nothing may
     /// look as if it were.
     pub fn reading(&self, metric: Metric) -> bool {

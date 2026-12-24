@@ -104,7 +104,7 @@ fn named_row(p: Paint, key: &str, (label, keeps): (&str, f32), hint: &str, progr
 /// A setting row that is a switch as a whole. It says its name and hint itself, so what is written
 /// in it isn't read once more.
 pub fn switch_row(
-    p: Paint,
+    u: &Ui,
     key: &str,
     label: &str,
     hint: &str,
@@ -112,11 +112,13 @@ pub fn switch_row(
     on: bool,
     flip: impl Fn(&mut AppState) + 'static,
 ) -> El {
+    let p = u.p;
     let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     let name = text(together(label)).key("label").wrap().a11y_hidden();
     let hint_line = (!hint.is_empty()).then(|| hint_line.a11y_hidden());
-    let row = row_with(p, key, (name, NAME), hint_line, progress, toggle_switch(p, key, on));
-    switchable(row, p, label, on, flip).description(progress.about(hint))
+    let row = row_with(p, key, (name, NAME), hint_line, progress, u.needs_service(toggle_switch(p, key, on)));
+    let row = switchable(row, p, label, on, flip).description(progress.about(hint));
+    if u.s.alone() { row.inert() } else { row }
 }
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part

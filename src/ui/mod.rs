@@ -850,7 +850,8 @@ fn changes(u: &Ui) -> Option<El> {
         } else {
             ("take-back", &icons::UNDO, "Undo", "Ctrl + Z")
         };
-        let Some(what) = what else {
+        // It would only fail, and not be there to be made again.
+        let Some(what) = what.filter(|_| !u.s.alone()) else {
             let button =
                 row().key(key).size(28.0, 28.0).center().radius(u.p.corner(radius::CONTROL)).role("button").label(word);
             let glyph = icon(glyph, 14.0).key("icon").color(u.p.text_tertiary).opacity(0.5).a11y_hidden();

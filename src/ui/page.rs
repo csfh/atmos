@@ -424,7 +424,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     match (metric.kind(), &value) {
         (Kind::Toggle, Value::Flag(on)) => {
             let on = *on;
-            switch_row(p, key, label, hint, &progress, on, move |s: &mut AppState| {
+            switch_row(u, key, label, hint, &progress, on, move |s: &mut AppState| {
                 s.metrics.set(metric, Value::Flag(!on))
             })
         }
@@ -456,7 +456,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let spoken = [hint, rests.unwrap_or_default()].join(" ");
             let control = control.description(progress.about(spoken.trim()));
             let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-            let control = if waits.is_some() { control.dim(0.5) } else { control };
+            let control = if waits.is_some() { control.dim(0.5) } else { u.needs_service(control) };
             setting_row(p, key, label, hint, &progress, control)
         }
         (Kind::Choice, Value::Text(now)) => {
@@ -473,7 +473,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             } else {
                 picker(u, key, label, &options, now, choose)
             };
-            let control = control.description(progress.about(hint));
+            let control = u.needs_service(control.description(progress.about(hint)));
             setting_row(p, key, label, hint, &progress, control)
         }
         (_, value) => {
@@ -511,7 +511,12 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
     let copied = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
     let (b, about) = (b.clone(), about.to_string());
     let (label, spoken) = if copied { ("Copied".to_string(), "Copied".into()) } else { (b.label.clone(), spoken) };
-    if matches!(&b.does, Does::Run(call) if pages::action_waits_for(u.s, call.action).is_some()) {
+    let can = match &b.does {
+        Does::Run(call) => !u.s.alone() && pages::action_waits_for(u.s, call.action).is_none(),
+        Does::Set(..) | Does::Edit(_) => !u.s.alone(),
+        Does::Copy(_) | Does::Ignore(_) => true,
+    };
+    if !can {
         return button(u.p, &own, &label, weight, false).label(spoken);
     }
     button(u.p, &own.clone(), &label, weight, !busy).focusable(true).label(spoken).pressed_tx(
@@ -1005,7 +1010,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-    setting_row(p, key, slide.label, "", &Progress::default(), control)
+    setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(control))
 }
 
 /// The button that leads to the page of what a row is about.
@@ -1171,7 +1176,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
         // Every row of the list has one of this name.
         let label = format!("{}: {name}", pick.label);
-        picker(u, &format!("{key} {}", pick.label), &label, &pick.options, &pick.now, run).description(about.clone())
+        let picker = picker(u, &format!("{key} {}", pick.label), &label, &pick.options, &pick.now, run);
+        u.needs_service(picker.description(about.clone()))
     };
     // One picker fits beside the name. More get a line each.
     let several = entry.picks.len() > 1;
@@ -1197,11 +1203,13 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let holder = |key: &str, on: bool| {
         let holder = row().key(key.to_string()).padding(AROUND).radius(14.0);
         // The switch lines up with those of other rows, not the room to press around it.
-        holder.mr(-AROUND).child(toggle_switch(p, key, on))
+        u.needs_service(holder.mr(-AROUND).child(toggle_switch(p, key, on)))
     };
     if let Some((what, first)) = entry.locked {
         let key = safe(&format!("{key} switch"));
-        let switch = holder(&key, false).dim(0.5).role("switch").checked(false).disabled(true);
+        let switch = holder(&key, false);
+        let switch = if s.alone() { switch } else { switch.dim(0.5) };
+        let switch = switch.role("switch").checked(false).disabled(true);
         let switch = switch.label(format!("{what}: {name}")).description(first);
         // What is disabled doesn't hear the pointer.
         let around = safe(&format!("{key} locked"));
@@ -1250,7 +1258,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
     let row = match &entry.switch {
-        Some((what, on, flip)) if whole => flips(row, &safe(&key), what, *on, flip),
+        Some((what, on, flip)) if whole => {
+            let row = flips(row, &safe(&key), what, *on, flip);
+            if s.alone() { row.inert() } else { row }
+        }
         _ => row,
     };
     let mut out = vec![row];

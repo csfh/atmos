@@ -448,7 +448,7 @@ page! { SOFTWARE
         list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").item(),
     ]
     "Installed packages" [
-        run(Action::SoftwareAdd, "Install a package", "Opens Omarchy's package search in a terminal window.", "Browse").item(),
+        run(Action::SoftwareAdd, "Install a package", "Choose one in Omarchy's package search. Opens in a terminal window.", "Browse").item(),
         list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders("Package", "Size").long()
             .heads("Package", Amounts(["Version", "Size"])).item(),
     ]

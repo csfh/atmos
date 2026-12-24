@@ -151,6 +151,17 @@ pub enum Columns {
     Both(&'static str, &'static str),
 }
 
+impl Columns {
+    /// What their value and their amount are called, if they are.
+    pub fn names(self) -> [Option<&'static str>; 2] {
+        match self {
+            Columns::Switches(_) => [None, None],
+            Columns::Value(value) | Columns::Both(value, _) => [Some(value), None],
+            Columns::Amounts([value, amount]) => [Some(value), Some(amount)],
+        }
+    }
+}
+
 /// How many wallpapers show before the button for the rest.
 pub const WALLPAPERS: usize = 6;
 

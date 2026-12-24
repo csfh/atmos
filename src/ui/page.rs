@@ -857,7 +857,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
-    let beside = Beside { typed, ..Beside::of(p, &all) };
+    let names = list.heads.map_or([None, None], |heads| heads.beside.names());
+    let beside = Beside { typed, names, ..Beside::of(p, &all) };
     let named = |find: &'static str| find.trim_start_matches("Search ");
     let orders = list.table().zip(list.orders).zip(find).map(|((table, names), find)| (table, names, named(find)));
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
@@ -1104,6 +1105,8 @@ struct Beside<'a> {
     reach: f32,
     /// What was typed into the search that looks through the list, whose words are marked in the rows.
     typed: &'a str,
+    /// What stands over the values and the amounts, for whoever hears a row and not what is over it.
+    names: [Option<&'static str>; 2],
 }
 
 impl Beside<'_> {
@@ -1114,7 +1117,7 @@ impl Beside<'_> {
         let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
         let amounts = all.iter().any(|entry| entry.amount.is_some());
-        Beside { switches, both, buttons, amounts, reach: p.quiet_reach(), typed: "" }
+        Beside { switches, both, buttons, amounts, reach: p.quiet_reach(), typed: "", names: [None, None] }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1217,6 +1220,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let about = progress.about(&entry.detail);
 
     let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
+    let told = |words: El, column: Option<&str>, value: &str| match column {
+        Some(column) => words.label(format!("{column}: {value}")),
+        None => words,
+    };
     if entry.switch.is_none() {
         // As its value does. A switch slides, though, and what is beside one hardly ever changes.
         control = control.instant_changes();
@@ -1224,6 +1231,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     if !entry.value.is_empty() {
         let color = if entry.alert { p.danger } else { p.t.text_secondary };
         let value = value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, typed).color(color);
+        let value = told(value, beside.names[0], &entry.value);
         let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = match entry.exact.is_empty() && !beside.both {
             false => beside.room_after(entry),
@@ -1235,6 +1243,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     }
     if let Some(amount) = &entry.amount {
         let words = marked(p, amount, typed, 1).key("words").font(type_::VALUE).color(p.t.text_secondary);
+        let words = told(words, beside.names[1], amount);
         let amount = row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words));
         control = control.child(amount.mr(beside.room_after(entry)));
     }

@@ -1772,3 +1772,26 @@ fn a_workspace_tells_its_apps() {
     settle(&mut rt);
     assert!(says(&rt, "2 windows"));
 }
+
+/// Whoever hears a row doesn't hear what stands over its columns. "0.0%, 409 MB" could be anything.
+#[test]
+fn a_value_is_heard_with_the_name_of_its_column() {
+    let hears = |hub: Hub, said: &str| {
+        let rt = app(machine(hub), (1040.0, 4000.0));
+        let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
+        assert!(names.iter().any(|name| name == said), "{hub:?} doesn't say {said}: {names:?}");
+        // It looks as it did.
+        let (column, value) = said.split_once(": ").unwrap();
+        let seen = texts(&rt);
+        assert!(!seen.iter().any(|t| t == said) && seen.iter().any(|t| t == value), "{hub:?} shows {column}");
+    };
+    hears(Hub::Monitor, "Processor: 0.0%");
+    hears(Hub::Monitor, "Memory: 409 MB");
+    hears(Hub::Monitor, "Temperature: 47 °C");
+    hears(Hub::Monitor, "Limit: 100 °C");
+    hears(Hub::Software, "Version: 5.1");
+    hears(Hub::Services, "Status: Running");
+    // Without a name over it, a value is all there is to say.
+    let rt = app(machine(Hub::Input), (1040.0, 4000.0));
+    assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Touchpad"));
+}

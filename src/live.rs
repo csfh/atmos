@@ -41,6 +41,13 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         // The field left with the focus, and Rune only takes it from one that is there.
         s.search.focused = false;
     }
+    if let Some(menu) = &s.editing {
+        let edit = if menu.field == "search" { Some(&s.search) } else { s.fields.get(&menu.field) };
+        // It goes with the keyboard, and with its field.
+        if !edit.is_some_and(|edit| edit.focused) {
+            s.editing = None;
+        }
+    }
     let near = std::mem::take(&mut s.near);
     s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());

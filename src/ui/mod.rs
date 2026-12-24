@@ -73,7 +73,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
     let narrow = width < FOLD;
     let over = narrow && searching;
-    let u = Ui { s, p, cx, zoom, page: page_width(s.active_hub, width, p.hair), layer: RefCell::default() };
+    let u = Ui {
+        s,
+        p,
+        cx,
+        zoom,
+        page: page_width(s.active_hub, width, p.hair),
+        layer: RefCell::default(),
+        top: RefCell::default(),
+    };
 
     s.pictures.borrow_mut().turn_to(s.active_hub);
     let page = page::page(&u);
@@ -119,8 +127,12 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         let bar = sidebar(&u, OVER).absolute(0.0, 0.0).border(p.hair, p.t.separator);
         [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
     });
-    let zoomed =
-        el().key("atmos-window").child(window).children(opened.into_iter().flatten()).children(u.layer.into_inner());
+    let zoomed = el()
+        .key("atmos-window")
+        .child(window)
+        .children(opened.into_iter().flatten())
+        .children(u.layer.into_inner())
+        .children(u.top.into_inner());
     // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
     // be seen through each other.
     s.room.set(room);
@@ -397,7 +409,7 @@ fn sidebar(u: &Ui, width: f32) -> El {
             ),
         );
     } else {
-        bar = bar.child(search_field(s, p));
+        bar = bar.child(search_field(u));
     }
     bar.child(
         col()
@@ -416,7 +428,33 @@ fn group_label(p: Paint, name: &str) -> El {
     text(name).key("group-label").font(type_::CAPTION).color(p.text_tertiary).ml(space::S2).mb(space::S1)
 }
 
-fn search_field(s: &AppState, p: Paint) -> El {
+fn search_field(u: &Ui) -> El {
+    let (s, p) = (u.s, u.p);
+    let changed = |s: &mut AppState, tx: &mut Tx| {
+        kit::no_blank(&mut s.search);
+        let had = std::mem::replace(&mut s.search_query, s.search.text.clone());
+        // With a space after a word it finds the same.
+        if had.trim() == s.search_query.trim() {
+            return;
+        }
+        s.found_row = None;
+        tx.scroll_to_y("nav-scroll", 0.0);
+    };
+    let editing = kit::Editing::new("search", |s| &mut s.search, changed);
+    let keys = |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| match ev.key {
+        _ if ev.mods.cmd || ev.mods.ctrl => false,
+        Key::Down => step(s, 1, tx),
+        Key::Up => step(s, -1, tx),
+        Key::PageDown => step(s, PAGE, tx),
+        Key::PageUp => step(s, -PAGE, tx),
+        Key::Escape => {
+            s.clear_search();
+            tx.blur();
+            tx.instant();
+            true
+        }
+        _ => false,
+    };
     let mut input = text_input(&s.search, type_::BODY.lh(20.0))
         .key("search")
         .label("Search settings")
@@ -427,30 +465,6 @@ fn search_field(s: &AppState, p: Paint) -> El {
         .placeholder("Search", p.t.text_secondary)
         .caret(p.accent, p.accent.alpha(0.3))
         .on_edit(|s: &mut AppState| &mut s.search)
-        .on_input_change(|s: &mut AppState, tx: &mut Tx| {
-            kit::no_blank(&mut s.search);
-            let had = std::mem::replace(&mut s.search_query, s.search.text.clone());
-            // With a space after a word it finds the same.
-            if had.trim() == s.search_query.trim() {
-                return;
-            }
-            s.found_row = None;
-            tx.scroll_to_y("nav-scroll", 0.0);
-        })
-        .on_input_key(|s: &mut AppState, ev: &KeyEvent, tx| match ev.key {
-            _ if ev.mods.cmd || ev.mods.ctrl => false,
-            Key::Down => step(s, 1, tx),
-            Key::Up => step(s, -1, tx),
-            Key::PageDown => step(s, PAGE, tx),
-            Key::PageUp => step(s, -PAGE, tx),
-            Key::Escape => {
-                s.clear_search();
-                tx.blur();
-                tx.instant();
-                true
-            }
-            _ => false,
-        })
         .on_submit(|s: &mut AppState, tx| {
             let found = s.found();
             if s.searching() {
@@ -479,6 +493,7 @@ fn search_field(s: &AppState, p: Paint) -> El {
     if let Some(on) = on {
         input = input.active_descendant(on.row());
     }
+    let input = editing.input(s, input, keys);
     // Hands the focus to what is opened, see `landing`.
     let handover = || el().key("handover").absolute(0.0, 0.0).a11y_hidden().focus_return(LANDING);
     let mut field = kit::find_box(p, "search-box", Some(&s.search), input, None, clear_search)
@@ -486,6 +501,7 @@ fn search_field(s: &AppState, p: Paint) -> El {
     if !s.search.focused && s.search_query.is_empty() {
         field = field.child(kit::key_cap(p, "/", "").a11y_hidden());
     }
+    let field = editing.menu(u, Some(&s.search), field);
     row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(field)
 }
 

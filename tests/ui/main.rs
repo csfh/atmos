@@ -4,6 +4,7 @@
 mod changes;
 mod charts;
 mod dialogs;
+mod editing;
 mod focus;
 mod layout;
 mod lists;

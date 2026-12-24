@@ -1,6 +1,7 @@
 //! Controls and surfaces, which know nothing of the pages.
 
 mod buttons;
+mod editing;
 mod fields;
 mod menus;
 mod readings;
@@ -14,6 +15,7 @@ mod tips;
 mod words;
 
 pub use buttons::*;
+pub use editing::*;
 pub use fields::*;
 pub use menus::*;
 pub use readings::*;
@@ -91,6 +93,8 @@ pub struct Ui<'a> {
     pub page: f32,
     /// What lies over the window, such as an open menu. The view mounts it last.
     pub layer: RefCell<Vec<El>>,
+    /// What lies over that: the menu of a text field, which may be in a dialog.
+    pub top: RefCell<Option<El>>,
 }
 
 impl Ui<'_> {

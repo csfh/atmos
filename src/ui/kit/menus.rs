@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use rune::tok::space;
 use rune::{Align, Color, El, GrowthSpec, Key, KeyEvent, Mods, Side, TextEdit, Tx, Vec2, col, el, icon, row, text};
 
+use super::editing::Editing;
 use super::fields::{field, find_box, no_blank};
 use super::rows::note_row;
 use super::surfaces::{floating, pops, scrim};
@@ -418,13 +419,15 @@ fn search_menu(
 
     let what = searches(label);
     let (by_key, by_enter, choose) = (found.clone(), found.clone(), pick.clone());
-    let mut input = field(p, u.s, MENU_FIND, &what, &what)
-        .on_input_change(|s: &mut AppState, tx: &mut Tx| {
-            no_blank(s.field(MENU_FIND));
-            s.pointed = None;
-            tx.scroll_to_y("listbox", 0.0);
-        })
-        .on_input_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+    let editing = Editing::of(MENU_FIND, |s: &mut AppState, tx: &mut Tx| {
+        no_blank(s.field(MENU_FIND));
+        s.pointed = None;
+        tx.scroll_to_y("listbox", 0.0);
+    });
+    let input = field(p, u.s, MENU_FIND, &what, &what);
+    let input = if let Some(value) = &pointed { input.active_descendant(option_key(value)) } else { input };
+    let input = editing
+        .input(u.s, input, move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             let by = match ev.key {
                 _ if ev.mods.cmd || ev.mods.ctrl => return false,
                 Key::Down => 1,
@@ -448,14 +451,12 @@ fn search_menu(
                 choose(s, &option.value);
             }
         });
-    if let Some(value) = &pointed {
-        input = input.active_descendant(option_key(value));
-    }
     let clear = |s: &mut AppState| {
         s.empty_field(MENU_FIND);
         s.pointed = None;
     };
-    let find = find_box(p, "menu-find-box", u.s.fields.get(MENU_FIND), input, None, clear);
+    let edit = u.s.fields.get(MENU_FIND);
+    let find = editing.menu(u, edit, find_box(p, "menu-find-box", edit, input, None, clear));
     // Only heard, as the keyboard stays in the field: how many options are left.
     let said = match found.len() {
         _ if query.trim().is_empty() => String::new(),

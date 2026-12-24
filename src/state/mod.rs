@@ -51,6 +51,8 @@ pub struct AppState {
     /// The sidebar search field. `search_query` follows its text.
     pub search: TextEdit,
     pub search_query: String,
+    /// The menu of a text field, while it is open.
+    pub editing: Option<crate::ui::kit::EditMenu>,
     /// Search was opened from the icon rail, so the full sidebar stays until a hub is chosen or
     /// Escape. Focus can't say this: pressing a hub takes it before the release lands.
     pub search_open: bool,
@@ -238,6 +240,7 @@ impl Default for AppState {
             prefs: Prefs::unsaved(),
             search: TextEdit::new(""),
             search_query: String::new(),
+            editing: None,
             search_open: false,
             revealed: None,
             listed: Vec::new(),
@@ -373,9 +376,14 @@ impl AppState {
         edit.focused = true;
     }
 
+    /// Takes the keyboard out of all fields.
+    pub fn leave_fields(&mut self) {
+        self.fields.values_mut().chain([&mut self.search]).for_each(|edit| edit.focused = false);
+    }
+
     /// Puts the keyboard in a field, after what is there.
     pub fn enter_field(&mut self, key: &str) {
-        self.fields.values_mut().for_each(|edit| edit.focused = false);
+        self.leave_fields();
         let edit = self.field(key);
         edit.set_selection(edit.text.len(), edit.text.len());
         edit.focused = true;

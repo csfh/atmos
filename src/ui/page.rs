@@ -16,12 +16,12 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
-    self, CONTROL, COPY_EDGE, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH, TALL_ROW,
-    TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row, copy_button, faint,
-    field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked, maybe_nothing, meter,
-    no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence,
-    separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
+    self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
+    TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row,
+    copy_button, faint, field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked,
+    maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width,
+    segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row,
+    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
     value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
@@ -721,12 +721,12 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     if let Some(what) = find {
         let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
         let input = field(p, s, key, what, &format!("{what} ({})", all.len()));
-        let input = input.on_input_change(move |s: &mut AppState, tx: &mut Tx| {
+        let editing = Editing::of(key, move |s: &mut AppState, tx: &mut Tx| {
             crate::ui::kit::no_blank(s.field(&typed));
             // What is found is there at once, and so is its card.
             tx.instant();
         });
-        let input = input.on_input_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+        let input = editing.input(s, input, move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             // Takes back the search, and with nothing left to take back leaves the field.
             match ev.key {
                 Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
@@ -749,6 +749,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
             find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
         }
+        let find = editing.menu(u, s.fields.get(key), find);
         // Only as it is typed: a list of processes changes all the time.
         let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
         let said = match found.len() {

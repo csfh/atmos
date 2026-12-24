@@ -12,8 +12,8 @@ use crate::pages;
 use crate::state::{AppState, Dialog, Field, Step, Toast};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
-    Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe, scrim,
-    sentence, slider_steps, told_whole,
+    Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe,
+    scrim, sentence, slider_steps, told_whole,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -58,13 +58,13 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         };
         let lacks = dialog.step == Step::Missing && s.lacks(f);
         let focused = s.fields.get(&key).is_some_and(|edit| edit.focused);
-        let mut input = field(p, s, &key, &label, "")
-            .on_input_change(|s: &mut AppState, _: &mut Tx| s.reconsider())
-            .on_submit(|s: &mut AppState, _: &mut Tx| s.accept())
-            .on_input_key(|s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-                slider_steps(ev).is_some_and(|steps| s.step_value(steps)) || tabbed(s, ev, tx)
-            });
-        if matches!(dialog.step, Step::Sent(_)) {
+        let sent = matches!(dialog.step, Step::Sent(_));
+        let editing = Editing::of(&key, |s: &mut AppState, _: &mut Tx| s.reconsider()).fixed(sent);
+        let input = field(p, s, &key, &label, "").on_submit(|s: &mut AppState, _: &mut Tx| s.accept());
+        let mut input = editing.input(s, input, |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            slider_steps(ev).is_some_and(|steps| s.step_value(steps)) || tabbed(s, ev, tx)
+        });
+        if sent {
             input = input.read_only(true).caret(Color::TRANSPARENT, p.accent.alpha(0.3));
         }
         let wants = format!("Enter a {}", if f.label.is_empty() { "value" } else { f.label }.to_lowercase());
@@ -77,6 +77,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             input = input.invalid(true).description(refused.cloned().unwrap_or(wants.clone()));
         }
         let filled = boxed(p, s, &key, input).gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
+        let filled = editing.menu(u, s.fields.get(&key), filled);
         // Its field is a target as large as both.
         let to = key.clone();
         let written = text(label).key("label").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden();

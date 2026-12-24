@@ -846,7 +846,7 @@ pub fn accents(u: &Ui) -> El {
     const METRIC: Metric = Metric::AppearanceAccent;
     let (s, p) = (u.s, u.p);
     let label = "Accent color";
-    let hint = "Used by GTK apps. This window uses the colors of the theme.";
+    let hint = "Used by GTK apps, but not by Atmos.";
     if u.reading(METRIC) {
         return setting_row(p, METRIC.name(), label, hint, &Progress::default(), skeleton(p, "reading", 254.0, 18.0));
     }

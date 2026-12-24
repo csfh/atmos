@@ -171,7 +171,7 @@ page! { WINDOWS
         set(M::WindowsCorners, "Corners", ""),
     ]
     "Layout and effects" [
-        set(M::WindowsLayout, "Tiling layout", "Dwindle splits the space in half for each new window. Scrolling places windows side by side in a strip."),
+        set(M::WindowsLayout, "Tiling layout", "Dwindle splits the space in half. Scrolling puts windows in a row."),
         set(M::WindowsAnimations, "Animations", "Animates windows as they open, close, and move."),
         set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
         set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),
@@ -314,7 +314,7 @@ page! { CAPTURE
             (While::Is(true), run(Action::CaptureStop, "Stop recording", "", "Stop")),
         ]),
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
-        set(M::CaptureRecordingFormat, "Recording format", "Other formats are converted from an MP4. GIFs have no sound, so the MP4 is kept as well."),
+        set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]
 }
 
@@ -410,7 +410,7 @@ page! { IDLE
         set(M::IdleScreensaverEnabled, "Screensaver", ""),
         set(M::IdleScreensaver, "Start the screensaver after", "Counted from when you last used the keyboard or mouse."),
         set(M::IdleLock, "Lock the screen after", ""),
-        set(M::IdleSuspend, "Suspend after", "Waits while a program keeps the machine awake, such as a video or an update."),
+        set(M::IdleSuspend, "Suspend after", "Waits while a program keeps the machine awake."),
     ]
     "System menu" [set(M::IdleSuspendInMenu, "Show Suspend in the system menu", "Adds Suspend to Omarchy's system menu.")]
 }

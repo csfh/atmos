@@ -999,6 +999,25 @@ fn services_of_one_name_are_told_apart() {
     }
 }
 
+/// What is said below a name stays short beside its control, also in the smallest window: a tall pillar of a few
+/// words a line is hard to read. Only the default of a kernel setting has a line of its own.
+#[test]
+fn hints_take_two_lines_at_most() {
+    const LINE: f32 = 16.0;
+    let mut seen = 0;
+    for &hub in Hub::ALL {
+        let mut rt = app(machine(hub), (560.0, 900.0));
+        settle(&mut rt);
+        for e in rt.elements().into_iter().filter(|e| e.path.ends_with("/hint")) {
+            let said = plain(&e.text.unwrap_or_default());
+            let most = if said.contains("Linux default:") { 3.0 } else { 2.0 };
+            seen += 1;
+            assert!(e.rect[3] <= most * LINE + 1.0, "{hub:?}: {} high: {said}", e.rect[3]);
+        }
+    }
+    assert!(seen > 80, "only {seen} were seen");
+}
+
 /// What only says something has the room around its words that a setting has around its two lines.
 #[test]
 fn notes_have_the_room_of_other_rows() {

@@ -1,7 +1,9 @@
 //! What the search in the sidebar finds.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
+use std::thread::LocalKey;
 
 use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, sought, theme_place};
 use crate::hub::Hub;
@@ -297,9 +299,28 @@ fn within(asked: &str, word: &str) -> bool {
     asked.chars().count() > 4 && word.contains(asked)
 }
 
+/// What was last found, and for what. Pages and settings are always the same, and the window asks for each
+/// frame.
+type Last = RefCell<Option<(String, Vec<Found>)>>;
+
+/// What was found for this query the last time, or else what is found now.
+fn once(last: &'static LocalKey<Last>, query: &str, find: fn(&str) -> Vec<Found>) -> Vec<Found> {
+    let known = last.with_borrow(|last| last.as_ref().filter(|(of, _)| of == query).map(|(_, found)| found.clone()));
+    known.unwrap_or_else(|| {
+        let found = find(query);
+        last.set(Some((query.into(), found.clone())));
+        found
+    })
+}
+
 /// Finds pages and settings that have every word of the query, or else the ones that have them but for a
 /// typo, or have the most of it. Pages come first, and names before descriptions.
 pub fn find(query: &str) -> Vec<Found> {
+    thread_local!(static LAST: Last = const { RefCell::new(None) });
+    once(&LAST, query, look_for)
+}
+
+fn look_for(query: &str) -> Vec<Found> {
     let query = subject(query);
     let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
     let found = guess(meant(query), |query| by(query, &[mistyped]));
@@ -315,7 +336,10 @@ fn meant(query: &str) -> Vec<Found> {
     }
     let about: Vec<&str> = query.split_whitespace().filter(|word| !ASIDE.contains(&&*word.to_lowercase())).collect();
     let about = about.join(" ");
-    let mut named = if plain(&about).is_empty() { Vec::new() } else { fitting(&about) };
+    if about == query || plain(&about).is_empty() {
+        return found;
+    }
+    let mut named = fit(&about);
     if !any_called(&named, &about) {
         return found;
     }
@@ -344,6 +368,11 @@ fn whole(query: &str) -> Vec<String> {
 
 /// Finds pages and settings that have every word of the query.
 pub fn fitting(query: &str) -> Vec<Found> {
+    thread_local!(static LAST: Last = const { RefCell::new(None) });
+    once(&LAST, query, fit)
+}
+
+fn fit(query: &str) -> Vec<Found> {
     if plain(query).is_empty() {
         return Hub::ALL.iter().map(|&hub| Found::page(hub)).collect();
     }
@@ -370,7 +399,10 @@ pub fn any_called(found: &[Found], query: &str) -> bool {
 fn by(query: &str, ways: &[Means]) -> Vec<Found> {
     let (parts, whole) = (plain(query), whole(query));
     let joined = joined(&whole);
-    let tries = ways.iter().flat_map(|means| [(&joined, *means), (&whole, *means), (&parts, *means)]);
+    // Mostly they are the same.
+    let mut queries = vec![&joined, &whole, &parts];
+    queries.dedup();
+    let tries = ways.iter().flat_map(|means| queries.iter().map(|query| (*query, *means)));
     tries.map(|(query, means)| search(query, means)).find(|found| !found.is_empty()).unwrap_or_default()
 }
 
@@ -518,6 +550,7 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
 
 /// What says that somebody wants to do something, not what it is about.
 const ASIDE: &[&str] = &[
+    "add",
     "adjust",
     "and",
     "can",
@@ -808,6 +841,16 @@ mod tests {
         let settings = |query| find(query).into_iter().find(|f| f.key.is_some()).map(|f| f.label);
         assert_eq!(settings("window border"), Some("Border"));
         assert_eq!(settings("bar position"), Some("Position"));
+        // "Add" alone leads nowhere, and is no address.
+        assert!(find("add printer").is_empty());
+    }
+
+    #[test]
+    fn what_is_remembered_is_of_the_same_search() {
+        for query in ["wifi", "wifi", "wifi settings", "zzz", "wifi", "blutooth", "blutooth", ""] {
+            assert_eq!(find(query), look_for(query), "{query}");
+            assert_eq!(fitting(query), fit(query), "{query}");
+        }
     }
 
     #[test]

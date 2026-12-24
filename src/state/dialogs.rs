@@ -55,6 +55,17 @@ pub enum Target {
     Level(Lever),
 }
 
+impl Target {
+    /// The slider that it is the value of.
+    pub fn lever(&self) -> Option<Lever> {
+        match self {
+            Target::Level(lever) => Some(lever.clone()),
+            Target::Set(metric) => metric.range().map(|_| Lever::from(*metric)),
+            Target::Run(_) => None,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Field {
     /// The argument it fills.

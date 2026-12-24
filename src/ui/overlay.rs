@@ -141,6 +141,11 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         .child(buttons);
     let mut layer = u.layer.borrow_mut();
     layer.push(scrim("dialog-scrim", Color::BLACK.alpha(if p.dark { 0.5 } else { 0.3 })));
+    // Rune gives the keyboard back to what had it, which is gone if that was the menu that led here.
+    let panel = match dialog.target.lever() {
+        Some(lever) => panel.focus_return(lever.key()),
+        None => panel,
+    };
     // The panel is in the middle of it, so both grow from the same point.
     let place =
         el().key("dialog-layer").absolute(0.0, 0.0).w_full().h_full().padding(EDGE).center().child(floating(p, panel));

@@ -7,7 +7,7 @@ use rune::clipboard::{MemoryClipboard, memory};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, key, machine, plain, press, rect_of, settle, single, texts, write};
+use super::{app, asked, key, machine, plain, press, rect_of, settle, single, texts, write};
 
 fn right_click(rt: &mut Runtime<AppState>, key: &str) {
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
@@ -344,4 +344,72 @@ fn a_page_can_be_starred_in_the_sidebar() {
         right_click(&mut rt, of);
         assert!(can(&rt).is_empty() && rt.state.active_hub == Hub::Network);
     }
+}
+
+/// The menu of a slider has its default, by its value, and asks for one to be typed, which few would know that
+/// Enter does.
+#[test]
+fn a_right_click_puts_a_slider_back_to_its_default() {
+    let slider = "tweaks.swappiness-slider";
+    for size in [(1040.0, 1200.0), (560.0, 420.0)] {
+        let (mut rt, _) = window(Hub::Tweaks, size);
+        let set = |rt: &mut Runtime<AppState>, to: f64| {
+            rt.state.metrics.put(Metric::TweaksSwappiness, single(State::Ok, Value::Number(to)));
+            rt.invalidate();
+            settle(rt);
+        };
+        // Has atmosd do what it was asked for, and says what that was.
+        let done = |rt: &mut Runtime<AppState>| {
+            let id = rt.state.metrics.unsent.last().unwrap()["id"].as_u64().unwrap();
+            let asked = asked(rt);
+            assert_eq!((&asked["op"], &asked["key"]), (&json!("metrics.set"), &json!("tweaks.swappiness")));
+            let to = asked["value"].as_f64().unwrap();
+            rt.state.metrics.answer(id as u32, Ok(String::new()));
+            set(rt, to);
+            to
+        };
+        set(&mut rt, 10.0);
+        rt.state.scroll_to = Some("tweaks.swappiness".into());
+        rt.invalidate();
+        settle(&mut rt);
+
+        // Wherever on its row.
+        right_click(&mut rt, "tweaks.swappiness");
+        assert_eq!(can(&rt), ["Type a value", "Reset to default (60)"], "{size:?}");
+        press(&mut rt, "offer-1");
+        settle(&mut rt);
+        assert_eq!(done(&mut rt), 60.0);
+        assert!(rt.state.context.is_none());
+
+        // There is nothing to put back then.
+        right_click(&mut rt, slider);
+        assert_eq!(offered(&rt), [("Type a value".into(), true), ("Reset to default (60)".into(), false)]);
+        press(&mut rt, "offer-0");
+        settle(&mut rt);
+        assert!(rt.state.fields["dialog-value"].focused, "it can be typed at once");
+        write(&mut rt, "35");
+        key(&mut rt, Key::Enter);
+        assert_eq!((done(&mut rt), rt.state.overlay.is_none()), (35.0, true));
+        assert!(rt.elements().iter().any(|e| e.focused && e.path.ends_with(slider)), "the arrows go on from there");
+
+        // From the keyboard, too.
+        key(&mut rt, Key::ContextMenu);
+        settle(&mut rt);
+        assert_eq!(can(&rt).len(), 2, "{size:?}");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+
+        // Not while nothing can be set.
+        rt.state.metrics.lose(Some("the Atmos service stopped"));
+        rt.state.gone = Some((0.0, true));
+        rt.invalidate();
+        settle(&mut rt);
+        right_click(&mut rt, "tweaks.swappiness");
+        assert!(rt.state.context.is_none());
+    }
+
+    // One without a default has only the first.
+    let (mut rt, _) = window(Hub::Windows, (1040.0, 1200.0));
+    right_click(&mut rt, "windows.gaps_in-slider");
+    assert_eq!(can(&rt), ["Type a value"]);
 }

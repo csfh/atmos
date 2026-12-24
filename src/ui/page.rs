@@ -19,10 +19,10 @@ use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
     TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_entry,
     copied_row, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row, key_cap,
-    list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row,
-    rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
-    skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch,
-    typed_value, value_box, value_row, value_text, words_row,
+    level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker,
+    problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
+    skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together,
+    toggle_switch, typed_value, value_box, value_row, value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -457,7 +457,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 slider(p, width, lever.clone(), label, shown, &said, (held, rests.is_some()))
             };
             // It says itself what its value is, and has a key for typing it.
-            let about = label.to_string();
+            let (about, own) = (label.to_string(), lever.clone());
             let value = if waits.is_some() {
                 value_text(u, key, (&said, ""), true, "")
             } else {
@@ -469,7 +469,8 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let control = control.description(progress.about(spoken.trim()));
             let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
             let control = if waits.is_some() { faint(control) } else { u.needs_service(key, control) };
-            setting_row(p, key, label, hint, &progress, control)
+            let row = setting_row(p, key, label, hint, &progress, control);
+            if waits.is_some() { row } else { level_row(u, key, &own, label, shown, row) }
         }
         (Kind::Choice, Value::Text(now)) => {
             let options = s.options(metric);
@@ -1029,11 +1030,13 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     let said = pages::write(metric, &Value::Number(shown));
     let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, false));
     let lever = slide.lever.clone();
-    let value = typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &label));
+    let about_it = label.clone();
+    let value = typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about_it));
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-    setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(key, control))
+    let row = setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(key, control));
+    level_row(u, key, &slide.lever, &label, shown, row)
 }
 
 /// The button that leads to the page of what a row is about.

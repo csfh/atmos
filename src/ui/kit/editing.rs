@@ -8,8 +8,11 @@ use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, r
 use super::surfaces::{floating, pops, scrim};
 use super::{CONTROL, Ui, star_words};
 use crate::hub::Hub;
+use crate::metrics::Value;
+use crate::pages;
 use crate::prefs::Prefs;
-use crate::state::AppState;
+use crate::scale::Scale;
+use crate::state::{AppState, Lever};
 use crate::theme::{Paint, type_};
 
 const WIDTH: f32 = 180.0;
@@ -255,10 +258,14 @@ enum Offer {
     Star(Hub),
     /// Moves a favorite up (-1) or down (1).
     Move(Hub, isize),
+    /// Sets a slider.
+    Level(Lever, f64),
+    /// Asks for the value of a slider, which has this name.
+    Type(Lever, String),
 }
 
 /// What it is called, its shortcut, what it does, and whether it can for now.
-type Offered = (&'static str, &'static str, Offer, bool);
+type Offered = (String, &'static str, Offer, bool);
 
 /// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar.
 #[derive(Clone, PartialEq, Debug)]
@@ -293,7 +300,7 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 words.clone()
             });
             s.context = Some(ContextMenu {
-                offers: vec![("Copy", "Ctrl+C", Offer::Copy(text), true)],
+                offers: vec![("Copy".into(), "Ctrl+C", Offer::Copy(text), true)],
                 row: None,
                 at: (at.x, at.y),
                 from: tx.focused().map(Into::into),
@@ -306,29 +313,48 @@ pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El 
     // The keys copy what is selected, and not a row.
     let offers =
         [("Copy name", name), ("Copy details", detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
-    about(u, key, offers.map(|(does, text)| (does, "", Offer::Copy(text.into()), true)).collect(), row)
+    about(u, key, offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect(), row)
 }
 
 /// Lets a page be made a favorite from the sidebar, without opening it.
 pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };
     let can = Prefs::can_be_favorite(hub);
-    about(u, key, can.then(|| (star_words(u, hub), shortcut, Offer::Star(hub), true)).into_iter().collect(), row)
+    about(u, key, can.then(|| (star_words(u, hub).into(), shortcut, Offer::Star(hub), true)).into_iter().collect(), row)
 }
 
 /// Lets a favorite be moved among the others, or be taken off.
 pub fn moved_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     let to = |by| u.s.neighbor(hub, by).is_some();
     let offers = vec![
-        ("Move up", "Alt+Up", Offer::Move(hub, -1), to(-1)),
-        ("Move down", "Alt+Down", Offer::Move(hub, 1), to(1)),
-        (star_words(u, hub), "", Offer::Star(hub), true),
+        ("Move up".into(), "Alt+Up", Offer::Move(hub, -1), to(-1)),
+        ("Move down".into(), "Alt+Down", Offer::Move(hub, 1), to(1)),
+        (star_words(u, hub).into(), "", Offer::Star(hub), true),
     ];
     about(u, key, offers, row)
 }
 
+/// Lets the value of a slider be typed, and be what it is unless somebody changes it, where that is known.
+pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row: El) -> El {
+    if u.s.alone() {
+        return row;
+    }
+    let usual = Scale::of(lever.metric).usual.map(|usual| {
+        let does = format!("Reset to default ({})", pages::write(lever.metric, &Value::Number(usual)));
+        (does, "", Offer::Level(lever.clone(), usual), value != usual)
+    });
+    let types = ("Type a value".into(), "Enter", Offer::Type(lever.clone(), label.into()), true);
+    // The keyboard goes to the slider, for the arrows to go on from there.
+    about_part(u, key, [types].into_iter().chain(usual).collect(), Some(lever.key()), row)
+}
+
 /// Has a row open a menu. While that is open the row is lit, to show which one it is about.
 fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
+    about_part(u, key, offers, None, row)
+}
+
+/// As [`about`], and gives the keyboard to `to` afterwards, if there is that.
+fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: El) -> El {
     if offers.is_empty() {
         return row;
     }
@@ -340,7 +366,7 @@ fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
             offers: offers.clone(),
             row: Some(own.clone()),
             at: (at.x, at.y),
-            from: tx.focused().map(Into::into),
+            from: to.clone().or_else(|| tx.focused().map(Into::into)),
         });
     })
 }
@@ -351,7 +377,7 @@ pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.context.as_ref()?;
     let items = menu.offers.iter().enumerate().map(|(i, (does, shortcut, offer, can))| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
-        let item = item(u, (*does, *shortcut, &key), *can, false);
+        let item = item(u, (does, *shortcut, &key), *can, false);
         if !can {
             return item;
         }
@@ -361,6 +387,11 @@ pub fn context_menu(u: &Ui) -> Option<El> {
                 Offer::Copy(text) => tx.copy(text.clone()),
                 Offer::Star(hub) => s.star_from_afar(*hub),
                 Offer::Move(hub, by) => s.move_favorite(*hub, *by),
+                Offer::Level(lever, to) => {
+                    s.settle_nudge();
+                    s.set_level(lever, *to);
+                }
+                Offer::Type(lever, label) => s.ask_value(lever, label),
             }
         })
     });

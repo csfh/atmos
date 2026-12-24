@@ -6,7 +6,9 @@ use super::device::volume;
 use super::services::service_title;
 use super::{bytes, entries, joined};
 use crate::hub::Hub;
-use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric, NetworkListeningRow, SystemProcessesRow, Unit};
+use crate::metrics::{
+    Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, SystemProcessesRow, Unit,
+};
 use crate::pages::{Button, Does, Entry, Mark, label};
 use crate::state::AppState;
 use crate::ui::kit::{capital, sentence};
@@ -240,8 +242,16 @@ pub fn fans(s: &AppState) -> Vec<Entry> {
     each(s, Metric::SensorsFans)
 }
 
+/// How much of its own memory each graphics card uses, of all that it has where that is known.
 pub fn graphics_memory(s: &AppState) -> Vec<Entry> {
-    each(s, Metric::GpuMemoryUsed)
+    let cards = s.metrics.table::<HardwareGraphicsRow>();
+    let of = |entry: Entry| {
+        let used = s.metrics.get(Metric::GpuMemoryUsed).numbers().find(|(name, _)| *name == entry.key)?.1;
+        let all = cards.iter().find(|card| card.name == entry.key)?.memory.filter(|all| *all >= used && *all > 0.0)?;
+        let value = format!("{} of {}", entry.value, Unit::Bytes.format(all));
+        Some(Entry { level: Some(used / all), ..entry }.value(value))
+    };
+    each(s, Metric::GpuMemoryUsed).into_iter().map(|entry| of(entry.clone()).unwrap_or(entry)).collect()
 }
 
 /// What each of several of a kind reads now, such as every fan.

@@ -201,6 +201,32 @@ fn each_kind_of_sensor_has_a_section() {
     assert_eq!(all[from + 5..][..3], ["Graphics memory in use", "Card", "1.0 GB"]);
 }
 
+/// Graphics memory is told of how much there is, with a bar as for a disk. A card that doesn't tell its total, or
+/// one that can't be right, has only the number.
+#[test]
+fn graphics_memory_is_told_of_all_there_is() {
+    const GB: f64 = 1_073_741_824.0;
+    let used = [("Large".to_string(), 4.0 * GB), ("Odd".to_string(), 2.0 * GB), ("Silent".to_string(), GB)];
+    let card = |name: &str, memory: Option<f64>| json!({"address": name, "name": name, "driver": "", "memory": memory});
+    let rows = vec![card("Large", Some(16.0 * GB)), card("Odd", Some(GB)), card("Silent", None)];
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Monitor);
+        s.metrics.put(Metric::GpuMemoryUsed, reading(State::Ok, used.clone()));
+        s.metrics.put(Metric::HardwareGraphics, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        let rt = app(s, (width, 5000.0));
+        let all = texts(&rt);
+        let from = all.iter().position(|t| t == "Graphics memory in use").unwrap();
+        assert_eq!(
+            all[from + 1..][..6],
+            ["Large", "4.0 GB of 16.0 GB", "Odd", "2.0 GB", "Silent", "1.0 GB"],
+            "{width}"
+        );
+        let bars =
+            rt.elements().iter().filter(|e| e.path.contains("list gpu.memory_used") && e.role == "meter").count();
+        assert_eq!(bars, 1, "{width}");
+    }
+}
+
 /// Home says what Wi-Fi and Bluetooth are connected to, and only while they are on.
 #[test]
 fn home_says_what_is_connected() {

@@ -101,7 +101,7 @@ page! { MONITOR
     ]
     "Temperature sensors" [list(&[M::SensorsTemperature], lists::temperatures, "No temperature sensors").item()]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]
-    "Graphics memory in use" [list(&[M::GpuMemoryUsed], lists::graphics_memory, "No graphics card reports this").item()]
+    "Graphics memory in use" [list(&[M::GpuMemoryUsed, M::HardwareGraphics], lists::graphics_memory, "No graphics card reports this").item()]
     "History recording" [
         set(M::HistoryCollecting, "Record history in the background",
             "Keeps recording while Atmos is closed. Turning this off leaves a gap in the charts."),

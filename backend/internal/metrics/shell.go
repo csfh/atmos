@@ -61,7 +61,7 @@ func init() {
 		Read: func(h *Host) (bool, error) {
 			said, err := line(h, "omarchy-shell", "notifications", "isDnd")
 			if err == nil && said != "on" && said != "off" {
-				err = fmt.Errorf("the Omarchy shell said %q", said)
+				err = fmt.Errorf("the Omarchy shell gave an unexpected answer: %q", said)
 			}
 			return said == "on", err
 		},

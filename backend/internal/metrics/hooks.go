@@ -79,7 +79,7 @@ func setHook(h *Host, a Args) (string, error) {
 		to = strings.TrimSuffix(from, ".sample")
 	}
 	if h.Exists(to) {
-		return "", fmt.Errorf("there is already a %s", path.Base(to))
+		return "", fmt.Errorf("a script called %s already exists", path.Base(to))
 	}
 	return "", h.Rename(from, to)
 }

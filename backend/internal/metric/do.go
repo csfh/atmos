@@ -208,7 +208,7 @@ func (h *Host) run(d Do) (string, error) {
 		}
 	}
 	if exit != nil || errors.As(err, &exit) {
-		return "", fmt.Errorf("no reason was given: %s ended with %s", name, exit)
+		return "", fmt.Errorf("%s failed without giving a reason (%s)", name, exit)
 	}
 	return "", fmt.Errorf("%s: %w", name, err)
 }
@@ -365,7 +365,7 @@ func (h *Host) Hyprland(request string, into any) error {
 		return nil
 	}
 	if err := json.Unmarshal(data, into); err != nil {
-		return fmt.Errorf("Hyprland answered %q", strings.TrimSpace(string(data)))
+		return fmt.Errorf("Hyprland gave an unexpected answer: %q", strings.TrimSpace(string(data)))
 	}
 	return nil
 }

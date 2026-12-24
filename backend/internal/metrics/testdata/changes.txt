@@ -1149,16 +1149,16 @@ refused: a name can have up to 100 characters, without colons, commas, or equals
 refused: a name can have up to 63 letters, digits, and dashes
 
 ## windows.gaps_in 400
-refused: 400 is not between 0 and 40
+refused: the value must be from 0 to 40
 
 ## power.profile warp
-refused: "warp" is not one of its options
+refused: "warp" is not one of the options
 
 ## accounts.set_picture [file:/etc/passwd]
-refused: that is not a PNG, JPEG, WebP or GIF picture
+refused: choose a PNG, JPEG, or WebP picture
 
 ## appearance.add_wallpaper [file:/etc/passwd]
-refused: choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video
+refused: choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video
 
 ## appearance.remove_wallpaper [file:/data/me.png]
 refused: only a wallpaper that you have added can be removed
@@ -1167,7 +1167,7 @@ refused: only a wallpaper that you have added can be removed
 refused: only a wallpaper that you have added can be removed
 
 ## appearance.add_wallpaper [file:/data/text.png]
-refused: choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video
+refused: choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video
 
 ## apps.open [id:../x]
 refused: "../x" is not the name of an app

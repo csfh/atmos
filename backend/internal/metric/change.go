@@ -129,7 +129,7 @@ func offers(options []Option, value any) bool {
 }
 
 // errOther is told beside the setting, which shows its value.
-var errOther = errors.New("it changed to another value than the one you chose")
+var errOther = errors.New("it changed to a different value than the one you chose")
 
 // settle reads until the machine has the value. Many things take a moment.
 func (e *Engine) settle(m Metric, want any) (sample, error) {

@@ -190,7 +190,7 @@ func (c converter) convert(h *Host, from string, ours map[string]bool) (made, er
 		return made{}, err
 	}
 	if info, err := os.Stat(part); err != nil || info.Size() == 0 {
-		return made{}, errors.Join(errors.New("nothing came out"), err)
+		return made{}, errors.Join(errors.New("the converted file is empty"), err)
 	}
 	_ = os.Chtimes(part, was.ModTime(), was.ModTime())
 	if err := os.Rename(part, to); err != nil {

@@ -132,11 +132,11 @@ func volume(h *Host, device string) (percent float64, muted bool, err error) {
 	}
 	fields := strings.Fields(out)
 	if len(fields) < 2 || fields[0] != "Volume:" {
-		return 0, false, fmt.Errorf("wpctl said %q", strings.TrimSpace(out))
+		return 0, false, fmt.Errorf("wpctl gave an unexpected answer: %q", strings.TrimSpace(out))
 	}
 	v, err := strconv.ParseFloat(fields[1], 64)
 	if err != nil {
-		return 0, false, fmt.Errorf("wpctl said %q", strings.TrimSpace(out))
+		return 0, false, fmt.Errorf("wpctl gave an unexpected answer: %q", strings.TrimSpace(out))
 	}
 	return math.Round(v * 100), strings.Contains(out, "[MUTED]"), nil
 }

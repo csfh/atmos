@@ -274,6 +274,7 @@ impl AppState {
         let begins = |with: &str| reason.strip_prefix(with).is_some_and(|rest| rest.starts_with(' '));
         begins(&format!("a {called}"))
             || begins(&format!("the {called}"))
+            || (field.name == "file" && begins("choose"))
             || (!field.secret
                 && !typed.is_empty()
                 && (begins(typed)

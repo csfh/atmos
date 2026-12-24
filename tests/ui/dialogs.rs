@@ -369,7 +369,12 @@ fn a_typed_path_is_explained() {
 #[test]
 fn a_wrong_path_is_marked() {
     let save = "omafile.save button";
-    for why in ["~/shut/a.md doesn't exist", "access to ~/shut/a.md was denied", "access to ~/shut was denied"] {
+    for why in [
+        "~/shut/a.md doesn't exist",
+        "access to ~/shut/a.md was denied",
+        "access to ~/shut was denied",
+        "choose a PNG, JPEG, or WebP picture",
+    ] {
         let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
         rt.poll = Some(atmos::live::poll);
         // The desktop refuses, as here a second one.

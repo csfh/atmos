@@ -314,7 +314,7 @@ func shown(h *Host, property, name string, args ...string) (string, error) {
 			return v, nil
 		}
 	}
-	return "", fmt.Errorf("%s does not say %s", name, property)
+	return "", fmt.Errorf("%s doesn't report %s", name, property)
 }
 
 func unitProperty(h *Host, unit, property string) (string, error) {
@@ -403,6 +403,8 @@ func accountOf(h *Host, id string) ([]string, error) {
 
 const pictureLimit = 5 << 20
 
+var errNoPicture = errors.New("choose a PNG, JPEG, or WebP picture")
+
 func setPicture(h *Host, file string) error {
 	file, err := chosen(h, file)
 	if err != nil {
@@ -412,7 +414,10 @@ func setPicture(h *Host, file string) error {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() || info.Size() > pictureLimit {
+	if !info.Mode().IsRegular() {
+		return errNoPicture
+	}
+	if info.Size() > pictureLimit {
 		return errors.New("choose a picture of up to 5 MB")
 	}
 	data, err := os.ReadFile(h.Path(file))
@@ -420,7 +425,7 @@ func setPicture(h *Host, file string) error {
 		return err
 	}
 	if !isPicture(data) {
-		return errors.New("that is not a PNG, JPEG, WebP or GIF picture")
+		return errNoPicture
 	}
 	for _, name := range []string{".face", ".face.icon"} {
 		if err := h.Edit(h.Home(name), func(string) (string, error) { return string(data), nil }); err != nil {

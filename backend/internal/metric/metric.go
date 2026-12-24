@@ -189,7 +189,7 @@ func (m Metric) verify(s sample) error {
 			return fmt.Errorf("the callback returned %v for %q: %w", v, key, err)
 		}
 		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
-			return fmt.Errorf("%q is not one of its options", v)
+			return fmt.Errorf("%q is not one of the options", v)
 		}
 	}
 	return nil
@@ -238,19 +238,19 @@ func (m Metric) accept(v any) (any, error) {
 			return n, nil
 		}
 		if n < m.Min || n > m.Max {
-			return nil, fmt.Errorf("%v is not between %v and %v", n, m.Min, m.Max)
+			return nil, fmt.Errorf("the value must be from %v to %v", m.Min, m.Max)
 		}
 		// Through text, so that 0.1 steps don't gather noise.
 		n, _ = strconv.ParseFloat(strconv.FormatFloat(m.Min+math.Round((n-m.Min)/m.Step)*m.Step, 'f', 6, 64), 64)
 		return n, nil
 	case KindChoice:
 		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
-			return nil, fmt.Errorf("%q is not one of its options", v)
+			return nil, fmt.Errorf("%q is not one of the options", v)
 		}
 	case KindText:
 		text := v.(string)
 		if strings.ContainsFunc(text, unicode.IsControl) {
-			return nil, errors.New("it must be one line")
+			return nil, errors.New("enter a single line of text")
 		}
 		if m.Check != nil {
 			return v, m.Check(text)

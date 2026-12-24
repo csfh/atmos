@@ -318,7 +318,7 @@ func addWallpaper(h *Host, file string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() || !slices.Contains(pictures, strings.ToLower(path.Ext(file))) || !showable(h.Path(file)) {
-		return errors.New("choose a JPEG, PNG, WebP or GIF picture, or an MP4 or WebM video")
+		return errors.New("choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video")
 	}
 	own, err := ownWallpapers(h)
 	if err != nil {

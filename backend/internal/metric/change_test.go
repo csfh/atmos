@@ -141,7 +141,7 @@ func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	lamp := b.level(false).(Level)
 	lamp.Write = func(_ *Host, v float64) error { return b.set(50 * math.Round(v/50)) }
 	e := running(t, store, lamp)
-	wants(t, e.Set("a.level", 60.0), "changed to another value")
+	wants(t, e.Set("a.level", 60.0), "changed to a different value")
 	wants(t, e.Set("a.level", 65.0), "the change had no effect")
 	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.level", Was: "0", Now: "50"}}) {
 		t.Errorf("changed: %v %v", changed, err)
@@ -176,8 +176,8 @@ func TestSetRefusesWhatDoesNotFit(t *testing.T) {
 		want  string
 	}{
 		{"a.none", true, "unknown metric"}, {"a.fixed", false, "can't be changed"}, {"a.level", "5", "not a finite number"},
-		{"a.level", 101.0, "not between"}, {"a.theme", "z", "not available here"}, {"a.theme", "y", "no paint"},
-		{"a.host", "y", "bad name"}, {"a.host", "a\nb", "one line"}, {"a.crash", true, "crashed: boom"},
+		{"a.level", 101.0, "must be from"}, {"a.theme", "z", "not available here"}, {"a.theme", "y", "no paint"},
+		{"a.host", "y", "bad name"}, {"a.host", "a\nb", "single line"}, {"a.crash", true, "crashed: boom"},
 	} {
 		wants(t, e.Set(c.name, c.value), c.want)
 	}
@@ -432,7 +432,7 @@ func TestRunSaysWhyItFailed(t *testing.T) {
 	_, err = (&Host{}).run(Do{Name: "sh", Args: []string{"-c", "sleep 5"}, Within: 50 * time.Millisecond})
 	wants(t, err, "did not answer")
 	_, err = (&Host{}).run(Do{Name: "sh", Args: []string{"-c", "exit 3"}, Within: time.Second})
-	wants(t, err, "no reason was given: sh ended with exit status 3")
+	wants(t, err, "sh failed without giving a reason (exit status 3)")
 	_, err = (&Host{}).run(Do{Name: "no-such-program", Within: time.Second})
 	wants(t, err, "not installed")
 	out, err := (&Host{}).run(Do{Name: "cat", Input: "secret", Within: time.Second})

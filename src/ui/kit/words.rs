@@ -34,7 +34,7 @@ pub fn together(words: &str) -> String {
 /// never more than fits beside a control in the narrowest window, and leaves no single word of them.
 fn more_together(rest: &str, mut end: String) -> String {
     const TEXT: usize = 40;
-    const ENOUGH: usize = 16;
+    const ENOUGH: usize = 14;
     const MOST: usize = 20;
     if rest.chars().count() + end.chars().count() < TEXT {
         return rest.to_string() + &end;

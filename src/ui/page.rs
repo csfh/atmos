@@ -432,6 +432,10 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             false => skeleton_row(u, metric, label, hint),
         };
     }
+    // Several that lack the same have one line instead. This one keeps what it is for, and its height.
+    if let Some(why) = pages::lacks(s, metric) {
+        return value_row(u, key, label, hint, &pages::absent(why), false);
+    }
     let now = s.metrics.get(metric);
     let progress = Progress::of(u, [key]);
     let remark = remark(now);

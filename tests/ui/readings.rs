@@ -223,6 +223,28 @@ fn a_machine_without_a_touchpad_says_so_once() {
     assert_eq!(said(old), (false, 1));
 }
 
+/// Swiping on a touchpad has a switch only where there is one, as the settings on Input. The row is as high in
+/// either case, so nothing moves once that is known.
+#[test]
+fn there_is_no_swiping_without_a_touchpad() {
+    assert!(atmos::pages::metrics(Hub::Workspaces).contains(&Metric::InputDevices), "nobody would know");
+    let open = |kind: &str| {
+        let mut s = machine(Hub::Workspaces);
+        let rows = vec![json!({"id": "a", "name": "A", "kind": kind})];
+        s.metrics.put(Metric::InputDevices, Reading { rows, ..reading(State::Ok, []) });
+        app(s, (1040.0, 2000.0))
+    };
+    let (with, without) = (open("Touchpad"), open("Mouse"));
+    let says = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "No touchpad");
+    let switch = |rt: &Runtime<AppState>| {
+        let of = |e: &rune::ElementInfo| e.role == "switch" && e.path.contains("/workspaces.swipe");
+        rt.elements().iter().any(of)
+    };
+    assert_eq!((says(&with), switch(&with)), (false, true));
+    assert_eq!((says(&without), switch(&without)), (true, false));
+    assert_eq!(rect_of(&with, "/workspaces.swipe"), rect_of(&without, "/workspaces.swipe"));
+}
+
 /// Why something isn't there is said plainly, and what needs an adapter can't be pressed without.
 #[test]
 fn what_is_not_there_is_said_plainly() {

@@ -23,14 +23,24 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
     }
 }
 
+/// What tells whether this machine has what a setting is for, where the setting doesn't say so itself.
+pub fn shown_by(metric: Metric) -> Option<Metric> {
+    use Metric as M;
+    let touchpad = matches!(
+        metric,
+        M::InputTouchpadNaturalScroll
+            | M::InputTapToClick
+            | M::InputDisableWhileTyping
+            | M::InputTouchpadScrollFactor
+            | M::WorkspacesSwipe
+    );
+    touchpad.then_some(M::InputDevices)
+}
+
 /// What this machine doesn't have, for a setting that is there all the same. It says so only once
 /// that is known.
 pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
     use Metric as M;
-    let touchpad = matches!(
-        metric,
-        M::InputTouchpadNaturalScroll | M::InputTapToClick | M::InputDisableWhileTyping | M::InputTouchpadScrollFactor
-    );
     const NONE: &str = "no touchpad";
     let none = || {
         // Until the devices are read, it is as it was the last time.
@@ -41,7 +51,7 @@ pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
             && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
     };
-    (touchpad && none()).then_some(NONE)
+    (shown_by(metric).is_some() && none()).then_some(NONE)
 }
 
 /// Whether a setting is in a list instead, for each of several that have it.

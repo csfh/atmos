@@ -867,10 +867,17 @@ fn a_profile_and_a_file_are_taken_back() {
         let back = format!("Your settings are back to how they were before you used the {of}");
         assert_eq!(rt.state.toasts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), [&back]);
         assert!(!says(&rt, "2 settings changed."), "its row says what isn't so any more");
+        let title = if hub == Hub::Omafile { "Load settings from a file" } else { "Profiles" };
+        let titled = |rt: &Runtime<AppState>| {
+            let about = rt.elements().into_iter().filter(|e| e.path.contains("/toast ") && e.path.ends_with("/about"));
+            about.filter_map(|e| e.text).collect::<Vec<_>>()
+        };
+        assert_eq!(titled(&rt), [title]);
 
         ctrl_z(&mut rt, true);
         assert_eq!(asked(&mut rt), used, "the same again, by the same name");
         answer(&mut rt, "2 settings changed.");
+        assert_eq!(titled(&rt), [title], "redoing is told as undoing is");
         // What couldn't be put back is told.
         ctrl_z(&mut rt, false);
         asked(&mut rt);

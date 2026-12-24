@@ -244,7 +244,10 @@ pub fn toasts(u: &Ui) -> Option<El> {
 fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
     const CLOSE: f32 = 24.0;
     let p = u.p;
-    let about = pages::place_of(toast.hub, &toast.key).map_or(toast.hub.label(), |(name, _)| name);
+    // What takes a settings file back has no row of its own. It is told as using it is.
+    let back = toast.key.starts_with(Action::ProfilesRestore.name());
+    let of = if back { Action::OmafileUse.name() } else { &toast.key };
+    let about = pages::place_of(toast.hub, of).map_or(toast.hub.label(), |(name, _)| name);
     let (glyph, color) = if toast.failed { (&icons::ALERT, p.danger) } else { (&icons::CHECK, p.ok) };
     let (key, shown) = (toast.key.clone(), toast.clone());
     // Which page it was is known. That it was the wrong one may not have been.

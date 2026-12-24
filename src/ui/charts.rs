@@ -9,7 +9,7 @@ use crate::metrics::{History, Metric, State, Unit, Value};
 use crate::prefs::Room;
 use crate::state::{AppState, Span};
 use crate::theme::{LINES, type_};
-use crate::ui::kit::{Ringed, Ui, card, floating, heard, placeholder, pops, skeleton_line, told_whole};
+use crate::ui::kit::{Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, told_whole};
 
 const HEIGHT: f32 = 72.0;
 const W: f32 = 720.0;
@@ -24,10 +24,18 @@ const DOT: f32 = 9.0;
 /// One line of a chart: what it is of, and its points as in [`History::points`].
 type Line<'a> = (&'a str, &'a [[f64; 4]]);
 
-/// Charts below each other. Tab stops at one of them, Up and Down go to the others, and Left and
-/// Right are for the readings of the one with the focus.
-pub fn together(charts: Vec<El>) -> El {
-    col().key("charts").w_full().gap(space::S3).role("list").label("Charts").focus_group().children(charts)
+/// A page of this width has two charts beside each other.
+pub const PAIRED: f32 = 980.0;
+
+/// How many charts are beside each other.
+fn beside_each_other(u: &Ui) -> usize {
+    if u.page >= PAIRED { 2 } else { 1 }
+}
+
+/// Charts below each other, or in pairs. Tab stops at one of them, Up and Down go through the others in the
+/// order they are read, and Left and Right are for the readings of the one with the focus.
+pub fn together(u: &Ui, charts: Vec<El>) -> El {
+    grid("charts", beside_each_other(u), charts).role("list").label("Charts").focus_group()
 }
 
 /// The metric now and its line over the chosen span. What the pointer or the keyboard is on is told
@@ -192,7 +200,9 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
             .child(col().key("over-time").grow(1.0).min_w(0.0).gap(6.0).child(plot).child(axis)),
     );
     // Names start below each other, in two columns where the longest fit into them.
-    let columns = if (u.page - 2.0 * CARD_PAD - space::S3) / 2.0 >= COLUMN { 2 } else { 1 };
+    let charts = beside_each_other(u) as f32;
+    let width = (u.page - (charts - 1.0) * space::S3) / charts;
+    let columns = if (width - 2.0 * CARD_PAD - space::S3) / 2.0 >= COLUMN { 2 } else { 1 };
     let legend = || col().key("legend").w_full().gap(space::S1);
     if reading {
         // The names of its lines will take this many rows.
@@ -251,7 +261,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         .on_key(move |s: &mut AppState, ev: &KeyEvent, _: &mut Tx| read_on(s, metric, ev))
         // Only heard, as the card is only seen.
         .child(heard(spoken.unwrap_or_default()));
-    Some(col().key(format!("{key} place")).w_full().child(chart))
+    // As high as the one beside it.
+    Some(col().key(format!("{key} place")).w_full().child(chart.grow(1.0)))
 }
 
 /// A key for the chart that has the focus: from reading to reading, or to the first and the last.

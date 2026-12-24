@@ -26,7 +26,9 @@ use crate::ui::kit::{
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
+/// The most that a page takes of a wide window, and the one with the charts.
 pub const PAGE: f32 = 720.0;
+pub const WIDE: f32 = 1104.0;
 
 /// Keyed by hub, so each one opens at its top.
 pub fn page(u: &Ui) -> El {
@@ -60,7 +62,7 @@ pub fn page(u: &Ui) -> El {
                 .pt(space::S6)
                 .pb(40.0)
                 .items_center()
-                .child(col().key("page").w_full().max_w(PAGE).child(body)),
+                .child(col().key("page").w_full().max_w(if u.page > PAGE { WIDE } else { PAGE }).child(body)),
         )
 }
 
@@ -142,7 +144,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
             continue;
         }
         if !charted.is_empty() {
-            shown.push(charts::together(std::mem::take(&mut charted)));
+            shown.push(charts::together(u, std::mem::take(&mut charted)));
         }
         if let Item::List(list) = item
             && list.table() == Some(Metric::DisplaysConnected)
@@ -193,7 +195,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> El {
     }
     close(&mut shown, &mut gathered);
     if !charted.is_empty() {
-        shown.push(charts::together(charted));
+        shown.push(charts::together(u, charted));
     }
     let body = col().key("body").w_full().gap(space::S3).children(shown.into_iter().map(makes_way));
     let body = body.on_hover_change(|s: &mut AppState, inside, _| {

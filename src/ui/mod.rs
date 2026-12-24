@@ -34,12 +34,14 @@ const FOLD: f32 = 760.0;
 /// What a page needs to be laid out well.
 const LEAST: (f32, f32) = (560.0, 300.0);
 
-/// How wide the page is in a window of this width, with lines as thick as `hair`. It is worked out rather
+/// How wide this page is in a window of this width, with lines as thick as `hair`. It is worked out rather
 /// than measured: Rune builds a view again only twice for what it measures, so when the text size, the
 /// sidebar and the page each waited for the one before, the page kept what suited the last size.
-pub fn page_width(window: f32, hair: f32) -> f32 {
+pub fn page_width(hub: Hub, window: f32, hair: f32) -> f32 {
     let sidebar = if window < FOLD { RAIL } else { SIDEBAR };
-    (window - sidebar - hair - 2.0 * space::S6).clamp(0.0, page::PAGE)
+    let room = (window - sidebar - hair - 2.0 * space::S6).max(0.0);
+    // Lines of text are read best when they aren't long. Charts are looked at beside each other.
+    if hub == Hub::Monitor && room >= charts::PAIRED { room.min(page::WIDE) } else { room.min(page::PAGE) }
 }
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
@@ -64,7 +66,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
     let narrow = width < FOLD;
     let over = narrow && searching;
-    let u = Ui { s, p, cx, zoom, page: page_width(width, p.hair), layer: RefCell::default() };
+    let u = Ui { s, p, cx, zoom, page: page_width(s.active_hub, width, p.hair), layer: RefCell::default() };
 
     s.pictures.borrow_mut().turn_to(s.active_hub);
     let page = page::page(&u);

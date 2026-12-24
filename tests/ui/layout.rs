@@ -753,10 +753,12 @@ fn a_window_that_changes_its_size_lands_at_once() {
 /// How wide the page is said to be is how wide it is.
 #[test]
 fn the_width_of_the_page_is_known() {
-    for size in [(480.0, 720.0), (759.0, 720.0), (760.0, 720.0), (900.0, 720.0), (1600.0, 720.0)] {
-        let rt = app(machine(Hub::Home), size);
-        let (said, is) = (atmos::ui::page_width(size.0, 1.0), rect_of(&rt, "/page-gutter/page")[2]);
-        assert!((said - is).abs() < 0.1, "{size:?}: {said}, but it is {is}");
+    for hub in [Hub::Home, Hub::Monitor] {
+        for width in [480.0, 759.0, 760.0, 900.0, 1200.0, 1300.0, 1600.0] {
+            let rt = app(machine(hub), (width, 720.0));
+            let (said, is) = (atmos::ui::page_width(hub, width, 1.0), rect_of(&rt, "/page-gutter/page")[2]);
+            assert!((said - is).abs() < 0.1, "{hub:?} in {width}: {said}, but it is {is}");
+        }
     }
 }
 

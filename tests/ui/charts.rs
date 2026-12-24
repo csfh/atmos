@@ -222,6 +222,39 @@ fn a_chart_keeps_its_height_when_it_is_read() {
     }
 }
 
+/// A wide window has the charts in pairs, each as high as the one beside it, and the keyboard goes
+/// through all of them.
+#[test]
+fn charts_are_in_pairs_where_there_is_room() {
+    for (width, pairs) in [(1040.0, false), (1300.0, true), (1600.0, true), (2900.0, true)] {
+        let mut rt = app(machine(Hub::Monitor), (width, 3000.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let all = rt.elements();
+        let cards: Vec<_> =
+            all.iter().filter(|e| e.path.contains("/charts/") && e.path.ends_with(" card")).map(|e| e.rect).collect();
+        assert!(cards.len() > 6, "{}", cards.len());
+        for two in cards.chunks_exact(2) {
+            let ([x, y, w, h], [x2, y2, w2, h2]) = (two[0], two[1]);
+            if pairs {
+                assert!(y == y2 && (h - h2).abs() < 0.1 && (w - w2).abs() < 0.1, "{width}: {two:?}");
+                assert!((x2 - x - w - 12.0).abs() < 0.1, "{width}: {two:?}");
+            } else {
+                assert!(x == x2 && y2 > y + h, "{width}: {two:?}");
+            }
+        }
+        press(&mut rt, "span-Day");
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        let mut visited = std::collections::BTreeSet::new();
+        for _ in &cards {
+            visited.extend(rt.elements().into_iter().find(|e| e.focused).map(|e| e.path));
+            key(&mut rt, Key::Down);
+            settle(&mut rt);
+        }
+        assert_eq!(visited.len(), cards.len(), "{width}: {visited:?}");
+    }
+}
+
 /// How far back the charts go is chosen on the line of their title, at every size.
 #[test]
 fn the_span_is_beside_its_title() {

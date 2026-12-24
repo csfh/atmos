@@ -186,7 +186,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     settle(&mut rt);
     right_click(&mut rt, "network.address value");
     assert_eq!(can(&rt), ["Copy"]);
-    press(&mut rt, "edit-copy");
+    press(&mut rt, "edit-copy-0");
     assert_eq!(held(&clipboard), "two words");
     assert!(rt.state.copying.is_none());
 
@@ -208,7 +208,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     assert_eq!((held(&clipboard).as_str(), rt.state.copying.is_none()), ("two", true));
 
     right_click(&mut rt, &format!("{} outcome", Metric::NetworkDns.name()));
-    press(&mut rt, "edit-copy");
+    press(&mut rt, "edit-copy-0");
     assert_eq!(held(&clipboard), "The change of this was not allowed by it.");
 
     // Escape and a press beside it close it, and change nothing.
@@ -224,4 +224,43 @@ fn a_text_can_be_copied_with_the_mouse() {
         settle(&mut rt);
         assert!(rt.state.copying.is_none() && rt.state.active_hub == Hub::Network);
     }
+}
+
+/// Any entry of a list, by its name or by what stands below it. The row that the menu is about is lit.
+#[test]
+fn an_entry_of_a_list_can_be_copied() {
+    let (mut rt, clipboard) = window(Hub::Software, (1040.0, 900.0));
+    let long = "a-package-with-a-name-that-is-much-too-long-to-be-shown-in-full-beside-its-version-and-its-size-here";
+    let row =
+        |name: &str, about: &str| json!({"name": name, "version": "1", "about": about, "size": 1.0, "source": "x"});
+    let rows = [row(long, "What it is for"), row("silent", "")];
+    let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    rt.state.metrics.put(Metric::SoftwarePackages, read);
+    rt.invalidate();
+    settle(&mut rt);
+    let key = format!("list software.packages {long}");
+    let fill = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.path.ends_with(&format!("/{key}"))).expect("no row").fill
+    };
+    let plain = fill(&rt);
+    right_click(&mut rt, &key);
+    assert_eq!(can(&rt), ["Copy name", "Copy details"]);
+    press(&mut rt, "edit-copy-0");
+    assert_eq!(held(&clipboard), long);
+    rt.pointer_move(5.0, 5.0);
+    settle(&mut rt);
+    assert_eq!(fill(&rt), plain);
+
+    right_click(&mut rt, &key);
+    rt.pointer_move(5.0, 5.0);
+    settle(&mut rt);
+    assert_ne!(fill(&rt), plain, "nothing shows which one it is about");
+    super::key(&mut rt, Key::Down);
+    super::key(&mut rt, Key::Down);
+    super::key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(held(&clipboard), "What it is for");
+
+    right_click(&mut rt, "list software.packages silent");
+    assert_eq!(can(&rt), ["Copy name"], "there is nothing below it");
 }

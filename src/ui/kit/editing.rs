@@ -239,14 +239,17 @@ fn show(u: &Ui, close: fn(&mut AppState), items: Vec<El>) {
     *u.top.borrow_mut() = Some(place);
 }
 
-/// The open menu of a text that can be read and copied.
+/// The open menu of a text, or of an entry of a list, that can be copied.
 #[derive(Clone, PartialEq, Debug)]
 pub struct CopyMenu {
-    /// What it copies.
-    text: String,
+    /// What it offers, and what each copies.
+    offers: Vec<(&'static str, String)>,
+    /// The row that it is about, if it is all of one.
+    pub row: Option<String>,
     /// Where in the window it was asked for.
     at: (f32, f32),
-    on: bool,
+    /// The highlighted offer.
+    on: Option<usize>,
 }
 
 /// Lets a text be selected and copied, by keys or in a menu. `words` are all of it, also where it is cut off.
@@ -269,41 +272,65 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 tx.select_all_text(own.clone());
                 words.clone()
             });
-            s.copying = Some(CopyMenu { text, at: (at.x, at.y), on: false });
+            s.copying = Some(CopyMenu { offers: vec![("Copy", text)], row: None, at: (at.x, at.y), on: None });
         })
+}
+
+/// Lets the name of an entry be copied, and what stands below it. While its menu is open the row is lit, to
+/// show which one that is about.
+pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El {
+    let offers = [("Copy name", name), ("Copy details", detail)];
+    let offers: Vec<_> = offers.into_iter().filter(|(_, text)| !text.trim().is_empty()).collect();
+    let offers: Vec<_> = offers.into_iter().map(|(does, text)| (does, text.to_string())).collect();
+    if offers.is_empty() {
+        return row;
+    }
+    let about = u.s.copying.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
+    let own = key.to_string();
+    let row = if about { row.fill(u.p.t.hover) } else { row };
+    row.on_secondary_press(move |s: &mut AppState, at, _: &mut Tx| {
+        s.copying = Some(CopyMenu { offers: offers.clone(), row: Some(own.clone()), at: (at.x, at.y), on: None });
+    })
 }
 
 /// The menu of a text while it is open, and where it points to.
 pub fn copy_menu(u: &Ui) -> Option<El> {
     let menu = u.s.copying.as_ref()?;
-    let item = item(u, ("Copy", "Ctrl+C", "edit-copy"), true, menu.on)
-        .on_press_tx(|s: &mut AppState, tx: &mut Tx| {
-            copy_text(s, tx);
-        })
-        .on_hover_change(|s: &mut AppState, inside, _| {
-            if let Some(menu) = &mut s.copying {
-                menu.on = inside;
-            }
-        });
-    show(u, |s| s.copying = None, vec![item]);
+    // The keys copy what is selected, and not a row.
+    let shortcut = if menu.row.is_none() { "Ctrl+C" } else { "" };
+    let items = menu.offers.iter().enumerate().map(|(i, (does, _))| {
+        let key = format!("edit-copy-{i}");
+        item(u, (*does, shortcut, &key), true, menu.on == Some(i))
+            .on_press_tx(move |s: &mut AppState, tx: &mut Tx| copy_offer(s, i, tx))
+            .on_hover_change(move |s: &mut AppState, inside, _| {
+                if let Some(menu) = &mut s.copying {
+                    menu.on = inside.then_some(i);
+                }
+            })
+    });
+    show(u, |s| s.copying = None, items.collect());
     let (x, y) = menu.at;
     Some(el().key(POINT).absolute(x / u.zoom, y / u.zoom).size(1.0, 1.0).a11y_hidden())
 }
 
-fn copy_text(s: &mut AppState, tx: &mut Tx) {
-    if let Some(menu) = s.copying.take() {
-        tx.copy(menu.text);
+fn copy_offer(s: &mut AppState, i: usize, tx: &mut Tx) {
+    if let Some((_, text)) = s.copying.take().and_then(|menu| menu.offers.into_iter().nth(i)) {
+        tx.copy(text);
     }
 }
 
 /// Whether the open menu of a text took the key. Any that it has no use for closes it.
 pub fn copy_menu_hears(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(menu) = &mut s.copying else { return false };
-    match ev.key {
-        Key::Modifier { .. } => return false,
-        Key::Down | Key::Up | Key::Home | Key::End => menu.on = true,
-        Key::Enter if menu.on => copy_text(s, tx),
-        Key::Escape => s.copying = None,
+    let last = menu.offers.len() - 1;
+    match (&ev.key, menu.on) {
+        (Key::Modifier { .. }, _) => return false,
+        (Key::Down, Some(on)) => menu.on = Some((on + 1).min(last)),
+        (Key::Up, Some(on)) => menu.on = Some(on.saturating_sub(1)),
+        (Key::Down | Key::Home, _) => menu.on = Some(0),
+        (Key::Up | Key::End, _) => menu.on = Some(last),
+        (Key::Enter, Some(on)) => copy_offer(s, on, tx),
+        (Key::Escape, _) => s.copying = None,
         _ => {
             s.copying = None;
             return false;

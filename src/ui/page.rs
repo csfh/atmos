@@ -17,12 +17,12 @@ use crate::state::{AppState, Dialog, Lever, Step, Target};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
-    TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_row,
-    copy_button, faint, field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row, makes_way, marked,
-    maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width,
-    segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards, skeleton_items, skeleton_row,
-    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
-    value_text, words_row,
+    TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_entry,
+    copied_row, copy_button, faint, field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row,
+    makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows,
+    safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
+    skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch,
+    typed_value, value_box, value_row, value_text, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1270,7 +1270,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         }
         _ => row,
     };
-    let mut out = vec![row];
+    // Whoever looks one up or types it into a terminal needs its name as it is.
+    let mut out = vec![copied_entry(u, &safe(&key), &entry.title, &kit::bare(&entry.detail), row)];
     if several {
         for one in &entry.picks {
             // Who searched for it is led to the first.

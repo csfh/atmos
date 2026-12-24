@@ -144,6 +144,55 @@ fn an_opened_page_scrolls_with_the_keys() {
     assert!(rt.state.overlay.is_some());
 }
 
+/// Up and Down scroll a page, whether nothing on it has the focus or a button. In the sidebar they open the next
+/// one, and a menu keeps them.
+#[test]
+fn arrows_read_the_page() {
+    let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let go = |rt: &mut Runtime<AppState>, to: Key| {
+        key(rt, to);
+        settle(rt);
+        (rt.state.active_hub, rt.state.scrolled.get()[0])
+    };
+    let at = |y: f32| (Hub::Network, y);
+    assert_eq!(go(&mut rt, Key::Up), at(0.0));
+    assert_eq!(go(&mut rt, Key::Down), at(60.0));
+    // However quickly they follow each other, each one counts.
+    for _ in 0..3 {
+        key(&mut rt, Key::Down);
+        for _ in 0..2 {
+            rt.frame(1.0 / 60.0);
+        }
+    }
+    settle(&mut rt);
+    assert_eq!(rt.state.scrolled.get()[0], 240.0);
+    assert_eq!(go(&mut rt, Key::Up), at(180.0));
+    // What was scrolled otherwise since is where it goes on from.
+    assert_eq!(go(&mut rt, Key::Home), at(0.0));
+    assert_eq!(go(&mut rt, Key::Down), at(60.0));
+    let (_, end) = go(&mut rt, Key::End);
+    assert_eq!(go(&mut rt, Key::Down), at(end));
+    assert_eq!(go(&mut rt, Key::Up), at(end - 60.0));
+
+    let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    for _ in 0..90 {
+        if focused(&rt).is_none_or(|key| !key.ends_with(" button")) {
+            key(&mut rt, Key::Tab);
+        }
+    }
+    settle(&mut rt);
+    let (on, from) = (focused(&rt).unwrap(), rt.state.scrolled.get()[0]);
+    assert!(on.ends_with(" button"), "{on}");
+    assert_eq!((go(&mut rt, Key::Down), focused(&rt)), (at(from + 60.0), Some(on)));
+    press(&mut rt, "nav-network");
+    assert_eq!(go(&mut rt, Key::Down).0, Hub::ALL[Hub::ALL.iter().position(|&hub| hub == Hub::Network).unwrap() + 1]);
+}
+
 /// Enter presses what has the focus, as Space does, but for what is only disabled for now.
 #[test]
 fn enter_presses_what_has_the_focus() {
@@ -345,9 +394,10 @@ fn what_is_shown_has_the_focus() {
     key(&mut rt, Key::End);
     settle(&mut rt);
     assert!(rt.state.scrolled.get()[0] > 0.0, "End goes to the end of the page");
-    key(&mut rt, Key::Down);
+    let end = rt.state.scrolled.get()[0];
+    key(&mut rt, Key::Up);
     settle(&mut rt);
-    assert_ne!(rt.state.active_hub, Hub::Security, "Down goes to the next page");
+    assert_eq!((rt.state.active_hub, rt.state.scrolled.get()[0]), (Hub::Security, end - 60.0), "Up reads on");
 }
 
 /// A tooltip waits until the pointer rests. The next one doesn't, if the pointer comes from one: along

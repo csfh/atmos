@@ -12,8 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::tok::space;
 use rune::{
-    Color, Curve, Cx, El, Key, KeyEvent, Mods, Phase, PointerButton, ScrollSpec, Side, Tx, col, el, icon, row, text,
-    text_input,
+    Color, Curve, Cx, El, Key, KeyEvent, Mods, Phase, PointerButton, ScrollSpec, Side, Spring, Tx, col, el, icon, row,
+    text, text_input,
 };
 
 use crate::hub::{Hub, NavGroup};
@@ -643,12 +643,31 @@ fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// Scrolls the page a little with an arrow, wherever in it the focus is. Pressed again before it is there, it
+/// goes on from where it was going.
+fn nudge(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    /// About a row of settings.
+    const STEP: f32 = 60.0;
+    if ev.mods != Mods::default() || s.overlay.is_some() {
+        return false;
+    }
+    let [at, most] = s.scrolled.get();
+    let under_way = |&(from, to): &(f32, f32)| from.min(to) < at && at < from.max(to);
+    let from = s.gliding.filter(under_way).map_or(at, |(_, to)| to);
+    let to = (from + if ev.key == Key::Down { STEP } else { -STEP }).clamp(0.0, most.max(0.0));
+    s.gliding = Some((at, to));
+    tx.scroll_to_with(format!("page-scroll-{}", s.active_hub.slug()), 0.0, to, Spring::new(0.18, 0.0));
+    true
+}
+
 /// Window shortcuts, the ones the Keybindings hub lists.
 pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     note_tab(s, ev, tx);
-    // Arrows walk the list unless a control in the page has them.
-    let in_list = focused(tx).is_none_or(|key| key.contains("nav-"));
-    if in_list && scroll(s, ev, tx) {
+    let focused = focused(tx);
+    let in_page = focused.is_some_and(|key| !key.contains("nav-"));
+    // In the sidebar and in a search, arrows walk the list. Whoever is anywhere else reads the page.
+    let in_list = !in_page && (focused.is_some() || s.searching());
+    if !in_page && scroll(s, ev, tx) {
         return true;
     }
     match &ev.key {
@@ -667,6 +686,7 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(false, tx.key_repeat()),
         Key::Down if in_list => return step(s, 1, tx),
         Key::Up if in_list => return step(s, -1, tx),
+        Key::Down | Key::Up => return nudge(s, ev, tx),
         _ => return false,
     }
     // Whoever works from the keyboard doesn't wait for anything to move.

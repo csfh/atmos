@@ -137,6 +137,7 @@ impl AppState {
             self.listed.clear();
             self.starred = false;
             self.measured.clear();
+            self.gliding = None;
             self.hovered = None;
             self.by_keys = false;
             self.charted = None;

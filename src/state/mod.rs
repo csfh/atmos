@@ -104,6 +104,8 @@ pub struct AppState {
     pub stepping: bool,
     /// How far the page is scrolled, and how far it can be. The view keeps it current.
     pub scrolled: Rc<Cell<[f32; 2]>>,
+    /// From where to where an arrow last scrolled it.
+    pub gliding: Option<(f32, f32)>,
     /// How far it was scrolled a frame ago.
     pub scrolled_before: f32,
     /// How far to scroll the page that was gone back to.
@@ -270,6 +272,7 @@ impl Default for AppState {
             stepping: false,
             scrolled: Rc::default(),
             scrolled_before: 0.0,
+            gliding: None,
             resume: None,
             overlay: None,
             found_row: None,

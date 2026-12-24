@@ -237,7 +237,7 @@ fn the_pages_go_round() {
         let keys: &[(Key, Key)] = if in_sidebar {
             &[(Key::Down, Key::Up), (Key::Right, Key::Left), (Key::Command('j'), Key::Command('k'))]
         } else {
-            &[(Key::Down, Key::Up), (Key::Command('j'), Key::Command('k'))]
+            &[(Key::Command('j'), Key::Command('k'))]
         };
         for (next, before) in keys {
             let mut rt = app(machine(last), (1040.0, 720.0));

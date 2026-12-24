@@ -78,13 +78,13 @@ const ALSO: &[(&str, &str)] = &[
     ("chart cpu.usage", "cpu high"),
     ("chart network.sent", "bandwidth upload"),
     ("chart network.received", "bandwidth download"),
-    ("chart memory.usage", "ram free"),
+    ("chart memory.usage", "ram free full"),
     ("chart gpu.usage", "gpu"),
     ("chart gpu.power", "gpu watts"),
-    ("chart sensors.temperature", "heat cpu processor gpu"),
-    ("chart sensors.fans", "speed rpm cooling"),
-    ("list sensors.temperature", "heat hot cpu processor gpu"),
-    ("list sensors.fans", "rpm cooling noise noisy"),
+    ("chart sensors.temperature", "heat overheating cpu processor gpu"),
+    ("chart sensors.fans", "speed rpm cooling loud"),
+    ("list sensors.temperature", "heat hot overheating cpu processor gpu"),
+    ("list sensors.fans", "rpm cooling noise noisy loud"),
     ("list gpu.memory_used", "vram gpu video"),
     ("list system.processes", "processes task manager kill force quit slow lag frozen hangs running using memory"),
     ("list network.listening", "open ports in use using listening docker container"),
@@ -98,15 +98,15 @@ const ALSO: &[(&str, &str)] = &[
     ("wallpapers", "background picture image"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
     ("appearance.dark", "light mode theme"),
-    ("appearance.text_size", "font size bigger larger"),
+    ("appearance.text_size", "font size bigger larger tiny small everything"),
     ("appearance.font", "typeface fonts"),
     ("system.boot_colors", "plymouth splash"),
     ("displays.night_light", "blue light mode eye strain redshift warm"),
     ("displays.brightness", "screen monitor backlight dim darker brighter"),
     ("list displays.connected Resolution", "screen monitor 4k"),
     ("list displays.connected Refresh rate", "screen monitor hz hertz frequency 60hz 120hz 144hz 165hz 240hz"),
-    ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom"),
-    ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn"),
+    ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom tiny small bigger everything"),
+    ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn upside down"),
     ("windows.corners", "rounded radius"),
     ("windows.layout", "layout floating split snap"),
     ("windows.gaps_in", "spacing"),
@@ -117,16 +117,16 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.accent", "colour color highlight gtk"),
     ("themes", "palette colour"),
     // Input
-    ("input.sensitivity", "mouse pointer cursor fast"),
+    ("input.sensitivity", "mouse pointer cursor fast slow"),
     ("input.left_handed", "right click"),
-    ("input.scroll_factor", "speed"),
+    ("input.scroll_factor", "speed mouse wheel fast slow"),
     ("input.touchpad_scroll_factor", "speed two finger"),
     ("input.repeat_rate", "typing speed"),
     ("input.natural_scroll", "direction reverse invert"),
     ("input.touchpad_natural_scroll", "direction reverse invert two finger"),
     ("workspaces.swipe", "gestures"),
-    ("input.layout", "language qwerty"),
-    ("input.caps_lock", "compose escape ctrl control accented letters characters umlauts"),
+    ("input.layout", "language qwerty second another switch"),
+    ("input.caps_lock", "compose escape ctrl control accented letters characters umlauts symbols euro sign"),
     ("accessibility.reduce_motion", "animations"),
     ("accessibility.cursor_size", "mouse pointer bigger larger"),
     ("accessibility.zoom", "magnifier"),
@@ -140,7 +140,8 @@ const ALSO: &[(&str, &str)] = &[
     ("audio.output", "output speakers headphones headset earphones earbuds"),
     ("audio.input", "input microphone headset"),
     ("audio.volume", "loud louder quiet quieter"),
-    ("audio.muted", "silence"),
+    ("audio.muted", "silence muted"),
+    ("audio.microphone_muted", "mic muted"),
     ("atmos.reset", "reset undo all restore original factory defaults"),
     ("audio.test_microphone", "mic check try speak voice"),
     ("audio.test", "speakers headphones try check hear no stereo left right"),
@@ -154,9 +155,9 @@ const ALSO: &[(&str, &str)] = &[
     ("network.gateway", "gateway"),
     ("network.dns", "servers resolver nameserver"),
     ("list network.vpns", "tailscale wireguard openvpn"),
-    ("network.speed_test", "bandwidth"),
+    ("network.speed_test", "bandwidth slow internet wifi"),
     ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify"),
-    ("power.profile", "performance battery mode saver saving eco economy"),
+    ("power.profile", "performance battery mode saver saving eco economy gaming games drain drains"),
     ("battery.charge", "percentage level"),
     ("battery.charge_limit", "battery health threshold"),
     ("power.suspend", "sleep hibernate"),
@@ -164,10 +165,10 @@ const ALSO: &[(&str, &str)] = &[
     ("power.restart", "reboot"),
     ("power.shut_down", "poweroff off turn halt"),
     ("system.restart_needed", "reboot"),
-    ("idle.suspend", "sleep"),
+    ("idle.suspend", "sleep never"),
     ("idle.screensaver_enabled", "screen saver"),
     ("idle.lock", "screen timeout off turn turns blank auto automatic automatically"),
-    ("idle.stay_awake", "caffeine sleep keep screen on turning"),
+    ("idle.stay_awake", "caffeine sleep never dont prevent keep screen on turning"),
     // Apps
     ("defaults.browser", "default web"),
     ("defaults.terminal", "default console shell"),
@@ -175,13 +176,13 @@ const ALSO: &[(&str, &str)] = &[
     ("defaults.agent", "default"),
     ("hooks.open_folder", "automation automate command event"),
     ("list apps.startup", "autostart startup boot apps programs login items"),
-    ("list software.packages", "uninstall remove apps"),
+    ("list software.packages", "uninstall remove apps programs"),
     // Admin
     ("system.hostname", "computer device name"),
     ("system.formats", "language locale region format 24 hour clock currency"),
-    ("system.timezone", "location change"),
-    ("system.network_time", "ntp time sync"),
-    ("system.snapshot", "take backup restore recovery rollback"),
+    ("system.timezone", "location change daylight saving summer clock wrong"),
+    ("system.network_time", "ntp time sync clock wrong"),
+    ("system.snapshot", "take backup recovery rollback"),
     ("system.kernel", "linux version"),
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
@@ -341,8 +342,19 @@ fn meant(query: &str) -> Vec<Found> {
     if any_called(&found, query) {
         return found;
     }
-    let about: Vec<&str> = query.split_whitespace().filter(|word| !ASIDE.contains(&&*word.to_lowercase())).collect();
-    let about = about.join(" ");
+    let without = |aside: fn(&str) -> bool| {
+        let about: Vec<&str> = query.split_whitespace().filter(|word| !aside(&word.to_lowercase())).collect();
+        about.join(" ")
+    };
+    // "Why does my screen turn off" is about a screen that turns off, not about any screen.
+    let asked = without(|word| ASKING.contains(&word));
+    if asked != query && !plain(&asked).is_empty() {
+        let named = fitting(&asked);
+        if any_called(&named, &asked) {
+            return named;
+        }
+    }
+    let about = without(is_aside);
     if about == query || plain(&about).is_empty() {
         return found;
     }
@@ -508,7 +520,7 @@ pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
     let found = ranked(s, query, |name| {
         let fits =
             |asked: &String| name.all.iter().any(|word| word.starts_with(asked.as_str()) || mistyped(asked, word));
-        let telling = |word: &String| word.chars().count() >= 3 && !ASIDE.contains(&word.as_str());
+        let telling = |word: &String| word.chars().count() >= 3 && !is_aside(word);
         match () {
             () if asked.iter().all(fits) => Some(0),
             () if name.own.iter().all(|word| asked.contains(word)) && name.own.iter().any(telling) => Some(1),
@@ -606,12 +618,21 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
     best
 }
 
+fn is_aside(word: &str) -> bool {
+    ASKING.contains(&word) || ASIDE.contains(&word)
+}
+
+/// What makes a question of what is looked for.
+const ASKING: &[&str] = &[
+    "a", "am", "an", "are", "can", "computer", "do", "does", "have", "how", "i", "is", "it", "laptop", "many", "much",
+    "my", "pc", "so", "the", "to", "what", "where", "which", "who", "why",
+];
+
 /// What says that somebody wants to do something, not what it is about.
 const ASIDE: &[&str] = &[
     "add",
     "adjust",
     "and",
-    "can",
     "change",
     "check",
     "choose",
@@ -624,12 +645,11 @@ const ASIDE: &[&str] = &[
     "for",
     "from",
     "get",
-    "how",
     "make",
     "manager",
-    "my",
     "not",
     "off",
+    "now",
     "open",
     "options",
     "preferences",
@@ -637,12 +657,9 @@ const ASIDE: &[&str] = &[
     "set",
     "setting",
     "settings",
-    "the",
     "too",
     "turn",
     "use",
-    "what",
-    "where",
     "with",
     "working",
 ];
@@ -651,7 +668,7 @@ const ASIDE: &[&str] = &[
 /// "change wallpaper" that is the wallpaper. The fewer places have a word, the more it tells.
 fn closest(query: &[String]) -> Vec<Found> {
     let mut fits = vec![0.0; PLACES.len()];
-    let telling = |word: &&String| word.chars().count() >= 3 && !ASIDE.contains(&word.as_str());
+    let telling = |word: &&String| word.chars().count() >= 3 && !is_aside(word);
     for asked in query.iter().filter(telling) {
         let has = |words: &[String]| words.iter().any(|word| word.starts_with(asked.as_str()));
         let part = |place: &Place| match () {
@@ -955,6 +972,34 @@ mod tests {
         assert_eq!(settings("bar position"), Some("Position"));
         // "Add" alone leads nowhere, and is no address.
         assert!(find("add printer").is_empty());
+    }
+
+    #[test]
+    fn a_question_leads_to_its_answer() {
+        for (query, hub, label) in [
+            ("what is my ip", Hub::Network, "IP address"),
+            ("why does my screen turn off", Hub::Idle, "Lock the screen after"),
+            ("why is my fan so loud", Hub::Monitor, "Fans"),
+            ("how much ram", Hub::Monitor, "Memory in use"),
+            ("is my firewall on", Hub::Security, "Firewall"),
+            ("my mic is muted", Hub::Sound, "Mute microphone"),
+            ("how do I change my wallpaper", Hub::Appearance, "Wallpaper"),
+            ("everything is tiny", Hub::Appearance, "Text size"),
+            // Not the button that does the opposite.
+            ("never sleep", Hub::Idle, "Stay awake"),
+            ("don't sleep", Hub::Idle, "Stay awake"),
+            ("slow mouse", Hub::Input, "Pointer speed"),
+            ("mouse wheel too fast", Hub::Input, "Scroll distance"),
+            ("overheating", Hub::Monitor, "Temperatures"),
+            ("daylight saving", Hub::System, "Time zone"),
+            ("restore settings", Hub::Omafile, "Load settings from a file"),
+            ("internet slow", Hub::Network, "Speed test"),
+            ("screen upside down", Hub::Displays, "Rotation"),
+            ("lock now", Hub::Power, "Lock"),
+            ("remove program", Hub::Software, "Installed packages"),
+        ] {
+            assert_eq!(first(query), Some((hub, label)), "{query}");
+        }
     }
 
     #[test]

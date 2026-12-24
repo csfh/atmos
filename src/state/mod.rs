@@ -167,6 +167,8 @@ pub struct AppState {
     pub toasts_waited: bool,
     /// What another start of Atmos asked this window for.
     pub called: Option<Call>,
+    /// Whether the focus is on its way from wherever it was to the page that was asked for.
+    pub fetching: bool,
     /// Another window is in use.
     pub away: bool,
     /// The sections with the pointer and the keyboard. The rows of their lists stay where they are:
@@ -312,6 +314,7 @@ impl Default for AppState {
             toasts_reached: false,
             toasts_waited: false,
             called: None,
+            fetching: false,
             away: false,
             over: None,
             over_row: None,

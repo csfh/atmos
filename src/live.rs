@@ -30,7 +30,13 @@ const LEAVES: Spring = Spring::new(0.2, 0.0);
 /// Rune's poll hook. Says whether the view changed.
 pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.dropped = false;
+    // It was drawn once by now.
+    let fetched = std::mem::take(&mut s.fetching);
     let called = s.follow_call();
+    if called || fetched {
+        tx.instant();
+        s.alarm.wake_after(tx, Duration::ZERO);
+    }
     if s.titled != Some(s.active_hub) {
         s.titled = Some(s.active_hub);
         s.opened_at = clock;
@@ -111,6 +117,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     changed
         || called
+        || fetched
         || carried
         || sampled
         || aged

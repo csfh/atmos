@@ -135,6 +135,7 @@ impl AppState {
             Call::Page(hub) => {
                 self.open(hub);
                 self.landing = Some(Landing::Start);
+                self.fetching = true;
             }
             Call::Search(words) => self.look_for(&words),
         }

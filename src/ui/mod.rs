@@ -135,7 +135,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .children(opened.into_iter().flatten())
         .children(u.layer.into_inner())
         .children(point)
-        .children(u.top.into_inner());
+        .children(u.top.into_inner())
+        .children(fetch(s));
     // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
     // be seen through each other.
     s.room.set(room);
@@ -500,6 +501,14 @@ fn search_field(u: &Ui) -> El {
     }
     let field = editing.menu(u, Some(&s.search), field);
     row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(field)
+}
+
+/// Takes the focus from wherever it is, for [`landing`] to have it once this goes, with the next frame. Nothing was
+/// pressed in this window that could hand it on.
+fn fetch(s: &AppState) -> Option<El> {
+    let taker = || el().key("fetcher").size(1.0, 1.0).focusable(true).no_focus_ring();
+    let fetch = || el().key("fetch").absolute(0.0, 0.0).transition(rune::Transition::none()).focus_return(LANDING);
+    s.fetching.then(|| fetch().modal(true, |_: &mut AppState| ()).child(taker()))
 }
 
 /// Has the focus of what opened the page, until that goes on: to what it was opened for, as soon as that

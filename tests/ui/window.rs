@@ -831,6 +831,23 @@ fn another_start_turns_the_window_to_its_page() {
     settle(&mut rt);
     assert_eq!((rt.state.active_hub, rt.state.called.is_none()), (Hub::Sound, true));
 
+    // Tab goes on from the start of that page, wherever the keyboard was.
+    let on = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
+    for from in ["", "live", "group"] {
+        call(&mut rt, Some(Call::Page(Hub::Accounts)));
+        if !from.is_empty() {
+            press(&mut rt, from);
+            key(&mut rt, Key::Escape);
+            settle(&mut rt);
+            assert_eq!(on(&rt).as_deref(), Some(from));
+        }
+        call(&mut rt, Some(Call::Page(Hub::Sound)));
+        key(&mut rt, Key::Tab);
+        settle(&mut rt);
+        assert_eq!(on(&rt).as_deref(), Some("audio.output-trigger"), "from {from:?}");
+    }
+    rt.state.behind.truncate(1);
+
     // Over a search, too, and the way back leads to where the window was.
     key(&mut rt, Key::Text("/".into()));
     write(&mut rt, "night light");

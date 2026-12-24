@@ -49,7 +49,7 @@ const ALSO: &[(&str, &str)] = &[
     ("disks", "storage ssd nvme hard drive free full mounted partitions"),
     (
         "displays",
-        "arrange arrangement position screen external monitor refresh rate hz scaling hidpi rotate orientation fractional second multiple projector tv hdmi",
+        "arrange arrangement position screen external monitor refresh rate hz scaling hidpi rotate orientation fractional second dual multiple projector tv hdmi",
     ),
     ("environment", "env path"),
     ("agentic", "ai mcp claude codex"),
@@ -57,7 +57,7 @@ const ALSO: &[(&str, &str)] = &[
     ("keybindings", "shortcuts hotkeys keys bindings"),
     ("network", "internet ethernet wireless lan wired cable"),
     ("bluetooth", "earbuds airpods headphones headset gamepad controller joystick"),
-    ("capture", "video screencast"),
+    ("capture", "video screencast print screen printscreen prtsc take"),
     ("bar", "panel taskbar dock waybar status"),
     ("bar.visible", "hide"),
     ("bar.position", "move top bottom left right side"),
@@ -65,15 +65,15 @@ const ALSO: &[(&str, &str)] = &[
     ("hardware", "about this machine computer specs specifications"),
     ("omafile", "dotfiles"),
     ("services", "systemd daemons units"),
-    ("software", "package uninstall pacman aur flatpak programs updates upgrade"),
+    ("software", "package uninstall pacman aur flatpak programs updates upgrade app store"),
     ("sound", "audio headphones headset"),
     ("tweaks", "sysctl performance"),
     ("windows", "hyprland"),
     // Monitor and hardware
-    ("chart cpu.usage", "cpu"),
+    ("chart cpu.usage", "cpu high"),
     ("chart network.sent", "bandwidth upload"),
     ("chart network.received", "bandwidth download"),
-    ("chart memory.usage", "ram"),
+    ("chart memory.usage", "ram free"),
     ("chart gpu.usage", "gpu"),
     ("chart gpu.power", "gpu watts"),
     ("chart sensors.temperature", "heat cpu processor gpu"),
@@ -123,7 +123,7 @@ const ALSO: &[(&str, &str)] = &[
     ("input.layout", "language qwerty"),
     ("input.caps_lock", "compose escape ctrl control"),
     ("accessibility.reduce_motion", "animations"),
-    ("accessibility.cursor_size", "mouse pointer"),
+    ("accessibility.cursor_size", "mouse pointer bigger larger"),
     ("accessibility.zoom", "magnifier"),
     ("list input.devices", "usb input mouse keyboard"),
     // Device
@@ -158,14 +158,15 @@ const ALSO: &[(&str, &str)] = &[
     ("power.shut_down", "poweroff off turn halt"),
     ("system.restart_needed", "reboot"),
     ("idle.suspend", "sleep"),
-    ("idle.lock", "screen timeout off turn turns blank"),
+    ("idle.screensaver_enabled", "screen saver"),
+    ("idle.lock", "screen timeout off turn turns blank auto automatic automatically"),
     ("idle.stay_awake", "caffeine sleep keep screen on turning"),
     // Apps
     ("defaults.browser", "default web"),
     ("defaults.terminal", "default console shell"),
     ("defaults.editor", "default text"),
     ("defaults.agent", "default"),
-    ("list apps.startup", "autostart startup boot apps programs"),
+    ("list apps.startup", "autostart startup boot apps programs login items"),
     ("list software.packages", "uninstall remove apps"),
     // Admin
     ("system.hostname", "computer device name"),
@@ -301,8 +302,30 @@ fn within(asked: &str, word: &str) -> bool {
 pub fn find(query: &str) -> Vec<Found> {
     let query = subject(query);
     let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
-    let found = guess(fitting(query), |query| by(query, &[mistyped]));
+    let found = guess(meant(query), |query| by(query, &[mistyped]));
     guess(found, |query| closest(&joined(&whole(query))))
+}
+
+/// What fits a query. Where that only tells of it, what is called so without the words that say that somebody
+/// wants to do something: "change password" is the password, and not what else makes changes without one.
+fn meant(query: &str) -> Vec<Found> {
+    let found = fitting(query);
+    if any_called(&found, query) {
+        return found;
+    }
+    let about: Vec<&str> = query.split_whitespace().filter(|word| !ASIDE.contains(&&*word.to_lowercase())).collect();
+    let about = about.join(" ");
+    let mut named = if plain(&about).is_empty() { Vec::new() } else { fitting(&about) };
+    if !any_called(&named, &about) {
+        return found;
+    }
+    // The setting is what to do something with, and not a page that only tells of it, nor any page where a
+    // setting is called just that.
+    let said = plain(&about);
+    let exact = |found: &Found| found.key.is_some() && plain(found.label).iter().all(|word| said.contains(word));
+    let exact = named.iter().any(exact);
+    named.retain(|found| found.key.is_some() || !exact && any_called(std::slice::from_ref(found), &about));
+    named
 }
 
 /// A query without what everything here is: "theme settings" are those of the theme.
@@ -698,6 +721,11 @@ fn rank(place: &Place, query: &[String], means: Means) -> Option<usize> {
         return Some(0);
     }
     let own = [label, also, about];
+    // "Window border" is the border before what else there is of windows and borders.
+    let said = plain(place.found.label).iter().all(|word| query.iter().any(|asked| means(asked, word)));
+    if said && place.found.key.is_some() && all(&[label, also, page]) {
+        return Some(0);
+    }
     (1..=3).find(|&n| all(&own[..n])).or_else(|| {
         (all(&[label, also, about, page]) && query.iter().any(|asked| has(&[label, also], asked))).then_some(4)
     })
@@ -754,6 +782,32 @@ mod tests {
         assert_eq!(first("remove the fingerprint"), Some((Hub::Security, "Fingerprint")));
         assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording status")));
         assert_eq!(find("  ").len(), Hub::ALL.len());
+    }
+
+    #[test]
+    fn what_is_asked_to_be_done_leads_to_the_setting() {
+        for (query, hub, label) in [
+            ("change password", Hub::Accounts, "Password"),
+            ("change theme", Hub::Appearance, "Theme"),
+            ("set wallpaper", Hub::Appearance, "Wallpaper"),
+            ("change resolution", Hub::Displays, "Resolution"),
+            ("disable firewall", Hub::Security, "Firewall"),
+            ("turn off animations", Hub::Windows, "Animations"),
+            ("auto lock", Hub::Idle, "Lock the screen after"),
+            ("bigger cursor", Hub::Accessibility, "Cursor size"),
+            ("screen saver", Hub::Idle, "Screensaver"),
+            ("take screenshot", Hub::Capture, "Capture"),
+            ("print screen", Hub::Capture, "Capture"),
+            ("dual monitor", Hub::Displays, "Displays"),
+            ("app store", Hub::Software, "Software"),
+            ("free memory", Hub::Monitor, "Memory in use"),
+        ] {
+            assert_eq!(first(query), Some((hub, label)), "{query}");
+        }
+        // The setting that is called all of it comes before the others beside it.
+        let settings = |query| find(query).into_iter().find(|f| f.key.is_some()).map(|f| f.label);
+        assert_eq!(settings("window border"), Some("Border"));
+        assert_eq!(settings("bar position"), Some("Position"));
     }
 
     #[test]

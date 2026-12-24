@@ -20,7 +20,7 @@ pub use entry::*;
 pub use lists::{DisplayChanged, display_name, displays_back, is_of_rate, named, told_of_display};
 pub use places::*;
 pub use rules::*;
-pub use search::{MOST, THINGS, any_called, find, fitting, marks, nearly, options, things, things_like};
+pub use search::{MOST, THINGS, any_called, find, fitting, marks, nearly, options, things, things_like, told_by};
 pub use words::*;
 
 use std::rc::Rc;

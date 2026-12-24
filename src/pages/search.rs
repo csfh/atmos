@@ -601,6 +601,26 @@ fn search(query: &[String], means: Means) -> Vec<Found> {
     found.into_iter().take(pages + MOST).map(|(_, found)| found.clone()).collect()
 }
 
+/// What a page is found by when its name doesn't say so: what its description lists that has a word of the
+/// query which isn't in the name, or else all of the description, as for "earbuds". It is no longer than
+/// `fits` allows, if one of the two isn't.
+pub fn told_by(hub: Hub, query: &str, fits: impl Fn(&str) -> bool) -> Option<String> {
+    let unsaid: Vec<&str> = query.split_whitespace().filter(|word| marks(hub.label(), word, 3).is_empty()).collect();
+    if unsaid.is_empty() {
+        return None;
+    }
+    let whole = hub.description();
+    let listed = whole.trim_end_matches('.').split(", ").map(|part| part.trim_start_matches("and "));
+    let has = |part: &&str| unsaid.iter().any(|word| !marks(part, word, 5).is_empty());
+    // Of "Installed packages and updates" one of the two.
+    let half = |part: &'static str| if fits(part) { part } else { part.split(" and ").find(has).unwrap_or(part) };
+    let part = listed.into_iter().find(has).map(half);
+    Some(match part {
+        Some(part) if !fits(whole) => super::words::capital(part),
+        _ => whole.into(),
+    })
+}
+
 /// Where the words of a query are in a name, as byte ranges from first to last: where a word starts
 /// with one, or else in the middle of a word, if they have `least` letters. "wifi" is in "Wi-Fi" too.
 pub fn marks(name: &str, query: &str, least: usize) -> Vec<(usize, usize)> {

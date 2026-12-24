@@ -1030,3 +1030,37 @@ fn pressing_return_twice_presses_nothing_on_the_page() {
     key(&mut rt, Key::Enter);
     assert!(work(&rt), "it can't be pressed any more");
 }
+
+/// A page that isn't found by its name says what it is found by: "blur" is one of the things on Windows. What
+/// is too long for the sidebar is cut down to that. One found by its name needs no reason.
+#[test]
+fn a_page_found_says_why() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    for (query, page, why) in [
+        ("blu", "windows", Some("Blur")),
+        ("blu", "bluetooth", None),
+        ("wifi", "network", Some("Wi-Fi")),
+        ("temperatures", "monitor", Some("Temperatures")),
+        ("updates", "software", Some("Updates")),
+        ("memory", "tweaks", Some("Kernel and memory settings.")),
+        ("earbuds", "bluetooth", Some("Pair and connect Bluetooth devices.")),
+        ("windows", "windows", None),
+        ("windows blur", "windows", Some("Blur")),
+    ] {
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        let row = format!("/nav-{page}");
+        let about = rt.elements().into_iter().find(|e| e.path.contains(&row) && e.path.ends_with(" about"));
+        assert_eq!(about.as_ref().and_then(|e| e.text.clone()).as_deref(), why, "{query}");
+        if let Some(about) = about {
+            // Within its row.
+            let ([_, top, _, high], [_, y, _, h]) = (rect_of(&rt, &row), about.rect);
+            assert!(y >= top && y + h <= top + high, "{query}: {:?} in {top} {high}", about.rect);
+        }
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(!rt.elements().iter().any(|e| e.path.ends_with(" about")), "{query}");
+    }
+}

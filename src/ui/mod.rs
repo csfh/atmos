@@ -707,14 +707,21 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, folded: bool) -> El {
         let dot = (troubles > 0).then(|| dot().fill(p.danger).border(1.5, p.sidebar).a11y_hidden());
         return named(u, item.children(dot), &key, hub.label());
     }
-    item = item.h(29.0).justify_start().px(space::S2).gap(10.0);
-    item.child(
-        kit::marked(p, hub.label(), &u.s.search_query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden(),
-    )
-    .children((troubles > 0).then(|| {
+    let count = (troubles > 0).then(|| {
         let count = text(troubles.to_string()).key("count").font(type_::CAPTION).color(p.danger);
         row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(count)
-    }))
+    });
+    let query = &u.s.search_query;
+    let label = kit::marked(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
+    // Why a page is among the results, where its name doesn't say it.
+    let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= FOUND;
+    let about = if u.s.searching() { pages::told_by(hub, query, fits) } else { None };
+    item = item.h(if about.is_some() { 41.0 } else { 29.0 }).justify_start().px(space::S2).gap(10.0);
+    let Some(about) = about else { return item.child(label).children(count) };
+    let below =
+        kit::marked(p, &about, query, 5).font(type_::CAPTION).color(p.t.text_secondary).truncate().a11y_hidden();
+    let below = told_whole(u, below, &format!("{key} about"), &about, type_::CAPTION);
+    item.description(about).child(col().key("labels").shrink().min_w(0.0).child(label).child(below)).children(count)
 }
 
 /// A theme as small as an icon: its accent on its background.

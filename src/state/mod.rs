@@ -23,7 +23,7 @@ use std::time::Instant;
 use rune::TextEdit;
 
 use crate::hub::Hub;
-use crate::metrics::{AppearanceColorsRow, Feed, Metric, Offered, Work};
+use crate::metrics::{AppearanceColorsRow, AtmosChangesRow, Feed, Kind, Metric, Offered, Reading, Work};
 use crate::pages::{self, Item, Section};
 use crate::picture::Pictures;
 use crate::prefs::Prefs;
@@ -90,6 +90,10 @@ pub struct AppState {
     pub titled: Option<Hub>,
     /// When that was, on Rune's clock.
     pub opened_at: f64,
+    /// The settings in the log of changes whose values have names that only atmosd knows.
+    pub logged: Vec<Metric>,
+    /// The log that they were found in.
+    pub logged_in: Option<Rc<Reading>>,
     /// The favorites as their page listed them before one was taken off, while it is open.
     pub listed: Vec<Hub>,
     /// The favorites as they were before one was added or taken off from afar, to undo that.
@@ -290,6 +294,8 @@ impl Default for AppState {
             starred: false,
             moved_favorite: None,
             moved_app: None,
+            logged: Vec::new(),
+            logged_in: None,
             carried: None,
             dropped: false,
             titled: None,
@@ -410,9 +416,28 @@ impl AppState {
         if self.search.focused || self.searching() {
             all.extend(pages::THINGS);
         }
+        if self.active_hub == Hub::Changes || self.near.contains(&Hub::Changes) {
+            all.extend(&self.logged);
+        }
         all.sort_unstable();
         all.dedup();
         all
+    }
+
+    /// Finds what the log of changes needs names for. They come with the readings of those settings. Says
+    /// whether others are needed than before.
+    pub fn note_logged(&mut self) -> bool {
+        let log = self.metrics.held(Metric::AtmosChanges);
+        if log.map(Rc::as_ptr) == self.logged_in.as_ref().map(Rc::as_ptr) {
+            return false;
+        }
+        self.logged_in = log.cloned();
+        let rows = self.metrics.table::<AtmosChangesRow>();
+        let named = |metric: &Metric| metric.kind() == Kind::Choice && metric.options().is_none();
+        let mut all: Vec<_> = rows.iter().filter_map(|row| Metric::from_name(&row.name)).filter(named).collect();
+        all.sort_unstable();
+        all.dedup();
+        std::mem::replace(&mut self.logged, all) != self.logged
     }
 
     /// The text typed so far into the field with this key.

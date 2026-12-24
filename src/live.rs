@@ -73,6 +73,9 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             tx.settle();
         }
         remember(s);
+        if s.note_logged() {
+            s.metrics.watch(&s.followed_metrics());
+        }
         let had = s.above.clone();
         s.look_again();
         s.hold_rows();

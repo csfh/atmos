@@ -1167,3 +1167,34 @@ fn the_apps_of_the_dock_are_logged_by_name() {
         assert!(texts.iter().any(|text| text == said), "{said}: {texts:?}");
     }
 }
+
+/// The log has the names that menus give to what was chosen, also when their pages were never open. For that the
+/// page reads those settings, and no others.
+#[test]
+fn the_log_asks_for_the_names_it_needs() {
+    let mut s = machine(Hub::Changes);
+    let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "at": 1000, "name": name, "was": was, "now": now});
+    let rows = [
+        row("1", "defaults.editor", "nvim", "cursor"),
+        row("2", "bar.position", "top", "left"),
+        row("3", "windows.shadow", "true", "false"),
+    ];
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    s.metrics.put(Metric::DefaultsEditor, reading(State::Pending, []));
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let follows = |rt: &Runtime<AppState>, metric| rt.state.followed_metrics().contains(&metric);
+    assert!(follows(&rt, Metric::DefaultsEditor));
+    for metric in [Metric::BarPosition, Metric::WindowsShadow, Metric::DefaultsBrowser] {
+        assert!(!follows(&rt, metric), "{metric:?} has nothing to tell the log");
+    }
+    let editors = json!([{"value": "nvim", "label": "Neovim"}, {"value": "cursor", "label": "Cursor"}]);
+    let said = json!({"state": "ok", "at": 1, "values": {"": "cursor"}, "options": editors});
+    rt.state.metrics.put(Metric::DefaultsEditor, serde_json::from_value(said).unwrap());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).iter().any(|text| plain(text) == "Neovim → Cursor"), "{:?}", texts(&rt));
+    rt.state.open(Hub::Home);
+    assert!(!follows(&rt, Metric::DefaultsEditor), "only where the log is");
+}

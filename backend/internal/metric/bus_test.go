@@ -156,3 +156,42 @@ func TestPlainValue(t *testing.T) {
 		}
 	}
 }
+
+// stuck takes a question and never answers it.
+type stuck struct{ done chan struct{} }
+
+func (s stuck) Get(string, string) (dbus.Variant, *dbus.Error) {
+	<-s.done
+	return dbus.Variant{}, nil
+}
+
+// The name of a service on the bus is an address. People are told what it is for.
+func TestAServiceIsToldByWhatItIsFor(t *testing.T) {
+	address, _ := privateBus(t)
+	b := newBus(func(Service) {})
+	ask := func(s Service) error {
+		var v dbus.Variant
+		return b.call(s, "/it", "org.freedesktop.DBus.Properties.Get", &v, "a", "b")
+	}
+	err := ask("org.bluez")
+	if err == nil || err.Error() != "the Bluetooth service is not running" || Code(err) != string(Unavailable) {
+		t.Errorf("one that isn't there: %v", err)
+	}
+
+	conn, err := dbus.Connect(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	done := make(chan struct{})
+	defer close(done)
+	if err := conn.Export(stuck{done}, "/it", "org.freedesktop.DBus.Properties"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.RequestName("org.freedesktop.UPower", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask("org.freedesktop.UPower"); err == nil || err.Error() != "the battery service did not answer" {
+		t.Errorf("one that hangs: %v", err)
+	}
+}

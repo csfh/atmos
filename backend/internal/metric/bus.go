@@ -120,7 +120,7 @@ func (b *bus) open() (*dbus.Conn, error) {
 	defer cancel()
 	conn, err := dial(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("the system bus: %w", err)
+		return nil, errors.New("the system bus did not answer")
 	}
 	b.conn, b.followed, b.owners = conn, map[Service]bool{}, map[string]Service{}
 	signals := make(chan *dbus.Signal, 256)
@@ -167,10 +167,10 @@ func (b *bus) follow(s Service) error {
 	defer cancel()
 	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchSender("org.freedesktop.DBus"),
 		dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, string(s))); err != nil {
-		return err
+		return s.silent()
 	}
 	if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchSender(string(s))); err != nil {
-		return err
+		return s.silent()
 	}
 	var owner string
 	if conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, string(s)).Store(&owner) == nil {
@@ -227,15 +227,37 @@ func (b *bus) call(s Service, path, method string, into any, args ...any) error 
 	if errors.As(err, &problem) {
 		switch strings.TrimPrefix(problem.Name, "org.freedesktop.DBus.Error.") {
 		case "ServiceUnknown", "NameHasNoOwner":
-			return Absent(string(s) + " is not running")
+			return Absent(s.called() + " is not running")
 		case "UnknownObject":
-			return Absent(string(s) + " has no " + path)
+			return Absent(s.called() + " has nothing about this")
 		case "AccessDenied":
-			return fmt.Errorf("%s: %w", s, fs.ErrPermission)
+			return fmt.Errorf("%s: %w", s.called(), fs.ErrPermission)
 		}
 	}
-	if err != nil {
-		return fmt.Errorf("%s: %w", s, err)
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil, errors.Is(err, dbus.ErrClosed):
+		return s.silent()
 	}
-	return nil
+	return fmt.Errorf("%s: %w", s.called(), err)
 }
+
+// called is what people know a service as. Its name on the bus is an address.
+func (s Service) called() string {
+	switch s {
+	case "org.bluez":
+		return "the Bluetooth service"
+	case "org.freedesktop.NetworkManager":
+		return "NetworkManager"
+	case "org.freedesktop.UDisks2":
+		return "the disk service"
+	case "org.freedesktop.UPower":
+		return "the battery service"
+	case "org.freedesktop.UPower.PowerProfiles":
+		return "the power profile service"
+	}
+	return string(s)
+}
+
+func (s Service) silent() error { return errors.New(s.called() + " did not answer") }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,6 +194,9 @@ func (h *Host) SetCollecting(f func() (bool, error)) { h.collecting = f }
 
 func (h *Host) fixture(s Service) (Objects, error) {
 	data, err := os.ReadFile(filepath.Join("/", h.root, "dbus", string(s)+".json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, Absent(s.called() + " is not running")
+	}
 	if err != nil {
 		return nil, err
 	}

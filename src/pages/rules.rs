@@ -259,7 +259,8 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     let on = |mute| s.metrics.flag(mute) == Some(true);
     let silent = |volume| s.metrics.number(volume) == Some(0.0);
     // It is there in all other cases, as far as anyone knows.
-    let without = |radio| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.ends_with(" adapter"));
+    let lacks = |radio, what: &str| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.ends_with(what));
+    let without = |radio| lacks(radio, " adapter");
     let cannot = |metric| s.metrics.get(metric).state == State::Unavailable;
     let no_microphone = || has_no(s, Metric::AudioMicrophoneMuted, "microphone");
     let no_speakers = || has_no(s, Metric::AudioMuted, "speakers or headphones");
@@ -271,6 +272,16 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
             if without(Metric::BluetoothPowered) =>
         {
             Some("Needs a Bluetooth adapter.")
+        }
+        Action::NetworkWifiScan | Action::NetworkWifiJoin
+            if lacks(Metric::NetworkWifi, "NetworkManager is not running") =>
+        {
+            Some("Needs NetworkManager to be running.")
+        }
+        Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect
+            if lacks(Metric::BluetoothPowered, "the Bluetooth service is not running") =>
+        {
+            Some("Needs the Bluetooth service to be running.")
         }
         Action::NetworkWifiScan | Action::NetworkWifiJoin if off(Metric::NetworkWifi) => Some("Turn on Wi-Fi first."),
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {

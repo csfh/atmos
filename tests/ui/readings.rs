@@ -291,18 +291,22 @@ fn what_is_not_there_is_said_plainly() {
     assert!(all.contains(&"Not available: omarchy-brightness is not installed.".into()), "{all:?}");
 
     let cases = [
-        (Hub::Bluetooth, Metric::BluetoothPowered, "bluetooth.scan button", "Bluetooth"),
-        (Hub::Network, Metric::NetworkWifi, "network.wifi_scan button", "Wi-Fi"),
+        (Hub::Bluetooth, Metric::BluetoothPowered, "bluetooth.scan button", "Bluetooth", "the Bluetooth service"),
+        (Hub::Network, Metric::NetworkWifi, "network.wifi_scan button", "Wi-Fi", "NetworkManager"),
     ];
-    for (hub, radio, scan, name) in cases {
+    for (hub, radio, scan, name, service) in cases {
         let shown = |reason: &str| {
             let mut s = machine(hub);
             s.metrics.put(radio, gone(reason));
             let rt = app(s, (1040.0, 2000.0));
             let ready = rt.elements().into_iter().find(|e| e.path.ends_with(scan)).unwrap().focusable;
-            (ready, texts(&rt).contains(&format!("Needs a {name} adapter.")))
+            let needs = |what: &str| texts(&rt).iter().any(|t| plain(t) == format!("Needs {what}."));
+            (ready, needs(&format!("a {name} adapter")) || needs(&format!("{service} to be running")))
         };
         assert_eq!(shown(&format!("no {name} adapter")), (false, true), "{hub:?}");
+        assert_eq!(shown(&format!("{service} is not running")), (false, true), "{hub:?}");
+        // That says nothing of the radio.
+        assert_eq!(shown("the Atmos service is not running"), (true, false), "{hub:?}");
         // It could be there.
         assert_eq!(shown("a-tool is not installed"), (true, false), "{hub:?}");
     }

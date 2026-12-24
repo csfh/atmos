@@ -15,7 +15,7 @@ import (
 func init() {
 	Register(Table{
 		Name: "environment.variables", On: Every(5 * time.Second), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("value"), FlagColumn("mine")},
+		Columns: []Column{TextColumn("name"), TextColumn("value"), FlagColumn("mine"), FlagColumn("secret")},
 		Read:    environment,
 	})
 	Offer(Action{Name: "environment.set", Takes: []Column{TextColumn("name"), TextColumn("value")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
@@ -69,19 +69,31 @@ func environment(h *Host) ([]Row, error) {
 		if _, name, ok := strings.Cut(strings.TrimSpace(l), hyprMark+"env."); ok {
 			value, _ := setHere(h, name)
 			mine[name] = true
-			rows = append(rows, Row{"name": name, "value": value, "mine": true})
+			rows = append(rows, Row{"name": name, "value": value, "mine": true, "secret": isSecret(name, value)})
 		}
 	}
 	for _, l := range h.Environment() {
 		name, value, _ := strings.Cut(l, "=")
-		if mine[name] || name == "LC_ALL" || secret.MatchString(name) {
+		if mine[name] || name == "LC_ALL" {
 			continue
 		}
-		rows = append(rows, Row{"name": name, "value": value, "mine": false})
+		hidden := isSecret(name, value)
+		if hidden {
+			value = "" // Nothing here needs it.
+		}
+		rows = append(rows, Row{"name": name, "value": value, "mine": false, "secret": hidden})
 	}
 	sortRows(rows, "name")
 	return rows, nil
 }
 
-// secret is what is never shown: a window can be seen, shared and photographed.
-var secret = regexp.MustCompile(`(?i)(token|secret|passw|api_?key|credential|private)`)
+// Whose value is never shown: a window can be seen, shared and photographed.
+var (
+	secretName = regexp.MustCompile(`(?i)(token|secret|passw|passphrase|api_?key|access_?key|credential|private|_(key|pass|pwd|pat|auth)$)`)
+	// An address with a password in it, as databases and proxies have.
+	secretValue = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
+)
+
+func isSecret(name, value string) bool {
+	return value != "" && (secretName.MatchString(name) || secretValue.MatchString(value))
+}

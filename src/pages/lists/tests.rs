@@ -655,7 +655,7 @@ fn a_name_is_not_said_twice() {
     let said: Vec<_> = apps::apps(&s).into_iter().map(|e| e.detail).collect();
     assert_eq!(said, ["Browse the web", "", "", "Zoom calls"]);
     // The value of a variable is no description, whatever it is.
-    let row = json!({"name": "EDITOR", "value": "editor", "mine": true});
+    let row = json!({"name": "EDITOR", "value": "editor", "mine": true, "secret": false});
     let vars = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
     s.metrics.put(Metric::EnvironmentVariables, vars);
     assert_eq!(variables(&s)[0].detail, "editor");

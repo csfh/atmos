@@ -105,7 +105,7 @@ fn a_long_list_is_built_where_it_is_looked_at() {
 #[test]
 fn a_list_shows_what_was_found() {
     let mut s = machine(Hub::Environment);
-    let row = |i| json!({"name": format!("NAME_{i}"), "value": "over there", "mine": false});
+    let row = |i| json!({"name": format!("NAME_{i}"), "value": "over there", "mine": false, "secret": false});
     let rows: Vec<_> = (0..12).map(row).collect();
     let variables = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
@@ -203,7 +203,8 @@ fn a_list_shows_what_was_found_on_its_right() {
 fn a_search_can_be_taken_back() {
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
     let mut s = machine(Hub::Environment);
-    let rows: Vec<_> = (0..12).map(|i| json!({"name": format!("VAR_{i}"), "value": "x", "mine": false})).collect();
+    let rows: Vec<_> =
+        (0..12).map(|i| json!({"name": format!("VAR_{i}"), "value": "x", "mine": false, "secret": false})).collect();
     let variables = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
@@ -736,7 +737,7 @@ fn what_is_removed_hands_on_the_focus() {
         settle(&mut rt);
         focused(&rt)
     };
-    let variable = |name: &str| json!({"name": name, "value": "1", "mine": true});
+    let variable = |name: &str| json!({"name": name, "value": "1", "mine": true, "secret": false});
     let variables = ["A", "B", "C"].map(variable);
     for (gone, then) in [("A", "Change: B"), ("B", "Change: C"), ("C", "Change: B")] {
         let button = format!("list environment.variables {gone} button 1");
@@ -1282,7 +1283,7 @@ fn services_are_in_the_order_of_their_names() {
 /// What programs and shells keep for themselves is not what anybody looks for.
 #[test]
 fn internal_variables_come_last() {
-    let row = |name: &str, mine: bool| json!({"name": name, "value": "1", "mine": mine});
+    let row = |name: &str, mine: bool| json!({"name": name, "value": "1", "mine": mine, "secret": false});
     let rows =
         vec![row("_", false), row("__MISE_EXE", false), row("EDITOR", false), row("PATH", false), row("_MINE", true)];
     let mut s = machine(Hub::Environment);
@@ -1299,9 +1300,9 @@ fn a_long_variable_is_copied_whole() {
     let long = "/usr/a-folder/bin:".repeat(300);
     let mut s = machine(Hub::Environment);
     let rows = json!([
-        {"mine": true, "name": "EDITOR", "value": "nvim"},
-        {"mine": false, "name": "EMPTY", "value": ""},
-        {"mine": false, "name": "PATH", "value": long},
+        {"mine": true, "secret": false, "name": "EDITOR", "value": "nvim"},
+        {"mine": false, "secret": false, "name": "EMPTY", "value": ""},
+        {"mine": false, "secret": false, "name": "PATH", "value": long},
     ]);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
@@ -1627,7 +1628,7 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
 fn variables_are_in_code_letters() {
     let tells = |letters: usize| {
         let value = "i".repeat(letters);
-        let row = json!({"name": "NARROW", "value": value, "mine": true});
+        let row = json!({"name": "NARROW", "value": value, "mine": true, "secret": false});
         let mut s = machine(Hub::Environment);
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
         s.metrics.put(Metric::EnvironmentVariables, table);
@@ -1667,4 +1668,59 @@ fn the_update_button_says_how_much_there_is() {
         !all.iter().any(|text| text.ends_with("updates") && text.starts_with('2') || text == "Up to date"),
         "{all:?}"
     );
+}
+
+/// A window can be seen by others and photographed. What may be a password is neither in the list, nor in what
+/// is asked before it is replaced, nor in what is said once it is taken back.
+#[test]
+fn a_secret_variable_is_not_shown() {
+    let rows = json!([
+        {"mine": true, "secret": true, "name": "API_KEY", "value": "hunter2"},
+        {"mine": true, "secret": false, "name": "EDITOR", "value": "nvim"},
+        {"mine": false, "secret": true, "name": "GITHUB_TOKEN", "value": ""},
+    ]);
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    let mut s = machine(Hub::Environment);
+    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (1040.0, 900.0));
+    let hides = |rt: &Runtime<AppState>| {
+        let said = rt.accessibility_json().to_string() + &texts(rt).join("\n");
+        assert!(!said.contains("hunter2"), "{said}");
+    };
+    let sent = |rt: &mut Runtime<AppState>, value: &str| {
+        let value = json!({"name": "API_KEY", "value": value});
+        assert_eq!(super::asked(rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
+    };
+    let hidden = "Hidden, may be a password or key";
+    assert_eq!(texts(&rt).iter().filter(|text| *text == hidden).count(), 2);
+    hides(&rt);
+    // It can be copied where Atmos knows it.
+    assert!(rt.find("list environment.variables API_KEY copy").is_some());
+    assert!(rt.find("list environment.variables GITHUB_TOKEN copy").is_none());
+
+    // Adding one that is there tells that it is replaced, but not what.
+    press(&mut rt, "environment.set button");
+    write(&mut rt, "API_KEY");
+    hides(&rt);
+    assert!(texts(&rt).iter().any(|text| text.starts_with("This replaces the current value")));
+    key(&mut rt, Key::Escape);
+
+    // Changing it begins with what it is, as dots. The space that a key was copied with is no part of it.
+    press(&mut rt, "list environment.variables API_KEY button 0");
+    hides(&rt);
+    write(&mut rt, "swordfish ");
+    press(&mut rt, "dialog-accept");
+    sent(&mut rt, "swordfish");
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.settle_dialog();
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "take-back");
+    sent(&mut rt, "hunter2");
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.tell(1.0);
+    rt.invalidate();
+    settle(&mut rt);
+    hides(&rt);
+    assert!(texts(&rt).iter().any(|text| text == "API_KEY is set again"), "{:?}", texts(&rt));
 }

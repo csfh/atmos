@@ -66,12 +66,15 @@ impl AppState {
         };
         let Some(name) = given(call, "name") else { return self.metrics.run(call) };
         let all = self.metrics.table::<EnvironmentVariablesRow>();
+        // A value is only told where it is no secret, as nobody knows of a new one.
+        let open = all.iter().any(|r| r.name == name && !r.secret);
         let was = match all.into_iter().find(|r| r.mine && r.name == name) {
             Some(r) => Call::new(Action::EnvironmentSet).with("name", name.clone()).with("value", r.value),
             None => Call::new(Action::EnvironmentRemove).with("name", name.clone()),
         };
         let end = |call: Call| {
             let said = match given(&call, "value") {
+                Some(_) if !open => format!("{name} is set again"),
                 Some(value) if value.chars().count() <= SHORT => format!("{name} is “{value}” again"),
                 Some(_) => format!("{name} is as it was"),
                 None => format!("{name} is removed again"),

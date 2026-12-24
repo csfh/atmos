@@ -46,8 +46,9 @@ pub struct Entry {
     pub picks: Vec<Pick>,
     pub slide: Option<Slide>,
     pub buttons: Vec<Button>,
-    /// Its detail is of use elsewhere, and has a button that copies it.
-    pub copied: bool,
+    /// What is of use elsewhere, and has a button that copies it: its detail, or what that only tells of. Empty
+    /// when there is nothing.
+    pub copies: String,
     /// Where to look at it or do something about it, and what to search for there.
     pub leads: Option<(Found, String)>,
     /// More that it says the outcome of, by what is done to it: a button may be gone by the time that what
@@ -216,7 +217,7 @@ impl Entry {
     /// Whether its row has anything that takes the focus.
     pub fn pressable(&self) -> bool {
         let others = self.switch.is_some() || !self.picks.is_empty() || self.leads.is_some();
-        others || !self.buttons.is_empty() || self.copied
+        others || !self.buttons.is_empty() || !self.copies.is_empty()
     }
 
     pub(super) fn new(key: impl Into<String>, title: impl Into<String>) -> Entry {

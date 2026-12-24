@@ -299,8 +299,8 @@ fn the_log_takes_back_switches_like_their_rows() {
 fn a_variable_is_taken_back() {
     let mut s = machine(Hub::Environment);
     let own = json!({"state": "ok", "at": 1, "rows": [
-        {"name": "EDITOR", "value": "vim", "mine": true},
-        {"name": "PAGER", "value": "less", "mine": false},
+        {"name": "EDITOR", "value": "vim", "mine": true, "secret": false},
+        {"name": "PAGER", "value": "less", "mine": false, "secret": false},
     ]});
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(own).unwrap());
     let set = |name: &str, value: &str| ("environment.set".to_string(), json!({"name": name, "value": value}));

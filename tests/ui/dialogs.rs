@@ -614,7 +614,7 @@ fn adding_a_variable_says_what_it_replaces() {
     key(&mut rt, Key::Tab);
     write(&mut rt, "1");
     press(&mut rt, "dialog-accept");
-    let table = json!({"state": "ok", "at": 2, "rows": [{"mine": true, "name": "NEW", "value": "1"}]});
+    let table = json!({"state": "ok", "at": 2, "rows": [{"mine": true, "secret": false, "name": "NEW", "value": "1"}]});
     rt.state.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
     rt.invalidate();
     settle(&mut rt);
@@ -920,7 +920,7 @@ fn a_long_value_can_be_seen_whole() {
     let long = paths.join(":");
     let open = |value: &str| {
         let mut s = machine(Hub::Environment);
-        let rows = [json!({"name": "LIBRARIES", "value": value, "mine": true})];
+        let rows = [json!({"name": "LIBRARIES", "value": value, "mine": true, "secret": false})];
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
         s.metrics.put(Metric::EnvironmentVariables, table);
         let mut rt = app(s, (1040.0, 900.0));

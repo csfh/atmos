@@ -188,8 +188,10 @@ impl AppState {
         match call.action {
             Action::EnvironmentSet => {
                 let all = self.metrics.table::<EnvironmentVariablesRow>();
-                let now = all.into_iter().find(|r| r.name == name)?.value;
+                let r = all.into_iter().find(|r| r.name == name)?;
+                let now = r.value;
                 Some(match now.is_empty() {
+                    _ if r.secret => "This replaces the current value, which may be a password or key.".into(),
                     true => "This variable already exists, and is empty.".into(),
                     // A path can be thousands of letters long. Its start is enough to know it by.
                     false if now.chars().count() > 120 => {
@@ -230,8 +232,8 @@ impl AppState {
         let mut given = Vec::new();
         for field in &dialog.fields {
             let text = self.typed(&field.key()).to_string();
-            // A password may begin with a space.
-            let text = if field.secret { text } else { text.trim().to_string() };
+            // A password may begin with a space. A key that was copied with one doesn't.
+            let text = if field.name == "password" { text } else { text.trim().to_string() };
             if !text.is_empty() {
                 given.push((field.name, text));
             }

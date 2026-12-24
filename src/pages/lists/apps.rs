@@ -142,21 +142,27 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
     })
 }
 
+/// In place of a value that others who see the window shouldn't.
+const HIDDEN: &str = "Hidden, may be a password or key";
+
 pub fn variables(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<EnvironmentVariablesRow>();
     // What begins so is for a program's own use, or a shell's.
     all.sort_by_key(|r| (!r.mine, r.name.starts_with('_')));
     let entry = |r: EnvironmentVariablesRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
-        let entry = Entry::new(r.name.clone(), r.name.clone()).detail(r.value.clone());
-        let entry = Entry { copied: !r.value.is_empty(), ..entry };
+        let shown = if r.secret { HIDDEN.into() } else { r.value.clone() };
+        let entry = Entry { copies: r.value.clone(), ..Entry::new(r.name.clone(), r.name.clone()).detail(shown) };
         if !r.mine {
             return entry;
         }
         let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
+        let value = Field::new("value", "Value");
         entry
             .button(
-                change.field(Field::new("value", "Value").long()).tells("Applies to programs you open from now on."),
+                change
+                    .field(if r.secret { value.secret() } else { value.long() })
+                    .tells("Applies to programs you open from now on."),
             )
             .button(
                 Button::run("Remove", call(Action::EnvironmentRemove))

@@ -1228,10 +1228,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         // Below what stands over the switches it would seem to be about that.
         control = control.mr(SWITCH_ROOM);
     }
-    if entry.copied {
+    if !entry.copies.is_empty() {
         let named = [&*format!("Copy: {name}"), &*format!("{name} copied")];
         // Not told its value, which may be thousands of letters.
-        control = control.child(copy_button(u, &safe(&key), named, "", &entry.detail)).mr(COPY_EDGE);
+        control = control.child(copy_button(u, &safe(&key), named, "", &entry.copies)).mr(COPY_EDGE);
     }
     let pick = |pick: &pages::Pick| {
         let (chosen, of) = (pick.clone(), name.to_string());
@@ -1316,7 +1316,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             }
             None => Cow::Borrowed(detail),
         };
-        let words = (title, detail, &*shown, if entry.copied { detail } else { entry.code });
+        let words = (
+            title,
+            detail,
+            &*shown,
+            if !detail.is_empty() && entry.copies == entry.detail { detail } else { entry.code },
+        );
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };

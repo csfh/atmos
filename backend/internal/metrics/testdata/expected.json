@@ -63,7 +63,7 @@
   "displays.night_light": {"values":{"":true}},
   "displays.night_light_temperature": {"values":{"":4000}},
   "drivers.firmware": {"rows":[{"available":"3.7","id":"d1","name":"System Firmware","version":"3.5"}]},
-  "environment.variables": {"rows":[{"mine":false,"name":"EDITOR","value":"nvim"},{"mine":true,"name":"OMARCHY_SCREENSHOT_DIR","value":"/home/user/Shots"}]},
+  "environment.variables": {"rows":[{"mine":false,"name":"EDITOR","secret":false,"value":"nvim"},{"mine":false,"name":"GITHUB_TOKEN","secret":true,"value":""},{"mine":true,"name":"OMARCHY_SCREENSHOT_DIR","secret":false,"value":"/home/user/Shots"}]},
   "gpu.memory_used": {"values":{"AMD Radeon RX 7600":1073741824}},
   "gpu.power": {"values":{"AMD Radeon RX 7600":21.5}},
   "gpu.usage": {"values":{"AMD Radeon RX 7600":12}},

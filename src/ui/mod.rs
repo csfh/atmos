@@ -645,9 +645,6 @@ fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Window shortcuts, the ones the Keybindings hub lists.
 pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if kit::copy_menu_hears(s, ev, tx) {
-        return true;
-    }
     note_tab(s, ev, tx);
     // Arrows walk the list unless a control in the page has them.
     let in_list = focused(tx).is_none_or(|key| key.contains("nav-"));

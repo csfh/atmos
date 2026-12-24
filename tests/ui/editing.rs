@@ -264,3 +264,43 @@ fn an_entry_of_a_list_can_be_copied() {
     right_click(&mut rt, "list software.packages silent");
     assert_eq!(can(&rt), ["Copy name"], "there is nothing below it");
 }
+
+/// Return belongs to the open menu, and not to the button that has the keyboard below it.
+#[test]
+fn the_menu_of_an_entry_has_the_keyboard() {
+    let (mut rt, clipboard) = window(Hub::Services, (1040.0, 1400.0));
+    let row = json!({"name": "web", "about": "Serves pages", "state": "active", "running": true, "failed": false,
+        "at_start": false, "can_enable": false});
+    let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
+    rt.state.metrics.put(Metric::ServicesUser, read);
+    rt.invalidate();
+    settle(&mut rt);
+    let on =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+    let button = "list services.user web button 1";
+    for _ in 0..90 {
+        if on(&rt) != button {
+            super::key(&mut rt, Key::Tab);
+        }
+    }
+    assert_eq!(on(&rt), button);
+    for by_mouse in [false, true] {
+        clipboard.set_text("");
+        if by_mouse {
+            right_click(&mut rt, "list services.user web");
+        } else {
+            rt.key(KeyEvent { key: Key::ContextMenu, mods: Mods::default() });
+            settle(&mut rt);
+        }
+        assert_eq!(can(&rt), ["Copy name", "Copy details"]);
+        // Opened by a key, it has its first line lit already.
+        if by_mouse {
+            super::key(&mut rt, Key::Down);
+        }
+        super::key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(held(&clipboard), "web", "by mouse: {by_mouse}");
+        assert!(rt.state.overlay.is_none(), "it pressed the button below");
+        assert_eq!(on(&rt), button, "the keyboard goes back to where it was");
+    }
+}

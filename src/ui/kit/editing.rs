@@ -200,7 +200,9 @@ impl Editing {
         });
         let edge = el().key("edge").h(u.p.hair).mx(-PAD).my(3.0).fill(u.p.t.separator).a11y_hidden();
         let [cut, copy, paste, all] = items;
-        show(u, |s| s.editing = None, vec![cut, copy, paste, edge, all]);
+        // The keyboard stays in the field.
+        let (list, place) = parts(u, |s| s.editing = None, vec![cut, copy, paste, edge, all]);
+        put(u, place.child(list));
     }
 }
 
@@ -223,8 +225,8 @@ fn item(u: &Ui, (name, shortcut, key): (&str, &str, &str), can: bool, on: bool) 
     if can { item.fill(if on { p.selected } else { Color::TRANSPARENT }).press(p.t.press) } else { item.opacity(0.5) }
 }
 
-/// Shows the menu at [`POINT`]. What is selected stays so, and so does the keyboard.
-fn show(u: &Ui, close: fn(&mut AppState), items: Vec<El>) {
+/// The menu, and what it stands in, which closes it with a press beside it. What is selected stays so.
+fn parts(u: &Ui, close: fn(&mut AppState), items: Vec<El>) -> (El, El) {
     /// Reaches over the whole window from wherever the menu is.
     const FAR: f32 = 10_000.0;
     let p = u.p;
@@ -234,7 +236,11 @@ fn show(u: &Ui, close: fn(&mut AppState), items: Vec<El>) {
         .on_press(close)
         .on_secondary_press(move |s: &mut AppState, _, _| close(s));
     let list = col().key("edit-menu").role("menu").label("Edit").w(WIDTH).padding(PAD).gap(1.0).fill(p.menu);
-    let place = el().key("edit-layer").keeps_text_selection().child(beside).child(floating(p, list.children(items)));
+    (floating(p, list.children(items)), el().key("edit-layer").keeps_text_selection().child(beside))
+}
+
+/// Puts it at [`POINT`], over all else.
+fn put(u: &Ui, place: El) {
     let place = pops(place, Vec2::new(0.0, 0.0), 0.0).anchored(POINT, Side::Bottom, Align::Start, 0.0);
     *u.top.borrow_mut() = Some(place);
 }
@@ -248,8 +254,8 @@ pub struct CopyMenu {
     pub row: Option<String>,
     /// Where in the window it was asked for.
     at: (f32, f32),
-    /// The highlighted offer.
-    on: Option<usize>,
+    /// What had the keyboard, and has it again afterwards.
+    from: Option<String>,
 }
 
 /// Lets a text be selected and copied, by keys or in a menu. `words` are all of it, also where it is cut off.
@@ -272,7 +278,12 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 tx.select_all_text(own.clone());
                 words.clone()
             });
-            s.copying = Some(CopyMenu { offers: vec![("Copy", text)], row: None, at: (at.x, at.y), on: None });
+            s.copying = Some(CopyMenu {
+                offers: vec![("Copy", text)],
+                row: None,
+                at: (at.x, at.y),
+                from: tx.focused().map(Into::into),
+            });
         })
 }
 
@@ -288,54 +299,38 @@ pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El 
     let about = u.s.copying.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
     let own = key.to_string();
     let row = if about { row.fill(u.p.t.hover) } else { row };
-    row.on_secondary_press(move |s: &mut AppState, at, _: &mut Tx| {
-        s.copying = Some(CopyMenu { offers: offers.clone(), row: Some(own.clone()), at: (at.x, at.y), on: None });
+    row.on_secondary_press(move |s: &mut AppState, at, tx: &mut Tx| {
+        s.copying = Some(CopyMenu {
+            offers: offers.clone(),
+            row: Some(own.clone()),
+            at: (at.x, at.y),
+            from: tx.focused().map(Into::into),
+        });
     })
 }
 
-/// The menu of a text while it is open, and where it points to.
+/// The menu of a text while it is open, and where it points to. It has the keyboard, or Return would press the
+/// button below it that had it before.
 pub fn copy_menu(u: &Ui) -> Option<El> {
     let menu = u.s.copying.as_ref()?;
     // The keys copy what is selected, and not a row.
     let shortcut = if menu.row.is_none() { "Ctrl+C" } else { "" };
-    let items = menu.offers.iter().enumerate().map(|(i, (does, _))| {
-        let key = format!("edit-copy-{i}");
-        item(u, (*does, shortcut, &key), true, menu.on == Some(i))
-            .on_press_tx(move |s: &mut AppState, tx: &mut Tx| copy_offer(s, i, tx))
-            .on_hover_change(move |s: &mut AppState, inside, _| {
-                if let Some(menu) = &mut s.copying {
-                    menu.on = inside.then_some(i);
-                }
-            })
+    let items = menu.offers.iter().enumerate().map(|(i, (does, text))| {
+        let (key, text) = (format!("edit-copy-{i}"), text.clone());
+        item(u, (*does, shortcut, &key), true, false).focusable(true).focus_highlight(u.p.selected).on_press_tx(
+            move |s: &mut AppState, tx: &mut Tx| {
+                s.copying = None;
+                tx.copy(text.clone());
+            },
+        )
     });
-    show(u, |s| s.copying = None, items.collect());
+    let (list, place) = parts(u, |s| s.copying = None, items.collect());
+    let place = place.modal(true, |s: &mut AppState| s.copying = None).child(list.focus_group());
+    let place = match &menu.from {
+        Some(from) => place.focus_return(from.as_str()),
+        None => place,
+    };
+    put(u, place);
     let (x, y) = menu.at;
     Some(el().key(POINT).absolute(x / u.zoom, y / u.zoom).size(1.0, 1.0).a11y_hidden())
-}
-
-fn copy_offer(s: &mut AppState, i: usize, tx: &mut Tx) {
-    if let Some((_, text)) = s.copying.take().and_then(|menu| menu.offers.into_iter().nth(i)) {
-        tx.copy(text);
-    }
-}
-
-/// Whether the open menu of a text took the key. Any that it has no use for closes it.
-pub fn copy_menu_hears(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let Some(menu) = &mut s.copying else { return false };
-    let last = menu.offers.len() - 1;
-    match (&ev.key, menu.on) {
-        (Key::Modifier { .. }, _) => return false,
-        (Key::Down, Some(on)) => menu.on = Some((on + 1).min(last)),
-        (Key::Up, Some(on)) => menu.on = Some(on.saturating_sub(1)),
-        (Key::Down | Key::Home, _) => menu.on = Some(0),
-        (Key::Up | Key::End, _) => menu.on = Some(last),
-        (Key::Enter, Some(on)) => copy_offer(s, on, tx),
-        (Key::Escape, _) => s.copying = None,
-        _ => {
-            s.copying = None;
-            return false;
-        }
-    }
-    tx.instant();
-    true
 }

@@ -132,7 +132,7 @@ pub struct List {
     /// What stands over its rows.
     pub heads: Option<Heads>,
     /// It can have hundreds of rows, which are made once for each reading, not each time it is drawn.
-    /// They must say nothing but what is in its table.
+    /// They must say nothing but what is in the readings of `metrics`, or those that the log is named by.
     pub kept: bool,
     /// It has thousands, always in the order of their names.
     pub long: bool,
@@ -182,8 +182,8 @@ pub const WALLPAPERS: usize = 6;
 /// A list this long gets its search field.
 pub const SEARCHED: usize = 10;
 
-/// The rows of a list, the reading they were made from, and which of its orders they are in.
-pub type Made = (Rc<Reading>, Rc<Vec<Entry>>, usize);
+/// The rows of a list, the readings they were made from, and which of its orders they are in.
+pub type Made = (Vec<Option<Rc<Reading>>>, Rc<Vec<Entry>>, usize);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Drawing {
@@ -369,10 +369,17 @@ impl List {
             }
             Rc::new(all)
         };
-        let held = self.table().filter(|_| self.kept).and_then(|table| Some((table, s.metrics.held(table)?)));
-        let Some((table, reading)) = held else { return make() };
+        let Some(table) = self.table().filter(|&table| self.kept && s.metrics.held(table).is_some()) else {
+            return make();
+        };
+        let named = if table == Metric::AtmosChanges { &s.logged[..] } else { &[] };
+        let of = || self.metrics.iter().chain(named).map(|&metric| s.metrics.held(metric));
         if let Some((from, all, was)) = s.made.borrow().get(&table)
-            && Rc::ptr_eq(from, reading)
+            && from
+                .iter()
+                .map(Option::as_ref)
+                .map(|held| held.map(Rc::as_ptr))
+                .eq(of().map(|held| held.map(Rc::as_ptr)))
             && *was == order
         {
             return all.clone();
@@ -381,7 +388,7 @@ impl List {
         let mut made = s.made.borrow_mut();
         // Those of a page that isn't open any more take room for nothing.
         made.retain(|&table, _| s.metrics.held(table).is_some());
-        made.insert(table, (reading.clone(), all.clone(), order));
+        made.insert(table, (of().map(Option::<&_>::cloned).collect(), all.clone(), order));
         all
     }
 }

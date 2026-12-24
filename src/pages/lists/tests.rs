@@ -451,6 +451,10 @@ fn a_shortcut_is_found_by_its_keys() {
 #[test]
 fn a_large_list_is_made_once_for_each_reading() {
     let mut s = machine();
+    // atmosd has no log of a machine that is made up.
+    let row = |id: &str, name: &str| json!({"id": id, "at": 1000, "name": name, "was": "true", "now": "false"});
+    let log = json!({"state": "ok", "at": 1, "rows": [row("2", "windows.blur"), row("1", "windows.shadow")]});
+    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(log).unwrap());
     let items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
     let lists = items.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
     let kept: Vec<_> = lists.filter(|list| list.kept).collect();
@@ -466,14 +470,23 @@ fn a_large_list_is_made_once_for_each_reading() {
         assert!(all.iter().all(|e| e.matches(&e.title.to_lowercase())));
         assert!(list.entries(&s).iter().all(|e| e.sought.get().is_some()), "{table:?}");
 
-        // All that its rows say is in its table.
+        // All that its rows say is in its readings.
         let mut alone = AppState::default();
-        alone.metrics.put(table, s.metrics.get(table).clone());
+        for &metric in list.metrics {
+            alone.metrics.put(metric, s.metrics.get(metric).clone());
+        }
         let said = |all: &[Entry]| {
             let said = all.iter().map(|e| (e.name(), e.detail.clone(), e.value.clone(), e.work_keys().collect()));
             said.collect::<Vec<(_, _, _, Vec<_>)>>()
         };
         assert_eq!(said(&all), said(&list.entries(&alone)), "{table:?}");
+
+        // Any of them can change what they say.
+        for &metric in list.metrics {
+            let before = list.entries(&s);
+            s.metrics.put(metric, s.metrics.get(metric).clone());
+            assert!(!Rc::ptr_eq(&before, &list.entries(&s)), "{table:?} by {metric:?}");
+        }
 
         let mut next = s.metrics.get(table).clone();
         next.rows.pop();

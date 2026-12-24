@@ -781,3 +781,40 @@ fn the_search_of_a_menu_says_what_it_finds() {
         assert!(needs <= room, "{said} has {room} of {needs}");
     }
 }
+
+/// Pickers are as wide as a slider with its value, whatever is chosen: below each other they line up, and
+/// none changes its size with what is chosen. So is what stands for one that is being read.
+#[test]
+fn pickers_line_up_with_each_other_and_with_sliders() {
+    for size in [(1040.0, 3000.0), (560.0, 3000.0)] {
+        for hub in [Hub::Displays, Hub::Workspaces, Hub::Defaults, Hub::Sound, Hub::Appearance, Hub::Input] {
+            let edges = |rt: &Runtime<AppState>, ends: &str| {
+                let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|key| key.ends_with(ends)));
+                all.map(|e| [e.rect[0], e.rect[0] + e.rect[2]].map(f32::round)).collect::<Vec<_>>()
+            };
+            let rt = app(machine(hub), size);
+            let pickers = edges(&rt, "-trigger");
+            assert!(!pickers.is_empty(), "{hub:?}");
+            assert!(pickers.iter().all(|at| *at == pickers[0]), "{hub:?} {size:?}: {pickers:?}");
+            if matches!(hub, Hub::Displays | Hub::Sound | Hub::Appearance | Hub::Input) {
+                let sliders = edges(&rt, "-slider");
+                assert!(sliders.iter().any(|at| at[0] == pickers[0][0]), "{hub:?} {size:?}: {sliders:?} {pickers:?}");
+            }
+        }
+    }
+    // Nor is an open menu narrower than its button, whether it can be searched or not.
+    for (hub, key) in [(Hub::Defaults, "defaults.agent"), (Hub::System, "system.timezone")] {
+        for size in [(1040.0, 1400.0), (560.0, 1400.0)] {
+            let mut rt = app(machine(hub), size);
+            press(&mut rt, &format!("{key}-trigger"));
+            let [button, menu] = ["trigger", "menu"].map(|of| rect_of(&rt, &format!("{key}-{of}")));
+            assert!(menu[0] <= button[0] + 0.5, "{key} {size:?}: {menu:?} {button:?}");
+            assert!((menu[0] + menu[2] - button[0] - button[2]).abs() < 0.5, "{key} {size:?}: {menu:?} {button:?}");
+        }
+    }
+    let rt = app(AppState { active_hub: Hub::System, ..AppState::default() }, (1040.0, 1400.0));
+    let width = |rt: &Runtime<AppState>, end: &str| {
+        rt.elements().into_iter().find(|e| e.path.contains("system.timezone") && e.path.ends_with(end)).unwrap().rect[2]
+    };
+    assert_eq!(width(&rt, "/reading"), width(&app(machine(Hub::System), (1040.0, 1400.0)), "-trigger"));
+}

@@ -33,9 +33,12 @@ pub fn skeleton_line(p: Paint, key: &str, font: TextStyle, w: f32) -> El {
 /// Room for `59 min 30 s`, the longest time that a slider says.
 pub(super) const SECONDS: f32 = 84.0;
 
+/// Room for what most sliders say.
+pub(super) const SAID: f32 = 66.0;
+
 /// Room beside a slider for whatever it can say, so that nothing moves or is cut off on the way.
 pub fn said_width(metric: Metric) -> f32 {
-    if metric.unit() == Some(Unit::Seconds) { SECONDS } else { 66.0 }
+    if metric.unit() == Some(Unit::Seconds) { SECONDS } else { SAID }
 }
 
 /// A setting that is being read, with a placeholder the size of the control it will have.
@@ -48,7 +51,7 @@ pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
         Kind::Choice if changes => {
             let options = u.s.options(metric);
             // A hint beside it wraps as it will beside the control.
-            (if side_by_side(u, metric, &options) { segments(&options) } else { 120.0 }, CONTROL)
+            (if side_by_side(u, metric, &options) { segments(&options) } else { u.picker_width() }, CONTROL)
         }
         Kind::Level if changes => (u.slider_width() + space::S3 + said_width(metric), 8.0),
         _ => (72.0, 12.0),
@@ -106,8 +109,9 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
 
 /// Cards of a list that is being read, each with a heading and its settings, in the room they took the last
 /// time.
-pub fn skeleton_cards(p: Paint, key: &str, room: Option<Room>) -> Vec<El> {
+pub fn skeleton_cards(u: &Ui, key: &str, room: Option<Room>) -> Vec<El> {
     const LABELS: [f32; 5] = [80.0, 88.0, 48.0, 64.0, 72.0];
+    let p = u.p;
     let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 4.0 * (LOW_ROW + 1.0), low: 0 });
     let settings = (room.height / room.rows.max(1) as f32 - TALL_ROW).max(0.0);
     let count = (settings / LOW_ROW).round() as usize;
@@ -120,7 +124,7 @@ pub fn skeleton_cards(p: Paint, key: &str, room: Option<Room>) -> Vec<El> {
             .center_y()
             .justify_between()
             .child(skeleton(p, "label", LABELS[i % LABELS.len()], 12.0))
-            .child(skeleton(p, "control", 120.0, CONTROL))
+            .child(skeleton(p, "control", u.picker_width(), CONTROL))
     };
     let card = |i: usize| {
         let heading = col().key("heading").w_full().h(TALL_ROW).px(ROW_PAD).justify_center().gap(space::S2);

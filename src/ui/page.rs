@@ -223,7 +223,7 @@ fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
 fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
     let had = u.s.prefs.lists.get(&room_key(u.s.active_hub, &item.key())).copied();
     if list.metrics.iter().any(|metric| u.reading(*metric)) && had.is_none_or(|room| room.rows > 0) {
-        return skeleton_cards(u.p, &item.key(), had);
+        return skeleton_cards(u, &item.key(), had);
     }
     let mut all = row_of(u, item);
     let entries = list.entries(u.s);

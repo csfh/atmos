@@ -437,10 +437,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
 
     let rt = app(machine(Hub::Network), (1040.0, 6000.0));
     assert_eq!(about(&rt, "network.speed_test button"), "Measures your download and upload speed.");
-    assert_eq!(
-        about(&rt, "network.dns-trigger"),
-        "The service that looks up website addresses. Asks for your password."
-    );
+    assert_eq!(about(&rt, "network.dns-trigger"), "Looks up website addresses. Asks for your password.");
     assert_eq!(about(&rt, "list network.wifi_networks Cafe button 0"), "Weak · Open to anyone");
     assert_eq!(about(&rt, "open-security"), Hub::Security.description());
     let rt = app(machine(Hub::Appearance), (1040.0, 6000.0));

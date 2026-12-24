@@ -100,6 +100,12 @@ impl Ui<'_> {
         if self.narrow() { self.left_beside(SECONDS + space::S3).clamp(80.0, 108.0) } else { SLIDER }
     }
 
+    /// How wide a picker is: as a slider with its value, so that the controls below each other line up. As
+    /// wide as what is chosen, they wouldn't, and would change their size with it.
+    pub fn picker_width(&self) -> f32 {
+        self.slider_width() + space::S3 + skeletons::SAID
+    }
+
     /// How wide the bar of a level is, if there is room for one beside what it says in full: how much
     /// of a disk is free.
     pub fn level_width(&self) -> Option<f32> {

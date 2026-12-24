@@ -363,7 +363,7 @@ page! { NETWORK
         set(M::NetworkSent, "Upload speed", ""),
     ]
     "DNS" [
-        set(M::NetworkDns, "DNS provider", "The service that looks up website addresses. Asks for your password."),
+        set(M::NetworkDns, "DNS provider", "Looks up website addresses. Asks for your password."),
         set(M::NetworkDnsServers, "DNS servers", ""),
     ]
     "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").heads("Name", Switches("Connected")).item()]

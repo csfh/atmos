@@ -23,7 +23,7 @@ const OPTION: f32 = 28.0;
 const MENU_GAP: f32 = 4.0;
 
 /// The widest a menu gets, which fits the narrowest window at the largest text size, and what an
-/// option has beside its name.
+/// option has beside its name. It is at least as wide as its button.
 const MENU_MAX: f32 = 340.0;
 
 const BESIDE_NAME: f32 = 8.0 + space::S2 + 6.0 + space::S3 + 14.0;
@@ -74,8 +74,7 @@ pub fn picker(
     row()
         .key(trigger_key.clone())
         .h(CONTROL)
-        .min_w(120.0)
-        .max_w(240.0)
+        .w(u.picker_width())
         .pl(space::S3)
         .pr(space::S2)
         .gap(space::S2)
@@ -331,7 +330,7 @@ fn open_menu(
             }
             false
         });
-        menu.min_w(200.0).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
+        menu.min_w(u.picker_width()).max_w(MENU_MAX).child(listbox.child(list.children(rows)))
     };
     // The side is chosen for all options, so that searching them doesn't move the menu.
     let rows = if searched {
@@ -490,7 +489,7 @@ fn search_menu(
     let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
     // What the search says would go on a second line, out of its field.
     let said = rune::text::advance(&what, type_::BODY).ceil() + 64.0;
-    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(200.0, MENU_MAX);
+    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(u.picker_width(), MENU_MAX);
     menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
 }
 

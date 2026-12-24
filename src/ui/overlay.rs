@@ -15,7 +15,7 @@ use crate::ui::kit::{
     Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, icon_button, pops, prose, safe, scrim,
     sentence, slider_steps, told_whole,
 };
-use crate::ui::{LANDING, icons};
+use crate::ui::{LANDING, icons, service};
 
 pub fn dialog(u: &Ui, dialog: &Dialog) {
     /// The least space between a dialog and the edge of the window, and that around its body.
@@ -441,13 +441,10 @@ pub fn gone(u: &Ui) -> El {
 }
 
 fn alert(u: &Ui) -> Option<El> {
-    const TITLE: &str = "Not connected to the Atmos service";
     let (s, p) = (u.s, u.p);
     let reason = s.metrics.lost().filter(|_| s.alone())?;
-    let about = format!(
-        "{}. Until the connection is back, values may be outdated and changes fail.",
-        sentence(reason).trim_end_matches('.')
-    );
+    let about =
+        format!("{} Until the connection is back, values may be outdated and changes fail.", service::why_lost(reason));
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
     let trying = s.metrics.retrying();
@@ -466,8 +463,8 @@ fn alert(u: &Ui) -> Option<El> {
         .gap(2.0)
         // Told in one piece, and not again as the button changes: see `toast`.
         .role("alert")
-        .label(format!("{TITLE}. {}", bare(&about)))
-        .child(text(TITLE).key("title").font(type_::STRONG).color(p.t.text).a11y_hidden())
+        .label(format!("{}. {}", service::LOST, bare(&about)))
+        .child(text(service::LOST).key("title").font(type_::STRONG).color(p.t.text).a11y_hidden())
         .child(words.a11y_hidden());
     let alert = row()
         .key("gone")

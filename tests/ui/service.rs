@@ -79,7 +79,7 @@ fn the_status_is_true() {
     assert_eq!(status(&rt), "Connecting…");
     settle(&mut rt);
     assert_eq!(status(&rt), "Not connected");
-    assert_eq!(texts(&rt).iter().filter(|t| t.contains("The Atmos service did not answer")).count(), 1);
+    assert_eq!(texts(&rt).iter().filter(|t| t.contains("It did not answer")).count(), 1);
     rt.state.metrics.lose(None);
     rt.invalidate();
     settle(&mut rt);
@@ -140,7 +140,7 @@ fn the_service_has_a_menu() {
     settle(&mut rt);
     press(&mut rt, "live");
     assert!(
-        texts(&rt).iter().any(|t| t == "The Atmos service stopped. Until the connection is back, changes fail."),
+        texts(&rt).iter().any(|t| t == "It stopped. Until the connection is back, changes fail."),
         "{:?}",
         texts(&rt)
     );

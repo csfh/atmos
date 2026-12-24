@@ -68,6 +68,17 @@ pub fn status(u: &Ui) -> El {
         .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
 }
 
+/// What is said when atmosd is gone. It may well be running.
+pub const LOST: &str = "Not connected to the Atmos service";
+
+/// Why it is, as a sentence below [`LOST`], which has named the service.
+pub fn why_lost(reason: &str) -> String {
+    match reason.strip_prefix("the Atmos service ") {
+        Some(did) => sentence(&format!("it {did}")),
+        None => sentence(reason),
+    }
+}
+
 fn open_menu(s: &mut AppState) {
     s.overlay = Some(Overlay::Menu(MENU.into()));
 }
@@ -78,14 +89,12 @@ fn menu(u: &Ui) {
     let lost = s.metrics.lost();
     let about = match lost {
         Some(_) if s.metrics.restarting() => "It will be back in a moment.".into(),
-        Some(reason) => {
-            format!("{}. Until the connection is back, changes fail.", sentence(reason).trim_end_matches('.'))
-        }
+        Some(reason) => format!("{} Until the connection is back, changes fail.", why_lost(reason)),
         None => "Reads this machine for these pages and makes your changes.".into(),
     };
     let title = match lost {
         Some(_) if s.metrics.restarting() => "The Atmos service is restarting",
-        Some(_) => "The Atmos service is not running",
+        Some(_) => LOST,
         None => "The Atmos service is running",
     };
     let head = col()

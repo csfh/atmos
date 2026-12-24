@@ -9,6 +9,54 @@ import (
 	"time"
 )
 
+// What files tell of in part goes on being read on its beat, and is read at once when they change.
+func TestABeatGoesOnBesideFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, c := range []struct {
+		every       time.Duration
+		untouched   int64
+		clock       time.Duration
+		description string
+	}{
+		{100 * time.Millisecond, 3, 100 * time.Millisecond, "a short beat"},
+		{time.Hour, 0, time.Hour, "a long one"},
+	} {
+		var reads atomic.Int64
+		m := Metric{
+			Name: "a.b", Unit: Count, When: EveryAnd(c.every, "drawn"),
+			Read: One(func(*Host) (float64, error) { return float64(reads.Add(1)), nil }),
+		}
+		if m.Clock() != c.clock {
+			t.Errorf("%s: is read every %s", c.description, m.Clock())
+		}
+		e := NewEngine([]Metric{m}, "", nil)
+		e.trust = 100 * time.Millisecond
+		ctx, stop := context.WithCancel(context.Background())
+		go e.Run(ctx)
+		cancel, err := e.Watch([]string{"a.b"}, func(Reading) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(600 * time.Millisecond)
+		before := reads.Load()
+		time.Sleep(600 * time.Millisecond)
+		if n := reads.Load() - before; n < c.untouched || c.untouched == 0 && n > 0 {
+			t.Errorf("%s: read %d times while nothing changed", c.description, n)
+		}
+		before = reads.Load()
+		if err := os.WriteFile(filepath.Join(home, "drawn"), []byte(c.description), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(400 * time.Millisecond)
+		if reads.Load() == before {
+			t.Errorf("%s: not read when the file changed", c.description)
+		}
+		cancel()
+		stop()
+	}
+}
+
 func TestFilesAreReadAsTheyChange(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

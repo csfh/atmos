@@ -8,10 +8,10 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
-// defaultFiles are what Omarchy's commands look into for the default apps, and write.
+// defaultFiles are what Omarchy's commands look into for the default apps, and write, and the icons of these.
 var defaultFiles = Files(5*time.Second, ".config/mimeapps.list", ".config/hyprland-mimeapps.list",
 	".local/share/applications/mimeapps.list", ".config/xdg-terminals.list",
-	omarchyState+"defaults/editor", ".config/omarchy/defaults/agent")
+	omarchyState+"defaults/editor", ".config/omarchy/defaults/agent", drawnIcons)
 
 func init() {
 	for name, d := range map[string]struct {

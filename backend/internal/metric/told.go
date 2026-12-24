@@ -13,6 +13,8 @@ type teller struct {
 	name  string
 	args  []string
 	files []string
+	// partly is that it tells of some changes only, so that the clock goes on.
+	partly bool
 }
 
 // Told reads again when a program, which goes on until it is stopped, prints a line that is about it. The
@@ -87,10 +89,10 @@ func (e *Engine) listen(now time.Time) time.Duration {
 	return wait
 }
 
-// hears is whether a change of what source tells of would be heard. mu is held.
+// hears is whether any change of what source tells of would be heard. mu is held.
 func (e *Engine) hears(source Source, now time.Time) bool {
 	t, ok := source.(*teller)
-	if !ok || e.ears[t] == nil {
+	if !ok || t.partly || e.ears[t] == nil {
 		return false
 	}
 	since := e.ears[t].since

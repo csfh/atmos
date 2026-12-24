@@ -14,12 +14,12 @@ import (
 
 func init() {
 	Register(Table{
-		Name: "apps.installed", On: Every(10 * time.Second), Key: "id",
+		Name: "apps.installed", On: EveryAnd(10*time.Second, drawnIcons, ".local/share/applications/"), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login")},
 		Read:    installedApps, Within: previewing + previewWithin,
 	})
 	Register(Table{
-		Name: "apps.startup", On: Every(5 * time.Second), Key: "id",
+		Name: "apps.startup", On: EveryAnd(5*time.Second, drawnIcons, ".config/autostart/"), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("command"), TextColumn("icon"), FlagColumn("on")},
 		Read:    startupApps, Within: previewing + previewWithin,
 	})

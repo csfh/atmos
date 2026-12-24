@@ -20,7 +20,7 @@ type link struct {
 
 func init() {
 	Register(Table{
-		Name: "agents.installed", On: Every(10 * time.Second), Key: "id",
+		Name: "agents.installed", On: EveryAnd(10*time.Second, drawnIcons), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("icon"), FlagColumn("connected"), FlagColumn("can_connect")},
 		Read:    agentList, Within: previewing + previewWithin,
 	})

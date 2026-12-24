@@ -180,7 +180,7 @@ func (m Metric) Beat() time.Duration {
 // Clock is Beat for what goes on being read that often. Beat is also how often to read what is told of while
 // nobody tells.
 func (m Metric) Clock() time.Duration {
-	if _, told := m.When.(*teller); told {
+	if t, told := m.When.(*teller); told && !t.partly {
 		return 0
 	}
 	return m.Beat()

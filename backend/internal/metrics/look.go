@@ -33,7 +33,9 @@ var (
 	settingsFile = Files(polled, ".config/dconf/user")
 	themeFiles   = Files(polled, omarchyState+"current/theme.name", ".config/omarchy/themes/")
 	iconFiles    = Files(5*time.Second, omarchyState+"current/icons.name", ".config/omarchy/icons/")
-	fontFile     = Files(5*time.Second, ".config/fontconfig/fonts.conf")
+	// drawnIcons is written once the icons of all apps are drawn, in the colors of another theme or by another set.
+	drawnIcons = omarchyState + "current/icons.revision"
+	fontFile   = Files(5*time.Second, ".config/fontconfig/fonts.conf")
 )
 
 func init() {

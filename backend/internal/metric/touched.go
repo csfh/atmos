@@ -16,6 +16,12 @@ func Files(every time.Duration, files ...string) Source {
 	return &teller{every: every, files: files}
 }
 
+// EveryAnd reads on a beat, and also at once when one of files changes. It is for what files tell of only in
+// part.
+func EveryAnd(d time.Duration, files ...string) Source {
+	return &teller{every: d, files: files, partly: true}
+}
+
 const touched = syscall.IN_CLOSE_WRITE | syscall.IN_CREATE | syscall.IN_DELETE | syscall.IN_MOVED_FROM | syscall.IN_MOVED_TO
 
 // watched is which names matter in each folder that is watched, by the number the kernel gives it. The empty

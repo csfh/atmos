@@ -692,6 +692,28 @@ fn a_menu_opens_with_the_arrows() {
     }
 }
 
+/// The menu of the service has the letters of all other menus, and lines from side to side.
+#[test]
+fn the_service_menu_looks_like_the_others() {
+    let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+    press(&mut rt, "live");
+    let all = rt.elements();
+    let names: Vec<_> =
+        all.iter().filter(|e| e.path.contains("/service-menu/items/") && e.path.ends_with("/name")).collect();
+    assert_eq!(names.len(), 3);
+    // The first fills the room beside its switch.
+    assert_eq!(names[0].rect[3], names[1].rect[3]);
+    for name in &names[1..] {
+        let needs = rune::text::advance(name.text.as_deref().unwrap(), atmos::theme::type_::LABEL);
+        assert!((name.rect[2] - needs).abs() < 1.5, "{:?} is {} wide, not {needs}", name.text, name.rect[2]);
+    }
+    let menu = rect_of(&rt, "/service-menu");
+    for edge in ["/service-menu/head-edge", "/service-menu/items/edge"] {
+        let line = rect_of(&rt, edge);
+        assert!((line[0] - menu[0]).abs() < 1.1 && (line[2] - menu[2]).abs() < 2.1, "{edge}: {line:?} in {menu:?}");
+    }
+}
+
 /// Arrows choose what they come to. Held down, they show each choice, but set only the first and the
 /// last, and one step takes all of it back.
 #[test]

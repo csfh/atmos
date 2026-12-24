@@ -73,6 +73,7 @@ fn open_menu(s: &mut AppState) {
 }
 
 fn menu(u: &Ui) {
+    const PAD: f32 = 4.0;
     let (s, p) = (u.s, u.p);
     let lost = s.metrics.lost();
     let about = match lost {
@@ -96,7 +97,8 @@ fn menu(u: &Ui) {
         .gap(2.0)
         .child(text(title).key("title").font(type_::STRONG).color(p.t.text))
         .child(kit::prose(p, &about).key("about").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere());
-    let edge = |key: &str| el().key(key).h(p.hair).w_full().fill(p.t.separator).a11y_hidden();
+    // From side to side, over the padding of the menu.
+    let edge = |key: &str| el().key(key).h(p.hair).mx(-PAD).fill(p.t.separator).a11y_hidden();
 
     let on = s.metrics.flag(Metric::HistoryCollecting);
     let failed = match s.metrics.work(Metric::HistoryCollecting.name()) {
@@ -109,7 +111,7 @@ fn menu(u: &Ui) {
         .color(if failed.is_some() { p.danger } else { p.t.text_secondary })
         .wrap_anywhere();
     let labels = col().key("labels").grow(1.0).min_w(0.0).gap(2.0);
-    let labels = labels.child(text("Record history in the background").key("name").font(type_::BODY).color(p.t.text));
+    let labels = labels.child(text("Record history in the background").key("name").font(type_::LABEL).color(p.t.text));
     let can = lost.is_none() && on.is_some();
     let collect = item(u, "service-collect", "Record history in the background", can)
         .role("menuitemcheckbox")
@@ -132,7 +134,7 @@ fn menu(u: &Ui) {
     const START: &str = "Start the service";
     const RESTART: &str = "Restart the service";
     const LOG: &str = "Show the service log";
-    let words = |words: &'static str| text(words).key("name").font(type_::BODY).color(p.t.text).a11y_hidden();
+    let words = |words: &'static str| text(words).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden();
     let again = if lost.is_some() && !s.metrics.restarting() {
         let can = !s.metrics.retrying();
         let row = item(u, "service-start", START, can).child(words(START));
@@ -152,7 +154,7 @@ fn menu(u: &Ui) {
         // Up, Down and letters move in it.
         .focus_group()
         .w(280.0)
-        .padding(4.0)
+        .padding(PAD)
         .fill(p.menu)
         .focus_return(TRIGGER)
         .modal(true, |s: &mut AppState| s.overlay = None)

@@ -111,10 +111,13 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.text_size", "font size bigger larger tiny small everything"),
     ("appearance.font", "typeface fonts family monospace"),
     ("system.boot_colors", "plymouth splash"),
-    ("displays.night_light", "blue light mode eye strain redshift warm"),
+    ("displays.night_light", "blue light mode eye strain redshift warm sunset sunrise"),
     ("displays.brightness", "screen monitor backlight dim darker brighter"),
     ("list displays.connected Resolution", "screen monitor 4k"),
-    ("list displays.connected Refresh rate", "screen monitor hz hertz frequency 60hz 120hz 144hz 165hz 240hz"),
+    (
+        "list displays.connected Refresh rate",
+        "screen monitor hz hertz frequency 60hz 120hz 144hz 165hz 240hz flicker flickering",
+    ),
     ("list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom tiny small bigger everything"),
     ("list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn upside down"),
     ("appearance.icons", "icon theme"),
@@ -147,12 +150,12 @@ const ALSO: &[(&str, &str)] = &[
     ("list input.devices", "usb input mouse keyboard"),
     // Device
     ("list bluetooth.devices", "battery mouse keyboard headphones headset earbuds controller"),
-    ("list disks.mounted", "usb stick usage used full free storage"),
+    ("list disks.mounted", "usb stick usage used full free storage clean cleanup up"),
     ("list disks.drives", "usb stick eject unmount remove health smart ssd hard drive failing"),
     ("network.sent", "data usage traffic"),
     ("network.received", "data usage traffic"),
     ("network.wifi_join", "password hidden ssid join"),
-    ("audio.output", "output speakers headphones headset earphones earbuds"),
+    ("audio.output", "output speakers headphones headset earphones earbuds hdmi"),
     ("audio.input", "input microphone headset"),
     ("audio.volume", "loud louder quiet quieter"),
     ("audio.muted", "silence muted"),
@@ -173,9 +176,9 @@ const ALSO: &[(&str, &str)] = &[
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth slow internet wifi"),
     ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify"),
-    ("power.profile", "performance battery mode saver saving eco economy gaming games drain drains"),
+    ("power.profile", "performance battery mode saver saving eco economy gaming games drain drains life longer"),
     ("battery.charge", "percentage level"),
-    ("battery.charge_limit", "battery health threshold"),
+    ("battery.charge_limit", "battery health threshold charge 80 percent"),
     ("power.suspend", "sleep hibernate"),
     ("power.log_out", "logout logoff sign exit"),
     ("power.restart", "reboot"),
@@ -184,9 +187,9 @@ const ALSO: &[(&str, &str)] = &[
     ("idle.suspend", "sleep never"),
     ("idle.screensaver_enabled", "screen saver"),
     ("idle.lock", "screen timeout off turn turns blank auto automatic automatically"),
-    ("idle.stay_awake", "caffeine sleep never dont prevent keep screen on turning"),
+    ("idle.stay_awake", "caffeine sleep never dont prevent keep screen on turning presentation mode"),
     // Apps
-    ("defaults.browser", "default web"),
+    ("defaults.browser", "default web links urls websites"),
     ("defaults.terminal", "default console shell"),
     ("defaults.editor", "default text"),
     ("defaults.agent", "default"),
@@ -203,8 +206,9 @@ const ALSO: &[(&str, &str)] = &[
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
     ("system.channel", "stable release beta edge rc dev"),
+    ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
-    ("omafile.save", "backup export transfer move new machine computer"),
+    ("omafile.save", "backup export transfer move new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
     ("accounts.password", "change new"),
     ("accounts.picture", "avatar photo profile user"),
@@ -212,6 +216,8 @@ const ALSO: &[(&str, &str)] = &[
     ("security.passwordless_sudo", "sudo root admin administrator"),
     ("security.fingerprint", "touch id"),
     ("security.key", "yubikey fido passkey 2fa two factor authentication"),
+    ("tweaks.file_watches", "inotify watches watchers"),
+    ("tweaks.crash_reports", "crash crashed report reports core dump coredump"),
     ("list environment.variables", "proxy secrets api key token"),
 ];
 
@@ -378,7 +384,9 @@ fn meant(query: &str) -> Vec<Found> {
     }
     let mut named = fit(&about);
     if !any_called(&named, &about) {
-        return found;
+        // It begins "settings", which most of these are.
+        let set = query.split_whitespace().next().is_some_and(|word| word.eq_ignore_ascii_case("set"));
+        return if set && !named.is_empty() { named } else { found };
     }
     // The setting is what to do something with, and not a page that only tells of it, nor any page where a
     // setting is called just that.
@@ -665,8 +673,8 @@ fn is_aside(word: &str) -> bool {
 
 /// What makes a question of what is looked for.
 const ASKING: &[&str] = &[
-    "a", "am", "an", "are", "can", "computer", "do", "does", "have", "how", "i", "is", "it", "laptop", "many", "much",
-    "my", "pc", "so", "the", "to", "what", "where", "which", "who", "why",
+    "a", "am", "an", "are", "can", "computer", "did", "do", "does", "have", "how", "i", "is", "it", "laptop", "many",
+    "much", "my", "pc", "so", "the", "to", "what", "where", "which", "who", "why",
 ];
 
 /// What says that somebody wants to do something, not what it is about.
@@ -1092,6 +1100,8 @@ mod tests {
             ("disable animations", Hub::Windows, "Animations"),
             ("can't hear anything", Hub::Sound, "Test the sound"),
             ("running programs", Hub::Sentinel, "Busiest programs"),
+            ("update notifications", Hub::System, "Notify me about updates"),
+            ("battery life", Hub::Power, "Power profile"),
         ] {
             let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
             assert!(found.contains(&(hub, label)), "{query}: {found:?}");
@@ -1116,6 +1126,19 @@ mod tests {
             ("network manager", Hub::Network, "Network"),
             ("package manager", Hub::Software, "Software"),
             ("task manager", Hub::Monitor, "Busiest programs"),
+            ("set default apps", Hub::Defaults, "Defaults"),
+            ("crash report", Hub::Tweaks, "Notify me about crashes"),
+            ("core dump", Hub::Tweaks, "Notify me about crashes"),
+            ("inotify", Hub::Tweaks, "File watch limit"),
+            ("open links", Hub::Defaults, "Browser"),
+            ("screen flicker", Hub::Displays, "Refresh rate"),
+            ("charge to 80", Hub::Power, "Limit charging"),
+            ("clean up", Hub::Disks, "Disk space"),
+            ("copy settings to new laptop", Hub::Omafile, "Save settings to a file"),
+            ("hdmi sound", Hub::Sound, "Output device"),
+            ("sunset", Hub::Displays, "Night light"),
+            ("presentation mode", Hub::Idle, "Stay awake"),
+            ("what did i change", Hub::Changes, "Changes"),
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}");
         }

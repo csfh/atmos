@@ -781,3 +781,40 @@ fn the_sidebar_stays_as_it_is_from_page_to_page() {
         assert_eq!(names(&rt), before, "{hub:?}");
     }
 }
+
+/// The page that another start of Atmos asks for is opened as from the sidebar. What is typed in a dialog isn't
+/// lost for it: the page waits until that is closed.
+#[test]
+fn another_start_turns_the_window_to_its_page() {
+    let mut rt = app(machine(Hub::Environment), (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let call = |rt: &mut Runtime<AppState>, hub| {
+        rt.state.called = hub;
+        rt.invalidate();
+        settle(rt);
+    };
+    press(&mut rt, "environment.set button");
+    write(&mut rt, "EDITOR");
+    call(&mut rt, Some(Hub::Sound));
+    assert_eq!((rt.state.active_hub, rt.state.typed("dialog-name")), (Hub::Environment, "EDITOR"));
+    press(&mut rt, "dialog-cancel");
+    settle(&mut rt);
+    assert_eq!((rt.state.active_hub, rt.state.called), (Hub::Sound, None));
+
+    // Over a search, too, and the way back leads to where the window was.
+    key(&mut rt, Key::Text("/".into()));
+    write(&mut rt, "night light");
+    call(&mut rt, Some(Hub::Power));
+    assert_eq!((rt.state.active_hub, rt.state.search_query.as_str()), (Hub::Power, ""));
+    rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::Sound);
+
+    // Without a page, or on the one that is open, it stays as it is.
+    for hub in [None, Some(Hub::Sound)] {
+        call(&mut rt, hub);
+        assert_eq!((rt.state.active_hub, rt.state.behind.len()), (Hub::Sound, 1), "{hub:?}");
+    }
+}

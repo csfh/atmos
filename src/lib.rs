@@ -17,6 +17,7 @@ mod paths;
 pub mod picture;
 pub mod prefs;
 pub mod scale;
+pub mod single;
 pub mod state;
 pub mod theme;
 pub mod ui;

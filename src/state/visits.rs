@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use rune::TextEdit;
 
-use super::AppState;
 use super::toasts::{STARRED, Toast};
+use super::{AppState, Overlay};
 use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::pages::{self, Found};
@@ -111,6 +111,22 @@ impl AppState {
         }
         self.walking = false;
         self.show(hub);
+    }
+
+    /// Opens the page that another start of Atmos asked for. A dialog comes first: what is typed in it would be lost.
+    /// Says whether it did.
+    pub fn follow_call(&mut self) -> bool {
+        if matches!(self.overlay, Some(Overlay::Dialog(_))) {
+            return false;
+        }
+        let Some(hub) = self.called.take() else { return false };
+        self.clear_search();
+        (self.editing, self.context) = (None, None);
+        if hub != self.active_hub {
+            self.open(hub);
+            self.landing = Some(Landing::Start);
+        }
+        true
     }
 
     /// Opens what the element `by` on the page leads to. The focus goes along, and back to it.

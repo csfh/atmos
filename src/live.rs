@@ -30,6 +30,7 @@ const LEAVES: Spring = Spring::new(0.2, 0.0);
 /// Rune's poll hook. Says whether the view changed.
 pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.dropped = false;
+    let called = s.follow_call();
     if s.titled != Some(s.active_hub) {
         s.titled = Some(s.active_hub);
         s.opened_at = clock;
@@ -109,6 +110,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.alarm.wake_after(tx, Duration::from_millis(500));
     }
     changed
+        || called
         || carried
         || sampled
         || aged

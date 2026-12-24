@@ -1,12 +1,12 @@
 use atmos::prefs::Prefs;
-use atmos::{APP_ID, AppState, Hub, cli, live, ui, view};
-use rune::AppSpec;
+use atmos::single::{self, Start};
+use atmos::{APP_ID, AppState, cli, live, ui, view};
+use rune::{App, AppSpec};
 
 fn init() -> AppState {
+    let args: Vec<String> = std::env::args().skip(1).collect();
     let mut state = AppState::remembering(Prefs::load());
-    if let Some(arg) = std::env::args().nth(1)
-        && let Some(hub) = Hub::from_slug(&arg)
-    {
+    if let Some(hub) = single::page(&args) {
         state.active_hub = hub;
     }
     state
@@ -17,8 +17,12 @@ fn main() {
     if let Some(code) = cli::run(&args) {
         std::process::exit(code);
     }
+    let start = single::start(&args);
+    if matches!(start, Start::Shown) {
+        return;
+    }
     rune::set_app_id(APP_ID);
-    rune::run(AppSpec {
+    let app = App::new(AppSpec {
         min_size: Some((560.0, 420.0)),
         families: atmos::theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
@@ -30,4 +34,17 @@ fn main() {
         on_key: Some(ui::on_key),
         ..AppSpec::new("Atmos", (1040.0, 720.0), init, view)
     });
+    if let Start::First(listener) = start {
+        let window = app.handle();
+        listener.serve(move |asked, done| {
+            window.update(move |s, _| {
+                s.called = asked.page;
+                done();
+            });
+            window.activate(asked.token);
+            // A token can be from long ago, as in a terminal that was started with one. This asks without.
+            window.focus();
+        });
+    }
+    app.run();
 }

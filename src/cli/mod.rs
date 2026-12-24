@@ -19,6 +19,7 @@ const HELP: &str = "\
 Atmos, preferences for Omarchy
 
   atmos [PAGE]             open the window, on a page such as monitor or sound
+        [--new-window]     open another window instead of showing the open one
   atmos get [METRIC...]    print live readings, of every metric if none is named
   atmos install            install Atmos and its service for this user
         [--as NAME]        use another name for the command
@@ -61,7 +62,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["mcp"] => mcp(),
         ["service", ref command @ ..] if let Some(done) = service::run(command) => done,
         ["get", ref names @ ..] => get(names),
-        // Rune's own flags, for snapshots and the like.
+        // For another window, and Rune's own, for snapshots and the like.
         [flag, ..] if flag.starts_with('-') => return None,
         [page, ..] if Hub::from_slug(page).is_some() => return None,
         _ => {

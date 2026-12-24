@@ -852,9 +852,16 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
         }
         _ => (place, shown, spoken),
     };
+    // Where it would be matters less than that there is none.
+    let missing = pages::missing_here(u.s, &found);
+    let (place, shown, spoken) = match &missing {
+        Some(none) => (format!("{none}. In {place}"), none.clone(), format!("{spoken}: {none}")),
+        None => (place, shown, spoken),
+    };
+    let name_color = if missing.is_some() { p.t.text_secondary } else { p.t.text };
     let by_keys = found.is_shortcut() && !found.is_all();
     // A section is found by its name, too.
-    let query = if found.thing.is_some() { "" } else { &u.s.search_query };
+    let query = if found.thing.is_some() || missing.is_some() { "" } else { &u.s.search_query };
     let below = kit::marked(p, &shown, query, 5).font(type_::CAPTION).color(p.t.text_secondary);
     row()
         .key(found.row())
@@ -878,7 +885,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
                     u,
                     kit::marked(p, found.name(), if found.is_all() { "" } else { &u.s.search_query }, 3)
                         .font(type_::BODY)
-                        .color(p.t.text)
+                        .color(name_color)
                         .wrap()
                         .max_lines(2),
                     &format!("{row_key} label"),

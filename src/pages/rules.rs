@@ -1,5 +1,6 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
+use super::{Found, absent};
 use crate::hub::Hub;
 use crate::metrics::{Action, DisplaysConnectedRow, InputDevicesRow, Metric, State};
 use crate::state::AppState;
@@ -46,21 +47,42 @@ fn for_touchpads(metric: Metric) -> bool {
     )
 }
 
+const NO_TOUCHPAD: &str = "no touchpad";
+
 /// What this machine doesn't have, for a setting that is there all the same. It says so only once
 /// that is known.
 pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
     use Metric as M;
-    const NONE: &str = "no touchpad";
     let none = || {
         // Until the devices are read, it is as it was the last time.
         if s.metrics.get(M::InputDevices).state == State::Pending {
-            return s.prefs.missing.get(metric.name()).is_some_and(|why| why == NONE);
+            return s.prefs.missing.get(metric.name()).is_some_and(|why| why == NO_TOUCHPAD);
         }
         // An old list will do, or all would move when atmosd goes.
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
             && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
     };
-    (for_touchpads(metric) && none()).then_some(NONE)
+    (for_touchpads(metric) && none()).then_some(NO_TOUCHPAD)
+}
+
+/// Why this machine doesn't have what a search found, as far as that is known: of pages that aren't open it is
+/// what they said the last time.
+pub fn missing_here(s: &AppState, found: &Found) -> Option<String> {
+    let key = found.key.as_deref().filter(|_| found.thing.is_none())?;
+    let metric = Metric::from_name(key.strip_prefix("chart ").unwrap_or(key))?;
+    let now = s.metrics.get(metric);
+    // Of a touchpad one page has told it for all of them.
+    let untouched = || {
+        let devices = s.metrics.get(Metric::InputDevices).state;
+        devices == State::Pending && s.prefs.missing.values().any(|why| why == NO_TOUCHPAD)
+    };
+    let why = match now.state {
+        _ if lacks(s, metric).is_some() || for_touchpads(metric) && untouched() => Some(NO_TOUCHPAD.into()),
+        State::Pending => s.prefs.missing.get(metric.name()).cloned(),
+        State::Unavailable => now.reason.clone(),
+        _ => None,
+    };
+    why.map(|why| absent(&why))
 }
 
 /// Whether a setting is in a list instead, for each of several that have it.

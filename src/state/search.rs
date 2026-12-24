@@ -73,6 +73,14 @@ impl AppState {
                 found.insert(at, page);
             }
         }
+        // Of what this machine doesn't have, one is enough: both would say the same.
+        let mut told = Vec::new();
+        found.retain(|found| {
+            let none = pages::missing_here(self, found).map(|why| (found.name().to_string(), why));
+            let again = none.as_ref().is_some_and(|none| told.contains(none));
+            told.extend(none);
+            !again
+        });
         if !things.is_empty() && !pages::any_called(&found, &self.search_query) {
             things.extend(found);
             return things;

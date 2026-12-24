@@ -392,6 +392,60 @@ fn a_search_leads_to_what_is_missing() {
     assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
 }
 
+/// A setting that this machine doesn't have says so where it is found, also before its page was opened. Once there is
+/// one, it is found as any other.
+#[test]
+fn a_search_tells_what_is_missing() {
+    let mut s = machine(Hub::Home);
+    // Their pages weren't open yet.
+    s.metrics.put(Metric::BatteryChargeLimit, Reading::default());
+    s.metrics.put(Metric::AudioVolume, Reading::default());
+    s.prefs.missing.insert("battery.charge_limit".into(), "no battery".into());
+    s.prefs.missing.insert("audio.volume".into(), "pactl is not installed".into());
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let below = |rt: &mut Runtime<AppState>, query: &str, key: &str| {
+        press(rt, "search");
+        write(rt, query);
+        let all = rt.elements();
+        let of = |end: &str| all.iter().find(|e| e.path.contains(key) && e.path.ends_with(end)).unwrap().clone();
+        let (page, label) = (of(" page"), of(" label"));
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(rt);
+        (page.text.unwrap(), label.text_color)
+    };
+    let (none, faint) = below(&mut rt, "limit charging", "battery.charge_limit");
+    assert_eq!(none, "No battery");
+    let (there, plain) = below(&mut rt, "swappiness", "tweaks.swappiness");
+    assert_eq!(there, "Tweaks");
+    assert_ne!(faint, plain);
+    assert!(below(&mut rt, "loud", "audio.volume").0.starts_with("Not available"));
+    // A chart and a setting are both called so.
+    let levels = |rt: &mut Runtime<AppState>| {
+        rt.state.search_query = "battery level".into();
+        rt.state.found().iter().filter(|found| found.name() == "Battery level").count()
+    };
+    assert_eq!(levels(&mut rt), 2);
+    rt.state.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+    assert_eq!(levels(&mut rt), 1);
+    // Without a touchpad there is no swiping on it, on whichever page that was told.
+    rt.state.search_query.clear();
+    rt.state.metrics.put(Metric::InputDevices, Reading::default());
+    rt.state.prefs.missing.insert("input.tap_to_click".into(), "no touchpad".into());
+    assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
+    // The search reads the devices, and not that setting.
+    let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});
+    rt.state.metrics.put(Metric::InputDevices, serde_json::from_value(mouse).unwrap());
+    rt.state.metrics.put(Metric::WorkspacesSwipe, Reading::default());
+    rt.state.prefs.missing.clear();
+    assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
+    // It is there after all.
+    rt.state.metrics.put(Metric::BatteryChargeLimit, single(State::Ok, Value::Flag(true)));
+    rt.invalidate();
+    assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit"), ("Power / Battery".into(), plain));
+}
+
 /// A search without results keeps what was typed and offers another. One for a shortcut tells its keys, and
 /// leads to it in their list.
 #[test]

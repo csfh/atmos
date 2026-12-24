@@ -340,3 +340,25 @@ fn the_small_chart_knows_what_was_before() {
     // Two seconds have passed since, so that is the first of these.
     assert_eq!(ages(&rt, now + 400_000)[..2], [120, 110]);
 }
+
+/// Another time span is chosen at once. The times under a chart are those of its line, also until the new one
+/// is there.
+#[test]
+fn a_chart_is_labelled_with_the_time_it_shows() {
+    let mut s = machine(Hub::Monitor);
+    let points = [(String::new(), vec![[0.0, 20.0, 10.0, 60.0], [3e5, 20.0, 10.0, 60.0]])];
+    let history = |to| History { from: 0, to, step_ms: 300_000, points: points.clone().into() };
+    s.metrics.put_history(Metric::CpuUsage, Ok(history(86_400_000)));
+    let mut rt = app(s, (1040.0, 6000.0));
+    let from = |rt: &Runtime<AppState>| {
+        let from =
+            rt.elements().into_iter().find(|e| e.path.contains("chart cpu.usage card") && e.path.ends_with("/from"));
+        from.unwrap().text.unwrap()
+    };
+    assert_eq!(from(&rt), "24 hours ago");
+    press(&mut rt, "span-Month");
+    assert_eq!((rt.state.span, from(&rt).as_str()), (Span::Month, "24 hours ago"));
+    rt.update(|s, _| s.metrics.put_history(Metric::CpuUsage, Ok(history(30 * 86_400_000))));
+    settle(&mut rt);
+    assert_eq!(from(&rt), "30 days ago");
+}

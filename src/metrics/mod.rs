@@ -454,6 +454,8 @@ pub struct Feed {
     /// The open charts, or why there is none.
     history: BTreeMap<Metric, Result<History, String>>,
     charts: Vec<Chart>,
+    /// What has arrived of another time span, until all of it is there.
+    coming: BTreeMap<Metric, Result<History, String>>,
     /// The charts that were open before, as they were then.
     kept_charts: BTreeMap<Metric, History>,
     /// What [`Feed::look_back`] asked for, once it is there.
@@ -532,6 +534,7 @@ impl Feed {
                 }
             }
             self.charts = charts.to_vec();
+            self.coming.clear();
             self.charts_due = 0.0;
         }
         let Some(link) = self.link.as_ref().filter(|_| clock >= self.charts_due && !self.charts.is_empty()) else {
@@ -966,8 +969,7 @@ impl Feed {
                     let asked = self.charts.iter().find(|c| c.metric == metric);
                     let fits = history.as_ref().map_or(true, |h| asked.is_some_and(|c| h.fits(c)));
                     if asked.is_some() && fits {
-                        self.awaited |= self.history.insert(metric, history).is_none();
-                        changed = true;
+                        self.coming.insert(metric, history);
                     }
                 }
                 News::Past(history) => {
@@ -1003,6 +1005,14 @@ impl Feed {
                         self.answer(id, Err(unknown.into()));
                     }
                 }
+            }
+        }
+        // The charts go over to another time span together. One by one, some would still show the old one.
+        let old = |c: &Chart| matches!(self.history.get(&c.metric), Some(Ok(history)) if !history.fits(c));
+        if !self.charts.iter().any(|c| old(c) && !self.coming.contains_key(&c.metric)) {
+            for (metric, history) in std::mem::take(&mut self.coming) {
+                self.awaited |= self.history.insert(metric, history).is_none();
+                changed = true;
             }
         }
         changed
@@ -1131,6 +1141,40 @@ mod tests {
         ] {
             assert_eq!(unit.format(value), want);
         }
+    }
+
+    /// Until every chart of another time span is there, all of them show the one before.
+    #[test]
+    fn the_charts_go_over_to_another_time_span_together() {
+        const HOUR: i64 = 3_600_000;
+        let charts =
+            |span_ms| [Metric::CpuUsage, Metric::SystemLoad].map(|metric| Chart { metric, span_ms, points: 9 });
+        let mut feed = Feed::default();
+        let arrives = |feed: &mut Feed, metric, span: Result<i64, &str>| {
+            let history = span.map(|to| History { from: 0, to, step_ms: 1, points: BTreeMap::new() });
+            feed.link = Some(Link::told(vec![News::History(metric, history.map_err(String::from))]));
+            let changed = feed.receive();
+            let shown = [Metric::CpuUsage, Metric::SystemLoad]
+                .map(|metric| feed.history(metric).map(|found| found.map(|h| h.to / HOUR).unwrap_or(-1)));
+            (changed, shown)
+        };
+        // What isn't there yet is shown as it comes.
+        feed.follow_charts(&charts(24 * HOUR), 0.0);
+        assert_eq!(arrives(&mut feed, Metric::CpuUsage, Ok(24 * HOUR)), (true, [Some(24), None]));
+        assert_eq!(arrives(&mut feed, Metric::SystemLoad, Ok(24 * HOUR)), (true, [Some(24), Some(24)]));
+        feed.follow_charts(&charts(HOUR), 0.0);
+        assert_eq!(arrives(&mut feed, Metric::SystemLoad, Ok(HOUR)), (false, [Some(24), Some(24)]));
+        // Late, and about a time span that nobody looks at any more.
+        assert_eq!(arrives(&mut feed, Metric::CpuUsage, Ok(24 * HOUR)), (false, [Some(24), Some(24)]));
+        assert_eq!(arrives(&mut feed, Metric::CpuUsage, Ok(HOUR)), (true, [Some(1), Some(1)]));
+        // One that can't be read is there too. Half of a time span that was left again is forgotten.
+        feed.follow_charts(&charts(24 * HOUR), 0.0);
+        assert_eq!(arrives(&mut feed, Metric::SystemLoad, Err("no")), (false, [Some(1), Some(1)]));
+        feed.follow_charts(&charts(HOUR), 0.0);
+        assert_eq!(arrives(&mut feed, Metric::CpuUsage, Ok(HOUR)), (true, [Some(1), Some(1)]));
+        feed.follow_charts(&charts(24 * HOUR), 0.0);
+        assert_eq!(arrives(&mut feed, Metric::CpuUsage, Ok(24 * HOUR)), (false, [Some(1), Some(1)]));
+        assert_eq!(arrives(&mut feed, Metric::SystemLoad, Err("no")), (true, [Some(24), Some(-1)]));
     }
 
     #[test]

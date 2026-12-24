@@ -7,7 +7,7 @@ use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row,
 
 use crate::metrics::{History, Metric, State, Unit, Value};
 use crate::prefs::Room;
-use crate::state::AppState;
+use crate::state::{AppState, Span};
 use crate::theme::{LINES, type_};
 use crate::ui::kit::{Ringed, Ui, card, floating, heard, placeholder, pops, skeleton_line, told_whole};
 
@@ -41,6 +41,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let unit = metric.unit().unwrap_or(Unit::Count);
     let key = format!("chart {}", metric.name());
     let history = s.metrics.history(metric);
+    // What the line covers. Just after another time span was chosen, that is still the one before.
+    let span = history.and_then(Result::ok).and_then(|h| Span::of(h.to - h.from)).unwrap_or(s.span);
     let (lines, which) = match history {
         Some(Ok(history)) => drawn(s, metric, history),
         _ => (Vec::new(), String::new()),
@@ -174,8 +176,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         .key("axis")
         .w_full()
         .justify_between()
-        .child(mark("from", s.span.ago()))
-        .child(mark("half", s.span.half_ago()))
+        .child(mark("from", span.ago()))
+        .child(mark("half", span.half_ago()))
         .child(mark("to", "Now"));
     let mut ticks = col().key("scale").w(SCALE).h(HEIGHT).justify_between().a11y_hidden();
     if blank.is_none() {
@@ -232,7 +234,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         }
         chart = chart.child(legend().children(rows));
     }
-    let about = format!("{label}, {} until now", s.span.ago().to_lowercase());
+    let about = format!("{label}, {} until now", span.ago().to_lowercase());
     let chart = chart
         .role("figure")
         .label(match &blank {

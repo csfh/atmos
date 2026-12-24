@@ -14,6 +14,11 @@ pub enum Span {
 impl Span {
     pub const ALL: [Span; 3] = [Span::Hour, Span::Day, Span::Month];
 
+    /// The one that is this long, in milliseconds.
+    pub fn of(length: i64) -> Option<Span> {
+        Span::ALL.into_iter().find(|span| (span.steps().0 - length).abs() < 1000)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Span::Hour => "Hour",

@@ -980,18 +980,26 @@ fn a_machine_that_cannot_hibernate_says_why() {
 
     for (reason, says) in [
         ("hibernation is not set up", "Run omarchy-hibernation-setup in a terminal first."),
-        ("sleep is turned off", "Sleep is turned off on this machine."),
+        ("this machine can't sleep", "This machine can't sleep."),
+        ("Omarchy has turned sleep off on this machine", "Omarchy has turned sleep off on this machine."),
     ] {
         let mut s = machine(Hub::Power);
         let none = |reason: &str| Reading { reason: Some(reason.into()), ..reading(State::Unavailable, []) };
         s.metrics.put(Metric::PowerHibernation, none(reason));
+        let sleeps = reason.starts_with("hibernation");
+        if !sleeps {
+            s.metrics.put(Metric::IdleSuspend, none(reason));
+        }
         s.metrics.put(Metric::PowerFirmwareSettings, none("no UEFI firmware"));
         let mut rt = app(s, (1040.0, 1200.0));
         let texts: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
         for says in [says, "Needs a machine with UEFI firmware."] {
             assert!(texts.iter().any(|text| text == says), "{says}: {texts:?}");
         }
-        for button in ["power.hibernate button", "power.firmware button"] {
+        let told = texts.iter().filter(|text| *text == says).count();
+        assert_eq!(told, if sleeps { 1 } else { 2 }, "Suspend says it too, unless only hibernating needs more");
+        let suspend = (!sleeps).then_some("power.suspend button");
+        for button in ["power.hibernate button", "power.firmware button"].into_iter().chain(suspend) {
             if let Some((x, y)) = rt.find(button) {
                 rt.pointer_move(x, y);
                 rt.pointer_down(x, y);

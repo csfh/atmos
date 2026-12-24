@@ -33,7 +33,7 @@ pub fn told_with(metric: Metric) -> &'static [Metric] {
         Metric::AppearanceWallpaperIntros => &[Metric::WindowsAnimations],
         Metric::AppsInstalled => &[Metric::DockPinned],
         // Of the buttons on its page.
-        Metric::PowerProfile => &[Metric::PowerHibernation, Metric::PowerFirmwareSettings],
+        Metric::PowerProfile => &[Metric::IdleSuspend, Metric::PowerHibernation, Metric::PowerFirmwareSettings],
         Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],
         _ if for_touchpads(metric) => &[Metric::InputDevices],
         _ => &[],
@@ -217,6 +217,15 @@ pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
     }
 }
 
+/// Why this machine can't suspend or hibernate, by what atmosd says of the one or the other.
+fn sleepless(s: &AppState, metric: Metric) -> &'static str {
+    match s.metrics.get(metric).reason.as_deref() {
+        Some("hibernation is not set up") => "Run omarchy-hibernation-setup in a terminal first.",
+        Some("this machine can't sleep") => "This machine can't sleep.",
+        _ => "Omarchy has turned sleep off on this machine.",
+    }
+}
+
 /// What to do first, for an action that can only fail as things are now.
 pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     let off = |radio| s.metrics.flag(radio) == Some(false);
@@ -240,13 +249,8 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {
             Some("Turn on Bluetooth first.")
         }
-        Action::PowerHibernate if cannot(Metric::PowerHibernation) => {
-            // atmosd has two reasons.
-            Some(match s.metrics.get(Metric::PowerHibernation).reason.as_deref() {
-                Some("sleep is turned off") => "Sleep is turned off on this machine.",
-                _ => "Run omarchy-hibernation-setup in a terminal first.",
-            })
-        }
+        Action::PowerSuspend if cannot(Metric::IdleSuspend) => Some(sleepless(s, Metric::IdleSuspend)),
+        Action::PowerHibernate if cannot(Metric::PowerHibernation) => Some(sleepless(s, Metric::PowerHibernation)),
         Action::PowerFirmware if cannot(Metric::PowerFirmwareSettings) => Some("Needs a machine with UEFI firmware."),
         Action::AudioTestMicrophone if no_microphone() => Some("Needs a microphone."),
         Action::AudioTest | Action::AudioTestMicrophone if no_speakers() => Some("Needs speakers or headphones."),

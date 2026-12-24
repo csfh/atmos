@@ -87,8 +87,8 @@ const available = "Available"
 
 // hibernation is whether the machine can hibernate, as Omarchy finds out for its own menu.
 func hibernation(h *Host) (string, error) {
-	if h.Exists("/etc/systemd/sleep.conf.d/omarchy-sleep-disabled.conf") {
-		return "", Absent("sleep is turned off")
+	if err := canSleep(h); err != nil {
+		return "", err
 	}
 	if _, err := h.Command("omarchy-hibernation-available"); err != nil {
 		return "", Absent("hibernation is not set up")

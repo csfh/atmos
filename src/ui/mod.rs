@@ -788,14 +788,13 @@ fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
     let count = (troubles > 0)
         .then(|| row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(trouble_count(p, troubles)));
     let query = &u.s.search_query;
-    let label = kit::marked(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
+    let label = found_by(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
     // Why a page is among the results, where its name doesn't say it.
     let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;
     let about = if u.s.searching() { pages::told_by(hub, query, fits) } else { None };
     item = item.h(if about.is_some() { 41.0 } else { 29.0 }).justify_start().px(space::S2).gap(10.0);
     let Some(about) = about else { return item.child(label).children(count) };
-    let below =
-        kit::marked(p, &about, query, 5).font(type_::CAPTION).color(p.t.text_secondary).truncate().a11y_hidden();
+    let below = found_by(p, &about, query, 5).font(type_::CAPTION).color(p.t.text_secondary).truncate().a11y_hidden();
     let below = told_whole(u, below, &format!("{key} about"), &about, type_::CAPTION);
     item.description(about).child(col().key("labels").shrink().min_w(0.0).child(label).child(below)).children(count)
 }
@@ -812,6 +811,13 @@ fn swatch(p: Paint, palette: Palette) -> El {
         .border(p.hair, p.t.card_border)
         .a11y_hidden()
         .child(el().key("accent").size(8.0, 8.0).radius(4.0).fill(q.accent))
+}
+
+/// A name in the results of the search, with what it was found by standing out: all that was typed if it says
+/// just that, "the" included, or else the words that tell.
+fn found_by(p: Paint, name: &str, query: &str, least: usize) -> El {
+    let whole = name.to_lowercase().contains(&query.trim().to_lowercase());
+    kit::marked(p, name, &if whole { query.to_string() } else { pages::telling(query) }, least)
 }
 
 /// A setting that search found, with the page it is on.
@@ -831,7 +837,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
     let why = pages::found_in(&found, query, fits);
     // Only one of them where there is no room for both: the page, unless the other is what was looked for. Its
     // icon is that of the page, and the tooltip has all of it.
-    let by_section = || !pages::marks(found.section, query, 5).is_empty();
+    let by_section = || !pages::marks(found.section, &pages::telling(query), 5).is_empty();
     let shown = match &why {
         Some((part, _)) => part.clone(),
         None if fits(&place) => place.clone(),
@@ -870,7 +876,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
     let by_keys = found.is_shortcut() && !found.is_all();
     // A section is found by its name, too.
     let query = if found.thing.is_some() || missing.is_some() { "" } else { &u.s.search_query };
-    let below = kit::marked(p, &shown, query, 5).font(type_::CAPTION).color(p.t.text_secondary);
+    let below = found_by(p, &shown, query, 5).font(type_::CAPTION).color(p.t.text_secondary);
     row()
         .key(found.row())
         .w_full()
@@ -891,7 +897,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
                 .a11y_hidden()
                 .child(told_whole(
                     u,
-                    kit::marked(p, found.name(), if found.is_all() { "" } else { &u.s.search_query }, 3)
+                    found_by(p, found.name(), if found.is_all() { "" } else { &u.s.search_query }, 3)
                         .font(type_::BODY)
                         .color(name_color)
                         .wrap()

@@ -809,6 +809,7 @@ fn search(query: &[String], means: Means) -> Vec<Found> {
 /// query which isn't in the name, or else all of the description, as for "earbuds". It is no longer than
 /// `fits` allows, if one of the two isn't.
 pub fn told_by(hub: Hub, query: &str, fits: impl Fn(&str) -> bool) -> Option<String> {
+    let query = telling(query);
     let unsaid: Vec<&str> = query.split_whitespace().filter(|word| marks(hub.label(), word, 3).is_empty()).collect();
     if unsaid.is_empty() {
         return None;
@@ -830,6 +831,7 @@ pub fn told_by(hub: Hub, query: &str, fits: impl Fn(&str) -> bool) -> Option<Str
 pub fn found_in(found: &Found, query: &str, fits: impl Fn(&str) -> bool) -> Option<(String, String)> {
     let key = found.key.as_ref().filter(|_| found.thing.is_none())?;
     let has = |text: &str, word: &str| !marks(text, word, 5).is_empty();
+    let query = telling(query);
     let around = [found.name(), found.section, found.hub.label()];
     let mut unsaid = query.split_whitespace().filter(|word| !around.iter().any(|text| has(text, word)));
     let hint = what_it_is(hint_of(found.hub, key));
@@ -846,6 +848,14 @@ pub fn found_in(found: &Found, query: &str, fits: impl Fn(&str) -> bool) -> Opti
     let from = (0..=at).find(|&from| fits(&part(from, at + 1)))?;
     let to = (at + 1..=words.len()).rev().find(|&to| fits(&part(from, to)))?;
     Some((part(from, to), sentence.to_string()))
+}
+
+/// The words of a query that can say why something was found. In "how do I change my wallpaper" the first three
+/// only ask, and "do" is in "dock" too. With nothing else, they are what is looked for.
+pub fn telling(query: &str) -> String {
+    let tells = |word: &&str| !word.is_empty() && !ASKING.contains(&word.to_lowercase().as_str());
+    let words: Vec<&str> = query.split_whitespace().map(|word| word.trim_end_matches('?')).filter(tells).collect();
+    if words.is_empty() { query.to_string() } else { words.join(" ") }
 }
 
 /// Where the words of a query are in a name, as byte ranges from first to last: where a word starts
@@ -1328,6 +1338,26 @@ mod tests {
         ] {
             assert_eq!(marks(name, query, 3), want, "{query} in {name}");
         }
+    }
+
+    #[test]
+    fn what_only_asks_is_not_marked() {
+        for (query, want) in [
+            ("how do i change my wallpaper", "change wallpaper"),
+            ("Where is the clock?", "clock"),
+            ("?", "?"),
+            ("night light", "night light"),
+            ("do", "do"),
+            ("how do i", "how do i"),
+            ("", ""),
+        ] {
+            assert_eq!(telling(query), want);
+        }
+        // Nor is a result explained by it.
+        assert_eq!(told_by(Hub::Bar, "where is the clock?", |words| words.len() < 20).as_deref(), Some("Its clock"));
+        let marked = |name: &str, query: &str| marks(name, &telling(query), 3);
+        assert_eq!(marked("Restart the bar and dock", "how do i change my wallpaper"), []);
+        assert_eq!(marked("Add a wallpaper", "how do i change my wallpaper"), [(6, 15)]);
     }
 
     #[test]

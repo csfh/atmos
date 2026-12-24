@@ -5,9 +5,17 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
 use super::AppState;
-use crate::metrics::Metric;
+use crate::Hub;
+use crate::metrics::{Metric, Reading};
 use crate::pages::{self, Entry, Item};
 use crate::ui::kit::safe;
+
+/// The rows of a page, and the readings they were made of.
+pub struct Rows {
+    hub: Hub,
+    read: Vec<Rc<Reading>>,
+    hash: u64,
+}
 
 impl AppState {
     /// Keeps the rows of the lists with the pointer or the keyboard where they are, with a place at
@@ -45,18 +53,30 @@ impl AppState {
     /// Whether rows of the open page came, went or changed places since this was last asked. Programs do all
     /// the time, and [`crate::ui::page`] sees to them.
     pub fn rows_changed(&mut self) -> bool {
-        let mut rows = DefaultHasher::new();
-        for item in pages::of(self.active_hub).iter().flat_map(|section| section.items) {
-            if let Item::List(list) = item
-                && list.table() != Some(Metric::SystemProcesses)
-            {
-                let key = item.key();
-                key.hash(&mut rows);
-                self.steadied(&key, list.entries(self)).iter().for_each(|entry| entry.key.hash(&mut rows));
-            }
+        let items = pages::of(self.active_hub).iter().flat_map(|section| section.items);
+        let lists = items.filter_map(|item| match item {
+            Item::List(list) if list.table() != Some(Metric::SystemProcesses) => Some((item.key(), list)),
+            _ => None,
+        });
+        let lists: Vec<_> = lists.collect();
+        let read = lists.iter().flat_map(|(_, list)| list.metrics).filter_map(|metric| self.metrics.held(*metric));
+        let read: Vec<_> = read.cloned().collect();
+        let had = self.rows.take().filter(|had| had.hub == self.active_hub);
+        // Most of what is read is something else, and making hundreds of rows to compare takes a while.
+        let same =
+            |had: &Rows| had.read.len() == read.len() && had.read.iter().zip(&read).all(|(a, b)| Rc::ptr_eq(a, b));
+        if had.as_ref().is_some_and(same) {
+            self.rows = had;
+            return false;
         }
-        let now = (self.active_hub, rows.finish());
-        self.rows.replace(now).is_some_and(|had| had.0 == now.0 && had.1 != now.1)
+        let mut rows = DefaultHasher::new();
+        for (key, list) in lists {
+            key.hash(&mut rows);
+            self.steadied(&key, list.entries(self)).iter().for_each(|entry| entry.key.hash(&mut rows));
+        }
+        let hash = rows.finish();
+        self.rows = Some(Rows { hub: self.active_hub, read, hash });
+        had.is_some_and(|had| had.hash != hash)
     }
 
     /// The key of what is to stay in its place, and how many rows the lists above it have: the row with

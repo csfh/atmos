@@ -161,7 +161,7 @@ pub struct AppState {
     /// The places of those rows, by list.
     pub steady: BTreeMap<String, Vec<String>>,
     /// The rows of the open page as of the last reading: see [`AppState::rows_changed`].
-    pub rows: Option<(Hub, u64)>,
+    pub rows: Option<lists::Rows>,
     /// How often programs were read since the page was opened, and when they last were.
     pub looks: (usize, i64),
     /// The highlighted option of a menu that is searched, which Enter chooses. In any other it is

@@ -257,24 +257,30 @@ fn threads(u: &Ui) -> El {
         .child(if said.is_none() {
             placeholder(p, el().key("threads").w_full().h(THREAD).radius(p.corner(radius::CONTROL)))
         } else {
-            thread_bars(p, &bars, usage.current())
+            thread_bars(u, &bars, usage.current())
         })
         .child(line(p, "caption", said, type_::HINT, p.t.text_secondary, 240.0).wrap())
 }
 
 /// One bar per processor thread, from 0 to 100 percent, in thread order. `current` is false when
-/// the values are old, which greys them.
-fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
+/// the values are old, which greys them. There is no room to name them, so each tells its name and value
+/// where the pointer is.
+fn thread_bars(u: &Ui, threads: &[(u32, f64)], current: bool) -> El {
     const PER_ROW: usize = 64;
+    let p = u.p;
     let height = THREAD;
     let gap = if threads.len() > 24 { 3.0 } else { 5.0 };
     let rows = threads.chunks(PER_ROW).enumerate().map(|(i, chunk)| {
         let bars = chunk.iter().map(|&(thread, percent)| {
             let ratio = (percent as f32 / 100.0).clamp(0.0, 1.0);
-            p.track(col())
-                .key(format!("thread-{thread}"))
+            let (key, name) = (format!("thread-{thread}"), format!("Thread {thread}"));
+            let share = pages::write(Metric::CpuUsage, &Value::Number(percent));
+            let told = if current { format!("{name}: {share}") } else { name.clone() };
+            let bar = p
+                .track(col())
+                .key(key.clone())
                 .role("meter")
-                .label(format!("Thread {thread}"))
+                .label(name)
                 .range_value(percent, 0.0, 100.0)
                 .grow(1.0)
                 .h(height)
@@ -286,7 +292,8 @@ fn thread_bars(p: Paint, threads: &[(u32, f64)], current: bool) -> El {
                     p.level(ratio)
                 } else {
                     p.t.control_off
-                }))
+                }));
+            tipped(u, bar, &key, &told, (Side::Top, 0.0))
         });
         row().key(format!("row-{i}")).w_full().gap(gap).children(bars)
     });

@@ -21,6 +21,37 @@ fn threads_are_drawn_in_number_order() {
     assert_eq!(bars.iter().map(|b| b.0).collect::<Vec<_>>(), (0..32).collect::<Vec<_>>());
 }
 
+/// The bar of a thread tells which one it is and how busy, as of now, from one to the next.
+#[test]
+fn a_thread_tells_how_busy_it_is() {
+    for (width, count) in [(1040.0, 32), (560.0, 64), (1500.0, 4)] {
+        let mut s = machine(Hub::Monitor);
+        let usage = |by: f64| reading(State::Ok, (0..count).map(|i| (i.to_string(), by + f64::from(i) / 2.0)));
+        s.metrics.put(Metric::CpuThreadUsage, usage(10.0));
+        let mut rt = app(s, (width, 900.0));
+        let tip = |rt: &Runtime<AppState>| -> Vec<String> {
+            let shown = rt.elements().into_iter().filter(|e| e.path.ends_with("/tip/what") && !e.exiting);
+            shown.filter_map(|e| e.text).map(|t| plain(&t)).collect()
+        };
+        let rest_on = |rt: &mut Runtime<AppState>, thread: i32| {
+            let [x, y, w, h] = rect_of(rt, &format!("/thread-{thread}"));
+            rt.pointer_move(x + w / 2.0, y + h / 2.0);
+            settle(rt);
+        };
+        rest_on(&mut rt, 2);
+        assert_eq!(tip(&rt), ["Thread 2: 11%"], "{width}");
+        rest_on(&mut rt, 0);
+        assert_eq!(tip(&rt), ["Thread 0: 10%"], "{width}");
+        rt.state.metrics.put(Metric::CpuThreadUsage, usage(80.0));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(tip(&rt), ["Thread 0: 80%"], "{width}");
+        rt.pointer_move(5.0, 5.0);
+        settle(&mut rt);
+        assert!(tip(&rt).is_empty(), "{width}");
+    }
+}
+
 #[test]
 fn charts_say_what_they_show() {
     let caption = |history: Option<Result<History, String>>| {

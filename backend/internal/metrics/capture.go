@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -50,6 +51,21 @@ func init() {
 	}})
 	Offer(Action{Name: "capture.stop", Run: func(h *Host, _ Args) (string, error) {
 		return "", slowly(h, "omarchy-capture-screenrecording", "--stop-recording")
+	}})
+	Offer(Action{Name: "capture.open_folder", Takes: []Column{FlagColumn("recordings")}, Run: func(h *Host, a Args) (string, error) {
+		find := screenshotFolder
+		if a.Flag("recordings") {
+			find = recordingFolder
+		}
+		dir, err := find(h)
+		if err != nil {
+			return "", err
+		}
+		// The first capture makes it.
+		if info, err := os.Stat(h.Path(dir)); err != nil || !info.IsDir() {
+			return "", errors.New("this folder doesn't exist yet")
+		}
+		return "", h.Launch("xdg-open", dir)
 	}})
 }
 

@@ -18,9 +18,9 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
     TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_entry,
-    copied_row, copy_button, faint, field, find_box, good_row, heard, icon_badge, item_row, key_cap, list_row,
-    makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row, rows,
-    safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
+    copied_row, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row, key_cap,
+    list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within, picker, problem_row,
+    rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton_cards,
     skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch,
     typed_value, value_box, value_row, value_text, words_row,
 };
@@ -395,7 +395,13 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let (s, p, key) = (u.s, u.p, metric.name());
     let below = pages::is_a_list(metric);
     if u.reading(metric) {
-        return if below { list_row(u, metric, label, None) } else { skeleton_row(u, metric, label, hint) };
+        return match below {
+            true => list_row(u, metric, label, None),
+            false if pages::is_folder(metric) => {
+                folder_row(u, key, label, None, &Progress::default(), el().key("none"))
+            }
+            false => skeleton_row(u, metric, label, hint),
+        };
     }
     let now = s.metrics.get(metric);
     let progress = Progress::of(u, [key]);
@@ -493,17 +499,20 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 asks: None,
                 danger: false,
             };
-            let control = row()
-                .key("control")
-                .gap(space::S3)
-                .center_y()
-                .min_w(0.0)
-                .shrink()
-                .instant_changes()
-                .child(value_box(value_text(u, key, (&pages::write(metric, value), ""), true, "")).max_w(260.0))
-                .child(
-                    press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint)),
-                );
+            let said = pages::write(metric, value);
+            let control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
+            let button = |progress: &Progress| {
+                press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint))
+            };
+            // Why it may be out of date takes the place of the path.
+            if let Some((open, about)) = pages::opens(metric).filter(|_| remark.is_none()) {
+                let progress = Progress::of(u, [key, open.key().as_ref()]);
+                let open = press(u, &format!("{key} open"), about, &open, Weight::Plain);
+                let control = control.child(open.description(progress.about(hint))).child(button(&progress));
+                return folder_row(u, key, label, Some(&said), &progress, control);
+            }
+            let value = value_box(value_text(u, key, (&said, ""), true, "")).max_w(260.0);
+            let control = control.child(value).child(button(&progress));
             words_row(p, key, label, hint, &progress, control)
         }
     }

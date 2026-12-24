@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5d2eb06d8e22";
+pub const CATALOGUE: &str = "af648e1bb052";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1300,6 +1300,7 @@ pub enum Action {
     BluetoothForget,
     BluetoothPair,
     BluetoothScan,
+    CaptureOpenFolder,
     CaptureRecord,
     CaptureScreenshot,
     CaptureStop,
@@ -1377,6 +1378,7 @@ impl Action {
         Action::BluetoothForget,
         Action::BluetoothPair,
         Action::BluetoothScan,
+        Action::CaptureOpenFolder,
         Action::CaptureRecord,
         Action::CaptureScreenshot,
         Action::CaptureStop,
@@ -1454,6 +1456,7 @@ impl Action {
             Action::BluetoothForget => "bluetooth.forget",
             Action::BluetoothPair => "bluetooth.pair",
             Action::BluetoothScan => "bluetooth.scan",
+            Action::CaptureOpenFolder => "capture.open_folder",
             Action::CaptureRecord => "capture.record",
             Action::CaptureScreenshot => "capture.screenshot",
             Action::CaptureStop => "capture.stop",
@@ -1529,6 +1532,7 @@ impl Action {
             Action::BluetoothDisconnect => &[("address", "text", true)],
             Action::BluetoothForget => &[("address", "text", true)],
             Action::BluetoothPair => &[("address", "text", true)],
+            Action::CaptureOpenFolder => &[("recordings", "flag", true)],
             Action::CaptureRecord => &[("sound", "flag", true), ("fullscreen", "flag", true)],
             Action::CaptureScreenshot => &[("area", "text", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],

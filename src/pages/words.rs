@@ -1,9 +1,9 @@
 //! Names of settings and values, for people.
 
 use super::places::home_of;
-use super::{Item, Section, of};
+use super::{Button, Item, Section, of};
 use crate::hub::Hub;
-use crate::metrics::{Action, Kind, Metric, Unit, Value};
+use crate::metrics::{Action, Call, Kind, Metric, Unit, Value};
 
 /// Whether a value is often needed outside this window, in a terminal or in a report.
 pub fn is_of_use_elsewhere(metric: Metric) -> bool {
@@ -76,6 +76,17 @@ pub fn hint(metric: Metric) -> &'static str {
 /// Whether its text is where a folder is, which nobody should have to type.
 pub fn is_folder(metric: Metric) -> bool {
     matches!(metric, Metric::CaptureScreenshotFolder | Metric::CaptureRecordingFolder)
+}
+
+/// The button that opens such a folder, and what that is called.
+pub fn opens(metric: Metric) -> Option<(Button, &'static str)> {
+    let (recordings, about) = match metric {
+        Metric::CaptureScreenshotFolder => (false, "Screenshots folder"),
+        Metric::CaptureRecordingFolder => (true, "Recordings folder"),
+        _ => return None,
+    };
+    let call = Call::new(Action::CaptureOpenFolder).with("recordings", recordings);
+    Some((Button::run("Open", call), about))
 }
 
 /// The name of an option that is always the same.

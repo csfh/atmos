@@ -383,6 +383,27 @@ fn a_recording_is_not_ended_by_another() {
     assert_eq!(asked(&mut rt)["key"], "capture.record");
 }
 
+/// Where captures are saved can be opened from there. A folder that is not there yet says so in its row, and only
+/// there.
+#[test]
+fn the_folder_of_the_captures_opens() {
+    let mut rt = app(machine(Hub::Capture), (560.0, 1400.0));
+    for (metric, recordings) in [(Metric::CaptureScreenshotFolder, false), (Metric::CaptureRecordingFolder, true)] {
+        let row = |rt: &Runtime<AppState>| rect_of(rt, &format!("/{}", metric.name()));
+        let was = row(&rt);
+        press(&mut rt, &format!("{} open", metric.name()));
+        let id = rt.state.metrics.unsent.last().expect("nothing was asked for")["id"].as_u64().unwrap() as u32;
+        let value = json!({"recordings": recordings});
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "capture.open_folder", "value": value}));
+        rt.state.metrics.answer(id, Err("this folder doesn't exist yet".into()));
+        rt.invalidate();
+        settle(&mut rt);
+        let told = texts(&rt).iter().filter(|t| plain(t) == "This folder doesn't exist yet.").count();
+        assert_eq!(told, 1 + usize::from(recordings), "{metric:?}");
+        assert_eq!(row(&rt), was, "{metric:?}: it moves");
+    }
+}
+
 /// Whether the right thing plays can be heard, and not while it is muted.
 #[test]
 fn the_sound_can_be_tested() {

@@ -571,6 +571,12 @@ $ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/use
 ## capture.stop []
 $ omarchy-capture-screenrecording --stop-recording
 
+## capture.open_folder [recordings:false]
+$ systemd-run --user --quiet --collect -- xdg-open /home/user/Shots
+
+## capture.open_folder [recordings:true]
+refused: this folder doesn't exist yet
+
 ## diagnostics.copy []
 says: The report was copied to the clipboard.
 $ wl-copy

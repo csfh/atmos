@@ -57,6 +57,7 @@ var changes = []change{
 	{"bluetooth.scan", args{}}, {"bluetooth.pair", args{"address": "00:00:00:00:00:04"}}, {"bluetooth.connect", args{"address": "00:00:00:00:00:01"}},
 	{"bluetooth.disconnect", args{"address": "00:00:00:00:00:02"}}, {"bluetooth.forget", args{"address": "00:00:00:00:00:01"}},
 	{"capture.record", args{"sound": true, "fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}},
+	{"capture.open_folder", args{"recordings": false}}, {"capture.open_folder", args{"recordings": true}},
 	{"diagnostics.copy", args{}}, {"diagnostics.save", args{"file": "~/atmos-report.md"}},
 	{"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
 	{"displays.arrange", args{"layout": "eDP-1=0x0"}},
@@ -126,6 +127,7 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		put("/data/me.png", "GIF8 a picture")
 		put("/data/my_dog.jpg", "GIF8 another dog")
 		put("/data/text.png", "Not a picture")
+		put("/home/user/Shots/one.png", "A screenshot")
 		was := t.TempDir()
 		if msg, err := exec.Command("cp", "-a", root+"/.", was).CombinedOutput(); err != nil {
 			t.Fatalf("%s", msg)

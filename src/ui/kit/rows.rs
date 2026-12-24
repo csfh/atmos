@@ -95,6 +95,17 @@ pub fn words_row(p: Paint, key: &str, label: &str, hint: &str, progress: &Progre
     named_row(p, key, (label, whole), hint, progress, control)
 }
 
+/// A row for a folder, whose path is below its name: beside two buttons it would have no room. It has none
+/// while it is read.
+pub fn folder_row(u: &Ui, key: &str, label: &str, path: Option<&str>, progress: &Progress, control: El) -> El {
+    let below = match path {
+        Some(path) => value_text(u, key, (path, ""), true, ""),
+        None => skeleton_line(u.p, "reading", value_font("/"), 128.0),
+    };
+    let name = text(together(label)).key("label").wrap();
+    row_with(u.p, key, (name, NAME), Some(row().key("path").child(below)), progress, control)
+}
+
 fn named_row(p: Paint, key: &str, (label, keeps): (&str, f32), hint: &str, progress: &Progress, control: El) -> El {
     let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     // Its name is one of ours, and never so long that it has to be cut off.

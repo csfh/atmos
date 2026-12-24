@@ -4,6 +4,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::chords::Chord;
 use super::places::Found;
 use super::search::{nearly, resembles};
 use crate::hub::Hub;
@@ -358,11 +359,32 @@ pub fn tell_apart(all: &mut [Entry]) {
 }
 
 /// The rows that a list's own search finds for a lower-case query. If none has every word, those that do but
-/// for a typo.
+/// for a typo. Shortcuts are found by their keys, too, the ones with just these first.
 pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
-    let found: Vec<&Entry> = all.iter().filter(|entry| entry.matches(query)).collect();
+    let by_keys = |chord: &Chord| {
+        let rank = |entry: &'a Entry| Some((entry.keys.iter().filter_map(|keys| chord.rank(keys)).min()?, entry));
+        let mut found: Vec<_> = all.iter().filter_map(rank).collect();
+        found.sort_by_key(|(rank, _)| *rank);
+        found
+    };
+    let chord = Chord::of(query).filter(|_| all.iter().any(|entry| !entry.keys.is_empty()));
+    let begun = chord.as_ref().map(by_keys).unwrap_or_default();
+    let whole: Vec<&Entry> = begun.iter().filter(|(rank, _)| *rank < 2).map(|(_, entry)| *entry).collect();
+    if !whole.is_empty() || begun.is_empty() && chord.is_some_and(|chord| chord.is_sure()) {
+        return whole;
+    }
+    // What is half typed may become a key or a word.
+    let mut found: Vec<&Entry> = begun.into_iter().map(|(_, entry)| entry).collect();
+    let by_words =
+        all.iter().filter(|entry| entry.matches(query) && !found.iter().any(|had| std::ptr::eq(*had, *entry)));
+    let by_words: Vec<&Entry> = by_words.collect();
+    found.extend(by_words);
     if !found.is_empty() || query.is_empty() {
         return found;
+    }
+    let single = Chord::single(query).map(|chord| by_keys(&chord)).unwrap_or_default();
+    if !single.is_empty() {
+        return single.into_iter().map(|(_, entry)| entry).collect();
     }
     let near: Vec<&Entry> = all.iter().filter(|entry| entry.nearly_matches(query)).collect();
     if near.is_empty() { all.iter().filter(|entry| resembles(&entry.title, query)).collect() } else { near }

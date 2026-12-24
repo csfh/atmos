@@ -6,6 +6,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::thread::LocalKey;
 
+use super::chords::Chord;
 use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, sought, theme_place};
 use crate::hub::Hub;
 use crate::metrics::{AppearanceThemesRow, Metric, Offered, Reading};
@@ -502,6 +503,17 @@ fn names(s: &AppState) -> Rc<Names> {
 /// query begins a word of the name, or is within one. A single letter finds none.
 pub fn things(s: &AppState, query: &str) -> Vec<Found> {
     let asked = plain(query);
+    // A shortcut is found by its keys, too.
+    if let Some(chord) = Chord::of(query) {
+        let keys = |name: &Named| match &name.found.thing.as_ref()?.look {
+            Look::Keys(all) => all.split(" or ").filter_map(|keys| chord.rank(keys)).min().filter(|rank| *rank < 2),
+            _ => None,
+        };
+        let found = ranked(s, query, keys);
+        if !found.is_empty() {
+            return found;
+        }
+    }
     ranked(s, query, |name| {
         let all = |means: Means| asked.iter().all(|asked| name.all.iter().any(|word| means(asked, word)));
         let first = || name.all.first().is_some_and(|word| word.starts_with(&asked[0]));

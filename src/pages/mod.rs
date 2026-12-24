@@ -5,6 +5,7 @@
 //! slider, a choice a picker. Lists are built from their rows in [`lists`].
 
 mod attention;
+mod chords;
 mod entry;
 mod hubs;
 mod lists;

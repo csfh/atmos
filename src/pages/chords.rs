@@ -1,0 +1,132 @@
+//! Key combinations as people write them, to find the shortcut that has them.
+
+/// The keys that a search asks for, by the names they have here.
+pub struct Chord(Vec<String>);
+
+const HELD: [&str; 4] = ["super", "ctrl", "alt", "shift"];
+const ARROWS: [&str; 4] = ["left", "right", "up", "down"];
+
+impl Chord {
+    /// Of more than one key, some of them held: "super shift s", "Win+Return" or "ctrl-alt-del". "Control" alone
+    /// may as well be a word.
+    pub fn of(query: &str) -> Option<Chord> {
+        let chord = Chord::keys(query);
+        (chord.0.len() > 1 && chord.0.iter().any(|key| HELD.contains(&key.as_str()))).then_some(chord)
+    }
+
+    /// Of one key, for what is found by no word: "escape".
+    pub fn single(query: &str) -> Option<Chord> {
+        Some(Chord::keys(query)).filter(|chord| chord.0.len() == 1)
+    }
+
+    fn keys(query: &str) -> Chord {
+        let query = query.to_lowercase();
+        // The minus is a key too, where it stands alone.
+        let split = |part: &str| match part {
+            "-" => vec![part.to_string()],
+            _ => part.split('-').filter(|key| !key.is_empty()).map(str::to_string).collect(),
+        };
+        let parts = query.split(|c: char| c.is_whitespace() || c == '+').filter(|part| !part.is_empty());
+        let mut keys: Vec<_> = parts.flat_map(split).map(|key| called(&key).to_string()).collect();
+        let mut seen = Vec::new();
+        keys.retain(|key| {
+            !seen.contains(key) && {
+                seen.push(key.clone());
+                true
+            }
+        });
+        Chord(keys)
+    }
+
+    /// How well a shortcut like "Super + Shift + S" fits, from 0: just these keys, more than these, or one that
+    /// only begins like that. None when it doesn't.
+    pub fn rank(&self, shortcut: &str) -> Option<usize> {
+        let shortcut = shortcut.to_lowercase();
+        let keys: Vec<&str> = shortcut.split(" + ").flat_map(str::split_whitespace).collect();
+        let all = |is: fn(&str, &str) -> bool| self.0.iter().all(|asked| keys.iter().any(|key| is(asked, key)));
+        let is = |asked: &str, key: &str| asked == key || asked == "arrow" && ARROWS.contains(&key);
+        let begins = |asked: &str, key: &str| asked == key || asked.chars().count() > 1 && key.starts_with(asked);
+        match () {
+            () if all(is) => Some(usize::from(keys.len() != self.0.len())),
+            () if all(begins) => Some(2),
+            () => None,
+        }
+    }
+
+    /// Whether these can only be keys, and no words: then a combination that nothing has is free.
+    pub fn is_sure(&self) -> bool {
+        let numbered = |key: &str| key.strip_prefix('f').is_some_and(|n| n.parse::<u8>().is_ok());
+        self.0.iter().all(|key| HELD.contains(&key.as_str()) || key.chars().count() == 1 || numbered(key))
+    }
+}
+
+/// What a key is called here that has another name elsewhere, or a sign.
+fn called(key: &str) -> &str {
+    match key {
+        "win" | "windows" | "meta" | "cmd" | "command" | "mod" | "logo" => "super",
+        "control" | "strg" => "ctrl",
+        "option" | "opt" => "alt",
+        "return" => "enter",
+        "escape" => "esc",
+        "del" => "delete",
+        "spacebar" => "space",
+        "prtsc" | "prtscn" | "printscreen" => "print",
+        "arrows" => "arrow",
+        "click" => "button",
+        "wheel" => "scroll",
+        "comma" => ",",
+        "period" | "dot" => ".",
+        "slash" => "/",
+        "minus" => "-",
+        "plus" | "equals" | "equal" => "=",
+        "backtick" | "grave" => "`",
+        _ => key,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::pages::{Entry, sought};
+
+    #[test]
+    fn a_shortcut_is_found_by_its_keys() {
+        let rows = [
+            ("Select all", "Super + A"),
+            ("Universal copy", "Super + C"),
+            ("Tiled full screen", "Super + Ctrl + F"),
+            ("Full screen", "Super + F"),
+            ("Terminal", "Super + Enter"),
+            ("Dismiss notification", "Super + ,"),
+            ("Narrower", "Super + -"),
+            ("Focus on left window", "Super + Left"),
+            ("Move window", "Super + Left button"),
+            ("Louder in small steps", "Alt + Volume up"),
+            ("Cancel", "Esc"),
+            ("Control notifications", "Super + Ctrl + ,"),
+            ("Assistant", "Super + Copilot"),
+        ];
+        let rows = rows.map(|(does, keys)| Entry { title: does.into(), keys: vec![keys.into()], ..Entry::default() });
+        let found = |query: &str| -> Vec<&str> { sought(&rows, query).iter().map(|row| row.title.as_str()).collect() };
+        let full = ["Full screen", "Tiled full screen"];
+        for query in ["super f", "super+f", "super + f", "win-f", "f super", "meta f"] {
+            assert_eq!(found(query), full, "{query}");
+        }
+        assert_eq!(found("super a"), ["Select all"]);
+        assert_eq!(found("super return"), ["Terminal"]);
+        assert_eq!(found("super comma"), ["Dismiss notification", "Control notifications"]);
+        assert_eq!(found("super minus"), ["Narrower"]);
+        assert_eq!(found("super+-"), ["Narrower"]);
+        assert_eq!(found("super arrow"), ["Focus on left window", "Move window"]);
+        assert_eq!(found("super left"), ["Focus on left window", "Move window"]);
+        assert_eq!(found("super left click"), ["Move window"]);
+        assert_eq!(found("alt volume up"), ["Louder in small steps"]);
+        assert_eq!(found("escape"), ["Cancel"]);
+        // A combination that is free.
+        assert!(found("super shift s").is_empty() && found("alt f4").is_empty());
+        // Words are still words, also half typed.
+        assert_eq!(found("super copy"), ["Universal copy"]);
+        assert_eq!(found("super cop"), ["Assistant", "Universal copy"]);
+        assert_eq!(found("control"), ["Control notifications"]);
+        assert_eq!(found("full screen"), ["Tiled full screen", "Full screen"]);
+    }
+}

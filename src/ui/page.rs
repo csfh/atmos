@@ -781,7 +781,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
                 tx.instant();
             });
             // Its words end where those of all rows do.
-            let again = again.mr(-space::S2);
+            let again = again.mr(-p.quiet_reach());
             out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
         }
     }
@@ -789,7 +789,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
-    let beside = Beside { searched: find.is_some(), ..Beside::of(&all) };
+    let beside = Beside { searched: find.is_some(), ..Beside::of(p, &all) };
     let orders = list.table().zip(list.orders).filter(|_| find.is_some());
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
     if all.len() <= pages::SEARCHED {
@@ -1027,18 +1027,20 @@ struct Beside {
     /// How wide the buttons are, if there are numbers, times or states before them to compare, with
     /// what keeps the first further from these than from the next button.
     buttons: f32,
+    /// How far the last button of a row goes beyond the edge: see `Paint::quiet_reach`.
+    reach: f32,
     /// Whether the list has its search field, whose words are marked in the rows.
     searched: bool,
 }
 
 impl Beside {
-    fn of(all: &[Entry]) -> Beside {
+    fn of(p: Paint, all: &[Entry]) -> Beside {
         let both = all.iter().any(|entry| entry.switch.is_some() && !entry.buttons.is_empty());
         let compared = both || all.iter().any(|entry| entry.amount.is_some() || !entry.exact.is_empty());
         let buttons = all.iter().filter(|_| compared).map(Beside::buttons_of).fold(0.0, f32::max);
         let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
-        Beside { switches, both, buttons, searched: false }
+        Beside { switches, both, buttons, reach: p.quiet_reach(), searched: false }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
@@ -1052,7 +1054,7 @@ impl Beside {
     fn room_after(&self, entry: &Entry) -> f32 {
         let own = Beside::buttons_of(entry);
         // The room around the last word goes beyond the edge, but not into that of the switches.
-        let last = if own > 0.0 || self.both { 0.0 } else { space::S2 };
+        let last = if own > 0.0 || self.both { 0.0 } else { self.reach };
         (self.buttons - own - last).max(0.0)
     }
 }
@@ -1084,7 +1086,7 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
             Columns::Switches(what) | Columns::Value(what) => columns.child(head(what)),
             Columns::Amounts([value, amount]) => {
                 let amount = row().key("amount-box").w(AMOUNT).justify_end().center_y().child(head(amount));
-                columns.child(head(value)).child(amount.mr((beside.buttons - space::S2).max(0.0)))
+                columns.child(head(value)).child(amount.mr((beside.buttons - beside.reach).max(0.0)))
             }
         }
     });
@@ -1162,7 +1164,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     }
     if !entry.buttons.is_empty() && entry.picks.is_empty() && entry.switch.is_none() {
         // The word ends where the values and buttons of other rows do, not the room around it.
-        control = control.mr(if beside.both { SWITCH_ROOM } else { -space::S2 });
+        control = control.mr(if beside.both { SWITCH_ROOM } else { -p.quiet_reach() });
     }
     if beside.both && entry.buttons.is_empty() && entry.switch.is_none() {
         // Below what stands over the switches it would seem to be about that.
@@ -1236,7 +1238,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
                 *s.field(list) = rune::TextEdit::new(&sought);
             }
         });
-        control = control.mr(-space::S2).child(show);
+        control = control.mr(-p.quiet_reach()).child(show);
     }
 
     let icon = entry.mark.as_ref().map(|of| mark(u, of));

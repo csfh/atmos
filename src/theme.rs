@@ -5,7 +5,7 @@
 //! default. (`rune::tok::theme` is authored for linear light, where they come out too faint.)
 
 use rune::color::{hex, srgb_decode};
-use rune::tok::{Family, TextStyle, Theme};
+use rune::tok::{Family, TextStyle, Theme, space};
 use rune::{Color, oklch};
 
 use crate::metrics::AppearanceThemesRow;
@@ -241,6 +241,18 @@ impl Paint {
     /// Around a banner in this color. In high contrast it is as strong as around a card.
     pub fn edge(&self, color: Color) -> Color {
         self.track_edge.unwrap_or(color.alpha(0.4))
+    }
+
+    /// A button that is only its word. In high contrast it has an edge as the others do, or beside other words
+    /// it would seem to be one of them.
+    pub fn quiet(&self, el: rune::El) -> rune::El {
+        if self.track_edge.is_some() { el.border(self.hair, self.t.card_border) } else { el }
+    }
+
+    /// How far such a button reaches out of its row, so that its word ends where the others do. Its edge, if
+    /// it has one, ends there itself.
+    pub fn quiet_reach(&self) -> f32 {
+        if self.track_edge.is_some() { 0.0 } else { space::S2 }
     }
 
     /// The ground of a meter, or of several to choose from. It is faint, so in high contrast it has

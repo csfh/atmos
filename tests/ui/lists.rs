@@ -1561,3 +1561,38 @@ fn a_row_that_leaves_is_gone_at_once() {
     assert_eq!(read(&["Keyring", "Notes", "Tray"]), below);
     assert!(read(&["Tray", "Keyring", "Notes"]) < above);
 }
+
+/// In high contrast such a button has an edge like every other control, and it is that which ends where the
+/// others do. What stands before the buttons stays in its column.
+#[test]
+fn quiet_buttons_have_an_edge_in_high_contrast() {
+    for (high, width) in [(false, 1040.0), (true, 1040.0), (false, 560.0), (true, 560.0)] {
+        let shown = |hub| {
+            let mut s = machine(hub);
+            s.metrics
+                .put(Metric::AccessibilityHighContrast, super::single(State::Ok, atmos::metrics::Value::Flag(high)));
+            app(s, (width, 2000.0))
+        };
+        let mut rt = shown(Hub::Network);
+        settle(&mut rt);
+        let edged = |rt: &Runtime<AppState>, [x, y, w, h]: [f32; 4]| {
+            let at =
+                |r: [f32; 4]| [(r[0], x), (r[1], y), (r[2], w), (r[3], h)].iter().all(|(a, b)| (a - b).abs() < 1.0);
+            rt.instances.iter().any(|i| at(i.rect) && i.border[3] > 0.2 && i.params[0] > 0.0)
+        };
+        let forget = rect_of(&rt, "list network.wifi_networks Home: attic button 1");
+        assert_eq!(edged(&rt, forget), high, "{width}: {forget:?}");
+        let scan = rect_of(&rt, "network.wifi_scan button");
+        // All is drawn smaller in the narrow window.
+        let unit = scan[3] / 28.0;
+        let over = (forget[0] + forget[2] - scan[0] - scan[2]) / unit;
+        assert!((over - if high { 0.0 } else { 8.0 }).abs() < 0.6, "high {high} at {width}: {over}");
+
+        let mut rt = shown(Hub::Sentinel);
+        settle(&mut rt);
+        let of =
+            |e: &rune::runtime::ElementInfo| e.path.contains("list system.processes") && e.path.ends_with("amount-box");
+        let ends: Vec<_> = rt.elements().iter().filter(|e| of(e)).map(|e| e.rect[0] + e.rect[2]).collect();
+        assert!(ends.len() >= 3 && ends.iter().all(|end| (end - ends[0]).abs() < 0.6), "high {high}: {ends:?}");
+    }
+}

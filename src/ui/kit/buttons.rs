@@ -126,7 +126,7 @@ pub fn button(p: Paint, key: &str, label: &str, weight: Weight, enabled: bool) -
     let (button, ink, (hover, press)) = match weight {
         // In the color of what is said, not of what is told about it: a row says "In use" beside
         // "Remove", and only one of them can be pressed.
-        Weight::Quiet => (button, p.t.text, wash),
+        Weight::Quiet => (p.quiet(button), p.t.text, wash),
         Weight::Plain => {
             (button.fill(p.raised).border(p.hair, p.t.card_border).shadow(1.0, 1.0, p.t.shadow_soft), p.t.text, wash)
         }

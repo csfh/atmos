@@ -779,6 +779,10 @@ fn the_search_of_a_menu_says_what_it_finds() {
         let [_, _, room, _] = rect_of(&rt, "/menu-find");
         let needs = rune::text::advance(said, atmos::theme::type_::BODY);
         assert!(needs <= room, "{said} has {room} of {needs}");
+        // On a wide page none is wider than its button for that.
+        let rt = app(rt.state, (1040.0, 2400.0));
+        let [button, menu] = ["trigger", "menu"].map(|of| rect_of(&rt, &format!("/{}-{of}", metric.name())));
+        assert_eq!((menu[0], menu[2]), (button[0], button[2]), "{said}");
     }
 }
 

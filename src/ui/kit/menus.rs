@@ -485,11 +485,17 @@ fn search_menu(
             },
         ))
     };
-    // As wide as the longest of all options needs, so that it doesn't change with those in view.
-    let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
-    // What the search says would go on a second line, out of its field.
-    let said = rune::text::advance(&what, type_::BODY).ceil() + 64.0;
-    let width = (longest as f32 * 7.0 + 52.0).max(said).clamp(u.control_width(), MENU_MAX);
+    // As wide as the longest of all options needs, so that it doesn't change with those in view. Of hundreds
+    // only those of nearly as many letters are measured.
+    let letters = |o: &Offered| o.label.chars().count();
+    let most = options.iter().map(letters).max().unwrap_or(0);
+    let long = options.iter().filter(|o| letters(o) * 10 >= most * 9);
+    let longest = long.map(|o| rune::text::advance(&o.label, type_::LABEL).ceil()).fold(0.0, f32::max);
+    // What the search says would go on a second line, out of its field. It has a glass before it, and the edges
+    // of the field and the menu around it.
+    const AROUND: f32 = 52.0;
+    let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
+    let width = (longest + BESIDE_NAME + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
     menu.w(width).child(find).child(listbox.preserve_focus_on_press(true))
 }
 

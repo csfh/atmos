@@ -654,6 +654,34 @@ fn the_sidebar_says_what_it_is() {
     }
 }
 
+/// The sidebar starts at its top, also after a search, and scrolls only for a page that couldn't be seen there.
+#[test]
+fn the_sidebar_scrolls_no_further_than_it_must() {
+    for (hub, moves) in [(Hub::Home, false), (Hub::Sound, false), (Hub::Security, true)] {
+        let mut rt = app(machine(hub), (1040.0, 720.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        rt.invalidate();
+        for when in ["at the start", "after a search"] {
+            (0..2).for_each(|_| settle(&mut rt));
+            let from_top = |of: &str| rect_of(&rt, of)[1] - rect_of(&rt, "/nav-scroll")[1];
+            assert_eq!(from_top("/nav-home") < 0.0, moves, "{hub:?} {when}: {}", from_top("/nav-home"));
+            // Some of those after it are seen as well.
+            let [_, y, _, h] = rect_of(&rt, "/nav-scroll");
+            let [_, open, _, _] = rect_of(&rt, &format!("/nav-{}", hub.slug()));
+            assert!(open < y + h - 60.0, "{hub:?} {when}: {open} of {h}");
+            key(&mut rt, Key::Text("/".into()));
+            settle(&mut rt);
+            write(&mut rt, "volume");
+            settle(&mut rt);
+            (0..2).for_each(|_| {
+                key(&mut rt, Key::Escape);
+                settle(&mut rt);
+            });
+        }
+    }
+}
+
 /// The sidebar shows which page is open: at the start, after a search, and when it folds.
 #[test]
 fn the_open_page_is_in_view_in_the_sidebar() {

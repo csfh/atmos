@@ -283,6 +283,7 @@ fn sidebar(u: &Ui, width: f32) -> El {
     let (folded, room) = (width <= RAIL, width - BESIDE_FOUND);
     let mut list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
     let listed = !s.searching() || folded;
+    s.pages_room.set(u.cx.layout_with("nav-scroll", |[_, _, _, h]| h));
     s.pages_shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
     if listed {
         // Tab comes to the open page alone, and goes on from there. The arrows open the others.

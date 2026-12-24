@@ -275,18 +275,22 @@ fn waiting(s: &AppState, hub: Hub) -> usize {
 }
 
 /// Keeps the open page in view in the sidebar: when another is opened, and when the list of pages is
-/// back after a search or is laid out anew, which loses its place.
+/// back after a search or is laid out anew, which loses its place. It is at its top then, unless the page would
+/// be out of sight, so that the first pages aren't gone for nothing.
 fn reveal(s: &mut AppState, tx: &mut Tx) {
+    /// What is left below the open page, for some of those after it.
+    const AFTER: f32 = 100.0;
     let (hub, Some(pages)) = (s.active_hub, s.pages_shown.get()) else {
         // The search results are there instead.
         s.revealed = None;
         return;
     };
+    let Some(room) = s.pages_room.get() else { return };
     let item = format!("nav-{}", hub.slug());
     match s.revealed.replace((hub, pages)) {
         Some(before) if before == (hub, pages) => {}
         Some((_, before)) if before == pages => tx.scroll_into_view(item),
-        _ => tx.scroll_center_in_instant("nav-scroll", item),
+        _ => tx.scroll_key_to(item, (room - AFTER).max(room / 2.0)),
     }
 }
 

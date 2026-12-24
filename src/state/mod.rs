@@ -62,6 +62,8 @@ pub struct AppState {
     pub revealed: Option<(Hub, Pages)>,
     /// How the sidebar lists the pages, as last drawn, or none while it lists what a search found.
     pub pages_shown: Cell<Option<Pages>>,
+    /// How high the list of pages is, once it was drawn.
+    pub pages_room: Cell<Option<f32>>,
     /// How large the window is, and how large it was in the frame before.
     pub room: Cell<Option<(f32, f32)>>,
     pub room_before: Option<(f32, f32)>,
@@ -264,6 +266,7 @@ impl Default for AppState {
             titled: None,
             opened_at: 0.0,
             pages_shown: Cell::new(None),
+            pages_room: Cell::new(None),
             room: Cell::new(None),
             room_before: None,
             painted: None,

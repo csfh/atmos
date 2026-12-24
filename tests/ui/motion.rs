@@ -189,6 +189,37 @@ fn a_page_opened_again_is_there_at_once() {
     assert_eq!(texts(&rt), there);
 }
 
+/// However it is opened: a press and a shortcut draw the page before the next reading is taken in.
+#[test]
+fn a_page_opened_by_a_press_or_a_key_is_there_at_once() {
+    let points = (0..12).map(|i| [f64::from(i) * 300_000.0, 20.0, 10.0, 60.0]).collect();
+    let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: [(String::new(), points)].into() };
+    let mut s = machine(Hub::Monitor);
+    s.metrics.put_history(Metric::CpuUsage, Ok(history));
+    let mut rt = app(s, (1040.0, 1000.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.on_key = Some(atmos::ui::on_key);
+    settle(&mut rt);
+    let page = |rt: &Runtime<AppState>| {
+        let all = rt.elements().into_iter().filter(|e| e.path.contains("page-scroll") && !e.exiting);
+        all.map(|e| (e.path, e.text, e.rect.map(f32::round))).collect::<Vec<_>>()
+    };
+    let monitor = page(&rt);
+    let (x, y) = rt.find("nav-home").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.active_hub, Hub::Home);
+    assert_eq!(placeholders(&rt), 0, "pressed");
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.active_hub, Hub::Monitor);
+    let at_once = page(&rt);
+    assert_eq!(at_once.len(), monitor.len(), "back");
+    assert_eq!(at_once, monitor, "back");
+}
+
 /// What the machine didn't have the last time gets no room in the next window, and one that has come since
 /// is remembered no more.
 #[test]

@@ -141,6 +141,10 @@ impl AppState {
             self.drag = None;
             self.held = None;
             self.arranged = None;
+            // What was read before is there as the page opens. With the next poll, it would first be drawn
+            // with placeholders.
+            self.metrics.watch(&self.followed_metrics());
+            self.metrics.open_charts(&pages::charts(hub, self.span));
         }
         self.sought = None;
         self.scroll_to = None;

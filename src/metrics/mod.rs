@@ -516,8 +516,8 @@ impl Feed {
         self.link = Some(Link::told(vec![News::Reading(metric, reading)]));
     }
 
-    /// Keeps the charts of an open page current, and the others as they are.
-    pub fn follow_charts(&mut self, charts: &[Chart], clock: f64) {
+    /// Has exactly these charts, as they were when they were last open.
+    pub fn open_charts(&mut self, charts: &[Chart]) {
         if self.charts != charts {
             for (metric, history) in std::mem::take(&mut self.history) {
                 if charts.iter().any(|c| c.metric == metric) {
@@ -537,6 +537,11 @@ impl Feed {
             self.coming.clear();
             self.charts_due = 0.0;
         }
+    }
+
+    /// Keeps the charts of an open page current, and the others as they are.
+    pub fn follow_charts(&mut self, charts: &[Chart], clock: f64) {
+        self.open_charts(charts);
         let Some(link) = self.link.as_ref().filter(|_| clock >= self.charts_due && !self.charts.is_empty()) else {
             return;
         };

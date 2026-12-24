@@ -447,14 +447,23 @@ fn alert(u: &Ui) -> Option<El> {
         format!("{} Until the connection is back, values may be outdated and changes fail.", service::why_lost(reason));
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
-    let trying = s.metrics.retrying();
-    let again = button(p, "try-again", if trying { "Trying…" } else { "Try again" }, Weight::Plain, !trying)
+    let (does, can) = if s.metrics.restarting() {
+        ("Restarting…", false)
+    } else if s.metrics.retrying() {
+        ("Trying…", false)
+    } else if s.metrics.hangs() {
+        ("Restart service", true)
+    } else {
+        ("Try again", true)
+    };
+    let again = button(p, "try-again", does, Weight::Plain, can)
         // It keeps the focus while it waits.
         .focusable(true)
         .pressed(|s: &mut AppState| {
-            if !s.metrics.retrying() {
-                s.metrics.retry();
+            if s.metrics.restarting() || s.metrics.retrying() {
+                return;
             }
+            if s.metrics.hangs() { s.restart_service() } else { s.start_service() }
         });
     let labels = col()
         .key("labels")

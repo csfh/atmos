@@ -354,6 +354,41 @@ fn an_atmosd_that_hangs_stays_lost() {
     }
 }
 
+/// One that hangs can't be asked to end, so the system ends it, and a new one takes its place. Nothing but an
+/// atmosd is ever ended.
+#[test]
+fn an_atmosd_that_hangs_can_be_restarted() {
+    let dir = Dir::new("frozen");
+    let (mut feed, _) = feed(&dir, Some(atmosd()));
+    feed.watch(&[Metric::MemoryUsage]);
+    wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok);
+    let old = dir.pid();
+    dir.signal("-STOP");
+    let within = |feed: &mut Feed, what: &str, done: &dyn Fn(&Feed) -> bool| {
+        let since = Instant::now();
+        while !done(feed) {
+            feed.receive();
+            assert!(since.elapsed() < Duration::from_secs(12), "{what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    within(&mut feed, "it isn't missed", &Feed::hangs);
+    feed.restart().unwrap();
+    assert!(feed.restarting());
+    within(&mut feed, "it isn't back", &|feed| feed.lost().is_none());
+    assert!(!feed.restarting() && dir.pid().is_some() && dir.pid() != old);
+    wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok);
+
+    // Here this test itself is at the other end.
+    let dir = Dir::new("other");
+    let _server = UnixListener::bind(dir.socket()).unwrap();
+    let (mut feed, _) = self::feed(&dir, None);
+    feed.watch(&[Metric::CpuUsage]);
+    within(&mut feed, "it isn't missed", &Feed::hangs);
+    let told = feed.restart().unwrap_err();
+    assert!(told.contains("another program") && !feed.restarting(), "{told}");
+}
+
 /// Who has the window try again right as an atmosd ends may get the one that is ending. The next try
 /// comes soon after.
 #[test]

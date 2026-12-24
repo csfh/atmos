@@ -9,6 +9,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rune::Waker;
+use rustix::net::sockopt::socket_peercred;
+use rustix::process::{PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
@@ -29,6 +31,9 @@ const RETRY: Duration = Duration::from_secs(5);
 const SOON: Duration = Duration::from_millis(500);
 /// How often atmosd says it is alive.
 const PULSE: Duration = Duration::from_secs(5);
+
+/// Why there is no atmosd when there is one that hangs.
+pub const HANGS: &str = "the Atmos service stopped answering";
 
 const MISMATCH: &str =
     "the Atmos service is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
@@ -143,6 +148,35 @@ impl Link {
     pub fn hurry(&self) {
         self.0.lock().hurry = true;
         self.0.changed.notify_all();
+    }
+
+    /// Ends an atmosd that hangs, which can't be asked to, and has another started. The system knows whose
+    /// socket it is.
+    pub fn end(&self) -> Result<(), String> {
+        const OTHER: &str = "another program answers in its place";
+        let socket = self.0.place.socket.as_deref().ok_or("XDG_RUNTIME_DIR is not set")?;
+        match UnixStream::connect(socket) {
+            Ok(stream) => {
+                let end = || {
+                    let pid = socket_peercred(&stream)?.pid;
+                    let process = pidfd_open(pid, PidfdFlags::empty())?;
+                    let program = std::fs::read_link(format!("/proc/{}/exe", pid.as_raw_nonzero()))?;
+                    // Its file may be gone since, which is said after its name.
+                    let name = program.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+                    if name.trim_end_matches(" (deleted)") != "atmosd" {
+                        return Err(std::io::Error::other(OTHER));
+                    }
+                    pidfd_send_signal(process, Signal::KILL)?;
+                    Ok(())
+                };
+                end().map_err(|e: std::io::Error| e.to_string())?;
+            }
+            // It ended by itself.
+            Err(e) if matches!(e.kind(), ErrorKind::ConnectionRefused | ErrorKind::NotFound) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        self.hurry();
+        Ok(())
     }
 
     pub fn take(&self) -> Vec<News> {
@@ -330,9 +364,10 @@ impl Shared {
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
                 Err(e) => match e.kind() {
-                    ErrorKind::UnexpectedEof => return "the Atmos service stopped".into(),
+                    // Reset, if it left something unread.
+                    ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => return "the Atmos service stopped".into(),
                     ErrorKind::WouldBlock | ErrorKind::TimedOut => {
-                        return "the Atmos service stopped answering".into();
+                        return HANGS.into();
                     }
                     ErrorKind::InvalidData => return MISMATCH.into(),
                     _ => return format!("the connection to the Atmos service was lost: {e}"),

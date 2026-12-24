@@ -22,8 +22,8 @@ pub fn status(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
     // Why it is gone is told over the page, once it is gone for longer than a restart takes.
     let (color, said) = match s.metrics.lost() {
-        Some(_) if s.alone() => (p.warn_dot, "Not connected"),
         Some(_) if s.metrics.restarting() => (p.warn_dot, "Restarting…"),
+        Some(_) if s.alone() => (p.warn_dot, "Not connected"),
         Some(_) => (p.warn_dot, "Connecting…"),
         None if !s.metrics.heard() => (p.text_tertiary, "Connecting…"),
         None => (p.ok_dot, "Live"),
@@ -144,12 +144,14 @@ fn menu(u: &Ui) {
     const RESTART: &str = "Restart the service";
     const LOG: &str = "Show the service log";
     let words = |words: &'static str| text(words).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden();
-    let again = if lost.is_some() && !s.metrics.restarting() {
+    let hangs = s.metrics.hangs();
+    let again = if lost.is_some() && !hangs && !s.metrics.restarting() {
         let can = !s.metrics.retrying();
         let row = item(u, "service-start", START, can).child(words(START));
         if can { row.pressed(AppState::start_service) } else { row }
     } else {
-        let can = lost.is_none() && s.metrics.busy().next().is_none(); // nothing is cut short
+        // Nothing is cut short.
+        let can = if hangs { !s.metrics.restarting() } else { lost.is_none() && s.metrics.busy().next().is_none() };
         let row = item(u, "service-restart", RESTART, can).child(words(RESTART));
         if can { row.pressed(AppState::restart_service) } else { row }
     };
@@ -203,17 +205,22 @@ impl AppState {
     /// Has the service end, once it has saved its history. The window starts it again.
     pub fn restart_service(&mut self) {
         self.overlay = None;
-        self.metrics.restart();
+        if let Err(text) = self.metrics.restart() {
+            self.service_failed("service restart", text);
+        }
     }
 
     /// Opens what the service said lately in a terminal.
     pub fn show_service_log(&mut self) {
         self.overlay = None;
         if let Err(text) = self.metrics.show_log() {
-            // Nothing here has a place to say so.
-            let key = "service log".to_string();
-            self.toasts.retain(|toast| toast.key != key);
-            self.toasts.push(Toast { key, hub: Hub::Services, text, failed: true, until: None });
+            self.service_failed("service log", text);
         }
+    }
+
+    /// Nothing here has a place to say so.
+    fn service_failed(&mut self, key: &str, text: String) {
+        self.toasts.retain(|toast| toast.key != key);
+        self.toasts.push(Toast { key: key.into(), hub: Hub::Services, text, failed: true, until: None });
     }
 }

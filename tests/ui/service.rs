@@ -153,6 +153,32 @@ fn the_service_has_a_menu() {
     assert!(rt.state.metrics.retrying() && !is_open(&rt));
 }
 
+/// One that is there and doesn't answer can only be restarted: from its menu and from the notice.
+#[test]
+fn a_service_that_hangs_can_be_restarted() {
+    for from in ["menu", "notice"] {
+        let mut rt = app(machine(Hub::Home), (560.0, 720.0));
+        rt.poll = Some(atmos::live::poll);
+        rt.state.metrics.lose(Some("the Atmos service stopped answering"));
+        rt.invalidate();
+        (0..2).for_each(|_| settle(&mut rt));
+        let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+        assert!(says(&rt, "Not connected") && says(&rt, "Restart service") && !says(&rt, "Try again"));
+        if from == "menu" {
+            press(&mut rt, "live");
+            assert!(!says(&rt, "Start the service"));
+            press(&mut rt, "service-restart");
+        } else {
+            press(&mut rt, "try-again");
+        }
+        assert_eq!(asked(&mut rt)["op"], "daemon.stop");
+        settle(&mut rt);
+        assert_eq!(texts(&rt).iter().filter(|t| *t == "Restarting…").count(), 2, "{from}");
+        press(&mut rt, "try-again");
+        assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
+    }
+}
+
 /// The dot beats while there is something to be live about and somebody to see it.
 #[test]
 fn the_dot_beats_now_and_then() {

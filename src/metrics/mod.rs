@@ -843,14 +843,23 @@ impl Feed {
         }
     }
 
-    /// Has atmosd end. What keeps the connection starts it again.
-    pub fn restart(&mut self) {
-        self.restarting = true;
+    /// Has atmosd end. What keeps the connection starts it again. One that hangs can't be asked to.
+    pub fn restart(&mut self) -> Result<(), String> {
         let body = json!({"id": link::REFRESH, "op": "daemon.stop"});
         match &self.link {
+            Some(link) if self.hangs() => {
+                link.end().map_err(|e| format!("The Atmos service can't be restarted: {e}"))?;
+            }
             Some(link) => _ = link.send(&body),
             None => self.unsent.push(body),
         }
+        self.restarting = true;
+        Ok(())
+    }
+
+    /// Whether there is an atmosd that doesn't answer. Looking for it again doesn't help then.
+    pub fn hangs(&self) -> bool {
+        self.lost.as_deref() == Some(link::HANGS)
     }
 
     /// Opens in a terminal what atmosd said lately. The window does that by itself, as it is of most
@@ -998,8 +1007,8 @@ impl Feed {
                 News::Lost(reason) => {
                     changed = true;
                     self.outdate();
-                    // The first time is what was asked for. After that it failed to start.
-                    self.restarting &= self.lost.is_none();
+                    // The first time is what was asked for. After that it failed to start, or still hangs.
+                    self.restarting &= reason != link::HANGS && (self.lost.is_none() || self.hangs());
                     self.lost = Some(reason);
                     self.retrying = false;
                 }

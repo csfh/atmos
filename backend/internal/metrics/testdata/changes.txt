@@ -117,6 +117,9 @@ $ omarchy-bluetooth-power off
 ## defaults.agent pi
 $ omarchy-default-agent --select pi
 
+## defaults.agent local
+$ omarchy-default-agent --select local qwen3-coder
+
 ## defaults.browser chromium
 $ omarchy-default-browser chromium
 
@@ -465,7 +468,7 @@ logs: Claude Code: Off
 $ claude mcp remove --scope user atmos
 
 ## agents.connect [id:cursor-agent on:true]
-logs: Cursor: On
+logs: Cursor CLI: On
 /home/user/.cursor/mcp.json
   -{"mcpServers":{"other":{"command":"x"}},"kept":1}
   +{
@@ -507,6 +510,14 @@ logs: Pi: On
 
 ## agents.connect [id:opencode on:true]
 refused: add an MCP server in OpenCode that runs: atmos mcp
+
+## agents.connect [id:agy on:true]
+logs: Antigravity: On
+$ agy mcp add atmos atmos mcp
+
+## agents.connect [id:muse on:false]
+logs: Muse Code: Off
+$ muse mcp remove atmos --user
 
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect -- gtk-launch firefox

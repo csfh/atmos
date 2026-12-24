@@ -579,7 +579,7 @@ fn what_was_switched_can_be_switched_back() {
     let mut s = AppState::default();
     let app = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "command": "", "comment": "", "source": "", "icon": "", "on": on, "at_login": on});
     let row = |id: i32, name: &str, now: &str| json!({"id": id.to_string(), "name": name, "now": now, "at": id});
-    let agent = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "connected": on, "can_connect": true});
+    let agent = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "connected": on, "icon": "", "can_connect": true});
     let hook = |path: &str, on: bool| json!({"path": path, "name": "20-show.sh", "event": "font-set", "on": on});
     for (metric, rows) in [
         (Metric::AgentsInstalled, vec![agent("grok", "Grok", false), agent("pi", "Pi", false)]),

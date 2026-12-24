@@ -14,7 +14,7 @@ const MCP: &str = "atmos mcp";
 
 pub fn agents(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AgentsInstalledRow| {
-        let entry = Entry::new(r.id.clone(), r.name);
+        let entry = Entry::new(r.id.clone(), r.name).mark(Mark::App(r.icon));
         if !r.can_connect {
             let copy = Button {
                 label: "Copy command".into(),

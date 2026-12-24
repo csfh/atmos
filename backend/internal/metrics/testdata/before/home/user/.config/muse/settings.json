@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "atmos": {
+      "type": "stdio",
+      "command": "atmos",
+      "args": [
+        "mcp"
+      ]
+    }
+  },
+  "schema_version": 1
+}

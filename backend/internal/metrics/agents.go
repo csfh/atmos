@@ -21,7 +21,7 @@ type link struct {
 func init() {
 	Register(Table{
 		Name: "agents.installed", On: Every(10 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), FlagColumn("connected"), FlagColumn("can_connect")},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("icon"), FlagColumn("connected"), FlagColumn("can_connect")},
 		Read:    agentList,
 	})
 	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
@@ -33,26 +33,32 @@ func init() {
 // serve is the command that agents run to reach Atmos.
 var serve = []string{"atmos", "mcp"}
 
+// links are in the order of their names.
 var links = []link{
+	{"agy", "Antigravity", "agy", ".gemini/config/mcp_config.json",
+		[]string{"mcp", "add", "atmos", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
 	{"claude", "Claude Code", "claude", ".claude.json",
 		[]string{"mcp", "add", "--scope", "user", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
 	{"codex", "Codex", "codex", ".codex/config.toml",
 		[]string{"mcp", "add", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
+	{"crush", "Crush", "crush", "", nil, nil},
+	{"cursor-agent", "Cursor CLI", "cursor-agent", ".cursor/mcp.json", nil, nil},
 	{"gemini", "Gemini", "gemini", ".gemini/settings.json",
 		[]string{"mcp", "add", "--scope", "user", "atmos", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
-	{"cursor-agent", "Cursor", "cursor-agent", ".cursor/mcp.json", nil, nil},
-	{"opencode", "OpenCode", "opencode", "", nil, nil},
-	{"grok", "Grok", "grok", ".grok/config.toml",
-		[]string{"mcp", "add", "--scope", "user", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
-	// Its own command is newer than Pi itself: before it, "mcp add" is a question for the model.
-	{"pi", "Pi", "pi", ".pi/agent/mcp.json", nil, nil},
-	{"crush", "Crush", "crush", "", nil, nil},
 	{"copilot", "GitHub Copilot", "copilot", ".copilot/mcp-config.json",
 		[]string{"mcp", "add", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
+	{"grok", "Grok", "grok", ".grok/config.toml",
+		[]string{"mcp", "add", "--scope", "user", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
+	{"muse", "Muse Code", "muse", ".config/muse/settings.json",
+		[]string{"mcp", "add", "atmos", "--user", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos", "--user"}},
+	{"opencode", "OpenCode", "opencode", "", nil, nil},
+	// Its own command is newer than Pi itself: before it, "mcp add" is a question for the model.
+	{"pi", "Pi", "pi", ".pi/agent/mcp.json", nil, nil},
 }
 
 func agentList(h *Host) ([]Row, error) {
 	var rows []Row
+	icons := newIcons(h)
 	for _, l := range links {
 		if !h.Has(l.program) {
 			continue
@@ -61,7 +67,7 @@ func agentList(h *Host) ([]Row, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, Row{"id": l.id, "name": l.label, "connected": connected, "can_connect": l.file != ""})
+		rows = append(rows, Row{"id": l.id, "name": l.label, "icon": icons.of("omarchy-agent-" + l.program), "connected": connected, "can_connect": l.file != ""})
 	}
 	return rows, nil
 }

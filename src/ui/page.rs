@@ -1258,7 +1258,9 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
     });
     let line = row().key(safe(&format!("{list} heads"))).w_full().px(ROW_PAD).py(space::S2).justify_between();
     let edge = Shadow { y: p.hair, color: p.t.separator, ..Shadow::default() };
-    line.fill(p.t.card).sticky_top(0.0).stuck_shadow(edge).center_y().child(head(heads.rows)).children(columns)
+    // In the round corner of a card it must not lie over the edge.
+    let line = line.fill(p.t.card).radius(p.corner(radius::CONTROL));
+    line.sticky_top(0.0).stuck_shadow(edge).center_y().child(head(heads.rows)).children(columns)
 }
 
 /// What shows the order beside the name of a column, and the gap between them.

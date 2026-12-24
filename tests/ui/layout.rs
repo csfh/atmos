@@ -1101,3 +1101,36 @@ fn no_word_of_a_hint_is_alone_in_the_middle() {
     let line = rune::text::advance("is restored when", atmos::theme::type_::HINT);
     assert!(hint[2] < line * 1.4 && hint[3] < 50.0, "three lines about this long: {hint:?}, {line}");
 }
+
+/// A filled row at the end of a card with round corners would cut a piece out of its edge.
+#[test]
+fn nothing_lies_over_the_round_corners_of_a_card() {
+    let mut cards = 0;
+    for &hub in Hub::ALL {
+        let mut s = machine(hub);
+        s.metrics.put(Metric::WindowsRounding, reading(State::Ok, [(String::new(), 40.0)]));
+        let rt = app(s, (1040.0, 6000.0));
+        let all = rt.elements();
+        for card in all.iter().filter(|e| e.path.split('/').next_back().is_some_and(|key| key.starts_with("card-"))) {
+            let [x, y, w, h] = card.rect;
+            assert!(card.radius > 12.0, "{hub:?}: {} has corners of {}", card.path, card.radius);
+            cards += 1;
+            let within = format!("{}/", card.path);
+            for e in all.iter().filter(|e| e.path.starts_with(&within) && e.fill.a > 0.0) {
+                // How far the round corner of the one reaches beyond that of the other, on the diagonal.
+                let [left, top] = [e.rect[0] - x, e.rect[1] - y];
+                let [right, bottom] = [x + w - e.rect[0] - e.rect[2], y + h - e.rect[1] - e.rect[3]];
+                for side in [left, right] {
+                    for end in [top, bottom] {
+                        let (own, of) = (e.radius, card.radius);
+                        let [a, b] = [of - own - side, of - own - end];
+                        if a > 0.0 && b > 0.0 {
+                            assert!(a.hypot(b) + own <= of, "{hub:?}: {} is over the corner of its card", e.path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(cards > 40, "{cards}");
+}

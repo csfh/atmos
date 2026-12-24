@@ -816,6 +816,22 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             assert!((menu[0] + menu[2] - button[0] - button[2]).abs() < 0.5, "{key} {size:?}: {menu:?} {button:?}");
         }
     }
+    // The chosen option stands below what the button says, in the same letters, and its mark below the arrow.
+    for (hub, key) in [(Hub::Defaults, "defaults.agent"), (Hub::Bar, "bar.position"), (Hub::System, "system.formats")] {
+        let mut rt = app(machine(hub), (560.0, 1400.0));
+        press(&mut rt, &format!("{key}-trigger"));
+        let elements = rt.elements();
+        let at = |within: &str, end: &str| {
+            let e = elements.iter().find(|e| e.path.contains(within) && e.path.ends_with(end));
+            e.unwrap_or_else(|| panic!("{key}: {within} {end}")).rect
+        };
+        let trigger = format!("/{key}-trigger");
+        let value = rt.state.metrics.text(Metric::ALL.iter().copied().find(|m| m.name() == key).unwrap()).unwrap();
+        let option = format!("/option-{value}");
+        let ([x, _, _, h], [a, _, _, b]) = (at(&trigger, " now"), at(&option, " name"));
+        assert_eq!((x, h), (a, b), "{key}");
+        assert_eq!(at(&trigger, "/chevron")[0], at(&option, "/check")[0], "{key}");
+    }
     // Nor are choices side by side of another width, and none of their names touches its ends.
 
     for hub in [Hub::Bar, Hub::Windows, Hub::Input, Hub::Capture, Hub::Power] {

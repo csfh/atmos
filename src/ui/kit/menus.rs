@@ -26,7 +26,7 @@ const MENU_GAP: f32 = 4.0;
 /// option has beside its name. It is at least as wide as its button.
 const MENU_MAX: f32 = 340.0;
 
-const BESIDE_NAME: f32 = 8.0 + space::S2 + 6.0 + space::S3 + 14.0;
+const BESIDE_NAME: f32 = 8.0 + space::S2 + space::S1 + space::S3 + 14.0;
 
 /// With more options than this a menu can be searched.
 const SEARCHED: usize = 12;
@@ -185,12 +185,12 @@ fn option_icon(u: &Ui, key: &str, option: &Offered, options: &[Offered]) -> Opti
 /// How high an option is that wraps its name, beside an icon or not.
 fn wrapped(label: &str, icon: bool) -> f32 {
     let beside = BESIDE_NAME + if icon { OPTION_ICON + space::S2 } else { 0.0 };
-    let words = height(label, type_::BODY, MENU_MAX - beside);
+    let words = height(label, type_::LABEL, MENU_MAX - beside);
     (words + 10.0).max(OPTION)
 }
 
-/// One option of a menu, `i` of `count`. `on` is the chosen one. A long name wraps, unless all
-/// options must be of the same height.
+/// One option of a menu, `i` of `count`. `on` is the chosen one. Its name and check mark look as those of
+/// the button do, and stand right below them. A long name wraps, unless all options must be of the same height.
 /// `query` is what a menu that is searched, where names don't wrap, is searched for.
 fn option_row(
     p: Paint,
@@ -203,7 +203,7 @@ fn option_row(
     let wraps = query.is_none();
     let name = marked(p, &option.label, query.unwrap_or_default(), 1)
         .key(name_key(&option.value))
-        .font(type_::BODY)
+        .font(type_::LABEL)
         .color(p.t.text)
         .shrink();
     let name = if wraps { name.wrap_anywhere().min_w(0.0) } else { name.truncate() };
@@ -216,7 +216,7 @@ fn option_row(
         .h(if wraps { wrapped(&option.label, picture.is_some()) } else { OPTION })
         .w_full()
         .pl(space::S2)
-        .pr(6.0)
+        .pr(space::S1)
         .gap(space::S3)
         .center_y()
         .justify_between()
@@ -363,7 +363,7 @@ fn tell_option(u: &Ui, key: &str, options: &[Offered]) {
     const INSET: f32 = 4.0 + space::S2;
     let Some(option) = options.iter().find(|o| Some(&o.value) == u.s.pointed.as_ref()) else { return };
     let name = name_key(&option.value);
-    if cut_off(u, &name, &option.label, type_::BODY) {
+    if cut_off(u, &name, &option.label, type_::LABEL) {
         let left = u.cx.window_layout_with(&format!("{key}-menu"), |[x, ..]| x).unwrap_or(0.0);
         let side = if left / u.zoom > ROOM { Side::Left } else { Side::Bottom };
         let gap = if side == Side::Left { INSET + 6.0 } else { 6.0 };

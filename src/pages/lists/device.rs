@@ -76,11 +76,19 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
 pub fn wifi(s: &AppState) -> Vec<Entry> {
     entries(s, |r: NetworkWifiNetworksRow| {
         let strength = Strength::of(r.signal);
-        let entry = Entry::new(r.name.clone(), r.name.clone())
-            .mark(Mark::Wifi(strength))
-            .detail(joined(&[strength.word(), if r.secure { "Secured" } else { "Open to anyone" }]));
+        // Of a saved one it asks no password.
+        let state = match (r.connected, r.saved) {
+            (true, _) => "Connected",
+            (false, true) => "Saved",
+            (false, false) => "",
+        };
+        let entry = Entry::new(r.name.clone(), r.name.clone()).mark(Mark::Wifi(strength)).detail(joined(&[
+            state,
+            strength.word(),
+            if r.secure { "Secured" } else { "Open to anyone" },
+        ]));
         let entry = if r.connected {
-            entry.value("Connected").button(Button::run("Disconnect", Call::new(Action::NetworkWifiLeave)))
+            entry.button(Button::run("Disconnect", Call::new(Action::NetworkWifiLeave)))
         } else {
             let connect = Button {
                 title: Some(format!("Connect to {}", r.name)),

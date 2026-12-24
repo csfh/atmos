@@ -322,6 +322,21 @@ fn a_device_nearby_says_what_it_is_once() {
     assert_eq!(all[1].mark, Some(Mark::Device("Phone".into())));
 }
 
+/// Connect asks no password of a saved network, which nothing else would explain.
+#[test]
+fn a_network_says_whether_it_is_known() {
+    let mut s = machine();
+    let row = |name: &str, connected: bool, saved: bool| json!({"name": name, "signal": 90, "secure": true, "connected": connected, "saved": saved});
+    let rows = [row("Home", true, true), row("Work", false, true), row("Cafe", false, false)];
+    let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::NetworkWifiNetworks, rows);
+    let all = wifi(&s);
+    let said: Vec<_> = all.iter().map(|e| (e.detail.as_str(), e.value.as_str(), e.buttons[0].fields.len())).collect();
+    let expected =
+        [("Connected · Strong · Secured", "", 0), ("Saved · Strong · Secured", "", 0), ("Strong · Secured", "", 1)];
+    assert_eq!(said, expected);
+}
+
 /// Or a list would move as it is read.
 #[test]
 fn whether_a_list_has_marks_is_known_before_it_is_read() {

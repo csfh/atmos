@@ -54,7 +54,8 @@ pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     };
     let blank = skeleton(p, "reading", w, h);
     let blank = if metric.kind() == Kind::Toggle { blank.radius(h / 2.0) } else { blank };
-    setting_row(p, metric.name(), label, hint, &Progress::default(), blank)
+    let progress = if metric.kind() == Kind::Toggle { Progress::default() } else { Progress::default().beside(u, w) };
+    setting_row(p, metric.name(), label, hint, &progress, blank)
 }
 
 /// Rows of a list that is being read, in the room it took the last time, with or without `icons`. One that

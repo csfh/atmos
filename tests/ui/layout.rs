@@ -1078,3 +1078,17 @@ fn notes_have_the_room_of_other_rows() {
     }
     assert!(seen > 10, "only {seen} notes");
 }
+
+/// Beside a slider or a picker a narrow page has little room for the line under a name. Its lines are about
+/// equally long, or a word would be left by itself.
+#[test]
+fn hints_beside_controls_have_even_lines() {
+    for width in [480.0, 560.0] {
+        let rt = app(machine(Hub::Bar), (width, 2000.0));
+        let hint = |key: &str| rect_of(&rt, &format!("/{key}/labels/about/hint"));
+        let [background, shown] = [hint("bar.background"), hint("dock.visibility")];
+        let room = rect_of(&rt, "/bar.background/labels")[2];
+        assert!(background[2] < room - 8.0 || background[3] < 20.0, "{width}: {background:?} of {room}");
+        assert!(shown[2] <= room && shown[3] < 50.0, "{width}: {shown:?} of {room}");
+    }
+}

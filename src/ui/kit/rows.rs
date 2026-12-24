@@ -10,7 +10,7 @@ use super::editing::{copied_value, copyable};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
-use super::words::{bare, marked, news, one_line, prose, prose_to_copy, sentence, together};
+use super::words::{balanced, bare, marked, news, one_line, prose, prose_to_copy, sentence, together};
 use super::{ROW_PAD, Ringed, Ui, skeleton_line};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
@@ -29,9 +29,17 @@ pub struct Progress<'a> {
     says: Option<&'static str>,
     /// What a control may take of a row on a narrow page.
     room: Option<f32>,
+    /// How wide the line under the name is, where that is narrow.
+    line: Option<f32>,
 }
 
 impl<'a> Progress<'a> {
+    /// Of a row whose control is this wide, which leaves its hint little room on a narrow page. The lines
+    /// of the hint are about equally long then.
+    pub fn beside(self, u: &Ui, taken: f32) -> Progress<'a> {
+        Progress { line: u.narrow().then(|| u.name_beside(taken)), ..self }
+    }
+
     /// Of all changes with these keys.
     pub fn of(u: &Ui<'a>, keys: impl IntoIterator<Item = impl AsRef<str>>) -> Progress<'a> {
         let s = u.s;
@@ -113,6 +121,11 @@ pub fn folder_row(u: &Ui, key: &str, label: &str, path: Option<&str>, progress: 
 
 fn named_row(p: Paint, key: &str, (label, keeps): (&str, f32), hint: &str, progress: &Progress, control: El) -> El {
     let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    // Letters of code are as wide as they are, which isn't known here.
+    let hint_line = match progress.line.filter(|_| !hint.contains('`')) {
+        Some(room) => hint_line.max_w(balanced(&together(hint), type_::HINT, room)),
+        None => hint_line,
+    };
     // Its name is one of ours, and never so long that it has to be cut off.
     let name = text(together(label)).key("label").wrap();
     row_with(p, key, (name, keeps), (!hint.is_empty()).then_some(hint_line), progress, control)

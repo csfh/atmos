@@ -509,6 +509,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let control = control.description(progress.about(spoken.trim()));
             let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
             let control = if waits.is_some() { faint(control) } else { u.needs_service(key, control) };
+            let progress = progress.beside(u, width + space::S3 + said_width(metric));
             let row = setting_row(p, key, label, hint, &progress, control);
             if waits.is_some() { row } else { level_row(u, key, &own, label, shown, row) }
         }
@@ -528,6 +529,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 picker(u, key, label, &options, now, choose)
             };
             let control = u.needs_service(key, control.description(progress.about(hint)));
+            let progress = progress.beside(u, u.control_width());
             setting_row(p, key, label, hint, &progress, control)
         }
         (_, value) => {

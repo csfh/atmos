@@ -1210,4 +1210,16 @@ fn the_shortcuts_of_the_window_are_found() {
     rt.invalidate();
     settle(&mut rt);
     assert!(says(&rt, "Atmos shortcuts") && says(&rt, "Undo the last change"));
+
+    // The way to the rest counts both lists, as the search it leads to does.
+    rt.state.search_query = "the".into();
+    let found = rt.state.found();
+    let all = found.iter().find(|f| f.is_shortcut() && f.name().starts_with("Show all")).expect("no way to the rest");
+    assert_eq!(all.key.as_deref(), Some("list keys.shortcuts"));
+    let (name, all) = (all.name().to_string(), all.clone());
+    rt.state.go(&all);
+    rt.invalidate();
+    settle(&mut rt);
+    let count = name.trim_start_matches("Show all ");
+    assert!(texts(&rt).iter().any(|t| *t == format!("{count} of 27")), "{name}: {:?}", texts(&rt));
 }

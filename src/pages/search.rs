@@ -7,7 +7,10 @@ use std::sync::LazyLock;
 use std::thread::LocalKey;
 
 use super::chords::Chord;
-use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, sought, theme_place};
+use super::{
+    Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, searched_with, sought_in,
+    theme_place,
+};
 use crate::hub::Hub;
 use crate::metrics::{AppearanceThemesRow, Metric, Offered, Reading};
 use crate::state::AppState;
@@ -623,8 +626,15 @@ fn ranked(s: &AppState, query: &str, rank: impl Fn(&Named) -> Option<usize>) -> 
 /// The best of what was found, and after them a way to the rest in each list that has more.
 fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Vec<Found> {
     let rest = best.split_off(most.min(best.len()));
+    // A list without a search of its own is looked through by that of another one.
+    let home = |found: &Found| {
+        let own = found.key.clone()?;
+        let other = list_of(found.hub, &own).and_then(|list| list.along);
+        Some(other.map_or(own, Into::into))
+    };
     let mut cut: Vec<Found> = Vec::new();
     for found in rest {
+        let found = Found { key: home(&found), ..found };
         if !cut.iter().any(|other| other.key == found.key) {
             cut.push(found);
         }
@@ -632,11 +642,16 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
     let ways = cut.into_iter().filter_map(|found| {
         let key = found.key.clone()?;
         let all = list_of(found.hub, &key).filter(|list| list.find.is_some())?.entries(s);
+        if all.len() <= SEARCHED {
+            return None;
+        }
+        let with = searched_with(found.hub, &key).map(|other| other.entries(s)).unwrap_or_default();
+        let every: Vec<&Entry> = all.iter().chain(&*with).collect();
         // Its search looks at more than the names, so it is asked how many it has.
-        let count = sought(&all, &query.trim().to_lowercase()).len();
-        let listed = best.iter().filter(|other| other.key == found.key).count();
+        let count = sought_in(&every, &query.trim().to_lowercase()).len();
+        let listed = best.iter().filter(|other| home(other) == found.key).count();
         let thing = Thing { place: format!("{key} show all"), name: format!("Show all {count}"), look: Look::All };
-        (all.len() > SEARCHED && count > listed).then_some(Found { thing: Some(thing), ..found })
+        (count > listed).then_some(Found { thing: Some(thing), ..found })
     });
     let ways: Vec<_> = ways.collect();
     best.extend(ways);
@@ -1336,7 +1351,7 @@ mod tests {
     fn a_list_finds_what_is_nearly_called_that() {
         let rows = [("Spotify", "Music"), ("Firefox", "Browses the web"), ("Files", "Shows folders")];
         let rows = rows.map(|(title, detail)| Entry { title: title.into(), detail: detail.into(), ..Entry::default() });
-        let found = |query| sought(&rows, query).iter().map(|row| row.title.as_str()).collect::<Vec<_>>();
+        let found = |query| crate::pages::sought(&rows, query).iter().map(|row| row.title.as_str()).collect::<Vec<_>>();
         assert_eq!(found("psotify"), ["Spotify"]);
         assert_eq!(found("frefox"), ["Firefox"]);
         assert_eq!(found("web"), ["Firefox"]);

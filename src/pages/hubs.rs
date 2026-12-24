@@ -203,7 +203,7 @@ const DESKTOP: &[M] = &[
 
 page! { WORKSPACES
     "Display for each workspace" [
-        Item::Note("Choose a display first to keep a workspace open when it is empty."),
+        Item::Note("A workspace that is kept open stays on its display, even when it is empty."),
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", Switches("Keep open")).item(),
     ]
     "Switching workspaces" [

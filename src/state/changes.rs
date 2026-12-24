@@ -5,7 +5,7 @@ use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosTrialsRow, Call, DisplaysConnectedRow, End, EnvironmentVariablesRow, Metric, To,
-    Value, Work,
+    Value, Work, WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -20,11 +20,23 @@ pub struct Arranged {
 impl AppState {
     /// Flips the switch of a row, by what it is for and what the row is called.
     pub fn flip(&mut self, call: &Call, what: &str, of: &str) {
-        let end = |call: Call| {
-            let said = format!("“{what}” is {} again for {of}", if call.turns_on() { "on" } else { "off" });
+        let end = |call: Call, on: bool| {
+            let said = format!("“{what}” is {} again for {of}", if on { "on" } else { "off" });
             (call, said)
         };
-        self.change_row(of, end(call.opposite()), end(call.clone()));
+        let on = call.turns_on();
+        let was = self.unassigned(call).unwrap_or_else(|| call.opposite());
+        self.change_row(of, end(was, !on), end(call.clone(), on));
+    }
+
+    /// What takes back the assignment of a workspace that has no display yet: it had none before, and not
+    /// only wasn't kept open there.
+    fn unassigned(&self, call: &Call) -> Option<Call> {
+        let (_, workspace) = call.args.iter().find(|(name, _)| *name == "workspace")?;
+        let workspace = workspace.as_str().filter(|_| call.action == Action::WorkspacesAssign)?;
+        let rules = self.metrics.table::<WorkspacesRulesRow>();
+        let assigned = rules.iter().any(|rule| rule.workspace == workspace && !rule.display.is_empty());
+        (!assigned).then(|| Call::new(Action::WorkspacesRelease).with("workspace", workspace))
     }
 
     /// Chooses an option of the picker of a row.

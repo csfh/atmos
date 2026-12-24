@@ -173,10 +173,15 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             goes_back: true,
         });
         const KEEP: &str = "Keep open when empty";
-        if display.is_empty() {
+        // Of one display there is nothing to choose.
+        let on = match &displays[..] {
+            [only] if display.is_empty() => only.name.as_str(),
+            _ => display,
+        };
+        if on.is_empty() {
             return entry.locked(KEEP, "Choose a display first");
         }
-        entry.switch(KEEP, persistent, assign(&name, display, !persistent))
+        entry.switch(KEEP, persistent, assign(&name, on, !persistent))
     };
     names.into_iter().map(entry).collect()
 }

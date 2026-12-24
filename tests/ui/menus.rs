@@ -1,7 +1,7 @@
 //! Pickers and their menus, and choices side by side.
 
-use rune::{Key, Runtime};
-use serde_json::json;
+use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::{Value as Json, json};
 
 use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
@@ -409,7 +409,13 @@ fn the_pickers_of_workspaces_line_up() {
 /// A workspace can be kept open once it has a display. Until then its switch does nothing, and says why.
 #[test]
 fn a_switch_says_what_it_needs_first() {
-    let mut rt = app(machine(Hub::Workspaces), (1040.0, 2000.0));
+    let mut s = machine(Hub::Workspaces);
+    let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
+    let mut second = both.rows[0].clone();
+    second["name"] = json!("DP-9");
+    both.rows.push(second);
+    s.metrics.put(Metric::DisplaysConnected, both);
+    let mut rt = app(s, (1040.0, 2000.0));
     let all = rt.elements();
     let locked = all.iter().find(|e| e.key.as_deref().is_some_and(|k| k.ends_with(" locked"))).unwrap();
     let (key, [x, y, w, h]) = (locked.key.clone().unwrap(), locked.rect);
@@ -424,6 +430,33 @@ fn a_switch_says_what_it_needs_first() {
     rt.pointer_up(x, y);
     settle(&mut rt);
     assert!(rt.state.metrics.unsent.is_empty(), "{key}");
+}
+
+/// Of one display there is nothing to choose, so the switch takes that. Taking it back leaves the workspace
+/// without one, as it was.
+#[test]
+fn a_workspace_is_kept_open_on_the_only_display() {
+    let mut rt = app(machine(Hub::Workspaces), (1040.0, 2000.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.ends_with(" locked"))));
+    let run = |action: &str, value: Json| json!({"op": "actions.run", "key": action, "value": value});
+    press(&mut rt, "list workspaces.rules 5 switch");
+    settle(&mut rt);
+    let kept = json!({"workspace": "5", "display": "eDP-1", "persistent": true});
+    assert_eq!(asked(&mut rt), run("workspaces.assign", kept.clone()));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    let undo =
+        |shift| KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, shift, ..Mods::default() } };
+    rt.key(undo(false));
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), run("workspaces.release", json!({"workspace": "5"})));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.tell(1.0);
+    let said: Vec<_> = rt.state.toasts.iter().map(|t| t.text.clone()).collect();
+    assert_eq!(said, ["“Keep open when empty” is off again for Workspace 5"]);
+    rt.key(undo(true));
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), run("workspaces.assign", kept));
 }
 
 /// The control of a setting stays the same when what the machine offers for it changes.

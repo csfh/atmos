@@ -30,6 +30,8 @@
   "audio.output": {"values":{"":"headset"},"options":[{"value":"speakers","label":"Built-in speakers"},{"value":"headset","label":"Headset"}]},
   "audio.volume": {"values":{"":125}},
   "bar.background": {"values":{"":"glassy"}},
+  "bar.clock": {"values":{"":"ddd d MMM h:mm AP"},"options":[{"value":"dddd HH:mm","label":"Sunday 14:30"},{"value":"dddd h:mm AP","label":"Sunday 2:30 PM"},{"value":"dddd HH:mm:ss","label":"Sunday 14:30:05"},{"value":"dddd h:mm:ss AP","label":"Sunday 2:30:05 PM"},{"value":"HH:mm","label":"14:30"},{"value":"h:mm AP","label":"2:30 PM"},{"value":"ddd d MMM HH:mm","label":"Sun 3 May 14:30"},{"value":"ddd d MMM h:mm AP","label":"Sun 3 May 2:30 PM"},{"value":"d MMMM 'W'ww yyyy","label":"3 May W18 2026"},{"value":"yyyy-MM-dd HH:mm","label":"2026-05-03 14:30"}]},
+  "bar.clock_side": {"values":{"":"HH\n—\nmm"},"options":[{"value":"HH\n—\nmm","label":"14 — 30"},{"value":"h\n—\nmm\nAP","label":"2 — 30 PM"},{"value":"dd\nMMM\n'W'ww\n''yy","label":"03 May W18 '26"},{"value":"HH\nmm","label":"14 30"}]},
   "bar.height": {"values":{"":30}},
   "bar.position": {"values":{"":"bottom"}},
   "bar.visible": {"values":{"":true}},

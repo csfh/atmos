@@ -703,3 +703,24 @@ fn a_floating_window_is_not_kept_square() {
     };
     assert_eq!(["dwindle", "floating"].map(said), [false, true]);
 }
+
+/// The clock has one format for a bar along the screen and one for a bar on its side. The one that isn't
+/// used says so.
+#[test]
+fn the_clock_of_the_other_kind_of_bar_says_so() {
+    let said = |side: &str| {
+        let mut s = machine(Hub::Bar);
+        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        let rt = app(s, (1040.0, 2000.0));
+        let hint = |key: &str| {
+            let of = |e: &rune::ElementInfo| e.path.contains(&format!("/{key}/")) && e.text.is_some();
+            let mut texts = rt.elements().into_iter().filter(of).filter_map(|e| e.text);
+            texts.any(|text| plain(&text).starts_with("Only used"))
+        };
+        [hint("bar.clock"), hint("bar.clock_side")]
+    };
+    assert_eq!(
+        ["top", "bottom", "left", "right"].map(said),
+        [[false, true], [false, true], [true, false], [true, false]]
+    );
+}

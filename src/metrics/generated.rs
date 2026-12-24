@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "4ec90c9d5dd8";
+pub const CATALOGUE: &str = "f156c8762ce2";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -73,6 +73,10 @@ pub enum Metric {
     AudioVolume,
     /// `bar.background`, a choice
     BarBackground,
+    /// `bar.clock`, a choice
+    BarClock,
+    /// `bar.clock_side`, a choice
+    BarClockSide,
     /// `bar.height`, a level
     BarHeight,
     /// `bar.position`, a choice
@@ -431,6 +435,8 @@ impl Metric {
         Metric::AudioOutput,
         Metric::AudioVolume,
         Metric::BarBackground,
+        Metric::BarClock,
+        Metric::BarClockSide,
         Metric::BarHeight,
         Metric::BarPosition,
         Metric::BarVisible,
@@ -611,6 +617,8 @@ impl Metric {
             Metric::AudioOutput => "audio.output",
             Metric::AudioVolume => "audio.volume",
             Metric::BarBackground => "bar.background",
+            Metric::BarClock => "bar.clock",
+            Metric::BarClockSide => "bar.clock_side",
             Metric::BarHeight => "bar.height",
             Metric::BarPosition => "bar.position",
             Metric::BarVisible => "bar.visible",
@@ -792,6 +800,8 @@ impl Metric {
             Metric::AudioOutput => Kind::Choice,
             Metric::AudioVolume => Kind::Level,
             Metric::BarBackground => Kind::Choice,
+            Metric::BarClock => Kind::Choice,
+            Metric::BarClockSide => Kind::Choice,
             Metric::BarHeight => Kind::Level,
             Metric::BarPosition => Kind::Choice,
             Metric::BarVisible => Kind::Toggle,
@@ -964,6 +974,8 @@ impl Metric {
                 | Metric::AudioOutput
                 | Metric::AudioVolume
                 | Metric::BarBackground
+                | Metric::BarClock
+                | Metric::BarClockSide
                 | Metric::BarHeight
                 | Metric::BarPosition
                 | Metric::BarVisible

@@ -6,6 +6,12 @@
     "layout": {
       "left": [
         "omarchy"
+      ],
+      "centerEnd": [
+        {
+          "id": "omarchy.clock",
+          "format": "ddd d MMM h:mm AP"
+        }
       ]
     }
   }

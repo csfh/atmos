@@ -124,6 +124,13 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
         return still.then_some("Not played while Animations is off on the Windows page.");
     }
+    if let Metric::BarClock | Metric::BarClockSide = metric {
+        let upright = matches!(s.metrics.text(Metric::BarPosition)?, "left" | "right");
+        return match metric {
+            Metric::BarClock => upright.then_some("Only used when the bar is at the top or bottom."),
+            _ => (!upright).then_some("Only used when the bar is on the left or right."),
+        };
+    }
     if metric == Metric::WindowsSingleSquare {
         let floating = s.metrics.text(Metric::WindowsLayout) == Some("floating");
         return floating.then_some("Not used while the tiling layout is Floating.");

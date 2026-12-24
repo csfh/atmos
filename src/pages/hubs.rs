@@ -230,6 +230,10 @@ page! { BAR
         set(M::BarHeight, "Height", "Used when the bar is at the top or bottom."),
         set(M::BarWidth, "Width", "Used when the bar is on the left or right."),
     ]
+    "Clock" [
+        set(M::BarClock, "Clock format", "Examples for a Sunday in May at 2:30 in the afternoon."),
+        set(M::BarClockSide, "Clock format on a side bar", "Used when the bar is on the left or right."),
+    ]
     "Dock" [
         set(M::DockVisibility, "Show the dock", "A hidden dock appears when you point at its edge."),
         set(M::DockPosition, "Dock position", ""),

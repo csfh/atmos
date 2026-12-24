@@ -84,6 +84,13 @@ $ omarchy-toggle-bar on
   -size-vertical = 34 # wide
   +size-vertical = 40 # wide
 
+## bar.clock HH:mm
+$ omarchy-bar set omarchy.clock format HH:mm
+
+## bar.clock_side HH mm
+$ omarchy-bar set omarchy.clock verticalFormat HH
+$ mm
+
 ## dock.background glassy
 $ omarchy-dock background glassy
 
@@ -861,6 +868,8 @@ says: Saved to /home/user/omafile.md
   +  "appearance.theme": "tokyo-night",
   +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
+  +  "bar.clock": "ddd d MMM h:mm AP",
+  +  "bar.clock_side": "HH\n—\nmm",
   +  "bar.height": 30,
   +  "bar.position": "bottom",
   +  "bar.visible": true,
@@ -955,6 +964,8 @@ logs: Evening
   +  "appearance.theme": "tokyo-night",
   +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
+  +  "bar.clock": "ddd d MMM h:mm AP",
+  +  "bar.clock_side": "HH\n—\nmm",
   +  "bar.height": 30,
   +  "bar.position": "bottom",
   +  "bar.visible": true,
@@ -1020,6 +1031,8 @@ logs: Day
   +  "appearance.theme": "tokyo-night",
   +  "appearance.wallpaper_intros": true,
   +  "bar.background": "glassy",
+  +  "bar.clock": "ddd d MMM h:mm AP",
+  +  "bar.clock_side": "HH\n—\nmm",
   +  "bar.height": 30,
   +  "bar.position": "bottom",
   +  "bar.visible": true,

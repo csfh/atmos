@@ -237,3 +237,18 @@ fn a_setting_is_at_home_where_it_is_set() {
         }
     }
 }
+
+/// The log names the formats of the clock as the menu does, which has its names from atmosd.
+#[test]
+fn formats_of_the_clock_have_the_names_that_atmosd_gives_them() {
+    let recorded = concat!(env!("CARGO_MANIFEST_DIR"), "/backend/internal/metrics/testdata/expected.json");
+    let recorded: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(recorded).unwrap()).unwrap();
+    for (metric, count) in [(Metric::BarClock, 10), (Metric::BarClockSide, 4)] {
+        let options = recorded[metric.name()]["options"].as_array().unwrap();
+        assert_eq!(options.len(), count);
+        for option in options {
+            assert_eq!(option_label(metric, option["value"].as_str().unwrap()), option["label"].as_str().unwrap());
+        }
+    }
+    assert_eq!(option_label(Metric::BarClockSide, "HH\nmm\nss"), "HH mm ss");
+}

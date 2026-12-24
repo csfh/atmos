@@ -64,7 +64,7 @@ hubs! {
     Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light."
     Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling."
     Workspaces    Look     "workspaces"    "Workspaces"    "Choose a display for each workspace, and how to switch between them."
-    Bar           Look     "bar"           "Bar"           "Position, size, and background of the bar and the dock."
+    Bar           Look     "bar"           "Bar"           "The bar, its clock, and the dock."
     Notifications Look     "notifications" "Notifications" "Notification banners and Do Not Disturb."
     Profiles      Look     "profiles"      "Profiles"      "Saved sets of settings you can switch between."
     Input         Input    "input"         "Input"         "Mouse, touchpad, and keyboard."

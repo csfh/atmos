@@ -646,14 +646,22 @@ fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     // In the sidebar it opens a page, unless that is open.
     let nothing_to_open = focused(tx).is_none_or(|key| key.strip_prefix("nav-") == Some(s.active_hub.slug()));
     match &ev.key {
-        Key::PageDown => tx.scroll_page(page, 1),
-        Key::PageUp => tx.scroll_page(page, -1),
-        Key::Text(t) if t == " " && nothing_to_open => tx.scroll_page(page, if ev.mods.shift { -1 } else { 1 }),
+        Key::PageDown => turn_page(s, 1.0, tx),
+        Key::PageUp => turn_page(s, -1.0, tx),
+        Key::Text(t) if t == " " && nothing_to_open => turn_page(s, if ev.mods.shift { -1.0 } else { 1.0 }, tx),
         Key::Home => tx.scroll_to_y(page, 0.0),
         Key::End => tx.scroll_to_bottom(page),
         _ => return false,
     }
     true
+}
+
+/// Scrolls by nearly what shows of the page, so that a row that was cut off at the one end is whole at the other,
+/// also below the headings of a list that stay there. Rune would leave a tenth, which in a low window is less.
+fn turn_page(s: &AppState, by: f32, tx: &mut Tx) {
+    let ([at, most], shows) = (s.scrolled.get(), s.page_height.get());
+    let far = (shows - kit::LOW_ROW - kit::TALL_ROW).max(shows / 2.0);
+    tx.scroll_to_instant(page_key(s.active_hub), 0.0, (at + by * far).clamp(0.0, most.max(0.0)));
 }
 
 /// Scrolls the page a little with an arrow, wherever in it the focus is. Pressed again before it is there, it
@@ -680,7 +688,8 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let in_page = focused.is_some_and(|key| !key.contains("nav-"));
     // In the sidebar and in a search, arrows walk the list. Whoever is anywhere else reads the page.
     let in_list = !in_page && (focused.is_some() || s.searching());
-    if !in_page && scroll(s, ev, tx) {
+    // On the page, Space presses what has the focus.
+    if (!in_page || matches!(ev.key, Key::PageDown | Key::PageUp)) && scroll(s, ev, tx) {
         return true;
     }
     let plain = ev.mods == Mods::default();

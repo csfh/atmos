@@ -52,8 +52,11 @@ pub fn page(u: &Ui) -> El {
         // What comes and goes above doesn't move what is read. For what is pressed, see `steady_page`.
         .scroll_anchor()
         .on_scroll_offset({
-            let scrolled = u.s.scrolled.clone();
-            move |at| scrolled.set([at.offset[1], at.max[1]])
+            let (scrolled, height) = (u.s.scrolled.clone(), u.s.page_height.clone());
+            move |at| {
+                scrolled.set([at.offset[1], at.max[1]]);
+                height.set(at.viewport[1]);
+            }
         })
         .child(
             col()

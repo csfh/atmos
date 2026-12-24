@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, settle, write};
+use super::{app, asked, key, machine, press, rect_of, settle, write};
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 
@@ -608,5 +608,42 @@ fn the_ring_goes_into_a_dialog_and_comes_back() {
         key(&mut rt, Key::Escape);
         settle(&mut rt);
         assert_eq!((around(&rt), rt.state.overlay.is_none()), (vec![control.to_string()], true), "{asked}");
+    }
+}
+
+/// A row that is cut off at the end of the window is whole after Page Down, though the headings of its list are
+/// over the page. That goes for a low window, too, and with the focus on the page.
+#[test]
+fn no_row_is_passed_by_a_page_key() {
+    let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "What it is for", "source": "You", "icon": "", "at_login": false});
+    let rows: Vec<_> = (0..22).map(row).collect();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    for (height, focused) in [(420.0, false), (700.0, false), (700.0, true)] {
+        let mut s = machine(Hub::Applications);
+        s.metrics.put(Metric::AppsInstalled, serde_json::from_value(table.clone()).unwrap());
+        let mut rt = app(s, (1040.0, height));
+        rt.on_key = Some(atmos::ui::on_key);
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        if focused {
+            press(&mut rt, "list apps.installed order-App");
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..12 {
+            let heads = rect_of(&rt, "list apps.installed heads");
+            for i in 0..22 {
+                let key = format!("/list apps.installed app{i:02}");
+                let Some(row) = rt.elements().into_iter().find(|e| e.path.ends_with(&key)) else { continue };
+                let [_, y, _, h] = row.rect;
+                if y >= heads[1] + heads[3] - 1.0 && y + h <= height {
+                    seen.insert(i);
+                }
+            }
+            key(&mut rt, Key::PageDown);
+            settle(&mut rt);
+        }
+        assert_eq!(seen.len(), 22, "{height}, {focused}: only {seen:?}");
+        let [at, most] = rt.state.scrolled.get();
+        assert_eq!(at, most);
     }
 }

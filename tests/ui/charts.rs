@@ -2,7 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::{app, key, machine, press, reading, rect_of, settle, single, text_size, texts};
+use super::{app, key, machine, plain, press, reading, rect_of, settle, single, text_size, texts};
 use atmos::metrics::{History, Metric, Reading, State, Value};
 use atmos::state::Span;
 use atmos::{AppState, Hub};
@@ -76,6 +76,68 @@ fn charts_say_what_they_show() {
 
     press(&mut rt, "span-Hour");
     assert_eq!(rt.state.span, Span::Hour);
+}
+
+/// While one chart is pointed at, the others mark what they had at the same time, right as the pointer
+/// moves. Where one has a gap or nothing at all, it says nothing.
+#[test]
+fn the_other_charts_show_the_same_moment() {
+    let history = |from: i64, points: &[(&str, &[(i32, f64)])]| {
+        let all = |points: &[(i32, f64)]| {
+            points.iter().map(|(i, v)| [f64::from(*i) * 300_000.0, *v, 0.0, 90.0]).collect::<Vec<_>>()
+        };
+        let points = points.iter().map(|(name, points)| (name.to_string(), all(points))).collect();
+        Ok(History { from, to: from + 86_400_000, step_ms: 300_000, points })
+    };
+    for width in [1500.0, 1040.0, 560.0] {
+        let mut s = machine(Hub::Monitor);
+        s.metrics
+            .put_history(Metric::CpuUsage, history(0, &[("", &[(0, 10.0), (100, 20.0), (200, 25.0), (287, 30.0)])]));
+        // It was asked for a moment later.
+        s.metrics.put_history(Metric::MemoryUsage, history(9_000, &[("", &[(1, 40.0), (100, 50.0), (287, 60.0)])]));
+        let sensors: &[(&str, &[(i32, f64)])] = &[("CPU", &[(100, 44.0), (287, 55.0)]), ("GPU", &[(100, 66.0)])];
+        s.metrics.put_history(Metric::SensorsTemperature, history(0, sensors));
+        let mut rt = app(s, (width, 6000.0));
+        let [x, y, w, h] = rect_of(&rt, "/chart cpu.usage");
+        let told = |rt: &Runtime<AppState>, of: &str| -> Vec<String> {
+            let place = format!("/chart {of}/then/");
+            let all = rt.elements().into_iter().filter(|e| e.path.contains(&place) && !e.exiting);
+            all.filter_map(|e| e.text).map(|t| plain(&t)).collect()
+        };
+        let mark = |rt: &Runtime<AppState>, of: &str, key: &str| {
+            let [px, _, pw, _] = rect_of(rt, &format!("/chart {of}"));
+            (rect_of(rt, &format!("/chart {of}/chart {of} {key}"))[0] - px) / pw
+        };
+        for (at, memory, sensors) in
+            [(100, vec!["50%"], vec!["44 °C", "66 °C"]), (200, vec![], vec![]), (287, vec!["60%"], vec!["55 °C"])]
+        {
+            rt.pointer_move(x + w * at as f32 / 288.0, y + h / 2.0);
+            // The first frame hears of it, and has it in place.
+            rt.frame(1.0 / 60.0);
+            assert_eq!(told(&rt, "memory.usage"), memory, "{width}, {at}");
+            assert_eq!(told(&rt, "sensors.temperature"), sensors, "{width}, {at}");
+            let (one, other) = (mark(&rt, "cpu.usage", "cross"), mark(&rt, "memory.usage", "then"));
+            assert!((one - at as f32 / 288.0).abs() < 0.01 && (one - other).abs() < 0.01, "{width}: {one}, {other}");
+            assert!(told(&rt, "cpu.usage").is_empty(), "it has its own");
+            // All of it is in the plot, which would cut it off.
+            for of in ["memory.usage", "sensors.temperature"] {
+                let [px, py, pw, ph] = rect_of(&rt, &format!("/chart {of}"));
+                let tag = format!("/chart {of}/then");
+                for e in rt.elements().iter().filter(|e| e.path.ends_with(&tag) && !e.exiting) {
+                    let [tx, ty, tw, th] = e.rect;
+                    assert!(tx >= px - 0.6 && ty >= py - 0.6, "{width}, {at}: {tag} at {:?}", e.rect);
+                    assert!(
+                        tx + tw <= px + pw + 0.6 && ty + th <= py + ph + 0.6,
+                        "{width}, {at}: {tag} at {:?}",
+                        e.rect
+                    );
+                }
+            }
+        }
+        rt.pointer_move(x, y - 200.0);
+        settle(&mut rt);
+        assert!(told(&rt, "memory.usage").is_empty(), "{width}");
+    }
 }
 
 /// The readings of a chart are there for the keyboard and for who can't see them, too.

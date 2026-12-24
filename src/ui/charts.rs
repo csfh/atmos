@@ -8,7 +8,7 @@ use rune::{Align, El, Key, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row,
 use crate::metrics::{History, Metric, State, Unit, Value};
 use crate::prefs::Room;
 use crate::state::{AppState, Span};
-use crate::theme::{LINES, type_};
+use crate::theme::{LINES, Paint, type_};
 use crate::ui::kit::{Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, told_whole};
 
 const HEIGHT: f32 = 72.0;
@@ -39,7 +39,7 @@ pub fn together(u: &Ui, charts: Vec<El>) -> El {
 }
 
 /// The metric now and its line over the chosen span. What the pointer or the keyboard is on is told
-/// beside it. None for a metric this machine doesn't have.
+/// beside it, and the other charts mark what they had then. None for a metric this machine doesn't have.
 pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let (s, p) = (u.s, u.p);
     let now = s.metrics.get(metric);
@@ -91,6 +91,10 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
 
     let reading = history.is_none() && !s.alone();
     let mut plot = el().key(key.clone()).w_full().h(HEIGHT).radius(p.corner(3.0)).clip_rounded(p.corner(3.0));
+    // What marks a time is where the pointer is, and doesn't glide after it.
+    if s.hovered.is_some() {
+        plot = plot.instant_changes();
+    }
     if reading {
         plot = plot.child(placeholder(p, el().key("reading").w_full().h(HEIGHT)).a11y_hidden());
     } else if blank.is_some() {
@@ -117,25 +121,8 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
             if s.by_keys {
                 spoken = Some(pointed.said(&lines, label, metric));
             }
-            let across = pointed.x * width;
             let cross = format!("{key} cross");
-            plot = plot.child(
-                el().key(cross.clone())
-                    .absolute((across - 0.5).clamp(0.0, width - 1.0), 0.0)
-                    .w(1.0)
-                    .h(HEIGHT)
-                    .fill(p.t.text_secondary)
-                    .a11y_hidden(),
-            );
-            for (i, value) in pointed.values.iter().enumerate() {
-                let Some(value) = value else { continue };
-                let (r, color) = (DOT / 2.0, if single { p.accent } else { p.series(i) });
-                // Whole, also at the edges, where the plot would cut it off.
-                let left = (across - r).clamp(0.0, width - DOT);
-                let above = (height_of(*value, top) - r).clamp(0.0, HEIGHT - DOT);
-                let dot = el().key(format!("dot-{i}")).size(DOT, DOT).absolute(left, above).radius(r);
-                plot = plot.child(dot.fill(color).border(1.5, p.t.card).a11y_hidden());
-            }
+            plot = plot.children(pointed.marks(p, &cross, p.t.text_secondary, width, top));
             let named = lines.iter().zip(&pointed.values).enumerate().map(|(i, ((name, _), value))| {
                 // The name of a lone one is right above it.
                 if single { ("Average", p.accent, *value) } else { (*name, p.series(i), *value) }
@@ -167,6 +154,11 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
                 Align::Center,
                 10.0,
             ));
+        }
+        if let Some(x) = pointed_beside(s, metric, history) {
+            let pointed = Pointed::at(history, &lines, x);
+            plot = plot.children(pointed.marks(p, &format!("{key} then"), p.t.text_secondary.alpha(0.4), width, top));
+            plot = plot.children(pointed.tag(p, metric, width, top));
         }
         plot = plot
             .on_pointer_move_local(move |s: &mut AppState, at: PointerEvent, _: &mut Tx| {
@@ -299,6 +291,16 @@ fn beside(history: &History, lines: &[Line], now: Option<f32>, key: &Key) -> Opt
     Some(((times[i] - from) / span).clamp(0.0, 1.0) as f32)
 }
 
+/// Where a chart has the time that another one is pointed at, so that they can be compared.
+fn pointed_beside(s: &AppState, metric: Metric, history: &History) -> Option<f32> {
+    let (of, x) = s.hovered.filter(|(of, _)| *of != metric && s.overlay.is_none())?;
+    let there = s.metrics.history(of)?.ok()?;
+    let time = there.from as f64 + f64::from(x) * (there.to - there.from) as f64;
+    let x = (time - history.from as f64) / (history.to - history.from).max(1) as f64;
+    // Those that were asked for a moment later end a moment later.
+    (-0.01..=1.01).contains(&x).then_some(x.clamp(0.0, 1.0) as f32)
+}
+
 /// What a chart has at one place.
 struct Pointed {
     /// How far across, from 0 to 1: on the nearest reading if there is one, so that the mark is
@@ -333,6 +335,62 @@ impl Pointed {
         let highest = if let [lone] = found[..] { lone.map(|q| q[3]) } else { None };
         let values = found.iter().map(|q| q.map(|q| q[1])).collect();
         Pointed { x: ((time - from) / span).clamp(0.0, 1.0) as f32, time, values, highest }
+    }
+
+    /// The color of a line. A lone one has that of the theme.
+    fn color(&self, p: Paint, i: usize) -> rune::Color {
+        if self.values.len() == 1 { p.accent } else { p.series(i) }
+    }
+
+    /// A line across the plot, which gets this key, and a dot on each line of the chart.
+    fn marks(&self, p: Paint, key: &str, color: rune::Color, width: f32, top: f64) -> Vec<El> {
+        let across = self.x * width;
+        let cross = el().key(key.to_string()).absolute((across - 0.5).clamp(0.0, width - 1.0), 0.0).w(1.0).h(HEIGHT);
+        let mut marks = vec![cross.fill(color).a11y_hidden()];
+        for (i, value) in self.values.iter().enumerate() {
+            let Some(value) = value else { continue };
+            let r = DOT / 2.0;
+            // Whole, also at the edges, where the plot would cut it off.
+            let left = (across - r).clamp(0.0, width - DOT);
+            let above = (height_of(*value, top) - r).clamp(0.0, HEIGHT - DOT);
+            let dot = el().key(format!("dot-{i}")).size(DOT, DOT).absolute(left, above).radius(r);
+            marks.push(dot.fill(self.color(p, i)).border(1.5, p.t.card).a11y_hidden());
+        }
+        marks
+    }
+
+    /// The values alone, beside the marks. The time is told where the pointer is. None in a gap.
+    fn tag(&self, p: Paint, metric: Metric, width: f32, top: f64) -> Option<El> {
+        const LINE: f32 = 14.0;
+        const PAD: f32 = 6.0;
+        /// The dot of a line, with the space beside it.
+        const MARK: f32 = 6.0 + 5.0;
+        let several = self.values.len() > 1;
+        let values: Vec<_> =
+            self.values.iter().enumerate().filter_map(|(i, v)| Some((i, (*v)?, say(metric, (*v)?)))).collect();
+        let first = values.first()?.1;
+        let longest =
+            values.iter().map(|(.., said)| rune::text::advance(said, type_::CAPTION).ceil()).fold(0.0, f32::max);
+        let (w, h) = (longest + 2.0 * PAD + if several { MARK } else { 0.0 }, LINE * values.len() as f32 + PAD);
+        let away = DOT / 2.0 + 4.0;
+        let across = self.x * width;
+        let left = if across + away + w <= width { across + away } else { (across - away - w).max(0.0) };
+        // A lone value is level with its dot.
+        let middle = if several { HEIGHT / 2.0 } else { height_of(first, top) };
+        let above = (middle - h / 2.0).clamp(0.0, (HEIGHT - h).max(0.0));
+        let rows = values.into_iter().map(|(i, _, said)| {
+            let dot = || el().key("dot").size(6.0, 6.0).radius(p.corner(2.0)).fill(self.color(p, i));
+            let said = text(said).key("value").font(type_::CAPTION).color(p.t.text);
+            row().key(format!("then-{i}")).h(LINE).gap(MARK - 6.0).center_y().children(several.then(dot)).child(said)
+        });
+        let tag = col()
+            .key("then")
+            .absolute(left.round(), above.round())
+            .size(w, h)
+            .px(PAD)
+            .justify_center()
+            .radius(p.corner(4.0));
+        Some(tag.fill(p.menu).border(p.hair, p.t.card_border).a11y_hidden().children(rows))
     }
 
     /// The same in words. `label` names a line that has no name of its own.

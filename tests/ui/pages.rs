@@ -391,6 +391,38 @@ fn a_muted_microphone_is_told_before_recording() {
     }
 }
 
+/// A machine without a microphone or speakers says so once for each, and what needs them can't be pressed.
+#[test]
+fn missing_sound_devices_are_told_once() {
+    let without = |hub: Hub, width: f32| {
+        let mut s = machine(hub);
+        let none = |why: &str| Reading { state: State::Unavailable, reason: Some(why.into()), ..Reading::default() };
+        for metric in [Metric::AudioInput, Metric::AudioMicrophoneVolume, Metric::AudioMicrophoneMuted] {
+            s.metrics.put(metric, none("no microphone"));
+        }
+        for metric in [Metric::AudioOutput, Metric::AudioVolume, Metric::AudioMuted] {
+            s.metrics.put(metric, none("no speakers or headphones"));
+        }
+        s.metrics.put(Metric::CaptureRecordingSound, single(State::Ok, Value::Text("both".into())));
+        app(s, (width, 1400.0))
+    };
+    let count = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
+    for width in [1040.0, 560.0] {
+        let mut rt = without(Hub::Sound, width);
+        for what in
+            ["No microphone", "No speakers or headphones", "Needs a microphone.", "Needs speakers or headphones."]
+        {
+            assert_eq!(count(&rt, what), 1, "{what}: {:?}", texts(&rt));
+        }
+        for button in ["audio.test button", "audio.test_microphone button"] {
+            press(&mut rt, button);
+        }
+        assert!(rt.state.metrics.unsent.is_empty());
+        assert_eq!(count(&without(Hub::Capture, width), "No microphone is connected."), 1);
+        assert_eq!(count(&without(Hub::Home, width), "No speakers or headphones"), 1);
+    }
+}
+
 /// The desktop has one command to begin and to end a recording, so "Record" would end the one that runs.
 #[test]
 fn a_recording_is_not_ended_by_another() {

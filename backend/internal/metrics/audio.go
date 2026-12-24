@@ -16,7 +16,13 @@ import (
 const (
 	speaker    = "@DEFAULT_AUDIO_SINK@"
 	microphone = "@DEFAULT_AUDIO_SOURCE@"
+	// nowhere is what PipeWire plays on where there is nothing to play on. It calls it "Dummy Output".
+	nowhere = "auto_null"
 )
+
+// The settings of each are told together by these: a reason of its own would make a row for each. The window
+// looks for them.
+var noSound = map[string]error{speaker: Absent("no speakers or headphones"), microphone: Absent("no microphone")}
 
 // soundChanges is when to read what is said about sound. PipeWire has no D-Bus service, but its commands
 // tell of changes, such as those that the keys for the volume make. They also tell of each program that
@@ -45,8 +51,8 @@ func init() {
 			},
 		})
 	}
-	Register(audioDevice("audio.output", "sinks", "sink", "omarchy-audio-output-set-default"))
-	Register(audioDevice("audio.input", "sources", "source", "omarchy-audio-input-set-default"))
+	Register(audioDevice("audio.output", speaker, "sinks", "sink", "omarchy-audio-output-set-default"))
+	Register(audioDevice("audio.input", microphone, "sources", "source", "omarchy-audio-input-set-default"))
 	Offer(Action{Name: "audio.test", Run: func(h *Host, _ Args) (string, error) {
 		return "", play(h, 2, testSound())
 	}})
@@ -136,6 +142,15 @@ func volume(h *Host, device string) (percent float64, muted bool, err error) {
 	if err != nil {
 		return 0, false, err
 	}
+	// Without a microphone wpctl says so only beside its answer, and doesn't fail.
+	if device == microphone && strings.TrimSpace(out) == "" {
+		return 0, false, noSound[device]
+	}
+	if device == speaker {
+		if name, err := line(h, "pactl", "get-default-sink"); err == nil && name == nowhere {
+			return 0, false, noSound[device]
+		}
+	}
 	fields := strings.Fields(out)
 	if len(fields) < 2 || fields[0] != "Volume:" {
 		return 0, false, fmt.Errorf("wpctl gave an unexpected answer: %q", strings.TrimSpace(out))
@@ -185,19 +200,19 @@ func audioOptions(all []audioNode) []Option {
 	return options
 }
 
-func audioDevice(name, kind, one, set string) Choice {
+func audioDevice(name, device, kind, one, set string) Choice {
 	nodes := func(h *Host) ([]audioNode, error) {
 		var all, out []audioNode
 		if err := askJSON(h, &all, "pactl", "-f", "json", "list", kind); err != nil {
 			return nil, err
 		}
 		for _, n := range all {
-			if kind == "sinks" || !strings.HasSuffix(n.Name, ".monitor") {
+			if n.Name != nowhere && !strings.HasSuffix(n.Name, ".monitor") {
 				out = append(out, n)
 			}
 		}
 		if len(out) == 0 {
-			return nil, Absent("device not found")
+			return nil, noSound[device]
 		}
 		return out, nil
 	}

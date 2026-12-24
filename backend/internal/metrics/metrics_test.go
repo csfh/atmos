@@ -380,6 +380,43 @@ func TestTouchpads(t *testing.T) {
 	}
 }
 
+// Without a microphone wpctl has no answer and doesn't fail, and without speakers PipeWire plays on something
+// that isn't there. All settings of one say the same, so that the window can tell it once.
+func TestNoSoundDevices(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for command, answer := range map[string]string{
+		"wpctl get-volume @DEFAULT_AUDIO_SOURCE@": "\n",
+		"wpctl get-volume @DEFAULT_AUDIO_SINK@":   "Volume: 1.00\n",
+		"pactl get-default-sink":                  "auto_null\n",
+		"pactl get-default-source":                "@DEFAULT_SOURCE@\n",
+		"pactl -f json list sinks":                `[{"index": 33, "name": "auto_null", "description": "Dummy Output"}]`,
+		"pactl -f json list sources":              `[{"index": 33, "name": "auto_null.monitor", "description": "Monitor of Dummy Output"}]`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, "commands", command), []byte(answer), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := metric.NewHost(root, time.Now())
+	for name, want := range map[string]string{
+		"audio.volume": "no speakers or headphones", "audio.muted": "no speakers or headphones",
+		"audio.microphone_volume": "no microphone", "audio.microphone_muted": "no microphone",
+	} {
+		if _, err := h.Value(name); err == nil || err.Error() != want {
+			t.Errorf("%s: %v, not %s", name, err, want)
+		}
+	}
+	for device, choice := range map[string]metric.Choice{
+		speaker: audioDevice("a", speaker, "sinks", "sink", "x"), microphone: audioDevice("b", microphone, "sources", "source", "x"),
+	} {
+		if options, err := choice.Find(h); err != noSound[device] {
+			t.Errorf("%s: %v, %v", device, options, err)
+		}
+	}
+}
+
 func TestAudioOptions(t *testing.T) {
 	node := func(about, sent, nick, card string) audioNode {
 		return audioNode{Name: about, Description: about, Properties: map[string]string{

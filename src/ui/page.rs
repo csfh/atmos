@@ -124,7 +124,13 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
                 let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.sought.as_deref() == Some(name));
                 let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
                 // The title says what all of a section would have been about.
-                let all = section.items.iter().filter(|item| !matches!(item, Item::Note(_))).count();
+                let other = |item: &&Item| match item {
+                    Item::Note(_) => false,
+                    // Such as one that tests what isn't there, which says itself what it needs.
+                    Item::Run(run) => pages::action_waits_for(u.s, run.action).is_none(),
+                    _ => true,
+                };
+                let all = section.items.iter().filter(other).count();
                 let told = match metrics.len() == all {
                     true => match pages::absent(reason) {
                         failed if failed.contains(": ") => sentence(&failed),

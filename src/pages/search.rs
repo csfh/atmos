@@ -210,7 +210,8 @@ const ALSO: &[(&str, &str)] = &[
     ("system.formats", "locale region format 24 hour clock currency"),
     ("system.timezone", "location change daylight saving summer clock wrong"),
     ("system.network_time", "ntp time sync clock wrong"),
-    ("system.snapshot", "take backup recovery rollback"),
+    ("system.snapshot", "take backup"),
+    ("system.restore_snapshot", "backup recovery recover rollback roll undo update downgrade"),
     ("system.kernel", "linux version"),
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
@@ -361,7 +362,20 @@ pub fn find(query: &str) -> Vec<Found> {
 }
 
 fn look_for(query: &str) -> Vec<Found> {
-    let query = subject(query);
+    let all = whole(query);
+    let mut found = look_for_subject(subject(query));
+    // "Restore settings" is about what has both words, though most of what is found is a setting.
+    let called = |found: &Found| {
+        let place = PLACES.iter().find(|place| place.found == *found);
+        place.is_some_and(|p| all.iter().all(|asked| p.label.iter().chain(&p.also).any(|word| word == asked)))
+    };
+    if subject(query) != query {
+        found.sort_by_key(|found| !called(found));
+    }
+    found
+}
+
+fn look_for_subject(query: &str) -> Vec<Found> {
     let guess = |found: Vec<Found>, by: fn(&str) -> Vec<Found>| if found.is_empty() { by(query) } else { found };
     let found = guess(meant(query), |query| by(query, &[mistyped]));
     let found = guess(found, misspelled);
@@ -1222,6 +1236,8 @@ mod tests {
             ("tailscale", Hub::Network, "VPN"),
             ("currency", Hub::System, "Date and number format"),
             ("language", Hub::System, "Language"),
+            ("rollback", Hub::System, "Restore a snapshot"),
+            ("snapshot", Hub::System, "Create a snapshot"),
             ("2fa", Hub::Security, "Security key"),
             ("sensitivity", Hub::Input, "Pointer speed"),
             ("trackpad speed", Hub::Input, "Scroll distance on the touchpad"),

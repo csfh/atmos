@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "9093f504db7b";
+pub const CATALOGUE: &str = "2675978e6346";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1432,6 +1432,7 @@ pub enum Action {
     SystemBootColors,
     SystemEndProcess,
     SystemKillProcess,
+    SystemRestoreSnapshot,
     SystemSnapshot,
     SystemUpdate,
     WorkspacesAssign,
@@ -1520,6 +1521,7 @@ impl Action {
         Action::SystemBootColors,
         Action::SystemEndProcess,
         Action::SystemKillProcess,
+        Action::SystemRestoreSnapshot,
         Action::SystemSnapshot,
         Action::SystemUpdate,
         Action::WorkspacesAssign,
@@ -1608,6 +1610,7 @@ impl Action {
             Action::SystemBootColors => "system.boot_colors",
             Action::SystemEndProcess => "system.end_process",
             Action::SystemKillProcess => "system.kill_process",
+            Action::SystemRestoreSnapshot => "system.restore_snapshot",
             Action::SystemSnapshot => "system.snapshot",
             Action::SystemUpdate => "system.update",
             Action::WorkspacesAssign => "workspaces.assign",

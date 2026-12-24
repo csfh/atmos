@@ -1223,6 +1223,10 @@ $ kill -KILL -- 77
 says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
 
+## system.restore_snapshot []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore
+
 ## system.update []
 says: The update runs in a terminal window.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update

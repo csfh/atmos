@@ -87,7 +87,7 @@ var changes = []change{
 	{"services.stop", args{"name": "usr-ok.service", "user": true}},
 	{"software.add", args{}}, {"software.check_updates", args{}}, {"software.remove", args{"name": "aether"}},
 	{"system.boot_colors", args{}}, {"system.end_process", args{"pid": "77"}}, {"system.kill_process", args{"pid": "77"}},
-	{"system.snapshot", args{}}, {"system.update", args{}},
+	{"system.snapshot", args{}}, {"system.restore_snapshot", args{}}, {"system.update", args{}},
 	{"workspaces.assign", args{"workspace": "2", "display": "eDP-1", "persistent": false}}, {"workspaces.release", args{"workspace": "4"}},
 
 	// What must be refused, before anything runs.

@@ -537,7 +537,10 @@ page! { SYSTEM
             (While::Not("No"), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
+    ]
+    "Snapshots" [
         run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),
+        run(Action::SystemRestoreSnapshot, "Restore a snapshot", "Returns the system to a snapshot that you choose. Opens in a terminal window.", "Restore").item(),
     ]
     "Related" [Item::Link(Hub::Hardware), Item::Link(Hub::Software), Item::Link(Hub::Diagnostics)]
 }

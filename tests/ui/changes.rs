@@ -1056,12 +1056,13 @@ fn a_new_arrangement_is_told_in_words() {
 /// When a change was made is told in one column, whether or not it can be undone or shown.
 #[test]
 fn the_times_of_changes_line_up() {
-    let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "at": 1000.0, "when": "1 Jan 1970, 00:00", "name": name, "was": was, "now": now});
+    // Far enough apart that none is part of another.
+    let row = |id: u32, name: &str, was: &str, now: &str| json!({"id": id.to_string(), "at": f64::from(id) * 600_000.0, "when": "1 Jan 1970, 00:00", "name": name, "was": was, "now": now});
     let rows = vec![
-        row("4", "windows.shadow", "true", "false"),
-        row("3", "network.wifi", "false", "true"),
-        row("2", "network.wifi", "true", "false"),
-        row("1", "gone.since", "1", "2"),
+        row(4, "windows.shadow", "true", "false"),
+        row(3, "network.wifi", "false", "true"),
+        row(2, "network.wifi", "true", "false"),
+        row(1, "gone.since", "1", "2"),
     ];
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Changes);

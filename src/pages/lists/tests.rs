@@ -182,7 +182,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
         row(8, "audio.volume", "45", "50", 1002),
         row(7, "audio.volume", "40", "45", 1001),
         row(6, "audio.volume", "10", "40", 500),
-        // Not into nothing, and a switch is no slider.
+        // There and back again, and one that was tried after a longer look.
         row(5, "idle.lock", "600", "300", 402),
         row(4, "idle.lock", "300", "600", 401),
         row(3, "windows.blur", "false", "true", 302),
@@ -197,17 +197,62 @@ fn changes_are_told_in_the_words_of_the_pages() {
     let want = [
         ("9", "40% → 55%"),
         ("6", "10% → 40%"),
-        ("5", "10 min → 5 min"),
-        ("4", "5 min → 10 min · undone"),
-        ("3", "Off → On"),
-        ("2", "On → Off · undone"),
+        ("4", "Back to 5 min · 2 changes"),
+        ("2", "Back to On · 2 changes"),
         ("1", "Chromium → Brave Origin"),
         ("0", "The Sea → 42"),
     ];
     assert_eq!(said, want);
     assert!(matches!(&all[0].buttons[0].does, Does::Set(_, Value::Number(v)) if *v == 40.0), "all of it is taken back");
     let page = |i: usize| all[i].mark.clone().unwrap();
-    assert_eq!((page(0), page(6)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Defaults)));
+    assert_eq!((page(0), page(4)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Defaults)));
+}
+
+/// Who tries one theme after the other gets one row for it, which tells all of them and takes them back at once.
+#[test]
+fn what_was_tried_is_one_change() {
+    let row = |id: usize, name: &str, was: &str, now: &str, minute: f64| json!({"id": id.to_string(), "name": name, "was": was, "now": now, "at": minute * 60_000.0, "when": "Mon"});
+    let put = |rows: serde_json::Value| {
+        let mut s = AppState::default();
+        let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+        s.metrics.put(Metric::AtmosChanges, rows);
+        changes(&s)
+    };
+    let theme = "appearance.theme";
+    let mut rows = vec![
+        row(6, theme, "white", "nord", 109.0),
+        row(5, theme, "lupine", "white", 106.0),
+        row(4, theme, "gruvbox", "lupine", 103.0),
+        // Something else between them, and a longer time.
+        row(3, "windows.blur", "true", "false", 102.0),
+        row(2, theme, "nord", "gruvbox", 101.0),
+        row(1, theme, "lupine", "nord", 90.0),
+        // Not where it went on from.
+        row(0, theme, "white", "gruvbox", 89.0),
+    ];
+    let all = put(json!(rows));
+    let said: Vec<_> = all.iter().map(|e| (e.key.as_str(), e.detail.as_str(), e.buttons.len())).collect();
+    let want = [
+        ("4", "Gruvbox → Nord · 3 changes", 1),
+        ("3", "On → Off", 1),
+        ("2", "Nord → Gruvbox · undone", 0),
+        ("1", "Lupine → Nord", 1),
+        ("0", "White → Gruvbox", 1),
+    ];
+    assert_eq!(said, want);
+    assert!(matches!(&all[0].buttons[0].does, Does::Set(_, Value::Text(v)) if v == "gruvbox"));
+    assert_eq!((all[0].exact.as_str(), all[1].exact.as_str()), ("Mon: Gruvbox → Lupine → White → Nord", "Mon"));
+    assert!(all[0].matches("lupine"), "what was tried is found");
+    // Of very many, not all are told.
+    let many = (0..30).rev().map(|i| row(i, theme, &format!("t{i}"), &format!("t{}", i + 1), i as f64));
+    let all = put(many.collect());
+    assert_eq!((all.len(), all[0].detail.as_str()), (1, "T0 → T30 · 30 changes"));
+    assert_eq!(all[0].exact, "Mon: T0 → … → T23 → T24 → T25 → T26 → T27 → T28 → T29 → T30");
+    // Taken back, it is still the same row, and there is nothing left to undo.
+    rows.insert(0, row(7, theme, "nord", "gruvbox", 110.0));
+    let all = put(json!(rows));
+    assert_eq!((all[0].key.as_str(), all[0].detail.as_str()), ("4", "Back to Gruvbox · 4 changes"));
+    assert!(all[0].buttons.is_empty());
 }
 
 /// What was changed on one of several displays can be taken back, as the settings can.

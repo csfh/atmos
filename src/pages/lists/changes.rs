@@ -287,16 +287,53 @@ fn at_once(rows: Vec<AtmosChangesRow>) -> Vec<AtmosChangesRow> {
     out
 }
 
+/// How many values the tooltip of a change tells.
+const TOLD: usize = 10;
+
+/// Changes of one setting that somebody went on with, as with one theme after the other.
+struct Tries {
+    /// From what it was before the first to what it is since the last.
+    row: AtmosChangesRow,
+    /// What it was meanwhile, the first included. The latest is first.
+    steps: Vec<String>,
+}
+
+/// One row for changes of the same setting that follow each other closely.
+fn tried(rows: Vec<AtmosChangesRow>) -> Vec<Tries> {
+    /// How long somebody looks at one before the next, in milliseconds.
+    const LOOK: f64 = 5.0 * 60_000.0;
+    let mut out: Vec<Tries> = Vec::new();
+    let mut reached = f64::MAX;
+    for row in rows {
+        let goes_on = out.last_mut().filter(|later| {
+            let setting = later.row.name == row.name && Metric::from_name(&row.name).is_some();
+            setting && row.was.is_some() && later.row.was.as_ref() == Some(&row.now) && reached - row.at < LOOK
+        });
+        reached = row.at;
+        match goes_on {
+            Some(later) => {
+                later.steps.extend(row.was.clone());
+                later.row.was = row.was;
+                // It stays the same row when there is one more.
+                later.row.id = row.id;
+            }
+            None => out.push(Tries { steps: row.was.clone().into_iter().collect(), row }),
+        }
+    }
+    out
+}
+
 pub fn changes(s: &AppState) -> Vec<Entry> {
-    let rows = at_once(s.metrics.table());
+    let all = tried(at_once(s.metrics.table()));
+    let rows = || all.iter().map(|tries| &tries.row);
     // What each setting was changed to last. The latest is first.
     let mut last: BTreeMap<String, String> = BTreeMap::new();
-    for row in rows.iter().filter(|row| row.was.is_some()) {
+    for row in rows().filter(|row| row.was.is_some()) {
         last.entry(row.name.clone()).or_insert_with(|| row.now.clone());
     }
     // The same for each display. What was on trial and taken back is as it was before that.
     let mut shown: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
-    for row in &rows {
+    for row in rows() {
         if let Some((display, "taken back")) = row.now.rsplit_once(": ") {
             shown.entry((row.name.clone(), display.into())).or_insert(None);
         } else if let Some(change) = OfDisplay::read(&row.now) {
@@ -306,12 +343,12 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
     }
     // And of what is on or off.
     let mut states: BTreeMap<(String, String), bool> = BTreeMap::new();
-    for row in &rows {
+    for row in rows() {
         if let Some(change) = Switched::read(&row.name, &row.now) {
             states.entry((row.name.clone(), change.what.into())).or_insert(change.on);
         }
     }
-    let entry = |r: AtmosChangesRow| {
+    let entry = |Tries { row: r, steps }: &Tries| {
         let metric = Metric::from_name(&r.name);
         let switched = Switched::read(&r.name, &r.now);
         let undone = |c: &Switched| states.get(&(r.name.clone(), c.what.into())) != Some(&c.on);
@@ -338,19 +375,37 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
             None => told_of_display(&r.name, text),
         };
         let was = r.was.as_deref();
-        let detail = was.map_or_else(|| show(&r.now), |was| format!("{} → {}", show(was), show(&r.now)));
+        let (many, nothing) = (steps.len() > 1, was == Some(&r.now));
+        let detail = match was {
+            Some(_) if nothing => format!("Back to {}", show(&r.now)),
+            Some(was) => format!("{} → {}", show(was), show(&r.now)),
+            None => show(&r.now),
+        };
+        let detail = if many { joined(&[&detail, &format!("{} changes", steps.len())]) } else { detail };
         // By its button here or in any other way. There is nothing more to take back then.
         let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
-        let detail = if undone { joined(&[&detail, "undone"]) } else { detail };
+        let detail = if undone && !nothing { joined(&[&detail, "undone"]) } else { detail };
         let deed = || Action::from_name(&r.name).and_then(crate::pages::deed).map(|(hub, _)| Found::page(hub));
         let home = metric.and_then(crate::pages::home_of).or_else(deed);
         let page = home.as_ref().map_or(Hub::Changes, |home| home.hub);
-        let entry = Entry::new(r.id, title).detail(detail).value(Unit::Moment.format(r.at)).mark(Mark::Page(page));
-        let entry = Entry { leads: home.map(|home| (home, String::new())), exact: r.when.unwrap_or_default(), ..entry };
+        let when = r.when.clone().unwrap_or_default();
+        let exact = if many {
+            let mut values = steps.iter().rev().chain([&r.now]).map(|value| show(value)).collect::<Vec<_>>();
+            // Of very many, where it began and the latest.
+            if values.len() > TOLD {
+                values.splice(1..=values.len() - TOLD + 1, ["…".to_string()]);
+            }
+            [when, values.join(" → ")].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(": ")
+        } else {
+            when
+        };
+        let entry =
+            Entry::new(r.id.clone(), title).detail(detail).value(Unit::Moment.format(r.at)).mark(Mark::Page(page));
+        let entry = Entry { leads: home.map(|home| (home, String::new())), exact, ..entry };
         if let Some(call) = back {
             return entry.button(Button::run("Undo", call));
         }
-        match metric.filter(|m| m.writable() && !undone).and_then(|m| Some((m, logged(m, was?)?))) {
+        match metric.filter(|m| m.writable() && !undone && !nothing).and_then(|m| Some((m, logged(m, was?)?))) {
             Some((metric, value)) => entry.button(Button {
                 label: "Undo".into(),
                 does: Does::Set(metric, value),
@@ -364,5 +419,5 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
             None => entry,
         }
     };
-    rows.into_iter().map(entry).collect()
+    all.iter().map(entry).collect()
 }

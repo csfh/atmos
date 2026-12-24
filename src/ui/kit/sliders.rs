@@ -135,6 +135,8 @@ fn slider_look(
     let middle = (min < 0.0 && max > 0.0).then(|| scale.place(0.0));
     let (from, to) = match middle {
         Some(middle) => (half + ratio.min(middle) * travel, half + ratio.max(middle) * travel),
+        // At its lowest nothing is filled, or that would look out from under the edge of the knob.
+        None if ratio <= 0.0 => (0.0, 0.0),
         None => (0.0, half + ratio * travel),
     };
     let usual = scale.usual.map(|usual| scale.place(usual));

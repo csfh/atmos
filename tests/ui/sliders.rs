@@ -251,6 +251,18 @@ fn times_are_easy_to_hit() {
     assert_eq!(set(&mut rt), 900.0);
 }
 
+/// At its lowest value nothing of a slider is filled, not even under the knob, whose soft edge would show it.
+#[test]
+fn a_slider_at_its_lowest_is_empty() {
+    let filled = |volume: f64| {
+        let mut s = machine(Hub::Sound);
+        s.metrics.put(Metric::AudioVolume, single(State::Ok, Value::Number(volume)));
+        rect_of(&app(s, (1040.0, 1200.0)), "audio.volume-slider/fill")[2]
+    };
+    assert_eq!(filled(0.0), 0.0);
+    assert!(filled(1.0) > 8.0, "{}", filled(1.0));
+}
+
 /// A slider for what has no effect now is gray, also to be moved for later, and has its color while
 /// it is moved.
 #[test]

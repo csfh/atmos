@@ -789,3 +789,29 @@ fn a_field_stays_put_as_it_is_typed_in() {
         assert_eq!(place(&rt), first, "at {scale}");
     }
 }
+
+/// A number that is typed another way than the page writes it is still the same. Setting it again would ask for
+/// the password for nothing.
+#[test]
+fn the_same_number_is_not_set_again() {
+    for (metric, hub, now, typed, sets) in [
+        (Metric::TweaksDirtyRatio, Hub::Tweaks, 20.0, "20", false),
+        (Metric::TweaksDirtyRatio, Hub::Tweaks, 20.0, "20,0 %", false),
+        (Metric::TweaksFileWatches, Hub::Tweaks, 524_288.0, "524288", false),
+        (Metric::IdleLock, Hub::Idle, 600.0, "10", false),
+        (Metric::TweaksDirtyRatio, Hub::Tweaks, 20.0, "21", true),
+        // The slider has nothing nearer to this, but it isn't the same.
+        (Metric::IdleLock, Hub::Idle, 610.0, "10 min", true),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 1200.0));
+        rt.state.metrics.put(metric, single(State::Ok, Value::Number(now)));
+        rt.state.ask_value(&metric.into(), "Value");
+        rt.invalidate();
+        settle(&mut rt);
+        write(&mut rt, typed);
+        assert_eq!(rt.state.typed("dialog-value"), typed);
+        key(&mut rt, Key::Enter);
+        assert_eq!(rt.state.metrics.unsent.iter().any(|a| a["key"] == metric.name()), sets, "{typed} for {now}");
+        assert_eq!(rt.state.overlay.is_some(), sets, "{typed}");
+    }
+}

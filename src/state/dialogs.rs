@@ -137,9 +137,17 @@ impl AppState {
 
     /// Whether a dialog that changes something was left with all of it as it is.
     fn unchanged(&self, dialog: &Dialog) -> bool {
+        // It may be written another way, as without its unit.
+        let number = match &dialog.target {
+            Target::Set(metric) => self.metrics.number(*metric).map(|is| (*metric, is)),
+            Target::Level(lever) => self.level(lever).map(|is| (lever.metric, is)),
+            Target::Run(_) => None,
+        };
         let same = |field: &Field| {
             let now = self.now(&dialog.target, field);
-            !now.trim().is_empty() && self.typed(&field.key()).trim() == now.trim()
+            let typed = self.typed(&field.key());
+            !now.trim().is_empty() && typed.trim() == now.trim()
+                || number.is_some_and(|(of, is)| scale::typed(of, typed) == Ok(is))
         };
         !dialog.fields.is_empty() && dialog.fields.iter().all(same)
     }

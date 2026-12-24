@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rune::TextEdit;
 
 use super::AppState;
-use super::toasts::Toast;
+use super::toasts::{STARRED, Toast};
 use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::pages::{self, Found};
@@ -201,6 +201,18 @@ impl AppState {
             self.toggle_favorite(self.active_hub);
         }
         can
+    }
+
+    /// From the sidebar. The star of the open page shows it, and of any other nothing would.
+    pub fn star_from_afar(&mut self, hub: Hub) {
+        if hub == self.active_hub {
+            self.star_page(false);
+            return;
+        }
+        self.toggle_favorite(hub);
+        let text = if self.prefs.is_favorite(hub) { "Added to Favorites" } else { "Removed from Favorites" };
+        self.toasts.retain(|toast| toast.key != STARRED);
+        self.toasts.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
     }
 
     /// Remembers the wallpaper in use while its page is open.

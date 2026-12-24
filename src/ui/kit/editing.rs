@@ -6,7 +6,9 @@ use rune::tok::space;
 use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, row, text};
 
 use super::surfaces::{floating, pops, scrim};
-use super::{CONTROL, Ui};
+use super::{CONTROL, Ui, star_words};
+use crate::hub::Hub;
+use crate::prefs::Prefs;
 use crate::state::AppState;
 use crate::theme::{Paint, type_};
 
@@ -245,11 +247,19 @@ fn put(u: &Ui, place: El) {
     *u.top.borrow_mut() = Some(place);
 }
 
-/// The open menu of a text, or of an entry of a list, that can be copied.
+/// What a menu does to what was right-clicked.
 #[derive(Clone, PartialEq, Debug)]
-pub struct CopyMenu {
-    /// What it offers, and what each copies.
-    offers: Vec<(&'static str, String)>,
+enum Offer {
+    Copy(String),
+    /// Makes a page a favorite, or no longer.
+    Star(Hub),
+}
+
+/// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar.
+#[derive(Clone, PartialEq, Debug)]
+pub struct ContextMenu {
+    /// What it offers, each with its name and its shortcut.
+    offers: Vec<(&'static str, &'static str, Offer)>,
     /// The row that it is about, if it is all of one.
     pub row: Option<String>,
     /// Where in the window it was asked for.
@@ -278,8 +288,8 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 tx.select_all_text(own.clone());
                 words.clone()
             });
-            s.copying = Some(CopyMenu {
-                offers: vec![("Copy", text)],
+            s.context = Some(ContextMenu {
+                offers: vec![("Copy", "Ctrl+C", Offer::Copy(text))],
                 row: None,
                 at: (at.x, at.y),
                 from: tx.focused().map(Into::into),
@@ -287,20 +297,31 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
         })
 }
 
-/// Lets the name of an entry be copied, and what stands below it. While its menu is open the row is lit, to
-/// show which one that is about.
+/// Lets the name of an entry be copied, and what stands below it.
 pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El {
-    let offers = [("Copy name", name), ("Copy details", detail)];
-    let offers: Vec<_> = offers.into_iter().filter(|(_, text)| !text.trim().is_empty()).collect();
-    let offers: Vec<_> = offers.into_iter().map(|(does, text)| (does, text.to_string())).collect();
+    // The keys copy what is selected, and not a row.
+    let offers =
+        [("Copy name", name), ("Copy details", detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
+    about(u, key, offers.map(|(does, text)| (does, "", Offer::Copy(text.into()))).collect(), row)
+}
+
+/// Lets a page be made a favorite from the sidebar, without opening it.
+pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
+    let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };
+    let can = Prefs::can_be_favorite(hub);
+    about(u, key, can.then(|| (star_words(u, hub), shortcut, Offer::Star(hub))).into_iter().collect(), row)
+}
+
+/// Has a row open a menu. While that is open the row is lit, to show which one it is about.
+fn about(u: &Ui, key: &str, offers: Vec<(&'static str, &'static str, Offer)>, row: El) -> El {
     if offers.is_empty() {
         return row;
     }
-    let about = u.s.copying.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
+    let open = u.s.context.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
     let own = key.to_string();
-    let row = if about { row.fill(u.p.t.hover) } else { row };
+    let row = if open { row.fill(u.p.t.hover) } else { row };
     row.on_secondary_press(move |s: &mut AppState, at, tx: &mut Tx| {
-        s.copying = Some(CopyMenu {
+        s.context = Some(ContextMenu {
             offers: offers.clone(),
             row: Some(own.clone()),
             at: (at.x, at.y),
@@ -309,23 +330,30 @@ pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El 
     })
 }
 
-/// The menu of a text while it is open, and where it points to. It has the keyboard, or Return would press the
-/// button below it that had it before.
-pub fn copy_menu(u: &Ui) -> Option<El> {
-    let menu = u.s.copying.as_ref()?;
-    // The keys copy what is selected, and not a row.
-    let shortcut = if menu.row.is_none() { "Ctrl+C" } else { "" };
-    let items = menu.offers.iter().enumerate().map(|(i, (does, text))| {
-        let (key, text) = (format!("edit-copy-{i}"), text.clone());
-        item(u, (*does, shortcut, &key), true, false).focusable(true).focus_highlight(u.p.selected).on_press_tx(
+/// The menu of what was right-clicked while it is open, and where it points to. It has the keyboard, or Return
+/// would press the button below it that had it before.
+pub fn context_menu(u: &Ui) -> Option<El> {
+    let menu = u.s.context.as_ref()?;
+    let items = menu.offers.iter().enumerate().map(|(i, (does, shortcut, offer))| {
+        let (key, offer) = (format!("offer-{i}"), offer.clone());
+        item(u, (*does, *shortcut, &key), true, false).focusable(true).focus_highlight(u.p.selected).on_press_tx(
             move |s: &mut AppState, tx: &mut Tx| {
-                s.copying = None;
-                tx.copy(text.clone());
+                s.context = None;
+                match &offer {
+                    Offer::Copy(text) => tx.copy(text.clone()),
+                    Offer::Star(hub) => s.star_from_afar(*hub),
+                }
             },
         )
     });
-    let (list, place) = parts(u, |s| s.copying = None, items.collect());
-    let place = place.modal(true, |s: &mut AppState| s.copying = None).child(list.focus_group());
+    let needs = menu.offers.iter().map(|(does, shortcut, _)| {
+        let beside = if shortcut.is_empty() { 0.0 } else { space::S6 + rune::text::advance(shortcut, type_::HINT) };
+        rune::text::advance(does, type_::LABEL) + beside + 2.0 * (space::S2 + PAD)
+    });
+    let width = needs.fold(WIDTH, f32::max).ceil();
+    let (list, place) = parts(u, |s| s.context = None, items.collect());
+    let place =
+        place.modal(true, |s: &mut AppState| s.context = None).child(list.label("Actions").w(width).focus_group());
     let place = match &menu.from {
         Some(from) => place.focus_return(from.as_str()),
         None => place,

@@ -186,9 +186,9 @@ fn a_text_can_be_copied_with_the_mouse() {
     settle(&mut rt);
     right_click(&mut rt, "network.address value");
     assert_eq!(can(&rt), ["Copy"]);
-    press(&mut rt, "edit-copy-0");
+    press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), "two words");
-    assert!(rt.state.copying.is_none());
+    assert!(rt.state.context.is_none());
 
     // A word of it, by a double click.
     let (x, y) = rt.find("network.address value").unwrap();
@@ -205,16 +205,16 @@ fn a_text_can_be_copied_with_the_mouse() {
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!((held(&clipboard).as_str(), rt.state.copying.is_none()), ("two", true));
+    assert_eq!((held(&clipboard).as_str(), rt.state.context.is_none()), ("two", true));
 
     right_click(&mut rt, &format!("{} outcome", Metric::NetworkDns.name()));
-    press(&mut rt, "edit-copy-0");
+    press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), "The change of this was not allowed by it.");
 
     // Escape and a press beside it close it, and change nothing.
     for by_key in [true, false] {
         right_click(&mut rt, "network.address value");
-        assert!(rt.state.copying.is_some());
+        assert!(rt.state.context.is_some());
         if by_key {
             key(&mut rt, Key::Escape);
         } else {
@@ -222,7 +222,7 @@ fn a_text_can_be_copied_with_the_mouse() {
             rt.pointer_up(10.0, 2390.0);
         }
         settle(&mut rt);
-        assert!(rt.state.copying.is_none() && rt.state.active_hub == Hub::Network);
+        assert!(rt.state.context.is_none() && rt.state.active_hub == Hub::Network);
     }
 }
 
@@ -245,7 +245,7 @@ fn an_entry_of_a_list_can_be_copied() {
     let plain = fill(&rt);
     right_click(&mut rt, &key);
     assert_eq!(can(&rt), ["Copy name", "Copy details"]);
-    press(&mut rt, "edit-copy-0");
+    press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), long);
     rt.pointer_move(5.0, 5.0);
     settle(&mut rt);
@@ -302,5 +302,46 @@ fn the_menu_of_an_entry_has_the_keyboard() {
         assert_eq!(held(&clipboard), "web", "by mouse: {by_mouse}");
         assert!(rt.state.overlay.is_none(), "it pressed the button below");
         assert_eq!(on(&rt), button, "the keyboard goes back to where it was");
+    }
+}
+
+/// A page is made a favorite in the sidebar without opening it, which a notification says. For the open one its
+/// star does. The pages that list the favorites can't be one.
+#[test]
+fn a_page_can_be_starred_in_the_sidebar() {
+    for size in [(1040.0, 900.0), (560.0, 720.0)] {
+        let (mut rt, _) = window(Hub::Network, size);
+        // The sidebar goes to the open page.
+        settle(&mut rt);
+        let starred = |rt: &Runtime<AppState>, hub| rt.state.prefs.is_favorite(hub);
+        let told = |rt: &Runtime<AppState>| {
+            let all = rt.state.toasts.iter().map(|toast| (toast.hub, toast.text.clone(), toast.until.is_some()));
+            all.collect::<Vec<_>>()
+        };
+        for (hub, before, after) in [
+            (Hub::Bluetooth, "Add to Favorites", "Added to Favorites"),
+            (Hub::Bluetooth, "Remove from Favorites", "Removed from Favorites"),
+            (Hub::Power, "Add to Favorites", "Added to Favorites"),
+        ] {
+            right_click(&mut rt, &format!("nav-{}", hub.slug()));
+            assert_eq!(can(&rt), [before]);
+            press(&mut rt, "offer-0");
+            assert_eq!((rt.state.active_hub, starred(&rt, hub)), (Hub::Network, before.starts_with("Add")));
+            assert_eq!(told(&rt), [(hub, after.to_string(), true)], "only the latest, and not for ever");
+        }
+        rt.state.toasts.clear();
+        right_click(&mut rt, "nav-network");
+        let menu = rect_of(&rt, "/edit-menu");
+        let (name, keys) = (rect_of(&rt, "/offer-0/name"), rect_of(&rt, "/offer-0/shortcut"));
+        assert!(name[0] + name[2] + 8.0 <= keys[0] && keys[0] + keys[2] <= menu[0] + menu[2], "{menu:?} {keys:?}");
+        press(&mut rt, "offer-0");
+        assert!(starred(&rt, Hub::Network) && told(&rt).is_empty() && rt.state.starred, "it is heard");
+    }
+    let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
+    rt.wheel(100.0, 400.0, 4000.0);
+    settle(&mut rt);
+    for of in ["nav-home", "nav-favorites"] {
+        right_click(&mut rt, of);
+        assert!(can(&rt).is_empty() && rt.state.active_hub == Hub::Network);
     }
 }

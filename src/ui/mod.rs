@@ -127,7 +127,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         let bar = sidebar(&u, OVER).absolute(0.0, 0.0).border(p.hair, p.t.separator);
         [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
     });
-    let point = kit::copy_menu(&u);
+    let point = kit::context_menu(&u);
     let zoomed = el()
         .key("atmos-window")
         .child(window)
@@ -717,7 +717,9 @@ fn rail_button(p: Paint, key: &str, label: &str, active: bool) -> El {
 
 fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f32)) -> El {
     let (p, key) = (u.p, format!("nav-{}", hub.slug()));
-    let mut item = rail_button(p, &key, hub.label(), active)
+    let item = kit::starred_page(u, &key, hub, rail_button(p, &key, hub.label(), active));
+    let item = if active { item.fill(p.selected) } else { item };
+    let mut item = item
         .role("tab")
         .focus_selected(active)
         .on_hover(move |s: &mut AppState| s.near = vec![hub])

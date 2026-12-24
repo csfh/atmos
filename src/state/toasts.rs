@@ -13,7 +13,8 @@ pub struct Toast {
     pub hub: Hub,
     pub text: String,
     pub failed: bool,
-    /// When it goes away, on Rune's clock. A failure stays until it is closed.
+    /// When it goes away, on Rune's clock. A failure stays until it is closed. For all else the next frame
+    /// sets it.
     pub until: Option<f64>,
 }
 
@@ -21,6 +22,9 @@ pub struct Toast {
 const TOAST: f64 = 8.0;
 
 const TOASTS: usize = 3;
+
+/// The key of the one that tells about a favorite.
+pub const STARRED: &str = "favorite";
 
 impl AppState {
     /// Whether a list of this page has a row that says how this went.
@@ -72,6 +76,8 @@ impl AppState {
         }
         let extra = self.toasts.len().saturating_sub(TOASTS);
         self.toasts.drain(..extra);
+        let new = |toast: &&mut Toast| !toast.failed && toast.until.is_none();
+        self.toasts.iter_mut().filter(new).for_each(|toast| toast.until = Some(clock + TOAST));
         let wait = self.toasts_held || self.toasts_reached || self.away;
         if std::mem::replace(&mut self.toasts_waited, wait) || wait {
             // Once that is over there is still a moment to read on.

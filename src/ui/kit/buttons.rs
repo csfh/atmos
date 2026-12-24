@@ -28,11 +28,16 @@ pub fn icon_button(p: Paint, key: &str, glyph: &'static Icon, label: &str, size:
         .child(icon(glyph, 14.0).key("icon").color(p.t.text_secondary).group_color(p.t.text).a11y_hidden())
 }
 
+/// What making a page a favorite is called, or no longer.
+pub fn star_words(u: &Ui, hub: Hub) -> &'static str {
+    if u.s.prefs.is_favorite(hub) { "Remove from Favorites" } else { "Add to Favorites" }
+}
+
 /// The button that makes a page a favorite, or no longer. Among others it says which page, `of`. The one
 /// for the open page has a shortcut.
 pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
     let (p, on) = (u.p, u.s.prefs.is_favorite(hub));
-    let says = if on { "Remove from Favorites" } else { "Add to Favorites" };
+    let says = star_words(u, hub);
     let (glyph, color) = if on { (&icons::STAR_FILL, p.accent_text) } else { (&icons::FAVORITES, p.t.text_secondary) };
     let button = row()
         .key(key)

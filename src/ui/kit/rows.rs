@@ -116,9 +116,9 @@ pub fn switch_row(
     let hint_line = prose(p, hint).key("hint").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
     let name = text(together(label)).key("label").wrap().a11y_hidden();
     let hint_line = (!hint.is_empty()).then(|| hint_line.a11y_hidden());
-    let row = row_with(p, key, (name, NAME), hint_line, progress, u.needs_service(toggle_switch(p, key, on)));
+    let row = row_with(p, key, (name, NAME), hint_line, progress, u.fades(toggle_switch(p, key, on)));
     let row = switchable(row, p, label, on, flip).description(progress.about(hint));
-    if u.s.alone() { row.inert() } else { row }
+    u.served(key, row)
 }
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part

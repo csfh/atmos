@@ -384,3 +384,55 @@ fn a_control_that_is_off_fades_as_a_whole() {
     let name = all.iter().find(|e| e.text.as_deref() == Some("Pointer speed")).unwrap();
     assert!((name.opacity - 1.0).abs() < 0.01);
 }
+
+/// What can't be used any more has the keyboard focus again once atmosd is back. What still works keeps it.
+#[test]
+fn the_focus_waits_for_atmosd() {
+    let focus = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
+    let lose = |rt: &mut Runtime<AppState>, reason: Option<&str>| {
+        rt.state.metrics.lose(reason);
+        rt.state.gone = reason.map(|_| (0.0, true));
+        rt.invalidate();
+        (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
+    };
+    let stopped = Some("the Atmos service stopped");
+    let (mut went, mut gone) = (Vec::new(), Vec::new());
+    for hub in [Hub::Home, Hub::Input, Hub::Appearance, Hub::Services, Hub::Capture, Hub::Workspaces] {
+        let mut rt = app(machine(hub), (1040.0, 5000.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        for _ in 0..40 {
+            key(&mut rt, Key::Tab);
+            let had = focus(&rt).unwrap();
+            lose(&mut rt, stopped);
+            let now = focus(&rt).unwrap_or_default();
+            if now != had {
+                assert!(now.ends_with(" waits"), "{hub:?}: {had} loses it to {now:?}");
+                went.push(had.clone());
+            }
+            lose(&mut rt, None);
+            if focus(&rt).as_ref() != Some(&had) {
+                gone.push((hub, had, focus(&rt)));
+            }
+        }
+    }
+    assert!(gone.is_empty(), "{gone:#?}");
+    for kind in ["-slider", "-trigger", " button 0", "-default", " switch"] {
+        assert!(went.iter().any(|key| key.ends_with(kind)), "{kind}: {went:?}");
+    }
+    assert!(went.iter().any(|key| key == Metric::InputNaturalScroll.name()), "{went:?}");
+
+    // Who goes on to something else meanwhile stays there, and Tab leads to nothing that nobody sees.
+    let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
+    press(&mut rt, Metric::InputNaturalScroll.name());
+    lose(&mut rt, stopped);
+    for _ in 0..60 {
+        key(&mut rt, Key::Tab);
+        assert!(!focus(&rt).unwrap().ends_with(" waits"));
+    }
+    while !focus(&rt).unwrap().starts_with("nav-") {
+        key(&mut rt, Key::Tab);
+    }
+    let there = focus(&rt);
+    lose(&mut rt, None);
+    assert_eq!(focus(&rt), there);
+}

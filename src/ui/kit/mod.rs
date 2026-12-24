@@ -30,7 +30,7 @@ use std::cell::RefCell;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::tok::space;
-use rune::{Cx, El};
+use rune::{Cx, El, el};
 
 use crate::metrics::{Metric, State};
 use crate::state::AppState;
@@ -134,9 +134,29 @@ impl Ui<'_> {
     }
 
     /// A control that is of no use without atmosd: it is faint and dead while that is gone. Why is told once,
-    /// over the page.
-    pub fn needs_service(&self, control: El) -> El {
-        if self.s.alone() { faint(control.inert()) } else { control }
+    /// over the page. `key` is as in [`Ui::served`].
+    pub fn needs_service(&self, key: &str, control: El) -> El {
+        self.served(key, self.fades(control))
+    }
+
+    /// [`Ui::needs_service`], for what only shows the state of the row that is pressed.
+    pub fn fades(&self, shown: El) -> El {
+        if self.s.alone() { faint(shown.inert()) } else { shown }
+    }
+
+    /// What can't be pressed without atmosd. It keeps the keyboard focus for when atmosd is back: meanwhile
+    /// something that nobody sees has that. Rune hands it on when an element goes, so there is a mark in `e`
+    /// for as long as it can be used. `key` is of `e`, or of what has nothing else in it to press.
+    pub fn served(&self, key: &str, e: El) -> El {
+        let place = format!("{key} waits");
+        if !self.s.alone() {
+            return e.child(el().key("handover").absolute(0.0, 0.0).a11y_hidden().focus_return(place));
+        }
+        let place = el().key(place).absolute(0.0, 0.0).size(1.0, 1.0).focus_return(key);
+        // Tab goes by all of them.
+        let place = place.focusable(true).tab_index(-1).no_focus_ring();
+        self.layer.borrow_mut().push(place.role("group").label("Waiting for the Atmos service"));
+        e.inert()
     }
 
     /// Whether a metric's first value is on its way. Without atmosd none is, and nothing may

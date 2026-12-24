@@ -209,7 +209,7 @@ fn quick(u: &Ui) -> El {
         let tile = tile(u, &key, glyph, label, on, Some(&state)).ringed(p, &key).press_scale(0.98);
         let tile = tile.description(more.as_deref().unwrap_or_default());
         let flip = move |s: &mut AppState| s.metrics.set(metric, Value::Flag(!on));
-        u.needs_service(crate::ui::kit::switchable(tile, p, label, on, flip))
+        u.needs_service(&key, crate::ui::kit::switchable(tile, p, label, on, flip))
     });
     grid("quick", u.columns(3, 2), tiles)
 }
@@ -476,7 +476,7 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
             }
         },
     );
-    u.needs_service(card)
+    u.needs_service(&pages::theme_place(&theme.slug), card)
 }
 
 /// Puts first what was in use and would be cut off behind the others. What is in sight stays where
@@ -584,7 +584,7 @@ fn wallpapers(u: &Ui) -> El {
                 s.metrics.set(METRIC, Value::Text(w.file.clone()));
             }
         });
-        let card = u.needs_service(card);
+        let card = u.needs_service(key, card);
         // Whoever removes it goes on from the one beside it.
         match keys.get(i + 1).or(keys[..i].last()) {
             Some(beside) => card.focus_return(beside.as_str()),
@@ -790,7 +790,7 @@ pub fn accents(u: &Ui) -> El {
         dots = dots.child(tipped(u, dot, &key, &spoken, (Side::Top, TIP_DELAY)));
     }
     let progress = Progress::of(u, [METRIC.name()]);
-    let dots = u.needs_service(dots.description(progress.about(hint)));
+    let dots = u.needs_service(METRIC.name(), dots.description(progress.about(hint)));
     setting_row(p, METRIC.name(), label, hint, &progress, dots)
 }
 
@@ -1083,7 +1083,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             text("Drag the displays to match how they stand on your desk.").font(type_::HINT).color(p.t.text_secondary)
         }
     };
-    Some(framed(u.needs_service(ground), hint))
+    Some(framed(u.needs_service("displays-ground", ground), hint))
 }
 
 // Device

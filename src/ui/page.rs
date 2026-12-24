@@ -456,7 +456,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             let spoken = [hint, rests.unwrap_or_default()].join(" ");
             let control = control.description(progress.about(spoken.trim()));
             let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-            let control = if waits.is_some() { faint(control) } else { u.needs_service(control) };
+            let control = if waits.is_some() { faint(control) } else { u.needs_service(key, control) };
             setting_row(p, key, label, hint, &progress, control)
         }
         (Kind::Choice, Value::Text(now)) => {
@@ -473,7 +473,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
             } else {
                 picker(u, key, label, &options, now, choose)
             };
-            let control = u.needs_service(control.description(progress.about(hint)));
+            let control = u.needs_service(key, control.description(progress.about(hint)));
             setting_row(p, key, label, hint, &progress, control)
         }
         (_, value) => {
@@ -516,59 +516,61 @@ fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
         Does::Set(..) | Does::Edit(_) => !u.s.alone(),
         Does::Copy(_) | Does::Ignore(_) => true,
     };
+    let needs = !matches!(b.does, Does::Copy(_) | Does::Ignore(_));
     if !can {
-        return button(u.p, &own, &label, weight, false).label(spoken);
+        let button = button(u.p, &own, &label, weight, false).label(spoken);
+        return if u.s.alone() { u.served(&own, button) } else { button };
     }
-    button(u.p, &own.clone(), &label, weight, !busy).focusable(true).label(spoken).pressed_tx(
-        move |s: &mut AppState, tx: &mut Tx| {
-            // It keeps the focus, for when what it started is done.
-            if busy {
-                return;
-            }
-            s.note_focus(Some(&own));
-            if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
-                return s.with_file(&about, asks, call.clone(), tx);
-            }
-            if let Does::Edit(metric) = b.does {
-                return match pages::is_folder(metric) {
-                    true => s.choose_folder(metric, &about, tx),
-                    false => s.ask_text(metric, &about),
-                };
-            }
-            if let Does::Copy(what) = b.does {
-                tx.copy(what);
-                s.copied = Some((own.clone(), None));
-                return;
-            }
-            if b.confirm.is_none() && b.fields.is_empty() {
-                return match &b.does {
-                    Does::Run(call) => s.run(call),
-                    Does::Set(metric, value) => s.metrics.set(*metric, value.clone()),
-                    Does::Ignore(problem) => s.ignore(problem),
-                    // These are done already.
-                    Does::Edit(_) | Does::Copy(_) => {}
-                };
-            }
-            s.ask(Dialog {
-                title: match &b.title {
-                    Some(title) => title.clone(),
-                    None if b.confirm.is_none() => format!("{} {about}", b.label),
-                    None => format!("{} {about}?", b.label),
-                },
-                body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
-                fields: b.fields.clone(),
-                button: b.label.clone(),
-                danger: b.danger,
-                target: match &b.does {
-                    Does::Run(call) => Target::Run(call.clone()),
-                    Does::Set(metric, _) => Target::Set(*metric),
-                    // These never ask here.
-                    Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
-                },
-                step: Step::Asking,
-            });
-        },
-    )
+    let button = button(u.p, &own, &label, weight, !busy).focusable(true).label(spoken);
+    let button = if needs { u.served(&own, button) } else { button };
+    button.pressed_tx(move |s: &mut AppState, tx: &mut Tx| {
+        // It keeps the focus, for when what it started is done.
+        if busy {
+            return;
+        }
+        s.note_focus(Some(&own));
+        if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
+            return s.with_file(&about, asks, call.clone(), tx);
+        }
+        if let Does::Edit(metric) = b.does {
+            return match pages::is_folder(metric) {
+                true => s.choose_folder(metric, &about, tx),
+                false => s.ask_text(metric, &about),
+            };
+        }
+        if let Does::Copy(what) = b.does {
+            tx.copy(what);
+            s.copied = Some((own.clone(), None));
+            return;
+        }
+        if b.confirm.is_none() && b.fields.is_empty() {
+            return match &b.does {
+                Does::Run(call) => s.run(call),
+                Does::Set(metric, value) => s.metrics.set(*metric, value.clone()),
+                Does::Ignore(problem) => s.ignore(problem),
+                // These are done already.
+                Does::Edit(_) | Does::Copy(_) => {}
+            };
+        }
+        s.ask(Dialog {
+            title: match &b.title {
+                Some(title) => title.clone(),
+                None if b.confirm.is_none() => format!("{} {about}", b.label),
+                None => format!("{} {about}?", b.label),
+            },
+            body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
+            fields: b.fields.clone(),
+            button: b.label.clone(),
+            danger: b.danger,
+            target: match &b.does {
+                Does::Run(call) => Target::Run(call.clone()),
+                Does::Set(metric, _) => Target::Set(*metric),
+                // These never ask here.
+                Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
+            },
+            step: Step::Asking,
+        });
+    })
 }
 
 /// A row that opens another page.
@@ -1010,7 +1012,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-    setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(control))
+    setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(key, control))
 }
 
 /// The button that leads to the page of what a row is about.
@@ -1176,8 +1178,9 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
         // Every row of the list has one of this name.
         let label = format!("{}: {name}", pick.label);
-        let picker = picker(u, &format!("{key} {}", pick.label), &label, &pick.options, &pick.now, run);
-        u.needs_service(picker.description(about.clone()))
+        let own = format!("{key} {}", pick.label);
+        let picker = picker(u, &own, &label, &pick.options, &pick.now, run);
+        u.needs_service(&safe(&format!("{own}-trigger")), picker.description(about.clone()))
     };
     // One picker fits beside the name. More get a line each.
     let several = entry.picks.len() > 1;
@@ -1203,7 +1206,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let holder = |key: &str, on: bool| {
         let holder = row().key(key.to_string()).padding(AROUND).radius(14.0);
         // The switch lines up with those of other rows, not the room to press around it.
-        u.needs_service(holder.mr(-AROUND).child(toggle_switch(p, key, on)))
+        u.fades(holder.mr(-AROUND).child(toggle_switch(p, key, on)))
     };
     if let Some((what, first)) = entry.locked {
         let key = safe(&format!("{key} switch"));
@@ -1220,7 +1223,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let on = *on;
         let key = safe(&format!("{key} switch"));
         let holder = holder(&key, on);
-        let switch = if whole { holder } else { flips(holder, &key, what, on, flip) };
+        let switch = if whole { holder } else { u.served(&key, flips(holder, &key, what, on, flip)) };
         control = control.child(tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)));
     }
 
@@ -1260,7 +1263,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let row = match &entry.switch {
         Some((what, on, flip)) if whole => {
             let row = flips(row, &safe(&key), what, *on, flip);
-            if s.alone() { row.inert() } else { row }
+            u.served(&safe(&key), row)
         }
         _ => row,
     };

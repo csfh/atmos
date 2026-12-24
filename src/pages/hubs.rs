@@ -165,6 +165,7 @@ page! { DISPLAYS
         set(M::DisplaysNightLight, "Night light", "Warms the screen to ease your eyes in the evening."),
         set(M::DisplaysNightLightTemperature, "Color temperature", "Lower values are warmer."),
     ]
+    "Related" [Item::Link(Hub::Workspaces)]
 }
 
 page! { WINDOWS
@@ -184,6 +185,7 @@ page! { WINDOWS
         set(M::WindowsDimInactive, "Dim other windows", "Darkens every window except the active one."),
         set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is fully opaque."),
     ]
+    "Related" [Item::Link(Hub::Workspaces)]
 }
 
 /// What the drawing of the desktop shows.
@@ -214,6 +216,7 @@ page! { WORKSPACES
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
         set(M::WorkspacesBackAndForth, "Return to the previous workspace", "Selecting the current workspace again takes you back to the previous one."),
     ]
+    "Related" [Item::Link(Hub::Displays), Item::Link(Hub::Windows)]
 }
 
 page! { BAR

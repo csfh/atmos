@@ -24,7 +24,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
             lever,
             none: "Not reported by this display",
         });
-        let title = if r.title.is_empty() { r.name.clone() } else { r.title };
+        let title = if r.title.is_empty() { r.name.clone() } else { r.title.clone() };
         let entry = Entry::new(r.name.clone(), title).detail(joined(&[&r.name, if r.on { "" } else { "Off" }]));
         if !r.on {
             return entry;
@@ -40,7 +40,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
         entry
             .pick(pick("Resolution", r.mode.clone(), sizes(&r.mode, &r.modes), set_mode))
             .pick(pick("Refresh rate", r.mode.clone(), rates(&r.mode, &r.modes), set_mode))
-            .pick(pick("Scale", format!("{}", r.scale), words(&r.scales, |v| format!("{v}×")), |display, scale| {
+            .pick(pick("Scale", format!("{}", r.scale), scales(&r), |display, scale| {
                 Call::new(Action::DisplaysSetScale).with("display", display).with("scale", scale)
             }))
             .pick(pick(
@@ -112,6 +112,30 @@ fn sizes(now: &str, modes: &str) -> Vec<Offered> {
 fn rates(now: &str, modes: &str) -> Vec<Offered> {
     let same = modes.split(' ').filter(|mode| halves(mode).0 == halves(now).0);
     same.map(|mode| Offered::new(mode, format!("{} Hz", halves(mode).1))).collect()
+}
+
+/// The scales of a display, each with how much fits on it: as much as on one with so many pixels at 1×.
+fn scales(r: &DisplaysConnectedRow) -> Vec<Offered> {
+    let name = |scale: &str| match room(&r.mode, scale) {
+        Some((w, h)) => {
+            let (w, h) = if matches!(r.rotation.as_str(), "90" | "270") { (h, w) } else { (w, h) };
+            format!("{scale}× ({}{w} × {h})", if scale == "1" { "" } else { "like " })
+        }
+        None => format!("{scale}×"),
+    };
+    r.scales.split(' ').map(|scale| Offered::new(scale, name(scale))).collect()
+}
+
+/// How large a mode is at a scale, in whole points. Hyprland takes scales in steps of 1/120 that leave no part
+/// of one, and what they are called has only two digits of them.
+fn room(mode: &str, scale: &str) -> Option<(u32, u32)> {
+    let (w, h) = halves(mode).0.split_once('x')?;
+    let [w, h] = [w, h].map(|side| side.parse::<u32>().ok().map(|side| side * 120));
+    let ((w, h), scale) = (w.zip(h)?, scale.parse::<f64>().ok()?);
+    let near = (scale * 120.0).round() as u32;
+    let steps = [near, near.saturating_sub(1), near + 1];
+    let step = steps.into_iter().find(|&step| step > 0 && w.is_multiple_of(step) && h.is_multiple_of(step))?;
+    Some((w / step, h / step))
 }
 
 /// What to call a display. Two of one model are told apart by where they are plugged in.

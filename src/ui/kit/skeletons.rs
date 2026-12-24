@@ -3,7 +3,7 @@
 use rune::tok::{TextStyle, space};
 use rune::{El, LoopSpec, col, el, row, text};
 
-use super::rows::{ICON, ICON_GAP, LOW_ROW, Progress, TALL_ROW, setting_row};
+use super::rows::{ICON, ICON_GAP, LOW_ROW, NOTE_PAD, Progress, TALL_ROW, setting_row};
 use super::surfaces::rows;
 use super::{CONTROL, ROW_PAD, SWITCH, Ui, safe};
 use crate::metrics::{Kind, Metric, Unit};
@@ -65,7 +65,7 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
     if room.rows == 0 {
         // The line that says so.
         let note = skeleton_line(p, "note", type_::HINT, 168.0);
-        return vec![row().key(safe(&format!("{key} reading"))).w_full().px(ROW_PAD).py(space::S2).child(note)];
+        return vec![row().key(safe(&format!("{key} reading"))).w_full().px(ROW_PAD).py(NOTE_PAD).child(note)];
     }
     // The field takes the first of the rows.
     let field = searched && room.rows > crate::pages::SEARCHED + 1;

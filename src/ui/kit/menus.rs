@@ -493,7 +493,7 @@ fn search_menu(
     let find = row().key("find").w_full().px(space::S2).pt(space::S2).child(find).child(heard(said));
 
     let listbox = if found.is_empty() {
-        listbox.child(list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).a11y_hidden()))
+        listbox.child(list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).py(space::S2).a11y_hidden()))
     } else {
         let (count, now, keys) = (found.len(), now.to_string(), found.clone());
         listbox.child(list.growth(GrowthSpec::default()).virtual_rows(

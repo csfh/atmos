@@ -804,7 +804,9 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             });
             // Its words end where those of all rows do.
             let again = again.mr(-p.quiet_reach());
-            out.push(note_row(p, "no match", &no_match(s.typed(key))).gap(space::S3).center_y().child(again));
+            out.push(
+                note_row(p, "no match", &no_match(s.typed(key))).py(space::S2).gap(space::S3).center_y().child(again),
+            );
         }
     }
     let shown = s.shown.get(key).copied().unwrap_or(FIRST);

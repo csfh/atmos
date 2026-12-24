@@ -998,3 +998,23 @@ fn services_of_one_name_are_told_apart() {
         settle(&mut rt);
     }
 }
+
+/// What only says something has the room around its words that a setting has around its two lines.
+#[test]
+fn notes_have_the_room_of_other_rows() {
+    let mut seen = 0;
+    for &hub in Hub::ALL {
+        let rt = app(machine(hub), (1040.0, 12000.0));
+        let all = rt.elements();
+        for note in all.iter().filter(|e| e.key.as_deref() == Some("note") && e.path.contains("/card-")) {
+            let (path, _) = note.path.rsplit_once('/').unwrap();
+            // Notes in rows of their own: with nothing else in there but a mark.
+            let row = all.iter().find(|e| e.path == path).unwrap();
+            let above = note.rect[1] - row.rect[1];
+            let below = row.rect[1] + row.rect[3] - note.rect[1] - note.rect[3];
+            assert!((above - 10.0).abs() < 1.0 && (below - 10.0).abs() < 1.0, "{path}: {above} above, {below} below");
+            seen += 1;
+        }
+    }
+    assert!(seen > 10, "only {seen} notes");
+}

@@ -2,12 +2,13 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::sync::LazyLock;
 use std::thread::LocalKey;
 
 use super::{Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, sought, theme_place};
 use crate::hub::Hub;
-use crate::metrics::{AppearanceThemesRow, Metric, Offered};
+use crate::metrics::{AppearanceThemesRow, Metric, Offered, Reading};
 use crate::state::AppState;
 use crate::theme::Palette;
 
@@ -429,13 +430,64 @@ fn named(s: &AppState, table: Metric, home: &Found) -> Vec<Thing> {
     list_of(home.hub, list).map_or(Vec::new(), |of| (of.rows)(s).into_iter().map(thing).collect())
 }
 
+/// What has a name of its own on this machine, and the words of that.
+struct Named {
+    found: Found,
+    own: Vec<String>,
+    /// With each two in a row as one.
+    all: Vec<String>,
+}
+
+/// All of them, and the readings they are made from. There are hundreds, and a search asks for them in every
+/// frame.
+pub struct Names {
+    of: Vec<Option<Rc<Reading>>>,
+    all: Vec<Named>,
+}
+
+/// The tables with the names, and what else is needed for their rows.
+static TOLD_BY: LazyLock<Vec<Metric>> = LazyLock::new(|| {
+    let mut all = THINGS.to_vec();
+    for home in THINGS.into_iter().filter_map(home_of) {
+        let list = home.key.as_ref().and_then(|key| list_of(home.hub, key));
+        all.extend(list.map_or(&[][..], |list| list.metrics).iter().filter(|metric| !THINGS.contains(metric)));
+    }
+    all
+});
+
+/// The names, made again when one of the readings is another.
+fn names(s: &AppState) -> Rc<Names> {
+    let same = |names: &&Rc<Names>| {
+        names.of.iter().zip(&*TOLD_BY).all(|(had, &metric)| match (had, s.metrics.held(metric)) {
+            (Some(had), Some(now)) => Rc::ptr_eq(had, now),
+            (had, now) => had.is_none() && now.is_none(),
+        })
+    };
+    if let Some(names) = s.names.borrow().as_ref().filter(same) {
+        return names.clone();
+    }
+    let mut all = Vec::new();
+    for table in THINGS {
+        let Some(home) = home_of(table) else { continue };
+        all.extend(named(s, table, &home).into_iter().map(|thing| Named {
+            own: plain(&thing.name),
+            all: words(&thing.name),
+            found: Found { thing: Some(thing), ..home.clone() },
+        }));
+    }
+    let of = TOLD_BY.iter().map(|&metric| s.metrics.held(metric).cloned()).collect();
+    let names = Rc::new(Names { of, all });
+    *s.names.borrow_mut() = Some(names.clone());
+    names
+}
+
 /// Finds what has a name of its own on this machine, such as a device or an app: every word of the
 /// query begins a word of the name, or is within one. A single letter finds none.
 pub fn things(s: &AppState, query: &str) -> Vec<Found> {
     let asked = plain(query);
     ranked(s, query, |name| {
-        let all = |means: Means| asked.iter().all(|asked| words(name).iter().any(|word| means(asked, word)));
-        let first = || words(name).first().is_some_and(|word| word.starts_with(&asked[0]));
+        let all = |means: Means| asked.iter().all(|asked| name.all.iter().any(|word| means(asked, word)));
+        let first = || name.all.first().is_some_and(|word| word.starts_with(&asked[0]));
         match () {
             () if all(|asked, word| word.starts_with(asked)) => Some(usize::from(!first())),
             () if all(within) => Some(2),
@@ -448,16 +500,17 @@ pub fn things(s: &AppState, query: &str) -> Vec<Found> {
 /// than the name has, as in "firefox browser".
 pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
     let asked = plain(query);
-    ranked(s, query, |name| {
-        let (own, all) = (plain(name), words(name));
-        let fits = |asked: &String| all.iter().any(|word| word.starts_with(asked.as_str()) || mistyped(asked, word));
+    let found = ranked(s, query, |name| {
+        let fits =
+            |asked: &String| name.all.iter().any(|word| word.starts_with(asked.as_str()) || mistyped(asked, word));
         let telling = |word: &String| word.chars().count() >= 3 && !ASIDE.contains(&word.as_str());
         match () {
             () if asked.iter().all(fits) => Some(0),
-            () if own.iter().all(|word| asked.contains(word)) && own.iter().any(telling) => Some(1),
+            () if name.own.iter().all(|word| asked.contains(word)) && name.own.iter().any(telling) => Some(1),
             () => None,
         }
-    })
+    });
+    if found.is_empty() { ranked(s, query, |name| close(&name.own, &asked).then_some(0)) } else { found }
 }
 
 /// The options of a menu that have every word of a query, or else have them but for a typo. Whole words come
@@ -494,7 +547,11 @@ pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
         .collect();
     found.sort_by_key(|(rank, _)| *rank);
     if found.is_empty() {
-        return all.iter().zip(&labels).filter(|(_, label)| nearly(label, &query)).map(|(o, _)| o).collect();
+        let by = |fits: fn(&str, &str) -> bool| -> Vec<_> {
+            all.iter().zip(&labels).filter(|(_, label)| fits(label, &query)).map(|(o, _)| o).collect()
+        };
+        let near = by(nearly);
+        return if near.is_empty() { by(resembles) } else { near };
     }
     found.into_iter().map(|(_, o)| o).collect()
 }
@@ -507,18 +564,13 @@ pub fn nearly(text: &str, query: &str) -> bool {
     parts.peek().is_some() && parts.all(|asked| text.contains(asked) || slipped(asked))
 }
 
-fn ranked(s: &AppState, query: &str, rank: impl Fn(&str) -> Option<usize>) -> Vec<Found> {
+fn ranked(s: &AppState, query: &str, rank: impl Fn(&Named) -> Option<usize>) -> Vec<Found> {
     if query.trim().chars().count() < 2 || plain(query).is_empty() {
         return Vec::new();
     }
-    let mut found = Vec::new();
-    for table in THINGS {
-        let Some(home) = home_of(table) else { continue };
-        for thing in named(s, table, &home) {
-            let Some(rank) = rank(&thing.name) else { continue };
-            found.push((rank, Found { thing: Some(thing), ..home.clone() }));
-        }
-    }
+    let names = names(s);
+    let fits = |name: &Named| Some((rank(name)?, name.found.clone()));
+    let mut found: Vec<_> = names.all.iter().filter_map(fits).collect();
     found.sort_by_key(|(rank, _)| *rank);
     let (keys, others): (Vec<_>, Vec<_>) = found.into_iter().map(|(_, found)| found).partition(Found::is_shortcut);
     let (services, things): (Vec<_>, Vec<_>) = others.into_iter().partition(Found::is_service);
@@ -776,6 +828,19 @@ fn misspelled(query: &str) -> Vec<Found> {
     let mut found = if named.is_empty() { Vec::new() } else { search(&query, means) };
     found.retain(|found| named.contains(&found));
     found
+}
+
+/// Whether a name has every word of a query but for a slip near the start of some, which `nearly` doesn't
+/// forgive.
+pub fn resembles(name: &str, query: &str) -> bool {
+    close(&plain(name), &plain(query))
+}
+
+/// The same of their words. There are a lot of names, and to a short word one is always close.
+fn close(name: &[String], asked: &[String]) -> bool {
+    let near = |asked: &str, word: &str| asked.chars().count() >= 5 && slipped(asked, word);
+    let has = |asked: &String| name.iter().any(|word| word.starts_with(asked.as_str()) || near(asked, word));
+    !asked.is_empty() && asked.iter().all(has)
 }
 
 /// Whether `asked` is the start of `word`, or all of it if it is short, but for one slip anywhere: a letter
@@ -1096,6 +1161,8 @@ mod tests {
             ("york ame", vec!["America/New York"]),
             ("copenhagn", vec!["Europe/Copenhagen"]),
             ("lodnno", vec![]),
+            ("kopenhagen", vec!["Europe/Copenhagen"]),
+            ("lnodon", vec!["Europe/London"]),
             ("londno", vec!["Europe/London"]),
             ("mars", vec![]),
         ] {
@@ -1156,6 +1223,18 @@ mod tests {
         for query in ["printer", "webcam", "hotspot", "camera", "email", "gps", "lid", "ping", "mail"] {
             assert!(find(query).is_empty(), "{query}: {:?}", find(query));
         }
+    }
+
+    #[test]
+    fn a_list_finds_what_is_nearly_called_that() {
+        let rows = [("Spotify", "Music"), ("Firefox", "Browses the web"), ("Files", "Shows folders")];
+        let rows = rows.map(|(title, detail)| Entry { title: title.into(), detail: detail.into(), ..Entry::default() });
+        let found = |query| sought(&rows, query).iter().map(|row| row.title.as_str()).collect::<Vec<_>>();
+        assert_eq!(found("psotify"), ["Spotify"]);
+        assert_eq!(found("frefox"), ["Firefox"]);
+        assert_eq!(found("web"), ["Firefox"]);
+        // Of what is told of a row, such a slip is no part.
+        assert!(found("msuic").is_empty() && found("flies on").is_empty());
     }
 
     /// Words that people use for what has another name here.

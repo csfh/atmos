@@ -1118,3 +1118,32 @@ fn a_search_over_the_page_says_more() {
     assert!(narrow > wide + 100.0);
     assert!(cut.ends_with('…') && whole.len() > cut.len() && !whole.ends_with('…'), "{cut:?}, {whole:?}");
 }
+
+/// The names on this machine are kept from one frame to the next, but no longer than they are true. A slip at
+/// the start of one is understood too.
+#[test]
+fn names_are_found_as_they_are_now() {
+    let mut s = machine(Hub::Home);
+    let install = |s: &mut AppState, names: &[&str]| {
+        let app = |name| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+        let rows = names.iter().map(app).collect();
+        s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    };
+    let found = |s: &mut AppState, query: &str| {
+        s.search_query = query.into();
+        s.found().iter().map(|f| f.name().to_string()).collect::<Vec<_>>()
+    };
+    install(&mut s, &["Firefox", "Spotify"]);
+    for query in ["firefox", "fierfox", "frefox", "ifrefox"] {
+        assert_eq!(found(&mut s, query), ["Firefox"], "{query}");
+    }
+    assert_eq!(found(&mut s, "psotify"), ["Spotify"]);
+    install(&mut s, &["Spotify"]);
+    assert!(found(&mut s, "firefox").is_empty(), "it is gone");
+    install(&mut s, &["Spotify", "Firefox"]);
+    assert_eq!(found(&mut s, "firefox"), ["Firefox"]);
+    // What isn't there is nothing else.
+    for query in ["webcam", "printer", "clipboard", "kubernetes"] {
+        assert!(found(&mut s, query).is_empty(), "{query}: {:?}", s.found().len());
+    }
+}

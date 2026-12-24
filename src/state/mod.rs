@@ -117,6 +117,8 @@ pub struct AppState {
     pub built: BTreeMap<String, Range<usize>>,
     /// See [`pages::List::entries`].
     pub made: RefCell<Option<pages::Made>>,
+    /// What the search in the sidebar finds by name.
+    pub names: RefCell<Option<Rc<pages::Names>>>,
     /// How changes went, for the controls to say it as the focus comes back to them. A screen reader
     /// reads out what changes about the focused control, and that a change is over is announced
     /// already. So this is brought up to date only once the focus has moved.
@@ -270,6 +272,7 @@ impl Default for AppState {
             focused: None,
             built: BTreeMap::new(),
             made: RefCell::default(),
+            names: RefCell::default(),
             known: BTreeMap::new(),
             moving: false,
             known_at: None,

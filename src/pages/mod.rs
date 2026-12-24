@@ -21,7 +21,7 @@ pub use lists::{DisplayChanged, display_name, displays_back, is_of_rate, named, 
 pub use places::*;
 pub use rules::*;
 pub use search::{
-    MOST, THINGS, any_called, find, fitting, found_in, marks, nearly, options, things, things_like, told_by,
+    MOST, Names, THINGS, any_called, find, fitting, found_in, marks, nearly, options, things, things_like, told_by,
 };
 pub use words::*;
 

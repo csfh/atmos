@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::places::Found;
-use super::search::nearly;
+use super::search::{nearly, resembles};
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, Metric, Offered, Value};
 use crate::state::{Asks, Field, Lever};
@@ -363,5 +363,6 @@ pub fn sought<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
     if !found.is_empty() || query.is_empty() {
         return found;
     }
-    all.iter().filter(|entry| entry.nearly_matches(query)).collect()
+    let near: Vec<&Entry> = all.iter().filter(|entry| entry.nearly_matches(query)).collect();
+    if near.is_empty() { all.iter().filter(|entry| resembles(&entry.title, query)).collect() } else { near }
 }

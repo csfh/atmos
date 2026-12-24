@@ -257,7 +257,7 @@ page! { INPUT
     ]
     "Keyboard" [
         set(M::InputLayout, "Keyboard layout", "Asks you to confirm a new layout."),
-        set(M::InputCapsLock, "Caps Lock key", ""),
+        set(M::InputCapsLock, "Caps Lock key", "Compose turns the next keys you press into an accent or a symbol."),
         set(M::InputRepeatDelay, "Repeat delay", "How long to hold a key before it repeats."),
         set(M::InputRepeatRate, "Repeat rate", "How often a held key repeats."),
         set(M::InputNumlock, "Turn on Num Lock at startup", ""),
@@ -386,7 +386,7 @@ page! { BLUETOOTH
 const CLOSES: &str = "Your programs will be closed. Unsaved work may be lost.";
 
 page! { POWER
-    "Performance" [set(M::PowerProfile, "Power profile", "")]
+    "Performance" [set(M::PowerProfile, "Power profile", "Balances speed and power use.")]
     "Battery" [
         set(M::BatteryCharge, "Battery level", ""),
         set(M::BatteryState, "Charging status", ""),
@@ -474,7 +474,7 @@ page! { SYSTEM
     "About this machine" [
         set(M::SystemHostname, "Hostname", "The name of this machine on the network. Asks for your password."),
         set(M::SystemOmarchy, "Omarchy version", ""),
-        set(M::SystemChannel, "Update channel", ""),
+        set(M::SystemChannel, "Update channel", "Which releases of Omarchy this machine gets."),
         set(M::SystemKernel, "Kernel version", ""),
         set(M::SystemUptime, "Uptime", ""),
     ]

@@ -966,15 +966,14 @@ impl Feed {
                 // A reading can still arrive just after its hub closed.
                 News::Reading(metric, reading) => {
                     if let Some(shown) = self.readings.get_mut(&metric) {
-                        changed |= !shown.same(&reading);
-                        let first = shown.state == State::Pending || self.dated.contains(&metric);
-                        if reading.state != State::Pending {
-                            self.dated.remove(&metric);
-                            self.awaited |= first;
-                        } else if first {
-                            // atmosd is still reading it. What was there says more than that.
+                        if reading.state == State::Pending {
+                            // atmosd is still reading it, as after it was started again. What was there says
+                            // more than that.
+                            changed |= shown.state != State::Pending && self.dated.insert(metric);
                             continue;
                         }
+                        changed |= !shown.same(&reading);
+                        self.awaited |= self.dated.remove(&metric) || shown.state == State::Pending;
                         *shown = reading.into();
                     }
                 }
@@ -1111,6 +1110,27 @@ impl Feed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// atmosd first says of everything that it is still reading it. After it was started again a page would be
+    /// empty for that long.
+    #[test]
+    fn what_was_read_stays_until_it_is_read_again() {
+        const METRIC: Metric = Metric::InputSensitivity;
+        let mut feed = Feed::default();
+        feed.watch(&[METRIC]);
+        let arrives = |feed: &mut Feed, state: State, value: Option<f64>| {
+            let values = value.into_iter().map(|v| (String::new(), Value::Number(v))).collect();
+            feed.arrives(METRIC, Reading { state, values, ..Reading::default() });
+            (feed.receive(), feed.number(METRIC), feed.awaits(METRIC))
+        };
+        assert_eq!(arrives(&mut feed, State::Pending, None), (false, None, true));
+        assert_eq!(arrives(&mut feed, State::Ok, Some(0.5)), (true, Some(0.5), false));
+        feed.lose(Some("the Atmos service stopped"));
+        feed.lose(None);
+        assert_eq!(arrives(&mut feed, State::Pending, None), (true, Some(0.5), true));
+        assert_eq!(arrives(&mut feed, State::Pending, None), (false, Some(0.5), true));
+        assert_eq!(arrives(&mut feed, State::Ok, Some(0.25)), (true, Some(0.25), false));
+    }
 
     #[test]
     fn long_times_are_told_in_months_and_years() {

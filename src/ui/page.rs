@@ -93,6 +93,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
         }
     };
     let mut listed = false;
+    let mut carded = false;
     for item in section.items {
         let below = listed;
         listed |= matches!(item, Item::List(_));
@@ -137,10 +138,14 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
             }
             continue;
         }
-        // Charts have a card each, so what is said of all of them stands on the page itself.
+        if matches!(item, Item::Run(run) if pages::is_needless(u.s, run.action)) {
+            continue;
+        }
+        // Charts and displays have a card each, so what is said of all of them stands on the page itself.
         if let Item::Note(note) = item
-            && aside.is_some()
+            && (aside.is_some() || carded)
         {
+            close(&mut shown, &mut gathered);
             shown.push(note_row(u.p, &item.key(), note).px(space::S1).py(0.0));
             continue;
         }
@@ -157,6 +162,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
         {
             close(&mut shown, &mut gathered);
             shown.extend(cards(u, item, list));
+            carded = true;
             continue;
         }
         if let Item::List(list) = item

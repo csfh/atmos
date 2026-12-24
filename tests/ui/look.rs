@@ -419,6 +419,41 @@ fn each_display_has_a_card() {
     assert!((while_read[1] - identify[1]).abs() < 4.0, "{while_read:?} becomes {identify:?}");
 }
 
+/// One display alone needs no telling apart, so there is no button for it, and a search leads to the page. The
+/// note on what is undone stands on the page itself, as it is about all cards.
+#[test]
+fn one_display_has_nothing_to_identify() {
+    let mut s = machine(Hub::Displays);
+    assert_eq!(s.metrics.get(Metric::DisplaysConnected).rows.len(), 1);
+    let has = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Identify displays");
+    let found = |s: &mut AppState| {
+        s.search_query = "identify".into();
+        let found = s.found().iter().map(|f| f.label).collect::<Vec<_>>();
+        s.search_query.clear();
+        found
+    };
+    assert_eq!(found(&mut s), ["Displays"]);
+    let mut second = s.metrics.get(Metric::DisplaysConnected).clone();
+    let rt = app(s, (1040.0, 1400.0));
+    assert!(!has(&rt));
+    let (card, note) = (rect_of(&rt, "/card eDP-1"), rect_of(&rt, "note Changes are undone after"));
+    assert!(note[1] >= card[1] + card[3], "{note:?} is in {card:?}");
+
+    // Until it is read, it is as it was the last time.
+    let mut s = machine(Hub::Displays);
+    s.prefs = rt.state.prefs.clone();
+    s.metrics.put(Metric::DisplaysConnected, reading(State::Pending, []));
+    assert!(!has(&app(s, (1040.0, 1400.0))));
+
+    let mut other = second.rows[0].clone();
+    other["name"] = json!("DP-1");
+    second.rows.push(other);
+    let mut s = machine(Hub::Displays);
+    s.metrics.put(Metric::DisplaysConnected, second);
+    assert_eq!(found(&mut s), ["Identify displays"]);
+    assert!(has(&app(s, (1040.0, 1400.0))));
+}
+
 /// With several displays each has its own brightness in its card. One alone has it further down.
 #[test]
 fn each_display_has_its_own_brightness() {

@@ -5,7 +5,7 @@ use rune::TextEdit;
 use super::AppState;
 use super::visits::Landing;
 use crate::hub::Hub;
-use crate::metrics::Metric;
+use crate::metrics::{Action, Metric};
 use crate::pages::{self, Found, Item, List};
 use crate::ui::kit::safe;
 
@@ -65,6 +65,14 @@ impl AppState {
         // A guess at what was meant would be in the way of a thing that is called just that.
         let find = if things.is_empty() { pages::find } else { pages::fitting };
         let mut found = find(&self.search_query);
+        // A button that this machine has no use for isn't there to be led to, but its page is.
+        let needless: Vec<_> = Action::ALL.iter().filter(|a| pages::is_needless(self, **a)).map(|a| a.name()).collect();
+        if let Some(at) = found.iter().position(|f| f.key.as_deref().is_some_and(|key| needless.contains(&key))) {
+            let page = Found::page(found.remove(at).hub);
+            if !found.contains(&page) {
+                found.insert(at, page);
+            }
+        }
         if !things.is_empty() && !pages::any_called(&found, &self.search_query) {
             things.extend(found);
             return things;

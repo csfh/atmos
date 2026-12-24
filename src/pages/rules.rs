@@ -61,6 +61,18 @@ pub fn had_several_displays(s: &AppState) -> bool {
     s.prefs.lists.get(&key).is_some_and(|room| room.rows > 1)
 }
 
+/// Whether a button has no use on this machine, so that it is left out: one display alone needs no telling apart.
+pub fn is_needless(s: &AppState, action: Action) -> bool {
+    if action != Action::DisplaysIdentify {
+        return false;
+    }
+    match s.metrics.get(Metric::DisplaysConnected).state {
+        State::Pending => !had_several_displays(s),
+        // Those that are off count too, as they do for the room that is kept.
+        _ => s.metrics.table::<DisplaysConnectedRow>().len() == 1,
+    }
+}
+
 /// Why the value of a level isn't what counts now, which its row says in place of what it is for.
 pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)

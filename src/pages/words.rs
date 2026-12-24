@@ -50,9 +50,12 @@ pub fn write(metric: Metric, value: &Value) -> String {
             format!("{:.2}", (v * 100.0).round() / 100.0 + 0.0)
         }
         // There is a button beside it.
-        (Metric::SystemRestartNeeded, Value::Text(why)) if why == "Yes, the kernel was updated" => {
-            "Kernel updated".into()
-        }
+        (Metric::SystemRestartNeeded, Value::Text(why)) => match why.as_str() {
+            "Yes, the kernel was updated" => "Kernel updated".into(),
+            "Yes, Hyprland was updated" => "Hyprland updated".into(),
+            "Yes, Omarchy asks for it" => "Yes".into(),
+            _ => why.clone(),
+        },
         // "Set up" is what the button beside "Not set up" says.
         (Metric::SecurityFingerprint | Metric::SecurityKey, Value::Text(text)) if text == "Set up" => "Ready".into(),
         (Metric::AccountsPicture, Value::Text(path)) => crate::paths::short(path),

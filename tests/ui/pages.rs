@@ -11,11 +11,6 @@ use atmos::{AppState, Hub};
 /// Where it says that a restart is needed it can be done, but not by a slip of the hand.
 #[test]
 fn a_needed_restart_is_one_press_and_an_answer_away() {
-    let narrow = app(machine(Hub::System), (480.0, 2000.0));
-    let all = narrow.elements();
-    let why = all.iter().find(|e| e.text.as_deref() == Some("Kernel updated")).unwrap();
-    assert!(why.rect[2] >= rune::text::advance("Kernel updated", atmos::theme::type_::VALUE) - 0.5, "{:?}", why.rect);
-
     let mut s = machine(Hub::System);
     let mut rt = app(s, (1040.0, 2000.0));
     let has = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/power.restart button"));
@@ -637,5 +632,31 @@ fn the_address_stands_above_the_adapters() {
     let top = |text: &str| shown.iter().find(|e| e.text.as_deref() == Some(text)).expect(text).rect[1];
     for text in ["IP address", "Router address", "Download speed", "DNS provider", "Speed test"] {
         assert!(top(text) < top("Network adapters"), "{text}");
+    }
+}
+
+/// Whatever a restart is needed for, it is told in short, with a button to do it. The rest of the row is as it was.
+#[test]
+fn a_needed_restart_has_a_button() {
+    for width in [480.0, 1040.0] {
+        let open = |why: &str| {
+            let mut s = machine(Hub::System);
+            s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text(why.into())));
+            app(s, (width, 2000.0))
+        };
+        let button = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/power.restart button"));
+        assert!(!button(&open("No")));
+        for (why, said) in [
+            ("Yes, the kernel was updated", "Kernel updated"),
+            ("Yes, Hyprland was updated", "Hyprland updated"),
+            ("Yes, Omarchy asks for it", "Yes"),
+        ] {
+            let rt = open(why);
+            assert!(button(&rt), "{why}");
+            let all = rt.elements();
+            let told = all.iter().find(|e| e.text.as_deref() == Some(said)).expect(said);
+            let needs = rune::text::advance(said, atmos::theme::type_::VALUE);
+            assert!(told.rect[2] >= needs - 0.5, "{said} is cut off at {width}");
+        }
     }
 }

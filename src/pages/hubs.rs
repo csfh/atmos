@@ -507,7 +507,7 @@ page! { SYSTEM
         set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once."),
         set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[
-            (While::Says("Yes, the kernel was updated"), run(Action::PowerRestart, "Restart now", "", "Restart")
+            (While::Not("No"), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
         run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),

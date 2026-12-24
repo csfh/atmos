@@ -306,7 +306,7 @@ func (s *desktop) environment() []string {
 			add(line)
 		}
 	}
-	if signature, wayland := hyprland(); signature != "" {
+	if signature, wayland, _ := hyprland(); signature != "" {
 		found["HYPRLAND_INSTANCE_SIGNATURE"] = signature
 		if wayland != "" {
 			found["WAYLAND_DISPLAY"] = wayland
@@ -329,7 +329,7 @@ func (s *desktop) environment() []string {
 }
 
 // hyprland finds the running one: the latest whose process still exists.
-func hyprland() (signature, wayland string) {
+func hyprland() (signature, wayland, process string) {
 	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "hypr")
 	var latest time.Time
 	entries, _ := os.ReadDir(dir)
@@ -343,9 +343,20 @@ func hyprland() (signature, wayland string) {
 		if err != nil || pid == "" || info.ModTime().Before(latest) {
 			continue
 		}
-		latest, signature, wayland = info.ModTime(), e.Name(), strings.TrimSpace(display)
+		latest, signature, wayland, process = info.ModTime(), e.Name(), strings.TrimSpace(display), pid
 	}
-	return signature, wayland
+	return signature, wayland, process
+}
+
+// HyprlandProcess is the number of its process, or "" if it doesn't run. Under a test root it is in hyprland.lock.
+func (h *Host) HyprlandProcess() string {
+	if h.root != "" {
+		lock, _ := h.File("/hyprland.lock")
+		pid, _, _ := strings.Cut(string(lock), "\n")
+		return pid
+	}
+	_, _, pid := hyprland()
+	return pid
 }
 
 // Hyprland asks the compositor something and fills into with its JSON, or with its text when into
@@ -386,7 +397,7 @@ func (h *Host) Hyprland(request string, into any) error {
 }
 
 func askHyprland(request string) ([]byte, error) {
-	signature, _ := hyprland()
+	signature, _, _ := hyprland()
 	if signature == "" {
 		return nil, Absent("Hyprland is not running")
 	}

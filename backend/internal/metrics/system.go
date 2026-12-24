@@ -73,15 +73,7 @@ func init() {
 	Register(Fact{Name: "system.channel", Read: func(h *Host) (string, error) { return line(h, "omarchy-channel-current") }})
 	Register(Text{
 		Name: "system.restart_needed", On: Every(time.Minute), Keep: NoHistory,
-		Read: func(h *Host) (string, error) {
-			// An update replaces the modules of the running kernel, and then hardware that is
-			// plugged in may not work.
-			kernel, err := trimmed(h, "/proc/sys/kernel/osrelease")
-			if err != nil || h.Exists("/usr/lib/modules/"+kernel) {
-				return "No", err
-			}
-			return "Yes, the kernel was updated", nil
-		},
+		Read: restartNeeded,
 	})
 	// For who wants to start updates, but not to look for them.
 	Register(Toggle{

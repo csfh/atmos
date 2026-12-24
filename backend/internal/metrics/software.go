@@ -23,7 +23,7 @@ func init() {
 	// checkupdates downloads the package lists, so rarely, and when packages have changed.
 	Register(Table{
 		Name: "software.updates", On: Every(time.Hour), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available")},
+		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available"), FlagColumn("restart").Optional()},
 		Read:    func(h *Host) ([]Row, error) { return updates(h, false) }, Within: 45 * time.Second, Follows: packageFolder,
 	})
 	// All that is watched is read again after an action, so the list shows what this found.
@@ -173,11 +173,20 @@ func updates(h *Host, again bool) ([]Row, error) {
 	if err != nil {
 		return nil, notLooked(err)
 	}
+	return listed(out, restarters(h)), nil
+}
+
+// listed reads what checkupdates prints. Those of `restarts` take effect after a restart.
+func listed(out string, restarts []string) []Row {
 	var rows []Row
 	for l := range strings.Lines(out) {
 		if f := strings.Fields(l); len(f) == 4 && f[2] == "->" {
-			rows = append(rows, Row{"name": f[0], "version": f[1], "available": f[3]})
+			row := Row{"name": f[0], "version": f[1], "available": f[3]}
+			if slices.Contains(restarts, f[0]) {
+				row["restart"] = true
+			}
+			rows = append(rows, row)
 		}
 	}
-	return rows, nil
+	return rows
 }

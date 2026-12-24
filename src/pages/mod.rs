@@ -63,6 +63,8 @@ pub enum While {
     Always,
     Is(bool),
     Says(&'static str),
+    /// Anything but this.
+    Not(&'static str),
 }
 
 impl While {
@@ -74,6 +76,7 @@ impl While {
             (_, None) => matches!(now.state, State::Failed | State::Denied),
             (While::Is(on), Some(value)) => *value == Value::Flag(on),
             (While::Says(what), Some(value)) => *value == Value::Text(what.into()),
+            (While::Not(what), Some(value)) => *value != Value::Text(what.into()),
         }
     }
 }

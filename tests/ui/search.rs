@@ -1252,7 +1252,7 @@ fn the_shortcuts_of_the_window_are_found() {
     press(&mut rt, "list keys.shortcuts");
     write(&mut rt, "undo");
     settle(&mut rt);
-    assert!(says(&rt, "Undo the last change") && !says(&rt, "Next page") && says(&rt, "1 of 27"));
+    assert!(says(&rt, "Undo the last change") && !says(&rt, "Next page") && says(&rt, "1 of 28"));
     assert!(!texts(&rt).iter().any(|t| t.starts_with("No match")), "{:?}", texts(&rt));
     press(&mut rt, "clear");
     write(&mut rt, "thing 3");
@@ -1275,5 +1275,5 @@ fn the_shortcuts_of_the_window_are_found() {
     rt.invalidate();
     settle(&mut rt);
     let count = name.trim_start_matches("Show all ");
-    assert!(texts(&rt).iter().any(|t| *t == format!("{count} of 27")), "{name}: {:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| *t == format!("{count} of 28")), "{name}: {:?}", texts(&rt));
 }

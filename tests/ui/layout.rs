@@ -5,6 +5,7 @@ use serde_json::json;
 
 use super::{
     app, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, text_size, texts,
+    write,
 };
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
@@ -791,11 +792,62 @@ fn a_window_that_changes_its_size_lands_at_once() {
 fn the_width_of_the_page_is_known() {
     for hub in [Hub::Home, Hub::Monitor] {
         for width in [480.0, 759.0, 760.0, 900.0, 1200.0, 1300.0, 1600.0] {
-            let rt = app(machine(hub), (width, 720.0));
-            let (said, is) = (atmos::ui::page_width(hub, width, 1.0), rect_of(&rt, "/page-gutter/page")[2]);
-            assert!((said - is).abs() < 0.1, "{hub:?} in {width}: {said}, but it is {is}");
+            for folded in [false, true] {
+                let mut s = machine(hub);
+                s.prefs.folded = folded;
+                let rt = app(s, (width, 720.0));
+                let said = atmos::ui::page_width(hub, width, folded, 1.0);
+                let is = rect_of(&rt, "/page-gutter/page")[2];
+                assert!((said - is).abs() < 0.1, "{hub:?} in {width}, {folded}: {said}, but it is {is}");
+            }
         }
     }
+}
+
+/// The sidebar is folded to icons with its button or the keyboard, and stays so. A search opens it over the page.
+/// In a narrow window it is folded anyway, and nothing offers what couldn't be done.
+#[test]
+fn the_sidebar_can_be_folded() {
+    let mut rt = app(machine(Hub::Network), (1040.0, 720.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let wide = |rt: &Runtime<AppState>| rect_of(rt, "/window-row/sidebar")[2];
+    let button = |rt: &Runtime<AppState>| {
+        rt.elements().into_iter().find(|e| e.key.as_deref() == Some("fold-sidebar")).and_then(|e| e.label)
+    };
+    let fold = |rt: &mut Runtime<AppState>| {
+        rt.key(KeyEvent { key: Key::Command('b'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+        settle(rt);
+    };
+    let named = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Keybindings");
+    assert!(named(&rt));
+    assert_eq!((wide(&rt), button(&rt).as_deref()), (212.0, Some("Collapse the sidebar")));
+    press(&mut rt, "fold-sidebar");
+    settle(&mut rt);
+    assert!(!named(&rt) && rt.state.prefs.folded);
+    assert_eq!((wide(&rt), button(&rt).as_deref()), (56.0, Some("Expand the sidebar")));
+    // The page stays where it is when a search opens over it.
+    let page = rect_of(&rt, "/page-gutter/page");
+    press(&mut rt, "search-open");
+    write(&mut rt, "firewall");
+    settle(&mut rt);
+    assert!(texts(&rt).iter().any(|t| plain(t) == "Firewall"), "{:?}", texts(&rt));
+    assert_eq!(rect_of(&rt, "/page-gutter/page"), page);
+    key(&mut rt, Key::Escape);
+    settle(&mut rt);
+    assert!(!named(&rt));
+    press(&mut rt, "nav-sound");
+    settle(&mut rt);
+    assert_eq!((rt.state.active_hub, wide(&rt)), (Hub::Sound, 56.0));
+    fold(&mut rt);
+    assert!(named(&rt) && wide(&rt) == 212.0);
+
+    rt.set_viewport((700.0, 720.0), 1.0);
+    settle(&mut rt);
+    assert_eq!((wide(&rt), button(&rt)), (56.0, None));
+    fold(&mut rt);
+    assert!(!rt.state.prefs.folded, "it is open again in a wide window");
 }
 
 /// Every text on every page can be read on what is drawn under it, in themes that make it hard.

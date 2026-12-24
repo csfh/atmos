@@ -233,6 +233,11 @@ pub static ALERT: Icon = Icon {
     view: 24.0,
     body: r#"<path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 8v4.5M12 16h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
+pub static SIDEBAR: Icon = Icon {
+    name: "sidebar",
+    view: 24.0,
+    body: r#"<path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
 pub static UNDO: Icon = Icon {
     name: "undo",
     view: 24.0,

@@ -278,6 +278,17 @@ impl AppState {
         }
     }
 
+    /// Folds the sidebar to icons, or opens it again, and says whether it did. In a narrow window it is always
+    /// folded.
+    pub fn fold_sidebar(&mut self, repeated: bool) -> bool {
+        let can = self.roomy.get();
+        if can && !repeated {
+            self.tip = None;
+            self.prefs.fold();
+        }
+        can
+    }
+
     /// Where a favorite is among those that are listed, and the place above (-1) or below (1) it, if there is one.
     pub fn neighbor(&self, hub: Hub, by: isize) -> Option<(usize, usize)> {
         let all = self.favorites();

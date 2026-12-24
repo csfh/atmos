@@ -21,6 +21,7 @@ pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
         entry("Previous page", "Ctrl + K"),
         entry("Back", "Alt + Left"),
         entry("Forward", "Alt + Right"),
+        entry("Collapse or expand the sidebar", "Ctrl + B"),
         entry("Add or remove a favorite page", "Ctrl + D"),
         entry("Move a favorite page or a dock app", "Alt + Up").keys("Alt + Down"),
         entry("Show keyboard shortcuts", "Ctrl + /"),

@@ -135,6 +135,8 @@ pub struct AppState {
     pub walking: bool,
     /// An arrow was pressed in the sidebar, which is about to open the page it leads to.
     pub stepping: bool,
+    /// The window has room for the names in the sidebar. The view keeps it current.
+    pub roomy: Cell<bool>,
     /// How far the page is scrolled, and how far it can be. The view keeps it current.
     pub scrolled: Rc<Cell<[f32; 2]>>,
     /// How much of the page shows at a time.
@@ -323,6 +325,7 @@ impl Default for AppState {
             ahead: Vec::new(),
             walking: false,
             stepping: false,
+            roomy: Cell::new(true),
             scrolled: Rc::default(),
             page_height: Rc::default(),
             scrolled_before: 0.0,

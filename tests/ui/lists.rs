@@ -182,7 +182,7 @@ fn a_list_shows_what_was_found_on_its_right() {
     press(&mut rt, "list keys.shortcuts");
     write(&mut rt, "super+f7");
     settle(&mut rt);
-    assert!(texts(&rt).contains(&"1 of 28".into()));
+    assert!(texts(&rt).contains(&"1 of 29".into()));
     let found = caps(&rt, "row-7");
     assert!(found.iter().zip(&plain).all(|(now, was)| now.iter().zip(was).all(|(now, was)| now != was)));
 

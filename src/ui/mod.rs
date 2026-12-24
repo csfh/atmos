@@ -38,11 +38,11 @@ const FOLD: f32 = 760.0;
 /// What a page needs to be laid out well.
 const LEAST: (f32, f32) = (560.0, 300.0);
 
-/// How wide this page is in a window of this width, with lines as thick as `hair`. It is worked out rather
+/// How wide this page is in a window of this width, whose sidebar is `folded` or not, with lines as thick as `hair`. It is worked out rather
 /// than measured: Rune builds a view again only twice for what it measures, so when the text size, the
 /// sidebar and the page each waited for the one before, the page kept what suited the last size.
-pub fn page_width(hub: Hub, window: f32, hair: f32) -> f32 {
-    let sidebar = if window < FOLD { RAIL } else { SIDEBAR };
+pub fn page_width(hub: Hub, window: f32, folded: bool, hair: f32) -> f32 {
+    let sidebar = if folded || window < FOLD { RAIL } else { SIDEBAR };
     let room = (window - sidebar - hair - 2.0 * space::S6).max(0.0);
     // Lines of text are read best when they aren't long. Charts are looked at beside each other.
     if hub == Hub::Monitor && room >= charts::PAIRED { room.min(page::WIDE) } else { room.min(page::PAGE) }
@@ -72,14 +72,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // is in use: beside the page it would leave it no room, and lay it out again.
     let searching = s.search_open || !s.search_query.is_empty();
     let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
-    let narrow = width < FOLD;
-    let over = narrow && searching;
+    s.roomy.set(width >= FOLD);
+    let folded = width < FOLD || s.prefs.folded;
+    let over = folded && searching;
     let u = Ui {
         s,
         p,
         cx,
         zoom,
-        page: page_width(s.active_hub, width, p.hair),
+        page: page_width(s.active_hub, width, folded, p.hair),
         layer: RefCell::default(),
         top: RefCell::default(),
         lines: RefCell::default(),
@@ -120,7 +121,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .child(if over {
             el().key("sidebar-place").w(RAIL).h_full().fill(p.sidebar).a11y_hidden()
         } else {
-            sidebar(&u, if narrow { RAIL } else { SIDEBAR })
+            sidebar(&u, if folded { RAIL } else { SIDEBAR })
         })
         .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
         .child(content);
@@ -230,6 +231,7 @@ fn titlebar(u: &Ui) -> El {
             row()
                 .key("way")
                 .center_y()
+                .children(s.roomy.get().then(|| fold(u)))
                 .child(way(u, false))
                 .child(way(u, true))
                 .child(el().key("gap").w(2.0))
@@ -253,6 +255,21 @@ fn titlebar(u: &Ui) -> El {
 fn spent(u: &Ui, key: &str, button: El) -> El {
     // The other way around it would never have the focus.
     button.disabled(true).focusable(u.s.focused.as_deref() == Some(key)).ringed(u.p, key)
+}
+
+/// The button that folds the sidebar to icons, and opens it again.
+fn fold(u: &Ui) -> El {
+    const KEY: &str = "fold-sidebar";
+    let folded = u.s.prefs.folded;
+    let word = if folded { "Expand the sidebar" } else { "Collapse the sidebar" };
+    let button =
+        kit::icon_button(u.p, KEY, &icons::SIDEBAR, word, 28.0).expanded(!folded).pressed_tx(|s: &mut AppState, tx| {
+            // The names and the icons alone would be seen through each other.
+            tx.instant();
+            s.fold_sidebar(false);
+            s.note_focus(Some(KEY));
+        });
+    tipped_with(u, button, KEY, word, "Ctrl + B", (Side::Bottom, TIP_DELAY))
 }
 
 /// The button that goes back, or `on` again. It keeps its place while there is nowhere to go.
@@ -700,6 +717,10 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape if s.tip.is_some() => s.tip = None,
         Key::Command('/') => s.go(&Found::own_shortcuts()),
         Key::Command('d') => return s.star_page(tx.key_repeat()),
+        Key::Command('b') => {
+            tx.instant();
+            return s.fold_sidebar(tx.key_repeat());
+        }
         Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
         Key::Command('j') => return step(s, 1, tx),
         Key::Command('k') => return step(s, -1, tx),

@@ -457,7 +457,8 @@ fn the_sidebar_is_one_stop() {
         };
         go(Key::Tab, false, false);
         assert_eq!(go(Key::Tab, false, false), (Hub::Sound, "nav-sound".into(), 0));
-        assert_eq!(go(Key::Tab, false, false).1, "page-menu", "{width}");
+        // In a narrow window it is always folded, and has no button for that.
+        assert_eq!(go(Key::Tab, false, false).1, if width < 760.0 { "page-menu" } else { "fold-sidebar" });
         assert_eq!(go(Key::Tab, false, true).1, "nav-sound");
 
         let at = Hub::ALL.iter().position(|&hub| hub == Hub::Sound).unwrap();

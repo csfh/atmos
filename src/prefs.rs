@@ -48,6 +48,8 @@ pub struct Prefs {
     span: String,
     /// The lists that are in the other of their two orders, by table.
     turned: Vec<String>,
+    /// The sidebar only has icons, also where there is room for the names.
+    pub folded: bool,
     /// Never written, as in a test.
     #[serde(skip)]
     unsaved: bool,
@@ -139,6 +141,12 @@ impl Prefs {
             self.turned = turned.iter().map(|(table, order)| format!("{} {order}", table.name())).collect();
             let _ = self.save();
         }
+    }
+
+    /// Folds the sidebar to icons, or opens it again. It matters little when that isn't saved.
+    pub fn fold(&mut self) {
+        self.folded = !self.folded;
+        let _ = self.save();
     }
 
     /// Remembers the theme's colors. It matters little when that fails.

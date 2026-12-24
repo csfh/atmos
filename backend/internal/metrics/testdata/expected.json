@@ -67,6 +67,7 @@
   "displays.light": {},
   "displays.night_light": {"values":{"":true}},
   "displays.night_light_temperature": {"values":{"":4000}},
+  "dock.apps": {"values":{"":"org.x.Paint, gone"}},
   "dock.background": {"values":{"":"auto"}},
   "dock.pinned": {"rows":[{"id":"org.x.Paint"},{"id":"gone"}]},
   "dock.position": {"values":{"":"bottom"}},

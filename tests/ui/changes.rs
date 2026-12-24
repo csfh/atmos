@@ -1150,3 +1150,20 @@ fn a_long_change_tells_both_ends() {
         }
     }
 }
+
+/// The apps of the dock are one setting for profiles. The log has their names, and not what their files are called.
+#[test]
+fn the_apps_of_the_dock_are_logged_by_name() {
+    let mut s = machine(Hub::Changes);
+    let app = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false});
+    s.metrics
+        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [app]})).unwrap());
+    let row = json!({"id": "1", "name": "dock.apps", "at": 1_700_000_000, "was": "google-chrome, gone", "now": ""});
+    s.metrics
+        .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+    let rt = super::app(s, (1040.0, 800.0));
+    let texts: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
+    for said in ["Bar: Apps in the dock", "Google Chrome, gone → No apps"] {
+        assert!(texts.iter().any(|text| text == said), "{said}: {texts:?}");
+    }
+}

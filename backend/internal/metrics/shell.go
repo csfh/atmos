@@ -63,7 +63,7 @@ func init() {
 			Name: "dock." + name, Options: options, On: configFile, Keep: NoHistory,
 			Read: func(h *Host) (string, error) {
 				if !h.Has(dock) {
-					return "", Absent("this version of Omarchy doesn't have a dock")
+					return "", Absent(noDock)
 				}
 				return lineOf(h, shellConfig, dock, name)
 			},

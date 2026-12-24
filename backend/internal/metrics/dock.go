@@ -9,10 +9,12 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+const noDock = "this version of Omarchy doesn't have a dock"
+
 func init() {
 	Register(Table{Name: "dock.pinned", On: configFile, Key: "id", Columns: []Column{TextColumn("id")}, Read: func(h *Host) ([]Row, error) {
 		if !h.Has(dock) {
-			return nil, Absent("this version of Omarchy doesn't have a dock")
+			return nil, Absent(noDock)
 		}
 		ids, err := pinned(h)
 		var rows []Row
@@ -21,6 +23,30 @@ func init() {
 		}
 		return rows, err
 	}})
+	// The same in one text, which profiles and Omafiles can hold.
+	Register(Text{
+		Name: "dock.apps", On: configFile, Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			if !h.Has(dock) {
+				return "", Absent(noDock)
+			}
+			ids, err := pinned(h)
+			return strings.Join(ids, ", "), err
+		},
+		Check: func(text string) error {
+			ids := idsIn(text)
+			for i, id := range ids {
+				if err := desktopID(id); err != nil {
+					return err
+				}
+				if slices.Contains(ids[:i], id) {
+					return fmt.Errorf("%s is there twice", id)
+				}
+			}
+			return nil
+		},
+		Write: func(h *Host, text string) error { return pinAll(h, idsIn(text)) },
+	})
 	// Where it was among the others is for taking back that it was removed.
 	Offer(Action{Name: "dock.pin", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count).Optional()}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
 		id := a.Text("id")
@@ -59,7 +85,29 @@ func init() {
 func pinAt(h *Host, ids []string, id string, at float64) error {
 	ids = slices.DeleteFunc(ids, func(other string) bool { return other == id })
 	place := min(max(int(at), 0), len(ids))
-	return h.Run(dock, append([]string{"pinned"}, slices.Insert(ids, place, id)...)...)
+	return pinAll(h, slices.Insert(ids, place, id))
+}
+
+// pinAll has only these apps in the dock, in this order.
+func pinAll(h *Host, ids []string) error {
+	if len(ids) > 0 {
+		return h.Run(dock, append([]string{"pinned"}, ids...)...)
+	}
+	// Told none, the command only prints those that are there.
+	had, err := pinned(h)
+	for _, id := range had {
+		if err == nil {
+			err = h.Run(dock, "unpin", id)
+		}
+	}
+	return err
+}
+
+func idsIn(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, ", ")
 }
 
 func appName(h *Host, a Args) string {

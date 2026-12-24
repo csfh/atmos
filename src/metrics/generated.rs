@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "1304b19e9343";
+pub const CATALOGUE: &str = "ea92d45fbb4b";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -147,6 +147,8 @@ pub enum Metric {
     DisplaysNightLight,
     /// `displays.night_light_temperature`, a level
     DisplaysNightLightTemperature,
+    /// `dock.apps`, a text
+    DockApps,
     /// `dock.background`, a choice
     DockBackground,
     /// `dock.pinned`, a table
@@ -474,6 +476,7 @@ impl Metric {
         Metric::DisplaysLight,
         Metric::DisplaysNightLight,
         Metric::DisplaysNightLightTemperature,
+        Metric::DockApps,
         Metric::DockBackground,
         Metric::DockPinned,
         Metric::DockPosition,
@@ -657,6 +660,7 @@ impl Metric {
             Metric::DisplaysLight => "displays.light",
             Metric::DisplaysNightLight => "displays.night_light",
             Metric::DisplaysNightLightTemperature => "displays.night_light_temperature",
+            Metric::DockApps => "dock.apps",
             Metric::DockBackground => "dock.background",
             Metric::DockPinned => "dock.pinned",
             Metric::DockPosition => "dock.position",
@@ -841,6 +845,7 @@ impl Metric {
             Metric::DisplaysLight => Kind::Table,
             Metric::DisplaysNightLight => Kind::Toggle,
             Metric::DisplaysNightLightTemperature => Kind::Level,
+            Metric::DockApps => Kind::Text,
             Metric::DockBackground => Kind::Choice,
             Metric::DockPinned => Kind::Table,
             Metric::DockPosition => Kind::Choice,
@@ -999,6 +1004,7 @@ impl Metric {
                 | Metric::DisplaysBrightness
                 | Metric::DisplaysNightLight
                 | Metric::DisplaysNightLightTemperature
+                | Metric::DockApps
                 | Metric::DockBackground
                 | Metric::DockPosition
                 | Metric::DockVisibility

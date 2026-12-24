@@ -100,6 +100,13 @@ $ omarchy-dock position left
 ## dock.visibility off
 $ omarchy-dock visibility off
 
+## dock.apps firefox, org.x.Paint
+$ omarchy-dock pinned firefox org.x.Paint
+
+## dock.apps 
+$ omarchy-dock unpin org.x.Paint
+$ omarchy-dock unpin gone
+
 ## battery.charge_limit false
 $ omarchy-battery-limit off
 
@@ -900,6 +907,7 @@ says: Saved to /home/user/omafile.md
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.apps": "org.x.Paint, gone",
   +  "dock.background": "auto",
   +  "dock.position": "bottom",
   +  "dock.visibility": "first-app",
@@ -996,6 +1004,7 @@ logs: Evening
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.apps": "org.x.Paint, gone",
   +  "dock.background": "auto",
   +  "dock.position": "bottom",
   +  "dock.visibility": "first-app",
@@ -1063,6 +1072,7 @@ logs: Day
   +  "defaults.editor": "zed",
   +  "defaults.terminal": "foot",
   +  "displays.night_light": true,
+  +  "dock.apps": "org.x.Paint, gone",
   +  "dock.background": "auto",
   +  "dock.position": "bottom",
   +  "dock.visibility": "first-app",

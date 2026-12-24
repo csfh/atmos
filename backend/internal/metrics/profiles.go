@@ -26,7 +26,7 @@ var carried = []string{
 	"windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.blur", "windows.blur_size", "windows.shadow",
 	"windows.dim_inactive", "windows.inactive_opacity", "windows.animations", "windows.layout", "windows.single_square",
 	"bar.position", "bar.background", "bar.visible", "bar.height", "bar.width", "bar.clock", "bar.clock_side",
-	"dock.visibility", "dock.position", "dock.background",
+	"dock.visibility", "dock.position", "dock.background", "dock.apps",
 	"notifications.do_not_disturb",
 	"idle.dim", "idle.screensaver", "idle.lock", "idle.suspend", "idle.screensaver_enabled", "idle.stay_awake",
 	"displays.night_light",

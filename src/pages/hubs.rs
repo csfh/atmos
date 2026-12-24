@@ -244,7 +244,7 @@ page! { BAR
     ]
     "Apps in the dock" [
         Item::Note(MOVE_APPS),
-        list(&[M::DockPinned, M::AppsInstalled], lists::docked, "No apps in the dock").item(),
+        list(&[M::DockPinned, M::AppsInstalled, M::DockApps], lists::docked, "No apps in the dock").item(),
     ]
 }
 

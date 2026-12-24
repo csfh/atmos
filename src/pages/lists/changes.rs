@@ -21,6 +21,11 @@ use crate::ui::kit::capital;
 pub fn named(s: &AppState, metric: Metric, value: &Value) -> String {
     match value {
         Value::Text(text) if metric.kind() == Kind::Choice => option_name(s, metric, text),
+        Value::Text(ids) if metric == Metric::DockApps => {
+            let apps = s.metrics.table::<AppsInstalledRow>();
+            let name = |id: &str| apps.iter().find(|app| app.id == id).map_or(id.to_string(), |app| app.name.clone());
+            if ids.is_empty() { "No apps".into() } else { ids.split(", ").map(name).collect::<Vec<_>>().join(", ") }
+        }
         _ => write(metric, value),
     }
 }

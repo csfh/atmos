@@ -1456,3 +1456,29 @@ fn a_program_that_runs_twice_is_told_apart() {
     let question = "Process 80 and 7 others are stopped at once. Unsaved work is lost.";
     assert!(texts(&rt).iter().any(|text| text.replace('\u{a0}', " ") == question), "{:?}", texts(&rt));
 }
+
+/// What a value is stands over it where it doesn't say so by itself, and over nothing there is nothing.
+#[test]
+fn values_have_their_name_above_them() {
+    let cases = [
+        (Hub::Software, Metric::SoftwareUpdates, "Version"),
+        (Hub::Drivers, Metric::HardwareGraphics, "Driver"),
+        (Hub::Drivers, Metric::DriversFirmware, "Version"),
+    ];
+    for (hub, table, name) in cases {
+        let heads = format!("/list {} heads/", table.name());
+        for width in [560.0, 1040.0] {
+            let rt = app(machine(hub), (width, 2000.0));
+            let all = rt.elements();
+            let end = |[x, _, w, _]: [f32; 4]| x + w;
+            let head = all.iter().find(|e| e.path.contains(&heads) && e.text.as_deref() == Some(name));
+            let head = end(head.unwrap_or_else(|| panic!("no {name} over {table:?}")).rect);
+            let rows = all.iter().filter(|e| e.path.contains(&format!("/list {} ", table.name())));
+            let values: Vec<_> = rows.filter(|e| e.path.ends_with("/value-box")).map(|e| end(e.rect)).collect();
+            assert!(!values.is_empty() && values.iter().all(|value| (value - head).abs() < 1.5), "{table:?} {width}");
+        }
+        let mut s = machine(hub);
+        s.metrics.put(table, reading(State::Ok, []));
+        assert!(!app(s, (1040.0, 2000.0)).elements().iter().any(|e| e.path.contains(&heads)), "{table:?}");
+    }
+}

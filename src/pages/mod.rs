@@ -130,6 +130,8 @@ pub struct Heads {
 pub enum Columns {
     /// What their switches do.
     Switches(&'static str),
+    /// What their value is, where it doesn't say so by itself.
+    Value(&'static str),
     /// What their value and their amount are.
     Amounts([&'static str; 2]),
 }

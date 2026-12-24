@@ -687,7 +687,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             let rows = room.map_or(out.len(), |room| room.rows);
             let above = usize::from(list.find.is_some() && rows > pages::SEARCHED + 1);
             // Where its numbers will be depends on the buttons after them.
-            let beside = matches!(heads.beside, Columns::Switches(_)).then(Beside::default);
+            let beside = (!matches!(heads.beside, Columns::Amounts(_))).then(Beside::default);
             out.insert(above, heads_row(u, key, heads, beside, None));
         }
     } else if all.is_empty() && is_moot(s, list) {
@@ -1060,7 +1060,7 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
     let columns = beside.map(|beside| {
         let columns = row().key("columns").gap(space::S2).center_y();
         match heads.beside {
-            Columns::Switches(what) => columns.child(head(what)),
+            Columns::Switches(what) | Columns::Value(what) => columns.child(head(what)),
             Columns::Amounts([value, amount]) => {
                 let amount = row().key("amount-box").w(AMOUNT).justify_end().center_y().child(head(amount));
                 columns.child(head(value)).child(amount.mr((beside.buttons - space::S2).max(0.0)))

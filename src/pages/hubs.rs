@@ -1,6 +1,6 @@
 //! The pages.
 
-use super::Columns::{Amounts, Switches};
+use super::Columns::{Amounts, Switches, Value};
 use super::{Arg, Drawing, Item, Section, While, list, lists, run, set, with};
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric as M};
@@ -333,11 +333,11 @@ page! { HARDWARE
 }
 
 page! { DRIVERS
-    "Graphics drivers" [list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").item()]
+    "Graphics drivers" [list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").heads("Graphics card", Value("Driver")).item()]
     "Firmware updates" [
         run(Action::DriversUpdateFirmware, "Update firmware", "Checks for new firmware and installs it. Opens in a terminal window.", "Update").item(),
         // Only what has an update is listed, whatever else could have one.
-        list(&[M::DriversFirmware], lists::firmware, "No firmware updates available").item(),
+        list(&[M::DriversFirmware], lists::firmware, "No firmware updates available").heads("Device", Value("Version")).item(),
     ]
 }
 
@@ -445,7 +445,7 @@ page! { SOFTWARE
     "Updates" [
         run(Action::SoftwareCheckUpdates, "Check for updates", "The list is also refreshed every hour.", "Check").item(),
         run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
-        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").item(),
+        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").heads("Package", Value("Version")).item(),
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Choose one in Omarchy's package search. Opens in a terminal window.", "Browse").item(),

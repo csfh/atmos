@@ -8,6 +8,7 @@ use crate::theme::{Paint, type_};
 /// Keeps the last two words of a sentence together, so that where it wraps, no word is left alone on
 /// the last line. Long ones may part, as in a path, or a narrow line would break inside them. Of
 /// three words, the first would be left alone instead, so that is only for a last one that is shorter.
+/// A longer text keeps a few more: "for a minute." is little for a line, too.
 pub fn together(words: &str) -> String {
     const LONG: usize = 14;
     match words.rsplit_once(' ') {
@@ -19,10 +20,41 @@ pub fn together(words: &str) -> String {
                 2 => last.chars().count() >= first.chars().count(),
                 _ => false,
             };
-            if apart || before.chars().count() > LONG { words.to_string() } else { format!("{rest}\u{a0}{last}") }
+            if apart || before.chars().count() > LONG {
+                words.to_string()
+            } else {
+                more_together(&rest[..rest.len() - before.len()], format!("{before}\u{a0}{last}"))
+            }
         }
         _ => words.to_string(),
     }
+}
+
+/// Joins to the end of a text the words of its sentence before it, until that is enough for a line. It is
+/// never more than fits beside a control in the narrowest window, and leaves no single word of them.
+fn more_together(rest: &str, mut end: String) -> String {
+    const TEXT: usize = 40;
+    const ENOUGH: usize = 16;
+    const MOST: usize = 20;
+    if rest.chars().count() + end.chars().count() < TEXT {
+        return rest.to_string() + &end;
+    }
+    let sentence = rest.rfind(". ").map_or(0, |at| at + 2);
+    if rest[sentence..].chars().count() + end.chars().count() <= MOST {
+        return rest[..sentence].to_string() + &rest[sentence..].replace(' ', "\u{a0}") + &end;
+    }
+    let mut from = rest.len();
+    while end.chars().count() < ENOUGH {
+        let before = rest[sentence..from].trim_end();
+        let (others, word) = before.rsplit_once(' ').unwrap_or(("", before));
+        let long = word.chars().count() + 1 + end.chars().count() > MOST;
+        if word.is_empty() || long || !others.is_empty() && !others.contains(' ') {
+            break;
+        }
+        from = sentence + before.len() - word.len();
+        end = format!("{word}\u{a0}{end}");
+    }
+    rest[..from].to_string() + &end
 }
 
 /// A text in which `backticks` set a command or a path apart. Both stay on one line if they fit there,
@@ -118,4 +150,54 @@ pub fn heard(words: String) -> El {
 /// What a search says that found nothing.
 pub fn no_match(query: &str) -> String {
     format!("Nothing matches “{}”", query.trim())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tips::height;
+    use super::*;
+    use crate::hub::Hub;
+    use crate::pages::{self, Item};
+
+    #[test]
+    fn the_last_line_has_some_words() {
+        for (words, end) in [
+            ("Other formats keep the original PNG for a minute.", "PNG for a minute."),
+            ("Content moves in the same direction as your fingers, like on a phone.", "like on a phone."),
+            // The sentence goes on from line to line, but not with a single word.
+            ("Looks up website addresses. Asks for your password.", "your password."),
+            // All of a short one, and none of the one before it.
+            ("Drag to select an area, or click a window. It also has sound.", "It also has sound."),
+            ("Drag to select an area, or click a window. Includes sound.", "Includes sound."),
+            // Short ones are as they were.
+            ("Notify me about crashes", "about crashes"),
+            ("Pointer speed", "speed"),
+        ] {
+            let said = together(words);
+            assert_eq!(said.replace('\u{a0}', " "), words);
+            assert_eq!(said.rsplit(' ').next().unwrap().replace('\u{a0}', " "), end, "{words}");
+        }
+    }
+
+    /// Nothing gets higher by it, however narrow it is.
+    #[test]
+    fn what_is_kept_together_takes_no_more_lines() {
+        let hints = Hub::ALL.iter().flat_map(|&hub| pages::of(hub)).flat_map(|section| section.items);
+        let hints = hints.filter_map(|item| match item {
+            Item::Set(_, _, hint) | Item::With(_, _, hint, _) => Some(*hint),
+            Item::Run(run) => Some(run.hint),
+            Item::Note(note) => Some(*note),
+            _ => None,
+        });
+        let hints: Vec<_> = hints.map(|hint| (hint, 120)).collect();
+        assert!(hints.len() > 100);
+        // What stands below the title of a page has all of its width.
+        let all = hints.into_iter().chain(Hub::ALL.iter().map(|hub| (hub.description(), 300)));
+        for (words, narrowest) in all {
+            for w in (narrowest..480).step_by(6) {
+                let high = |words: &str| height(words, type_::HINT, w as f32);
+                assert!(high(&together(words)) <= high(words), "{w}: {words}");
+            }
+        }
+    }
 }

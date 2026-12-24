@@ -107,7 +107,8 @@ impl AppState {
     /// The rows of a list in the places that are kept for them, if any are. Those that came since
     /// are after them.
     pub fn steadied(&self, list: &str, all: Rc<Vec<Entry>>) -> Rc<Vec<Entry>> {
-        let Some(order) = self.steady.get(list) else { return all };
+        // Nobody but the user moves the rows of some.
+        let Some(order) = self.steady.get(list).filter(|_| !all.iter().any(|entry| entry.moves)) else { return all };
         let places: HashMap<&str, usize> = order.iter().enumerate().map(|(i, key)| (key.as_str(), i)).collect();
         let place = |entry: &Entry| places.get(entry.key.as_str()).copied().unwrap_or(usize::MAX);
         if all.is_sorted_by_key(place) {

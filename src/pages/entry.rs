@@ -46,6 +46,8 @@ pub struct Entry {
     pub picks: Vec<Pick>,
     pub slide: Option<Slide>,
     pub buttons: Vec<Button>,
+    /// It can be moved among those of its list that can be, too.
+    pub moves: bool,
     /// What is of use elsewhere, and has a button that copies it: its detail, or what that only tells of. Empty
     /// when there is nothing.
     pub copies: String,

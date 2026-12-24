@@ -239,7 +239,10 @@ page! { BAR
         set(M::DockPosition, "Dock position", ""),
         set(M::DockBackground, "Dock background", "Automatic is clear until a window opens, then glassy."),
     ]
-    "Apps in the dock" [list(&[M::DockPinned, M::AppsInstalled], lists::docked, "No apps in the dock").item()]
+    "Apps in the dock" [
+        Item::Note("Drag an app by its icon to move it, or right-click it."),
+        list(&[M::DockPinned, M::AppsInstalled], lists::docked, "No apps in the dock").item(),
+    ]
 }
 
 page! { NOTIFICATIONS

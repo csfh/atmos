@@ -40,10 +40,10 @@ pub struct Followed {
     pub landed: Option<f32>,
 }
 
-/// A favorite that is dragged to another place among them. All is in points of the page.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// A row that is dragged to another place among others. All is in points of the page.
+#[derive(Clone, PartialEq, Debug)]
 pub struct Carried {
-    pub hub: Hub,
+    pub key: String,
     /// How far down the pointer went.
     pub dy: f32,
     /// How far the page was scrolled when it was taken, and is now.
@@ -215,6 +215,7 @@ impl AppState {
             self.listed.clear();
             self.starred = false;
             self.moved_favorite = None;
+            self.moved_app = None;
             self.carried = None;
             self.measured.clear();
             self.gliding = None;

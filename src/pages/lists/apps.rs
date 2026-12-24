@@ -6,8 +6,8 @@ use super::changes::bare;
 use super::{bytes, entries};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, DockPinnedRow, EnvironmentVariablesRow,
-    HooksScriptsRow, Offered, SoftwarePackagesRow, SoftwareUpdatesRow,
+    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, EnvironmentVariablesRow, HooksScriptsRow,
+    Offered, SoftwarePackagesRow, SoftwareUpdatesRow,
 };
 use crate::pages::{Button, Does, Entry, Mark, Pick};
 use crate::state::{AppState, Field};
@@ -55,8 +55,8 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
 
 /// The apps that are always in the dock, in its order, and a menu of the others.
 pub fn docked(s: &AppState) -> Vec<Entry> {
-    let (pinned, apps) = (s.metrics.table::<DockPinnedRow>(), s.metrics.table::<AppsInstalledRow>());
-    let others = apps.iter().filter(|app| !pinned.iter().any(|r| r.id == app.id));
+    let (pinned, apps) = (s.docked(), s.metrics.table::<AppsInstalledRow>());
+    let others = apps.iter().filter(|app| !pinned.contains(&app.id));
     let others = others.map(|app| Offered { icon: app.icon.clone(), ..Offered::new(&*app.id, &*app.name) });
     let add = Pick {
         label: "App",
@@ -66,14 +66,16 @@ pub fn docked(s: &AppState) -> Vec<Entry> {
         goes_back: false,
     };
     let add = Entry::new("add", "Add an app").mark(Mark::Page(Hub::Applications)).pick(add);
-    let rows = pinned.into_iter().map(|r| {
-        let app = apps.iter().find(|app| app.id == r.id);
-        let entry = Entry::new(r.id.clone(), app.map_or(&*r.id, |app| &app.name));
+    let rows = pinned.into_iter().map(|id| {
+        let app = apps.iter().find(|app| app.id == id);
+        let entry = Entry::new(id.clone(), app.map_or(&*id, |app| &app.name));
         let entry = entry.mark(Mark::App(app.map(|app| app.icon.clone()).unwrap_or_default()));
         // It has its place in the dock all the same, once it is installed again.
         let gone = app.is_none() && !apps.is_empty();
         let entry = if gone { entry.detail("Not an installed app") } else { entry };
-        entry.button(Button::run("Remove", Call::new(Action::DockUnpin).with("id", r.id)))
+        let remove = Call::new(Action::DockUnpin).with("id", id);
+        let tells = Some((remove.clone(), &[Action::DockMove][..]));
+        Entry { moves: true, tells, ..entry.button(Button::run("Remove", remove)) }
     });
     std::iter::once(add).chain(rows).collect()
 }

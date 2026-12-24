@@ -1,9 +1,11 @@
 //! Single pages: the parts of the machine, its programs, and who may use it.
 
-use rune::Runtime;
+use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{BLUE, RED, app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts};
+use super::{
+    BLUE, RED, announced, app, asked, key, machine, plain, press, reading, rect_of, settle, single, spoken, texts,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -772,4 +774,107 @@ fn apps_of_the_dock_are_chosen() {
     assert!(rt.elements().iter().any(|e| e.path.contains("option-firefox/") && e.path.ends_with("/icon")));
     press(&mut rt, "option-firefox");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
+}
+
+/// The apps of the dock are dragged to their places by their icons, or moved by the keyboard or from their menus. They
+/// are there at once, also after several moves, and undo puts them back.
+#[test]
+fn apps_of_the_dock_are_moved() {
+    let mut s = machine(Hub::Bar);
+    let table =
+        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
+    let ids = ["folio", "foot", "maps", "notes"];
+    let app = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false});
+    s.metrics.put(Metric::AppsInstalled, table(json!(ids.iter().map(app).collect::<Vec<_>>())));
+    let pinned = |ids: &[&str]| table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
+    s.metrics.put(Metric::DockPinned, pinned(&ids));
+    let mut rt = self::app(s, (1040.0, 2400.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    let y = |rt: &Runtime<AppState>, id: &str| rect_of(rt, &format!("/list dock.pinned {id}"))[1];
+    let order = |rt: &Runtime<AppState>| {
+        let mut all = ids;
+        all.sort_by(|a, b| y(rt, a).total_cmp(&y(rt, b)));
+        all
+    };
+    let done = |rt: &mut Runtime<AppState>, n: u32, how: Result<String, String>| {
+        rt.state.metrics.answer(1_000_000 + n, how);
+        rt.invalidate();
+        settle(rt);
+    };
+    assert_eq!(order(&rt), ids);
+    let first = y(&rt, "folio");
+    let [x, top, w, h] = rect_of(&rt, "/list dock.pinned folio/icon");
+    let (x, from) = (x + w / 2.0, top + h / 2.0);
+    let drag = |rt: &mut Runtime<AppState>, by: f32| {
+        rt.pointer_move(x, from);
+        rt.pointer_down(x, from);
+        for step in 1..=10 {
+            rt.pointer_move(x, from + by * step as f32 / 10.0);
+            rt.frame(1.0 / 60.0);
+        }
+    };
+    drag(&mut rt, 110.0);
+    assert!((y(&rt, "folio") - first - 110.0).abs() < 1.0, "it isn't where the pointer is");
+    rt.pointer_up(x, from + 110.0);
+    settle(&mut rt);
+    let moved = |id: &str, at: usize| json!({"op": "actions.run", "key": "dock.move", "value": {"id": id, "at": at}});
+    assert_eq!(asked(&mut rt), moved("folio", 2));
+    assert_eq!(order(&rt), ["foot", "maps", "folio", "notes"]);
+    assert!((y(&rt, "foot") - first).abs() < 1.0, "the places stay the same");
+
+    // From its menu, before the first is done.
+    let [x, top, w, h] = rect_of(&rt, "/list dock.pinned foot");
+    rt.secondary_down(x + w / 2.0, top + h / 2.0);
+    rt.secondary_up(x + w / 2.0, top + h / 2.0);
+    settle(&mut rt);
+    let words = texts(&rt);
+    assert!(["Move up", "Move down", "Copy name"].iter().all(|does| words.iter().any(|w| plain(w) == *does)));
+    let down =
+        rt.elements().into_iter().find(|e| e.text.as_deref().map(plain).as_deref() == Some("Move down")).unwrap();
+    let [x, top, w, h] = down.rect;
+    rt.pointer_move(x + w / 2.0, top + h / 2.0);
+    rt.pointer_down(x + w / 2.0, top + h / 2.0);
+    rt.pointer_up(x + w / 2.0, top + h / 2.0);
+    settle(&mut rt);
+    assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
+    assert_eq!(asked(&mut rt), moved("foot", 1));
+    done(&mut rt, 1, Ok(String::new()));
+    done(&mut rt, 2, Ok(String::new()));
+    rt.state.metrics.put(Metric::DockPinned, pinned(&["maps", "foot", "folio", "notes"]));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
+
+    // The last one goes no further, and one that is only pressed stays.
+    let [x, top, w, h] = rect_of(&rt, "/list dock.pinned maps/icon");
+    rt.pointer_move(x + w / 2.0, top + h / 2.0);
+    rt.pointer_down(x + w / 2.0, top + h / 2.0);
+    rt.pointer_up(x + w / 2.0, top + h / 2.0);
+    settle(&mut rt);
+    let alt = Mods { alt: true, ..Mods::default() };
+    let held = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.contains("dock.pinned notes"));
+    for _ in 0..200 {
+        if !held(&rt) {
+            key(&mut rt, Key::Tab);
+        }
+    }
+    assert!(held(&rt));
+    rt.key(KeyEvent { key: Key::Down, mods: alt });
+    settle(&mut rt);
+    assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
+    rt.key(KeyEvent { key: Key::Up, mods: alt });
+    settle(&mut rt);
+    assert_eq!(order(&rt), ["maps", "foot", "notes", "folio"]);
+    assert!(announced(&rt).contains(&"notes, 3 of 4".to_string()));
+
+    assert_eq!(asked(&mut rt), moved("notes", 2));
+
+    // It didn't work: it is where it was, and says why.
+    done(&mut rt, 3, Err("Omarchy didn't answer".into()));
+    assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
+    assert!(texts(&rt).iter().any(|text| plain(text).contains("Omarchy didn't answer")));
+
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), moved("foot", 0));
 }

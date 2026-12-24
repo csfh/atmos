@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "10168d81c47e";
+pub const CATALOGUE: &str = "1304b19e9343";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1358,6 +1358,7 @@ pub enum Action {
     DisplaysSetMode,
     DisplaysSetRotation,
     DisplaysSetScale,
+    DockMove,
     DockPin,
     DockUnpin,
     DriversUpdateFirmware,
@@ -1441,6 +1442,7 @@ impl Action {
         Action::DisplaysSetMode,
         Action::DisplaysSetRotation,
         Action::DisplaysSetScale,
+        Action::DockMove,
         Action::DockPin,
         Action::DockUnpin,
         Action::DriversUpdateFirmware,
@@ -1524,6 +1526,7 @@ impl Action {
             Action::DisplaysSetMode => "displays.set_mode",
             Action::DisplaysSetRotation => "displays.set_rotation",
             Action::DisplaysSetScale => "displays.set_scale",
+            Action::DockMove => "dock.move",
             Action::DockPin => "dock.pin",
             Action::DockUnpin => "dock.unpin",
             Action::DriversUpdateFirmware => "drivers.update_firmware",
@@ -1602,6 +1605,7 @@ impl Action {
             Action::DisplaysSetMode => &[("display", "text", true), ("mode", "text", true)],
             Action::DisplaysSetRotation => &[("display", "text", true), ("rotation", "text", true)],
             Action::DisplaysSetScale => &[("display", "text", true), ("scale", "text", true)],
+            Action::DockMove => &[("id", "text", true), ("at", "number", true)],
             Action::DockPin => &[("id", "text", true), ("at", "number", false)],
             Action::DockUnpin => &[("id", "text", true)],
             Action::EnvironmentRemove => &[("name", "text", true)],

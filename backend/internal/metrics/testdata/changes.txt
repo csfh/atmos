@@ -580,6 +580,10 @@ $ omarchy-dock pinned gone org.x.Paint
 logs: Paint
 $ omarchy-dock unpin org.x.Paint
 
+## dock.move [at:1 id:org.x.Paint]
+logs: Paint
+$ omarchy-dock pinned gone org.x.Paint
+
 ## bluetooth.scan []
 says: Found one device. It stays in the list for 30 seconds.
 $ bluetoothctl --timeout 12 scan on
@@ -1246,6 +1250,9 @@ refused: "../x" is not the name of an app
 
 ## dock.unpin [id:--help]
 refused: "--help" is not the name of an app
+
+## dock.move [at:0 id:firefox]
+refused: firefox is not in the dock any more
 
 ## apps.open [id:../x]
 refused: "../x" is not the name of an app

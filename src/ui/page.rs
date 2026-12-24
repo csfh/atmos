@@ -16,13 +16,14 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target, page_key};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
-    self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Pressed, Progress, ROW_PAD, Rest, Ringed, SWITCH,
-    TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, change_within, copied_entry,
-    copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard, icon_badge, item_row,
-    key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row, nothing, parts_within,
-    picker, problem_row, rows, safe, said_width, segmented, sentence, separator, setting_row, shortcuts, side_by_side,
-    skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider, switch_row, switchable, tipped,
-    together, toggle_switch, typed_value, value_box, value_row, value_text, with_scroll_bar, words_row,
+    self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
+    SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
+    copied_entry, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, good_row, heard,
+    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app, no_match,
+    note_row, nothing, parts_within, picker, problem_row, rows, safe, said_width, segmented, sentence, separator,
+    setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
+    switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row, value_text,
+    with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -874,7 +875,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let named = |find: &'static str| find.trim_start_matches("Search ");
     let orders = list.table().zip(find).map(|(table, find)| (table, list.orders, named(find)));
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
-    if all.len() <= pages::SEARCHED {
+    if all.len() <= pages::SEARCHED || all.iter().any(|entry| entry.moves) {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
     } else if shown > 0 {
         let rows = long_list(u, key, &found[..shown], beside);
@@ -1371,7 +1372,19 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.mr(-p.quiet_reach()).child(show);
     }
 
+    // Only those of the dock can be moved.
+    let moving = entry.moves.then(|| {
+        let ids: Vec<&String> = entries.iter().filter(|entry| entry.moves).map(|entry| &entry.key).collect();
+        let at = ids.iter().position(|id| **id == entry.key).unwrap_or(0);
+        let keys = ids.iter().map(|id| safe(&format!("{list} {id}"))).collect();
+        let all: Vec<String> = ids.into_iter().cloned().collect();
+        (Moving::of(u, keys, move |s: &mut AppState, at, to| s.move_app(&all[at], to)), at)
+    });
     let icon = entry.mark.as_ref().map(|of| mark(u, of));
+    let icon = match &moving {
+        Some((moving, at)) => icon.map(|icon| moving.handle(u, *at, icon)),
+        None => icon,
+    };
     let row = if troubled {
         problem_row(p, &safe(&key), icon, (title, &entry.detail), typed, &progress, control)
     } else {
@@ -1405,7 +1418,23 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         _ => row,
     };
     // Whoever looks one up or types it into a terminal needs its name as it is.
-    let mut out = vec![copied_entry(u, &safe(&key), &entry.title, &kit::bare(&entry.detail), row)];
+    let (own, detail) = (safe(&key), kit::bare(&entry.detail));
+    let mut out = match moving {
+        Some((moving, at)) => {
+            let count = entries.iter().filter(|entry| entry.moves).count();
+            let row = moved_app(u, &own, (&entry.key, at, count), (&entry.title, &detail), row);
+            let (id, of) = (entry.key.clone(), own.clone());
+            let row = row.on_key(by_keys(move |s, by, tx| {
+                if let Some(to) = at.checked_add_signed(by) {
+                    s.move_app(&id, to);
+                    tx.scroll_into_view(of.clone());
+                }
+            }));
+            let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
+            vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
+        }
+        None => vec![copied_entry(u, &own, &entry.title, &detail, row)],
+    };
     if several {
         for one in &entry.picks {
             // Who searched for it is led to the first.

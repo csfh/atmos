@@ -98,7 +98,9 @@ pub struct AppState {
     pub starred: bool,
     /// The favorite that was moved last, while the page is open.
     pub moved_favorite: Option<Hub>,
-    /// The favorite that is dragged.
+    /// The app of the dock that was moved last, while the page is open, and where it is now.
+    pub moved_app: Option<(String, String)>,
+    /// The row that is dragged.
     pub carried: Option<Carried>,
     /// It was let go in this frame, which is no press.
     pub dropped: bool,
@@ -287,6 +289,7 @@ impl Default for AppState {
             before_star: Vec::new(),
             starred: false,
             moved_favorite: None,
+            moved_app: None,
             carried: None,
             dropped: false,
             titled: None,

@@ -34,9 +34,18 @@ func init() {
 		if err != nil {
 			return "", err
 		}
-		ids = slices.DeleteFunc(ids, func(other string) bool { return other == id })
-		at := min(max(int(a.Number("at")), 0), len(ids))
-		return "", h.Run(dock, append([]string{"pinned"}, slices.Insert(ids, at, id)...)...)
+		return "", pinAt(h, ids, id, a.Number("at"))
+	}})
+	Offer(Action{Name: "dock.move", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count)}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
+		id := a.Text("id")
+		ids, err := pinned(h)
+		if err != nil {
+			return "", err
+		}
+		if !slices.Contains(ids, id) {
+			return "", fmt.Errorf("%s is not in the dock any more", id)
+		}
+		return "", pinAt(h, ids, id, a.Number("at"))
 	}})
 	Offer(Action{Name: "dock.unpin", Queue: dock, Takes: []Column{TextColumn("id")}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
 		if err := desktopID(a.Text("id")); err != nil {
@@ -44,6 +53,13 @@ func init() {
 		}
 		return "", h.Run(dock, "unpin", a.Text("id"))
 	}})
+}
+
+// pinAt gives an app this place among the others.
+func pinAt(h *Host, ids []string, id string, at float64) error {
+	ids = slices.DeleteFunc(ids, func(other string) bool { return other == id })
+	place := min(max(int(at), 0), len(ids))
+	return h.Run(dock, append([]string{"pinned"}, slices.Insert(ids, place, id)...)...)
 }
 
 func appName(h *Host, a Args) string {

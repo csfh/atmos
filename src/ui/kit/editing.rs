@@ -258,6 +258,8 @@ enum Offer {
     Star(Hub),
     /// Moves a favorite up (-1) or down (1).
     Move(Hub, isize),
+    /// Has an app of the dock go to this place.
+    MoveApp(String, usize),
     /// Sets a slider.
     Level(Lever, f64),
     /// Asks for the value of a slider, which has this name.
@@ -310,10 +312,30 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
 
 /// Lets the name of an entry be copied, and what stands below it.
 pub fn copied_entry(u: &Ui, key: &str, name: &str, detail: &str, row: El) -> El {
+    about(u, key, copies(name, detail), row)
+}
+
+fn copies(name: &str, detail: &str) -> Vec<Offered> {
     // The keys copy what is selected, and not a row.
     let offers =
         [("Copy name", name), ("Copy details", detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
-    about(u, key, offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect(), row)
+    offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect()
+}
+
+/// [`copied_entry`] for the app at this place of the dock, of so many, which can be moved among them.
+pub fn moved_app(
+    u: &Ui,
+    key: &str,
+    (id, at, count): (&str, usize, usize),
+    (name, detail): (&str, &str),
+    row: El,
+) -> El {
+    let to = |does: &str, shortcut, by: isize| {
+        let to = at.checked_add_signed(by).filter(|to| *to < count);
+        (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some())
+    };
+    let moves = [to("Move up", "Alt+Up", -1), to("Move down", "Alt+Down", 1)];
+    about(u, key, moves.into_iter().chain(copies(name, detail)).collect(), row)
 }
 
 /// Lets the value that a row shows be copied from anywhere on it, and not only from the few letters it has. `does`
@@ -396,6 +418,7 @@ pub fn context_menu(u: &Ui) -> Option<El> {
                 Offer::Copy(text) => tx.copy(text.clone()),
                 Offer::Star(hub) => s.star_from_afar(*hub),
                 Offer::Move(hub, by) => s.move_favorite(*hub, *by),
+                Offer::MoveApp(id, to) => s.move_app(id, *to),
                 Offer::Level(lever, to) => {
                     s.settle_nudge();
                     s.set_level(lever, *to);

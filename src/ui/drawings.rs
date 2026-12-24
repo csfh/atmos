@@ -2,26 +2,23 @@
 
 use rune::color::hex;
 use rune::tok::{TextStyle, motion, space};
-use rune::{
-    Anim, Color, Cursor, Drag, El, Key, KeyEvent, Mods, Phase, Side, Spring, Transition, Tx, col, el, icon, oklch, row,
-    text,
-};
+use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, row, text};
 
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BluetoothDevicesRow, Call,
-    DisplaysConnectedRow, DockPinnedRow, Metric, State, Unit, Value, Work,
+    DisplaysConnectedRow, Metric, State, Unit, Value, Work,
 };
 use crate::pages::{self, Drawing, Found, WALLPAPERS};
-use crate::state::{AppState, Carried, Dialog, Span, Step, Target, page_key};
+use crate::state::{AppState, Dialog, Span, Step, Target};
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    self, CONTROL, LIVE, Pressed, Progress, ROW_PAD, Rest, Ringed, TALL_ROW, TILE_PAD, TIP_DELAY, Ui, app_icon, bare,
-    card, charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose, rows, safe,
-    segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile, tipped,
-    told_whole, value_row,
+    self, CONTROL, LIVE, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed, TILE_PAD, TIP_DELAY, Ui, app_icon, bare,
+    by_keys, card, charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose,
+    rows, safe, segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile, stepped, tile,
+    tipped, told_whole, value_row,
 };
 use crate::ui::page::{link_row_by, remark, wellness_row};
 
@@ -218,111 +215,32 @@ fn quick(u: &Ui) -> El {
     grid("quick", u.columns(3, 2), tiles)
 }
 
-/// Where a row goes that is dragged `by` from its place `at` among rows of these heights: the place it takes if
-/// it is let go, and how far from their own each is meanwhile. It stays among them.
-fn carried(heights: &[f32], at: usize, by: f32) -> (usize, Vec<f32>) {
-    let mut from_own = vec![0.0; heights.len()];
-    let (above, below) = (heights[..at].iter().sum::<f32>(), heights[at + 1..].iter().sum::<f32>());
-    let by = by.clamp(-above, below);
-    let (mut to, mut passed) = (at, 0.0);
-    // Past the middle of another, it takes the place of that.
-    let mut passes = |i: usize| {
-        let past = by.abs() > passed + heights[i] / 2.0;
-        if past {
-            passed += heights[i];
-            from_own[i] = -heights[at].copysign(by);
-            to = i;
-        }
-        past
-    };
-    if by > 0.0 {
-        let _ = (at + 1..heights.len()).all(&mut passes);
-    } else {
-        let _ = (0..at).rev().all(&mut passes);
-    }
-    from_own[at] = by;
-    (to, from_own)
-}
-
 fn favorites(u: &Ui) -> El {
-    /// How far the pointer goes before that is no press any more.
-    const DRAG: f32 = 5.0;
     let own_page = u.s.active_hub == Hub::Favorites;
     let all = u.s.favorites();
     let key_of = |hub: Hub| format!("favorite-{}", hub.slug());
-    // Each with the line below it.
-    let height = |hub: &Hub| u.cx.layout_size(&key_of(*hub)).map_or(TALL_ROW, |[_, h]| h) + u.p.hair;
-    let heights: Vec<f32> = if all.len() > 1 { all.iter().map(height).collect() } else { Vec::new() };
-    let held = u.s.carried.and_then(|held| Some((all.iter().position(|&of| of == held.hub)?, held.by())));
-    let held = held.filter(|_| !heights.is_empty()).map(|(at, by)| (at, carried(&heights, at, by).1));
+    let keys = all.iter().map(|&hub| key_of(hub)).collect();
+    let moving = Moving::of(u, keys, |s: &mut AppState, at, to| s.place_favorite(at, to));
     let link = |(at, hub): (usize, Hub)| {
         let key = key_of(hub);
         // Its icon is the handle: a finger on the rest scrolls the page.
         let handle = |icon: El| {
-            if heights.is_empty() {
+            let icon = icon.key(format!("handle-{}", hub.slug()));
+            if !moving.can() {
                 return icon;
             }
-            let (heights, zoom) = (heights.clone(), u.zoom);
-            // As if the page weren't scrolled.
-            let place = |key: &str| u.cx.layout_with(key, |[_, y, _, h]| [y, h]).unwrap_or_default();
-            let ([page, room], [top, height]) = (place(&page_key(u.s.active_hub)), place(&key_of(hub)));
-            let above: f32 = heights[..at].iter().sum();
-            let reach = [-above, heights[at + 1..].iter().sum()];
-            let lifted = Carried { hub, dy: 0.0, scrolled: [0.0; 2], top: top - page, height, reach, room, at: None };
-            let hand = if held.as_ref().is_some_and(|(held, _)| *held == at) { Cursor::Grabbing } else { Cursor::Grab };
-            let icon = icon.key(format!("handle-{}", hub.slug())).cursor(hand);
-            icon.on_press(move |s: &mut AppState| {
+            moving.handle(u, at, icon).on_press(move |s: &mut AppState| {
                 if !s.dropped {
                     s.lead(&Found::page(hub), &format!("open-{}", hub.slug()));
                 }
             })
-            .on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
-                Phase::Down => {}
-                Phase::Move => {
-                    if s.carried.is_some() || d.dy.abs() > DRAG {
-                        let from = s.scrolled.get()[0];
-                        let held = s.carried.get_or_insert(Carried { scrolled: [from; 2], ..lifted });
-                        held.dy = d.dy / zoom;
-                        // The others step aside. This one is where the pointer is.
-                        tx.animated();
-                    }
-                }
-                Phase::Up => {
-                    let Some(held) = s.carried.take() else { return };
-                    s.dropped = true;
-                    if !d.cancelled() {
-                        s.place_favorite(at, carried(&heights, at, held.by()).0);
-                    }
-                }
-            })
         };
         let link = moved_page(u, &key, hub, link_row_by(u, hub, handle)).min_w(0.0).grow(1.0);
-        let mut row = row().key(key).w_full().center_y().child(link).on_key(
-            move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-                let by = match ev.key {
-                    Key::Up => -1,
-                    Key::Down => 1,
-                    _ => return false,
-                };
-                if ev.mods != (Mods { alt: true, ..Mods::default() }) {
-                    return false;
-                }
-                s.move_favorite(hub, by);
-                tx.scroll_into_view(format!("favorite-{}", hub.slug()));
-                true
-            },
-        );
-        if let Some((held, from_own)) = &held {
-            row = row.offset(0.0, from_own[at]);
-            if *held == at {
-                row = row
-                    .offset_motion(Anim::INSTANT)
-                    .raise()
-                    .radius(u.p.corner(radius::CONTROL))
-                    .fill(u.p.menu)
-                    .shadow(4.0, 12.0, u.p.t.shadow);
-            }
-        }
+        let row = row().key(key).w_full().center_y().child(link).on_key(by_keys(move |s, by, tx| {
+            s.move_favorite(hub, by);
+            tx.scroll_into_view(format!("favorite-{}", hub.slug()));
+        }));
+        let row = moving.place(u.p, at, row);
         if !own_page {
             return row;
         }
@@ -1080,12 +998,12 @@ fn dock(u: &Ui, scale: f32, (bar, thick): (&str, f32)) -> Option<El> {
     let (icon, around) = (36.0 * scale, 6.0 * scale);
     let place = |i: usize| el().key(format!("app-{i}")).size(icon, icon);
     let plain = |i| place(i).radius(3.5).fill(p.t.text_secondary);
-    let (pinned, apps) = (s.metrics.table::<DockPinnedRow>(), s.metrics.table::<AppsInstalledRow>());
+    let (pinned, apps) = (s.docked(), s.metrics.table::<AppsInstalledRow>());
     let known = !pinned.is_empty() || s.metrics.get(Metric::DockPinned).state == State::Ok;
     let count = if known { (pinned.len() + 1).min(MOST) } else { APPS };
     let app = |i: usize| {
         let of = i.checked_sub(1).and_then(|i| pinned.get(i));
-        let file = of.and_then(|of| apps.iter().find(|app| app.id == of.id)).map(|app| &*app.icon);
+        let file = of.and_then(|of| apps.iter().find(|app| app.id == *of)).map(|app| &*app.icon);
         file.and_then(|file| app_icon(u.s, file, place(i))).unwrap_or_else(|| plain(i))
     };
     let shelf = if upright { col() } else { row() };
@@ -1316,29 +1234,4 @@ fn machine(u: &Ui) -> El {
     // Many names need two lines on a narrow page. The room is there before the name is, or all below would move.
     let hero = row().key("hero").padding(18.0).gap(18.0).center_y().min_h(if u.narrow() { 100.0 } else { 0.0 });
     card(p).key("hero-card").child(hero.child(glyph).child(identity))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Whoever is dragged past the middle of another takes its place, however high they are, and nobody leaves
-    /// the list.
-    #[test]
-    fn rows_step_aside_for_the_one_that_is_dragged() {
-        let heights = [40.0, 60.0, 80.0];
-        for (at, by, to, from_own) in [
-            (0, 0.0, 0, [0.0, 0.0, 0.0]),
-            (0, 29.0, 0, [29.0, 0.0, 0.0]),
-            (0, 31.0, 1, [31.0, -40.0, 0.0]),
-            (0, 101.0, 2, [101.0, -40.0, -40.0]),
-            (0, 900.0, 2, [140.0, -40.0, -40.0]),
-            (0, -50.0, 0, [0.0, 0.0, 0.0]),
-            (1, -21.0, 0, [60.0, -21.0, 0.0]),
-            (2, -81.0, 0, [80.0, 80.0, -81.0]),
-            (2, -900.0, 0, [80.0, 80.0, -100.0]),
-        ] {
-            assert_eq!(carried(&heights, at, by), (to, from_own.to_vec()), "{at} by {by}");
-        }
-    }
 }

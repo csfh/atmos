@@ -386,7 +386,8 @@ impl Call {
             | Action::NetworkVpn
             | Action::DisplaysSetMode
             | Action::DisplaysSetScale
-            | Action::DisplaysSetRotation => self.key(),
+            | Action::DisplaysSetRotation
+            | Action::DockMove => self.key(),
             // One of the same name may be the user's own.
             Action::ServicesEnable | Action::ServicesDisable => format!("services at start {:?}", self.args),
             // Its file has another name while it is off.
@@ -764,6 +765,11 @@ impl Feed {
     pub fn asked(&self, choice: &Call) -> Option<&Call> {
         let subject = choice.subject()?;
         self.asked.iter().find(|asked| asked.subject == subject && self.counts(asked)).map(|asked| &asked.call)
+    }
+
+    /// All that [`Feed::asked`] would answer, the last one at the end.
+    pub fn all_asked(&self) -> impl Iterator<Item = &Call> {
+        self.asked.iter().filter(|asked| self.counts(asked)).map(|asked| &asked.call)
     }
 
     fn counts(&self, asked: &Asked) -> bool {

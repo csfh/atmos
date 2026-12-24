@@ -104,7 +104,7 @@ pub(super) fn titled(slug: &str) -> String {
 /// Why something isn't there. Most reasons say it all: "No battery", "Night light is off". What names a
 /// program or a file is about how it was looked for, and doesn't.
 pub fn absent(reason: &str) -> String {
-    let within = ["Atmos service", "no such file", "is not installed", "is not running"];
+    let within = ["Atmos service", "no such file", "doesn't exist", "is not installed", "is not running"];
     if within.iter().any(|part| reason.contains(part)) {
         return format!("Not available: {reason}");
     }

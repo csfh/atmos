@@ -357,6 +357,27 @@ fn a_typed_path_is_explained() {
     }
 }
 
+/// What is wrong with a path that was typed is told at its field.
+#[test]
+fn a_wrong_path_is_marked() {
+    let save = "omafile.save button";
+    for why in ["~/shut/a.md doesn't exist", "access to ~/shut/a.md was denied", "access to ~/shut was denied"] {
+        let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        // The desktop refuses, as here a second one.
+        press(&mut rt, save);
+        rt.state.choosing = false;
+        press(&mut rt, save);
+        rt.state.field("dialog-file").text = "~/shut/a.md".into();
+        press(&mut rt, "dialog-accept");
+        rt.state.metrics.answer(1_000_001, Err(why.into()));
+        rt.invalidate();
+        settle(&mut rt);
+        let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("it closed") };
+        assert!(matches!(&dialog.step, Step::Refused(said, Some("file")) if said == why), "{why}");
+    }
+}
+
 /// A report goes where one likes. Where the desktop has no dialog for files, the path is typed.
 #[test]
 fn a_report_is_saved_where_one_likes() {

@@ -166,7 +166,7 @@ func put(h *Host, text string) (string, error) {
 			continue
 		}
 		if err := h.Change(name, want); err != nil {
-			problems = append(problems, strings.ReplaceAll(strings.ReplaceAll(name, ".", " "), "_", " ")+" ("+err.Error()+")")
+			problems = append(problems, strings.ReplaceAll(strings.ReplaceAll(name, ".", " "), "_", " ")+" ("+Why(err)+")")
 			continue
 		}
 		changed++

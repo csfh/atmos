@@ -302,7 +302,7 @@ func (s *session) change(req protocol.Request, do func() (string, error)) {
 	d.changing.Go(func() {
 		said, err := do()
 		if err != nil {
-			s.send(protocol.Err(req.ID, metric.Code(err), err.Error()))
+			s.send(protocol.Err(req.ID, metric.Code(err), metric.Why(err)))
 			return
 		}
 		s.send(protocol.OK(req.ID, map[string]any{"said": said}))
@@ -360,7 +360,7 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 			}
 			found, err := d.Store.History(req.Names[0], time.UnixMilli(req.Since), to, min(points, 2000))
 			if err != nil {
-				bad("unavailable", err.Error())
+				bad("unavailable", metric.Why(err))
 				return
 			}
 			s.send(protocol.OK(req.ID, map[string]any{"history": found}))
@@ -373,7 +373,7 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 		}
 		go func() {
 			if err := d.engine.Collect(on); err != nil {
-				bad("unavailable", err.Error())
+				bad("unavailable", metric.Why(err))
 				return
 			}
 			s.send(protocol.OK(req.ID, map[string]any{"collecting": on}))
@@ -382,7 +382,7 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 		go func() {
 			changed, err := d.Store.Changed()
 			if err != nil {
-				bad("unavailable", err.Error())
+				bad("unavailable", metric.Why(err))
 				return
 			}
 			s.send(protocol.OK(req.ID, map[string]any{"changed": changed}))

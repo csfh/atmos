@@ -465,7 +465,7 @@ func after(last Reading, at time.Time, o outcome) Reading {
 		return Reading{Name: last.Name, State: OK, At: at.UnixMilli(), Values: maps.Clone(o.values), Rows: o.rows, Options: o.options}
 	}
 	next := last
-	next.State, next.Reason = stateOf(o.err), o.err.Error()
+	next.State, next.Reason = stateOf(o.err), Why(o.err)
 	if last.At != 0 {
 		next.State = Stale
 	}

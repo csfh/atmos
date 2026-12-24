@@ -262,16 +262,23 @@ impl AppState {
     }
 
     /// Whether a refusal is about what was typed in this field: "a name is ...", "the password is
-    /// incorrect", or that name itself, also as in "no network called ... is in range".
+    /// incorrect", or that name itself, also as in "no network called ... is in range" and "access to
+    /// ~/a was denied" for a file there.
     fn is_about(&self, reason: &str, field: &Field) -> bool {
         let called = if field.label.is_empty() { "name" } else { field.label }.to_lowercase();
         let typed = self.typed(&field.key()).trim();
+        let said = format!("{reason} ");
+        // A path, and the folders that it is in.
+        let path = Path::new(if typed.contains('/') { typed } else { "" });
+        let mut within = path.ancestors().filter(|part| part.components().count() > 1);
         let begins = |with: &str| reason.strip_prefix(with).is_some_and(|rest| rest.starts_with(' '));
         begins(&format!("a {called}"))
             || begins(&format!("the {called}"))
             || (!field.secret
                 && !typed.is_empty()
-                && (begins(typed) || format!("{reason} ").contains(&format!(" called {typed} "))))
+                && (begins(typed)
+                    || said.contains(&format!(" called {typed} "))
+                    || within.any(|part| said.contains(&format!(" {} ", part.display())))))
     }
 
     /// Closes the open dialog once what it asked for is done, or has it say why it isn't. Says

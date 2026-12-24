@@ -246,6 +246,9 @@ page! { BAR
         Item::Note(MOVE_APPS),
         list(&[M::DockPinned, M::AppsInstalled, M::DockApps], lists::docked, "No apps in the dock").item(),
     ]
+    "Troubleshooting" [
+        run(Action::BarRestart, "Restart the bar and dock", "Also restarts notifications and the wallpaper. Your programs keep running.", "Restart").item(),
+    ]
 }
 
 page! { NOTIFICATIONS
@@ -322,6 +325,9 @@ page! { SOUND
         set(M::AudioMicrophoneVolume, "Microphone volume", ""),
         set(M::AudioMicrophoneMuted, "Mute microphone", ""),
         run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
+    ]
+    "Troubleshooting" [
+        run(Action::AudioRestart, "Restart audio", "Use this when sound stops working. Anything that is playing is interrupted.", "Restart").item(),
     ]
     "Related" [Item::Link(Hub::Capture), Item::Link(Hub::Bluetooth)]
 }

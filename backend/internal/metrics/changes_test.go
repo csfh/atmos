@@ -74,7 +74,7 @@ var changes = []change{
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
 	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},
 	{"appearance.add_wallpaper", args{"file": "/data/me.png"}}, {"appearance.add_wallpaper", args{"file": "/data/my_dog.jpg"}},
-	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}}, {"atmos.reset", args{}}, {"audio.test", args{}}, {"audio.test_microphone", args{}}, {"notifications.clear", args{}}, {"notifications.test", args{}},
+	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}}, {"atmos.reset", args{}}, {"audio.test", args{}}, {"audio.test_microphone", args{}}, {"audio.restart", args{}}, {"bar.restart", args{}}, {"notifications.clear", args{}}, {"notifications.test", args{}},
 	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}}, {"profiles.restore", args{"as": "nothing"}},
 	{"power.lock", args{}}, {"power.suspend", args{}}, {"power.restart", args{}}, {"power.log_out", args{}}, {"power.shut_down", args{}},
 	{"profiles.save", args{"name": "Evening"}}, {"profiles.update", args{"name": "Day"}}, {"profiles.use", args{"name": "Night"}}, {"profiles.remove", args{"name": "Night"}},

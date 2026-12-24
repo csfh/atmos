@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ea92d45fbb4b";
+pub const CATALOGUE: &str = "326f11ff3935";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1343,8 +1343,10 @@ pub enum Action {
     AppsOpen,
     AppsSetStartup,
     AtmosReset,
+    AudioRestart,
     AudioTest,
     AudioTestMicrophone,
+    BarRestart,
     BluetoothConnect,
     BluetoothDisconnect,
     BluetoothForget,
@@ -1427,8 +1429,10 @@ impl Action {
         Action::AppsOpen,
         Action::AppsSetStartup,
         Action::AtmosReset,
+        Action::AudioRestart,
         Action::AudioTest,
         Action::AudioTestMicrophone,
+        Action::BarRestart,
         Action::BluetoothConnect,
         Action::BluetoothDisconnect,
         Action::BluetoothForget,
@@ -1511,8 +1515,10 @@ impl Action {
             Action::AppsOpen => "apps.open",
             Action::AppsSetStartup => "apps.set_startup",
             Action::AtmosReset => "atmos.reset",
+            Action::AudioRestart => "audio.restart",
             Action::AudioTest => "audio.test",
             Action::AudioTestMicrophone => "audio.test_microphone",
+            Action::BarRestart => "bar.restart",
             Action::BluetoothConnect => "bluetooth.connect",
             Action::BluetoothDisconnect => "bluetooth.disconnect",
             Action::BluetoothForget => "bluetooth.forget",

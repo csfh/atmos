@@ -56,6 +56,7 @@ func init() {
 	Offer(Action{Name: "audio.test", Run: func(h *Host, _ Args) (string, error) {
 		return "", play(h, 2, testSound())
 	}})
+	Offer(Action{Name: "audio.restart", Run: restartAudio})
 	Offer(Action{Name: "audio.test_microphone", Run: func(h *Host, _ Args) (string, error) {
 		// It is in memory only. What records doesn't end well by itself, so the shell takes as much as
 		// is needed.
@@ -71,6 +72,19 @@ func init() {
 		}
 		return "", play(h, 1, said)
 	}})
+}
+
+// restartAudio starts the programs that play sound anew. Only for a USB device that is stuck does the command need
+// a password, which it can ask for in a terminal alone. Its own words on that are for one, too.
+func restartAudio(h *Host, _ Args) (string, error) {
+	const restart = "omarchy-restart-audio"
+	if !h.Has(restart) {
+		return "", Absent("this version of Omarchy can't restart audio")
+	}
+	if _, err := h.Do(Do{Name: restart, Within: 2 * time.Minute}); err != nil {
+		return "", errors.New("sound still doesn't work. Unplug USB speakers and headsets, plug them in again, and try once more")
+	}
+	return "", nil
 }
 
 // play plays samples of 16 bits on what is chosen for sound.

@@ -83,6 +83,11 @@ func init() {
 		},
 		Write: func(h *Host, on bool) error { return h.Run("omarchy-shell", "notifications", "setDnd", onOff(on)) },
 	})
+	// The command waits until the new one is there. Many plugins take it a while.
+	Offer(Action{Name: "bar.restart", Run: func(h *Host, _ Args) (string, error) {
+		_, err := h.Do(Do{Name: "omarchy-restart-shell", Within: 3 * time.Minute})
+		return "", err
+	}})
 	Offer(Action{Name: "notifications.test", Run: func(h *Host, _ Args) (string, error) {
 		return "", h.Run("omarchy-notification-send", "Atmos", "This is what a notification looks like.")
 	}})

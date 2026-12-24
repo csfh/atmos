@@ -869,6 +869,12 @@ $ pw-play --raw --format s16 --rate 48000 --channels 2 -
 $ sh -c pw-record --raw --format s16 --rate 48000 --channels 1 - | head -c 288000
 $ pw-play --raw --format s16 --rate 48000 --channels 1 -
 
+## audio.restart []
+$ omarchy-restart-audio
+
+## bar.restart []
+$ omarchy-restart-shell
+
 ## notifications.clear []
 $ omarchy-shell notifications dismissAll
 

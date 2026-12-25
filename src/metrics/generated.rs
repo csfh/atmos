@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ce158549c6ba";
+pub const CATALOGUE: &str = "2e8c192a7711";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -215,6 +215,8 @@ pub enum Metric {
     InputAcceleration,
     /// `input.caps_lock`, a choice
     InputCapsLock,
+    /// `input.compose`, a table
+    InputCompose,
     /// `input.devices`, a table
     InputDevices,
     /// `input.disable_while_typing`, a toggle
@@ -544,6 +546,7 @@ impl Metric {
         Metric::IdleSuspendInMenu,
         Metric::InputAcceleration,
         Metric::InputCapsLock,
+        Metric::InputCompose,
         Metric::InputDevices,
         Metric::InputDisableWhileTyping,
         Metric::InputLayout,
@@ -745,6 +748,7 @@ impl Metric {
             Metric::IdleSuspendInMenu => "idle.suspend_in_menu",
             Metric::InputAcceleration => "input.acceleration",
             Metric::InputCapsLock => "input.caps_lock",
+            Metric::InputCompose => "input.compose",
             Metric::InputDevices => "input.devices",
             Metric::InputDisableWhileTyping => "input.disable_while_typing",
             Metric::InputLayout => "input.layout",
@@ -947,6 +951,7 @@ impl Metric {
             Metric::IdleSuspendInMenu => Kind::Toggle,
             Metric::InputAcceleration => Kind::Choice,
             Metric::InputCapsLock => Kind::Choice,
+            Metric::InputCompose => Kind::Table,
             Metric::InputDevices => Kind::Table,
             Metric::InputDisableWhileTyping => Kind::Toggle,
             Metric::InputLayout => Kind::Choice,
@@ -1499,6 +1504,9 @@ pub enum Action {
     IdleEditScreensaver,
     IdleRestoreScreensaver,
     IdleShowScreensaver,
+    InputAddCompose,
+    InputChangeCompose,
+    InputRemoveCompose,
     KeysAddShortcut,
     KeysChangeShortcut,
     KeysRemoveShortcut,
@@ -1625,6 +1633,9 @@ impl Action {
         Action::IdleEditScreensaver,
         Action::IdleRestoreScreensaver,
         Action::IdleShowScreensaver,
+        Action::InputAddCompose,
+        Action::InputChangeCompose,
+        Action::InputRemoveCompose,
         Action::KeysAddShortcut,
         Action::KeysChangeShortcut,
         Action::KeysRemoveShortcut,
@@ -1751,6 +1762,9 @@ impl Action {
             Action::IdleEditScreensaver => "idle.edit_screensaver",
             Action::IdleRestoreScreensaver => "idle.restore_screensaver",
             Action::IdleShowScreensaver => "idle.show_screensaver",
+            Action::InputAddCompose => "input.add_compose",
+            Action::InputChangeCompose => "input.change_compose",
+            Action::InputRemoveCompose => "input.remove_compose",
             Action::KeysAddShortcut => "keys.add_shortcut",
             Action::KeysChangeShortcut => "keys.change_shortcut",
             Action::KeysRemoveShortcut => "keys.remove_shortcut",
@@ -1856,6 +1870,9 @@ impl Action {
             Action::HooksRemove => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
+            Action::InputAddCompose => &[("keys", "text", true), ("text", "text", true)],
+            Action::InputChangeCompose => &[("was", "text", true), ("keys", "text", true), ("text", "text", true)],
+            Action::InputRemoveCompose => &[("keys", "text", true)],
             Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],
             Action::KeysChangeShortcut => &[("was", "text", true), ("keys", "text", true), ("name", "text", true), ("command", "text", true)],
             Action::KeysRemoveShortcut => &[("keys", "text", true)],
@@ -2223,6 +2240,18 @@ pub struct HooksScriptsRow {
 
 impl Row for HooksScriptsRow {
     const METRIC: Metric = Metric::HooksScripts;
+}
+
+/// A row of `input.compose`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct InputComposeRow {
+    pub keys: String,
+    pub text: String,
+    pub own: bool,
+}
+
+impl Row for InputComposeRow {
+    const METRIC: Metric = Metric::InputCompose;
 }
 
 /// A row of `input.devices`.

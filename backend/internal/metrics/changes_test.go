@@ -65,6 +65,8 @@ var changes = []change{
 	{"dock.pin", args{"id": "firefox"}}, {"dock.pin", args{"id": "firefox", "at": 1.0}}, {"dock.pin", args{"id": "gone", "at": 0.0}}, {"dock.unpin", args{"id": "org.x.Paint"}}, {"dock.move", args{"id": "org.x.Paint", "at": 1.0}},
 	{"bar.set_widget", args{"id": "omarchy.clock", "on": false}}, {"bar.set_widget", args{"id": "omarchy.clock", "on": true}}, {"bar.set_widget", args{"id": "omarchy.media", "on": true}},
 	{"bar.set_widget", args{"id": "omarchy.spacer", "on": false}}, {"bar.set_widget", args{"id": "--help", "on": true}},
+	{"input.add_compose", args{"keys": "omw", "text": `On my "way"`}}, {"input.change_compose", args{"was": "Space n", "keys": "space n", "text": "Anna"}},
+	{"input.remove_compose", args{"keys": "Space n"}}, {"input.add_compose", args{"keys": "m s", "text": "ms"}},
 	{"keys.add_shortcut", args{"keys": "super shift r", "name": "System monitor", "command": `xdg-terminal-exec -e "btop"`}},
 	{"keys.add_shortcut", args{"keys": "super enter", "name": "Terminal", "command": "foot"}}, {"keys.remove_shortcut", args{"keys": "Super + Enter"}},
 	{"keys.change_shortcut", args{"was": "Super + Enter", "keys": "super r", "name": "Terminal", "command": "foot"}},

@@ -1,0 +1,8 @@
+include "%L"
+
+# Emoji
+<Multi_key> <m> <s> : "😄" # smile
+<Multi_key> <m> <1> : "💯" # 100%
+
+# Typography
+<Multi_key> <space> <space> : "—"

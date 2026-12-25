@@ -159,6 +159,14 @@ pub enum Asks {
     Save(&'static str),
 }
 
+impl Dialog {
+    /// Whether the keys asked for are those of a shortcut of the desktop.
+    pub(super) fn is_for_a_shortcut(&self) -> bool {
+        let shortcut = [Action::KeysAddShortcut, Action::KeysChangeShortcut];
+        matches!(&self.target, Target::Run(call) if shortcut.contains(&call.action))
+    }
+}
+
 impl AppState {
     pub fn ask(&mut self, dialog: Dialog) {
         for (i, field) in dialog.fields.iter().enumerate() {
@@ -249,6 +257,9 @@ impl AppState {
     /// What the keys typed for a shortcut do already, unless they are its own.
     pub fn taken_keys(&self, dialog: &Dialog) -> Option<String> {
         let (Target::Run(call), Step::Asking | Step::Missing) = (&dialog.target, &dialog.step) else { return None };
+        if !dialog.is_for_a_shortcut() {
+            return None;
+        }
         let field = dialog.fields.iter().find(|field| field.name == "keys")?;
         let keys = pages::combination(self.typed(&field.key()))?;
         if call.args.iter().any(|(name, was)| *name == "was" && *was == *keys) {
@@ -301,6 +312,9 @@ impl AppState {
                     Action::AppsAddTerminal | Action::AppsAddWeb => self.add_app(&call),
                     Action::KeysAddShortcut | Action::KeysChangeShortcut | Action::KeysRemoveShortcut => {
                         self.change_shortcut(&call);
+                    }
+                    Action::InputAddCompose | Action::InputChangeCompose | Action::InputRemoveCompose => {
+                        self.change_sequence(&call);
                     }
                     Action::OmafileUse => self.run_on_file(&call),
                     // What a switch does can be taken back as if it hadn't asked.
@@ -475,11 +489,13 @@ impl AppState {
         let table = match call.action {
             Action::AppsAddTerminal | Action::AppsAddWeb => Metric::AppsInstalled,
             Action::EnvironmentSet => Metric::EnvironmentVariables,
+            Action::InputAddCompose => Metric::InputCompose,
             Action::KeysAddShortcut => Metric::KeysShortcuts,
             Action::ProfilesSave => Metric::ProfilesSaved,
             _ => return None,
         };
-        let field = dialog.fields.iter().find(|field| field.name == "name")?;
+        let titled = if call.action == Action::InputAddCompose { "text" } else { "name" };
+        let field = dialog.fields.iter().find(|field| field.name == titled)?;
         let name = self.typed(&field.key()).trim().to_string();
         Some(Added { list: format!("list {}", table.name()), name, new: self.replaces.is_none(), until: None })
     }

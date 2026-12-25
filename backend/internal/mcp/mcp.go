@@ -22,9 +22,9 @@ var spoken = []string{"2024-11-05", "2025-03-26", newest}
 // settings are the same for every user of the machine. Nor may it have the microphone recorded.
 var refused = []string{"security.", "accounts.", "tweaks.", "system.", "capture.recording_sound"}
 
-// private is what an agent may not even read: variables often hold passwords and keys, and reminders are what
-// somebody wrote to themselves.
-var private = []string{"environment.variables", "notifications.reminders"}
+// private is what an agent may not even read: variables often hold passwords and keys, reminders are what somebody
+// wrote to themselves, and the Compose key often types a name or an address.
+var private = []string{"environment.variables", "notifications.reminders", "input.compose"}
 
 // Ask sends one request to atmosd and returns its result.
 type Ask func(op string, fields map[string]any) (any, error)

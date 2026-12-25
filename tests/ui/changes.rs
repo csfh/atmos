@@ -397,6 +397,62 @@ fn a_shortcut_is_taken_back() {
     assert!(has(&rt, "The shortcut “Files” is removed"), "{:?}", texts(&rt));
 }
 
+/// A sequence of the Compose key goes back as well. Only one's own have buttons.
+#[test]
+fn a_compose_sequence_is_taken_back() {
+    let mut s = machine(Hub::Input);
+    let rows = json!({"state": "ok", "at": 1, "rows": [
+        {"keys": "Space n", "text": "Ann", "own": true}, {"keys": "m s", "text": "😄", "own": false},
+    ]});
+    s.metrics.put(Metric::InputCompose, serde_json::from_value(rows).unwrap());
+    let mut rt = app(s, (1040.0, 3000.0));
+    rt.poll = Some(atmos::live::poll);
+    let mut id = 1_000_000;
+    let mut sent = |rt: &mut Runtime<AppState>, action: &str, value: serde_json::Value| {
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        assert_eq!(all, [json!({"op": "actions.run", "key": action, "value": value, "id": all[0]["id"]})]);
+        id += 1;
+        rt.state.metrics.answer(id, Ok(String::new()));
+        rt.invalidate();
+        settle(rt);
+    };
+    assert!(rt.find("list input.compose Space n button 1").is_some());
+    assert!(rt.find("list input.compose m s button 0").is_none());
+    for (does, told) in [("omarchy", "Press the Compose key first"), ("escape", "If you have no Compose key yet")] {
+        rt.state.metrics.put(Metric::InputCapsLock, single(State::Ok, Value::Text(does.into())));
+        rt.invalidate();
+        settle(&mut rt);
+        let notes: Vec<_> =
+            texts(&rt).into_iter().filter(|t| t.contains("Compose key") && !t.contains("turns")).collect();
+        assert!(notes.len() == 1 && notes[0].starts_with(told), "{notes:?}");
+    }
+
+    press(&mut rt, "list input.compose Space n button 0");
+    assert!(!rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "Anna");
+    press(&mut rt, "dialog-accept");
+    let change = |was: &str, text: &str| json!({"was": was, "keys": "Space n", "text": text});
+    sent(&mut rt, "input.change_compose", change("Space n", "Anna"));
+    press(&mut rt, "take-back");
+    sent(&mut rt, "input.change_compose", change("Space n", "Ann"));
+
+    press(&mut rt, "list input.compose Space n button 1");
+    press(&mut rt, "dialog-accept");
+    sent(&mut rt, "input.remove_compose", json!({"keys": "Space n"}));
+    press(&mut rt, "take-back");
+    sent(&mut rt, "input.add_compose", json!({"keys": "Space n", "text": "Ann"}));
+
+    press(&mut rt, "input.add_compose button");
+    write(&mut rt, "omw");
+    key(&mut rt, Key::Tab);
+    write(&mut rt, "On my way");
+    press(&mut rt, "dialog-accept");
+    sent(&mut rt, "input.add_compose", json!({"keys": "omw", "text": "On my way"}));
+    press(&mut rt, "take-back");
+    sent(&mut rt, "input.remove_compose", json!({"keys": "omw"}));
+}
+
 /// Adding, changing and removing a variable can be taken back, and leaves what was changed before.
 #[test]
 fn a_variable_is_taken_back() {

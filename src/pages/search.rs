@@ -163,6 +163,8 @@ const ALSO: &[(&str, &str)] = &[
     ("accessibility.reduce_motion", "animations"),
     ("accessibility.cursor_size", "mouse pointer bigger larger"),
     ("accessibility.zoom", "magnifier"),
+    ("input.add_compose", "emoji smiley snippet signature type phrase xcompose"),
+    ("list input.compose", "emoji smiley"),
     ("list input.devices", "usb input mouse keyboard"),
     // Device
     ("list bluetooth.devices", "battery mouse keyboard headphones headset earbuds controller"),
@@ -1345,7 +1347,7 @@ mod tests {
             ("projector", Hub::Displays, "Displays"),
             ("flatpak", Hub::Software, "Software"),
             ("gtk", Hub::Appearance, "Accent color"),
-            ("compose", Hub::Input, "Caps Lock key"),
+            ("compose", Hub::Input, "Compose sequences"),
             ("ctrl", Hub::Input, "Caps Lock key"),
             ("tailscale", Hub::Network, "VPN"),
             ("currency", Hub::System, "Date and number format"),

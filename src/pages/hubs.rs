@@ -59,6 +59,10 @@ pub fn of(hub: Hub) -> &'static [Section] {
 /// Only shown where there are several.
 pub const MOVE_APPS: &str = "Drag an app by its icon to move it, or right-click it.";
 
+/// How to type a sequence, with a Compose key and without one.
+pub const COMPOSE: &str = "Press the Compose key first, and then the keys shown, one after another.";
+pub const NO_COMPOSE: &str = "If you have no Compose key yet, choose it for the Caps Lock key above.";
+
 /// Only shown where the list has a search.
 pub const BY_KEYS: &str = "To see what a key combination does, search for its keys, such as Super + W.";
 
@@ -331,6 +335,16 @@ page! { INPUT
         set(M::InputNumlock, "Turn on Num Lock at startup", ""),
     ]
     "Connected devices" [list(&[M::InputDevices], lists::devices, "No devices").item()]
+    "Compose sequences" [
+        run(Action::InputAddCompose, "Add a sequence", "Types a symbol or a line of text. Sequences you add are listed first.", "Add")
+            .fields(&[
+                Field::new("keys", "Keys").example("Space n"),
+                Field::new("text", "Text").example("name@example.com"),
+            ]).item(),
+        Item::Note(COMPOSE),
+        Item::Note(NO_COMPOSE),
+        list(&[M::InputCompose], lists::sequences, "No sequences").find("Search sequences").item(),
+    ]
     "Related" [Item::Link(Hub::Accessibility)]
 }
 
@@ -543,7 +557,7 @@ page! { DEFAULTS
 
 page! { AGENTIC
     "Coding agents" [
-        Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables or reminders, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
+        Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables, reminders, or Compose sequences, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
         list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").heads("Coding agent", Switches("Connected")).item(),
     ]
     "Related" [Item::Link(Hub::Defaults), Item::Link(Hub::Changes)]

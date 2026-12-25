@@ -101,6 +101,7 @@
   "idle.suspend_in_menu": {"values":{"":true}},
   "input.acceleration": {"values":{"":"default"}},
   "input.caps_lock": {"values":{"":"escape"}},
+  "input.compose": {"rows":[{"keys":"Space n","own":true,"text":"Ann"},{"keys":"Space e","own":true,"text":"ann@example.org"},{"keys":"m s","own":false,"text":"😄"},{"keys":"m 1","own":false,"text":"💯"},{"keys":"Space Space","own":false,"text":"—"}]},
   "input.devices": {"rows":[{"id":"at-translated-set-2-keyboard","kind":"Keyboard","name":"At Translated Set 2 Keyboard"},{"id":"pixa3854:00-touchpad","kind":"Touchpad","name":"Pixa3854:00 Touchpad"}]},
   "input.disable_while_typing": {"values":{"":true}},
   "input.layout": {"values":{"":"us,dk"},"options":[{"value":"dk","label":"Danish"},{"value":"us","label":"English (US)"},{"value":"us,dk","label":"English (US), Danish"}]},

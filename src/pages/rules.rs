@@ -1,6 +1,6 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
-use super::hubs::{BY_KEYS, KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
+use super::hubs::{BY_KEYS, COMPOSE, KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS, NO_COMPOSE};
 use super::{Button, Found, SEARCHED, absent};
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, DisksMountedRow, DisplaysConnectedRow, InputDevicesRow, Metric, State};
@@ -143,12 +143,20 @@ fn few_shortcuts(s: &AppState) -> bool {
     now.rows.len() <= SEARCHED || now.rows.len() <= 2 * SEARCHED && super::lists::shortcuts(s).len() <= SEARCHED
 }
 
+/// Whether Caps Lock is the Compose key, by itself or with Shift.
+fn composes(s: &AppState) -> bool {
+    // Until it is known, as Omarchy has it.
+    s.metrics.get(Metric::InputCapsLock).text().is_none_or(|does| does == "omarchy")
+}
+
 /// Whether a note has nothing to be about, so that it is left out: a single app of the dock can't be moved, and
 /// among several displays a workspace needs one before it can be kept open.
 pub fn is_idle(s: &AppState, note: &str) -> bool {
     match note {
         MOVE_APPS => {}
         BY_KEYS => return few_shortcuts(s),
+        COMPOSE => return !composes(s),
+        NO_COMPOSE => return composes(s),
         KEEP_OPEN => return !has_one_display(s),
         KEEP_OPEN_ON => return has_one_display(s),
         _ => return false,

@@ -3,13 +3,29 @@
 use std::collections::HashMap;
 
 use super::entries;
-use crate::metrics::{Action, Call, InputDevicesRow, KeysShortcutsRow};
+use crate::metrics::{Action, Call, InputComposeRow, InputDevicesRow, KeysShortcutsRow};
 use crate::pages::{Button, Entry, Mark};
 use crate::state::{AppState, Field};
 use crate::ui::kit::beside;
 
 pub fn devices(s: &AppState) -> Vec<Entry> {
     entries(s, |r: InputDevicesRow| Entry::new(r.id, r.name).value(r.kind.clone()).mark(Mark::Device(r.kind)))
+}
+
+/// What the Compose key types. Those in the file of whoever sits here can be changed.
+pub fn sequences(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: InputComposeRow| {
+        let entry = Entry::new(r.keys.clone(), r.text.clone()).keys(r.keys.replace(' ', " + "));
+        if !r.own {
+            return entry;
+        }
+        let change = Call::new(Action::InputChangeCompose).with("was", r.keys.clone());
+        let change = Button::run("Change", change.with("keys", r.keys.clone()).with("text", r.text));
+        let remove = Button::run("Remove", Call::new(Action::InputRemoveCompose).with("keys", r.keys));
+        entry
+            .button(change.field(Field::new("keys", "Keys")).field(Field::new("text", "Text")))
+            .button(remove.confirm("The keys then no longer type this."))
+    })
 }
 
 pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {

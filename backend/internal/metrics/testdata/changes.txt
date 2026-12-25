@@ -708,6 +708,28 @@ refused: there is no widget omarchy.spacer
 ## bar.set_widget [id:--help on:true]
 refused: there is no widget --help
 
+## input.add_compose [keys:omw text:On my "way"]
+logs: omw
+$ omarchy-restart-xcompose
+/home/user/.XCompose
+  +<Multi_key> <o> <m> <w> : "On my \"way\""
+
+## input.change_compose [keys:space n text:Anna was:Space n]
+logs: space n
+$ omarchy-restart-xcompose
+/home/user/.XCompose
+  -<Multi_key> <space> <n> : "Ann"   # my name
+  +<Multi_key> <space> <n> : "Anna"   # my name
+
+## input.remove_compose [keys:Space n]
+logs: Space n
+$ omarchy-restart-xcompose
+/home/user/.XCompose
+  -<Multi_key> <space> <n> : "Ann"   # my name
+
+## input.add_compose [keys:m s text:ms]
+refused: the keys m s already type 😄
+
 ## keys.add_shortcut [command:xdg-terminal-exec -e "btop" keys:super shift r name:System monitor]
 logs: System monitor
 /home/user/.config/hypr/atmos.lua

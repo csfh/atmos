@@ -37,8 +37,8 @@ Press `/` in the window to search pages and settings.
 ### Coding agents
 
 The Agentic page connects Claude Code, Codex, Gemini and Cursor to `atmos mcp`, an MCP server. An agent can
-read what the pages show, except environment variables and reminders, and change most settings. It can't
-change security, accounts, kernel or system settings.
+read what the pages show, except environment variables, reminders and Compose sequences, and change most
+settings. It can't change security, accounts, kernel or system settings.
 
 ## How it works
 

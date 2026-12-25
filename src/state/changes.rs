@@ -5,7 +5,7 @@ use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosTrialsRow, Call, DisplaysConnectedRow, DockPinnedRow, End,
-    EnvironmentVariablesRow, KeysShortcutsRow, Metric, To, Value, Work, WorkspacesRulesRow,
+    EnvironmentVariablesRow, InputComposeRow, KeysShortcutsRow, Metric, To, Value, Work, WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -137,6 +137,32 @@ impl AppState {
             let said = format!("{keys} was added as a shortcut for {name}");
             self.taken.insert(call.key(), (Hub::Keybindings, said));
         }
+    }
+
+    /// Adds, changes, or removes what the Compose key types.
+    pub(super) fn change_sequence(&mut self, call: &Call) {
+        let had = |keys: &str| {
+            let row = self.metrics.table::<InputComposeRow>().into_iter().find(|r| r.keys == keys && r.own);
+            row.map(|r| r.text)
+        };
+        let keys = given(call, "keys").unwrap_or_default();
+        let back = match call.action {
+            Action::InputAddCompose => given(call, "text").map(|text| {
+                (Call::new(Action::InputRemoveCompose).with("keys", keys), text, ["is removed", "is added again"])
+            }),
+            Action::InputChangeCompose => given(call, "was").and_then(|was| {
+                let text = had(&was)?;
+                let back = Call::new(Action::InputChangeCompose).with("was", keys).with("keys", was);
+                Some((back.with("text", text.clone()), text, ["is as it was", "is changed again"]))
+            }),
+            _ => had(&keys).map(|text| {
+                let back = Call::new(Action::InputAddCompose).with("keys", keys).with("text", text.clone());
+                (back, text, ["is added again", "is removed"])
+            }),
+        };
+        let Some((back, text, said)) = back else { return self.metrics.run(call) };
+        let [back_said, said] = said.map(|is| format!("The sequence for “{text}” {is}"));
+        self.change_row(&text, (back, back_said), (call.clone(), said));
     }
 
     /// Adds a hook script. It gets a file of the same name in the folder of its event.

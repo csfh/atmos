@@ -1,0 +1,256 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+// composeFile holds what the Compose key types, besides what it does everywhere.
+const composeFile = ".XCompose"
+
+func init() {
+	Register(Table{
+		Name: "input.compose", On: Files(5*time.Second, composeFile), Key: "keys",
+		Columns: []Column{TextColumn("keys"), TextColumn("text"), FlagColumn("own")},
+		Read:    composed,
+	})
+	keys, text := TextColumn("keys"), TextColumn("text")
+	logs := func(_ *Host, a Args) string { return a.Text("keys") }
+	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text}, Logs: logs,
+		Run: func(h *Host, a Args) (string, error) { return "", compose(h, "", a.Text("keys"), a.Text("text")) }})
+	Offer(Action{Name: "input.change_compose", Queue: "compose", Takes: []Column{TextColumn("was"), keys, text}, Logs: logs,
+		Run: func(h *Host, a Args) (string, error) {
+			return "", compose(h, a.Text("was"), a.Text("keys"), a.Text("text"))
+		}})
+	Offer(Action{Name: "input.remove_compose", Queue: "compose", Takes: []Column{keys}, Logs: logs,
+		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "") }})
+}
+
+var (
+	// A sequence, up to and with its text. What follows is a name for it, or a comment.
+	composeLine = regexp.MustCompile(`^\s*<Multi_key>((?:\s*<\w+>)+)\s*:\s*"((?:[^"\\]|\\.)*)"`)
+	composeKey  = regexp.MustCompile(`<(\w+)>`)
+	composeAlso = regexp.MustCompile(`^\s*include\s+"([^"]+)"`)
+
+	composeText   = strings.NewReplacer(`\\`, `\`, `\"`, `"`)
+	composeQuoted = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+)
+
+// namedKeys are those that are written as words.
+var namedKeys = []string{"Space", "Up", "Down", "Left", "Right", "Tab"}
+
+// keysyms are what X calls the keys that aren't letters or digits.
+var keysyms = map[string]string{
+	"Space": "space", "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right", "Tab": "Tab",
+	"!": "exclam", `"`: "quotedbl", "#": "numbersign", "$": "dollar", "%": "percent", "&": "ampersand", "'": "apostrophe",
+	"(": "parenleft", ")": "parenright", "*": "asterisk", "+": "plus", ",": "comma", "-": "minus", ".": "period", "/": "slash",
+	":": "colon", ";": "semicolon", "<": "less", "=": "equal", ">": "greater", "?": "question", "@": "at",
+	"[": "bracketleft", `\`: "backslash", "]": "bracketright", "^": "asciicircum", "_": "underscore", "`": "grave",
+	"{": "braceleft", "|": "bar", "}": "braceright", "~": "asciitilde",
+}
+
+// composeSyms reads keys as somebody types them, such as "space n" or "omw". It returns X's names of them.
+func composeSyms(typed string) ([]string, error) {
+	var syms []string
+	for _, part := range strings.Fields(typed) {
+		if i := slices.IndexFunc(namedKeys, func(name string) bool { return strings.EqualFold(name, part) }); i >= 0 {
+			syms = append(syms, keysyms[namedKeys[i]])
+			continue
+		}
+		for _, c := range part {
+			switch sym := keysyms[string(c)]; {
+			case sym != "":
+				syms = append(syms, sym)
+			case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+				syms = append(syms, string(c))
+			case c >= 0xa1 && c <= 0xff:
+				syms = append(syms, fmt.Sprintf("U%04X", c))
+			default:
+				return nil, fmt.Errorf("the keys can't include %q", string(c))
+			}
+		}
+	}
+	switch {
+	// One alone would take the place of all that begin with it, such as every accent on an n.
+	case len(syms) < 2:
+		return nil, errors.New("the keys must be at least two")
+	case len(syms) > 9:
+		return nil, errors.New("the keys can't be more than nine")
+	}
+	return syms, nil
+}
+
+// composeShown is how keys are written in the list.
+func composeShown(syms []string) string {
+	names := make([]string, len(syms))
+	for i, sym := range syms {
+		names[i] = sym
+		for name, of := range keysyms {
+			if of == sym {
+				names[i] = name
+			}
+		}
+		var c rune
+		if n, _ := fmt.Sscanf(sym, "U%04X", &c); n == 1 && len(sym) == 5 {
+			names[i] = string(c)
+		}
+	}
+	return strings.Join(names, " ")
+}
+
+type composition struct {
+	syms []string
+	text string
+	own  bool
+}
+
+func (c composition) row() Row {
+	return Row{"keys": composeShown(c.syms), "text": c.text, "own": c.own}
+}
+
+// overlaps is whether only one of two can work: X keeps the later, and drops the other.
+func (c composition) overlaps(syms []string) bool {
+	n := min(len(c.syms), len(syms))
+	return slices.Equal(c.syms[:n], syms[:n])
+}
+
+func readCompose(line string) (composition, bool) {
+	found := composeLine.FindStringSubmatch(line)
+	if found == nil || found[2] == "" {
+		return composition{}, false
+	}
+	c := composition{text: composeText.Replace(found[2])}
+	for _, key := range composeKey.FindAllStringSubmatch(found[1], -1) {
+		c.syms = append(c.syms, key[1])
+	}
+	return c, true
+}
+
+// compositions are those of the file and of what it includes, such as Omarchy's emoji. The thousands that come
+// with X are left out.
+func compositions(h *Host, file string, own bool, depth int) ([]composition, error) {
+	text, err := h.Text(file)
+	if err != nil {
+		return nil, err
+	}
+	var all []composition
+	for line := range strings.Lines(text) {
+		var more []composition
+		if also := composeAlso.FindStringSubmatch(line); also != nil && depth < 4 {
+			name := strings.ReplaceAll(also[1], "%H", h.Home(""))
+			if strings.HasPrefix(name, "/") && !strings.Contains(name, "%") {
+				if more, err = compositions(h, name, false, depth+1); err != nil {
+					return nil, err
+				}
+			}
+		} else if c, ok := readCompose(line); ok {
+			// One with keys that can't be typed in a dialog is only shown.
+			syms, err := composeSyms(composeShown(c.syms))
+			c.own = own && err == nil && slices.Equal(syms, c.syms)
+			more = []composition{c}
+		}
+		for _, c := range more {
+			all = slices.DeleteFunc(all, func(old composition) bool { return old.overlaps(c.syms) })
+			all = append(all, c)
+		}
+	}
+	return all, nil
+}
+
+// composed lists them with the own ones first.
+func composed(h *Host) ([]Row, error) {
+	all, err := compositions(h, h.Home(composeFile), true, 0)
+	var own, others []Row
+	for _, c := range all {
+		if c.own {
+			own = append(own, c.row())
+		} else {
+			others = append(others, c.row())
+		}
+	}
+	return append(own, others...), err
+}
+
+// compose has keys type a text, in place of what was. Without keys, what was only goes.
+func compose(h *Host, was, keys, text string) error {
+	file := h.Home(composeFile)
+	all, err := compositions(h, file, true, 0)
+	if err != nil {
+		return err
+	}
+	var old, syms []string
+	if was != "" {
+		if old, err = composeSyms(was); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(all, func(c composition) bool { return c.own && slices.Equal(c.syms, old) }) {
+			return fmt.Errorf("there is no sequence of yours with the keys %s", composeShown(old))
+		}
+	}
+	if keys != "" || was == "" {
+		if syms, err = composeSyms(keys); err != nil {
+			return err
+		}
+		switch text = strings.TrimSpace(text); {
+		case text == "":
+			return errors.New("the text can't be empty")
+		case strings.ContainsAny(text, "\n\r\x00"):
+			return errors.New("the text can only be one line")
+		case len(text) > 255:
+			return errors.New("the text is too long")
+		}
+		for _, c := range all {
+			switch {
+			case slices.Equal(c.syms, old) || !c.overlaps(syms):
+			case len(c.syms) == len(syms):
+				return fmt.Errorf("the keys %s already type %s", composeShown(syms), c.text)
+			default:
+				return fmt.Errorf("the keys overlap with %s, which type %s", composeShown(c.syms), c.text)
+			}
+		}
+	}
+	var line strings.Builder
+	if syms != nil {
+		line.WriteString("<Multi_key>")
+		for _, sym := range syms {
+			line.WriteString(" <" + sym + ">")
+		}
+		line.WriteString(` : "` + composeQuoted.Replace(text) + `"`)
+	}
+	err = h.Edit(file, func(had string) (string, error) {
+		if had == "" {
+			// A file of one's own is read in place of X's.
+			had = "include \"%L\"\n\n"
+		}
+		if old == nil {
+			if !strings.HasSuffix(had, "\n") {
+				had += "\n"
+			}
+			return had + line.String() + "\n", nil
+		}
+		var out strings.Builder
+		for l := range strings.Lines(had) {
+			if c, ok := readCompose(l); ok && slices.Equal(c.syms, old) {
+				if syms == nil {
+					continue
+				}
+				l = line.String() + l[len(composeLine.FindString(l)):]
+			}
+			out.WriteString(l)
+		}
+		return out.String(), nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := h.Run("omarchy-restart-xcompose"); err != nil {
+		return fmt.Errorf("saved, but it works only after you sign in again: %w", err)
+	}
+	return nil
+}

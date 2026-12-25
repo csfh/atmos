@@ -666,3 +666,28 @@ fn an_app_can_be_uninstalled() {
 fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }
+
+/// The menu of a card does what a press on it and its cross do. What is in use can't be applied again.
+#[test]
+fn a_card_has_a_menu_too() {
+    let mut s = machine(Hub::Appearance);
+    let row = |i: usize| json!({"slug": format!("t{i}"), "name": format!("Theme {i}"), "dark": true, "own": i == 2});
+    s.metrics.put(Metric::AppearanceThemes, Reading { rows: (0..3).map(row).collect(), ..reading(State::Ok, []) });
+    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t0".into())));
+    let mut rt = app(s, (1040.0, 900.0));
+    let clipboard = memory();
+    rt.use_clipboard(&clipboard);
+
+    right_click(&mut rt, "theme-t0");
+    assert_eq!(can(&rt), ["Copy name"]);
+    press(&mut rt, "offer-1");
+    assert_eq!(held(&clipboard), "Theme 0");
+    right_click(&mut rt, "theme-t1");
+    assert_eq!(can(&rt), ["Apply", "Copy name"]);
+    press(&mut rt, "offer-0");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "t1"}));
+    right_click(&mut rt, "theme-t2");
+    assert_eq!(can(&rt), ["Apply", "Copy name", "Remove"]);
+    press(&mut rt, "offer-2");
+    assert!(texts(&rt).contains(&"Remove Theme 2?".into()), "{:?}", texts(&rt));
+}

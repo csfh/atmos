@@ -287,7 +287,7 @@ pub struct Act {
     pub run: Pressing,
 }
 
-type Pressing = Rc<dyn Fn(&mut AppState, &mut Tx)>;
+pub type Pressing = Rc<dyn Fn(&mut AppState, &mut Tx)>;
 
 impl PartialEq for Act {
     fn eq(&self, other: &Act) -> bool {

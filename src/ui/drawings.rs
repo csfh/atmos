@@ -1,5 +1,7 @@
 //! The parts of a page that are more than a row.
 
+use std::rc::Rc;
+
 use rune::color::hex;
 use rune::tok::{TextStyle, motion, space};
 use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, row, text};
@@ -532,8 +534,7 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
     let removal = Call::new(Action::AppearanceRemoveTheme).with("slug", theme.slug.as_str());
     let work = removing(u, &removal, work);
     // The one in use stays.
-    let remove = (theme.own && !on)
-        .then(|| remove_button(u, &key, &theme.name, "The theme's folder is moved to the trash.", removal));
+    let remove = (theme.own && !on).then(|| ("The theme's folder is moved to the trash.".into(), removal));
     let card = choice_card(u, &key, (&theme.name, remove), on, preview, work, move |s| {
         if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
             s.first_theme.get_or_insert(lead.clone());
@@ -641,7 +642,7 @@ fn wallpapers(u: &Ui) -> El {
         let work = removing(u, &removal, work);
         let next = if on { ", and another wallpaper is shown" } else { "" };
         let after = format!("The file is moved to the trash{next}.");
-        let remove = w.own.then(|| remove_button(u, key, &w.name, &after, removal));
+        let remove = w.own.then_some((after, removal));
         let card = choice_card(u, key, (&w.name, remove), on, preview, work, move |s| {
             if s.metrics.text(METRIC) != Some(&w.file) {
                 s.metrics.set(METRIC, Value::Text(w.file.clone()));
@@ -706,7 +707,7 @@ fn icon_sets(u: &Ui) -> El {
         let work = removing(u, &removal, work);
         // The one in use stays.
         let remove = (look.is_some_and(|look| look.own) && !on)
-            .then(|| remove_button(u, key, &set.label, "The icon set's folder is moved to the trash.", removal));
+            .then(|| ("The icon set's folder is moved to the trash.".into(), removal));
         let picture = ground().children(icons).children(plain);
         let card = choice_card(u, key, (&set.label, remove), on, picture, work, move |s| {
             if s.metrics.text(METRIC) != Some(&value) {
@@ -734,41 +735,56 @@ fn removing<'a>(u: &Ui<'a>, removal: &Call, chosen: Option<&'a Work>) -> (Option
     }
 }
 
-/// Takes away a theme, a wallpaper, or an icon set that the user has added, after asking. `after` says what happens to it.
-fn remove_button(u: &Ui, card: &str, name: &str, after: &str, call: Call) -> El {
-    let (key, about, after) = (format!("{card} remove"), name.to_string(), after.to_string());
-    let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 24.0);
-    // No card is higher for having one, and the cross stays near the corner.
-    let button = button.my(-5.0).mr(-2.0).pressed({
-        let key = key.clone();
-        move |s: &mut AppState| {
-            s.note_focus(Some(&key));
-            s.ask(Dialog {
-                title: format!("Remove {about}?"),
-                body: after.clone(),
-                fields: Vec::new(),
-                button: "Remove".into(),
-                danger: true,
-                target: Target::Run(call.clone()),
-                step: Step::Asking,
-            });
-        }
-    });
-    tipped(u, button, &key, "Remove", (Side::Top, TIP_DELAY))
+/// Asks before it takes away a theme, a wallpaper, or an icon set that the user has added. `after` says what
+/// happens to it, and `own` is the button that asks.
+fn asks_to_remove(own: String, name: String, after: String, call: Call) -> impl Fn(&mut AppState) + Clone {
+    move |s| {
+        s.note_focus(Some(&own));
+        s.ask(Dialog {
+            title: format!("Remove {name}?"),
+            body: after.clone(),
+            fields: Vec::new(),
+            button: "Remove".into(),
+            danger: true,
+            target: Target::Run(call.clone()),
+            step: Step::Asking,
+        });
+    }
 }
 
 /// Something to choose by its looks. `work` is how it is going, and what to call that meanwhile.
-/// `extra` stands beside its name.
+/// What was added can be removed: `removes` says what happens then, and does it. A right click offers the same.
 fn choice_card(
     u: &Ui,
     key: &str,
-    (name, extra): (&str, Option<El>),
+    (name, removes): (&str, Option<(String, Call)>),
     on: bool,
     preview: El,
     (work, going): (Option<&Work>, &str),
     pick: impl Fn(&mut AppState) + 'static,
 ) -> El {
     let p = u.p;
+    let pick = Rc::new(pick);
+    let act = |does: &str, can: bool, run: kit::Pressing| kit::Act {
+        does: does.into(),
+        own: format!("{key} {}", does.to_lowercase()),
+        can: can && !u.s.alone() && work != Some(&Work::Busy),
+        danger: false,
+        run,
+    };
+    let mut acts = vec![act("Apply", !on, {
+        let pick = pick.clone();
+        Rc::new(move |s, _| pick(s))
+    })];
+    let extra = removes.map(|(after, call)| {
+        let own = format!("{key} remove");
+        let ask = asks_to_remove(own.clone(), name.into(), after, call);
+        let asks = ask.clone();
+        acts.push(kit::Act { danger: true, ..act("Remove", true, Rc::new(move |s, _| asks(s))) });
+        let button = icon_button(p, &own, &icons::CLOSE, &format!("Remove: {name}"), 24.0);
+        // No card is higher for having one, and the cross stays near the corner.
+        tipped(u, button.my(-5.0).mr(-2.0).pressed(ask), &own, "Remove", (Side::Top, TIP_DELAY))
+    });
     // Over the picture, so that no card grows.
     let failed = match work {
         Some(Work::Failed(reason)) => Some(
@@ -798,7 +814,7 @@ fn choice_card(
     };
     // Omarchy takes a moment, for a theme more than one.
     let busy = (work == Some(&Work::Busy)).then(|| kit::working(p, going, type_::CAPTION));
-    col()
+    let card = col()
         .key(key)
         .role("gridcell")
         .label(name.to_string())
@@ -818,7 +834,7 @@ fn choice_card(
         .border(if on { 2.0 } else { p.hair }, if on { p.accent } else { p.t.card_border })
         .hover(p.t.hover)
         .press_scale(0.98)
-        .on_press(pick)
+        .on_press(move |s: &mut AppState| pick(s))
         .child(
             col()
                 .key("picture")
@@ -850,7 +866,8 @@ fn choice_card(
                 ))
                 .children(busy)
                 .children(extra),
-        )
+        );
+    kit::copied_entry(u, key, (name, ""), acts, card)
 }
 
 /// GNOME's accents, which apps draw in these.

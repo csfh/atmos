@@ -117,6 +117,19 @@ const SERVED: &[Action] = &[
     Action::ServicesLog,
 ];
 
+/// What can be done about a service that failed: see what it said last, and start it again.
+pub(super) fn mends(user: bool, name: &str) -> [Button; 2] {
+    let call = |action| Call::new(action).with("name", name).with("user", user);
+    let start = Button::run("Start", call(Action::ServicesStart));
+    let start = match starts_with(name).filter(|_| !user) {
+        Some(asked) => {
+            Button { title: Some(format!("Start the system service {}?", service_title(name))), ..start.confirm(asked) }
+        }
+        None => start,
+    };
+    [Button::run("Log", call(Action::ServicesLog)), start]
+}
+
 pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let ServicesSystemRow { name, about, state, running, failed, at_start, can_enable } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
@@ -162,21 +175,15 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         let then = format!("{FIRST}. Then it starts again.");
         entry = entry.button(button("Run again", Action::ServicesRestart, again, then));
     }
-    let start = || {
-        let start = Button::run("Start", call(Action::ServicesStart));
-        match starts_with(&name).filter(|_| !user) {
-            Some(asked) => Button { title: asks("Start"), ..start.confirm(asked) },
-            None => start,
-        }
-    };
+    let [log, start] = mends(user, &name);
     if failed || looping {
-        entry = entry.button(Button::run("Log", call(Action::ServicesLog)));
+        entry = entry.button(log);
     }
     let entry = match () {
         () if finished => entry,
         () if looping => entry.button(stop()),
         () if running => entry.button(restart()).button(stop()),
-        () => entry.button(start()),
+        () => entry.button(start),
     };
     if !can_enable {
         return entry;

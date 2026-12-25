@@ -447,6 +447,28 @@ fn what_cannot_be_read_can_be_shown() {
     assert_eq!(rt.state.active_hub, Hub::Monitor);
 }
 
+/// What helps with a service that failed is in the menu of its problem too. Of a disk there is nothing like it.
+#[test]
+fn a_failed_service_is_mended_where_it_is_told() {
+    for (row, user) in [("services.system sys-bad.service", false), ("services.user usr-bad.service", true)] {
+        for (does, action) in [("Log", "services.log"), ("Start", "services.start")] {
+            let mut rt = app(machine(Hub::Sentinel), (1040.0, 900.0));
+            press(&mut rt, &format!("list diagnostics.problems {row} › {does}"));
+            let call = asked(&mut rt);
+            let name = row.split_once(' ').unwrap().1;
+            assert_eq!(call["key"], action);
+            assert_eq!(call["value"], json!({"name": name, "user": user}), "{call}");
+        }
+    }
+    let mut rt = app(machine(Hub::Sentinel), (1040.0, 900.0));
+    assert!(rt.find("list diagnostics.problems disk sda more").is_none());
+    // The menu begins with what stands in the row.
+    press(&mut rt, "list diagnostics.problems services.user usr-bad.service more");
+    let items = rt.elements().into_iter().filter(|e| e.path.contains("/edit-menu/") && e.role == "menuitem");
+    let items: Vec<_> = items.filter_map(|e| e.label).collect();
+    assert_eq!(items[..4], ["Ignore", "Show", "Log", "Start"]);
+}
+
 /// Night light has a color temperature only while it is on. Its row says so as others do that wait for
 /// a switch, and is as high in all cases, or the page would move as the light is switched.
 #[test]

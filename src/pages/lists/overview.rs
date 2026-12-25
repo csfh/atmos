@@ -3,7 +3,7 @@
 use std::net::IpAddr;
 
 use super::device::{volume, volumes};
-use super::services::{NEEDED, service_title};
+use super::services::{NEEDED, mends, service_title};
 use super::{entries, in_memory, joined, whole};
 use crate::hub::Hub;
 use crate::metrics::{
@@ -57,8 +57,15 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             None => reason,
         };
         let reason = if lasts { capital(&reason) } else { sentence(&format!("Couldn't be read: {reason}")) };
+        // What its own page has for it, without going there.
+        let asides = match r.name.split_once(' ') {
+            Some((table @ ("services.system" | "services.user"), service)) => {
+                mends(table == "services.user", service).into()
+            }
+            _ => Vec::new(),
+        };
         let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);
-        let entry = Entry { leads, ..entry.mark(Mark::Page(page)) };
+        let entry = Entry { leads, asides, ..entry.mark(Mark::Page(page)) };
         if !lasts {
             return entry;
         }

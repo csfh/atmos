@@ -664,7 +664,8 @@ fn more_key(row: &str) -> String {
     safe(&format!("{row} more"))
 }
 
-/// What the buttons of an entry do, for the menu of its row. What copies has its own line there.
+/// What the buttons of an entry do, for the menu of its row, in the order that they stand there, and then what only
+/// the menu has. What copies has its own line there.
 fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
     let buttons =
         entry.buttons.iter().chain(&entry.asides).enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
@@ -681,7 +682,10 @@ fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
         let does = shows(own.clone(), home, sought);
         kit::Act { does: SHOW.into(), can: true, danger: false, own, run: Rc::new(move |s, _| does(s)) }
     });
-    buttons.map(act).chain(show).collect()
+    let mut acts: Vec<_> = buttons.map(act).collect();
+    let shown = entry.buttons.iter().filter(|b| !matches!(b.does, Does::Copy(_))).count();
+    acts.splice(shown..shown, show);
+    acts
 }
 
 /// What happens when the button `own` is pressed, which belongs to `about`.
@@ -1487,6 +1491,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let button = press(u, &format!("{key} button {i}"), &name, b, Weight::Quiet);
         control = control.child(button.description(about.clone()));
     }
+    if let Some((home, sought)) = entry.leads.clone() {
+        let own = safe(&format!("{key} show"));
+        let show = button(p, &own, SHOW, Weight::Quiet, true).label(format!("Show: {name}"));
+        control = control.child(show.description(about.clone()).pressed(shows(own, home, sought)));
+    }
+    let pressed = !entry.buttons.is_empty() || entry.leads.is_some();
     let (does, other) = entry.copied();
     // A value is copied as it is.
     let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
@@ -1501,17 +1511,13 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         false => kit::entry_offers(copied, does),
     };
     // Bars and buttons line up with those that have one after them.
-    let keeps_room = beside.more && (entry.level.is_some() || !entry.buttons.is_empty() && !beside.both);
+    let keeps_room = beside.more && (entry.level.is_some() || pressed && !beside.both);
     if entry.has_more() {
         control = control.child(kit::more_button(u, &safe(&key), &more_key(&key), &name, offers.clone()));
     } else if keeps_room {
         control = control.child(el().key("no-more").w(CONTROL).a11y_hidden());
     }
-    let last = if entry.has_more() || keeps_room {
-        Some(MORE_EDGE)
-    } else {
-        (!entry.buttons.is_empty()).then(|| -p.quiet_reach())
-    };
+    let last = if entry.has_more() || keeps_room { Some(MORE_EDGE) } else { pressed.then(|| -p.quiet_reach()) };
     if let Some(edge) = last.filter(|_| entry.picks.is_empty() && entry.switch.is_none()) {
         // The word or the dots end where the values and buttons of other rows do, not the room around them.
         control = control.mr(if beside.both { SWITCH_ROOM } else { edge });
@@ -1598,13 +1604,6 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let holder = holder(&key, on);
         let switch = if whole { holder } else { u.served(&key, flips(holder, &key, what, on, flip)) };
         control = control.child(tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)));
-    }
-
-    if let Some((home, sought)) = entry.leads.clone() {
-        let own = safe(&format!("{key} show"));
-        let show = button(p, &own, SHOW, Weight::Quiet, true).label(format!("Show: {name}"));
-        let show = show.description(about.clone()).pressed(shows(own, home, sought));
-        control = control.mr(-p.quiet_reach()).child(show);
     }
 
     let moving = entry.moves.then(|| {

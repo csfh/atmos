@@ -48,7 +48,7 @@ fn a_hook_says_when_it_runs() {
         "Sync",
         "When the theme changes",
         "Show",
-        "When “my-app-start” happens",
+        "When another program runs “my-app-start”",
     ] {
         assert!(all.iter().any(|t| t == said), "{said}: {all:?}");
     }

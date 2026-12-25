@@ -80,7 +80,9 @@ const ALSO: &[(&str, &str)] = &[
     ("bar.restart", "shell frozen missing gone broken not working fix reset"),
     ("bar.position", "move top bottom left right side"),
     ("power", "energy"),
-    ("hardware", "about this machine computer specs specifications model"),
+    // "Hot" is no hotkey.
+    ("monitor", "hot"),
+    ("hardware", "about this machine device manager computer specs specifications model"),
     ("omafile", "dotfiles"),
     ("services", "systemd daemons units"),
     ("software", "package uninstall pacman aur flatpak programs updates upgrade app store"),
@@ -97,7 +99,7 @@ const ALSO: &[(&str, &str)] = &[
     ("chart memory.usage", "ram free full"),
     ("chart gpu.usage", "gpu"),
     ("chart gpu.power", "gpu watts"),
-    ("chart sensors.temperature", "heat overheating cpu processor gpu"),
+    ("chart sensors.temperature", "heat hot overheating cpu processor gpu"),
     ("chart sensors.fans", "speed rpm cooling loud"),
     ("list sensors.temperature", "heat hot overheating cpu processor gpu"),
     ("list sensors.fans", "rpm cooling noise noisy loud"),
@@ -106,7 +108,7 @@ const ALSO: &[(&str, &str)] = &[
         "list system.processes",
         "processes task manager kill force quit slow lag frozen hangs running using memory process end stop app responding respond wontclose appwontclose",
     ),
-    ("list network.listening", "open ports in use using listening docker container"),
+    ("list network.listening", "open ports in use using programs listening docker container"),
     ("list diagnostics.problems", "problems errors crash failed broken wrong health"),
     ("hardware.processor", "cpu"),
     ("memory.total", "ram"),
@@ -146,8 +148,8 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.layout", "layout floating split snap"),
     ("windows.single_square", "one 1-window aspect ratio ultrawide wide centered"),
     ("windows.no_gaps", "gapless without no hide off"),
-    ("windows.gaps_in", "spacing"),
-    ("windows.gaps_out", "spacing margin"),
+    ("windows.gaps_in", "spacing padding"),
+    ("windows.gaps_out", "spacing margin padding"),
     ("windows.border", "width thickness"),
     ("windows.transparency", "transparent opacity opaque glass see-through solid"),
     ("windows.inactive_opacity", "transparency transparent"),
@@ -178,11 +180,11 @@ const ALSO: &[(&str, &str)] = &[
     ("accessibility.zoom", "magnifier"),
     (
         "input.add_compose",
-        "key emoji smiley snippet signature type phrase xcompose accents umlauts special characters symbols",
+        "key emoji smiley snippet signature type phrase xcompose accents umlauts special characters symbols unicode",
     ),
     (
         "list input.compose",
-        "key emoji smiley accents accented letters umlauts special characters symbols euro sign change remove delete",
+        "key emoji smiley accents accented letters umlauts special characters symbols unicode euro sign change remove delete",
     ),
     ("list input.devices", "usb input mouse keyboard"),
     // Device
@@ -231,7 +233,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list notifications.reminders", "cancel remove delete"),
     ("notifications.add_reminder", "timer alarm countdown remind"),
     ("list keys.shortcuts", "change edit remove delete"),
-    ("keys.add_shortcut", "hotkey keybinding bind rebind remap key custom"),
+    ("keys.add_shortcut", "hotkey keybinding bind rebind remap key custom macro"),
     ("list profiles.saved", "remove delete update switch"),
     ("bar.add_plugin", "widget extension install"),
     ("list network.vpns", "tailscale wireguard openvpn connect disconnect"),
@@ -290,26 +292,27 @@ const ALSO: &[(&str, &str)] = &[
     ("system.kernel", "linux version"),
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
-    ("list system.channels", "stable release beta edge rc dev"),
+    ("list system.channels", "changelog stable release beta edge rc dev"),
     ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
     ("drivers.mesa", "opengl vulkan"),
     ("omafile.save", "export backup transfer move sync new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
     ("accounts.password", "change new login drive disk encryption luks"),
+    ("accounts.full_name", "change my real"),
     ("accounts.picture", "avatar photo profile user"),
     ("accounts.git_name", "author commit github gitlab"),
     ("accounts.git_email", "author commit github gitlab"),
     ("accounts.user", "username login"),
     ("security.secure_boot", "uefi bios secureboot"),
     ("security.drive_encryption", "encrypted disk luks bitlocker"),
-    ("security.passwordless_start", "passwordless login autologin boot unlock luks"),
+    ("security.passwordless_start", "passwordless login auto autologin boot unlock luks"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),
     ("security.ssh_agent", "passphrase keyring git remember"),
     ("security.ssh_command", "sign in remotely remote login"),
     ("security.ssh_sign_in", "authorized keys authentication login"),
     ("security.passwordless_docker", "passwordless sudoless sudo root group container"),
-    ("security.passwordless_sudo", "passwordless sudo root admin administrator"),
+    ("security.passwordless_sudo", "passwordless often asks sudo root admin administrator"),
     ("security.fingerprint", "touch id"),
     ("security.key", "yubikey fido passkey 2fa two factor authentication"),
     ("tweaks.file_watches", "inotify watches watchers"),
@@ -925,8 +928,8 @@ fn is_aside(word: &str) -> bool {
 
 /// What makes a question of what is looked for.
 const ASKING: &[&str] = &[
-    "a", "am", "an", "are", "can", "computer", "did", "do", "does", "have", "how", "i", "is", "it", "laptop", "many",
-    "much", "my", "pc", "so", "the", "to", "what", "where", "which", "who", "why",
+    "a", "am", "an", "are", "can", "computer", "did", "do", "does", "gets", "getting", "have", "how", "i", "is", "it",
+    "laptop", "many", "much", "my", "pc", "so", "the", "to", "what", "where", "which", "who", "why",
 ];
 
 /// What says that somebody wants to do something, not what it is about.
@@ -1522,6 +1525,15 @@ mod tests {
             ("speakers", Hub::Sound, "Sound"),
             ("backup", Hub::System, "Create a snapshot"),
             ("loud", Hub::Sound, "Volume"),
+            ("laptop gets hot", Hub::Monitor, "Monitor"),
+            ("change my name", Hub::Accounts, "Full name"),
+            ("change user name", Hub::Accounts, "Username"),
+            ("password too often", Hub::Security, "Skip password prompts"),
+            ("device manager", Hub::Hardware, "Hardware"),
+            ("which programs are listening", Hub::Sentinel, "Open ports"),
+            ("changelog", Hub::System, "Update channel"),
+            ("padding", Hub::Windows, "Inner gaps"),
+            ("macro", Hub::Keybindings, "Add a shortcut"),
         ] {
             let first = find(query).into_iter().next().map(|found| (found.hub, found.label));
             assert_eq!(first, Some((hub, label)), "{query}");
@@ -1532,6 +1544,8 @@ mod tests {
         assert!(!labels("timer").contains(&"Time remaining"));
         assert_eq!(labels("paste"), ["Clipboard history"]);
         assert_eq!(labels("darkmode")[0], "Dark mode");
+        // "Gets" says nothing.
+        assert_eq!(labels("laptop gets hot"), labels("hot"));
     }
 
     /// The key is chosen in one place, and what it types is listed in another.

@@ -996,17 +996,19 @@ fn desktop(u: &Ui) -> El {
 
     let position = s.metrics.text(Metric::BarPosition).unwrap_or("top");
     let upright = matches!(position, "left" | "right");
-    let see_through = match s.metrics.text(Metric::BarBackground) {
-        Some("none") => 0.0,
-        Some("glassy") => 0.45,
-        _ => 1.0,
-    };
     let bar = if upright {
         col().w(px(Metric::BarWidth)).h_full().py(space::S2).items_center()
     } else {
         row().w_full().h(px(Metric::BarHeight)).px(space::S2).center_y()
     };
-    let bar = bar.key("bar").gap(space::S1).fill(p.sidebar.alpha(see_through)).children(on_bar(u, upright));
+    let looks = s.metrics.text(Metric::BarBackground);
+    let bar = bar.key("bar").gap(space::S1).children(on_bar(u, upright, looks == Some("none")));
+    let bar = match looks {
+        Some("none") => bar,
+        // Omarchy lays 35% of its color over what is behind it, blurred and dimmed to 75%. In one layer that is this.
+        Some("glassy") => bar.fill(p.sidebar.mix(Color::BLACK, 0.32).alpha(0.51)).backdrop_blur(4.0),
+        _ => bar.fill(p.sidebar),
+    };
 
     let hue = |h: f32, l: f32| oklch(if p.dark { l } else { l + 0.38 }, 0.06, h);
     let screen = if upright { row() } else { col() };
@@ -1046,11 +1048,13 @@ fn desktop(u: &Ui) -> El {
 
 /// What is on the bar of that drawing. The page that has the widgets shows each of them in its place, without
 /// saying which it is, and others only the workspaces.
-fn on_bar(u: &Ui, upright: bool) -> Vec<El> {
+fn on_bar(u: &Ui, upright: bool, clear: bool) -> Vec<El> {
     let (s, p) = (u.s, u.p);
     let mark = |key: String, long: f32, short: f32| {
         let (w, h) = if upright { (short, long) } else { (long, short) };
-        el().key(key).size(w, h).radius(short / 2.0).fill(p.t.text_secondary)
+        let mark = el().key(key).size(w, h).radius(short / 2.0).fill(p.t.text_secondary);
+        // Omarchy looks for a color that can be read on the wallpaper. This can be seen on any.
+        if clear { mark.outline(1.0, 0.0, p.sidebar.alpha(0.4)) } else { mark }
     };
     let workspaces = || {
         (0..4).map(|i| {

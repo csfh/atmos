@@ -106,6 +106,10 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let sampled = sample(s);
     let aged = age(s, clock, tx);
     let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
+    let added = s.show_added(clock);
+    if let Some(row) = &added {
+        tx.scroll_into_view(row.clone());
+    }
     let (told, next) = s.tell(clock);
     if let Some(seconds) = next {
         s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
@@ -145,6 +149,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         || counting
         || landed
         || sought
+        || added.is_some()
 }
 
 /// Leaves what has the pointer or the keyboard where it is on the screen as rows come and go above it: a button that was just pressed may have added one there, and the next one must not be

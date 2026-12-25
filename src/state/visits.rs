@@ -40,6 +40,16 @@ pub struct Followed {
     pub landed: Option<f32>,
 }
 
+/// Something new that a list of the page is about to have.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Added {
+    /// The key of the list.
+    pub list: String,
+    pub name: String,
+    /// Until when to look for it, on Rune's clock. The next frame sets that.
+    pub until: Option<f64>,
+}
+
 /// A row that is dragged to another place among others. All is in points of the page.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Carried {
@@ -234,6 +244,7 @@ impl AppState {
         self.sought = None;
         self.scroll_to = None;
         self.seeking = None;
+        self.added = None;
         self.followed = None;
         self.landing = None;
         self.ringed = None;

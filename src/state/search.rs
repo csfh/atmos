@@ -3,7 +3,7 @@
 use rune::TextEdit;
 
 use super::AppState;
-use super::visits::Landing;
+use super::visits::{Added, Landing};
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric, State};
 use crate::pages::{self, Found, Item, List};
@@ -41,6 +41,34 @@ impl AppState {
         self.scroll_to = Some(safe(&row));
         self.sought = Some(row);
         true
+    }
+
+    /// Marks what was just added once its list has it, and returns the key of its row, to scroll to. The focus
+    /// stays, for whoever adds another.
+    pub fn show_added(&mut self, clock: f64) -> Option<String> {
+        /// In seconds. Whoever does something else by then isn't to be led away from it.
+        const LONG: f64 = 5.0;
+        let added = self.added.as_mut()?;
+        let late = clock > *added.until.get_or_insert(clock + LONG);
+        if late || self.overlay.is_some() {
+            self.added = None;
+            return None;
+        }
+        let entries = pages::list_of(self.active_hub, &added.list)?.entries(self);
+        let added = self.added.as_ref()?;
+        let at = entries.iter().position(|entry| entry.title == added.name)?;
+        let row = format!("{} {}", added.list, entries[at].key);
+        let Added { list, .. } = self.added.take()?;
+        // What is searched for there might hide it, and so might the button for more.
+        self.fields.remove(&list);
+        if entries.len() > pages::SEARCHED {
+            self.shown.insert(list.clone(), usize::MAX);
+        }
+        // Of a very long list only the rows near the window are built, and there is no scrolling to others.
+        self.built.insert(list, at.saturating_sub(5)..at + 6);
+        let key = safe(&row);
+        self.sought = Some(row);
+        Some(key)
     }
 
     /// Has a list of the open page show the row of this name, however long it is.

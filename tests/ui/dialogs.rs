@@ -4,8 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
-    SMALL, app, asked, key, long_reason, machine, plain, press, rect_of, settle, single, spoken, text_size, texts,
-    write,
+    SMALL, app, asked, key, long_reason, machine, plain, press, reading, rect_of, settle, single, spoken, text_size,
+    texts, write,
 };
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Dialog, Overlay, Step, Target};
@@ -1171,4 +1171,39 @@ fn a_long_value_can_be_seen_whole() {
     settle(&mut rt);
     let value = json!({"name": "LIBRARIES", "value": all});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
+}
+
+/// What was just added is marked in its list and in view, wherever that puts it.
+#[test]
+fn what_was_added_is_shown() {
+    let apps = |names: &[String]| {
+        let row = |name: &String| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+        Reading { rows: names.iter().map(row).collect(), ..reading(State::Ok, []) }
+    };
+    for (count, height) in [(8, 1400.0), (30, 700.0), (80, 700.0)] {
+        let names: Vec<String> = (0..count).map(|n| format!("App {n:02}")).collect();
+        let mut rt = app(machine(Hub::Applications), (1040.0, height));
+        rt.poll = Some(atmos::live::poll);
+        rt.state.metrics.put(Metric::AppsInstalled, apps(&names));
+        press(&mut rt, "apps.add_web button");
+        write(&mut rt, "Zoo");
+        key(&mut rt, Key::Enter);
+        write(&mut rt, "example.com");
+        key(&mut rt, Key::Enter);
+        asked(&mut rt);
+        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none() && rt.state.sought.is_none(), "{count}: it isn't there yet");
+        let before = rt.state.scrolled.get()[0];
+        rt.state.metrics.put(Metric::AppsInstalled, apps(&[names, vec!["Zoo".into()]].concat()));
+        rt.invalidate();
+        settle(&mut rt);
+        settle(&mut rt);
+        assert_eq!(rt.state.sought.as_deref(), Some("list apps.installed Zoo"), "{count}");
+        let [_, y, _, h] = rect_of(&rt, "/list apps.installed Zoo");
+        assert!(y > 46.0 && y + h < height, "{count}: {y}");
+        assert_eq!(rt.state.scrolled.get()[0] == before, count == 8, "{count}: it scrolls only if it has to");
+        assert_eq!(rt.state.focused.as_deref(), Some("apps.add_web button"));
+    }
 }

@@ -114,6 +114,8 @@ pub struct AppState {
     pub scroll_to: Option<String>,
     /// The key of a change whose row is to be found in a list of this page, once they are read.
     pub seeking: Option<String>,
+    /// What a dialog of this page has just added.
+    pub added: Option<Added>,
     /// Where the focus of what opened the page goes.
     pub landing: Option<Landing>,
     /// Return has just opened something from a search, and is still held.
@@ -323,6 +325,7 @@ impl Default for AppState {
             ringed: None,
             scroll_to: None,
             seeking: None,
+            added: None,
             followed: None,
             measured: BTreeSet::new(),
             behind: Vec::new(),

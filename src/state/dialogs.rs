@@ -6,6 +6,7 @@ use rune::{FileDialogOptions, TextEdit, Tx};
 
 use super::AppState;
 use super::levels::Lever;
+use super::visits::Added;
 use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work};
 use crate::pages::{self};
 use crate::scale::{self, Scale};
@@ -430,9 +431,27 @@ impl AppState {
                 }
                 self.sent.clear();
             }
-            Some(Work::Done(_) | Work::Partly(_)) => self.dismiss(),
+            Some(Work::Done(_) | Work::Partly(_)) => {
+                let added = self.adds(dialog);
+                self.dismiss();
+                self.added = added;
+            }
         }
         true
+    }
+
+    /// What a dialog adds to a list of its page, by the name typed in it.
+    fn adds(&self, dialog: &Dialog) -> Option<Added> {
+        let Target::Run(call) = &dialog.target else { return None };
+        let table = match call.action {
+            Action::AppsAddWeb => Metric::AppsInstalled,
+            Action::EnvironmentSet => Metric::EnvironmentVariables,
+            Action::ProfilesSave => Metric::ProfilesSaved,
+            _ => return None,
+        };
+        let field = dialog.fields.iter().find(|field| field.name == "name")?;
+        let name = self.typed(&field.key()).trim().to_string();
+        Some(Added { list: format!("list {}", table.name()), name, until: None })
     }
 
     /// Whether a press outside a dialog would lose something: what was typed in it, or the question

@@ -777,6 +777,19 @@ pub fn is_named(found: &Found, query: &str) -> bool {
     sure && !name.is_empty() && name.iter().all(|word| asked.contains(word))
 }
 
+/// Whether an app is meant before all of these pages and settings: it has the words of the query in its name, and
+/// they have them only among what they are also called.
+pub fn is_app_before(app: &Found, others: &[Found], query: &str) -> bool {
+    let asked = plain(query);
+    let name = app.thing.as_ref().map(|thing| plain(&thing.name)).unwrap_or_default();
+    let says = |found: &Found| {
+        let own = plain(found.name());
+        asked.iter().any(|asked| own.iter().any(|word| word.starts_with(asked.as_str())))
+    };
+    let app = app.hub == Hub::Applications && !app.is_all();
+    app && !asked.is_empty() && asked.iter().all(|word| name.contains(word)) && !others.iter().any(says)
+}
+
 /// Finds what has nearly that name, for a query that finds nothing: with a typo in it, or with more words
 /// than the name has, as in "firefox browser".
 pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
@@ -1005,10 +1018,22 @@ fn search(query: &[String], means: Means) -> Vec<Found> {
             // Whole words first: "ai" is what one page is about, and how "airpods" begins.
             let whole = query.iter().all(|asked| place.label.contains(asked) || place.also.contains(asked));
             let about = if named && place.found.key.is_some() { &place.closely } else { &place.about };
-            Some(((place.found.key.is_some(), rank(place, about, query, means)?, !whole), &place.found))
+            let setting = place.found.key.is_some();
+            let exact = setting && is_all_of(&place.label, query);
+            Some(((setting, !exact, rank(place, about, query, means)?, !whole), &place.found))
         })
         .collect();
-    found.sort_by_key(|(rank, _)| *rank);
+    // Pages come first. But a setting that is called just that is what is meant, rather than a page that only tells
+    // of it, or that it is on.
+    let exact: Vec<Hub> = found.iter().filter(|((_, no, ..), _)| !no).map(|(_, found)| found.hub).collect();
+    let page_first = |place: &Place| {
+        let all = |words: &[String]| query.iter().all(|asked| words.iter().any(|word| means(asked, word)));
+        place.found.key.is_none()
+            && (all(&place.label) || all(&place.also) && !exact.contains(&place.found.hub))
+            && found.iter().any(|(_, found)| **found == place.found)
+    };
+    let settings_first = !exact.is_empty() && !PLACES.iter().any(page_first);
+    found.sort_by_key(|((setting, no, fit, part), _)| (*setting != settings_first, *no, *fit, *part));
     // The list that a page is all about, by the same name, is no other place.
     let pages: Vec<_> = found.iter().filter(|(_, found)| found.key.is_none()).map(|(_, found)| found.hub).collect();
     let its_list = |found: &Found| {
@@ -1115,6 +1140,12 @@ fn run_together(name: &str, asked: &str) -> Option<(usize, usize)> {
             })
             .then_some((from, end))
     })
+}
+
+/// Whether a query is a whole name, though its words may still be typed. Two letters are of too many.
+fn is_all_of(name: &[String], query: &[String]) -> bool {
+    let long = query.iter().any(|asked| asked.chars().count() > 2);
+    long && name.len() == query.len() && query.iter().zip(name).all(|(asked, word)| word.starts_with(asked.as_str()))
 }
 
 /// How well a place fits, from 0. None when it doesn't.
@@ -1435,7 +1466,7 @@ mod tests {
             ("144hz", Hub::Displays, "Refresh rate"),
             ("root", Hub::Security, "Skip password prompts"),
             // What says nothing about what is looked for.
-            ("theme settings", Hub::Appearance, "Appearance"),
+            ("theme settings", Hub::Appearance, "Theme"),
             ("wifi settings", Hub::Network, "Network"),
             ("window manager", Hub::Windows, "Windows"),
             ("network manager", Hub::Network, "Network"),
@@ -1515,7 +1546,7 @@ mod tests {
             ("refresh updates", Hub::Software, "Check for updates"),
             ("force quit", Hub::Monitor, "Busiest programs"),
             ("take a snapshot", Hub::System, "Create a snapshot"),
-            ("updates", Hub::Software, "Software"),
+            ("updates", Hub::Software, "Updates"),
         ] {
             assert_eq!(first(query), Some((hub, label)), "{query}: {:?}", find(query));
         }
@@ -1840,7 +1871,6 @@ mod tests {
         let labels = |query: &str| find(query).into_iter().map(|found| found.label).collect::<Vec<_>>();
         // SSH is set up to do without, which the next one tells of, and the last two are there to use instead.
         let about = [
-            "Accounts",
             "Password",
             "Skip password prompts",
             "Docker without a password",
@@ -1850,11 +1880,35 @@ mod tests {
             "SSH sign-in method",
             "Fingerprint",
             "Security key",
+            "Accounts",
         ];
         assert_eq!(labels("password"), about);
         let terminal = labels("terminal");
         assert!(terminal.contains(&"Terminal") && !terminal.contains(&"Update firmware"), "{terminal:?}");
         // What else a hint says still counts.
         assert!(labels("website addresses").contains(&"DNS provider"));
+    }
+
+    /// What is called just what is asked for comes before a page that only tells of it, or that it is on. A page
+    /// that is called so too stays first, as does one that is meant by the word where the setting is on another.
+    #[test]
+    fn a_setting_of_that_name_comes_before_the_page() {
+        let table = [
+            ("wallpaper", Hub::Appearance, "Wallpaper"),
+            ("wallp", Hub::Appearance, "Wallpaper"),
+            ("vpn", Hub::Network, "VPN"),
+            ("volume", Hub::Sound, "Volume"),
+            ("bluetooth", Hub::Bluetooth, "Bluetooth"),
+            // The bar has one, but this is mostly the wallpaper.
+            ("background", Hub::Appearance, "Appearance"),
+            // None is called just that.
+            ("mouse", Hub::Input, "Input"),
+            ("uninstall", Hub::Applications, "Applications"),
+        ];
+        for (query, hub, label) in table {
+            assert_eq!(first(query), Some((hub, label)), "{query}");
+        }
+        // The page is still there.
+        assert!(find("wallpaper").contains(&Found::page(Hub::Appearance)));
     }
 }

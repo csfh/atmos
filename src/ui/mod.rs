@@ -376,7 +376,8 @@ fn sidebar(u: &Ui, width: f32) -> El {
         let said = kit::heard(said);
         let (mut on_pages, mut on_settings) = (Vec::new(), Vec::new());
         let (mut on_things, mut on_keys, mut on_services) = (Vec::new(), Vec::new(), Vec::new());
-        let things_first = found.first().is_some_and(|found| found.thing.is_some());
+        // The groups stand in the order of what was found, as the arrow keys go by that.
+        let mut order = Vec::new();
         for (i, found) in found.into_iter().enumerate() {
             let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
             let (thing, keys, service) = (found.thing.is_some(), found.is_shortcut(), found.is_service());
@@ -388,19 +389,23 @@ fn sidebar(u: &Ui, width: f32) -> El {
                 .focus_selected(on)
                 .fill(if on { p.selected } else { Color::TRANSPARENT })
                 .hover(Color::TRANSPARENT);
-            let into = match () {
-                () if page => &mut on_pages,
-                () if keys => &mut on_keys,
-                () if service => &mut on_services,
-                () if thing => &mut on_things,
-                () => &mut on_settings,
+            let (name, into) = match () {
+                () if page => ("Pages", &mut on_pages),
+                () if keys => ("Keyboard shortcuts", &mut on_keys),
+                () if service => ("Services", &mut on_services),
+                () if thing => ("On this machine", &mut on_things),
+                () => ("Settings", &mut on_settings),
             };
+            if !order.contains(&name) {
+                order.push(name);
+            }
             into.push(pointable(item, |s| &mut s.found_row, row));
         }
         let group = |name: &str, rows: Vec<El>| {
             let heading = group_label(p, name).a11y_hidden();
             let group = col().key(format!("found {name}")).role("group").label(name).w_full().gap(1.0);
-            (!rows.is_empty()).then(|| group.child(heading).children(rows))
+            let at = order.iter().position(|of| *of == name);
+            at.map(|at| (at, group.child(heading).children(rows)))
         };
         let mut groups = [
             group("Pages", on_pages),
@@ -409,10 +414,12 @@ fn sidebar(u: &Ui, width: f32) -> El {
             group("Keyboard shortcuts", on_keys),
             group("Services", on_services),
         ];
-        if things_first {
-            groups.rotate_left(2);
-        }
-        list = list.role("listbox").label("Search results").gap(14.0).children(groups.into_iter().flatten());
+        groups.sort_by_key(|group| group.as_ref().map(|(at, _)| *at));
+        list = list
+            .role("listbox")
+            .label("Search results")
+            .gap(14.0)
+            .children(groups.into_iter().flatten().map(|(_, group)| group));
         if many {
             let more = format!("These are the {} best matches. Type more to narrow them down.", pages::MOST);
             list = list.child(

@@ -98,7 +98,8 @@ impl AppState {
     }
 
     /// What the sidebar lists while somebody searches: pages, then settings, then what has a name of its own.
-    /// That comes first if it is called what is asked for, and no page or setting is.
+    /// That comes first if it is called what is asked for, and no page or setting is. So does a setting before
+    /// the pages. Those of a kind are always together.
     pub fn found(&self) -> Vec<Found> {
         let mut things = pages::things(self, &self.search_query);
         if pages::only_keys(&self.search_query).is_some() {
@@ -133,12 +134,24 @@ impl AppState {
             !again
         });
         self.put_missing_last(&mut found);
+        if let Some(first) = found.first().map(|first| first.key.is_some()) {
+            found.sort_by_key(|found| found.key.is_some() != first);
+        }
         let named = to_do && things.first().is_some_and(|thing| pages::is_named(thing, &self.search_query));
         // "Change keyboard" is about the layout rather than about the keyboard that is connected.
         let asked = if to_do { pages::without_asides(&self.search_query) } else { self.search_query.clone() };
         if named || !things.is_empty() && !pages::any_called(&found, &asked) {
             things.extend(found);
             return things;
+        }
+        let before = |thing: &Found| pages::is_app_before(thing, &found, &self.search_query);
+        if !to_do && things.iter().any(before) {
+            let (mut first, last): (Vec<_>, Vec<_>) =
+                things.into_iter().partition(|thing| !thing.is_shortcut() && !thing.is_service());
+            first.sort_by_key(|thing| !before(thing));
+            first.extend(found);
+            first.extend(last);
+            return first;
         }
         let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
         found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });

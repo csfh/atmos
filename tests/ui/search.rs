@@ -1037,7 +1037,7 @@ fn services_come_last() {
     let app_row = json!({"id": "a", "name": "Loud Volume", "comment": "", "source": "", "icon": "", "at_login": false});
     s.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app_row], ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 1200.0));
-    for (query, first) in [("volume", "Sound"), ("volume monitor", "volume-monitor-0")] {
+    for (query, first) in [("volume", "Volume"), ("volume monitor", "volume-monitor-0")] {
         press(&mut rt, "search");
         write(&mut rt, query);
         let found = rt.state.found();
@@ -1404,4 +1404,35 @@ fn keys_lead_to_what_has_them_alone() {
         assert!(!found(query, false).1.iter().any(|t| t.starts_with("No desktop shortcut")), "{query}");
     }
     assert!(!found("control sound", true).0.is_empty(), "these are words");
+}
+
+/// An app that has the word in its name comes before what is only also called so, but not before what has it in
+/// its own name. The rows are below each other in the order that the arrow keys go through.
+#[test]
+fn an_app_of_that_name_comes_before_a_guess() {
+    let mut s = machine(Hub::Home);
+    let row =
+        |name: &str| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    let rows = ["Game Vibes", "Docker", "Gamepad Tester"].map(row).to_vec();
+    s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    let service = json!({"name": "game-mode.service", "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    s.metrics.put(Metric::ServicesUser, Reading { rows: vec![service], ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1600.0));
+    for (query, first, last) in [
+        ("game", "Game Vibes", "game-mode"),
+        ("docker", "Docker without a password", "Docker"),
+        ("wallpaper", "Wallpaper", "Appearance"),
+    ] {
+        press(&mut rt, "search");
+        write(&mut rt, query);
+        settle(&mut rt);
+        let found = rt.state.found();
+        let names: Vec<_> = found.iter().map(|f| f.name().to_string()).collect();
+        assert_eq!((&*names[0], &**names.last().unwrap()), (first, last), "{query}: {names:?}");
+        let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
+        assert!(tops.is_sorted(), "{query}: {names:?} {tops:?}");
+        rt.state.clear_search();
+        rt.invalidate();
+        settle(&mut rt);
+    }
 }

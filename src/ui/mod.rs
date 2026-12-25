@@ -572,7 +572,7 @@ fn landing(u: &Ui) -> Option<El> {
 pub fn first_control(s: &AppState, row: &str, shown: impl Fn(&str) -> bool) -> Option<String> {
     let chosen =
         Metric::from_name(row).and_then(|metric| s.metrics.text(metric)).map(|now| format!("-{}", kit::safe(now)));
-    let ends = ["-slider", "-trigger", " open", " button", " button 0", " copy"].map(String::from);
+    let ends = ["-slider", "-trigger", " open", " count", " button", " button 0", " copy"].map(String::from);
     ends.into_iter().chain(chosen).chain([String::new()]).map(|end| format!("{row}{end}")).find(|key| shown(key))
 }
 

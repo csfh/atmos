@@ -336,14 +336,25 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
     rows
 }
 
-/// How much there is for a button to do. Nothing where that can't be told: the page with the list says why.
+/// How much there is for a button to do, which leads to the list of it. Nothing where that can't be told: the
+/// page with the list says why.
 fn counted(u: &Ui, key: &str, (table, says): Count) -> Option<El> {
     if u.reading(table) {
         return Some(skeleton(u.p, "reading", 72.0, 12.0));
     }
     let now = u.s.metrics.get(table);
     let known = matches!(now.state, State::Ok | State::Stale);
-    known.then(|| value_box(value_text(u, key, (&says(now.rows.len()), ""), true, "")))
+    if !known {
+        return None;
+    }
+    let told = says(now.rows.len());
+    let Some(home) = pages::home_of(table).filter(|home| !now.rows.is_empty() && home.hub != u.s.active_hub) else {
+        return Some(value_box(value_text(u, key, (&told, ""), true, "")));
+    };
+    let own = safe(&format!("{key} count"));
+    let button = button(u.p, &own, &told, Weight::Quiet, true).label(format!("Show {told}"));
+    // The room to press around it isn't between it and the button that it belongs to.
+    Some(button.mr(-u.p.quiet_reach()).pressed(shows(own, home, String::new())))
 }
 
 // Settings

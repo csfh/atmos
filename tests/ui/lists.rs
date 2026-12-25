@@ -1792,6 +1792,22 @@ fn the_update_button_says_how_much_there_is() {
         settle(&mut rt);
         assert!(texts(&rt).iter().any(|text| text == says), "{says}: {:?}", texts(&rt));
     }
+    // The number leads to what it counts, and going back is to it.
+    let count = "system.update count";
+    assert_eq!(spoken(&rt).iter().filter(|(node, _)| node["name"] == "Show 2 updates").count(), 1);
+    press(&mut rt, count);
+    assert_eq!(rt.state.active_hub, Hub::Software);
+    assert_eq!(rt.state.sought.as_deref(), Some("list software.updates"));
+    assert!(texts(&rt).contains(&"one".into()));
+    rt.state.go_back(false);
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.active_hub, Hub::System);
+    rt.state.metrics.put(Metric::SoftwareUpdates, rows(&[]));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find(count).is_none(), "there is nothing to show");
+
     // What isn't known is not "Up to date".
     rt.state.metrics.put(Metric::SoftwareUpdates, reading(State::Failed, []));
     rt.invalidate();

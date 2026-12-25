@@ -191,6 +191,16 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             ),
             None => (display, persistent),
         };
+        const KEEP: &str = "Keep open when empty";
+        // Of one display there is nothing to choose, except for a workspace that is on one that is gone.
+        if let [only] = &displays[..]
+            && (display.is_empty() || display == only.name)
+        {
+            let call = |action| Call::new(action).with("workspace", name.as_str());
+            let keep = call(Action::WorkspacesAssign).with("display", only.name.as_str()).with("persistent", true);
+            let flip = if persistent { call(Action::WorkspacesRelease) } else { keep };
+            return entry.switch(KEEP, persistent, flip);
+        }
         let mut options = vec![Offered::new(ANYWHERE, "Any display")];
         options.extend(displays.iter().map(|d| Offered::new(d.name.clone(), display_name(d, &displays))));
         let assign = |workspace: &str, display: &str, kept: bool| {
@@ -209,16 +219,10 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             }),
             goes_back: true,
         });
-        const KEEP: &str = "Keep open when empty";
-        // Of one display there is nothing to choose.
-        let on = match &displays[..] {
-            [only] if display.is_empty() => only.name.as_str(),
-            _ => display,
-        };
-        if on.is_empty() {
+        if display.is_empty() {
             return entry.locked(KEEP, "Choose a display first");
         }
-        entry.switch(KEEP, persistent, assign(&name, on, !persistent))
+        entry.switch(KEEP, persistent, assign(&name, display, !persistent))
     };
     names.into_iter().map(entry).collect()
 }

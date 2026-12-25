@@ -166,6 +166,7 @@ const ALSO: &[(&str, &str)] = &[
     ("input.disable_while_typing", "trackpad"),
     ("list workspaces.layouts", "tiling dwindle scrolling floating"),
     ("workspaces.swipe", "gestures trackpad"),
+    ("list workspaces.rules", "display monitor screen assign keep open persistent"),
     ("input.layout", "language qwerty second another switch wrong"),
     (
         "input.caps_lock",

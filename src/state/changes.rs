@@ -37,11 +37,19 @@ impl AppState {
     }
 
     /// What takes back the assignment of a workspace that has no display yet: it had none before, and not
-    /// only wasn't kept open there.
+    /// only wasn't kept open there. And what takes back that it has none any more.
     fn unassigned(&self, call: &Call) -> Option<Call> {
         let (_, workspace) = call.args.iter().find(|(name, _)| *name == "workspace")?;
-        let workspace = workspace.as_str().filter(|_| call.action == Action::WorkspacesAssign)?;
+        let workspace = workspace.as_str()?;
         let rules = self.metrics.table::<WorkspacesRulesRow>();
+        if call.action == Action::WorkspacesRelease {
+            let assign = Call::new(Action::WorkspacesAssign).with("workspace", workspace);
+            if let Some(asked) = self.metrics.asked(&assign).filter(|asked| asked.action == assign.action) {
+                return Some(asked.clone());
+            }
+            let rule = rules.iter().find(|rule| rule.workspace == workspace)?;
+            return Some(assign.with("display", rule.display.as_str()).with("persistent", rule.persistent));
+        }
         let assigned = rules.iter().any(|rule| rule.workspace == workspace && !rule.display.is_empty());
         (!assigned).then(|| Call::new(Action::WorkspacesRelease).with("workspace", workspace))
     }

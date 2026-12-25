@@ -3,7 +3,10 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use super::{RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts, write};
+use super::{
+    RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts,
+    with_another_display, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -389,7 +392,7 @@ fn choices_side_by_side_do_not_touch() {
 #[test]
 fn the_pickers_of_workspaces_line_up() {
     for width in [560.0, 1040.0] {
-        let rt = app(machine(Hub::Workspaces), (width, 2000.0));
+        let rt = app(with_another_display(), (width, 2000.0));
         let all = rt.elements();
         let ends = |what: &str| {
             let of = all
@@ -409,13 +412,7 @@ fn the_pickers_of_workspaces_line_up() {
 /// A workspace can be kept open once it has a display. Until then its switch does nothing, and says why.
 #[test]
 fn a_switch_says_what_it_needs_first() {
-    let mut s = machine(Hub::Workspaces);
-    let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
-    let mut second = both.rows[0].clone();
-    second["name"] = json!("DP-9");
-    both.rows.push(second);
-    s.metrics.put(Metric::DisplaysConnected, both);
-    let mut rt = app(s, (1040.0, 2000.0));
+    let mut rt = app(with_another_display(), (1040.0, 2000.0));
     // Also where nobody points at the switch, and only where it is so.
     let says = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|text| text.starts_with(words));
     let one = app(machine(Hub::Workspaces), (1040.0, 2000.0));
@@ -436,6 +433,29 @@ fn a_switch_says_what_it_needs_first() {
     rt.pointer_up(x, y);
     settle(&mut rt);
     assert!(rt.state.metrics.unsent.is_empty(), "{key}");
+}
+
+/// Of one display there is nothing to choose, so there is no picker, but for a workspace that is on another display
+/// that isn't connected. What is no longer kept open has no rule left that nobody would see.
+#[test]
+fn one_display_has_no_pickers() {
+    let mut s = machine(Hub::Workspaces);
+    let rule = |workspace: &str, display: &str, persistent: bool| json!({"workspace": workspace, "display": display, "persistent": persistent, "removable": true});
+    let rows = vec![rule("4", "eDP-1", true), rule("6", "DP-9", false)];
+    s.metrics.put(Metric::WorkspacesRules, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 2000.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let keys: Vec<_> =
+        rt.elements().into_iter().filter_map(|e| e.key).filter(|key| key.ends_with("-trigger")).collect();
+    assert_eq!(keys, ["list workspaces.rules 6 Display-trigger"]);
+    press(&mut rt, "list workspaces.rules 4 switch");
+    let release = json!({"op": "actions.run", "key": "workspaces.release", "value": {"workspace": "4"}});
+    assert_eq!(asked(&mut rt), release);
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    let kept = json!({"workspace": "4", "display": "eDP-1", "persistent": true});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "workspaces.assign", "value": kept}));
 }
 
 /// Of one display there is nothing to choose, so the switch takes that. Taking it back leaves the workspace
@@ -957,7 +977,9 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
                 let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(|key| key.ends_with(ends)));
                 all.map(|e| [e.rect[0], e.rect[0] + e.rect[2]].map(f32::round)).collect::<Vec<_>>()
             };
-            let rt = app(machine(hub), size);
+            // There is nothing to choose for workspaces with a single display.
+            let s = if hub == Hub::Workspaces { with_another_display() } else { machine(hub) };
+            let rt = app(s, size);
             let pickers = edges(&rt, "-trigger");
             assert!(!pickers.is_empty(), "{hub:?}");
             assert!(pickers.iter().all(|at| *at == pickers[0]), "{hub:?} {size:?}: {pickers:?}");

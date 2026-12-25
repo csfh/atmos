@@ -451,6 +451,8 @@ impl Call {
         match self.action {
             Action::ServicesEnable => call.action = Action::ServicesDisable,
             Action::ServicesDisable => call.action = Action::ServicesEnable,
+            // On which display it was isn't known here.
+            Action::WorkspacesRelease => {}
             _ => {
                 let on = self.turns_on();
                 // The file of a hook has another name while it is off.

@@ -41,6 +41,17 @@ fn settle(rt: &mut Runtime<AppState>) {
     }
 }
 
+/// The page with the workspaces, on a machine with two displays.
+fn with_another_display() -> AppState {
+    let mut s = machine(Hub::Workspaces);
+    let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
+    let mut second = both.rows[0].clone();
+    second["name"] = json!("DP-9");
+    both.rows.push(second);
+    s.metrics.put(Metric::DisplaysConnected, both);
+    s
+}
+
 /// Presses what has this key, or of "a row › Remove" the "Remove" in the menu of that row.
 fn press(rt: &mut Runtime<AppState>, key: &str) {
     if let Some((row, does)) = key.split_once(" › ") {

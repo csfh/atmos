@@ -63,7 +63,7 @@ hubs! {
     Appearance    Look     "appearance"    "Appearance"    "Theme, wallpaper, colors, and text."
     Displays      Look     "displays"      "Displays"      "Resolution, scale, brightness, and night light."
     Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling."
-    Workspaces    Look     "workspaces"    "Workspaces"    "Choose a display for each workspace, and how to switch between them."
+    Workspaces    Look     "workspaces"    "Workspaces"    "The windows on each workspace, and how to switch between them."
     Bar           Look     "bar"           "Bar"           "The bar, its clock and widgets, and the dock."
     Notifications Look     "notifications" "Notifications" "Notification banners, Do Not Disturb, and reminders."
     Profiles      Look     "profiles"      "Profiles"      "Saved sets of settings you can switch between."

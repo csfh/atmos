@@ -243,7 +243,7 @@ const DESKTOP: &[M] = &[
 ];
 
 page! { WORKSPACES
-    "Display for each workspace" [
+    "All workspaces" [
         Item::Note(KEEP_OPEN),
         Item::Note(KEEP_OPEN_ON),
         list(&[M::WorkspacesRules, M::DisplaysConnected, M::WorkspacesOpen], lists::workspaces, "No workspaces").heads("Workspace", Switches("Keep open")).item(),

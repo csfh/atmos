@@ -1346,7 +1346,7 @@ func TestWhyANetworkWasNotJoined(t *testing.T) {
 // made up, and there are no others.
 func TestSwitchingAVPN(t *testing.T) {
 	const goesOn = "Continue in the terminal window that opens."
-	const terminal = "systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation "
+	const terminal = "systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation "
 	for _, c := range []struct {
 		id            string
 		on            bool

@@ -493,7 +493,7 @@ $ omarchy-hyprland-toggle single-window-aspect-ratio on
 
 ## accounts.password []
 says: Enter your new password in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation passwd
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation passwd
 
 ## accounts.set_picture [file:/data/me.png]
 logs: 
@@ -550,7 +550,7 @@ logs: Muse Code: Off
 $ muse mcp remove atmos --user
 
 ## apps.open [id:firefox]
-$ systemd-run --user --quiet --collect -- gtk-launch firefox
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- gtk-launch firefox
 
 ## apps.add_terminal [command:omarchy-dock --all name:Dock]
 logs: Dock
@@ -562,7 +562,7 @@ $ omarchy-webapp-install Kalender für uns https://example.com/calendar
 
 ## apps.uninstall [id:firefox]
 says: Confirm in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns firefox
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns firefox
 
 ## apps.uninstall [id:Mail]
 $ omarchy-webapp-remove Mail
@@ -572,7 +572,7 @@ $ omarchy-tui-remove Docker
 
 ## apps.uninstall [id:org.x.Paint]
 says: Confirm in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation flatpak uninstall --system org.x.Paint
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation flatpak uninstall --system org.x.Paint
 
 ## apps.uninstall [id:notes]
 $ gio trash /home/user/.local/share/applications/notes.desktop
@@ -671,16 +671,16 @@ logs: Keyboard
 $ omarchy-bluetooth-device forget 00:00:00:00:00:01
 
 ## capture.record [fullscreen:false]
-$ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenrecording --with-desktop-audio
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenrecording --with-desktop-audio
 
 ## capture.screenshot [area:region]
-$ systemd-run --user --quiet --collect --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenshot region
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=OMARCHY_SCREENSHOT_DIR=/home/user/Shots -- omarchy-capture-screenshot region
 
 ## capture.stop []
 $ omarchy-capture-screenrecording --stop-recording
 
 ## capture.open_folder [recordings:false]
-$ systemd-run --user --quiet --collect -- xdg-open /home/user/Shots
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/Shots
 
 ## capture.open_folder [recordings:true]
 refused: this folder doesn't exist yet
@@ -715,10 +715,10 @@ says: Saved to /home/user/atmos-report.md
   +- services.user usr-bad.service: This service failed
 
 ## disks.show_usage []
-$ systemd-run --user --quiet --collect -- disktree --disk
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree --disk
 
 ## disks.show_usage [path:/]
-$ systemd-run --user --quiet --collect -- disktree /
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree /
 
 ## disks.show_usage [path:/boot]
 refused: "/boot" is not a disk that can be looked at
@@ -740,7 +740,7 @@ refused: "nvme0n1" is not a drive that can be ejected
 refused: there is only one display
 
 ## displays.identify []
-$ systemd-run --user --quiet --collect --setenv=ATMOS_DISPLAYS={"eDP-1":"Built-in display"} --setenv=ATMOS_BACKGROUND=#1a1b26 --setenv=ATMOS_FOREGROUND=#a9b1d6 -- qs --no-duplicate --path /home/user/.local/state/atmos/identify.qml
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=ATMOS_DISPLAYS={"eDP-1":"Built-in display"} --setenv=ATMOS_BACKGROUND=#1a1b26 --setenv=ATMOS_FOREGROUND=#a9b1d6 -- qs --no-duplicate --path /home/user/.local/state/atmos/identify.qml
 /home/user/.local/state/atmos/identify.qml
   +// The name of every display on that display, for a few seconds. Hyprland's own notifications
   +// are only on the display in use. atmosd writes this file and starts it with Quickshell.
@@ -830,7 +830,7 @@ $ omarchy-hyprland-monitor-scaling --monitor eDP-1 2
 
 ## drivers.update_firmware []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
 
 ## environment.set [name:MOZ_LOG value:a "b" \c]
 logs: MOZ_LOG
@@ -851,13 +851,13 @@ says: The variable is removed the next time you log in.
   +require("hypr.atmos")
 
 ## environment.edit [name:EDITOR]
-$ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/uwsm/default
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/uwsm/default
 
 ## hooks.edit [path:theme-set]
-$ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
 ## hooks.open_folder []
-$ systemd-run --user --quiet --collect -- xdg-open /home/user/.config/omarchy/hooks
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 
 ## hooks.set [on:true path:font-set.d/show.sample]
 logs: font-set.d/show.sample: On
@@ -937,7 +937,7 @@ $ gio trash /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 
 ## atmos.reset []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation atmos reset
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation atmos reset
 
 ## audio.test []
 $ pw-play --raw --format s16 --rate 48000 --channels 2 -
@@ -1237,27 +1237,27 @@ logs: Night
 
 ## security.passwordless_minutes []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless 15
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless 15
 
 ## security.remove_fingerprint []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fingerprint
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fingerprint
 
 ## security.remove_key []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fido2
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-fido2
 
 ## security.set_up_fingerprint []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fingerprint
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fingerprint
 
 ## security.set_up_key []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
 
 ## security.set_up_ssh []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
 
 ## services.disable [name:sys-ok.service user:false]
 logs: sys-ok.service (system)
@@ -1276,10 +1276,10 @@ logs: sys-off.service (system)
 $ systemctl start sys-off.service
 
 ## services.log [name:sys-bad.service user:false]
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation journalctl --system --pager-end --unit 'sys-bad.service'
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation journalctl --system --pager-end --unit 'sys-bad.service'
 
 ## services.log [name:app-org.x\x2dy@autostart.service user:true]
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation journalctl --user --pager-end --unit 'app-org.x\x2dy@autostart.service'
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation journalctl --user --pager-end --unit 'app-org.x\x2dy@autostart.service'
 
 ## services.log [name:a'; reboot; '.service user:true]
 refused: "a'; reboot; '.service" is not the name of a service
@@ -1290,14 +1290,14 @@ $ systemctl --user stop usr-ok.service
 
 ## software.add []
 says: Choose a package in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-pkg-install
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-pkg-install
 
 ## software.check_updates []
 says: 1 package can be updated.
 
 ## software.remove [name:aether]
 says: Confirm in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns aether
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns aether
 
 ## system.boot_colors []
 says: The boot and login screens now use the colors of your theme.
@@ -1312,19 +1312,19 @@ $ kill -KILL -- 77
 
 ## system.snapshot []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot create
 
 ## system.restore_snapshot []
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-snapshot restore
 
 ## system.update []
 says: The update runs in a terminal window.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-update
 
 ## system.set_channel [channel:edge]
 says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-channel-set edge
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-channel-set edge
 
 ## system.set_channel [channel:stable]
 refused: this machine is on that update channel already

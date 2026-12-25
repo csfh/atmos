@@ -315,6 +315,7 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {
             Some("Turn on Bluetooth first.")
         }
+        Action::NotificationsTest if on(Metric::NotificationsDoNotDisturb) => Some("Turn off Do Not Disturb first."),
         Action::PowerSuspend if cannot(Metric::IdleSuspend) => Some(sleepless(s, Metric::IdleSuspend)),
         Action::PowerHibernate if cannot(Metric::PowerHibernation) => Some(sleepless(s, Metric::PowerHibernation)),
         Action::PowerFirmware if cannot(Metric::PowerFirmwareSettings) => Some("Needs a machine with UEFI firmware."),

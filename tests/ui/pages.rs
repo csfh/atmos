@@ -1054,3 +1054,20 @@ fn a_machine_that_cannot_hibernate_says_why() {
         assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_none());
     }
 }
+
+/// While Do Not Disturb is on a test banner would never be seen, so its row says what to do first. Those that it
+/// hid can still be looked at.
+#[test]
+fn a_test_banner_waits_for_do_not_disturb() {
+    let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
+    for (on, asks) in [(false, 1), (true, 0)] {
+        rt.state.metrics.put(Metric::NotificationsDoNotDisturb, single(State::Ok, Value::Flag(on)));
+        rt.invalidate();
+        settle(&mut rt);
+        press(&mut rt, "notifications.test button");
+        assert_eq!(rt.state.metrics.unsent.drain(..).count(), asks, "{on}");
+        assert_eq!(texts(&rt).contains(&"Turn off Do Not Disturb first.".into()), on);
+    }
+    press(&mut rt, "notifications.show_recent button");
+    assert_eq!(asked(&mut rt)["key"], "notifications.show_recent");
+}

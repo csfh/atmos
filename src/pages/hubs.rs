@@ -262,6 +262,7 @@ page! { BAR
 page! { NOTIFICATIONS
     "Notification banners" [
         set(M::NotificationsDoNotDisturb, "Do Not Disturb", "Hides notification banners until you turn this off."),
+        run(Action::NotificationsShowRecent, "Show recent notifications", "Brings back up to 6 from the last 24 hours, including those hidden by Do Not Disturb.", "Show").item(),
         run(Action::NotificationsTest, "Send a test banner", "Shows where notifications appear on the screen.", "Send").item(),
         run(Action::NotificationsClear, "Clear all banners", "Dismisses every notification on the screen.", "Clear").item(),
     ]

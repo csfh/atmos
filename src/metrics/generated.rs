@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ef089733fba8";
+pub const CATALOGUE: &str = "fba5e7732daf";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1431,6 +1431,7 @@ pub enum Action {
     NetworkWifiLeave,
     NetworkWifiScan,
     NotificationsClear,
+    NotificationsShowRecent,
     NotificationsTest,
     OmafileSave,
     OmafileUse,
@@ -1525,6 +1526,7 @@ impl Action {
         Action::NetworkWifiLeave,
         Action::NetworkWifiScan,
         Action::NotificationsClear,
+        Action::NotificationsShowRecent,
         Action::NotificationsTest,
         Action::OmafileSave,
         Action::OmafileUse,
@@ -1619,6 +1621,7 @@ impl Action {
             Action::NetworkWifiLeave => "network.wifi_leave",
             Action::NetworkWifiScan => "network.wifi_scan",
             Action::NotificationsClear => "notifications.clear",
+            Action::NotificationsShowRecent => "notifications.show_recent",
             Action::NotificationsTest => "notifications.test",
             Action::OmafileSave => "omafile.save",
             Action::OmafileUse => "omafile.use",

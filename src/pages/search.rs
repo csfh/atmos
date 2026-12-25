@@ -138,6 +138,7 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.border", "width thickness"),
     ("windows.inactive_opacity", "transparency transparent"),
     ("notifications.do_not_disturb", "dnd silence mute focus no not showing missing popups"),
+    ("notifications.show_recent", "history missed old past earlier"),
     ("appearance.accent", "colour color highlight gtk"),
     ("themes", "palette colour light dark themes color scheme"),
     // Input

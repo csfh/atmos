@@ -94,6 +94,10 @@ func init() {
 	Offer(Action{Name: "notifications.clear", Run: func(h *Host, _ Args) (string, error) {
 		return "", h.Run("omarchy-shell", "notifications", "dismissAll")
 	}})
+	// The last six of a day. Without any it shows a notification that says so.
+	Offer(Action{Name: "notifications.show_recent", Run: func(h *Host, _ Args) (string, error) {
+		return "", h.Run("omarchy-shell", "notifications", "showHistory")
+	}})
 
 	for name, key := range map[string]string{"idle.screensaver": "screensaver", "idle.lock": "lock"} {
 		Register(Level{ // 0 is never

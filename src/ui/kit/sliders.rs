@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::tok::motion;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, Tx, el};
 
-use super::Ringed;
+use super::{CLEAR, Ringed};
 use crate::scale::Scale;
 use crate::state::{AppState, Lever};
 use crate::theme::Paint;
@@ -197,7 +197,8 @@ fn slider_look(
                 .fill(face)
                 .border(line, edge)
                 .shadow(1.0, 3.0, p.t.knob_shadow)
-                .ringed(p, &key)
+                // As far from it as that of a switch, or it would melt into the edge.
+                .ringed_at(CLEAR, p, &key)
                 .a11y_hidden(),
         )
 }

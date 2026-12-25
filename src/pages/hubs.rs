@@ -725,6 +725,10 @@ page! { SECURITY
             (While::Is(true), run(Action::SecurityRestrictDocker, "Ask for a password to use Docker", "", "Turn off")),
         ]),
     ]
+    "Startup and encryption" [
+        set(M::SecuritySecureBoot, "Secure Boot", "Lets only signed systems start. You change it in the machine's firmware."),
+        set(M::SecurityDriveEncryption, "System drive encryption", "Protects your files if the drive is stolen."),
+    ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Network), Item::Link(Hub::Accounts)]
 }
 

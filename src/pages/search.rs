@@ -266,6 +266,8 @@ const ALSO: &[(&str, &str)] = &[
     ("accounts.git_name", "author commit"),
     ("accounts.git_email", "author commit"),
     ("accounts.user", "username login"),
+    ("security.secure_boot", "uefi bios secureboot"),
+    ("security.drive_encryption", "encrypted disk luks bitlocker"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),
     ("security.ssh_agent", "passphrase keyring git remember"),
     ("security.ssh_command", "sign in remotely remote login"),

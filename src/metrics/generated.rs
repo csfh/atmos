@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ae3aa782a95c";
+pub const CATALOGUE: &str = "98132c064b9e";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -299,6 +299,8 @@ pub enum Metric {
     PowerProfile,
     /// `profiles.saved`, a table
     ProfilesSaved,
+    /// `security.drive_encryption`, a fact
+    SecurityDriveEncryption,
     /// `security.fingerprint`, a text
     SecurityFingerprint,
     /// `security.firewall`, a toggle
@@ -309,6 +311,8 @@ pub enum Metric {
     SecurityPasswordlessDocker,
     /// `security.passwordless_sudo`, a toggle
     SecurityPasswordlessSudo,
+    /// `security.secure_boot`, a fact
+    SecuritySecureBoot,
     /// `security.ssh_agent`, a toggle
     SecuritySshAgent,
     /// `security.ssh_command`, a text
@@ -594,11 +598,13 @@ impl Metric {
         Metric::PowerHibernation,
         Metric::PowerProfile,
         Metric::ProfilesSaved,
+        Metric::SecurityDriveEncryption,
         Metric::SecurityFingerprint,
         Metric::SecurityFirewall,
         Metric::SecurityKey,
         Metric::SecurityPasswordlessDocker,
         Metric::SecurityPasswordlessSudo,
+        Metric::SecuritySecureBoot,
         Metric::SecuritySshAgent,
         Metric::SecuritySshCommand,
         Metric::SecuritySshServer,
@@ -799,11 +805,13 @@ impl Metric {
             Metric::PowerHibernation => "power.hibernation",
             Metric::PowerProfile => "power.profile",
             Metric::ProfilesSaved => "profiles.saved",
+            Metric::SecurityDriveEncryption => "security.drive_encryption",
             Metric::SecurityFingerprint => "security.fingerprint",
             Metric::SecurityFirewall => "security.firewall",
             Metric::SecurityKey => "security.key",
             Metric::SecurityPasswordlessDocker => "security.passwordless_docker",
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
+            Metric::SecuritySecureBoot => "security.secure_boot",
             Metric::SecuritySshAgent => "security.ssh_agent",
             Metric::SecuritySshCommand => "security.ssh_command",
             Metric::SecuritySshServer => "security.ssh_server",
@@ -1005,11 +1013,13 @@ impl Metric {
             Metric::PowerHibernation => Kind::Fact,
             Metric::PowerProfile => Kind::Choice,
             Metric::ProfilesSaved => Kind::Table,
+            Metric::SecurityDriveEncryption => Kind::Fact,
             Metric::SecurityFingerprint => Kind::Text,
             Metric::SecurityFirewall => Kind::Toggle,
             Metric::SecurityKey => Kind::Text,
             Metric::SecurityPasswordlessDocker => Kind::Toggle,
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
+            Metric::SecuritySecureBoot => Kind::Fact,
             Metric::SecuritySshAgent => Kind::Toggle,
             Metric::SecuritySshCommand => Kind::Text,
             Metric::SecuritySshServer => Kind::Toggle,

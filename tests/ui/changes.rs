@@ -356,9 +356,8 @@ fn the_log_takes_back_settings_like_their_pages() {
         let row = |id: u32, was: &str, now: &str| json!({"id": id.to_string(), "at": 1000 * id, "name": "capture.screenshot_format", "was": was, "now": now});
         let rows = vec![row(2, "jpg", "webp"), row(1, "png", "jpg")];
         s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
-        // Where the setting is read, that counts, as it may have been changed elsewhere.
-        let jpg = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "jpg"}})).unwrap();
-        let read = if known { jpg } else { Reading::default() };
+        let webp = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "webp"}})).unwrap();
+        let read = if known { webp } else { Reading::default() };
         s.metrics.put(Metric::CaptureScreenshotFormat, read);
         let mut rt = app(s, (1040.0, 900.0));
         let label = |rt: &Runtime<AppState>, key: &str| {
@@ -375,11 +374,11 @@ fn the_log_takes_back_settings_like_their_pages() {
         settle(&mut rt);
         assert_eq!(label(&rt, "take-back"), "Undo: Screenshot format");
         press(&mut rt, "take-back");
-        assert_eq!(asked(&mut rt)["value"], json!(if known { "jpg" } else { "webp" }));
+        assert_eq!(asked(&mut rt)["value"], json!("webp"));
         rt.state.metrics.answer(1_000_002, Ok(String::new()));
         rt.state.tell(1.0);
         let toast = rt.state.toasts.last().unwrap();
-        assert_eq!(toast.text, if known { "Back to JPG" } else { "Back to WebP" });
+        assert_eq!(toast.text, "Back to WebP");
     }
 }
 
@@ -1456,6 +1455,7 @@ fn the_apps_of_the_dock_are_logged_by_name() {
     let app = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false});
     s.metrics
         .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [app]})).unwrap());
+    s.metrics.put(Metric::DockApps, single(State::Ok, Value::Text(String::new())));
     let row = json!({"id": "1", "name": "dock.apps", "at": 1_700_000_000, "was": "google-chrome, gone", "now": ""});
     s.metrics
         .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
@@ -1466,10 +1466,10 @@ fn the_apps_of_the_dock_are_logged_by_name() {
     }
 }
 
-/// The log has the names that menus give to what was chosen, also when their pages were never open. For that the
-/// page reads those settings, and no others.
+/// The log has the names that menus give to what was chosen, and knows what was changed outside Atmos, also when
+/// their pages were never open. For that the page reads those settings, and no others.
 #[test]
-fn the_log_asks_for_the_names_it_needs() {
+fn the_log_reads_what_it_is_about() {
     let mut s = machine(Hub::Changes);
     let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "at": 1000, "name": name, "was": was, "now": now});
     let rows = [
@@ -1483,10 +1483,10 @@ fn the_log_asks_for_the_names_it_needs() {
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let follows = |rt: &Runtime<AppState>, metric| rt.state.followed_metrics().contains(&metric);
-    assert!(follows(&rt, Metric::DefaultsEditor));
-    for metric in [Metric::BarPosition, Metric::WindowsShadow, Metric::DefaultsBrowser] {
-        assert!(!follows(&rt, metric), "{metric:?} has nothing to tell the log");
+    for metric in [Metric::DefaultsEditor, Metric::BarPosition, Metric::WindowsShadow] {
+        assert!(follows(&rt, metric), "{metric:?}");
     }
+    assert!(!follows(&rt, Metric::DefaultsBrowser), "the log says nothing of it");
     let editors = json!([{"value": "nvim", "label": "Neovim"}, {"value": "cursor", "label": "Cursor"}]);
     let said = json!({"state": "ok", "at": 1, "values": {"": "cursor"}, "options": editors});
     rt.state.metrics.put(Metric::DefaultsEditor, serde_json::from_value(said).unwrap());

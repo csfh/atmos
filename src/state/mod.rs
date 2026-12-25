@@ -23,7 +23,7 @@ use std::time::Instant;
 use rune::TextEdit;
 
 use crate::hub::Hub;
-use crate::metrics::{AppearanceColorsRow, AtmosChangesRow, Feed, Kind, Metric, Offered, Reading, Work};
+use crate::metrics::{AppearanceColorsRow, AtmosChangesRow, Feed, Metric, Offered, Reading, Work};
 use crate::pages::{self, Item, Section};
 use crate::picture::Pictures;
 use crate::prefs::Prefs;
@@ -449,8 +449,8 @@ impl AppState {
         all
     }
 
-    /// Finds what the log of changes needs names for. They come with the readings of those settings. Says
-    /// whether others are needed than before.
+    /// Finds which settings the log of changes is about. What they are now says what can still be undone, and has
+    /// the names of what was chosen. Says whether these are others than before.
     pub fn note_logged(&mut self) -> bool {
         let log = self.metrics.held(Metric::AtmosChanges);
         if log.map(Rc::as_ptr) == self.logged_in.as_ref().map(Rc::as_ptr) {
@@ -458,8 +458,8 @@ impl AppState {
         }
         self.logged_in = log.cloned();
         let rows = self.metrics.table::<AtmosChangesRow>();
-        let named = |metric: &Metric| metric.kind() == Kind::Choice && metric.options().is_none();
-        let mut all: Vec<_> = rows.iter().filter_map(|row| Metric::from_name(&row.name)).filter(named).collect();
+        let mut all: Vec<_> =
+            rows.iter().filter_map(|row| Metric::from_name(&row.name)).filter(|m| m.writable()).collect();
         all.sort_unstable();
         all.dedup();
         std::mem::replace(&mut self.logged, all) != self.logged

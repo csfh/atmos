@@ -372,6 +372,18 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
     for row in rows().filter(|row| row.was.is_some()) {
         last.entry(row.name.clone()).or_insert_with(|| row.now.clone());
     }
+    // A setting can be changed outside Atmos too, so what it is now says more than what it was changed to last.
+    let is_so = |name: &str, text: &str| {
+        let metric = Metric::from_name(name).filter(|metric| metric.writable());
+        let reading = metric.and_then(|metric| Some((metric, s.metrics.get(metric).value()?)));
+        match reading.and_then(|(metric, now)| Some((metric, now, logged(metric, text)?))) {
+            Some((metric, Value::Number(now), Value::Number(then))) => {
+                (now - then).abs() < metric.range().map_or(0.001, |(_, _, step)| step / 2.0)
+            }
+            Some((_, now, then)) => *now == then,
+            None => last.get(name).is_some_and(|last| last == text),
+        }
+    };
     // The same for each display. What was on trial and taken back is as it was before that.
     let mut shown: BTreeMap<(String, String), Option<String>> = BTreeMap::new();
     for row in rows() {
@@ -405,7 +417,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         // To undo it would skip what came after it. That has to be undone first.
         let replaced = match display_now {
             Some(_) => !is_now(|change| change.now.into()),
-            None => r.was.is_some() && last.get(&r.name) != Some(&r.now),
+            None => r.was.is_some() && !is_so(&r.name, &r.now),
         };
         let back = of_display.filter(|_| !as_before && !replaced).and_then(|(action, change)| change.back(s, action));
         let back = back.or_else(|| switched.as_ref().filter(|_| !flipped)?.back(s));
@@ -437,7 +449,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         };
         let detail = if many { joined(&[&detail, &format!("{} changes", steps.len())]) } else { detail };
         // By its button here or in any other way. There is nothing more to take back then.
-        let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
+        let undone = as_before || flipped || was.is_some_and(|was| is_so(&r.name, was));
         let before = metric.filter(|m| m.writable()).and_then(|m| Some((m, logged(m, was?)?)));
         let lost = before.as_ref().is_some_and(|(metric, value)| gone(s, *metric, value));
         let detail = match () {

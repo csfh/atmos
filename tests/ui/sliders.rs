@@ -415,6 +415,7 @@ fn a_fixed_size_is_not_no_share() {
     let change = json!({"id": "1", "at": 1000.0, "name": "tweaks.dirty_ratio", "was": "0", "now": "15"});
     let table = json!({"state": "ok", "at": 1, "rows": [change]});
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
+    s.metrics.put(Metric::TweaksDirtyRatio, single(State::Ok, Value::Number(15.0)));
     let mut rt = app(s, (1040.0, 1200.0));
     assert_eq!(count(&rt, "Fixed → 15%"), 1);
     let back = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Undo")).expect("a button");

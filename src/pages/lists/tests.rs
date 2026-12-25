@@ -346,6 +346,43 @@ fn what_was_tried_is_one_change() {
     assert!(all[0].buttons.is_empty());
 }
 
+/// Omarchy has a menu for themes, and the volume has keys. To undo a change from before that would skip it.
+#[test]
+fn what_was_changed_outside_atmos_counts_too() {
+    let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "name": name, "was": was, "now": now, "at": 1e12, "when": "Mon"});
+    let rows = json!([
+        row("theme", "appearance.theme", "white", "nord"),
+        row("volume", "audio.volume", "30", "50"),
+        row("blur", "windows.blur", "true", "false"),
+    ]);
+    let told = |now: &[(Metric, Value)]| {
+        let mut s = AppState::default();
+        s.metrics
+            .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        for (metric, value) in now {
+            let values = [(String::new(), value.clone())].into();
+            s.metrics.put(*metric, Reading { state: State::Ok, values, ..Reading::default() });
+        }
+        let end = |e: &Entry| (e.key.clone(), e.detail.rsplit(" · ").next().unwrap().to_string(), e.buttons.len());
+        changes(&s).iter().map(end).filter(|(_, _, buttons)| *buttons == 0).map(|(key, end, _)| (key, end)).collect()
+    };
+    let ends = |all: &[(&str, &str)]| all.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    let none: Vec<(String, String)> = told(&[]);
+    assert!(none.is_empty(), "before anything is read, the log is what there is: {none:?}");
+    let as_logged = [
+        (Metric::AppearanceTheme, Value::Text("nord".into())),
+        (Metric::AudioVolume, Value::Number(50.2)),
+        (Metric::WindowsBlur, Value::Flag(false)),
+    ];
+    assert_eq!(told(&as_logged), none);
+    let others = [
+        (Metric::AppearanceTheme, Value::Text("kanagawa".into())),
+        (Metric::AudioVolume, Value::Number(80.0)),
+        (Metric::WindowsBlur, Value::Flag(true)),
+    ];
+    assert_eq!(told(&others), ends(&[("theme", "changed since"), ("volume", "changed since"), ("blur", "undone")]));
+}
+
 /// What came after a change is undone before it, or undoing the change would skip that: step by step it goes back
 /// to how it was at first.
 #[test]
@@ -573,7 +610,10 @@ fn a_large_list_is_made_once_for_each_reading() {
 
         // All that its rows say is in its readings.
         let mut alone = AppState::default();
-        for &metric in list.metrics {
+        // Those that the log is about are read with it.
+        let logged: &[Metric] =
+            if table == Metric::AtmosChanges { &[Metric::WindowsBlur, Metric::WindowsShadow] } else { &[] };
+        for &metric in list.metrics.iter().chain(logged) {
             alone.metrics.put(metric, s.metrics.get(metric).clone());
         }
         let said = |all: &[Entry]| {

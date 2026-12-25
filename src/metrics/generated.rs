@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "8af061479b54";
+pub const CATALOGUE: &str = "52b405e0f976";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -343,6 +343,8 @@ pub enum Metric {
     SystemChannel,
     /// `system.channels`, a table
     SystemChannels,
+    /// `system.clock`, a text
+    SystemClock,
     /// `system.formats`, a choice
     SystemFormats,
     /// `system.hostname`, a text
@@ -622,6 +624,7 @@ impl Metric {
         Metric::SystemAutomaticUpdates,
         Metric::SystemChannel,
         Metric::SystemChannels,
+        Metric::SystemClock,
         Metric::SystemFormats,
         Metric::SystemHostname,
         Metric::SystemKernel,
@@ -830,6 +833,7 @@ impl Metric {
             Metric::SystemAutomaticUpdates => "system.automatic_updates",
             Metric::SystemChannel => "system.channel",
             Metric::SystemChannels => "system.channels",
+            Metric::SystemClock => "system.clock",
             Metric::SystemFormats => "system.formats",
             Metric::SystemHostname => "system.hostname",
             Metric::SystemKernel => "system.kernel",
@@ -1039,6 +1043,7 @@ impl Metric {
             Metric::SystemAutomaticUpdates => Kind::Toggle,
             Metric::SystemChannel => Kind::Fact,
             Metric::SystemChannels => Kind::Table,
+            Metric::SystemClock => Kind::Text,
             Metric::SystemFormats => Kind::Choice,
             Metric::SystemHostname => Kind::Text,
             Metric::SystemKernel => Kind::Fact,
@@ -1351,6 +1356,7 @@ impl Metric {
             Metric::SoftwareUpdates => Some(Duration::from_millis(3600000)),
             Metric::SystemAutomaticUpdates => Some(Duration::from_millis(5000)),
             Metric::SystemChannels => Some(Duration::from_millis(10000)),
+            Metric::SystemClock => Some(Duration::from_millis(5000)),
             Metric::SystemFormats => Some(Duration::from_millis(5000)),
             Metric::SystemHostname => Some(Duration::from_millis(5000)),
             Metric::SystemLanguage => Some(Duration::from_millis(5000)),
@@ -1596,6 +1602,7 @@ pub enum Action {
     SystemRestoreSnapshot,
     SystemSetChannel,
     SystemSnapshot,
+    SystemSynchronizeClock,
     SystemUpdate,
     WorkspacesAssign,
     WorkspacesRelease,
@@ -1727,6 +1734,7 @@ impl Action {
         Action::SystemRestoreSnapshot,
         Action::SystemSetChannel,
         Action::SystemSnapshot,
+        Action::SystemSynchronizeClock,
         Action::SystemUpdate,
         Action::WorkspacesAssign,
         Action::WorkspacesRelease,
@@ -1858,6 +1866,7 @@ impl Action {
             Action::SystemRestoreSnapshot => "system.restore_snapshot",
             Action::SystemSetChannel => "system.set_channel",
             Action::SystemSnapshot => "system.snapshot",
+            Action::SystemSynchronizeClock => "system.synchronize_clock",
             Action::SystemUpdate => "system.update",
             Action::WorkspacesAssign => "workspaces.assign",
             Action::WorkspacesRelease => "workspaces.release",

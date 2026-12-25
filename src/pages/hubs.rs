@@ -620,6 +620,9 @@ page! { SYSTEM
     "Time and region" [
         set(M::SystemTimezone, "Time zone", "Asks for your password."),
         set(M::SystemNetworkTime, "Set the time automatically", "Asks for your password."),
+        with(M::SystemClock, "Clock", "Compared with internet time.", &[
+            (While::Says("Not synchronized"), run(Action::SystemSynchronizeClock, "Synchronize the clock", "", "Synchronize")),
+        ]),
         set(M::SystemLanguage, "Language", "Used by newly opened apps, but not by Atmos."),
         set(
             M::SystemFormats,

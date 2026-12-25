@@ -112,6 +112,18 @@ fn only_what_makes_sense_is_offered() {
         assert_eq!(protects, can_allow, "{says}");
     }
 
+    // Restarting what sets the clock would start it where it was turned off.
+    for (says, can) in [("Synchronized", false), ("Not synchronized", true), ("Set manually", false)] {
+        let mut s = machine(Hub::System);
+        s.metrics.put(Metric::SystemClock, now("ok", json!(says)));
+        let rt = app(s, (1040.0, 2400.0));
+        assert_eq!(rt.find("system.synchronize_clock button").is_some(), can, "{says}");
+        let mut s = machine(Hub::System);
+        s.metrics.put(Metric::SystemClock, now("ok", json!(says)));
+        let rt = app(s, (560.0, 2400.0));
+        assert_eq!(rect_of(&rt, "/system.clock")[3], 56.0, "{says}");
+    }
+
     // Without a picture there is one to choose.
     let mut s = machine(Hub::Accounts);
     s.metrics.put(Metric::AccountsPicture, now("unavailable", Json::Null));

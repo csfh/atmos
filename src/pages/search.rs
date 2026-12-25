@@ -250,6 +250,7 @@ const ALSO: &[(&str, &str)] = &[
         "locale region format 24 hour clock metric imperial miles kilometers decimal comma separator a4 letter week starts",
     ),
     ("system.timezone", "location change daylight saving summer clock wrong"),
+    ("system.clock", "ntp time sync synchronize wrong"),
     ("system.network_time", "ntp time sync clock wrong"),
     ("system.snapshot", "take backup"),
     ("system.restore_snapshot", "backup recovery recover rollback roll undo update downgrade"),

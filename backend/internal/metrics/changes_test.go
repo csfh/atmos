@@ -93,6 +93,7 @@ var changes = []change{
 	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}}, {"profiles.restore", args{"as": "nothing"}},
 	{"power.lock", args{}}, {"power.suspend", args{}}, {"power.restart", args{}}, {"power.log_out", args{}}, {"power.shut_down", args{}}, {"power.firmware", args{}}, {"power.hibernate", args{}},
 	{"profiles.save", args{"name": "Evening"}}, {"profiles.update", args{"name": "Day"}}, {"profiles.use", args{"name": "Night"}}, {"profiles.remove", args{"name": "Night"}},
+	{"system.synchronize_clock", args{}},
 	{"security.allow_passwordless_start", args{}}, {"security.stop_passwordless_start", args{}},
 	{"security.passwordless_minutes", args{}}, {"security.remove_fingerprint", args{}}, {"security.remove_key", args{}},
 	{"security.set_up_fingerprint", args{}}, {"security.set_up_key", args{}}, {"security.set_up_ssh", args{}},

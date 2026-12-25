@@ -1414,6 +1414,9 @@ logs: Night
   -  "windows.border": 5
   -}
 
+## system.synchronize_clock []
+$ systemctl restart systemd-timesyncd.service
+
 ## security.allow_passwordless_start []
 says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login

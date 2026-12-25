@@ -750,6 +750,27 @@ fn a_floating_window_is_not_kept_square() {
     assert_eq!(["dwindle", "floating"].map(said), [false, true]);
 }
 
+/// Glass is what Hyprland blurs. Without that it is only see-through, and the setting says why.
+#[test]
+fn glassy_says_when_nothing_is_blurred() {
+    for (hub, metric, glass, says) in [
+        (Hub::Windows, Metric::WindowsTransparency, "glassy", "Glassy doesn't blur while Blur is turned off."),
+        (Hub::Bar, Metric::BarBackground, "glassy", "Glassy doesn't blur while Blur is off on the Windows page."),
+        (Hub::Bar, Metric::DockBackground, "auto", "Glassy doesn't blur while Blur is off on the Windows page."),
+    ] {
+        for (looks, blur, said) in [(glass, false, true), (glass, true, false), ("opaque", false, false)] {
+            let mut s = machine(hub);
+            for other in [Metric::WindowsTransparency, Metric::BarBackground, Metric::DockBackground] {
+                s.metrics.put(other, single(State::Ok, Value::Text("opaque".into())));
+            }
+            s.metrics.put(metric, single(State::Ok, Value::Text(looks.into())));
+            s.metrics.put(Metric::WindowsBlur, single(State::Ok, Value::Flag(blur)));
+            let there = texts(&app(s, (1040.0, 3000.0))).iter().any(|text| plain(text) == says);
+            assert_eq!(there, said, "{metric:?} {looks}, blur {blur}");
+        }
+    }
+}
+
 /// The clock has one format for a bar along the screen and one for a bar on its side. The one that isn't
 /// used says so.
 #[test]

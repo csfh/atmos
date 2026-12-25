@@ -227,7 +227,9 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
         return match metric {
             Metric::BarClock if upright == Some(true) => Some("Only used when the bar is at the top or bottom."),
             Metric::BarClockSide if upright == Some(false) => Some("Only used when the bar is on the left or right."),
-            _ => hidden.then_some("Not visible while the bar is hidden."),
+            _ if hidden => Some("Not visible while the bar is hidden."),
+            Metric::BarBackground => unblurred(s, metric),
+            _ => None,
         };
     }
     if metric == Metric::WindowsCorners {
@@ -240,7 +242,10 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     }
     if matches!(metric, Metric::DockPosition | Metric::DockBackground) {
         let off = s.metrics.text(Metric::DockVisibility) == Some("off");
-        return off.then_some("Not used while the dock is never shown.");
+        return if off { Some("Not used while the dock is never shown.") } else { unblurred(s, metric) };
+    }
+    if metric == Metric::WindowsTransparency {
+        return unblurred(s, metric);
     }
     // Who set a time for the lock has to know that the screen isn't locked.
     let timed = matches!(metric, Metric::IdleDim | Metric::IdleScreensaver | Metric::IdleLock | Metric::IdleSuspend);
@@ -250,6 +255,19 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     let fixed = matches!(metric, Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground)
         && s.metrics.number(metric) == Some(0.0);
     too_late(s, metric).or(fixed.then_some("Currently a fixed size. Changing this sets a percentage of memory."))
+}
+
+/// Why what is chosen to look like glass is only see-through.
+fn unblurred(s: &AppState, metric: Metric) -> Option<&'static str> {
+    // The dock is glassy by itself, too.
+    let glassy = matches!(s.metrics.text(metric), Some("glassy" | "auto"));
+    if !glassy || s.metrics.flag(Metric::WindowsBlur) != Some(false) {
+        return None;
+    }
+    Some(match metric {
+        Metric::WindowsTransparency => "Glassy doesn't blur while Blur is turned off.",
+        _ => "Glassy doesn't blur while Blur is off on the Windows page.",
+    })
 }
 
 /// Whether a setting isn't there because this machine has nothing that it is for.

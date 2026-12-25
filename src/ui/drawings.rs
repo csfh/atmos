@@ -1043,11 +1043,14 @@ fn desktop(u: &Ui) -> El {
         row().w_full().h(px(Metric::BarHeight)).px(space::S2).center_y()
     };
     let looks = s.metrics.text(Metric::BarBackground);
+    let clear = s.metrics.flag(Metric::WindowsBlur) == Some(false);
     let bar = bar.key("bar").gap(space::S1).children(on_bar(u, upright, looks == Some("none")));
     let bar = match looks {
         Some("none") => bar,
         // Omarchy lays 35% of its color over what is behind it, blurred and dimmed to 75%. In one layer that is this.
-        Some("glassy") => bar.fill(p.sidebar.mix(Color::BLACK, 0.32).alpha(0.51)).backdrop_blur(4.0),
+        Some("glassy") => {
+            bar.fill(p.sidebar.mix(Color::BLACK, 0.32).alpha(0.51)).backdrop_blur(if clear { 0.0 } else { 4.0 })
+        }
         _ => bar.fill(p.sidebar),
     };
 
@@ -1157,7 +1160,9 @@ fn dock(u: &Ui, scale: f32, (bar, thick): (&str, f32)) -> Option<El> {
     let mut shelf = shelf.key("shelf").gap(2.0 * around).padding(around).radius(4.0).children((0..count).map(app));
     // There are windows here, for which an automatic one is glassy.
     if s.metrics.text(Metric::DockBackground) != Some("none") {
-        shelf = shelf.fill(p.raised.alpha(0.8)).border(1.0, p.text_tertiary.alpha(0.6)).backdrop_blur(6.0);
+        let clear = s.metrics.flag(Metric::WindowsBlur) == Some(false);
+        shelf = shelf.fill(p.raised.alpha(0.8)).border(1.0, p.text_tertiary.alpha(0.6));
+        shelf = shelf.backdrop_blur(if clear { 0.0 } else { 6.0 });
     }
     let shelf = shelf.opacity(if shown == "always" { 1.0 } else { 0.4 });
     let edge = 2.0 + if bar == position { thick } else { 0.0 };

@@ -526,6 +526,32 @@ func windowsProgram(h *Host, pid string) (file string, part bool) {
 	return args[0], slices.ContainsFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--type=") })
 }
 
+// launcherIcon is the icon of the app that somebody opened to start this Windows program, or what Wine runs beside
+// it, or "": all of these have other names than that. The desktop tells its programs, and Wine passes it on. Others
+// get it from whatever started them as well, such as all that is run in a terminal, so only here it says what they are.
+func launcherIcon(h *Host, pid string) string {
+	if _, err := strconv.Atoi(pid); err != nil {
+		return ""
+	}
+	if !strings.HasPrefix(fileName(h, pid), "wine") {
+		return ""
+	}
+	// All of it can hold passwords: nothing but the one variable is looked at.
+	environment, _ := h.File("/proc/" + pid + "/environ")
+	for variable := range strings.SplitSeq(string(environment), "\x00") {
+		file, ok := strings.CutPrefix(variable, "GIO_LAUNCHED_DESKTOP_FILE=")
+		if !ok {
+			continue
+		}
+		if !strings.HasSuffix(file, ".desktop") || !slices.Contains(appDirs(h), path.Dir(file)) {
+			return ""
+		}
+		e, _ := readEntry(h, file)
+		return e["Icon"]
+	}
+	return ""
+}
+
 // underWine puts the parts of Windows programs under the process that they belong to. Wine starts all of
 // them alike, each as a job of its own. Where a program was opened twice, nothing tells whose they are.
 func underWine(h *Host, all map[string]process) {
@@ -653,11 +679,18 @@ func (w *workload) programs(h *Host) ([]Row, error) {
 	rows = busiest(rows, 40, 20)
 	account, _ := passwd(h)
 	looks := programLooks(h)
+	var drawn *icons
 	for _, row := range rows {
 		user := owner(h, row["pid"].(string))
 		row["user"], row["own"] = user, len(account) > 0 && account[0] == user
 		row["name"] = programName(h, row["pid"].(string), row["name"].(string))
 		app := looks(row["name"].(string), fileName(h, row["pid"].(string)))
+		if icon := launcherIcon(h, row["pid"].(string)); app.icon == "" && icon != "" {
+			if drawn == nil {
+				drawn = newIcons(h)
+			}
+			app.icon = drawn.of(icon)
+		}
 		row["app"], row["icon"] = app.name, app.icon
 	}
 	tellApart(h, rows)

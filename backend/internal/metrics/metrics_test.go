@@ -751,6 +751,49 @@ func TestWindowsPrograms(t *testing.T) {
 	}
 }
 
+// A Windows program has the icon of the app that was opened to start it, and no other program has.
+func TestAWindowsProgramHasTheIconOfItsLauncher(t *testing.T) {
+	root := machine(t, "before")
+	h := metric.NewHost(root, time.Now())
+	launcher := h.Home(".local/share/applications/game.desktop")
+	put := func(file, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, file), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(launcher, "[Desktop Entry]\nType=Application\nName=The Game\nIcon=atmos-test-browser\nExec=play-it\n")
+	put(h.Home("game.desktop"), "[Desktop Entry]\nIcon=atmos-test-browser\n")
+	const line, opened = `C:\Game.exe`, "GIO_LAUNCHED_DESKTOP_FILE="
+	for what, c := range map[string]struct {
+		exe, environment string
+		has              bool
+	}{
+		"one opened from its launcher":       {"/wine64-preloader", "SECRET=1\x00" + opened + launcher + "\x00HOME=/", true},
+		"what Wine runs beside it":           {"/usr/bin/wineserver", opened + launcher, true},
+		"one started in a terminal":          {"/wine64-preloader", "SECRET=1\x00HOME=/", false},
+		"a file that isn't in the menu":      {"/wine64-preloader", opened + h.Home("game.desktop"), false},
+		"a launcher that is gone":            {"/wine64-preloader", opened + h.Home(".local/share/applications/gone.desktop"), false},
+		"what isn't a launcher":              {"/wine64-preloader", opened + "/etc/passwd", false},
+		"another program from that launcher": {"/usr/bin/play-it-now", opened + launcher, false},
+	} {
+		aProcess{pid: "4242", name: "Game.exe", parent: "1", job: "4242", began: "5", exe: c.exe, line: line}.write(t, root)
+		put("proc/4242/environ", c.environment)
+		h := metric.NewHost(root, time.Now())
+		rows, err := new(workload).programs(h)
+		at := slices.IndexFunc(rows, func(r metric.Row) bool { return r["pid"] == "4242" })
+		if err != nil || at < 0 {
+			t.Fatalf("%s: %v, %v", what, rows, err)
+		}
+		if icon := rows[at]["icon"]; (icon != "") != c.has {
+			t.Errorf("%s: %q", what, icon)
+		}
+	}
+	if icon := launcherIcon(h, "../proc/4242"); icon != "" {
+		t.Errorf("no process: %q", icon)
+	}
+}
+
 // What to run elsewhere is told only while it works, and with the port, if that isn't the usual one.
 func TestTheCommandToSignInFromElsewhere(t *testing.T) {
 	root := machine(t, "before")

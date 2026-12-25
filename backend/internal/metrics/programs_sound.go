@@ -37,7 +37,8 @@ func init() {
 				loudest[name] = max(loudest[name], s.percent())
 				if icons[name] == "" {
 					says := s.Properties["application.icon_name"]
-					icons[name] = cmp.Or(looks(s.Properties["application.process.binary"], says, name).icon, drawn.of(says))
+					app := looks(s.Properties["application.process.binary"], says, name)
+					icons[name] = cmp.Or(app.icon, drawn.of(cmp.Or(says, launcherIcon(h, s.Properties["application.process.id"]))))
 				}
 			}
 			for name, volume := range loudest {

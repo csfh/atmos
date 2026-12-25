@@ -146,6 +146,7 @@
   "notifications.reminders": {"rows":[{"left":300,"message":"Check the oven","unit":"omarchy-reminder-5m-1798170000"},{"left":4800,"message":"90 minute reminder","unit":"omarchy-reminder-90m-1798170010"}]},
   "power.firmware_settings": {"values":{"":"Available"}},
   "power.hibernation": {"values":{"":"Available"}},
+  "power.hibernation_space": {"values":{"":"34.4 GB"}},
   "power.profile": {"values":{"":"power-saver"}},
   "profiles.saved": {"rows":[{"active":true,"differs":"","name":"Day","settings":2},{"active":false,"differs":"windows.border","name":"Night","settings":1}]},
   "security.drive_encryption": {"values":{"":"On"}},

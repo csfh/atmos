@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "3e01ae7211b8";
+pub const CATALOGUE: &str = "100ee9138cf9";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -305,6 +305,8 @@ pub enum Metric {
     PowerFirmwareSettings,
     /// `power.hibernation`, a fact
     PowerHibernation,
+    /// `power.hibernation_space`, a fact
+    PowerHibernationSpace,
     /// `power.profile`, a choice
     PowerProfile,
     /// `profiles.saved`, a table
@@ -617,6 +619,7 @@ impl Metric {
         Metric::NotificationsReminders,
         Metric::PowerFirmwareSettings,
         Metric::PowerHibernation,
+        Metric::PowerHibernationSpace,
         Metric::PowerProfile,
         Metric::ProfilesSaved,
         Metric::SecurityDriveEncryption,
@@ -832,6 +835,7 @@ impl Metric {
             Metric::NotificationsReminders => "notifications.reminders",
             Metric::PowerFirmwareSettings => "power.firmware_settings",
             Metric::PowerHibernation => "power.hibernation",
+            Metric::PowerHibernationSpace => "power.hibernation_space",
             Metric::PowerProfile => "power.profile",
             Metric::ProfilesSaved => "profiles.saved",
             Metric::SecurityDriveEncryption => "security.drive_encryption",
@@ -1048,6 +1052,7 @@ impl Metric {
             Metric::NotificationsReminders => Kind::Table,
             Metric::PowerFirmwareSettings => Kind::Fact,
             Metric::PowerHibernation => Kind::Fact,
+            Metric::PowerHibernationSpace => Kind::Fact,
             Metric::PowerProfile => Kind::Choice,
             Metric::ProfilesSaved => Kind::Table,
             Metric::SecurityDriveEncryption => Kind::Fact,
@@ -1610,6 +1615,7 @@ pub enum Action {
     PowerHibernate,
     PowerLock,
     PowerLogOut,
+    PowerRemoveHibernation,
     PowerRestart,
     PowerSetUpHibernation,
     PowerShutDown,
@@ -1746,6 +1752,7 @@ impl Action {
         Action::PowerHibernate,
         Action::PowerLock,
         Action::PowerLogOut,
+        Action::PowerRemoveHibernation,
         Action::PowerRestart,
         Action::PowerSetUpHibernation,
         Action::PowerShutDown,
@@ -1882,6 +1889,7 @@ impl Action {
             Action::PowerHibernate => "power.hibernate",
             Action::PowerLock => "power.lock",
             Action::PowerLogOut => "power.log_out",
+            Action::PowerRemoveHibernation => "power.remove_hibernation",
             Action::PowerRestart => "power.restart",
             Action::PowerSetUpHibernation => "power.set_up_hibernation",
             Action::PowerShutDown => "power.shut_down",

@@ -1089,6 +1089,25 @@ fn a_machine_that_cannot_hibernate_says_why() {
     }
 }
 
+/// Hibernation takes as much of the drive as there is memory, which nobody would look for on another page. Where it
+/// takes none, there is nothing to remove.
+#[test]
+fn the_space_of_hibernation_can_be_had_back() {
+    for (takes, button) in [("134 GB", true), ("Not in use", true), ("None", false)] {
+        let mut s = machine(Hub::Power);
+        s.metrics.put(Metric::PowerHibernationSpace, single(State::Ok, Value::Text(takes.into())));
+        let mut rt = app(s, (560.0, 1400.0));
+        assert!(texts(&rt).contains(&takes.into()), "{takes}: {:?}", texts(&rt));
+        assert_eq!(rt.find("power.remove_hibernation button").is_some(), button, "{takes}");
+        if button {
+            press(&mut rt, "power.remove_hibernation button");
+            assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
+            press(&mut rt, "dialog-accept");
+            assert_eq!(asked(&mut rt)["key"], "power.remove_hibernation");
+        }
+    }
+}
+
 /// While Do Not Disturb is on a test banner would never be seen, so its row says what to do first. Those that it
 /// hid can still be looked at.
 #[test]

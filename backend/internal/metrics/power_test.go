@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,30 @@ import (
 
 	"github.com/csfh/atmos/backend/internal/metric"
 )
+
+func TestTheSpaceThatHibernationTakes(t *testing.T) {
+	root := machine(t, "before")
+	write := func(file, text string) {
+		file = filepath.Join(root, file)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says := func(want string) {
+		t.Helper()
+		if got, err := hibernationSpace(metric.NewHost(root, time.Now())); got != want || err != nil {
+			t.Errorf("%q, %v instead of %q", got, err, want)
+		}
+	}
+	const swaps = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/dev/zram0                              partition\t8388604\t\t7418056\t\t100\n"
+	write("proc/swaps", swaps+"/swap/swapfile                          file\t\t131157440\t6796244\t\t0\n")
+	says("134 GB")
+	// Memory that is packed takes nothing of the drive.
+	write("proc/swaps", swaps)
+	says("None")
+	write("swap/swapfile", "")
+	says("Not in use")
+}
 
 // The window tells these reasons apart by their words, in src/pages/rules.rs.
 func TestWhyAMachineCannotHibernate(t *testing.T) {

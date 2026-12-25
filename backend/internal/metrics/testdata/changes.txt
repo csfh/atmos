@@ -1313,6 +1313,10 @@ $ systemctl hibernate
 says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-hibernation-setup
 
+## power.remove_hibernation []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-hibernation-remove
+
 ## profiles.save [name:Evening]
 logs: Evening
 /home/user/.config/atmos/profiles/Evening.json

@@ -526,6 +526,12 @@ page! { POWER
         run(Action::PowerFirmware, "Restart into firmware settings", "Opens the BIOS or UEFI settings when the machine starts again.", "Restart").confirm(CLOSES).item(),
         run(Action::PowerShutDown, "Shut down", "Closes your programs, and turns the machine off.", "Shut down").confirm(CLOSES).item(),
     ]
+    "Hibernation" [
+        with(M::PowerHibernationSpace, "Reserved disk space", "Hibernating saves your memory here while the machine is off.", &[
+            (While::Not("None"), run(Action::PowerRemoveHibernation, "Remove hibernation", "", "Remove")
+                .confirm("Frees the reserved disk space. The machine can't hibernate until you set it up again. Opens in a terminal window.")),
+        ]),
+    ]
     "Related" [Item::Link(Hub::Idle)]
 }
 

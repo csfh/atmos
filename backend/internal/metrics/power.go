@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +28,7 @@ func init() {
 		Keep:    500,
 	})
 	Register(Fact{Name: "power.hibernation", Read: hibernation})
+	Register(Fact{Name: "power.hibernation_space", Read: hibernationSpace})
 	Register(Fact{Name: "power.firmware_settings", Read: firmwareSettings})
 	Register(Timeseries{
 		Name: "battery.charge", Unit: Percent, Every: 30 * time.Second,
@@ -84,6 +87,9 @@ func init() {
 	Offer(Action{Name: "power.set_up_hibernation", Run: func(h *Host, _ Args) (string, error) {
 		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-hibernation-setup")
 	}})
+	Offer(Action{Name: "power.remove_hibernation", Run: func(h *Host, _ Args) (string, error) {
+		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-hibernation-remove")
+	}})
 }
 
 // available is what is said of what this machine can do. What it can't has a reason.
@@ -102,6 +108,36 @@ func hibernation(h *Host) (string, error) {
 		return "", Absent("hibernation is not set up")
 	}
 	return available, nil
+}
+
+// hibernationFile is where Omarchy has the machine write its memory, and as large as that.
+const hibernationFile = "/swap/swapfile"
+
+// hibernationSpace is how much of the drive hibernation takes, whether or not the machine ever does.
+func hibernationSpace(h *Host) (string, error) {
+	swaps, err := h.Text("/proc/swaps")
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(swaps) {
+		if f := strings.Fields(line); len(f) > 2 && f[0] == hibernationFile {
+			kib, err := strconv.ParseFloat(f[2], 64)
+			if err != nil {
+				return "", fmt.Errorf("/proc/swaps: %w", err)
+			}
+			// As the Disks page counts, and with a decimal where it has one.
+			gb, decimals := kib*1024/1e9, 0
+			if gb < 99.95 {
+				decimals = 1
+			}
+			return strconv.FormatFloat(gb, 'f', decimals, 64) + " GB", nil
+		}
+	}
+	// Such as when setting it up was stopped halfway.
+	if h.Exists(hibernationFile) {
+		return "Not in use", nil
+	}
+	return "None", nil
 }
 
 func firmwareSettings(h *Host) (string, error) {

@@ -227,6 +227,7 @@ const ALSO: &[(&str, &str)] = &[
     ("battery.charge_limit", "battery health threshold charge 80 percent"),
     ("power.suspend", "sleep"),
     ("power.hibernate", "sleep to disk"),
+    ("power.hibernation_space", "swap swapfile"),
     ("power.firmware", "bios uefi reboot setup boot order"),
     ("power.log_out", "logout logoff sign exit"),
     ("power.restart", "reboot"),

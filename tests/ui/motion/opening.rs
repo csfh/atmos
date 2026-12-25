@@ -1,0 +1,132 @@
+//! A page that is opened is there at once.
+
+use crate::{app, frames, machine, placeholders, settle, texts, unread};
+use atmos::metrics::{History, Metric};
+use atmos::{AppState, Hub};
+use rune::{Key, KeyEvent, Mods, Runtime};
+
+/// Whoever walks through the pages with the keys sees one at a time, at once.
+#[test]
+fn pages_change_at_once() {
+    let mut rt = app(machine(Hub::Displays), (1040.0, 720.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    let seen = |rt: &Runtime<AppState>| -> Vec<(String, f32)> {
+        let page = |k: &str| k.starts_with("page-scroll-");
+        let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(page));
+        all.filter(|e| e.opacity > 0.0).map(|e| (e.key.unwrap(), e.opacity)).collect()
+    };
+    for (i, hub) in ["windows", "workspaces", "bar"].into_iter().enumerate() {
+        if i == 2 {
+            let (x, y) = rt.find("nav-bar").unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        } else {
+            rt.key(KeyEvent { key: Key::Command('j'), mods: Mods { ctrl: true, ..Mods::default() } });
+        }
+        rt.frame(1.0 / 60.0);
+        assert_eq!(
+            seen(&rt),
+            [format!("page-scroll-{hub}-scroll-area"), format!("page-scroll-{hub}")].map(|key| (key, 1.0))
+        );
+        if i < 2 {
+            let more = frames(&mut rt);
+            assert!(more <= 2, "{hub} moves for {more} frames");
+        }
+        settle(&mut rt);
+    }
+}
+
+/// A page that was open before shows what was read then, from its first frame on, until it is read again.
+#[test]
+fn a_page_opened_again_is_there_at_once() {
+    let blanks = |rt: &Runtime<AppState>| {
+        rt.elements().iter().filter(|e| !e.exiting && e.label.as_deref() == Some("Reading")).count()
+    };
+    let mut rt = app(machine(Hub::Windows), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let there = texts(&rt);
+    rt.update(|s, _| s.open(Hub::Favorites));
+    settle(&mut rt);
+    assert!(!rt.state.metrics.followed(Metric::WindowsGapsIn), "it is still read");
+    rt.update(|s, _| s.open(Hub::Windows));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(blanks(&rt), 0);
+    assert!(rt.state.metrics.is_dated(Metric::WindowsGapsIn));
+    settle(&mut rt);
+    assert_eq!(texts(&rt), there);
+}
+
+/// However it is opened: a press and a shortcut draw the page before the next reading is taken in.
+#[test]
+fn a_page_opened_by_a_press_or_a_key_is_there_at_once() {
+    let points = (0..12).map(|i| [f64::from(i) * 300_000.0, 20.0, 10.0, 60.0]).collect();
+    let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: [(String::new(), points)].into() };
+    let mut s = machine(Hub::Monitor);
+    s.metrics.put_history(Metric::CpuUsage, Ok(history));
+    let mut rt = app(s, (1040.0, 1000.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.on_key = Some(atmos::ui::on_key);
+    settle(&mut rt);
+    let page = |rt: &Runtime<AppState>| {
+        let all = rt.elements().into_iter().filter(|e| e.path.contains("page-scroll") && !e.exiting);
+        all.map(|e| (e.path, e.text, e.rect.map(f32::round))).collect::<Vec<_>>()
+    };
+    let monitor = page(&rt);
+    let (x, y) = rt.find("nav-home").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.active_hub, Hub::Home);
+    assert_eq!(placeholders(&rt), 0, "pressed");
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.active_hub, Hub::Monitor);
+    let at_once = page(&rt);
+    assert_eq!(at_once.len(), monitor.len(), "back");
+    assert_eq!(at_once, monitor, "back");
+}
+
+/// The page that the pointer comes to is read before it is pressed.
+#[test]
+fn a_page_is_read_ahead() {
+    let mut rt = app(unread(Hub::Home, AppState::default().prefs), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let follows = |rt: &Runtime<AppState>| rt.state.metrics.followed(Metric::WindowsGapsIn);
+    assert!(!follows(&rt));
+    let (x, y) = rt.find("nav-windows").unwrap();
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert!(follows(&rt));
+}
+
+/// A page that is opened is there at once, however it was opened, and not faded in part by part.
+#[test]
+fn a_page_does_not_fade_in() {
+    for press_ in [true, false] {
+        let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+        rt.poll = Some(atmos::live::poll);
+        settle(&mut rt);
+        if press_ {
+            let (x, y) = rt.find("nav-displays").unwrap();
+            rt.pointer_down(x, y);
+            rt.pointer_up(x, y);
+        } else {
+            rt.update(|s, _| s.open(Hub::Displays));
+        }
+        rt.frame(1.0 / 60.0);
+        rt.frame(1.0 / 60.0);
+        let all = rt.elements();
+        let title = all.iter().find(|e| e.path.ends_with("/page-header/title")).unwrap();
+        assert!(title.text.as_deref() == Some("Displays") && title.opacity > 0.99, "{press_}: {}", title.opacity);
+        // Nor does its path slide into place.
+        let slash = |rt: &Runtime<AppState>| {
+            rt.elements().iter().find(|e| e.text.as_deref() == Some("/") && e.rect[0] > 240.0).unwrap().rect[0]
+        };
+        let now = slash(&rt);
+        settle(&mut rt);
+        assert!((slash(&rt) - now).abs() < 0.6, "{press_}: {now} is not {}", slash(&rt));
+    }
+}

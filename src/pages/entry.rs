@@ -64,9 +64,21 @@ pub struct Entry {
     /// More that it says the outcome of, by what is done to it: a button may be gone by the time that what
     /// it did has failed.
     pub tells: Option<(Call, &'static [Action])>,
+    pub series: Series,
     /// Everything it is searched by, in lower case, once it has been. Lists that stay from one
     /// frame to the next are searched in each of them.
     pub(super) sought: OnceCell<String>,
+}
+
+/// Whether it is one of several that only differ by a number, such as those for each workspace. Until somebody
+/// searches for one of them, a single row says it for all.
+#[derive(Clone, Default)]
+pub enum Series {
+    #[default]
+    None,
+    /// The first of them, with the row that is there for all.
+    First(Box<Entry>),
+    Later,
 }
 
 /// What an entry is known by before its name is read.
@@ -388,6 +400,16 @@ impl Entry {
             .flat_map(|(call, all)| all.iter().map(|&action| Call { action, args: call.args.clone() }.key()));
         told.chain(switch).chain(picks).chain(slide).chain(self.buttons.iter().chain(&self.asides).map(Button::key))
     }
+}
+
+/// These with a single row for each series.
+pub fn gathered(all: Vec<&Entry>) -> Vec<&Entry> {
+    let row = |entry| match entry {
+        &Entry { series: Series::Later, .. } => None,
+        Entry { series: Series::First(row), .. } => Some(&**row),
+        entry => Some(entry),
+    };
+    all.into_iter().filter_map(row).collect()
 }
 
 /// Tells entries with the same title apart: by what only some of them have in their detail, like

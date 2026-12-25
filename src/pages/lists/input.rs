@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::entries;
 use crate::metrics::{Action, Call, InputComposeRow, InputDevicesRow, KeysShortcutsRow};
-use crate::pages::{Button, Entry, Mark};
+use crate::pages::{Button, Entry, Mark, Series};
 use crate::state::{AppState, Field};
 use crate::ui::kit::beside;
 
@@ -163,7 +163,43 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
         rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
     }
+    gather(&mut rows);
     rows
+}
+
+/// Finds the shortcuts that do the same for each of the numbers from 1, with the key of that number: "Switch to
+/// workspace 1" to "Switch to workspace 10" say no more than one row with all of these keys.
+fn gather(rows: &mut [Entry]) {
+    /// Fewer are read as quickly one by one.
+    const FEW: usize = 3;
+    let mut all: Vec<((String, String), Vec<usize>)> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        let ([keys], "") = (&row.keys[..], row.detail.as_str()) else { continue };
+        let Some((what, number)) = row.title.rsplit_once(' ') else { continue };
+        let Some((held, key)) = keys.rsplit_once(" + ") else { continue };
+        let of = (what.to_string(), held.to_string());
+        let at = all.iter().position(|(other, _)| *other == of);
+        let next = at.map_or(1, |at| all[at].1.len() + 1);
+        // The key for 10 is 0.
+        if number != next.to_string() || key != (next % 10).to_string() || next > 10 {
+            continue;
+        }
+        match at {
+            Some(at) => all[at].1.push(i),
+            None => all.push((of, vec![i])),
+        }
+    }
+    for ((what, held), those) in all.into_iter().filter(|(_, those)| those.len() >= FEW) {
+        let last = those.len();
+        let title = format!("{what} 1–{last}");
+        let row = Entry::new(format!("{held} {title}"), title).keys(format!("{held} + 1–{}", last % 10));
+        for i in those {
+            rows[i].series = Series::Later;
+            if rows[i].title.ends_with(" 1") {
+                rows[i].series = Series::First(Box::new(row.clone()));
+            }
+        }
+    }
 }
 
 /// What can be done to a shortcut that was added here.

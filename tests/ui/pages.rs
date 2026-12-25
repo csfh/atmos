@@ -154,6 +154,50 @@ fn shortcuts_start_with_what_is_not_on_the_keys() {
     assert_eq!(told, want);
 }
 
+/// Three rows for each of ten workspaces would be most of what there is to look through. Whoever searches for one of
+/// them finds that one, by its number or its keys.
+#[test]
+fn shortcuts_with_the_keys_of_numbers_are_one_row() {
+    let row = |keys: String, does: String| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let mut rows = vec![row("Super + W".into(), "Close window".into())];
+    for n in 1..=10 {
+        rows.push(row(format!("Super + {}", n % 10), format!("Switch to workspace {n}")));
+        rows.push(row(format!("Super + Shift + {}", n % 10), format!("Move window to workspace {n}")));
+    }
+    // Neither two of a kind, nor other keys than those with the numbers.
+    rows.extend((1..=2).map(|n| row(format!("Alt + {n}"), format!("Open panel {n}"))));
+    rows.extend((1..=3).map(|n| row(format!("Super + F{n}"), format!("Desk {n}"))));
+    let mut s = machine(Hub::Keybindings);
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1400.0));
+    let named = |rt: &Runtime<AppState>| {
+        let all = texts(rt).iter().map(|text| plain(text)).collect::<Vec<_>>();
+        let from = all.iter().position(|text| text == "Close window").unwrap_or_default();
+        let to = all.iter().position(|text| text == "Atmos shortcuts").unwrap_or(all.len());
+        all[from..to].iter().filter(|text| text.contains(' ')).cloned().collect::<Vec<_>>()
+    };
+    let told = [
+        "Close window",
+        "Switch to workspace 1–10",
+        "Move window to workspace 1–10",
+        "Open panel 1",
+        "Open panel 2",
+        "Desk 1",
+        "Desk 2",
+        "Desk 3",
+    ];
+    assert_eq!(named(&rt), told);
+    assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Super + Shift + 1–0"));
+    for query in ["workspace 7", "super+7"] {
+        *rt.state.field("list keys.shortcuts") = rune::TextEdit::new(query);
+        rt.invalidate();
+        settle(&mut rt);
+        let all = texts(&rt).iter().map(|text| plain(text)).collect::<Vec<_>>();
+        assert!(all.iter().any(|text| text == "Switch to workspace 7"), "{query}: {all:?}");
+        assert!(!all.iter().any(|text| text.contains("1–10")), "{query}: {all:?}");
+    }
+}
+
 /// Two shortcuts for the same are told in one row, and found by either. What does more than its name says stays
 /// by itself.
 #[test]

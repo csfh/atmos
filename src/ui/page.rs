@@ -895,6 +895,11 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // Those of the other list are drawn with that.
     let hits = found.len();
     found.retain(|entry| all.as_ptr_range().contains(&std::ptr::from_ref(*entry)));
+    // What a row that stands for several says doesn't count as one.
+    let count = found.len();
+    if query.is_empty() {
+        found = pages::gathered(found);
+    }
     if let Some(what) = find {
         let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
         let input = field(p, s, key, what, &format!("{what} ({})", every.len()));
@@ -988,7 +993,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     // "Show all 209 system services", from "Search system services".
     let searched = list.find.unwrap_or_default().trim_start_matches("Search ").trim_start_matches("your ");
     let what = list.holds.unwrap_or(searched);
-    out.extend(rest.map(|which| kit::rest(p, key, found.len(), what, which).py(space::S1)));
+    out.extend(rest.map(|which| kit::rest(p, key, count, what, which).py(space::S1)));
     out
 }
 

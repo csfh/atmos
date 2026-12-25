@@ -1,9 +1,11 @@
 package metrics
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -598,6 +600,7 @@ func formats(h *Host) ([]Option, error) {
 		same.About = examples[known[now].Locale]
 	}
 	options := []Option{same}
+	places := countries(h)
 	out, err := h.CommandWhile(h.SignOf(formatFiles...), "omarchy-region-formats", "list")
 	for l := range strings.Lines(out) {
 		f := strings.Split(strings.TrimSpace(l), "\t")
@@ -611,13 +614,42 @@ func formats(h *Host) ([]Option, error) {
 		if len(f) > 2 {
 			option.About = f[2]
 		}
+		// A region is called by its locale, such as "en-US".
+		country := countryOf(cmp.Or(known[f[0]].Locale, strings.ReplaceAll(f[0], "-", "_")))
+		option.Also = foundBy(option.Also, places[country], countryAlso[country])
 		options = append(options, option)
 	}
 	return options, err
 }
 
+// ownNames is what languages call themselves, by their English names: "Dansk" for Danish.
+func ownNames(h *Host) map[string]string {
+	var known map[string]struct{ Name, EnglishName string }
+	own := map[string]string{}
+	if data, err := h.File(formatFiles[0]); err == nil && json.Unmarshal(data, &known) == nil {
+		// Always the same one of the two for Chinese.
+		for _, code := range slices.Sorted(maps.Keys(known)) {
+			l := known[code]
+			own[withoutAside(l.EnglishName)] = withoutAside(l.Name)
+		}
+	}
+	return own
+}
+
+// withoutAside is a name without what follows it in brackets.
+func withoutAside(name string) string {
+	name, _, _ = strings.Cut(name, " (")
+	return name
+}
+
 // languages are those that Omarchy speaks, by their English names.
 func languages(h *Host) ([]Option, error) {
+	var known map[string]struct{ Locale string }
+	if data, err := h.File(formatFiles[0]); err == nil {
+		// It is only for the countries, which a search can do without.
+		_ = json.Unmarshal(data, &known)
+	}
+	places := countries(h)
 	out, err := h.CommandWhile(h.SignOf(formatFiles[0]), "omarchy-language", "list")
 	var options []Option
 	for l := range strings.Lines(out) {
@@ -625,8 +657,9 @@ func languages(h *Host) ([]Option, error) {
 		if len(f) < 3 {
 			continue
 		}
+		country := countryOf(known[f[1]].Locale)
 		// Not every script can be drawn in the window, so its own name is only there to be searched for.
-		options = append(options, Option{Value: f[1], Label: f[2], Also: f[0]})
+		options = append(options, Option{Value: f[1], Label: f[2], Also: foundBy(f[0], places[country], countryAlso[country])})
 	}
 	return options, err
 }

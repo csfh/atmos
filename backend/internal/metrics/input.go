@@ -196,13 +196,18 @@ func keyboardLayouts(h *Host) ([]Option, error) {
 	}
 	var options []Option
 	inside := false
+	places, own := countries(h), ownNames(h)
 	for l := range strings.Lines(string(text)) {
 		if strings.HasPrefix(l, "!") {
 			inside = strings.TrimSpace(l) == "! layout"
 			continue
 		}
 		if code, name, ok := strings.Cut(strings.TrimSpace(l), " "); inside && ok {
-			options = append(options, Option{Value: code, Label: strings.TrimSpace(name)})
+			name = strings.TrimSpace(name)
+			// A layout has the code of its country, if it is for one.
+			country := strings.ToUpper(code)
+			options = append(options, Option{Value: code, Label: name,
+				Also: foundBy(code, own[withoutAside(name)], places[country], countryAlso[country], layoutAlso[code])})
 		}
 	}
 	if now, err := hyprOption(h, "input.kb_layout"); err == nil && strings.Contains(now.text(), ",") {

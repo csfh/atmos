@@ -816,46 +816,84 @@ pub fn things_like(s: &AppState, query: &str) -> Vec<Found> {
 }
 
 /// The options of a menu that have every word of a query, or else have them but for a typo. Whole words come
-/// first, then what words begin with: "man" is Managua rather than Tucuman. Those of equal fit stay in the
-/// order of the menu, and after them all come those that have the words only among their other names.
+/// first, then what words begin with, and last what is within them. Of those that fit alike, the ones that are
+/// called so come before those that have it among their other names, in the order of the menu. A few letters
+/// within a word are only looked for when nothing fits better, or "us" would find Russian too.
 pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
-    let query = query.to_lowercase();
+    let query = unaccented(query);
     if query.trim().is_empty() {
         return all.iter().collect();
     }
-    let rank = |label: &str| {
-        let each = query.split_whitespace().map(|asked| {
+    let rank = |label: &str, also: &str| {
+        let fit = |label: &str, asked: &str| {
             let edge = |text: Option<char>| !text.is_some_and(char::is_alphanumeric);
             let fits = label.match_indices(asked).map(|(at, _)| {
                 match (edge(label[..at].chars().next_back()), edge(label[at + asked.len()..].chars().next())) {
                     (true, true) => 0,
-                    (true, false) => 1,
-                    (false, _) => 2,
+                    (true, false) => 2,
+                    (false, _) => INSIDE,
                 }
             });
             fits.min()
-        });
+        };
+        let each = query
+            .split_whitespace()
+            .map(|asked| fit(label, asked).into_iter().chain(fit(also, asked).map(|fit| fit + 1)).min());
         // As good as the word that fits worst.
         each.collect::<Option<Vec<_>>>()?.into_iter().max()
     };
-    let labels: Vec<_> = all.iter().map(|o| o.label.to_lowercase()).collect();
+    let names: Vec<_> = all.iter().map(|o| (unaccented(&o.label), unaccented(&o.also))).collect();
     let mut found: Vec<_> = all
         .iter()
-        .zip(&labels)
-        .filter_map(|(o, label)| {
-            let by_other = || rank(&format!("{label} {}", o.also.to_lowercase())).map(|rank| rank + 3);
-            Some((rank(label).or_else(by_other)?, o))
-        })
+        .zip(&names)
+        .filter_map(|(o, (label, also))| Some(((rank(label, also)?, *label != query.trim()), o)))
         .collect();
     found.sort_by_key(|(rank, _)| *rank);
+    let short =
+        query.split_whitespace().all(|asked| asked.chars().count() <= 3 && asked.chars().all(char::is_alphabetic));
+    if short && found.first().is_some_and(|((rank, _), _)| *rank < INSIDE) {
+        found.retain(|((rank, _), _)| *rank < INSIDE);
+    }
     if found.is_empty() {
-        let by = |fits: fn(&str, &str) -> bool| -> Vec<_> {
-            all.iter().zip(&labels).filter(|(_, label)| fits(label, &query)).map(|(o, _)| o).collect()
+        let by = |fits: &dyn Fn(&str, &str) -> bool| -> Vec<_> {
+            all.iter().zip(&names).filter(|(_, (label, also))| fits(label, also)).map(|(o, _)| o).collect()
         };
-        let near = by(nearly);
-        return if near.is_empty() { by(resembles) } else { near };
+        let mut near = by(&|label, _| nearly(label, &query));
+        if near.is_empty() {
+            near = by(&|_, also| nearly(also, &query));
+        }
+        return if near.is_empty() { by(&|label, _| resembles(label, &query)) } else { near };
     }
     found.into_iter().map(|(_, o)| o).collect()
+}
+
+/// How little an option fits that has what was typed in the middle of a word.
+const INSIDE: usize = 4;
+
+/// In lower case and without accents, as names are typed on a keyboard that has none.
+fn unaccented(text: &str) -> String {
+    let plain = |c: char| match c {
+        'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+        'ç' | 'ć' | 'č' => 'c',
+        'ď' | 'đ' => 'd',
+        'è'..='ë' | 'ē' | 'ę' | 'ě' => 'e',
+        'ğ' => 'g',
+        'ì'..='ï' | 'ī' | 'ı' => 'i',
+        'ł' => 'l',
+        'ñ' | 'ń' | 'ň' => 'n',
+        'ò'..='ö' | 'ø' | 'ō' | 'ő' => 'o',
+        'ř' => 'r',
+        'ś' | 'š' | 'ş' | 'ș' => 's',
+        'ť' | 'ț' => 't',
+        'ù'..='ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ý' | 'ÿ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        '’' => '\'',
+        '−' => '-',
+        _ => c,
+    };
+    // "İ" becomes two characters in lower case, of which one is only the dot.
+    text.to_lowercase().chars().filter(|&c| c != '\u{307}').map(plain).collect()
 }
 
 /// Whether a text has every word of a lower-case query, but for a typo in some.
@@ -1757,9 +1795,12 @@ mod tests {
         ]
         .map(|name| Offered::new(name, name));
         for (query, want) in [
-            ("us", vec!["US/Eastern", "Africa/Lusaka"]),
-            ("lon", vec!["Europe/London", "America/Blanc-Sablon"]),
-            ("man", vec!["America/Managua", "America/Argentina/Tucuman"]),
+            ("us", vec!["US/Eastern"]),
+            ("usa", vec!["Africa/Lusaka"]),
+            ("lon", vec!["Europe/London"]),
+            ("cuma", vec!["America/Argentina/Tucuman"]),
+            ("agen", vec!["Europe/Copenhagen"]),
+            ("man", vec!["America/Managua"]),
             ("york ame", vec!["America/New York"]),
             ("copenhagn", vec!["Europe/Copenhagen"]),
             ("lodnno", vec![]),
@@ -1772,6 +1813,18 @@ mod tests {
         }
         assert_eq!(options(&zones, " ").len(), zones.len());
 
+        // Accents and the long minus need not be typed.
+        let odd = ["Abidjan, Côte d’Ivoire", "Español", "UTC−5", "Türkçe"].map(|name| Offered::new(name, name));
+        for (query, want) in
+            [("cote d'ivoire", 0), ("espanol", 1), ("Español", 1), ("utc-5", 2), ("turkce", 3), ("TÜRKÇE", 3)]
+        {
+            assert_eq!(options(&odd, query), [&odd[want]], "{query}");
+        }
+
+        // What is called just that is before what only begins so.
+        let fixed = ["UTC−1", "UTC", "UTC+1"].map(|name| Offered::new(name, name));
+        assert_eq!(options(&fixed, "utc")[0].label, "UTC");
+
         // Other names find it too, below what is called so.
         let zones = [("Kolkata, India", "Asia/Calcutta"), ("Calcutta, Ohio", ""), ("New York", "US/Eastern")]
             .map(|(name, also)| Offered { also: also.into(), ..Offered::new(name, name) });
@@ -1779,6 +1832,7 @@ mod tests {
             ("calcutta", vec!["Calcutta, Ohio", "Kolkata, India"]),
             ("india asia", vec!["Kolkata, India"]),
             ("eastern", vec!["New York"]),
+            ("easten", vec!["New York"]),
         ] {
             assert_eq!(options(&zones, query).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), want, "{query}");
         }

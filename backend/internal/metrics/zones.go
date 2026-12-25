@@ -14,38 +14,22 @@ import (
 type zoneTables struct {
 	// country is where a zone is, for those that are in one.
 	country map[string]string
+	// code is that of its country, such as "DK".
+	code map[string]string
 	// now is what a zone with an old name is called today.
 	now map[string]string
 }
 
-// countryNames has the usual names of countries that the tables turn around.
-var countryNames = map[string]string{
-	"Britain (UK)": "United Kingdom", "Korea (South)": "South Korea", "Korea (North)": "North Korea",
-}
-
 func zonesKnown(h *Host) zoneTables {
-	known := zoneTables{country: map[string]string{}, now: map[string]string{}}
-	table := func(name, between string, row func(cells []string)) {
-		text, _ := h.File("/usr/share/zoneinfo/" + name)
-		for l := range strings.Lines(string(text)) {
-			if !strings.HasPrefix(l, "#") {
-				row(strings.Split(strings.TrimRight(l, "\n"), between))
-			}
-		}
-	}
-	names := map[string]string{}
-	table("iso3166.tab", "\t", func(cells []string) {
-		if len(cells) >= 2 {
-			names[cells[0]] = cmp.Or(countryNames[cells[1]], cells[1])
-		}
-	})
-	table("zone.tab", "\t", func(cells []string) {
+	known := zoneTables{country: map[string]string{}, code: map[string]string{}, now: map[string]string{}}
+	names := countries(h)
+	systemTable(h, "zone.tab", "\t", func(cells []string) {
 		if len(cells) >= 3 && names[cells[0]] != "" {
-			known.country[cells[2]] = names[cells[0]]
+			known.country[cells[2]], known.code[cells[2]] = names[cells[0]], cells[0]
 		}
 	})
 	// "L America/New_York US/Eastern"
-	table("tzdata.zi", " ", func(cells []string) {
+	systemTable(h, "tzdata.zi", " ", func(cells []string) {
 		if len(cells) == 3 && cells[0] == "L" {
 			known.now[cells[2]] = cells[1]
 		}
@@ -126,9 +110,11 @@ func zones(h *Host) ([]Option, error) {
 	options := make([]Option, 0, len(all))
 	for _, zone := range all {
 		if hours, ok := fixedHours(zone); ok && hours != 0 {
-			also[zone] = append(also[zone], "UTC"+signed(hours))
+			// Not by its own name: who looks for "GMT+1" wants the clock an hour ahead, and Etc/GMT+1 is behind.
+			also[zone] = []string{"UTC" + signed(hours), "GMT" + signed(hours)}
 		}
-		options = append(options, Option{Value: zone, Label: known.label(zone), Also: strings.Join(also[zone], " ")})
+		also[zone] = append(also[zone], placesAlso[zone], countryAlso[known.code[zone]])
+		options = append(options, Option{Value: zone, Label: known.label(zone), Also: foundBy(also[zone]...)})
 	}
 	place := func(o Option) (group, hours int) {
 		if known.country[o.Value] != "" {

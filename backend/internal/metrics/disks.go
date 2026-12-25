@@ -18,7 +18,7 @@ const udisks = Service("org.freedesktop.UDisks2")
 func init() {
 	Register(Table{
 		Name: "disks.mounted", On: Every(10 * time.Second), Key: "path",
-		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes), FlagColumn("explorable").Optional()},
+		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes), FlagColumn("explorable").Optional(), FlagColumn("encrypted").Optional()},
 		Read:    mounts,
 	})
 	Register(Table{
@@ -84,7 +84,11 @@ func mounts(h *Host) ([]Row, error) {
 	}
 	var rows []Row
 	has := h.Has(diskMap)
+	drives, _ := blocks(h) // without it, or for one that isn't on a drive of this machine, nothing is said of encryption
 	for _, row := range by {
+		if found, encrypted := holding(drives, row["path"].(string)); found {
+			row["encrypted"] = encrypted
+		}
 		// The one that starts the machine is only for the administrator to look at.
 		if has && syscall.Access(h.Path(row["path"].(string)), readAndEnter) == nil {
 			row["explorable"] = true

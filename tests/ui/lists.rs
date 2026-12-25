@@ -1158,12 +1158,12 @@ fn show_all_leads_on_to_what_it_shows() {
 /// is told by its tooltip, and to who listens.
 #[test]
 fn a_disk_is_told_in_whole_parts() {
-    let whole = "/run/media/user/My stick · /dev/sda1 · exfat";
+    let whole = "/run/media/user/My stick · Not encrypted · /dev/sda1 · exfat";
     let mut counts = Vec::new();
     for width in [560.0, 700.0, 1040.0] {
         let mut s = machine(Hub::Disks);
         let rows = vec![
-            json!({"path": "/run/media/user/My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11}),
+            json!({"path": "/run/media/user/My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "encrypted": false}),
         ];
         s.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
         let mut rt = app(s, (width, 900.0));
@@ -1182,7 +1182,7 @@ fn a_disk_is_told_in_whole_parts() {
             assert!(rt.elements().iter().any(|e| e.path.contains("/tip/") && e.text.as_deref() == Some(whole)));
         }
     }
-    assert!(counts[0] < 3 && counts[2] == 3, "{counts:?}");
+    assert!(counts[0] < 4 && counts[2] == 4, "{counts:?}");
 }
 
 /// Ctrl+F searches the long list that is looked at, as in any other app, then the one after it. A page

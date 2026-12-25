@@ -72,7 +72,10 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
     let home = s.metrics.table::<DisksMountedRow>().iter().any(|r| r.path == "/home");
     entries(s, |r: DisksMountedRow| {
         let share = if r.size > 0.0 { r.used / r.size } else { 0.0 };
-        let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(joined(&[&r.path, &r.device, &r.kind]));
+        // Before what matters less, which a narrow window has no room for.
+        let encrypted = r.encrypted.map_or("", |yes| if yes { "Encrypted" } else { "Not encrypted" });
+        let detail = joined(&[&r.path, encrypted, &r.device, &r.kind]);
+        let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(detail);
         entry.level = Some(share);
         // The page has a button for the disk with the home folder, which mostly is that of the system.
         if r.explorable == Some(true) && (r.path != "/" || home) {

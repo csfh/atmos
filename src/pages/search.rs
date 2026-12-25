@@ -172,7 +172,7 @@ const ALSO: &[(&str, &str)] = &[
         "disks.show_usage",
         "what takes up space free up clean cleanup up largest biggest big files folders treemap disktree",
     ),
-    ("list disks.mounted", "usb stick usage used full free storage clean cleanup up"),
+    ("list disks.mounted", "usb stick usage used full free storage clean cleanup up encrypted encryption luks"),
     ("list disks.drives", "usb stick eject unmount remove health smart ssd hard drive failing"),
     ("network.sent", "data usage traffic"),
     ("network.received", "data usage traffic"),

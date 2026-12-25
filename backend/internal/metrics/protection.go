@@ -30,25 +30,23 @@ func init() {
 		if err != nil {
 			return "", err
 		}
-		for _, drive := range all {
-			if found, encrypted := drive.holdsSystem(false); found {
-				return onOff[encrypted], nil
-			}
+		found, encrypted := holding(all, "/")
+		if !found {
+			return "", errors.New("the system drive wasn't found")
 		}
-		return "", errors.New("the system drive wasn't found")
+		return onOff[encrypted], nil
 	}})
 }
 
-// holdsSystem is whether the system is on this or on what is within it, and whether that is encrypted. `within` is
-// whether this itself is in something that is.
-func (b block) holdsSystem(within bool) (found, encrypted bool) {
-	within = within || b.Type == "crypt"
-	if slices.ContainsFunc(b.Mountpoints, func(at *string) bool { return at != nil && *at == "/" }) {
-		return true, within
-	}
-	for _, child := range b.Children {
-		if found, encrypted := child.holdsSystem(within); found {
-			return true, encrypted
+// holding is whether one of these drives, or what is within one, has what is mounted at a path, and whether that is
+// encrypted.
+func holding(all []block, path string) (found, encrypted bool) {
+	for _, b := range all {
+		if slices.ContainsFunc(b.Mountpoints, func(at *string) bool { return at != nil && *at == path }) {
+			return true, b.Type == "crypt"
+		}
+		if found, encrypted := holding(b.Children, path); found {
+			return true, encrypted || b.Type == "crypt"
 		}
 	}
 	return false, false

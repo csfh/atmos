@@ -1308,6 +1308,25 @@ fn the_shortcuts_of_the_window_are_found() {
     assert!(texts(&rt).iter().any(|t| *t == format!("{count} of 28")), "{name}: {:?}", texts(&rt));
 }
 
+/// "Show all 5" below four of them would stand where the fifth has room.
+#[test]
+fn the_last_one_is_shown_itself() {
+    let service = |name: String| json!({"name": name, "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    for (count, own, all) in [(4, 4, None), (5, 5, None), (6, 4, Some("Show all 6"))] {
+        let mut rows: Vec<_> = (0..count).map(|i| service(format!("cloud-{i}.service"))).collect();
+        rows.extend((0..12).map(|i| service(format!("other-{i}.service"))));
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::ServicesUser, Reading { rows, ..reading(State::Ok, []) });
+        s.search_query = "cloud".into();
+        let found = s.found();
+        let names: Vec<_> = found.iter().filter(|f| f.is_service()).map(|f| f.name().to_string()).collect();
+        assert_eq!(names.iter().filter(|name| name.starts_with("cloud-")).count(), own, "{names:?}");
+        assert_eq!(names.iter().find(|name| name.starts_with("Show all")).map(String::as_str), all);
+        // It leads to its row, and not to the whole list.
+        assert!(all.is_some() || !found.iter().any(Found::is_all));
+    }
+}
+
 /// Who types keys is led to what they do, and to nothing that is only called alike: "Ctrl + Home" isn't about
 /// the page Home. Keys that nothing has are free, for which there is no package.
 #[test]

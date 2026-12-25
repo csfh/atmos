@@ -315,10 +315,15 @@ struct Place {
 }
 
 /// The words of a text as they are compared, and each two in a row as one: "Wi-Fi" is "wifi" too. Not what an
-/// address begins with, or `com.mitchellh.ghostty` would be found by "commit".
+/// address begins with, or `com.mitchellh.ghostty` would be found by "commit", nor a "system drive" by "systemd".
 fn words(text: &str) -> Vec<String> {
     let mut words = plain(text);
-    let pairs = words.windows(2).filter(|pair| !matches!(pair[0].as_str(), "com" | "org"));
+    let chance = |pair: &[String]| match pair[0].as_str() {
+        "com" | "org" => true,
+        "system" => pair[1].starts_with('d'),
+        _ => false,
+    };
+    let pairs = words.windows(2).filter(|pair| !chance(pair));
     let pairs: Vec<_> = pairs.map(<[String]>::concat).collect();
     words.extend(pairs);
     words
@@ -730,7 +735,8 @@ fn ranked(s: &AppState, query: &str, rank: impl Fn(&Named) -> Option<usize>) -> 
     groups.into_iter().flat_map(|(group, most)| shortened(s, query, group, most)).collect()
 }
 
-/// The best of what was found, and after them a way to the rest in each list that has more.
+/// The best of what was found, and after them a way to the rest in each list that has more. It takes the room of one,
+/// so where only one is left that is there itself.
 fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Vec<Found> {
     let rest = best.split_off(most.min(best.len()));
     // A list without a search of its own is looked through by that of another one.
@@ -739,15 +745,17 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
         let other = list_of(found.hub, &own).and_then(|list| list.along);
         Some(other.map_or(own, Into::into))
     };
-    let mut cut: Vec<Found> = Vec::new();
+    // The first that is left of each list, and how many there are.
+    let mut cut: Vec<(Found, usize)> = Vec::new();
     for found in rest {
-        let found = Found { key: home(&found), ..found };
-        if !cut.iter().any(|other| other.key == found.key) {
-            cut.push(found);
+        match cut.iter_mut().find(|(other, _)| home(other) == home(&found)) {
+            Some((_, left)) => *left += 1,
+            None => cut.push((found, 1)),
         }
     }
-    let ways = cut.into_iter().filter_map(|found| {
-        let key = found.key.clone()?;
+    let ways = cut.into_iter().filter_map(|(last, left)| {
+        let key = home(&last)?;
+        let found = Found { key: Some(key.clone()), ..last.clone() };
         let all = list_of(found.hub, &key).filter(|list| list.find.is_some())?.entries(s);
         if all.len() <= SEARCHED {
             return None;
@@ -758,7 +766,11 @@ fn shortened(s: &AppState, query: &str, mut best: Vec<Found>, most: usize) -> Ve
         let count = sought_in(&every, &query.trim().to_lowercase()).len();
         let listed = best.iter().filter(|other| home(other) == found.key).count();
         let thing = Thing { place: format!("{key} show all"), name: format!("Show all {count}"), look: Look::All };
-        (count > listed).then_some(Found { thing: Some(thing), ..found })
+        match count.checked_sub(listed)? {
+            0 => None,
+            1 if left == 1 => Some(last),
+            _ => Some(Found { thing: Some(thing), ..found }),
+        }
     });
     let ways: Vec<_> = ways.collect();
     best.extend(ways);
@@ -1580,6 +1592,12 @@ mod tests {
         let words = words("com.mitchellh.ghostty");
         assert!(["com", "mitchellh", "ghostty", "mitchellhghostty"].iter().all(|word| words.iter().any(|w| w == word)));
         assert!(!words.iter().any(|word| word.starts_with("commit")), "{words:?}");
+    }
+
+    #[test]
+    fn systemd_is_not_a_system_drive() {
+        assert_eq!(find("systemd").iter().map(|found| found.name()).collect::<Vec<_>>(), ["Services"]);
+        assert!(find("system drive").iter().any(|found| found.label == "System drive encryption"));
     }
 
     #[test]

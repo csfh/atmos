@@ -152,7 +152,7 @@ pub fn switch_row(
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part
 /// that is cut off says less than nothing. Of a path at the end, as much as fits is shown from its end, if that
-/// is more than the name of the file.
+/// is more than the name of the file. A sentence there says something without its end too.
 pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
     let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
     let mut shown = detail;
@@ -165,10 +165,30 @@ pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
             if let Some(short) = ends.find(|words| fits(words)) {
                 return short.into();
             }
+        } else if let Some(short) = sentence_within(before, last, fits) {
+            return short.into();
         }
         shown = before;
     }
     shown.into()
+}
+
+/// `before · ` and as many whole words of `last` as fit, if that is a sentence and enough of it is left to say
+/// what it is about.
+fn sentence_within(before: &str, last: &str, fits: impl Fn(&str) -> bool) -> Option<String> {
+    const LONG: usize = 4;
+    const LEAST: usize = 3;
+    let ends: Vec<usize> = last.match_indices(' ').map(|(at, _)| at).collect();
+    if ends.len() < LONG {
+        return None;
+    }
+    // Neither a comma nor an open bracket before the ellipsis.
+    let short = |at: usize| {
+        let words = last[..at].trim_end_matches(|c: char| !c.is_alphanumeric() && c != ')');
+        format!("{before} · {words}…")
+    };
+    let words = ends.partition_point(|at| fits(&short(*at)));
+    (words >= LEAST).then(|| short(ends[words - 1]))
 }
 
 /// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others.

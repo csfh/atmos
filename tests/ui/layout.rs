@@ -1286,3 +1286,31 @@ fn a_command_after_a_description_is_whole_or_gone() {
     }
     assert!(whole > 5 && gone > 5, "{whole} {gone}");
 }
+
+/// A sentence at the end of such a line is there as far as there is room, up to the end of a word. It is left
+/// out where that would be next to nothing.
+#[test]
+fn a_sentence_at_the_end_of_a_line_is_cut_at_a_word() {
+    let about = "The Linux kernel and modules (BORE scheduler), built for machines of every kind and tested on some";
+    let line = |width: f32| {
+        let mut s = machine(Hub::Software);
+        let row =
+            json!({"name": "linux", "version": "7.3.10-4", "available": "7.3.10-6", "restart": true, "about": about});
+        let table = json!({"state": "ok", "at": 1, "rows": [row]});
+        s.metrics.put(Metric::SoftwareUpdates, serde_json::from_value(table).unwrap());
+        let rt = app(s, (width, 2000.0));
+        let hint = rt.elements().into_iter().find(|e| e.path.ends_with("software.updates linux hint")).unwrap();
+        (plain(&hint.text.unwrap()), hint.rect[2])
+    };
+    let mut lengths = Vec::new();
+    for width in (560..1040).step_by(20) {
+        let (shown, room) = line(width as f32);
+        let said = shown.strip_prefix("Needs a restart · ").unwrap_or_else(|| panic!("{width}: {shown}"));
+        let words = said.strip_suffix('…').unwrap_or_else(|| panic!("{width}: {said}"));
+        assert!(about.starts_with(words) && words.ends_with(|c: char| c.is_alphanumeric() || c == ')'), "{said}");
+        assert!(!about[words.len()..].starts_with(char::is_alphanumeric), "{width}: {said} ends within a word");
+        assert!(rune::text::advance(&shown, atmos::theme::type_::HINT) <= room, "{width}: {shown}");
+        lengths.push(words.len());
+    }
+    assert!(lengths[0] < lengths[lengths.len() - 1], "{lengths:?}");
+}

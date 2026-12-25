@@ -42,6 +42,16 @@ impl Metric {
         Metric::ALL.iter().copied().find(|m| m.name() == name)
     }
 
+    /// Whether two values of it are the same. A level may be read a little off from where it was set.
+    pub fn alike(self, a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Number(a), Value::Number(b)) => {
+                (a - b).abs() < self.range().map_or(0.001, |(_, _, step)| step / 2.0)
+            }
+            _ => a == b,
+        }
+    }
+
     /// A value as the window writes it.
     pub fn format(self, value: &Value) -> String {
         match (value, self.unit()) {
@@ -724,12 +734,30 @@ impl Feed {
 
     /// Whether going there would change nothing.
     fn is_so(&self, end: &End) -> bool {
-        matches!(&end.to, To::Set(metric, value) if self.value(*metric) == Some(value))
+        matches!(&end.to, To::Set(metric, value) if self.value(*metric).is_some_and(|now| metric.alike(now, value)))
+    }
+
+    /// How it is now, where that isn't what a change made of it: a shortcut or another program was there since.
+    /// None too where nobody knows, as on another page.
+    fn since(&self, end: &End) -> Option<End> {
+        match &end.to {
+            To::Set(metric, value) => {
+                let now = self.value(*metric).filter(|now| !metric.alike(now, value))?;
+                Some(self.end(*metric, now.clone()))
+            }
+            To::Level(lever, value) => {
+                let (table, column) = lever.told_in();
+                let row = self.get(table).rows.iter().find(|row| row["name"] == *lever.item)?;
+                let now = row[column].as_f64().filter(|now| (now - value).abs() >= 0.5)?;
+                Some(End { to: To::Level(lever.clone(), now), name: end.name.clone() })
+            }
+            To::Row(..) => None,
+        }
     }
 
     /// Goes back over the latest change that still makes a difference, or forth over the one that
     /// was taken back last. Says what to ask for, which has to be the next request, and how it was
-    /// until then.
+    /// until then. That is where the opposite leads, also if it isn't what the change had made of it.
     pub fn go(&mut self, forth: bool) -> Option<(End, End)> {
         loop {
             let mut made = if forth { self.unmade.pop() } else { self.made.pop() }?;
@@ -739,6 +767,11 @@ impl Feed {
             }
             if self.is_so(&end) {
                 continue;
+            }
+            // What a display was just asked for may be there already, though it failed.
+            if let Some(now) = self.since(&until).filter(|now| now.to != end.to) {
+                *if forth { &mut made.was } else { &mut made.now } = now.clone();
+                until = now;
             }
             (made.id, made.again) = (link::JOBS + self.last_job + 1, forth);
             if forth { &mut self.made } else { &mut self.unmade }.push(made);

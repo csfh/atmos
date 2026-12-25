@@ -956,6 +956,47 @@ fn the_last_change_is_taken_back() {
     assert!(sent(&mut rt).is_empty(), "it goes another way now");
 }
 
+/// The volume has keys and Omarchy has a menu for themes. What was set with those is there again after going back
+/// and forth, and not what Atmos had made of it before.
+#[test]
+fn going_forth_leads_to_where_it_was() {
+    let step = |rt: &mut Runtime<AppState>, forth: bool| {
+        rt.state.metrics.unsent.clear();
+        assert!(rt.state.go_over(forth));
+        let id = rt.state.metrics.next_job() - 1;
+        let asked = std::mem::take(&mut rt.state.metrics.unsent).remove(0)["value"].clone();
+        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
+        asked
+    };
+    let volume = |to: f64| single(State::Ok, Value::Number(to));
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    rt.state.metrics.put(Metric::AudioVolume, volume(30.0));
+    rt.state.metrics.set(Metric::AudioVolume, Value::Number(50.0));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    // Read a little off from where it was set, it is still that.
+    rt.state.metrics.put(Metric::AudioVolume, volume(50.2));
+    assert_eq!((step(&mut rt, false), step(&mut rt, true)), (json!(30.0), json!(50.0)));
+    rt.state.metrics.put(Metric::AudioVolume, volume(80.0));
+    assert_eq!((step(&mut rt, false), step(&mut rt, true)), (json!(30.0), json!(80.0)));
+    // The same the other way.
+    assert_eq!(step(&mut rt, false), json!(30.0));
+    rt.state.metrics.put(Metric::AudioVolume, volume(10.0));
+    assert_eq!((step(&mut rt, true), step(&mut rt, false)), (json!(80.0), json!(10.0)));
+
+    // So has a display.
+    let light = |to: f64| {
+        let table = json!({"state": "ok", "at": 1, "rows": [{"name": "eDP-1", "brightness": to}]});
+        serde_json::from_value::<Reading>(table).unwrap()
+    };
+    let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
+    rt.state.metrics.put(Metric::DisplaysLight, light(62.0));
+    rt.state.set_level(&Lever::of(Metric::DisplaysBrightness, "eDP-1"), 70.0);
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.put(Metric::DisplaysLight, light(40.0));
+    let (back, forth) = (step(&mut rt, false), step(&mut rt, true));
+    assert_eq!((&back["brightness"], &forth["brightness"]), (&json!(62.0), &json!(40.0)));
+}
+
 /// One display's brightness goes back as well. What no key takes back isn't passed over for an
 /// older change, and somebody who types takes back what was typed.
 #[test]

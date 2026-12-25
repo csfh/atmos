@@ -377,10 +377,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let metric = Metric::from_name(name).filter(|metric| metric.writable());
         let reading = metric.and_then(|metric| Some((metric, s.metrics.get(metric).value()?)));
         match reading.and_then(|(metric, now)| Some((metric, now, logged(metric, text)?))) {
-            Some((metric, Value::Number(now), Value::Number(then))) => {
-                (now - then).abs() < metric.range().map_or(0.001, |(_, _, step)| step / 2.0)
-            }
-            Some((_, now, then)) => *now == then,
+            Some((metric, now, then)) => metric.alike(now, &then),
             None => last.get(name).is_some_and(|last| last == text),
         }
     };

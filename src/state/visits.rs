@@ -48,6 +48,8 @@ pub struct Added {
     pub name: String,
     /// The key of its row, where that is known: several may have the same name.
     pub key: Option<String>,
+    /// The keys of the rows that were there before, where neither its key nor its name is known.
+    pub had: Option<Vec<String>>,
     /// What adds it, by the key of its progress.
     pub by: String,
     /// It doesn't replace one of the same name.

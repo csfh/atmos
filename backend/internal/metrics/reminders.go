@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -21,11 +23,12 @@ const longestReminder = 24 * 60
 func init() {
 	Register(Table{
 		Name: "notifications.reminders", On: Every(5 * time.Second), Key: "unit",
-		Columns: []Column{TextColumn("unit"), TextColumn("message"), NumberColumn("left", Seconds)},
+		Columns: []Column{TextColumn("unit"), TextColumn("message"), NumberColumn("left", Seconds), NumberColumn("at", Moment)},
 		Read:    reminders,
 	})
 	Offer(Action{Name: "notifications.add_reminder", Takes: []Column{TextColumn("time"), TextColumn("message").Optional()}, Run: addReminder})
-	Offer(Action{Name: "notifications.cancel_reminder", Takes: []Column{TextColumn("unit")}, Run: cancelReminder})
+	Offer(Action{Name: "notifications.cancel_reminder", Takes: []Column{TextColumn("unit"), TextColumn("message").Optional(), NumberColumn("at", Moment).Optional()},
+		Run: cancelReminder})
 }
 
 // reminders are those that wait, the next one first.
@@ -35,6 +38,7 @@ func reminders(h *Host) ([]Row, error) {
 			Unit  string  `json:"unit"`
 			Label string  `json:"label"`
 			Left  float64 `json:"remainingSeconds"`
+			At    float64 `json:"at"`
 		} `json:"reminders"`
 	}
 	if err := askJSON(h, &all, "omarchy-reminder", "show", "--json"); err != nil {
@@ -43,15 +47,24 @@ func reminders(h *Host) ([]Row, error) {
 	rows := []Row{}
 	for _, r := range all.Reminders {
 		// In whole minutes, as it was set, it changes no more often than somebody would look.
-		rows = append(rows, Row{"unit": r.Unit, "message": r.Label, "left": math.Ceil(r.Left/60) * 60})
+		rows = append(rows, Row{"unit": r.Unit, "message": r.Label, "left": math.Ceil(r.Left/60) * 60, "at": r.At * 1000})
 	}
 	return rows, nil
 }
 
-// addReminder sets one for some minutes from now, or for a time of the day such as "14:30".
+// addReminder sets one for some minutes from now, or for a time of the day such as "14:30". One that was canceled
+// comes back for its own time, which is "@" and the seconds, as date takes it.
 func addReminder(h *Host, a Args) (string, error) {
 	minutes, err := strconv.Atoi(a.Text("time"))
-	if clock, wrong := time.Parse("15:04", a.Text("time")); wrong == nil {
+	if second, known := strings.CutPrefix(a.Text("time"), "@"); known {
+		at, err := strconv.ParseInt(second, 10, 64)
+		if err != nil {
+			return "", errors.New("the time isn't one")
+		}
+		if minutes = wholeMinutes(time.Unix(at, 0).Sub(h.Now)); minutes < 1 {
+			return "", errors.New("the time of that reminder is over")
+		}
+	} else if clock, wrong := time.Parse("15:04", a.Text("time")); wrong == nil {
 		minutes = minutesUntil(h.Now.In(timeZone(h)), clock)
 	} else if err != nil || minutes < 1 || minutes > longestReminder {
 		return "", errors.New("the time must be from 1 to 1440 minutes, or one of the day such as 14:30")
@@ -63,8 +76,12 @@ func addReminder(h *Host, a Args) (string, error) {
 	return "", h.Run("omarchy-reminder", run...)
 }
 
-// minutesUntil the clock shows a time, which is tomorrow's once it was today. Omarchy counts in whole minutes, and
-// rather a little late than early.
+// wholeMinutes are what Omarchy counts in, rather a little late than early.
+func wholeMinutes(d time.Duration) int {
+	return int(math.Ceil(d.Minutes()))
+}
+
+// minutesUntil the clock shows a time, which is tomorrow's once it was today.
 func minutesUntil(now, clock time.Time) int {
 	on := func(day int) time.Time {
 		return time.Date(now.Year(), now.Month(), day, clock.Hour(), clock.Minute(), 0, 0, now.Location())
@@ -73,7 +90,7 @@ func minutesUntil(now, clock time.Time) int {
 	if !at.After(now) {
 		at = on(now.Day() + 1)
 	}
-	return int(math.Ceil(at.Sub(now).Minutes()))
+	return wholeMinutes(at.Sub(now))
 }
 
 // cancelReminder ends one. Omarchy itself can only end all of them.
@@ -81,6 +98,23 @@ func cancelReminder(h *Host, a Args) (string, error) {
 	unit := a.Text("unit")
 	if !reminderUnit.MatchString(unit) {
 		return "", errors.New("that is not a reminder")
+	}
+	if message := a.Text("message"); message != "" {
+		// One that was canceled and is there again has another unit, and may come up to a minute later.
+		all, err := reminders(h)
+		if err != nil {
+			return "", err
+		}
+		same := slices.IndexFunc(all, func(r Row) bool { return r["unit"] == unit })
+		if same < 0 {
+			same = slices.IndexFunc(all, func(r Row) bool {
+				return r["message"] == message && math.Abs(r["at"].(float64)-a.Number("at")) <= 61_000
+			})
+		}
+		if same < 0 {
+			return "", errors.New("that reminder is no longer there")
+		}
+		unit = all[same]["unit"].(string)
 	}
 	if err := h.Run("systemctl", "--user", "stop", unit+".timer"); err != nil {
 		return "", err

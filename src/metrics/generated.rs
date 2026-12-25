@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d0def5cee6d4";
+pub const CATALOGUE: &str = "53ffccba6ef3";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -2022,7 +2022,7 @@ impl Action {
             Action::NetworkWifiForget => &[("name", "text", true)],
             Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],
             Action::NotificationsAddReminder => &[("time", "text", true), ("message", "text", false)],
-            Action::NotificationsCancelReminder => &[("unit", "text", true)],
+            Action::NotificationsCancelReminder => &[("unit", "text", true), ("message", "text", false), ("at", "number", false)],
             Action::OmafileSave => &[("file", "text", true)],
             Action::OmafileUse => &[("file", "text", true), ("check", "flag", true), ("as", "text", false)],
             Action::ProfilesRemove => &[("name", "text", true)],
@@ -2524,6 +2524,7 @@ pub struct NotificationsRemindersRow {
     pub unit: String,
     pub message: String,
     pub left: f64,
+    pub at: f64,
 }
 
 impl Row for NotificationsRemindersRow {

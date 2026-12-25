@@ -240,6 +240,8 @@ pub struct AppState {
     pub fields: BTreeMap<String, TextEdit>,
     /// The fields of a dialog as they were sent, passwords too, until it has an answer.
     pub sent: Vec<(String, TextEdit)>,
+    /// The reminders that were there when another was asked for.
+    pub reminded: Vec<String>,
     /// What is said of the thing that the open dialog would replace. It is looked up as its name is
     /// typed, not later, when the list has the new one.
     pub replaces: Option<String>,
@@ -388,6 +390,7 @@ impl Default for AppState {
             word: None,
             fields: BTreeMap::new(),
             sent: Vec::new(),
+            reminded: Vec::new(),
             replaces: None,
             drag: None,
             held: None,

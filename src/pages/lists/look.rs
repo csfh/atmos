@@ -357,6 +357,7 @@ pub fn layouts(s: &AppState) -> Vec<Entry> {
 pub fn reminders(s: &AppState) -> Vec<Entry> {
     entries(s, |r: NotificationsRemindersRow| {
         let cancel = Call::new(Action::NotificationsCancelReminder).with("unit", r.unit.clone());
+        let cancel = cancel.with("message", r.message.clone()).with("at", r.at);
         Entry::new(r.unit, r.message)
             .detail(format!("In {}", Unit::Seconds.format(r.left)))
             .button(Button::run("Cancel", cancel))

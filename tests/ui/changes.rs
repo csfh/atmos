@@ -524,6 +524,24 @@ fn a_compose_sequence_is_taken_back() {
     sent(&mut rt, "input.remove_compose", json!({"keys": "omw"}));
 }
 
+/// A reminder that was canceled comes back with its message and for its own time.
+#[test]
+fn a_canceled_reminder_is_taken_back() {
+    let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let sent = |rt: &mut Runtime<AppState>, action: &str, value: Json| {
+        assert_eq!(asked(rt), json!({"op": "actions.run", "key": action, "value": value}));
+    };
+    let unit = "omarchy-reminder-5m-1798170000";
+    let cancel = json!({"unit": unit, "message": "Check the oven", "at": 1_798_170_300_000.0});
+    press(&mut rt, &format!("list notifications.reminders {unit} button 0"));
+    sent(&mut rt, "notifications.cancel_reminder", cancel.clone());
+    press(&mut rt, "take-back");
+    sent(&mut rt, "notifications.add_reminder", json!({"time": "@1798170300", "message": "Check the oven"}));
+    press(&mut rt, "make-again");
+    sent(&mut rt, "notifications.cancel_reminder", cancel);
+}
+
 /// Adding, changing and removing a variable can be taken back, and leaves what was changed before.
 #[test]
 fn a_variable_is_taken_back() {

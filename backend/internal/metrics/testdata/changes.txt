@@ -1049,6 +1049,14 @@ $ omarchy-reminder 90
 $ systemctl --user stop omarchy-reminder-5m-1798170000.timer
 $ omarchy-shell -q omarchy.indicators refresh
 
+## notifications.cancel_reminder [at:1.7981703e+12 message:Check the oven unit:omarchy-reminder-5m-1798170000]
+$ systemctl --user stop omarchy-reminder-5m-1798170000.timer
+$ omarchy-shell -q omarchy.indicators refresh
+
+## notifications.cancel_reminder [at:1.79817026e+12 message:Check the oven unit:omarchy-reminder-9m-1798169740]
+$ systemctl --user stop omarchy-reminder-5m-1798170000.timer
+$ omarchy-shell -q omarchy.indicators refresh
+
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
@@ -1669,6 +1677,15 @@ refused: the time must be from 1 to 1440 minutes, or one of the day such as 14:3
 
 ## notifications.cancel_reminder [unit:atmosd]
 refused: that is not a reminder
+
+## notifications.cancel_reminder [at:1.79816954e+12 message:Check the oven unit:omarchy-reminder-9m-1798169000]
+refused: that reminder is no longer there
+
+## notifications.add_reminder [message:Check the oven time:@1000]
+refused: the time of that reminder is over
+
+## notifications.add_reminder [time:@soon]
+refused: the time isn't one
 
 ## idle.draw_screensaver [file:/etc/passwd]
 refused: choose a PNG or SVG picture

@@ -8,8 +8,8 @@ use super::AppState;
 use super::levels::Lever;
 use super::visits::Added;
 use crate::metrics::{
-    Action, Call, EnvironmentVariablesRow, InputComposeRow, KeysShortcutsRow, Kind, Metric, ProfilesSavedRow, UNSENT,
-    Value, Work,
+    Action, Call, EnvironmentVariablesRow, InputComposeRow, KeysShortcutsRow, Kind, Metric, NotificationsRemindersRow,
+    ProfilesSavedRow, UNSENT, Value, Work,
 };
 use crate::pages::{self};
 use crate::scale::{self, Scale};
@@ -349,6 +349,11 @@ impl AppState {
                         self.change_sequence(&call);
                     }
                     Action::OmafileUse => self.run_on_file(&call),
+                    Action::NotificationsAddReminder => {
+                        let there = self.metrics.table::<NotificationsRemindersRow>();
+                        self.reminded = there.into_iter().map(|r| r.unit).collect();
+                        self.metrics.run(&call);
+                    }
                     // What a switch does can be taken back as if it hadn't asked.
                     _ if dialog.fields.is_empty() => self.run(&call),
                     _ => self.metrics.run(&call),
@@ -524,10 +529,16 @@ impl AppState {
             Action::EnvironmentSet => Metric::EnvironmentVariables,
             Action::InputAddCompose => Metric::InputCompose,
             Action::KeysAddShortcut => Metric::KeysShortcuts,
+            Action::NotificationsAddReminder => Metric::NotificationsReminders,
             Action::ProfilesSave => Metric::ProfilesSaved,
             _ => return None,
         };
-        let titled = if call.action == Action::InputAddCompose { "text" } else { "name" };
+        let titled = match call.action {
+            Action::InputAddCompose => "text",
+            Action::NotificationsAddReminder => "message",
+            _ => "name",
+        };
+        let had = (call.action == Action::NotificationsAddReminder).then(|| self.reminded.clone());
         let field = dialog.fields.iter().find(|field| field.name == titled)?;
         let name = self.typed(&field.key()).trim().to_string();
         let keys = dialog.fields.iter().find(|field| field.name == "keys").map(|field| self.typed(&field.key()));
@@ -536,7 +547,7 @@ impl AppState {
             _ => pages::combination(typed),
         });
         let (list, by) = (format!("list {}", table.name()), call.key());
-        Some(Added { list, name, key, by, new: self.replaces.is_none(), until: None })
+        Some(Added { list, name, key, had, by, new: self.replaces.is_none(), until: None })
     }
 
     /// Whether a press outside a dialog would lose something: what was typed in it, or the question

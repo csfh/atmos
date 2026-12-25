@@ -913,6 +913,38 @@ fn a_reminder_needs_only_its_time() {
     assert_eq!(asked(&mut rt), sent);
 }
 
+/// The new one is marked, also where another has the same message or it has none.
+#[test]
+fn a_new_reminder_is_marked_in_the_list() {
+    let row =
+        |unit: &str, message: &str| json!({"unit": unit, "message": message, "left": 300, "at": 1_798_170_300_000_i64});
+    let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let mut rows = vec![row("a", "Tea"), row("b", "90 minute reminder")];
+    for (n, unit, typed, called) in [(1, "c", "Tea", "Tea"), (2, "d", "", "5 minute reminder")] {
+        let put = |rt: &mut Runtime<AppState>, rows: &[Json]| {
+            rt.state
+                .metrics
+                .put(Metric::NotificationsReminders, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+            rt.invalidate();
+            settle(rt);
+            settle(rt);
+        };
+        put(&mut rt, &rows);
+        press(&mut rt, "notifications.add_reminder button");
+        write(&mut rt, "5");
+        key(&mut rt, Key::Tab);
+        write(&mut rt, typed);
+        press(&mut rt, "dialog-accept");
+        asked(&mut rt);
+        rt.state.metrics.answer(1_000_000 + n, Ok(String::new()));
+        rows.insert(0, row(unit, called));
+        put(&mut rt, &rows);
+        assert_eq!(rt.state.sought, Some(format!("list notifications.reminders {unit}")));
+        assert!(announced(&rt).contains(&format!("{called} was added to the list")), "{:?}", announced(&rt));
+    }
+}
+
 /// A field shows an example of what to type, also to a screen reader, and one that tells enough by its label none.
 #[test]
 fn an_empty_field_shows_an_example() {

@@ -176,6 +176,15 @@ impl AppState {
         self.change_row(&text, (back, back_said), (call.clone(), said));
     }
 
+    /// Cancels a reminder. It comes back for the time that it was set for.
+    fn cancel_reminder(&mut self, call: &Call) {
+        let at = call.args.iter().find(|(name, _)| *name == "at").and_then(|(_, at)| at.as_f64());
+        let (Some(message), Some(at)) = (given(call, "message"), at) else { return self.metrics.run(call) };
+        let back = Call::new(Action::NotificationsAddReminder).with("time", format!("@{:.0}", at / 1000.0));
+        let [there, gone] = ["added again", "canceled"].map(|is| format!("The reminder “{message}” is {is}"));
+        self.change_row(&message, (back.with("message", message.clone()), there), (call.clone(), gone));
+    }
+
     /// Adds a hook script. It gets a file of the same name in the folder of its event.
     pub(super) fn add_hook(&mut self, call: &Call) {
         let (event, file) = (given(call, "event").unwrap_or_default(), given(call, "file").unwrap_or_default());
@@ -188,6 +197,7 @@ impl AppState {
             list: format!("list {}", Metric::HooksScripts.name()),
             name: pages::hook_title(&name),
             key: Some(path),
+            had: None,
             by: call.key(),
             new: true,
             until: None,
@@ -323,6 +333,9 @@ impl AppState {
         }
         if matches!(call.action, Action::DockPin | Action::DockUnpin) {
             return self.pin(call);
+        }
+        if call.action == Action::NotificationsCancelReminder {
+            return self.cancel_reminder(call);
         }
         if call.action == Action::AppsUninstall {
             self.metrics.forget_undo(call);

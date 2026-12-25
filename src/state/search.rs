@@ -62,12 +62,14 @@ impl AppState {
         }
         let entries = pages::list_of(self.active_hub, &added.list)?.entries(self);
         let added = self.added.as_ref()?;
-        let at = entries.iter().position(|entry| match &added.key {
-            Some(key) => entry.key == *key,
-            None => entry.title == added.name,
+        let at = entries.iter().position(|entry| match (&added.key, &added.had) {
+            (Some(key), _) => entry.key == *key,
+            (None, Some(had)) => !had.contains(&entry.key),
+            (None, None) => entry.title == added.name,
         })?;
         let row = format!("{} {}", added.list, entries[at].key);
-        let Added { list, name, new, .. } = self.added.take()?;
+        let Added { list, name, new, had, .. } = self.added.take()?;
+        let name = if had.is_some() { entries[at].title.to_string() } else { name };
         self.told_added = if new { format!("{name} was added to the list") } else { String::new() };
         self.starred = false;
         // What is searched for there might hide it, and so might the button for more.

@@ -444,7 +444,21 @@ fn a_compose_sequence_is_taken_back() {
     sent(&mut rt, "input.add_compose", json!({"keys": "Space n", "text": "Ann"}));
 
     press(&mut rt, "input.add_compose button");
-    write(&mut rt, "omw");
+    // Whether they are free is told as they are typed, and not of the first key, which begins many.
+    for (typed, told) in [
+        ("m", None),
+        ("ms", Some("The keys m s already type 😄.")),
+        ("SPACE n x", Some("The keys overlap with Space n, which type Ann.")),
+        ("M s", None),
+        ("omw", None),
+    ] {
+        for _ in 0..12 {
+            key(&mut rt, Key::Backspace);
+        }
+        write(&mut rt, typed);
+        let said = texts(&rt).into_iter().find(|t| t.starts_with("The keys"));
+        assert_eq!(said.as_deref(), told, "{typed}");
+    }
     key(&mut rt, Key::Tab);
     write(&mut rt, "On my way");
     press(&mut rt, "dialog-accept");

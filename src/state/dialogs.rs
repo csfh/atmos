@@ -8,7 +8,8 @@ use super::AppState;
 use super::levels::Lever;
 use super::visits::Added;
 use crate::metrics::{
-    Action, Call, EnvironmentVariablesRow, KeysShortcutsRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work,
+    Action, Call, EnvironmentVariablesRow, InputComposeRow, KeysShortcutsRow, Kind, Metric, ProfilesSavedRow, UNSENT,
+    Value, Work,
 };
 use crate::pages::{self};
 use crate::scale::{self, Scale};
@@ -254,15 +255,33 @@ impl AppState {
         }
     }
 
-    /// What the keys typed for a shortcut do already, unless they are its own.
+    /// What the keys typed for a shortcut or a Compose sequence do already, unless they are its own.
     pub fn taken_keys(&self, dialog: &Dialog) -> Option<String> {
         let (Target::Run(call), Step::Asking | Step::Missing) = (&dialog.target, &dialog.step) else { return None };
+        let field = dialog.fields.iter().find(|field| field.name == "keys")?;
+        let typed = self.typed(&field.key());
+        let is_own = |keys: &str| call.args.iter().any(|(name, was)| *name == "was" && *was == *keys);
+        if matches!(call.action, Action::InputAddCompose | Action::InputChangeCompose) {
+            let keys = pages::sequence(typed);
+            // One key alone begins many, and more are to come.
+            if keys.len() < 2 {
+                return None;
+            }
+            let rows = self.metrics.table::<InputComposeRow>().into_iter().filter(|r| !is_own(&r.keys));
+            // Where one begins another, only one of them can work.
+            let meets = |r: &InputComposeRow| r.keys.split(' ').zip(&keys).all(|(there, here)| there == here);
+            let taken = rows.into_iter().find(meets)?;
+            let text = taken.text.trim_end_matches('.');
+            return Some(match taken.keys == keys.join(" ") {
+                true => format!("The keys {} already type {text}.", taken.keys),
+                false => format!("The keys overlap with {}, which type {text}.", taken.keys),
+            });
+        }
         if !dialog.is_for_a_shortcut() {
             return None;
         }
-        let field = dialog.fields.iter().find(|field| field.name == "keys")?;
-        let keys = pages::combination(self.typed(&field.key()))?;
-        if call.args.iter().any(|(name, was)| *name == "was" && *was == *keys) {
+        let keys = pages::combination(typed)?;
+        if is_own(&keys) {
             return None;
         }
         // Those of a mode, such as resizing, have its name in their key.

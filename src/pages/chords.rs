@@ -124,6 +124,16 @@ fn called(key: &str) -> &str {
     }
 }
 
+/// The keys of a Compose sequence typed as "space n" or "omw", as the list has them.
+pub fn sequence(typed: &str) -> Vec<String> {
+    let keys = typed.split_whitespace().flat_map(|part| {
+        let named =
+            ["Space", "Up", "Down", "Left", "Right", "Tab"].into_iter().find(|key| key.eq_ignore_ascii_case(part));
+        named.map_or_else(|| part.chars().map(String::from).collect(), |key| vec![key.to_string()])
+    });
+    keys.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{combination, only_keys};

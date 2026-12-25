@@ -366,8 +366,9 @@ fn what_is_shown_has_the_focus() {
     settle(&mut rt);
     fill(&mut rt);
     assert_ne!(rt.state.active_hub, Hub::Sentinel);
-    // There is nothing to press in the list of disks.
-    assert_eq!((rt.state.active_hub, focused(&rt).as_deref()), (Hub::Disks, Some("landing")));
+    // All there is to press in the list of disks.
+    let more = "list disks.mounted ∕run∕media∕user∕My stick more";
+    assert_eq!((rt.state.active_hub, focused(&rt).as_deref()), (Hub::Disks, Some(more)));
     rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
     settle(&mut rt);
     fill(&mut rt);

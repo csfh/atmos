@@ -285,7 +285,7 @@ page! { BAR
     "Widgets on the bar" [
         run(Action::BarAddPlugin, "Add a plugin", "Adds a widget by its Git address. Opens in a terminal window.", "Add").item(),
         run(Action::BarUpdatePlugins, "Update added plugins", "Shows what changes before you confirm. Opens in a terminal window.", "Update").item(),
-        Item::Note("Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings. Right-click a widget you added to remove its plugin."),
+        Item::Note("Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings."),
         list(&[M::BarWidgets], lists::widgets, "No widgets").find("Search widgets").heads("Widget", Switches("On the bar")).item(),
     ]
     "Troubleshooting" [
@@ -590,7 +590,6 @@ page! { APPLICATIONS
             .fields(&[Field::new("name", "Name").example("Wikipedia"), Field::new("address", "Website address").example("wikipedia.org")]).item(),
         run(Action::AppsAddTerminal, "Add a terminal app", "Runs a command in a terminal window when you open it.", "Add")
             .fields(&[Field::new("name", "Name").example("System monitor"), Field::new("command", "Command").long().example("btop")]).item(),
-        Item::Note("Right-click an app to add it to the dock, give it a shortcut, or uninstall it."),
         list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
     ]
 }
@@ -614,7 +613,6 @@ page! { HOOKS
             .each(("event", &["theme-set", "font-set", "post-boot", "post-update", "battery-low", "pre-refresh-pacman"], lists::happens))
             .file(Asks::Open(&[])).item(),
         run(Action::HooksOpenFolder, "Scripts folder", "Each event has a folder in `~/.config/omarchy/hooks`.", "Open").item(),
-        Item::Note("Right-click a script to remove it."),
         list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").heads("Script", Switches("Runs")).item(),
     ]
 }

@@ -52,7 +52,7 @@ pub struct Entry {
     pub buttons: Vec<Button>,
     /// What only the menu of its row offers.
     pub asides: Vec<Button>,
-    /// It is an app that can be added to the dock, or removed from it, with a right-click.
+    /// It is an app that can be added to the dock, or removed from it, in the menu of its row.
     pub docks: bool,
     /// It can be moved among those of its list that can be, too.
     pub moves: bool,
@@ -258,7 +258,12 @@ impl Entry {
     /// Whether its row has anything that takes the focus.
     pub fn pressable(&self) -> bool {
         let others = self.switch.is_some() || !self.picks.is_empty() || self.leads.is_some() || self.slide.is_some();
-        others || !self.buttons.is_empty() || !self.copies.is_empty()
+        others || !self.buttons.is_empty() || !self.copies.is_empty() || self.has_more()
+    }
+
+    /// Whether the menu of its row does more than its buttons, and has a button itself.
+    pub fn has_more(&self) -> bool {
+        self.docks || !self.asides.is_empty()
     }
 
     /// What is copied from the menu of its row besides its name, and what that is called there.

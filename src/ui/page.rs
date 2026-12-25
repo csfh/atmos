@@ -19,12 +19,12 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
-    copied_entry, copied_row, copied_value, copy_button, docked_app, faint, field, find_box, folder_row, folder_within,
-    good_row, heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter,
-    moved_app, no_match, note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width,
-    segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items,
-    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused,
-    value_box, value_row, value_text, with_scroll_bar, words_row,
+    copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row, heard,
+    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app, no_match,
+    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
+    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row,
+    value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -659,13 +659,20 @@ fn can_press(s: &AppState, b: &Button) -> bool {
     }
 }
 
+/// The key of the button that opens the menu of a row.
+fn more_key(row: &str) -> String {
+    safe(&format!("{row} more"))
+}
+
 /// What the buttons of an entry do, for the menu of its row. What copies has its own line there.
 fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
     let buttons =
         entry.buttons.iter().chain(&entry.asides).enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
     let act = |(i, b): (usize, &Button)| {
         let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
-        let own = safe(&format!("{key} button {i}"));
+        // What has no button of its own is done with that of the menu.
+        let own = if i < entry.buttons.len() { format!("{key} button {i}") } else { more_key(key) };
+        let own = safe(&own);
         let does = pressing(own.clone(), entry.name(), b.clone());
         kit::Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
     };
@@ -1256,6 +1263,8 @@ struct Beside<'a> {
     buttons: f32,
     /// Whether any of them has an amount after its value.
     amounts: bool,
+    /// Whether any of them has a button for its menu.
+    more: bool,
     /// How far the last button of a row goes beyond the edge: see `Paint::quiet_reach`.
     reach: f32,
     /// What was typed into the search that looks through the list, whose words are marked in the rows.
@@ -1272,14 +1281,21 @@ impl Beside<'_> {
         let buttons = if buttons > 0.0 { buttons + space::S2 } else { 0.0 };
         let switches = all.iter().any(|entry| entry.switch.is_some());
         let amounts = all.iter().any(|entry| entry.amount.is_some());
-        Beside { switches, both, buttons, amounts, reach: p.quiet_reach(), typed: "", names: [None, None] }
+        let more = all.iter().any(Entry::has_more);
+        Beside { switches, both, buttons, amounts, more, reach: p.quiet_reach(), typed: "", names: [None, None] }
     }
 
     /// How wide the buttons of a row are, with the gap before each.
     fn buttons_of(entry: &Entry) -> f32 {
         let wide = |label: &str| rune::text::advance(label, type_::LABEL).ceil() + 3.0 * space::S2;
         let leads = entry.leads.as_ref().map_or(0.0, |_| wide(SHOW));
-        entry.buttons.iter().map(|b| wide(&b.label)).sum::<f32>() + leads
+        let more = if entry.has_more() { MORE_ROOM } else { 0.0 };
+        entry.buttons.iter().map(|b| wide(&b.label)).sum::<f32>() + leads + more
+    }
+
+    /// What the bars of a list have after them.
+    fn after(&self) -> f32 {
+        if self.more { MORE_ROOM + MORE_EDGE } else { 0.0 }
     }
 
     /// What a row with fewer buttons leaves free after its number, time or state.
@@ -1290,6 +1306,11 @@ impl Beside<'_> {
         (self.buttons - own - last).max(0.0)
     }
 }
+
+/// What the button for the menu of a row takes with the gap before it, and how far it goes beyond the edge for its
+/// dots to end there.
+const MORE_ROOM: f32 = CONTROL + space::S2;
+const MORE_EDGE: f32 = -6.0;
 
 /// The room to press around a switch.
 const AROUND: f32 = 3.0;
@@ -1423,7 +1444,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let after = match entry.exact.is_empty() && !beside.both {
             false => beside.room_after(entry),
             // Further from a button than buttons are from each other, as in lists that are compared.
-            true if entry.amount.is_none() && Beside::buttons_of(entry) > 0.0 => space::S2,
+            true if entry.amount.is_none() && entry.level.is_none() && Beside::buttons_of(entry) > 0.0 => space::S2,
             true => 0.0,
         };
         control = control.child(value_box(value).max_w(room).mr(after));
@@ -1435,7 +1456,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.child(amount.mr(beside.room_after(entry)));
     }
     // After the value, whose length differs, so that the bars of a list line up.
-    if let Some((level, width)) = entry.level.zip(u.level_width()) {
+    if let Some((level, width)) = entry.level.zip(u.level_width(beside.after())) {
         control = control.child(row().key("level-box").w(width).child(meter(p, &name, level)));
     }
     if !entry.keys.is_empty() {
@@ -1446,9 +1467,24 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control =
             control.child(if entry.apart.is_empty() { button } else { button.label(format!("{}: {name}", b.label)) });
     }
-    if !entry.buttons.is_empty() && entry.picks.is_empty() && entry.switch.is_none() {
-        // The word ends where the values and buttons of other rows do, not the room around it.
-        control = control.mr(if beside.both { SWITCH_ROOM } else { -p.quiet_reach() });
+    let (does, other) = entry.copied();
+    // A value is copied as it is.
+    let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
+    let copied = (entry.title.as_str(), (does, &*other));
+    let offers = match entry.docks {
+        true => kit::app_offers(u, &entry.key, copied, acts(u, &key, entry)),
+        false => kit::entry_offers(copied, acts(u, &key, entry)),
+    };
+    if entry.has_more() {
+        control = control.child(kit::more_button(u, &safe(&key), &more_key(&key), &name, offers.clone()));
+    } else if beside.more && entry.level.is_some() {
+        // The bars line up with those that have one after them.
+        control = control.mr(beside.after());
+    }
+    let last = if entry.has_more() { Some(MORE_EDGE) } else { (!entry.buttons.is_empty()).then(|| -p.quiet_reach()) };
+    if let Some(edge) = last.filter(|_| entry.picks.is_empty() && entry.switch.is_none()) {
+        // The word or the dots end where the values and buttons of other rows do, not the room around them.
+        control = control.mr(if beside.both { SWITCH_ROOM } else { edge });
     }
     if beside.both && entry.buttons.is_empty() && entry.switch.is_none() {
         // Below what stands over the switches it would seem to be about that.
@@ -1490,7 +1526,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     // With nothing else to press, the row is the switch, as that of a setting is. Beside a button, a
     // miss would switch something.
     let troubled = entry.alert && entry.value.is_empty();
-    let whole = entry.switch.is_some() && entry.buttons.is_empty() && entry.picks.is_empty() && !troubled;
+    let whole =
+        entry.switch.is_some() && entry.buttons.is_empty() && entry.picks.is_empty() && !entry.has_more() && !troubled;
     let flips = |e: El, key: &str, what: &'static str, on: bool, flip: &Call| {
         let (own, flip, of) = (key.to_string(), flip.clone(), name.to_string());
         // Only on the way that it asks about.
@@ -1559,10 +1596,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let detail = entry.detail.as_str();
         // What is beside it is as wide as it says. What is searched for has to be seen.
         let still = typed.is_empty();
-        let bar = entry.level.zip(u.level_width()).filter(|_| entry.buttons.is_empty() && still);
+        let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty() && still);
         let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
         let shown = match bar {
-            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width)).into(),
+            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width + beside.after())).into(),
             None if !entry.exact.is_empty() && still => {
                 let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
                 change_within(detail, u.name_beside(mark + value + (beside.buttons - space::S2).max(0.0)))
@@ -1594,15 +1631,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         _ => row,
     };
     // Whoever looks one up or types it into a terminal needs its name as it is.
-    let (own, (does, other)) = (safe(&key), entry.copied());
-    // A value is copied as it is.
-    let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
+    let own = safe(&key);
     let mut out = match moving {
         Some((moving, at)) => {
             u.lines.replace(moving.lines.clone());
             let count = entries.iter().filter(|entry| entry.moves).count();
-            let row =
-                moved_app(u, &own, (&entry.key, at, count), (&entry.title, (does, &other)), acts(u, &key, entry), row);
+            let row = moved_app(u, &own, (&entry.key, at, count), copied, acts(u, &key, entry), row);
             let (id, of) = (entry.key.clone(), own.clone());
             let row = row.on_key(by_keys(move |s, by, tx| {
                 if let Some(to) = at.checked_add_signed(by) {
@@ -1613,10 +1647,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
-        None if entry.docks => {
-            vec![docked_app(u, &own, &entry.key, (&entry.title, (does, &other)), acts(u, &key, entry), row)]
-        }
-        None => vec![copied_entry(u, &own, (&entry.title, (does, &other)), acts(u, &key, entry), row)],
+        None => vec![kit::about(u, &own, offers, row)],
     };
     if several {
         for one in &entry.picks {

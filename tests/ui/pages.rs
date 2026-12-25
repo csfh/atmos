@@ -343,8 +343,9 @@ fn apps_have_their_icons() {
         let rt = app(machine(Hub::Applications), window);
         let all = rt.elements();
         let of = |start: &str, end: &str| {
+            // The button for the menu of a row has one, too.
             let of = all.iter().filter(|e| e.path.contains(start) && e.path.ends_with(end));
-            of.map(|e| e.rect).collect::<Vec<_>>()
+            of.filter(|e| !e.path.contains("/control/")).map(|e| e.rect).collect::<Vec<_>>()
         };
         for (list, count) in [("/list apps.installed ", 5), ("/list apps.startup ", 3)] {
             let (icons, labels) = (of(list, "/icon"), of(list, "/labels"));

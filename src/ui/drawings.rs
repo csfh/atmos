@@ -890,7 +890,7 @@ fn choice_card(
                 .children(busy)
                 .children(extra),
         );
-    kit::copied_entry(u, key, (name, ("", "")), acts, card)
+    kit::about(u, key, kit::entry_offers((name, ("", "")), acts), card)
 }
 
 /// GNOME's accents, which apps draw in these.

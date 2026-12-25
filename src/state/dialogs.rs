@@ -183,6 +183,7 @@ impl AppState {
             self.fields.insert(field.key(), edit);
         }
         self.replaces = self.replaced(&dialog);
+        self.asked_by = None;
         self.overlay = Some(Overlay::Dialog(dialog));
     }
 

@@ -410,7 +410,7 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
     let words = copyable(u.p, &format!("{key} value"), value, value_text(u, key, (value, ""), sure, ""));
     let words = value_box(words).max_w(380.0);
     let charge = u.s.metrics.number(Metric::BatteryCharge).filter(|_| key == Metric::BatteryCharge.name());
-    let words = match charge.zip(u.level_width()) {
+    let words = match charge.zip(u.level_width(0.0)) {
         // As the disks have theirs.
         Some((charge, width)) => {
             let bar = row().key("level-box").w(width).child(charge_meter(u, charge));

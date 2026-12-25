@@ -115,11 +115,11 @@ impl Ui<'_> {
     }
 
     /// How wide the bar of a level is, if there is room for one beside what it says in full: how much
-    /// of a disk is free.
-    pub fn level_width(&self) -> Option<f32> {
+    /// of a disk is free. What is after it takes this much.
+    pub fn level_width(&self, taken: f32) -> Option<f32> {
         const STUB: f32 = 48.0;
         let said = rune::text::advance("412.3 GB of 930.5 GB free", type_::VALUE);
-        Some(self.left_beside(said + space::S2).min(120.0)).filter(|&width| width >= STUB)
+        Some(self.left_beside(said + space::S2 + taken).min(120.0)).filter(|&width| width >= STUB)
     }
 
     /// What a row has left beside its name and something this wide.

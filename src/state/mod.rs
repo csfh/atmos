@@ -68,6 +68,8 @@ pub struct AppState {
     pub editing: Option<crate::ui::kit::EditMenu>,
     /// The menu of a text that can be copied, while it is open.
     pub context: Option<crate::ui::kit::ContextMenu>,
+    /// The button that the open dialog belongs to, if a menu led to it.
+    pub asked_by: Option<String>,
     /// Search was opened from the icon rail, so the full sidebar stays until a hub is chosen or
     /// Escape. Focus can't say this: pressing a hub takes it before the release lands.
     pub search_open: bool,
@@ -301,6 +303,7 @@ impl Default for AppState {
             search_query: String::new(),
             editing: None,
             context: None,
+            asked_by: None,
             search_open: false,
             revealed: None,
             listed: Vec::new(),

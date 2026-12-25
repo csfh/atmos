@@ -582,6 +582,48 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     assert_eq!(offered(&rt).last(), Some(&("Stop".to_string(), false)));
 }
 
+/// What a row has no button of its own for is not left to those who try a right-click: one more button opens the same
+/// menu below itself, and has the keyboard again afterwards.
+#[test]
+fn a_row_with_more_to_do_has_a_button_for_its_menu() {
+    let (row, more) = ("list apps.installed firefox", "list apps.installed firefox more");
+    for size in [(1040.0, 900.0), (560.0, 900.0)] {
+        let (mut rt, _) = window(Hub::Applications, size);
+        let app = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "removes": "package"});
+        rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(&mut rt);
+        right_click(&mut rt, row);
+        let all = offered(&rt);
+        assert!(all.iter().any(|(does, _)| does == "Add shortcut"), "{all:?}");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+
+        press(&mut rt, more);
+        assert_eq!(offered(&rt), all);
+        let ([x, y, w, h], menu) = (rect_of(&rt, &format!("/{more}")), rect_of(&rt, "/edit-menu"));
+        assert!((menu[0] + menu[2] - x - w).abs() < 1.0 && menu[1] >= y + h, "{menu:?} is not below {x} {y}");
+        key(&mut rt, Key::Escape);
+        settle(&mut rt);
+        assert!(rt.state.context.is_none());
+
+        // By keyboard, also from a question that is answered with no.
+        let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        assert_eq!(focused(&rt).as_deref(), Some(more));
+        key(&mut rt, Key::Enter);
+        settle(&mut rt);
+        assert_eq!(offered(&rt), all);
+        let at = all.iter().position(|(does, _)| does == "Add shortcut").unwrap();
+        press(&mut rt, &format!("offer-{at}"));
+        assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))) && rt.state.context.is_none());
+        press(&mut rt, "dialog-cancel");
+        assert_eq!(focused(&rt).as_deref(), Some(more));
+    }
+    // Where the buttons of a row are all there is, there is no other.
+    let (rt, _) = window(Hub::Software, (1040.0, 900.0));
+    assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|key| key.ends_with(" more"))));
+}
+
 /// However little of it there is room for, the whole command is copied, by a button that says what it copies.
 #[test]
 fn the_command_to_sign_in_is_copied_whole() {

@@ -5,8 +5,10 @@ use std::rc::Rc;
 use rune::tok::space;
 use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, row, text};
 
+use super::menus::{opens_menu, trigger_fill};
 use super::surfaces::{floating, pops, scrim};
-use super::{CONTROL, Ui, star_words};
+use super::tips::{TIP_DELAY, tipped};
+use super::{CONTROL, Ui, icon_button, star_words};
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, Metric, State, Value};
 use crate::pages;
@@ -14,6 +16,7 @@ use crate::prefs::Prefs;
 use crate::scale::Scale;
 use crate::state::{AppState, Lever};
 use crate::theme::{Paint, type_};
+use crate::ui::icons;
 
 const WIDTH: f32 = 180.0;
 const PAD: f32 = 4.0;
@@ -256,7 +259,7 @@ fn put(u: &Ui, place: El) {
 
 /// What a menu does to what was right-clicked.
 #[derive(Clone, PartialEq, Debug)]
-enum Offer {
+pub enum Offer {
     /// Does what a button of the row does.
     Press(Act),
     Copy(String),
@@ -324,17 +327,18 @@ impl Offer {
 }
 
 /// What it is called, its shortcut, what it does, and whether it can for now.
-type Offered = (String, &'static str, Offer, bool);
+pub type Offered = (String, &'static str, Offer, bool);
 
-/// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar.
+/// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar. An entry may have a
+/// button for it as well.
 #[derive(Clone, PartialEq, Debug)]
 pub struct ContextMenu {
     offers: Vec<Offered>,
     /// The row that it is about, if it is all of one.
     pub row: Option<String>,
-    /// Where in the window it was asked for.
-    at: (f32, f32),
-    /// What had the keyboard, and has it again afterwards.
+    /// Where in the window it was asked for, unless that was with a button.
+    at: Option<(f32, f32)>,
+    /// What had the keyboard, and has it again afterwards. It is the button that opened it.
     from: Option<String>,
 }
 
@@ -361,15 +365,15 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
             s.context = Some(ContextMenu {
                 offers: vec![("Copy".into(), "Ctrl+C", Offer::Copy(text), true)],
                 row: None,
-                at: (at.x, at.y),
+                at: Some((at.x, at.y)),
                 from: tx.focused().map(Into::into),
             });
         })
 }
 
 /// Lets the name of an entry be copied, and what stands below it, and does what its buttons do.
-pub fn copied_entry(u: &Ui, key: &str, words: Copied, acts: Vec<Act>, row: El) -> El {
-    about(u, key, amid(acts, copies(words)), row)
+pub fn entry_offers(words: Copied, acts: Vec<Act>) -> Vec<Offered> {
+    amid(acts, copies(words))
 }
 
 /// The name of an entry, and what else of it can be copied, with what that is called.
@@ -381,9 +385,9 @@ fn copies((name, (does, other)): Copied) -> Vec<Offered> {
     offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect()
 }
 
-/// [`copied_entry`] for an installed app, which can be added to the dock, or removed from it. Not where there is no
+/// [`entry_offers`] for an installed app, which can be added to the dock, or removed from it. Not where there is no
 /// dock.
-pub fn docked_app(u: &Ui, key: &str, id: &str, words: Copied, acts: Vec<Act>, row: El) -> El {
+pub fn app_offers(u: &Ui, id: &str, words: Copied, acts: Vec<Act>) -> Vec<Offered> {
     let known = matches!(u.s.metrics.get(Metric::DockPinned).state, State::Ok | State::Stale);
     let pin = known.then(|| {
         let there = u.s.docked().iter().any(|other| other == id);
@@ -391,10 +395,10 @@ pub fn docked_app(u: &Ui, key: &str, id: &str, words: Copied, acts: Vec<Act>, ro
             if there { ("Remove from the dock", Action::DockUnpin) } else { ("Add to the dock", Action::DockPin) };
         (does.into(), "", Offer::Pin(Call::new(action).with("id", id)), !u.s.alone())
     });
-    about(u, key, amid(acts, pin.into_iter().chain(copies(words))), row)
+    amid(acts, pin.into_iter().chain(copies(words)))
 }
 
-/// [`copied_entry`] for the app at this place of the dock, of so many, which can be moved among them.
+/// [`entry_offers`] in the row of the app at this place of the dock, of so many, which can be moved among them.
 pub fn moved_app(
     u: &Ui,
     key: &str,
@@ -452,8 +456,34 @@ pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row:
     about_part(u, key, [types].into_iter().chain(usual).collect(), Some(lever.key()), row)
 }
 
+/// The button of a row that opens its menu, for what the row has no button of its own for. Its key is `own`, and
+/// that of the row `key`.
+pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offered>) -> El {
+    const SAYS: &str = "More actions";
+    let open = u.s.context.as_ref().is_some_and(|menu| menu.at.is_none() && menu.row.as_deref() == Some(key));
+    let (row, trigger) = (key.to_string(), own.to_string());
+    let opens = move |s: &mut AppState| {
+        s.note_focus(Some(&trigger));
+        let from = Some(trigger.clone());
+        s.context = Some(ContextMenu { offers: offers.clone(), row: Some(row.clone()), at: None, from });
+    };
+    let by_key = opens.clone();
+    let button = icon_button(u.p, own, &icons::MORE, &format!("{SAYS}: {name}"), CONTROL)
+        .expanded(open)
+        .fill(trigger_fill(u.p, None, open))
+        .on_press(opens)
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            let does = opens_menu(ev);
+            if does && !tx.key_repeat() {
+                by_key(s);
+            }
+            does
+        });
+    tipped(u, button, own, SAYS, (Side::Top, TIP_DELAY))
+}
+
 /// Has a row open a menu. While that is open the row is lit, to show which one it is about.
-fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
+pub fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
     about_part(u, key, offers, None, row)
 }
 
@@ -469,7 +499,7 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: 
         s.context = Some(ContextMenu {
             offers: offers.clone(),
             row: Some(own.clone()),
-            at: (at.x, at.y),
+            at: Some((at.x, at.y)),
             from: to.clone().or_else(|| tx.focused().map(Into::into)),
         });
     })
@@ -492,7 +522,10 @@ pub fn context_menu(u: &Ui) -> Option<El> {
             move |s: &mut AppState, tx: &mut Tx| {
                 s.context = None;
                 match &offer {
-                    Offer::Press(act) => (act.run)(s, tx),
+                    Offer::Press(act) => {
+                        (act.run)(s, tx);
+                        s.asked_by = Some(act.own.clone());
+                    }
                     Offer::Copy(text) => tx.copy(text.clone()),
                     Offer::Star(hub) => s.star_from_afar(*hub),
                     Offer::Move(hub, by) => s.move_favorite(*hub, *by),
@@ -526,7 +559,12 @@ pub fn context_menu(u: &Ui) -> Option<El> {
         Some(from) => place.focus_return(from.as_str()),
         None => place,
     };
+    let Some((x, y)) = menu.at else {
+        let trigger = menu.from.as_deref()?;
+        let place = pops(place, Vec2::new(1.0, 0.0), 0.0).anchored(trigger, Side::Bottom, Align::End, PAD);
+        *u.top.borrow_mut() = Some(place);
+        return None;
+    };
     put(u, place);
-    let (x, y) = menu.at;
     Some(el().key(POINT).absolute(x / u.zoom, y / u.zoom).size(1.0, 1.0).a11y_hidden())
 }

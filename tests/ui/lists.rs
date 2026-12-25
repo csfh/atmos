@@ -1796,9 +1796,13 @@ fn variables_are_in_code_letters() {
         for _ in 0..90 {
             rt.frame(1.0 / 60.0);
         }
-        rt.elements().iter().any(|e| e.path.ends_with("/tip/what") && e.text.as_ref() == Some(&value))
+        let tip = rt.elements().into_iter().find(|e| e.path.ends_with("/tip/what") && e.text.as_ref() == Some(&value));
+        tip.map(|tip| tip.rect[3])
     };
-    assert_eq!((tells(12), tells(60)), (false, true));
+    assert_eq!(tells(12), None);
+    // The tooltip is in the same letters, of which it takes two lines.
+    let high = tells(60).unwrap();
+    assert!(high > 30.0, "{high}");
 }
 
 /// Whether there is anything to update stands beside the button that does it, on the page without the list.

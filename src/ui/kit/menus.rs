@@ -445,7 +445,7 @@ fn tell_option(u: &Ui, key: &str, options: &[Offered]) {
         let left = u.cx.window_layout_with(&format!("{key}-menu"), |[x, ..]| x).unwrap_or(0.0);
         let side = if left / u.zoom > ROOM { Side::Left } else { Side::Bottom };
         let gap = if side == Side::Left { INSET + 6.0 } else { 6.0 };
-        show_tip(u, &name, &option.label, "", side, TIP_DELAY, gap);
+        show_tip(u, &name, (&option.label, type_::HINT), "", side, TIP_DELAY, gap);
     }
 }
 

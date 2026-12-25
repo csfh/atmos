@@ -19,7 +19,7 @@ pub const TIP_DELAY: f32 = 0.4;
 /// it for `delay` seconds.
 pub fn tipped(u: &Ui, e: El, key: &str, what: &str, (side, delay): (Side, f32)) -> El {
     if u.s.tip.as_deref() == Some(key) {
-        tip(u, key, what, "", side);
+        tip(u, key, (what, type_::HINT), "", side);
     }
     pointed(u, e, key, delay)
 }
@@ -27,16 +27,17 @@ pub fn tipped(u: &Ui, e: El, key: &str, what: &str, (side, delay): (Side, f32)) 
 /// `tipped`, for what also has a shortcut, written like "Alt + Left".
 pub fn tipped_with(u: &Ui, e: El, key: &str, what: &str, shortcut: &str, (side, delay): (Side, f32)) -> El {
     if u.s.tip.as_deref() == Some(key) {
-        tip(u, key, what, shortcut, side);
+        tip(u, key, (what, type_::HINT), shortcut, side);
     }
     pointed(u, e.shortcut_hint(shortcut.replace(' ', "")), key, delay)
 }
 
 /// Has a tooltip say the whole of a text, `e`, while it is cut off. It gets `key`, which no other
-/// text on the page may have, and `font` is what it is set in.
+/// text on the page may have, and `font` is what it is set in. What is read letter by letter is so in both.
 pub fn told_whole(u: &Ui, e: El, key: &str, words: &str, font: TextStyle) -> El {
     if u.s.tip.as_deref() == Some(key) && cut_off(u, key, words, font) {
-        tip(u, key, words, "", Side::Top);
+        let font = if font == type_::CODE { font } else { type_::HINT };
+        tip(u, key, (words, font), "", Side::Top);
     }
     pointed(u, e.key(key), key, TIP_DELAY)
 }
@@ -61,7 +62,7 @@ fn pointed(u: &Ui, e: El, key: &str, delay: f32) -> El {
     })
 }
 
-fn tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side) {
+fn tip(u: &Ui, key: &str, what: (&str, TextStyle), shortcut: &str, side: Side) {
     if u.s.overlay.is_none() {
         u.s.tip_shown.set(true);
         show_tip(u, key, what, shortcut, side, 0.0, 6.0);
@@ -74,7 +75,15 @@ const TIP: f32 = 280.0;
 /// The most lines of a tooltip. What is longer, such as a variable with a whole program in it, would cover the page.
 const TIP_LINES: usize = 12;
 
-pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side, delay: f32, gap: f32) {
+pub(super) fn show_tip(
+    u: &Ui,
+    key: &str,
+    (what, font): (&str, TextStyle),
+    shortcut: &str,
+    side: Side,
+    delay: f32,
+    gap: f32,
+) {
     let p = u.p;
     // It grows from what it is about.
     let (origin, slide) = match side {
@@ -90,7 +99,7 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
     let caps = caps.map(|cap| cap.fill(p.t.bg.alpha(0.16)));
     // Beside keys it has less room, which only the layout knows.
     let around = 2.0 * space::S2;
-    let widest = if shortcut.is_empty() { balanced(what, type_::HINT, TIP - around) + around } else { TIP };
+    let widest = if shortcut.is_empty() { balanced(what, font, TIP - around) + around } else { TIP };
     let tip = row()
         .key("tip")
         .gap(space::S1)
@@ -103,16 +112,7 @@ pub(super) fn show_tip(u: &Ui, key: &str, what: &str, shortcut: &str, side: Side
         .enter_delay(delay)
         // Whoever can't see it hears the name of what it is about.
         .a11y_hidden()
-        .child(
-            text(what)
-                .key("what")
-                .font(type_::HINT)
-                .color(p.t.bg)
-                .wrap_anywhere()
-                .max_lines(TIP_LINES)
-                .shrink()
-                .min_w(0.0),
-        )
+        .child(text(what).key("what").font(font).color(p.t.bg).wrap_anywhere().max_lines(TIP_LINES).shrink().min_w(0.0))
         .children(caps);
     u.layer.borrow_mut().push(pops(tip, origin, slide).anchored(key, side, Align::Center, gap));
 }

@@ -24,6 +24,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
             value: s.level(&lever),
             lever,
             none: "Not reported by this display",
+            mute: None,
         });
         let title = if r.title.is_empty() { r.name.clone() } else { r.title.clone() };
         let entry = Entry::new(r.name.clone(), title).detail(joined(&[&r.name, if r.on { "" } else { "Off" }]));

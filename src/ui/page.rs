@@ -1223,13 +1223,20 @@ fn slide_row(
     let shown = s.moved(&slide.lever).unwrap_or(value);
     let held = s.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
     let said = pages::write(metric, &Value::Number(shown));
-    let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, false));
+    // As it was asked for, and not only once that is done.
+    let mute = slide.mute.as_ref().map(|(on, flip)| match s.metrics.asked(flip).map(Call::turns_on) {
+        Some(now) if now != *on => (now, flip.opposite()),
+        _ => (*on, flip.clone()),
+    });
+    let muted = mute.as_ref().is_some_and(|(on, _)| *on);
+    let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, muted));
     let lever = slide.lever.clone();
     let about_it = label.clone();
     let value = typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about_it));
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
-    let control = control.description(about.to_string());
-    let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
+    let control = control.description(if muted { format!("Muted. {about}") } else { about.to_string() });
+    let mute = mute.map(|(on, flip)| u.served(&format!("{key} mute"), mute_button(u, key, name, on, flip)));
+    let control = row().key("control").gap(space::S3).center_y().children(mute).child(control).child(value);
     let control = u.needs_service(key, control);
     let row = match slide.label {
         // It isn't one of our names, and can be of any length.
@@ -1237,6 +1244,20 @@ fn slide_row(
         _ => setting_row(p, key, title, "", progress, control),
     };
     level_row(u, key, &slide.lever, &label, shown, row)
+}
+
+/// The button that mutes what a slider in the row `key` is for.
+fn mute_button(u: &Ui, key: &str, name: &str, on: bool, flip: Call) -> El {
+    const MUTE: &str = "Mute";
+    let own = format!("{key} mute");
+    let glyph = if on { &icons::MUTED } else { &icons::SOUND };
+    let (focus, of) = (own.clone(), name.to_string());
+    let button = kit::icon_button(u.p, &own, glyph, &format!("{MUTE}: {name}"), CONTROL).role("switch").checked(on);
+    let button = button.pressed(move |s: &mut AppState| {
+        s.note_focus(Some(&focus));
+        s.flip(&flip, MUTE, &of);
+    });
+    tipped(u, button, &own, if on { "Unmute" } else { MUTE }, (Side::Top, TIP_DELAY))
 }
 
 /// The button that leads to the page of what a row is about.

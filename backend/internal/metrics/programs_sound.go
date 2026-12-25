@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,7 +21,7 @@ var programSound = Told(polled, func(line string) bool {
 func init() {
 	Register(Table{
 		Name: "audio.programs", On: programSound, Key: "name",
-		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent), TextColumn("icon")},
+		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent), FlagColumn("muted"), TextColumn("icon")},
 		Read: func(h *Host) ([]Row, error) {
 			playing, err := soundStreams(h)
 			if err != nil {
@@ -30,19 +31,29 @@ func init() {
 			if len(playing) == 0 {
 				return rows, nil
 			}
-			loudest, icons := map[string]float64{}, map[string]string{}
+			icons := map[string]string{}
+			// One is as loud as the loudest that it plays, of what can be heard if there is any.
+			heard, silent := map[string]float64{}, map[string]float64{}
 			looks, drawn := programLooks(h), newIcons(h)
 			for _, s := range playing {
 				name := s.program()
-				loudest[name] = max(loudest[name], s.percent())
+				of := heard
+				if s.Mute {
+					of = silent
+				}
+				of[name] = max(of[name], s.percent())
 				if icons[name] == "" {
 					says := s.Properties["application.icon_name"]
 					app := looks(s.Properties["application.process.binary"], says, name)
 					icons[name] = cmp.Or(app.icon, drawn.of(cmp.Or(says, launcherIcon(h, s.Properties["application.process.id"]))))
 				}
 			}
-			for name, volume := range loudest {
-				rows = append(rows, Row{"name": name, "volume": volume, "icon": icons[name]})
+			for name, icon := range icons {
+				volume, on := heard[name]
+				if !on {
+					volume = silent[name]
+				}
+				rows = append(rows, Row{"name": name, "volume": volume, "muted": !on, "icon": icon})
 			}
 			sortRows(rows, "name")
 			return rows, nil
@@ -56,33 +67,54 @@ func init() {
 			if to < 0 || to > 100 {
 				return "", errors.New("volume must be from 0% to 100%")
 			}
-			playing, err := soundStreams(h)
+			playing, err := playedBy(h, a.Text("program"))
 			if err != nil {
 				return "", err
 			}
-			found := false
 			for _, s := range playing {
-				if s.program() != a.Text("program") {
-					continue
-				}
-				found = true
 				id := strconv.Itoa(s.Index)
 				if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
 					return "", err
 				}
-				// It is told as 0%, so whoever turns it up wants to hear it.
+				// Whoever turns it up wants to hear it.
 				if s.Mute && to > 0 {
 					if err := h.Run("pactl", "set-sink-input-mute", id, "0"); err != nil {
 						return "", err
 					}
 				}
 			}
-			if !found {
-				return "", fmt.Errorf("%s isn't playing sound any more", a.Text("program"))
+			return "", nil
+		},
+	})
+	Offer(Action{
+		Name: "audio.mute_program", Takes: []Column{TextColumn("program"), FlagColumn("on")},
+		Run: func(h *Host, a Args) (string, error) {
+			playing, err := playedBy(h, a.Text("program"))
+			if err != nil {
+				return "", err
+			}
+			to := map[bool]string{true: "1", false: "0"}[a.Flag("on")]
+			for _, s := range playing {
+				if err := h.Run("pactl", "set-sink-input-mute", strconv.Itoa(s.Index), to); err != nil {
+					return "", err
+				}
 			}
 			return "", nil
 		},
 	})
+}
+
+// playedBy is all that a program plays, which is something.
+func playedBy(h *Host, program string) ([]soundStream, error) {
+	playing, err := soundStreams(h)
+	if err != nil {
+		return nil, err
+	}
+	playing = slices.DeleteFunc(playing, func(s soundStream) bool { return s.program() != program })
+	if len(playing) == 0 {
+		return nil, fmt.Errorf("%s isn't playing sound any more", program)
+	}
+	return playing, nil
 }
 
 // soundStream is one thing that a program plays. A browser has one for each tab with sound.
@@ -110,12 +142,9 @@ func (s soundStream) program() string {
 	return ""
 }
 
-// percent is how loud it is on its loudest side, which is not at all when it is muted.
+// percent is how loud it is on its loudest side, or would be if it weren't muted.
 func (s soundStream) percent() float64 {
 	var loudest float64
-	if s.Mute {
-		return 0
-	}
 	for _, side := range s.Volume {
 		v, _ := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(side.Percent, "%")), 64)
 		loudest = max(loudest, v)

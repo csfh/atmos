@@ -12,8 +12,9 @@ use crate::state::{AppState, Field, Lever};
 /// What plays sound now, each as loud as it is by itself: the volume of the machine is on top of that.
 pub fn sounding(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AudioProgramsRow| {
-        let slide =
-            Slide { label: "", lever: Lever::of(Metric::AudioVolume, &r.name), value: Some(r.volume), none: "" };
+        let mute = Call::new(Action::AudioMuteProgram).with("program", &*r.name).with("on", !r.muted);
+        let lever = Lever::of(Metric::AudioVolume, &r.name);
+        let slide = Slide { label: "", lever, value: Some(r.volume), none: "", mute: Some((r.muted, mute)) };
         Entry { slide: Some(slide), ..Entry::new(r.name.clone(), r.name).mark(Mark::App(r.icon)) }
     })
 }

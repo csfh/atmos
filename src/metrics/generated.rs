@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "187f613e313f";
+pub const CATALOGUE: &str = "d8c981028a32";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1545,6 +1545,7 @@ pub enum Action {
     AppsSetStartup,
     AppsUninstall,
     AtmosReset,
+    AudioMuteProgram,
     AudioRestart,
     AudioSetProgramVolume,
     AudioTest,
@@ -1683,6 +1684,7 @@ impl Action {
         Action::AppsSetStartup,
         Action::AppsUninstall,
         Action::AtmosReset,
+        Action::AudioMuteProgram,
         Action::AudioRestart,
         Action::AudioSetProgramVolume,
         Action::AudioTest,
@@ -1821,6 +1823,7 @@ impl Action {
             Action::AppsSetStartup => "apps.set_startup",
             Action::AppsUninstall => "apps.uninstall",
             Action::AtmosReset => "atmos.reset",
+            Action::AudioMuteProgram => "audio.mute_program",
             Action::AudioRestart => "audio.restart",
             Action::AudioSetProgramVolume => "audio.set_program_volume",
             Action::AudioTest => "audio.test",
@@ -1957,6 +1960,7 @@ impl Action {
             Action::AppsOpen => &[("id", "text", true)],
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
             Action::AppsUninstall => &[("id", "text", true)],
+            Action::AudioMuteProgram => &[("program", "text", true), ("on", "flag", true)],
             Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
             Action::BarRemovePlugin => &[("id", "text", true)],
             Action::BarSetWidget => &[("id", "text", true), ("on", "flag", true)],
@@ -2155,6 +2159,7 @@ impl Row for AtmosTrialsRow {
 pub struct AudioProgramsRow {
     pub name: String,
     pub volume: f64,
+    pub muted: bool,
     pub icon: String,
 }
 

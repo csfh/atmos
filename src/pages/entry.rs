@@ -158,6 +158,8 @@ pub struct Slide {
     pub value: Option<f64>,
     /// Said when it can't be.
     pub none: &'static str,
+    /// Whether what it sets is muted, and what changes that.
+    pub mute: Option<(bool, Call)>,
 }
 
 /// A picker whose options run an action.
@@ -408,7 +410,8 @@ impl Entry {
             keys.dedup();
             keys
         });
-        let slide = self.slide.iter().map(|slide| slide.lever.call(0.0).key());
+        let mute = self.slide.iter().filter_map(|slide| slide.mute.as_ref()).map(|(_, call)| call.key());
+        let slide = self.slide.iter().map(|slide| slide.lever.call(0.0).key()).chain(mute);
         let told = self
             .tells
             .iter()

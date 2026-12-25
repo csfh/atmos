@@ -31,7 +31,7 @@
   "audio.microphone_volume": {"values":{"":40}},
   "audio.muted": {"values":{"":true}},
   "audio.output": {"values":{"":"headset"},"options":[{"value":"speakers","label":"Built-in speakers"},{"value":"headset","label":"Headset"}]},
-  "audio.programs": {"rows":[{"icon":"/usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png","name":"Firefox","volume":80},{"icon":"","name":"mpv","volume":0}]},
+  "audio.programs": {"rows":[{"icon":"/usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png","muted":false,"name":"Firefox","volume":80},{"icon":"","muted":true,"name":"mpv","volume":100}]},
   "audio.volume": {"values":{"":125}},
   "bar.background": {"values":{"":"glassy"}},
   "bar.clock": {"values":{"":"ddd d MMM h:mm AP"},"options":[{"value":"dddd HH:mm","label":"Sunday 14:30"},{"value":"dddd h:mm AP","label":"Sunday 2:30 PM"},{"value":"dddd HH:mm:ss","label":"Sunday 14:30:05"},{"value":"dddd h:mm:ss AP","label":"Sunday 2:30:05 PM"},{"value":"HH:mm","label":"14:30"},{"value":"h:mm AP","label":"2:30 PM"},{"value":"ddd d MMM HH:mm","label":"Sun 3 May 14:30"},{"value":"ddd d MMM h:mm AP","label":"Sun 3 May 2:30 PM"},{"value":"d MMMM 'W'ww yyyy","label":"3 May W18 2026"},{"value":"yyyy-MM-dd HH:mm","label":"2026-05-03 14:30"}]},

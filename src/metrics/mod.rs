@@ -416,6 +416,7 @@ impl Call {
         Some(match self.action {
             Action::AgentsConnect
             | Action::AppsSetStartup
+            | Action::AudioMuteProgram
             | Action::BarSetWidget
             | Action::DiagnosticsNotifyCrashes
             | Action::NetworkVpn

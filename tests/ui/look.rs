@@ -3,7 +3,9 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use super::{BLUE, app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, unread, write};
+use super::{
+    BLUE, app, asked, key, machine, plain, press, reading, rect_of, settle, single, spoken, texts, unread, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Lever;
 use atmos::{AppState, Hub};
@@ -1010,6 +1012,32 @@ fn an_added_icon_set_can_be_removed() {
     assert_eq!(asked(&mut rt), want);
 }
 
+/// A program can be muted without losing how loud it was. That shows at once, and can be taken back.
+#[test]
+fn a_program_can_be_muted() {
+    let of = |rt: &Runtime<AppState>, key: &str| {
+        let e = rt.elements().into_iter().find(|e| e.key.as_deref() == Some(key));
+        e.unwrap_or_else(|| panic!("no {key}")).label.unwrap_or_default()
+    };
+    let on = |rt: &Runtime<AppState>, name: &str| {
+        let has = |all: &Json| all.as_array().is_some_and(|all| all.iter().any(|state| state == "checked"));
+        let node = spoken(rt).into_iter().find(|(node, _)| node["name"] == name).unwrap_or_else(|| panic!("no {name}"));
+        has(&node.0["states"])
+    };
+    let mut rt = app(machine(Hub::Sound), (1040.0, 1200.0));
+    let button = "list audio.programs Firefox mute";
+    assert_eq!(of(&rt, button), "Mute: Firefox");
+    assert!(!on(&rt, "Mute: Firefox") && on(&rt, "Mute: mpv"));
+    assert!(texts(&rt).contains(&"100%".into()), "that mpv is muted doesn't hide how loud it would be");
+    press(&mut rt, button);
+    let call =
+        |on: bool| json!({"op": "actions.run", "key": "audio.mute_program", "value": {"program": "Firefox", "on": on}});
+    assert_eq!(asked(&mut rt), call(true));
+    assert!(on(&rt, "Mute: Firefox") && texts(&rt).contains(&"80%".into()));
+    press(&mut rt, button);
+    assert_eq!(asked(&mut rt), call(false));
+}
+
 /// Each program that plays sound has a slider beside its name, which is that program's alone.
 #[test]
 fn a_program_has_a_volume_of_its_own() {
@@ -1018,7 +1046,7 @@ fn a_program_has_a_volume_of_its_own() {
     s.metrics.put(Metric::AudioPrograms, playing(json!([])));
     let mut rt = app(s, (1040.0, 1200.0));
     assert!(texts(&rt).contains(&"No programs are playing sound".into()));
-    let more = json!([{"name": "Firefox", "volume": 80, "icon": ""}, {"name": "mpv", "volume": 35, "icon": ""}]);
+    let more = json!([{"name": "Firefox", "volume": 80, "muted": false, "icon": ""}, {"name": "mpv", "volume": 35, "muted": false, "icon": ""}]);
     rt.state.metrics.put(Metric::AudioPrograms, playing(more));
     rt.invalidate();
     settle(&mut rt);
@@ -1049,7 +1077,7 @@ fn a_program_has_a_volume_of_its_own() {
 fn a_long_name_stays_beside_its_slider() {
     let names =
         ["mpv", "com.example.unbreakable.application.identifier.without.spaces.Player", &"Long name ".repeat(12)];
-    let rows = names.map(|name| json!({"name": name, "volume": 40, "icon": ""})).to_vec();
+    let rows = names.map(|name| json!({"name": name, "volume": 40, "muted": false, "icon": ""})).to_vec();
     for width in [1040.0, 560.0, 480.0] {
         let mut s = machine(Hub::Sound);
         s.metrics.put(Metric::AudioPrograms, Reading { rows: rows.clone(), ..reading(State::Ok, []) });

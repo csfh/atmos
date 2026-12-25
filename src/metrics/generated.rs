@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "2e8c192a7711";
+pub const CATALOGUE: &str = "262c6ad4c108";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -21,6 +21,10 @@ pub enum Metric {
     AccessibilityZoom,
     /// `accounts.full_name`, a text
     AccountsFullName,
+    /// `accounts.git_email`, a text
+    AccountsGitEmail,
+    /// `accounts.git_name`, a text
+    AccountsGitName,
     /// `accounts.groups`, a text
     AccountsGroups,
     /// `accounts.picture`, a text
@@ -449,6 +453,8 @@ impl Metric {
         Metric::AccessibilityReduceMotion,
         Metric::AccessibilityZoom,
         Metric::AccountsFullName,
+        Metric::AccountsGitEmail,
+        Metric::AccountsGitName,
         Metric::AccountsGroups,
         Metric::AccountsPicture,
         Metric::AccountsUser,
@@ -651,6 +657,8 @@ impl Metric {
             Metric::AccessibilityReduceMotion => "accessibility.reduce_motion",
             Metric::AccessibilityZoom => "accessibility.zoom",
             Metric::AccountsFullName => "accounts.full_name",
+            Metric::AccountsGitEmail => "accounts.git_email",
+            Metric::AccountsGitName => "accounts.git_name",
             Metric::AccountsGroups => "accounts.groups",
             Metric::AccountsPicture => "accounts.picture",
             Metric::AccountsUser => "accounts.user",
@@ -854,6 +862,8 @@ impl Metric {
             Metric::AccessibilityReduceMotion => Kind::Toggle,
             Metric::AccessibilityZoom => Kind::Level,
             Metric::AccountsFullName => Kind::Text,
+            Metric::AccountsGitEmail => Kind::Text,
+            Metric::AccountsGitName => Kind::Text,
             Metric::AccountsGroups => Kind::Text,
             Metric::AccountsPicture => Kind::Text,
             Metric::AccountsUser => Kind::Fact,
@@ -1059,6 +1069,8 @@ impl Metric {
                 | Metric::AccessibilityReduceMotion
                 | Metric::AccessibilityZoom
                 | Metric::AccountsFullName
+                | Metric::AccountsGitEmail
+                | Metric::AccountsGitName
                 | Metric::AppearanceAccent
                 | Metric::AppearanceDark
                 | Metric::AppearanceFont

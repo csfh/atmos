@@ -683,6 +683,11 @@ page! { ACCOUNTS
         ]),
         run(Action::AccountsPassword, "Password", "An encrypted system drive gets the same password. Opens in a terminal window, so Atmos never sees it.", "Change").item(),
     ]
+    "Git" [
+        set(M::AccountsGitName, "Git name", "Shown on your commits."),
+        set(M::AccountsGitEmail, "Git email", "Shown on your commits."),
+        Item::Note("The Compose sequences Space n and Space e type what you set here."),
+    ]
     "Your groups" [list(&[M::AccountsGroups, M::AccountsUser], lists::groups, "No groups").item()]
     "Related" [Item::Link(Hub::Security)]
 }

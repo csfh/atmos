@@ -262,6 +262,8 @@ const ALSO: &[(&str, &str)] = &[
     ("omafile.use", "restore import"),
     ("accounts.password", "change new login drive disk encryption luks"),
     ("accounts.picture", "avatar photo profile user"),
+    ("accounts.git_name", "author commit"),
+    ("accounts.git_email", "author commit"),
     ("accounts.user", "username login"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),
     ("security.ssh_agent", "passphrase keyring git remember"),
@@ -1554,7 +1556,7 @@ mod tests {
             assert!(found.iter().take(4).any(|f| (f.hub, f.label) == (hub, label)), "{query}: {found:?}");
         }
         // What isn't here isn't taken for something else.
-        for query in ["printer", "webcam", "hotspot", "camera", "email", "gps", "lid", "ping", "mail"] {
+        for query in ["printer", "webcam", "hotspot", "camera", "gps", "lid", "ping", "mail"] {
             assert!(find(query).is_empty(), "{query}: {:?}", find(query));
         }
     }

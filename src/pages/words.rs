@@ -32,6 +32,7 @@ pub fn is_a_list(metric: Metric) -> bool {
 /// A setting's value as its page writes it.
 pub fn write(metric: Metric, value: &Value) -> String {
     match (metric, value) {
+        (Metric::AccountsGitName | Metric::AccountsGitEmail, Value::Text(text)) if text.is_empty() => "Not set".into(),
         (Metric::IdleDim | Metric::IdleLock | Metric::IdleScreensaver | Metric::IdleSuspend, Value::Number(0.0)) => {
             "Never".into()
         }

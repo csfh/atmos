@@ -4,6 +4,8 @@
   "accessibility.reduce_motion": {"values":{"":false}},
   "accessibility.zoom": {"values":{"":1}},
   "accounts.full_name": {"values":{"":"Some Body"}},
+  "accounts.git_email": {"values":{"":"some@example.org"}},
+  "accounts.git_name": {"values":{"":"Some Body"}},
   "accounts.groups": {"values":{"":"user, wheel"}},
   "accounts.picture": {"values":{"":"/home/user/.face"}},
   "accounts.user": {"values":{"":"user"}},

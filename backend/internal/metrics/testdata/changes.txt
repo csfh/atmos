@@ -23,6 +23,15 @@ $ gsettings set org.gnome.desktop.interface enable-animations false
 ## accounts.full_name Other Name
 $ admin usermod --comment Other Name user
 
+## accounts.git_name Other Name
+$ omarchy-setup-git --name Other Name
+
+## accounts.git_name 
+$ git config --global --unset-all user.name
+
+## accounts.git_email other@example.org
+$ omarchy-setup-git --email other@example.org
+
 ## appearance.accent red
 $ gsettings set org.gnome.desktop.interface accent-color red
 
@@ -1528,6 +1537,15 @@ $ omarchy-shell -q omarchy.dock refresh
 
 ## accounts.full_name a:b
 refused: a name can have up to 100 characters, without colons, commas, or equals signs
+
+## accounts.git_name A <b>
+refused: a name can have up to 100 characters, without angle brackets
+
+## accounts.git_email nobody
+refused: this isn't an email address
+
+## accounts.git_email a b@c
+refused: this isn't an email address
 
 ## system.hostname two words
 refused: a name can have up to 63 letters, digits, and dashes

@@ -145,6 +145,30 @@ fn a_change_starts_from_what_is_there() {
     assert!(rt.state.typed("dialog-name").is_empty() && rt.state.typed("dialog-value").is_empty());
 }
 
+/// What Git isn't told yet says so, starts from nothing, and goes back to that.
+#[test]
+fn a_name_for_git_is_set_and_taken_back() {
+    let mut s = machine(Hub::Accounts);
+    s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
+    let mut rt = app(s, (1040.0, 1400.0));
+    rt.poll = Some(atmos::live::poll);
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
+    assert_eq!(says(&rt, "Not set"), 1, "{:?}", texts(&rt));
+    press(&mut rt, "accounts.git_name button");
+    assert_eq!(rt.state.typed("dialog-value"), "");
+    write(&mut rt, "Ann");
+    key(&mut rt, Key::Enter);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["value"], json!("Ann"));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text("Ann".into())));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!((says(&rt, "Not set"), says(&rt, "Ann")), (0, 1), "{:?}", texts(&rt));
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt)["value"], json!(""));
+}
+
 /// What Ctrl+Z does can be pressed too, in the bar at the top, which says what it would take back.
 #[test]
 fn a_change_can_be_taken_back_with_the_mouse() {

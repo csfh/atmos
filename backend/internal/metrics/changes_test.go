@@ -27,7 +27,7 @@ type args = map[string]any
 // has what each of them does: the commands it runs and the files it leaves different.
 var changes = []change{
 	{"accessibility.cursor_size", 32.0}, {"accessibility.high_contrast", true}, {"accessibility.reduce_motion", true}, {"accessibility.zoom", 1.5},
-	{"accounts.full_name", "Other Name"},
+	{"accounts.full_name", "Other Name"}, {"accounts.git_name", "Other Name"}, {"accounts.git_name", ""}, {"accounts.git_email", "other@example.org"},
 	{"appearance.accent", "red"}, {"appearance.dark", false}, {"appearance.font", "JetBrainsMono Nerd Font"}, {"appearance.icons", "Papercraft"},
 	{"appearance.text_size", 15.0}, {"appearance.theme", "catppuccin-latte"}, {"appearance.wallpaper", "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}, {"appearance.wallpaper_intros", false},
 	{"audio.input", "mic"}, {"audio.output", "speakers"}, {"displays.night_light_schedule", "20:00"}, {"audio.muted", false}, {"audio.microphone_muted", true}, {"audio.volume", 30.0}, {"audio.microphone_volume", 70.0},
@@ -108,7 +108,7 @@ var changes = []change{
 	{"workspaces.set_layout", args{"workspace": "2", "layout": "floating"}}, {"workspaces.set_layout", args{"workspace": "3", "layout": "default"}},
 
 	// What must be refused, before anything runs.
-	{"accounts.full_name", "a:b"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
+	{"accounts.full_name", "a:b"}, {"accounts.git_name", "A <b>"}, {"accounts.git_email", "nobody"}, {"accounts.git_email", "a b@c"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
 	{"workspaces.set_layout", args{"workspace": "../x", "layout": "floating"}}, {"workspaces.set_layout", args{"workspace": "2", "layout": "master"}},
 	{"notifications.add_reminder", args{"minutes": "soon"}}, {"notifications.add_reminder", args{"minutes": "0"}}, {"notifications.cancel_reminder", args{"unit": "atmosd"}},
 	{"idle.draw_screensaver", args{"file": "/etc/passwd"}}, {"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},

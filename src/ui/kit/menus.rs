@@ -236,19 +236,33 @@ fn high_as(options: &[Offered]) -> f32 {
     if options.iter().any(|o| !o.about.is_empty()) { TALL_OPTION } else { OPTION }
 }
 
+/// How wide what an option says of itself is.
+fn own_width(option: &Offered) -> f32 {
+    let about = rune::text::advance(&option.about, type_::HINT).ceil();
+    rune::text::advance(&option.label, type_::LABEL).ceil().max(about)
+}
+
+/// The least room in which the other name says something, by which an option was found.
+const KNOWN_LEAST: f32 = 40.0;
+
 /// One option of a menu, `i` of `count`. `on` is the chosen one. Its name and check mark look as those of
 /// the button do, and stand right below them. A long name wraps, unless all options must be of the same height.
-/// `searched` is what a menu where names don't wrap is searched for, and how high each of its options is.
+/// `searched` is what a menu where names don't wrap is searched for, how high each of its options is, and how
+/// wide.
 fn option_row(
     p: Paint,
     option: &Offered,
     picture: Option<El>,
     on: bool,
     (i, count): (usize, usize),
-    searched: Option<(&str, f32)>,
+    searched: Option<(&str, f32, f32)>,
 ) -> El {
     let wraps = searched.is_none();
-    let (query, high) = searched.unwrap_or_else(|| ("", wrapped(&option.label, picture.is_some())));
+    let (query, high, wide) = searched.unwrap_or_else(|| ("", wrapped(&option.label, picture.is_some()), 0.0));
+    let known = (!query.is_empty()).then(|| crate::pages::known_as(option, query)).flatten();
+    let beside = BESIDE_NAME + if picture.is_some() { OPTION_ICON + space::S2 } else { 0.0 };
+    // In what its own names leave free, which are what is read first.
+    let known_room = wide - beside - own_width(option) - space::S3 - 4.0;
     let name =
         marked(p, &option.label, query, 1).key(name_key(&option.value)).font(type_::LABEL).color(p.t.text).shrink();
     let name = if wraps { name.wrap_anywhere().min_w(0.0) } else { name.truncate() };
@@ -264,7 +278,13 @@ fn option_row(
         None => what.child(name),
     };
     let row = row().key(option_key(&option.value));
-    let row = if about { row.description(option.about.clone()) } else { row };
+    let told = known.into_iter().chain(Some(option.about.as_str()).filter(|_| about)).collect::<Vec<_>>();
+    let row = if told.is_empty() { row } else { row.description(told.join(" · ")) };
+    let known = known.filter(|_| known_room >= KNOWN_LEAST).map(|name| {
+        let wide = (rune::text::advance(name, type_::HINT).ceil() + 1.0).min(known_room);
+        let name = marked(p, name, query, 1).font(type_::HINT).color(p.t.text_secondary);
+        name.key("known").w(wide).truncate().a11y_hidden()
+    });
     row.role("option")
         .label(option.label.clone())
         .checked(on)
@@ -278,7 +298,8 @@ fn option_row(
         .justify_between()
         .radius(p.corner(5.0))
         .press(p.t.press)
-        .child(what)
+        .child(if wraps { what } else { what.grow(1.0) })
+        .children(known)
         .child(
             icon(&icons::CHECK, 14.0)
                 .key("check")
@@ -549,6 +570,21 @@ fn search_menu(
     let line = el().key("find-edge").w_full().h(p.hair).fill(p.t.separator).a11y_hidden();
     let find = col().key("find").w_full().child(find).child(line).child(heard(said));
 
+    // As wide as the longest of all options needs, so that it doesn't change with those in view. Of hundreds
+    // only those of nearly as many letters are measured.
+    let letters = |o: &Offered| o.label.chars().count();
+    let most = options.iter().map(letters).max().unwrap_or(0);
+    let long = options.iter().filter(|o| letters(o) * 10 >= most * 9);
+    let longest = long.map(|o| rune::text::advance(&o.label, type_::LABEL).ceil()).fold(0.0, f32::max);
+    let told = options.iter().filter(|o| !o.about.is_empty());
+    let longest = told.map(|o| rune::text::advance(&o.about, type_::HINT).ceil()).fold(longest, f32::max);
+    // What the search says would go on a second line, out of its field. It has a glass before it, and the edges
+    // of the field and the menu around it.
+    const AROUND: f32 = 52.0;
+    let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
+    let beside = BESIDE_NAME + if pictures { OPTION_ICON + space::S2 } else { 0.0 };
+    let width = (longest + beside + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
+
     let listbox = if found.is_empty() {
         listbox.child(
             list.child(note_row(p, "none", &no_match(u.s.typed(MENU_FIND))).px(space::S2).py(space::S2).a11y_hidden()),
@@ -565,7 +601,7 @@ fn search_menu(
                 let picture = pictures.then(|| option_icon(p, s, &of, option));
                 let highlighted = pointed.as_ref() == Some(&option.value);
                 let (pick, value, over) = (pick.clone(), option.value.clone(), option.value.clone());
-                let row = option_row(p, option, picture, option.value == now, (i, count), Some((&query, high)))
+                let row = option_row(p, option, picture, option.value == now, (i, count), Some((&query, high, width)))
                     .focus_selected(highlighted)
                     .fill(if highlighted { p.selected } else { Color::TRANSPARENT })
                     .on_press(move |s: &mut AppState| pick(s, &value));
@@ -573,20 +609,6 @@ fn search_menu(
             },
         ))
     };
-    // As wide as the longest of all options needs, so that it doesn't change with those in view. Of hundreds
-    // only those of nearly as many letters are measured.
-    let letters = |o: &Offered| o.label.chars().count();
-    let most = options.iter().map(letters).max().unwrap_or(0);
-    let long = options.iter().filter(|o| letters(o) * 10 >= most * 9);
-    let longest = long.map(|o| rune::text::advance(&o.label, type_::LABEL).ceil()).fold(0.0, f32::max);
-    let told = options.iter().filter(|o| !o.about.is_empty());
-    let longest = told.map(|o| rune::text::advance(&o.about, type_::HINT).ceil()).fold(longest, f32::max);
-    // What the search says would go on a second line, out of its field. It has a glass before it, and the edges
-    // of the field and the menu around it.
-    const AROUND: f32 = 52.0;
-    let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
-    let beside = BESIDE_NAME + if pictures { OPTION_ICON + space::S2 } else { 0.0 };
-    let width = (longest + beside + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
     menu.w(width).child(find).child(scrolling(u, key, "options", listbox.preserve_focus_on_press(true)))
 }
 

@@ -233,7 +233,7 @@ pub struct Offered {
     /// The file of its icon, if it has one.
     #[serde(default)]
     pub icon: String,
-    /// Other names of it, which a search finds it by.
+    /// Other names of it, which a search finds it by, with ", " between them.
     #[serde(default)]
     pub also: String,
     /// What tells more of it, below its label.

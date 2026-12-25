@@ -825,20 +825,9 @@ pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
         return all.iter().collect();
     }
     let rank = |label: &str, also: &str| {
-        let fit = |label: &str, asked: &str| {
-            let edge = |text: Option<char>| !text.is_some_and(char::is_alphanumeric);
-            let fits = label.match_indices(asked).map(|(at, _)| {
-                match (edge(label[..at].chars().next_back()), edge(label[at + asked.len()..].chars().next())) {
-                    (true, true) => 0,
-                    (true, false) => 2,
-                    (false, _) => INSIDE,
-                }
-            });
-            fits.min()
-        };
         let each = query
             .split_whitespace()
-            .map(|asked| fit(label, asked).into_iter().chain(fit(also, asked).map(|fit| fit + 1)).min());
+            .map(|asked| fitness(label, asked).into_iter().chain(fitness(also, asked).map(|fit| fit + 1)).min());
         // As good as the word that fits worst.
         each.collect::<Option<Vec<_>>>()?.into_iter().max()
     };
@@ -869,6 +858,42 @@ pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
 
 /// How little an option fits that has what was typed in the middle of a word.
 const INSIDE: usize = 4;
+
+/// How well a word that was typed fits a text, from 0 where that has it as a whole word.
+fn fitness(text: &str, asked: &str) -> Option<usize> {
+    let edge = |next: Option<char>| !next.is_some_and(char::is_alphanumeric);
+    let fits = text.match_indices(asked).map(|(at, _)| {
+        match (edge(text[..at].chars().next_back()), edge(text[at + asked.len()..].chars().next())) {
+            (true, true) => 0,
+            (true, false) => 2,
+            (false, _) => INSIDE,
+        }
+    });
+    fits.min()
+}
+
+/// Which other name of an option has what was typed, where the one it goes by doesn't: "Mumbai" of Kolkata.
+pub fn known_as<'a>(option: &'a Offered, query: &str) -> Option<&'a str> {
+    let (label, query) = (unaccented(&option.label), unaccented(query));
+    let missing = |asked: &&str| fitness(&label, asked).is_none_or(|fit| fit >= INSIDE);
+    let asked: Vec<&str> = query.split_whitespace().filter(missing).collect();
+    if asked.is_empty() {
+        return None;
+    }
+    let names = || option.also.split(", ").filter(|name| !name.is_empty());
+    let fits = |name: &str| asked.iter().map(|asked| fitness(&unaccented(name), asked)).collect::<Option<Vec<_>>>();
+    let whole = asked.join(" ");
+    let own = asked.iter().all(|asked| label.contains(asked));
+    let best = names()
+        .filter_map(|name| Some(((fits(name)?.into_iter().max()?, unaccented(name) != whole), name)))
+        .filter(|((fit, _), _)| !own || *fit < INSIDE)
+        .min_by_key(|(rank, _)| *rank);
+    match best {
+        Some((_, name)) => Some(name),
+        None if own || nearly(&label, &query) => None,
+        None => names().find(|name| nearly(&unaccented(name), &whole)),
+    }
+}
 
 /// In lower case and without accents, as names are typed on a keyboard that has none.
 fn unaccented(text: &str) -> String {
@@ -1835,6 +1860,30 @@ mod tests {
             ("easten", vec!["New York"]),
         ] {
             assert_eq!(options(&zones, query).iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), want, "{query}");
+        }
+    }
+
+    #[test]
+    fn a_menu_tells_which_other_name_was_found() {
+        let zone = |label: &str, also: &str| Offered { also: also.into(), ..Offered::new(label, label) };
+        let west = zone("Los Angeles, United States", "America/Los Angeles, San Francisco, San Diego, USA, America");
+        let danish = zone("Danish", "dk, Dansk, Denmark");
+        for (option, query, want) in [
+            (&west, "san fr", Some("San Francisco")),
+            (&west, "san", Some("San Francisco")),
+            (&west, "diego", Some("San Diego")),
+            (&west, "san fransisco", Some("San Francisco")),
+            (&west, "america", Some("America")),
+            (&west, "diego united", Some("San Diego")),
+            (&west, "los ang", None),
+            (&west, "los angelse", None),
+            (&west, "geles", None),
+            (&west, "", None),
+            (&danish, "dk", Some("dk")),
+            (&danish, "dan", None),
+            (&danish, "DANSK", Some("Dansk")),
+        ] {
+            assert_eq!(known_as(option, query), want, "{query}");
         }
     }
 

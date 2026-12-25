@@ -45,15 +45,15 @@ func TestZonesGoByTheirCityAndCountry(t *testing.T) {
 	write("usr/share/zoneinfo/tzdata.zi", "# version 1\nZ America/New_York -4:56:2 - LMT 1883\nL America/New_York US/Eastern\n"+
 		"L Europe/Berlin Europe/Stockholm\nL Europe/London GB\nL Etc/UTC UTC\n")
 	want := []Option{
-		{Value: "Europe/Berlin", Label: "Berlin, Germany", Also: "Europe/Berlin " + placesAlso["Europe/Berlin"] + " Deutschland"},
-		{Value: "Europe/London", Label: "London, United Kingdom", Also: "Europe/London GB " + placesAlso["Europe/London"] + " " + countryAlso["GB"]},
-		{Value: "America/Kentucky/Louisville", Label: "Louisville, Kentucky, United States", Also: "America/Kentucky/Louisville USA US America American"},
-		{Value: "America/New_York", Label: "New York, United States", Also: "America/New York US/Eastern " + placesAlso["America/New_York"] + " USA US America American"},
+		{Value: "Europe/Berlin", Label: "Berlin, Germany", Also: "Europe/Berlin, " + placesAlso["Europe/Berlin"] + ", Deutschland"},
+		{Value: "Europe/London", Label: "London, United Kingdom", Also: "Europe/London, GB, " + placesAlso["Europe/London"] + ", " + countryAlso["GB"]},
+		{Value: "America/Kentucky/Louisville", Label: "Louisville, Kentucky, United States", Also: "America/Kentucky/Louisville, USA, US, America, American"},
+		{Value: "America/New_York", Label: "New York, United States", Also: "America/New York, US/Eastern, " + placesAlso["America/New_York"] + ", USA, US, America, American"},
 		{Value: "Asia/Singapore", Label: "Singapore", Also: "Asia/Singapore"},
-		{Value: "Europe/Stockholm", Label: "Stockholm, Sweden", Also: "Europe/Stockholm " + placesAlso["Europe/Stockholm"]},
-		{Value: "Etc/GMT+5", Label: "UTC−5", Also: "UTC-5 GMT-5"},
-		{Value: "Etc/UTC", Label: "UTC", Also: "Etc/UTC UTC"},
-		{Value: "Etc/GMT-3", Label: "UTC+3", Also: "UTC+3 GMT+3"},
+		{Value: "Europe/Stockholm", Label: "Stockholm, Sweden", Also: "Europe/Stockholm, " + placesAlso["Europe/Stockholm"]},
+		{Value: "Etc/GMT+5", Label: "UTC−5", Also: "UTC-5, GMT-5"},
+		{Value: "Etc/UTC", Label: "UTC", Also: "Etc/UTC, UTC"},
+		{Value: "Etc/GMT-3", Label: "UTC+3", Also: "UTC+3, GMT+3"},
 		{Value: "CST6CDT", Label: "CST6CDT", Also: "CST6CDT"},
 	}
 	got := read()
@@ -91,10 +91,10 @@ func TestNamesThatPeopleUse(t *testing.T) {
 		return all[i].Also
 	}
 	for _, c := range []struct{ got, want string }{
-		{also(keyboardLayouts, "dk"), "dk Dansk Denmark"},
-		{also(formats, "da"), "Dansk Denmark"},
-		{also(languages, "da"), "Dansk Denmark"},
-		{also(formats, "en-US"), "United States USA US America American"},
+		{also(keyboardLayouts, "dk"), "dk, Dansk, Denmark"},
+		{also(formats, "da"), "Dansk, Denmark"},
+		{also(languages, "da"), "Dansk, Denmark"},
+		{also(formats, "en-US"), "United States, USA, US, America, American"},
 	} {
 		if c.got != c.want {
 			t.Errorf("got %q, want %q", c.got, c.want)

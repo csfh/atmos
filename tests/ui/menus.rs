@@ -1098,3 +1098,38 @@ fn an_option_tells_more_below_its_name() {
     let [_, from, _, room] = rect_of(&rt, "/listbox");
     assert!(y >= from && y + h <= from + room, "{y} {h} in {from} {room}");
 }
+
+/// An option that is found by another name than its own has that beside it, in the room that its own leaves.
+#[test]
+fn a_menu_tells_by_which_name_an_option_was_found() {
+    use atmos::metrics::Offered;
+    let mut s = machine(Hub::System);
+    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
+    let mut all: Vec<_> = (0..40).map(|i| Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    let zone = |name: &str, also: &str| Offered { also: also.into(), ..Offered::new(name, name) };
+    all.push(zone("Kolkata, India", "Asia/Kolkata, Mumbai, Delhi"));
+    all.push(zone("A zone with a name as long as the menu that it is in, so that nothing else fits", "Mumbai"));
+    zones.options = all;
+    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut rt = app(s, (1040.0, 1200.0));
+    press(&mut rt, "system.timezone-trigger");
+    write(&mut rt, "mumb");
+    settle(&mut rt);
+    let known = |rt: &Runtime<AppState>| -> Vec<_> {
+        let all = rt.elements().into_iter().filter(|e| e.path.ends_with("/known"));
+        all.map(|e| (e.text.unwrap_or_default(), e.rect)).collect()
+    };
+    let found = known(&rt);
+    assert_eq!(found.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["Mumbai"]);
+    let [x, _, w, _] = found[0].1;
+    let [name, _, long, _] = rect_of(&rt, "/option-Kolkata, India/what/option-Kolkata, India name");
+    let [check, ..] = rect_of(&rt, "/option-Kolkata, India/check");
+    assert!(name + long < x && x + w <= check, "{name} {long} {x} {w} {check}");
+    // Whoever can't see it hears it, also where it doesn't fit.
+    let told = spoken(&rt).iter().filter(|(node, _)| node["description"] == "Mumbai").count();
+    assert_eq!(told, 2);
+    key(&mut rt, Key::Command('a'));
+    write(&mut rt, "kolk");
+    settle(&mut rt);
+    assert!(known(&rt).is_empty(), "it is found by its own name");
+}

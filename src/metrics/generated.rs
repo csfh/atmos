@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d8c981028a32";
+pub const CATALOGUE: &str = "37ad89ceb49f";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -69,6 +69,8 @@ pub enum Metric {
     AudioInput,
     /// `audio.microphone_muted`, a toggle
     AudioMicrophoneMuted,
+    /// `audio.microphone_use`, a text
+    AudioMicrophoneUse,
     /// `audio.microphone_volume`, a level
     AudioMicrophoneVolume,
     /// `audio.muted`, a toggle
@@ -503,6 +505,7 @@ impl Metric {
         Metric::AtmosTrials,
         Metric::AudioInput,
         Metric::AudioMicrophoneMuted,
+        Metric::AudioMicrophoneUse,
         Metric::AudioMicrophoneVolume,
         Metric::AudioMuted,
         Metric::AudioOutput,
@@ -720,6 +723,7 @@ impl Metric {
             Metric::AtmosTrials => "atmos.trials",
             Metric::AudioInput => "audio.input",
             Metric::AudioMicrophoneMuted => "audio.microphone_muted",
+            Metric::AudioMicrophoneUse => "audio.microphone_use",
             Metric::AudioMicrophoneVolume => "audio.microphone_volume",
             Metric::AudioMuted => "audio.muted",
             Metric::AudioOutput => "audio.output",
@@ -938,6 +942,7 @@ impl Metric {
             Metric::AtmosTrials => Kind::Table,
             Metric::AudioInput => Kind::Choice,
             Metric::AudioMicrophoneMuted => Kind::Toggle,
+            Metric::AudioMicrophoneUse => Kind::Text,
             Metric::AudioMicrophoneVolume => Kind::Level,
             Metric::AudioMuted => Kind::Toggle,
             Metric::AudioOutput => Kind::Choice,

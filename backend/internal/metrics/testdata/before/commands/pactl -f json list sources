@@ -2,6 +2,7 @@
   {
     "index": 1,
     "name": "speakers.monitor",
+    "monitor_source": "speakers",
     "description": "Monitor of the speakers"
   },
   {

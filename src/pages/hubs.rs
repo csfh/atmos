@@ -392,6 +392,7 @@ page! { SOUND
         set(M::AudioInput, "Input device", ""),
         set(M::AudioMicrophoneVolume, "Microphone volume", ""),
         set(M::AudioMicrophoneMuted, "Mute microphone", ""),
+        set(M::AudioMicrophoneUse, "Programs using the microphone", ""),
         run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
     ]
     "Troubleshooting" [

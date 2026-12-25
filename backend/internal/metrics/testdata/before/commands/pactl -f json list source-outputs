@@ -1,0 +1,72 @@
+[
+  {
+    "index": 90,
+    "source": 3,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "Google Chrome",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 91,
+    "source": 3,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "Google Chrome",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 92,
+    "source": 3,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "Dictation",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 93,
+    "source": 1,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "Screen recorder",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 94,
+    "source": 3,
+    "corked": true,
+    "mute": false,
+    "properties": {
+      "application.name": "Paused call",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 95,
+    "source": 3,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "pw-record",
+      "media.name": "Recording"
+    }
+  },
+  {
+    "index": 96,
+    "source": 3,
+    "corked": false,
+    "mute": false,
+    "properties": {
+      "application.name": "Volume control",
+      "media.name": "Peak detect"
+    }
+  }
+]

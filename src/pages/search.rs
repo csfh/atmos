@@ -206,6 +206,7 @@ const ALSO: &[(&str, &str)] = &[
     ("audio.microphone_muted", "mic muted nobody can hear me others"),
     ("atmos.reset", "reset undo all restore original factory defaults"),
     ("audio.restart", "no sound broken not working fix pipewire reset crackling"),
+    ("audio.microphone_use", "mic listening spying privacy"),
     ("audio.test_microphone", "mic check try speak voice"),
     ("audio.test", "speakers headphones try check hear no stereo left right"),
     ("capture.text", "ocr recognize text recognition"),

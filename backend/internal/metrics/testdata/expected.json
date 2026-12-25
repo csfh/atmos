@@ -28,6 +28,7 @@
   "atmos.trials": {},
   "audio.input": {"values":{"":"mic"},"options":[{"value":"mic","label":"Built-in microphone"}]},
   "audio.microphone_muted": {"values":{"":false}},
+  "audio.microphone_use": {"values":{"":"Dictation, Google Chrome"}},
   "audio.microphone_volume": {"values":{"":40}},
   "audio.muted": {"values":{"":true}},
   "audio.output": {"values":{"":"headset"},"options":[{"value":"speakers","label":"Built-in speakers"},{"value":"headset","label":"Headset"}]},

@@ -507,7 +507,8 @@ fn missing_sound_devices_are_told_once() {
     let without = |hub: Hub, width: f32| {
         let mut s = machine(hub);
         let none = |why: &str| Reading { state: State::Unavailable, reason: Some(why.into()), ..Reading::default() };
-        for metric in [Metric::AudioInput, Metric::AudioMicrophoneVolume, Metric::AudioMicrophoneMuted] {
+        let of_microphone = [Metric::AudioInput, Metric::AudioMicrophoneVolume, Metric::AudioMicrophoneMuted];
+        for metric in of_microphone.into_iter().chain([Metric::AudioMicrophoneUse]) {
             s.metrics.put(metric, none("no microphone"));
         }
         for metric in [Metric::AudioOutput, Metric::AudioVolume, Metric::AudioMuted] {

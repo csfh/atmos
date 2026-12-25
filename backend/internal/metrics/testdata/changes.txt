@@ -1105,6 +1105,9 @@ $ omarchy-network-speedtest down
 refused: the speed test returned no result
 $ omarchy-disk-speedtest
 
+## disks.empty_trash []
+$ gio trash --empty
+
 ## network.vpn [id:0a on:true]
 $ nmcli connection up uuid 0a
 

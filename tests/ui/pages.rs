@@ -1187,6 +1187,25 @@ fn the_space_of_hibernation_can_be_had_back() {
     }
 }
 
+/// What was deleted still takes room, which is no use to know without a way to have it back. That asks first, as
+/// nothing brings those files back.
+#[test]
+fn the_trash_is_emptied_after_a_question() {
+    for (takes, button) in [("27.4 GB", true), ("Empty", false)] {
+        let mut s = machine(Hub::Disks);
+        s.metrics.put(Metric::DisksTrash, single(State::Ok, Value::Text(takes.into())));
+        let mut rt = app(s, (560.0, 1400.0));
+        assert!(texts(&rt).contains(&takes.into()), "{takes}: {:?}", texts(&rt));
+        assert_eq!(rt.find("disks.empty_trash button").is_some(), button, "{takes}");
+        if button {
+            press(&mut rt, "disks.empty_trash button");
+            assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
+            press(&mut rt, "dialog-accept");
+            assert_eq!(asked(&mut rt)["key"], "disks.empty_trash");
+        }
+    }
+}
+
 /// While Do Not Disturb is on a test banner would never be seen, so its row says what to do first. Those that it
 /// hid can still be looked at.
 #[test]

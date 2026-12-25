@@ -86,7 +86,7 @@ var changes = []change{
 	{"notifications.add_reminder", args{"minutes": "05", "message": "Check the oven"}}, {"notifications.add_reminder", args{"minutes": "90"}}, {"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000"}},
 	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.remove", args{"path": "font-set.d/show.sample"}}, {"hooks.add", args{"event": "post-boot", "file": "~/.config/omarchy/hooks/theme-set"}}, {"hooks.add", args{"event": "../x", "file": "~/.bashrc"}}, {"hooks.remove", args{"path": "../omarchy.json"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
 	{"diagnostics.notify_crashes", args{"name": "paint", "on": false}}, {"diagnostics.notify_crashes", args{"name": "-h", "on": true}}, {"diagnostics.diagnose_crash", args{"name": "paint"}},
-	{"network.speed_test", args{}}, {"disks.speed_test", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
+	{"network.speed_test", args{}}, {"disks.speed_test", args{}}, {"disks.empty_trash", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
 	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},
 	{"appearance.add_wallpaper", args{"file": "/data/me.png"}}, {"appearance.add_wallpaper", args{"file": "/data/my_dog.jpg"}},

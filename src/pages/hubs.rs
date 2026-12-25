@@ -460,6 +460,10 @@ page! { DISKS
     "Disk space" [
         run(Action::DisksShowUsage, "Disk usage", "Shows which files and folders take up the most space. Opens in disktree.", "Open").item(),
         list(&[M::DisksMounted], lists::mounts, "No mounted disks").item(),
+        with(M::DisksTrash, "Trash", "Takes up space until you empty it.", &[
+            (While::Not("Empty"), run(Action::DisksEmptyTrash, "Empty the trash", "", "Empty")
+                .confirm("Everything in it is deleted for good, also on other drives. This can't be undone.")),
+        ]),
     ]
     "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
     "Disk activity" [

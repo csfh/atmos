@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e1f12e9e9cf5";
+pub const CATALOGUE: &str = "187f613e313f";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -159,6 +159,8 @@ pub enum Metric {
     DisksDrives,
     /// `disks.mounted`, a table
     DisksMounted,
+    /// `disks.trash`, a fact
+    DisksTrash,
     /// `displays.brightness`, a level
     DisplaysBrightness,
     /// `displays.connected`, a table
@@ -546,6 +548,7 @@ impl Metric {
         Metric::DiskWritten,
         Metric::DisksDrives,
         Metric::DisksMounted,
+        Metric::DisksTrash,
         Metric::DisplaysBrightness,
         Metric::DisplaysConnected,
         Metric::DisplaysLight,
@@ -762,6 +765,7 @@ impl Metric {
             Metric::DiskWritten => "disk.written",
             Metric::DisksDrives => "disks.drives",
             Metric::DisksMounted => "disks.mounted",
+            Metric::DisksTrash => "disks.trash",
             Metric::DisplaysBrightness => "displays.brightness",
             Metric::DisplaysConnected => "displays.connected",
             Metric::DisplaysLight => "displays.light",
@@ -979,6 +983,7 @@ impl Metric {
             Metric::DiskWritten => Kind::Timeseries,
             Metric::DisksDrives => Kind::Table,
             Metric::DisksMounted => Kind::Table,
+            Metric::DisksTrash => Kind::Fact,
             Metric::DisplaysBrightness => Kind::Level,
             Metric::DisplaysConnected => Kind::Table,
             Metric::DisplaysLight => Kind::Table,
@@ -1568,6 +1573,7 @@ pub enum Action {
     DiagnosticsNotifyCrashes,
     DiagnosticsSave,
     DisksEject,
+    DisksEmptyTrash,
     DisksShowUsage,
     DisksSpeedTest,
     DisplaysArrange,
@@ -1705,6 +1711,7 @@ impl Action {
         Action::DiagnosticsNotifyCrashes,
         Action::DiagnosticsSave,
         Action::DisksEject,
+        Action::DisksEmptyTrash,
         Action::DisksShowUsage,
         Action::DisksSpeedTest,
         Action::DisplaysArrange,
@@ -1842,6 +1849,7 @@ impl Action {
             Action::DiagnosticsNotifyCrashes => "diagnostics.notify_crashes",
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
+            Action::DisksEmptyTrash => "disks.empty_trash",
             Action::DisksShowUsage => "disks.show_usage",
             Action::DisksSpeedTest => "disks.speed_test",
             Action::DisplaysArrange => "displays.arrange",

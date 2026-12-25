@@ -220,6 +220,7 @@ const ALSO: &[(&str, &str)] = &[
     ("bar.add_plugin", "widget extension install"),
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth slow internet wifi"),
+    ("disks.trash", "recycle bin deleted files clean cleanup free up space"),
     ("disks.speed_test", "benchmark slow ssd nvme disk throughput"),
     ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify"),
     ("power.profile", "performance battery mode saver saving eco economy gaming games drain drains life longer"),

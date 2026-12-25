@@ -125,12 +125,7 @@ func hibernationSpace(h *Host) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("/proc/swaps: %w", err)
 			}
-			// As the Disks page counts, and with a decimal where it has one.
-			gb, places := kib*1024/1e9, 0
-			if gb < 99.95 {
-				places = 1
-			}
-			return strconv.FormatFloat(round(gb, places), 'f', -1, 64) + " GB", nil
+			return stored(kib * 1024), nil
 		}
 	}
 	// Such as when setting it up was stopped halfway.

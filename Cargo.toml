@@ -6,6 +6,9 @@ rust-version = "1.96"
 description = "Atmos preferences window for Omarchy, built with Rune and a Go backend"
 license = "MIT"
 
+[workspace]
+members = ["crates/metrics"]
+
 [lib]
 doctest = false
 

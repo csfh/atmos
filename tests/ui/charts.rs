@@ -52,6 +52,30 @@ fn a_thread_tells_how_busy_it_is() {
     }
 }
 
+/// Load has no end as a share has, so its chart says how much is a lot, at any width and next to nothing else.
+#[test]
+fn load_is_measured_by_the_threads() {
+    for width in [1500.0, 1040.0, 480.0] {
+        let mut rt = app(machine(Hub::Monitor), (width, 6000.0));
+        let remark = |rt: &Runtime<AppState>, chart: &str| {
+            let end = format!("/{chart} card/head/measured/caption");
+            let said = rt.elements().into_iter().find(|e| e.path.ends_with(&end))?;
+            let words = said.text?;
+            let needs = rune::text::advance(&words, atmos::theme::type_::CAPTION);
+            assert!(said.rect[2] >= needs - 0.5, "{words:?} is cut off at {width}");
+            Some(words)
+        };
+        assert_eq!(remark(&rt, "chart system.load").as_deref(), Some("Fully busy at 4"));
+        assert_eq!(remark(&rt, "chart cpu.usage"), None);
+        // Nothing moves for a machine that doesn't say how many it has.
+        let place = rect_of(&rt, "/chart system.load");
+        rt.state.metrics.put(Metric::HardwareThreads, Reading::default());
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!((remark(&rt, "chart system.load"), rect_of(&rt, "/chart system.load")), (None, place));
+    }
+}
+
 #[test]
 fn charts_say_what_they_show() {
     let caption = |history: Option<Result<History, String>>| {

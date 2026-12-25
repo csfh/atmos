@@ -937,6 +937,12 @@ impl Feed {
         }
     }
 
+    /// How many threads the processor has: 32 of "16 cores, 32 threads".
+    pub fn threads(&self) -> Option<u32> {
+        let all = self.text(Metric::HardwareThreads)?;
+        all.rsplit(", ").next()?.split(' ').next()?.parse().ok().filter(|n| *n > 0)
+    }
+
     pub fn text(&self, metric: Metric) -> Option<&str> {
         match self.value(metric) {
             Some(Value::Text(text)) => Some(text),

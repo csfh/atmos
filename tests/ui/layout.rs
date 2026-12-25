@@ -343,9 +343,11 @@ fn the_load_is_told_whole() {
             let all = rt.elements();
             let caption = all.iter().find(|e| e.text.as_deref().is_some_and(|t| t.starts_with("Load "))).unwrap();
             let words = caption.text.as_deref().unwrap();
-            let needs = rune::text::advance(words, atmos::theme::type_::CAPTION) * size as f32 / 12.0;
+            // Text is no larger than leaves the page of a small window enough room.
+            let zoom = (size as f32 / 12.0).min(width / 560.0);
+            let needs = rune::text::advance(words, atmos::theme::type_::CAPTION) * zoom;
             assert!(needs <= caption.rect[2] + 1.0, "{width}, {size}: {words} takes {needs} of {}", caption.rect[2]);
-            long += usize::from(words.contains("threads"));
+            long += usize::from(words.contains("cores"));
         }
     }
     assert!((4..12).contains(&long), "{long} of 14 are long");
@@ -504,6 +506,9 @@ fn the_captions_of_the_vitals_are_whole() {
         for width in [480.0, 620.0, 760.0, 800.0] {
             captions(hub, width);
         }
+        // Of what it runs on, the threads say the most about its load.
+        let cpu = [640.0, 680.0, 720.0].map(|width| captions(hub, width)[0].clone());
+        assert!(cpu.contains(&"Load 1.50 · 4 threads".into()), "{cpu:?}");
         assert_eq!(captions(hub, 480.0), ["Load 1.50", "of 15.3 GB", "2 h left"]);
     }
 }

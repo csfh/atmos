@@ -84,6 +84,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system", "info information os"),
     // Monitor and hardware
     ("chart cpu.usage", "cpu high"),
+    ("chart system.load", "average cpu slow busy"),
     ("chart network.sent", "bandwidth upload"),
     ("chart network.received", "bandwidth download"),
     ("chart memory.usage", "ram free full"),
@@ -1275,6 +1276,7 @@ mod tests {
             ("wifi", Hub::Network, "Network"),
             ("timezone", Hub::System, "Time zone"),
             ("cpu", Hub::Monitor, "Processor usage"),
+            ("load average", Hub::Monitor, "System load"),
             ("font size", Hub::Appearance, "Text size"),
             ("shortcuts", Hub::Keybindings, "Keybindings"),
             ("default browser", Hub::Defaults, "Browser"),

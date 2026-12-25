@@ -100,8 +100,10 @@ fn vitals(u: &Ui) -> El {
         let needs = rune::text::advance(&full, type_::CAPTION).ceil();
         if (u.page - 2.0 * space::S3) / 3.0 - 2.0 * TILE_PAD >= needs { full } else { short }
     };
-    // What it runs on.
-    let load = fitting(format!("{load} · {}", shown(u, Metric::HardwareThreads)), load);
+    // What it runs on, or at least by how much it is measured.
+    let runs_on = shown(u, Metric::HardwareThreads);
+    let threads = runs_on.rsplit(", ").next().unwrap_or_default();
+    let load = fitting(format!("{load} · {runs_on}"), fitting(format!("{load} · {threads}"), load));
     let share = s.metrics.number(Metric::MemoryUsage).unwrap_or(0.0) / 100.0;
     // Its share is right above it.
     let total = format!("of {}", shown(u, Metric::MemoryTotal));

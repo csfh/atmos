@@ -70,9 +70,16 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
 
     // The value changes its length with every reading, and is at its place at once. See `kit::value_box`.
     let mut head = row().key("head").w_full().gap(space::S3).items_center().justify_between().instant_changes();
-    head = head.child(text(label).key("label").font(type_::STRONG).color(p.t.text));
+    let named = text(label).key("label").font(type_::STRONG).color(p.t.text);
     let single = lines.len() <= 1;
     let mark = |key: &'static str, label: &str| text(label).key(key).font(type_::CAPTION).color(p.t.text_secondary);
+    // What it is measured by: it has no end of its own as a share has.
+    let full = s.metrics.threads().filter(|_| metric == Metric::SystemLoad).map(|n| format!("Fully busy at {n}"));
+    head = head.child(match &full {
+        // Beside the name, where the value doesn't push it.
+        Some(full) => row().key("measured").gap(space::S2).items_center().child(named).child(mark("caption", full)),
+        None => named,
+    });
     if !which.is_empty() {
         head = head.child(mark("caption", &which));
     }
@@ -254,7 +261,10 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         })
         .description(match &blank {
             Some(_) => String::new(),
-            None => format!("From 0 to {}. Use Left and Right to hear its values", tick(unit, top)),
+            None => {
+                let full = full.map_or(String::new(), |full| format!(". {full}"));
+                format!("From 0 to {}{full}. Use Left and Right to hear its values", tick(unit, top))
+            }
         })
         .focusable(true)
         .focus_selected(s.charted == Some(metric))

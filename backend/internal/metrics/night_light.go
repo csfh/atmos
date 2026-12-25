@@ -128,6 +128,19 @@ func init() {
 	})
 }
 
+var sunsetWarmth = regexp.MustCompile(`(?m)^(    temperature = )\d+$`)
+
+// scheduleWarmth has a schedule of ours go on with the color that somebody chose. hyprsunset reads its file only
+// as it starts, and to start it again would take the tint off the screen for a moment: it counts from the next
+// login on.
+func scheduleWarmth(h *Host, kelvin float64) error {
+	return h.Edit(h.Home(sunsetFile), func(text string) (string, error) {
+		return ourSunset.ReplaceAllStringFunc(text, func(ours string) string {
+			return sunsetWarmth.ReplaceAllString(ours, fmt.Sprintf("${1}%.0f", kelvin))
+		}), nil
+	})
+}
+
 func scheduleNightLight(h *Host, start string) error {
 	others, _, err := sunsetPlan(h)
 	if err != nil {

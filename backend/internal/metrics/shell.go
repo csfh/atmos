@@ -150,7 +150,10 @@ func init() {
 			}
 		},
 		Write: func(h *Host, v float64) error {
-			return h.Run("hyprctl", "hyprsunset", "temperature", luaValue(v))
+			if err := h.Run("hyprctl", "hyprsunset", "temperature", luaValue(v)); err != nil {
+				return err
+			}
+			return scheduleWarmth(h, v)
 		},
 	})
 	// Asking a screen over its cable takes a moment, so not often.

@@ -41,6 +41,14 @@ func TestNightLightIsScheduled(t *testing.T) {
 		if want := strings.TrimSuffix(had, "\n"); !strings.HasPrefix(string(text), want) || !strings.HasSuffix(string(text), c.has) {
 			t.Errorf("%s: %q", what, text)
 		}
+		// The color goes with the slider, and only in what Atmos wrote.
+		if err := scheduleWarmth(h, 3200); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		warmer, _ := os.ReadFile(file)
+		if want := strings.TrimSuffix(string(text), c.has) + strings.Replace(c.has, "4000", "3200", 1); string(warmer) != want {
+			t.Errorf("%s: %q", what, warmer)
+		}
 		others, start, err := sunsetPlan(h.Fresh())
 		if label := start + " to " + endOf(start, others); err != nil || label != c.label {
 			t.Errorf("%s: %q, %v", what, label, err)
@@ -67,6 +75,9 @@ func TestAScheduleOfOnesOwnIsLeftAlone(t *testing.T) {
 	}
 	if err := scheduleNightLight(metric.NewHost(root, time.Now()), "20:00"); err == nil {
 		t.Error("it was written over")
+	}
+	if err := scheduleWarmth(metric.NewHost(root, time.Now()), 3200); err != nil {
+		t.Error(err)
 	}
 	if text, _ := os.ReadFile(file); string(text) != own {
 		t.Errorf("%q", text)

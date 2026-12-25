@@ -1411,3 +1411,37 @@ fn a_path_is_shortened_by_whole_folders() {
         assert_eq!(within(path), path);
     }
 }
+
+/// A long name at the end of a sentence isn't left out whole where there is room for most of it. A long word is.
+#[test]
+fn a_long_name_is_shown_as_far_as_it_goes() {
+    let font = atmos::theme::type_::HINT;
+    let within = |words: &str, as_wide_as: &str| {
+        atmos::ui::kit::parts_within(words, rune::text::advance(as_wide_as, font)).into_owned()
+    };
+    let wait = "Wait for WAYLAND_DISPLAY and other variables";
+    assert_eq!(within(wait, "Wait for WAYLAND_DIS…"), "Wait for WAYLAND_DIS…");
+    assert_eq!(within(wait, "Wait for WAYLAND_DISPLAY…"), "Wait for WAYLAND_DISPLAY…");
+    // Next to nothing would be left of it.
+    assert_eq!(within(wait, "Wait for WAY…"), "Wait for…");
+    let event = "When a program runs “waki-webapp-install”";
+    assert_eq!(within(event, "When a program runs “waki-webapp…"), "When a program runs “waki-webapp…");
+    assert_eq!(
+        within("Portal service of an implementation", "Portal service of an implement…"),
+        "Portal service of an…"
+    );
+    assert_eq!(
+        within("Announce crashes and out-of-memory kills", "Announce crashes and out-of-mem…"),
+        "Announce crashes and…"
+    );
+    // On a narrow page two events that begin alike are told apart.
+    let mut s = machine(Hub::Hooks);
+    let hook = |event: &str| json!({"path": format!("{event}.d/a"), "name": event, "event": event, "on": true});
+    let rows = [hook("waki-webapp-install"), hook("waki-webapp-remove")];
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());
+    let all: Vec<_> = texts(&app(s, (560.0, 1200.0))).iter().map(|t| plain(t)).collect();
+    for event in ["“waki-webapp-install”", "“waki-webapp-remove”"] {
+        assert!(all.iter().any(|t| t == &format!("When a program runs {event}")), "{all:?}");
+    }
+}

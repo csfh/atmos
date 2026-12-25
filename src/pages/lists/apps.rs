@@ -265,7 +265,7 @@ pub fn happens(event: &str) -> String {
         "pre-refresh-pacman" => "When the package sources are reset".into(),
         "theme-set" => "When the theme changes".into(),
         // Other programs have events of their own.
-        other => format!("When another program runs “{other}”"),
+        other => format!("When a program runs “{other}”"),
     }
 }
 

@@ -156,7 +156,9 @@ fn parts_of_the_desktop_say_what_they_are_for() {
         program("5", "vim"),
         program("6", "systemd"),
         {"pid": "7", "name": "systemd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": ""},
-        {"pid": "8", "name": "fwupd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": "", "about": "Firmware update daemon"}
+        {"pid": "8", "name": "fwupd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": "", "about": "Firmware update daemon"},
+        {"pid": "9", "name": "python3", "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": "", "about": "runs http.server"},
+        {"pid": "10", "name": "python3", "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": "", "about": "runs backup.py"}
     ]);
     let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::SystemProcesses, rows);
@@ -166,7 +168,8 @@ fn parts_of_the_desktop_say_what_they_are_for() {
     assert_eq!(said[..3], ["Sound and screen sharing · process 1", twice[0], twice[1]]);
     assert_eq!(said[3..5], ["Window manager · process 4", "Process 5"]);
     assert_eq!(said[5..7], ["Your services · process 6", "System services · process 7 · root"]);
-    assert_eq!(said[7..], ["Firmware update daemon · process 8 · root"]);
+    assert_eq!(said[7], "Firmware update daemon · process 8 · root");
+    assert_eq!(said[8..], ["Runs http.server · process 9", "Runs backup.py · process 10"]);
     let asks = |i: usize| {
         let entry: &Entry = &all[i];
         entry.buttons.iter().map(|b| b.confirm.clone().unwrap()).collect::<Vec<_>>()

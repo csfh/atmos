@@ -138,6 +138,7 @@ fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)
     const SHELL: &str =
         "The bar, dock, notifications, and wallpaper close. If the bar doesn't come back, restart it on the Bar page.";
     const X11: &str = "Many games and older apps run in it. All of them close, and unsaved work is lost.";
+    const GAME: &str = "The game that runs in it closes, and progress that isn't saved is lost.";
     const WINDOWS: &str = "The Windows programs that it runs close, and unsaved work is lost.";
     Some(match program {
         "Hyprland" => ("Window manager", Some(CLOSES_ALL)),
@@ -146,6 +147,7 @@ fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)
         "quickshell" => ("Bar, dock, and notifications", Some(SHELL)),
         "Xwayland" => ("Runs games and older apps", Some(X11)),
         "wineserver" => ("Runs Windows programs", Some(WINDOWS)),
+        "gamescope" | "gamescope-wl" => ("Shows a game", Some(GAME)),
         "pipewire" => ("Sound and screen sharing", Some(SOUND)),
         "pipewire-pulse" => ("Sound of programs", Some(SOUND)),
         "wireplumber" => ("Sound devices", Some(SOUND)),
@@ -200,7 +202,9 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
             None => r.about.as_deref().unwrap_or_default(),
         };
         // First what tells one from another of its name, as the end is cut off where there is little room.
-        let one_of_many = all.iter().any(|other| other.pid != r.pid && other.name == r.name && other.own == r.own);
+        let one_of_many = all
+            .iter()
+            .any(|other| (&other.name, &other.about, other.own) == (&r.name, &r.about, r.own) && other.pid != r.pid);
         let (first, then) = if one_of_many { (&*which, about) } else { (about, &*which) };
         let detail = capital(&joined(&[folder, first, then, also, user]));
         let entry = Entry::new(r.pid.clone(), name).detail(detail).weight(r.memory);

@@ -695,7 +695,11 @@ func (w *workload) programs(h *Host) ([]Row, error) {
 		}
 		row["app"], row["icon"] = app.name, app.icon
 		if app.name == "" {
-			if about := w.serviceAbout(h, row["pid"].(string)); about != "" {
+			about := w.serviceAbout(h, row["pid"].(string))
+			if script := scriptOf(h, row["pid"].(string), row["name"].(string)); about == "" && script != "" {
+				about = "runs " + script
+			}
+			if about != "" {
 				row["about"] = about
 			}
 		}

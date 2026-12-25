@@ -1410,6 +1410,38 @@ fn internal_variables_come_last() {
     assert_eq!(names, ["_MINE", "EDITOR", "PATH", "_", "__MISE_EXE"]);
 }
 
+/// Where the variables come from is told above them, as only some can be changed here. A search needs no headings,
+/// and neither does a list of variables that all come from the same place.
+#[test]
+fn variables_have_a_heading_for_where_they_come_from() {
+    let row = |name: &str, mine: bool, file: Option<&str>| json!({"name": name, "value": "1", "mine": mine, "secret": false, "file": file});
+    let mut rows = vec![
+        row("PATH", false, None),
+        row("EDITOR", false, Some("~/.config/uwsm/default")),
+        row("MODE", true, None),
+        row("LANG", false, None),
+    ];
+    // Fewer than these can't be searched.
+    rows.extend((1..=8).map(|n| row(&format!("XKB_{n}"), false, None)));
+    let shown = |rows: &[serde_json::Value], query: &str| {
+        let mut s = machine(Hub::Environment);
+        s.metrics.put(Metric::EnvironmentVariables, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        *s.field("list environment.variables") = rune::TextEdit::new(query);
+        let rt = app(s, (560.0, 1200.0));
+        let list = rt.elements().into_iter().filter(|e| e.path.contains("list environment.variables "));
+        list.filter_map(|e| e.text).map(|text| crate::plain(&text)).collect::<Vec<_>>()
+    };
+    let headings = ["Added variables", "Variables from settings files", "Other variables"];
+    let told = shown(&rows, "");
+    let of: Vec<_> = told.iter().filter(|text| headings.contains(&text.as_str())).collect();
+    assert_eq!(of, headings, "{told:?}");
+    let found = shown(&rows, "mod");
+    assert!(found.iter().any(|text| text == "MODE") && !found.iter().any(|text| text == "PATH"), "{found:?}");
+    assert!(!found.iter().any(|text| headings.contains(&text.as_str())));
+    let same = [rows[0].clone(), rows[3].clone()];
+    assert!(!shown(&same, "").iter().any(|text| headings.contains(&text.as_str())));
+}
+
 /// A variable of any length can be copied whole. Neither its tooltip nor the question before it is replaced
 /// covers the window with it.
 #[test]

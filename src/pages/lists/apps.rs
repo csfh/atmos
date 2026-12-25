@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::changes::bare;
-use super::{entries, storage};
+use super::{entries, head, storage};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
@@ -300,6 +300,12 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<EnvironmentVariablesRow>();
     // What begins so is for a program's own use, or a shell's.
     all.sort_by_key(|r| (!r.mine, r.file.is_none(), r.name.starts_with('_')));
+    let begins = [
+        (all.iter().position(|r| r.mine), "added", "Added variables"),
+        (all.iter().position(|r| !r.mine && r.file.is_some()), "files", "Variables from settings files"),
+        (all.iter().position(|r| !r.mine && r.file.is_none()), "other", "Other variables"),
+    ];
+    let groups: Vec<_> = begins.into_iter().filter_map(|(at, name, title)| Some((at?, name, title))).collect();
     let entry = |r: EnvironmentVariablesRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
         let shown = if r.secret { HIDDEN.into() } else { r.value.clone() };
@@ -326,5 +332,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
                     .confirm("Programs you open can still have this variable until you log in again."),
             )
     };
-    all.into_iter().map(entry).collect()
+    let mut rows: Vec<Entry> = all.into_iter().map(entry).collect();
+    head(&mut rows, &groups);
+    rows
 }

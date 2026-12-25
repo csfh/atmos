@@ -470,6 +470,9 @@ fn a_compose_sequence_is_taken_back() {
     };
     assert!(rt.find("list input.compose Space n button 1").is_some());
     assert!(rt.find("list input.compose m s button 0").is_none());
+    let said = texts(&rt);
+    let at = |what: &str| said.iter().position(|text| text == what).unwrap_or_else(|| panic!("{what}: {said:?}"));
+    assert!(["Added sequences", "Ann", "Other sequences", "😄"].map(at).is_sorted());
     for (does, told) in [("omarchy", "Press the Compose key first"), ("escape", "If you have no Compose key yet")] {
         rt.state.metrics.put(Metric::InputCapsLock, single(State::Ok, Value::Text(does.into())));
         rt.invalidate();

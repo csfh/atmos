@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::entries;
+use super::{entries, head};
 use crate::metrics::{Action, Call, InputComposeRow, InputDevicesRow, KeysShortcutsRow};
 use crate::pages::{Button, Entry, Mark, Series};
 use crate::state::{AppState, Field};
@@ -45,9 +45,10 @@ pub fn symbol_name(text: &str) -> &'static str {
     }
 }
 
-/// What the Compose key types. Those in the file of whoever sits here can be changed.
+/// What the Compose key types. Those in the file of whoever sits here can be changed, and come first.
 pub fn sequences(s: &AppState) -> Vec<Entry> {
-    entries(s, |r: InputComposeRow| {
+    let own = s.metrics.table::<InputComposeRow>().iter().take_while(|r| r.own).count();
+    let mut rows = entries(s, |r: InputComposeRow| {
         let entry =
             Entry::new(r.keys.clone(), r.text.clone()).detail(symbol_name(&r.text)).keys(r.keys.replace(' ', " + "));
         if !r.own {
@@ -61,7 +62,11 @@ pub fn sequences(s: &AppState) -> Vec<Entry> {
         entry
             .button(change.field(Field::new("keys", "Keys")).field(Field::new("text", "Text")))
             .button(remove.confirm("The keys then no longer type this."))
-    })
+    });
+    if own > 0 && own < rows.len() {
+        head(&mut rows, &[(0, "added", "Added sequences"), (own, "other", "Other sequences")]);
+    }
+    rows
 }
 
 pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
@@ -199,11 +204,8 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
     }
     gather(&mut rows);
-    // Of a single group there is nothing to tell apart.
-    for (of, at) in begins.iter().filter(|_| begins.len() > 1) {
-        let (name, title) = GROUPS[*of];
-        rows[*at].heading = Some(Box::new(Entry { heads: true, ..Entry::new(format!("heading {name}"), title) }));
-    }
+    let groups: Vec<_> = begins.into_iter().map(|(of, at)| (at, GROUPS[of].0, GROUPS[of].1)).collect();
+    head(&mut rows, &groups);
     rows
 }
 

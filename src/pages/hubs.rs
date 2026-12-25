@@ -407,6 +407,9 @@ page! { CAPTURE
         run(Action::CaptureQr, "Scan a QR code", "Drag to select the code. What it contains is copied, such as a web address.", "Select").item(),
         run(Action::CaptureColor, "Pick a color", "Click anywhere on the screen. The code of that color is copied, such as #89b4fa.", "Pick").item(),
     ]
+    "Clipboard" [
+        run(Action::CaptureShowClipboard, "Clipboard history", "Shows what you copied last. The trash button in that window clears it.", "Show").item(),
+    ]
     "Screen recordings" [
         run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window.", "Record")
             .args(&[("fullscreen", Arg::Flag(false))]).item(),

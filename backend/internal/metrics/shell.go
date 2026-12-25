@@ -98,6 +98,14 @@ func init() {
 	Offer(Action{Name: "notifications.show_recent", Run: func(h *Host, _ Args) (string, error) {
 		return "", h.Run("omarchy-shell", "notifications", "showHistory")
 	}})
+	// Only the shell can clear it, which has all of it in memory and writes that over what is in its file.
+	Offer(Action{Name: "capture.show_clipboard", Run: func(h *Host, _ Args) (string, error) {
+		said, err := h.Do(Do{Name: "omarchy-shell", Args: []string{"shell", "summon", "omarchy.clipboard"}})
+		if err != nil {
+			return "", err
+		}
+		return "", summoned(said, "clipboard")
+	}})
 
 	for name, key := range map[string]string{"idle.screensaver": "screensaver", "idle.lock": "lock"} {
 		Register(Level{ // 0 is never
@@ -244,4 +252,12 @@ func setShell(h *Host, section, key string, value any) error {
 		return err
 	}
 	return h.Run("omarchy-shell", "shell", "reloadConfig")
+}
+
+// summoned is what the shell says after it was asked to open one of its plugins, which is no failure to it.
+func summoned(said, plugin string) error {
+	if strings.TrimSpace(said) == "unknown" {
+		return fmt.Errorf("Omarchy's %s plugin is turned off", plugin)
+	}
+	return nil
 }

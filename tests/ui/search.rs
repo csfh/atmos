@@ -481,7 +481,7 @@ fn a_search_tells_what_is_missing() {
 #[test]
 fn a_search_is_no_dead_end() {
     let s = machine(Hub::Home);
-    let row = |i: usize| json!({"id": format!("{i}"), "keys": "Super + V", "does": if i == 30 { "Clipboard manager".into() } else { format!("Thing {i}") }, "also": ""});
+    let row = |i: usize| json!({"id": format!("{i}"), "keys": "Super + V", "does": if i == 30 { "Lantern picker".into() } else { format!("Thing {i}") }, "also": ""});
     let rows: Vec<_> = (0..40).map(row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     let mut rt = app(s, (1040.0, 500.0));
@@ -502,25 +502,25 @@ fn a_search_is_no_dead_end() {
     assert!(rt.state.search_query.is_empty() && rt.state.search.focused);
 
     rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
-    write(&mut rt, "clipbo");
+    write(&mut rt, "lanter");
     settle(&mut rt);
     let all = texts(&rt);
     let from = all.iter().position(|t| t == "Keyboard shortcuts").expect("no shortcuts");
-    assert_eq!(all[from + 1..][..2], ["Clipboard manager", "Super + V"]);
-    assert!(rt.accessibility_json().to_string().contains("Clipboard manager, Super + V"));
+    assert_eq!(all[from + 1..][..2], ["Lantern picker", "Super + V"]);
+    assert!(rt.accessibility_json().to_string().contains("Lantern picker, Super + V"));
     // Many are alike. They don't fill the results.
     press(&mut rt, "clear");
     write(&mut rt, "thing");
     assert_eq!(rt.state.found().iter().filter(|f| f.is_shortcut() && !f.is_all()).count(), 4);
     press(&mut rt, "clear");
     // With a typo in it, too.
-    write(&mut rt, "clipbord");
+    write(&mut rt, "lantrn");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Keybindings);
-    assert_eq!(rt.state.typed("list keys.shortcuts"), "Clipboard manager");
-    assert!(texts(&rt).contains(&"Clipboard manager".into()) && !texts(&rt).contains(&"Thing 3".into()));
-    let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Clipboard manager")).unwrap().rect;
+    assert_eq!(rt.state.typed("list keys.shortcuts"), "Lantern picker");
+    assert!(texts(&rt).contains(&"Lantern picker".into()) && !texts(&rt).contains(&"Thing 3".into()));
+    let row = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Lantern picker")).unwrap().rect;
     assert!(row[1] > 40.0 && row[1] + row[3] < 480.0, "{row:?}");
 }
 
@@ -1243,7 +1243,7 @@ fn names_are_found_as_they_are_now() {
     install(&mut s, &["Spotify", "Firefox"]);
     assert_eq!(found(&mut s, "firefox"), ["Firefox"]);
     // What isn't there is nothing else.
-    for query in ["hotspot", "printer", "clipboard", "kubernetes"] {
+    for query in ["hotspot", "printer", "kubernetes"] {
         assert!(found(&mut s, query).is_empty(), "{query}: {:?}", s.found().len());
     }
 }

@@ -200,6 +200,7 @@ const ALSO: &[(&str, &str)] = &[
     ("capture.screenshot_folder", "folder directory save location"),
     ("capture.recording_folder", "folder directory save location"),
     ("capture.screenshot_format", "jpg jpeg webp"),
+    ("capture.show_clipboard", "copied copy paste manager clear delete"),
     ("capture.recording_webcam", "camera face video"),
     ("capture.recording_sound", "audio microphone mic voice silent mute without no missing"),
     ("capture.recording_format", "mkv webm gif"),

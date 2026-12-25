@@ -805,6 +805,9 @@ says: The variable is removed the next time you log in.
   +
   +require("hypr.atmos")
 
+## environment.edit [name:EDITOR]
+$ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/uwsm/default
+
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 

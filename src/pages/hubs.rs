@@ -527,7 +527,7 @@ page! { HOOKS
 
 page! { ENVIRONMENT
     "Environment variables" [
-        run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Variables added in Atmos are listed first.", "Add")
+        run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Variables you set are listed first.", "Add")
             .fields(&[Field::new("name", "Name"), Field::new("value", "Value").long().named()]).item(),
         list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").kept().item(),
     ]

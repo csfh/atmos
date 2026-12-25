@@ -191,13 +191,17 @@ const HIDDEN: &str = "Hidden, may be a password or key";
 pub fn variables(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<EnvironmentVariablesRow>();
     // What begins so is for a program's own use, or a shell's.
-    all.sort_by_key(|r| (!r.mine, r.name.starts_with('_')));
+    all.sort_by_key(|r| (!r.mine, r.file.is_none(), r.name.starts_with('_')));
     let entry = |r: EnvironmentVariablesRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
         let shown = if r.secret { HIDDEN.into() } else { r.value.clone() };
         let entry = Entry { copies: r.value.clone(), ..Entry::new(r.name.clone(), r.name.clone()).detail(shown) };
         if !r.mine {
-            return entry;
+            // Set again in Atmos it would still be in there, to be wondered at later.
+            return match r.file {
+                Some(file) => entry.value(file).button(Button::run("Edit file", call(Action::EnvironmentEdit))),
+                None => entry,
+            };
         }
         let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
         let value = Field::new("value", "Value");

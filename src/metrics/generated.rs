@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "888ad5b8f0b6";
+pub const CATALOGUE: &str = "222d96dc78bb";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1412,6 +1412,7 @@ pub enum Action {
     DockPin,
     DockUnpin,
     DriversUpdateFirmware,
+    EnvironmentEdit,
     EnvironmentRemove,
     EnvironmentSet,
     HooksEdit,
@@ -1504,6 +1505,7 @@ impl Action {
         Action::DockPin,
         Action::DockUnpin,
         Action::DriversUpdateFirmware,
+        Action::EnvironmentEdit,
         Action::EnvironmentRemove,
         Action::EnvironmentSet,
         Action::HooksEdit,
@@ -1596,6 +1598,7 @@ impl Action {
             Action::DockPin => "dock.pin",
             Action::DockUnpin => "dock.unpin",
             Action::DriversUpdateFirmware => "drivers.update_firmware",
+            Action::EnvironmentEdit => "environment.edit",
             Action::EnvironmentRemove => "environment.remove",
             Action::EnvironmentSet => "environment.set",
             Action::HooksEdit => "hooks.edit",
@@ -1679,6 +1682,7 @@ impl Action {
             Action::DockMove => &[("id", "text", true), ("at", "number", true)],
             Action::DockPin => &[("id", "text", true), ("at", "number", false)],
             Action::DockUnpin => &[("id", "text", true)],
+            Action::EnvironmentEdit => &[("name", "text", true)],
             Action::EnvironmentRemove => &[("name", "text", true)],
             Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
             Action::HooksEdit => &[("path", "text", true)],
@@ -1967,6 +1971,7 @@ pub struct EnvironmentVariablesRow {
     pub value: String,
     pub mine: bool,
     pub secret: bool,
+    pub file: Option<String>,
 }
 
 impl Row for EnvironmentVariablesRow {

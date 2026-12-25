@@ -3,7 +3,9 @@
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use super::{announced, app, frames, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write};
+use super::{
+    announced, app, asked, frames, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write,
+};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Landing, Ringed};
 use atmos::{AppState, Hub, view};
@@ -1752,6 +1754,29 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
             |e: &rune::runtime::ElementInfo| e.path.contains("list system.processes") && e.path.ends_with("amount-box");
         let ends: Vec<_> = rt.elements().iter().filter(|e| of(e)).map(|e| e.rect[0] + e.rect[2]).collect();
         assert!(ends.len() >= 3 && ends.iter().all(|end| (end - ends[0]).abs() < 0.6), "high {high}: {ends:?}");
+    }
+}
+
+/// What someone set comes before the hundreds of variables that programs set: first in Atmos, where it can be
+/// changed, then in a file of their own, which is named and opens.
+#[test]
+fn a_variable_says_which_file_sets_it() {
+    let row = |name: &str, mine: bool, file: Option<&str>| json!({"name": name, "value": "x", "mine": mine, "secret": false, "file": file});
+    let file = "~/.config/uwsm/env.d/50-drm-devices.conf";
+    let rows = [row("A", false, None), row("EDITOR", false, Some(file)), row("MINE", true, None)];
+    for size in [(1040.0, 900.0), (560.0, 900.0)] {
+        let mut s = machine(Hub::Environment);
+        let table = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+        let mut rt = app(s, size);
+        let [a, editor, mine] =
+            ["A", "EDITOR", "MINE"].map(|name| rect_of(&rt, &format!("/list environment.variables {name}")));
+        assert!(mine[1] < editor[1] && editor[1] < a[1], "{size:?}: {mine:?} {editor:?} {a:?}");
+        assert_eq!((editor[3], mine[3]), (a[3], a[3]), "{size:?}");
+        assert!(texts(&rt).contains(&file.into()), "{size:?}: {:?}", texts(&rt));
+        press(&mut rt, "list environment.variables EDITOR button 0");
+        let call = asked(&mut rt).to_string();
+        assert!(call.contains("environment.edit") && call.contains("EDITOR"), "{call}");
     }
 }
 

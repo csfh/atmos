@@ -139,6 +139,15 @@ impl AppState {
         }
     }
 
+    /// Adds a hook script. It gets a file of the same name in the folder of its event.
+    pub(super) fn add_hook(&mut self, call: &Call) {
+        let (event, file) = (given(call, "event").unwrap_or_default(), given(call, "file").unwrap_or_default());
+        let name = file.rsplit('/').next().unwrap_or(&file).to_string();
+        let back = Call::new(Action::HooksRemove).with("path", format!("{event}.d/{name}"));
+        let (gone, there) = (format!("The script {name} is removed"), format!("The script {name} is added again"));
+        self.change_row(&name, (back, gone), (call.clone(), there));
+    }
+
     /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it
     /// is to be, and what to say once it is so again.
     fn change_row(&mut self, of: &str, was: (Call, String), now: (Call, String)) {

@@ -231,7 +231,7 @@ const ALSO: &[(&str, &str)] = &[
     ("defaults.terminal", "default console shell"),
     ("defaults.editor", "default text"),
     ("defaults.agent", "default"),
-    ("hooks.open_folder", "automation automate command event"),
+    ("hooks.add", "automation automate command event"),
     (
         "list apps.startup",
         "autostart startup boot apps programs login items start run login automatically opens by itself",

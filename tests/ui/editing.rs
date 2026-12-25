@@ -766,6 +766,45 @@ fn a_shortcut_is_added_changed_and_removed() {
     assert!(texts(&rt).iter().any(told), "{:?}", texts(&rt));
 }
 
+/// A script is added by its event and then its file, and goes again with one press.
+#[test]
+fn a_hook_is_added_by_its_event() {
+    let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    for chosen in [None, Some("/home/user/bin/20-lamp.sh")] {
+        press(&mut rt, "hooks.add-trigger");
+        press(&mut rt, "option-theme-set");
+        assert!(rt.state.metrics.unsent.is_empty(), "nothing yet, without a file");
+        let (_, options) = rt.file_dialog().expect("it asks for a file");
+        assert!(options.title == "Add a script" && options.filters.is_empty());
+        rt.resolve_file_dialog(chosen.map(Into::into)).unwrap();
+        settle(&mut rt);
+    }
+    let value = json!({"event": "theme-set", "file": "/home/user/bin/20-lamp.sh"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.add", "value": value}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "take-back");
+    let value = json!({"path": "theme-set.d/20-lamp.sh"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.remove", "value": value}));
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+
+    // Why it wasn't added stands in the row.
+    press(&mut rt, "hooks.add-trigger");
+    press(&mut rt, "option-post-boot");
+    rt.resolve_file_dialog(Some("/home/user/lamp.py".into())).unwrap();
+    settle(&mut rt);
+    asked(&mut rt);
+    let why = "Omarchy runs scripts with Bash, and this one is for python3";
+    rt.state.metrics.answer(1_000_003, Err(why.into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).iter().any(|t| t.contains(why)), "{:?}", texts(&rt));
+}
+
 /// A script is removed from the menu of its row, whether it is on or not.
 #[test]
 fn a_hook_is_removed_from_its_menu() {

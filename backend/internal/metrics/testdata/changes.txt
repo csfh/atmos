@@ -983,6 +983,13 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 logs: show
 $ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
 
+## hooks.add [event:post-boot file:~/.config/omarchy/hooks/theme-set]
+logs: theme-set
+$ omarchy-hook-install post-boot /home/user/.config/omarchy/hooks/theme-set
+
+## hooks.add [event:../x file:~/.bashrc]
+refused: there is no event "../x"
+
 ## hooks.remove [path:../omarchy.json]
 refused: there is no hook "../omarchy.json"
 

@@ -80,7 +80,17 @@ fn a_page_has_each_key_once() {
 fn buttons_give_what_their_actions_take() {
     for (hub, item) in items() {
         for run in item.runs() {
-            check(&run.button(), &format!("{hub:?} {}", run.label));
+            let place = format!("{hub:?} {}", run.label);
+            let Some((arg, all, called)) = run.each else {
+                check(&run.button(), &place);
+                continue;
+            };
+            for value in all {
+                named(&called(value), &place);
+                let button = Button { does: Does::Run(run.call().with(arg, *value)), ..run.button() };
+                check(&button, &place);
+                assert_eq!(button.key(), run.button().key(), "{place}: its row won't tell how it went");
+            }
         }
     }
 }

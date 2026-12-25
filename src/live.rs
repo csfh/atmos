@@ -60,6 +60,9 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             s.editing = None;
         }
     }
+    if let Some((title, asks, call)) = s.wants_file.take() {
+        s.with_file(&title, asks, call, tx);
+    }
     let near = std::mem::take(&mut s.near);
     s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());

@@ -252,7 +252,7 @@ pub fn packages(s: &AppState) -> Vec<Entry> {
 }
 
 /// When Omarchy runs the scripts of an event.
-fn happens(event: &str) -> String {
+pub fn happens(event: &str) -> String {
     match event {
         "battery-low" => "When the battery is low".into(),
         "font-set" => "When the font changes".into(),

@@ -576,7 +576,10 @@ page! { SOFTWARE
 
 page! { HOOKS
     "Hook scripts" [
-        run(Action::HooksOpenFolder, "Add a script", "Put it in the folder of the event that runs it, in `~/.config/omarchy/hooks`.", "Open folder").item(),
+        run(Action::HooksAdd, "Add a script", "Runs a Bash script when something happens.", "Choose an event")
+            .each(("event", &["theme-set", "font-set", "post-boot", "post-update", "battery-low", "pre-refresh-pacman"], lists::happens))
+            .file(Asks::Open(&[])).item(),
+        run(Action::HooksOpenFolder, "Scripts folder", "Each event has a folder in `~/.config/omarchy/hooks`.", "Open").item(),
         Item::Note("Right-click a script to remove it."),
         list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").heads("Script", Switches("Runs")).item(),
     ]

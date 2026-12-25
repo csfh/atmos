@@ -100,7 +100,12 @@ pub struct Run {
     pub fields: &'static [Field],
     pub asks: Option<Asks>,
     pub count: Option<Count>,
+    pub each: Option<Each>,
 }
+
+/// What has to be chosen in a menu, which is there in place of the button and called as that is: the argument it
+/// is for, what there is, and what to call it.
+pub type Each = (&'static str, &'static [&'static str], fn(&str) -> String);
 
 /// The table of what a button is for, and what to say of that many rows.
 pub type Count = (Metric, fn(usize) -> String);
@@ -233,7 +238,7 @@ const fn with(metric: Metric, label: &'static str, hint: &'static str, runs: &'s
 }
 
 const fn run(action: Action, label: &'static str, hint: &'static str, button: &'static str) -> Run {
-    Run { action, args: &[], label, hint, button, confirm: "", fields: &[], asks: None, count: None }
+    Run { action, args: &[], label, hint, button, confirm: "", fields: &[], asks: None, count: None, each: None }
 }
 
 const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, none: &'static str) -> List {
@@ -271,6 +276,11 @@ impl Run {
 
     const fn count(mut self, table: Metric, says: fn(usize) -> String) -> Run {
         self.count = Some((table, says));
+        self
+    }
+
+    const fn each(mut self, each: Each) -> Run {
+        self.each = Some(each);
         self
     }
 

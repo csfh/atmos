@@ -13,6 +13,10 @@ fn nothing_is_made_up() {
     for &hub in Hub::ALL {
         let rt = app(AppState { active_hub: hub, ..AppState::default() }, (1040.0, 3000.0));
         for e in rt.elements() {
+            // It says that something is to be chosen, and not what is.
+            if e.path.ends_with("/hooks.add-trigger") {
+                continue;
+            }
             assert!(!["switch", "slider", "combobox"].contains(&e.role), "{hub:?} has a control: {}", e.path);
         }
         assert!(!texts(&rt).iter().any(|t| t.contains("GB") || t.ends_with('%')), "{hub:?}: {:?}", texts(&rt));

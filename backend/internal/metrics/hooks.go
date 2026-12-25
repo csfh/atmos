@@ -1,8 +1,11 @@
 package metrics
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -22,6 +25,8 @@ func init() {
 		}
 		return "", h.Launch("omarchy-launch-editor", h.Home(hookFolder+"/"+a.Text("path")))
 	}})
+	Offer(Action{Name: "hooks.add", Takes: []Column{TextColumn("event"), TextColumn("file")},
+		Logs: func(_ *Host, a Args) string { return path.Base(a.Text("file")) }, Run: addHook})
 	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Logs: func(h *Host, a Args) string {
 		hook, _ := findHook(h, a.Text("path"))
 		name, _ := hook["name"].(string)
@@ -79,6 +84,44 @@ func findHook(h *Host, at string) (Row, error) {
 		}
 	}
 	return nil, fmt.Errorf("there is no hook %q", at)
+}
+
+var (
+	hookEvent = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	// interpreter is what a script says it is for.
+	interpreter = regexp.MustCompile(`^#!\s*(?:\S*/env\s+(?:-S\s+)?)?(?:\S*/)?(\S+)`)
+)
+
+// addHook copies a script to where Omarchy runs it.
+func addHook(h *Host, a Args) (string, error) {
+	event := a.Text("event")
+	if !hookEvent.MatchString(event) {
+		return "", fmt.Errorf("there is no event %q", event)
+	}
+	file, err := chosen(h, a.Text("file"))
+	if err != nil {
+		return "", err
+	}
+	text, err := h.File(file)
+	switch name := path.Base(file); {
+	case err != nil:
+		return "", err
+	case len(text) > 1<<20 || bytes.ContainsRune(text, 0):
+		return "", errors.New("this file isn't a script")
+	// The name isn't looked at: a .sample would be off, and what begins with a dot would never run.
+	case strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".sample"):
+		return "", fmt.Errorf("a script called %s wouldn't run, so give it another name", name)
+	default:
+		// Omarchy runs all of them so, whatever they say.
+		if of := interpreter.FindSubmatch(text); of != nil && string(of[1]) != "bash" && string(of[1]) != "sh" {
+			return "", fmt.Errorf("Omarchy runs scripts with Bash, and this one is for %s", of[1])
+		}
+		at := h.Home(hookFolder + "/" + event + ".d/" + name)
+		if h.Exists(at) || h.Exists(at+".sample") {
+			return "", fmt.Errorf("a script called %s already exists for this event", name)
+		}
+		return "", h.Run("omarchy-hook-install", event, file)
+	}
 }
 
 func setHook(h *Host, a Args) (string, error) {

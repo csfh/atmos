@@ -204,6 +204,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::AppsAddWeb => (Hub::Applications, "Web app added"),
         A::AppsSetStartup => (Hub::Applications, "Starts at login"),
         A::IdleDrawScreensaver | A::IdleRestoreScreensaver => (Hub::Idle, "Screensaver text"),
+        A::HooksAdd => (Hub::Hooks, "Script added"),
         A::HooksRemove => (Hub::Hooks, "Script removed"),
         A::KeysAddShortcut => (Hub::Keybindings, "Shortcut added"),
         A::KeysChangeShortcut => (Hub::Keybindings, "Shortcut changed"),

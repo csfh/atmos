@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f9ff53f564d5";
+pub const CATALOGUE: &str = "ce158549c6ba";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1490,6 +1490,7 @@ pub enum Action {
     EnvironmentEdit,
     EnvironmentRemove,
     EnvironmentSet,
+    HooksAdd,
     HooksEdit,
     HooksOpenFolder,
     HooksRemove,
@@ -1615,6 +1616,7 @@ impl Action {
         Action::EnvironmentEdit,
         Action::EnvironmentRemove,
         Action::EnvironmentSet,
+        Action::HooksAdd,
         Action::HooksEdit,
         Action::HooksOpenFolder,
         Action::HooksRemove,
@@ -1740,6 +1742,7 @@ impl Action {
             Action::EnvironmentEdit => "environment.edit",
             Action::EnvironmentRemove => "environment.remove",
             Action::EnvironmentSet => "environment.set",
+            Action::HooksAdd => "hooks.add",
             Action::HooksEdit => "hooks.edit",
             Action::HooksOpenFolder => "hooks.open_folder",
             Action::HooksRemove => "hooks.remove",
@@ -1848,6 +1851,7 @@ impl Action {
             Action::EnvironmentEdit => &[("name", "text", true)],
             Action::EnvironmentRemove => &[("name", "text", true)],
             Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
+            Action::HooksAdd => &[("event", "text", true), ("file", "text", true)],
             Action::HooksEdit => &[("path", "text", true)],
             Action::HooksRemove => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],

@@ -361,6 +361,9 @@ impl AppState {
             let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
             return self.use_settings(call, &format!("file {file}"));
         }
+        if call.action == Action::HooksAdd {
+            return self.add_hook(call);
+        }
         self.metrics.run(call);
     }
 
@@ -645,7 +648,9 @@ impl AppState {
                 // The dialog tells IMG_1.JPG from IMG_1.jpg.
                 let loud: Vec<_> = kinds.iter().map(|kind| kind.to_uppercase()).collect();
                 let all: Vec<_> = kinds.iter().copied().chain(loud.iter().map(String::as_str)).collect();
-                options = options.filter("Files", &all);
+                if !all.is_empty() {
+                    options = options.filter("Files", &all);
+                }
                 tx.open_file(options, answer);
             }
             Asks::Save(name) => {
@@ -660,7 +665,8 @@ impl AppState {
         let (button, path, what) = match asks {
             Asks::Open(kinds) => {
                 let example = kinds.first().map_or(String::new(), |kind| format!(", for example `~/example.{kind}`"));
-                ("Use file", String::new(), format!("the path of a {} file{example}", endings(kinds)))
+                let what = if kinds.is_empty() { "the file".into() } else { format!("a {} file", endings(kinds)) };
+                ("Use file", String::new(), format!("the path of {what}{example}"))
             }
             Asks::Save(name) => ("Save", format!("~/{name}"), "where to save the file".into()),
         };

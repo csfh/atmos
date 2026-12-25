@@ -316,8 +316,11 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
             let button = run.button();
             let progress = Progress::of(u, [button.key()]);
             let hint = pages::action_waits_for(u.s, run.action).unwrap_or(run.hint);
-            let control = press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain)
-                .description(progress.about(hint));
+            let control = match run.each {
+                Some(each) => chosen_first(u, &item.key(), run, each),
+                None => press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain),
+            };
+            let control = control.description(progress.about(hint));
             let control = match run.count.and_then(|count| counted(u, &item.key(), count)) {
                 Some(count) => row().key("control").gap(space::S3).center_y().child(count).child(control),
                 None => control,
@@ -334,6 +337,20 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
         rows.insert(0, first.fill(u.p.selected));
     }
     rows
+}
+
+/// A menu in place of a button, for what has to be chosen before it is done.
+fn chosen_first(u: &Ui, key: &str, run: &pages::Run, (arg, all, called): pages::Each) -> El {
+    let options: Vec<_> = all.iter().map(|value| Offered::new(*value, called(value))).collect();
+    let (call, asks, title) = (run.call(), run.asks, run.label);
+    let does = move |s: &mut AppState, value: &str| {
+        let call = call.clone().with(arg, value);
+        match asks {
+            Some(asks) => s.wants_file = Some((title.into(), asks, call)),
+            None => s.run(&call),
+        }
+    };
+    u.needs_service(&safe(&format!("{key}-trigger")), picker(u, key, run.label, &options, run.button, does))
 }
 
 /// How much there is for a button to do, which leads to the list of it. Nothing where that can't be told: the

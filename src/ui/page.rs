@@ -878,11 +878,14 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
         }
         let find = editing.menu(u, s.fields.get(key), find);
+        // Who looks for keys mostly wants to know whether they are free.
+        let keys = pages::combination(s.typed(key)).filter(|_| list.table() == Some(Metric::KeysShortcuts));
+        let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| format!("No desktop shortcut uses {keys}"));
         // Only as it is typed: a list of processes changes all the time.
         let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
         let said = match hits {
             _ if !typing => String::new(),
-            0 => no_match(s.typed(key)),
+            0 => none.clone(),
             1 => "1 result".into(),
             n => format!("{n} results"),
         };
@@ -908,9 +911,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             });
             // Its words end where those of all rows do.
             let again = again.mr(-p.quiet_reach());
-            out.push(
-                note_row(p, "no match", &no_match(s.typed(key))).py(space::S2).gap(space::S3).center_y().child(again),
-            );
+            out.push(note_row(p, "no match", &none).py(space::S2).gap(space::S3).center_y().child(again));
         }
     }
     let shown = s.shown.get(key).copied().unwrap_or(FIRST);

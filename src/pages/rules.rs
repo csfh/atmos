@@ -1,7 +1,7 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
-use super::hubs::{KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
-use super::{Button, Found, absent};
+use super::hubs::{BY_KEYS, KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
+use super::{Button, Found, SEARCHED, absent};
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, DisplaysConnectedRow, InputDevicesRow, Metric, State};
 use crate::state::AppState;
@@ -124,11 +124,24 @@ fn has_one_display(s: &AppState) -> bool {
     }
 }
 
+/// Whether there are too few shortcuts to search through.
+fn few_shortcuts(s: &AppState) -> bool {
+    let now = s.metrics.get(Metric::KeysShortcuts);
+    if now.state == State::Pending {
+        // As many as there were the last time. The search has a row, too.
+        let key = crate::ui::page::room_key(Hub::Keybindings, "list keys.shortcuts");
+        return s.prefs.lists.get(&key).is_some_and(|room| room.rows <= SEARCHED + 1);
+    }
+    // Two for the same are one row, so that only among a few they have to be counted.
+    now.rows.len() <= SEARCHED || now.rows.len() <= 2 * SEARCHED && super::lists::shortcuts(s).len() <= SEARCHED
+}
+
 /// Whether a note has nothing to be about, so that it is left out: a single app of the dock can't be moved, and
 /// among several displays a workspace needs one before it can be kept open.
 pub fn is_idle(s: &AppState, note: &str) -> bool {
     match note {
         MOVE_APPS => {}
+        BY_KEYS => return few_shortcuts(s),
         KEEP_OPEN => return !has_one_display(s),
         KEEP_OPEN_ON => return has_one_display(s),
         _ => return false,

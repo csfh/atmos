@@ -59,6 +59,9 @@ pub fn of(hub: Hub) -> &'static [Section] {
 /// Only shown where there are several.
 pub const MOVE_APPS: &str = "Drag an app by its icon to move it, or right-click it.";
 
+/// Only shown where the list has a search.
+pub const BY_KEYS: &str = "To see what a key combination does, search for its keys, such as Super + W.";
+
 /// What it is to keep a workspace open: with one display, and with several, where it needs one of them for that.
 pub const KEEP_OPEN: &str = "A workspace that is kept open stays there even when it is empty.";
 pub const KEEP_OPEN_ON: &str = "Choose a display for a workspace to keep it open even when it is empty.";
@@ -302,7 +305,10 @@ page! { INPUT
 }
 
 page! { KEYBINDINGS
-    "Desktop shortcuts" [list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").kept().item()]
+    "Desktop shortcuts" [
+        Item::Note(BY_KEYS),
+        list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").kept().item(),
+    ]
     "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").along("list keys.shortcuts").item()]
 }
 

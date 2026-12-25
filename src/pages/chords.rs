@@ -60,6 +60,38 @@ impl Chord {
     }
 }
 
+/// `win+shift f7` as "Super + Shift + F7", if it is held keys and one more, and nothing else.
+pub fn combination(query: &str) -> Option<String> {
+    const NAMED: [&str; 13] = [
+        "enter",
+        "space",
+        "tab",
+        "esc",
+        "backspace",
+        "delete",
+        "insert",
+        "home",
+        "end",
+        "print",
+        "menu",
+        "pageup",
+        "pagedown",
+    ];
+    let chord = Chord::of(query)?;
+    let (held, others): (Vec<_>, Vec<_>) = chord.0.iter().map(String::as_str).partition(|key| HELD.contains(key));
+    let [key] = others[..] else { return None };
+    if !chord.is_sure() && !NAMED.contains(&key) && !ARROWS.contains(&key) {
+        return None;
+    }
+    let key = match key {
+        "pageup" => "Page Up".into(),
+        "pagedown" => "Page Down".into(),
+        key => super::capital(key),
+    };
+    let held = HELD.iter().filter(|key| held.contains(key)).map(|key| super::capital(key));
+    Some(held.chain([key]).collect::<Vec<_>>().join(" + "))
+}
+
 /// What a key is called here that has another name elsewhere, or a sign.
 fn called(key: &str) -> &str {
     match key {
@@ -86,7 +118,25 @@ fn called(key: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use super::combination;
     use crate::pages::{Entry, sought};
+
+    #[test]
+    fn a_combination_is_written_as_in_the_list() {
+        for (query, written) in [
+            ("super+f7", Some("Super + F7")),
+            ("shift win home", Some("Super + Shift + Home")),
+            ("ctrl-alt-del", Some("Ctrl + Alt + Delete")),
+            ("alt ,", Some("Alt + ,")),
+            ("super", None),
+            ("super shift", None),
+            ("super a b", None),
+            ("control sound", None),
+            ("window", None),
+        ] {
+            assert_eq!(combination(query).as_deref(), written, "{query}");
+        }
+    }
 
     #[test]
     fn a_shortcut_is_found_by_its_keys() {

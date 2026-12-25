@@ -177,6 +177,10 @@ fn a_list_shows_what_was_found_on_its_right() {
     let caps = |rt: &Runtime<AppState>, row: &str| {
         [0, 1].map(|i| letters(rt, &format!("{row}/control/keys/shortcut-0/cap-{i}/name")))
     };
+    let told = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("search for its keys"));
+    assert!(told(&rt), "nobody would think of it");
+    let few = show(Hub::Keybindings, Metric::KeysShortcuts, (0..5).map(row).collect());
+    assert!(!told(&few), "there is no search");
     let plain = caps(&rt, "row-7");
     assert_eq!(plain.each_ref().map(Vec::len), [5, 2]);
     press(&mut rt, "list keys.shortcuts");
@@ -185,6 +189,16 @@ fn a_list_shows_what_was_found_on_its_right() {
     assert!(texts(&rt).contains(&"1 of 29".into()));
     let found = caps(&rt, "row-7");
     assert!(found.iter().zip(&plain).all(|(now, was)| now.iter().zip(was).all(|(now, was)| now != was)));
+    // Keys that nothing has are free, which is what most want to know.
+    for (query, says) in
+        [("win+shift f7", "No desktop shortcut uses Super + Shift + F7"), ("nope", "Nothing matches “nope”")]
+    {
+        press(&mut rt, "clear");
+        write(&mut rt, query);
+        settle(&mut rt);
+        assert!(texts(&rt).contains(&says.into()), "{query}: {:?}", texts(&rt));
+        assert_eq!(announced(&rt), [says]);
+    }
 
     let row = |i| json!({"name": format!("package-{i}"), "version": format!("1:1.2.{i}-1"), "about": "", "size": 24000, "source": "Package"});
     let mut rt = show(Hub::Software, Metric::SoftwarePackages, (0..12).map(row).collect());

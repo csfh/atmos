@@ -667,6 +667,11 @@ page! { SECURITY
             (While::Is(false), run(Action::SecurityPasswordlessMinutes, "Allow skipping passwords for 15 minutes", "", "Allow")
                 .confirm("Meanwhile, any program you run can change the whole system without asking.")),
         ]),
+        with(M::SecurityPasswordlessDocker, "Docker without a password", "Lets every program you run control the whole machine. Changes apply after a restart.", &[
+            (While::Is(false), run(Action::SecurityAllowDocker, "Allow Docker without a password", "", "Allow")
+                .confirm("Through Docker, any program you run can change the whole system without asking.")),
+            (While::Is(true), run(Action::SecurityRestrictDocker, "Ask for a password to use Docker", "", "Turn off")),
+        ]),
     ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Network), Item::Link(Hub::Accounts)]
 }

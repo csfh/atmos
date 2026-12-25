@@ -140,6 +140,7 @@
   "security.fingerprint": {"values":{"":"Not set up"}},
   "security.firewall": {"values":{"":true}},
   "security.key": {"values":{"":"Set up"}},
+  "security.passwordless_docker": {"values":{"":false}},
   "security.passwordless_sudo": {"values":{"":false}},
   "security.ssh_command": {"values":{"":"ssh user@192.0.2.7"}},
   "security.ssh_server": {"values":{"":true}},

@@ -50,7 +50,7 @@ var changes = []change{
 	{"windows.dim_inactive", true}, {"windows.gaps_in", 9.0}, {"windows.gaps_out", 20.0}, {"windows.inactive_opacity", 0.9}, {"windows.layout", "dwindle"}, {"windows.single_square", true},
 	{"windows.shadow", true}, {"windows.transparency", "glassy"}, {"workspaces.back_and_forth", true}, {"workspaces.swipe", false},
 
-	{"accounts.password", args{}}, {"accounts.set_picture", args{"file": "/data/me.png"}},
+	{"security.allow_docker", args{}}, {"security.restrict_docker", args{}}, {"accounts.password", args{}}, {"accounts.set_picture", args{"file": "/data/me.png"}},
 	{"agents.connect", args{"id": "claude", "on": false}}, {"agents.connect", args{"id": "cursor-agent", "on": true}},
 	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
 	{"agents.connect", args{"id": "opencode", "on": true}}, {"agents.connect", args{"id": "agy", "on": true}}, {"agents.connect", args{"id": "muse", "on": false}},

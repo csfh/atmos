@@ -495,6 +495,14 @@ $ omarchy-hyprland-window-transparency glassy
   +
   +require("hypr.atmos")
 
+## security.allow_docker []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sudoless-docker
+
+## security.restrict_docker []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-remove-security-sudoless-docker
+
 ## accounts.password []
 says: Enter your new password in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-drive-password --login

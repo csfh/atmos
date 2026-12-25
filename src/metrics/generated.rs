@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f5136cdb9434";
+pub const CATALOGUE: &str = "791a67785a14";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -293,6 +293,8 @@ pub enum Metric {
     SecurityFirewall,
     /// `security.key`, a text
     SecurityKey,
+    /// `security.passwordless_docker`, a toggle
+    SecurityPasswordlessDocker,
     /// `security.passwordless_sudo`, a toggle
     SecurityPasswordlessSudo,
     /// `security.ssh_command`, a text
@@ -573,6 +575,7 @@ impl Metric {
         Metric::SecurityFingerprint,
         Metric::SecurityFirewall,
         Metric::SecurityKey,
+        Metric::SecurityPasswordlessDocker,
         Metric::SecurityPasswordlessSudo,
         Metric::SecuritySshCommand,
         Metric::SecuritySshServer,
@@ -769,6 +772,7 @@ impl Metric {
             Metric::SecurityFingerprint => "security.fingerprint",
             Metric::SecurityFirewall => "security.firewall",
             Metric::SecurityKey => "security.key",
+            Metric::SecurityPasswordlessDocker => "security.passwordless_docker",
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
             Metric::SecuritySshCommand => "security.ssh_command",
             Metric::SecuritySshServer => "security.ssh_server",
@@ -966,6 +970,7 @@ impl Metric {
             Metric::SecurityFingerprint => Kind::Text,
             Metric::SecurityFirewall => Kind::Toggle,
             Metric::SecurityKey => Kind::Text,
+            Metric::SecurityPasswordlessDocker => Kind::Toggle,
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
             Metric::SecuritySshCommand => Kind::Text,
             Metric::SecuritySshServer => Kind::Toggle,
@@ -1269,6 +1274,7 @@ impl Metric {
             Metric::SecurityFingerprint => Some(Duration::from_millis(60000)),
             Metric::SecurityFirewall => Some(Duration::from_millis(5000)),
             Metric::SecurityKey => Some(Duration::from_millis(60000)),
+            Metric::SecurityPasswordlessDocker => Some(Duration::from_millis(2000)),
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
             Metric::SecuritySshCommand => Some(Duration::from_millis(5000)),
             Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
@@ -1484,9 +1490,11 @@ pub enum Action {
     ProfilesSave,
     ProfilesUpdate,
     ProfilesUse,
+    SecurityAllowDocker,
     SecurityPasswordlessMinutes,
     SecurityRemoveFingerprint,
     SecurityRemoveKey,
+    SecurityRestrictDocker,
     SecuritySetUpFingerprint,
     SecuritySetUpKey,
     SecuritySetUpSsh,
@@ -1593,9 +1601,11 @@ impl Action {
         Action::ProfilesSave,
         Action::ProfilesUpdate,
         Action::ProfilesUse,
+        Action::SecurityAllowDocker,
         Action::SecurityPasswordlessMinutes,
         Action::SecurityRemoveFingerprint,
         Action::SecurityRemoveKey,
+        Action::SecurityRestrictDocker,
         Action::SecuritySetUpFingerprint,
         Action::SecuritySetUpKey,
         Action::SecuritySetUpSsh,
@@ -1702,9 +1712,11 @@ impl Action {
             Action::ProfilesSave => "profiles.save",
             Action::ProfilesUpdate => "profiles.update",
             Action::ProfilesUse => "profiles.use",
+            Action::SecurityAllowDocker => "security.allow_docker",
             Action::SecurityPasswordlessMinutes => "security.passwordless_minutes",
             Action::SecurityRemoveFingerprint => "security.remove_fingerprint",
             Action::SecurityRemoveKey => "security.remove_key",
+            Action::SecurityRestrictDocker => "security.restrict_docker",
             Action::SecuritySetUpFingerprint => "security.set_up_fingerprint",
             Action::SecuritySetUpKey => "security.set_up_key",
             Action::SecuritySetUpSsh => "security.set_up_ssh",

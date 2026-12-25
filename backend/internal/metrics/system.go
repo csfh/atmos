@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -202,12 +203,8 @@ func init() {
 	Register(Text{
 		Name: "accounts.groups", On: Every(time.Minute), Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
-			account, err := passwd(h)
-			if err != nil {
-				return "", err
-			}
-			groups, err := line(h, "id", "-Gn", account[0])
-			return strings.ReplaceAll(groups, " ", ", "), err
+			groups, err := groups(h)
+			return strings.Join(groups, ", "), err
 		},
 	})
 	Register(Text{
@@ -234,7 +231,19 @@ func init() {
 			return h.AgreesWhile(h.SignOf("/etc/sudoers", "/etc/sudoers.d"), "omarchy-sudo-passwordless", "--active"), nil
 		},
 	})
+	Register(Toggle{
+		Name: "security.passwordless_docker", On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			if !h.Has("docker") {
+				return false, Absent("Docker is not installed")
+			}
+			groups, err := groups(h)
+			return slices.Contains(groups, "docker"), err
+		},
+	})
 	for name, command := range map[string]string{
+		"security.allow_docker":         "omarchy-setup-security-sudoless-docker",
+		"security.restrict_docker":      "omarchy-remove-security-sudoless-docker",
 		"security.set_up_fingerprint":   "omarchy-setup-security-fingerprint",
 		"security.set_up_key":           "omarchy-setup-security-fido2",
 		"security.remove_fingerprint":   "omarchy-remove-security-fingerprint",
@@ -259,6 +268,16 @@ func init() {
 		Name: "security.key", On: Every(time.Minute), Keep: NoHistory,
 		Read: func(h *Host) (string, error) { return pamState(h, "pam_u2f") },
 	})
+}
+
+// groups are those that the account is a member of. One that was just joined counts after the next restart.
+func groups(h *Host) ([]string, error) {
+	account, err := passwd(h)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.CommandOf("/etc/group", "id", "-Gn", account[0])
+	return strings.Fields(out), err
 }
 
 // rename gives the machine another name. systemd asks for the password by itself.

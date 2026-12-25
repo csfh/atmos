@@ -959,7 +959,8 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         (s.shown.contains_key(key) && found.len() > FIRST + 2).then_some(Rest::Fewer)
     };
     // "Show all 209 system services", from "Search system services".
-    let what = list.find.unwrap_or_default().trim_start_matches("Search ").trim_start_matches("your ");
+    let searched = list.find.unwrap_or_default().trim_start_matches("Search ").trim_start_matches("your ");
+    let what = list.holds.unwrap_or(searched);
     out.extend(rest.map(|which| kit::rest(p, key, found.len(), what, which).py(space::S1)));
     out
 }

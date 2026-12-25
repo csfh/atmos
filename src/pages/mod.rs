@@ -124,6 +124,9 @@ pub struct List {
     pub well: bool,
     /// It can be long, so it gets a field to search it.
     pub find: Option<&'static str>,
+    /// What only this one has, where its search looks through another, too: "Show all 219 desktop shortcuts" counts
+    /// other rows than that does.
+    pub holds: Option<&'static str>,
     /// The list on its page whose search looks through this one, too, by its key. Where it finds nothing in it,
     /// this one doesn't show.
     pub along: Option<&'static str>,
@@ -241,6 +244,7 @@ const fn list(metrics: &'static [Metric], rows: fn(&AppState) -> Vec<Entry>, non
         filled: None,
         well: false,
         find: None,
+        holds: None,
         along: None,
         orders: &[],
         heads: None,
@@ -312,6 +316,11 @@ impl Run {
 impl List {
     const fn find(mut self, what: &'static str) -> List {
         self.find = Some(what);
+        self
+    }
+
+    const fn holds(mut self, what: &'static str) -> List {
+        self.holds = Some(what);
         self
     }
 

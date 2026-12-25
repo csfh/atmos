@@ -307,7 +307,7 @@ page! { INPUT
 page! { KEYBINDINGS
     "Desktop shortcuts" [
         Item::Note(BY_KEYS),
-        list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search shortcuts").kept().item(),
+        list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search all shortcuts").holds("desktop shortcuts").kept().item(),
     ]
     "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").along("list keys.shortcuts").item()]
 }

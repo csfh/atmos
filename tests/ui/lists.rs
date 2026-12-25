@@ -1819,6 +1819,21 @@ fn the_update_button_says_how_much_there_is() {
     );
 }
 
+/// The search looks through the shortcuts of Atmos, too, and the button under the list only brings the desktop's.
+/// So their numbers differ, and each says what it counts.
+#[test]
+fn the_numbers_of_shortcuts_say_what_they_count() {
+    let row = |i: usize| json!({"id": format!("row-{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": ""});
+    let rows: Vec<_> = (0..60).map(row).collect();
+    let mut s = machine(Hub::Keybindings);
+    s.metrics
+        .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let rt = app(s, (1040.0, 1400.0));
+    let all = texts(&rt);
+    assert!(all.contains(&"Show all 60 desktop shortcuts".into()), "{all:?}");
+    assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Search all shortcuts"));
+}
+
 /// A window can be seen by others and photographed. What may be a password is neither in the list, nor in what
 /// is asked before it is replaced, nor in what is said once it is taken back.
 #[test]

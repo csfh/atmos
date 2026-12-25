@@ -3,7 +3,7 @@
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts, unread};
+use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts, unread, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -517,4 +517,47 @@ fn drives_and_memory_have_the_size_on_their_label() {
     rt.invalidate();
     settle(&mut rt);
     assert!(shown(&rt, "16 GB"), "{:?}", texts(&rt));
+}
+
+/// The text of the screensaver and what can be done with it are one row, which is as high with every reading. Only
+/// one's own text can be replaced by the logo.
+#[test]
+fn the_screensaver_text_is_edited_in_its_row() {
+    let open = |reading: Reading, width: f32| {
+        let mut s = machine(Hub::Idle);
+        s.metrics.put(Metric::IdleScreensaverText, reading);
+        app(s, (width, 1600.0))
+    };
+    let says = |words: &str| single(State::Ok, Value::Text(words.into()));
+    let row = "/idle.screensaver_text";
+    for width in [560.0, 1040.0] {
+        let pending = open(Reading::default(), width);
+        for (words, buttons) in [("Omarchy logo", &["Edit"][..]), ("Custom", &["Edit", "Restore"])] {
+            let rt = open(says(words), width);
+            assert_eq!(rect_of(&rt, row), rect_of(&pending, row), "{words} {width}");
+            let of_row = |e: &rune::ElementInfo| e.path.contains(&format!("{row}/")) && e.role == "button";
+            let mut found: Vec<_> = rt.elements().into_iter().filter(of_row).map(|e| (e.rect[0], e.path)).collect();
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+            assert_eq!(found.len(), buttons.len(), "{words} {width}: {found:?}");
+            assert!(texts(&rt).iter().any(|t| plain(t) == "Opens in your editor."));
+            for button in buttons {
+                assert!(texts(&rt).iter().any(|t| t == button), "{button} for {words}");
+            }
+        }
+    }
+    let mut rt = open(says("Custom"), 1040.0);
+    rt.state.metrics.unsent.clear();
+    let edit = rt.elements().into_iter().find(|e| e.path.contains(row) && e.role == "button").unwrap();
+    let [x, y, w, h] = edit.rect;
+    rt.pointer_down(x + w / 2.0, y + h / 2.0);
+    rt.pointer_up(x + w / 2.0, y + h / 2.0);
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["key"], "idle.edit_screensaver");
+    // Whoever looks for the button is led to its row.
+    for words in ["edit screensaver", "ascii art"] {
+        let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
+        press(&mut rt, "search");
+        write(&mut rt, words);
+        assert!(rt.find("found-idle-idle.screensaver_text").is_some(), "{words}: {:?}", texts(&rt));
+    }
 }

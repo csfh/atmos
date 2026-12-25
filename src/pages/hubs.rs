@@ -555,11 +555,11 @@ page! { IDLE
     ]
     "Screensaver" [
         run(Action::IdleShowScreensaver, "Start the screensaver now", "Fills every display, also while Screensaver is off.", "Start").item(),
-        with(M::IdleScreensaverText, "Screensaver text", "The screensaver animates this text.", &[
+        with(M::IdleScreensaverText, "Screensaver text", "Opens in your editor.", &[
+            (While::Always, run(Action::IdleEditScreensaver, "Edit the screensaver text", "", "Edit")),
             (While::Says("Custom"), run(Action::IdleRestoreScreensaver, "Restore the Omarchy logo", "", "Restore")
                 .confirm("Your text goes to the trash.")),
         ]),
-        run(Action::IdleEditScreensaver, "Edit the screensaver text", "Opens the file in your editor.", "Edit").item(),
         run(Action::IdleDrawScreensaver, "Make the text from a picture", "Takes a PNG or SVG. A custom text goes to the trash.", "Choose")
             .file(Asks::Open(&["png", "svg"])).item(),
     ]

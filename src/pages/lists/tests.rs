@@ -850,6 +850,33 @@ fn a_size_is_chosen_apart_from_its_rate() {
     assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
 }
 
+/// Nobody turns the machine off with the "Start" of a service.
+#[test]
+fn a_service_says_what_starts_with_it() {
+    let start = |user: bool, name: &str| {
+        let row = json!({
+            "name": format!("{name}.service"), "about": "", "state": "dead", "running": false, "failed": false,
+            "at_start": false, "can_enable": false,
+        });
+        let mut entry = service(user, serde_json::from_value(row).unwrap());
+        assert_eq!(entry.buttons.len(), 1, "{name}");
+        entry.buttons.remove(0)
+    };
+    for (names, says) in [
+        (&["systemd-poweroff", "systemd-reboot", "systemd-soft-reboot", "systemd-halt"][..], "shuts down or restarts"),
+        (&["rescue", "emergency", "plymouth-poweroff", "getty@tty1", "sddm"][..], "may take over the screen"),
+    ] {
+        for name in names {
+            let button = start(false, name);
+            assert_eq!(button.title, Some(format!("Start the system service {name}?")));
+            assert!(button.confirm.is_some_and(|asked| asked.contains(says)), "{name}");
+        }
+    }
+    for (user, name) in [(false, "cups"), (false, "systemd-homed"), (false, "docker"), (true, "rescue")] {
+        assert!(start(user, name).confirm.is_none(), "{name}");
+    }
+}
+
 /// One that has done its work does what it has for the shutdown as it is stopped, so that is always asked about.
 #[test]
 fn a_finished_service_asks_first() {

@@ -76,6 +76,37 @@ fn ends_with(user: bool, name: &str) -> Option<&'static str> {
     }
 }
 
+/// What starting a system service does, where that is more than anybody would think. systemd has services of its
+/// own for the end of the machine, and they stand among all others.
+fn starts_with(name: &str) -> Option<&'static str> {
+    const ENDS: &[&str] =
+        &["systemd-poweroff.", "systemd-halt.", "systemd-reboot.", "systemd-kexec.", "systemd-soft-reboot."];
+    const SCREEN: &[&str] = &[
+        "rescue.",
+        "emergency.",
+        "initrd-",
+        "plymouth-",
+        "omarchy-splash-",
+        "getty@",
+        "console-getty.",
+        "greetd.",
+        "sddm.",
+        "gdm.",
+        "lightdm.",
+        "ly.",
+    ];
+    let is = |all: &[&str]| all.iter().any(|begins| name.starts_with(begins));
+    match () {
+        () if is(ENDS) => {
+            Some("This shuts down or restarts the machine. Every program closes, and unsaved work is lost.")
+        }
+        () if is(SCREEN) => Some(
+            "This service is meant for when the machine starts or shuts down. It may take over the screen, so save your work first.",
+        ),
+        () => None,
+    }
+}
+
 /// What can be done to a service.
 const SERVED: &[Action] = &[
     Action::ServicesStart,
@@ -131,6 +162,13 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         let then = format!("{FIRST}. Then it starts again.");
         entry = entry.button(button("Run again", Action::ServicesRestart, again, then));
     }
+    let start = || {
+        let start = Button::run("Start", call(Action::ServicesStart));
+        match starts_with(&name).filter(|_| !user) {
+            Some(asked) => Button { title: asks("Start"), ..start.confirm(asked) },
+            None => start,
+        }
+    };
     if failed || looping {
         entry = entry.button(Button::run("Log", call(Action::ServicesLog)));
     }
@@ -138,7 +176,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         () if finished => entry,
         () if looping => entry.button(stop()),
         () if running => entry.button(restart()).button(stop()),
-        () => entry.button(Button::run("Start", call(Action::ServicesStart))),
+        () => entry.button(start()),
     };
     if !can_enable {
         return entry;

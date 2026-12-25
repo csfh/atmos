@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::entries;
 use crate::metrics::{Action, Call, InputDevicesRow, KeysShortcutsRow};
 use crate::pages::{Button, Entry, Mark};
-use crate::state::AppState;
+use crate::state::{AppState, Field};
 use crate::ui::kit::beside;
 
 pub fn devices(s: &AppState) -> Vec<Entry> {
@@ -85,7 +85,7 @@ fn last_key(keys: &str) -> &str {
 /// last. Two shortcuts for the same are in one row, if there is room for both.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<KeysShortcutsRow>();
-    all.sort_by_key(|r| (r.added != Some(true), media_key(last_key(&r.keys)).is_some()));
+    all.sort_by_key(|r| (r.command.is_none(), media_key(last_key(&r.keys)).is_some()));
     let mut rows: Vec<Entry> = Vec::new();
     // Which row has one shortcut for this, and may get another.
     let mut single: HashMap<(String, String), usize> = HashMap::new();
@@ -95,6 +95,10 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         let sided = itself != key_name(last_key(&r.keys));
         let keys = r.keys.split(" + ").filter(|key| !sided || *key != itself).map(key_name);
         let keys = keys.collect::<Vec<_>>().join(" + ");
+        if let Some(command) = r.command {
+            rows.push(added_shortcut(Entry::new(r.id, r.does.clone()).keys(keys), r.keys, &r.does, &command));
+            continue;
+        }
         let what = (r.does.clone(), r.also.clone());
         if let Some(first) = single.remove(&what).map(|i| &mut rows[i]) {
             let both = [first.keys[0].clone(), keys.clone()];
@@ -105,10 +109,19 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         }
         single.insert(what, rows.len());
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
-        let remove = Call::new(Action::KeysRemoveShortcut).with("keys", r.keys);
-        let asked = "The keys then do nothing until you add a shortcut for them again.";
-        let aside = (r.added == Some(true)).then(|| Button::run("Remove", remove).confirm(asked));
-        rows.push(Entry { aside, ..Entry::new(r.id, r.does).detail(also).keys(keys) });
+        rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
     }
     rows
+}
+
+/// What can be done to a shortcut that was added here.
+fn added_shortcut(entry: Entry, keys: String, name: &str, command: &str) -> Entry {
+    let change = Call::new(Action::KeysChangeShortcut).with("was", keys.clone()).with("keys", keys.clone());
+    let change = Button::run("Change", change.with("name", name).with("command", command));
+    let remove = Button::run("Remove", Call::new(Action::KeysRemoveShortcut).with("keys", keys));
+    let change = change.field(Field::new("keys", "Keys")).field(Field::new("name", "Name"));
+    entry
+        .detail(command)
+        .button(change.field(Field::new("command", "Command").long()))
+        .button(remove.confirm("The keys then do nothing until you add a shortcut for them again."))
 }

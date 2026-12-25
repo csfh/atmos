@@ -336,7 +336,7 @@ page! { INPUT
 
 page! { KEYBINDINGS
     "Desktop shortcuts" [
-        run(Action::KeysAddShortcut, "Add a shortcut", "Runs a command. Right-click a shortcut you added to remove it.", "Add")
+        run(Action::KeysAddShortcut, "Add a shortcut", "Runs a command. Shortcuts you add are listed first.", "Add")
             .fields(&[
                 Field::new("keys", "Keys").example("Super + Shift + R"),
                 Field::new("name", "Name").example("System monitor"),

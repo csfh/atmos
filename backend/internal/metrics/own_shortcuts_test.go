@@ -3,6 +3,9 @@ package metrics
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/csfh/atmos/backend/internal/metric"
 )
 
 func TestKeysAreReadAsTheyAreTyped(t *testing.T) {
@@ -28,5 +31,33 @@ func TestKeysAreReadAsTheyAreTyped(t *testing.T) {
 		if _, _, err := chord(typed); err == nil || !strings.Contains(err.Error(), why) || !strings.HasPrefix(err.Error(), "the keys ") {
 			t.Errorf("%q: %v", typed, err)
 		}
+	}
+}
+
+// A command comes back as it was typed, and other keys take the place of the old ones.
+func TestAShortcutIsChanged(t *testing.T) {
+	h := metric.NewHost(machine(t, "before"), time.Now())
+	const command = "sh -c 'echo \"a\\\\b\"\t{ x })'"
+	add := metric.Args{"keys": "super y", "name": `My "notes"`, "command": command}
+	if _, err := h.Act("keys.add_shortcut", add); err != nil {
+		t.Fatal(err)
+	}
+	if name, now, ok := ownShortcut(h.Fresh(), "Super + Y"); !ok || now != command || name != `My "notes"` {
+		t.Errorf("%q, %q, %v", name, now, ok)
+	}
+	change := metric.Args{"was": "Super + Y", "keys": "super shift y", "name": "Notes", "command": "foot"}
+	if _, err := h.Fresh().Act("keys.change_shortcut", change); err != nil {
+		t.Fatal(err)
+	}
+	h = h.Fresh()
+	if _, _, ok := ownShortcut(h, "Super + Y"); ok {
+		t.Error("the old keys are still there")
+	}
+	if name, now, ok := ownShortcut(h, "Super + Shift + Y"); !ok || now != "foot" || name != "Notes" {
+		t.Errorf("%q, %q, %v", name, now, ok)
+	}
+	text, _ := h.Text(h.Home(hyprFile))
+	if strings.Count(text, "hl.bind") != 1 {
+		t.Error(text)
 	}
 }

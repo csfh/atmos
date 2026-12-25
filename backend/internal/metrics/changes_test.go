@@ -67,6 +67,7 @@ var changes = []change{
 	{"bar.set_widget", args{"id": "omarchy.spacer", "on": false}}, {"bar.set_widget", args{"id": "--help", "on": true}},
 	{"keys.add_shortcut", args{"keys": "super shift r", "name": "System monitor", "command": `xdg-terminal-exec -e "btop"`}},
 	{"keys.add_shortcut", args{"keys": "super enter", "name": "Terminal", "command": "foot"}}, {"keys.remove_shortcut", args{"keys": "Super + Enter"}},
+	{"keys.change_shortcut", args{"was": "Super + Enter", "keys": "super r", "name": "Terminal", "command": "foot"}},
 	{"bar.add_plugin", args{}}, {"bar.update_plugins", args{}}, {"bar.remove_plugin", args{"id": "user.workspaces"}}, {"bar.remove_plugin", args{"id": "omarchy.clock"}},
 	{"bluetooth.scan", args{}}, {"bluetooth.pair", args{"address": "00:00:00:00:00:04"}}, {"bluetooth.connect", args{"address": "00:00:00:00:00:01"}},
 	{"bluetooth.disconnect", args{"address": "00:00:00:00:00:02"}}, {"bluetooth.forget", args{"address": "00:00:00:00:00:01"}},

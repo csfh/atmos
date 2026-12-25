@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "94461fc0920a";
+pub const CATALOGUE: &str = "07c0825e3244";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1498,6 +1498,7 @@ pub enum Action {
     IdleRestoreScreensaver,
     IdleShowScreensaver,
     KeysAddShortcut,
+    KeysChangeShortcut,
     KeysRemoveShortcut,
     NetworkSpeedTest,
     NetworkVpn,
@@ -1621,6 +1622,7 @@ impl Action {
         Action::IdleRestoreScreensaver,
         Action::IdleShowScreensaver,
         Action::KeysAddShortcut,
+        Action::KeysChangeShortcut,
         Action::KeysRemoveShortcut,
         Action::NetworkSpeedTest,
         Action::NetworkVpn,
@@ -1744,6 +1746,7 @@ impl Action {
             Action::IdleRestoreScreensaver => "idle.restore_screensaver",
             Action::IdleShowScreensaver => "idle.show_screensaver",
             Action::KeysAddShortcut => "keys.add_shortcut",
+            Action::KeysChangeShortcut => "keys.change_shortcut",
             Action::KeysRemoveShortcut => "keys.remove_shortcut",
             Action::NetworkSpeedTest => "network.speed_test",
             Action::NetworkVpn => "network.vpn",
@@ -1846,6 +1849,7 @@ impl Action {
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
             Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],
+            Action::KeysChangeShortcut => &[("was", "text", true), ("keys", "text", true), ("name", "text", true), ("command", "text", true)],
             Action::KeysRemoveShortcut => &[("keys", "text", true)],
             Action::NetworkVpn => &[("id", "text", true), ("on", "flag", true)],
             Action::NetworkWifiForget => &[("name", "text", true)],
@@ -2232,7 +2236,7 @@ pub struct KeysShortcutsRow {
     pub keys: String,
     pub does: String,
     pub also: String,
-    pub added: Option<bool>,
+    pub command: Option<String>,
 }
 
 impl Row for KeysShortcutsRow {

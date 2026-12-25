@@ -722,6 +722,9 @@ refused: the keys Super + Enter are in use already: Terminal
 ## keys.remove_shortcut [keys:Super + Enter]
 refused: this shortcut wasn't added in Atmos
 
+## keys.change_shortcut [command:foot keys:super r name:Terminal was:Super + Enter]
+refused: this shortcut wasn't added in Atmos
+
 ## bar.add_plugin []
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-plugin-add
 

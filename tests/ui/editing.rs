@@ -667,24 +667,34 @@ fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }
 
-/// Keys that are in use are refused at their field. Only a shortcut that was added here can be removed.
+/// Keys that are in use are refused at their field. Only a shortcut that was added here can be changed or removed.
 #[test]
-fn a_shortcut_is_added_and_removed() {
+fn a_shortcut_is_added_changed_and_removed() {
     let mut s = machine(Hub::Keybindings);
-    let row = |keys: &str, does: &str, added: bool| json!({"id": keys, "keys": keys, "does": does, "also": "", "added": added});
-    let rows =
-        json!({"state": "ok", "rows": [row("Super + W", "Close window", false), row("Super + Y", "Notes", true)]});
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let mut own = row("Super + Y", "Notes");
+    own["command"] = json!("foot nvim notes.md");
+    let rows = json!({"state": "ok", "rows": [row("Super + W", "Close window"), own]});
     s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(rows).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
     let top = |key: &str| rt.find(key).unwrap().1;
     assert!(top("list keys.shortcuts Super + Y") < top("list keys.shortcuts Super + W"));
-    right_click(&mut rt, "list keys.shortcuts Super + W");
-    assert!(!can(&rt).contains(&"Remove".into()), "{:?}", can(&rt));
-    key(&mut rt, Key::Escape);
-    right_click(&mut rt, "list keys.shortcuts Super + Y");
-    let last = can(&rt).len() - 1;
-    assert_eq!(can(&rt)[last], "Remove");
-    press(&mut rt, &format!("offer-{last}"));
+    assert!(rt.find("list keys.shortcuts Super + W button 0").is_none());
+
+    press(&mut rt, "list keys.shortcuts Super + Y button 0");
+    press(&mut rt, "dialog-command");
+    write(&mut rt, "!");
+    press(&mut rt, "dialog-accept");
+    let value = json!({"was": "Super + Y", "keys": "Super + Y", "name": "Notes", "command": "foot nvim notes.md!"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.change_shortcut", "value": value}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.tell(1.0);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none());
+
+    press(&mut rt, "list keys.shortcuts Super + Y button 1");
     press(&mut rt, "dialog-accept");
     let sent = json!({"op": "actions.run", "key": "keys.remove_shortcut", "value": {"keys": "Super + Y"}});
     assert_eq!(asked(&mut rt), sent);
@@ -697,10 +707,13 @@ fn a_shortcut_is_added_and_removed() {
     press(&mut rt, "dialog-accept");
     let value = json!({"keys": "super w", "name": "Files", "command": "nautilus"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.add_shortcut", "value": value}));
-    rt.state.metrics.answer(1_000_002, Err("the keys Super + W are in use already: Close window".into()));
+    rt.state.metrics.answer(1_000_003, Err("the keys Super + W are in use already: Close window".into()));
+    rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.state.fields["dialog-keys"].focused);
+    let told = |text: &String| text.contains("in use already: Close window");
+    assert!(texts(&rt).iter().any(told), "{:?}", texts(&rt));
 }
 
 /// Only a widget that somebody added can be removed, and not without being asked.

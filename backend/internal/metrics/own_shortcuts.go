@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,59 +12,85 @@ import (
 )
 
 func init() {
-	Offer(Action{Name: "keys.add_shortcut", Queue: "shortcuts", Takes: []Column{TextColumn("keys"), TextColumn("name"), TextColumn("command")},
-		Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: addShortcut})
+	texts := []Column{TextColumn("keys"), TextColumn("name"), TextColumn("command")}
+	Offer(Action{Name: "keys.add_shortcut", Queue: "shortcuts", Takes: texts,
+		Logs: func(_ *Host, a Args) string { return a.Text("name") },
+		Run:  func(h *Host, a Args) (string, error) { return "", setShortcut(h, "", a) }})
+	Offer(Action{Name: "keys.change_shortcut", Queue: "shortcuts", Takes: append([]Column{TextColumn("was")}, texts...),
+		Logs: func(_ *Host, a Args) string { return a.Text("name") },
+		Run: func(h *Host, a Args) (string, error) {
+			was := a.Text("was")
+			if _, _, ok := ownShortcut(h, was); !ok {
+				return "", errNotOwn
+			}
+			return "", setShortcut(h, was, a)
+		}})
 	Offer(Action{Name: "keys.remove_shortcut", Queue: "shortcuts", Takes: []Column{TextColumn("keys")},
 		Logs: func(h *Host, a Args) string {
-			rows, _ := shortcuts(h)
-			return called(rows, "keys", a.Text("keys"))
+			name, _, _ := ownShortcut(h, a.Text("keys"))
+			return name
 		},
-		Run: func(h *Host, a Args) (string, error) {
-			keys := a.Text("keys")
-			if hyprLine(h, "shortcut."+keys) == "" {
-				return "", errors.New("this shortcut wasn't added in Atmos")
-			}
-			return "", configure(h, "shortcut."+keys, "", func(h *Host) bool {
-				rows, err := shortcuts(h)
-				return err == nil && !slices.ContainsFunc(rows, func(r Row) bool { return r["keys"] == keys && r["added"] == true })
-			})
-		}})
+		Run: func(h *Host, a Args) (string, error) { return "", removeShortcut(h, a.Text("keys")) }})
 }
 
-// addShortcut has Hyprland run a command for keys that do nothing yet.
-func addShortcut(h *Host, a Args) (string, error) {
+var errNotOwn = errors.New("this shortcut wasn't added in Atmos")
+
+// setShortcut has Hyprland run a command for keys that do nothing yet, in place of those that did it before.
+func setShortcut(h *Host, was string, a Args) error {
 	name, command := strings.TrimSpace(a.Text("name")), strings.TrimSpace(a.Text("command"))
 	shown, bound, err := chord(a.Text("keys"))
 	switch {
 	case err != nil:
-		return "", err
+		return err
 	case name == "" || command == "":
-		return "", errors.New("a shortcut needs a name and a command")
+		return errors.New("a shortcut needs a name and a command")
 	case strings.ContainsAny(name+command, "\n\r\x00"):
-		return "", errOneLine
+		return errOneLine
 	}
 	rows, err := shortcuts(h)
 	if err != nil {
-		return "", err
+		return err
 	}
 	for _, r := range rows {
 		// Those of a mode such as resizing have its name in theirs, and are no hindrance.
-		if r["id"] == shown {
-			return "", fmt.Errorf("the keys %s are in use already: %s", shown, r["does"])
+		if r["id"] == shown && shown != was {
+			return fmt.Errorf("the keys %s are in use already: %s", shown, r["does"])
 		}
 	}
-	code := fmt.Sprintf("hl.bind(%s, hl.dsp.exec_cmd(%s), { %s })", luaText(bound), luaText(command), described(name))
-	return "", configure(h, "shortcut."+shown, code, func(h *Host) bool {
+	code := fmt.Sprintf("hl.bind(%s, hl.dsp.exec_cmd(%s), { description = %s })", luaText(bound), luaText(command), luaText(name))
+	err = configure(h, "shortcut."+shown, code, func(h *Host) bool {
 		rows, err := shortcuts(h)
 		return err == nil && slices.ContainsFunc(rows, func(r Row) bool { return r["keys"] == shown && r["does"] == name })
 	})
+	if err != nil || was == "" || was == shown {
+		return err
+	}
+	// Last, so that there is always one that works.
+	return removeShortcut(h, was)
 }
 
-func described(name string) string { return "description = " + luaText(name) }
+func removeShortcut(h *Host, keys string) error {
+	name, _, ok := ownShortcut(h, keys)
+	if !ok {
+		return errNotOwn
+	}
+	return configure(h, "shortcut."+keys, "", func(h *Host) bool {
+		rows, err := shortcuts(h)
+		return err == nil && !slices.ContainsFunc(rows, func(r Row) bool { return r["keys"] == keys && r["does"] == name })
+	})
+}
 
-// isAdded is whether a shortcut is one that was added here, and not another for the same keys.
-func isAdded(h *Host, keys, does string) bool {
-	return strings.HasSuffix(hyprLine(h, "shortcut."+keys), "{ "+described(does)+" })")
+var bindLine = regexp.MustCompile(`^hl\.bind\(".*", hl\.dsp\.exec_cmd\((".*")\), \{ description = (".*") \}\)$`)
+
+// ownShortcut is what was given for a shortcut that was added here.
+func ownShortcut(h *Host, keys string) (name, command string, ok bool) {
+	found := bindLine.FindStringSubmatch(hyprLine(h, "shortcut."+keys))
+	if found == nil {
+		return "", "", false
+	}
+	command, err := strconv.Unquote(found[1])
+	name, also := strconv.Unquote(found[2])
+	return name, command, err == nil && also == nil
 }
 
 var (

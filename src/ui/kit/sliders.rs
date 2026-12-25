@@ -140,11 +140,11 @@ fn slider_look(
         None => (0.0, half + ratio * travel),
     };
     let usual = scale.usual.map(|usual| scale.place(usual));
-    let color = if rests && !held { p.t.control_off } else { p.accent };
-    // On an accent as pale as the knob, that would be lost at the end of the fill. It is the one of a switch then,
-    // with an edge that is seen on the card, too.
-    let pale = p.knob_on != p.t.knob;
-    let (face, line, edge) = if pale { (p.knob_on, 2.0, color) } else { (p.t.knob, p.hair, p.t.edge) };
+    let color = if rests && !held { p.at_rest() } else { p.accent };
+    // On an accent as pale as the knob, that would be lost at the end of the fill. It is the one of a switch then.
+    let face = p.knob_on;
+    // Its edge is in the color of the fill, and as wide as it takes to tell the knob from the card.
+    let line = if p.strong() || face != p.t.knob { 2.0 } else { p.hair };
     let key = lever.key();
     el().key(key.clone())
         .role("slider")
@@ -195,7 +195,7 @@ fn slider_look(
                 .absolute((ratio * travel) as f32, (h - knob) / 2.0)
                 .radius(knob / 2.0)
                 .fill(face)
-                .border(line, edge)
+                .border(line, color)
                 .shadow(1.0, 3.0, p.t.knob_shadow)
                 // As far from it as that of a switch, or it would melt into the edge.
                 .ringed_at(CLEAR, p, &key)

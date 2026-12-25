@@ -245,16 +245,27 @@ impl Paint {
         self.track_edge.unwrap_or(color.alpha(0.4))
     }
 
+    /// The filled part of a slider that has no effect for now, and the edge of its knob: what is off, as it looks on
+    /// the groove. It is solid, so that it is the same on the knob.
+    pub fn at_rest(&self) -> Color {
+        laid(self.t.control_off, laid(self.groove, self.t.card))
+    }
+
+    /// Whether this is for high contrast, where everything has an edge that can be seen by itself.
+    pub fn strong(&self) -> bool {
+        self.track_edge.is_some()
+    }
+
     /// A button that is only its word. In high contrast it has an edge as the others do, or beside other words
     /// it would seem to be one of them.
     pub fn quiet(&self, el: rune::El) -> rune::El {
-        if self.track_edge.is_some() { el.border(self.hair, self.t.card_border) } else { el }
+        if self.strong() { el.border(self.hair, self.t.card_border) } else { el }
     }
 
     /// How far such a button reaches out of its row, so that its word ends where the others do. Its edge, if
     /// it has one, ends there itself.
     pub fn quiet_reach(&self) -> f32 {
-        if self.track_edge.is_some() { 0.0 } else { space::S2 }
+        if self.strong() { 0.0 } else { space::S2 }
     }
 
     /// The ground of a meter, or of several to choose from. It is faint, so in high contrast it has
@@ -503,6 +514,10 @@ mod tests {
                 }
                 let chosen = contrast(p.raised, laid(p.t.control_track, p.t.card));
                 assert!(chosen >= 1.12, "{theme} the chosen one of several, high {high}: {chosen:.2}");
+                for (name, edge) in [("a", p.accent), ("a resting", p.at_rest())] {
+                    let got = contrast(laid(edge, p.t.card), p.t.card);
+                    assert!(got >= 3.0, "{theme} edge of the knob of {name} slider, high {high}: {got:.2}");
+                }
                 let knob = contrast(p.knob_on, p.accent);
                 assert!(knob >= if high { 3.0 } else { 2.0 }, "{theme} knob of a switch that is on: {knob:.2}");
                 if high {
@@ -665,8 +680,8 @@ mod tests {
                 let filled = contrast(p.accent, laid(p.groove, p.t.card));
                 assert!(high || filled >= 1.5, "{theme}: a slider's filled part has {filled:.2} against the rest");
                 // Also of one that has no effect for now.
-                let resting = contrast(laid(p.t.control_off, p.t.card), laid(p.groove, p.t.card));
-                assert!(high || resting >= 1.5, "{theme}: a resting slider has {resting:.2} against the rest");
+                let resting = contrast(p.at_rest(), laid(p.groove, p.t.card));
+                assert!(resting >= 1.5, "{theme}, high {high}: a resting slider has {resting:.2} against the rest");
                 // The lines of a chart are seen on it, and still told apart. So are full levels.
                 let plot = laid(p.t.control_track, p.t.card);
                 for ratio in [0.1, 0.8, 1.0] {

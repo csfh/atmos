@@ -267,7 +267,7 @@ fn apps_have_their_icons() {
             let of = all.iter().filter(|e| e.path.contains(start) && e.path.ends_with(end));
             of.map(|e| e.rect).collect::<Vec<_>>()
         };
-        for (list, count) in [("/list apps.installed ", 4), ("/list apps.startup ", 3)] {
+        for (list, count) in [("/list apps.installed ", 5), ("/list apps.startup ", 3)] {
             let (icons, labels) = (of(list, "/icon"), of(list, "/labels"));
             assert_eq!((icons.len(), labels.len()), (count, count), "{list}");
             for (icon, label) in icons.iter().zip(&labels) {

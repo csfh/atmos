@@ -55,7 +55,7 @@ var changes = []change{
 	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
 	{"agents.connect", args{"id": "opencode", "on": true}}, {"agents.connect", args{"id": "agy", "on": true}}, {"agents.connect", args{"id": "muse", "on": false}},
 	{"apps.open", args{"id": "firefox"}},
-	{"apps.uninstall", args{"id": "firefox"}}, {"apps.uninstall", args{"id": "Mail"}}, {"apps.uninstall", args{"id": "notes"}}, {"apps.uninstall", args{"id": "gone"}},
+	{"apps.uninstall", args{"id": "firefox"}}, {"apps.uninstall", args{"id": "Mail"}}, {"apps.uninstall", args{"id": "Docker"}}, {"apps.uninstall", args{"id": "notes"}}, {"apps.uninstall", args{"id": "gone"}},
 	{"apps.set_startup", args{"id": "firefox", "on": true}}, {"apps.set_startup", args{"id": "notes", "on": false}},
 	{"apps.set_startup", args{"id": "tray", "on": true}}, {"apps.set_startup", args{"id": "keyring", "on": false}},
 	{"dock.pin", args{"id": "firefox"}}, {"dock.pin", args{"id": "firefox", "at": 1.0}}, {"dock.pin", args{"id": "gone", "at": 0.0}}, {"dock.unpin", args{"id": "org.x.Paint"}}, {"dock.move", args{"id": "org.x.Paint", "at": 1.0}},

@@ -619,13 +619,21 @@ fn an_app_can_be_uninstalled() {
         row
     };
     let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
-    let rows = vec![app("firefox", Some("package")), app("Mail", Some("web app")), app("notes", None)];
+    let rows = vec![
+        app("firefox", Some("package")),
+        app("Mail", Some("web app")),
+        app("Docker", Some("terminal app")),
+        app("notes", None),
+    ];
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     rt.invalidate();
     settle(&mut rt);
-    for (id, asks) in
-        [("firefox", Some("terminal window")), ("Mail", Some("data on the website stay")), ("notes", None)]
-    {
+    for (id, asks) in [
+        ("firefox", Some("terminal window")),
+        ("Mail", Some("data on the website stay")),
+        ("Docker", Some("program it opens stays")),
+        ("notes", None),
+    ] {
         right_click(&mut rt, &format!("list apps.installed {id}"));
         let does = can(&rt);
         let Some(at) = does.iter().position(|does| does == "Uninstall") else {

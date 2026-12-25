@@ -145,12 +145,16 @@ const packagedApps = "/usr/share/applications"
 
 // What an app is uninstalled as.
 const (
-	appOfWeb     = "web app"
-	appOfPackage = "package"
+	appOfWeb      = "web app"
+	appOfPackage  = "package"
+	appOfTerminal = "terminal app"
 )
 
-// ofWebApp is how Omarchy's own command tells what it may remove.
-var ofWebApp = regexp.MustCompile(`omarchy-launch-webapp|omarchy-webapp-handler`)
+// ofWebApp and ofTerminalApp are how Omarchy's own commands tell what they may remove.
+var (
+	ofWebApp      = regexp.MustCompile(`omarchy-launch-webapp|omarchy-webapp-handler`)
+	ofTerminalApp = regexp.MustCompile(`(\$TERMINAL|xdg-terminal-exec)\s(.*\s)?-e\s`)
+)
 
 // uninstalls is what an app is that can be uninstalled, or "". What somebody made themselves can't be: nobody
 // knows what else belongs to it.
@@ -160,6 +164,8 @@ func (e entry) uninstalls(h *Host, dir, id string) string {
 		return appOfWeb
 	case dir == packagedApps || h.Exists(path.Join(packagedApps, id+".desktop")):
 		return appOfPackage
+	case dir == h.Home(".local/share/applications") && ofTerminalApp.MatchString(e["Exec"]):
+		return appOfTerminal
 	}
 	return ""
 }
@@ -177,8 +183,8 @@ func uninstall(h *Host, a Args) (string, error) {
 	if at < 0 {
 		return "", fmt.Errorf("there is no app called %s", id)
 	}
-	switch all[at]["uninstalls"] {
-	case appOfWeb:
+	switch way := all[at]["uninstalls"]; way {
+	case appOfWeb, appOfTerminal:
 		// The login would go on to open it.
 		mine, err := h.Text(h.Home(".config/autostart/" + id + ".desktop"))
 		if err != nil {
@@ -189,6 +195,9 @@ func uninstall(h *Host, a Args) (string, error) {
 				return "", err
 			}
 		}
+		if way == appOfTerminal {
+			return "", h.Run("omarchy-tui-remove", id)
+		}
 		return "", h.Run("omarchy-webapp-remove", id)
 	case appOfPackage:
 		owner, err := h.Command("pacman", "-Qqo", path.Join(packagedApps, id+".desktop"))
@@ -198,7 +207,7 @@ func uninstall(h *Host, a Args) (string, error) {
 		}
 		return "Confirm in the terminal window that opens.", inTerminal(h, "sudo pacman -Rns "+owner)
 	}
-	return "", fmt.Errorf("%s was not installed as a package or web app", all[at]["name"])
+	return "", fmt.Errorf("%s was not installed as a package, web app, or terminal app", all[at]["name"])
 }
 
 // startsAtLogin tells whether a login starts what has this file. See startupApps.

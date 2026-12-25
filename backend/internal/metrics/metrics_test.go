@@ -786,6 +786,29 @@ func TestTheCommandToSignInFromElsewhere(t *testing.T) {
 	is("OpenSSH is not installed")
 }
 
+// Omarchy removes the launchers of terminal apps. Others that only have to do with a terminal are left alone.
+func TestALauncherOfATerminalAppIsKnown(t *testing.T) {
+	h := metric.NewHost(t.TempDir(), time.Now())
+	mine := h.Home(".local/share/applications")
+	for exec, want := range map[string]string{
+		"xdg-terminal-exec --app-id=TUI.tile -e btop":   appOfTerminal,
+		"xdg-terminal-exec -e btop --all":               appOfTerminal,
+		"$TERMINAL --class=TUI.float -e dua i":          appOfTerminal,
+		"xdg-terminal-exec":                             "",
+		"xdg-terminal-exec my-editor":                   "",
+		"xdg-terminal-exec --title=a-e my-editor":       "",
+		"omarchy-launch-terminal":                       "",
+		"omarchy-launch-webapp https://example.com -e ": appOfWeb,
+	} {
+		if got := (entry{"Exec": exec}).uninstalls(h, mine, "x"); got != want {
+			t.Errorf("%s: %q, not %q", exec, got, want)
+		}
+	}
+	if got := (entry{"Exec": "xdg-terminal-exec -e btop"}).uninstalls(h, "/var/lib/flatpak/exports/share/applications", "x"); got != "" {
+		t.Errorf("one that isn't the user's: %q", got)
+	}
+}
+
 // A web app that is gone isn't opened by the next login either.
 func TestAnUninstalledWebAppDoesNotStartAtLogin(t *testing.T) {
 	root := machine(t, "before")

@@ -1882,7 +1882,9 @@ fn a_variable_says_which_file_sets_it() {
             ["A", "EDITOR", "MINE"].map(|name| rect_of(&rt, &format!("/list environment.variables {name}")));
         assert!(mine[1] < editor[1] && editor[1] < a[1], "{size:?}: {mine:?} {editor:?} {a:?}");
         assert_eq!((editor[3], mine[3]), (a[3], a[3]), "{size:?}");
-        assert!(texts(&rt).contains(&file.into()), "{size:?}: {:?}", texts(&rt));
+        // Of a long path the end, which names the file.
+        let shown = texts(&rt).into_iter().find(|t| t.ends_with("/50-drm-devices.conf")).unwrap();
+        assert!(shown.starts_with("…/") && file.ends_with(shown.trim_start_matches('…')), "{size:?}: {shown}");
         press(&mut rt, "list environment.variables EDITOR button 0");
         let call = asked(&mut rt).to_string();
         assert!(call.contains("environment.edit") && call.contains("EDITOR"), "{call}");

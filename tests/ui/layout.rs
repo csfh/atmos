@@ -1372,3 +1372,42 @@ fn a_sentence_under_a_name_is_cut_at_a_word() {
     let folder = "/a folder/with some spaces/in its/rather long name";
     assert_eq!(atmos::ui::kit::code_within(folder, "", 100.0), folder);
 }
+
+/// The path of a file is shortened by the folders that it is in, whole ones, in a value as under a name. Its
+/// tooltip and what is read aloud have all of it.
+#[test]
+fn a_path_is_shortened_by_whole_folders() {
+    let (file, value) = ("~/.config/hypr/hyprland.lua", "/dev/dri/by-name/igpu/for/the/card");
+    let row = json!({"name": "AQ_DRM_DEVICES", "value": value, "mine": false, "secret": false, "file": file});
+    let mut cut = [0, 0];
+    for width in (560..1000).step_by(20).map(|width| width as f32) {
+        let mut s = machine(Hub::Environment);
+        let table = json!({"state": "ok", "at": 1, "rows": [row]});
+        s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+        let rt = app(s, (width, 1200.0));
+        let all = rt.elements();
+        for (i, (end, whole)) in [("value", file), ("hint", value)].into_iter().enumerate() {
+            let key = format!("environment.variables AQ_DRM_DEVICES {end}");
+            let e = all.iter().find(|e| e.path.ends_with(&key)).unwrap_or_else(|| panic!("no {key}"));
+            let shown = plain(e.text.as_deref().unwrap());
+            let wide = rune::text::advance(&shown, atmos::theme::type_::CODE);
+            assert!(wide <= e.rect[2] + 1.0, "{width}: {shown} has {} of {wide}", e.rect[2]);
+            if shown == whole {
+                continue;
+            }
+            cut[i] += 1;
+            assert!(shown.starts_with("…/") && whole.ends_with(shown.trim_start_matches('…')), "{width}: {shown}");
+            assert_eq!(e.label.as_deref(), Some(whole));
+        }
+    }
+    assert!(cut[0] > 0 && cut[1] > 0, "{cut:?}");
+    let within = |path: &str| atmos::ui::kit::path_within(path, 100.0, atmos::theme::type_::CODE).into_owned();
+    for path in [
+        "/usr/bin:/usr/local/bin:/opt/bin",
+        "/usr/bin/player --with one",
+        "/a-file-whose-name-is-too-long",
+        "https://example.com/a/b",
+    ] {
+        assert_eq!(within(path), path);
+    }
+}

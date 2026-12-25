@@ -159,8 +159,10 @@ pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
     let mut shown = detail;
     while !fits(shown) {
         let Some((before, last)) = shown.rsplit_once(" · ") else {
-            let short = if is_path(shown) { None } else { sentence_within("", shown, fits) };
-            return short.map_or(shown.into(), Cow::Owned);
+            if is_path(shown) {
+                return path_within(shown, room, type_::HINT);
+            }
+            return sentence_within("", shown, fits).map_or(shown.into(), Cow::Owned);
         };
         if is_path(last) {
             let folders = last.match_indices('/').skip(1).map(|(at, _)| &last[at..]);
@@ -194,11 +196,24 @@ fn sentence_within(before: &str, last: &str, fits: impl Fn(&str) -> bool) -> Opt
     (words >= least).then(|| short(ends[words - 1]))
 }
 
+/// A path in this room. The folders that it is in give way first, one after another, as most begin alike. All else
+/// stays as it is, and so does one whose file name alone is too long.
+pub fn path_within(path: &str, room: f32, font: TextStyle) -> Cow<'_, str> {
+    let fits = |words: &str| rune::text::advance(words, font) <= room;
+    let is_path = path.starts_with('/') || path.starts_with("~/");
+    // Several are parted by colons, and what has a space may be a command.
+    if !is_path || path.contains([' ', ':']) || fits(path) {
+        return path.into();
+    }
+    let ends = path.match_indices('/').skip(1).map(|(at, _)| &path[at..]).filter(|end| end.len() > 1);
+    ends.map(|end| format!("…{end}")).find(|end| fits(end)).map_or(path.into(), Cow::Owned)
+}
+
 /// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others. One that is
-/// nothing else stays as it is: its words are none of a sentence.
+/// nothing else is only shortened if it is a path: its words are none of a sentence.
 pub fn code_within<'a>(detail: &'a str, code: &str, room: f32) -> Cow<'a, str> {
     if code == detail {
-        return detail.into();
+        return path_within(detail, room, type_::CODE);
     }
     let ends = !code.is_empty() && detail.ends_with(code);
     let Some((before, _)) = detail.rsplit_once(" · ").filter(|_| ends) else { return parts_within(detail, room) };
@@ -338,7 +353,7 @@ pub const LOW_ROW: f32 = 44.0;
 
 /// What a name keeps of its row at least, unless it is shorter, however long the value beside it
 /// is. The value is cut off first.
-pub(super) const NAME: f32 = 120.0;
+pub const NAME: f32 = 120.0;
 
 /// What a name keeps at most to stay on one line, so that a narrow window has room for its value too.
 const ON_ONE_LINE: f32 = 156.0;
@@ -418,6 +433,8 @@ fn led_row(
 /// amounts, states, names, and versions, which only look alike if none of them is guessed at.
 fn value_font(value: &str) -> TextStyle {
     let code = |word: &str| {
+        // What is left of a path is still one: see `path_within`.
+        let word = word.trim_start_matches('…');
         let host = word.split('/').next().unwrap_or(word);
         let address = host.parse::<std::net::Ipv4Addr>().is_ok() || word.contains(':');
         word.starts_with(['~', '/']) || word.starts_with("ssh ") || !word.contains(' ') && address
@@ -443,8 +460,13 @@ pub fn value_width(value: &str, sure: bool) -> f32 {
 /// place or a version.
 /// `query` is what the list that it is in is searched for. What is `exact` is told in any case.
 pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, query: &str) -> El {
+    value_within(u, key, (value, value, exact), sure, query)
+}
+
+/// [`value_text`] of which only `shown` is there: see [`path_within`].
+pub fn value_within(u: &Ui, key: &str, (whole, value, exact): (&str, &str, &str), sure: bool, query: &str) -> El {
     let p = u.p;
-    let font = if sure { value_font(value) } else { type_::HINT };
+    let font = if sure { value_font(whole) } else { type_::HINT };
     // How much of a version an update changes, as package managers show it.
     let words = match news(value).filter(|_| !sure && query.trim().is_empty()) {
         Some(from) => text(value).spans(vec![rune::Span::new(from, value.len()).color(p.t.text)]),
@@ -453,7 +475,8 @@ pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, q
     let words = one_line(words.font(font).color(p.t.text_secondary).shrink(), value);
     let key = format!("{key} value");
     if exact.is_empty() {
-        return told_whole(u, words, &key, value, font);
+        let words = if value == whole { words } else { words.label(whole) };
+        return told_beyond(u, words, &key, (whole, value), font);
     }
     tipped(u, words.key(key.clone()), &key, exact, (Side::Top, TIP_DELAY)).description(exact)
 }

@@ -17,14 +17,14 @@ use crate::prefs::Room;
 use crate::state::{AppState, Dialog, Lever, Step, Target, page_key};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
-    self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
+    self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, NAME, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
     code_within, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row,
     heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match,
-    note_row, nothing, parts_within, passage, picker, problem_row, rows, rows_between, safe, said_width, segmented,
-    sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row,
-    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box,
-    value_row, value_text, with_scroll_bar, words_row,
+    note_row, nothing, parts_within, passage, path_within, picker, problem_row, rows, rows_between, safe, said_width,
+    segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items,
+    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused,
+    value_box, value_row, value_text, value_within, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1323,15 +1323,16 @@ impl Beside<'_> {
         if self.more { MORE_ROOM + MORE_EDGE } else { 0.0 }
     }
 
-    /// How wide everything is that stands after the name of a row without a picker, bar or keys.
-    fn taken_by(&self, entry: &Entry) -> f32 {
+    /// How wide everything is that stands after the name of a row without a picker, bar or keys, with this much
+    /// of its value.
+    fn taken_by(&self, entry: &Entry, said: &str) -> f32 {
         let wide = |words: &str| kit::value_width(words, !entry.versioned);
         let value = match &entry.amount {
             // Its share changes all the time, and what is under its name isn't to change with that.
-            Some(_) if entry.value.ends_with('%') => wide(&entry.value).max(wide("100.0%")) + 2.0 * space::S2 + AMOUNT,
-            Some(_) => wide(&entry.value) + 2.0 * space::S2 + AMOUNT,
-            None if entry.value.is_empty() => 0.0,
-            None => wide(&entry.value).min(260.0) + space::S2,
+            Some(_) if said.ends_with('%') => wide(said).max(wide("100.0%")) + 2.0 * space::S2 + AMOUNT,
+            Some(_) => wide(said) + 2.0 * space::S2 + AMOUNT,
+            None if said.is_empty() => 0.0,
+            None => wide(said).min(VALUE_ROOM) + space::S2,
         };
         let own = Beside::buttons_of(entry);
         // Only values and amounts line up before them.
@@ -1341,7 +1342,7 @@ impl Beside<'_> {
             0.0 => 0.0,
             // A value is further from them than they are from each other. Those without one for a menu may keep its room.
             _ => {
-                own + if entry.value.is_empty() { 0.0 } else { space::S2 }
+                own + if said.is_empty() { 0.0 } else { space::S2 }
                     + if self.more && !entry.has_more() { MORE_ROOM } else { 0.0 }
             }
         };
@@ -1357,6 +1358,21 @@ impl Beside<'_> {
         };
         // Each comes with the gap before it, and the first has none.
         (value + buttons + copy + if switch { SWITCH_ROOM } else { 0.0 } - space::S2 - beyond).max(0.0)
+    }
+
+    /// As much of the value of a row as there is room for beside its name and what stands after it: see
+    /// [`path_within`]. What is typed into the search and is in there has to be seen.
+    fn value_of<'e>(&self, u: &Ui, entry: &'e Entry) -> Cow<'e, str> {
+        let value = entry.value.as_str();
+        if entry.versioned || !entry.picks.is_empty() || !pages::marks(value, self.typed, 1).is_empty() {
+            return value.into();
+        }
+        let wide = |words: &str, font| rune::text::advance(words, font).ceil() + 1.0;
+        let under = if entry.copies == entry.detail { type_::CODE } else { type_::HINT };
+        let name = wide(&entry.title, type_::STRONG).max(wide(&entry.detail, under)).min(NAME);
+        let mark = entry.mark.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
+        let others = mark + self.taken_by(entry, value) - kit::value_width(value, true).min(VALUE_ROOM);
+        path_within(value, (u.name_beside(others) - name).min(VALUE_ROOM), type_::CODE)
     }
 
     /// What a row with fewer buttons leaves free after its number, time or state.
@@ -1377,6 +1393,9 @@ const MORE_EDGE: f32 = -6.0;
 const AROUND: f32 = 3.0;
 /// What a switch takes with the gap before it.
 const SWITCH_ROOM: f32 = space::S2 + AROUND + SWITCH.0;
+
+/// What the value of a row may take at most.
+const VALUE_ROOM: f32 = 260.0;
 
 /// As wide as an amount gets: `999 MB`, `99.9 GB`.
 const AMOUNT: f32 = 58.0;
@@ -1497,11 +1516,13 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         // As its value does. A switch slides, though, and what is beside one hardly ever changes.
         control = control.instant_changes();
     }
+    let value_shown = beside.value_of(u, entry);
     if !entry.value.is_empty() {
         let color = if entry.alert { p.danger } else { p.t.text_secondary };
-        let value = value_text(u, &safe(&key), (&entry.value, &entry.exact), !entry.versioned, typed).color(color);
+        let words = (&*entry.value, &*value_shown, &*entry.exact);
+        let value = value_within(u, &safe(&key), words, !entry.versioned, typed).color(color);
         let value = told(value, beside.names[0], &entry.value);
-        let room = 260.0 - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
+        let room = VALUE_ROOM - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = match entry.exact.is_empty() && !beside.both {
             false => beside.room_after(entry),
             // Further from a button than buttons are from each other, as in lists that are compared.
@@ -1662,6 +1683,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         // What is beside it is as wide as it says.
         let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty());
         let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
+        let code = if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code };
         let marked = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
         let (shown, room) = match bar {
             Some((_, width)) => {
@@ -1679,12 +1701,11 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
                 (folder_within(detail, room), Some(room))
             }
             None if entry.keys.is_empty() && entry.picks.is_empty() => {
-                let room = u.name_beside(marked + beside.taken_by(entry));
-                (code_within(detail, &entry.code, room), Some(room))
+                let room = u.name_beside(marked + beside.taken_by(entry, &value_shown));
+                (code_within(detail, code, room), Some(room))
             }
             None => (Cow::Borrowed(detail), None),
         };
-        let code = if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code };
         // What is searched for has to be seen.
         let shown = match room.filter(|_| !typed.trim().is_empty()) {
             Some(room) => {

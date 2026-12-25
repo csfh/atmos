@@ -47,7 +47,8 @@ const MOST_SHORTCUTS: usize = 4;
 /// And how many services, last of all. There are hundreds, and few are ever looked for.
 const MOST_SERVICES: usize = 4;
 
-/// What people also call a page, by its name on the command line, or a row, by its key.
+/// What people also call a page, by its name on the command line, or a row, by its key. The first is what it is
+/// mostly called: of several that are found alike by one word, those that begin with it come first.
 const ALSO: &[(&str, &str)] = &[
     ("workspaces", "virtual desktops multitasking"),
     // Pages
@@ -87,7 +88,7 @@ const ALSO: &[(&str, &str)] = &[
     ("tweaks", "sysctl performance"),
     ("windows", "hyprland"),
     ("notifications", "alerts toasts popups"),
-    ("system", "info information os"),
+    ("system", "info information os time"),
     // Monitor and hardware
     ("chart cpu.usage", "cpu high"),
     ("chart system.load", "average cpu slow busy"),
@@ -110,7 +111,7 @@ const ALSO: &[(&str, &str)] = &[
     ("hardware.processor", "cpu"),
     ("memory.total", "ram"),
     ("hardware.mainboard", "motherboard"),
-    ("hardware.bios", "bios uefi"),
+    ("hardware.bios", "uefi bios"),
     ("list hardware.graphics", "gpu card nvidia amd intel"),
     ("list accounts.groups", "membership member permissions rights access"),
     // Look
@@ -148,11 +149,11 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.gaps_in", "spacing"),
     ("windows.gaps_out", "spacing margin"),
     ("windows.border", "width thickness"),
-    ("windows.transparency", "opacity opaque glass see-through solid"),
+    ("windows.transparency", "transparent opacity opaque glass see-through solid"),
     ("windows.inactive_opacity", "transparency transparent"),
     ("notifications.do_not_disturb", "dnd silence mute focus no not showing missing popups"),
     ("notifications.show_recent", "history missed old past earlier"),
-    ("appearance.accent", "colour color highlight gtk"),
+    ("appearance.accent", "color colour highlight gtk"),
     ("themes", "palette colour light dark themes color scheme remove delete"),
     // Input
     ("input.sensitivity", "mouse pointer cursor fast slow sensitivity sensitive faster slower"),
@@ -164,7 +165,7 @@ const ALSO: &[(&str, &str)] = &[
     ("input.touchpad_natural_scroll", "direction reverse invert two finger trackpad wrong way backwards inverted"),
     ("input.tap_to_click", "trackpad"),
     ("input.disable_while_typing", "trackpad"),
-    ("list workspaces.layouts", "tiling dwindle scrolling floating"),
+    ("list workspaces.layouts", "dwindle tiling scrolling floating"),
     ("workspaces.swipe", "gestures trackpad"),
     ("list workspaces.rules", "display monitor screen assign keep open persistent"),
     ("input.layout", "language qwerty second another switch wrong"),
@@ -198,7 +199,7 @@ const ALSO: &[(&str, &str)] = &[
     ("network.sent", "data usage traffic"),
     ("network.received", "data usage traffic"),
     ("network.wifi_join", "password hidden ssid join"),
-    ("audio.output", "output speakers headphones headset earphones earbuds hdmi"),
+    ("audio.output", "speakers output headphones headset earphones earbuds hdmi"),
     ("audio.input", "input microphone headset"),
     ("audio.volume", "loud louder quiet quieter"),
     ("list audio.programs", "mixer app apps single each"),
@@ -208,10 +209,10 @@ const ALSO: &[(&str, &str)] = &[
     ("audio.restart", "no sound broken not working fix pipewire reset crackling"),
     ("audio.microphone_use", "mic listening spying privacy"),
     ("audio.test_microphone", "mic check try speak voice"),
-    ("audio.test", "speakers headphones try check hear no stereo left right"),
+    ("audio.test", "try speakers headphones check hear no stereo left right"),
     ("capture.text", "ocr recognize text recognition"),
     ("capture.qr", "barcode qrcode"),
-    ("capture.color", "color picker eyedropper hex hyprpicker"),
+    ("capture.color", "picker color eyedropper hex hyprpicker"),
     ("capture.screenshot_folder", "folder directory save location"),
     ("capture.recording_folder", "folder directory save location"),
     ("capture.screenshot_format", "jpg jpeg webp"),
@@ -281,11 +282,11 @@ const ALSO: &[(&str, &str)] = &[
         "system.formats",
         "locale region format 24 hour clock metric imperial miles kilometers decimal comma separator a4 letter first day week starts",
     ),
-    ("system.timezone", "location change daylight saving summer clock wrong"),
+    ("system.timezone", "time location change daylight saving summer clock wrong"),
     ("system.clock", "ntp time sync synchronize wrong"),
     ("system.network_time", "ntp time sync clock wrong"),
-    ("system.snapshot", "take backup"),
-    ("system.restore_snapshot", "backup recovery recover rollback roll undo update downgrade"),
+    ("system.snapshot", "backup take"),
+    ("system.restore_snapshot", "recovery backup recover rollback roll undo update downgrade"),
     ("system.kernel", "linux version"),
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
@@ -293,7 +294,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
     ("drivers.mesa", "opengl vulkan"),
-    ("omafile.save", "backup export transfer move sync new machine computer copy laptop pc"),
+    ("omafile.save", "export backup transfer move sync new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
     ("accounts.password", "change new login drive disk encryption luks"),
     ("accounts.picture", "avatar photo profile user"),
@@ -335,12 +336,15 @@ struct Place {
 }
 
 /// The words of a text as they are compared, and each two in a row as one: "Wi-Fi" is "wifi" too. Not what an
-/// address begins with, or `com.mitchellh.ghostty` would be found by "commit", nor a "system drive" by "systemd".
+/// address begins with, or `com.mitchellh.ghostty` would be found by "commit", nor a "system drive" by "systemd",
+/// the "time remaining" by "timer" and what is "past earlier" ones by "paste".
 fn words(text: &str) -> Vec<String> {
     let mut words = plain(text);
     let chance = |pair: &[String]| match pair[0].as_str() {
         "com" | "org" => true,
         "system" => pair[1].starts_with('d'),
+        "time" => pair[1].starts_with('r'),
+        "past" => pair[1].starts_with('e'),
         _ => false,
     };
     let pairs = words.windows(2).filter(|pair| !chance(pair));
@@ -372,7 +376,8 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
             found: Found { hub, key: None, label: hub.label(), section: "", thing: None },
             label: words(hub.label()),
             also: also(hub.slug()),
-            about: [words(hub.group().label()), words(hub.description())].concat(),
+            // What is shown "over time" has nothing to do with the time.
+            about: [words(hub.group().label()), words(&hub.description().replace("over time", ""))].concat(),
             closely: Vec::new(),
             page: Vec::new(),
         });
@@ -1017,10 +1022,12 @@ fn search(query: &[String], means: Means) -> Vec<Found> {
         .filter_map(|place| {
             // Whole words first: "ai" is what one page is about, and how "airpods" begins.
             let whole = query.iter().all(|asked| place.label.contains(asked) || place.also.contains(asked));
+            // Of several, the one that is mostly called so: a "timer" is a reminder before it is a schedule.
+            let mostly = matches!(query, [asked] if place.also.first() == Some(asked));
             let about = if named && place.found.key.is_some() { &place.closely } else { &place.about };
             let setting = place.found.key.is_some();
             let exact = setting && is_all_of(&place.label, query);
-            Some(((setting, !exact, rank(place, about, query, means)?, !whole), &place.found))
+            Some(((setting, !exact, rank(place, about, query, means)?, !whole, !mostly), &place.found))
         })
         .collect();
     // Pages come first. But a setting that is called just that is what is meant, rather than a page that only tells
@@ -1033,7 +1040,7 @@ fn search(query: &[String], means: Means) -> Vec<Found> {
             && found.iter().any(|(_, found)| **found == place.found)
     };
     let settings_first = !exact.is_empty() && !PLACES.iter().any(page_first);
-    found.sort_by_key(|((setting, no, fit, part), _)| (*setting != settings_first, *no, *fit, *part));
+    found.sort_by_key(|((setting, no, fit, part, other), _)| (*setting != settings_first, *no, *fit, *part, *other));
     // The list that a page is all about, by the same name, is no other place.
     let pages: Vec<_> = found.iter().filter(|(_, found)| found.key.is_none()).map(|(_, found)| found.hub).collect();
     let its_list = |found: &Found| {
@@ -1499,6 +1506,32 @@ mod tests {
         assert!(labels("save settings").contains(&"Save settings to a file"));
         // The page about the machine, not the first setting that tells about something.
         assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
+    }
+
+    /// Of several that a word finds alike, the one that is mostly called so comes first.
+    #[test]
+    fn what_a_word_mostly_means_comes_first() {
+        for (query, hub, label) in [
+            ("time", Hub::System, "System"),
+            ("timer", Hub::Notifications, "Add a reminder"),
+            ("set a timer", Hub::Notifications, "Add a reminder"),
+            ("version", Hub::System, "Omarchy version"),
+            ("reset", Hub::Changes, "Changes"),
+            ("encrypted", Hub::Security, "System drive encryption"),
+            ("transparent", Hub::Windows, "Window transparency"),
+            ("speakers", Hub::Sound, "Sound"),
+            ("backup", Hub::System, "Create a snapshot"),
+            ("loud", Hub::Sound, "Volume"),
+        ] {
+            let first = find(query).into_iter().next().map(|found| (found.hub, found.label));
+            assert_eq!(first, Some((hub, label)), "{query}");
+        }
+        let labels = |query| find(query).into_iter().map(|f| f.label).collect::<Vec<_>>();
+        assert_eq!(labels("time")[..2], ["System", "Time zone"]);
+        // Two words in a row are one, but not where that begins another word by chance.
+        assert!(!labels("timer").contains(&"Time remaining"));
+        assert_eq!(labels("paste"), ["Clipboard history"]);
+        assert_eq!(labels("darkmode")[0], "Dark mode");
     }
 
     /// The key is chosen in one place, and what it types is listed in another.

@@ -401,11 +401,12 @@ fn what_is_missing_is_found_last() {
         s.found().iter().filter(|f| f.key.is_some() && f.thing.is_none()).map(|f| f.name().to_string()).collect()
     };
     let before = names(&mut s, "time");
-    assert_eq!(before[0], "Time remaining");
+    let place = |all: &[String], name: &str| all.iter().position(|n| n == name).unwrap();
+    assert!(place(&before, "Time remaining") < place(&before, "Set the time automatically"), "{before:?}");
     s.metrics
         .put(Metric::BatteryTimeLeft, Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) });
     let after = names(&mut s, "time");
-    let at = |name: &str| after.iter().position(|n| n == name).unwrap();
+    let at = |name: &str| place(&after, name);
     assert!(
         at("Time zone") < at("Time remaining") && at("Set the time automatically") < at("Time remaining"),
         "{after:?}"

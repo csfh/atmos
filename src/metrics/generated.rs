@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "c701705d2190";
+pub const CATALOGUE: &str = "f5136cdb9434";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1409,6 +1409,7 @@ pub enum Action {
     AppearanceAddIconSet,
     AppearanceAddTheme,
     AppearanceAddWallpaper,
+    AppearanceBrowseThemes,
     AppearanceRemoveIconSet,
     AppearanceRemoveTheme,
     AppearanceRemoveWallpaper,
@@ -1517,6 +1518,7 @@ impl Action {
         Action::AppearanceAddIconSet,
         Action::AppearanceAddTheme,
         Action::AppearanceAddWallpaper,
+        Action::AppearanceBrowseThemes,
         Action::AppearanceRemoveIconSet,
         Action::AppearanceRemoveTheme,
         Action::AppearanceRemoveWallpaper,
@@ -1625,6 +1627,7 @@ impl Action {
             Action::AppearanceAddIconSet => "appearance.add_icon_set",
             Action::AppearanceAddTheme => "appearance.add_theme",
             Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
+            Action::AppearanceBrowseThemes => "appearance.browse_themes",
             Action::AppearanceRemoveIconSet => "appearance.remove_icon_set",
             Action::AppearanceRemoveTheme => "appearance.remove_theme",
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",

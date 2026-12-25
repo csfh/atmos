@@ -40,6 +40,9 @@ var (
 
 func init() {
 	addedThemes.offer("appearance.add_theme", "appearance.update_themes", "appearance.remove_theme", "slug", func(slug string) string { return slug })
+	Offer(Action{Name: "appearance.browse_themes", Run: func(h *Host, _ Args) (string, error) {
+		return "", h.Launch("xdg-open", "https://omarchy.org/themes/")
+	}})
 	addedIcons.offer("appearance.add_icon_set", "appearance.update_icon_sets", "appearance.remove_icon_set", "name", setFolder)
 }
 

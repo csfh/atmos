@@ -55,7 +55,7 @@ var changes = []change{
 	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
 	{"agents.connect", args{"id": "opencode", "on": true}}, {"agents.connect", args{"id": "agy", "on": true}}, {"agents.connect", args{"id": "muse", "on": false}},
 	{"apps.open", args{"id": "firefox"}},
-	{"appearance.add_theme", args{"address": "github.com/some/omarchy-blue-theme"}}, {"appearance.add_theme", args{"address": "x; reboot"}}, {"appearance.update_themes", args{}},
+	{"appearance.add_theme", args{"address": "github.com/some/omarchy-blue-theme"}}, {"appearance.add_theme", args{"address": "x; reboot"}}, {"appearance.update_themes", args{}}, {"appearance.browse_themes", args{}},
 	{"appearance.remove_theme", args{"slug": "dune"}}, {"appearance.remove_theme", args{"slug": "tokyo-night"}}, {"appearance.remove_theme", args{"slug": "../themes"}},
 	{"appearance.add_icon_set", args{"address": "github.com/some/omarchy-flat-icons"}}, {"appearance.update_icon_sets", args{}}, {"appearance.remove_icon_set", args{"name": "Soft Blue"}}, {"appearance.remove_icon_set", args{"name": "Papercraft"}},
 	{"apps.add_terminal", args{"name": "Dock", "command": "omarchy-dock --all"}},

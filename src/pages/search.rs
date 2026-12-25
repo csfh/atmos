@@ -110,6 +110,7 @@ const ALSO: &[(&str, &str)] = &[
     // Look
     ("wallpapers", "background picture image"),
     ("appearance.add_icon_set", "install download git icons"),
+    ("appearance.browse_themes", "website find more"),
     ("appearance.add_theme", "install download git themes"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
     ("dock.visibility", "launcher taskbar hide autohide missing gone hidden disappeared"),
@@ -939,6 +940,11 @@ fn rank(place: &Place, query: &[String], means: Means) -> Option<usize> {
     let has = |among: &[&Vec<String>], asked: &String| among.iter().any(|words| words.iter().any(|w| means(asked, w)));
     let all = |among: &[&Vec<String>]| query.iter().all(|asked| has(among, asked));
     let Place { label, also, about, page, .. } = place;
+    // "Themes" is the theme before what else has themes in its name.
+    let is = |(asked, word): (&String, &String)| asked == word || asked.strip_suffix('s') == Some(word);
+    if label.len() == query.len() && query.iter().zip(label).all(is) {
+        return Some(0);
+    }
     if label.first().is_some_and(|first| means(&query[0], first)) && all(&[label]) {
         return Some(0);
     }
@@ -1050,6 +1056,11 @@ mod tests {
         assert_eq!(first("remove the fingerprint"), Some((Hub::Security, "Fingerprint")));
         assert_eq!(first("stop recording"), Some((Hub::Capture, "Recording status")));
         assert_eq!(find("  ").len(), Hub::ALL.len());
+        // Many of a thing are still that thing.
+        for (query, label) in [("themes", "Theme"), ("theme", "Theme"), ("fonts", "Font"), ("borders", "Border")] {
+            let setting = find(query).into_iter().find(|found| found.key.is_some());
+            assert_eq!(setting.map(|found| found.label), Some(label), "{query}");
+        }
     }
 
     #[test]

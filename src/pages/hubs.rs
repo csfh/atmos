@@ -144,7 +144,8 @@ page! { FAVORITES "Favorite pages" [Item::Draw(Drawing::Favorites, &[])] }
 page! { APPEARANCE
     "Theme" [Item::Draw(Drawing::Themes, &[M::AppearanceTheme, M::AppearanceThemes])]
     "More themes" [
-        run(Action::AppearanceAddTheme, "Add a theme", "Downloads a theme from omarchy.org/themes or another address, and applies it. Opens in a terminal window.", "Add")
+        run(Action::AppearanceBrowseThemes, "Browse themes", "Opens omarchy.org/themes in your browser.", "Open").item(),
+        run(Action::AppearanceAddTheme, "Add a theme", "Downloads a theme from its Git address, and applies it. Opens in a terminal window.", "Add")
             .fields(&[Field::new("address", "Git address").long().example("github.com/name/theme")]).item(),
         run(Action::AppearanceUpdateThemes, "Update added themes", "Gets their latest versions in a terminal window.", "Update").item(),
     ]
@@ -161,7 +162,7 @@ page! { APPEARANCE
     ]
     "App icons" [Item::Draw(Drawing::IconSets, &[M::AppearanceIcons, M::AppearanceIconSets])]
     "More icon sets" [
-        run(Action::AppearanceAddIconSet, "Add an icon set", "Downloads an icon set from a Git address, and applies it. Opens in a terminal window.", "Add")
+        run(Action::AppearanceAddIconSet, "Add an icon set", "Downloads an icon set from its Git address, and applies it. Opens in a terminal window.", "Add")
             .fields(&[Field::new("address", "Git address").long().example("github.com/name/icons")]).item(),
         run(Action::AppearanceUpdateIconSets, "Update added icon sets", "Gets their latest versions in a terminal window.", "Update").item(),
     ]

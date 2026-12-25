@@ -567,6 +567,9 @@ refused: the address has to look like github.com/name/theme
 says: The themes are updated in a terminal window.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-theme-update
 
+## appearance.browse_themes []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open https://omarchy.org/themes/
+
 ## appearance.remove_theme [slug:dune]
 logs: Dune
 $ gio trash /home/user/.config/omarchy/themes/dune

@@ -1242,3 +1242,16 @@ fn a_service_tells_first_what_is_its_own() {
         assert_eq!(telling_first(about), want);
     }
 }
+
+/// A driver that has a version of its own tells it. Those of the kernel have none.
+#[test]
+fn a_driver_tells_its_version() {
+    let row = |address: &str, driver: &str, version: Option<&str>| json!({"address": address, "name": "Card", "driver": driver, "memory": null, "version": version});
+    let rows = [row("1", "amdgpu", None), row("2", "nvidia", Some("590.44.01")), row("3", "", None)];
+    let mut s = AppState::default();
+    let table = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::HardwareGraphics, serde_json::from_value(table).unwrap());
+    let said: Vec<_> = graphics_drivers(&s).into_iter().map(|e| (e.value, e.alert)).collect();
+    let want = [("amdgpu", false), ("nvidia 590.44.01", false), ("No driver", true)];
+    assert_eq!(said, want.map(|(value, alert)| (value.to_string(), alert)));
+}

@@ -17,6 +17,7 @@ pub fn is_of_use_elsewhere(metric: Metric) -> bool {
             | M::HardwareProcessor
             | M::HardwareMainboard
             | M::HardwareBios
+            | M::DriversMesa
             | M::SystemOmarchy
             | M::SystemKernel
             | M::AccountsUser

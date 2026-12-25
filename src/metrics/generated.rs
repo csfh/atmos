@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d00020024738";
+pub const CATALOGUE: &str = "b4c7537208e2";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -189,6 +189,8 @@ pub enum Metric {
     DockVisibility,
     /// `drivers.firmware`, a table
     DriversFirmware,
+    /// `drivers.mesa`, a fact
+    DriversMesa,
     /// `environment.variables`, a table
     EnvironmentVariables,
     /// `gpu.memory_used`, a timeseries
@@ -567,6 +569,7 @@ impl Metric {
         Metric::DockPosition,
         Metric::DockVisibility,
         Metric::DriversFirmware,
+        Metric::DriversMesa,
         Metric::EnvironmentVariables,
         Metric::GpuMemoryUsed,
         Metric::GpuPower,
@@ -786,6 +789,7 @@ impl Metric {
             Metric::DockPosition => "dock.position",
             Metric::DockVisibility => "dock.visibility",
             Metric::DriversFirmware => "drivers.firmware",
+            Metric::DriversMesa => "drivers.mesa",
             Metric::EnvironmentVariables => "environment.variables",
             Metric::GpuMemoryUsed => "gpu.memory_used",
             Metric::GpuPower => "gpu.power",
@@ -1006,6 +1010,7 @@ impl Metric {
             Metric::DockPosition => Kind::Choice,
             Metric::DockVisibility => Kind::Choice,
             Metric::DriversFirmware => Kind::Table,
+            Metric::DriversMesa => Kind::Fact,
             Metric::EnvironmentVariables => Kind::Table,
             Metric::GpuMemoryUsed => Kind::Timeseries,
             Metric::GpuPower => Kind::Timeseries,
@@ -2379,6 +2384,7 @@ pub struct HardwareGraphicsRow {
     pub name: String,
     pub driver: String,
     pub memory: Option<f64>,
+    pub version: Option<String>,
 }
 
 impl Row for HardwareGraphicsRow {

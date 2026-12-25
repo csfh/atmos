@@ -58,7 +58,7 @@ func init() {
 	})
 	Register(Table{
 		Name: "hardware.graphics", On: Every(time.Hour), Key: "address",
-		Columns: []Column{TextColumn("address"), TextColumn("name"), TextColumn("driver"), NumberColumn("memory", Bytes).Optional()},
+		Columns: []Column{TextColumn("address"), TextColumn("name"), TextColumn("driver"), NumberColumn("memory", Bytes).Optional(), TextColumn("version").Optional()},
 		Read: func(h *Host) ([]Row, error) {
 			rows := graphics(h)
 			if len(rows) == 0 {
@@ -67,6 +67,12 @@ func init() {
 			return rows, nil
 		},
 	})
+	Register(Fact{Name: "drivers.mesa", Read: func(h *Host) (string, error) {
+		if version := packageVersion(h, "mesa"); version != "" {
+			return version, nil
+		}
+		return "", Absent("not installed")
+	}})
 	Register(Table{
 		Name: "drivers.firmware", On: Every(6 * time.Hour), Key: "id",
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("version"), TextColumn("available")},
@@ -175,6 +181,10 @@ func graphicsFrom(h *Host, out string) []Row {
 			rows = append(rows, row)
 		} else if driver, ok := strings.CutPrefix(strings.TrimSpace(l), "Kernel driver in use: "); ok && len(rows) > 0 {
 			rows[len(rows)-1]["driver"] = driver
+			// Those of the kernel have none of their own.
+			if version, _ := trimmed(h, "/sys/module/"+strings.ReplaceAll(driver, "-", "_")+"/version"); version != "" {
+				rows[len(rows)-1]["version"] = version
+			}
 		}
 	}
 	return rows

@@ -193,6 +193,25 @@ func packageAbout(h *Host, name, version string) string {
 	return strings.TrimSpace(about)
 }
 
+// packageVersion is the version that a package has from its makers, without what the distribution adds: 26.3.1
+// of `mesa-1:26.3.1-3`. It is "" for one that isn't installed.
+func packageVersion(h *Host, name string) string {
+	installed, _ := h.List(packageFolder)
+	for _, folder := range installed {
+		// Neither mesa-utils nor lib32-mesa.
+		rest, ok := strings.CutPrefix(folder, name+"-")
+		if !ok || strings.Count(rest, "-") != 1 || !strings.ContainsAny(rest[:1], "0123456789") {
+			continue
+		}
+		version, _, _ := strings.Cut(rest, "-")
+		if _, own, ok := strings.Cut(version, ":"); ok {
+			version = own
+		}
+		return version
+	}
+	return ""
+}
+
 // listed reads what checkupdates prints. Those of `restarts` take effect after a restart.
 func listed(out string, restarts []string) []Row {
 	var rows []Row

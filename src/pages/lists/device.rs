@@ -29,7 +29,9 @@ pub fn graphics(s: &AppState) -> Vec<Entry> {
 pub fn graphics_drivers(s: &AppState) -> Vec<Entry> {
     entries(s, |r: HardwareGraphicsRow| {
         let none = r.driver.is_empty();
-        Entry::new(r.address, r.name).value(if none { "No driver".to_string() } else { r.driver }).alert(none)
+        let driver = if none { "No driver".to_string() } else { r.driver };
+        let driver = r.version.map_or(driver.clone(), |version| format!("{driver} {version}"));
+        Entry::new(r.address, r.name).value(driver).alert(none)
     })
 }
 

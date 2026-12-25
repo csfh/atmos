@@ -863,7 +863,8 @@ says: Saved to /home/user/atmos-report.md
   +- Theme: tokyo-night
   +- Restart needed: Yes, the kernel was updated
   +- Graphics: AMD Radeon RX 7600 (amdgpu)
-  +- Graphics: NVIDIA GeForce RTX 4060 Max-Q (nvidia)
+  +- Graphics: NVIDIA GeForce RTX 4060 Max-Q (nvidia 590.44.01)
+  +- Mesa: 26.3.1
   +- Display: 2256x1504@60 at scale 1.57
   +
   +## Problems

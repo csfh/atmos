@@ -449,7 +449,10 @@ page! { HARDWARE
 }
 
 page! { DRIVERS
-    "Graphics drivers" [list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").heads("Graphics card", Value("Driver")).item()]
+    "Graphics drivers" [
+        list(&[M::HardwareGraphics], lists::graphics_drivers, "No graphics card").heads("Graphics card", Value("Driver")).item(),
+        set(M::DriversMesa, "Mesa version", "Draws 3D graphics on AMD and Intel cards."),
+    ]
     "Firmware updates" [
         run(Action::DriversUpdateFirmware, "Update firmware", "Checks for new firmware and installs it. Opens in a terminal window.", "Update").item(),
         // Only what has an update is listed, whatever else could have one.

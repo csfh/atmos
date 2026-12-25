@@ -293,6 +293,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list system.channels", "stable release beta edge rc dev"),
     ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
+    ("drivers.mesa", "opengl vulkan"),
     ("omafile.save", "backup export transfer move sync new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
     ("accounts.password", "change new login drive disk encryption luks"),

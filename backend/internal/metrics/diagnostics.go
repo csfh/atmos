@@ -138,7 +138,14 @@ func report(h *Host) string {
 	graphics, _ := h.Value("hardware.graphics")
 	cards, _ := graphics.([]Row)
 	for _, c := range cards {
-		fmt.Fprintf(&b, "- Graphics: %v (%v)\n", c["name"], c["driver"])
+		driver := c["driver"]
+		if version := c["version"]; version != nil {
+			driver = fmt.Sprintf("%v %v", driver, version)
+		}
+		fmt.Fprintf(&b, "- Graphics: %v (%v)\n", c["name"], driver)
+	}
+	if version := packageVersion(h, "mesa"); version != "" {
+		fmt.Fprintf(&b, "- Mesa: %s\n", version)
 	}
 	displays, _ := h.Value("displays.connected")
 	screens, _ := displays.([]Row)

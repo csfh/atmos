@@ -198,6 +198,41 @@ fn shortcuts_with_the_keys_of_numbers_are_one_row() {
     }
 }
 
+/// Two hundred rows are easier to look through with headings. A search has none, and neither has a list that is all
+/// about the same.
+#[test]
+fn shortcuts_have_a_heading_for_each_group() {
+    let row = |keys: &str, does: &str, group: Option<&str>| json!({"id": keys, "keys": keys, "does": does, "also": "", "group": group});
+    let mut rows = vec![
+        row("AudioMute", "Mute", Some("media")),
+        row("Super + D", "Desks", None),
+        row("Super + Z", "New one of Omarchy", Some("unheard of")),
+        row("Super + Enter", "Terminal", Some("apps")),
+        row("Super + W", "Close window", Some("windows")),
+        json!({"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": "", "command": "foot"}),
+    ];
+    rows.extend((1..=6).map(|n| row(&format!("Super + {n}"), &format!("Switch to workspace {n}"), Some("windows"))));
+    let shown = |rows: &[serde_json::Value], query: &str| {
+        let mut s = machine(Hub::Keybindings);
+        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        *s.field("list keys.shortcuts") = rune::TextEdit::new(query);
+        let rt = app(s, (1040.0, 1600.0));
+        let of_list = |e: &rune::ElementInfo| e.path.contains("list keys.shortcuts ") && e.role == "heading";
+        let titles = rt.elements().into_iter().filter(of_list).filter_map(|e| e.text).collect::<Vec<_>>();
+        (titles, texts(&rt).iter().map(|text| plain(text)).collect::<Vec<_>>())
+    };
+    let (titles, all) = shown(&rows, "");
+    let want = ["Added shortcuts", "Windows and workspaces", "Apps", "Other shortcuts", "Special keys"];
+    assert_eq!(titles, want);
+    // The sidebar comes before it, and has some of these words too.
+    let at = |what: &str| all.iter().rposition(|text| text == what).unwrap_or_else(|| panic!("{what}: {all:?}"));
+    let order = ["Notes", want[1], "Close window", "Switch to workspace 1–6", want[2], "Terminal", want[3], "Desks"];
+    assert!(order.map(at).is_sorted(), "{all:?}");
+    assert!([want[3], "New one of Omarchy", want[4]].map(at).is_sorted(), "{all:?}");
+    assert!(shown(&rows, "workspace").0.is_empty());
+    assert!(shown(&rows[6..], "").0.is_empty(), "there is nothing to tell apart");
+}
+
 /// Two shortcuts for the same are told in one row, and found by either. What does more than its name says stays
 /// by itself.
 #[test]

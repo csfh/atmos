@@ -65,6 +65,10 @@ pub struct Entry {
     /// it did has failed.
     pub tells: Option<(Call, &'static [Action])>,
     pub series: Series,
+    /// The heading above it, where it is the first of a group. Who searches doesn't need any.
+    pub heading: Option<Box<Entry>>,
+    /// It is such a heading itself.
+    pub heads: bool,
     /// Everything it is searched by, in lower case, once it has been. Lists that stay from one
     /// frame to the next are searched in each of them.
     pub(super) sought: OnceCell<String>,
@@ -402,14 +406,14 @@ impl Entry {
     }
 }
 
-/// These with a single row for each series.
+/// These with a single row for each series, and below their headings.
 pub fn gathered(all: Vec<&Entry>) -> Vec<&Entry> {
     let row = |entry| match entry {
         &Entry { series: Series::Later, .. } => None,
         Entry { series: Series::First(row), .. } => Some(&**row),
         entry => Some(entry),
     };
-    all.into_iter().filter_map(row).collect()
+    all.into_iter().flat_map(|entry| entry.heading.as_deref().into_iter().chain(row(entry))).collect()
 }
 
 /// Tells entries with the same title apart: by what only some of them have in their detail, like

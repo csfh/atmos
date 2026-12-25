@@ -833,13 +833,15 @@ fn room(s: &AppState, list: &List) -> Room {
     if all.is_empty() && is_moot(s, list) {
         return Room::NONE;
     }
+    let searched = list.find.is_some() && all.len() > pages::SEARCHED;
+    let all = pages::gathered(all.iter().collect());
     let shown = if all.len() <= FIRST + 2 { all.len() } else { FIRST };
     /// The line between two rows of an entry. It is thinner on some screens, which matters little.
     const HAIR: f32 = 1.0;
     // Those that take measuring are as high as two lines, or a little higher.
     let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
     let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
-    if list.find.is_some() && all.len() > pages::SEARCHED {
+    if searched {
         heights.push(FIND);
     }
     if shown < all.len() {
@@ -999,10 +1001,16 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
 
 /// How high the rows of an entry are, lines between them included. None if that takes measuring.
 fn height(entry: &Entry, hair: f32) -> Option<f32> {
+    if entry.heads {
+        return Some(HEADING);
+    }
     let reason = entry.alert && entry.value.is_empty() && !entry.detail.is_empty();
     let picks = entry.settings() as f32 * (LOW_ROW + hair);
     (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
 }
+
+/// How high the heading of a group of rows is, with more room above it than below.
+const HEADING: f32 = 40.0;
 
 /// How high the row with the search of a list is.
 const FIND: f32 = CONTROL + 2.0 * space::S2;
@@ -1377,6 +1385,11 @@ fn sorting(p: Paint, key: &str, words: &'static str, now: bool, first: bool) -> 
 fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) -> Vec<El> {
     let (s, p, entry) = (u.s, u.p, entries[i]);
     let typed = beside.typed;
+    if entry.heads {
+        let words = text(&entry.title).key("heading").role("heading").level(3).font(type_::SECTION);
+        let line = row().key(safe(&format!("{list} {}", entry.key))).w_full().h(HEADING).px(ROW_PAD).pb(space::S2);
+        return vec![line.items_end().child(words.color(p.t.text_secondary))];
+    }
     // Devices and programs may tell no name. The buttons must still say what they are for.
     let title = if entry.title.trim().is_empty() { "No name" } else { entry.title.as_str() };
     let key = format!("{list} {}", entry.key);

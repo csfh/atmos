@@ -13,9 +13,34 @@ import (
 func init() {
 	Register(Table{
 		Name: "keys.shortcuts", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also"), TextColumn("command").Optional()},
+		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also"), TextColumn("command").Optional(), TextColumn("group").Optional()},
 		Read:    shortcuts,
 	})
+}
+
+// shortcutFiles are those with Omarchy's own shortcuts, and what each is about. What two of them have is about the
+// first, and those of other files are about nothing in particular.
+var shortcutFiles = []struct{ name, group string }{
+	{"clipboard", "clipboard"}, {"input-method", "language"}, {"tiling", "windows"}, {"utilities", "tools"},
+	{"dictation", "dictation"}, {"applications", "apps"}, {"media", "media"}, {"jis", "language"},
+}
+
+// shortcutGroups says what a shortcut is about, by what it does. Hyprland doesn't know, but the files say it word for
+// word, or with a number after it.
+func shortcutGroups(h *Host) func(does string) string {
+	groups := map[string]string{}
+	for _, file := range shortcutFiles {
+		// Without it, its shortcuts are only not told apart.
+		text, _ := h.Text(omarchyShare + "default/hypr/bindings/" + file.name + ".lua")
+		for part := range strings.SplitSeq(text, `"`) {
+			if _, had := groups[part]; !had {
+				groups[part] = file.group
+			}
+		}
+	}
+	return func(does string) string {
+		return cmp.Or(groups[does], groups[strings.TrimRight(does, "0123456789")])
+	}
 }
 
 // luaDispatcher is how Hyprland writes what a shortcut of a Lua configuration does. Its argument
@@ -73,6 +98,7 @@ func shortcuts(h *Host) ([]Row, error) {
 	together := map[press][]Row{}
 	var rows []Row
 	seen := map[string]int{}
+	group := shortcutGroups(h)
 	for _, b := range all {
 		does := cmp.Or(b.Description, dispatched(b.Dispatcher, b.Arg))
 		// The lid of a laptop is bound like a key, but is none.
@@ -105,6 +131,8 @@ func shortcuts(h *Host) ([]Row, error) {
 		row := Row{"id": id, "keys": text, "does": does, "also": ""}
 		if name, command, ok := ownShortcut(h, text); ok && name == does {
 			row["command"] = command
+		} else if about := group(does); about != "" {
+			row["group"] = about
 		}
 		rows = append(rows, row)
 		of := press{text, b.Submap, b.Release, b.LongPress}

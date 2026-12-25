@@ -133,11 +133,38 @@ fn last_key(keys: &str) -> &str {
     keys.rsplit(" + ").next().unwrap_or(keys)
 }
 
-/// What the desktop does for its keys. Those added here come first, and those that already show what they do
-/// last. Two shortcuts for the same are in one row, if there is room for both.
+/// What the shortcuts are about, in the order of their list. Those added here come first, and those with keys that
+/// already show what they do last.
+const GROUPS: [(&str, &str); 9] = [
+    ("added", "Added shortcuts"),
+    ("clipboard", "Clipboard"),
+    ("language", "Input language"),
+    ("windows", "Windows and workspaces"),
+    ("tools", "Menus and tools"),
+    ("dictation", "Dictation"),
+    ("apps", "Apps"),
+    ("other", "Other shortcuts"),
+    ("special", "Special keys"),
+];
+
+/// The place of a shortcut among [`GROUPS`].
+fn group(r: &KeysShortcutsRow) -> usize {
+    let special = media_key(last_key(&r.keys)).is_some() || r.group.as_deref() == Some("media");
+    let about = match r.command {
+        Some(_) => "added",
+        None if special => "special",
+        None => r.group.as_deref().unwrap_or("other"),
+    };
+    let at = |about| GROUPS.iter().position(|(name, _)| *name == about);
+    at(about).or_else(|| at("other")).unwrap_or_default()
+}
+
+/// What the desktop does for its keys. Two shortcuts for the same are in one row, if there is room for both.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<KeysShortcutsRow>();
-    all.sort_by_key(|r| (r.command.is_none(), media_key(last_key(&r.keys)).is_some()));
+    all.sort_by_key(group);
+    // Where each group begins that has a row of its own.
+    let mut begins: Vec<(usize, usize)> = Vec::new();
     let mut rows: Vec<Entry> = Vec::new();
     // Which row has one shortcut for this, and may get another.
     let mut single: HashMap<(String, String), usize> = HashMap::new();
@@ -147,7 +174,14 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         let sided = itself != key_name(last_key(&r.keys));
         let keys = r.keys.split(" + ").filter(|key| !sided || *key != itself).map(key_name);
         let keys = keys.collect::<Vec<_>>().join(" + ");
+        let of = group(&r);
+        let mut begin = |at: usize| {
+            if begins.last().is_none_or(|(last, _)| *last != of) {
+                begins.push((of, at));
+            }
+        };
         if let Some(command) = r.command {
+            begin(rows.len());
             rows.push(added_shortcut(Entry::new(r.id, r.does.clone()).keys(keys), r.keys, &r.does, &command));
             continue;
         }
@@ -159,11 +193,17 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
                 continue;
             }
         }
+        begin(rows.len());
         single.insert(what, rows.len());
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
         rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
     }
     gather(&mut rows);
+    // Of a single group there is nothing to tell apart.
+    for (of, at) in begins.iter().filter(|_| begins.len() > 1) {
+        let (name, title) = GROUPS[*of];
+        rows[*at].heading = Some(Box::new(Entry { heads: true, ..Entry::new(format!("heading {name}"), title) }));
+    }
     rows
 }
 

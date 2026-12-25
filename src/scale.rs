@@ -159,11 +159,14 @@ pub fn range(metric: Metric) -> String {
 }
 
 /// When a reminder comes, as atmosd takes it: the whole minutes until then, which are up to a day, or a time of the
-/// day such as "14:30". Otherwise what to type instead.
+/// day such as "14:30", or two such times where both can be meant. Otherwise what to type instead.
 pub fn reminder(text: &str) -> Result<String, String> {
     let text = text.trim().to_lowercase();
     if let Some((hour, minute)) = clock(&text) {
-        return Ok(format!("{hour:02}:{minute:02}"));
+        let written = |hour: u32| format!("{hour:02}:{minute:02}");
+        // "2:30" may be in the afternoon too. atmosd knows whether the clock here has one.
+        let either = (1..=12).contains(&hour) && !text.starts_with('0') && !text.ends_with('m');
+        return Ok(if either { [hour, (hour + 12) % 24].map(written).join("|") } else { written(hour) });
     }
     let Some(seconds) = time(&text).filter(|s| s.is_finite()) else {
         return Err("Type a time, such as 30 min, 1 h 20 min, or 14:30".into());
@@ -279,7 +282,10 @@ mod tests {
             ("90 s", "2"),
             ("24 h", "1440"),
             ("14:30", "14:30"),
-            (" 9:05", "09:05"),
+            (" 9:05", "09:05|21:05"),
+            ("12:30", "12:30|00:30"),
+            ("09:05", "09:05"),
+            ("9:05 am", "09:05"),
             ("0:00", "00:00"),
             ("2:30 PM", "14:30"),
             ("2pm", "14:00"),

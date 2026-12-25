@@ -916,8 +916,7 @@ fn a_reminder_needs_only_its_time() {
 /// The new one is marked, also where another has the same message or it has none.
 #[test]
 fn a_new_reminder_is_marked_in_the_list() {
-    let row =
-        |unit: &str, message: &str| json!({"unit": unit, "message": message, "left": 300, "at": 1_798_170_300_000_i64});
+    let row = |unit: &str, message: &str| json!({"unit": unit, "message": message, "left": 300, "at": 1_798_170_300_000_i64, "clock": "8:25 AM"});
     let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     let mut rows = vec![row("a", "Tea"), row("b", "90 minute reminder")];

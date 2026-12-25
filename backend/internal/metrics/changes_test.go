@@ -83,7 +83,7 @@ var changes = []change{
 	{"drivers.update_firmware", args{}},
 	{"environment.set", args{"name": "MOZ_LOG", "value": `a "b" \c`}}, {"environment.remove", args{"name": "OMARCHY_SCREENSHOT_DIR"}}, {"environment.edit", args{"name": "EDITOR"}},
 	{"idle.show_screensaver", args{}}, {"idle.edit_screensaver", args{}}, {"idle.draw_screensaver", args{"file": "/data/me.png"}}, {"idle.restore_screensaver", args{}},
-	{"notifications.add_reminder", args{"time": "05", "message": "Check the oven"}}, {"notifications.add_reminder", args{"time": "90"}}, {"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000"}},
+	{"notifications.add_reminder", args{"time": "05", "message": "Check the oven"}}, {"notifications.add_reminder", args{"time": "90"}}, {"notifications.add_reminder", args{"time": "02:30|14:30"}}, {"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000"}},
 	{"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000", "message": "Check the oven", "at": 1798170300000.0}},
 	{"notifications.cancel_reminder", args{"unit": "omarchy-reminder-9m-1798169740", "message": "Check the oven", "at": 1798170260000.0}},
 	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.remove", args{"path": "font-set.d/show.sample"}}, {"hooks.add", args{"event": "post-boot", "file": "~/.config/omarchy/hooks/theme-set"}}, {"hooks.add", args{"event": "../x", "file": "~/.bashrc"}}, {"hooks.remove", args{"path": "../omarchy.json"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},

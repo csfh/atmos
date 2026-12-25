@@ -55,3 +55,29 @@ func TestAReminderComesBackForItsOwnTime(t *testing.T) {
 		}
 	}
 }
+
+// "2:30" is the next one on a clock of twelve hours, and in the night on one of twenty-four.
+func TestAReminderKnowsTheAfternoon(t *testing.T) {
+	now := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		times  string
+		twelve bool
+		want   int
+	}{
+		{"02:30|14:30", true, 90},
+		{"02:30|14:30", false, 13*60 + 30},
+		{"11:00|23:00", true, 10 * 60},
+		{"12:15|00:15", true, 11*60 + 15},
+		{"14:30", true, 90},
+		{"02:30", true, 13*60 + 30},
+	} {
+		if got, ok := untilNext(now, c.times, c.twelve); !ok || got != c.want {
+			t.Errorf("%s, %v: %d minutes, want %d", c.times, c.twelve, got, c.want)
+		}
+	}
+	for _, wrong := range []string{"", "soon", "24:30", "02:30|soon"} {
+		if _, ok := untilNext(now, wrong, true); ok {
+			t.Errorf("%q is no time", wrong)
+		}
+	}
+}

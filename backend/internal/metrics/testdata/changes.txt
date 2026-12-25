@@ -1045,6 +1045,9 @@ $ omarchy-reminder 5 Check the oven
 ## notifications.add_reminder [time:90]
 $ omarchy-reminder 90
 
+## notifications.add_reminder [time:02:30|14:30]
+$ omarchy-reminder 150
+
 ## notifications.cancel_reminder [unit:omarchy-reminder-5m-1798170000]
 $ systemctl --user stop omarchy-reminder-5m-1798170000.timer
 $ omarchy-shell -q omarchy.indicators refresh

@@ -23,7 +23,7 @@ const longestReminder = 24 * 60
 func init() {
 	Register(Table{
 		Name: "notifications.reminders", On: Every(5 * time.Second), Key: "unit",
-		Columns: []Column{TextColumn("unit"), TextColumn("message"), NumberColumn("left", Seconds), NumberColumn("at", Moment)},
+		Columns: []Column{TextColumn("unit"), TextColumn("message"), NumberColumn("left", Seconds), NumberColumn("at", Moment), TextColumn("clock")},
 		Read:    reminders,
 	})
 	Offer(Action{Name: "notifications.add_reminder", Takes: []Column{TextColumn("time"), TextColumn("message").Optional()}, Run: addReminder})
@@ -45,11 +45,23 @@ func reminders(h *Host) ([]Row, error) {
 		return nil, err
 	}
 	rows := []Row{}
+	zone, shown := timeZone(h), "15:04"
+	if twelveHours(h) {
+		shown = "3:04 PM"
+	}
 	for _, r := range all.Reminders {
+		at := time.Unix(int64(r.At), 0).In(zone)
 		// In whole minutes, as it was set, it changes no more often than somebody would look.
-		rows = append(rows, Row{"unit": r.Unit, "message": r.Label, "left": math.Ceil(r.Left/60) * 60, "at": r.At * 1000})
+		rows = append(rows, Row{"unit": r.Unit, "message": r.Label, "left": math.Ceil(r.Left/60) * 60, "at": r.At * 1000, "clock": at.Format(shown)})
 	}
 	return rows, nil
+}
+
+// twelveHours is whether the clock of the bar has a morning and an afternoon.
+func twelveHours(h *Host) bool {
+	format, _ := h.Value("bar.clock")
+	text, _ := format.(string)
+	return strings.Contains(strings.ToUpper(text), "AP")
 }
 
 // addReminder sets one for some minutes from now, or for a time of the day such as "14:30". One that was canceled
@@ -64,8 +76,8 @@ func addReminder(h *Host, a Args) (string, error) {
 		if minutes = wholeMinutes(time.Unix(at, 0).Sub(h.Now)); minutes < 1 {
 			return "", errors.New("the time of that reminder is over")
 		}
-	} else if clock, wrong := time.Parse("15:04", a.Text("time")); wrong == nil {
-		minutes = minutesUntil(h.Now.In(timeZone(h)), clock)
+	} else if until, right := untilNext(h.Now.In(timeZone(h)), a.Text("time"), twelveHours(h)); right {
+		minutes = until
 	} else if err != nil || minutes < 1 || minutes > longestReminder {
 		return "", errors.New("the time must be from 1 to 1440 minutes, or one of the day such as 14:30")
 	}
@@ -79,6 +91,26 @@ func addReminder(h *Host, a Args) (string, error) {
 // wholeMinutes are what Omarchy counts in, rather a little late than early.
 func wholeMinutes(d time.Duration) int {
 	return int(math.Ceil(d.Minutes()))
+}
+
+// untilNext is how many minutes there are until a time such as "14:30". What was typed as "2:30" comes as
+// "02:30|14:30": on a clock of twelve hours it is the one that comes first, and on others only the first can be meant.
+func untilNext(now time.Time, times string, twelve bool) (int, bool) {
+	all := strings.Split(times, "|")
+	if !twelve {
+		all = all[:1]
+	}
+	least := 0
+	for _, one := range all {
+		clock, err := time.Parse("15:04", one)
+		if err != nil {
+			return 0, false
+		}
+		if until := minutesUntil(now, clock); least == 0 || until < least {
+			least = until
+		}
+	}
+	return least, true
 }
 
 // minutesUntil the clock shows a time, which is tomorrow's once it was today.

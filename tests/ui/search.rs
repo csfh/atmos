@@ -1147,7 +1147,7 @@ fn a_setting_found_says_why() {
         ("programs", "tweaks.swappiness", "…values keep programs in…"),
         ("programs", "power.lock", "Your programs keep running"),
         // By its section, which has no room beside the page.
-        ("borders", "windows.gaps_in", "Gaps, borders, and corners"),
+        ("effects", "windows.shadow", "Layout and effects"),
         // By its name.
         ("swappiness", "tweaks.swappiness", "Tweaks"),
         ("updates", "system.restart_needed", "System / Updates"),

@@ -117,7 +117,7 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.wallpaper_intros", "background animation animated moving wallpaper startup"),
     ("appearance.dark", "light mode theme"),
     ("appearance.text_size", "font size bigger larger tiny small everything"),
-    ("appearance.font", "typeface fonts family monospace"),
+    ("appearance.font", "typeface fonts text family monospace"),
     ("system.boot_colors", "plymouth splash"),
     ("displays.night_light", "blue light mode eye strain redshift warm sunset sunrise yellow orange tint screen"),
     ("displays.night_light_schedule", "automatic automatically timer sunset sunrise"),
@@ -283,6 +283,9 @@ struct Place {
     also: Vec<String>,
     /// What stands around it: its hint, its section and its buttons.
     about: Vec<String>,
+    /// The same without a section that is called by several things, such as "Lock, suspend, and shut down". Each
+    /// of its settings is only one of them.
+    closely: Vec<String>,
     /// The name of its page, which narrows a search but finds nothing alone.
     page: Vec<String>,
 }
@@ -319,9 +322,12 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
             label: words(hub.label()),
             also: also(hub.slug()),
             about: [words(hub.group().label()), words(hub.description())].concat(),
+            closely: Vec::new(),
             page: Vec::new(),
         });
         for section in of(hub) {
+            let titled = words(section.title);
+            let closely = if section.title.contains(" and ") { Vec::new() } else { titled.clone() };
             for item in section.items {
                 let (label, hint) = match item {
                     Item::Set(_, label, hint) | Item::With(_, label, hint, _) => (*label, *hint),
@@ -338,9 +344,9 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
                 if !told.insert((hub, label)) {
                     continue;
                 }
-                let mut about = [words(section.title), words(&what_it_is(hint))].concat();
+                let mut own = words(&what_it_is(hint));
                 // What its buttons do is found too.
-                about.extend(item.runs().iter().flat_map(|run| words(run.label)));
+                own.extend(item.runs().iter().flat_map(|run| words(run.label)));
                 let key = match item {
                     // What is drawn has rows of its own.
                     Item::Draw(drawing, _) => drawing.chooses().map(|(.., place)| place.into()).unwrap_or_default(),
@@ -349,7 +355,8 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
                 places.push(Place {
                     label: words(label),
                     also: also(&key),
-                    about,
+                    about: [&titled[..], &own].concat(),
+                    closely: [&closely[..], &own].concat(),
                     page: words(hub.label()),
                     found: Found { hub, key: Some(key.clone()), label, section: section.title, thing: None },
                 });
@@ -361,7 +368,8 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
                     places.push(Place {
                         label: words(label),
                         also: also(&key),
-                        about: words(section.title),
+                        about: titled.clone(),
+                        closely: closely.clone(),
                         page: words(hub.label()),
                         found: Found { hub, key: Some(key), label, section: section.title, thing: None },
                     });
@@ -826,12 +834,16 @@ fn joined(words: &[String]) -> Vec<String> {
 }
 
 fn search(query: &[String], means: Means) -> Vec<Found> {
+    let named = PLACES.iter().any(|place| {
+        place.found.key.is_some() && rank(place, &place.closely, query, means).is_some_and(|rank| rank <= 1)
+    });
     let mut found: Vec<_> = PLACES
         .iter()
         .filter_map(|place| {
             // Whole words first: "ai" is what one page is about, and how "airpods" begins.
             let whole = query.iter().all(|asked| place.label.contains(asked) || place.also.contains(asked));
-            Some(((place.found.key.is_some(), rank(place, query, means)?, !whole), &place.found))
+            let about = if named && place.found.key.is_some() { &place.closely } else { &place.about };
+            Some(((place.found.key.is_some(), rank(place, about, query, means)?, !whole), &place.found))
         })
         .collect();
     found.sort_by_key(|(rank, _)| *rank);
@@ -944,10 +956,10 @@ fn run_together(name: &str, asked: &str) -> Option<(usize, usize)> {
 }
 
 /// How well a place fits, from 0. None when it doesn't.
-fn rank(place: &Place, query: &[String], means: Means) -> Option<usize> {
+fn rank(place: &Place, about: &Vec<String>, query: &[String], means: Means) -> Option<usize> {
     let has = |among: &[&Vec<String>], asked: &String| among.iter().any(|words| words.iter().any(|w| means(asked, w)));
     let all = |among: &[&Vec<String>]| query.iter().all(|asked| has(among, asked));
-    let Place { label, also, about, page, .. } = place;
+    let Place { label, also, page, .. } = place;
     // "Themes" is the theme before what else has themes in its name.
     let is = |(asked, word): (&String, &String)| asked == word || asked.strip_suffix('s') == Some(word);
     if label.len() == query.len() && query.iter().zip(label).all(is) {
@@ -1069,6 +1081,18 @@ mod tests {
             let setting = find(query).into_iter().find(|found| found.key.is_some());
             assert_eq!(setting.map(|found| found.label), Some(label), "{query}");
         }
+    }
+
+    /// "Lock, suspend, and shut down" is where to log out, and logging out is none of them.
+    #[test]
+    fn a_section_of_several_things_tells_little_of_each() {
+        let labels = |query| find(query).iter().map(|found| found.label).collect::<Vec<_>>();
+        assert!(!labels("suspend").contains(&"Log out"), "{:?}", labels("suspend"));
+        assert!(!labels("layout").contains(&"Shadows"), "{:?}", labels("layout"));
+        // Nothing is called so.
+        assert!(labels("effects").contains(&"Shadows"), "{:?}", labels("effects"));
+        // This section is about one thing.
+        assert!(labels("keyboard").contains(&"Repeat rate"), "{:?}", labels("keyboard"));
     }
 
     #[test]

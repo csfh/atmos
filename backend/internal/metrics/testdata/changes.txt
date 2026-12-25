@@ -1443,6 +1443,22 @@ logs: Workspace 4
   +
   +require("hypr.atmos")
 
+## workspaces.set_layout [layout:floating workspace:2]
+logs: Workspace 2: Floating
+$ omarchy-restart-hyprctl
+$ omarchy-shell -q omarchy.workspaces refresh
+$ omarchy-shell -q omarchy.dock refresh
+/home/user/.local/state/omarchy/workspace-layouts/2.lua
+  +o.workspace_mode({ workspace = "2", mode = "floating" })
+
+## workspaces.set_layout [layout:default workspace:3]
+logs: Workspace 3: Default
+$ omarchy-restart-hyprctl
+$ omarchy-shell -q omarchy.workspaces refresh
+$ omarchy-shell -q omarchy.dock refresh
+/home/user/.local/state/omarchy/workspace-layouts/3.lua
+  -o.workspace_mode({ workspace = "3", mode = "scrolling" })
+
 ## accounts.full_name a:b
 refused: a name can have up to 100 characters, without colons, commas, or equals signs
 
@@ -1454,6 +1470,12 @@ refused: the value must be from 0 to 40
 
 ## power.profile warp
 refused: "warp" is not one of the options
+
+## workspaces.set_layout [layout:floating workspace:../x]
+refused: only a workspace with a number can have a layout of its own
+
+## workspaces.set_layout [layout:master workspace:2]
+refused: there is no layout called master
 
 ## notifications.add_reminder [minutes:soon]
 refused: the minutes must be a whole number from 1 to 1440

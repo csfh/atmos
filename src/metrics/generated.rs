@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "b349cf061f6b";
+pub const CATALOGUE: &str = "1e4a33381721";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -397,6 +397,8 @@ pub enum Metric {
     WindowsTransparency,
     /// `workspaces.back_and_forth`, a toggle
     WorkspacesBackAndForth,
+    /// `workspaces.layouts`, a table
+    WorkspacesLayouts,
     /// `workspaces.open`, a table
     WorkspacesOpen,
     /// `workspaces.rules`, a table
@@ -633,6 +635,7 @@ impl Metric {
         Metric::WindowsSingleSquare,
         Metric::WindowsTransparency,
         Metric::WorkspacesBackAndForth,
+        Metric::WorkspacesLayouts,
         Metric::WorkspacesOpen,
         Metric::WorkspacesRules,
         Metric::WorkspacesSwipe,
@@ -833,6 +836,7 @@ impl Metric {
             Metric::WindowsSingleSquare => "windows.single_square",
             Metric::WindowsTransparency => "windows.transparency",
             Metric::WorkspacesBackAndForth => "workspaces.back_and_forth",
+            Metric::WorkspacesLayouts => "workspaces.layouts",
             Metric::WorkspacesOpen => "workspaces.open",
             Metric::WorkspacesRules => "workspaces.rules",
             Metric::WorkspacesSwipe => "workspaces.swipe",
@@ -1034,6 +1038,7 @@ impl Metric {
             Metric::WindowsSingleSquare => Kind::Toggle,
             Metric::WindowsTransparency => Kind::Choice,
             Metric::WorkspacesBackAndForth => Kind::Toggle,
+            Metric::WorkspacesLayouts => Kind::Table,
             Metric::WorkspacesOpen => Kind::Table,
             Metric::WorkspacesRules => Kind::Table,
             Metric::WorkspacesSwipe => Kind::Toggle,
@@ -1540,6 +1545,7 @@ pub enum Action {
     SystemUpdate,
     WorkspacesAssign,
     WorkspacesRelease,
+    WorkspacesSetLayout,
 }
 
 impl Action {
@@ -1657,6 +1663,7 @@ impl Action {
         Action::SystemUpdate,
         Action::WorkspacesAssign,
         Action::WorkspacesRelease,
+        Action::WorkspacesSetLayout,
     ];
 
     pub fn name(self) -> &'static str {
@@ -1774,6 +1781,7 @@ impl Action {
             Action::SystemUpdate => "system.update",
             Action::WorkspacesAssign => "workspaces.assign",
             Action::WorkspacesRelease => "workspaces.release",
+            Action::WorkspacesSetLayout => "workspaces.set_layout",
         }
     }
 
@@ -1845,6 +1853,7 @@ impl Action {
             Action::SystemSetChannel => &[("channel", "text", true)],
             Action::WorkspacesAssign => &[("workspace", "text", true), ("display", "text", true), ("persistent", "flag", true)],
             Action::WorkspacesRelease => &[("workspace", "text", true)],
+            Action::WorkspacesSetLayout => &[("workspace", "text", true), ("layout", "text", true)],
             _ => &[],
         }
     }
@@ -2382,6 +2391,17 @@ pub struct SystemProcessesRow {
 
 impl Row for SystemProcessesRow {
     const METRIC: Metric = Metric::SystemProcesses;
+}
+
+/// A row of `workspaces.layouts`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct WorkspacesLayoutsRow {
+    pub workspace: String,
+    pub layout: String,
+}
+
+impl Row for WorkspacesLayoutsRow {
+    const METRIC: Metric = Metric::WorkspacesLayouts;
 }
 
 /// A row of `workspaces.open`.

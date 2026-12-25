@@ -682,6 +682,30 @@ fn twin_displays_are_told_apart() {
     assert!(texts(&rt).iter().any(|t| t.starts_with("Brightness") && t.contains("DP-2")), "{:?}", texts(&rt));
 }
 
+/// A workspace has a layout of its own until it is given the default again, and one above ten is there only then.
+#[test]
+fn a_workspace_has_a_layout_of_its_own() {
+    let mut s = machine(Hub::Windows);
+    let rows = json!({"state": "ok", "rows": [{"workspace": "12", "layout": "floating"}, {"workspace": "3", "layout": "scrolling"}]});
+    s.metrics.put(Metric::WorkspacesLayouts, serde_json::from_value(rows).unwrap());
+    let mut rt = app(s, (1040.0, 2400.0));
+    let shown: Vec<_> = texts(&rt).iter().map(|t| plain(t)).filter(|t| t.starts_with("Workspace ")).collect();
+    assert_eq!((shown.len(), shown[2].as_str(), shown[10].as_str()), (11, "Workspace 3", "Workspace 12"));
+    let set = |layout: &str| json!({"op": "actions.run", "key": "workspaces.set_layout", "value": {"workspace": "3", "layout": layout}});
+    press(&mut rt, "list workspaces.layouts 3 Tiling layout-trigger");
+    press(&mut rt, "option-default");
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), set("default"));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.tell(1.0);
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.invalidate();
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt), set("scrolling"));
+}
+
 /// The display of a workspace is chosen for good: one that is kept when empty stays so, what fails is
 /// said in its row, and all of it can be taken back.
 #[test]

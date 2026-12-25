@@ -99,9 +99,11 @@ var changes = []change{
 	{"system.snapshot", args{}}, {"system.restore_snapshot", args{}}, {"system.update", args{}},
 	{"system.set_channel", args{"channel": "edge"}}, {"system.set_channel", args{"channel": "stable"}}, {"system.set_channel", args{"channel": "dev"}},
 	{"workspaces.assign", args{"workspace": "2", "display": "eDP-1", "persistent": false}}, {"workspaces.release", args{"workspace": "4"}},
+	{"workspaces.set_layout", args{"workspace": "2", "layout": "floating"}}, {"workspaces.set_layout", args{"workspace": "3", "layout": "default"}},
 
 	// What must be refused, before anything runs.
 	{"accounts.full_name", "a:b"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
+	{"workspaces.set_layout", args{"workspace": "../x", "layout": "floating"}}, {"workspaces.set_layout", args{"workspace": "2", "layout": "master"}},
 	{"notifications.add_reminder", args{"minutes": "soon"}}, {"notifications.add_reminder", args{"minutes": "0"}}, {"notifications.cancel_reminder", args{"unit": "atmosd"}},
 	{"idle.draw_screensaver", args{"file": "/etc/passwd"}}, {"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},
 	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/gone.jpg"}}, {"appearance.add_wallpaper", args{"file": "/data/text.png"}},

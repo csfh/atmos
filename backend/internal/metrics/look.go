@@ -194,7 +194,7 @@ func init() {
 		Read: func(h *Host) (float64, error) { a, err := hyprOption(h, "decoration.rounding"); return a.number(), err },
 	})
 	Register(Choice{
-		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: []string{"dwindle", "scrolling", "floating"},
+		Name: "windows.layout", On: Every(polled), Keep: NoHistory, Options: layouts,
 		Others: true, // Hyprland has more
 		Read: func(h *Host) (string, error) {
 			const chosen = omarchyState + "workspace-layouts/default.lua"

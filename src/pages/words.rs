@@ -229,6 +229,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::ServicesStart => (Hub::Services, "Started"),
         A::ServicesStop => (Hub::Services, "Stopped"),
         A::WorkspacesAssign => (Hub::Workspaces, "Display assigned"),
+        A::WorkspacesSetLayout => (Hub::Windows, "Tiling layout"),
         A::WorkspacesRelease => (Hub::Workspaces, "Display unassigned"),
         _ => return None,
     })

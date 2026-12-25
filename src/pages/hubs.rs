@@ -210,6 +210,10 @@ page! { WINDOWS
         set(M::WindowsDimInactive, "Dim other windows", "Darkens every window except the active one."),
         set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is fully opaque."),
     ]
+    "Tiling layout for each workspace" [
+        Item::Note("Default is the tiling layout chosen above."),
+        list(&[M::WorkspacesLayouts], lists::layouts, "No workspaces").item(),
+    ]
     "Related" [Item::Link(Hub::Workspaces), Item::Link(Hub::Accessibility)]
 }
 

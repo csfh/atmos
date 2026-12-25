@@ -409,6 +409,7 @@ impl Call {
             Action::ServicesEnable | Action::ServicesDisable => format!("services at start {:?}", self.args),
             // Its file has another name while it is off.
             Action::HooksSet => format!("hook {}", of.as_str()?.trim_end_matches(".sample")),
+            Action::WorkspacesSetLayout => format!("layout {of}"),
             Action::WorkspacesAssign | Action::WorkspacesRelease => format!("workspace {of}"),
             // There is one menu for all of them.
             Action::DockPin => self.action.name().into(),

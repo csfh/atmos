@@ -156,6 +156,7 @@ const ALSO: &[(&str, &str)] = &[
     ("input.touchpad_natural_scroll", "direction reverse invert two finger trackpad wrong way backwards inverted"),
     ("input.tap_to_click", "trackpad"),
     ("input.disable_while_typing", "trackpad"),
+    ("list workspaces.layouts", "tiling dwindle scrolling floating"),
     ("workspaces.swipe", "gestures trackpad"),
     ("input.layout", "language qwerty second another switch wrong"),
     ("input.caps_lock", "compose escape ctrl control accented letters characters umlauts symbols euro sign"),

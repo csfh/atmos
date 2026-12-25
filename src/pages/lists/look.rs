@@ -6,7 +6,7 @@ use super::overview::setting;
 use super::{entries, joined};
 use crate::metrics::{
     Action, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
-    WorkspacesOpenRow, WorkspacesRulesRow,
+    WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
 use crate::pages::{Button, Entry, Pick, Slide};
 use crate::state::{AppState, Lever};
@@ -321,6 +321,31 @@ pub fn profiles(s: &AppState) -> Vec<Entry> {
         };
         entry.button(asks("Remove", Action::ProfilesRemove, "The profile is deleted. Your settings stay as they are."))
     })
+}
+
+/// The layout of each workspace. Those above ten are there once they have one of their own.
+pub fn layouts(s: &AppState) -> Vec<Entry> {
+    const DEFAULT: &str = "default";
+    let own = s.metrics.table::<WorkspacesLayoutsRow>();
+    let mut numbers: Vec<u32> = (1..=10).chain(own.iter().filter_map(|r| r.workspace.parse().ok())).collect();
+    numbers.sort_unstable();
+    numbers.dedup();
+    let entry = |number: u32| {
+        let name = number.to_string();
+        let set = |workspace: &str| Call::new(Action::WorkspacesSetLayout).with("workspace", workspace);
+        let chosen = s.metrics.asked(&set(&name)).and_then(|call| call.args.last()?.1.as_str());
+        let saved = own.iter().find(|r| r.workspace == name).map(|r| r.layout.as_str());
+        let now = chosen.or(saved).unwrap_or(DEFAULT).to_string();
+        let all = [DEFAULT, "dwindle", "scrolling", "floating"];
+        Entry::new(name.clone(), format!("Workspace {name}")).pick(Pick {
+            label: "Tiling layout",
+            now,
+            options: all.map(|layout| Offered::new(layout, crate::pages::titled(layout))).into(),
+            choose: Rc::new(move |layout| set(&name).with("layout", layout)),
+            goes_back: true,
+        })
+    };
+    numbers.into_iter().map(entry).collect()
 }
 
 /// What is to come, the next one first.

@@ -62,7 +62,7 @@
   "disk.read": {"values":{"":1024000}},
   "disk.written": {"values":{"":25600}},
   "disks.drives": {"rows":[{"device":"nvme0n1","ejects":false,"health":"Good","hours":900,"kind":"NVMe SSD","model":"Fast One","size":2000,"temperature":43},{"device":"sda","ejects":false,"health":"Failing","hours":2,"kind":"Hard disk","model":"Old","size":900,"temperature":30},{"device":"sdc","ejects":true,"health":"It doesn't say","kind":"USB","model":"Ultra","size":64000000000}]},
-  "disks.mounted": {"rows":[{"device":"/dev/mapper/root","free":600,"kind":"btrfs","path":"/","size":1000,"used":380},{"device":"/dev/nvme0n1p1","free":400,"kind":"vfat","path":"/boot","size":500,"used":100},{"device":"/dev/sda1","free":10,"kind":"exfat","path":"/run/media/user/My stick","size":900,"used":890}]},
+  "disks.mounted": {"rows":[{"device":"/dev/mapper/root","explorable":true,"free":600,"kind":"btrfs","path":"/","size":1000,"used":380},{"device":"/dev/nvme0n1p1","free":400,"kind":"vfat","path":"/boot","size":500,"used":100},{"device":"/dev/sda1","explorable":true,"free":10,"kind":"exfat","path":"/run/media/user/My stick","size":900,"used":890}]},
   "displays.brightness": {"values":{"":62}},
   "displays.connected": {"rows":[{"focused":true,"height":960,"mode":"2256x1504@60","modes":"2256x1504@60 2256x1504@48 1920x1080@60","name":"eDP-1","on":true,"rotation":"0","scale":1.57,"scales":"1 1.33 1.57 1.6 2 2.67 3.13","title":"Built-in display","width":1440,"x":0,"y":0}]},
   "displays.light": {},

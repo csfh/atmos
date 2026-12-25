@@ -48,6 +48,8 @@ pub struct Entry {
     pub picks: Vec<Pick>,
     pub slide: Option<Slide>,
     pub buttons: Vec<Button>,
+    /// What only the menu of its row offers.
+    pub aside: Option<Button>,
     /// It is an app that can be added to the dock, or removed from it, with a right-click.
     pub docks: bool,
     /// It can be moved among those of its list that can be, too.
@@ -338,7 +340,7 @@ impl Entry {
             .tells
             .iter()
             .flat_map(|(call, all)| all.iter().map(|&action| Call { action, args: call.args.clone() }.key()));
-        told.chain(switch).chain(picks).chain(slide).chain(self.buttons.iter().map(Button::key))
+        told.chain(switch).chain(picks).chain(slide).chain(self.buttons.iter().chain(&self.aside).map(Button::key))
     }
 }
 

@@ -620,7 +620,8 @@ fn can_press(s: &AppState, b: &Button) -> bool {
 
 /// What the buttons of an entry do, for the menu of its row. What copies has its own line there.
 fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
-    let buttons = entry.buttons.iter().enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
+    let buttons =
+        entry.buttons.iter().chain(&entry.aside).enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
     let act = |(i, b): (usize, &Button)| {
         let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
         let own = safe(&format!("{key} button {i}"));

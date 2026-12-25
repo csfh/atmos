@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "c9e83509dfe1";
+pub const CATALOGUE: &str = "e28763c444d5";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1393,6 +1393,7 @@ pub enum Action {
     DiagnosticsEdit,
     DiagnosticsSave,
     DisksEject,
+    DisksShowUsage,
     DisksSpeedTest,
     DisplaysArrange,
     DisplaysIdentify,
@@ -1483,6 +1484,7 @@ impl Action {
         Action::DiagnosticsEdit,
         Action::DiagnosticsSave,
         Action::DisksEject,
+        Action::DisksShowUsage,
         Action::DisksSpeedTest,
         Action::DisplaysArrange,
         Action::DisplaysIdentify,
@@ -1573,6 +1575,7 @@ impl Action {
             Action::DiagnosticsEdit => "diagnostics.edit",
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
+            Action::DisksShowUsage => "disks.show_usage",
             Action::DisksSpeedTest => "disks.speed_test",
             Action::DisplaysArrange => "displays.arrange",
             Action::DisplaysIdentify => "displays.identify",
@@ -1657,6 +1660,7 @@ impl Action {
             Action::DiagnosticsEdit => &[("file", "text", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],
+            Action::DisksShowUsage => &[("path", "text", false)],
             Action::DisplaysArrange => &[("layout", "text", true)],
             Action::DisplaysSetBrightness => &[("display", "text", true), ("brightness", "number", true)],
             Action::DisplaysSetMode => &[("display", "text", true), ("mode", "text", true)],
@@ -1882,6 +1886,7 @@ pub struct DisksMountedRow {
     pub size: f64,
     pub used: f64,
     pub free: f64,
+    pub explorable: Option<bool>,
 }
 
 impl Row for DisksMountedRow {

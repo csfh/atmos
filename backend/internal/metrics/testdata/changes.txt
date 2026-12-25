@@ -656,6 +656,15 @@ says: Saved to /home/user/atmos-report.md
   +- services.system sys-bad.service: This service failed
   +- services.user usr-bad.service: This service failed
 
+## disks.show_usage []
+$ systemd-run --user --quiet --collect -- disktree --disk
+
+## disks.show_usage [path:/]
+$ systemd-run --user --quiet --collect -- disktree /
+
+## disks.show_usage [path:/boot]
+refused: "/boot" is not a disk that can be looked at
+
 ## disks.eject [device:sdc]
 says: You can now safely remove Ultra.
 $ udisksctl unmount --no-user-interaction -b /dev/sdc1

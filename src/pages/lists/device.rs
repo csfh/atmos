@@ -59,10 +59,15 @@ pub(super) fn volume(path: &str) -> String {
 }
 
 pub fn mounts(s: &AppState) -> Vec<Entry> {
+    let home = s.metrics.table::<DisksMountedRow>().iter().any(|r| r.path == "/home");
     entries(s, |r: DisksMountedRow| {
         let share = if r.size > 0.0 { r.used / r.size } else { 0.0 };
         let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(joined(&[&r.path, &r.device, &r.kind]));
         entry.level = Some(share);
+        // The page has a button for the disk with the home folder, which mostly is that of the system.
+        if r.explorable == Some(true) && (r.path != "/" || home) {
+            entry.aside = Some(Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", r.path)));
+        }
         entry.value(format!("{} of {} free", storage(r.free), storage(r.size))).alert(share > 0.95)
     })
 }

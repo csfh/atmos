@@ -3,7 +3,7 @@
 use super::hubs::{BY_KEYS, KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
 use super::{Button, Found, SEARCHED, absent};
 use crate::hub::Hub;
-use crate::metrics::{Action, Call, DisplaysConnectedRow, InputDevicesRow, Metric, State};
+use crate::metrics::{Action, Call, DisksMountedRow, DisplaysConnectedRow, InputDevicesRow, Metric, State};
 use crate::state::AppState;
 
 /// What to do first, for a setting that has no effect as others are now.
@@ -109,10 +109,15 @@ pub fn had_several_displays(s: &AppState) -> bool {
 
 /// Whether a button has no use on this machine, so that it is left out: one display alone needs no telling apart.
 pub fn is_needless(s: &AppState, action: Action) -> bool {
-    if action != Action::DisplaysIdentify {
-        return false;
+    match action {
+        Action::DisplaysIdentify => has_one_display(s),
+        // Without the program for it, no disk can be looked at.
+        Action::DisksShowUsage => {
+            s.metrics.get(Metric::DisksMounted).state == State::Ok
+                && !s.metrics.table::<DisksMountedRow>().iter().any(|disk| disk.explorable == Some(true))
+        }
+        _ => false,
     }
-    has_one_display(s)
 }
 
 /// Whether there is one display alone, or was the last time.

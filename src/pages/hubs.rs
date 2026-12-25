@@ -391,7 +391,10 @@ page! { DRIVERS
 }
 
 page! { DISKS
-    "Disk space" [list(&[M::DisksMounted], lists::mounts, "No mounted disks").item()]
+    "Disk space" [
+        run(Action::DisksShowUsage, "Disk usage", "Shows which files and folders take up the most space. Opens in disktree.", "Open").item(),
+        list(&[M::DisksMounted], lists::mounts, "No mounted disks").item(),
+    ]
     "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
     "Disk activity" [
         set(M::DiskRead, "Read speed", ""),

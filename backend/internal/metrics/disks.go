@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -17,7 +18,7 @@ const udisks = Service("org.freedesktop.UDisks2")
 func init() {
 	Register(Table{
 		Name: "disks.mounted", On: Every(10 * time.Second), Key: "path",
-		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes)},
+		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes), FlagColumn("explorable").Optional()},
 		Read:    mounts,
 	})
 	Register(Table{
@@ -30,6 +31,7 @@ func init() {
 		Read: drives,
 	})
 	Offer(Action{Name: "disks.eject", Takes: []Column{TextColumn("device")}, Run: eject})
+	Offer(Action{Name: "disks.show_usage", Takes: []Column{TextColumn("path").Optional()}, Run: showUsage})
 	Offer(Action{Name: "disks.speed_test", Run: func(h *Host, _ Args) (string, error) {
 		// Eight seconds of each, and what it takes to write the files first, which on a slow drive is a while.
 		out, err := h.Do(Do{Name: "omarchy-disk-speedtest", Within: 3 * time.Minute})
@@ -81,11 +83,41 @@ func mounts(h *Host) ([]Row, error) {
 		}
 	}
 	var rows []Row
+	has := h.Has(diskMap)
 	for _, row := range by {
+		// The one that starts the machine is only for the administrator to look at.
+		if has && syscall.Access(h.Path(row["path"].(string)), readAndEnter) == nil {
+			row["explorable"] = true
+		}
 		rows = append(rows, row)
 	}
 	sortRows(rows, "path")
 	return rows, nil
+}
+
+// diskMap is the program of Omarchy that shows what takes up the space on a disk.
+const diskMap = "disktree"
+
+const readAndEnter = 4 | 1
+
+// showUsage opens it for a disk, by where that is, or for the one with the home folder.
+func showUsage(h *Host, a Args) (string, error) {
+	if !h.Has(diskMap) {
+		return "", Absent(diskMap + " is not installed")
+	}
+	at := a.Text("path")
+	if at == "" {
+		// Parts of one disk can be in several places, which it knows how to put together.
+		return "", h.Launch(diskMap, "--disk")
+	}
+	all, err := mounts(h)
+	if err != nil {
+		return "", err
+	}
+	if !slices.ContainsFunc(all, func(r Row) bool { return r["path"] == at && r["explorable"] == true }) {
+		return "", fmt.Errorf("%q is not a disk that can be looked at", at)
+	}
+	return "", h.Launch(diskMap, at)
 }
 
 // block is a drive, or what is on one.

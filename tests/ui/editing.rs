@@ -569,3 +569,45 @@ fn the_command_to_sign_in_is_copied_whole() {
         assert_eq!(held(&clipboard), command);
     }
 }
+
+/// What fills a disk is shown for the one with the home folder by a button, and for others by the menu of their row.
+/// Without the program for it, nothing is offered.
+#[test]
+fn what_fills_a_disk_can_be_shown() {
+    let disk = |path: &str, explorable: Option<bool>| {
+        let mut row = json!({"path": path, "device": path, "kind": "btrfs", "size": 9.0, "used": 5.0, "free": 4.0});
+        if let Some(can) = explorable {
+            row["explorable"] = json!(can);
+        }
+        row
+    };
+    for (can, home, first) in [(Some(true), false, false), (Some(true), true, true), (None, false, false)] {
+        let (mut rt, _) = window(Hub::Disks, (560.0, 900.0));
+        let mut rows = vec![disk("/", can), disk("/boot", None), disk("/data", can)];
+        rows.extend(home.then(|| disk("/home", can)));
+        rt.state.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(rt.find("disks.show_usage button").is_some(), can.is_some());
+        let mut offers = |path: &str| {
+            right_click(&mut rt, &format!("list disks.mounted {path}").replace('/', "∕"));
+            let does = can_show(&rt);
+            key(&mut rt, Key::Escape);
+            settle(&mut rt);
+            does
+        };
+        assert_eq!([offers("/"), offers("/boot"), offers("/data")], [first, false, can.is_some()]);
+        if can.is_some() {
+            right_click(&mut rt, "list disks.mounted ∕data");
+            press(&mut rt, "offer-0");
+            assert_eq!(
+                asked(&mut rt),
+                json!({"op": "actions.run", "key": "disks.show_usage", "value": {"path": "/data"}})
+            );
+        }
+    }
+}
+
+fn can_show(rt: &Runtime<AppState>) -> bool {
+    can(rt).iter().any(|does| does == "Show disk usage")
+}

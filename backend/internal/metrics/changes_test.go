@@ -63,7 +63,7 @@ var changes = []change{
 	{"capture.record", args{"fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}},
 	{"capture.open_folder", args{"recordings": false}}, {"capture.open_folder", args{"recordings": true}},
 	{"diagnostics.copy", args{}}, {"diagnostics.save", args{"file": "~/atmos-report.md"}},
-	{"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
+	{"disks.show_usage", args{}}, {"disks.show_usage", args{"path": "/"}}, {"disks.show_usage", args{"path": "/boot"}}, {"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
 	{"displays.arrange", args{"layout": "eDP-1=0x0"}},
 	{"displays.identify", args{}}, {"displays.set_mode", args{"display": "eDP-1", "mode": "1920x1080@60"}},
 	{"displays.set_rotation", args{"display": "eDP-1", "rotation": "90"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "2"}},

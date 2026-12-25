@@ -370,6 +370,17 @@ fn what_it_is(hint: &str) -> String {
     told.collect()
 }
 
+/// The description of a page without what would find it for something else. What is shown "over time" has nothing
+/// to do with the time, and some of what is listed is a setting by itself, which comes before its page.
+fn searched(hub: Hub) -> String {
+    let about = hub.description();
+    match hub {
+        Hub::Appearance => about.replace("app icons, ", ""),
+        Hub::Defaults => about.replace("browser, terminal, editor, and coding agent", "apps"),
+        _ => about.replace("over time", ""),
+    }
+}
+
 static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
     let mut told = BTreeSet::new();
     let also = |key: &str| ALSO.iter().find(|(of, _)| *of == key).map_or(Vec::new(), |(_, also)| words(also));
@@ -379,8 +390,7 @@ static PLACES: LazyLock<Vec<Place>> = LazyLock::new(|| {
             found: Found { hub, key: None, label: hub.label(), section: "", thing: None },
             label: words(hub.label()),
             also: also(hub.slug()),
-            // What is shown "over time" has nothing to do with the time.
-            about: [words(hub.group().label()), words(&hub.description().replace("over time", ""))].concat(),
+            about: [words(hub.group().label()), words(&searched(hub))].concat(),
             closely: Vec::new(),
             page: Vec::new(),
         });

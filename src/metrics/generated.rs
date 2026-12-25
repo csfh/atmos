@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ef9f3c754344";
+pub const CATALOGUE: &str = "c9e83509dfe1";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -289,6 +289,8 @@ pub enum Metric {
     SecurityKey,
     /// `security.passwordless_sudo`, a toggle
     SecurityPasswordlessSudo,
+    /// `security.ssh_command`, a text
+    SecuritySshCommand,
     /// `security.ssh_server`, a toggle
     SecuritySshServer,
     /// `sensors.fans`, a timeseries
@@ -557,6 +559,7 @@ impl Metric {
         Metric::SecurityFirewall,
         Metric::SecurityKey,
         Metric::SecurityPasswordlessSudo,
+        Metric::SecuritySshCommand,
         Metric::SecuritySshServer,
         Metric::SensorsFans,
         Metric::SensorsLimits,
@@ -746,6 +749,7 @@ impl Metric {
             Metric::SecurityFirewall => "security.firewall",
             Metric::SecurityKey => "security.key",
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
+            Metric::SecuritySshCommand => "security.ssh_command",
             Metric::SecuritySshServer => "security.ssh_server",
             Metric::SensorsFans => "sensors.fans",
             Metric::SensorsLimits => "sensors.limits",
@@ -936,6 +940,7 @@ impl Metric {
             Metric::SecurityFirewall => Kind::Toggle,
             Metric::SecurityKey => Kind::Text,
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
+            Metric::SecuritySshCommand => Kind::Text,
             Metric::SecuritySshServer => Kind::Toggle,
             Metric::SensorsFans => Kind::Timeseries,
             Metric::SensorsLimits => Kind::Timeseries,
@@ -1233,6 +1238,7 @@ impl Metric {
             Metric::SecurityFirewall => Some(Duration::from_millis(5000)),
             Metric::SecurityKey => Some(Duration::from_millis(60000)),
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
+            Metric::SecuritySshCommand => Some(Duration::from_millis(5000)),
             Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
             Metric::SensorsFans => Some(Duration::from_millis(2000)),
             Metric::SensorsLimits => Some(Duration::from_millis(60000)),

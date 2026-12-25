@@ -10,7 +10,9 @@ use super::editing::{copied_value, copyable};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
-use super::words::{bare, marked, news, one_line, prose, prose_to_copy, prose_within, sentence, together};
+use super::words::{
+    bare, marked, news, one_line, prose, prose_to_copy, prose_within, sentence, together,
+};
 use super::{ROW_PAD, Ringed, Ui, skeleton_line, working};
 use crate::metrics::{Action, Metric, Work};
 use crate::state::AppState;
@@ -331,13 +333,13 @@ fn led_row(
     }
 }
 
-/// Monospaced for addresses and paths, also several of them. All else is in the letters of the page:
+/// Monospaced for addresses, paths and commands, also several of them. All else is in the letters of the page:
 /// amounts, states, names, and versions, which only look alike if none of them is guessed at.
 fn value_font(value: &str) -> TextStyle {
     let code = |word: &str| {
         let host = word.split('/').next().unwrap_or(word);
         let address = host.parse::<std::net::Ipv4Addr>().is_ok() || word.contains(':');
-        word.starts_with(['~', '/']) || !word.contains(' ') && address
+        word.starts_with(['~', '/']) || word.starts_with("ssh ") || !word.contains(' ') && address
     };
     // Digits of one width come with a dash as wide, which pulls a date or a version apart.
     let dashed = value.split('-').skip(1).zip(value.split('-')).any(|(after, before)| {
@@ -529,7 +531,15 @@ mod tests {
 
     #[test]
     fn only_addresses_and_paths_are_monospaced() {
-        for value in ["192.0.2.7/24", "~/Shots", "/home/user/My shots", "fe80::1", "a4:5e:60", "1.1.1.1, fe80::1"] {
+        for value in [
+            "ssh -p 2222 user@192.0.2.7",
+            "192.0.2.7/24",
+            "~/Shots",
+            "/home/user/My shots",
+            "fe80::1",
+            "a4:5e:60",
+            "1.1.1.1, fe80::1",
+        ] {
             assert_eq!(value_font(value), type_::CODE, "{value}");
         }
         for value in ["81%", "-0.25", "1 h", "12/s", "1.25×", "524,288", "8.7 GB of 780 GB free", "2 cores, 4 threads"]

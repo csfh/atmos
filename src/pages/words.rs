@@ -20,6 +20,7 @@ pub fn is_of_use_elsewhere(metric: Metric) -> bool {
             | M::SystemOmarchy
             | M::SystemKernel
             | M::AccountsUser
+            | M::SecuritySshCommand
     )
 }
 

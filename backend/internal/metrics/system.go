@@ -110,18 +110,12 @@ func init() {
 	})
 	Register(Toggle{
 		Name: "security.ssh_server", On: Every(5 * time.Second), Keep: NoHistory,
-		Read: func(h *Host) (bool, error) {
-			state, err := unitProperty(h, "sshd.service", "LoadState")
-			if err == nil && state != "loaded" {
-				return false, Absent("OpenSSH is not installed")
-			}
-			active, err := unitProperty(h, "sshd.service", "ActiveState")
-			return active == "active", err
-		},
+		Read: sshServer,
 		Write: func(h *Host, on bool) error {
 			return asking(h, "systemctl", map[bool]string{true: "enable", false: "disable"}[on], "--now", "sshd.service")
 		},
 	})
+	Register(Text{Name: "security.ssh_command", On: Every(5 * time.Second), Keep: NoHistory, Read: sshCommand})
 	// The kernel counts what it is asked to keep out of memory in its own way; these are files.
 	for name, s := range map[string]struct {
 		file      string
@@ -551,4 +545,46 @@ func languages(h *Host) ([]Option, error) {
 		options = append(options, Option{Value: f[1], Label: f[2], Also: f[0]})
 	}
 	return options, err
+}
+
+func sshServer(h *Host) (bool, error) {
+	state, err := unitProperty(h, "sshd.service", "LoadState")
+	if err == nil && state != "loaded" {
+		return false, Absent("OpenSSH is not installed")
+	}
+	active, err := unitProperty(h, "sshd.service", "ActiveState")
+	return active == "active", err
+}
+
+// sshCommand is what to run on another machine to sign in to this one.
+func sshCommand(h *Host) (string, error) {
+	switch on, err := sshServer(h); {
+	case err != nil:
+		return "", err
+	case !on:
+		return "", Absent("SSH server is off")
+	}
+	address, err := networkField(h, "prefsrc")
+	if err != nil {
+		return "", err
+	}
+	account, err := passwd(h)
+	if err != nil {
+		return "", err
+	}
+	// Which port it has is only told to the administrator, but not where it listens. It has its own mostly.
+	ports, _ := listening(h)
+	const usual = 22.0
+	port := 0.0
+	for _, row := range ports {
+		at, _ := row["port"].(float64)
+		if (row["service"] == "sshd" || row["program"] == "sshd") && row["open"] == true && port != usual {
+			port = at
+		}
+	}
+	command := "ssh "
+	if port != 0 && port != usual {
+		command += fmt.Sprintf("-p %.0f ", port)
+	}
+	return command + account[0] + "@" + address, nil
 }

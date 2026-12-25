@@ -751,6 +751,41 @@ func TestWindowsPrograms(t *testing.T) {
 	}
 }
 
+// What to run elsewhere is told only while it works, and with the port, if that isn't the usual one.
+func TestTheCommandToSignInFromElsewhere(t *testing.T) {
+	root := machine(t, "before")
+	commands := filepath.Join(root, "commands")
+	change := func(file, old, now string) {
+		t.Helper()
+		path := filepath.Join(commands, file)
+		text, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(text), old) {
+			t.Fatalf("%s has no %q: %v", file, old, err)
+		}
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(text), old, now)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	is := func(want string) {
+		t.Helper()
+		got, err := sshCommand(metric.NewHost(root, time.Now()))
+		if err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+	is("ssh user@192.0.2.7")
+	change("ss -H -tulnp --cgroup", ":22 ", ":2222 ")
+	is("ssh -p 2222 user@192.0.2.7")
+	unit := "systemctl show sshd.service -p LoadState,ActiveState,UnitFileState"
+	change(unit, "ActiveState=active", "ActiveState=inactive")
+	is("SSH server is off")
+	change(unit, "LoadState=loaded", "LoadState=not-found")
+	is("OpenSSH is not installed")
+}
+
 // Several terminals of one name are told apart by where they are.
 func TestLikeProgramsHaveTheirFolder(t *testing.T) {
 	root := t.TempDir()

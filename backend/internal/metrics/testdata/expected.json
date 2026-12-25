@@ -68,7 +68,7 @@
   "defaults.browser": {"values":{"":"firefox"},"options":[{"value":"chromium","label":"Chromium"},{"value":"firefox","label":"Firefox","icon":"/usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png"}]},
   "defaults.editor": {"values":{"":"zed"},"options":[{"value":"nvim","label":"Neovim"},{"value":"zed","label":"Zed"}]},
   "defaults.terminal": {"values":{"":"foot"},"options":[{"value":"foot","label":"Foot"}]},
-  "diagnostics.crashes": {"rows":[{"name":"tool","notify":true,"path":"~/bin/tool","times":1},{"name":"paint","notify":true,"path":"/opt/paint","times":2},{"name":"noisy","notify":false,"path":"","times":0}]},
+  "diagnostics.crashes": {"rows":[{"last":1767000300000,"name":"tool","notify":true,"path":"~/bin/tool","times":1},{"last":1767000100000,"name":"paint","notify":true,"path":"/opt/paint","times":2},{"name":"noisy","notify":false,"path":"","times":0}]},
   "diagnostics.hardware": {"rows":[{"about":"connected","part":"wifi","result":"pass"},{"about":"turned off","part":"bluetooth","result":"skip"},{"about":"1 in PipeWire","part":"audio-output","result":"pass"},{"about":"PipeWire has not opened the built-in microphone (HDA-Intel)","part":"audio-input","result":"fail"},{"about":"AMD Radeon Graphics","part":"graphics","result":"pass"},{"about":"80%, discharging","part":"battery","result":"pass"}]},
   "diagnostics.problems": {"rows":[{"explorable":true,"free":10,"name":"disk /run/media/user/My stick","reason":"99 % full"},{"holds":"/run/media/user/My stick","name":"disk sda","reason":"Old is failing. Copy what matters off it soon."},{"name":"services.system sys-bad.service","reason":"This service failed"},{"name":"services.user usr-bad.service","reason":"This service failed"}]},
   "disk.read": {"values":{"":1024000}},

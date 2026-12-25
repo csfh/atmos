@@ -275,15 +275,18 @@ impl Entry {
 
     /// What is copied from the menu of its row besides its name, and what that is called there.
     pub fn copied(&self) -> (&'static str, &str) {
-        let is_path = (self.detail.starts_with('/') || self.detail.starts_with("~/")) && !self.detail.contains(" · ");
+        // It may have something before it, such as when that crashed.
+        let path = self.detail.rsplit(" · ").next().filter(|last| last.starts_with('/') || last.starts_with("~/"));
         match &*self.detail {
             // What its own button copies, which may not be shown.
             HIDDEN if !self.copies.is_empty() => ("Copy value for 1 minute", &self.copies),
             _ if !self.copies.is_empty() => ("Copy value", &self.copies),
             HIDDEN => ("", ""),
-            path if is_path => ("Copy path", path),
-            command if self.code == command => ("Copy command", command),
-            detail => ("Copy details", detail),
+            detail => match path {
+                Some(path) => ("Copy path", path),
+                None if self.code == detail => ("Copy command", detail),
+                None => ("Copy details", detail),
+            },
         }
     }
 

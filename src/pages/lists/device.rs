@@ -68,8 +68,12 @@ pub fn crashed(s: &AppState) -> Vec<Entry> {
             times => format!("{} crashes", Unit::Count.format(times)),
         };
         let place = names.partition_point(|name| *name < r.name.to_lowercase());
-        let mut entry =
-            Entry::new(r.name.clone(), r.name.clone()).detail(r.path).command().value(times).weight(-(place as f64));
+        // First when, as the end is cut off where there is little room.
+        let last = r.last.map(|at| format!("Last crash {}", Unit::Moment.format(at))).unwrap_or_default();
+        let mut entry = Entry::new(r.name.clone(), r.name.clone())
+            .detail(joined(&[&last, &r.path]))
+            .value(times)
+            .weight(-(place as f64));
         if r.times > 0.0 {
             entry =
                 entry.button(Button::run("Diagnose", Call::new(Action::DiagnosticsDiagnoseCrash).with("name", r.name)));

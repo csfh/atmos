@@ -2083,8 +2083,10 @@ fn the_headings_of_a_list_stay_in_view() {
 /// A program whose crashes one hears of is silenced where they are counted, unless one hears of none.
 #[test]
 fn a_program_that_crashes_is_silenced() {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    let last = (now - 3.5 * 3600.0) * 1000.0;
     let rows = json!([
-        {"name": "paint", "path": "~/bin/paint", "times": 1250.0, "notify": true},
+        {"name": "paint", "path": "~/bin/paint", "times": 1250.0, "notify": true, "last": last},
         {"name": "tool", "path": "/usr/bin/tool", "times": 1.0, "notify": true},
         {"name": "noisy", "path": "", "times": 0.0, "notify": false},
     ]);
@@ -2095,7 +2097,8 @@ fn a_program_that_crashes_is_silenced() {
             s.metrics.put(Metric::DiagnosticsCrashes, table());
             s.metrics.put(Metric::TweaksCrashReports, crate::single(State::Ok, atmos::metrics::Value::Flag(all)));
             let mut rt = app(s, (width, 3000.0));
-            for says in ["1250 crashes", "1 crash", "No crashes"] {
+            for says in ["1250 crashes", "1 crash", "No crashes", "Last crash 3 h ago · ~/bin/paint", "/usr/bin/tool"]
+            {
                 assert!(texts(&rt).iter().any(|t| t == says), "{says}: {:?}", texts(&rt));
             }
             if let Some((x, y)) = rt.find("list diagnostics.crashes paint switch") {

@@ -1652,3 +1652,36 @@ fn a_vpn_says_what_it_needs() {
     };
     assert_eq!([details("tailscale"), details("0a")], [["Tailscale", "Not signed in"], ["Work", "VPN"]]);
 }
+
+/// How long ago something was goes on while its page is open, though nothing else is read.
+#[test]
+fn times_ago_go_on() {
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+    // An hour ago in three seconds.
+    let at = (now() - 3597.0) * 1000.0;
+    let change = json!({"id": "1", "at": at, "name": "windows.blur", "was": "true", "now": "false"});
+    let crash = json!({"name": "paint", "path": "", "times": 1.0, "notify": true, "last": at});
+    let pages = [
+        (Hub::Changes, Metric::AtmosChanges, change, ""),
+        (Hub::Diagnostics, Metric::DiagnosticsCrashes, crash, "Last crash "),
+    ];
+    let windows: Vec<_> = pages
+        .into_iter()
+        .map(|(hub, metric, row, before)| {
+            let mut s = machine(hub);
+            s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+            let mut rt = app(s, (1040.0, 3000.0));
+            rt.poll = Some(atmos::live::poll);
+            settle(&mut rt);
+            (rt, metric, before)
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_secs_f64((at / 1000.0 + 3601.0 - now()).max(0.0)));
+    for (mut rt, metric, before) in windows {
+        for _ in 0..70 {
+            rt.frame(1.0);
+        }
+        let want = format!("{before}1 h ago");
+        assert!(texts(&rt).iter().any(|text| plain(text) == want), "{metric:?}: {:?}", texts(&rt));
+    }
+}

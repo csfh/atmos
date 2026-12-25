@@ -540,14 +540,17 @@ fn sample(s: &mut AppState) -> bool {
     new
 }
 
-/// Whether the list of changes, which says how long ago each was, is due to be written again.
+/// Whether a list that says how long ago something was, of changes or of crashes, is due to be written again.
 fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    if s.metrics.get(Metric::AtmosChanges).rows.is_empty() {
+    const TELL: [Metric; 2] = [Metric::AtmosChanges, Metric::DiagnosticsCrashes];
+    if TELL.iter().all(|&metric| s.metrics.get(metric).rows.is_empty()) {
         return false;
     }
     let due = clock >= s.aged + AGES;
     if due {
         s.aged = clock;
+        // It is kept as it was made until something else is read.
+        s.made.borrow_mut().retain(|metric, _| !TELL.contains(metric));
     }
     s.alarm.wake_after(tx, Duration::from_secs_f64(s.aged + AGES - clock));
     due

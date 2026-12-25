@@ -16,8 +16,11 @@ import (
 func init() {
 	Register(Table{
 		Name: "diagnostics.crashes", On: Every(15 * time.Second), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("path"), NumberColumn("times", Count), FlagColumn("notify")},
-		Read:    crashes,
+		Columns: []Column{
+			TextColumn("name"), TextColumn("path"), NumberColumn("times", Count), FlagColumn("notify"),
+			NumberColumn("last", Moment).Optional(),
+		},
+		Read: crashes,
 	})
 	Offer(Action{
 		Name: "diagnostics.notify_crashes", Takes: []Column{TextColumn("name"), FlagColumn("on")},
@@ -57,7 +60,7 @@ const silentCrashes = omarchyState + "toggles/crash-ignore/"
 
 // crash is one that systemd has recorded.
 type crash struct {
-	Time int64
+	Time int64 // Unix microseconds
 	PID  json.Number
 	Sig  int
 	UID  json.Number
@@ -115,7 +118,10 @@ func crashes(h *Host) ([]Row, error) {
 		if under, ok := strings.CutPrefix(file, h.Home("")+"/"); ok {
 			file = "~/" + under
 		}
-		rows = append(rows, Row{"name": name, "path": file, "times": 1.0, "notify": !slices.Contains(silent, name)})
+		rows = append(rows, Row{
+			"name": name, "path": file, "times": 1.0, "notify": !slices.Contains(silent, name),
+			"last": float64(c.Time / 1000),
+		})
 	}
 	for _, name := range silent {
 		if _, had := at[name]; !had {

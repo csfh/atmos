@@ -311,6 +311,20 @@ fn an_entry_of_a_list_can_be_copied() {
     assert_eq!(can(&rt), ["Copy name", "Remove"], "there is nothing below it");
 }
 
+/// Of a program that crashed the path is copied, and not when that was.
+#[test]
+fn the_path_of_a_crashed_program_is_copied_alone() {
+    let (mut rt, clipboard) = window(Hub::Diagnostics, (1040.0, 3000.0));
+    let rows = vec![json!({"name": "paint", "path": "/opt/my paint", "times": 2.0, "notify": true, "last": 1000.0})];
+    rt.state.metrics.put(Metric::DiagnosticsCrashes, Reading { rows, ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    right_click(&mut rt, "list diagnostics.crashes paint");
+    let at = can(&rt).iter().position(|does| does == "Copy path").unwrap();
+    press(&mut rt, &format!("offer-{at}"));
+    assert_eq!(held(&clipboard), "/opt/my paint");
+}
+
 /// A row that shows a value lets it be copied wherever it is right-clicked, also where a button is beside it.
 #[test]
 fn the_value_of_a_row_can_be_copied_from_all_of_it() {

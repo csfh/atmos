@@ -93,7 +93,9 @@ fn a_page_at_rest_draws_nothing() {
         // It still wakes for the beat that was due.
         (0..8).for_each(|_| settle(&mut rt));
         let drawn = (0..120).filter(|_| rt.frame(1.0 / 60.0)).count();
-        assert_eq!((drawn, rt.wake_deadline()), (0, None), "{hub:?}");
+        assert_eq!(drawn, 0, "{hub:?}");
+        // How long ago programs crashed goes on, twice a minute.
+        assert_eq!(rt.wake_deadline().is_some(), hub == Hub::Diagnostics, "{hub:?}");
     }
 }
 

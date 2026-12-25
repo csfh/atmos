@@ -181,7 +181,10 @@ pub fn capital(reason: &str) -> String {
 
 /// A label within a sentence: "Copy kernel version", but "Copy IP address" and "Copy Omarchy version".
 pub fn mid_sentence(label: &str) -> String {
-    const NAMES: [&str; 7] = ["Atmos", "Bluetooth", "Caps", "Hyprland", "Linux", "Num", "Omarchy"];
+    const NAMES: [&str; 9] = ["Atmos", "Bluetooth", "Caps", "Docker", "Git", "Hyprland", "Linux", "Num", "Omarchy"];
+    if ["Do Not Disturb", "Secure Boot"].iter().any(|name| label.starts_with(name)) {
+        return label.to_string();
+    }
     let first = label.split(' ').next().unwrap_or_default();
     let mut letters = label.chars();
     match letters.next() {
@@ -190,6 +193,13 @@ pub fn mid_sentence(label: &str) -> String {
         }
         _ => label.to_string(),
     }
+}
+
+/// What to do about an empty field: "Enter a name", but "Enter the keys".
+pub fn missing(label: &str) -> String {
+    let many = label.ends_with('s') && !label.ends_with("ss");
+    let article = if many || label == "Text" { "the" } else { "a" };
+    format!("Enter {article} {}", mid_sentence(label))
 }
 
 /// A text in the results of a search, with what was typed standing out. A color leaves the text as
@@ -246,9 +256,27 @@ mod tests {
             ("Omarchy version", "Omarchy version"),
             ("Caps Lock key", "Caps Lock key"),
             ("Turn on Num Lock at startup", "turn on Num Lock at startup"),
+            ("Git name", "Git name"),
+            ("Docker without a password", "Docker without a password"),
+            ("Secure Boot", "Secure Boot"),
+            ("Security key", "security key"),
+            ("Do Not Disturb", "Do Not Disturb"),
             ("", ""),
         ] {
             assert_eq!(mid_sentence(label), within);
+        }
+    }
+
+    #[test]
+    fn an_empty_field_is_asked_for_as_people_would() {
+        for (label, says) in [
+            ("Name", "Enter a name"),
+            ("Keys", "Enter the keys"),
+            ("Minutes", "Enter the minutes"),
+            ("Text", "Enter the text"),
+            ("Git address", "Enter a Git address"),
+        ] {
+            assert_eq!(missing(label), says);
         }
     }
 

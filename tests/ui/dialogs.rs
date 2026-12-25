@@ -11,6 +11,26 @@ use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Dialog, Overlay, Step, Target};
 use atmos::{AppState, Hub};
 
+/// It says so in words that go with what the field is called.
+#[test]
+fn what_is_missing_is_called_by_its_name() {
+    for (hub, button, title, says) in [
+        (Hub::Accounts, "accounts.git_name button", "Change Git name", "Enter a Git name."),
+        (Hub::Notifications, "notifications.add_reminder button", "Add a reminder", "Enter the minutes."),
+        (Hub::Input, "input.add_compose button", "Add a sequence", "Enter the keys."),
+    ] {
+        let mut s = machine(hub);
+        s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
+        let mut rt = app(s, (1040.0, 3000.0));
+        press(&mut rt, button);
+        press(&mut rt, "dialog-accept");
+        let all: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
+        for what in [title, says] {
+            assert!(all.iter().any(|text| text == what), "{what}: {all:?}");
+        }
+    }
+}
+
 #[test]
 fn a_dialog_asks_for_what_is_missing() {
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());

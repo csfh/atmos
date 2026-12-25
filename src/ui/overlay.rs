@@ -14,7 +14,7 @@ use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
-    mid_sentence, pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
+    mid_sentence, missing, pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -74,7 +74,12 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         if sent {
             input = input.read_only(true).caret(Color::TRANSPARENT, p.accent.alpha(0.3));
         }
-        let wants = format!("Enter a {}", mid_sentence(if f.label.is_empty() { "value" } else { f.label }));
+        let wants = missing(match f.label {
+            // Of what is typed for a slider the title says what it is of, and that isn't what is typed.
+            "" if dialog.title.starts_with("Change ") && dialog.target.lever().is_none() => &label,
+            "" => "Value",
+            label => label,
+        });
         // What is wrong stands at the field that it is about.
         let refused = match &dialog.step {
             Step::Refused(reason, Some(about)) if *about == f.name => Some(reason),

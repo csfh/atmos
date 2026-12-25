@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,14 +30,20 @@ func init() {
 			}
 			return nil
 		},
-		// systemd asks for the password by itself.
-		Write: func(h *Host, name string) error { return asking(h, "hostnamectl", "set-hostname", name) },
+		Write: rename,
 	})
 	Register(Choice{
 		Name: "system.timezone", On: Every(5 * time.Second), Keep: NoHistory,
-		Find:  zones,
-		Read:  zone,
-		Write: func(h *Host, zone string) error { return asking(h, "timedatectl", "set-timezone", zone) },
+		Find: zones,
+		Read: zone,
+		Write: func(h *Host, zone string) error {
+			if err := asking(h, "timedatectl", "set-timezone", zone); err != nil {
+				return err
+			}
+			// Or the clock on the bar goes on in the old one for up to a minute. There may be no bar.
+			_ = h.Run("omarchy-shell", "-q", "omarchy.clock", "refresh")
+			return nil
+		},
 	})
 	Register(Toggle{
 		Name: "system.network_time", On: Every(5 * time.Second), Keep: NoHistory,
@@ -252,6 +259,38 @@ func init() {
 		Name: "security.key", On: Every(time.Minute), Keep: NoHistory,
 		Read: func(h *Host) (string, error) { return pamState(h, "pam_u2f") },
 	})
+}
+
+// rename gives the machine another name. systemd asks for the password by itself.
+func rename(h *Host, name string) error {
+	was, err := trimmed(h, "/proc/sys/kernel/hostname")
+	if err != nil {
+		return err
+	}
+	if err := asking(h, "hostnamectl", "set-hostname", name); err != nil {
+		return err
+	}
+	// A browser like Chrome marks its profile as in use with a link to "<machine>-<process>", and refuses to
+	// open one that another machine uses. So they get the new name, as Omarchy does it.
+	for _, depth := range []string{"*", "*/*"} {
+		locks, _ := filepath.Glob(h.Path(h.Home(".config/" + depth + "/SingletonLock")))
+		for _, lock := range locks {
+			held, err := os.Readlink(lock)
+			if err != nil {
+				continue
+			}
+			process, ours := strings.CutPrefix(held, was+"-")
+			if _, err := strconv.Atoi(process); !ours || err != nil {
+				continue
+			}
+			// It is there all the time, or the browser would open the profile twice.
+			next := lock + ".atmos"
+			if os.Symlink(name+"-"+process, next) == nil && os.Rename(next, lock) != nil {
+				_ = os.Remove(next)
+			}
+		}
+	}
+	return nil
 }
 
 // pamState is whether a way to prove who you are is set up for sudo.

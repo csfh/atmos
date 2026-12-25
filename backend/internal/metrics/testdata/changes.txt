@@ -350,6 +350,7 @@ $ timedatectl set-ntp false
 
 ## system.timezone America/New_York
 $ timedatectl set-timezone America/New_York
+$ omarchy-shell -q omarchy.clock refresh
 
 ## system.update_reminder true
 $ systemctl --user daemon-reload

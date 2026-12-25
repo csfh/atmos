@@ -200,15 +200,27 @@ func gapsRemovable(lines []string) []string {
 	return lines
 }
 
-// removeGaps does what the shortcut does.
-func removeGaps(h *Host, on bool) error {
+// Mend brings what an older Atmos wrote up to date, and says what it changed, if anything.
+func Mend(h *Host) (string, error) {
+	said := ""
 	err := h.Edit(h.Home(hyprFile), func(text string) (string, error) {
 		if text == "" {
 			return "", nil
 		}
-		return strings.Join(gapsRemovable(strings.Split(strings.TrimRight(text, "\n"), "\n")), "\n") + "\n", nil
+		was := strings.TrimRight(text, "\n")
+		now := strings.Join(gapsRemovable(strings.Split(was, "\n")), "\n")
+		if now == was {
+			return text, nil
+		}
+		said = "Updated ~/" + hyprFile + ", so that Omarchy's shortcut removes window gaps."
+		return now + "\n", nil
 	})
-	if err != nil {
+	return said, err
+}
+
+// removeGaps does what the shortcut does.
+func removeGaps(h *Host, on bool) error {
+	if _, err := Mend(h); err != nil {
 		return err
 	}
 	return h.Run("omarchy-hyprland-toggle", noGaps, onOff(on))

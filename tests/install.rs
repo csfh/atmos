@@ -149,6 +149,22 @@ fn install_use_and_uninstall() {
     assert!(home.atmos(&["uninstall"]).contains("not installed"));
 }
 
+/// A gap set in an older Atmos won over Omarchy's shortcut that removes the gaps.
+#[test]
+fn an_install_mends_what_an_older_one_wrote() {
+    let home = Home::new("mend");
+    let file = home.0.join(".config/hypr/atmos.lua");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let old = "-- Mine\nhl.config({ general = { gaps_in = 4 } }) -- atmos:general.gaps_in\n";
+    fs::write(&file, old).unwrap();
+    assert!(home.atmos(&["install"]).contains("Updated ~/.config/hypr/atmos.lua"));
+    let now = fs::read_to_string(&file).unwrap();
+    let added = now.strip_prefix(old).unwrap_or_else(|| panic!("{now}"));
+    assert!(added.lines().count() == 1 && added.contains("window-no-gaps.lua"), "{now}");
+    assert!(!home.atmos(&["install"]).contains("Updated"), "again");
+    assert_eq!(fs::read_to_string(&file).unwrap(), now);
+}
+
 /// The service alone, for an Atmos that something else installed.
 #[test]
 fn the_service_can_be_installed_alone() {

@@ -53,6 +53,9 @@ func TestGapsCanBeRemovedWhateverTheirSize(t *testing.T) {
 	if all := lines(); slices.Contains(all, noGapsLine) {
 		t.Errorf("once there is none: %q", all)
 	}
+	if said, err := Mend(h.Fresh()); said != "" || err != nil {
+		t.Errorf("there is nothing to mend: %q, %v", said, err)
+	}
 	// A file from before gets it with the switch, or with any other change.
 	old := hyprHeader + "four" + hyprMark + "general.gaps_in\nleft" + hyprMark + "input.left_handed\n"
 	if err := os.WriteFile(h.Path(h.Home(hyprFile)), []byte(old), 0o644); err != nil {

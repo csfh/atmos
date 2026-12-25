@@ -18,7 +18,7 @@ import (
 	"github.com/csfh/atmos/backend/internal/daemon"
 	"github.com/csfh/atmos/backend/internal/mcp"
 	"github.com/csfh/atmos/backend/internal/metric"
-	_ "github.com/csfh/atmos/backend/internal/metrics"
+	"github.com/csfh/atmos/backend/internal/metrics"
 	"github.com/csfh/atmos/backend/internal/protocol"
 	"github.com/csfh/atmos/backend/internal/wire"
 )
@@ -31,7 +31,7 @@ func main() {
 
 	args := flag.Args()
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|metrics|get NAME...|talk|ask OP [JSON]|mcp|version>")
+		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|metrics|get NAME...|talk|ask OP [JSON]|mcp|mend|version>")
 		os.Exit(2)
 	}
 
@@ -62,6 +62,16 @@ func main() {
 		if err := mcp.Serve(os.Stdin, os.Stdout, protocol.Version, ask); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
+		}
+		return
+	case "mend": // run by `atmos install`
+		said, err := metrics.Mend(metric.NewHost(*root, time.Now()))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		if said != "" {
+			fmt.Println(said)
 		}
 		return
 	case "version":

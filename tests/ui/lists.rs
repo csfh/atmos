@@ -1019,7 +1019,7 @@ fn numbers_of_a_list_line_up() {
             of.rect[0] + of.rect[2]
         };
         assert!(!all.iter().any(|e| e.text.as_deref() == Some("0 B")), "{width}");
-        for column in [&["1234.5%", "0.0%", "12.5%", "8.5%"][..], &["999 MB", "7 B", "1.4 GB"]] {
+        for column in [&["1234%", "0.0%", "12.5%", "8.5%"][..], &["999 MB", "7 B", "1.4 GB"]] {
             let ends: Vec<f32> = column.iter().map(|text| ends(text)).collect();
             assert!(ends.iter().all(|x| (x - ends[0]).abs() < 0.1), "{width}: {column:?} end at {ends:?}");
         }

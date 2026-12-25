@@ -3,7 +3,7 @@
 use std::net::IpAddr;
 
 use super::device::{volume, volumes};
-use super::services::service_title;
+use super::services::{NEEDED, service_title};
 use super::{entries, in_memory, joined, whole};
 use crate::hub::Hub;
 use crate::metrics::{
@@ -120,6 +120,32 @@ fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
 /// What ends with the desktop.
 pub(super) const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
 
+/// What the parts of the desktop are for, whose names say it to few, and what happens when one is ended, where that is
+/// more than its own work.
+fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)> {
+    const SOUND: &str = "Sound, screen recording, and screen sharing stop. If sound doesn't come back, restart audio on the Sound page.";
+    const SHELL: &str =
+        "The bar, dock, notifications, and wallpaper close. If the bar doesn't come back, restart it on the Bar page.";
+    const X11: &str = "Many games and older apps run in it. All of them close, and unsaved work is lost.";
+    const WINDOWS: &str = "The Windows programs that it runs close, and unsaved work is lost.";
+    Some(match program {
+        "Hyprland" => ("Window manager", Some(CLOSES_ALL)),
+        "start-hyprland" => ("Starts the window manager", Some(CLOSES_ALL)),
+        "systemd" => ("Starts services", Some(CLOSES_ALL)),
+        "quickshell" => ("Bar, dock, and notifications", Some(SHELL)),
+        "Xwayland" => ("Runs games and older apps", Some(X11)),
+        "wineserver" => ("Runs Windows programs", Some(WINDOWS)),
+        "pipewire" => ("Sound and screen sharing", Some(SOUND)),
+        "pipewire-pulse" => ("Sound of programs", Some(SOUND)),
+        "wireplumber" => ("Sound devices", Some(SOUND)),
+        "dbus-broker" | "dbus-broker-launch" | "dbus-daemon" => ("Connects programs", Some(NEEDED)),
+        "systemd-journald" => ("System log", None),
+        "dockerd" | "containerd" => ("Containers", None),
+        "gnome-keyring-daemon" => ("Saved passwords", None),
+        _ => return None,
+    })
+}
+
 pub fn processes(s: &AppState) -> Vec<Entry> {
     let all = s.metrics.table::<SystemProcessesRow>();
     // Started twice, each with processes of its own.
@@ -149,13 +175,19 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
             Some("~") => ("Home folder", " in your home folder".into()),
             Some(folder) => (folder, format!(" in {folder}")),
         };
+        let part = part_of_desktop(&r.name);
+        let about = part.map_or("", |(about, _)| about);
         // First what tells one from another of its name, as the end is cut off where there is little room.
-        let entry =
-            Entry::new(r.pid.clone(), name).detail(capital(&joined(&[folder, &which, also, user]))).weight(r.memory);
+        let one_of_many = all.iter().any(|other| other.pid != r.pid && other.name == r.name);
+        let (first, then) = if one_of_many { (&*which, about) } else { (about, &*which) };
+        let detail = capital(&joined(&[folder, first, then, also, user]));
+        let entry = Entry::new(r.pid.clone(), name).detail(detail).weight(r.memory);
         let entry = Entry { placed: !folder.is_empty(), ..entry };
         // What the kernel has is not counted by process, which isn't the same as nothing.
         let memory = if r.memory > 0.0 { in_memory(r.memory) } else { String::new() };
-        let entry = entry.value(format!("{:.1}%", r.cpu)).amount(memory).mark(Mark::App(r.icon.clone()));
+        // One that keeps many threads busy has thousands, and there is room for five characters.
+        let busy = if r.cpu < 99.95 { format!("{:.1}%", r.cpu) } else { format!("{:.0}%", r.cpu) };
+        let entry = entry.value(busy).amount(memory).mark(Mark::App(r.icon.clone()));
         let asked = match many {
             Some(parts) if twin => format!("Process {}{place} and {} are asked to close", r.pid, others(parts)),
             Some(_) => "The program is asked to close".into(),
@@ -170,11 +202,9 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         if !r.own || r.name == "atmosd" {
             return entry;
         }
-        // Everything on the screen runs in these.
-        let desktop = ["Hyprland", "start-hyprland", "systemd"].contains(&r.name.as_str());
-        let (asked, stopped) = match desktop {
-            true => (CLOSES_ALL.into(), CLOSES_ALL.into()),
-            false => (format!("{asked}. Unsaved work may be lost."), format!("{stopped}. Unsaved work is lost.")),
+        let (asked, stopped) = match part.and_then(|(_, ends)| ends) {
+            Some(ends) => (ends.to_string(), ends.to_string()),
+            None => (format!("{asked}. Unsaved work may be lost."), format!("{stopped}. Unsaved work is lost.")),
         };
         let end = Button::run("End", Call::new(Action::SystemEndProcess).with("pid", r.pid.clone()));
         let kill = Button::run("Force quit", Call::new(Action::SystemKillProcess).with("pid", r.pid.clone()));

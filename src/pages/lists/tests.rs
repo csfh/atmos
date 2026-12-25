@@ -142,6 +142,50 @@ fn what_cannot_be_read_is_no_alarm() {
     assert!(told.iter().all(|e| e.leads.is_some()));
 }
 
+/// A part of the desktop says what it is for, and what stops with it before it is ended. Of two of one name, the
+/// numbers come first.
+#[test]
+fn parts_of_the_desktop_say_what_they_are_for() {
+    let mut s = machine();
+    let program = |pid: &str, name: &str| json!({"pid": pid, "name": name, "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": ""});
+    let rows = json!([
+        program("1", "pipewire"),
+        program("2", "Xwayland"),
+        program("3", "Xwayland"),
+        program("4", "Hyprland"),
+        program("5", "vim")
+    ]);
+    let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    s.metrics.put(Metric::SystemProcesses, rows);
+    let all = processes(&s);
+    let said: Vec<_> = all.iter().map(|e| &*e.detail).collect();
+    let twice = ["Process 2 · Runs games and older apps", "Process 3 · Runs games and older apps"];
+    assert_eq!(said[..3], ["Sound and screen sharing · process 1", twice[0], twice[1]]);
+    assert_eq!(said[3..], ["Window manager · process 4", "Process 5"]);
+    let asks = |i: usize| {
+        let entry: &Entry = &all[i];
+        entry.buttons.iter().map(|b| b.confirm.clone().unwrap()).collect::<Vec<_>>()
+    };
+    for (i, what) in [(0, "restart audio on the Sound page"), (1, "All of them close"), (3, "The desktop closes")] {
+        assert!(asks(i).len() == 2 && asks(i).iter().all(|text| text.contains(what)), "{:?}", asks(i));
+    }
+    assert!(asks(4)[0].starts_with("Process 5 is asked to close"), "{:?}", asks(4));
+}
+
+/// However many threads a program keeps busy, its load has room in a narrow window.
+#[test]
+fn a_heavy_load_is_told_in_few_letters() {
+    let load = |cpu: f64| {
+        let mut s = machine();
+        let rows = json!([{"pid": "1", "name": "a", "cpu": cpu, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": ""}]);
+        let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+        s.metrics.put(Metric::SystemProcesses, rows);
+        processes(&s).remove(0).value
+    };
+    assert_eq!([0.04, 7.25, 99.94].map(load), ["0.0%", "7.2%", "99.9%"]);
+    assert_eq!([99.96, 104.4, 2613.6].map(load), ["100%", "104%", "2614%"]);
+}
+
 #[test]
 fn a_problem_is_called_what_its_page_calls_it() {
     let mut s = machine();

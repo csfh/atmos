@@ -66,6 +66,10 @@ fn is(name: &str, all: &[&str]) -> bool {
     all.iter().any(|begins| name.starts_with(begins))
 }
 
+/// What programs talk to each other through.
+pub(super) const NEEDED: &str =
+    "Most programs need this service, and may not work again until you restart the machine.";
+
 /// What else ends with a service, where that is more than anybody would think. It does so too when the service is
 /// started again at once.
 fn ends_with(user: bool, name: &str) -> Option<&'static str> {
@@ -76,9 +80,7 @@ fn ends_with(user: bool, name: &str) -> Option<&'static str> {
     };
     match () {
         () if is(name, desktop) || !user && is(name, LOGIN) => Some(CLOSES_ALL),
-        () if is(name, &["dbus-broker.", "dbus."]) => {
-            Some("Most programs need this service, and may not work again until you restart the machine.")
-        }
+        () if is(name, &["dbus-broker.", "dbus."]) => Some(NEEDED),
         // It can be told to leave them running, which hardly anybody does.
         () if !user && is(name, &["docker."]) => {
             Some("All running containers stop. Only those set to restart start again along with Docker.")

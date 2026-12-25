@@ -2037,11 +2037,19 @@ fn a_program_that_crashes_is_silenced() {
                 settle(&mut rt);
             }
             assert_eq!(rt.state.metrics.unsent.len(), sent, "all of them: {all}");
+            // One without a crash has none to look into.
+            assert!(rt.find("list diagnostics.crashes noisy button 0").is_none());
             if all {
                 let value = json!({"name": "paint", "on": false});
                 assert_eq!(
                     asked(&mut rt),
                     json!({"op": "actions.run", "key": "diagnostics.notify_crashes", "value": value})
+                );
+                press(&mut rt, "list diagnostics.crashes tool button 0");
+                let value = json!({"name": "tool"});
+                assert_eq!(
+                    asked(&mut rt),
+                    json!({"op": "actions.run", "key": "diagnostics.diagnose_crash", "value": value})
                 );
             }
         }

@@ -774,7 +774,7 @@ page! { DIAGNOSTICS
             .file(Asks::Save("atmos-report.md")).item(),
     ]
     "Crashed programs" [
-        Item::Note("Your programs that crashed in the last 30 days. Turn one off to stop its crash notifications."),
+        Item::Note("Crashes in the last 30 days. Diagnose asks your coding agent for the cause. The switch is for crash notifications."),
         list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("Search programs").orders(&["Crashes", "Program", "Notify"])
             .heads("Program", Both("Crashes", "Notify")).item(),
     ]

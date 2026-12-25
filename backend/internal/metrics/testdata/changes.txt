@@ -1082,6 +1082,9 @@ $ omarchy-crash-mute -- paint on
 logs: -h: On
 $ omarchy-crash-mute -- -h off
 
+## diagnostics.diagnose_crash [name:paint]
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-agent-crash 3 paint /opt/paint 11 (segmentation fault)
+
 ## network.speed_test []
 refused: the speed test returned no result
 $ omarchy-network-speedtest down
@@ -1709,6 +1712,9 @@ refused: "../x" isn't the name of a program
 
 ## diagnostics.notify_crashes [name:.. on:false]
 refused: ".." isn't the name of a program
+
+## diagnostics.diagnose_crash [name:noisy]
+refused: no crash of noisy is recorded any more
 
 ## diagnostics.save [file:/etc/passwd]
 refused: a file with that name already exists

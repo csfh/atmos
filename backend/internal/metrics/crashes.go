@@ -7,6 +7,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -33,6 +34,22 @@ func init() {
 			return "", err
 		},
 	})
+	Offer(Action{
+		Name: "diagnostics.diagnose_crash", Takes: []Column{TextColumn("name")},
+		Run: func(h *Host, a Args) (string, error) {
+			all, err := recorded(h)
+			if err != nil {
+				return "", err
+			}
+			i := slices.IndexFunc(all, func(c crash) bool { return path.Base(c.Exe) == a.Text("name") })
+			if i < 0 {
+				return "", fmt.Errorf("no crash of %s is recorded any more", a.Text("name"))
+			}
+			// As a click on Omarchy's notification of the crash does.
+			signal := fmt.Sprintf("%d (%v)", all[i].Sig, syscall.Signal(all[i].Sig))
+			return "", h.Launch("omarchy-agent-crash", string(all[i].PID), a.Text("name"), all[i].Exe, signal)
+		},
+	})
 }
 
 // silentCrashes has a file for each program whose crashes Omarchy doesn't tell of.
@@ -41,16 +58,14 @@ const silentCrashes = omarchyState + "toggles/crash-ignore/"
 // crash is one that systemd has recorded.
 type crash struct {
 	Time int64
+	PID  json.Number
+	Sig  int
 	UID  json.Number
 	Exe  string
 }
 
-// crashes are the programs of this user that crashed in the last 30 days, the latest first, and then those that
-// Omarchy keeps silent about besides.
-func crashes(h *Host) ([]Row, error) {
-	if !h.Has("coredumpctl") {
-		return nil, Absent("crashes aren't recorded")
-	}
+// recorded are the crashes of this user's programs in the last 30 days, the latest first.
+func recorded(h *Host) ([]crash, error) {
 	account, err := passwd(h)
 	if err != nil {
 		return nil, err
@@ -66,18 +81,30 @@ func crashes(h *Host) ([]Row, error) {
 			return nil, fmt.Errorf("coredumpctl: %w", err)
 		}
 	}
+	slices.SortStableFunc(all, func(a, b crash) int { return cmp.Compare(b.Time, a.Time) })
+	// Omarchy goes by the name of the file, and tells of none that belong to others.
+	return slices.DeleteFunc(all, func(c crash) bool {
+		return string(c.UID) != account[2] || !strings.HasPrefix(c.Exe, "/")
+	}), nil
+}
+
+// crashes are the programs of this user that crashed in the last 30 days, the latest first, and then those that
+// Omarchy keeps silent about besides.
+func crashes(h *Host) ([]Row, error) {
+	if !h.Has("coredumpctl") {
+		return nil, Absent("crashes aren't recorded")
+	}
+	all, err := recorded(h)
+	if err != nil {
+		return nil, err
+	}
 	silent, err := h.List(h.Home(silentCrashes))
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(all, func(a, b crash) int { return cmp.Compare(b.Time, a.Time) })
 	var rows []Row
 	at := map[string]int{}
 	for _, c := range all {
-		// Omarchy goes by the name of the file, and tells of none that belong to others.
-		if string(c.UID) != account[2] || !strings.HasPrefix(c.Exe, "/") {
-			continue
-		}
 		name := path.Base(c.Exe)
 		if i, had := at[name]; had {
 			rows[i]["times"] = rows[i]["times"].(float64) + 1

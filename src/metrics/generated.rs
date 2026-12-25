@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5e18524e0c9f";
+pub const CATALOGUE: &str = "5473279f1983";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1545,6 +1545,7 @@ pub enum Action {
     CaptureStop,
     CaptureText,
     DiagnosticsCopy,
+    DiagnosticsDiagnoseCrash,
     DiagnosticsEdit,
     DiagnosticsNotifyCrashes,
     DiagnosticsSave,
@@ -1680,6 +1681,7 @@ impl Action {
         Action::CaptureStop,
         Action::CaptureText,
         Action::DiagnosticsCopy,
+        Action::DiagnosticsDiagnoseCrash,
         Action::DiagnosticsEdit,
         Action::DiagnosticsNotifyCrashes,
         Action::DiagnosticsSave,
@@ -1815,6 +1817,7 @@ impl Action {
             Action::CaptureStop => "capture.stop",
             Action::CaptureText => "capture.text",
             Action::DiagnosticsCopy => "diagnostics.copy",
+            Action::DiagnosticsDiagnoseCrash => "diagnostics.diagnose_crash",
             Action::DiagnosticsEdit => "diagnostics.edit",
             Action::DiagnosticsNotifyCrashes => "diagnostics.notify_crashes",
             Action::DiagnosticsSave => "diagnostics.save",
@@ -1935,6 +1938,7 @@ impl Action {
             Action::CaptureOpenFolder => &[("recordings", "flag", true)],
             Action::CaptureRecord => &[("fullscreen", "flag", true)],
             Action::CaptureScreenshot => &[("area", "text", true)],
+            Action::DiagnosticsDiagnoseCrash => &[("name", "text", true)],
             Action::DiagnosticsEdit => &[("file", "text", true)],
             Action::DiagnosticsNotifyCrashes => &[("name", "text", true), ("on", "flag", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],

@@ -66,7 +66,12 @@ pub fn crashed(s: &AppState) -> Vec<Entry> {
             times => format!("{} crashes", Unit::Count.format(times)),
         };
         let place = names.partition_point(|name| *name < r.name.to_lowercase());
-        let entry = Entry::new(r.name.clone(), r.name).detail(r.path).value(times).weight(-(place as f64));
+        let mut entry =
+            Entry::new(r.name.clone(), r.name.clone()).detail(r.path).command().value(times).weight(-(place as f64));
+        if r.times > 0.0 {
+            entry =
+                entry.button(Button::run("Diagnose", Call::new(Action::DiagnosticsDiagnoseCrash).with("name", r.name)));
+        }
         match silent {
             true => entry.locked("Notify", "Turn on Notify me about crashes on the Tweaks page first."),
             false => entry.switch("Notify", r.notify, call),

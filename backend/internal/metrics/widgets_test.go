@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -65,14 +66,15 @@ omarchy-bar set omarchy.media size 12 --json`
 		}
 		return strings.Join(out, ", ")
 	}
-	bar(`{"tray": ["omarchy.media"], "right": ["omarchy.clock"]}`)
+	bar(`{"tray": ["omarchy.media"], "right": ["omarchy.spacer", "omarchy.clock"]}`)
 	rows, err := widgets(host())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
-		if r["in_tray"] != (r["id"] == "omarchy.media") {
-			t.Errorf("%v", r)
+		want := map[any]string{"omarchy.media": "tray 0", "omarchy.clock": "right 1"}[r["id"]]
+		if got := fmt.Sprint(r["section"], " ", r["at"]); got != want && (r["on"] == true || got != " 0") {
+			t.Errorf("%v is at %q, not %q", r["id"], got, want)
 		}
 	}
 	bar(`{"left": [{"id": "user.workspaces", "count": 5}]}`)

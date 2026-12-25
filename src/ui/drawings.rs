@@ -7,8 +7,8 @@ use rune::{Color, Cursor, El, Side, Spring, Transition, col, el, icon, oklch, ro
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AppearanceIconSetsRow, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BluetoothDevicesRow,
-    Call, DisplaysConnectedRow, Metric, State, Unit, Value, Work,
+    Action, AppearanceIconSetsRow, AppearanceThemesRow, AppearanceWallpapersRow, AppsInstalledRow, BarWidgetsRow,
+    BluetoothDevicesRow, Call, DisplaysConnectedRow, Metric, State, Unit, Value, Work,
 };
 use crate::pages::{self, Drawing, Found, WALLPAPERS};
 use crate::state::{AppState, Dialog, Span, Step, Target};
@@ -1001,17 +1001,12 @@ fn desktop(u: &Ui) -> El {
         Some("glassy") => 0.45,
         _ => 1.0,
     };
-    let dots = (0..4).map(|i| {
-        let (long, short) = if i == 0 { (12.0, 5.0) } else { (5.0, 5.0) };
-        let (w, h) = if upright { (short, long) } else { (long, short) };
-        el().key(format!("ws-{i}")).size(w, h).radius(2.5).fill(if i == 0 { p.accent } else { p.t.text_secondary })
-    });
     let bar = if upright {
         col().w(px(Metric::BarWidth)).h_full().py(space::S2).items_center()
     } else {
         row().w_full().h(px(Metric::BarHeight)).px(space::S2).center_y()
     };
-    let bar = bar.key("bar").gap(space::S1).fill(p.sidebar.alpha(see_through)).children(dots);
+    let bar = bar.key("bar").gap(space::S1).fill(p.sidebar.alpha(see_through)).children(on_bar(u, upright));
 
     let hue = |h: f32, l: f32| oklch(if p.dark { l } else { l + 0.38 }, 0.06, h);
     let screen = if upright { row() } else { col() };
@@ -1047,6 +1042,48 @@ fn desktop(u: &Ui) -> El {
         screen.children(bar).child(tiles)
     };
     screen.children(dock)
+}
+
+/// What is on the bar of that drawing. The page that has the widgets shows each of them in its place, without
+/// saying which it is, and others only the workspaces.
+fn on_bar(u: &Ui, upright: bool) -> Vec<El> {
+    let (s, p) = (u.s, u.p);
+    let mark = |key: String, long: f32, short: f32| {
+        let (w, h) = if upright { (short, long) } else { (long, short) };
+        el().key(key).size(w, h).radius(short / 2.0).fill(p.t.text_secondary)
+    };
+    let workspaces = || {
+        (0..4).map(|i| {
+            let dot = mark(format!("ws-{i}"), if i == 0 { 12.0 } else { 5.0 }, 5.0);
+            if i == 0 { dot.fill(p.accent) } else { dot }
+        })
+    };
+    let widgets = s.metrics.get(Metric::BarWidgets);
+    if s.active_hub != Hub::Bar || !matches!(widgets.state, State::Ok | State::Stale) {
+        return workspaces().collect();
+    }
+    let mut all = s.metrics.table::<BarWidgetsRow>();
+    all.retain(|r| r.on);
+    all.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let part = |key: &'static str, sections: &[&str]| {
+        let there = sections.iter().flat_map(|section| all.iter().filter(move |r| r.section == *section));
+        let marks = there.flat_map(|r| match r.id.rsplit('.').next().unwrap_or_default() {
+            "workspaces" => workspaces().collect(),
+            // These are words.
+            "clock" | "active-window" => vec![mark(r.id.clone(), 30.0, 4.0)],
+            "weather" | "elsewhen" => vec![mark(r.id.clone(), 14.0, 4.0)],
+            _ => vec![mark(r.id.clone(), 5.0, 5.0)],
+        });
+        let part = if upright { col().w_full().items_center() } else { row().h_full().center_y() };
+        part.key(key).gap(space::S1).children(marks.collect::<Vec<_>>())
+    };
+    // The others share what is left alike, so that the middle one is in the middle.
+    let side = |part: El| if upright { part.h(0.0).grow(1.0) } else { part.w(0.0).grow(1.0) };
+    vec![
+        side(part("begin", &["left"])),
+        part("middle", &["centerBegin", "center", "centerEnd"]),
+        side(part("end", &["right"])).justify_end(),
+    ]
 }
 
 /// The dock over the windows of that drawing, beside a bar that is at the same edge. It is only on the page that has

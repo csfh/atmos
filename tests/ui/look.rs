@@ -158,6 +158,49 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
+/// The preview has the widgets of the bar in their places, on the page that has their switches. Those that are off, or in
+/// the drawer of the tray, aren't on it.
+#[test]
+fn the_widgets_are_drawn_on_the_bar() {
+    let row = |id: &str, section: &str, at: usize| json!({"id": id, "name": id, "about": "", "replaces": "", "on": !section.is_empty(), "section": section, "at": at});
+    let rows = vec![
+        row("a.off", "", 0),
+        row("b.right", "right", 1),
+        row("c.right", "right", 0),
+        row("d.clock", "centerEnd", 0),
+        row("e.hidden", "tray", 0),
+        row("f.workspaces", "left", 1),
+        row("g.menu", "left", 0),
+    ];
+    let drawn = |hub: Hub, state: State, side: &str| {
+        let mut s = machine(hub);
+        s.metrics.put(Metric::BarWidgets, Reading { rows: rows.clone(), ..reading(state, []) });
+        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        let rt = app(s, (1040.0, 1000.0));
+        let all = rt.elements();
+        let bar = all.iter().find(|e| e.path.ends_with("/screen/bar")).unwrap();
+        let on_it = all.iter().filter(|e| e.path.starts_with(&format!("{}/", bar.path)));
+        let marks = on_it.filter_map(|e| Some((e.key.clone()?, e.rect)));
+        let marks = marks.filter(|(key, _)| !["begin", "middle", "end"].contains(&key.as_str()));
+        (bar.rect, marks.collect::<Vec<_>>())
+    };
+    const DOTS: [&str; 4] = ["ws-0", "ws-1", "ws-2", "ws-3"];
+    for (side, along) in [("top", 0), ("bottom", 0), ("left", 1), ("right", 1)] {
+        let (bar, marks) = drawn(Hub::Bar, State::Ok, side);
+        let keys: Vec<&str> = marks.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(keys, [&["g.menu"], &DOTS[..], &["d.clock", "c.right", "b.right"]].concat(), "{side}");
+        let middle = |r: [f32; 4]| r[along] + r[along + 2] / 2.0;
+        assert!(marks.windows(2).all(|two| middle(two[0].1) < middle(two[1].1)), "{side}: {marks:?}");
+        assert!((middle(marks[5].1) - middle(bar)).abs() < 1.0, "{side}: the clock is off the middle");
+        let (first, last) = (marks[0].1[along] - bar[along], marks[7].1);
+        let end = bar[along] + bar[along + 2] - last[along] - last[along + 2];
+        assert!((first - 8.0).abs() < 1.0 && (end - 8.0).abs() < 1.0, "{side}: {first} and {end} from its ends");
+    }
+    let keys = |marks: Vec<(String, [f32; 4])>| marks.into_iter().map(|(key, _)| key).collect::<Vec<_>>();
+    assert_eq!(keys(drawn(Hub::Windows, State::Ok, "top").1), DOTS);
+    assert_eq!(keys(drawn(Hub::Bar, State::Unavailable, "top").1), DOTS);
+}
+
 /// The preview has the dock at its edge, inside of a bar that is there too, and only on the page of its settings.
 #[test]
 fn the_dock_is_drawn_where_it_comes_out() {

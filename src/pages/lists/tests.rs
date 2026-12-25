@@ -734,7 +734,7 @@ fn many_equal_memory_modules_are_one_row() {
 #[test]
 fn a_widget_says_what_it_shows() {
     let mut s = AppState::default();
-    let row = |id: &str, about: &str, replaces: &str| json!({"id": id, "name": "", "about": about, "replaces": replaces, "on": true, "in_tray": false});
+    let row = |id: &str, about: &str, replaces: &str| json!({"id": id, "name": "", "about": about, "replaces": replaces, "on": true, "section": "left", "at": 0});
     let rows = [
         row("omarchy.clock", "Date/time label", ""),
         row("omarchy.new", "Something new.", ""),
@@ -747,8 +747,8 @@ fn a_widget_says_what_it_shows() {
 
     // What is in the drawer of the tray can't be seen without that.
     let in_drawer = |tray: bool| {
-        let row = |id: &str, on: bool, in_tray: bool| json!({"id": id, "name": "", "about": "Mail", "replaces": "", "on": on, "in_tray": in_tray});
-        let rows = [row("omarchy.tray", tray, false), row("me.mail", true, true)];
+        let row = |id: &str, on: bool, section: &str| json!({"id": id, "name": "", "about": "Mail", "replaces": "", "on": on, "section": section, "at": 0});
+        let rows = [row("omarchy.tray", tray, "right"), row("me.mail", true, "tray")];
         let mut s = AppState::default();
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
         s.metrics.put(Metric::BarWidgets, table);
@@ -765,7 +765,7 @@ fn what_was_switched_can_be_switched_back() {
     let app = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "command": "", "comment": "", "source": "", "icon": "", "on": on, "at_login": on});
     let row = |id: i32, name: &str, now: &str| json!({"id": id.to_string(), "name": name, "now": now, "at": id});
     let agent = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "connected": on, "icon": "", "can_connect": true});
-    let widget = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "about": "", "replaces": "", "on": on, "in_tray": false});
+    let widget = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "about": "", "replaces": "", "on": on, "section": "", "at": 0});
     let hook = |path: &str, on: bool| json!({"path": path, "name": "20-show.sh", "event": "font-set", "on": on});
     for (metric, rows) in [
         (Metric::AgentsInstalled, vec![agent("grok", "Grok", false), agent("pi", "Pi", false)]),

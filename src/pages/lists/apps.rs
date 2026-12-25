@@ -107,7 +107,7 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
             Some(about) => about.into(),
             None => r.about.trim_end_matches('.').into(),
         };
-        let about = match r.in_tray {
+        let about = match r.section == "tray" {
             true if no_tray => "Not visible while System tray is off".into(),
             true => format!("In the system tray · {about}"),
             false => about,

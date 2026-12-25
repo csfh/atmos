@@ -624,6 +624,44 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
     assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|key| key.ends_with(" more"))));
 }
 
+/// What can be moved by its icon can be moved with that button as well, which keeps the keyboard as it goes along.
+#[test]
+fn what_can_be_dragged_has_a_button_for_its_menu() {
+    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    let choose = |rt: &mut Runtime<AppState>, more: &str, does: &str| {
+        press(rt, more);
+        let at = offered(rt).iter().position(|(offer, can)| offer == does && *can);
+        press(rt, &format!("offer-{}", at.unwrap_or_else(|| panic!("no {does}: {:?}", offered(rt)))));
+        assert_eq!(focused(rt).as_deref(), Some(more));
+    };
+    let (mut rt, _) = window(Hub::Favorites, (560.0, 900.0));
+    for hub in [Hub::Sound, Hub::Power] {
+        rt.state.toggle_favorite(hub);
+    }
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(rt.state.favorites(), [Hub::Sound, Hub::Power]);
+    choose(&mut rt, "favorite-sound more", "Move down");
+    assert_eq!(rt.state.favorites(), [Hub::Power, Hub::Sound]);
+    choose(&mut rt, "favorite-sound more", "Move up");
+    assert_eq!(rt.state.favorites(), [Hub::Sound, Hub::Power]);
+    // There is no order to one.
+    let (mut rt, _) = window(Hub::Favorites, (560.0, 900.0));
+    rt.state.toggle_favorite(Hub::Sound);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("star-sound").is_some() && rt.find("favorite-sound more").is_none());
+
+    let (mut rt, _) = window(Hub::Bar, (560.0, 4000.0));
+    let ids = ["a", "b"].map(|id| json!({"id": id}));
+    rt.state.metrics.put(Metric::DockPinned, Reading { rows: ids.to_vec(), ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    choose(&mut rt, "list dock.pinned a more", "Move down");
+    let sent = asked(&mut rt);
+    assert_eq!((&sent["key"], &sent["value"]["id"]), (&json!("dock.move"), &json!("a")), "{sent}");
+}
+
 /// However little of it there is room for, the whole command is copied, by a button that says what it copies.
 #[test]
 fn the_command_to_sign_in_is_copied_whole() {

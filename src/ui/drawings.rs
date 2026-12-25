@@ -18,9 +18,9 @@ use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
     self, CONTROL, LIVE, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed, TILE_PAD, TIP_DELAY, Ui, app_icon, bare,
-    by_keys, card, charge_meter, grid, heard, icon_button, meter, moved_page, note_row, nothing, placeholder, prose,
-    rows, rows_between, safe, segmented, sentence, setting_row, skeleton, skeleton_line, sparkline, star, stat_tile,
-    stepped, tile, tipped, told_whole, value_row,
+    by_keys, card, charge_meter, grid, heard, icon_button, meter, more_button, note_row, nothing, page_offers,
+    placeholder, prose, rows, rows_between, safe, segmented, sentence, setting_row, skeleton, skeleton_line, sparkline,
+    star, stat_tile, stepped, tile, tipped, told_whole, value_row,
 };
 use crate::ui::page::{link_row_by, remark, wellness_row};
 
@@ -259,7 +259,11 @@ fn favorites(u: &Ui) -> El {
                 }
             })
         };
-        let link = moved_page(u, &key, hub, link_row_by(u, hub, handle)).min_w(0.0).grow(1.0);
+        let offers = page_offers(u, hub);
+        // A single one has nowhere to go, and its star is there already.
+        let more = (own_page && all.len() > 1)
+            .then(|| more_button(u, &key, &format!("{key} more"), hub.label(), offers.clone()));
+        let link = kit::about(u, &key, offers, link_row_by(u, hub, handle)).min_w(0.0).grow(1.0);
         let row = row().key(key).w_full().center_y().child(link).on_key(by_keys(move |s, by, tx| {
             s.move_favorite(hub, by);
             tx.scroll_into_view(format!("favorite-{}", hub.slug()));
@@ -268,7 +272,12 @@ fn favorites(u: &Ui) -> El {
         if !own_page {
             return row;
         }
-        row.pr(space::S2).child(star(u, hub, &format!("star-{}", hub.slug()), Some(hub.label())))
+        row.pr(space::S2).gap(space::S1).children(more).child(star(
+            u,
+            hub,
+            &format!("star-{}", hub.slug()),
+            Some(hub.label()),
+        ))
     };
     let mut links: Vec<_> = all.iter().copied().enumerate().map(link).collect();
     if links.is_empty() && own_page {
@@ -279,7 +288,7 @@ fn favorites(u: &Ui) -> El {
         return rows(u.p, vec![note_row(u.p, "no-favorites", "Press the star at the top of a page to add it here.")]);
     }
     if own_page && all.len() > 1 {
-        links.insert(0, note_row(u.p, "moving", "Drag a page by its icon to move it, or right-click it."));
+        links.insert(0, note_row(u.p, "moving", "Drag a page by its icon to move it."));
     }
     let moved = u.s.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
     let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));

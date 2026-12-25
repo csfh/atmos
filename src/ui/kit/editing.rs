@@ -398,21 +398,14 @@ pub fn app_offers(u: &Ui, id: &str, words: Copied, acts: Vec<Act>) -> Vec<Offere
     amid(acts, pin.into_iter().chain(copies(words)))
 }
 
-/// [`entry_offers`] in the row of the app at this place of the dock, of so many, which can be moved among them.
-pub fn moved_app(
-    u: &Ui,
-    key: &str,
-    (id, at, count): (&str, usize, usize),
-    words: Copied,
-    acts: Vec<Act>,
-    row: El,
-) -> El {
+/// [`entry_offers`] for the app at this place of the dock, of so many, which can be moved among them.
+pub fn dock_offers(u: &Ui, (id, at, count): (&str, usize, usize), words: Copied, acts: Vec<Act>) -> Vec<Offered> {
     let to = |does: &str, shortcut, by: isize| {
         let to = at.checked_add_signed(by).filter(|to| *to < count);
         (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some() && !u.s.alone())
     };
     let moves = [to("Move up", "Alt+Up", -1), to("Move down", "Alt+Down", 1)];
-    about(u, key, amid(acts, moves.into_iter().chain(copies(words))), row)
+    amid(acts, moves.into_iter().chain(copies(words)))
 }
 
 /// Lets the value that a row shows be copied from anywhere on it, and not only from the few letters it has. `does`
@@ -431,15 +424,14 @@ pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     about(u, key, can.then(|| (star_words(u, hub).into(), shortcut, Offer::Star(hub), true)).into_iter().collect(), row)
 }
 
-/// Lets a favorite be moved among the others, or be taken off.
-pub fn moved_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
+/// A favorite can be moved among the others, or be taken off.
+pub fn page_offers(u: &Ui, hub: Hub) -> Vec<Offered> {
     let to = |by| u.s.neighbor(hub, by).is_some();
-    let offers = vec![
+    vec![
         ("Move up".into(), "Alt+Up", Offer::Move(hub, -1), to(-1)),
         ("Move down".into(), "Alt+Down", Offer::Move(hub, 1), to(1)),
         (star_words(u, hub).into(), "", Offer::Star(hub), true),
-    ];
-    about(u, key, offers, row)
+    ]
 }
 
 /// Lets the value of a slider be typed, and be what it is unless somebody changes it, where that is known.

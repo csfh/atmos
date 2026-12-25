@@ -20,11 +20,11 @@ use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
     copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row, heard,
-    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app, no_match,
-    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
-    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row,
-    value_text, with_scroll_bar, words_row,
+    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row,
+    nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence, separator,
+    setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
+    switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row, value_text,
+    with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1471,9 +1471,14 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     // A value is copied as it is.
     let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
     let copied = (entry.title.as_str(), (does, &*other));
+    // Only those of the dock can be moved. This is where it is among them.
+    let ids: Vec<&String> = entries.iter().filter(|of| entry.moves && of.moves).map(|of| &of.key).collect();
+    let at = ids.iter().position(|id| **id == entry.key).unwrap_or(0);
+    let does = acts(u, &key, entry);
     let offers = match entry.docks {
-        true => kit::app_offers(u, &entry.key, copied, acts(u, &key, entry)),
-        false => kit::entry_offers(copied, acts(u, &key, entry)),
+        _ if entry.moves => kit::dock_offers(u, (&entry.key, at, ids.len()), copied, does),
+        true => kit::app_offers(u, &entry.key, copied, does),
+        false => kit::entry_offers(copied, does),
     };
     if entry.has_more() {
         control = control.child(kit::more_button(u, &safe(&key), &more_key(&key), &name, offers.clone()));
@@ -1577,17 +1582,14 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.mr(-p.quiet_reach()).child(show);
     }
 
-    // Only those of the dock can be moved.
     let moving = entry.moves.then(|| {
-        let ids: Vec<&String> = entries.iter().filter(|entry| entry.moves).map(|entry| &entry.key).collect();
-        let at = ids.iter().position(|id| **id == entry.key).unwrap_or(0);
         let keys = ids.iter().map(|id| safe(&format!("{list} {id}"))).collect();
         let all: Vec<String> = ids.into_iter().cloned().collect();
-        (Moving::of(u, keys, move |s: &mut AppState, at, to| s.move_app(&all[at], to)), at)
+        Moving::of(u, keys, move |s: &mut AppState, at, to| s.move_app(&all[at], to))
     });
     let icon = entry.mark.as_ref().map(|of| mark(u, of));
     let icon = match &moving {
-        Some((moving, at)) => icon.map(|icon| moving.handle(u, *at, icon)),
+        Some(moving) => icon.map(|icon| moving.handle(u, at, icon)),
         None => icon,
     };
     let row = if troubled {
@@ -1632,11 +1634,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     };
     // Whoever looks one up or types it into a terminal needs its name as it is.
     let own = safe(&key);
+    let row = kit::about(u, &own, offers, row);
     let mut out = match moving {
-        Some((moving, at)) => {
+        Some(moving) => {
             u.lines.replace(moving.lines.clone());
-            let count = entries.iter().filter(|entry| entry.moves).count();
-            let row = moved_app(u, &own, (&entry.key, at, count), copied, acts(u, &key, entry), row);
             let (id, of) = (entry.key.clone(), own.clone());
             let row = row.on_key(by_keys(move |s, by, tx| {
                 if let Some(to) = at.checked_add_signed(by) {
@@ -1647,7 +1648,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
-        None => vec![kit::about(u, &own, offers, row)],
+        None => vec![row],
     };
     if several {
         for one in &entry.picks {

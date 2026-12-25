@@ -57,7 +57,7 @@ pub fn of(hub: Hub) -> &'static [Section] {
 // Overview
 
 /// Only shown where there are several.
-pub const MOVE_APPS: &str = "Drag an app by its icon to move it, or right-click it.";
+pub const MOVE_APPS: &str = "Drag an app by its icon to move it.";
 
 /// How to type a sequence, with a Compose key and without one.
 pub const COMPOSE: &str = "Press the Compose key first, and then the keys shown, one after another.";

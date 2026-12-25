@@ -263,7 +263,7 @@ impl Entry {
 
     /// Whether the menu of its row does more than its buttons, and has a button itself.
     pub fn has_more(&self) -> bool {
-        self.docks || !self.asides.is_empty()
+        self.docks || self.moves || !self.asides.is_empty()
     }
 
     /// What is copied from the menu of its row besides its name, and what that is called there.

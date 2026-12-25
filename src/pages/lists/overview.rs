@@ -61,6 +61,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             does: Does::Ignore(key),
             confirm: None,
             tells: String::new(),
+            of: "",
             title: None,
             fields: Vec::new(),
             asks: None,

@@ -454,7 +454,7 @@ fn an_added_wallpaper_can_be_removed() {
     assert!(texts(&rt).iter().any(|t| t.contains("another wallpaper is shown")), "{:?}", texts(&rt));
     key(&mut rt, Key::Escape);
     press(&mut rt, &of(2));
-    assert!(texts(&rt).contains(&"Remove Number 2?".into()));
+    assert!(texts(&rt).contains(&"Remove the wallpaper Number 2?".into()));
     assert!(texts(&rt).contains(&"The file is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_wallpaper", "value": {"file": "/w/2.jpg"}});
@@ -483,7 +483,7 @@ fn an_added_theme_can_be_removed() {
     assert!((1..4).all(|i| height(&rt, i) == first), "a card is higher than another");
 
     press(&mut rt, "theme-t2 remove");
-    assert!(texts(&rt).contains(&"Remove Theme 2?".into()));
+    assert!(texts(&rt).contains(&"Remove the theme Theme 2?".into()));
     assert!(texts(&rt).contains(&"The theme's folder is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_theme", "value": {"slug": "t2"}});

@@ -593,6 +593,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 does: Does::Edit(metric),
                 confirm: None,
                 tells: String::new(),
+                of: "",
                 title: None,
                 fields: Vec::new(),
                 asks: None,
@@ -665,7 +666,7 @@ fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
     let act = |(i, b): (usize, &Button)| {
         let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
         let own = safe(&format!("{key} button {i}"));
-        let does = pressing(own.clone(), entry.title.clone(), b.clone());
+        let does = pressing(own.clone(), entry.name(), b.clone());
         kit::Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
     };
     let show = entry.leads.clone().map(|(home, sought)| {
@@ -712,8 +713,10 @@ fn ask_first(s: &mut AppState, about: &str, b: &Button) {
     s.ask(Dialog {
         title: match &b.title {
             Some(title) => title.clone(),
-            None if b.confirm.is_none() => format!("{} {about}", b.label),
-            None => format!("{} {about}?", b.label),
+            None => {
+                let words = [b.label.as_str(), b.of, about].into_iter().filter(|part| !part.is_empty());
+                words.collect::<Vec<_>>().join(" ") + if b.confirm.is_some() { "?" } else { "" }
+            }
         },
         body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
         fields: b.fields.clone(),

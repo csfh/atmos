@@ -163,6 +163,9 @@ pub struct Button {
     pub confirm: Option<String>,
     /// What its dialog is called, when it isn't the label and what the button belongs to.
     pub title: Option<String>,
+    /// What the name of its row is the name of, for its dialog to say: "Remove Firefox?" would be about the browser, and
+    /// not "the shortcut for" it.
+    pub of: &'static str,
     /// What it needs to know.
     pub fields: Vec<Field>,
     /// What it does, for the dialog that asks for those.
@@ -192,6 +195,7 @@ impl Button {
             does: Does::Run(call),
             confirm: None,
             title: None,
+            of: "",
             fields: Vec::new(),
             tells: String::new(),
             asks: None,
@@ -202,6 +206,11 @@ impl Button {
     pub(super) fn confirm(mut self, question: impl Into<String>) -> Button {
         self.confirm = Some(question.into());
         self.danger = true;
+        self
+    }
+
+    pub(super) fn of(mut self, kind: &'static str) -> Button {
+        self.of = kind;
         self
     }
 

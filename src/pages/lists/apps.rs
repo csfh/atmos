@@ -24,6 +24,7 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
                 does: Does::Copy(MCP),
                 confirm: None,
                 tells: String::new(),
+                of: "",
                 title: None,
                 fields: Vec::new(),
                 asks: None,
@@ -146,7 +147,7 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
         };
         let remove = Call::new(Action::BarRemovePlugin).with("id", r.id.clone());
         let asked = "Moves its plugin to the trash. Its place on the bar and its settings are forgotten.";
-        let remove = r.own.then(|| Button::run("Remove", remove).confirm(asked));
+        let remove = r.own.then(|| Button::run("Remove", remove).confirm(asked).of("the plugin"));
         Entry {
             asides: remove.into_iter().collect(),
             ..Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip)
@@ -241,7 +242,8 @@ pub fn packages(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SoftwarePackagesRow| {
         // Nothing takes no room: then it isn't known.
         let size = if r.size > 0.0 { storage(r.size) } else { String::new() };
-        let remove = Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone()));
+        let remove =
+            Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone())).of("the package");
         Entry::new(r.name.clone(), r.name)
             .about(r.about)
             .version(version(&r.version))
@@ -288,7 +290,8 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
             .detail(happens(&r.event))
             .switch("Runs", r.on, call(Action::HooksSet).with("on", !r.on))
             .button(Button::run("Edit", call(Action::HooksEdit)));
-        entry.asides.push(Button::run("Remove", call(Action::HooksRemove)).confirm("Moves the script to the trash."));
+        let remove = Button::run("Remove", call(Action::HooksRemove)).confirm("Moves the script to the trash.");
+        entry.asides.push(remove.of("the script"));
         entry
     })
 }
@@ -311,7 +314,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
                 None => entry,
             };
         }
-        let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value));
+        let change = Button::run("Change", call(Action::EnvironmentSet).with("value", r.value)).of("the variable");
         let value = Field::new("value", "Value");
         entry
             .button(
@@ -322,6 +325,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
             .button(
                 // Hyprland sets variables as it reads its settings again, but forgets none.
                 Button::run("Remove", call(Action::EnvironmentRemove))
+                    .of("the variable")
                     .confirm("Programs you open can still have this variable until you log in again."),
             )
     };

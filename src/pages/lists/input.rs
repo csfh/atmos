@@ -54,8 +54,10 @@ pub fn sequences(s: &AppState) -> Vec<Entry> {
             return entry;
         }
         let change = Call::new(Action::InputChangeCompose).with("was", r.keys.clone());
-        let change = Button::run("Change", change.with("keys", r.keys.clone()).with("text", r.text));
-        let remove = Button::run("Remove", Call::new(Action::InputRemoveCompose).with("keys", r.keys));
+        let change =
+            Button::run("Change", change.with("keys", r.keys.clone()).with("text", r.text)).of("the sequence for");
+        let remove =
+            Button::run("Remove", Call::new(Action::InputRemoveCompose).with("keys", r.keys)).of("the sequence for");
         entry
             .button(change.field(Field::new("keys", "Keys")).field(Field::new("text", "Text")))
             .button(remove.confirm("The keys then no longer type this."))
@@ -167,8 +169,8 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
 /// What can be done to a shortcut that was added here.
 fn added_shortcut(entry: Entry, keys: String, name: &str, command: &str) -> Entry {
     let change = Call::new(Action::KeysChangeShortcut).with("was", keys.clone()).with("keys", keys.clone());
-    let change = Button::run("Change", change.with("name", name).with("command", command));
-    let remove = Button::run("Remove", Call::new(Action::KeysRemoveShortcut).with("keys", keys));
+    let change = Button::run("Change", change.with("name", name).with("command", command)).of("the shortcut for");
+    let remove = Button::run("Remove", Call::new(Action::KeysRemoveShortcut).with("keys", keys)).of("the shortcut for");
     let change = change.field(Field::new("keys", "Keys")).field(Field::new("name", "Name"));
     entry
         .detail(command)

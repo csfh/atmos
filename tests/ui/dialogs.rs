@@ -11,6 +11,45 @@ use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Dialog, Overlay, Step, Target};
 use atmos::{AppState, Hub};
 
+/// "Remove Firefox?" would be about the browser, and not about the keys that open it.
+#[test]
+fn a_question_says_what_kind_of_thing_it_is_about() {
+    let shortcut = |id: &str, keys: &str| json!({"id": id, "keys": keys, "does": "Firefox", "also": "", "own": true, "command": "firefox"});
+    let mut s = machine(Hub::Keybindings);
+    let had = s.metrics.get(Metric::KeysShortcuts).rows[0].clone();
+    // With whatever else a row of it has.
+    let rows: Vec<_> = [shortcut("a", "Super + F"), shortcut("b", "Super + G")]
+        .into_iter()
+        .map(|own| {
+            let mut row = had.as_object().unwrap().clone();
+            row.extend(own.as_object().unwrap().clone());
+            serde_json::Value::Object(row)
+        })
+        .collect();
+    s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 3000.0));
+    let title = |rt: &mut Runtime<AppState>, button: &str| {
+        press(rt, button);
+        let Some(Overlay::Dialog(dialog)) = rt.state.overlay.take() else { panic!("{button} asks nothing") };
+        rt.invalidate();
+        settle(rt);
+        dialog.title
+    };
+    let own: Vec<_> = rt.elements().iter().filter_map(|e| e.key.as_deref().map(String::from)).collect();
+    let own: Vec<_> =
+        own.into_iter().filter(|key| key.starts_with("list keys.shortcuts") && key.contains(" button ")).collect();
+    let said: Vec<_> = own.iter().map(|key| title(&mut rt, key)).collect();
+    assert!(said.iter().any(|s| s.starts_with("Change the shortcut for Firefox")), "{said:?}");
+    assert!(said.iter().any(|s| s.starts_with("Remove the shortcut for Firefox") && s.ends_with('?')), "{said:?}");
+    let mut each = said.clone();
+    each.dedup();
+    assert_eq!(each.len(), said.len(), "two are asked about alike");
+
+    let mut rt = app(machine(Hub::Environment), (1040.0, 3000.0));
+    let asks = title(&mut rt, "list environment.variables OMARCHY_SCREENSHOT_DIR button 1");
+    assert_eq!(asks, "Remove the variable OMARCHY_SCREENSHOT_DIR?");
+}
+
 /// It says so in words that go with what the field is called.
 #[test]
 fn what_is_missing_is_called_by_its_name() {

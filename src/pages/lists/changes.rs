@@ -481,6 +481,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
                 does: Does::Set(metric, value),
                 confirm: None,
                 tells: String::new(),
+                of: "",
                 title: None,
                 fields: Vec::new(),
                 asks: None,

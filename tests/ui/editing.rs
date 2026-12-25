@@ -866,5 +866,5 @@ fn a_card_has_a_menu_too() {
     right_click(&mut rt, "theme-t2");
     assert_eq!(can(&rt), ["Apply", "Copy name", "Remove"]);
     press(&mut rt, "offer-2");
-    assert!(texts(&rt).contains(&"Remove Theme 2?".into()), "{:?}", texts(&rt));
+    assert!(texts(&rt).contains(&"Remove the theme Theme 2?".into()), "{:?}", texts(&rt));
 }

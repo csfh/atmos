@@ -741,7 +741,11 @@ fn asks_to_remove(own: String, name: String, after: String, call: Call) -> impl 
     move |s| {
         s.note_focus(Some(&own));
         s.ask(Dialog {
-            title: format!("Remove {name}?"),
+            title: match call.action {
+                Action::AppearanceRemoveTheme => format!("Remove the theme {name}?"),
+                Action::AppearanceRemoveIconSet => format!("Remove the icon set {name}?"),
+                _ => format!("Remove the wallpaper {name}?"),
+            },
             body: after.clone(),
             fields: Vec::new(),
             button: "Remove".into(),

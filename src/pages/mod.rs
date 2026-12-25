@@ -313,6 +313,7 @@ impl Run {
                 _ if self.confirm.is_empty() => self.label.into(),
                 _ => format!("{}?", self.label),
             }),
+            of: "",
             fields: self.fields.to_vec(),
             // What follows is about its row.
             tells: self.hint.split_inclusive(". ").next().unwrap_or_default().trim_end().into(),

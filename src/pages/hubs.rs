@@ -336,6 +336,12 @@ page! { INPUT
 
 page! { KEYBINDINGS
     "Desktop shortcuts" [
+        run(Action::KeysAddShortcut, "Add a shortcut", "Runs a command. Right-click a shortcut you added to remove it.", "Add")
+            .fields(&[
+                Field::new("keys", "Keys").example("Super + Shift + R"),
+                Field::new("name", "Name").example("System monitor"),
+                Field::new("command", "Command").long().example("xdg-terminal-exec -e btop"),
+            ]).item(),
         Item::Note(BY_KEYS),
         list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search all shortcuts").holds("desktop shortcuts").kept().item(),
     ]

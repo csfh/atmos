@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use super::entries;
-use crate::metrics::{InputDevicesRow, KeysShortcutsRow};
-use crate::pages::{Entry, Mark};
+use crate::metrics::{Action, Call, InputDevicesRow, KeysShortcutsRow};
+use crate::pages::{Button, Entry, Mark};
 use crate::state::AppState;
 use crate::ui::kit::beside;
 
@@ -81,11 +81,11 @@ fn last_key(keys: &str) -> &str {
     keys.rsplit(" + ").next().unwrap_or(keys)
 }
 
-/// What the desktop does for its keys. Those that already show what they do come last. Two shortcuts for the
-/// same are in one row, if there is room for both.
+/// What the desktop does for its keys. Those added here come first, and those that already show what they do
+/// last. Two shortcuts for the same are in one row, if there is room for both.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<KeysShortcutsRow>();
-    all.sort_by_key(|r| media_key(last_key(&r.keys)).is_some());
+    all.sort_by_key(|r| (r.added != Some(true), media_key(last_key(&r.keys)).is_some()));
     let mut rows: Vec<Entry> = Vec::new();
     // Which row has one shortcut for this, and may get another.
     let mut single: HashMap<(String, String), usize> = HashMap::new();
@@ -105,7 +105,10 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         }
         single.insert(what, rows.len());
         let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
-        rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
+        let remove = Call::new(Action::KeysRemoveShortcut).with("keys", r.keys);
+        let asked = "The keys then do nothing until you add a shortcut for them again.";
+        let aside = (r.added == Some(true)).then(|| Button::run("Remove", remove).confirm(asked));
+        rows.push(Entry { aside, ..Entry::new(r.id, r.does).detail(also).keys(keys) });
     }
     rows
 }

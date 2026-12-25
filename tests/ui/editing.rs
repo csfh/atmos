@@ -667,6 +667,42 @@ fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }
 
+/// Keys that are in use are refused at their field. Only a shortcut that was added here can be removed.
+#[test]
+fn a_shortcut_is_added_and_removed() {
+    let mut s = machine(Hub::Keybindings);
+    let row = |keys: &str, does: &str, added: bool| json!({"id": keys, "keys": keys, "does": does, "also": "", "added": added});
+    let rows =
+        json!({"state": "ok", "rows": [row("Super + W", "Close window", false), row("Super + Y", "Notes", true)]});
+    s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(rows).unwrap());
+    let mut rt = app(s, (1040.0, 900.0));
+    let top = |key: &str| rt.find(key).unwrap().1;
+    assert!(top("list keys.shortcuts Super + Y") < top("list keys.shortcuts Super + W"));
+    right_click(&mut rt, "list keys.shortcuts Super + W");
+    assert!(!can(&rt).contains(&"Remove".into()), "{:?}", can(&rt));
+    key(&mut rt, Key::Escape);
+    right_click(&mut rt, "list keys.shortcuts Super + Y");
+    let last = can(&rt).len() - 1;
+    assert_eq!(can(&rt)[last], "Remove");
+    press(&mut rt, &format!("offer-{last}"));
+    press(&mut rt, "dialog-accept");
+    let sent = json!({"op": "actions.run", "key": "keys.remove_shortcut", "value": {"keys": "Super + Y"}});
+    assert_eq!(asked(&mut rt), sent);
+
+    press(&mut rt, "keys.add_shortcut button");
+    for (name, text) in [("keys", "super w"), ("name", "Files"), ("command", "nautilus")] {
+        press(&mut rt, &format!("dialog-{name}"));
+        write(&mut rt, text);
+    }
+    press(&mut rt, "dialog-accept");
+    let value = json!({"keys": "super w", "name": "Files", "command": "nautilus"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.add_shortcut", "value": value}));
+    rt.state.metrics.answer(1_000_002, Err("the keys Super + W are in use already: Close window".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.fields["dialog-keys"].focused);
+}
+
 /// Only a widget that somebody added can be removed, and not without being asked.
 #[test]
 fn an_added_widget_is_removed_from_its_menu() {

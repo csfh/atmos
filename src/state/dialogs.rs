@@ -454,6 +454,7 @@ impl AppState {
         let table = match call.action {
             Action::AppsAddTerminal | Action::AppsAddWeb => Metric::AppsInstalled,
             Action::EnvironmentSet => Metric::EnvironmentVariables,
+            Action::KeysAddShortcut => Metric::KeysShortcuts,
             Action::ProfilesSave => Metric::ProfilesSaved,
             _ => return None,
         };

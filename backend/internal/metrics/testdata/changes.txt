@@ -708,6 +708,20 @@ refused: there is no widget omarchy.spacer
 ## bar.set_widget [id:--help on:true]
 refused: there is no widget --help
 
+## keys.add_shortcut [command:xdg-terminal-exec -e "btop" keys:super shift r name:System monitor]
+logs: System monitor
+/home/user/.config/hypr/atmos.lua
+  +hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("xdg-terminal-exec -e \"btop\""), { description = "System monitor" }) -- atmos:shortcut.Super + Shift + R
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## keys.add_shortcut [command:foot keys:super enter name:Terminal]
+refused: the keys Super + Enter are in use already: Terminal
+
+## keys.remove_shortcut [keys:Super + Enter]
+refused: this shortcut wasn't added in Atmos
+
 ## bar.add_plugin []
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-plugin-add
 

@@ -13,7 +13,7 @@ import (
 func init() {
 	Register(Table{
 		Name: "keys.shortcuts", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also")},
+		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also"), FlagColumn("added").Optional()},
 		Read:    shortcuts,
 	})
 }
@@ -103,6 +103,9 @@ func shortcuts(h *Host) ([]Row, error) {
 			id += " " + strconv.Itoa(seen[id])
 		}
 		row := Row{"id": id, "keys": text, "does": does, "also": ""}
+		if isAdded(h, text, does) {
+			row["added"] = true
+		}
 		rows = append(rows, row)
 		of := press{text, b.Submap, b.Release, b.LongPress}
 		together[of] = append(together[of], row)

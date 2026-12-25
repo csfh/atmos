@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e3036249c94c";
+pub const CATALOGUE: &str = "94461fc0920a";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1497,6 +1497,8 @@ pub enum Action {
     IdleEditScreensaver,
     IdleRestoreScreensaver,
     IdleShowScreensaver,
+    KeysAddShortcut,
+    KeysRemoveShortcut,
     NetworkSpeedTest,
     NetworkVpn,
     NetworkWifiForget,
@@ -1618,6 +1620,8 @@ impl Action {
         Action::IdleEditScreensaver,
         Action::IdleRestoreScreensaver,
         Action::IdleShowScreensaver,
+        Action::KeysAddShortcut,
+        Action::KeysRemoveShortcut,
         Action::NetworkSpeedTest,
         Action::NetworkVpn,
         Action::NetworkWifiForget,
@@ -1739,6 +1743,8 @@ impl Action {
             Action::IdleEditScreensaver => "idle.edit_screensaver",
             Action::IdleRestoreScreensaver => "idle.restore_screensaver",
             Action::IdleShowScreensaver => "idle.show_screensaver",
+            Action::KeysAddShortcut => "keys.add_shortcut",
+            Action::KeysRemoveShortcut => "keys.remove_shortcut",
             Action::NetworkSpeedTest => "network.speed_test",
             Action::NetworkVpn => "network.vpn",
             Action::NetworkWifiForget => "network.wifi_forget",
@@ -1839,6 +1845,8 @@ impl Action {
             Action::HooksEdit => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
+            Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],
+            Action::KeysRemoveShortcut => &[("keys", "text", true)],
             Action::NetworkVpn => &[("id", "text", true), ("on", "flag", true)],
             Action::NetworkWifiForget => &[("name", "text", true)],
             Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],
@@ -2224,6 +2232,7 @@ pub struct KeysShortcutsRow {
     pub keys: String,
     pub does: String,
     pub also: String,
+    pub added: Option<bool>,
 }
 
 impl Row for KeysShortcutsRow {

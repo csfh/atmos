@@ -143,14 +143,23 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
 }
 
 pub fn drives(s: &AppState) -> Vec<Entry> {
+    let mounted = s.metrics.table::<DisksMountedRow>();
     entries(s, |r: DisksDrivesRow| {
+        let on_it = mounted.iter().filter(|disk| disk.drive.as_ref() == Some(&r.device));
+        let names = on_it.map(|disk| match volume(&disk.path) {
+            // Of a folder it is only the name that somebody gave it.
+            name if disk.path.ends_with(&format!("/{name}")) => format!("“{name}”"),
+            name => name,
+        });
+        let names = names.collect::<Vec<_>>().join(", ");
+        let contains = if names.is_empty() { names } else { format!("Contains {names}") };
         let temperature = r.temperature.map(|v| Unit::Celsius.format(v)).unwrap_or_default();
         let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();
         let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
         // An NVMe drive also says why.
         let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
-        let detail =
-            joined(&[&crate::pages::capital(why), &r.kind, &whole(storage(r.size)), &temperature, &worn, &hours]);
+        let why = crate::pages::capital(why);
+        let detail = joined(&[&why, &r.kind, &whole(storage(r.size)), &contains, &temperature, &worn, &hours]);
         let alert = matches!(health, "Failing" | "Too hot");
         let health = if health == "It doesn't say" { "Health unknown" } else { health };
         let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);

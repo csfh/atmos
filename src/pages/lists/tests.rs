@@ -555,6 +555,27 @@ fn whether_a_list_has_marks_is_known_before_it_is_read() {
     }
 }
 
+/// A drive says what is on it, by the names in the list of disks. One with nothing in use says nothing.
+#[test]
+fn a_drive_says_what_it_contains() {
+    let mut s = machine();
+    let drive = |device: &str| json!({"device": device, "model": "One", "size": 2e12, "kind": "SSD", "health": "Good"});
+    let disk = |path: &str, drive: Option<&str>| json!({"path": path, "device": "/dev/x", "kind": "ext4", "size": 9, "used": 1, "free": 8, "drive": drive});
+    let disks = json!([
+        disk("/", Some("sda")),
+        disk("/boot", Some("sda")),
+        disk("/mnt/data", Some("sdb")),
+        disk("/mnt/server", None)
+    ]);
+    for (metric, rows) in
+        [(Metric::DisksDrives, json!([drive("sda"), drive("sdb"), drive("sdc")])), (Metric::DisksMounted, disks)]
+    {
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    }
+    let said: Vec<_> = drives(&s).into_iter().map(|e| e.detail.to_string()).collect();
+    assert_eq!(said, ["SSD · 2 TB · Contains System, Startup files", "SSD · 2 TB · Contains “data”", "SSD · 2 TB"]);
+}
+
 #[test]
 fn a_failing_drive_stands_out() {
     let mut s = machine();

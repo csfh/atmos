@@ -466,7 +466,7 @@ page! { DISKS
                 .confirm("Everything in it is deleted for good, also on other drives. This can't be undone.")),
         ]),
     ]
-    "Drives" [list(&[M::DisksDrives], lists::drives, "No drives").item()]
+    "Drives" [list(&[M::DisksDrives, M::DisksMounted], lists::drives, "No drives").item()]
     "Disk activity" [
         set(M::DiskRead, "Read speed", ""),
         set(M::DiskWritten, "Write speed", ""),

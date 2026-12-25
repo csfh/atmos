@@ -905,3 +905,22 @@ fn a_program_has_a_volume_of_its_own() {
     let said: Vec<_> = rt.state.taken.values().map(|(hub, said)| (*hub, said.as_str())).collect();
     assert_eq!(said, [(Hub::Sound, "Volume of mpv is back to 35%")]);
 }
+
+/// Programs choose their names themselves. Whatever they are, each stays on one line and beside its slider.
+#[test]
+fn a_long_name_stays_beside_its_slider() {
+    let names =
+        ["mpv", "com.example.unbreakable.application.identifier.without.spaces.Player", &"Long name ".repeat(12)];
+    let rows = names.map(|name| json!({"name": name, "volume": 40})).to_vec();
+    for width in [1040.0, 560.0, 480.0] {
+        let mut s = machine(Hub::Sound);
+        s.metrics.put(Metric::AudioPrograms, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        let rt = app(s, (width, 1200.0));
+        let row = |name: &str, part: &str| rect_of(&rt, &format!("/list audio.programs {name}{part}"));
+        for name in names {
+            let (label, slider) = (row(name, " label"), rt.find(&format!("audio.volume {name}-slider")).unwrap());
+            assert_eq!(row(name, "")[3], row("mpv", "")[3], "{width}: {name}");
+            assert!(label[0] + label[2] < slider.0, "{width}: {name}: {label:?} {slider:?}");
+        }
+    }
+}

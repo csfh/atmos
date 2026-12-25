@@ -1176,7 +1176,12 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str, p
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-    let row = setting_row(p, key, title, "", progress, u.needs_service(key, control));
+    let control = u.needs_service(key, control);
+    let row = match slide.label {
+        // It isn't one of our names, and can be of any length.
+        "" => item_row(u, key, None, (title, "", "", ""), "", progress, (control, false)),
+        _ => setting_row(p, key, title, "", progress, control),
+    };
     level_row(u, key, &slide.lever, &label, shown, row)
 }
 

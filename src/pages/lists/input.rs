@@ -12,10 +12,44 @@ pub fn devices(s: &AppState) -> Vec<Entry> {
     entries(s, |r: InputDevicesRow| Entry::new(r.id, r.name).value(r.kind.clone()).mark(Mark::Device(r.kind)))
 }
 
+/// What a symbol is called that Omarchy has a sequence for, to find it by, and for whoever can't see it. Nothing
+/// for other texts, which say it themselves.
+pub fn symbol_name(text: &str) -> &'static str {
+    // Some ask to be drawn in color, and some leave that open.
+    match text.trim_end_matches('\u{fe0f}') {
+        "😄" => "Grinning face with smiling eyes",
+        "😂" => "Face with tears of joy",
+        "😍" => "Smiling face with heart eyes",
+        "✌" => "Victory hand",
+        "❤" => "Red heart",
+        "👍" => "Thumbs up",
+        "👎" => "Thumbs down",
+        "🖕" => "Middle finger",
+        "🤞" => "Crossed fingers",
+        "🤘" => "Sign of the horns",
+        "😘" => "Face blowing a kiss",
+        "🙄" => "Face with rolling eyes",
+        "🤤" => "Drooling face",
+        "💰" => "Money bag",
+        "🎉" => "Party popper",
+        "💯" => "Hundred points",
+        "🥂" => "Clinking glasses",
+        "🙏" => "Folded hands",
+        "😉" => "Winking face",
+        "👌" => "OK hand",
+        "👋" => "Waving hand",
+        "💪" => "Flexed biceps",
+        "🤯" => "Exploding head",
+        "—" => "Em dash",
+        _ => "",
+    }
+}
+
 /// What the Compose key types. Those in the file of whoever sits here can be changed.
 pub fn sequences(s: &AppState) -> Vec<Entry> {
     entries(s, |r: InputComposeRow| {
-        let entry = Entry::new(r.keys.clone(), r.text.clone()).keys(r.keys.replace(' ', " + "));
+        let entry =
+            Entry::new(r.keys.clone(), r.text.clone()).detail(symbol_name(&r.text)).keys(r.keys.replace(' ', " + "));
         if !r.own {
             return entry;
         }

@@ -1067,3 +1067,15 @@ fn a_scale_tells_how_much_fits() {
     assert_eq!(labels("1920x1080@60", "1.37", "0"), ["1.37×"]);
     assert_eq!(labels("", "2", "0"), ["2×"]);
 }
+
+/// Every symbol that Omarchy types has a name, where Omarchy is installed.
+#[test]
+fn symbols_have_names() {
+    let file = std::fs::read_to_string("/usr/share/omarchy/default/xcompose").unwrap_or_default();
+    let texts: Vec<_> = file.lines().filter_map(|line| line.split_once(": \"")?.1.split('"').next()).collect();
+    assert!(file.is_empty() || texts.len() > 10, "{file}");
+    for text in texts {
+        assert!(!super::symbol_name(text).is_empty(), "{text} has no name");
+    }
+    assert_eq!(super::symbol_name("ann@example.org"), "");
+}

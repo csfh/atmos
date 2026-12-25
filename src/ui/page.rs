@@ -1510,6 +1510,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         true => kit::app_offers(u, &entry.key, copied, does),
         false => kit::entry_offers(copied, does),
     };
+    let offers = if entry.hides() { kit::hiding(offers, &entry.copies) } else { offers };
     // Bars and buttons line up with those that have one after them.
     let keeps_room = beside.more && (entry.level.is_some() || pressed && !beside.both);
     if entry.has_more() {
@@ -1527,9 +1528,11 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.mr(SWITCH_ROOM);
     }
     if !entry.copies.is_empty() {
-        let named = [&*format!("Copy: {name}"), &*format!("{name} copied")];
+        let hides = entry.hides();
+        let after = if hides { format!("{name} copied for 1 minute") } else { format!("{name} copied") };
+        let named = [&*format!("Copy: {name}"), &*after];
         // Not told its value, which may be thousands of letters.
-        control = control.child(copy_button(u, &safe(&key), named, "", &entry.copies)).mr(COPY_EDGE);
+        control = control.child(copy_button(u, &safe(&key), named, "", (&entry.copies, hides))).mr(COPY_EDGE);
     }
     let pick = |pick: &pages::Pick| {
         // As it was chosen, and not only once that is done.

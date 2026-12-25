@@ -6,6 +6,7 @@ use rune::tok::space;
 use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, Vec2, col, el, row, text};
 
 use super::menus::{opens_menu, trigger_fill};
+use super::rows::copy_hidden;
 use super::surfaces::{floating, pops, scrim};
 use super::tips::{TIP_DELAY, tipped};
 use super::{CONTROL, Ui, icon_button, star_words};
@@ -263,6 +264,8 @@ pub enum Offer {
     /// Does what a button of the row does.
     Press(Act),
     Copy(String),
+    /// Copies what may be a password or key.
+    CopyHidden(String),
     /// Makes a page a favorite, or no longer.
     Star(Hub),
     /// Moves a favorite up (-1) or down (1).
@@ -316,7 +319,7 @@ impl Offer {
     /// Those next to each other that are alike have no line between them.
     fn like(&self, other: &Offer) -> bool {
         let kind = |offer: &Offer| match offer {
-            Offer::Copy(_) => 0,
+            Offer::Copy(_) | Offer::CopyHidden(_) => 0,
             Offer::Move(..) | Offer::MoveApp(..) => 1,
             Offer::Star(_) | Offer::Pin(_) => 2,
             Offer::Level(..) | Offer::Type(..) => 3,
@@ -374,6 +377,15 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
 /// Lets the name of an entry be copied, and what stands below it, and does what its buttons do.
 pub fn entry_offers(words: Copied, acts: Vec<Act>) -> Vec<Offered> {
     amid(acts, copies(words))
+}
+
+/// The same for one whose value may be a password or key.
+pub fn hiding(offers: Vec<Offered>, value: &str) -> Vec<Offered> {
+    let hide = |offer| match offer {
+        Offer::Copy(text) if text == value => Offer::CopyHidden(text),
+        other => other,
+    };
+    offers.into_iter().map(|(does, shortcut, offer, can)| (does, shortcut, hide(offer), can)).collect()
 }
 
 /// The name of an entry, and what else of it can be copied, with what that is called.
@@ -519,6 +531,7 @@ pub fn context_menu(u: &Ui) -> Option<El> {
                         s.asked_by = Some(act.own.clone());
                     }
                     Offer::Copy(text) => tx.copy(text.clone()),
+                    Offer::CopyHidden(text) => copy_hidden(text, tx),
                     Offer::Star(hub) => s.star_from_afar(*hub),
                     Offer::Move(hub, by) => s.move_favorite(*hub, *by),
                     Offer::MoveApp(id, to) => s.move_app(id, *to),

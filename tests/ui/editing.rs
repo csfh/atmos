@@ -51,7 +51,7 @@ fn a_menu_says_what_it_copies() {
     ];
     for (name, says, copied) in [
         ("EDITOR", "Copy value", "nvim"),
-        ("MY_TOKEN", "Copy value", "a`b`c"),
+        ("MY_TOKEN", "Copy value for 1 minute", "a`b`c"),
         ("GITHUB_TOKEN", "Copy name", "GITHUB_TOKEN"),
     ] {
         let (mut rt, clipboard) = window(Hub::Environment, (1040.0, 900.0));
@@ -66,7 +66,24 @@ fn a_menu_says_what_it_copies() {
         let at = offered(&rt).iter().position(|(does, _)| does == says).unwrap();
         press(&mut rt, &format!("offer-{at}"));
         assert_eq!(held(&clipboard), copied);
+        assert_eq!(is_left(&mut rt, &clipboard), name != "MY_TOKEN", "{name}");
+        // And with the button of the row.
+        if name != "GITHUB_TOKEN" {
+            press(&mut rt, &format!("list environment.variables {name} copy"));
+            assert_eq!(held(&clipboard), copied);
+            assert_eq!(is_left(&mut rt, &clipboard), name != "MY_TOKEN", "{name}");
+            let told = rt.elements().iter().any(|e| e.label.as_deref() == Some("MY_TOKEN copied for 1 minute"));
+            assert_eq!(told, name == "MY_TOKEN");
+        }
     }
+}
+
+/// Whether what was copied stays on the clipboard. What may be a password or key goes after a while, and is kept out
+/// of the history of the clipboard.
+fn is_left(rt: &mut Runtime<AppState>, clipboard: &MemoryClipboard) -> bool {
+    rt.update(|_, tx| tx.clear_secret_clipboard());
+    rt.frame(0.0);
+    !held(clipboard).is_empty()
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! The rows of a card: a name, what there is to say about it, and a control or a value.
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use rune::tok::{TextStyle, space};
 use rune::{Curve, El, Side, Transition, Tx, col, el, icon, row, text};
@@ -425,11 +426,20 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
 
 /// The button that copies the value of this row, for whoever hears it.
 fn copy_of(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
-    copy_button(u, key, [&format!("Copy {}", mid_sentence(label)), &format!("{label} copied")], hint, value)
+    copy_button(u, key, [&format!("Copy {}", mid_sentence(label)), &format!("{label} copied")], hint, (value, false))
 }
 
-/// A button that copies `value`, and what it is called before and after that.
-pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, value: &str) -> El {
+/// How long a password or key can be pasted after it was copied, as long as Omarchy keeps a code from a notification.
+const KEPT: Duration = Duration::from_secs(60);
+
+/// Copies what may be a password or key. The history of the clipboard leaves it out, and unless something else was
+/// copied by then it is taken off the clipboard.
+pub(super) fn copy_hidden(value: &str, tx: &mut Tx) {
+    tx.copy_secret(value, KEPT);
+}
+
+/// A button that copies `value`, which may be one to hide, and what it is called before and after that.
+pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, (value, hides): (&str, bool)) -> El {
     let p = u.p;
     let own = format!("{key} copy");
     let done = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
@@ -450,12 +460,21 @@ pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, va
         .pressed_tx({
             let (own, value) = (own.clone(), value.to_string());
             move |s: &mut AppState, tx: &mut Tx| {
-                tx.copy(value.clone());
+                if hides {
+                    copy_hidden(&value, tx)
+                } else {
+                    tx.copy(value.clone())
+                }
                 s.copied = Some((own.clone(), None));
             }
         })
         .child(if done { glyph } else { glyph.group_color(p.t.text) });
-    tipped(u, button, &own, if done { "Copied" } else { "Copy" }, (Side::Top, TIP_DELAY))
+    let says = match done {
+        true if hides => "Copied for 1 minute",
+        true => "Copied",
+        false => "Copy",
+    };
+    tipped(u, button, &own, says, (Side::Top, TIP_DELAY))
 }
 
 /// `value_row` for what is of use elsewhere, with a button to copy it. The button comes first, so

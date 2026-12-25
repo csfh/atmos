@@ -268,11 +268,17 @@ impl Entry {
         self.docks || self.moves || !self.asides.is_empty()
     }
 
+    /// Whether its value may be a password or key, which isn't shown.
+    pub fn hides(&self) -> bool {
+        self.detail == HIDDEN
+    }
+
     /// What is copied from the menu of its row besides its name, and what that is called there.
     pub fn copied(&self) -> (&'static str, &str) {
         let is_path = (self.detail.starts_with('/') || self.detail.starts_with("~/")) && !self.detail.contains(" · ");
         match &*self.detail {
             // What its own button copies, which may not be shown.
+            HIDDEN if !self.copies.is_empty() => ("Copy value for 1 minute", &self.copies),
             _ if !self.copies.is_empty() => ("Copy value", &self.copies),
             HIDDEN => ("", ""),
             path if is_path => ("Copy path", path),

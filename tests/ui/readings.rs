@@ -447,7 +447,8 @@ fn what_cannot_be_read_can_be_shown() {
     assert_eq!(rt.state.active_hub, Hub::Monitor);
 }
 
-/// What helps with a service that failed is in the menu of its problem too. Of a disk there is nothing like it.
+/// What helps with a service that failed, or a full disk, is in the menu of its problem too. Of a failing drive there
+/// is nothing like it.
 #[test]
 fn a_failed_service_is_mended_where_it_is_told() {
     for (row, user) in [("services.system sys-bad.service", false), ("services.user usr-bad.service", true)] {
@@ -462,6 +463,12 @@ fn a_failed_service_is_mended_where_it_is_told() {
     }
     let mut rt = app(machine(Hub::Sentinel), (1040.0, 900.0));
     assert!(rt.find("list diagnostics.problems disk sda more").is_none());
+    press(&mut rt, "list diagnostics.problems disk ∕run∕media∕user∕My stick › Show disk usage");
+    let call = asked(&mut rt);
+    assert_eq!(
+        (&call["key"], &call["value"]["path"]),
+        (&json!("disks.show_usage"), &json!("/run/media/user/My stick"))
+    );
     // The menu begins with what stands in the row.
     press(&mut rt, "list diagnostics.problems services.user usr-bad.service more");
     let items = rt.elements().into_iter().filter(|e| e.path.contains("/edit-menu/") && e.role == "menuitem");

@@ -125,6 +125,10 @@ pub(super) fn volume(path: &str) -> String {
     }
 }
 
+pub(super) fn show_usage(path: &str) -> Button {
+    Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", path))
+}
+
 pub fn mounts(s: &AppState) -> Vec<Entry> {
     let home = s.metrics.table::<DisksMountedRow>().iter().any(|r| r.path == "/home");
     entries(s, |r: DisksMountedRow| {
@@ -136,7 +140,7 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
         entry.level = Some(share);
         // The page has a button for the disk with the home folder, which mostly is that of the system.
         if r.explorable == Some(true) && (r.path != "/" || home) {
-            entry.asides.push(Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", r.path)));
+            entry.asides.push(show_usage(&r.path));
         }
         entry.value(format!("{} of {} free", storage(r.free), whole(storage(r.size)))).alert(share > 0.95)
     })

@@ -193,7 +193,7 @@ fn a_problem_is_called_what_its_page_calls_it() {
     let said = |title: &str, detail: &str| (title.to_string(), detail.to_string());
     let failed = "This service failed";
     let failing = "Old is failing. Back up “My stick” soon.";
-    let disks = [said("Disks: My stick", "99% full"), said("Disks: sda", failing)];
+    let disks = [said("Disks: My stick", "99% full · 10 B free"), said("Disks: sda", failing)];
     assert_eq!(titles(&s)[..2], disks);
     assert_eq!(titles(&s)[2..], [said("sys-bad", failed), said("usr-bad", failed)]);
     let rows = json!([

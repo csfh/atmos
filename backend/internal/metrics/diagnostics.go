@@ -14,9 +14,14 @@ func init() {
 		// The window has their number on every page, and looking takes a while. After a change it is
 		// looked again at once.
 		Name: "diagnostics.problems", On: Every(15 * time.Second), Key: "name",
-		// What is on a drive is where that is mounted, each on a line.
-		Columns: []Column{TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional(), TextColumn("holds").Optional()},
-		Read:    problems,
+		Columns: []Column{
+			TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional(),
+			// What is on a drive is where that is mounted, each on a line.
+			TextColumn("holds").Optional(),
+			// Of a full disk, what is left, and whether there is a way to see what takes up the rest.
+			NumberColumn("free", Bytes).Optional(), FlagColumn("explorable").Optional(),
+		},
+		Read: problems,
 	})
 	Offer(Action{Name: "diagnostics.edit", Takes: []Column{TextColumn("file")}, Run: editProblem})
 	Offer(Action{Name: "diagnostics.copy", Run: func(h *Host, _ Args) (string, error) {
@@ -80,7 +85,11 @@ func problems(h *Host) ([]Row, error) {
 	}
 	for _, m := range disks {
 		if used := 100 * m["used"].(float64) / m["size"].(float64); used > 95 {
-			rows = append(rows, Row{"name": "disk " + m["path"].(string), "reason": fmt.Sprintf("%.0f %% full", used)})
+			row := Row{"name": "disk " + m["path"].(string), "reason": fmt.Sprintf("%.0f %% full", used), "free": m["free"]}
+			if m["explorable"] == true {
+				row["explorable"] = true
+			}
+			rows = append(rows, row)
 		}
 	}
 	var complaints []string

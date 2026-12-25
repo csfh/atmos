@@ -2,9 +2,9 @@
 
 use std::net::IpAddr;
 
-use super::device::{volume, volumes};
+use super::device::{show_usage, volume, volumes};
 use super::services::{NEEDED, mends, service_title};
-use super::{entries, in_memory, joined, whole};
+use super::{entries, in_memory, joined, storage, whole};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, Reading,
@@ -56,12 +56,16 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             Some((failing, holds)) => format!("{failing} Back up {} soon.", volumes(holds.lines())),
             None => reason,
         };
+        // Of a large disk a few percent are a lot.
+        let left = r.free.map(|free| format!("{} free", storage(free))).unwrap_or_default();
+        let reason = joined(&[&reason, &left]);
         let reason = if lasts { capital(&reason) } else { sentence(&format!("Couldn't be read: {reason}")) };
         // What its own page has for it, without going there.
         let asides = match r.name.split_once(' ') {
             Some((table @ ("services.system" | "services.user"), service)) => {
                 mends(table == "services.user", service).into()
             }
+            Some(("disk", path)) if r.explorable == Some(true) => vec![show_usage(path)],
             _ => Vec::new(),
         };
         let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);

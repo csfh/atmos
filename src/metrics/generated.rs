@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "1e4a33381721";
+pub const CATALOGUE: &str = "e3036249c94c";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1454,8 +1454,11 @@ pub enum Action {
     AudioSetProgramVolume,
     AudioTest,
     AudioTestMicrophone,
+    BarAddPlugin,
+    BarRemovePlugin,
     BarRestart,
     BarSetWidget,
+    BarUpdatePlugins,
     BluetoothConnect,
     BluetoothDisconnect,
     BluetoothForget,
@@ -1572,8 +1575,11 @@ impl Action {
         Action::AudioSetProgramVolume,
         Action::AudioTest,
         Action::AudioTestMicrophone,
+        Action::BarAddPlugin,
+        Action::BarRemovePlugin,
         Action::BarRestart,
         Action::BarSetWidget,
+        Action::BarUpdatePlugins,
         Action::BluetoothConnect,
         Action::BluetoothDisconnect,
         Action::BluetoothForget,
@@ -1690,8 +1696,11 @@ impl Action {
             Action::AudioSetProgramVolume => "audio.set_program_volume",
             Action::AudioTest => "audio.test",
             Action::AudioTestMicrophone => "audio.test_microphone",
+            Action::BarAddPlugin => "bar.add_plugin",
+            Action::BarRemovePlugin => "bar.remove_plugin",
             Action::BarRestart => "bar.restart",
             Action::BarSetWidget => "bar.set_widget",
+            Action::BarUpdatePlugins => "bar.update_plugins",
             Action::BluetoothConnect => "bluetooth.connect",
             Action::BluetoothDisconnect => "bluetooth.disconnect",
             Action::BluetoothForget => "bluetooth.forget",
@@ -1803,6 +1812,7 @@ impl Action {
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
             Action::AppsUninstall => &[("id", "text", true)],
             Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
+            Action::BarRemovePlugin => &[("id", "text", true)],
             Action::BarSetWidget => &[("id", "text", true), ("on", "flag", true)],
             Action::BluetoothConnect => &[("address", "text", true)],
             Action::BluetoothDisconnect => &[("address", "text", true)],
@@ -2006,6 +2016,7 @@ pub struct BarWidgetsRow {
     pub on: bool,
     pub section: String,
     pub at: f64,
+    pub own: bool,
 }
 
 impl Row for BarWidgetsRow {

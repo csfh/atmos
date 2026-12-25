@@ -162,7 +162,7 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
 /// the drawer of the tray, aren't on it.
 #[test]
 fn the_widgets_are_drawn_on_the_bar() {
-    let row = |id: &str, section: &str, at: usize| json!({"id": id, "name": id, "about": "", "replaces": "", "on": !section.is_empty(), "section": section, "at": at});
+    let row = |id: &str, section: &str, at: usize| json!({"id": id, "name": id, "about": "", "replaces": "", "on": !section.is_empty(), "section": section, "at": at, "own": false});
     let rows = vec![
         row("a.off", "", 0),
         row("b.right", "right", 1),

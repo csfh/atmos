@@ -204,6 +204,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::AppsAddWeb => (Hub::Applications, "Web app added"),
         A::AppsSetStartup => (Hub::Applications, "Starts at login"),
         A::IdleDrawScreensaver | A::IdleRestoreScreensaver => (Hub::Idle, "Screensaver text"),
+        A::BarRemovePlugin => (Hub::Bar, "Plugin removed"),
         A::BarSetWidget => (Hub::Bar, "On the bar"),
         A::BluetoothForget => (Hub::Bluetooth, "Forgotten"),
         A::BluetoothPair => (Hub::Bluetooth, "Paired"),

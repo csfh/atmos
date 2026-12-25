@@ -126,7 +126,10 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
             true => format!("In the system tray · {about}"),
             false => about,
         };
-        Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip)
+        let remove = Call::new(Action::BarRemovePlugin).with("id", r.id.clone());
+        let asked = "Moves its plugin to the trash. Its place on the bar and its settings are forgotten.";
+        let aside = r.own.then(|| Button::run("Remove", remove).confirm(asked));
+        Entry { aside, ..Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip) }
     })
 }
 

@@ -21,7 +21,7 @@ const (
 func init() {
 	Register(Table{
 		Name: "bar.widgets", On: Files(polled, shellConfig, ".config/omarchy/plugins/"), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("about"), TextColumn("replaces"), FlagColumn("on"), TextColumn("section"), NumberColumn("at", Count)},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("about"), TextColumn("replaces"), FlagColumn("on"), TextColumn("section"), NumberColumn("at", Count), FlagColumn("own")},
 		Read:    widgets,
 	})
 	Offer(Action{Name: "bar.set_widget", Queue: "bar widgets", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
@@ -135,7 +135,7 @@ func widgets(h *Host) ([]Row, error) {
 		if i := slices.IndexFunc(there, func(w placed) bool { return w.ID == p.ID }); i >= 0 {
 			is = there[i]
 		}
-		rows = append(rows, Row{"id": p.ID, "name": p.Name, "about": about, "replaces": replaces, "on": on(p.ID), "section": is.Section, "at": float64(is.Index)})
+		rows = append(rows, Row{"id": p.ID, "name": p.Name, "about": about, "replaces": replaces, "on": on(p.ID), "section": is.Section, "at": float64(is.Index), "own": p.isOwn(h)})
 	}
 	slices.SortFunc(rows, func(a, b Row) int {
 		if d := strings.Compare(strings.ToLower(a["name"].(string)), strings.ToLower(b["name"].(string))); d != 0 {

@@ -667,6 +667,26 @@ fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }
 
+/// Only a widget that somebody added can be removed, and not without being asked.
+#[test]
+fn an_added_widget_is_removed_from_its_menu() {
+    let mut s = machine(Hub::Bar);
+    let row = |id: &str, own: bool| json!({"id": id, "name": id, "about": "", "replaces": "", "on": true, "section": "left", "at": 0, "own": own});
+    let rows = json!({"state": "ok", "rows": [row("omarchy.clock", false), row("me.desks", true)]});
+    s.metrics.put(Metric::BarWidgets, serde_json::from_value(rows).unwrap());
+    let mut rt = app(s, (1040.0, 3000.0));
+    right_click(&mut rt, "list bar.widgets omarchy.clock");
+    assert!(!can(&rt).iter().any(|item| item == "Remove"), "{:?}", can(&rt));
+    key(&mut rt, Key::Escape);
+    right_click(&mut rt, "list bar.widgets me.desks");
+    let last = can(&rt).len() - 1;
+    assert_eq!(can(&rt)[last], "Remove");
+    press(&mut rt, &format!("offer-{last}"));
+    assert!(rt.state.metrics.unsent.is_empty());
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "bar.remove_plugin", "value": {"id": "me.desks"}}));
+}
+
 /// The menu of a card does what a press on it and its cross do. What is in use can't be applied again.
 #[test]
 fn a_card_has_a_menu_too() {

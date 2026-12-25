@@ -273,7 +273,9 @@ page! { BAR
         list(&[M::DockPinned, M::AppsInstalled, M::DockApps], lists::docked, "No apps in the dock").item(),
     ]
     "Widgets on the bar" [
-        Item::Note("Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings."),
+        run(Action::BarAddPlugin, "Add a plugin", "Adds a widget by its Git address. Opens in a terminal window.", "Add").item(),
+        run(Action::BarUpdatePlugins, "Update added plugins", "Shows what changes before you confirm. Opens in a terminal window.", "Update").item(),
+        Item::Note("Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings. Right-click a widget you added to remove its plugin."),
         list(&[M::BarWidgets], lists::widgets, "No widgets").find("Search widgets").heads("Widget", Switches("On the bar")).item(),
     ]
     "Troubleshooting" [

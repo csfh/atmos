@@ -15,7 +15,7 @@ $ gsettings set org.gnome.desktop.interface enable-animations false
 
 ## accessibility.zoom 1.5
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ cursor = { zoom_factor = 1.5 } }) -- atmos:cursor.zoom_factor
+  +hl.config({ cursor = { zoom_factor = 1.5 } }) -- without Atmos: 1 -- atmos:cursor.zoom_factor
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -254,98 +254,98 @@ $ omarchy-toggle-suspend
 
 ## input.acceleration flat
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { accel_profile = "flat" } }) -- atmos:input.accel_profile
+  +hl.config({ input = { accel_profile = "flat" } }) -- without Atmos: "" -- atmos:input.accel_profile
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.caps_lock ctrl
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { kb_options = "grp:alts_toggle,ctrl:nocaps" } }) -- atmos:input.kb_options
+  +hl.config({ input = { kb_options = "grp:alts_toggle,ctrl:nocaps" } }) -- without Atmos: "grp:alts_toggle,caps:escape" -- atmos:input.kb_options
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.disable_while_typing false
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { touchpad = { disable_while_typing = false } } }) -- atmos:input.touchpad.disable_while_typing
+  +hl.config({ input = { touchpad = { disable_while_typing = false } } }) -- without Atmos: true -- atmos:input.touchpad.disable_while_typing
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.layout dk
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { kb_layout = "dk" } }) -- atmos:input.kb_layout
+  +hl.config({ input = { kb_layout = "dk" } }) -- without Atmos: "us,dk" -- atmos:input.kb_layout
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.left_handed true
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { left_handed = true } }) -- atmos:input.left_handed
+  +hl.config({ input = { left_handed = true } }) -- without Atmos: false -- atmos:input.left_handed
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.natural_scroll true
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { natural_scroll = true } }) -- atmos:input.natural_scroll
+  +hl.config({ input = { natural_scroll = true } }) -- without Atmos: false -- atmos:input.natural_scroll
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.numlock false
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { numlock_by_default = false } }) -- atmos:input.numlock_by_default
+  +hl.config({ input = { numlock_by_default = false } }) -- without Atmos: true -- atmos:input.numlock_by_default
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.repeat_delay 300
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { repeat_delay = 300 } }) -- atmos:input.repeat_delay
+  +hl.config({ input = { repeat_delay = 300 } }) -- without Atmos: 250 -- atmos:input.repeat_delay
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.repeat_rate 50
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { repeat_rate = 50 } }) -- atmos:input.repeat_rate
+  +hl.config({ input = { repeat_rate = 50 } }) -- without Atmos: 40 -- atmos:input.repeat_rate
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.scroll_factor 1.5
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { scroll_factor = 1.5 } }) -- atmos:input.scroll_factor
+  +hl.config({ input = { scroll_factor = 1.5 } }) -- without Atmos: 1 -- atmos:input.scroll_factor
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.sensitivity 0.1
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { sensitivity = 0.1 } }) -- atmos:input.sensitivity
+  +hl.config({ input = { sensitivity = 0.1 } }) -- without Atmos: -0.25 -- atmos:input.sensitivity
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.tap_to_click false
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { touchpad = { tap_to_click = false } } }) -- atmos:input.touchpad.tap_to_click
+  +hl.config({ input = { touchpad = { tap_to_click = false } } }) -- without Atmos: true -- atmos:input.touchpad.tap_to_click
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.touchpad_natural_scroll false
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { touchpad = { natural_scroll = false } } }) -- atmos:input.touchpad.natural_scroll
+  +hl.config({ input = { touchpad = { natural_scroll = false } } }) -- without Atmos: true -- atmos:input.touchpad.natural_scroll
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## input.touchpad_scroll_factor 0.5
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ input = { touchpad = { scroll_factor = 0.5 } } }) -- atmos:input.touchpad.scroll_factor
+  +hl.config({ input = { touchpad = { scroll_factor = 0.5 } } }) -- without Atmos: 0.4 -- atmos:input.touchpad.scroll_factor
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -455,21 +455,21 @@ $ omarchy-toggle-animations off
 
 ## windows.blur false
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ decoration = { blur = { enabled = false } } }) -- atmos:decoration.blur.enabled
+  +hl.config({ decoration = { blur = { enabled = false } } }) -- without Atmos: true -- atmos:decoration.blur.enabled
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## windows.blur_size 8
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ decoration = { blur = { size = 8 } } }) -- atmos:decoration.blur.size
+  +hl.config({ decoration = { blur = { size = 8 } } }) -- without Atmos: 4 -- atmos:decoration.blur.size
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
 
 ## windows.border 3
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ general = { border_size = 3 } }) -- atmos:general.border_size
+  +hl.config({ general = { border_size = 3 } }) -- without Atmos: 2 -- atmos:general.border_size
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
@@ -480,7 +480,7 @@ $ omarchy-hyprland-corners sharp
 
 ## windows.dim_inactive true
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ decoration = { dim_inactive = true } }) -- atmos:decoration.dim_inactive
+  +hl.config({ decoration = { dim_inactive = true } }) -- without Atmos: false -- atmos:decoration.dim_inactive
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -490,7 +490,7 @@ $ omarchy-hyprland-toggle window-no-gaps on
 
 ## windows.gaps_in 9
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ general = { gaps_in = 9 } }) -- atmos:general.gaps_in
+  +hl.config({ general = { gaps_in = 9 } }) -- without Atmos: 5 -- atmos:general.gaps_in
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
@@ -498,7 +498,7 @@ $ omarchy-hyprland-toggle window-no-gaps on
 
 ## windows.gaps_out 20
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ general = { gaps_out = 20 } }) -- atmos:general.gaps_out
+  +hl.config({ general = { gaps_out = 20 } }) -- without Atmos: 10 -- atmos:general.gaps_out
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
@@ -506,7 +506,7 @@ $ omarchy-hyprland-toggle window-no-gaps on
 
 ## windows.inactive_opacity 0.9
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ decoration = { inactive_opacity = 0.9 } }) -- atmos:decoration.inactive_opacity
+  +hl.config({ decoration = { inactive_opacity = 0.9 } }) -- without Atmos: 0.95 -- atmos:decoration.inactive_opacity
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -519,7 +519,7 @@ $ omarchy-hyprland-toggle single-window-aspect-ratio on
 
 ## windows.shadow true
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ decoration = { shadow = { enabled = true } } }) -- atmos:decoration.shadow.enabled
+  +hl.config({ decoration = { shadow = { enabled = true } } }) -- without Atmos: false -- atmos:decoration.shadow.enabled
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -529,7 +529,7 @@ $ omarchy-hyprland-window-transparency glassy
 
 ## workspaces.back_and_forth true
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ binds = { workspace_back_and_forth = true } }) -- atmos:binds.workspace_back_and_forth
+  +hl.config({ binds = { workspace_back_and_forth = true } }) -- without Atmos: false -- atmos:binds.workspace_back_and_forth
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -1279,7 +1279,7 @@ says: windows.border
 ## omafile.use [check:false file:/data/omafile.md]
 says: 1 setting changed. Couldn't change security.firewall: not allowed in settings files and profiles.
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ general = { border_size = 7 } }) -- atmos:general.border_size
+  +hl.config({ general = { border_size = 7 } }) -- without Atmos: 2 -- atmos:general.border_size
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
@@ -1457,7 +1457,7 @@ logs: Day
 logs: Night
 says: 1 setting changed.
 /home/user/.config/hypr/atmos.lua
-  +hl.config({ general = { border_size = 5 } }) -- atmos:general.border_size
+  +hl.config({ general = { border_size = 5 } }) -- without Atmos: 2 -- atmos:general.border_size
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +

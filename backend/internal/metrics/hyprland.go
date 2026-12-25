@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ const (
 	hyprRequire = `require("hypr.atmos")`
 	hyprHeader  = "-- Settings changed in Atmos. `atmos reset` takes them back.\n"
 	hyprMark    = " -- atmos:"
+	hyprWithout = " -- without Atmos: "
 )
 
 // polled is for what doesn't say when it changes and is cheap to ask.
@@ -90,7 +92,8 @@ func setHyprOption(h *Host, option string, value any) error {
 	for _, name := range slices.Backward(names) {
 		code = "{ " + name + " = " + code + " }"
 	}
-	return configure(h, option, "hl.config("+code+")", func(h *Host) bool {
+	code = "hl.config(" + code + ")"
+	applied := func(h *Host) bool {
 		now, err := hyprOption(h, option)
 		if err != nil {
 			return false
@@ -103,7 +106,39 @@ func setHyprOption(h *Host, option string, value any) error {
 		default:
 			return now.text() == v
 		}
-	})
+	}
+	// What it is without Atmos is on its line. Set back to that it needs none, which would only win over what
+	// somebody writes in a file of their own later.
+	line := hyprLine(h.Fresh(), option)
+	_, without, _ := strings.Cut(line, hyprWithout)
+	if line == "" {
+		if applied(h.Fresh()) {
+			return nil
+		}
+		if now, err := hyprOption(h.Fresh(), option); err == nil {
+			without = luaValue(now.like(value))
+		}
+	} else if without == luaValue(value) {
+		if configure(h, option, "", applied) == nil {
+			return nil
+		}
+		without = "" // no longer, so it isn't known
+	}
+	if without != "" {
+		code += hyprWithout + without
+	}
+	return configure(h, option, code, applied)
+}
+
+// like is the answer as what an option is set to.
+func (a hyprAnswer) like(value any) any {
+	switch value.(type) {
+	case bool:
+		return a.flag()
+	case float64:
+		return math.Round(a.number()*1000) / 1000
+	}
+	return a.text()
 }
 
 func abs(v float64) float64 { return max(v, -v) }

@@ -983,6 +983,22 @@ fn going_forth_leads_to_where_it_was() {
     rt.state.metrics.put(Metric::AudioVolume, volume(10.0));
     assert_eq!((step(&mut rt, true), step(&mut rt, false)), (json!(80.0), json!(10.0)));
 
+    // Also from a page that has nothing to do with it, which goes on reading what may be gone back to.
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    rt.state.metrics.put(Metric::AudioVolume, volume(30.0));
+    let follows = |rt: &Runtime<AppState>| rt.state.followed_metrics().contains(&Metric::AudioVolume);
+    rt.state.open(Hub::Tweaks);
+    assert!(!follows(&rt));
+    rt.state.open(Hub::Sound);
+    rt.state.metrics.set(Metric::AudioVolume, Value::Number(50.0));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.open(Hub::Tweaks);
+    assert!(follows(&rt));
+    rt.state.metrics.put(Metric::AudioVolume, volume(80.0));
+    assert_eq!(step(&mut rt, false), json!(30.0));
+    assert!(follows(&rt), "it can be made again");
+    assert_eq!(step(&mut rt, true), json!(80.0));
+
     // So has a display.
     let light = |to: f64| {
         let table = json!({"state": "ok", "at": 1, "rows": [{"name": "eDP-1", "brightness": to}]});

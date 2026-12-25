@@ -441,6 +441,8 @@ impl AppState {
         if matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if dialog.is_for_a_shortcut()) {
             all.push(Metric::KeysShortcuts);
         }
+        // Its keys work on every page, and lead back to how it was.
+        all.extend(self.metrics.turning());
         if self.active_hub == Hub::Changes || self.near.contains(&Hub::Changes) {
             all.extend(&self.logged);
         }

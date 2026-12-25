@@ -738,6 +738,17 @@ impl Feed {
         all.iter().rev().map(|made| if forth { &made.now } else { &made.was }).find(|end| !self.is_so(end))
     }
 
+    /// What says how the settings are now that would be taken back or made again next.
+    pub fn turning(&self) -> impl Iterator<Item = Metric> {
+        // Not the next that makes a difference: that is known only of what is followed.
+        let ends = [self.made.last().map(|made| &made.now), self.unmade.last().map(|made| &made.was)];
+        ends.into_iter().flatten().filter_map(|end| match &end.to {
+            To::Set(metric, _) => Some(*metric),
+            To::Level(lever, _) => Some(lever.told_in().0),
+            To::Row(..) => None,
+        })
+    }
+
     /// Whether going there would change nothing.
     fn is_so(&self, end: &End) -> bool {
         matches!(&end.to, To::Set(metric, value) if self.value(*metric).is_some_and(|now| metric.alike(now, value)))

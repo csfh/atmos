@@ -124,6 +124,7 @@ impl AppState {
             told.extend(none);
             !again
         });
+        self.put_missing_last(&mut found);
         if !things.is_empty() && !pages::any_called(&found, &self.search_query) {
             things.extend(found);
             return things;
@@ -131,6 +132,25 @@ impl AppState {
         let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
         found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });
         found
+    }
+
+    /// Puts settings that this machine doesn't have below those that fit as well. One that is called what is asked for
+    /// stays above others that only have to do with it, or it would seem that there is nothing to know of it.
+    fn put_missing_last(&self, found: &mut Vec<Found>) {
+        let asked = pages::telling(&self.search_query);
+        let called = |f: &Found| asked.split_whitespace().all(|w| !pages::marks(f.name(), w, usize::MAX).is_empty());
+        let is_setting = |f: &Found| f.key.is_some() && f.thing.is_none();
+        let (missing, there): (Vec<_>, Vec<_>) =
+            found.drain(..).partition(|f| is_setting(f) && pages::missing_here(self, f).is_some());
+        *found = there;
+        let pages = found.iter().take_while(|f| !is_setting(f)).count();
+        // From the last, so that those of one place keep their order.
+        for one in missing.into_iter().rev() {
+            let fits =
+                |f: &Found| is_setting(f) && pages::missing_here(self, f).is_none() && (called(f) || !called(&one));
+            let at = found.iter().rposition(fits).map_or(pages, |at| at + 1);
+            found.insert(at, one);
+        }
     }
 
     /// What a search says that found nothing. Who looks for keys mostly wants to know whether they are free, which

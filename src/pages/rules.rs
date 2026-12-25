@@ -83,9 +83,20 @@ pub fn missing_here(s: &AppState, found: &Found) -> Option<String> {
         let devices = s.metrics.get(Metric::InputDevices).state;
         devices == State::Pending && s.prefs.missing.values().any(|why| why == NO_TOUCHPAD)
     };
+    let missing = |metric: Metric| s.prefs.missing.get(metric.name()).cloned();
+    // Without a battery there is no charging it. Other pages tell of the battery before the one with the limit is open.
+    let uncharged = || {
+        let battery = s.metrics.get(Metric::BatteryCharge);
+        match battery.state {
+            State::Unavailable => battery.reason.clone(),
+            State::Pending => missing(Metric::BatteryCharge),
+            _ => None,
+        }
+    };
     let why = match now.state {
         _ if lacks(s, metric).is_some() || for_touchpads(metric) && untouched() => Some(NO_TOUCHPAD.into()),
-        State::Pending => s.prefs.missing.get(metric.name()).cloned(),
+        State::Pending if metric == Metric::BatteryChargeLimit => missing(metric).or_else(uncharged),
+        State::Pending => missing(metric),
         State::Unavailable => now.reason.clone(),
         _ => None,
     };

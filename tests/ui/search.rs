@@ -392,6 +392,30 @@ fn a_search_leads_to_what_is_missing() {
     assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
 }
 
+/// What this machine doesn't have comes after what fits as well, but before what only has to do with it.
+#[test]
+fn what_is_missing_is_found_last() {
+    let mut s = machine(Hub::Home);
+    let names = |s: &mut AppState, query: &str| -> Vec<String> {
+        s.search_query = query.into();
+        s.found().iter().filter(|f| f.key.is_some() && f.thing.is_none()).map(|f| f.name().to_string()).collect()
+    };
+    let before = names(&mut s, "time");
+    assert_eq!(before[0], "Time remaining");
+    s.metrics
+        .put(Metric::BatteryTimeLeft, Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) });
+    let after = names(&mut s, "time");
+    let at = |name: &str| after.iter().position(|n| n == name).unwrap();
+    assert!(
+        at("Time zone") < at("Time remaining") && at("Set the time automatically") < at("Time remaining"),
+        "{after:?}"
+    );
+    assert!(at("Time remaining") < at("Clock format"), "{after:?}");
+    assert_eq!(after.len(), before.len());
+    // Nothing else is called that.
+    assert_eq!(names(&mut s, "time remaining")[0], "Time remaining");
+}
+
 /// A setting that this machine doesn't have says so where it is found, also before its page was opened. Once there is
 /// one, it is found as any other.
 #[test]
@@ -429,6 +453,12 @@ fn a_search_tells_what_is_missing() {
     assert_eq!(levels(&mut rt), 2);
     rt.state.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
     assert_eq!(levels(&mut rt), 1);
+    // The page with the limit was never open, but another told of the battery.
+    let none = Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) };
+    rt.state.metrics.put(Metric::BatteryCharge, none);
+    rt.state.search_query.clear();
+    rt.state.prefs.missing.remove("battery.charge_limit");
+    assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit").0, "No battery");
     // Without a touchpad there is no swiping on it, on whichever page that was told.
     rt.state.search_query.clear();
     rt.state.metrics.put(Metric::InputDevices, Reading::default());

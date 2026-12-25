@@ -99,13 +99,13 @@ func desktopID(id string) error {
 // appFolders in the order in which a file of the same name wins.
 func appFolders(h *Host) map[string]string {
 	return map[string]string{
-		h.Home(".local/share/applications"): "You", "/var/lib/flatpak/exports/share/applications": "Flatpak", "/usr/share/applications": "Package",
+		h.Home(".local/share/applications"): "You", h.Home(ownFlatpaks + "/applications"): "Flatpak", flatpaks + "/applications": "Flatpak", packagedApps: "Package",
 	}
 }
 
 // appDirs are the folders with desktop entries. An entry in an earlier one goes before its namesakes.
 func appDirs(h *Host) []string {
-	return []string{h.Home(".local/share/applications"), "/var/lib/flatpak/exports/share/applications", "/usr/share/applications"}
+	return []string{h.Home(".local/share/applications"), h.Home(ownFlatpaks + "/applications"), flatpaks + "/applications", packagedApps}
 }
 
 func installedApps(h *Host) ([]Row, error) {
@@ -144,11 +144,19 @@ func installedApps(h *Host) ([]Row, error) {
 
 const packagedApps = "/usr/share/applications"
 
+// Flatpak puts the launchers and icons of its apps in these. It has some for everybody, and some for one user, who
+// needs no password for them.
+const (
+	flatpaks    = "/var/lib/flatpak/exports/share"
+	ownFlatpaks = ".local/share/flatpak/exports/share"
+)
+
 // What an app is uninstalled as.
 const (
 	appOfWeb      = "web app"
 	appOfPackage  = "package"
 	appOfTerminal = "terminal app"
+	appOfFlatpak  = "Flatpak app"
 )
 
 // ofWebApp and ofTerminalApp are how Omarchy's own commands tell what they may remove.
@@ -160,15 +168,36 @@ var (
 // uninstalls is what an app is that can be uninstalled, or "". What somebody made themselves can't be: nobody
 // knows what else belongs to it.
 func (e entry) uninstalls(h *Host, dir, id string) string {
+	flatpak, _ := flatpakOf(h, id)
 	switch {
 	case dir == h.Home(".local/share/applications") && ofWebApp.MatchString(e["Exec"]):
 		return appOfWeb
+	case flatpak != "" && dir != packagedApps:
+		return appOfFlatpak
 	case dir == packagedApps || h.Exists(path.Join(packagedApps, id+".desktop")):
 		return appOfPackage
 	case dir == h.Home(".local/share/applications") && ofTerminalApp.MatchString(e["Exec"]):
 		return appOfTerminal
 	}
 	return ""
+}
+
+// flatpakName is one that needs no quotes, and can't be an option.
+var flatpakName = regexp.MustCompile(`^[A-Za-z_][\w-]*(\.[\w-]+)+$`)
+
+// flatpakOf is the Flatpak app that a launcher is of, and the option for where it is installed, or "".
+func flatpakOf(h *Host, id string) (app, where string) {
+	for _, in := range [][2]string{{h.Home(ownFlatpaks), "--user"}, {flatpaks, "--system"}} {
+		file := path.Join(in[0], "applications", id+".desktop")
+		if !h.Exists(file) {
+			continue
+		}
+		// An app can have several launchers. Flatpak notes in each whose it is.
+		if e, err := readEntry(h, file); err == nil && flatpakName.MatchString(e["X-Flatpak"]) {
+			return e["X-Flatpak"], in[1]
+		}
+	}
+	return "", ""
 }
 
 func uninstall(h *Host, a Args) (string, error) {
@@ -207,8 +236,14 @@ func uninstall(h *Host, a Args) (string, error) {
 			return "", fmt.Errorf("no package has %s, so it can't be uninstalled here", all[at]["name"])
 		}
 		return "Confirm in the terminal window that opens.", inTerminal(h, "sudo pacman -Rns "+owner)
+	case appOfFlatpak:
+		app, where := flatpakOf(h, id)
+		if app == "" {
+			return "", fmt.Errorf("Flatpak has no app called %s", all[at]["name"])
+		}
+		return "Confirm in the terminal window that opens.", inTerminal(h, "flatpak uninstall "+where+" "+app)
 	}
-	return "", fmt.Errorf("%s was not installed as a package, web app, or terminal app", all[at]["name"])
+	return "", fmt.Errorf("%s was not installed as a package, Flatpak app, web app, or terminal app", all[at]["name"])
 }
 
 // startsAtLogin tells whether a login starts what has this file. See startupApps.

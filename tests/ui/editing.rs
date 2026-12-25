@@ -623,6 +623,7 @@ fn an_app_can_be_uninstalled() {
         app("firefox", Some("package")),
         app("Mail", Some("web app")),
         app("Docker", Some("terminal app")),
+        app("org.x.Paint", Some("Flatpak app")),
         app("notes", None),
     ];
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
@@ -632,6 +633,7 @@ fn an_app_can_be_uninstalled() {
         ("firefox", Some("terminal window")),
         ("Mail", Some("data on the website stay")),
         ("Docker", Some("program it opens stays")),
+        ("org.x.Paint", Some("own data stays")),
         ("notes", None),
     ] {
         right_click(&mut rt, &format!("list apps.installed {id}"));

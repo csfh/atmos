@@ -570,8 +570,12 @@ $ omarchy-webapp-remove Mail
 ## apps.uninstall [id:Docker]
 $ omarchy-tui-remove Docker
 
+## apps.uninstall [id:org.x.Paint]
+says: Confirm in the terminal window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation flatpak uninstall --system org.x.Paint
+
 ## apps.uninstall [id:notes]
-refused: Notes was not installed as a package, web app, or terminal app
+refused: Notes was not installed as a package, Flatpak app, web app, or terminal app
 
 ## apps.uninstall [id:gone]
 refused: there is no app called gone

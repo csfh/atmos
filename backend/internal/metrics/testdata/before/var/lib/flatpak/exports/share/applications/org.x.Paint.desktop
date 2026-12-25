@@ -2,6 +2,7 @@
 Type=Application
 Name=Paint
 Exec=flatpak run org.x.Paint
+X-Flatpak=org.x.Paint
 
 [Desktop Action new]
 Name=New window

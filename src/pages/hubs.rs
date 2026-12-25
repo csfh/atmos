@@ -511,7 +511,7 @@ page! { APPLICATIONS
             .fields(&[Field::new("name", "Name").example("Wikipedia"), Field::new("address", "Website address").example("wikipedia.org")]).item(),
         run(Action::AppsAddTerminal, "Add a terminal app", "Runs a command in a terminal window when you open it.", "Add")
             .fields(&[Field::new("name", "Name").example("System monitor"), Field::new("command", "Command").long().example("btop")]).item(),
-        Item::Note("Right-click an app to add it to the dock or uninstall it. Some apps can't be uninstalled here."),
+        Item::Note("Right-click an app to add it to the dock, or to uninstall a package, Flatpak, web, or terminal app."),
         list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
     ]
 }

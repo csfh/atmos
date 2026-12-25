@@ -53,6 +53,9 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
             Some("web app") => {
                 Some("This removes the web app from this machine. Your account and data on the website stay.")
             }
+            Some("Flatpak app") => Some(
+                "Opens a terminal window that shows what is removed before you confirm. The app's own data stays in your home folder.",
+            ),
             Some("terminal app") => Some("This removes the app's launcher. The program it opens stays installed."),
             Some(_) => Some(
                 "Opens a terminal window that asks for your password. It shows what else is removed before you confirm.",

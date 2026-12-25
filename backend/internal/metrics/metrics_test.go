@@ -852,6 +852,48 @@ func TestALauncherOfATerminalAppIsKnown(t *testing.T) {
 	}
 }
 
+// Flatpak has apps for one user, too, and is told which of them to uninstall and where from.
+func TestAFlatpakAppIsUninstalledFromWhereItIs(t *testing.T) {
+	root := machine(t, "before")
+	write := func(file, text string) {
+		t.Helper()
+		file = filepath.Join(root, file)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const own, mine = "home/user/.local/share/flatpak/exports/share/applications/", "home/user/.local/share/applications/"
+	launcher := func(of string) string {
+		return "[Desktop Entry]\nType=Application\nName=Game\nExec=flatpak run x\nX-Flatpak=" + of + "\n"
+	}
+	write(own+"org.x.Game.desktop", launcher("org.x.Game"))
+	write(own+"org.x.Game.editor.desktop", launcher("org.x.Game"))
+	write(own+"org.x.Trick.desktop", launcher("org.x.Trick; reboot"))
+	// The user has their own launcher of this one, and nothing of Flatpak's is in it.
+	write(own+"org.x.Stream.desktop", launcher("org.x.Stream"))
+	write(mine+"org.x.Stream.desktop", "[Desktop Entry]\nType=Application\nName=Stream\nExec=\"/home/user/my stream\"\n")
+
+	h := metric.NewHost(root, time.Now())
+	for id, want := range map[string]string{
+		"org.x.Game": "--user org.x.Game", "org.x.Game.editor": "--user org.x.Game", "org.x.Stream": "--user org.x.Stream",
+		"org.x.Paint": "--system org.x.Paint", "org.x.Trick": "",
+	} {
+		_, err := uninstall(h, metric.Args{"id": id})
+		all := h.Did()
+		did := all[len(all)-1]
+		if want == "" {
+			if err == nil || slices.ContainsFunc(all, func(line string) bool { return strings.Contains(line, "Trick") }) {
+				t.Errorf("%s: %v %s", id, err, did)
+			}
+		} else if err != nil || !strings.HasSuffix(did, "flatpak uninstall "+want) {
+			t.Errorf("%s: %v %s", id, err, did)
+		}
+	}
+}
+
 // A web app that is gone isn't opened by the next login either.
 func TestAnUninstalledWebAppDoesNotStartAtLogin(t *testing.T) {
 	root := machine(t, "before")

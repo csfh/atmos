@@ -13,7 +13,7 @@ import (
 const iconSize = 56
 
 // systemIcons are the folders where apps bring their icons.
-var systemIcons = []string{"/var/lib/flatpak/exports/share/icons", "/usr/share/icons"}
+var systemIcons = []string{flatpaks + "/icons", "/usr/share/icons"}
 
 // icons finds the pictures that desktop entries name. It prefers what Omarchy's launcher does, or an app would
 // look different here: a drawing goes first, and among those one of the user, where Omarchy puts icons in the
@@ -28,7 +28,7 @@ type icons struct {
 
 func newIcons(h *Host, folders ...string) *icons {
 	if len(folders) == 0 {
-		folders = append([]string{h.Home(".local/share/icons")}, systemIcons...)
+		folders = append([]string{h.Home(".local/share/icons"), h.Home(ownFlatpaks + "/icons")}, systemIcons...)
 	}
 	out := &icons{h: h, in: newPreviewer(h), best: map[string]string{}, vector: map[string]string{}}
 	sizes := map[string]int{}

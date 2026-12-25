@@ -191,7 +191,9 @@ pub fn wifi(s: &AppState) -> Vec<Entry> {
             if r.secure { "Secured" } else { "Open to anyone" },
         ]));
         let entry = if r.connected {
-            entry.button(Button::run("Disconnect", Call::new(Action::NetworkWifiLeave)))
+            // With it a phone joins without anybody typing the password.
+            let share = Button::run("Show QR code", Call::new(Action::NetworkWifiShare));
+            entry.button(Button::run("Disconnect", Call::new(Action::NetworkWifiLeave))).aside(share)
         } else {
             let connect = Button {
                 title: Some(format!("Connect to {}", r.name)),

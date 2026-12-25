@@ -1208,6 +1208,9 @@ $ omarchy-shell notifications showHistory
 ## capture.show_clipboard []
 $ omarchy-shell shell summon omarchy.clipboard
 
+## network.wifi_share []
+$ omarchy-shell shell summon omarchy.wifiqr
+
 ## notifications.test []
 $ omarchy-notification-send Atmos This is what a notification looks like.
 

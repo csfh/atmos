@@ -818,6 +818,18 @@ fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }
 
+/// A phone can join only the network in use by its code, which the menu of that one shows.
+#[test]
+fn the_network_in_use_shows_its_code() {
+    let mut rt = app(machine(Hub::Network), (1040.0, 3000.0));
+    right_click(&mut rt, "list network.wifi_networks Neighbour");
+    assert!(!can(&rt).iter().any(|does| does == "Show QR code"));
+    let mut rt = app(machine(Hub::Network), (1040.0, 3000.0));
+    press(&mut rt, "list network.wifi_networks Home: attic › Show QR code");
+    let call = asked(&mut rt);
+    assert_eq!(call["key"], "network.wifi_share", "{call}");
+}
+
 /// Keys that are in use are refused at their field. Only a shortcut that was added here can be changed or removed.
 #[test]
 fn a_shortcut_is_added_changed_and_removed() {

@@ -111,6 +111,18 @@ $ omarchy-bar set omarchy.clock format HH:mm
 $ omarchy-bar set omarchy.clock verticalFormat HH
 $ mm
 
+## bar.weather_location Oslo
+$ omarchy-weather-location --set Oslo
+
+## bar.weather_location 
+$ omarchy-weather-location --clear
+
+## bar.weather_units imperial
+$ omarchy-bar set omarchy.weather unit imperial
+
+## bar.weather_units automatic
+$ omarchy-bar set omarchy.weather unit
+
 ## dock.background glassy
 $ omarchy-dock background glassy
 

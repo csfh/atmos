@@ -33,6 +33,7 @@ pub fn is_a_list(metric: Metric) -> bool {
 pub fn write(metric: Metric, value: &Value) -> String {
     match (metric, value) {
         (Metric::AccountsGitName | Metric::AccountsGitEmail, Value::Text(text)) if text.is_empty() => "Not set".into(),
+        (Metric::BarWeatherLocation, Value::Text(text)) if text.is_empty() => "Automatic".into(),
         (Metric::IdleDim | Metric::IdleLock | Metric::IdleScreensaver | Metric::IdleSuspend, Value::Number(0.0)) => {
             "Never".into()
         }
@@ -96,6 +97,11 @@ pub fn hint(metric: Metric) -> &'static str {
     items.filter_map(hint).next().unwrap_or_default()
 }
 
+/// Whether its text may be left empty, which its hint then says the meaning of.
+pub fn may_be_empty(metric: Metric) -> bool {
+    metric == Metric::BarWeatherLocation
+}
+
 /// Whether its text is where a folder is, which nobody should have to type.
 pub fn is_folder(metric: Metric) -> bool {
     matches!(metric, Metric::CaptureScreenshotFolder | Metric::CaptureRecordingFolder)
@@ -122,6 +128,8 @@ pub fn option_label(metric: Metric, value: &str) -> String {
         (Metric::InputCapsLock, "ctrl") => "Control".into(),
         (Metric::WindowsCorners, "theme") => "Match theme".into(),
         (Metric::BarClock | Metric::BarClockSide, _) => clock_example(value),
+        (Metric::BarWeatherUnits, "metric") => "Celsius".into(),
+        (Metric::BarWeatherUnits, "imperial") => "Fahrenheit".into(),
         (Metric::BarBackground, "none") => "Clear".into(),
         (Metric::BarBackground, "opaque") => "Solid".into(),
         (Metric::DockBackground, "auto") => "Automatic".into(),

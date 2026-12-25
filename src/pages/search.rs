@@ -69,6 +69,8 @@ const ALSO: &[(&str, &str)] = &[
     ("capture", "video screencast print screen printscreen prtsc take"),
     ("bar", "panel taskbar waybar status plugins"),
     ("bar.visible", "hide missing gone hidden disappeared"),
+    ("bar.weather_location", "city place town forecast temperature region where"),
+    ("bar.weather_units", "temperature celsius fahrenheit metric imperial wind forecast"),
     ("bar.clock", "time date seconds 12-hour 24-hour 12h 24h am pm week"),
     ("list bar.widgets", "tray icons indicators modules"),
     ("bar.restart", "shell frozen missing gone broken not working fix reset"),

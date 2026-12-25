@@ -169,6 +169,35 @@ fn a_name_for_git_is_set_and_taken_back() {
     assert_eq!(asked(&mut rt)["value"], json!(""));
 }
 
+/// The weather goes by a place that one types, or by none, which is told as what it means.
+#[test]
+fn the_place_of_the_weather_may_be_left_empty() {
+    let mut s = machine(Hub::Bar);
+    s.metrics.put(Metric::BarWeatherLocation, single(State::Ok, Value::Text("Aarhus".into())));
+    let mut rt = app(s, (1040.0, 3000.0));
+    rt.poll = Some(atmos::live::poll);
+    assert!(texts(&rt).contains(&"Aarhus".into()));
+    press(&mut rt, "bar.weather_location button");
+    assert_eq!(rt.state.typed("dialog-value"), "Aarhus");
+    rt.state.field("dialog-value").text.clear();
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "bar.weather_location", "value": ""}));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.put(Metric::BarWeatherLocation, single(State::Ok, Value::Text(String::new())));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none());
+    assert!(!texts(&rt).contains(&"Aarhus".into()));
+    // Another text still has to be something.
+    rt.state.ask_text(Metric::AccountsGitName, "Git name");
+    rt.invalidate();
+    settle(&mut rt);
+    press(&mut rt, "dialog-accept");
+    assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some());
+}
+
 /// What Ctrl+Z does can be pressed too, in the bar at the top, which says what it would take back.
 #[test]
 fn a_change_can_be_taken_back_with_the_mouse() {

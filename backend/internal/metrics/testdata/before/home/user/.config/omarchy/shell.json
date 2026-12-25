@@ -11,6 +11,10 @@
         {
           "id": "omarchy.clock",
           "format": "ddd d MMM h:mm AP"
+        },
+        {
+          "id": "omarchy.weather",
+          "unit": "metric"
         }
       ]
     }

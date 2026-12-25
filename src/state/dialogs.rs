@@ -359,7 +359,8 @@ impl AppState {
                 }
             }
             Target::Set(metric) => {
-                let Some((_, text)) = given.pop() else { return };
+                // One that has to have something wasn't accepted without.
+                let text = given.pop().map(|(_, text)| text).unwrap_or_default();
                 let value = match metric.kind() {
                     Kind::Level => scale::typed(*metric, &text).map(Value::Number),
                     _ => Ok(Value::Text(text)),
@@ -657,7 +658,7 @@ impl AppState {
         self.ask(Dialog {
             title,
             body,
-            fields: vec![Field::titled("value")],
+            fields: vec![Field { optional: pages::may_be_empty(metric), ..Field::titled("value") }],
             button: "Change".into(),
             danger: false,
             target: Target::Set(metric),

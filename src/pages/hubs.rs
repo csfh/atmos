@@ -267,6 +267,10 @@ page! { BAR
         set(M::BarClock, "Clock format", "Examples for a Sunday in May at 2:30 in the afternoon."),
         set(M::BarClockSide, "Clock format on a side bar", "Used when the bar is on the left or right."),
     ]
+    "Weather" [
+        set(M::BarWeatherLocation, "Weather location", "A city. Leave this empty to detect it from your internet connection."),
+        set(M::BarWeatherUnits, "Weather units", "Automatic uses what is common in the country."),
+    ]
     "Dock" [
         set(M::DockVisibility, "Show the dock", "A hidden dock appears when you point at its edge."),
         set(M::DockPosition, "Dock position", ""),

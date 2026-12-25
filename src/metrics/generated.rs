@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e5a7d2ef6784";
+pub const CATALOGUE: &str = "9d83f72f1f9d";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -91,6 +91,10 @@ pub enum Metric {
     BarPosition,
     /// `bar.visible`, a toggle
     BarVisible,
+    /// `bar.weather_location`, a text
+    BarWeatherLocation,
+    /// `bar.weather_units`, a choice
+    BarWeatherUnits,
     /// `bar.widgets`, a table
     BarWidgets,
     /// `bar.width`, a level
@@ -500,6 +504,8 @@ impl Metric {
         Metric::BarHeight,
         Metric::BarPosition,
         Metric::BarVisible,
+        Metric::BarWeatherLocation,
+        Metric::BarWeatherUnits,
         Metric::BarWidgets,
         Metric::BarWidth,
         Metric::BatteryCharge,
@@ -710,6 +716,8 @@ impl Metric {
             Metric::BarHeight => "bar.height",
             Metric::BarPosition => "bar.position",
             Metric::BarVisible => "bar.visible",
+            Metric::BarWeatherLocation => "bar.weather_location",
+            Metric::BarWeatherUnits => "bar.weather_units",
             Metric::BarWidgets => "bar.widgets",
             Metric::BarWidth => "bar.width",
             Metric::BatteryCharge => "battery.charge",
@@ -921,6 +929,8 @@ impl Metric {
             Metric::BarHeight => Kind::Level,
             Metric::BarPosition => Kind::Choice,
             Metric::BarVisible => Kind::Toggle,
+            Metric::BarWeatherLocation => Kind::Text,
+            Metric::BarWeatherUnits => Kind::Choice,
             Metric::BarWidgets => Kind::Table,
             Metric::BarWidth => Kind::Level,
             Metric::BatteryCharge => Kind::Timeseries,
@@ -1121,6 +1131,8 @@ impl Metric {
                 | Metric::BarHeight
                 | Metric::BarPosition
                 | Metric::BarVisible
+                | Metric::BarWeatherLocation
+                | Metric::BarWeatherUnits
                 | Metric::BarWidth
                 | Metric::BatteryChargeLimit
                 | Metric::BluetoothPowered
@@ -1444,6 +1456,7 @@ impl Metric {
             Metric::AppearanceAccent => Some(&["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"]),
             Metric::BarBackground => Some(&["none", "glassy", "opaque"]),
             Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
+            Metric::BarWeatherUnits => Some(&["automatic", "metric", "imperial"]),
             Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
             Metric::CaptureRecordingSound => Some(&["none", "desktop", "microphone", "both"]),
             Metric::CaptureRecordingWebcam => Some(&["none", "small", "medium", "large"]),

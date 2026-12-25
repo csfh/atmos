@@ -23,8 +23,8 @@ var spoken = []string{"2024-11-05", "2025-03-26", newest}
 var refused = []string{"security.", "accounts.", "tweaks.", "system.", "capture.recording_sound", "capture.recording_webcam"}
 
 // private is what an agent may not even read: variables often hold passwords and keys, reminders are what somebody
-// wrote to themselves, and the Compose key often types a name or an address.
-var private = []string{"environment.variables", "notifications.reminders", "input.compose"}
+// wrote to themselves, the Compose key often types a name or an address, and the weather tells where somebody lives.
+var private = []string{"environment.variables", "notifications.reminders", "input.compose", "bar.weather_location"}
 
 // Ask sends one request to atmosd and returns its result.
 type Ask func(op string, fields map[string]any) (any, error)
@@ -149,7 +149,7 @@ func call(name string, args map[string]any, ask Ask) (any, error) {
 		}
 		for _, name := range names {
 			if name, _ := name.(string); slices.Contains(private, name) {
-				return nil, fmt.Errorf("%s can hold passwords, keys, or personal notes, so agents can't read it", name)
+				return nil, fmt.Errorf("%s can hold passwords, keys, personal notes, or where somebody lives, so agents can't read it", name)
 			}
 		}
 		return ask("metrics.get", map[string]any{"names": names})

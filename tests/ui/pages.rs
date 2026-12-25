@@ -864,7 +864,7 @@ fn apps_of_the_dock_are_moved() {
     assert!((y(&rt, "folio") - first - 110.0).abs() < 1.0, "it isn't where the pointer is");
     settle(&mut rt);
     // The line below each is where the row ends, though they aren't all as high.
-    let lines = rt.elements().into_iter().filter(|e| e.path.contains("section-4/") && e.path.contains("/sep-"));
+    let lines = rt.elements().into_iter().filter(|e| e.path.contains("section-5/") && e.path.contains("/sep-"));
     let lines: Vec<_> = lines.map(|e| e.rect[1]).collect();
     for id in ["foot", "maps"] {
         let [_, y, _, h] = rect_of(&rt, &format!("/list dock.pinned {id}"));

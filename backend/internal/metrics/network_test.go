@@ -109,3 +109,46 @@ func TestConnection(t *testing.T) {
 		}
 	}
 }
+
+// Docker is asked for the names of its networks only while it runs, as asking would start it.
+func TestDockerNetworksHaveTheirNames(t *testing.T) {
+	root := machine(t, "before")
+	write := func(name, text string) {
+		t.Helper()
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	device := func(name string) string {
+		return "GENERAL.DEVICE:" + name + "\nGENERAL.TYPE:bridge\nGENERAL.STATE:100 (connected (externally))\nGENERAL.CONNECTION:" + name + "\n\n"
+	}
+	write("commands/nmcli -t -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.STATE,GENERAL.CONNECTION,GENERAL.HWADDR,IP4.ADDRESS device show",
+		device("br-18b85740fde2")+device("br-9ad9e8b7f2eb")+device("docker0"))
+	write("commands/docker -H unix:___run_docker.sock network ls --format {{.ID}} {{.Name}}",
+		"ffefbb8d9200 bridge\n18b85740fde2 shop_default\n")
+	names := func() (all []any) {
+		rows, err := interfaces(metric.NewHost(root, time.Now()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			all = append(all, row["network"])
+		}
+		return all
+	}
+	if got := names(); !slices.Equal(got, []any{nil, nil, nil}) {
+		t.Errorf("not running: %v", got)
+	}
+	write("run/docker.pid", "4242\n")
+	if got := names(); !slices.Equal(got, []any{nil, nil, nil}) {
+		t.Errorf("ended without a trace: %v", got)
+	}
+	write("run/docker.pid", "77\n")
+	if got := names(); !slices.Equal(got, []any{"shop_default", nil, nil}) {
+		t.Errorf("running: %v", got)
+	}
+}

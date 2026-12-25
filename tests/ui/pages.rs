@@ -90,8 +90,11 @@ fn an_agent_without_a_switch_says_what_to_do() {
 #[test]
 fn connections_are_the_ones_that_matter() {
     let row = |name: &str, kind: &str, state: &str, address: &str| json!({"name": name, "kind": kind, "state": state, "connection": name, "address": address, "hardware": "00"});
+    let mut named = row("br-9ad9e8b7f2eb", "Bridge", "connected", "172.25.0.1/16");
+    named["network"] = json!("shop_default");
     let rows = [
         row("br-18b85740fde2", "Bridge", "connected", "172.18.0.1/16"),
+        named,
         row("enp1s0", "Ethernet", "connected", "192.0.2.7/24"),
         row("eth0", "Ethernet", "unavailable", ""),
         row("veth93ef7c4", "Ethernet", "unmanaged", ""),
@@ -103,6 +106,7 @@ fn connections_are_the_ones_that_matter() {
     let all = texts(&app(s, (1040.0, 4000.0)));
     let at = |said: &str| all.iter().position(|t| t == said).unwrap_or_else(|| panic!("{said}: {all:?}"));
     assert!(at("Ethernet · enp1s0") < at("Docker network · br-18b85740fde2"));
+    assert_eq!(at("Docker network · shop_default") + 1, at("br-9ad9e8b7f2eb · 00"));
     let _ = (at("No cable"), at("Off"));
     assert!(!all.iter().any(|t| t.contains("veth") || t.contains("Unmanaged")), "{all:?}");
 }

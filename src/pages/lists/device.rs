@@ -229,7 +229,10 @@ pub fn interfaces(s: &AppState) -> Vec<Entry> {
     all.sort_by_key(|r| r.kind == "Bridge");
     let entry = |r: NetworkInterfacesRow| {
         let docker = r.kind == "Bridge" && (r.name.starts_with("docker") || r.name.starts_with("br-"));
-        let title = joined(&[if docker { "Docker network" } else { &r.kind }, &r.name]);
+        let kind = if docker { "Docker network" } else { &r.kind };
+        // The device of a Docker network is named after an id, which says nothing.
+        let (called, device) = r.network.as_deref().map_or((&*r.name, ""), |network| (network, &r.name));
+        let title = joined(&[kind, called]);
         let value = match (r.state.as_str(), r.kind.as_str()) {
             _ if !r.address.is_empty() => r.address,
             ("unavailable", "Ethernet") => "No cable".into(),
@@ -238,7 +241,7 @@ pub fn interfaces(s: &AppState) -> Vec<Entry> {
             (state, _) => crate::pages::titled(state),
         };
         let connection = if r.connection == r.name { "" } else { &r.connection };
-        Entry::new(r.name.clone(), title).detail(joined(&[connection, &r.hardware])).value(value)
+        Entry::new(r.name.clone(), title).detail(joined(&[device, connection, &r.hardware])).value(value)
     };
     all.into_iter().map(entry).collect()
 }

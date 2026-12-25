@@ -89,7 +89,7 @@ func init() {
 
 	Register(Table{
 		Name: "network.interfaces", On: networkManager, Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("kind"), TextColumn("state"), TextColumn("connection"), TextColumn("address"), TextColumn("hardware")},
+		Columns: []Column{TextColumn("name"), TextColumn("kind"), TextColumn("state"), TextColumn("connection"), TextColumn("address"), TextColumn("hardware"), TextColumn("network").Optional()},
 		Read:    interfaces,
 	})
 	Register(Text{
@@ -339,7 +339,40 @@ func interfaces(h *Host) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	return adapters(out), nil
+	rows := adapters(out)
+	nameDockerNetworks(h, rows)
+	return rows, nil
+}
+
+// Docker calls the device of a network by the start of the network's id.
+var dockerBridge = regexp.MustCompile(`^br-([0-9a-f]{12})$`)
+
+// nameDockerNetworks adds what Docker calls the networks whose devices are named after an id. Its socket
+// starts it when it is asked, so it is asked only while it runs. The address is given, as the user's
+// settings can lead to the Docker of another machine.
+func nameDockerNetworks(h *Host, rows []Row) {
+	isDocker := func(row Row) bool { return dockerBridge.MatchString(row["name"].(string)) }
+	if !slices.ContainsFunc(rows, isDocker) {
+		return
+	}
+	pid, _ := h.Text("/run/docker.pid")
+	if pid = strings.TrimSpace(pid); pid == "" || !h.Exists("/proc/"+pid) {
+		return
+	}
+	out, err := h.Command("docker", "-H", "unix:///run/docker.sock", "network", "ls", "--format", "{{.ID}} {{.Name}}")
+	if err != nil {
+		return // not everybody may ask it
+	}
+	names := map[string]string{}
+	for l := range strings.Lines(out) {
+		id, name, _ := strings.Cut(strings.TrimSpace(l), " ")
+		names["br-"+id] = name
+	}
+	for _, row := range rows {
+		if name := names[row["name"].(string)]; name != "" {
+			row["network"] = name
+		}
+	}
 }
 
 // What people call the kinds of network device that NetworkManager tells apart.

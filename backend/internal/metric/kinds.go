@@ -47,7 +47,7 @@ type Toggle struct {
 // Choice is one of a few named options, such as the power profile. Give Options when they are
 // always the same, and a reading outside them is a failure. Give Find when they depend on the
 // machine, such as the installed themes. Others is that it may have been set elsewhere to what isn't
-// among the Options, which is then reported, but can't be chosen.
+// among the Options, which is then reported, but can't be chosen. One that Find leaves out can only come back.
 type Choice struct {
 	Name    string
 	Options []string

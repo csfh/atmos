@@ -11,7 +11,7 @@ use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, AtmosChangesRow, BarWidgetsRow, Call,
-    DisplaysConnectedRow, DisplaysLightRow, HooksScriptsRow, Kind, Metric, Reading, Unit, Value,
+    DisplaysConnectedRow, DisplaysLightRow, HooksScriptsRow, Kind, Metric, Reading, State, Unit, Value,
 };
 use crate::pages::{Button, Does, Entry, Found, Mark, logged, write};
 use crate::state::AppState;
@@ -331,6 +331,16 @@ fn tried(rows: Vec<AtmosChangesRow>) -> Vec<Tries> {
     out
 }
 
+/// Whether something that was chosen can't be chosen again, such as a headset that is unplugged. Before the menu
+/// of a setting has been read, nobody knows.
+fn gone(s: &AppState, metric: Metric, value: &Value) -> bool {
+    let (Value::Text(value), now) = (value, s.metrics.get(metric)) else { return false };
+    // Somebody's own format isn't in the menu, and can be used again.
+    let own = matches!(metric, Metric::BarClock | Metric::BarClockSide);
+    let known = now.state == State::Ok && !now.options.is_empty();
+    known && !own && metric.kind() == Kind::Choice && !now.options.iter().any(|option| option.value == *value)
+}
+
 pub fn changes(s: &AppState) -> Vec<Entry> {
     let log = s.metrics.table::<AtmosChangesRow>();
     // What was chosen may be gone by now, as a headset that is unplugged.
@@ -415,10 +425,13 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let detail = if many { joined(&[&detail, &format!("{} changes", steps.len())]) } else { detail };
         // By its button here or in any other way. There is nothing more to take back then.
         let undone = as_before || flipped || was.is_some() && was == last.get(&r.name).map(String::as_str);
+        let before = metric.filter(|m| m.writable()).and_then(|m| Some((m, logged(m, was?)?)));
+        let lost = before.as_ref().is_some_and(|(metric, value)| gone(s, *metric, value));
         let detail = match () {
             () if nothing => detail,
             () if undone => joined(&[&detail, "undone"]),
             () if replaced => joined(&[&detail, "changed since"]),
+            () if lost && !nothing => joined(&[&detail, "can't be undone"]),
             () => detail,
         };
         let deed = || Action::from_name(&r.name).and_then(crate::pages::deed).map(|(hub, _)| Found::page(hub));
@@ -435,16 +448,21 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         } else {
             when
         };
+        let exact = if lost && !undone && !replaced && !nothing {
+            // The menu has the wallpapers of one theme.
+            let of_theme = metric == Some(Metric::AppearanceWallpaper);
+            let why = if of_theme { "isn't in the current theme" } else { "is no longer available" };
+            joined(&[&exact, &format!("{} {why}", show(was.unwrap_or_default()))])
+        } else {
+            exact
+        };
         let entry =
             Entry::new(r.id.clone(), title).detail(detail).value(Unit::Moment.format(r.at)).mark(Mark::Page(page));
         let entry = Entry { leads: home.map(|home| (home, String::new())), exact, ..entry };
         if let Some(call) = back {
             return entry.button(Button::run("Undo", call));
         }
-        match metric
-            .filter(|m| m.writable() && !undone && !replaced && !nothing)
-            .and_then(|m| Some((m, logged(m, was?)?)))
-        {
+        match before.filter(|_| !undone && !replaced && !nothing && !lost) {
             Some((metric, value)) => entry.button(Button {
                 label: "Undo".into(),
                 does: Does::Set(metric, value),

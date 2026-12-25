@@ -1236,6 +1236,8 @@ fn a_long_change_tells_both_ends() {
         for width in [560.0, 1040.0] {
             let mut s = machine(Hub::Changes);
             s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![row(&was, &now)], ..reading(State::Ok, []) });
+            // Without its menu there is nothing to say of whether the old one is still there.
+            s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(now.clone())));
             let mut rt = app(s, (width, 900.0));
             let line = rt.elements().into_iter().find(|e| e.path.ends_with("atmos.changes 1 hint")).expect("no line");
             let words = line.text.clone().unwrap();

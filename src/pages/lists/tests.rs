@@ -9,7 +9,9 @@ use super::super::tests::check;
 use super::super::{Item, of};
 use super::*;
 use crate::hub::Hub;
-use crate::metrics::{Action, DisplaysConnectedRow, DisplaysLightRow, Metric, ServicesSystemRow, Value};
+use crate::metrics::{
+    Action, DisplaysConnectedRow, DisplaysLightRow, Metric, Offered, Reading, ServicesSystemRow, State, Value,
+};
 use crate::pages::{Button, Does, Entry, Mark};
 use crate::state::AppState;
 
@@ -44,7 +46,7 @@ fn what_is_gone_keeps_its_name_in_the_log() {
     assert_eq!(all(&s), ["Headset → Speakers", "Speakers → Headset · undone"]);
     let now = json!({"state": "ok", "at": 1, "values": {"": "pci-2"}, "options": [{"value": "pci-2", "label": "Desk speakers"}]});
     s.metrics.put(Metric::AudioOutput, serde_json::from_value(now).unwrap());
-    assert_eq!(all(&s), ["Headset → Desk speakers", "Desk speakers → Headset · undone"]);
+    assert_eq!(all(&s), ["Headset → Desk speakers · can't be undone", "Desk speakers → Headset · undone"]);
 }
 
 #[test]
@@ -98,7 +100,6 @@ fn services_have_the_names_people_use() {
     let want = ["Running", "Not running", "Not running", "Finished", "Starting", "Stopping", "Restarting"];
     assert_eq!(said, want);
 }
-use crate::metrics::{Reading, State};
 
 /// The backend's own made-up machine, so the rows are what atmosd sends.
 pub fn machine() -> AppState {
@@ -246,6 +247,28 @@ fn changes_are_told_in_the_words_of_the_pages() {
     assert!(matches!(&all[0].buttons[0].does, Does::Set(_, Value::Number(v)) if *v == 40.0), "all of it is taken back");
     let page = |i: usize| all[i].mark.clone().unwrap();
     assert_eq!((page(0), page(4)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Defaults)));
+}
+
+/// There is no way back to what isn't there any more. A clock format of one's own only isn't in the menu.
+#[test]
+fn what_is_gone_is_not_offered_again() {
+    let shown = |metric: Metric, options: &[&str]| {
+        let mut s = AppState::default();
+        let row = json!({"id": "1", "name": metric.name(), "was": "old", "now": "new", "was_called": "Headset", "at": 1000.0});
+        let rows = json!({"state": "ok", "at": 1, "rows": [row]});
+        s.metrics.put(Metric::AtmosChanges, serde_json::from_value(rows).unwrap());
+        let options: Vec<_> = options.iter().map(|value| Offered::new(*value, value.to_uppercase())).collect();
+        s.metrics.put(metric, Reading { state: State::Ok, options, ..Reading::default() });
+        let one = changes(&s).remove(0);
+        (joined(&[&one.detail, &one.exact]), one.buttons.len())
+    };
+    let output = Metric::AudioOutput;
+    assert_eq!(shown(output, &["new"]), ("Headset → NEW · can't be undone · Headset is no longer available".into(), 0));
+    assert_eq!(shown(output, &["new", "old"]), ("OLD → NEW".into(), 1));
+    assert_eq!(shown(output, &[]).1, 1, "nobody knows yet");
+    assert_eq!(shown(Metric::BarClock, &["new"]).1, 1);
+    let paper = shown(Metric::AppearanceWallpaper, &["new"]);
+    assert_eq!(paper, ("Headset → NEW · can't be undone · Headset isn't in the current theme".into(), 0));
 }
 
 /// Who tries one theme after the other gets one row for it, which tells all of them and takes them back at once.

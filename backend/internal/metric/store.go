@@ -495,6 +495,18 @@ func (s *Store) note(name string, was, now any, options ...Option) {
 	_, _ = s.db.Exec(`delete from names where not exists (select 1 from log where log.name = names.name and value in (was, now))`)
 }
 
+// had is whether the log has a setting at this value, before a change or after it.
+func (s *Store) had(name string, value any) bool {
+	if s.missing() != nil {
+		return false
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	var there bool
+	err := s.db.QueryRow(`select exists (select 1 from log where name = ? and ? in (was, now))`, name, fmt.Sprint(value)).Scan(&there)
+	return err == nil && there
+}
+
 // called is what an option in the log was called, or its value.
 func (s *Store) called(name string, value any) string {
 	label := fmt.Sprint(value)

@@ -131,6 +131,44 @@ func TestSetChangesAndReportsWhatTheMachineSays(t *testing.T) {
 	}
 }
 
+// What somebody wrote themselves is offered only while it is in use. Undoing a change has to bring it back.
+func TestWhatWasWrittenByHandComesBack(t *testing.T) {
+	store, err := OpenStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	at := "mine"
+	choice := func(name string, others bool) Choice {
+		return Choice{
+			Name: name, On: Every(time.Hour), Keep: NoHistory, Others: others,
+			Find: func(*Host) ([]Option, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				all := []Option{{Value: "a"}, {Value: "b"}}
+				if at == "mine" {
+					all = append(all, Option{Value: at})
+				}
+				return all, nil
+			},
+			Read:  func(*Host) (string, error) { mu.Lock(); defer mu.Unlock(); return at, nil },
+			Write: func(_ *Host, to string) error { mu.Lock(); defer mu.Unlock(); at = to; return nil },
+		}
+	}
+	e := running(t, store, choice("a.format", true), choice("a.device", false))
+	for _, name := range []string{"a.format", "a.device"} {
+		if err := e.Set(name, "a"); err != nil {
+			t.Fatal(err)
+		}
+		if name == "a.device" {
+			wants(t, e.Set(name, "mine"), "mine is no longer available")
+		} else if err := e.Set(name, "mine"); err != nil {
+			t.Error(err)
+		}
+	}
+	wants(t, e.Set("a.format", "another"), "another is not one of the choices")
+}
+
 // What a headset is called can't be asked once it is unplugged. The log knows it from when it was chosen.
 func TestTheLogKeepsWhatWasChosenByName(t *testing.T) {
 	dir := t.TempDir()
@@ -177,7 +215,7 @@ func TestTheLogKeepsWhatWasChosenByName(t *testing.T) {
 	if want := [][2]any{{"Speakers", nil}, {"Headset", "Speakers"}, {nil, "Headset"}}; !slices.Equal(got, want) {
 		t.Errorf("called %v, want %v", got, want)
 	}
-	wants(t, e.Set("a.output", "usb-1"), "Headset is not available here")
+	wants(t, e.Set("a.output", "usb-1"), "Headset is no longer available")
 	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.output", Was: "gone", Now: "same"}}) {
 		t.Errorf("changed: %v %v", changed, err)
 	}
@@ -233,7 +271,7 @@ func TestSetRefusesWhatDoesNotFit(t *testing.T) {
 		want  string
 	}{
 		{"a.none", true, "unknown metric"}, {"a.fixed", false, "can't be changed"}, {"a.level", "5", "not a finite number"},
-		{"a.level", 101.0, "must be from"}, {"a.theme", "z", "not available here"}, {"a.theme", "y", "no paint"},
+		{"a.level", 101.0, "must be from"}, {"a.theme", "z", "z is not one of the choices"}, {"a.theme", "y", "no paint"},
 		{"a.host", "y", "bad name"}, {"a.host", "a\nb", "single line"}, {"a.crash", true, "crashed: boom"},
 	} {
 		wants(t, e.Set(c.name, c.value), c.want)

@@ -71,7 +71,16 @@ func (e *Engine) Set(name string, value any) error {
 func (e *Engine) set(m Metric, value any, try bool) error {
 	before, unread := e.read(m)
 	if m.Find != nil && unread == nil && !offers(before.options, value) {
-		return fmt.Errorf("%s is not available here", e.store.called(m.Name, value))
+		had := e.store.had(m.Name, value)
+		// What somebody wrote themselves is offered only while it is in use. It can come back all the same.
+		if !had || !m.Others {
+			// A window may still offer it.
+			e.publish(m, before)
+			if had {
+				return fmt.Errorf("%s is no longer available", e.store.called(m.Name, value))
+			}
+			return fmt.Errorf("%s is not one of the choices", e.store.called(m.Name, value))
+		}
 	}
 	was := before.values[""]
 	if unread == nil && m.same(value, was) {

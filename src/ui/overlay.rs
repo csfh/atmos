@@ -61,7 +61,12 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             s.reconsider();
         };
         let editing = Editing::of(&key, changed).fixed(sent);
-        let input = if f.long { long_field(p, s, &key, &label) } else { field(p, s, &key, &label, "") };
+        // Said to be one: an address in gray could be taken for what is there already.
+        let example = if f.example.is_empty() { String::new() } else { format!("For example, {}", f.example) };
+        let input = match f.long {
+            true => long_field(p, s, &key, &label).placeholder(example, p.t.text_secondary),
+            false => field(p, s, &key, &label, &example),
+        };
         let input = input.on_submit(|s: &mut AppState, _: &mut Tx| s.accept());
         let mut input = editing.input(s, input, |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             slider_steps(ev).is_some_and(|steps| s.step_value(steps)) || tabbed(s, ev, tx)

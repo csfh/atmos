@@ -826,6 +826,22 @@ fn a_web_app_is_added_by_its_address() {
     }
 }
 
+/// A field shows an example of what to type, also to a screen reader, and one that tells enough by its label none.
+#[test]
+fn an_empty_field_shows_an_example() {
+    let examples = |hub: Hub, button: &str| {
+        let mut rt = app(machine(hub), (560.0, 720.0));
+        press(&mut rt, button);
+        let said = rt.accessibility_json().to_string();
+        let all = said.split("\"placeholder\":\"").skip(1).filter_map(|rest| rest.split('"').next());
+        all.filter(|text| text.starts_with("For example")).map(str::to_string).collect::<Vec<_>>()
+    };
+    let terminal = examples(Hub::Applications, "apps.add_terminal button");
+    assert_eq!(terminal, ["For example, System monitor", "For example, btop"]);
+    assert_eq!(examples(Hub::Profiles, "profiles.save button"), ["For example, Work"]);
+    assert!(examples(Hub::Network, "network.wifi_join button").is_empty());
+}
+
 /// A terminal app needs a name and a command, and goes the way of a web app: it is shown, and can be taken back.
 #[test]
 fn a_terminal_app_is_added_by_its_command() {

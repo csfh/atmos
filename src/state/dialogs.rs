@@ -81,6 +81,8 @@ pub struct Field {
     pub long: bool,
     /// Whether it is a secret is told by the name that is typed beside it.
     pub named: bool,
+    /// Shown while it is empty, where its label doesn't say enough.
+    pub example: &'static str,
 }
 
 impl Field {
@@ -88,7 +90,7 @@ impl Field {
     const ONE_LINE: usize = 48;
 
     pub const fn new(name: &'static str, label: &'static str) -> Field {
-        Field { name, label, secret: false, optional: false, long: false, named: false }
+        Field { name, label, secret: false, optional: false, long: false, named: false, example: "" }
     }
 
     /// The only thing its dialog is about, which the title names.
@@ -113,6 +115,11 @@ impl Field {
 
     pub const fn named(mut self) -> Field {
         self.named = true;
+        self
+    }
+
+    pub const fn example(mut self, example: &'static str) -> Field {
+        self.example = example;
         self
     }
 

@@ -276,7 +276,7 @@ page! { NOTIFICATIONS
 page! { PROFILES
     "Saved profiles" [
         run(Action::ProfilesSave, "Save the current settings", "Creates a profile from your appearance, windows, bar, input, idle, and default app settings.", "Save")
-            .fields(&[Field::new("name", "Name")]).item(),
+            .fields(&[Field::new("name", "Name").example("Work")]).item(),
         list(&[M::ProfilesSaved], lists::profiles, "No profiles yet").item(),
         Item::Note("Profiles don't include settings that need your password, such as the firewall."),
     ]
@@ -508,9 +508,9 @@ page! { APPLICATIONS
     "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
     "Installed apps" [
         run(Action::AppsAddWeb, "Add a web app", "Opens a website in its own window, with the website's icon.", "Add")
-            .fields(&[Field::new("name", "Name"), Field::new("address", "Website address")]).item(),
+            .fields(&[Field::new("name", "Name").example("Wikipedia"), Field::new("address", "Website address").example("wikipedia.org")]).item(),
         run(Action::AppsAddTerminal, "Add a terminal app", "Runs a command in a terminal window when you open it.", "Add")
-            .fields(&[Field::new("name", "Name"), Field::new("command", "Command").long()]).item(),
+            .fields(&[Field::new("name", "Name").example("System monitor"), Field::new("command", "Command").long().example("btop")]).item(),
         Item::Note("Right-click an app to add it to the dock or uninstall it. Some apps can't be uninstalled here."),
         list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
     ]
@@ -539,7 +539,7 @@ page! { HOOKS
 page! { ENVIRONMENT
     "Environment variables" [
         run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Variables you set are listed first.", "Add")
-            .fields(&[Field::new("name", "Name"), Field::new("value", "Value").long().named()]).item(),
+            .fields(&[Field::new("name", "Name").example("EDITOR"), Field::new("value", "Value").long().named().example("nvim")]).item(),
         list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").kept().item(),
     ]
 }

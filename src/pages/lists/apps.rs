@@ -56,13 +56,24 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
             Some("Flatpak app") => Some(
                 "Opens a terminal window that shows what is removed before you confirm. The app's own data stays in your home folder.",
             ),
+            Some("launcher") => {
+                Some("Moves the launcher to the trash, so that the app is no longer listed. Nothing else is removed.")
+            }
             Some("terminal app") => Some("This removes the app's launcher. The program it opens stays installed."),
             Some(_) => Some(
                 "Opens a terminal window that asks for your password. It shows what else is removed before you confirm.",
             ),
             None => None,
         };
-        let uninstall = |asked: &str| Button::run("Uninstall", call(Action::AppsUninstall)).confirm(asked);
+        let only_launcher = r.uninstalls.as_deref() == Some("launcher");
+        let uninstall = |asked: &str| {
+            let button = |label| Button::run(label, call(Action::AppsUninstall)).confirm(asked);
+            if only_launcher {
+                Button { title: Some(format!("Remove the launcher of {}?", r.name)), ..button("Remove launcher") }
+            } else {
+                button("Uninstall")
+            }
+        };
         let aside = asked.map(uninstall);
         let entry = Entry { docks: true, aside, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
         entry.switch("Starts at login", r.at_login, flip)

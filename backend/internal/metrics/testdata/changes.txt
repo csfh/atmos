@@ -575,7 +575,7 @@ says: Confirm in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation flatpak uninstall --system org.x.Paint
 
 ## apps.uninstall [id:notes]
-refused: Notes was not installed as a package, Flatpak app, web app, or terminal app
+$ gio trash /home/user/.local/share/applications/notes.desktop
 
 ## apps.uninstall [id:gone]
 refused: there is no app called gone

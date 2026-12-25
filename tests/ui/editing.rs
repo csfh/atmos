@@ -624,6 +624,7 @@ fn an_app_can_be_uninstalled() {
         app("Mail", Some("web app")),
         app("Docker", Some("terminal app")),
         app("org.x.Paint", Some("Flatpak app")),
+        app("battlenet", Some("launcher")),
         app("notes", None),
     ];
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
@@ -634,11 +635,12 @@ fn an_app_can_be_uninstalled() {
         ("Mail", Some("data on the website stay")),
         ("Docker", Some("program it opens stays")),
         ("org.x.Paint", Some("own data stays")),
+        ("battlenet", Some("Nothing else is removed")),
         ("notes", None),
     ] {
         right_click(&mut rt, &format!("list apps.installed {id}"));
         let does = can(&rt);
-        let Some(at) = does.iter().position(|does| does == "Uninstall") else {
+        let Some(at) = does.iter().position(|does| does == "Uninstall" || does == "Remove launcher") else {
             assert!(asks.is_none(), "{id}: {does:?}");
             key(&mut rt, Key::Escape);
             settle(&mut rt);
@@ -648,7 +650,8 @@ fn an_app_can_be_uninstalled() {
         press(&mut rt, &format!("offer-{at}"));
         assert!(rt.state.metrics.unsent.is_empty());
         let says = texts(&rt);
-        assert!(says.contains(&format!("Uninstall {id}?")), "{says:?}");
+        let title = if id == "battlenet" { "Remove the launcher of battlenet?" } else { &format!("Uninstall {id}?") };
+        assert!(says.iter().any(|said| said == title), "{says:?}");
         assert!(says.iter().any(|t| plain(t).contains(asks.unwrap())), "{says:?}");
         press(&mut rt, "dialog-accept");
         assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": id}}));

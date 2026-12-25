@@ -837,10 +837,10 @@ func TestALauncherOfATerminalAppIsKnown(t *testing.T) {
 		"xdg-terminal-exec --app-id=TUI.tile -e btop":   appOfTerminal,
 		"xdg-terminal-exec -e btop --all":               appOfTerminal,
 		"$TERMINAL --class=TUI.float -e dua i":          appOfTerminal,
-		"xdg-terminal-exec":                             "",
-		"xdg-terminal-exec my-editor":                   "",
-		"xdg-terminal-exec --title=a-e my-editor":       "",
-		"omarchy-launch-terminal":                       "",
+		"xdg-terminal-exec":                             appOfLauncher,
+		"xdg-terminal-exec my-editor":                   appOfLauncher,
+		"xdg-terminal-exec --title=a-e my-editor":       appOfLauncher,
+		"omarchy-launch-terminal":                       appOfLauncher,
 		"omarchy-launch-webapp https://example.com -e ": appOfWeb,
 	} {
 		if got := (entry{"Exec": exec}).uninstalls(h, mine, "x"); got != want {

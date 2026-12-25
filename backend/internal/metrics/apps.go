@@ -157,6 +157,8 @@ const (
 	appOfPackage  = "package"
 	appOfTerminal = "terminal app"
 	appOfFlatpak  = "Flatpak app"
+	// Only its launcher can go: nobody knows what else belongs to what a script or the user has set up.
+	appOfLauncher = "launcher"
 )
 
 // ofWebApp and ofTerminalApp are how Omarchy's own commands tell what they may remove.
@@ -165,8 +167,7 @@ var (
 	ofTerminalApp = regexp.MustCompile(`(\$TERMINAL|xdg-terminal-exec)\s(.*\s)?-e\s`)
 )
 
-// uninstalls is what an app is that can be uninstalled, or "". What somebody made themselves can't be: nobody
-// knows what else belongs to it.
+// uninstalls is what an app is uninstalled as, or "" when it can't be.
 func (e entry) uninstalls(h *Host, dir, id string) string {
 	flatpak, _ := flatpakOf(h, id)
 	switch {
@@ -178,6 +179,8 @@ func (e entry) uninstalls(h *Host, dir, id string) string {
 		return appOfPackage
 	case dir == h.Home(".local/share/applications") && ofTerminalApp.MatchString(e["Exec"]):
 		return appOfTerminal
+	case dir == h.Home(".local/share/applications"):
+		return appOfLauncher
 	}
 	return ""
 }
@@ -214,7 +217,7 @@ func uninstall(h *Host, a Args) (string, error) {
 		return "", fmt.Errorf("there is no app called %s", id)
 	}
 	switch way := all[at]["uninstalls"]; way {
-	case appOfWeb, appOfTerminal:
+	case appOfWeb, appOfTerminal, appOfLauncher:
 		// The login would go on to open it.
 		mine, err := h.Text(h.Home(".config/autostart/" + id + ".desktop"))
 		if err != nil {
@@ -225,8 +228,11 @@ func uninstall(h *Host, a Args) (string, error) {
 				return "", err
 			}
 		}
-		if way == appOfTerminal {
+		switch way {
+		case appOfTerminal:
 			return "", h.Run("omarchy-tui-remove", id)
+		case appOfLauncher:
+			return "", slowly(h, "gio", "trash", h.Home(".local/share/applications/"+id+".desktop"))
 		}
 		return "", h.Run("omarchy-webapp-remove", id)
 	case appOfPackage:
@@ -243,7 +249,7 @@ func uninstall(h *Host, a Args) (string, error) {
 		}
 		return "Confirm in the terminal window that opens.", inTerminal(h, "flatpak uninstall "+where+" "+app)
 	}
-	return "", fmt.Errorf("%s was not installed as a package, Flatpak app, web app, or terminal app", all[at]["name"])
+	return "", fmt.Errorf("%s can't be uninstalled here", all[at]["name"])
 }
 
 // startsAtLogin tells whether a login starts what has this file. See startupApps.

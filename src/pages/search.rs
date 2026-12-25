@@ -48,7 +48,7 @@ const MOST_SERVICES: usize = 4;
 
 /// What people also call a page, by its name on the command line, or a row, by its key.
 const ALSO: &[(&str, &str)] = &[
-    ("workspaces", "virtual desktops"),
+    ("workspaces", "virtual desktops multitasking"),
     // Pages
     ("appearance", "style look themes background"),
     ("applications", "apps autostart startup programs uninstall"),
@@ -63,13 +63,14 @@ const ALSO: &[(&str, &str)] = &[
     ("environment", "env path"),
     ("agentic", "ai mcp claude codex"),
     ("input", "trackpad"),
-    ("keybindings", "shortcuts hotkeys keys bindings"),
+    ("keybindings", "shortcuts hotkeys keys bindings rebind remap"),
     ("network", "internet ethernet wireless lan wired cable"),
     ("bluetooth", "earbuds airpods headphones headset gamepad controller joystick connect pair"),
     ("capture", "video screencast print screen printscreen prtsc take"),
     ("bar", "panel taskbar waybar status plugins"),
     ("bar.visible", "hide missing gone hidden disappeared"),
     ("bar.clock", "time date seconds 12-hour 24-hour 12h 24h am pm week"),
+    ("list bar.widgets", "tray icons indicators modules"),
     ("bar.restart", "shell frozen missing gone broken not working fix reset"),
     ("bar.position", "move top bottom left right side"),
     ("power", "energy"),
@@ -159,12 +160,18 @@ const ALSO: &[(&str, &str)] = &[
     ("list workspaces.layouts", "tiling dwindle scrolling floating"),
     ("workspaces.swipe", "gestures trackpad"),
     ("input.layout", "language qwerty second another switch wrong"),
-    ("input.caps_lock", "compose escape ctrl control accented letters characters umlauts symbols euro sign"),
+    (
+        "input.caps_lock",
+        "compose escape ctrl control accents accented letters special characters umlauts symbols euro sign",
+    ),
     ("accessibility.reduce_motion", "animations"),
     ("accessibility.cursor_size", "mouse pointer bigger larger"),
     ("accessibility.zoom", "magnifier"),
-    ("input.add_compose", "emoji smiley snippet signature type phrase xcompose"),
-    ("list input.compose", "emoji smiley"),
+    (
+        "input.add_compose",
+        "key emoji smiley snippet signature type phrase xcompose accents umlauts special characters symbols",
+    ),
+    ("list input.compose", "key emoji smiley accents accented letters umlauts special characters symbols euro sign"),
     ("list input.devices", "usb input mouse keyboard"),
     // Device
     ("list bluetooth.devices", "battery mouse keyboard headphones headset earbuds controller"),
@@ -202,7 +209,7 @@ const ALSO: &[(&str, &str)] = &[
     ("network.gateway", "gateway"),
     ("network.dns", "servers resolver nameserver"),
     ("notifications.add_reminder", "timer alarm countdown remind"),
-    ("keys.add_shortcut", "hotkey keybinding bind key custom"),
+    ("keys.add_shortcut", "hotkey keybinding bind rebind remap key custom"),
     ("bar.add_plugin", "widget extension install"),
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth slow internet wifi"),
@@ -247,7 +254,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system.language", "locale translation translate country"),
     (
         "system.formats",
-        "locale region format 24 hour clock metric imperial miles kilometers decimal comma separator a4 letter week starts",
+        "locale region format 24 hour clock metric imperial miles kilometers decimal comma separator a4 letter first day week starts",
     ),
     ("system.timezone", "location change daylight saving summer clock wrong"),
     ("system.clock", "ntp time sync synchronize wrong"),
@@ -260,12 +267,12 @@ const ALSO: &[(&str, &str)] = &[
     ("list system.channels", "stable release beta edge rc dev"),
     ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
-    ("omafile.save", "backup export transfer move new machine computer copy laptop pc"),
+    ("omafile.save", "backup export transfer move sync new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
     ("accounts.password", "change new login drive disk encryption luks"),
     ("accounts.picture", "avatar photo profile user"),
-    ("accounts.git_name", "author commit"),
-    ("accounts.git_email", "author commit"),
+    ("accounts.git_name", "author commit github gitlab"),
+    ("accounts.git_email", "author commit github gitlab"),
     ("accounts.user", "username login"),
     ("security.secure_boot", "uefi bios secureboot"),
     ("security.drive_encryption", "encrypted disk luks bitlocker"),
@@ -1208,6 +1215,11 @@ mod tests {
     fn search_knows_what_people_ask_for() {
         for (query, hub, label) in [
             ("slow", Hub::Sentinel, "Busiest programs"),
+            ("rebind", Hub::Keybindings, "Keybindings"),
+            ("first day of the week", Hub::System, "Date and number format"),
+            ("sync settings", Hub::Omafile, "Save settings to a file"),
+            ("tray icons", Hub::Bar, "Widgets on the bar"),
+            ("multitasking", Hub::Workspaces, "Workspaces"),
             ("floating", Hub::Windows, "Tiling layout"),
             ("dock", Hub::Bar, "Show the dock"),
             ("clock", Hub::Bar, "Clock format"),
@@ -1313,6 +1325,15 @@ mod tests {
         assert!(labels("save settings").contains(&"Save settings to a file"));
         // The page about the machine, not the first setting that tells about something.
         assert_eq!(first("about"), Some((Hub::Hardware, "Hardware")));
+    }
+
+    /// The key is chosen in one place, and what it types is listed in another.
+    #[test]
+    fn both_halves_of_the_compose_key_are_found() {
+        for query in ["compose key", "euro sign", "umlauts", "accents", "special characters"] {
+            let labels: Vec<_> = find(query).iter().map(|found| found.label).collect();
+            assert!(labels.contains(&"Caps Lock key") && labels.contains(&"Compose sequences"), "{query}: {labels:?}");
+        }
     }
 
     #[test]

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "07c0825e3244";
+pub const CATALOGUE: &str = "f9ff53f564d5";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1492,6 +1492,7 @@ pub enum Action {
     EnvironmentSet,
     HooksEdit,
     HooksOpenFolder,
+    HooksRemove,
     HooksSet,
     IdleDrawScreensaver,
     IdleEditScreensaver,
@@ -1616,6 +1617,7 @@ impl Action {
         Action::EnvironmentSet,
         Action::HooksEdit,
         Action::HooksOpenFolder,
+        Action::HooksRemove,
         Action::HooksSet,
         Action::IdleDrawScreensaver,
         Action::IdleEditScreensaver,
@@ -1740,6 +1742,7 @@ impl Action {
             Action::EnvironmentSet => "environment.set",
             Action::HooksEdit => "hooks.edit",
             Action::HooksOpenFolder => "hooks.open_folder",
+            Action::HooksRemove => "hooks.remove",
             Action::HooksSet => "hooks.set",
             Action::IdleDrawScreensaver => "idle.draw_screensaver",
             Action::IdleEditScreensaver => "idle.edit_screensaver",
@@ -1846,6 +1849,7 @@ impl Action {
             Action::EnvironmentRemove => &[("name", "text", true)],
             Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
             Action::HooksEdit => &[("path", "text", true)],
+            Action::HooksRemove => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
             Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],

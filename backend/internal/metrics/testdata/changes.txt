@@ -979,6 +979,13 @@ $ omarchy-shell -q omarchy.indicators refresh
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
+## hooks.remove [path:font-set.d/show.sample]
+logs: show
+$ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
+
+## hooks.remove [path:../omarchy.json]
+refused: there is no hook "../omarchy.json"
+
 ## hooks.open_folder []
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 

@@ -22,6 +22,16 @@ func init() {
 		}
 		return "", h.Launch("omarchy-launch-editor", h.Home(hookFolder+"/"+a.Text("path")))
 	}})
+	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Logs: func(h *Host, a Args) string {
+		hook, _ := findHook(h, a.Text("path"))
+		name, _ := hook["name"].(string)
+		return name
+	}, Run: func(h *Host, a Args) (string, error) {
+		if _, err := findHook(h, a.Text("path")); err != nil {
+			return "", err
+		}
+		return "", slowly(h, "gio", "trash", h.Home(hookFolder+"/"+a.Text("path")))
+	}})
 	Offer(Action{Name: "hooks.open_folder", Run: func(h *Host, _ Args) (string, error) {
 		return "", openFolder(h, h.Home(hookFolder))
 	}})

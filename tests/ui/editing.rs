@@ -766,6 +766,25 @@ fn a_shortcut_is_added_changed_and_removed() {
     assert!(texts(&rt).iter().any(told), "{:?}", texts(&rt));
 }
 
+/// A script is removed from the menu of its row, whether it is on or not.
+#[test]
+fn a_hook_is_removed_from_its_menu() {
+    let mut s = machine(Hub::Hooks);
+    let row = |path: &str, on: bool| json!({"path": path, "name": "show", "event": "font-set", "on": on});
+    let rows = vec![row("font-set.d/show.sample", false), row("theme-set", true)];
+    s.metrics.put(Metric::HooksScripts, Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 900.0));
+    for (key, path) in [("font-set.d∕show", "font-set.d/show.sample"), ("theme-set", "theme-set")] {
+        right_click(&mut rt, &format!("list hooks.scripts {key}"));
+        let at = can(&rt).len() - 1;
+        assert_eq!(can(&rt)[at], "Remove");
+        press(&mut rt, &format!("offer-{at}"));
+        assert!(rt.state.metrics.unsent.is_empty());
+        press(&mut rt, "dialog-accept");
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.remove", "value": {"path": path}}));
+    }
+}
+
 /// Only a widget that somebody added can be removed, and not without being asked.
 #[test]
 fn an_added_widget_is_removed_from_its_menu() {

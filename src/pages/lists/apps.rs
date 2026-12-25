@@ -284,10 +284,12 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
         // have both files.
         let twice = all.iter().filter(|other| bare(&other.path) == bare(&r.path)).count() > 1;
         let key = if twice { &r.path } else { bare(&r.path) };
-        Entry::new(key, hook_title(&r.name))
+        let mut entry = Entry::new(key, hook_title(&r.name))
             .detail(happens(&r.event))
             .switch("Runs", r.on, call(Action::HooksSet).with("on", !r.on))
-            .button(Button::run("Edit", call(Action::HooksEdit)))
+            .button(Button::run("Edit", call(Action::HooksEdit)));
+        entry.asides.push(Button::run("Remove", call(Action::HooksRemove)).confirm("Moves the script to the trash."));
+        entry
     })
 }
 

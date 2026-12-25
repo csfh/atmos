@@ -313,9 +313,9 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
         Item::Set(metric, label, hint) => vec![setting(u, *metric, label, hint)],
         Item::With(metric, label, hint, runs) => vec![reading(u, *metric, label, hint, runs)],
         Item::Run(run) => {
-            let button = run.button();
+            let (button, hint) = pages::instead(u.s, run.action)
+                .unwrap_or_else(|| (run.button(), pages::action_waits_for(u.s, run.action).unwrap_or(run.hint)));
             let progress = Progress::of(u, [button.key()]);
-            let hint = pages::action_waits_for(u.s, run.action).unwrap_or(run.hint);
             let control = match run.each {
                 Some(each) => chosen_first(u, &item.key(), run, each),
                 None => press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain),

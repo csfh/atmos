@@ -1272,6 +1272,10 @@ $ omarchy-system firmware
 ## power.hibernate []
 $ systemctl hibernate
 
+## power.set_up_hibernation []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-hibernation-setup
+
 ## profiles.save [name:Evening]
 logs: Evening
 /home/user/.config/atmos/profiles/Evening.json

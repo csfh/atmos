@@ -290,7 +290,8 @@ pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
 /// Why this machine can't suspend or hibernate, by what atmosd says of the one or the other.
 fn sleepless(s: &AppState, metric: Metric) -> &'static str {
     match s.metrics.get(metric).reason.as_deref() {
-        Some("hibernation is not set up") => "Run omarchy-hibernation-setup in a terminal first.",
+        Some("hibernation is not set up") => "Set up hibernation first.",
+        Some("the kernel doesn't allow hibernation") => "The kernel doesn't allow this.",
         Some("this machine can't sleep") => "This machine can't sleep.",
         _ => "Omarchy has turned sleep off on this machine.",
     }
@@ -306,6 +307,15 @@ pub fn starts(reason: &str) -> Option<Button> {
         _ => return None,
     };
     Some(Button::run("Start service", Call::new(Action::ServicesStart).with("name", unit).with("user", false)))
+}
+
+/// What stands in place of the button of an action, and below its name, where the action first has to be set up.
+pub fn instead(s: &AppState, action: Action) -> Option<(Button, &'static str)> {
+    let reason = s.metrics.get(Metric::PowerHibernation).reason.as_deref();
+    (action == Action::PowerHibernate && reason == Some("hibernation is not set up")).then(|| {
+        let button = Button::run("Set up", Call::new(Action::PowerSetUpHibernation));
+        (button, "Needs as much disk space as there is memory. Opens in a terminal window.")
+    })
 }
 
 /// What to do first, for an action that can only fail as things are now.

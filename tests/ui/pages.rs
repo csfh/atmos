@@ -1023,14 +1023,14 @@ fn a_machine_that_cannot_hibernate_says_why() {
     assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
 
     for (reason, says) in [
-        ("hibernation is not set up", "Run omarchy-hibernation-setup in a terminal first."),
+        ("the kernel doesn't allow hibernation", "The kernel doesn't allow this."),
         ("this machine can't sleep", "This machine can't sleep."),
         ("Omarchy has turned sleep off on this machine", "Omarchy has turned sleep off on this machine."),
     ] {
         let mut s = machine(Hub::Power);
         let none = |reason: &str| Reading { reason: Some(reason.into()), ..reading(State::Unavailable, []) };
         s.metrics.put(Metric::PowerHibernation, none(reason));
-        let sleeps = reason.starts_with("hibernation");
+        let sleeps = reason.ends_with("hibernation");
         if !sleeps {
             s.metrics.put(Metric::IdleSuspend, none(reason));
         }
@@ -1052,6 +1052,19 @@ fn a_machine_that_cannot_hibernate_says_why() {
             }
         }
         assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_none());
+    }
+
+    // Where it only has to be set up, that is what its button does.
+    for width in [560.0, 1040.0] {
+        let mut s = machine(Hub::Power);
+        let high = rect_of(&app(machine(Hub::Power), (width, 1200.0)), "/power.shut_down")[1];
+        let reason = Some("hibernation is not set up".into());
+        s.metrics.put(Metric::PowerHibernation, Reading { reason, ..reading(State::Unavailable, []) });
+        let mut rt = app(s, (width, 1200.0));
+        assert!(texts(&rt).contains(&"Set up".into()));
+        assert_eq!(rect_of(&rt, "/power.shut_down")[1], high, "what is below it moved at {width}");
+        press(&mut rt, "power.hibernate button");
+        assert_eq!(asked(&mut rt)["key"], "power.set_up_hibernation");
     }
 }
 

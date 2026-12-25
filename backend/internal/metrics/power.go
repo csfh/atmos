@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -80,6 +81,9 @@ func init() {
 	} {
 		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) { return "", h.Run(run[0], run[1:]...) }})
 	}
+	Offer(Action{Name: "power.set_up_hibernation", Run: func(h *Host, _ Args) (string, error) {
+		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-hibernation-setup")
+	}})
 }
 
 // available is what is said of what this machine can do. What it can't has a reason.
@@ -89,6 +93,10 @@ const available = "Available"
 func hibernation(h *Host) (string, error) {
 	if err := canSleep(h); err != nil {
 		return "", err
+	}
+	// Such as while the kernel is locked down. Then there is no use in setting it up.
+	if states, err := h.Text("/sys/power/state"); err == nil && !slices.Contains(strings.Fields(states), "disk") {
+		return "", Absent("the kernel doesn't allow hibernation")
 	}
 	if _, err := h.Command("omarchy-hibernation-available"); err != nil {
 		return "", Absent("hibernation is not set up")

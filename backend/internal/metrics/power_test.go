@@ -28,6 +28,12 @@ func TestWhyAMachineCannotHibernate(t *testing.T) {
 	if said := why(); said != "hibernation is not set up" {
 		t.Errorf("without swap: %q", said)
 	}
+	if err := os.WriteFile(filepath.Join(root, "sys/power/state"), []byte("freeze mem\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if said := why(); said != "the kernel doesn't allow hibernation" {
+		t.Errorf("while the kernel is locked down: %q", said)
+	}
 	if err := os.WriteFile(filepath.Join(root, "sys/power/state"), []byte("\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

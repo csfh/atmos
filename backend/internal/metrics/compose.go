@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -14,6 +15,9 @@ import (
 // composeFile holds what the Compose key types, besides what it does everywhere.
 const composeFile = ".XCompose"
 
+// composeStart is what a new one begins with, as it is read in place of X's.
+const composeStart = "include \"%L\"\n\n"
+
 func init() {
 	Register(Table{
 		Name: "input.compose", On: Files(5*time.Second, composeFile), Key: "keys",
@@ -22,14 +26,18 @@ func init() {
 	})
 	keys, text := TextColumn("keys"), TextColumn("text")
 	logs := func(_ *Host, a Args) string { return a.Text("keys") }
-	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text}, Logs: logs,
-		Run: func(h *Host, a Args) (string, error) { return "", compose(h, "", a.Text("keys"), a.Text("text")) }})
-	Offer(Action{Name: "input.change_compose", Queue: "compose", Takes: []Column{TextColumn("was"), keys, text}, Logs: logs,
+	// Taking a change back may bring one that is there in place of X's, as somebody wrote it.
+	over := FlagColumn("over").Optional()
+	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text, over}, Logs: logs,
 		Run: func(h *Host, a Args) (string, error) {
-			return "", compose(h, a.Text("was"), a.Text("keys"), a.Text("text"))
+			return "", compose(h, "", a.Text("keys"), a.Text("text"), a.Flag("over"))
+		}})
+	Offer(Action{Name: "input.change_compose", Queue: "compose", Takes: []Column{TextColumn("was"), keys, text, over}, Logs: logs,
+		Run: func(h *Host, a Args) (string, error) {
+			return "", compose(h, a.Text("was"), a.Text("keys"), a.Text("text"), a.Flag("over"))
 		}})
 	Offer(Action{Name: "input.remove_compose", Queue: "compose", Takes: []Column{keys}, Logs: logs,
-		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "") }})
+		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "", false) }})
 }
 
 var (
@@ -132,20 +140,43 @@ func readCompose(line string) (composition, bool) {
 	return c, true
 }
 
-// compositions are those of the file and of what it includes, such as Omarchy's emoji. The thousands that come
-// with X are left out.
-func compositions(h *Host, file string, own bool, depth int) ([]composition, error) {
+// xCompose is the file with the thousands of accents and symbols that come with X, for the language in use.
+func xCompose(h *Host) string {
+	const locales = "/usr/share/X11/locale/"
+	set := map[string]string{}
+	for _, variable := range h.Environment() {
+		name, value, _ := strings.Cut(variable, "=")
+		set[name] = value
+	}
+	// The first of them holds.
+	locale := cmp.Or(set["LC_ALL"], set["LC_CTYPE"], set["LANG"])
+	if own := locales + locale + "/Compose"; locale != "" && !strings.Contains(locale, "/") && h.Exists(own) {
+		return own
+	}
+	// That of most languages.
+	return locales + "en_US.UTF-8/Compose"
+}
+
+// compositions are those of the file and of what it includes, such as Omarchy's emoji. X's are in the file x, and
+// left out without that.
+func compositions(h *Host, file, x string, own bool, depth int) ([]composition, error) {
 	text, err := h.Text(file)
 	if err != nil {
 		return nil, err
+	}
+	if text == "" && own {
+		text = composeStart
 	}
 	var all []composition
 	for line := range strings.Lines(text) {
 		var more []composition
 		if also := composeAlso.FindStringSubmatch(line); also != nil && depth < 4 {
 			name := strings.ReplaceAll(also[1], "%H", h.Home(""))
+			if x != "" {
+				name = strings.ReplaceAll(name, "%L", x)
+			}
 			if strings.HasPrefix(name, "/") && !strings.Contains(name, "%") {
-				if more, err = compositions(h, name, false, depth+1); err != nil {
+				if more, err = compositions(h, name, x, false, depth+1); err != nil {
 					return nil, err
 				}
 			}
@@ -165,7 +196,7 @@ func compositions(h *Host, file string, own bool, depth int) ([]composition, err
 
 // composed lists them with the own ones first.
 func composed(h *Host) ([]Row, error) {
-	all, err := compositions(h, h.Home(composeFile), true, 0)
+	all, err := compositions(h, h.Home(composeFile), "", true, 0)
 	var own, others []Row
 	for _, c := range all {
 		if c.own {
@@ -177,10 +208,15 @@ func composed(h *Host) ([]Row, error) {
 	return append(own, others...), err
 }
 
-// compose has keys type a text, in place of what was. Without keys, what was only goes.
-func compose(h *Host, was, keys, text string) error {
+// compose has keys type a text, in place of what was. Without keys, what was only goes. One of X's gives way only
+// if it may go over them.
+func compose(h *Host, was, keys, text string, over bool) error {
 	file := h.Home(composeFile)
-	all, err := compositions(h, file, true, 0)
+	x := xCompose(h)
+	if over {
+		x = ""
+	}
+	all, err := compositions(h, file, x, true, 0)
 	if err != nil {
 		return err
 	}
@@ -225,8 +261,7 @@ func compose(h *Host, was, keys, text string) error {
 	}
 	err = h.Edit(file, func(had string) (string, error) {
 		if had == "" {
-			// A file of one's own is read in place of X's.
-			had = "include \"%L\"\n\n"
+			had = composeStart
 		}
 		if old == nil {
 			if !strings.HasSuffix(had, "\n") {

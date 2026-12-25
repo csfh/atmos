@@ -459,13 +459,15 @@ fn a_compose_sequence_is_taken_back() {
     let change = |was: &str, text: &str| json!({"was": was, "keys": "Space n", "text": text});
     sent(&mut rt, "input.change_compose", change("Space n", "Anna"));
     press(&mut rt, "take-back");
-    sent(&mut rt, "input.change_compose", change("Space n", "Ann"));
+    let mut back = change("Space n", "Ann");
+    back["over"] = json!(true);
+    sent(&mut rt, "input.change_compose", back);
 
     press(&mut rt, "list input.compose Space n button 1");
     press(&mut rt, "dialog-accept");
     sent(&mut rt, "input.remove_compose", json!({"keys": "Space n"}));
     press(&mut rt, "take-back");
-    sent(&mut rt, "input.add_compose", json!({"keys": "Space n", "text": "Ann"}));
+    sent(&mut rt, "input.add_compose", json!({"keys": "Space n", "text": "Ann", "over": true}));
 
     press(&mut rt, "input.add_compose button");
     // Whether they are free is told as they are typed, and not of the first key, which begins many.

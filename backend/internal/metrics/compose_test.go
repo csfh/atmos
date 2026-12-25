@@ -33,6 +33,15 @@ func TestComposeSequences(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	x := filepath.Join(root, "/usr/share/X11/locale/en_US.UTF-8/Compose")
+	if err := os.MkdirAll(filepath.Dir(x), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(x, []byte("<Multi_key> <s> <s>\t: \"ß\"\tssharp # SHARP S\n<Multi_key> <p> <o> <o> : \"💩\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	do("input.add_compose", metric.Args{"keys": "ss", "text": "x"}, "the keys s s already type ß")
+	do("input.add_compose", metric.Args{"keys": "po", "text": "x"}, "the keys overlap with p o o, which type 💩")
 	// Without a file the accents of X would be gone.
 	do("input.add_compose", metric.Args{"keys": "omw", "text": ` On my "way" \o/ `}, "")
 	is("include \"%L\"\n\n<Multi_key> <o> <m> <w> : \"On my \\\"way\\\" \\\\o/\"\n")
@@ -45,6 +54,10 @@ func TestComposeSequences(t *testing.T) {
 	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// It reads none of X's, so there is nothing to lose.
+	do("input.add_compose", metric.Args{"keys": "ss", "text": "x"}, "")
+	do("input.remove_compose", metric.Args{"keys": "ss"}, "")
+	before += "\n"
 	do("input.add_compose", metric.Args{"keys": "n", "text": "x"}, "at least two")
 	do("input.add_compose", metric.Args{"keys": "abcdefghij", "text": "x"}, "more than nine")
 	do("input.add_compose", metric.Args{"keys": "a ж", "text": "x"}, "can't include")
@@ -60,6 +73,17 @@ func TestComposeSequences(t *testing.T) {
 	is(strings.Replace(before, "<n> : \"Ann\"", "<n> <plus> : \"Anna\"", 1))
 	do("input.remove_compose", metric.Args{"keys": "space n+"}, "")
 	is(strings.Replace(before, "<Multi_key> <space> <n> : \"Ann\" # name\n", "", 1))
+	if err := os.WriteFile(file, []byte(composeStart), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	do("input.add_compose", metric.Args{"keys": "ss", "text": "x"}, "already type ß")
+	do("input.add_compose", metric.Args{"keys": "ss", "text": "x", "over": true}, "")
+	// It is one's own now, and changing it takes nothing more.
+	do("input.change_compose", metric.Args{"was": "s s", "keys": "ss", "text": "y"}, "")
+	is(composeStart + "<Multi_key> <s> <s> : \"y\"\n")
+	if err := os.WriteFile(file, []byte("<Multi_key> <U00E6> <Greek_a> : \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// Its keys can't be typed, so it is only shown.
 	if rows, _ := composed(h.Fresh()); len(rows) != 1 || rows[0]["own"] != false {
 		t.Error(rows)

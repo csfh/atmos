@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "262c6ad4c108";
+pub const CATALOGUE: &str = "f48dae1bcdea";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1882,8 +1882,8 @@ impl Action {
             Action::HooksRemove => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
-            Action::InputAddCompose => &[("keys", "text", true), ("text", "text", true)],
-            Action::InputChangeCompose => &[("was", "text", true), ("keys", "text", true), ("text", "text", true)],
+            Action::InputAddCompose => &[("keys", "text", true), ("text", "text", true), ("over", "flag", false)],
+            Action::InputChangeCompose => &[("was", "text", true), ("keys", "text", true), ("text", "text", true), ("over", "flag", false)],
             Action::InputRemoveCompose => &[("keys", "text", true)],
             Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],
             Action::KeysChangeShortcut => &[("was", "text", true), ("keys", "text", true), ("name", "text", true), ("command", "text", true)],

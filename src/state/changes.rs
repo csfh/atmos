@@ -154,10 +154,12 @@ impl AppState {
             Action::InputChangeCompose => given(call, "was").and_then(|was| {
                 let text = had(&was)?;
                 let back = Call::new(Action::InputChangeCompose).with("was", keys).with("keys", was);
-                Some((back.with("text", text.clone()), text, ["is as it was", "is changed again"]))
+                Some((back.with("text", text.clone()).with("over", true), text, ["is as it was", "is changed again"]))
             }),
             _ => had(&keys).map(|text| {
                 let back = Call::new(Action::InputAddCompose).with("keys", keys).with("text", text.clone());
+                // It may have been there in place of a symbol of the system.
+                let back = back.with("over", true);
                 (back, text, ["is added again", "is removed"])
             }),
         };

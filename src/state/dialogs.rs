@@ -9,6 +9,7 @@ use super::levels::Lever;
 use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work};
 use crate::pages::{self};
 use crate::scale::{self, Scale};
+use crate::ui::kit::mid_sentence;
 
 /// What lies over the page.
 #[derive(Clone, Debug)]
@@ -559,7 +560,7 @@ impl AppState {
         let (title, body) = match pages::is_folder(metric) {
             // Its label is a sentence already: "Save screenshots in".
             true => (label.into(), instead_of_picker("the path of a folder, for example `~/Pictures`")),
-            false => (format!("Change {}", label.to_lowercase()), pages::hint(metric).into()),
+            false => (format!("Change {}", mid_sentence(label)), pages::hint(metric).into()),
         };
         self.ask(Dialog {
             title,

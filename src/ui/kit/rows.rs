@@ -11,7 +11,7 @@ use super::readings::charge_meter;
 use super::surfaces::gives_way;
 use super::tips::{TIP_DELAY, tipped, told_whole};
 use super::words::{
-    bare, marked, news, one_line, prose, prose_to_copy, prose_within, sentence, together,
+    bare, marked, mid_sentence, news, one_line, prose, prose_to_copy, prose_within, sentence, together,
 };
 use super::{ROW_PAD, Ringed, Ui, skeleton_line, working};
 use crate::metrics::{Action, Metric, Work};
@@ -425,7 +425,7 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
 
 /// The button that copies the value of this row, for whoever hears it.
 fn copy_of(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
-    copy_button(u, key, [&format!("Copy {}", label.to_lowercase()), &format!("{label} copied")], hint, value)
+    copy_button(u, key, [&format!("Copy {}", mid_sentence(label)), &format!("{label} copied")], hint, value)
 }
 
 /// A button that copies `value`, and what it is called before and after that.

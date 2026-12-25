@@ -291,7 +291,7 @@ fn missing(u: &Ui, section: &Section) -> Vec<(String, Vec<Metric>, String)> {
         };
         match all.iter_mut().find(|(.., had)| had == reason) {
             Some((labels, metrics, _)) => {
-                *labels += &format!(", {}", label.to_lowercase());
+                *labels += &format!(", {}", kit::mid_sentence(label));
                 metrics.push(*metric);
             }
             None => all.push((label.to_string(), vec![*metric], reason.to_string())),

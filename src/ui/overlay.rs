@@ -14,7 +14,7 @@ use crate::state::{AppState, Dialog, Field, STARRED, Step, Toast, page_key};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
-    pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
+    mid_sentence, pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
 };
 use crate::ui::{LANDING, icons, service};
 
@@ -69,7 +69,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         if sent {
             input = input.read_only(true).caret(Color::TRANSPARENT, p.accent.alpha(0.3));
         }
-        let wants = format!("Enter a {}", if f.label.is_empty() { "value" } else { f.label }.to_lowercase());
+        let wants = format!("Enter a {}", mid_sentence(if f.label.is_empty() { "value" } else { f.label }));
         // What is wrong stands at the field that it is about.
         let refused = match &dialog.step {
             Step::Refused(reason, Some(about)) if *about == f.name => Some(reason),
@@ -182,7 +182,7 @@ fn reveal(p: Paint, s: &AppState, field: &Field) -> El {
     let key = field.key();
     let shown = s.fields.get(&key).is_some_and(TextEdit::is_revealed);
     let (does, glyph) = if shown { ("Hide", &icons::EYE_OFF) } else { ("Show", &icons::EYE) };
-    let label = format!("{does} {}", field.label.to_lowercase());
+    let label = format!("{does} {}", mid_sentence(field.label));
     icon_button(p, &format!("{key}-reveal"), glyph, &label, 20.0)
         .mr(-space::S1)
         .keeps_text_selection()

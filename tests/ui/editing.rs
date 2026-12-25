@@ -552,3 +552,20 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     assert!(!menu(&mut rt, row).contains(&"Stop".to_string()));
     assert_eq!(offered(&rt).last(), Some(&("Stop".to_string(), false)));
 }
+
+/// However little of it there is room for, the whole command is copied, by a button that says what it copies.
+#[test]
+fn the_command_to_sign_in_is_copied_whole() {
+    let command = "ssh -p 22022 somebody.with.a.long.name@192.168.100.215";
+    for size in [(1040.0, 900.0), (480.0, 900.0)] {
+        let (mut rt, clipboard) = window(Hub::Security, size);
+        rt.state.metrics.put(Metric::SecuritySshCommand, single(State::Ok, Value::Text(command.into())));
+        rt.invalidate();
+        settle(&mut rt);
+        assert_eq!(rect_of(&rt, "/security.ssh_command")[3], 44.0);
+        let button = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("security.ssh_command copy"));
+        assert_eq!(button.unwrap().label.as_deref(), Some("Copy SSH sign-in command"));
+        press(&mut rt, "security.ssh_command copy");
+        assert_eq!(held(&clipboard), command);
+    }
+}

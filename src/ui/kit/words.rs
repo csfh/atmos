@@ -179,6 +179,19 @@ pub fn capital(reason: &str) -> String {
     }
 }
 
+/// A label within a sentence: "Copy kernel version", but "Copy IP address" and "Copy Omarchy version".
+pub fn mid_sentence(label: &str) -> String {
+    const NAMES: [&str; 7] = ["Atmos", "Bluetooth", "Caps", "Hyprland", "Linux", "Num", "Omarchy"];
+    let first = label.split(' ').next().unwrap_or_default();
+    let mut letters = label.chars();
+    match letters.next() {
+        Some(c) if !NAMES.contains(&first) && !first.chars().skip(1).any(char::is_uppercase) => {
+            c.to_lowercase().chain(letters).collect()
+        }
+        _ => label.to_string(),
+    }
+}
+
 /// A text in the results of a search, with what was typed standing out. A color leaves the text as
 /// wide as it was, unlike bold letters. `least` is how many letters mean something in the middle of
 /// a word.
@@ -221,6 +234,23 @@ mod tests {
     use super::super::NAME;
     use super::super::tips::height;
     use super::*;
+
+    #[test]
+    fn names_and_abbreviations_keep_their_capitals_in_a_sentence() {
+        for (label, within) in [
+            ("Kernel version", "kernel version"),
+            ("IP address", "IP address"),
+            ("DNS servers", "DNS servers"),
+            ("SSH sign-in command", "SSH sign-in command"),
+            ("Wi-Fi", "Wi-Fi"),
+            ("Omarchy version", "Omarchy version"),
+            ("Caps Lock key", "Caps Lock key"),
+            ("Turn on Num Lock at startup", "turn on Num Lock at startup"),
+            ("", ""),
+        ] {
+            assert_eq!(mid_sentence(label), within);
+        }
+    }
 
     #[test]
     fn what_is_new_about_a_version_is_known() {

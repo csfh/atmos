@@ -2,6 +2,16 @@
 
 Notable changes to Atmos. Each section is a git tag on `main` and `stable`. Install and in-app Update follow the `stable` branch.
 
+## [v0.4.1] - 2026-12-25
+
+### Added
+
+- The way to the next Atmos, which is a new app and a program of its own. Once the latest GitHub release has a build of it for this machine, **System → Atmos → Update** offers it, checks the download against its checksum, and puts it in the place of this app. Settings stay, and if the install fails this app is put back. Until then, and for whoever is offline, Update follows the `stable` branch as before.
+
+### Changed
+
+- Opening System looks for a newer Atmos by itself.
+
 ## [v0.4.0] - 2026-10-20
 
 ### Changed

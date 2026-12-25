@@ -208,7 +208,7 @@ QtObject {
   property bool atmosPackaged: false
   property string atmosVersion: ""
   property bool atmosUpdateAvailable: false
-  property string atmosUpdateSummary: ""
+  property string atmosUpdateSummary: ""; property string atmosNext: ""
   property bool voxtypeInstalled: false
   property bool hybridGpuAvailable: false
   property string hybridGpuMode: ""
@@ -471,7 +471,7 @@ QtObject {
       var parsed = AtmosUpdate.parseCheckOutput(out + "\n" + err)
       var applied = IoQueue.jobKind === "atmos-update" && exitCode === 0
       root.atmosUpdateAvailable = parsed.status === "behind"
-      root.atmosUpdateSummary = parsed.summary
+      root.atmosUpdateSummary = parsed.summary; root.atmosNext = parsed.next
       if (parsed.short) root.atmosRevision = parsed.short
       if (parsed.channel) root.atmosChannel = parsed.channel
       root.lastError = (exitCode !== 0 && parsed.status !== "behind") ? (parsed.summary || err || "Atmos update failed") : ""

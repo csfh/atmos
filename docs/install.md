@@ -75,7 +75,9 @@ It is optional. With no systemd user session, or with the unit stopped, Atmos co
 
 ## Update
 
-**System → Atmos** Check / Update follows the **stable** git branch. Re-running the install command does the same fetch-and-stage. If the window looks the same afterward, quit Atmos and open it again. Update also repairs an install that is missing the launcher, backend, or shell.
+**System → Atmos** Check / Update first asks GitHub for the latest release. When that has a build of the next Atmos (`atmos-VERSION-linux-ARCH.tar.gz`), Update installs it in the place of this app; the settings you changed stay. A pre-release is never offered. To try one, start Atmos with `ATMOS_RELEASES` set to the address of its release in the GitHub API.
+
+Otherwise it follows the **stable** git branch. Re-running the install command does the same fetch-and-stage. If the window looks the same afterward, quit Atmos and open it again. Update also repairs an install that is missing the launcher, backend, or shell.
 
 The channel lives in `~/.config/atmos/channel`. Only `stable` exists; an old `alpha` reads as `stable`.
 

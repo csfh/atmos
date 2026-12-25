@@ -31,6 +31,8 @@ function env(extra = {}) {
     ATMOS_ROOT: dest,
     XDG_RUNTIME_DIR: path.join(fixture, "run"),
     SYSTEMCTL_LOG: path.join(fixture, "systemctl.log"),
+    // Never GitHub: without this file there is no next Atmos.
+    ATMOS_RELEASES: "file://" + path.join(fixture, "latest.json"),
     FAIL_BUILD: "0",
     REAL_RATMOS: ratmos,
     BACKEND_OUTPUT: path.join(src, "backend/target/release"),
@@ -193,6 +195,74 @@ fi
     "a matching revision must not hide a missing backend",
   );
   console.log("ok - update check detects a missing backend at the current revision");
+
+  const arch = spawnSync("uname", ["-m"], { encoding: "utf8" }).stdout.trim();
+  const file = `atmos-0.5.0-linux-${arch}.tar.gz`;
+  const home = path.join(fixture, "home");
+  const next = path.join(fixture, "cache/atmos/next");
+  const release = path.join(fixture, "release");
+  function publish(install) {
+    write(path.join(fixture, "build/atmos"), "#!/bin/bash\n" + install, 0o755);
+    fs.mkdirSync(release, { recursive: true });
+    const made = spawnSync("tar", ["-C", path.join(fixture, "build"), "-czf", file, "atmos"], {
+      cwd: release,
+    });
+    assert.equal(made.status, 0);
+    const sum = spawnSync("sha256sum", [file], { cwd: release, encoding: "utf8" }).stdout;
+    write(path.join(release, "SHA256SUMS"), sum);
+    const url = (name) => ({ browser_download_url: `file://${release}/${name}` });
+    write(
+      path.join(fixture, "latest.json"),
+      JSON.stringify({ assets: [url(file), url("SHA256SUMS")] }),
+    );
+  }
+  function task(action) {
+    return spawnSync(ratmos, ["task", "update-atmos", action], {
+      encoding: "utf8",
+      env: env({ FIXTURE: fixture }),
+    });
+  }
+  const logging = (name) =>
+    write(
+      path.join(stubs, name),
+      `#!/bin/bash\nprintf '%s\\n' "$*" >> "$FIXTURE/${name}.log"\n`,
+      0o755,
+    );
+  logging("systemd-run");
+  logging("notify-send");
+  const log = (name) => fs.readFileSync(path.join(fixture, name + ".log"), "utf8");
+
+  publish(`[[ $1 == install ]] || exit 9
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/bash\necho opened\n' > "$HOME/.local/bin/atmos"
+chmod +x "$HOME/.local/bin/atmos"
+`);
+  const offered = task("check");
+  assert.equal(offered.status, 0, offered.stderr);
+  assert.match(offered.stdout, /^status behind$/m);
+  assert.match(offered.stdout, /^next 0\.5\.0$/m);
+  assert.ok(!fs.existsSync(next), "a check downloads nothing");
+
+  const applied = task("apply");
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(log("systemd-run"), /--unit=atmos-switch .*-- .*ratmos task update-atmos switch$/m);
+  const switched = task("switch");
+  assert.equal(switched.stdout.trim(), "opened", switched.stderr);
+  assert.ok(!fs.existsSync(next), "the download is removed");
+  console.log("ok - update hands over to the next Atmos of the latest release");
+
+  write(path.join(release, file), "something else");
+  const damaged = task("apply");
+  assert.notEqual(damaged.status, 0);
+  assert.match(damaged.stderr, /damaged/);
+  assert.equal(log("systemd-run").trim().split("\n").length, 1, "and nothing is started");
+
+  publish('echo "atmos: no room" >&2\nexit 1\n');
+  fs.rmSync(path.join(home, ".local/bin/atmos"));
+  assert.equal(task("apply").status, 0);
+  assert.equal(task("switch").status, 1);
+  assert.match(log("notify-send"), /Atmos was not updated atmos: no room/);
+  console.log("ok - a damaged download or a failed install is told and opens nothing");
 } finally {
   fs.rmSync(fixture, { recursive: true, force: true });
 }

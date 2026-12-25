@@ -20,6 +20,7 @@ function parseCheckOutput(text) {
     remote: "",
     short: "",
     summary: "",
+    next: "",
   };
   var lines = String(text || "").split("\n");
   for (var i = 0; i < lines.length; i++) {
@@ -40,6 +41,7 @@ function parseCheckOutput(text) {
     else if (key === "local") out.local = parseSha(value);
     else if (key === "remote") out.remote = parseSha(value);
     else if (key === "short") out.short = parseSha(value);
+    else if (key === "next" && /^[0-9][0-9A-Za-z.-]{0,40}$/.test(value)) out.next = value;
     else if (key === "summary") {
       if (
         value.indexOf("\n") !== -1 ||

@@ -57,7 +57,7 @@ PrefsPage {
   PrefsConfirm {
     id: atmosUpdateConfirm
     title: "Update Atmos"
-    message: "Fetch the stable branch and replace the installed Atmos files under ~/.local/share/atmos. If the window does not reload, quit Atmos and open it again."
+    message: Omarchy.atmosNext ? "Atmos " + Omarchy.atmosNext + " is a new app that takes the place of this one. The settings you changed stay. This window closes, and the new one opens." : "Fetch the stable branch and replace the installed Atmos files under ~/.local/share/atmos. If the window does not reload, quit Atmos and open it again."
     confirmText: "Update"
     onConfirmed: Omarchy.runAtmosUpdate()
   }
@@ -129,7 +129,7 @@ PrefsPage {
     pruneConfirm.parent = root.prefsOverlay
     refreshHyprConfirm.parent = root.prefsOverlay
     refreshShellConfirm.parent = root.prefsOverlay
-    resetAtmosConfirm.parent = root.prefsOverlay
+    resetAtmosConfirm.parent = root.prefsOverlay; if (!Omarchy.atmosUpdateSummary && !Omarchy.jobBusy) Omarchy.checkAtmosUpdate()
   }
 
   Connections {
@@ -406,7 +406,7 @@ PrefsPage {
         : (Omarchy.jobKind === "atmos-update-check" && Omarchy.jobBusy
           ? "Checking…"
           : (Omarchy.atmosUpdateSummary
-            || (Omarchy.atmosUpdateAvailable ? "A newer Atmos is on stable." : "Check the stable branch for a newer copy.")))
+            || (Omarchy.atmosUpdateAvailable ? "A newer Atmos is on stable." : "Check for a newer Atmos.")))
       hint: "ratmos task update-atmos"
       query: root.query
       keywords: ["atmos", "update", "upgrade", "git", "pull", "stable"]

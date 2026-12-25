@@ -1,6 +1,8 @@
 //! The Atmos install itself: XDG paths, the update channel, the Hyprland
-//! opt-in, `ratmos install`, and `update check|apply`.
+//! opt-in, `ratmos install`, and `update check|apply`,
+//! which hands over to `next` once the Atmos after this one is out.
 
+use super::next;
 use crate::error::{Error, Result};
 use crate::fsutil::atomic_write_text;
 use crate::hyprland::require::{self, Action};
@@ -25,7 +27,7 @@ fn bad(message: impl Into<String>) -> Error {
     Error::from(message.into())
 }
 
-fn home() -> String {
+pub(super) fn home() -> String {
     std::env::var("HOME").unwrap_or_default()
 }
 
@@ -40,7 +42,7 @@ pub fn data_home() -> PathBuf {
     xdg("XDG_DATA_HOME", ".local/share").join("atmos")
 }
 
-fn cache_home() -> PathBuf {
+pub(super) fn cache_home() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache").join("atmos")
 }
 
@@ -333,7 +335,7 @@ pub fn install(source: &Path) -> Result<()> {
     Ok(())
 }
 
-fn say(key: &str, value: &str) {
+pub(super) fn say(key: &str, value: &str) {
     println!("{key} {value}");
 }
 
@@ -362,6 +364,9 @@ fn sync_cache(channel: &str) -> bool {
 
 /// `update check|apply`: prints `key value` lines for the Software page.
 pub fn update(action: &str) -> Result<i32> {
+    if action == "switch" {
+        return next::switch();
+    }
     if action != "check" && action != "apply" {
         return Err(Error::bad_request("Usage: update-atmos check|apply"));
     }
@@ -375,6 +380,14 @@ pub fn update(action: &str) -> Result<i32> {
     }
     let channel = channel();
     say("channel", channel);
+    if let Some(next) = next::find() {
+        if action == "apply" {
+            next::apply(&next)?;
+        } else {
+            next::offer(&next);
+        }
+        return Ok(0);
+    }
     if !crate::tasks::present("git") {
         say("status", "fetch-failed");
         say("summary", "git is not installed.");

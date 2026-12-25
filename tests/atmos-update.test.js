@@ -51,3 +51,13 @@ assertEqual(
   "unknown",
   "parseCheckOutput rejects an unknown status",
 );
+assertEqual(
+  atmosUp.parseCheckOutput("status behind\nnext 0.5.0\nsummary Atmos 0.5.0 is a new app.\n").next,
+  "0.5.0",
+  "parseCheckOutput reads the next Atmos",
+);
+assertEqual(
+  atmosUp.parseCheckOutput("status behind\nnext <b>9\n").next,
+  "",
+  "parseCheckOutput drops a version that is none",
+);

@@ -16,7 +16,7 @@ use crate::ui::kit::{
     Editing, Pressed, ROW_PAD, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
     mid_sentence, missing, pops, prose, safe, scrim, sentence, slider_steps, told_whole, with_scroll_bar, working,
 };
-use crate::ui::{LANDING, icons, service};
+use crate::ui::{LANDING, LEAST, RAIL, icons, service};
 
 /// The key of the button that closes a dialog and does nothing. One without fields opens with the focus on it.
 pub const CANCEL: &str = "dialog-cancel";
@@ -223,7 +223,8 @@ fn wrong(p: Paint, field: El, focused: bool) -> El {
 }
 
 /// How things went that were left under way, in the corner of the page.
-pub fn toasts(u: &Ui) -> Option<El> {
+/// They are where they can be seen, also in a window with `hidden` of its width out of sight.
+pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
     /// The height of a toast but for its lines, that of a line, and the most lines.
     const BARE: f32 = 43.0;
     const LINE: f32 = 16.0;
@@ -231,19 +232,20 @@ pub fn toasts(u: &Ui) -> Option<El> {
     let toasts = &u.s.toasts;
     // They stay on the page: where that is low, their texts are cut off sooner.
     let [w, h] = u.cx.layout_size("page-area").unwrap_or([f32::MAX; 2]);
+    let wide = (w - hidden - 2.0 * space::S6).min(340.0);
     let (room, count) = (h - space::S6 - space::S2, toasts.len() as f32);
     let lines = ((room - (count - 1.0) * space::S2) / count - BARE) / LINE;
     (!toasts.is_empty()).then(|| {
-        let shown =
-            toasts.iter().map(|t| toast(u, t, (w - 2.0 * space::S6).min(340.0), lines.clamp(1.0, LINES) as usize));
+        let shown = toasts.iter().map(|t| toast(u, t, wide, lines.clamp(1.0, LINES) as usize));
         let toasts = col()
             .key("toasts")
             .role("region")
             .label("Notifications")
-            .pin(None, None, Some(space::S6), Some(space::S6))
+            .pin(None, None, Some(space::S6 + hidden), Some(space::S6))
             .gap(space::S2)
             .on_hover_change(|s: &mut AppState, inside, _| s.toasts_held = inside)
             .children(shown);
+        let toasts = if hidden > 0.0 { toasts.sticky_left(RAIL + w - hidden - space::S6 - wide) } else { toasts };
         // Not even a line each: the latest are in view.
         if lines < 1.0 {
             return toasts.max_h(room.max(BARE + LINE)).scroll(ScrollSpec { stick_bottom: true });
@@ -326,13 +328,15 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
 /// Changes on trial, each with the time it has left. They are taken back when it runs out.
 ///
 /// Like [`gone`], they show only where the page has made room.
-pub fn trials(u: &Ui, now_ms: f64) -> El {
+pub fn trials(u: &Ui, now_ms: f64, hidden: f32) -> El {
     let trials = u.s.metrics.table::<AtmosTrialsRow>();
     // The keys answer the one that ends first.
     let after: Vec<_> = (0..trials.len()).map(|i| after_trial(u.s, &trials, i)).collect();
     let bars = trials.into_iter().zip(after).enumerate();
     let bars = bars.map(|(i, (trial, after))| ask_to_keep(u, trial, now_ms, i == 0).focus_return(after));
-    col().key("trials-room").w_full().clip_rounded(0.0).children(bars)
+    let room = col().key("trials-room").clip_rounded(0.0).children(bars);
+    // Nobody may miss what is undone unless they answer.
+    if hidden > 0.0 { room.w(LEAST.0 - RAIL - u.p.hair - hidden).sticky_left(0.0) } else { room.w_full() }
 }
 
 /// Which menu of a display made this change.

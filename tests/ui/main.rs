@@ -11,6 +11,7 @@ mod lists;
 mod look;
 mod menus;
 mod motion;
+mod narrow;
 mod overview;
 mod pages;
 mod readings;

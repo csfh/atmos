@@ -509,7 +509,7 @@ fn the_captions_of_the_vitals_are_whole() {
         // Of what it runs on, the threads say the most about its load.
         let cpu = [640.0, 680.0, 720.0].map(|width| captions(hub, width)[0].clone());
         assert!(cpu.contains(&"Load 1.50 · 4 threads".into()), "{cpu:?}");
-        assert_eq!(captions(hub, 480.0), ["Load 1.50", "of 15.3 GB", "2 h left"]);
+        assert_eq!(captions(hub, 480.0), ["Load 1.50 · 4 threads", "3.8 GB of 15.3 GB", "2 h left"]);
     }
 }
 
@@ -587,7 +587,7 @@ fn values_stay_in_their_rows() {
     }
 
     let disk = json!({"path": "/", "device": "/dev/mapper/root", "kind": "btrfs", "used": 442.7e9, "free": 556.4e9, "size": 999.1e9});
-    for (width, bar) in [(480.0, None), (560.0, Some(48.0)), (1040.0, Some(120.0))] {
+    for (width, bar) in [(480.0, 48.0), (560.0, 48.0), (1040.0, 120.0)] {
         let mut s = machine(Hub::Disks);
         let mut now = serde_json::to_value(&s.metrics.get(Metric::DisksMounted).rows).unwrap();
         now[0].as_object_mut().unwrap().extend(disk.as_object().unwrap().clone());
@@ -598,9 +598,9 @@ fn values_stay_in_their_rows() {
         let value = all.iter().find(|e| e.text.as_deref().is_some_and(|t| t.ends_with("GB free"))).unwrap();
         let needs = rune::text::advance(value.text.as_deref().unwrap(), atmos::theme::type_::VALUE);
         assert!(value.rect[2] >= needs - 0.5, "{:?} has {} of {needs} at {width}", value.text, value.rect[2]);
-        // The bar gives way, and goes when there would be next to nothing of it.
+        // The bar gives way.
         let drawn = all.iter().find(|e| e.path.ends_with("/level-box")).map(|e| e.rect[2]);
-        assert!(drawn.is_some() == bar.is_some() && drawn >= bar, "{drawn:?} at {width}");
+        assert!(drawn.is_some_and(|drawn| drawn >= bar), "{drawn:?} at {width}");
     }
 }
 
@@ -624,7 +624,7 @@ fn a_short_name_leaves_room_for_its_value() {
     s.metrics.put(Metric::ServicesUser, serde_json::from_value(rows).unwrap());
     let rt = app(s, (480.0, 1000.0));
     let labels = rect_of(&rt, "a-service-with-a-rather-long-name.service/labels");
-    assert!((labels[2] - 120.0).abs() < 1.0, "{labels:?}");
+    assert!((labels[2] - 180.0).abs() < 1.0, "{labels:?}");
 }
 
 /// A row that leads to another page says all of what is there, however narrow the window.
@@ -1156,7 +1156,7 @@ fn no_word_of_a_hint_is_alone_in_the_middle() {
     let rt = app(machine(Hub::Idle), (480.0, 2400.0));
     let hint = rect_of(&rt, "/idle.dim/labels/about/hint");
     let line = rune::text::advance("is restored when", atmos::theme::type_::HINT);
-    assert!(hint[2] < line * 1.4 && hint[3] < 50.0, "three lines about this long: {hint:?}, {line}");
+    assert!(hint[2] < line * 1.6 && hint[3] < 34.0, "two lines about this long: {hint:?}, {line}");
 }
 
 /// A filled row at the end of a card with round corners would cut a piece out of its edge.

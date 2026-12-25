@@ -1,3 +1,4 @@
+pub mod across;
 pub(crate) mod charts;
 pub mod crumbs;
 mod drawings;
@@ -35,7 +36,7 @@ const BESIDE_FOUND: f32 = 4.0 * space::S2 + 16.0 + 10.0;
 const BAR: f32 = 46.0;
 /// Below this width the sidebar folds to icons, so a half-tiled window keeps its page readable.
 const FOLD: f32 = 760.0;
-/// What a page needs to be laid out well.
+/// What a page needs to be laid out well. A window that is narrower scrolls sideways.
 const LEAST: (f32, f32) = (560.0, 300.0);
 
 /// How wide this page is in a window of this width, whose sidebar is `folded` or not, with lines as thick as `hair`. It is worked out rather
@@ -43,7 +44,7 @@ const LEAST: (f32, f32) = (560.0, 300.0);
 /// sidebar and the page each waited for the one before, the page kept what suited the last size.
 pub fn page_width(hub: Hub, window: f32, folded: bool, hair: f32) -> f32 {
     let sidebar = if folded || window < FOLD { RAIL } else { SIDEBAR };
-    let room = (window - sidebar - hair - 2.0 * space::S6).max(0.0);
+    let room = window.max(LEAST.0) - sidebar - hair - 2.0 * space::S6;
     // Lines of text are read best when they aren't long. Charts are looked at beside each other.
     if hub == Hub::Monitor && room >= charts::PAIRED { room.min(page::WIDE) } else { room.min(page::PAGE) }
 }
@@ -73,6 +74,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let searching = s.search_open || !s.search_query.is_empty();
     let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
     s.roomy.set(width >= FOLD);
+    // How much of it is out of sight.
+    let hidden = room.map_or(0.0, |_| (LEAST.0 - width).max(0.0));
     let folded = width < FOLD || s.prefs.folded;
     let over = folded && searching;
     let u = Ui {
@@ -111,12 +114,11 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .w_full()
                 .children(landing(&u))
                 .child(page)
-                .children(overlay::toasts(&u)),
+                .children(overlay::toasts(&u, hidden)),
         )
-        .child(overlay::trials(&u, now));
+        .child(overlay::trials(&u, now, hidden));
     let window = row()
         .key("window-row")
-        .w_full()
         .h_full()
         .child(if over {
             el().key("sidebar-place").w(RAIL).h_full().fill(p.sidebar).a11y_hidden()
@@ -127,13 +129,14 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         .child(content);
     let opened = over.then(|| {
         let away = kit::scrim("search-scrim", Color::TRANSPARENT).on_press(AppState::clear_search);
-        let bar = sidebar(&u, OVER).absolute(0.0, 0.0).border(p.hair, p.t.separator);
+        let bar = sidebar(&u, OVER.min(width.max(SIDEBAR))).absolute(0.0, 0.0).border(p.hair, p.t.separator);
         [away, bar.shadow(4.0, 24.0, Color::BLACK.alpha(if p.dark { 0.4 } else { 0.16 }))]
     });
     let point = kit::context_menu(&u);
     let zoomed = el()
         .key("atmos-window")
-        .child(window)
+        .child(s.across.holds(window, (hidden > 0.0).then_some(LEAST.0)))
+        .children((hidden > 0.0).then(|| s.across.bar(p)))
         .children(opened.into_iter().flatten())
         .children(u.layer.into_inner())
         .children(point)

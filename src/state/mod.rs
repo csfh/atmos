@@ -28,6 +28,7 @@ use crate::pages::{self, Item, Section};
 use crate::picture::Pictures;
 use crate::prefs::Prefs;
 use crate::theme::Palette;
+use crate::ui::across::Across;
 
 /// How the sidebar lists the pages.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -143,6 +144,8 @@ pub struct AppState {
     pub stepping: bool,
     /// The window has room for the names in the sidebar. The view keeps it current.
     pub roomy: Cell<bool>,
+    /// How far a window too narrow for a page is scrolled sideways.
+    pub across: Across,
     /// How far the page is scrolled, and how far it can be. The view keeps it current.
     pub scrolled: Rc<Cell<[f32; 2]>>,
     /// How much of the page shows at a time.
@@ -343,6 +346,7 @@ impl Default for AppState {
             walking: false,
             stepping: false,
             roomy: Cell::new(true),
+            across: Across::default(),
             scrolled: Rc::default(),
             page_height: Rc::default(),
             scrolled_before: 0.0,

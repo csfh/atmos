@@ -242,6 +242,7 @@ const ALSO: &[(&str, &str)] = &[
     ("accounts.user", "username login"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),
     ("security.ssh_command", "sign in remotely remote login"),
+    ("security.ssh_sign_in", "authorized keys authentication login"),
     ("security.passwordless_sudo", "sudo root admin administrator"),
     ("security.fingerprint", "touch id"),
     ("security.key", "yubikey fido passkey 2fa two factor authentication"),
@@ -1314,6 +1315,8 @@ mod tests {
             ("remote login", Hub::Security, "SSH server"),
             ("sign in remotely", Hub::Security, "SSH sign-in command"),
             ("ssh command", Hub::Security, "SSH sign-in command"),
+            ("ssh keys", Hub::Security, "SSH sign-in method"),
+            ("authorized_keys", Hub::Security, "SSH sign-in method"),
             ("rename", Hub::System, "Hostname"),
             ("move to new computer", Hub::Omafile, "Save settings to a file"),
             ("alerts", Hub::Notifications, "Notifications"),
@@ -1566,13 +1569,14 @@ mod tests {
     #[test]
     fn what_only_asks_for_the_password_is_not_about_it() {
         let labels = |query: &str| find(query).into_iter().map(|found| found.label).collect::<Vec<_>>();
-        // SSH is set up to do without, and the last two are there to use instead.
+        // SSH is set up to do without, which the next one tells of, and the last two are there to use instead.
         let about = [
             "Accounts",
             "Password",
             "Skip password prompts",
             "Connect to another network",
             "Set up SSH",
+            "SSH sign-in method",
             "Fingerprint",
             "Security key",
         ];

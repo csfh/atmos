@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "c875fbe70d05";
+pub const CATALOGUE: &str = "a15525aa58fa";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -293,6 +293,8 @@ pub enum Metric {
     SecuritySshCommand,
     /// `security.ssh_server`, a toggle
     SecuritySshServer,
+    /// `security.ssh_sign_in`, a text
+    SecuritySshSignIn,
     /// `sensors.fans`, a timeseries
     SensorsFans,
     /// `sensors.limits`, a timeseries
@@ -561,6 +563,7 @@ impl Metric {
         Metric::SecurityPasswordlessSudo,
         Metric::SecuritySshCommand,
         Metric::SecuritySshServer,
+        Metric::SecuritySshSignIn,
         Metric::SensorsFans,
         Metric::SensorsLimits,
         Metric::SensorsTemperature,
@@ -751,6 +754,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
             Metric::SecuritySshCommand => "security.ssh_command",
             Metric::SecuritySshServer => "security.ssh_server",
+            Metric::SecuritySshSignIn => "security.ssh_sign_in",
             Metric::SensorsFans => "sensors.fans",
             Metric::SensorsLimits => "sensors.limits",
             Metric::SensorsTemperature => "sensors.temperature",
@@ -942,6 +946,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
             Metric::SecuritySshCommand => Kind::Text,
             Metric::SecuritySshServer => Kind::Toggle,
+            Metric::SecuritySshSignIn => Kind::Text,
             Metric::SensorsFans => Kind::Timeseries,
             Metric::SensorsLimits => Kind::Timeseries,
             Metric::SensorsTemperature => Kind::Timeseries,
@@ -1240,6 +1245,7 @@ impl Metric {
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
             Metric::SecuritySshCommand => Some(Duration::from_millis(5000)),
             Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
+            Metric::SecuritySshSignIn => Some(Duration::from_millis(5000)),
             Metric::SensorsFans => Some(Duration::from_millis(2000)),
             Metric::SensorsLimits => Some(Duration::from_millis(60000)),
             Metric::SensorsTemperature => Some(Duration::from_millis(2000)),

@@ -611,7 +611,8 @@ page! { SECURITY
     "Network access" [
         set(M::SecurityFirewall, "Firewall", "Blocks incoming connections you haven't allowed. Asks for your password."),
         run(Action::SecuritySetUpSsh, "Set up SSH", "Adds a key for signing in, turns off passwords for SSH, and opens the firewall. Opens in a terminal window.", "Set up").item(),
-        set(M::SecuritySshServer, "SSH server", "Lets other machines sign in to this one. Use Set up SSH first. Asks for your password."),
+        set(M::SecuritySshServer, "SSH server", "Lets other machines sign in to this one. Asks for your password."),
+        set(M::SecuritySshSignIn, "SSH sign-in method", "Keys are safer than a password. Set up SSH allows only keys."),
         set(M::SecuritySshCommand, "SSH sign-in command", ""),
     ]
     "Sign-in methods" [

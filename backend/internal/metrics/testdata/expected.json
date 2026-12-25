@@ -140,6 +140,7 @@
   "security.passwordless_sudo": {"values":{"":false}},
   "security.ssh_command": {"values":{"":"ssh user@192.0.2.7"}},
   "security.ssh_server": {"values":{"":true}},
+  "security.ssh_sign_in": {"values":{"":"Key only · 1 key added"}},
   "sensors.fans": {"values":{"Mainboard":2100,"Mainboard (2)":0}},
   "sensors.limits": {"values":{"AMD Radeon RX 7600":100,"AMD Radeon RX 7600 hot spot":110,"WD_BLACK SN850X 1000GB":93.85}},
   "sensors.temperature": {"values":{"AMD Radeon RX 7600":47,"AMD Radeon RX 7600 hot spot":50,"Disk":39,"Mainboard near processor":44.8,"Processor":54.25,"WD_BLACK SN850X 1000GB":40.85}},

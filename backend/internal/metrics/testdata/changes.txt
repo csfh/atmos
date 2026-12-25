@@ -848,6 +848,15 @@ says: Saved to /home/user/atmos-report.md
   +- disk sda: Old is failing. Copy what matters off it soon.
   +- services.system sys-bad.service: This service failed
   +- services.user usr-bad.service: This service failed
+  +
+  +## Hardware check
+  +
+  +- wifi: pass, connected
+  +- bluetooth: skip, turned off
+  +- audio-output: pass, 1 in PipeWire
+  +- audio-input: fail, PipeWire has not opened the built-in microphone (HDA-Intel)
+  +- graphics: pass, AMD Radeon Graphics
+  +- battery: pass, 80%, discharging
 
 ## disks.show_usage []
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree --disk

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "checks": [
+    {"id": "wifi", "result": "pass", "detail": "connected (iwlwifi)"},
+    {"id": "bluetooth", "result": "skip", "detail": "turned off"},
+    {"id": "audio-output", "result": "pass", "detail": "1 in PipeWire (HDA-Intel)"},
+    {"id": "audio-input", "result": "fail", "detail": "PipeWire has not opened the built-in microphone (HDA-Intel)"},
+    {"id": "touchpad", "result": "skip", "detail": "not a laptop"},
+    {"id": "graphics", "result": "pass", "detail": "AMD Radeon Graphics (radeonsi, phoenix)"},
+    {"id": "battery", "result": "pass", "detail": "80%, discharging"}
+  ]
+}

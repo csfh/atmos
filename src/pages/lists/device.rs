@@ -2,9 +2,9 @@
 
 use super::{entries, in_memory, joined, storage};
 use crate::metrics::{
-    Action, AudioProgramsRow, BluetoothDevicesRow, BluetoothNearbyRow, Call, DisksDrivesRow, DisksMountedRow,
-    DriversFirmwareRow, HardwareGraphicsRow, HardwareMemoryRow, Metric, NetworkInterfacesRow, NetworkVpnsRow,
-    NetworkWifiNetworksRow, Unit, span,
+    Action, AudioProgramsRow, BluetoothDevicesRow, BluetoothNearbyRow, Call, DiagnosticsHardwareRow, DisksDrivesRow,
+    DisksMountedRow, DriversFirmwareRow, HardwareGraphicsRow, HardwareMemoryRow, Metric, NetworkInterfacesRow,
+    NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
 };
 use crate::pages::{Button, Entry, Mark, Slide, Strength};
 use crate::state::{AppState, Field, Lever};
@@ -47,6 +47,31 @@ pub fn memory(s: &AppState) -> Vec<Entry> {
     entries(s, |r: HardwareMemoryRow| {
         let about = about(&r);
         Entry::new(r.slot.clone(), r.slot).detail(about).value(in_memory(r.size))
+    })
+}
+
+/// Whether each part works. What Omarchy says of one that does is mostly of no use.
+pub fn checked(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: DiagnosticsHardwareRow| {
+        let part = match r.part.as_str() {
+            "wifi" => "Wi-Fi".into(),
+            "audio-output" => "Speakers".into(),
+            "audio-input" => "Microphone".into(),
+            "panel" => "Built-in display".into(),
+            "backlight" => "Display brightness".into(),
+            other => crate::pages::capital(other),
+        };
+        let about = match (r.part.as_str(), r.result.as_str()) {
+            ("audio-output" | "audio-input" | "backlight", "pass") => String::new(),
+            ("bluetooth", "pass") => "Turned on".into(),
+            _ => crate::pages::capital(&r.about),
+        };
+        let result = match r.result.as_str() {
+            "pass" => "Works",
+            "fail" => "Problem found",
+            _ => "Not checked",
+        };
+        Entry::new(r.part.clone(), part).detail(about).value(result).alert(r.result == "fail")
     })
 }
 

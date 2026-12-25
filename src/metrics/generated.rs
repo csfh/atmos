@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "369ce1045bbd";
+pub const CATALOGUE: &str = "191ebb527e06";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -139,6 +139,8 @@ pub enum Metric {
     DefaultsEditor,
     /// `defaults.terminal`, a choice
     DefaultsTerminal,
+    /// `diagnostics.hardware`, a table
+    DiagnosticsHardware,
     /// `diagnostics.problems`, a table
     DiagnosticsProblems,
     /// `disk.read`, a timeseries
@@ -522,6 +524,7 @@ impl Metric {
         Metric::DefaultsBrowser,
         Metric::DefaultsEditor,
         Metric::DefaultsTerminal,
+        Metric::DiagnosticsHardware,
         Metric::DiagnosticsProblems,
         Metric::DiskRead,
         Metric::DiskWritten,
@@ -731,6 +734,7 @@ impl Metric {
             Metric::DefaultsBrowser => "defaults.browser",
             Metric::DefaultsEditor => "defaults.editor",
             Metric::DefaultsTerminal => "defaults.terminal",
+            Metric::DiagnosticsHardware => "diagnostics.hardware",
             Metric::DiagnosticsProblems => "diagnostics.problems",
             Metric::DiskRead => "disk.read",
             Metric::DiskWritten => "disk.written",
@@ -941,6 +945,7 @@ impl Metric {
             Metric::DefaultsBrowser => Kind::Choice,
             Metric::DefaultsEditor => Kind::Choice,
             Metric::DefaultsTerminal => Kind::Choice,
+            Metric::DiagnosticsHardware => Kind::Table,
             Metric::DiagnosticsProblems => Kind::Table,
             Metric::DiskRead => Kind::Timeseries,
             Metric::DiskWritten => Kind::Timeseries,
@@ -1289,6 +1294,7 @@ impl Metric {
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
             Metric::CpuThreadUsage => Some(Duration::from_millis(1000)),
             Metric::CpuUsage => Some(Duration::from_millis(1000)),
+            Metric::DiagnosticsHardware => Some(Duration::from_millis(60000)),
             Metric::DiagnosticsProblems => Some(Duration::from_millis(15000)),
             Metric::DiskRead => Some(Duration::from_millis(2000)),
             Metric::DiskWritten => Some(Duration::from_millis(2000)),
@@ -2138,6 +2144,18 @@ pub struct BluetoothNearbyRow {
 
 impl Row for BluetoothNearbyRow {
     const METRIC: Metric = Metric::BluetoothNearby;
+}
+
+/// A row of `diagnostics.hardware`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DiagnosticsHardwareRow {
+    pub part: String,
+    pub result: String,
+    pub about: String,
+}
+
+impl Row for DiagnosticsHardwareRow {
+    const METRIC: Metric = Metric::DiagnosticsHardware;
 }
 
 /// A row of `diagnostics.problems`.

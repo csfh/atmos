@@ -759,6 +759,10 @@ page! { SERVICES
 
 page! { DIAGNOSTICS
     "Problems" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
+    "Hardware check" [
+        Item::Note("Checks whether the parts of this machine have working drivers. Parts that it doesn't have are left out."),
+        list(&[M::DiagnosticsHardware], lists::checked, "Nothing to check").heads("Part", Value("Result")).item(),
+    ]
     "Diagnostic report" [
         run(Action::DiagnosticsCopy, "Copy a report", "Lists your hardware and any problems, without your name or addresses.", "Copy").item(),
         run(Action::DiagnosticsSave, "Save a report", "Saves the same report as a file.", "Save as")

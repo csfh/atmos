@@ -661,7 +661,7 @@ fn a_wrong_path_is_marked() {
 #[test]
 fn a_report_is_saved_where_one_likes() {
     let save = "diagnostics.save button";
-    let mut rt = app(machine(Hub::Diagnostics), (1040.0, 900.0));
+    let mut rt = app(machine(Hub::Diagnostics), (1040.0, 1600.0));
     press(&mut rt, save);
     let (kind, options) = rt.file_dialog().expect("it asks where");
     assert_eq!((kind, options.file_name.as_deref()), (rune::FileDialogKind::Save, Some("atmos-report.md")));

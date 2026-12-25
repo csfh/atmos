@@ -134,6 +134,12 @@ func report(h *Host) string {
 	for _, p := range found {
 		fmt.Fprintf(&b, "- %v: %v\n", p["name"], p["reason"])
 	}
+	if checked, err := rollcall(h); err == nil && len(checked) > 0 {
+		b.WriteString("\n## Hardware check\n\n")
+		for _, c := range checked {
+			fmt.Fprintf(&b, "- %v: %v, %v\n", c["part"], c["result"], c["about"])
+		}
+	}
 	text := b.String()
 	if account, err := passwd(h); err == nil { // in paths
 		text = strings.ReplaceAll(strings.ReplaceAll(text, h.Home(""), "~"), "/"+account[0]+"/", "/…/")

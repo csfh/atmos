@@ -30,9 +30,21 @@ func TestTheAddressOfATheme(t *testing.T) {
 		"--upload-pack=x":                                {},
 		"https://-example.com/some/theme":                {},
 	} {
-		address, name, err := themeAt(typed)
+		address, name, err := addedThemes.at(typed)
 		if address != want[0] || name != want[1] || (err == nil) != (want[0] != "") {
 			t.Errorf("%q: %q %q %v", typed, address, name, err)
+		}
+	}
+}
+
+// "original" stands for no set at all.
+func TestTheAddressOfAnIconSet(t *testing.T) {
+	for typed, want := range map[string]string{
+		"github.com/some/omarchy-flat-icons": "flat", "github.com/some/flat-theme": "flat-theme",
+		"github.com/some/omarchy-original-icons": "", "flat": "",
+	} {
+		if _, name, err := addedIcons.at(typed); name != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q %v", typed, name, err)
 		}
 	}
 }
@@ -88,6 +100,28 @@ func TestOnlyAnAddedThemeIsRemoved(t *testing.T) {
 		t.Error(err)
 	}
 	if did := strings.Join(h.Did(), "\n"); !strings.HasPrefix(did, "gio trash ") || !strings.HasSuffix(did, "/.config/omarchy/themes/blue") {
+		t.Errorf("it ran %s", did)
+	}
+}
+
+// A set goes by the name that Omarchy lists, and its folder has another.
+func TestAnAddedIconSetIsRemoved(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	for _, dir := range []string{"home/user/.config/omarchy/icons/soft-blue", "home/user/.config/omarchy/icons/in-use", "commands"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "commands/omarchy-icons-current"), []byte("In Use\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, goes := range map[string]bool{"In Use": false, "Papercraft": false, "Original": false, "../icons": false, "Soft Blue": true} {
+		if _, err := h.Act("appearance.remove_icon_set", metric.Args{"name": name}); (err == nil) != goes {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if did := strings.Join(h.Did(), "\n"); strings.Count(did, "gio trash") != 1 || !strings.HasSuffix(did, "/.config/omarchy/icons/soft-blue") {
 		t.Errorf("it ran %s", did)
 	}
 }

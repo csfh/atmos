@@ -690,8 +690,10 @@ fn icon_sets(u: &Ui) -> El {
     }
     let looks = s.metrics.table::<AppearanceIconSetsRow>();
     let attempt = s.metrics.attempt(METRIC);
-    let cards = sets.iter().map(|set| {
-        let examples = looks.iter().find(|look| look.name == set.value).map_or("", |look| &look.examples);
+    let keys: Vec<_> = sets.iter().map(|set| format!("icon-set-{}", safe(&set.value))).collect();
+    let cards = sets.iter().enumerate().map(|(i, set)| {
+        let look = looks.iter().find(|look| look.name == set.value);
+        let examples = look.map_or("", |look| &look.examples);
         let place = |i: usize| el().key(format!("example-{i}")).size(kit::ICON, kit::ICON).a11y_hidden();
         let icons: Vec<_> =
             examples.lines().enumerate().filter_map(|(i, file)| kit::app_icon(s, file, place(i))).collect();
@@ -699,14 +701,19 @@ fn icon_sets(u: &Ui) -> El {
         let plain = (icons.is_empty() && !u.reading(TABLE))
             .then(|| icon(&icons::APPLICATIONS, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden());
         let work = attempt.filter(|(tried, _)| **tried == Value::Text(set.value.clone())).map(|(_, work)| work);
-        let (key, on, value) = (format!("icon-set-{}", safe(&set.value)), set.value == now, set.value.clone());
+        let (key, on, value) = (&keys[i], set.value == now, set.value.clone());
+        let removal = Call::new(Action::AppearanceRemoveIconSet).with("name", set.value.as_str());
+        let work = removing(u, &removal, work);
+        // The one in use stays.
+        let remove = (look.is_some_and(|look| look.own) && !on)
+            .then(|| remove_button(u, key, &set.label, "The icon set's folder is moved to the trash.", removal));
         let picture = ground().children(icons).children(plain);
-        let card = choice_card(u, &key, (&set.label, None), on, picture, (work, "Applying…"), move |s| {
+        let card = choice_card(u, key, (&set.label, remove), on, picture, work, move |s| {
             if s.metrics.text(METRIC) != Some(&value) {
                 s.metrics.set(METRIC, Value::Text(value.clone()));
             }
         });
-        u.needs_service(&key, card)
+        returning(u.needs_service(key, card), &keys, i)
     });
     block(grid("icon-sets", columns, cards).role("grid").label("App icons").focus_group())
 }
@@ -727,7 +734,7 @@ fn removing<'a>(u: &Ui<'a>, removal: &Call, chosen: Option<&'a Work>) -> (Option
     }
 }
 
-/// Takes away a theme or a wallpaper that the user has added, after asking. `after` says what happens to it.
+/// Takes away a theme, a wallpaper, or an icon set that the user has added, after asking. `after` says what happens to it.
 fn remove_button(u: &Ui, card: &str, name: &str, after: &str, call: Call) -> El {
     let (key, about, after) = (format!("{card} remove"), name.to_string(), after.to_string());
     let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 24.0);

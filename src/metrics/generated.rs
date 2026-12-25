@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "8276e1b1bbcc";
+pub const CATALOGUE: &str = "9102c8d7b30c";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1399,10 +1399,13 @@ pub enum Action {
     AccountsPassword,
     AccountsSetPicture,
     AgentsConnect,
+    AppearanceAddIconSet,
     AppearanceAddTheme,
     AppearanceAddWallpaper,
+    AppearanceRemoveIconSet,
     AppearanceRemoveTheme,
     AppearanceRemoveWallpaper,
+    AppearanceUpdateIconSets,
     AppearanceUpdateThemes,
     AppsAddTerminal,
     AppsAddWeb,
@@ -1504,10 +1507,13 @@ impl Action {
         Action::AccountsPassword,
         Action::AccountsSetPicture,
         Action::AgentsConnect,
+        Action::AppearanceAddIconSet,
         Action::AppearanceAddTheme,
         Action::AppearanceAddWallpaper,
+        Action::AppearanceRemoveIconSet,
         Action::AppearanceRemoveTheme,
         Action::AppearanceRemoveWallpaper,
+        Action::AppearanceUpdateIconSets,
         Action::AppearanceUpdateThemes,
         Action::AppsAddTerminal,
         Action::AppsAddWeb,
@@ -1609,10 +1615,13 @@ impl Action {
             Action::AccountsPassword => "accounts.password",
             Action::AccountsSetPicture => "accounts.set_picture",
             Action::AgentsConnect => "agents.connect",
+            Action::AppearanceAddIconSet => "appearance.add_icon_set",
             Action::AppearanceAddTheme => "appearance.add_theme",
             Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
+            Action::AppearanceRemoveIconSet => "appearance.remove_icon_set",
             Action::AppearanceRemoveTheme => "appearance.remove_theme",
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
+            Action::AppearanceUpdateIconSets => "appearance.update_icon_sets",
             Action::AppearanceUpdateThemes => "appearance.update_themes",
             Action::AppsAddTerminal => "apps.add_terminal",
             Action::AppsAddWeb => "apps.add_web",
@@ -1716,8 +1725,10 @@ impl Action {
         match self {
             Action::AccountsSetPicture => &[("file", "text", true)],
             Action::AgentsConnect => &[("id", "text", true), ("on", "flag", true)],
+            Action::AppearanceAddIconSet => &[("address", "text", true)],
             Action::AppearanceAddTheme => &[("address", "text", true)],
             Action::AppearanceAddWallpaper => &[("file", "text", true)],
+            Action::AppearanceRemoveIconSet => &[("name", "text", true)],
             Action::AppearanceRemoveTheme => &[("slug", "text", true)],
             Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
             Action::AppsAddTerminal => &[("name", "text", true), ("command", "text", true)],
@@ -1808,6 +1819,7 @@ impl Row for AppearanceColorsRow {
 pub struct AppearanceIconSetsRow {
     pub name: String,
     pub examples: String,
+    pub own: bool,
 }
 
 impl Row for AppearanceIconSetsRow {

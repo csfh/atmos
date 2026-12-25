@@ -283,7 +283,7 @@ func themePalettes(h *Host) ([]Row, error) {
 	}
 	var rows []Row
 	for _, theme := range all {
-		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true, "own": ownTheme(h, theme.Value)}
+		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true, "own": addedThemes.has(h, theme.Value)}
 		for _, dir := range []string{h.Home(".config/omarchy/themes/"), omarchyShare + "themes/"} {
 			text, err := h.File(path.Join(dir, theme.Value, "colors.toml"))
 			if err != nil {

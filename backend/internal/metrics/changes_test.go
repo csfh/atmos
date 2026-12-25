@@ -57,6 +57,7 @@ var changes = []change{
 	{"apps.open", args{"id": "firefox"}},
 	{"appearance.add_theme", args{"address": "github.com/some/omarchy-blue-theme"}}, {"appearance.add_theme", args{"address": "x; reboot"}}, {"appearance.update_themes", args{}},
 	{"appearance.remove_theme", args{"slug": "dune"}}, {"appearance.remove_theme", args{"slug": "tokyo-night"}}, {"appearance.remove_theme", args{"slug": "../themes"}},
+	{"appearance.add_icon_set", args{"address": "github.com/some/omarchy-flat-icons"}}, {"appearance.update_icon_sets", args{}}, {"appearance.remove_icon_set", args{"name": "Soft Blue"}}, {"appearance.remove_icon_set", args{"name": "Papercraft"}},
 	{"apps.add_terminal", args{"name": "Dock", "command": "omarchy-dock --all"}},
 	{"apps.add_web", args{"name": "Kalender für uns", "address": "example.com/calendar"}}, {"apps.uninstall", args{"id": "firefox"}}, {"apps.uninstall", args{"id": "Mail"}}, {"apps.uninstall", args{"id": "Docker"}}, {"apps.uninstall", args{"id": "org.x.Paint"}}, {"apps.uninstall", args{"id": "notes"}}, {"apps.uninstall", args{"id": "gone"}},
 	{"apps.set_startup", args{"id": "firefox", "on": true}}, {"apps.set_startup", args{"id": "notes", "on": false}},

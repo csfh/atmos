@@ -109,6 +109,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list accounts.groups", "membership member permissions rights access"),
     // Look
     ("wallpapers", "background picture image"),
+    ("appearance.add_icon_set", "install download git icons"),
     ("appearance.add_theme", "install download git themes"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
     ("dock.visibility", "launcher taskbar hide autohide missing gone hidden disappeared"),

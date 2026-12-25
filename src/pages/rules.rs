@@ -294,6 +294,11 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     let lacks = |radio, what: &str| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.contains(what));
     let without = |radio| lacks(radio, " adapter");
     let cannot = |metric| s.metrics.get(metric).state == State::Unavailable;
+    // Known to be none, and not only unread.
+    let none_added = |table| {
+        let table = s.metrics.get(table);
+        matches!(table.state, State::Ok | State::Stale) && !table.rows.iter().any(|row| row["own"] == true)
+    };
     let no_microphone = || has_no(s, Metric::AudioMicrophoneMuted, "microphone");
     let no_speakers = || has_no(s, Metric::AudioMuted, "speakers or headphones");
     match action {
@@ -317,6 +322,8 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect if off(Metric::BluetoothPowered) => {
             Some("Turn on Bluetooth first.")
         }
+        Action::AppearanceUpdateThemes if none_added(Metric::AppearanceThemes) => Some("No themes were added."),
+        Action::AppearanceUpdateIconSets if none_added(Metric::AppearanceIconSets) => Some("No icon sets were added."),
         Action::NotificationsTest if on(Metric::NotificationsDoNotDisturb) => Some("Turn off Do Not Disturb first."),
         Action::PowerSuspend if cannot(Metric::IdleSuspend) => Some(sleepless(s, Metric::IdleSuspend)),
         Action::PowerHibernate if cannot(Metric::PowerHibernation) => Some(sleepless(s, Metric::PowerHibernation)),

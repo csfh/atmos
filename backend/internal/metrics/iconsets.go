@@ -18,7 +18,7 @@ const iconSetsFolder = ".config/omarchy/icons/"
 func init() {
 	Register(Table{
 		Name: "appearance.icon_sets", On: Files(5*time.Second, currentTheme+"colors.toml", iconSetsFolder), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("examples")},
+		Columns: []Column{TextColumn("name"), TextColumn("examples"), FlagColumn("own")},
 		Read:    iconSets, Within: previewing + previewWithin,
 	})
 }
@@ -61,9 +61,14 @@ func iconSets(h *Host) ([]Row, error) {
 		for _, app := range apps {
 			pictures = append(pictures, cmp.Or(drawn[app], brought.of(app)))
 		}
-		rows = append(rows, Row{"name": set.Value, "examples": strings.Join(pictures, "\n")})
+		rows = append(rows, Row{"name": set.Value, "examples": strings.Join(pictures, "\n"), "own": addedIcons.has(h, setFolder(set.Value))})
 	}
 	return rows, nil
+}
+
+// setFolder is the name of the folder of a set, which Omarchy lists by a nicer one.
+func setFolder(set string) string {
+	return strings.ReplaceAll(strings.ToLower(set), " ", "-")
 }
 
 // drawnBySet has a small picture for each of the apps that a set has an icon for.
@@ -99,7 +104,7 @@ func drawnBySet(h *Host, set string, apps []string, colors string) map[string]st
 // inSet is the file that a set has for an app, or "". As in Omarchy one of the user goes before that of a set of
 // the same name that Omarchy brings, and a link in a set that was cloned doesn't count: it may point anywhere.
 func inSet(h *Host, set, app string) string {
-	folder := strings.ReplaceAll(strings.ToLower(set), " ", "-")
+	folder := setFolder(set)
 	for _, sets := range []string{h.Home(iconSetsFolder), omarchyShare + "icons"} {
 		for _, kind := range []string{".svg.tpl", ".svg"} {
 			file := path.Join(sets, folder, app+kind)

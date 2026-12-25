@@ -568,10 +568,25 @@ logs: Dune
 $ gio trash /home/user/.config/omarchy/themes/dune
 
 ## appearance.remove_theme [slug:tokyo-night]
-refused: only a theme that you have added can be removed
+refused: only themes that you have added can be removed
 
 ## appearance.remove_theme [slug:../themes]
-refused: only a theme that you have added can be removed
+refused: only themes that you have added can be removed
+
+## appearance.add_icon_set [address:github.com/some/omarchy-flat-icons]
+says: The icon set is downloaded in a terminal window.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-icons-install https://github.com/some/omarchy-flat-icons
+
+## appearance.update_icon_sets []
+says: The icon sets are updated in a terminal window.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-icons-update
+
+## appearance.remove_icon_set [name:Soft Blue]
+logs: Soft Blue
+$ gio trash /home/user/.config/omarchy/icons/soft-blue
+
+## appearance.remove_icon_set [name:Papercraft]
+refused: only icon sets that you have added can be removed
 
 ## apps.add_terminal [command:omarchy-dock --all name:Dock]
 logs: Dock

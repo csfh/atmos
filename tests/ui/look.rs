@@ -924,7 +924,7 @@ fn icon_sets_are_chosen_by_their_looks() {
     let picture = std::env::temp_dir().join(format!("atmos-icon-{}.png", std::process::id()));
     std::fs::write(&picture, PNG).unwrap();
     let picture = picture.to_str().unwrap();
-    let row = json!({"name": "Arcade", "examples": format!("{picture}\n{picture}")});
+    let row = json!({"name": "Arcade", "examples": format!("{picture}\n{picture}"), "own": false});
     let row = serde_json::from_value(row).unwrap();
     s.metrics.put(Metric::AppearanceIconSets, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let now = s.metrics.text(Metric::AppearanceIcons).unwrap().to_string();
@@ -943,6 +943,34 @@ fn icon_sets_are_chosen_by_their_looks() {
     press(&mut rt, "icon-set-Papercraft");
     assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.icons", "value": "Papercraft"}));
     assert!(within(&rt, "icon-set-Papercraft/caption/busy"));
+}
+
+/// An icon set that was added can be removed, unless it is in use. Without any there is nothing to update.
+#[test]
+fn an_added_icon_set_can_be_removed() {
+    let sets = |own: [bool; 2]| {
+        let rows = [("Arcade", own[0]), ("Papercraft", own[1])];
+        let rows = rows.map(|(name, own)| json!({"name": name, "examples": "", "own": own}));
+        Reading { rows: rows.to_vec(), ..reading(State::Ok, []) }
+    };
+    let mut s = machine(Hub::Appearance);
+    s.metrics.put(Metric::AppearanceIconSets, sets([false, false]));
+    let mut rt = app(s, (1040.0, 2400.0));
+    assert!(texts(&rt).contains(&"No icon sets were added.".into()), "{:?}", texts(&rt));
+    assert!(rt.find("icon-set-Papercraft remove").is_none());
+    let height = |rt: &Runtime<AppState>| rect_of(rt, "/icon-set-Papercraft")[3];
+    let was = height(&rt);
+    rt.state.metrics.put(Metric::AppearanceIconSets, sets([true, true]));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!texts(&rt).contains(&"No icon sets were added.".into()));
+    assert_eq!(height(&rt), was);
+    assert!(rt.find("icon-set-Arcade remove").is_none(), "it is in use");
+    press(&mut rt, "icon-set-Papercraft remove");
+    assert!(texts(&rt).contains(&"The icon set's folder is moved to the trash.".into()));
+    press(&mut rt, "dialog-accept");
+    let want = json!({"op": "actions.run", "key": "appearance.remove_icon_set", "value": {"name": "Papercraft"}});
+    assert_eq!(asked(&mut rt), want);
 }
 
 /// Each program that plays sound has a slider beside its name, which is that program's alone.

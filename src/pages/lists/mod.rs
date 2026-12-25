@@ -20,7 +20,7 @@ pub use look::*;
 pub use overview::*;
 pub use services::*;
 
-use crate::metrics::{Row, Unit, storage};
+use crate::metrics::{Row, Unit, storage, whole};
 use crate::pages::Entry;
 use crate::state::AppState;
 

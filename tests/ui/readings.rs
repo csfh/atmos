@@ -482,10 +482,10 @@ fn drives_and_memory_have_the_size_on_their_label() {
     }
     let mut rt = app(s, (1040.0, 3000.0));
     let shown = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|text| plain(text).contains(words));
-    assert!(shown(&rt, "NVMe SSD · 4.0 TB"), "{:?}", texts(&rt));
-    assert!(shown(&rt, "1.5 TB of 4.0 TB free"), "{:?}", texts(&rt));
+    assert!(shown(&rt, "NVMe SSD · 4 TB"), "{:?}", texts(&rt));
+    assert!(shown(&rt, "1.5 TB of 4 TB free"), "{:?}", texts(&rt));
     rt.state.open(Hub::Hardware);
     rt.invalidate();
     settle(&mut rt);
-    assert!(shown(&rt, "16.0 GB"), "{:?}", texts(&rt));
+    assert!(shown(&rt, "16 GB"), "{:?}", texts(&rt));
 }

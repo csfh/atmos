@@ -127,6 +127,12 @@ pub fn storage(value: f64) -> String {
     size(value, 1000.0)
 }
 
+/// The size of something that keeps it, such as a drive: `4 TB`, as on its label, and not `4.0 TB`. A decimal
+/// that says nothing is only there to keep the width of a reading.
+pub fn whole(size: String) -> String {
+    size.replacen(".0 ", " ", 1)
+}
+
 /// With a decimal up to 100, where it still tells something: `1.5 KB`, `250 MB`. Never with more
 /// than three digits, so that a reading keeps its width and the larger of two looks larger.
 fn size(value: f64, thousand: f64) -> String {
@@ -1428,6 +1434,9 @@ mod tests {
         assert_eq!(storage(1_000_204_886_016.0), "1.0 TB");
         assert_eq!(storage(512_110_190_592.0), "512 GB");
         assert_eq!(Unit::Bytes.format(16.0 * 1024f64.powi(3)), "16.0 GB");
+        assert_eq!(whole(storage(4_000_787_030_016.0)), "4 TB");
+        assert_eq!(whole(storage(2_143_281_152.0)), "2.1 GB");
+        assert_eq!(whole(storage(500_107_862_016.0)), "500 GB");
     }
 
     /// Until every chart of another time span is there, all of them show the one before.

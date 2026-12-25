@@ -282,11 +282,7 @@ fn graphics_memory_is_told_of_all_there_is() {
         let rt = app(s, (width, 5000.0));
         let all = texts(&rt);
         let from = all.iter().position(|t| t == "Graphics memory in use").unwrap();
-        assert_eq!(
-            all[from + 1..][..6],
-            ["Large", "4.0 GB of 16.0 GB", "Odd", "2.0 GB", "Silent", "1.0 GB"],
-            "{width}"
-        );
+        assert_eq!(all[from + 1..][..6], ["Large", "4.0 GB of 16 GB", "Odd", "2.0 GB", "Silent", "1.0 GB"], "{width}");
         let bars =
             rt.elements().iter().filter(|e| e.path.contains("list gpu.memory_used") && e.role == "meter").count();
         assert_eq!(bars, 1, "{width}");

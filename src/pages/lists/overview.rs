@@ -4,7 +4,7 @@ use std::net::IpAddr;
 
 use super::device::volume;
 use super::services::service_title;
-use super::{entries, in_memory, joined};
+use super::{entries, in_memory, joined, whole};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, Reading,
@@ -288,7 +288,7 @@ pub fn graphics_memory(s: &AppState) -> Vec<Entry> {
     let of = |entry: Entry| {
         let used = s.metrics.get(Metric::GpuMemoryUsed).numbers().find(|(name, _)| *name == entry.key)?.1;
         let all = cards.iter().find(|card| card.name == entry.key)?.memory.filter(|all| *all >= used && *all > 0.0)?;
-        let value = format!("{} of {}", entry.value, Unit::Bytes.format(all));
+        let value = format!("{} of {}", entry.value, whole(in_memory(all)));
         Some(Entry { level: Some(used / all), ..entry }.value(value))
     };
     each(s, Metric::GpuMemoryUsed).into_iter().map(|entry| of(entry.clone()).unwrap_or(entry)).collect()

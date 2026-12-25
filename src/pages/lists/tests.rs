@@ -815,9 +815,9 @@ fn many_equal_memory_modules_are_one_row() {
         s.metrics.put(Metric::HardwareMemory, reading);
         device::memory(&s).iter().map(|e| format!("{} | {} | {}", e.title, e.detail, e.value)).collect::<Vec<_>>()
     };
-    assert_eq!(said(&[16.0; 8]), ["8 modules of 16.0 GB | Micron · DDR5 · 8000 MT/s | 128 GB"]);
+    assert_eq!(said(&[16.0; 8]), ["8 modules of 16 GB | Micron · DDR5 · 8000 MT/s | 128 GB"]);
     assert_eq!(said(&[16.0; 4]).len(), 4);
-    assert_eq!(said(&[16.0; 4])[0], "Slot 0 | Micron · DDR5 · 8000 MT/s | 16.0 GB");
+    assert_eq!(said(&[16.0; 4])[0], "Slot 0 | Micron · DDR5 · 8000 MT/s | 16 GB");
     assert_eq!(said(&[16.0, 16.0, 16.0, 16.0, 16.0, 32.0]).len(), 6);
     assert!(said(&[]).is_empty());
 }

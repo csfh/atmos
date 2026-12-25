@@ -148,15 +148,7 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on")},
 		Read:    vpns,
 	})
-	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Run: func(h *Host, a Args) (string, error) {
-		verb := map[bool]string{true: "up", false: "down"}[a.Flag("on")]
-		if a.Text("id") == "tailscale" {
-			_, err := h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
-			return "", err
-		}
-		_, err := h.Do(Do{Name: "nmcli", Args: []string{"connection", verb, "uuid", a.Text("id")}, Within: time.Minute})
-		return "", err
-	}})
+	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Run: switchVPN})
 	Register(Timeseries{
 		Name: "network.received", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(0)),
 		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
@@ -298,10 +290,7 @@ func notJoined(err error, name string, typed bool) error {
 	if err == nil {
 		return nil
 	}
-	said := strings.ToLower(err.Error())
-	has := func(parts ...string) bool {
-		return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(said, part) })
-	}
+	has := func(parts ...string) bool { return says(err, parts...) }
 	switch {
 	case has("secrets") && typed:
 		return errors.New("the password is incorrect")
@@ -436,6 +425,65 @@ func connection(h *Host, device string) string {
 	return fmt.Sprintf("Ethernet · %s Gbit/s", strconv.FormatFloat(float64(speed)/1000, 'f', -1, 64))
 }
 
+// switchVPN connects a VPN, or ends that. What has to be typed for it is asked in a terminal window: atmosd has
+// none, and there may be no other program that would ask.
+func switchVPN(h *Host, a Args) (string, error) {
+	const goesOn = "Continue in the terminal window that opens."
+	id, on := a.Text("id"), a.Flag("on")
+	verb := map[bool]string{true: "up", false: "down"}[on]
+	if id == "tailscale" {
+		// Without an account it would wait for somebody to open the address that it prints.
+		if state, err := tailscaleState(h); on && err == nil && state == "NeedsLogin" {
+			return goesOn, inTerminal(h, "sudo tailscale up")
+		}
+		_, err := h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
+		if err != nil && says(err, "access denied", "operator=", "sudo tailscale") {
+			// Only the administrator may, unless Omarchy set it up.
+			err = h.Admin("tailscale", verb)
+		}
+		return "", err
+	}
+	_, err := h.Do(Do{Name: "nmcli", Args: []string{"connection", verb, "uuid", id}, Within: time.Minute})
+	// It becomes part of a command line.
+	if on && err != nil && says(err, "secrets") && uuid.MatchString(id) {
+		return goesOn, inTerminal(h, "nmcli --ask connection up uuid "+id)
+	}
+	return "", notSwitched(err, on)
+}
+
+var uuid = regexp.MustCompile(`^[0-9a-fA-F]+(-[0-9a-fA-F]+)*$`)
+
+// notSwitched words what NetworkManager says of a VPN for people.
+func notSwitched(err error, on bool) error {
+	switch {
+	case err == nil, !on && says(err, "not an active connection", "no active connection"):
+		return nil
+	case says(err, "was not installed", "failed to find vpn plugin"):
+		return errors.New("the NetworkManager plugin for this kind of VPN is not installed")
+	case says(err, "base network connection", "base connection", "base device"):
+		return errors.New("a VPN needs a network connection. Connect to a network first")
+	case on && says(err, "timed out", "timeout expired", "did not answer", "did not start in time"):
+		return errors.New("the VPN server didn't respond")
+	case says(err, "invalid configuration"):
+		return errors.New("the settings of this VPN are not valid")
+	case says(err, "stopped unexpectedly", "failed to start"):
+		return errors.New("the VPN program stopped. Its settings may be wrong")
+	}
+	return err
+}
+
+// says is whether any of these parts is in an error, in small letters.
+func says(err error, parts ...string) bool {
+	said := strings.ToLower(err.Error())
+	return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(said, part) })
+}
+
+func tailscaleState(h *Host) (string, error) {
+	var tailscale struct{ BackendState string }
+	err := askJSON(h, &tailscale, "tailscale", "status", "--json", "--peers=false")
+	return tailscale.BackendState, err
+}
+
 func vpns(h *Host) ([]Row, error) {
 	out, err := h.Command("nmcli", "-t", "-f", "UUID,NAME,TYPE,ACTIVE", "connection", "show")
 	if err != nil {
@@ -448,9 +496,8 @@ func vpns(h *Host) ([]Row, error) {
 			rows = append(rows, Row{"id": f[0], "name": f[1], "kind": kind, "on": f[3] == "yes"})
 		}
 	}
-	var tailscale struct{ BackendState string }
-	if err := askJSON(h, &tailscale, "tailscale", "status", "--json", "--peers=false"); err == nil {
-		rows = append(rows, Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": tailscale.BackendState == "Running"})
+	if state, err := tailscaleState(h); err == nil {
+		rows = append(rows, Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": state == "Running"})
 	}
 	sortRows(rows, "name", "id")
 	return rows, nil

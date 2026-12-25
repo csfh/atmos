@@ -1205,6 +1205,65 @@ func TestWhyANetworkWasNotJoined(t *testing.T) {
 	}
 }
 
+// A VPN that needs something typed asks for it in a terminal window, and one that fails says why. The programs are
+// made up, and there are no others.
+func TestSwitchingAVPN(t *testing.T) {
+	const goesOn = "Continue in the terminal window that opens."
+	const terminal = "systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation "
+	for _, c := range []struct {
+		id            string
+		on            bool
+		fails, state  string
+		want, problem string
+		last          string
+	}{
+		{"0a-1", true, "", "", "", "", "nmcli connection up uuid 0a-1"},
+		{"0a-1", true, "Error: Connection activation failed: Secrets were required, but not provided", "", goesOn, "", terminal + "nmcli --ask connection up uuid 0a-1"},
+		{"0a-1", true, "Error: Connection activation failed: No valid secrets", "", goesOn, "", terminal + "nmcli --ask connection up uuid 0a-1"},
+		{"0a; reboot", true, "Error: No valid secrets", "", "", "No valid secrets", "nmcli connection up uuid 0a; reboot"},
+		{"0a-1", true, "Error: Connection activation failed: The VPN service 'org.freedesktop.NetworkManager.openvpn' was not installed.", "", "", "the NetworkManager plugin for this kind of VPN is not installed", ""},
+		{"0a-1", true, "Error: Connection activation failed: The base network connection was interrupted", "", "", "a VPN needs a network connection. Connect to a network first", ""},
+		{"0a-1", true, "Error: Connection activation failed: The connection attempt timed out", "", "", "the VPN server didn't respond", ""},
+		{"0a-1", true, "Error: Connection activation failed: The VPN service stopped unexpectedly", "", "", "the VPN program stopped. Its settings may be wrong", ""},
+		{"0a-1", false, "Error: '0a-1' is not an active connection.\nError: no active connection provided.", "", "", "", "nmcli connection down uuid 0a-1"},
+		{"tailscale", true, "", "Stopped", "", "", "tailscale up"},
+		{"tailscale", true, "", "NeedsLogin", goesOn, "", terminal + "sudo tailscale up"},
+		{"tailscale", false, "", "NeedsLogin", "", "", "tailscale down"},
+		{"tailscale", true, "Access denied: checkprefs access denied\n\nUse 'sudo tailscale up'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once.", "Stopped", "", "", "pkexec DIR/tailscale up"},
+	} {
+		dir := t.TempDir()
+		t.Setenv("PATH", dir)
+		put := func(name, script string) {
+			t.Helper()
+			log := "#!/bin/sh\n[ \"$1\" = status ] || echo \"" + name + " $*\" >> " + dir + "/did\n"
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(log+script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fail := ""
+		if c.fails != "" {
+			fail = "printf '%s\\n' \"" + strings.ReplaceAll(c.fails, "$", "\\$") + "\" >&2\nexit 1\n"
+		}
+		put("nmcli", fail)
+		put("tailscale", `if [ "$1" = status ]; then echo '{"BackendState":"`+c.state+`"}'; exit; fi`+"\n"+fail)
+		put("pkexec", "")
+		put("systemd-run", "")
+		said, err := switchVPN(metric.NewHost("", time.Now()), metric.Args{"id": c.id, "on": c.on})
+		problem := ""
+		if err != nil {
+			problem = err.Error()
+		}
+		if said != c.want || problem != c.problem {
+			t.Errorf("%s %v, %q: said %q, %q", c.id, c.on, c.fails, said, problem)
+		}
+		did, _ := os.ReadFile(filepath.Join(dir, "did"))
+		all := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(did), dir, "DIR")), "\n")
+		if last := all[len(all)-1]; c.last != "" && last != c.last {
+			t.Errorf("%s %v, %q: ran %q", c.id, c.on, c.fails, last)
+		}
+	}
+}
+
 // Both lists of apps say the same of one that the system itself starts at login, also once somebody has turned
 // that off.
 func TestAppsThatTheSystemStarts(t *testing.T) {

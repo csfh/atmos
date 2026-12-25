@@ -1226,3 +1226,30 @@ fn a_circle_turns_while_something_is_done() {
     settle(&mut rt);
     assert!(circle(&rt).is_none());
 }
+
+/// A VPN that asks for something in a terminal window isn't connected yet: its switch says so, and there is nothing
+/// to take back.
+#[test]
+fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
+    for (said, on) in [("Continue in the terminal window that opens.", false), ("", true)] {
+        let mut rt = app(machine(Hub::Network), (560.0, 1600.0));
+        let vpn = json!({"id": "0a", "name": "Work", "kind": "VPN", "on": false});
+        rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(&mut rt);
+        let high = rect_of(&rt, "/list network.vpns 0a")[3];
+        press(&mut rt, "list network.vpns 0a switch");
+        assert!(rt.find("take-back").is_some());
+        rt.state.metrics.answer(1_000_001, Ok(said.into()));
+        rt.invalidate();
+        settle(&mut rt);
+        let of =
+            |node: &Json| node["role"] == "switch" && node["name"].as_str().is_some_and(|name| name.contains("Work"));
+        let all = spoken(&rt);
+        let (switch, _) = all.iter().find(|(node, _)| of(node)).expect("its switch");
+        assert_eq!(switch["states"].to_string().contains("\"checked"), on, "{switch}");
+        assert_eq!(rt.state.metrics.last_made().is_some(), on);
+        assert!(said.is_empty() || texts(&rt).iter().any(|t| plain(t) == said));
+        assert_eq!(rect_of(&rt, "/list network.vpns 0a")[3], high);
+    }
+}

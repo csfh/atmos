@@ -1024,8 +1024,14 @@ impl Feed {
             reading.values = [(String::new(), value)].into();
             reading.state = State::Ok;
         }
-        if answer.is_err() {
+        // A VPN says something only if it isn't connected yet: it goes on in a terminal window.
+        let goes_on = job.key.split(' ').next() == Some(Action::NetworkVpn.name());
+        let goes_on = goes_on && answer.as_ref().is_ok_and(|said| !said.is_empty());
+        if answer.is_err() || goes_on {
             self.missed(id);
+        }
+        if latest && goes_on {
+            self.asked.retain(|asked| asked.call.key() != job.key);
         }
         if latest {
             if let Some(asked) = self.asked.iter_mut().find(|asked| asked.call.key() == job.key) {

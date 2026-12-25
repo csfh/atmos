@@ -77,7 +77,8 @@ fn services_have_the_names_people_use() {
     for (name, title) in [
         ("sshd.service", "sshd"),
         ("app-print\\x2dapplet@autostart.service", "print-applet"),
-        ("app-com.mitchellh.ghostty.service", "app-com.mitchellh.ghostty"),
+        ("app-com.mitchellh.ghostty.service", "com.mitchellh.ghostty"),
+        ("app-store.service", "app-store"),
         ("wayland-wm@hyprland.desktop.service", "wayland-wm@hyprland.desktop"),
         ("odd\\xzz.service", "odd\\xzz"),
         ("odd\\x2", "odd\\x2"),

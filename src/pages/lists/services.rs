@@ -6,7 +6,7 @@ use crate::pages::{Button, Entry};
 use crate::state::AppState;
 
 /// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
-/// is `print-applet`, and `dbus-:1.39-org.a11y.atspi.Registry@0.service`, with the numbers that it was
+/// is `print-applet`, `app-com.mitchellh.ghostty.service` is `com.mitchellh.ghostty`, and `dbus-:1.39-org.a11y.atspi.Registry@0.service`, with the numbers that it was
 /// started for, is `org.a11y.atspi.Registry`.
 pub(super) fn service_title(name: &str) -> String {
     let name = name.trim_end_matches(".service");
@@ -14,7 +14,12 @@ pub(super) fn service_title(name: &str) -> String {
     if let Some(name) = name.strip_prefix("dbus-:").and_then(called) {
         return name;
     }
-    let name = name.strip_suffix("@autostart").map_or(name, |app| app.strip_prefix("app-").unwrap_or(app));
+    let name = match (name.strip_suffix("@autostart"), name.strip_prefix("app-")) {
+        (Some(app), _) => app.strip_prefix("app-").unwrap_or(app),
+        // An app's own name for itself has dots, and what else begins so may just be called that.
+        (None, Some(app)) if app.contains('.') => app,
+        _ => name,
+    };
     let mut parts = name.split("\\x");
     let mut title = parts.next().unwrap_or_default().to_string();
     for part in parts {

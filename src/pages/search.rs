@@ -296,10 +296,12 @@ struct Place {
     page: Vec<String>,
 }
 
-/// The words of a text as they are compared, and each two in a row as one: "Wi-Fi" is "wifi" too.
+/// The words of a text as they are compared, and each two in a row as one: "Wi-Fi" is "wifi" too. Not what an
+/// address begins with, or `com.mitchellh.ghostty` would be found by "commit".
 fn words(text: &str) -> Vec<String> {
     let mut words = plain(text);
-    let pairs: Vec<_> = words.windows(2).map(<[String]>::concat).collect();
+    let pairs = words.windows(2).filter(|pair| !matches!(pair[0].as_str(), "com" | "org"));
+    let pairs: Vec<_> = pairs.map(<[String]>::concat).collect();
     words.extend(pairs);
     words
 }
@@ -1538,6 +1540,13 @@ mod tests {
         ] {
             assert!(!mistyped(asked, word), "{asked}");
         }
+    }
+
+    #[test]
+    fn an_address_is_not_found_by_words_that_it_does_not_have() {
+        let words = words("com.mitchellh.ghostty");
+        assert!(["com", "mitchellh", "ghostty", "mitchellhghostty"].iter().all(|word| words.iter().any(|w| w == word)));
+        assert!(!words.iter().any(|word| word.starts_with("commit")), "{words:?}");
     }
 
     #[test]

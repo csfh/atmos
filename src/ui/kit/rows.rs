@@ -152,20 +152,23 @@ pub fn switch_row(
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part
 /// that is cut off says less than nothing. Of a path at the end, as much as fits is shown from its end, if that
-/// is more than the name of the file. A sentence there says something without its end too.
+/// is more than the name of the file. A sentence there, or all by itself, says something without its end too.
 pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
     let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
+    let is_path = |words: &str| words.starts_with('/') || words.starts_with("~/");
     let mut shown = detail;
-    while !fits(shown)
-        && let Some((before, last)) = shown.rsplit_once(" · ")
-    {
-        if last.starts_with('/') || last.starts_with("~/") {
+    while !fits(shown) {
+        let Some((before, last)) = shown.rsplit_once(" · ") else {
+            let short = if is_path(shown) { None } else { sentence_within("", shown, fits) };
+            return short.map_or(shown.into(), Cow::Owned);
+        };
+        if is_path(last) {
             let folders = last.match_indices('/').skip(1).map(|(at, _)| &last[at..]);
             let mut ends = folders.filter(|end| end[1..].contains('/')).map(|end| format!("{before} · …{end}"));
             if let Some(short) = ends.find(|words| fits(words)) {
                 return short.into();
             }
-        } else if let Some(short) = sentence_within(before, last, fits) {
+        } else if let Some(short) = sentence_within(&shown[..shown.len() - last.len()], last, fits) {
             return short.into();
         }
         shown = before;
@@ -173,27 +176,31 @@ pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
     shown.into()
 }
 
-/// `before · ` and as many whole words of `last` as fit, if that is a sentence and enough of it is left to say
-/// what it is about.
+/// `before`, which ends as it is to be, and as many whole words of `last` as fit, if that is a sentence and
+/// enough of it is left to say what it is about.
 fn sentence_within(before: &str, last: &str, fits: impl Fn(&str) -> bool) -> Option<String> {
-    const LONG: usize = 4;
-    const LEAST: usize = 3;
+    // By itself it needs less, as there is nothing else to show instead.
+    let (long, least) = if before.is_empty() { (2, 2) } else { (4, 3) };
     let ends: Vec<usize> = last.match_indices(' ').map(|(at, _)| at).collect();
-    if ends.len() < LONG {
+    if ends.len() < long {
         return None;
     }
     // Neither a comma nor an open bracket before the ellipsis.
     let short = |at: usize| {
         let words = last[..at].trim_end_matches(|c: char| !c.is_alphanumeric() && c != ')');
-        format!("{before} · {words}…")
+        format!("{before}{words}…")
     };
     let words = ends.partition_point(|at| fits(&short(*at)));
-    (words >= LEAST).then(|| short(ends[words - 1]))
+    (words >= least).then(|| short(ends[words - 1]))
 }
 
-/// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others.
+/// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others. One that is
+/// nothing else stays as it is: its words are none of a sentence.
 pub fn code_within<'a>(detail: &'a str, code: &str, room: f32) -> Cow<'a, str> {
-    let ends = !code.is_empty() && code != detail && detail.ends_with(code);
+    if code == detail {
+        return detail.into();
+    }
+    let ends = !code.is_empty() && detail.ends_with(code);
     let Some((before, _)) = detail.rsplit_once(" · ").filter(|_| ends) else { return parts_within(detail, room) };
     let said = rune::text::advance(&detail[..detail.len() - code.len()], type_::HINT);
     if said + rune::text::advance(code, type_::CODE) <= room { detail.into() } else { parts_within(before, room) }
@@ -392,6 +399,11 @@ fn value_font(value: &str) -> TextStyle {
         () if dashed => type_::HINT,
         () => type_::VALUE,
     }
+}
+
+/// How wide [`value_text`] is where there is room for all of it.
+pub fn value_width(value: &str, sure: bool) -> f32 {
+    rune::text::advance(value, if sure { value_font(value) } else { type_::HINT }).ceil()
 }
 
 /// The reading of the row with this key, beside its name. Long ones end in an

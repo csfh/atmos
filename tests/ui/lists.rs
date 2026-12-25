@@ -1502,7 +1502,7 @@ fn a_tooltip_is_as_wide_as_its_lines() {
     let row = json!({"name": "reader.service", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let mut rt = app(s, (560.0, 900.0));
-    let line = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(about)).unwrap().rect;
+    let line = rt.elements().into_iter().find(|e| e.path.ends_with("reader.service hint")).unwrap().rect;
     rt.pointer_move(line[0] + 20.0, line[1] + line[3] / 2.0);
     settle(&mut rt);
     let (tip, words) = (rect_of(&rt, "/tip"), rect_of(&rt, "/tip/what"));

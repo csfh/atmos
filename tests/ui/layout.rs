@@ -1314,3 +1314,61 @@ fn a_sentence_at_the_end_of_a_line_is_cut_at_a_word() {
     }
     assert!(lengths[0] < lengths[lengths.len() - 1], "{lengths:?}");
 }
+
+/// So is one that is all there is under a name, whatever stands beside it. As much of it is there as there is
+/// room for, and what is no sentence isn't taken for one.
+#[test]
+fn a_sentence_under_a_name_is_cut_at_a_word() {
+    let about = "Takes the colors of a wallpaper and makes a theme of them for every program that is there to be seen";
+    let service = json!({"name": "a", "about": about, "state": "active", "running": true, "failed": false,
+        "at_start": true, "can_enable": true});
+    let cases = [
+        (
+            Hub::Software,
+            Metric::SoftwareUpdates,
+            json!({"name": "a", "version": "5.1-1", "available": "5.1-2", "about": about}),
+        ),
+        (
+            Hub::Software,
+            Metric::SoftwarePackages,
+            json!({"name": "a", "version": "5.1-1", "size": 9e6, "source": "extra", "about": about}),
+        ),
+        (Hub::Services, Metric::ServicesUser, service),
+    ];
+    let wide = |words: &str| rune::text::advance(words, atmos::theme::type_::HINT);
+    for (hub, metric, row) in cases {
+        let mut cut = 0;
+        for width in (560..1100).step_by(20).map(|width| width as f32) {
+            let mut s = machine(hub);
+            let table = json!({"state": "ok", "at": 1, "rows": [row]});
+            s.metrics.put(metric, serde_json::from_value(table).unwrap());
+            let (all, end) = (app(s, (width, 2000.0)).elements(), format!("/list {} a", metric.name()));
+            let hint =
+                all.iter().find(|e| e.path.ends_with(&format!("{end} hint"))).unwrap_or_else(|| panic!("no {end}"));
+            let room = all.iter().find(|e| e.path.ends_with(&format!("{end}/labels"))).unwrap().rect[2];
+            let shown = plain(hint.text.as_deref().unwrap());
+            assert!(wide(&shown) <= room, "{metric:?} {width}: {shown}");
+            let Some(words) = shown.strip_suffix('…') else {
+                assert_eq!(shown, about);
+                continue;
+            };
+            cut += 1;
+            let rest = about.strip_prefix(words).and_then(|rest| rest.strip_prefix(' '));
+            let next = rest.unwrap_or_else(|| panic!("{metric:?} {width}: {shown}")).split(' ').next().unwrap();
+            // No more is left out than has to be.
+            let more = format!("{words} {next}…");
+            assert!(wide(&more) > room - 2.0, "{metric:?} {width}: {more} would fit in {room}");
+        }
+        assert!(cut > 3, "{metric:?} {cut}");
+    }
+    let within = |words: &str, room: f32| atmos::ui::kit::code_within(words, "", room).into_owned();
+    let metadata = "Virtual filesystem metadata service";
+    assert_eq!(within(metadata, wide(metadata) - 20.0), "Virtual filesystem metadata…");
+    // Next to nothing would be left of these.
+    assert_eq!(within(metadata, wide("Virtual…")), metadata);
+    assert_eq!(within("Hyprland configuration", 60.0), "Hyprland configuration");
+    let command = "/usr/bin/some-program --with one --and another --that never --seems to --come to an --end";
+    assert_eq!(atmos::ui::kit::code_within(command, command, 200.0), command);
+    let folder = "/a folder/with some spaces/in its/rather long name";
+    assert_eq!(atmos::ui::kit::code_within(folder, "", 100.0), folder);
+}

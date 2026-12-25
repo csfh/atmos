@@ -57,7 +57,7 @@ fn a_hook_says_when_it_runs() {
 /// An agent that Atmos can't connect has no switch, and says what to do instead.
 #[test]
 fn an_agent_without_a_switch_says_what_to_do() {
-    let mut rt = app(machine(Hub::Agentic), (480.0, 1200.0));
+    let mut rt = app(machine(Hub::Agentic), (560.0, 1200.0));
     rt.poll = Some(atmos::live::poll);
     let all = rt.elements();
     let switches: Vec<_> = all.iter().filter(|e| e.path.ends_with(" switch")).map(|e| e.path.as_str()).collect();

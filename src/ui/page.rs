@@ -1325,24 +1325,38 @@ impl Beside<'_> {
 
     /// How wide everything is that stands after the name of a row without a picker, bar or keys.
     fn taken_by(&self, entry: &Entry) -> f32 {
-        let wide = |words: &str| rune::text::advance(words, type_::VALUE).ceil();
+        let wide = |words: &str| kit::value_width(words, !entry.versioned);
         let value = match &entry.amount {
             // Its share changes all the time, and what is under its name isn't to change with that.
-            Some(_) => wide(&entry.value).max(wide("100.0%")) + 2.0 * space::S2 + AMOUNT,
+            Some(_) if entry.value.ends_with('%') => wide(&entry.value).max(wide("100.0%")) + 2.0 * space::S2 + AMOUNT,
+            Some(_) => wide(&entry.value) + 2.0 * space::S2 + AMOUNT,
             None if entry.value.is_empty() => 0.0,
             None => wide(&entry.value).min(260.0) + space::S2,
         };
         let own = Beside::buttons_of(entry);
+        // Only values and amounts line up before them.
+        let compared = self.buttons > 0.0 && value > 0.0;
         let buttons = match own {
-            _ if self.buttons > 0.0 => self.buttons,
+            _ if compared => self.buttons,
             0.0 => 0.0,
-            // Those without one for a menu may keep its room.
-            _ => own + space::S2 + if self.more && !entry.has_more() { MORE_ROOM } else { 0.0 },
+            // A value is further from them than they are from each other. Those without one for a menu may keep its room.
+            _ => {
+                own + if entry.value.is_empty() { 0.0 } else { space::S2 }
+                    + if self.more && !entry.has_more() { MORE_ROOM } else { 0.0 }
+            }
         };
         let switch = self.both || entry.switch.is_some() || entry.locked.is_some();
         let copy = if entry.copies.is_empty() { 0.0 } else { MORE_ROOM };
+        // The last of them goes beyond the edge, and what has a switch after it doesn't.
+        let beyond = match () {
+            _ if !entry.copies.is_empty() => -COPY_EDGE,
+            _ if switch => 0.0,
+            _ if own > 0.0 && self.more => -MORE_EDGE,
+            _ if own > 0.0 || compared => self.reach,
+            _ => 0.0,
+        };
         // Each comes with the gap before it, and the first has none.
-        (value + buttons + copy + if switch { SWITCH_ROOM } else { 0.0 } - space::S2).max(0.0)
+        (value + buttons + copy + if switch { SWITCH_ROOM } else { 0.0 } - space::S2 - beyond).max(0.0)
     }
 
     /// What a row with fewer buttons leaves free after its number, time or state.
@@ -1661,7 +1675,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
                 let taken = ICON + ICON_GAP + share + 2.0 * space::S2 + AMOUNT + beside.buttons;
                 folder_within(detail, u.name_beside(taken))
             }
-            None if still && detail.contains(" · ") && entry.keys.is_empty() && entry.picks.is_empty() => {
+            None if still && entry.keys.is_empty() && entry.picks.is_empty() => {
                 let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
                 code_within(detail, &entry.code, u.name_beside(mark + beside.taken_by(entry)))
             }

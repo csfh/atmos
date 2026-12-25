@@ -327,7 +327,8 @@ fn sidebar(u: &Ui, width: f32) -> El {
     } else {
         let found = s.found();
         if found.is_empty() {
-            let why = format!("{}. Try another word.", kit::no_match(&s.search_query));
+            let (none, keys) = s.nothing_found();
+            let why = if keys { format!("{none}.") } else { format!("{none}. Try another word.") };
             let packages = kit::button(p, "search-packages", "Search packages", kit::Weight::Plain, true)
                 .pressed(AppState::search_packages);
             let again = kit::button(p, "search-again", "Clear search", kit::Weight::Quiet, true).pressed(clear_search);
@@ -345,14 +346,21 @@ fn sidebar(u: &Ui, width: f32) -> El {
                     .py(space::S6)
                     .gap(space::S3)
                     .child(words)
-                    .child(col().key("ways").items_center().gap(space::S1).child(packages).child(again)),
+                    .child(
+                        col()
+                            .key("ways")
+                            .items_center()
+                            .gap(space::S1)
+                            .children((!keys).then_some(packages))
+                            .child(again),
+                    ),
             );
         }
         let highlighted = s.highlighted(&found);
         let many = found.iter().filter(|found| found.key.is_some() && found.thing.is_none()).count() == pages::MOST;
         // Only heard: whoever sees the list needs no count.
         let said = match found.iter().filter(|found| !found.is_all()).count() {
-            0 => kit::no_match(&s.search_query),
+            0 => s.nothing_found().0,
             1 => "1 result".into(),
             n if many => format!("The {n} best matches"),
             n => format!("{n} results"),
@@ -856,8 +864,9 @@ fn swatch(p: Paint, palette: Palette) -> El {
 }
 
 /// A name in the results of the search, with what it was found by standing out: all that was typed if it says
-/// just that, "the" included, or else the words that tell.
+/// just that, "the" included, or else the words that tell. A name says nothing of keys.
 fn found_by(p: Paint, name: &str, query: &str, least: usize) -> El {
+    let query = if pages::only_keys(query).is_some() { "" } else { query };
     let whole = name.to_lowercase().contains(&query.trim().to_lowercase());
     kit::marked(p, name, &if whole { query.to_string() } else { pages::telling(query) }, least)
 }

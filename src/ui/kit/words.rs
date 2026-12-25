@@ -211,6 +211,11 @@ pub fn no_match(query: &str) -> String {
     format!("Nothing matches “{}”", query.trim())
 }
 
+/// What a search for keys says that found none.
+pub fn unused(keys: &str) -> String {
+    format!("No desktop shortcut uses {keys}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::NAME;

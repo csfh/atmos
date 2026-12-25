@@ -22,7 +22,7 @@ use crate::ui::kit::{
     good_row, heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter,
     moved_app, no_match, note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width,
     segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items,
-    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value,
+    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused,
     value_box, value_row, value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
@@ -880,7 +880,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         let find = editing.menu(u, s.fields.get(key), find);
         // Who looks for keys mostly wants to know whether they are free.
         let keys = pages::combination(s.typed(key)).filter(|_| list.table() == Some(Metric::KeysShortcuts));
-        let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| format!("No desktop shortcut uses {keys}"));
+        let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| unused(&keys));
         // Only as it is typed: a list of processes changes all the time.
         let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
         let said = match hits {
@@ -1484,6 +1484,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             &*shown,
             if !detail.is_empty() && entry.copies == entry.detail { detail } else { entry.code },
         );
+        // The keys of a shortcut have a letter, and not its name.
+        let typed = if !entry.keys.is_empty() && pages::only_keys(typed).is_some() { "" } else { typed };
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
     let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };

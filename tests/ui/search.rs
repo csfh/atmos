@@ -1277,3 +1277,31 @@ fn the_shortcuts_of_the_window_are_found() {
     let count = name.trim_start_matches("Show all ");
     assert!(texts(&rt).iter().any(|t| *t == format!("{count} of 28")), "{name}: {:?}", texts(&rt));
 }
+
+/// Who types keys is led to what they do, and to nothing that is only called alike: "Ctrl + Home" isn't about
+/// the page Home. Keys that nothing has are free, for which there is no package.
+#[test]
+fn keys_lead_to_what_has_them_alone() {
+    let row = |does: &str, keys: &str| json!({"id": keys, "does": does, "keys": keys, "also": ""});
+    let rows = vec![row("Layout", "Super + L"), row("Keep Alt + Space", "Super + K")];
+    let found = |query: &str, read: bool| {
+        let mut s = machine(Hub::Windows);
+        let state = if read { State::Ok } else { State::Pending };
+        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.clone(), ..reading(state, []) });
+        s.search_query = query.into();
+        let names: Vec<_> = s.found().iter().map(|found| found.name().to_string()).collect();
+        let rt = app(s, (1040.0, 900.0));
+        (names, texts(&rt), rt.find("search-packages").is_some())
+    };
+    assert_eq!(found("win l", true).0, ["Layout"]);
+    for (query, keys) in
+        [("ctrl home", "Ctrl + Home"), ("alt space", "Alt + Space"), ("shift+super+f7", "Super + Shift + F7")]
+    {
+        let (names, said, packages) = found(query, true);
+        assert!(names.is_empty() && !packages, "{query}: {names:?}");
+        assert!(said.contains(&format!("No desktop shortcut uses {keys}.")), "{query}: {said:?}");
+        // Nobody knows before they were read.
+        assert!(!found(query, false).1.iter().any(|t| t.starts_with("No desktop shortcut")), "{query}");
+    }
+    assert!(!found("control sound", true).0.is_empty(), "these are words");
+}

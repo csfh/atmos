@@ -5,9 +5,9 @@ use rune::TextEdit;
 use super::AppState;
 use super::visits::Landing;
 use crate::hub::Hub;
-use crate::metrics::{Action, Metric};
+use crate::metrics::{Action, Metric, State};
 use crate::pages::{self, Found, Item, List};
-use crate::ui::kit::safe;
+use crate::ui::kit::{no_match, safe, unused};
 
 impl AppState {
     /// Goes to the row that a toast is about once the lists of the page are read. Says whether they are.
@@ -62,6 +62,10 @@ impl AppState {
     /// That comes first if it is called what is asked for, and no page or setting is.
     pub fn found(&self) -> Vec<Found> {
         let mut things = pages::things(self, &self.search_query);
+        if pages::only_keys(&self.search_query).is_some() {
+            // Nothing else has keys, and what has a word that is called like one says nothing of them.
+            return things;
+        }
         // A guess at what was meant would be in the way of a thing that is called just that.
         let find = if things.is_empty() { pages::find } else { pages::fitting };
         let mut found = find(&self.search_query);
@@ -88,6 +92,16 @@ impl AppState {
         let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
         found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });
         found
+    }
+
+    /// What a search says that found nothing. Who looks for keys mostly wants to know whether they are free, which
+    /// can be told once the shortcuts were read.
+    pub fn nothing_found(&self) -> (String, bool) {
+        let read = matches!(self.metrics.get(Metric::KeysShortcuts).state, State::Ok | State::Stale);
+        match pages::only_keys(&self.search_query).filter(|_| read) {
+            Some(keys) => (unused(&keys), true),
+            None => (no_match(&self.search_query), false),
+        }
     }
 
     /// Whether the sidebar lists what a search found, in place of the pages.

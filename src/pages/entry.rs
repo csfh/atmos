@@ -4,7 +4,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use super::chords::Chord;
+use super::chords::{Chord, only_keys};
 use super::places::Found;
 use super::search::{nearly, resembles};
 use crate::hub::Hub;
@@ -383,7 +383,8 @@ pub fn sought_in<'a>(all: &[&'a Entry], query: &str) -> Vec<&'a Entry> {
     let chord = Chord::of(query).filter(|_| all.iter().any(|entry| !entry.keys.is_empty()));
     let begun = chord.as_ref().map(by_keys).unwrap_or_default();
     let whole: Vec<&Entry> = begun.iter().filter(|(rank, _)| *rank < 2).map(|(_, entry)| *entry).collect();
-    if !whole.is_empty() || begun.is_empty() && chord.is_some_and(|chord| chord.is_sure()) {
+    if !whole.is_empty() || begun.is_empty() && chord.is_some_and(|chord| chord.is_sure() || only_keys(query).is_some())
+    {
         return whole;
     }
     // What is half typed may become a key or a word.

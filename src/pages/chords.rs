@@ -92,6 +92,14 @@ pub fn combination(query: &str) -> Option<String> {
     Some(held.chain([key]).collect::<Vec<_>>().join(" + "))
 }
 
+/// [`combination`], if the query can't be about anything else: "control s" may become "control sound", and
+/// "ctrl s" or "control+s" won't.
+pub fn only_keys(query: &str) -> Option<String> {
+    const WORDS: [&str; 7] = ["command", "control", "logo", "meta", "mod", "option", "windows"];
+    let is_word = |part: &str| WORDS.contains(&part.to_lowercase().as_str());
+    combination(query).filter(|_| query.contains('+') || !query.split_whitespace().any(is_word))
+}
+
 /// What a key is called here that has another name elsewhere, or a sign.
 fn called(key: &str) -> &str {
     match key {
@@ -118,7 +126,7 @@ fn called(key: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::combination;
+    use super::{combination, only_keys};
     use crate::pages::{Entry, sought};
 
     #[test]
@@ -135,6 +143,11 @@ mod tests {
             ("window", None),
         ] {
             assert_eq!(combination(query).as_deref(), written, "{query}");
+        }
+        for (query, only) in
+            [("ctrl s", true), ("Control+S", true), ("control s", false), ("windows l", false), ("win l", true)]
+        {
+            assert_eq!(only_keys(query).is_some(), only, "{query}");
         }
     }
 

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::thread::LocalKey;
 
-use super::chords::Chord;
+use super::chords::{Chord, only_keys};
 use super::{
     Entry, Found, Item, Look, Mark, SEARCHED, Thing, hint_of, home_of, list_of, of, searched_with, sought_in,
     theme_place,
@@ -571,7 +571,7 @@ pub fn things(s: &AppState, query: &str) -> Vec<Found> {
             _ => None,
         };
         let found = ranked(s, query, keys);
-        if !found.is_empty() {
+        if !found.is_empty() || only_keys(query).is_some() {
             return found;
         }
     }

@@ -671,6 +671,7 @@ page! { TWEAKS
         set(M::TweaksTrim, "Weekly TRIM", "Tells SSDs which space is free once a week, which keeps them fast."),
         set(M::TweaksCrashReports, "Notify me about crashes", ""),
     ]
+    "Related" [Item::Link(Hub::Diagnostics)]
 }
 
 page! { OMAFILE
@@ -773,10 +774,11 @@ page! { DIAGNOSTICS
             .file(Asks::Save("atmos-report.md")).item(),
     ]
     "Crashed programs" [
-        Item::Note("Your programs that crashed in the last 30 days, the latest first. Turn one off to stop its crash notifications."),
-        list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("Search programs").heads("Program", Switches("Notify me")).item(),
+        Item::Note("Your programs that crashed in the last 30 days. Turn one off to stop its crash notifications."),
+        list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("Search programs").orders(&["Crashes", "Program", "Notify"])
+            .heads("Program", Both("Crashes", "Notify")).item(),
     ]
-    "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::System)]
+    "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::System), Item::Link(Hub::Tweaks)]
 }
 
 page! { CHANGES

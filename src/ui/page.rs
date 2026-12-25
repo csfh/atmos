@@ -1316,8 +1316,8 @@ fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>, orders: O
                 let amount = row().key("amount-box").w(AMOUNT).justify_end().center_y().child(head(amount));
                 columns.child(head(value)).child(amount.mr((beside.buttons - beside.reach).max(0.0)))
             }
-            // Where the values are isn't known before the buttons after them.
-            Columns::Both(_, switches) if beside.buttons == 0.0 => columns.child(head(switches)),
+            // Where the values are isn't known before the rows are there, with the buttons after them.
+            Columns::Both(_, switches) if beside.names == [None, None] => columns.child(head(switches)),
             Columns::Both(value, switches) => {
                 // From the end of the values to where the name of the switches begins, or what is before it.
                 let sorts = orders.is_some_and(|(_, names, _)| names.contains(&switches));

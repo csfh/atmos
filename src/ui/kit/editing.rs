@@ -373,9 +373,10 @@ pub fn copied_entry(u: &Ui, key: &str, (name, detail): (&str, &str), acts: Vec<A
 }
 
 fn copies(name: &str, detail: &str) -> Vec<Offered> {
+    let is_path = (detail.starts_with('/') || detail.starts_with("~/")) && !detail.contains(" · ");
+    let details = if is_path { "Copy path" } else { "Copy details" };
     // The keys copy what is selected, and not a row.
-    let offers =
-        [("Copy name", name), ("Copy details", detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
+    let offers = [("Copy name", name), (details, detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
     offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect()
 }
 

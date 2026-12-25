@@ -2047,3 +2047,34 @@ fn a_program_that_crashes_is_silenced() {
         }
     }
 }
+
+/// The programs that crash most stand first. A long list can also go by their names, or by which are silent.
+#[test]
+fn crashed_programs_are_sorted_by_their_columns() {
+    let rows: Vec<_> = (0..12)
+        .map(|n| json!({"name": format!("p{:02}", 11 - n), "path": "", "times": (n * 5 % 12) as f64, "notify": n != 3}))
+        .collect();
+    let mut s = machine(Hub::Diagnostics);
+    s.metrics.put(
+        Metric::DiagnosticsCrashes,
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap(),
+    );
+    let mut rt = app(s, (1040.0, 3000.0));
+    let first = |rt: &Runtime<AppState>| {
+        let top = |n: &usize| rect_of(rt, &format!("/list diagnostics.crashes p{n:02}"))[1];
+        (0..12).min_by(|a, b| top(a).total_cmp(&top(b))).unwrap()
+    };
+    // 7 × 5 is 11 more than two dozen.
+    assert_eq!(first(&rt), 11 - 7);
+    for (head, is) in [("Program", 0), ("Notify", 11 - 7), ("Crashes", 11 - 7)] {
+        press(&mut rt, &format!("list diagnostics.crashes order-{head}"));
+        assert_eq!(first(&rt), is, "{head}");
+    }
+    // The name of a column ends where its values do.
+    let right = |rt: &Runtime<AppState>, what: &str| {
+        let words = rt.elements().into_iter().filter(|e| e.text.as_deref().is_some_and(|t| crate::plain(t) == what));
+        words.map(|e| e.rect[0] + e.rect[2]).fold(0.0, f32::max)
+    };
+    let (head, value) = (right(&rt, "Crashes"), right(&rt, "11 crashes"));
+    assert!((head - value).abs() < 16.0, "{head}, {value}");
+}

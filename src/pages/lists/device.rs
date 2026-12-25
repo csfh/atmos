@@ -50,22 +50,29 @@ pub fn memory(s: &AppState) -> Vec<Entry> {
     })
 }
 
-/// Programs that crashed, and whether one hears of it.
+/// Programs that crashed, and whether one hears of it. Those that did most often come first, and of as many the
+/// latest. Their other order is that of the names.
 pub fn crashed(s: &AppState) -> Vec<Entry> {
     let silent = s.metrics.flag(Metric::TweaksCrashReports) == Some(false);
-    entries(s, |r: DiagnosticsCrashesRow| {
+    let mut all = s.metrics.table::<DiagnosticsCrashesRow>();
+    let mut names: Vec<_> = all.iter().map(|r| r.name.to_lowercase()).collect();
+    names.sort();
+    all.sort_by(|a, b| b.times.total_cmp(&a.times));
+    let entry = |r: DiagnosticsCrashesRow| {
         let call = Call::new(Action::DiagnosticsNotifyCrashes).with("name", r.name.clone()).with("on", !r.notify);
         let times = match r.times {
             0.0 => "No crashes".into(),
             1.0 => "1 crash".into(),
             times => format!("{} crashes", Unit::Count.format(times)),
         };
-        let entry = Entry::new(r.name.clone(), r.name).detail(r.path).value(times);
+        let place = names.partition_point(|name| *name < r.name.to_lowercase());
+        let entry = Entry::new(r.name.clone(), r.name).detail(r.path).value(times).weight(-(place as f64));
         match silent {
-            true => entry.locked("Notify me", "Turn on Notify me about crashes on the Tweaks page first."),
-            false => entry.switch("Notify me", r.notify, call),
+            true => entry.locked("Notify", "Turn on Notify me about crashes on the Tweaks page first."),
+            false => entry.switch("Notify", r.notify, call),
         }
-    })
+    };
+    all.into_iter().map(entry).collect()
 }
 
 /// Whether each part works. What Omarchy says of one that does is mostly of no use.

@@ -1,18 +1,13 @@
+mod appearance;
 mod changes;
 mod dialogs;
+mod fields;
 mod levels;
 mod lists;
 mod search;
 mod span;
 mod toasts;
 mod visits;
-
-pub use changes::*;
-pub use dialogs::*;
-pub use levels::*;
-pub use span::*;
-pub use toasts::*;
-pub use visits::*;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,8 +17,15 @@ use std::time::Instant;
 
 use rune::TextEdit;
 
+pub use changes::*;
+pub use dialogs::*;
+pub use levels::*;
+pub use span::*;
+pub use toasts::*;
+pub use visits::*;
+
 use crate::hub::Hub;
-use crate::metrics::{AppearanceColorsRow, AtmosChangesRow, Feed, Metric, Offered, Reading, Work};
+use crate::metrics::{AtmosChangesRow, Feed, Metric, Offered, Reading, Work};
 use crate::pages::{self, Item, Section};
 use crate::picture::Pictures;
 use crate::prefs::Prefs;
@@ -477,71 +479,11 @@ impl AppState {
         std::mem::replace(&mut self.logged, all) != self.logged
     }
 
-    /// The text typed so far into the field with this key.
-    pub fn typed(&self, key: &str) -> &str {
-        self.fields.get(key).map_or("", |edit| edit.text.as_str())
-    }
-
-    pub fn field(&mut self, key: &str) -> &mut TextEdit {
-        self.fields.entry(key.to_string()).or_insert_with(|| TextEdit::new(""))
-    }
-
-    /// Takes back what was typed into a field, to type something else.
-    pub fn empty_field(&mut self, key: &str) {
-        let edit = self.field(key);
-        edit.clear();
-        edit.focused = true;
-    }
-
-    /// Takes the keyboard out of all fields.
-    pub fn leave_fields(&mut self) {
-        self.fields.values_mut().chain([&mut self.search]).for_each(|edit| edit.focused = false);
-    }
-
-    /// Puts the keyboard in a field, after what is there.
-    pub fn enter_field(&mut self, key: &str) {
-        self.leave_fields();
-        let edit = self.field(key);
-        edit.set_selection(edit.text.len(), edit.text.len());
-        edit.focused = true;
-    }
-
-    /// Selects what is in the fields that the keyboard isn't in. The one that it comes to with Tab is then
-    /// typed over, as everywhere else.
-    pub fn select_fields(&mut self) {
-        for edit in self.fields.values_mut().chain([&mut self.search]).filter(|edit| !edit.focused) {
-            edit.set_selection(0, edit.text.len());
-        }
-    }
-
     /// What a choice offers, with a readable name for each.
     pub fn options(&self, metric: Metric) -> Vec<Offered> {
         match metric.options() {
             Some(fixed) => fixed.iter().map(|value| Offered::new(*value, pages::option_label(metric, value))).collect(),
             None => self.metrics.get(metric).options.clone(),
         }
-    }
-
-    /// How much larger than usual to draw everything, to go with the text size of the desktop.
-    pub fn zoom(&self) -> f32 {
-        /// What Omarchy uses unless told otherwise.
-        const USUAL: f64 = 12.0;
-        let size = self.metrics.number(Metric::AppearanceTextSize).or(self.prefs.text_size).unwrap_or(USUAL);
-        (size.clamp(9.0, 20.0) / USUAL) as f32
-    }
-
-    /// How round the desktop's windows are, or were the last time.
-    pub fn rounding(&self) -> f32 {
-        let now = self.metrics.number(Metric::WindowsRounding).or(self.prefs.rounding);
-        now.map_or(crate::theme::radius::WINDOWS, |px| px as f32)
-    }
-
-    /// The theme's colors: the ones atmosd reads, or until then the ones of last time.
-    pub fn palette(&self) -> Palette {
-        let rows = self.metrics.table::<AppearanceColorsRow>();
-        if rows.is_empty() {
-            return Palette::from(self.prefs.colors.iter().map(|(name, value)| (name.as_str(), value.as_str())));
-        }
-        Palette::from(rows.iter().map(|row| (row.name.as_str(), row.value.as_str())))
     }
 }

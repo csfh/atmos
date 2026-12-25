@@ -1,0 +1,71 @@
+//! How much room the lists of a page take before they are read.
+
+use rune::tok::space;
+
+use super::lists::FIND;
+use super::long_list::height;
+use crate::hub::Hub;
+use crate::metrics::Metric;
+use crate::pages::{self, Drawing, Item, List};
+use crate::prefs::Room;
+use crate::state::AppState;
+use crate::ui::kit::{CONTROL, LOW_ROW, TALL_ROW};
+
+// Lists
+
+/// What the room of a list is remembered by. Pages show different rows of the same table.
+pub fn room_key(hub: Hub, key: &str) -> String {
+    format!("{} {key}", hub.slug())
+}
+
+type Measure = Box<dyn Fn(&AppState) -> Room>;
+
+/// The lists of a page that have to be read, the themes and wallpapers included: what their room is remembered
+/// by, their table, and the room they take.
+pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
+    pages::of(hub).iter().flat_map(|section| section.items).filter_map(move |item| match item {
+        Item::List(list) => {
+            Some((room_key(hub, &item.key()), list.table()?, Box::new(|s: &_| room(s, list)) as Measure))
+        }
+        Item::Draw(drawing @ (Drawing::Themes | Drawing::Wallpapers | Drawing::IconSets), _) => {
+            let table = match drawing {
+                Drawing::Themes => Metric::AppearanceThemes,
+                Drawing::IconSets => Metric::AppearanceIconSets,
+                _ => Metric::AppearanceWallpapers,
+            };
+            let count = move |s: &AppState| Room { rows: s.metrics.get(table).rows.len(), height: 0.0, low: 0 };
+            Some((table.name().into(), table, Box::new(count)))
+        }
+        _ => None,
+    })
+}
+
+/// How many rows of a list show before "Show more".
+pub(super) const FIRST: usize = 20;
+
+/// The room a list takes with nothing searched for and nothing more shown.
+pub(super) fn room(s: &AppState, list: &List) -> Room {
+    let all = list.entries(s);
+    if all.is_empty() && is_moot(s, list) {
+        return Room::NONE;
+    }
+    let searched = list.find.is_some() && all.len() > pages::SEARCHED;
+    let all = pages::gathered(all.iter().collect());
+    let shown = if all.len() <= FIRST + 2 { all.len() } else { FIRST };
+    /// The line between two rows of an entry. It is thinner on some screens, which matters little.
+    const HAIR: f32 = 1.0;
+    // Those that take measuring are as high as two lines, or a little higher.
+    let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
+    let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
+    if searched {
+        heights.push(FIND);
+    }
+    if shown < all.len() {
+        heights.push(CONTROL + 2.0 * space::S1);
+    }
+    Room { rows: heights.len(), height: heights.iter().sum(), low }
+}
+
+pub(super) fn is_moot(s: &AppState, list: &List) -> bool {
+    list.table().is_some_and(|table| pages::is_moot(s, table))
+}

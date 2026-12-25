@@ -1,0 +1,120 @@
+//! What a page is made of: sections, and the items in them.
+
+use super::buttons::{Run, While};
+use super::tables::List;
+use crate::hub::Hub;
+use crate::metrics::Metric;
+
+/// A titled block of a page.
+pub struct Section {
+    pub title: &'static str,
+    pub items: &'static [Item],
+}
+
+pub enum Item {
+    /// A setting, or a reading when atmosd can't change it.
+    Set(Metric, &'static str, &'static str),
+    /// A reading with the buttons that change it, each there while it would do something.
+    With(Metric, &'static str, &'static str, &'static [(While, Run)]),
+    Run(Run),
+    List(List),
+    /// Opens another page.
+    Link(Hub),
+    Note(&'static str),
+    /// How a metric went over time.
+    Chart(Metric, &'static str),
+    /// Something with a drawing of its own, and the metrics it shows.
+    Draw(Drawing, &'static [Metric]),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Drawing {
+    Vitals,
+    /// Whether anything needs attention. It is always there, so that nothing moves once it is known.
+    Wellness,
+    Quick,
+    Favorites,
+    Threads,
+    Memory,
+    Span,
+    Desktop,
+    Themes,
+    Wallpapers,
+    /// The sets of app icons.
+    IconSets,
+    Accents,
+    Machine,
+    /// How the displays sit beside each other, where there are several.
+    Arrangement,
+}
+
+impl Drawing {
+    /// What is chosen in it, what that is called, and the key of where that is.
+    pub(super) fn chooses(self) -> Option<(Metric, &'static str, &'static str)> {
+        Some(match self {
+            Drawing::Themes => (Metric::AppearanceTheme, "Theme", "themes"),
+            Drawing::Wallpapers => (Metric::AppearanceWallpaper, "Wallpaper", "wallpapers"),
+            Drawing::IconSets => (Metric::AppearanceIcons, "App icons", "icon-sets"),
+            Drawing::Accents => (Metric::AppearanceAccent, "Accent color", Metric::AppearanceAccent.name()),
+            _ => return None,
+        })
+    }
+}
+
+pub(super) const fn set(metric: Metric, label: &'static str, hint: &'static str) -> Item {
+    Item::Set(metric, label, hint)
+}
+
+pub(super) const fn with(
+    metric: Metric,
+    label: &'static str,
+    hint: &'static str,
+    runs: &'static [(While, Run)],
+) -> Item {
+    Item::With(metric, label, hint, runs)
+}
+
+impl Item {
+    /// What tells it apart on its page, and names its element.
+    pub fn key(&self) -> String {
+        match self {
+            Item::Set(metric, ..) | Item::With(metric, ..) => metric.name().into(),
+            Item::Run(run) => run.call().key(),
+            Item::List(list) => format!("list {}", list.table().map_or("own", Metric::name)),
+            Item::Link(hub) => format!("open-{}", hub.slug()),
+            Item::Note(text) => format!("note {}", text.chars().take(24).collect::<String>()),
+            Item::Chart(metric, _) => format!("chart {}", metric.name()),
+            Item::Draw(drawing, _) => format!("draw {drawing:?}"),
+        }
+    }
+
+    /// The list that it is, if its rows may change places from one reading to the next. Long ones
+    /// are in the order of their names.
+    pub fn reorders(&self) -> Option<&List> {
+        if let Item::List(list) = self { Some(list).filter(|list| !list.long && list.table().is_some()) } else { None }
+    }
+
+    /// The metrics it shows.
+    pub fn metrics(&self) -> &[Metric] {
+        match self {
+            Item::Set(metric, ..) | Item::With(metric, ..) | Item::Chart(metric, _) => std::slice::from_ref(metric),
+            Item::List(list) => list.metrics,
+            Item::Draw(_, metrics) => metrics,
+            Item::Run(_) | Item::Link(_) | Item::Note(_) => &[],
+        }
+    }
+
+    /// The buttons it can have.
+    pub fn runs(&self) -> Vec<&Run> {
+        match self {
+            Item::Run(run) => vec![run],
+            Item::With(.., runs) => runs.iter().map(|(_, run)| run).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Drawn on the page itself, not as a row of a card.
+    pub fn free(&self) -> bool {
+        matches!(self, Item::Draw(..) | Item::Chart(..))
+    }
+}

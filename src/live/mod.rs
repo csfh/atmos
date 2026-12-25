@@ -1,0 +1,209 @@
+//! Per-frame upkeep: atmosd is asked for what the open page shows, and what it sent is taken in.
+
+mod moments;
+mod samples;
+mod scrolling;
+#[cfg(test)]
+mod tests;
+
+use std::time::Duration;
+
+use rune::{Spring, Tx};
+
+pub use samples::{RECENT, STEP};
+pub use scrolling::with_results;
+
+use crate::metrics::{AppearanceColorsRow, AtmosTrialsRow, Metric, State};
+use crate::pages;
+use crate::state::{AppState, Pages};
+use crate::ui::{charts, page};
+use moments::{age, beat, calmed, copied, gone, known, listening, nudged, tips_cooled};
+use samples::sample;
+use scrolling::{carry, follow, hold, land, resume, reveal, steady_page, waiting};
+
+/// What arrives within these seconds after a page was opened is just there, and what a placeholder
+/// stood for always is. Fading it in would take longer than reading it did.
+const AT_ONCE: f64 = 0.2;
+
+/// What the page made room for leaves faster than it came.
+const LEAVES: Spring = Spring::new(0.2, 0.0);
+
+/// Rune's poll hook. Says whether the view changed.
+pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    s.dropped = false;
+    // It was drawn once by now.
+    let fetched = std::mem::take(&mut s.fetching);
+    let called = s.follow_call();
+    if called || fetched {
+        tx.instant();
+        s.alarm.wake_after(tx, Duration::ZERO);
+    }
+    if s.titled != Some(s.active_hub) {
+        s.titled = Some(s.active_hub);
+        s.opened_at = clock;
+        tx.instant();
+        tx.set_title(format!("{} – Atmos", s.active_hub.label()));
+    }
+    let room = s.room.get();
+    if s.room_before.is_some() && s.room_before != room {
+        hold(s, tx);
+    }
+    s.room_before = room;
+    reveal(s, tx);
+    if s.pages_shown.get() == Some(Pages::Folded) && !s.search_open {
+        // The field left with the focus, and Rune only takes it from one that is there.
+        s.search.focused = false;
+    }
+    if let Some(menu) = &s.editing {
+        let edit = if menu.field == "search" { Some(&s.search) } else { s.fields.get(&menu.field) };
+        // It goes with the keyboard, and with its field.
+        if !edit.is_some_and(|edit| edit.focused) {
+            s.editing = None;
+        }
+    }
+    if let Some((title, asks, call)) = s.wants_file.take() {
+        s.with_file(&title, asks, call, tx);
+    }
+    let near = std::mem::take(&mut s.near);
+    s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
+    s.metrics.watch(&s.followed_metrics());
+    s.metrics.follow_charts(&pages::charts(s.active_hub, s.span), clock);
+    let asked = s.metrics.table::<AtmosTrialsRow>().len();
+    let changed = s.metrics.receive();
+    if changed {
+        let colors = Some(s.palette());
+        if std::mem::replace(&mut s.painted, colors).is_some_and(|before| Some(before) != colors) {
+            // Another theme is there at once. Halfway from dark to light, the text would be as gray as the page.
+            tx.settle();
+        }
+        remember(s);
+        if s.note_logged() {
+            s.metrics.watch(&s.followed_metrics());
+        }
+        let had = s.above.clone();
+        s.look_again();
+        s.hold_rows();
+        steady_page(s, had, tx);
+        let trials = s.metrics.table::<AtmosTrialsRow>();
+        s.metrics.forget_trials(&trials);
+        // On their way to other places, rows would lie over each other and over the one that leaves.
+        let moved = s.rows_changed();
+        if s.metrics.awaited || moved || clock - s.opened_at < AT_ONCE {
+            tx.instant();
+        } else if trials.len() < asked {
+            tx.motion(LEAVES);
+        }
+    }
+    s.scrolled_before = s.scrolled.get()[0];
+    s.note_wallpaper();
+    measure(s);
+    let landed = land(s);
+    calmed(s, clock, tx);
+    let sought = s.seek();
+    if sought {
+        // The focus goes on to the row with the next frame.
+        s.alarm.wake_after(tx, Duration::ZERO);
+    }
+    follow(s, tx);
+    resume(s, tx);
+    let carried = carry(s, clock, tx);
+    let sampled = sample(s);
+    let aged = age(s, clock, tx);
+    let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
+    let added = s.show_added(clock);
+    if let Some(row) = &added {
+        tx.scroll_into_view(row.clone());
+    }
+    let (told, next) = s.tell(clock);
+    if let Some(seconds) = next {
+        s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
+    }
+    let copied = copied(s, clock, tx);
+    let cooled = tips_cooled(s, clock, tx);
+    let gone = gone(s, clock, tx);
+    let nudged = nudged(s, clock, tx);
+    let known = known(s, clock, tx);
+    let (read, next) = s.metrics.settle_asked();
+    if let Some(left) = next {
+        s.alarm.wake_after(tx, left);
+    }
+    let listening = listening(s, clock, tx);
+    let beaten = beat(s, clock, tx);
+    // The bar that asks whether to keep a change counts down.
+    let counting = !s.metrics.table::<AtmosTrialsRow>().is_empty();
+    if counting {
+        s.alarm.wake_after(tx, Duration::from_millis(500));
+    }
+    changed
+        || called
+        || fetched
+        || carried
+        || sampled
+        || aged
+        || settled
+        || told
+        || copied
+        || cooled
+        || gone
+        || nudged
+        || known
+        || read
+        || listening
+        || beaten
+        || counting
+        || landed
+        || sought
+        || added.is_some()
+}
+
+/// Remembers the room that the lists of the page take, once for each time it is opened.
+fn measure(s: &mut AppState) {
+    let read = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
+        let now = s.metrics.get(metric);
+        match now.state {
+            State::Ok => Some((metric, pages::lacks(s, metric).map(Into::into))),
+            State::Unavailable => Some((metric, now.reason.clone())),
+            _ => None,
+        }
+    });
+    let read: Vec<_> = read.collect();
+    s.prefs.remember_missing(read.into_iter());
+    // Some lists are made of several readings.
+    let whole = waiting(s, s.active_hub) == 0;
+    // One that couldn't be read will take another room the next time.
+    let read = |s: &AppState, table| {
+        !s.metrics.is_dated(table) && matches!(s.metrics.get(table).state, State::Ok | State::Unavailable)
+    };
+    let new: Vec<_> = page::lists(s.active_hub)
+        .filter(|_| whole)
+        .filter(|(key, table, _)| !s.measured.contains(key) && read(s, *table))
+        .map(|(key, _, room)| (key, room(s)))
+        .collect();
+    let legends: Vec<_> = pages::charts(s.active_hub, s.span)
+        .iter()
+        .filter_map(|chart| charts::legend(s, chart.metric))
+        .filter(|(key, room)| s.prefs.lists.get(key) != Some(room))
+        .collect();
+    if !legends.is_empty() {
+        s.prefs.remember_lists(legends);
+    }
+    if !new.is_empty() {
+        s.measured.extend(new.iter().map(|(key, _)| key.clone()));
+        s.prefs.remember_lists(new);
+    }
+}
+
+/// Keeps what the next start needs: the size of the text, the corners, and the theme.
+fn remember(s: &mut AppState) {
+    if let Some(size) = s.metrics.number(Metric::AppearanceTextSize) {
+        s.prefs.remember_text_size(size);
+    }
+    if let Some(px) = s.metrics.number(Metric::WindowsRounding) {
+        s.prefs.remember_rounding(px);
+    }
+    let colors = s.metrics.table::<AppearanceColorsRow>();
+    if !colors.is_empty() {
+        let used = |name: &str| matches!(name, "background" | "foreground" | "accent");
+        s.prefs.remember_colors(colors.into_iter().filter(|c| used(&c.name)).map(|c| (c.name, c.value)).collect());
+    }
+}

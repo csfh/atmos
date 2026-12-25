@@ -1,0 +1,11 @@
+%NAME%
+linux
+
+%VERSION%
+7.3.10-1
+
+%DESC%
+The Linux kernel and modules
+
+%ARCH%
+x86_64

@@ -3,13 +3,13 @@
 use std::rc::Rc;
 
 use super::changes::bare;
-use super::{entries, head, storage};
+use super::{entries, head, joined, storage};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
     HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State, SystemChannelsRow,
 };
-use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick};
+use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick, capital};
 use crate::state::{AppState, Field};
 
 /// What starts the server that agents talk to.
@@ -234,8 +234,19 @@ pub fn updates(s: &AppState) -> Vec<Entry> {
             true => format!("{} → {}", r.version, r.available),
             false => format!("{old} → {new}"),
         });
-        if r.restart == Some(true) { entry.detail("Needs a restart to take effect") } else { entry }
+        let restart = if r.restart == Some(true) { "Needs a restart" } else { "" };
+        entry.detail(joined(&[restart, &described(&r.name, r.about.as_deref().unwrap_or_default())]))
     })
+}
+
+/// What a package says it is, unless that is only its name once more. Some begin in small letters.
+fn described(name: &str, about: &str) -> String {
+    let first = about.split_whitespace().next().unwrap_or_default();
+    if about.eq_ignore_ascii_case(name) {
+        return String::new();
+    }
+    // Names such as eBPF, and its own, are written as they are.
+    if first != name && first.chars().all(|c| c.is_ascii_lowercase()) { capital(about) } else { about.into() }
 }
 
 pub fn packages(s: &AppState) -> Vec<Entry> {
@@ -244,8 +255,9 @@ pub fn packages(s: &AppState) -> Vec<Entry> {
         let size = if r.size > 0.0 { storage(r.size) } else { String::new() };
         let remove =
             Button::run("Remove", Call::new(Action::SoftwareRemove).with("name", r.name.clone())).of("the package");
+        let about = described(&r.name, &r.about);
         Entry::new(r.name.clone(), r.name)
-            .about(r.about)
+            .detail(about)
             .version(version(&r.version))
             .amount(size)
             .weight(r.size)

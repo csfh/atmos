@@ -62,14 +62,18 @@ fn versions_and_disks_are_told_plainly() {
         row("new", "1:4.6.1-1", "1:4.6.2-1"),
         row("rebuilt", "1:7.3.10-4", "1:7.3.10-5"),
         row("renumbered", "5.0-1", "1:5.0-1"),
-        json!({"name": "linux", "version": "1-1", "available": "2-1", "restart": true}),
+        json!({"name": "linux", "version": "1-1", "available": "2-1", "restart": true, "about": "The Linux kernel"}),
+        json!({"name": "mise", "version": "1-1", "available": "2-1", "about": "dev tools"}),
+        json!({"name": "fzf", "version": "1-1", "available": "2-1", "about": "fzf finds files"}),
+        json!({"name": "bpf", "version": "1-1", "available": "2-1", "about": "eBPF tools"}),
     ];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::SoftwareUpdates, serde_json::from_value(table).unwrap());
     let values: Vec<_> = updates(&s).into_iter().map(|entry| entry.value).collect();
-    assert_eq!(values, ["4.6.1 → 4.6.2", "7.3.10-4 → 7.3.10-5", "5.0-1 → 1:5.0-1", "1 → 2"]);
+    assert_eq!(values[..4], ["4.6.1 → 4.6.2", "7.3.10-4 → 7.3.10-5", "5.0-1 → 1:5.0-1", "1 → 2"]);
     let details: Vec<_> = updates(&s).into_iter().map(|entry| entry.detail).collect();
-    assert_eq!(details, ["", "", "", "Needs a restart to take effect"]);
+    assert_eq!(details[..4], ["", "", "", "Needs a restart · The Linux kernel"]);
+    assert_eq!(details[4..], ["Dev tools", "fzf finds files", "eBPF tools"]);
 }
 
 #[test]

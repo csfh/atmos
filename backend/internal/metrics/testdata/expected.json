@@ -170,7 +170,7 @@
   "services.system": {"rows":[{"about":"Broken","at_start":false,"can_enable":false,"failed":true,"name":"sys-bad.service","running":false,"state":"failed"},{"about":"Fine","at_start":true,"can_enable":true,"failed":false,"name":"sys-ok.service","running":true,"state":"running"},{"about":"","at_start":false,"can_enable":true,"failed":false,"name":"sys-off.service","running":false,"state":"not running"}]},
   "services.user": {"rows":[{"about":"Broken","at_start":false,"can_enable":false,"failed":true,"name":"usr-bad.service","running":false,"state":"failed"},{"about":"Fine","at_start":true,"can_enable":true,"failed":false,"name":"usr-ok.service","running":true,"state":"running"},{"about":"","at_start":false,"can_enable":true,"failed":false,"name":"usr-off.service","running":false,"state":"not running"}]},
   "software.packages": {"rows":[{"about":"Themes : and more","name":"aether","size":24576,"source":"Built or AUR","version":"5.1"},{"about":"Paint","name":"org.x.Paint","size":474700000,"source":"Flatpak","version":"2.0"},{"about":"Compression library","name":"zlib","size":1572864,"source":"Omarchy or Arch","version":"1.3-1"}]},
-  "software.updates": {"rows":[{"available":"7.3.11-1","name":"linux","version":"7.3.10-1"}]},
+  "software.updates": {"rows":[{"about":"The Linux kernel and modules","available":"7.3.11-1","name":"linux","version":"7.3.10-1"}]},
   "system.automatic_updates": {"values":{"":false}},
   "system.channel": {"values":{"":"stable"}},
   "system.channels": {"rows":[{"id":"stable","on":true},{"id":"rc","on":false},{"id":"edge","on":false}]},

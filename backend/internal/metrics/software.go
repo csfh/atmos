@@ -23,8 +23,11 @@ func init() {
 	// checkupdates downloads the package lists, so rarely, and when packages have changed.
 	Register(Table{
 		Name: "software.updates", On: Every(time.Hour), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("version"), TextColumn("available"), FlagColumn("restart").Optional()},
-		Read:    func(h *Host) ([]Row, error) { return updates(h, false) }, Within: 45 * time.Second, Follows: packageFolder,
+		Columns: []Column{
+			TextColumn("name"), TextColumn("version"), TextColumn("available"),
+			FlagColumn("restart").Optional(), TextColumn("about").Optional(),
+		},
+		Read: func(h *Host) ([]Row, error) { return updates(h, false) }, Within: 45 * time.Second, Follows: packageFolder,
 	})
 	// All that is watched is read again after an action, so the list shows what this found.
 	Offer(Action{Name: "software.check_updates", Run: func(h *Host, _ Args) (string, error) {
@@ -173,7 +176,21 @@ func updates(h *Host, again bool) ([]Row, error) {
 	if err != nil {
 		return nil, notLooked(err)
 	}
-	return listed(out, restarters(h)), nil
+	rows := listed(out, restarters(h))
+	for _, row := range rows {
+		if about := packageAbout(h, row["name"].(string), row["version"].(string)); about != "" {
+			row["about"] = about
+		}
+	}
+	return rows, nil
+}
+
+// packageAbout is what an installed package says it is, or "" if that can't be told.
+func packageAbout(h *Host, name, version string) string {
+	text, _ := h.Text(packageFolder + "/" + name + "-" + version + "/desc")
+	_, after, _ := strings.Cut("\n"+text, "\n%DESC%\n")
+	about, _, _ := strings.Cut(after, "\n")
+	return strings.TrimSpace(about)
 }
 
 // listed reads what checkupdates prints. Those of `restarts` take effect after a restart.

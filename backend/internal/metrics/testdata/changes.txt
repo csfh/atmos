@@ -154,6 +154,14 @@ $ omarchy-bluetooth-power off
 
 ## capture.recording_sound desktop
 
+## capture.recording_webcam small
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "capture.recording_webcam": "small"
+  +}
+
+## capture.recording_webcam none
+
 ## capture.screenshot_format jpg
 /home/user/.config/atmos/atmosd.json
   +{

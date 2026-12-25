@@ -34,7 +34,7 @@ var changes = []change{
 	{"bar.background", "none"}, {"bar.position", "top"}, {"bar.visible", false}, {"bar.height", 28.0}, {"bar.width", 40.0}, {"bar.clock", "HH:mm"}, {"bar.clock_side", "HH\nmm"},
 	{"dock.background", "glassy"}, {"dock.position", "left"}, {"dock.visibility", "off"}, {"dock.apps", "firefox, org.x.Paint"}, {"dock.apps", ""},
 	{"battery.charge_limit", false}, {"bluetooth.powered", false},
-	{"capture.recording_folder", "~/Clips"}, {"capture.recording_format", "webm"}, {"capture.recording_sound", "both"}, {"capture.recording_sound", "desktop"}, {"capture.screenshot_format", "jpg"}, {"capture.screenshot_folder", "/data/shots"},
+	{"capture.recording_folder", "~/Clips"}, {"capture.recording_format", "webm"}, {"capture.recording_sound", "both"}, {"capture.recording_sound", "desktop"}, {"capture.recording_webcam", "small"}, {"capture.recording_webcam", "none"}, {"capture.screenshot_format", "jpg"}, {"capture.screenshot_folder", "/data/shots"},
 	{"defaults.agent", "pi"}, {"defaults.agent", "local"}, {"defaults.browser", "chromium"}, {"defaults.editor", "nvim"}, {"defaults.terminal", "foot"},
 	{"displays.brightness", 40.0}, {"displays.night_light", false}, {"displays.night_light_temperature", 3500.0},
 	{"idle.dim", 120.0}, {"idle.lock", 900.0}, {"idle.screensaver", 0.0}, {"idle.screensaver_enabled", true}, {"idle.stay_awake", false}, {"idle.suspend", 1800.0}, {"idle.suspend_in_menu", false},

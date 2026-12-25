@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "f48dae1bcdea";
+pub const CATALOGUE: &str = "ae3aa782a95c";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -119,6 +119,8 @@ pub enum Metric {
     CaptureRecordingSound,
     /// `capture.recording_time`, a timeseries
     CaptureRecordingTime,
+    /// `capture.recording_webcam`, a choice
+    CaptureRecordingWebcam,
     /// `capture.screenshot_folder`, a text
     CaptureScreenshotFolder,
     /// `capture.screenshot_format`, a choice
@@ -502,6 +504,7 @@ impl Metric {
         Metric::CaptureRecordingFormat,
         Metric::CaptureRecordingSound,
         Metric::CaptureRecordingTime,
+        Metric::CaptureRecordingWebcam,
         Metric::CaptureScreenshotFolder,
         Metric::CaptureScreenshotFormat,
         Metric::CpuFrequency,
@@ -706,6 +709,7 @@ impl Metric {
             Metric::CaptureRecordingFormat => "capture.recording_format",
             Metric::CaptureRecordingSound => "capture.recording_sound",
             Metric::CaptureRecordingTime => "capture.recording_time",
+            Metric::CaptureRecordingWebcam => "capture.recording_webcam",
             Metric::CaptureScreenshotFolder => "capture.screenshot_folder",
             Metric::CaptureScreenshotFormat => "capture.screenshot_format",
             Metric::CpuFrequency => "cpu.frequency",
@@ -911,6 +915,7 @@ impl Metric {
             Metric::CaptureRecordingFormat => Kind::Choice,
             Metric::CaptureRecordingSound => Kind::Choice,
             Metric::CaptureRecordingTime => Kind::Timeseries,
+            Metric::CaptureRecordingWebcam => Kind::Choice,
             Metric::CaptureScreenshotFolder => Kind::Text,
             Metric::CaptureScreenshotFormat => Kind::Choice,
             Metric::CpuFrequency => Kind::Timeseries,
@@ -1097,6 +1102,7 @@ impl Metric {
                 | Metric::CaptureRecordingFolder
                 | Metric::CaptureRecordingFormat
                 | Metric::CaptureRecordingSound
+                | Metric::CaptureRecordingWebcam
                 | Metric::CaptureScreenshotFolder
                 | Metric::CaptureScreenshotFormat
                 | Metric::DefaultsAgent
@@ -1257,6 +1263,7 @@ impl Metric {
             Metric::CaptureRecordingFormat => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingSound => Some(Duration::from_millis(2000)),
             Metric::CaptureRecordingTime => Some(Duration::from_millis(1000)),
+            Metric::CaptureRecordingWebcam => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFormat => Some(Duration::from_millis(2000)),
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
@@ -1411,6 +1418,7 @@ impl Metric {
             Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
             Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
             Metric::CaptureRecordingSound => Some(&["none", "desktop", "microphone", "both"]),
+            Metric::CaptureRecordingWebcam => Some(&["none", "small", "medium", "large"]),
             Metric::CaptureScreenshotFormat => Some(&["png", "jpg", "webp"]),
             Metric::DockBackground => Some(&["auto", "none", "glassy"]),
             Metric::DockPosition => Some(&["top", "bottom", "left", "right"]),

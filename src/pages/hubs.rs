@@ -416,6 +416,7 @@ page! { CAPTURE
             (While::Is(true), run(Action::CaptureStop, "Stop recording", "", "Stop")),
         ]),
         set(M::CaptureRecordingSound, "Recording sound", "Desktop is the sound that your programs play."),
+        set(M::CaptureRecordingWebcam, "Webcam picture", "Shown in the bottom right corner of recordings."),
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
         set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]

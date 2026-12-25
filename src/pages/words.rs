@@ -131,6 +131,7 @@ pub fn option_label(metric: Metric, value: &str) -> String {
         (Metric::DockVisibility, "off") => "Never".into(),
         (Metric::CaptureScreenshotFormat, "webp") => "WebP".into(),
         (Metric::CaptureRecordingSound, "both") => "Desktop and microphone".into(),
+        (Metric::CaptureRecordingWebcam, "none") => "Off".into(),
         (Metric::CaptureRecordingFormat, "webm") => "WebM".into(),
         (Metric::CaptureScreenshotFormat | Metric::CaptureRecordingFormat, _) => value.to_uppercase(),
         _ => titled(value),

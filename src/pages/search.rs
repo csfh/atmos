@@ -193,6 +193,7 @@ const ALSO: &[(&str, &str)] = &[
     ("capture.screenshot_folder", "folder directory save location"),
     ("capture.recording_folder", "folder directory save location"),
     ("capture.screenshot_format", "jpg jpeg webp"),
+    ("capture.recording_webcam", "camera face video"),
     ("capture.recording_sound", "audio microphone mic voice silent mute without no missing"),
     ("capture.recording_format", "mkv webm gif"),
     ("network.connection", "ethernet lan cable wired link speed"),
@@ -1565,7 +1566,7 @@ mod tests {
             assert!(found.iter().take(4).any(|f| (f.hub, f.label) == (hub, label)), "{query}: {found:?}");
         }
         // What isn't here isn't taken for something else.
-        for query in ["printer", "webcam", "hotspot", "camera", "gps", "lid", "ping", "mail"] {
+        for query in ["printer", "hotspot", "gps", "lid", "ping", "mail"] {
             assert!(find(query).is_empty(), "{query}: {:?}", find(query));
         }
     }

@@ -40,6 +40,16 @@ func init() {
 		Read:  recordingSound,
 		Write: func(h *Host, v string) error { return setOwn(h, "capture.recording_sound", v, "desktop") },
 	})
+	Register(Choice{
+		Name: "capture.recording_webcam", Options: []string{"none", "small", "medium", "large"}, On: Every(polled), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			if !hasWebcam(h) {
+				return "", Absent("no webcam")
+			}
+			return recordingWebcam(h)
+		},
+		Write: func(h *Host, v string) error { return setOwn(h, "capture.recording_webcam", v, "none") },
+	})
 	Offer(Action{Name: "capture.screenshot", Takes: []Column{TextColumn("area")}, Run: func(h *Host, a Args) (string, error) {
 		if !slices.Contains([]string{"smart", "region", "windows", "fullscreen"}, a.Text("area")) {
 			return "", fmt.Errorf("there is no %q", a.Text("area"))
@@ -56,12 +66,20 @@ func init() {
 		if err != nil {
 			return "", err
 		}
+		webcam, err := recordingWebcam(h)
+		if err != nil {
+			return "", err
+		}
 		var args []string
 		if sound == "desktop" || sound == "both" {
 			args = append(args, "--with-desktop-audio")
 		}
 		if sound == "microphone" || sound == "both" {
 			args = append(args, "--with-microphone-audio")
+		}
+		// Without one, Omarchy says so and records the rest.
+		if webcam != "none" {
+			args = append(args, "--with-webcam", "--webcam-size="+webcam)
 		}
 		if a.Flag("fullscreen") {
 			args = append(args, "--fullscreen")
@@ -96,6 +114,24 @@ func init() {
 // setting for it.
 func recordingSound(h *Host) (string, error) {
 	return own(h, "capture.recording_sound", "desktop")
+}
+
+// recordingWebcam is how large the webcam is shown in recordings started from here, for which Omarchy has no
+// setting either.
+func recordingWebcam(h *Host) (string, error) {
+	return own(h, "capture.recording_webcam", "none")
+}
+
+// hasWebcam asks what udev noted of each video device, as opening one can switch its light on. A webcam mostly has
+// several, and only some have a picture.
+func hasWebcam(h *Host) bool {
+	const devices = "/sys/class/video4linux"
+	all, _ := h.List(devices)
+	return slices.ContainsFunc(all, func(name string) bool {
+		number, _ := h.Text(devices + "/" + name + "/dev")
+		noted, _ := h.Text("/run/udev/data/c" + strings.TrimSpace(number))
+		return strings.Contains(noted, ":capture:")
+	})
 }
 
 // openFolder shows a folder in the user's file manager. Those of captures are made with the first one.

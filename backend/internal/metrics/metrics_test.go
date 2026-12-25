@@ -1214,6 +1214,8 @@ func TestRecordingSound(t *testing.T) {
 	for setting, want := range map[string]string{
 		"": desktop, `{"capture.recording_sound": "none"}`: "", `{"capture.recording_sound": "microphone"}`: microphone,
 		`{"capture.recording_sound": "both"}`: desktop + microphone, "{broken": "refused",
+		`{"capture.recording_webcam": "large"}`:                                   desktop + " --with-webcam --webcam-size=large",
+		`{"capture.recording_webcam": "none", "capture.recording_sound": "none"}`: "",
 	} {
 		root := t.TempDir()
 		h := metric.NewHost(root, time.Now())
@@ -1236,6 +1238,31 @@ func TestRecordingSound(t *testing.T) {
 		ran := strings.Join(h.Did(), "\n")
 		if !strings.HasSuffix(ran, "omarchy-capture-screenrecording"+want) {
 			t.Errorf("%s: ran %q, want%s", setting, ran, want)
+		}
+	}
+}
+
+// Only what has a picture is a webcam, and none is opened to find out.
+func TestHasWebcam(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	for _, step := range []struct {
+		device, noted string
+		want          bool
+	}{{"", "", false}, {"0", "E:ID_V4L_CAPABILITIES=:\n", false}, {"1", "", false}, {"2", "E:ID_V4L_CAPABILITIES=:capture:\n", true}} {
+		if step.device != "" {
+			for file, text := range map[string]string{"sys/class/video4linux/video" + step.device + "/dev": "81:" + step.device + "\n", "run/udev/data/c81:" + step.device: step.noted} {
+				file = filepath.Join(root, file)
+				if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if got := hasWebcam(h.Fresh()); got != step.want {
+			t.Errorf("with device %q: %t", step.device, got)
 		}
 	}
 }

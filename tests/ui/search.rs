@@ -1213,7 +1213,7 @@ fn names_are_found_as_they_are_now() {
     install(&mut s, &["Spotify", "Firefox"]);
     assert_eq!(found(&mut s, "firefox"), ["Firefox"]);
     // What isn't there is nothing else.
-    for query in ["webcam", "printer", "clipboard", "kubernetes"] {
+    for query in ["hotspot", "printer", "clipboard", "kubernetes"] {
         assert!(found(&mut s, query).is_empty(), "{query}: {:?}", s.found().len());
     }
 }

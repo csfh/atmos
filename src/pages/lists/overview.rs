@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 
-use super::device::volume;
+use super::device::{volume, volumes};
 use super::services::service_title;
 use super::{entries, in_memory, joined, whole};
 use crate::hub::Hub;
@@ -50,6 +50,12 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         // What can't be read on this page isn't counted, and is gone on the next.
         let lasts = r.name.contains(' ');
         let reason = r.reason.replace(" % full", "% full");
+        // Few know which of their files are on which drive.
+        const COPY: &str = " Copy what matters off it soon.";
+        let reason = match reason.strip_suffix(COPY).zip(r.holds.as_deref()) {
+            Some((failing, holds)) => format!("{failing} Back up {} soon.", volumes(holds.lines())),
+            None => reason,
+        };
         let reason = if lasts { capital(&reason) } else { sentence(&format!("Couldn't be read: {reason}")) };
         let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);
         let entry = Entry { leads, ..entry.mark(Mark::Page(page)) };

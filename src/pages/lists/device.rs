@@ -142,16 +142,21 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
     })
 }
 
+/// The names of disks by where each is, for a sentence.
+pub(super) fn volumes<'a>(paths: impl Iterator<Item = &'a str>) -> String {
+    let names = paths.map(|path| match volume(path) {
+        // Of a folder it is only the name that somebody gave it.
+        name if path.ends_with(&format!("/{name}")) => format!("“{name}”"),
+        name => name,
+    });
+    names.collect::<Vec<_>>().join(", ")
+}
+
 pub fn drives(s: &AppState) -> Vec<Entry> {
     let mounted = s.metrics.table::<DisksMountedRow>();
     entries(s, |r: DisksDrivesRow| {
         let on_it = mounted.iter().filter(|disk| disk.drive.as_ref() == Some(&r.device));
-        let names = on_it.map(|disk| match volume(&disk.path) {
-            // Of a folder it is only the name that somebody gave it.
-            name if disk.path.ends_with(&format!("/{name}")) => format!("“{name}”"),
-            name => name,
-        });
-        let names = names.collect::<Vec<_>>().join(", ");
+        let names = volumes(on_it.map(|disk| &*disk.path));
         let contains = if names.is_empty() { names } else { format!("Contains {names}") };
         let temperature = r.temperature.map(|v| Unit::Celsius.format(v)).unwrap_or_default();
         let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();

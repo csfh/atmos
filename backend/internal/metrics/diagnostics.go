@@ -14,7 +14,8 @@ func init() {
 		// The window has their number on every page, and looking takes a while. After a change it is
 		// looked again at once.
 		Name: "diagnostics.problems", On: Every(15 * time.Second), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional()},
+		// What is on a drive is where that is mounted, each on a line.
+		Columns: []Column{TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional(), TextColumn("holds").Optional()},
 		Read:    problems,
 	})
 	Offer(Action{Name: "diagnostics.edit", Takes: []Column{TextColumn("file")}, Run: editProblem})
@@ -58,14 +59,26 @@ func problems(h *Host) ([]Row, error) {
 	}
 	drives, _ := h.Value("disks.drives")
 	all, _ := drives.([]Row)
-	for _, d := range all {
-		if wrong := driveProblem(d); wrong != "" {
-			rows = append(rows, Row{"name": "disk " + d["device"].(string), "reason": wrong})
-		}
-	}
 	mounted, _ := h.Value("disks.mounted")
-	all, _ = mounted.([]Row)
-	for _, m := range all {
+	disks, _ := mounted.([]Row)
+	for _, d := range all {
+		wrong := driveProblem(d)
+		if wrong == "" {
+			continue
+		}
+		row := Row{"name": "disk " + d["device"].(string), "reason": wrong}
+		var holds []string
+		for _, m := range disks {
+			if m["drive"] == d["device"] {
+				holds = append(holds, m["path"].(string))
+			}
+		}
+		if len(holds) > 0 {
+			row["holds"] = strings.Join(holds, "\n")
+		}
+		rows = append(rows, row)
+	}
+	for _, m := range disks {
 		if used := 100 * m["used"].(float64) / m["size"].(float64); used > 95 {
 			rows = append(rows, Row{"name": "disk " + m["path"].(string), "reason": fmt.Sprintf("%.0f %% full", used)})
 		}

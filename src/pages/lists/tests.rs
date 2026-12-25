@@ -1202,3 +1202,25 @@ fn symbols_have_names() {
     }
     assert_eq!(super::symbol_name("ann@example.org"), "");
 }
+
+/// What starts at login says what it is for, and the command only where it doesn't.
+#[test]
+fn startup_apps_say_what_they_are_for() {
+    let row = |id: &str, command: &str, comment: Option<&str>| json!({"id": id, "name": id, "command": command, "icon": "", "on": true, "comment": comment});
+    let rows = [
+        row("Tray", "tray --quiet", Some("Shows print jobs")),
+        row("Folders", "update-folders", None),
+        row("Notes", "notes --hidden", Some("notes")),
+        row("Sync", "sync", None),
+    ];
+    let mut s = AppState::default();
+    s.metrics.put(Metric::AppsStartup, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let said: Vec<_> = startup(&s).into_iter().map(|e| (e.detail.clone(), e.copied().0)).collect();
+    let want = [
+        ("Shows print jobs", "Copy details"),
+        ("update-folders", "Copy command"),
+        ("notes --hidden", "Copy command"),
+        ("", "Copy command"),
+    ];
+    assert_eq!(said, want.map(|(detail, does)| (detail.to_string(), does)));
+}

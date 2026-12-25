@@ -20,7 +20,7 @@ func init() {
 	})
 	Register(Table{
 		Name: "apps.startup", On: EveryAnd(5*time.Second, drawnIcons, ".config/autostart/"), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("command"), TextColumn("icon"), FlagColumn("on")},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("command"), TextColumn("icon"), FlagColumn("on"), TextColumn("comment").Optional()},
 		Read:    startupApps, Within: previewing + previewWithin,
 	})
 	Offer(Action{Name: "apps.open", Takes: []Column{TextColumn("id")}, Run: func(h *Host, a Args) (string, error) {
@@ -295,8 +295,12 @@ func startupApps(h *Host) ([]Row, error) {
 				continue
 			}
 			row := Row{"id": id, "name": cmp.Or(e["Name"], id), "command": e["Exec"], "icon": icons.of(e["Icon"]), "on": !e.yes("Hidden")}
+			if e["Comment"] != "" {
+				row["comment"] = e["Comment"]
+			}
 			if had := by[id]; had != nil && e["Name"] == "" {
-				row["name"], row["command"], row["icon"] = had["name"], had["command"], had["icon"]
+				had["on"] = row["on"]
+				row = had
 			}
 			by[id] = row
 		}

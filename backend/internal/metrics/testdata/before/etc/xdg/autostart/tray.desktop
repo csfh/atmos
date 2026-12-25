@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Tray
+Comment=Shows print jobs
 Exec=tray
 
 [Desktop Action new]

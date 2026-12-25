@@ -72,6 +72,7 @@ func TestAServiceSaysWhyItFailed(t *testing.T) {
 		{"stop", "Job for a.service canceled.", "a did not stop: systemd gives no reason"},
 		{"start", "Job for a.service failed because of unavailable resources or another system error.", "a did not start: something that it needs is missing"},
 		{"enable", "Access denied", "Access denied"},
+		{"enable", "Failed to enable unit: File '/etc/systemd/system/display-manager.service' already exists and is a symlink to /usr/lib/systemd/system/greetd.service", "only one login screen can start at boot, which is greetd now"},
 	} {
 		if got := unserved(c.verb, "a.service", errors.New(c.said)); got.Error() != c.want {
 			t.Errorf("%q is told as %q, not %q", c.said, got, c.want)

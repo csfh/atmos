@@ -757,6 +757,54 @@ fn only_the_last_change_is_taken_back() {
     assert_eq!(undo(&mut rt).len(), 1, "one that comes after is taken back again");
 }
 
+/// Without its login screen the machine starts with a text login, where there is no Atmos to turn it on again.
+#[test]
+fn turning_off_the_login_screen_asks_first() {
+    let table = |on: bool| -> Reading {
+        let row = json!({"name": "greetd.service", "about": "", "state": "running", "running": true,
+            "failed": false, "at_start": on, "can_enable": true});
+        serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
+    };
+    const SWITCH: &str = "list services.system greetd.service switch";
+    let asks = |rt: &Runtime<AppState>| texts(rt).contains(&"Turn off “Starts at boot” for greetd?".into());
+    let mut s = machine(Hub::Services);
+    s.metrics.put(Metric::ServicesSystem, table(true));
+    let mut rt = app(s, (1040.0, 1200.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    press(&mut rt, SWITCH);
+    assert!(asks(&rt), "{:?}", texts(&rt));
+    assert!(rt.state.metrics.unsent.is_empty());
+    press(&mut rt, "dialog-cancel");
+    assert!(!asks(&rt) && rt.state.metrics.unsent.is_empty());
+
+    press(&mut rt, SWITCH);
+    press(&mut rt, "dialog-accept");
+    let sent = asked(&mut rt);
+    assert_eq!((&sent["key"], &sent["value"]["name"]), (&json!("services.disable"), &json!("greetd.service")));
+    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.put(Metric::ServicesSystem, table(false));
+    rt.invalidate();
+    settle(&mut rt);
+    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["key"], "services.enable", "it can be taken back");
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    settle(&mut rt);
+
+    // It is on now, although its row hasn't been read again. That asks just the same.
+    press(&mut rt, SWITCH);
+    assert!(asks(&rt) && rt.state.metrics.unsent.is_empty());
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt)["key"], "services.disable");
+    rt.state.metrics.answer(1_000_003, Ok(String::new()));
+    settle(&mut rt);
+
+    // Turning it on is no trouble.
+    press(&mut rt, SWITCH);
+    assert!(!asks(&rt));
+    assert_eq!(asked(&mut rt)["key"], "services.enable");
+}
+
 /// The switch of a row is taken back too, whatever its page is, and doesn't make older changes forgotten.
 #[test]
 fn a_switch_of_a_row_is_taken_back() {

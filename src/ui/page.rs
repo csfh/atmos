@@ -668,25 +668,30 @@ fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mu
                 Does::Edit(_) | Does::Copy(_) => {}
             };
         }
-        s.ask(Dialog {
-            title: match &b.title {
-                Some(title) => title.clone(),
-                None if b.confirm.is_none() => format!("{} {about}", b.label),
-                None => format!("{} {about}?", b.label),
-            },
-            body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
-            fields: b.fields.clone(),
-            button: b.label.clone(),
-            danger: b.danger,
-            target: match &b.does {
-                Does::Run(call) => Target::Run(call.clone()),
-                Does::Set(metric, _) => Target::Set(*metric),
-                // These never ask here.
-                Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
-            },
-            step: Step::Asking,
-        });
+        ask_first(s, &about, &b);
     }
+}
+
+/// Opens the dialog of a button, which belongs to `about`.
+fn ask_first(s: &mut AppState, about: &str, b: &Button) {
+    s.ask(Dialog {
+        title: match &b.title {
+            Some(title) => title.clone(),
+            None if b.confirm.is_none() => format!("{} {about}", b.label),
+            None => format!("{} {about}?", b.label),
+        },
+        body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
+        fields: b.fields.clone(),
+        button: b.label.clone(),
+        danger: b.danger,
+        target: match &b.does {
+            Does::Run(call) => Target::Run(call.clone()),
+            Does::Set(metric, _) => Target::Set(*metric),
+            // These never ask here.
+            Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
+        },
+        step: Step::Asking,
+    });
 }
 
 /// A row that opens another page.
@@ -1407,9 +1412,14 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let whole = entry.switch.is_some() && entry.buttons.is_empty() && entry.picks.is_empty() && !troubled;
     let flips = |e: El, key: &str, what: &'static str, on: bool, flip: &Call| {
         let (own, flip, of) = (key.to_string(), flip.clone(), name.to_string());
+        // Only on the way that it asks about.
+        let asks = entry.asks.clone().filter(|b| matches!(&b.does, Does::Run(call) if *call == flip));
         let flip = move |s: &mut AppState| {
             s.note_focus(Some(&own));
-            s.flip(&flip, what, &of);
+            match &asks {
+                Some(asks) => ask_first(s, &of, asks),
+                None => s.flip(&flip, what, &of),
+            }
         };
         switchable(e, p, &format!("{what}: {name}"), on, flip).description(about.clone())
     };

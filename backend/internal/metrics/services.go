@@ -71,11 +71,17 @@ var unitName = regexp.MustCompile(`^[\w@][\w@:.\\-]*\.service$`)
 // jobFailed is how systemctl says that a service didn't do what it was asked.
 var jobFailed = regexp.MustCompile(`^Job for \S+ (?:failed because )?(.+?)\.?$`)
 
+// loginTaken is how systemctl says that another login screen starts with the machine already.
+var loginTaken = regexp.MustCompile(`/display-manager\.service' already exists and is a symlink to \S*/([^/\s]+)\.service`)
+
 // unserved is what systemctl said of a service, in words for people. They name it, as they are also
 // read where it isn't in sight.
 func unserved(verb, name string, err error) error {
 	if err == nil {
 		return nil
+	}
+	if other := loginTaken.FindStringSubmatch(err.Error()); other != nil {
+		return fmt.Errorf("only one login screen can start at boot, which is %s now", other[1])
 	}
 	said := jobFailed.FindStringSubmatch(err.Error())
 	if said == nil {

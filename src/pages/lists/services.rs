@@ -54,22 +54,28 @@ pub(super) fn doing(state: &str) -> String {
     }
 }
 
+/// Those that show the login screen.
+const LOGIN: &[&str] = &["greetd.", "sddm.", "gdm.", "lightdm.", "ly."];
+
+fn is(name: &str, all: &[&str]) -> bool {
+    all.iter().any(|begins| name.starts_with(begins))
+}
+
 /// What else ends with a service, where that is more than anybody would think. It does so too when the service is
 /// started again at once.
 fn ends_with(user: bool, name: &str) -> Option<&'static str> {
     // The desktop itself, what ends it with the login, and the login.
     let desktop: &[&str] = match user {
         true => &["wayland-wm@", "wayland-session-bindpid@"],
-        false => &["user@", "user-runtime-dir@", "greetd.", "sddm.", "gdm.", "lightdm.", "ly."],
+        false => &["user@", "user-runtime-dir@"],
     };
-    let is = |all: &[&str]| all.iter().any(|begins| name.starts_with(begins));
     match () {
-        () if is(desktop) => Some(CLOSES_ALL),
-        () if is(&["dbus-broker.", "dbus."]) => {
+        () if is(name, desktop) || !user && is(name, LOGIN) => Some(CLOSES_ALL),
+        () if is(name, &["dbus-broker.", "dbus."]) => {
             Some("Most programs need this service, and may not work again until you restart the machine.")
         }
         // It can be told to leave them running, which hardly anybody does.
-        () if !user && is(&["docker."]) => {
+        () if !user && is(name, &["docker."]) => {
             Some("All running containers stop. Only those set to restart start again along with Docker.")
         }
         () => None,
@@ -81,26 +87,13 @@ fn ends_with(user: bool, name: &str) -> Option<&'static str> {
 fn starts_with(name: &str) -> Option<&'static str> {
     const ENDS: &[&str] =
         &["systemd-poweroff.", "systemd-halt.", "systemd-reboot.", "systemd-kexec.", "systemd-soft-reboot."];
-    const SCREEN: &[&str] = &[
-        "rescue.",
-        "emergency.",
-        "initrd-",
-        "plymouth-",
-        "omarchy-splash-",
-        "getty@",
-        "console-getty.",
-        "greetd.",
-        "sddm.",
-        "gdm.",
-        "lightdm.",
-        "ly.",
-    ];
-    let is = |all: &[&str]| all.iter().any(|begins| name.starts_with(begins));
+    const SCREEN: &[&str] =
+        &["rescue.", "emergency.", "initrd-", "plymouth-", "omarchy-splash-", "getty@", "console-getty."];
     match () {
-        () if is(ENDS) => {
+        () if is(name, ENDS) => {
             Some("This shuts down or restarts the machine. Every program closes, and unsaved work is lost.")
         }
-        () if is(SCREEN) => Some(
+        () if is(name, SCREEN) || is(name, LOGIN) => Some(
             "This service is meant for when the machine starts or shuts down. It may take over the screen, so save your work first.",
         ),
         () => None,
@@ -181,12 +174,17 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     if !can_enable {
         return entry;
     }
-    entry.switch(
-        // As for the apps, and apart from "Start", which is for now.
-        if user { "Starts at login" } else { "Starts at boot" },
-        at_start,
-        call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable }),
-    )
+    // As for the apps, and apart from "Start", which is for now.
+    let what = if user { "Starts at login" } else { "Starts at boot" };
+    let flip = call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable });
+    // After the next start it is too late to turn it on again here. The switch may be on before its row says so.
+    let asks = (!user && is(&name, LOGIN)).then(|| Button {
+        title: Some(format!("Turn off “{what}” for {title}?")),
+        ..Button::run("Turn off", call(Action::ServicesDisable)).confirm(
+            "The next time the machine starts, you get a text login instead of the desktop. You can turn this on again until then.",
+        )
+    });
+    entry.switch(what, at_start, flip).asks(asks)
 }
 
 pub fn user_services(s: &AppState) -> Vec<Entry> {

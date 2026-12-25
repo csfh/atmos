@@ -276,6 +276,8 @@ impl AppState {
                 match call.action {
                     Action::EnvironmentSet | Action::EnvironmentRemove => self.change_variable(&call),
                     Action::OmafileUse => self.run_on_file(&call),
+                    // What a switch does can be taken back as if it hadn't asked.
+                    _ if dialog.fields.is_empty() => self.run(&call),
                     _ => self.metrics.run(&call),
                 }
                 call.key()

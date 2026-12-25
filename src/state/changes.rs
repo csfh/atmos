@@ -291,7 +291,9 @@ impl AppState {
             let Item::List(list) = item else { return None };
             list.entries(self).iter().find_map(|entry| {
                 let (what, _, flips) = entry.switch.as_ref()?;
-                (flips == call).then(|| (*what, entry.title.clone()))
+                // It shows what was asked for last, before its row has been read again.
+                let ahead = || self.metrics.asked(flips) == Some(flips) && flips.opposite() == *call;
+                (flips == call || ahead()).then(|| (*what, entry.title.clone()))
             })
         })
     }

@@ -13,8 +13,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rune::tok::space;
 use rune::{
-    Color, Curve, Cx, El, Key, KeyEvent, Mods, Phase, PointerButton, ScrollSpec, Side, Spring, Tx, col, el, icon, row,
-    text, text_input,
+    Color, Curve, Cx, El, Key, KeyEvent, Mods, Phase, PointerButton, PointerEvent, ScrollSpec, Side, Spring, Tx, col,
+    el, icon, row, text, text_input,
 };
 
 use crate::hub::{Hub, NavGroup};
@@ -158,7 +158,8 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     };
     let root = el().key("atmos");
     // The pointer takes over from the keyboard, as in menus.
-    let taken_over = |s: &mut AppState, _, _: &mut Tx| {
+    let taken_over = |s: &mut AppState, at: PointerEvent, _: &mut Tx| {
+        s.stir((at.window_x, at.window_y));
         s.ringed = None;
         s.toasts_reached = false;
         s.reached = None;
@@ -168,7 +169,14 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let root = if s.by_keys || s.toasts_reached || s.reached.is_some() || s.ringed.is_some() {
         root.on_pointer_move_local(taken_over)
     } else {
-        root
+        root.on_pointer_move_local(|s: &mut AppState, at: PointerEvent, tx: &mut Tx| {
+            let first = s.stirred.get().is_none();
+            if s.stir((at.window_x, at.window_y)) && first {
+                s.hold_rows();
+            }
+            // Nothing looks different for it.
+            tx.live_only();
+        })
     };
     root.role("window")
         .on_key(note_tab)

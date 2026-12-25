@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::Instant;
 
 use rune::tok::space;
 use rune::{El, Key, KeyEvent, ScrollSpec, Shadow, Side, Transition, Tx, col, el, icon, row, text};
@@ -52,9 +53,13 @@ pub fn page(u: &Ui) -> El {
         // What comes and goes above doesn't move what is read. For what is pressed, see `steady_page`.
         .scroll_anchor()
         .on_scroll_offset({
-            let (scrolled, height) = (u.s.scrolled.clone(), u.s.page_height.clone());
+            let (scrolled, height, stirred) = (u.s.scrolled.clone(), u.s.page_height.clone(), u.s.stirred.clone());
             move |at| {
-                scrolled.set([at.offset[1], at.max[1]]);
+                let [had, end] = scrolled.replace([at.offset[1], at.max[1]]);
+                // Another page, or one that has grown, isn't scrolled by anybody.
+                if (had - at.offset[1]).abs() > 1.0 && end == at.max[1] {
+                    stirred.set(Some(Instant::now()));
+                }
                 height.set(at.viewport[1]);
             }
         })

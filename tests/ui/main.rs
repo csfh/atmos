@@ -27,7 +27,9 @@ use serde_json::{Value as Json, json};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub, view};
 
-fn app(state: AppState, size: (f32, f32)) -> Runtime<AppState> {
+fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
+    // The pointer comes from the corner to where a test first moves it.
+    state.pointer_at.get_or_insert((0.0, 0.0));
     let mut rt = Runtime::new(state, view, size, Env::new(true, 1.0));
     settle(&mut rt);
     rt

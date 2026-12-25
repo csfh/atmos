@@ -560,6 +560,55 @@ fn programs_find_their_order_at_the_second_reading() {
     }
 }
 
+/// A pointer that only happens to be where a page opens holds no rows, and neither do programs stay in an old order
+/// under one that rests. As it moves, they stay.
+#[test]
+fn a_resting_pointer_holds_no_order() {
+    let reading = |at: u64, busy: [f64; 2]| {
+        let row = |(name, cpu)| json!({"pid": name, "name": name, "user": "me", "cpu": cpu, "memory": 1024, "own": true, "parts": 1, "app": "", "icon": ""});
+        let mut all: Vec<_> = ["one", "two"].into_iter().zip(busy).collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        serde_json::from_value(json!({"state": "ok", "at": at, "rows": all.into_iter().map(row).collect::<Vec<_>>()}))
+            .unwrap()
+    };
+    let mut s = machine(Hub::Monitor);
+    s.metrics.put(Metric::SystemProcesses, reading(1, [9.0, 5.0]));
+    let mut rt = app(s, (1040.0, 6000.0));
+    rt.poll = Some(atmos::live::poll);
+    settle(&mut rt);
+    let [x, y, w, h] = rect_of(&rt, "two label");
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    // The window has only now come under it.
+    rt.state.pointer_at = None;
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    let mut at = 1;
+    let mut one_first = |rt: &mut Runtime<AppState>, busy| {
+        at += 1;
+        rt.state.metrics.put(Metric::SystemProcesses, reading(at, busy));
+        rt.invalidate();
+        settle(rt);
+        rect_of(rt, "one label")[1] < rect_of(rt, "two label")[1]
+    };
+    assert!(rt.state.over.is_some());
+    let busiest = [[1.0, 9.0], [9.0, 1.0], [1.0, 9.0], [9.0, 1.0]];
+    assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [false, true, false, true]);
+    // Now it aims.
+    rt.pointer_move(x + 3.0, y);
+    settle(&mut rt);
+    assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [true; 4]);
+    // And rests.
+    let before = std::time::Instant::now() - std::time::Duration::from_secs(11);
+    rt.state.stirred.set(Some(before));
+    assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [false, true, false, true]);
+    rt.pointer_move(x, y);
+    settle(&mut rt);
+    assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [true; 4]);
+    // Another page begins anew.
+    rt.state.open(Hub::Sentinel);
+    assert!(rt.state.stirred.get().is_none());
+}
+
 /// Nor do they leave the keyboard: a program that calms down would drop out of the first 20 with
 /// the focus on its button, and Tab would begin at the top again.
 #[test]
@@ -618,6 +667,7 @@ fn rows_that_come_under_the_pointer_stay_there() {
     let list = atmos::pages::of(Hub::Monitor).iter().find(|section| section.title == "Busiest programs");
     s.over = list;
     assert!(s.over.is_some());
+    s.stirred.set(Some(std::time::Instant::now()));
     let mut read = |names: &[&str]| {
         s.metrics.put(Metric::SystemProcesses, reading(names));
         s.hold_rows();

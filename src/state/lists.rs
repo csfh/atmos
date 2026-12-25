@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use super::AppState;
 use crate::Hub;
@@ -22,9 +23,8 @@ impl AppState {
     /// a place at the end for those that came since. The other lists are free to change.
     pub fn hold_rows(&mut self) {
         let mut had = std::mem::take(&mut self.steady);
-        for item in
-            [self.over, self.reached, self.menu_section()].into_iter().flatten().flat_map(|section| section.items)
-        {
+        let over = self.over.filter(|_| self.stirred.get().is_some());
+        for item in [over, self.reached, self.menu_section()].into_iter().flatten().flat_map(|section| section.items) {
             let Some(list) = item.reorders() else { continue };
             let key = item.key();
             let rows = self.steadied(&key, list.entries(self));
@@ -37,9 +37,21 @@ impl AppState {
         self.above = self.rows_above();
     }
 
+    /// Notes where the pointer is, and says whether it has moved.
+    pub fn stir(&mut self, at: (f32, f32)) -> bool {
+        let moved = self.pointer_at.replace(at).is_some_and(|had| had != at);
+        if moved {
+            self.stirred.set(Some(Instant::now()));
+        }
+        moved
+    }
+
     /// Lets programs under the pointer change places once, at their second reading. The first only says
-    /// what they did for a quarter of a second, which is no order to keep. The keyboard keeps its row.
+    /// what they did for a quarter of a second, which is no order to keep. They do as well while the pointer
+    /// rests: whoever left it there wants to see which are the busiest, and none is ended without being asked
+    /// about. The keyboard keeps its row.
     pub fn look_again(&mut self) {
+        const RESTS: Duration = Duration::from_secs(10);
         const PROGRAMS: Metric = Metric::SystemProcesses;
         let (times, last) = self.looks;
         let at = self.metrics.get(PROGRAMS).at;
@@ -47,7 +59,8 @@ impl AppState {
             return;
         }
         self.looks = (times + 1, at);
-        if times == 1 && self.reached.or(self.menu_section()).is_none() {
+        let rests = self.stirred.get().is_some_and(|at| at.elapsed() >= RESTS);
+        if (times == 1 || rests) && self.reached.or(self.menu_section()).is_none() {
             self.steady.remove(&format!("list {}", PROGRAMS.name()));
         }
     }

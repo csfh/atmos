@@ -219,6 +219,10 @@ pub struct AppState {
     pub rows: Option<lists::Rows>,
     /// How often programs were read since the page was opened, and when they last were.
     pub looks: (usize, i64),
+    /// Where the pointer was seen last, and when it moved or the page was scrolled since that was opened. One that
+    /// only happens to rest where a page opens aims at nothing.
+    pub pointer_at: Option<(f32, f32)>,
+    pub stirred: Rc<Cell<Option<Instant>>>,
     /// The highlighted option of a menu that is searched, which Enter chooses. In any other it is
     /// where it opened, which mostly is what is chosen, until the highlight has moved.
     pub pointed: Option<String>,
@@ -366,6 +370,8 @@ impl Default for AppState {
             steady: BTreeMap::new(),
             rows: None,
             looks: (0, 0),
+            pointer_at: None,
+            stirred: Rc::default(),
             pointed: None,
             word: None,
             fields: BTreeMap::new(),

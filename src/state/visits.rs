@@ -209,6 +209,7 @@ impl AppState {
             (self.over_row, self.above) = (None, None);
             self.steady.clear();
             self.looks = (0, 0);
+            self.stirred.set(None);
             self.first_theme = None;
             self.dark_themes = None;
             self.used_wallpapers.clear();

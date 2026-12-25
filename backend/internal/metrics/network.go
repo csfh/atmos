@@ -145,7 +145,7 @@ func init() {
 	// Tailscale tells nobody when it is switched.
 	Register(Table{
 		Name: "network.vpns", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on")},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on"), TextColumn("needs").Optional()},
 		Read:    vpns,
 	})
 	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Run: switchVPN})
@@ -432,11 +432,21 @@ func switchVPN(h *Host, a Args) (string, error) {
 	id, on := a.Text("id"), a.Flag("on")
 	verb := map[bool]string{true: "up", false: "down"}[on]
 	if id == "tailscale" {
-		// Without an account it would wait for somebody to open the address that it prints.
-		if state, err := tailscaleState(h); on && err == nil && state == "NeedsLogin" {
-			return goesOn, inTerminal(h, "sudo tailscale up")
+		state, err := tailscaleState(h)
+		if on && err != nil && tailscaleStopped(h) {
+			if err := asking(h, "systemctl", "start", tailscaled); err != nil {
+				return "", err
+			}
+			state, _ = tailscaleState(h.Fresh())
 		}
-		_, err := h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
+		switch {
+		case on && state == "NeedsLogin":
+			// It would wait for somebody to open the address that it prints.
+			return goesOn, inTerminal(h, "sudo tailscale up")
+		case on && state == "NeedsMachineAuth":
+			return "", errors.New("this machine has to be approved first, in the admin console of Tailscale")
+		}
+		_, err = h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
 		if err != nil && says(err, "access denied", "operator=", "sudo tailscale") {
 			// Only the administrator may, unless Omarchy set it up.
 			err = h.Admin("tailscale", verb)
@@ -484,6 +494,14 @@ func tailscaleState(h *Host) (string, error) {
 	return tailscale.BackendState, err
 }
 
+const tailscaled = "tailscaled.service"
+
+// tailscaleStopped is whether it says nothing because its service isn't running.
+func tailscaleStopped(h *Host) bool {
+	state, err := unitProperty(h, tailscaled, "ActiveState")
+	return err == nil && state != "active"
+}
+
 func vpns(h *Host) ([]Row, error) {
 	out, err := h.Command("nmcli", "-t", "-f", "UUID,NAME,TYPE,ACTIVE", "connection", "show")
 	if err != nil {
@@ -496,8 +514,16 @@ func vpns(h *Host) ([]Row, error) {
 			rows = append(rows, Row{"id": f[0], "name": f[1], "kind": kind, "on": f[3] == "yes"})
 		}
 	}
-	if state, err := tailscaleState(h); err == nil {
-		rows = append(rows, Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": state == "Running"})
+	if state, err := tailscaleState(h); err == nil || h.Has("tailscale") {
+		row := Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": state == "Running"}
+		needs := map[string]string{"NeedsLogin": "Not signed in", "NeedsMachineAuth": "Not approved yet"}[state]
+		if err != nil && tailscaleStopped(h) {
+			needs = "Not running"
+		}
+		if needs != "" {
+			row["needs"] = needs
+		}
+		rows = append(rows, row)
 	}
 	sortRows(rows, "name", "id")
 	return rows, nil

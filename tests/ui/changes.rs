@@ -1253,3 +1253,21 @@ fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
         assert_eq!(rect_of(&rt, "/list network.vpns 0a")[3], high);
     }
 }
+
+/// A VPN that can't be connected yet says why beside its switch, before anybody tries.
+#[test]
+fn a_vpn_says_what_it_needs() {
+    let mut rt = app(machine(Hub::Network), (560.0, 1600.0));
+    let vpn = |id: &str, name: &str, kind: &str, needs: Json| json!({"id": id, "name": name, "kind": kind, "on": false, "needs": needs});
+    let rows =
+        vec![vpn("tailscale", "Tailscale", "Tailscale", json!("Not signed in")), vpn("0a", "Work", "VPN", Json::Null)];
+    rt.state.metrics.put(Metric::NetworkVpns, Reading { rows, ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    let details = |of: &str| {
+        let row = format!("/list network.vpns {of}/");
+        let all = rt.elements().into_iter().filter(|e| e.path.contains(&row));
+        all.filter_map(|e| Some(plain(&e.text?))).collect::<Vec<_>>()
+    };
+    assert_eq!([details("tailscale"), details("0a")], [["Tailscale", "Not signed in"], ["Work", "VPN"]]);
+}

@@ -1229,13 +1229,15 @@ func TestSwitchingAVPN(t *testing.T) {
 		{"tailscale", true, "", "Stopped", "", "", "tailscale up"},
 		{"tailscale", true, "", "NeedsLogin", goesOn, "", terminal + "sudo tailscale up"},
 		{"tailscale", false, "", "NeedsLogin", "", "", "tailscale down"},
+		{"tailscale", true, "", "NeedsMachineAuth", "", "this machine has to be approved first, in the admin console of Tailscale", ""},
+		{"tailscale", true, "", "off", "", "", "systemctl start tailscaled.service; tailscale up"},
 		{"tailscale", true, "Access denied: checkprefs access denied\n\nUse 'sudo tailscale up'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once.", "Stopped", "", "", "pkexec DIR/tailscale up"},
 	} {
 		dir := t.TempDir()
 		t.Setenv("PATH", dir)
 		put := func(name, script string) {
 			t.Helper()
-			log := "#!/bin/sh\n[ \"$1\" = status ] || echo \"" + name + " $*\" >> " + dir + "/did\n"
+			log := "#!/bin/sh\n[ \"$1\" = status ] || [ \"$1\" = show ] || echo \"" + name + " $*\" >> " + dir + "/did\n"
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(log+script), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -1245,7 +1247,12 @@ func TestSwitchingAVPN(t *testing.T) {
 			fail = "printf '%s\\n' \"" + strings.ReplaceAll(c.fails, "$", "\\$") + "\" >&2\nexit 1\n"
 		}
 		put("nmcli", fail)
-		put("tailscale", `if [ "$1" = status ]; then echo '{"BackendState":"`+c.state+`"}'; exit; fi`+"\n"+fail)
+		answers := "echo '{\"BackendState\":\"" + c.state + "\"}'"
+		if c.state == "off" {
+			answers = "[ -e " + dir + "/up ] && echo '{\"BackendState\":\"Stopped\"}'"
+		}
+		put("tailscale", `if [ "$1" = status ]; then `+answers+"; exit; fi\n"+fail)
+		put("systemctl", `if [ "$1" = show ]; then echo ActiveState=inactive; exit; fi`+"\n: > "+dir+"/up\n")
 		put("pkexec", "")
 		put("systemd-run", "")
 		said, err := switchVPN(metric.NewHost("", time.Now()), metric.Args{"id": c.id, "on": c.on})
@@ -1258,7 +1265,11 @@ func TestSwitchingAVPN(t *testing.T) {
 		}
 		did, _ := os.ReadFile(filepath.Join(dir, "did"))
 		all := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(did), dir, "DIR")), "\n")
-		if last := all[len(all)-1]; c.last != "" && last != c.last {
+		last := all[len(all)-1]
+		if c.state == "off" {
+			last = strings.Join(all, "; ")
+		}
+		if c.last != "" && last != c.last {
 			t.Errorf("%s %v, %q: ran %q", c.id, c.on, c.fails, last)
 		}
 	}
@@ -1296,5 +1307,51 @@ func TestAppsThatTheSystemStarts(t *testing.T) {
 	}
 	if want := map[string]bool{"on": true, "off": false, "gnome": false, "never": false}; !maps.Equal(got, want) {
 		t.Errorf("they start at login: %v, not %v", got, want)
+	}
+}
+
+// Tailscale is listed also while it can't be connected, and says why.
+func TestTailscaleSaysWhatItNeeds(t *testing.T) {
+	const asked = "commands/tailscale status --json --peers=false"
+	for _, c := range []struct {
+		answer, unit string
+		installed    bool
+		listed       bool
+		needs        any
+	}{
+		{`{"BackendState":"Stopped"}`, "", true, true, nil},
+		{`{"BackendState":"NeedsLogin"}`, "", true, true, "Not signed in"},
+		{`{"BackendState":"NeedsMachineAuth"}`, "", true, true, "Not approved yet"},
+		{"", "ActiveState=inactive\n", true, true, "Not running"},
+		{"", "ActiveState=active\n", true, true, nil},
+		{"", "", false, false, nil},
+	} {
+		root := machine(t, "before")
+		if err := os.Remove(filepath.Join(root, asked)); err != nil {
+			t.Fatal(err)
+		}
+		put := func(file, text string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(root, file), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if c.answer != "" {
+			put(asked, c.answer)
+		}
+		if c.unit != "" {
+			put("commands/systemctl show tailscaled.service -p LoadState,ActiveState,UnitFileState", c.unit)
+		}
+		if c.installed {
+			put("usr/bin/tailscale", "")
+		}
+		rows, err := vpns(metric.NewHost(root, time.Now()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(rows, func(r metric.Row) bool { return r["id"] == "tailscale" })
+		if (i >= 0) != c.listed || c.listed && rows[i]["needs"] != c.needs {
+			t.Errorf("%+v: %v", c, rows)
+		}
 	}
 }

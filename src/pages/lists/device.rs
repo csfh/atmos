@@ -152,7 +152,7 @@ pub fn vpns(s: &AppState) -> Vec<Entry> {
     entries(s, |r: NetworkVpnsRow| {
         let flip = Call::new(Action::NetworkVpn).with("id", r.id.clone()).with("on", !r.on);
         let kind = if r.kind == r.name { String::new() } else { r.kind };
-        Entry::new(r.id, r.name).detail(kind).switch("Connected", r.on, flip)
+        Entry::new(r.id, r.name).detail(joined(&[&kind, &r.needs.unwrap_or_default()])).switch("Connected", r.on, flip)
     })
 }
 

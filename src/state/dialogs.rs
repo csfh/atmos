@@ -299,6 +299,9 @@ impl AppState {
                 match call.action {
                     Action::EnvironmentSet | Action::EnvironmentRemove => self.change_variable(&call),
                     Action::AppsAddTerminal | Action::AppsAddWeb => self.add_app(&call),
+                    Action::KeysAddShortcut | Action::KeysChangeShortcut | Action::KeysRemoveShortcut => {
+                        self.change_shortcut(&call);
+                    }
                     Action::OmafileUse => self.run_on_file(&call),
                     // What a switch does can be taken back as if it hadn't asked.
                     _ if dialog.fields.is_empty() => self.run(&call),

@@ -5,7 +5,7 @@ use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosTrialsRow, Call, DisplaysConnectedRow, DockPinnedRow, End,
-    EnvironmentVariablesRow, Metric, To, Value, Work, WorkspacesRulesRow,
+    EnvironmentVariablesRow, KeysShortcutsRow, Metric, To, Value, Work, WorkspacesRulesRow,
 };
 use crate::pages::{self, Item, Pick};
 
@@ -15,6 +15,12 @@ pub struct Arranged {
     pub key: String,
     pub from: Vec<Screen>,
     pub to: Vec<Screen>,
+}
+
+/// A text that a call has for this.
+fn given(call: &Call, which: &str) -> Option<String> {
+    let given = call.args.iter().find(|(name, _)| *name == which)?.1.as_str()?;
+    Some(given.to_string())
 }
 
 impl AppState {
@@ -60,10 +66,6 @@ impl AppState {
     pub(super) fn change_variable(&mut self, call: &Call) {
         /// What a message has room for.
         const SHORT: usize = 40;
-        let given = |call: &Call, which: &str| {
-            let given = call.args.iter().find(|(name, _)| *name == which)?.1.as_str()?;
-            Some(given.to_string())
-        };
         let Some(name) = given(call, "name") else { return self.metrics.run(call) };
         let all = self.metrics.table::<EnvironmentVariablesRow>();
         // A value is only told where it is no secret, as nobody knows of a new one.
@@ -87,8 +89,7 @@ impl AppState {
     /// Adds a web app or a terminal app. To take that back is to uninstall it, which must never hit another app: one that has the
     /// name already makes atmosd refuse this.
     pub(super) fn add_app(&mut self, call: &Call) {
-        let name = call.args.iter().find(|(name, _)| *name == "name").and_then(|(_, name)| name.as_str());
-        let Some(name) = name.map(str::to_string) else { return self.metrics.run(call) };
+        let Some(name) = given(call, "name") else { return self.metrics.run(call) };
         let apps = self.metrics.table::<AppsInstalledRow>();
         let is = |other: &str| other.to_lowercase() == name.to_lowercase();
         if apps.is_empty() || apps.iter().any(|app| is(&app.id) || is(&app.name)) {
@@ -97,6 +98,40 @@ impl AppState {
         let back = Call::new(Action::AppsUninstall).with("id", name.clone());
         let (gone, there) = (format!("{name} is uninstalled"), format!("{name} is added again"));
         self.change_row(&name, (back, gone), (call.clone(), there));
+    }
+
+    /// Adds, changes or removes a shortcut.
+    pub(super) fn change_shortcut(&mut self, call: &Call) {
+        let own = |keys: &str| {
+            let r =
+                self.metrics.table::<KeysShortcutsRow>().into_iter().find(|r| r.keys == keys && r.command.is_some());
+            r.map(|r| (r.does, r.command.unwrap_or_default()))
+        };
+        let filled = |call: Call, keys: &str, (name, command): &(String, String)| {
+            call.with("keys", keys).with("name", name.clone()).with("command", command.clone())
+        };
+        // They may be typed in any way. The list has them in one.
+        let keys = given(call, "keys").and_then(|typed| pages::combination(&typed));
+        let back = keys.and_then(|keys| match call.action {
+            Action::KeysAddShortcut => {
+                let name = given(call, "name")?;
+                Some((Call::new(Action::KeysRemoveShortcut).with("keys", keys), name, ["is removed", "is added again"]))
+            }
+            Action::KeysChangeShortcut => {
+                let was = given(call, "was")?;
+                let had = own(&was)?;
+                let back = filled(Call::new(Action::KeysChangeShortcut).with("was", keys), &was, &had);
+                Some((back, had.0, ["is as it was", "is changed again"]))
+            }
+            _ => {
+                let had = own(&keys)?;
+                let back = filled(Call::new(Action::KeysAddShortcut), &keys, &had);
+                Some((back, had.0, ["is added again", "is removed"]))
+            }
+        });
+        let Some((back, name, said)) = back else { return self.metrics.run(call) };
+        let [back_said, said] = said.map(|is| format!("The shortcut “{name}” {is}"));
+        self.change_row(&name, (back, back_said), (call.clone(), said));
     }
 
     /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it

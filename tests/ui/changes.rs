@@ -330,6 +330,73 @@ fn the_log_takes_back_settings_like_their_pages() {
     }
 }
 
+/// Adding, changing and removing a shortcut can be taken back, however its keys were typed.
+#[test]
+fn a_shortcut_is_taken_back() {
+    let mut s = machine(Hub::Keybindings);
+    let rows = json!({"state": "ok", "at": 1, "rows": [
+        {"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": "", "command": "foot nvim"},
+    ]});
+    s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(rows).unwrap());
+    let asked = |rt: &mut Runtime<AppState>| {
+        let all = std::mem::take(&mut rt.state.metrics.unsent);
+        assert_eq!(all.len(), 1, "{all:?}");
+        (all[0]["key"].as_str().unwrap().to_string(), all[0]["value"].clone())
+    };
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let mut id = 1_000_000;
+    let mut goes = |rt: &mut Runtime<AppState>| {
+        id += 1;
+        rt.state.metrics.answer(id, Ok(String::new()));
+        rt.invalidate();
+        settle(rt);
+    };
+    let has = |rt: &Runtime<AppState>, said: &str| texts(rt).iter().any(|t| t == said);
+    let add = |keys: &str, name: &str, command: &str| {
+        ("keys.add_shortcut".to_string(), json!({"keys": keys, "name": name, "command": command}))
+    };
+    let change = |was: &str, keys: &str, command: &str| {
+        let value = json!({"was": was, "keys": keys, "name": "Notes", "command": command});
+        ("keys.change_shortcut".to_string(), value)
+    };
+    let remove = |keys: &str| ("keys.remove_shortcut".to_string(), json!({"keys": keys}));
+
+    press(&mut rt, "list keys.shortcuts Super + Y button 1");
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), remove("Super + Y"));
+    goes(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), add("Super + Y", "Notes", "foot nvim"));
+    goes(&mut rt);
+    assert!(has(&rt, "The shortcut “Notes” is added again"), "{:?}", texts(&rt));
+
+    press(&mut rt, "list keys.shortcuts Super + Y button 0");
+    write(&mut rt, "shift+win+n");
+    key(&mut rt, Key::Enter);
+    assert_eq!(asked(&mut rt), change("Super + Y", "shift+win+n", "foot nvim"));
+    goes(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), change("Super + Shift + N", "Super + Y", "foot nvim"));
+    goes(&mut rt);
+    press(&mut rt, "make-again");
+    assert_eq!(asked(&mut rt), change("Super + Y", "shift+win+n", "foot nvim"));
+    goes(&mut rt);
+
+    press(&mut rt, "keys.add_shortcut button");
+    for text in ["super f7", "Files", "nautilus"] {
+        write(&mut rt, text);
+        key(&mut rt, Key::Tab);
+    }
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), add("super f7", "Files", "nautilus"));
+    goes(&mut rt);
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), remove("Super + F7"));
+    goes(&mut rt);
+    assert!(has(&rt, "The shortcut “Files” is removed"), "{:?}", texts(&rt));
+}
+
 /// Adding, changing and removing a variable can be taken back, and leaves what was changed before.
 #[test]
 fn a_variable_is_taken_back() {

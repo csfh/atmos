@@ -1983,14 +1983,16 @@ fn a_secret_variable_is_not_shown() {
 fn a_workspace_tells_its_apps() {
     let mut rt = app(machine(Hub::Workspaces), (1040.0, 1200.0));
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|text| text == what);
-    assert!(says(&rt, "1 window · Firefox"), "{:?}", texts(&rt));
+    // Games by their titles.
+    assert!(says(&rt, "3 windows · Battle.net, Firefox, Star Racer"), "{:?}", texts(&rt));
     assert!(says(&rt, "3 windows · Firefox, mail.example.com, org.example.Terminal"));
     assert!(says(&rt, "No windows"));
-    let rows = vec![json!({"name": "1", "display": "eDP-1", "windows": 2, "apps": ""})];
+    let on = |name: &str, windows: u32, apps: &str| json!({"name": name, "display": "eDP-1", "windows": windows, "apps": apps});
+    let rows = vec![on("1", 2, ""), on("2", 1, "Firefox")];
     rt.state.metrics.put(Metric::WorkspacesOpen, Reading { rows, ..reading(State::Ok, []) });
     rt.invalidate();
     settle(&mut rt);
-    assert!(says(&rt, "2 windows"));
+    assert!(says(&rt, "2 windows") && says(&rt, "1 window · Firefox"));
 }
 
 /// Whoever hears a row doesn't hear what stands over its columns. "0.0%, 409 MB" could be anything.

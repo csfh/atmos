@@ -168,12 +168,13 @@
       "id": 1,
       "name": "1",
       "monitor": "eDP-1",
-      "windows": 1
+      "windows": 3
     }
   ],
   "clients": [
     {
       "class": "org.example.Terminal",
+      "title": "A private letter",
       "mapped": true,
       "workspace": {
         "id": 2,
@@ -202,6 +203,24 @@
       "workspace": {
         "id": 2,
         "name": "2"
+      }
+    },
+    {
+      "class": "gamescope",
+      "title": "Battle.net",
+      "mapped": true,
+      "workspace": {
+        "id": 1,
+        "name": "1"
+      }
+    },
+    {
+      "class": "steam_app_1091500",
+      "title": "Star Racer",
+      "mapped": true,
+      "workspace": {
+        "id": 1,
+        "name": "1"
       }
     },
     {

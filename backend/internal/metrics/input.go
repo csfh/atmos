@@ -362,9 +362,9 @@ func workspaces(h *Host) ([]Row, error) {
 // how many windows there are is still known.
 func appsOn(h *Host) map[string][]string {
 	var all []struct {
-		Class, InitialClass string
-		Mapped              bool
-		Workspace           struct{ Name string }
+		Class, InitialClass, Title string
+		Mapped                     bool
+		Workspace                  struct{ Name string }
 	}
 	if h.Hyprland("clients", &all) != nil || len(all) == 0 {
 		return nil
@@ -378,6 +378,10 @@ func appsOn(h *Host) map[string][]string {
 		if m := webApp.FindStringSubmatch(class); m != nil && name == class {
 			name = m[1]
 		}
+		// A game is known by its title. That of another window may say what somebody reads or writes.
+		if title := strings.TrimSpace(w.Title); gameWindow.MatchString(class) && name == class && title != "" {
+			name = title
+		}
 		if at := w.Workspace.Name; w.Mapped && name != "" && !slices.Contains(on[at], name) {
 			on[at] = append(on[at], name)
 		}
@@ -387,6 +391,8 @@ func appsOn(h *Host) map[string][]string {
 	}
 	return on
 }
+
+var gameWindow = regexp.MustCompile(`^(gamescope|steam_app_\d+)$`)
 
 var webApp = regexp.MustCompile(`^[a-z]+-([^_/]+\.[^_/]+)__.*-[^-]+$`)
 

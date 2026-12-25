@@ -60,6 +60,7 @@
   "capture.recording_webcam": {"values":{"":"none"}},
   "capture.screenshot_folder": {"values":{"":"/home/user/Shots"}},
   "capture.screenshot_format": {"values":{"":"png"}},
+  "capture.webcam_use": {"values":{"":"None"}},
   "cpu.frequency": {"values":{"":2500000000}},
   "cpu.thread.usage": {"values":{"0":0,"1":25,"10":100,"2":55}},
   "cpu.usage": {"values":{"":25}},

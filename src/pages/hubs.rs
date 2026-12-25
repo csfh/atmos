@@ -430,6 +430,7 @@ page! { CAPTURE
         set(M::CaptureRecordingFolder, "Save recordings in", ""),
         set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]
+    "Webcam" [set(M::CaptureWebcamUse, "Programs using the webcam", "")]
     "Related" [Item::Link(Hub::Sound)]
 }
 

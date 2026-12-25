@@ -122,17 +122,7 @@ func recordingWebcam(h *Host) (string, error) {
 	return own(h, "capture.recording_webcam", "none")
 }
 
-// hasWebcam asks what udev noted of each video device, as opening one can switch its light on. A webcam mostly has
-// several, and only some have a picture.
-func hasWebcam(h *Host) bool {
-	const devices = "/sys/class/video4linux"
-	all, _ := h.List(devices)
-	return slices.ContainsFunc(all, func(name string) bool {
-		number, _ := h.Text(devices + "/" + name + "/dev")
-		noted, _ := h.Text("/run/udev/data/c" + strings.TrimSpace(number))
-		return strings.Contains(noted, ":capture:")
-	})
-}
+func hasWebcam(h *Host) bool { return len(webcams(h)) > 0 }
 
 // openFolder shows a folder in the user's file manager. Those of captures are made with the first one.
 func openFolder(h *Host, dir string) error {

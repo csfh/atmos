@@ -219,6 +219,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list diagnostics.hardware", "test drivers broken defective faulty"),
     ("capture.show_clipboard", "copied copy paste manager clear delete"),
     ("capture.recording_webcam", "camera face video"),
+    ("capture.webcam_use", "camera light watching spying privacy"),
     ("capture.recording_sound", "audio microphone mic voice silent mute without no missing"),
     ("capture.recording_format", "mkv webm gif"),
     ("network.connection", "ethernet lan cable wired link speed"),

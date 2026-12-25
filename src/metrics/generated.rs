@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d25dfeec44f3";
+pub const CATALOGUE: &str = "69bebc238af3";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -133,6 +133,8 @@ pub enum Metric {
     CaptureScreenshotFolder,
     /// `capture.screenshot_format`, a choice
     CaptureScreenshotFormat,
+    /// `capture.webcam_use`, a text
+    CaptureWebcamUse,
     /// `cpu.frequency`, a timeseries
     CpuFrequency,
     /// `cpu.thread.usage`, a timeseries
@@ -537,6 +539,7 @@ impl Metric {
         Metric::CaptureRecordingWebcam,
         Metric::CaptureScreenshotFolder,
         Metric::CaptureScreenshotFormat,
+        Metric::CaptureWebcamUse,
         Metric::CpuFrequency,
         Metric::CpuThreadUsage,
         Metric::CpuUsage,
@@ -755,6 +758,7 @@ impl Metric {
             Metric::CaptureRecordingWebcam => "capture.recording_webcam",
             Metric::CaptureScreenshotFolder => "capture.screenshot_folder",
             Metric::CaptureScreenshotFormat => "capture.screenshot_format",
+            Metric::CaptureWebcamUse => "capture.webcam_use",
             Metric::CpuFrequency => "cpu.frequency",
             Metric::CpuThreadUsage => "cpu.thread.usage",
             Metric::CpuUsage => "cpu.usage",
@@ -974,6 +978,7 @@ impl Metric {
             Metric::CaptureRecordingWebcam => Kind::Choice,
             Metric::CaptureScreenshotFolder => Kind::Text,
             Metric::CaptureScreenshotFormat => Kind::Choice,
+            Metric::CaptureWebcamUse => Kind::Text,
             Metric::CpuFrequency => Kind::Timeseries,
             Metric::CpuThreadUsage => Kind::Timeseries,
             Metric::CpuUsage => Kind::Timeseries,
@@ -1335,6 +1340,7 @@ impl Metric {
             Metric::CaptureRecordingWebcam => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFolder => Some(Duration::from_millis(2000)),
             Metric::CaptureScreenshotFormat => Some(Duration::from_millis(2000)),
+            Metric::CaptureWebcamUse => Some(Duration::from_millis(2000)),
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
             Metric::CpuThreadUsage => Some(Duration::from_millis(1000)),
             Metric::CpuUsage => Some(Duration::from_millis(1000)),

@@ -1,6 +1,10 @@
+//! What the window remembers, and what pressing something does.
+
 mod appearance;
+mod carried;
 mod changes;
 mod dialogs;
+mod favorites;
 mod fields;
 mod levels;
 mod lists;
@@ -17,6 +21,7 @@ use std::time::Instant;
 
 use rune::TextEdit;
 
+pub use carried::*;
 pub use changes::*;
 pub use dialogs::*;
 pub use levels::*;

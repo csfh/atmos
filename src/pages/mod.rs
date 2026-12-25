@@ -40,9 +40,6 @@ pub use words::*;
 use crate::hub::Hub;
 use crate::metrics::{Chart, Metric};
 use crate::state::Span;
-use buttons::run;
-use section::{set, with};
-use tables::list;
 
 /// How many wallpapers show before the button for the rest.
 pub const WALLPAPERS: usize = 6;

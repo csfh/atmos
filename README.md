@@ -50,7 +50,7 @@ service in Go that runs as your user. It does all the reading and changing, and 
 
 Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
 read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in
-`src/pages/hubs.rs`.
+`src/pages/hubs`.
 
 ### Where things are
 
@@ -66,7 +66,7 @@ read and written, and how long it is kept. The Rust side of that list is generat
 | `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
 
 To add a setting, register it in `backend/internal/metrics`, run `just build`, and put it on a page in
-`src/pages/hubs.rs`.
+`src/pages/hubs`.
 
 ## Build
 

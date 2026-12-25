@@ -1,3 +1,5 @@
+//! How the window looks and what it does with keys, in a file for each part of it.
+
 pub mod across;
 pub(crate) mod charts;
 pub mod crumbs;

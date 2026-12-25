@@ -18,7 +18,7 @@ test = false
 ciborium = "0.2"
 # Never called here. Rune reads pictures with it, and only PNG and JPEG on its own.
 image = { version = "0.25", default-features = false, features = ["webp"] }
-# A page is thousands of small pieces of memory. With this it is drawn a fifth faster than with the one of glibc.
+# A page is thousands of small pieces of memory. With this it is drawn about a sixth faster than with the one of glibc.
 mimalloc = { version = "3.7", default-features = false }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false, features = ["accessibility", "native-file-dialog"] }
 # Only its scroll bar.
@@ -51,6 +51,9 @@ lto = "fat"
 [profile.dev]
 opt-level = 2
 debug = false
+# Left out, it isn't off: Rust then optimizes across the parts of each crate, which is most of a build after a
+# change. `release` keeps that, as pages are drawn a quarter faster with it.
+lto = "off"
 
 [profile.dev.package.atmos]
 opt-level = 1

@@ -159,6 +159,21 @@ pub fn parts_within(detail: &str, room: f32) -> &str {
     shown
 }
 
+/// A detail that begins with a folder, in this room. The beginning of the path gives way first, as most begin
+/// alike, and then the other parts, which tell those in one folder apart.
+pub fn folder_within(detail: &str, room: f32) -> Cow<'_, str> {
+    let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
+    let folder = detail.split(" · ").next().unwrap_or(detail);
+    // From the longest to its name alone.
+    let ends = |words: &str| -> Vec<String> {
+        folder.match_indices('/').skip(1).map(|(at, _)| format!("…{}", &words[at..])).collect()
+    };
+    let whole = [detail.to_string()].into_iter().chain(ends(detail));
+    let alone = [folder.to_string()].into_iter().chain(ends(folder));
+    let last = ends(folder).pop();
+    whole.chain(alone).find(|words| fits(words)).or(last).map_or(folder.into(), Cow::Owned)
+}
+
 /// `Old → New` in this room. Both are cut off where they are too long, as the end alone would lose what is
 /// new. A part after that, such as whether it is undone, stays.
 pub fn change_within(detail: &str, room: f32) -> Cow<'_, str> {

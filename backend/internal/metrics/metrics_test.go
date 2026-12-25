@@ -751,6 +751,36 @@ func TestWindowsPrograms(t *testing.T) {
 	}
 }
 
+// Several terminals of one name are told apart by where they are.
+func TestLikeProgramsHaveTheirFolder(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	in := map[string]string{"1": h.Home("Work/a"), "2": h.Home(""), "3": "/srv/b (deleted)", "4": "/x", "5": "/y", "6": "/y", "7": "/z"}
+	var rows []metric.Row
+	for pid, name := range map[string]string{"1": "agent", "2": "agent", "3": "agent", "4": "single", "5": "same", "6": "same", "7": "agent", "8": "agent"} {
+		dir := filepath.Join(root, "proc", pid)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if folder := in[pid]; folder != "" {
+			if err := os.Symlink(folder, dir+"/cwd"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows = append(rows, metric.Row{"pid": pid, "name": "x" + pid, "app": name, "own": pid != "7"})
+	}
+	tellApart(h, rows)
+	got := map[any]any{}
+	for _, row := range rows {
+		if folder, ok := row["folder"]; ok {
+			got[row["pid"]] = folder
+		}
+	}
+	if want := map[any]any{"1": "~/Work/a", "2": "~", "3": "/srv/b"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%v, not %v", got, want)
+	}
+}
+
 func TestArrange(t *testing.T) {
 	root := machine(t, "before")
 	file := filepath.Join(root, "hyprland.json")

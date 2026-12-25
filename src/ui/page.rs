@@ -18,12 +18,12 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
-    copied_entry, copied_row, copied_value, copy_button, docked_app, faint, field, find_box, folder_row, good_row,
-    heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, moved_app,
-    no_match, note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented,
-    sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row,
-    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, value_box, value_row,
-    value_text, with_scroll_bar, words_row,
+    copied_entry, copied_row, copied_value, copy_button, docked_app, faint, field, find_box, folder_row, folder_within,
+    good_row, heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter,
+    moved_app, no_match, note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width,
+    segmented, sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items,
+    skeleton_row, slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value,
+    value_box, value_row, value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1468,6 +1468,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             None if !entry.exact.is_empty() && still => {
                 let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
                 change_within(detail, u.name_beside(mark + value + (beside.buttons - space::S2).max(0.0)))
+            }
+            None if entry.placed && still => {
+                // Its share changes all the time, and the folder isn't to change with that.
+                let share = rune::text::advance("100.0%", type_::VALUE).max(value);
+                let taken = ICON + ICON_GAP + share + 2.0 * space::S2 + AMOUNT + beside.buttons;
+                folder_within(detail, u.name_beside(taken))
             }
             None => Cow::Borrowed(detail),
         };

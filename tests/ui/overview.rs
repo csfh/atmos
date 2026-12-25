@@ -349,6 +349,38 @@ fn a_program_is_one_row() {
     assert!(said.iter().any(|t| t == question), "{said:?}");
 }
 
+/// Programs of one name are told apart by the folder that each works in, of which a narrow window keeps the end.
+#[test]
+fn like_programs_say_where_they_work() {
+    let shown = |width: f32| {
+        let mut s = machine(Hub::Sentinel);
+        let row = |pid: &str, folder: &str| json!({"pid": pid, "name": "agent", "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "Agent", "icon": "", "folder": folder});
+        let rows = vec![row("1234567", "~/Work/customers/site"), row("8", "~/Work/customers/shop"), row("9", "~")];
+        s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+        app(s, (width, 1600.0))
+    };
+    let mut rt = shown(1040.0);
+    let said = texts(&rt);
+    for line in
+        ["~/Work/customers/site · process 1234567", "~/Work/customers/shop · process 8", "Home folder · process 9"]
+    {
+        assert!(said.iter().any(|t| t == line), "{line}: {said:?}");
+    }
+    press(&mut rt, "list system.processes 1234567 button 0");
+    let said = texts(&rt);
+    let question = "Process 1234567 in ~/Work/customers/site is asked to close. Unsaved work may be lost.";
+    assert!(said.iter().any(|t| t == question), "{said:?}");
+
+    let said = texts(&shown(560.0));
+    for end in ["/site", "/shop"] {
+        assert!(said.iter().any(|t| t.starts_with('…') && t.ends_with(end)), "{end}: {said:?}");
+    }
+    // With a little more room it says which of those in a folder it is, too.
+    let said = texts(&shown(640.0));
+    let which = "/site · process 1234567";
+    assert!(said.iter().any(|t| t.starts_with('…') && t.ends_with(which)), "{said:?}");
+}
+
 /// Before the desktop is ended by mistake, it says what goes with it. Atmos can't end what it needs itself.
 #[test]
 fn ending_the_desktop_says_so() {

@@ -137,20 +137,27 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let (name, also) = known_as(&r.app, &r.name);
         // Most are the user's own, which goes without saying.
         let user = if r.own { "" } else { &r.user };
+        let (folder, place) = match r.folder.as_deref() {
+            None => ("", String::new()),
+            Some("~") => ("Home folder", " in your home folder".into()),
+            Some(folder) => (folder, format!(" in {folder}")),
+        };
         // First what tells one from another of its name, as the end is cut off where there is little room.
-        let entry = Entry::new(r.pid.clone(), name).detail(joined(&[&capital(&which), also, user])).weight(r.memory);
+        let entry =
+            Entry::new(r.pid.clone(), name).detail(capital(&joined(&[folder, &which, also, user]))).weight(r.memory);
+        let entry = Entry { placed: !folder.is_empty(), ..entry };
         // What the kernel has is not counted by process, which isn't the same as nothing.
         let memory = if r.memory > 0.0 { in_memory(r.memory) } else { String::new() };
         let entry = entry.value(format!("{:.1}%", r.cpu)).amount(memory).mark(Mark::App(r.icon.clone()));
         let asked = match many {
-            Some(parts) if twin => format!("Process {} and {} are asked to close", r.pid, others(parts)),
+            Some(parts) if twin => format!("Process {}{place} and {} are asked to close", r.pid, others(parts)),
             Some(_) => "The program is asked to close".into(),
-            None => format!("Process {} is asked to close", r.pid),
+            None => format!("Process {}{place} is asked to close", r.pid),
         };
         let stopped = match many {
-            Some(parts) if twin => format!("Process {} and {} are stopped at once", r.pid, others(parts)),
+            Some(parts) if twin => format!("Process {}{place} and {} are stopped at once", r.pid, others(parts)),
             Some(parts) => format!("All {parts} of its processes are stopped at once"),
-            None => format!("Process {} is stopped at once", r.pid),
+            None => format!("Process {}{place} is stopped at once", r.pid),
         };
         // Atmos itself needs its service.
         if !r.own || r.name == "atmosd" {

@@ -20,6 +20,8 @@ pub struct Entry {
     /// What else its controls are called by, where others of its list have the same title.
     pub apart: String,
     pub detail: String,
+    /// The detail begins with a folder, of which the end says the most.
+    pub placed: bool,
     /// The part of the detail that is a command, to set it apart.
     pub code: &'static str,
     pub value: String,

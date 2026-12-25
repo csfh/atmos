@@ -63,6 +63,7 @@ func init() {
 		Columns: []Column{
 			TextColumn("pid"), TextColumn("name"), TextColumn("user"), NumberColumn("cpu", Percent), NumberColumn("memory", Bytes),
 			FlagColumn("own"), NumberColumn("parts", Count), TextColumn("app"), TextColumn("icon"),
+			TextColumn("folder").Optional(),
 		},
 		Read: new(workload).programs,
 	})
@@ -652,7 +653,40 @@ func (w *workload) programs(h *Host) ([]Row, error) {
 		app := looks(row["name"].(string), fileName(h, row["pid"].(string)))
 		row["app"], row["icon"] = app.name, app.icon
 	}
+	tellApart(h, rows)
 	return rows, nil
+}
+
+// tellApart gives programs of one name the folder that each works in, if that isn't the same one: their numbers
+// say nothing of which is which.
+func tellApart(h *Host, rows []Row) {
+	alike := map[string][]Row{}
+	for _, row := range rows {
+		if row["own"] == true { // the kernel doesn't tell it of others
+			name := cmp.Or(row["app"].(string), row["name"].(string))
+			alike[name] = append(alike[name], row)
+		}
+	}
+	for _, those := range alike {
+		if len(those) < 2 {
+			continue
+		}
+		folders, several := make([]string, len(those)), false
+		for i, row := range those {
+			folder, _ := os.Readlink(h.Path("/proc/" + row["pid"].(string) + "/cwd"))
+			folder = strings.TrimSuffix(folder, " (deleted)")
+			if rest, ok := strings.CutPrefix(folder+"/", h.Home("")+"/"); ok {
+				folder = strings.TrimSuffix("~/"+rest, "/")
+			}
+			folders[i] = folder
+			several = several || folder != folders[0]
+		}
+		for i, row := range those {
+			if several && folders[i] != "" {
+				row["folder"] = folders[i]
+			}
+		}
+	}
 }
 
 // together makes one row of the processes of each program. What a process shares with others is most

@@ -77,7 +77,7 @@ just run        # build and open the window
 just test       # everything that must pass
 just install    # install this build
 just package    # the archives of a release, which needs Docker
-just release    # publish them
+just release    # publish them, see RELEASE.md
 ```
 
 ## License

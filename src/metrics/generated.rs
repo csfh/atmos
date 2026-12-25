@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "de2938ea9d54";
+pub const CATALOGUE: &str = "869a098f59c6";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1395,6 +1395,7 @@ pub enum Action {
     AgentsConnect,
     AppearanceAddWallpaper,
     AppearanceRemoveWallpaper,
+    AppsAddTerminal,
     AppsAddWeb,
     AppsOpen,
     AppsSetStartup,
@@ -1492,6 +1493,7 @@ impl Action {
         Action::AgentsConnect,
         Action::AppearanceAddWallpaper,
         Action::AppearanceRemoveWallpaper,
+        Action::AppsAddTerminal,
         Action::AppsAddWeb,
         Action::AppsOpen,
         Action::AppsSetStartup,
@@ -1589,6 +1591,7 @@ impl Action {
             Action::AgentsConnect => "agents.connect",
             Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
+            Action::AppsAddTerminal => "apps.add_terminal",
             Action::AppsAddWeb => "apps.add_web",
             Action::AppsOpen => "apps.open",
             Action::AppsSetStartup => "apps.set_startup",
@@ -1688,6 +1691,7 @@ impl Action {
             Action::AgentsConnect => &[("id", "text", true), ("on", "flag", true)],
             Action::AppearanceAddWallpaper => &[("file", "text", true)],
             Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
+            Action::AppsAddTerminal => &[("name", "text", true), ("command", "text", true)],
             Action::AppsAddWeb => &[("name", "text", true), ("address", "text", true)],
             Action::AppsOpen => &[("id", "text", true)],
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],

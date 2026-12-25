@@ -19,28 +19,12 @@ func init() {
 // addWebApp has Omarchy make a launcher that opens a website in a window of its own.
 func addWebApp(h *Host, a Args) (string, error) {
 	name := a.Text("name")
-	if err := webAppName(name); err != nil {
+	if err := unusedAppName(h, name); err != nil {
 		return "", err
 	}
 	address, err := webAddress(a.Text("address"))
 	if err != nil {
 		return "", err
-	}
-	// Omarchy would write over it.
-	all, err := installedApps(h)
-	if err != nil {
-		return "", err
-	}
-	for _, app := range all {
-		if of, _ := app["name"].(string); strings.EqualFold(of, name) {
-			return "", fmt.Errorf("there is already an app called %s", of)
-		}
-	}
-	// One that isn't listed, as it is hidden or its program is gone, has its file all the same.
-	for _, dir := range appDirs(h) {
-		if h.Exists(path.Join(dir, name+".desktop")) {
-			return "", fmt.Errorf("there is already an app called %s", name)
-		}
 	}
 	// Without an icon it looks for that of the website, and gives up if it gets none.
 	err = slowly(h, "omarchy-webapp-install", name, address, "")
@@ -52,8 +36,31 @@ func addWebApp(h *Host, a Args) (string, error) {
 
 const noWebIcon = "Failed to download icon"
 
-// webAppName is whether an app can have this name, which is that of its file as well.
-func webAppName(name string) error {
+// unusedAppName is whether a new app can have this name. Omarchy would write over one that has it.
+func unusedAppName(h *Host, name string) error {
+	if err := newAppName(name); err != nil {
+		return err
+	}
+	all, err := installedApps(h)
+	if err != nil {
+		return err
+	}
+	for _, app := range all {
+		if of, _ := app["name"].(string); strings.EqualFold(of, name) {
+			return fmt.Errorf("there is already an app called %s", of)
+		}
+	}
+	// One that isn't listed, as it is hidden or its program is gone, has its file all the same.
+	for _, dir := range appDirs(h) {
+		if h.Exists(path.Join(dir, name+".desktop")) {
+			return fmt.Errorf("there is already an app called %s", name)
+		}
+	}
+	return nil
+}
+
+// newAppName is whether an app can have this name, which is that of its file as well.
+func newAppName(name string) error {
 	if desktopID(name) == nil {
 		return nil
 	}

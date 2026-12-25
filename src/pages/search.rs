@@ -221,6 +221,7 @@ const ALSO: &[(&str, &str)] = &[
         "list apps.startup",
         "autostart startup boot apps programs login items start run login automatically opens by itself",
     ),
+    ("apps.add_terminal", "tui launcher shortcut"),
     ("apps.add_web", "install website site shortcut pwa launcher url"),
     ("list software.packages", "uninstall remove apps programs delete"),
     // Admin
@@ -1151,6 +1152,7 @@ mod tests {
             ("24-hour", Hub::Bar, "Clock format"),
             ("plugins", Hub::Bar, "Bar"),
             ("widgets", Hub::Bar, "Widgets on the bar"),
+            ("tui", Hub::Applications, "Add a terminal app"),
             ("pin app", Hub::Bar, "Apps in the dock"),
             ("currency", Hub::System, "Date and number format"),
             ("paper size", Hub::System, "Date and number format"),

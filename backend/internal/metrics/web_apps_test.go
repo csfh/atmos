@@ -33,7 +33,7 @@ func TestWebAddress(t *testing.T) {
 	}
 }
 
-func TestWebAppName(t *testing.T) {
+func TestNewAppName(t *testing.T) {
 	for name, want := range map[string]string{
 		"Mail": "", "Café": "", "音楽": "", "Levi's": "", "Q&A (work)": "", "2048": "", "हिन्दी": "",
 		"a/b": "the name can't contain /", "a, b": "the name can't contain ,", `a"b`: `the name can't contain "`,
@@ -41,7 +41,7 @@ func TestWebAppName(t *testing.T) {
 		"a\nb": "this can't be the name of an app", "": "this can't be the name of an app",
 	} {
 		said := ""
-		if err := webAppName(name); err != nil {
+		if err := newAppName(name); err != nil {
 			said = err.Error()
 		}
 		if said != want {

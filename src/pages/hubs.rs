@@ -509,6 +509,8 @@ page! { APPLICATIONS
     "Installed apps" [
         run(Action::AppsAddWeb, "Add a web app", "Opens a website in its own window, with the website's icon.", "Add")
             .fields(&[Field::new("name", "Name"), Field::new("address", "Website address")]).item(),
+        run(Action::AppsAddTerminal, "Add a terminal app", "Runs a command in a terminal window when you open it.", "Add")
+            .fields(&[Field::new("name", "Name"), Field::new("command", "Command").long()]).item(),
         Item::Note("Right-click an app to add it to the dock or uninstall it. Some apps can't be uninstalled here."),
         list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
     ]

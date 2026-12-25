@@ -552,6 +552,10 @@ $ muse mcp remove atmos --user
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect -- gtk-launch firefox
 
+## apps.add_terminal [command:omarchy-dock --all name:Dock]
+logs: Dock
+$ omarchy-tui-install Dock omarchy-dock --all tile omarchy-terminal
+
 ## apps.add_web [address:example.com/calendar name:Kalender für uns]
 logs: Kalender für uns
 $ omarchy-webapp-install Kalender für uns https://example.com/calendar
@@ -1365,6 +1369,12 @@ refused: "--help" is not the name of an app
 
 ## dock.move [at:0 id:firefox]
 refused: firefox is not in the dock any more
+
+## apps.add_terminal [command:omarchy-dock name:Mail]
+refused: there is already an app called Mail
+
+## apps.add_terminal [command:omarchy-dock; reboot name:New]
+refused: the command can't use ; outside of quotes, as in sh -c '…'
 
 ## apps.add_web [address:example.com name:Mail]
 refused: there is already an app called Mail

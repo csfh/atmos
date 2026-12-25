@@ -84,9 +84,9 @@ impl AppState {
         self.change_row(&name, end(was), end(call.clone()));
     }
 
-    /// Adds a web app. To take that back is to uninstall it, which must never hit another app: one that has the
+    /// Adds a web app or a terminal app. To take that back is to uninstall it, which must never hit another app: one that has the
     /// name already makes atmosd refuse this.
-    pub(super) fn add_web_app(&mut self, call: &Call) {
+    pub(super) fn add_app(&mut self, call: &Call) {
         let name = call.args.iter().find(|(name, _)| *name == "name").and_then(|(_, name)| name.as_str());
         let Some(name) = name.map(str::to_string) else { return self.metrics.run(call) };
         let apps = self.metrics.table::<AppsInstalledRow>();

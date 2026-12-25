@@ -826,6 +826,36 @@ fn a_web_app_is_added_by_its_address() {
     }
 }
 
+/// A terminal app needs a name and a command, and goes the way of a web app: it is shown, and can be taken back.
+#[test]
+fn a_terminal_app_is_added_by_its_command() {
+    let mut rt = app(machine(Hub::Applications), (1040.0, 720.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "apps.add_terminal button");
+    write(&mut rt, "Containers");
+    key(&mut rt, Key::Enter);
+    write(&mut rt, "lazydoker");
+    key(&mut rt, Key::Enter);
+    let value = json!({"name": "Containers", "command": "lazydoker"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.add_terminal", "value": value}));
+    let why = "the command starts with lazydoker, which isn't an installed program";
+    rt.state.metrics.answer(1_000_001, Err(why.into()));
+    rt.state.tell(1.0);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.fields["dialog-command"].focused, "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(why)), "{:?}", texts(&rt));
+    press(&mut rt, "dialog-accept");
+    asked(&mut rt);
+    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.overlay.is_none());
+    press(&mut rt, "take-back");
+    let uninstall = json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": "Containers"}});
+    assert_eq!(asked(&mut rt), uninstall);
+}
+
 /// Saving under the name of a profile that is there updates that one, and says so first.
 #[test]
 fn saving_a_profile_again_replaces_it() {

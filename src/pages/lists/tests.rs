@@ -850,6 +850,31 @@ fn a_size_is_chosen_apart_from_its_rate() {
     assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
 }
 
+/// One that has done its work does what it has for the shutdown as it is stopped, so that is always asked about.
+#[test]
+fn a_finished_service_asks_first() {
+    let of = |name: &str| {
+        let row = json!({
+            "name": name, "about": "", "state": "exited", "running": true, "failed": false,
+            "at_start": true, "can_enable": true,
+        });
+        service(false, serde_json::from_value(row).unwrap())
+    };
+    let entry = of("ufw.service");
+    let [again] = &entry.buttons[..] else { panic!("{} buttons", entry.buttons.len()) };
+    let stop = entry.aside.as_ref().unwrap();
+    assert_eq!((again.label.as_str(), stop.label.as_str(), entry.value.as_str()), ("Run again", "Stop", "Finished"));
+    assert_eq!(again.title.as_deref(), Some("Run the system service ufw again?"));
+    assert_eq!(stop.title.as_deref(), Some("Stop the system service ufw?"));
+    for button in [again, stop] {
+        assert!(button.confirm.as_ref().is_some_and(|asked| asked.contains("at shutdown happens now")));
+    }
+    assert!(entry.switch.is_some());
+    let entry = of("user-runtime-dir@1000.service");
+    let asked = [entry.buttons[0].confirm.as_deref(), entry.aside.as_ref().unwrap().confirm.as_deref()];
+    assert_eq!(asked, [Some(super::overview::CLOSES_ALL); 2]);
+}
+
 /// Nobody loses the desktop to a press beside a name that says little.
 #[test]
 fn a_service_says_what_ends_with_it() {
@@ -864,6 +889,7 @@ fn a_service_says_what_ends_with_it() {
             None => "nothing",
             Some(asked) if asked.starts_with("The desktop closes") => "desktop",
             Some(asked) if asked.starts_with("Most programs") => "programs",
+            Some(asked) if asked.starts_with("All running containers") => "containers",
             Some(_) => "service",
         };
         [0, 1].map(|i| about(&entry.buttons[i]))
@@ -878,7 +904,14 @@ fn a_service_says_what_ends_with_it() {
         assert_eq!(asked(user, name), ["desktop"; 2], "{name}");
     }
     assert_eq!([asked(true, "dbus-broker"), asked(false, "dbus-broker")], [["programs"; 2]; 2]);
-    for (user, name) in [(true, "pipewire"), (true, "wayland-wm-app-daemon"), (false, "cups"), (false, "lynx")] {
+    assert_eq!(asked(false, "docker"), ["containers"; 2]);
+    for (user, name) in [
+        (false, "docker-registry"),
+        (true, "pipewire"),
+        (true, "wayland-wm-app-daemon"),
+        (false, "cups"),
+        (false, "lynx"),
+    ] {
         assert_eq!(asked(user, name), ["nothing", "service"], "{name}");
     }
 }

@@ -68,6 +68,10 @@ fn ends_with(user: bool, name: &str) -> Option<&'static str> {
         () if is(&["dbus-broker.", "dbus."]) => {
             Some("Most programs need this service, and may not work again until you restart the machine.")
         }
+        // It can be told to leave them running, which hardly anybody does.
+        () if !user && is(&["docker."]) => {
+            Some("All running containers stop. Only those set to restart start again along with Docker.")
+        }
         () => None,
     }
 }
@@ -113,10 +117,25 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
             None => restart,
         }
     };
+    // Its work is done, and what is left of it is for the end: one lets go of a driver, others of the swap or the
+    // firewall. Starting it again does that first.
+    let finished = running && state == "exited";
+    if finished {
+        const FIRST: &str = "Anything this service normally does at shutdown happens now";
+        let button = |label: &str, action, title: Option<String>, asked: String| {
+            let asked = ends_with(user, &name).map_or(asked, String::from);
+            Button { title, ..Button::run(label, call(action)).confirm(asked) }
+        };
+        entry.aside = Some(button("Stop", Action::ServicesStop, asks("Stop"), format!("{FIRST}.")));
+        let again = Some(format!("Run {which} {title} again?"));
+        let then = format!("{FIRST}. Then it starts again.");
+        entry = entry.button(button("Run again", Action::ServicesRestart, again, then));
+    }
     if failed || looping {
         entry = entry.button(Button::run("Log", call(Action::ServicesLog)));
     }
     let entry = match () {
+        () if finished => entry,
         () if looping => entry.button(stop()),
         () if running => entry.button(restart()).button(stop()),
         () => entry.button(Button::run("Start", call(Action::ServicesStart))),

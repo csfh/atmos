@@ -21,7 +21,7 @@ pub const MOST: usize = 24;
 
 /// The tables whose rows are found by name, on whatever page they are. Those of equal fit are listed in
 /// this order.
-pub const THINGS: [Metric; 13] = [
+pub const THINGS: [Metric; 14] = [
     Metric::AppsInstalled,
     Metric::AgentsInstalled,
     Metric::AppearanceThemes,
@@ -32,6 +32,7 @@ pub const THINGS: [Metric; 13] = [
     Metric::DisksMounted,
     Metric::DisksDrives,
     Metric::ProfilesSaved,
+    Metric::AudioPrograms,
     Metric::ServicesUser,
     Metric::ServicesSystem,
     Metric::KeysShortcuts,
@@ -694,17 +695,20 @@ const DOING: &[&str] = &[
     "edit",
     "eject",
     "end",
+    "for",
     "forget",
     "from",
     "kill",
     "launch",
     "my",
+    "of",
     "open",
     "pair",
     "quit",
     "remove",
     "restart",
     "run",
+    "s",
     "set",
     "start",
     "stop",
@@ -725,6 +729,7 @@ fn kind_of(hub: Hub) -> &'static str {
         Hub::Bluetooth | Hub::Input => "device",
         Hub::Network => "wi-fi vpn",
         Hub::Disks => "drive",
+        Hub::Sound => "volume audio mute unmute",
         Hub::Keybindings => "shortcut",
         _ => "",
     }
@@ -732,7 +737,7 @@ fn kind_of(hub: Hub) -> &'static str {
 
 /// Finds what is called by a query that also says what to do with it or what kind of thing it is, as in "remove night
 /// profile". All other words must be of its name, and whole but for the last, which may still be typed: those of
-/// services and shortcuts are common ones, so these must be meant as well.
+/// services and shortcuts are common ones, and those of what plays are of apps, so these must be meant as well.
 pub fn things_to_do(s: &AppState, query: &str) -> Vec<Found> {
     let asked = plain(query);
     let about: Vec<&String> = asked.iter().filter(|word| !DOING.contains(&word.as_str())).collect();
@@ -743,19 +748,30 @@ pub fn things_to_do(s: &AppState, query: &str) -> Vec<Found> {
         let kind = |word: &String| word.chars().count() > 2 && home.iter().any(|of| of.starts_with(word.as_str()));
         let calls = |word: &String| name.all.iter().any(|of| of == word || Some(word) == last && of.starts_with(word));
         let (called, others): (Vec<&String>, Vec<_>) = about.iter().partition(|word| calls(word));
-        let common = name.found.is_shortcut() || name.found.is_service() && !runs;
+        let plays = name.found.hub == Hub::Sound;
+        let common = plays || name.found.is_shortcut() || name.found.is_service() && !runs;
         let fits = called.iter().any(|word| word.chars().count() > 2) && others.iter().all(|word| kind(word));
         // Of "tokyo night" and "night", the first is what is called so.
         (fits && !(common && others.is_empty())).then_some(others.len())
     })
 }
 
-/// Whether a query has the whole name of this, one of several words: "tokyo night theme" is about that theme, though
-/// there is a night light, too.
+/// A query without the words that say that somebody wants to change something, or all of it if it is only those.
+pub fn without_asides(query: &str) -> String {
+    let about: Vec<&str> = query.split_whitespace().filter(|word| !is_aside(&word.to_lowercase())).collect();
+    if about.is_empty() { query.to_string() } else { about.join(" ") }
+}
+
+/// What is only done with a thing, and not with a setting.
+const ONLY_THINGS: &[&str] = &["disconnect", "eject", "forget", "kill", "quit", "uninstall", "unpair"];
+
+/// Whether a query is sure to be about this. It has its whole name, and either that is of several words, for "tokyo
+/// night theme" is about that theme though there is a night light, too, or it is something to do with such things.
 pub fn is_named(found: &Found, query: &str) -> bool {
     let asked = plain(query);
     let name = found.thing.as_ref().map(|thing| plain(&thing.name)).unwrap_or_default();
-    name.len() > 1 && name.iter().all(|word| asked.contains(word))
+    let sure = name.len() > 1 || asked.iter().any(|word| ONLY_THINGS.contains(&word.as_str()));
+    sure && !name.is_empty() && name.iter().all(|word| asked.contains(word))
 }
 
 /// Finds what has nearly that name, for a query that finds nothing: with a typo in it, or with more words

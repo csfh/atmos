@@ -854,17 +854,32 @@ fn things_are_found_with_what_to_do_with_them() {
         ("connect cafe", "*Cafe"),
         ("forget home attic", "*Home: attic"),
         ("remove night profile", "*Night"),
+        ("forget headset", "*Headset"),
+        ("disconnect headset", "*Headset"),
+        ("firefox volume", "*Firefox"),
+        ("mute mpv", "*mpv"),
+        ("volume of mpv", "*mpv"),
+        ("firefox's volume", "*Firefox"),
         // These are called so themselves.
         ("use night light", "Night light"),
         ("remove app", "Installed apps"),
         ("change theme", "Theme"),
+        ("change keyboard", "Keyboard layout"),
         ("set volume", "Volume"),
         ("restart sound", "Restart audio"),
         ("delete a profile", "Saved profiles"),
     ] {
         assert_eq!(found(query)[0], first, "{query}: {:?}", found(query));
     }
-    assert!(found("forget headset").contains(&"*Headset".to_string()));
+    // What plays is found by its name, after the app, and where its volume is asked for.
+    let places = |query: &str| {
+        let mut s = machine(Hub::Home);
+        s.search_query = query.into();
+        s.found().iter().map(|f| f.hub).collect::<Vec<_>>()
+    };
+    assert_eq!(places("firefox"), [Hub::Applications, Hub::Sound]);
+    assert_eq!(places("firefox volume"), [Hub::Sound]);
+    assert_eq!(places("remove firefox"), [Hub::Applications]);
     // There are hundreds of services and shortcuts, with common words in their names.
     assert!(found("open terminal").iter().all(|name| !name.starts_with('*')), "{:?}", found("open terminal"));
 }
@@ -879,11 +894,12 @@ fn a_typo_finds_names_too() {
         let all = s.found().into_iter();
         all.map(|f| f.thing.map_or(f.label.to_string(), |thing| format!("*{}", thing.name))).collect::<Vec<_>>()
     };
-    assert_eq!(found(&mut s, "firefox"), ["*Firefox"]);
-    assert_eq!(found(&mut s, "firefx"), ["*Firefox"]);
-    assert_eq!(found(&mut s, "fierfox"), ["*Firefox"]);
+    // It is an app, and plays something.
+    for query in ["firefox", "firefx", "fierfox"] {
+        assert_eq!(found(&mut s, query), ["*Firefox", "*Firefox"], "{query}");
+    }
     assert_eq!(found(&mut s, "catpuccin"), ["*Catppuccin Latte"]);
-    assert_eq!(found(&mut s, "firefox browser"), ["Browser", "*Firefox"]);
+    assert_eq!(found(&mut s, "firefox browser"), ["Browser", "*Firefox", "*Firefox"]);
     assert_eq!(found(&mut s, "fonts")[0], "Font");
     // Two slips are another word, and what is found needs no guess.
     assert!(found(&mut s, "fxrefax").is_empty());
@@ -1267,6 +1283,7 @@ fn names_are_found_as_they_are_now() {
         s.search_query = query.into();
         s.found().iter().map(|f| f.name().to_string()).collect::<Vec<_>>()
     };
+    s.metrics.put(Metric::AudioPrograms, reading(State::Ok, []));
     install(&mut s, &["Firefox", "Spotify"]);
     for query in ["firefox", "fierfox", "frefox", "ifrefox"] {
         assert_eq!(found(&mut s, query), ["Firefox"], "{query}");

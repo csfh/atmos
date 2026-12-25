@@ -134,7 +134,9 @@ impl AppState {
         });
         self.put_missing_last(&mut found);
         let named = to_do && things.first().is_some_and(|thing| pages::is_named(thing, &self.search_query));
-        if named || !things.is_empty() && !pages::any_called(&found, &self.search_query) {
+        // "Change keyboard" is about the layout rather than about the keyboard that is connected.
+        let asked = if to_do { pages::without_asides(&self.search_query) } else { self.search_query.clone() };
+        if named || !things.is_empty() && !pages::any_called(&found, &asked) {
             things.extend(found);
             return things;
         }

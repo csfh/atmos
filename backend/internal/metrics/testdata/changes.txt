@@ -333,6 +333,11 @@ $ admin ufw disable
 ## security.ssh_server false
 $ systemctl disable --now sshd.service
 
+## security.ssh_agent true
+$ omarchy-setup-security-ssh-agent
+/home/user/.config/systemd/user/sockets.target.wants/gcr-ssh-agent.socket
+  +[Socket]
+
 ## system.automatic_updates true
 $ admin sh -s
 

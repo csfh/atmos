@@ -254,6 +254,7 @@ const ALSO: &[(&str, &str)] = &[
     ("accounts.picture", "avatar photo profile user"),
     ("accounts.user", "username login"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),
+    ("security.ssh_agent", "passphrase keyring git remember"),
     ("security.ssh_command", "sign in remotely remote login"),
     ("security.ssh_sign_in", "authorized keys authentication login"),
     ("security.passwordless_docker", "sudoless sudo root group container"),

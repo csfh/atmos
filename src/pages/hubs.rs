@@ -662,6 +662,7 @@ page! { SECURITY
                 .confirm("You will need your password again.")),
         ]),
     ]
+    "SSH keys" [set(M::SecuritySshAgent, "SSH agent", "Can remember the passphrases of your keys. Works everywhere after you log in again.")]
     "Administrator access" [
         with(M::SecurityPasswordlessSudo, "Skip password prompts", "Lets every program you run make system changes for 15 minutes.", &[
             (While::Is(false), run(Action::SecurityPasswordlessMinutes, "Allow skipping passwords for 15 minutes", "", "Allow")

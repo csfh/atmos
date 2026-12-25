@@ -142,6 +142,7 @@
   "security.key": {"values":{"":"Set up"}},
   "security.passwordless_docker": {"values":{"":false}},
   "security.passwordless_sudo": {"values":{"":false}},
+  "security.ssh_agent": {"values":{"":false}},
   "security.ssh_command": {"values":{"":"ssh user@192.0.2.7"}},
   "security.ssh_server": {"values":{"":true}},
   "security.ssh_sign_in": {"values":{"":"Key only · 1 key added"}},

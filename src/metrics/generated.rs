@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "791a67785a14";
+pub const CATALOGUE: &str = "0f70d8bfd109";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -297,6 +297,8 @@ pub enum Metric {
     SecurityPasswordlessDocker,
     /// `security.passwordless_sudo`, a toggle
     SecurityPasswordlessSudo,
+    /// `security.ssh_agent`, a toggle
+    SecuritySshAgent,
     /// `security.ssh_command`, a text
     SecuritySshCommand,
     /// `security.ssh_server`, a toggle
@@ -577,6 +579,7 @@ impl Metric {
         Metric::SecurityKey,
         Metric::SecurityPasswordlessDocker,
         Metric::SecurityPasswordlessSudo,
+        Metric::SecuritySshAgent,
         Metric::SecuritySshCommand,
         Metric::SecuritySshServer,
         Metric::SecuritySshSignIn,
@@ -774,6 +777,7 @@ impl Metric {
             Metric::SecurityKey => "security.key",
             Metric::SecurityPasswordlessDocker => "security.passwordless_docker",
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
+            Metric::SecuritySshAgent => "security.ssh_agent",
             Metric::SecuritySshCommand => "security.ssh_command",
             Metric::SecuritySshServer => "security.ssh_server",
             Metric::SecuritySshSignIn => "security.ssh_sign_in",
@@ -972,6 +976,7 @@ impl Metric {
             Metric::SecurityKey => Kind::Text,
             Metric::SecurityPasswordlessDocker => Kind::Toggle,
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
+            Metric::SecuritySshAgent => Kind::Toggle,
             Metric::SecuritySshCommand => Kind::Text,
             Metric::SecuritySshServer => Kind::Toggle,
             Metric::SecuritySshSignIn => Kind::Text,
@@ -1100,6 +1105,7 @@ impl Metric {
                 | Metric::NotificationsDoNotDisturb
                 | Metric::PowerProfile
                 | Metric::SecurityFirewall
+                | Metric::SecuritySshAgent
                 | Metric::SecuritySshServer
                 | Metric::SystemAutomaticUpdates
                 | Metric::SystemFormats
@@ -1276,6 +1282,7 @@ impl Metric {
             Metric::SecurityKey => Some(Duration::from_millis(60000)),
             Metric::SecurityPasswordlessDocker => Some(Duration::from_millis(2000)),
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
+            Metric::SecuritySshAgent => Some(Duration::from_millis(5000)),
             Metric::SecuritySshCommand => Some(Duration::from_millis(5000)),
             Metric::SecuritySshServer => Some(Duration::from_millis(5000)),
             Metric::SecuritySshSignIn => Some(Duration::from_millis(5000)),

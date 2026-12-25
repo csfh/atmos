@@ -42,7 +42,7 @@ var changes = []change{
 	{"input.natural_scroll", true}, {"input.numlock", false}, {"input.repeat_delay", 300.0}, {"input.repeat_rate", 50.0}, {"input.scroll_factor", 1.5},
 	{"input.sensitivity", 0.1}, {"input.tap_to_click", false}, {"input.touchpad_natural_scroll", false}, {"input.touchpad_scroll_factor", 0.5},
 	{"network.dns", "Google"}, {"network.wifi", false}, {"notifications.do_not_disturb", false}, {"power.profile", "balanced"},
-	{"security.firewall", false}, {"security.ssh_server", false},
+	{"security.firewall", false}, {"security.ssh_server", false}, {"security.ssh_agent", true},
 	{"system.automatic_updates", true}, {"system.formats", "en-US"}, {"system.hostname", "desk"}, {"system.language", "da"}, {"system.network_time", false}, {"system.timezone", "America/New_York"}, {"system.update_reminder", true},
 	{"tweaks.cache_pressure", 50.0}, {"tweaks.crash_reports", false}, {"tweaks.dirty_background", 5.0}, {"tweaks.dirty_ratio", 10.0}, {"tweaks.dirty_ratio", 0.0},
 	{"tweaks.file_watches", 1048576.0}, {"tweaks.swappiness", 10.0}, {"tweaks.trim", true},

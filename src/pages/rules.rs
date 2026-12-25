@@ -209,7 +209,12 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     // Not its position: what is opened with a shortcut still appears on that side.
     let of_bar = matches!(
         metric,
-        Metric::BarBackground | Metric::BarHeight | Metric::BarWidth | Metric::BarClock | Metric::BarClockSide
+        Metric::BarBackground
+            | Metric::BarHeight
+            | Metric::BarWidth
+            | Metric::BarClock
+            | Metric::BarClockSide
+            | Metric::BarWeekStart
     );
     if of_bar {
         let upright = s.metrics.text(Metric::BarPosition).map(|at| matches!(at, "left" | "right"));

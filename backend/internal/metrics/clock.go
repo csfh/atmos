@@ -2,9 +2,12 @@ package metrics
 
 import (
 	"encoding/json"
+	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -36,25 +39,77 @@ func init() {
 			Write: func(h *Host, format string) error { return h.Run("omarchy-bar", "set", barClock, key, format) },
 		})
 	}
+	Register(Choice{
+		// The calendar that opens from the clock can begin with any day.
+		Name: "bar.week_start", Options: weekStarts, Others: true, On: configFile, Keep: NoHistory,
+		Read: weekStart,
+		Write: func(h *Host, day string) error {
+			if day == weekStarts[0] {
+				day = ""
+			}
+			return h.Run("omarchy-bar", "set", barClock, "weekStartDay", day)
+		},
+	})
 }
 
-// clockFormat reads a setting of the first clock on the bar, in the order that Omarchy looks for it.
-func clockFormat(h *Host, key string) (string, error) {
-	there, err := onBar(h)
+// weekStarts are the days that weeks begin with somewhere, after what goes by the formats in use.
+var weekStarts = []string{"automatic", "monday", "saturday", "sunday"}
+
+// weekStart is the day that the calendar begins with. As Omarchy does, it takes a number, three letters or a
+// whole name for one, and whatever else is there for none.
+func weekStart(h *Host) (string, error) {
+	clock, err := clockOnBar(h)
 	if err != nil {
 		return "", err
 	}
-	for _, widget := range there {
-		if widget.ID != barClock {
-			continue
+	var is any
+	_ = json.Unmarshal(clock.Settings["weekStartDay"], &is)
+	day := -1
+	switch is := is.(type) {
+	case float64:
+		day = int(math.Round(is))
+	case string:
+		is = strings.ToLower(strings.TrimSpace(is))
+		for d := time.Sunday; d <= time.Saturday; d++ {
+			if name := strings.ToLower(d.String()); is == name || is == name[:3] {
+				return name, nil
+			}
 		}
-		var format string
-		if _ = json.Unmarshal(widget.Settings[key], &format); format != "" {
-			return format, nil
+		n, err := strconv.Atoi(is)
+		if err != nil {
+			return weekStarts[0], nil
 		}
-		return clockFormats[key][0], nil
+		day = n
+	default:
+		return weekStarts[0], nil
 	}
-	return "", Absent("the bar has no clock")
+	return strings.ToLower(time.Weekday(((day % 7) + 7) % 7).String()), nil
+}
+
+// clockOnBar is the first clock on the bar, in the order that Omarchy looks for it.
+func clockOnBar(h *Host) (placed, error) {
+	there, err := onBar(h)
+	if err != nil {
+		return placed{}, err
+	}
+	i := slices.IndexFunc(there, func(w placed) bool { return w.ID == barClock })
+	if i < 0 {
+		return placed{}, Absent("the bar has no clock")
+	}
+	return there[i], nil
+}
+
+// clockFormat reads how the clock on the bar tells the time.
+func clockFormat(h *Host, key string) (string, error) {
+	clock, err := clockOnBar(h)
+	if err != nil {
+		return "", err
+	}
+	var format string
+	if _ = json.Unmarshal(clock.Settings[key], &format); format != "" {
+		return format, nil
+	}
+	return clockFormats[key][0], nil
 }
 
 // clockOptions offers the format in use too, if it is one that somebody wrote.

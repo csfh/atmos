@@ -71,6 +71,7 @@ const ALSO: &[(&str, &str)] = &[
     ("bar.visible", "hide missing gone hidden disappeared"),
     ("bar.weather_location", "city place town forecast temperature region where"),
     ("bar.weather_units", "temperature celsius fahrenheit metric imperial wind forecast"),
+    ("bar.week_start", "calendar monday sunday saturday starts"),
     ("bar.clock", "time date seconds 12-hour 24-hour 12h 24h am pm week"),
     ("list bar.widgets", "tray icons indicators modules"),
     ("bar.restart", "shell frozen missing gone broken not working fix reset"),
@@ -1221,7 +1222,8 @@ mod tests {
         for (query, hub, label) in [
             ("slow", Hub::Sentinel, "Busiest programs"),
             ("rebind", Hub::Keybindings, "Keybindings"),
-            ("first day of the week", Hub::System, "Date and number format"),
+            ("first day of the week", Hub::Bar, "First day of the week"),
+            ("week starts", Hub::System, "Date and number format"),
             ("sync settings", Hub::Omafile, "Save settings to a file"),
             ("tray icons", Hub::Bar, "Widgets on the bar"),
             ("multitasking", Hub::Workspaces, "Workspaces"),

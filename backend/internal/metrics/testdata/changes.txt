@@ -111,6 +111,12 @@ $ omarchy-bar set omarchy.clock format HH:mm
 $ omarchy-bar set omarchy.clock verticalFormat HH
 $ mm
 
+## bar.week_start sunday
+$ omarchy-bar set omarchy.clock weekStartDay sunday
+
+## bar.week_start automatic
+$ omarchy-bar set omarchy.clock weekStartDay
+
 ## bar.weather_location Oslo
 $ omarchy-weather-location --set Oslo
 

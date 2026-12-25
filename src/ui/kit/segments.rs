@@ -108,5 +108,5 @@ pub fn side_by_side(u: &Ui, metric: Metric, options: &[Offered]) -> bool {
         return false;
     }
     let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
-    (2..=4).contains(&options.len()) && longest * options.len() <= 36
+    (2..=4).contains(&options.len()) && longest * options.len() <= 35
 }

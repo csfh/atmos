@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5473279f1983";
+pub const CATALOGUE: &str = "4f81413f3b48";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -95,6 +95,8 @@ pub enum Metric {
     BarWeatherLocation,
     /// `bar.weather_units`, a choice
     BarWeatherUnits,
+    /// `bar.week_start`, a choice
+    BarWeekStart,
     /// `bar.widgets`, a table
     BarWidgets,
     /// `bar.width`, a level
@@ -508,6 +510,7 @@ impl Metric {
         Metric::BarVisible,
         Metric::BarWeatherLocation,
         Metric::BarWeatherUnits,
+        Metric::BarWeekStart,
         Metric::BarWidgets,
         Metric::BarWidth,
         Metric::BatteryCharge,
@@ -721,6 +724,7 @@ impl Metric {
             Metric::BarVisible => "bar.visible",
             Metric::BarWeatherLocation => "bar.weather_location",
             Metric::BarWeatherUnits => "bar.weather_units",
+            Metric::BarWeekStart => "bar.week_start",
             Metric::BarWidgets => "bar.widgets",
             Metric::BarWidth => "bar.width",
             Metric::BatteryCharge => "battery.charge",
@@ -935,6 +939,7 @@ impl Metric {
             Metric::BarVisible => Kind::Toggle,
             Metric::BarWeatherLocation => Kind::Text,
             Metric::BarWeatherUnits => Kind::Choice,
+            Metric::BarWeekStart => Kind::Choice,
             Metric::BarWidgets => Kind::Table,
             Metric::BarWidth => Kind::Level,
             Metric::BatteryCharge => Kind::Timeseries,
@@ -1138,6 +1143,7 @@ impl Metric {
                 | Metric::BarVisible
                 | Metric::BarWeatherLocation
                 | Metric::BarWeatherUnits
+                | Metric::BarWeekStart
                 | Metric::BarWidth
                 | Metric::BatteryChargeLimit
                 | Metric::BluetoothPowered
@@ -1463,6 +1469,7 @@ impl Metric {
             Metric::BarBackground => Some(&["none", "glassy", "opaque"]),
             Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
             Metric::BarWeatherUnits => Some(&["automatic", "metric", "imperial"]),
+            Metric::BarWeekStart => Some(&["automatic", "monday", "saturday", "sunday"]),
             Metric::CaptureRecordingFormat => Some(&["mp4", "mkv", "webm", "gif"]),
             Metric::CaptureRecordingSound => Some(&["none", "desktop", "microphone", "both"]),
             Metric::CaptureRecordingWebcam => Some(&["none", "small", "medium", "large"]),

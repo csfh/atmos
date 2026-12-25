@@ -41,6 +41,7 @@
   "bar.visible": {"values":{"":true}},
   "bar.weather_location": {"values":{"":"Aarhus"}},
   "bar.weather_units": {"values":{"":"metric"}},
+  "bar.week_start": {"values":{"":"automatic"}},
   "bar.widgets": {"rows":[{"about":"Date/time label with a calendar popup","at":0,"id":"omarchy.clock","name":"Clock","on":true,"own":false,"replaces":"","section":"centerEnd"},{"about":"Now playing","at":0,"id":"omarchy.media","name":"Media","on":false,"own":false,"replaces":"","section":""},{"about":"Workspace number indicators","at":0,"id":"user.workspaces","name":"My Workspaces","on":false,"own":true,"replaces":"Workspaces","section":""},{"about":"Workspace number indicators","at":0,"id":"omarchy.workspaces","name":"Workspaces","on":false,"own":false,"replaces":"","section":""}]},
   "bar.width": {"values":{"":34}},
   "battery.charge": {"values":{"":81}},

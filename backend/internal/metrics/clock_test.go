@@ -64,3 +64,21 @@ func TestTheClockOfTheBar(t *testing.T) {
 		}
 	}
 }
+
+func TestTheDayThatTheCalendarBeginsWith(t *testing.T) {
+	root := machine(t, "before")
+	bar := filepath.Join(root, "home/user", shellConfig)
+	// What Omarchy makes of each.
+	for set, want := range map[string]string{
+		`"monday"`: "monday", `" Sat "`: "saturday", `0`: "sunday", `8`: "monday", `-1`: "saturday", `"3"`: "wednesday",
+		`""`: "automatic", `null`: "automatic", `"soon"`: "automatic", `true`: "automatic",
+	} {
+		text := `{"bar": {"layout": {"left": [{"id": "omarchy.clock", "weekStartDay": ` + set + `}]}}}`
+		if err := os.WriteFile(bar, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := weekStart(metric.NewHost(root, time.Now())); got != want || err != nil {
+			t.Errorf("%s: %q, %v", set, got, err)
+		}
+	}
+}

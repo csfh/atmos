@@ -266,6 +266,7 @@ page! { BAR
     "Clock" [
         set(M::BarClock, "Clock format", "Examples for a Sunday in May at 2:30 in the afternoon."),
         set(M::BarClockSide, "Clock format on a side bar", "Used when the bar is on the left or right."),
+        set(M::BarWeekStart, "First day of the week", "In the clock's calendar. Automatic follows your date format."),
     ]
     "Weather" [
         set(M::BarWeatherLocation, "Weather location", "A city. Leave this empty to detect it from your internet connection."),

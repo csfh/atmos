@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "9102c8d7b30c";
+pub const CATALOGUE: &str = "c701705d2190";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -385,6 +385,8 @@ pub enum Metric {
     WindowsShadow,
     /// `windows.single_square`, a toggle
     WindowsSingleSquare,
+    /// `windows.transparency`, a choice
+    WindowsTransparency,
     /// `workspaces.back_and_forth`, a toggle
     WorkspacesBackAndForth,
     /// `workspaces.open`, a table
@@ -617,6 +619,7 @@ impl Metric {
         Metric::WindowsRounding,
         Metric::WindowsShadow,
         Metric::WindowsSingleSquare,
+        Metric::WindowsTransparency,
         Metric::WorkspacesBackAndForth,
         Metric::WorkspacesOpen,
         Metric::WorkspacesRules,
@@ -812,6 +815,7 @@ impl Metric {
             Metric::WindowsRounding => "windows.rounding",
             Metric::WindowsShadow => "windows.shadow",
             Metric::WindowsSingleSquare => "windows.single_square",
+            Metric::WindowsTransparency => "windows.transparency",
             Metric::WorkspacesBackAndForth => "workspaces.back_and_forth",
             Metric::WorkspacesOpen => "workspaces.open",
             Metric::WorkspacesRules => "workspaces.rules",
@@ -1008,6 +1012,7 @@ impl Metric {
             Metric::WindowsRounding => Kind::Level,
             Metric::WindowsShadow => Kind::Toggle,
             Metric::WindowsSingleSquare => Kind::Toggle,
+            Metric::WindowsTransparency => Kind::Choice,
             Metric::WorkspacesBackAndForth => Kind::Toggle,
             Metric::WorkspacesOpen => Kind::Table,
             Metric::WorkspacesRules => Kind::Table,
@@ -1117,6 +1122,7 @@ impl Metric {
                 | Metric::WindowsLayout
                 | Metric::WindowsShadow
                 | Metric::WindowsSingleSquare
+                | Metric::WindowsTransparency
                 | Metric::WorkspacesBackAndForth
                 | Metric::WorkspacesSwipe
         )
@@ -1368,6 +1374,7 @@ impl Metric {
             Metric::PowerProfile => Some(&["power-saver", "balanced", "performance"]),
             Metric::WindowsCorners => Some(&["theme", "sharp", "rounded"]),
             Metric::WindowsLayout => Some(&["dwindle", "scrolling", "floating"]),
+            Metric::WindowsTransparency => Some(&["opaque", "transparent", "glassy"]),
             _ => None,
         }
     }

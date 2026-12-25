@@ -496,6 +496,19 @@ fn an_added_theme_can_be_removed() {
     assert_eq!(height(&rt, 2), first);
 }
 
+/// The preview shows how much of what is behind them windows let through.
+#[test]
+fn the_preview_shows_how_transparent_windows_are() {
+    let solid = |transparency: &str| {
+        let mut s = machine(Hub::Windows);
+        s.metrics.put(Metric::WindowsTransparency, single(State::Ok, Value::Text(transparency.into())));
+        let rt = app(s, (1040.0, 900.0));
+        rt.elements().into_iter().find(|e| e.path.ends_with("/screen/tiles/left/w1")).unwrap().fill.a
+    };
+    let (opaque, transparent, glassy) = (solid("opaque"), solid("transparent"), solid("glassy"));
+    assert!(opaque == 1.0 && transparent < opaque && glassy < transparent, "{opaque} {transparent} {glassy}");
+}
+
 /// Each display has a card of its own, in the order of the drawing, and all is as high while it is
 /// being read as it will be.
 #[test]

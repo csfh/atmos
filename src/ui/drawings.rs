@@ -952,6 +952,12 @@ fn desktop(u: &Ui) -> El {
     let border = number(Metric::WindowsBorder) as f32;
     let round = s.rounding() * SCALE;
     let blur = s.metrics.flag(Metric::WindowsBlur) == Some(true);
+    // Hardly any looks the same as none in so small a drawing, so there is a bit more of it here.
+    let solid = match s.metrics.text(Metric::WindowsTransparency) {
+        Some("opaque") => 1.0,
+        Some("glassy") => 0.7,
+        _ => 0.9,
+    };
 
     let window = |key: &'static str, focused: bool| {
         let line = |key: &'static str, w: f32, strong: bool| {
@@ -967,7 +973,7 @@ fn desktop(u: &Ui) -> El {
             .radius(round)
             .clip_rounded(round)
             // Over any wallpaper what is in it has to stand out.
-            .fill(p.t.bg.alpha(0.9))
+            .fill(p.t.bg.alpha(solid))
             .child(line("l1", 0.35, focused))
             .child(line("l2", 0.6, false))
             .child(line("l3", 0.5, false));

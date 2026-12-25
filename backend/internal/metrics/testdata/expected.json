@@ -186,6 +186,7 @@
   "windows.rounding": {"values":{"":6}},
   "windows.shadow": {"values":{"":false}},
   "windows.single_square": {"values":{"":false}},
+  "windows.transparency": {"values":{"":"transparent"}},
   "workspaces.back_and_forth": {"values":{"":false}},
   "workspaces.open": {"rows":[{"apps":"Firefox","display":"eDP-1","name":"1","windows":1},{"apps":"Firefox, mail.example.com, org.example.Terminal","display":"eDP-1","name":"2","windows":3}]},
   "workspaces.rules": {"rows":[{"display":"eDP-1","persistent":true,"removable":true,"workspace":"4"},{"display":"","persistent":false,"removable":false,"workspace":"special:console"}]},

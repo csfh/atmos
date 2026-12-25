@@ -150,7 +150,7 @@ func init() {
 	Register(hyprToggle("windows.shadow", "decoration.shadow.enabled"))
 	Register(hyprToggle("windows.dim_inactive", "decoration.dim_inactive"))
 	Register(hyprLevel("windows.inactive_opacity", "decoration.inactive_opacity", Factor, 0.5, 1, 0.05))
-	// These four are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
+	// These are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
 	// file would make that menu do nothing.
 	Register(Toggle{
 		Name: "windows.animations", On: Every(polled), Keep: NoHistory,
@@ -172,7 +172,23 @@ func init() {
 		Read:  func(h *Host) (string, error) { return line(h, "omarchy-hyprland-corners") },
 		Write: func(h *Host, corners string) error { return h.Run("omarchy-hyprland-corners", corners) },
 	})
-	// What that comes to, also if it is the theme or the user's own file that says so.
+	Register(Choice{
+		Name: "windows.transparency", On: Files(polled, omarchyState+"toggles/hypr/"), Keep: NoHistory, Options: []string{"opaque", "transparent", "glassy"},
+		// As the command finds out, which would take longer.
+		Read: func(h *Host) (string, error) {
+			for _, chosen := range []string{"opaque", "glassy"} {
+				if h.Exists(h.Home(omarchyState + "toggles/hypr/window-" + chosen + ".lua")) {
+					return chosen, nil
+				}
+			}
+			return "transparent", nil
+		},
+		// It writes to the theme for the terminals, and waits for a change of the theme to end.
+		Write: func(h *Host, transparency string) error {
+			return slowly(h, "omarchy-hyprland-window-transparency", transparency)
+		},
+	})
+	// What the corners come to, also if it is the theme or the user's own file that says so.
 	Register(Level{
 		Name: "windows.rounding", Unit: Pixels, Min: 0, Max: 100, On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (float64, error) { a, err := hyprOption(h, "decoration.rounding"); return a.number(), err },

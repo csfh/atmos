@@ -48,7 +48,7 @@ var changes = []change{
 	{"tweaks.file_watches", 1048576.0}, {"tweaks.swappiness", 10.0}, {"tweaks.trim", true},
 	{"windows.animations", false}, {"windows.blur", false}, {"windows.blur_size", 8.0}, {"windows.border", 3.0}, {"windows.corners", "sharp"},
 	{"windows.dim_inactive", true}, {"windows.gaps_in", 9.0}, {"windows.gaps_out", 20.0}, {"windows.inactive_opacity", 0.9}, {"windows.layout", "dwindle"}, {"windows.single_square", true},
-	{"windows.shadow", true}, {"workspaces.back_and_forth", true}, {"workspaces.swipe", false},
+	{"windows.shadow", true}, {"windows.transparency", "glassy"}, {"workspaces.back_and_forth", true}, {"workspaces.swipe", false},
 
 	{"accounts.password", args{}}, {"accounts.set_picture", args{"file": "/data/me.png"}},
 	{"agents.connect", args{"id": "claude", "on": false}}, {"agents.connect", args{"id": "cursor-agent", "on": true}},

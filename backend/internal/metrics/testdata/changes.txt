@@ -478,6 +478,9 @@ $ omarchy-hyprland-toggle single-window-aspect-ratio on
   +
   +require("hypr.atmos")
 
+## windows.transparency glassy
+$ omarchy-hyprland-window-transparency glassy
+
 ## workspaces.back_and_forth true
 /home/user/.config/hypr/atmos.lua
   +hl.config({ binds = { workspace_back_and_forth = true } }) -- atmos:binds.workspace_back_and_forth
@@ -1089,6 +1092,7 @@ says: Saved to /home/user/omafile.md
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.transparency": "transparent",
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}
@@ -1192,6 +1196,7 @@ logs: Evening
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.transparency": "transparent",
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}
@@ -1260,6 +1265,7 @@ logs: Day
   +  "windows.layout": "scrolling",
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.transparency": "transparent",
   +  "workspaces.back_and_forth": false,
   +  "workspaces.swipe": true
   +}

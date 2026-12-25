@@ -139,6 +139,7 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.gaps_in", "spacing"),
     ("windows.gaps_out", "spacing margin"),
     ("windows.border", "width thickness"),
+    ("windows.transparency", "opacity opaque glass see-through solid"),
     ("windows.inactive_opacity", "transparency transparent"),
     ("notifications.do_not_disturb", "dnd silence mute focus no not showing missing popups"),
     ("notifications.show_recent", "history missed old past earlier"),

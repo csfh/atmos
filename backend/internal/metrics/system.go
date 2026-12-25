@@ -250,6 +250,9 @@ func init() {
 		"security.remove_key":           "omarchy-remove-security-fido2",
 		"security.set_up_ssh":           "omarchy-setup-security-sshd",
 		"security.passwordless_minutes": "omarchy-sudo-passwordless 15",
+		// The first asks for how long. Told only its name again, it would turn it off, or ask anew if it is off by now.
+		"security.allow_passwordless_start": "omarchy-setup-security-passwordless-login",
+		"security.stop_passwordless_start":  "omarchy-setup-security-passwordless-login --disable",
 	} {
 		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) {
 			return "Continue in the terminal window that opens.", inTerminal(h, command)

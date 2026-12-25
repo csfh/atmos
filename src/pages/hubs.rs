@@ -728,6 +728,11 @@ page! { SECURITY
     "Startup and encryption" [
         set(M::SecuritySecureBoot, "Secure Boot", "Lets only signed systems start. You change it in the machine's firmware."),
         set(M::SecurityDriveEncryption, "System drive encryption", "Protects your files if the drive is stolen."),
+        with(M::SecurityPasswordlessStart, "Start without a password", "Unlocks the system drive by itself. The screen isn't locked after sleep either.", &[
+            (While::Says("Off"), run(Action::SecurityAllowPasswordlessStart, "Allow starting without a password", "", "Allow")
+                .confirm("Anyone who has this machine can then start it and read your files. You choose for how long in a terminal window.")),
+            (While::Not("Off"), run(Action::SecurityStopPasswordlessStart, "Ask for a password at startup", "", "Turn off")),
+        ]),
     ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Network), Item::Link(Hub::Accounts)]
 }

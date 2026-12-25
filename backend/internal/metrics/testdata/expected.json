@@ -148,6 +148,7 @@
   "security.firewall": {"values":{"":true}},
   "security.key": {"values":{"":"Set up"}},
   "security.passwordless_docker": {"values":{"":false}},
+  "security.passwordless_start": {"values":{"":"Off"}},
   "security.passwordless_sudo": {"values":{"":false}},
   "security.secure_boot": {"values":{"":"On"}},
   "security.ssh_agent": {"values":{"":false}},

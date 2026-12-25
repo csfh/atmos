@@ -2,7 +2,11 @@ package metrics
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -36,6 +40,52 @@ func init() {
 		}
 		return onOff[encrypted], nil
 	}})
+	Register(Text{
+		Name: "security.passwordless_start", On: Every(10 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			all, err := blocks(h)
+			if err != nil {
+				return "", err
+			}
+			if found, encrypted := holding(all, "/"); found && !encrypted {
+				return "", Absent("the system drive isn't encrypted")
+			}
+			return passwordlessStart(h)
+		},
+	})
+}
+
+// The option of Omarchy that has the system drive unlock itself, for which it leaves the key where the machine starts
+// from. It counts how often that is still to happen, and takes it to be on only with both files.
+const (
+	unlocksState = "/var/lib/omarchy/passwordless-login"
+	unlocksImage = "/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
+)
+
+func passwordlessStart(h *Host) (string, error) {
+	if !h.Exists(unlocksState) || !h.Exists(unlocksImage) {
+		return "Off", nil
+	}
+	text, err := h.Text(unlocksState)
+	if err != nil {
+		return "", err
+	}
+	said := map[string]string{}
+	for l := range strings.Lines(text) {
+		name, value, _ := strings.Cut(strings.TrimSpace(l), "=")
+		said[name] = value
+	}
+	if said["MODE"] == "always" {
+		return "Always", nil
+	}
+	left, err := strconv.ParseUint(said["REMAINING"], 10, 32)
+	switch {
+	case said["MODE"] != "count" || err != nil:
+		return "Off", nil // as Omarchy takes it
+	case left <= 1:
+		return "Next start", nil
+	}
+	return fmt.Sprintf("Next %d starts", left), nil
 }
 
 // holding is whether one of these drives, or what is within one, has what is mounted at a path, and whether that is

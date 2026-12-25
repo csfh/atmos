@@ -1414,6 +1414,14 @@ logs: Night
   -  "windows.border": 5
   -}
 
+## security.allow_passwordless_start []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login
+
+## security.stop_passwordless_start []
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-passwordless-login --disable
+
 ## security.passwordless_minutes []
 says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless 15

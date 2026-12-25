@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "dea4f2140098";
+pub const CATALOGUE: &str = "8af061479b54";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -309,6 +309,8 @@ pub enum Metric {
     SecurityKey,
     /// `security.passwordless_docker`, a toggle
     SecurityPasswordlessDocker,
+    /// `security.passwordless_start`, a text
+    SecurityPasswordlessStart,
     /// `security.passwordless_sudo`, a toggle
     SecurityPasswordlessSudo,
     /// `security.secure_boot`, a fact
@@ -603,6 +605,7 @@ impl Metric {
         Metric::SecurityFirewall,
         Metric::SecurityKey,
         Metric::SecurityPasswordlessDocker,
+        Metric::SecurityPasswordlessStart,
         Metric::SecurityPasswordlessSudo,
         Metric::SecuritySecureBoot,
         Metric::SecuritySshAgent,
@@ -810,6 +813,7 @@ impl Metric {
             Metric::SecurityFirewall => "security.firewall",
             Metric::SecurityKey => "security.key",
             Metric::SecurityPasswordlessDocker => "security.passwordless_docker",
+            Metric::SecurityPasswordlessStart => "security.passwordless_start",
             Metric::SecurityPasswordlessSudo => "security.passwordless_sudo",
             Metric::SecuritySecureBoot => "security.secure_boot",
             Metric::SecuritySshAgent => "security.ssh_agent",
@@ -1018,6 +1022,7 @@ impl Metric {
             Metric::SecurityFirewall => Kind::Toggle,
             Metric::SecurityKey => Kind::Text,
             Metric::SecurityPasswordlessDocker => Kind::Toggle,
+            Metric::SecurityPasswordlessStart => Kind::Text,
             Metric::SecurityPasswordlessSudo => Kind::Toggle,
             Metric::SecuritySecureBoot => Kind::Fact,
             Metric::SecuritySshAgent => Kind::Toggle,
@@ -1331,6 +1336,7 @@ impl Metric {
             Metric::SecurityFirewall => Some(Duration::from_millis(5000)),
             Metric::SecurityKey => Some(Duration::from_millis(60000)),
             Metric::SecurityPasswordlessDocker => Some(Duration::from_millis(2000)),
+            Metric::SecurityPasswordlessStart => Some(Duration::from_millis(10000)),
             Metric::SecurityPasswordlessSudo => Some(Duration::from_millis(2000)),
             Metric::SecuritySshAgent => Some(Duration::from_millis(5000)),
             Metric::SecuritySshCommand => Some(Duration::from_millis(5000)),
@@ -1566,6 +1572,7 @@ pub enum Action {
     ProfilesUpdate,
     ProfilesUse,
     SecurityAllowDocker,
+    SecurityAllowPasswordlessStart,
     SecurityPasswordlessMinutes,
     SecurityRemoveFingerprint,
     SecurityRemoveKey,
@@ -1573,6 +1580,7 @@ pub enum Action {
     SecuritySetUpFingerprint,
     SecuritySetUpKey,
     SecuritySetUpSsh,
+    SecurityStopPasswordlessStart,
     ServicesDisable,
     ServicesEnable,
     ServicesLog,
@@ -1695,6 +1703,7 @@ impl Action {
         Action::ProfilesUpdate,
         Action::ProfilesUse,
         Action::SecurityAllowDocker,
+        Action::SecurityAllowPasswordlessStart,
         Action::SecurityPasswordlessMinutes,
         Action::SecurityRemoveFingerprint,
         Action::SecurityRemoveKey,
@@ -1702,6 +1711,7 @@ impl Action {
         Action::SecuritySetUpFingerprint,
         Action::SecuritySetUpKey,
         Action::SecuritySetUpSsh,
+        Action::SecurityStopPasswordlessStart,
         Action::ServicesDisable,
         Action::ServicesEnable,
         Action::ServicesLog,
@@ -1824,6 +1834,7 @@ impl Action {
             Action::ProfilesUpdate => "profiles.update",
             Action::ProfilesUse => "profiles.use",
             Action::SecurityAllowDocker => "security.allow_docker",
+            Action::SecurityAllowPasswordlessStart => "security.allow_passwordless_start",
             Action::SecurityPasswordlessMinutes => "security.passwordless_minutes",
             Action::SecurityRemoveFingerprint => "security.remove_fingerprint",
             Action::SecurityRemoveKey => "security.remove_key",
@@ -1831,6 +1842,7 @@ impl Action {
             Action::SecuritySetUpFingerprint => "security.set_up_fingerprint",
             Action::SecuritySetUpKey => "security.set_up_key",
             Action::SecuritySetUpSsh => "security.set_up_ssh",
+            Action::SecurityStopPasswordlessStart => "security.stop_passwordless_start",
             Action::ServicesDisable => "services.disable",
             Action::ServicesEnable => "services.enable",
             Action::ServicesLog => "services.log",

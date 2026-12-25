@@ -187,6 +187,10 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
     if metric == Metric::CaptureRecordingSound {
         return unheard(s);
     }
+    if metric == Metric::SecurityDriveEncryption {
+        let unlocks = s.metrics.text(Metric::SecurityPasswordlessStart).is_some_and(|now| now != "Off");
+        return unlocks.then_some("Doesn't protect your files while the machine starts without a password.");
+    }
     if metric == Metric::AppearanceWallpaperIntros {
         let still = s.metrics.flag(Metric::WindowsAnimations) == Some(false);
         return still.then_some("Not played while Animations is off on the Windows page.");

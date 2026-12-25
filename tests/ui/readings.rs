@@ -101,6 +101,17 @@ fn only_what_makes_sense_is_offered() {
         assert_eq!(there, (can_add, can_remove), "{reading:?}");
     }
 
+    // What the encryption of the drive is worth depends on whether it unlocks itself.
+    let (allow, stop) = ("security.allow_passwordless_start button", "security.stop_passwordless_start button");
+    for (says, can_allow, can_stop) in [("Off", true, false), ("Next 3 starts", false, true), ("Always", false, true)] {
+        let mut s = machine(Hub::Security);
+        s.metrics.put(Metric::SecurityPasswordlessStart, now("ok", json!(says)));
+        let rt = app(s, (1040.0, 1800.0));
+        assert_eq!((rt.find(allow).is_some(), rt.find(stop).is_some()), (can_allow, can_stop), "{says}");
+        let protects = texts(&rt).iter().any(|t| t == "Protects your files if the drive is stolen.");
+        assert_eq!(protects, can_allow, "{says}");
+    }
+
     // Without a picture there is one to choose.
     let mut s = machine(Hub::Accounts);
     s.metrics.put(Metric::AccountsPicture, now("unavailable", Json::Null));

@@ -39,3 +39,31 @@ func TestProtection(t *testing.T) {
 		}
 	}
 }
+
+func TestPasswordlessStart(t *testing.T) {
+	for _, c := range []struct {
+		state, want string
+		image       bool
+	}{
+		{"", "Off", false}, {"", "Off", true}, {"MODE=always\nREMAINING=0\n", "Off", false},
+		{"MODE=always\nREMAINING=0\n", "Always", true}, {"MODE=count\nREMAINING=1\n", "Next start", true},
+		{"MODE=count\nREMAINING=3\nKEY_SLOT=1\n", "Next 3 starts", true}, {"MODE=count\nREMAINING=\n", "Off", true},
+	} {
+		root := t.TempDir()
+		for file, text := range map[string]string{unlocksState: c.state, unlocksImage: "#"} {
+			if file == unlocksState && c.state == "" || file == unlocksImage && !c.image {
+				continue
+			}
+			file = filepath.Join(root, file)
+			if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := passwordlessStart(metric.NewHost(root, time.Now())); got != c.want || err != nil {
+			t.Errorf("%q, %t: %q, %v", c.state, c.image, got, err)
+		}
+	}
+}

@@ -524,6 +524,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
         if pages::is_of_use_elsewhere(metric) && !said.is_empty() {
             return copied_row(u, key, label, hint, &said);
         }
+        let hint = pages::moot(s, metric).filter(|_| remark.is_none()).unwrap_or(hint);
         return value_row(u, key, label, hint, &said, true);
     }
     match (metric.kind(), &value) {

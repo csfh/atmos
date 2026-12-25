@@ -223,7 +223,7 @@ fn titlebar(u: &Ui) -> El {
     let hub = s.active_hub;
     // The star shows it, but the focus is elsewhere.
     let starred = match (s.starred, s.prefs.is_favorite(hub)) {
-        (false, _) => "",
+        (false, _) => s.told_added.as_str(),
         (true, true) => "Added to Favorites",
         (true, false) => "Removed from Favorites",
     };

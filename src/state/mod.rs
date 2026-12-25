@@ -116,6 +116,8 @@ pub struct AppState {
     pub seeking: Option<String>,
     /// What a dialog of this page has just added.
     pub added: Option<Added>,
+    /// What is said of that to whoever can't see its row being marked.
+    pub told_added: String,
     /// Where the focus of what opened the page goes.
     pub landing: Option<Landing>,
     /// Return has just opened something from a search, and is still held.
@@ -326,6 +328,7 @@ impl Default for AppState {
             scroll_to: None,
             seeking: None,
             added: None,
+            told_added: String::new(),
             followed: None,
             measured: BTreeSet::new(),
             behind: Vec::new(),

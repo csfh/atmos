@@ -276,6 +276,7 @@ impl AppState {
                 };
                 match call.action {
                     Action::EnvironmentSet | Action::EnvironmentRemove => self.change_variable(&call),
+                    Action::AppsAddWeb => self.add_web_app(&call),
                     Action::OmafileUse => self.run_on_file(&call),
                     // What a switch does can be taken back as if it hadn't asked.
                     _ if dialog.fields.is_empty() => self.run(&call),
@@ -451,7 +452,7 @@ impl AppState {
         };
         let field = dialog.fields.iter().find(|field| field.name == "name")?;
         let name = self.typed(&field.key()).trim().to_string();
-        Some(Added { list: format!("list {}", table.name()), name, until: None })
+        Some(Added { list: format!("list {}", table.name()), name, new: self.replaces.is_none(), until: None })
     }
 
     /// Whether a press outside a dialog would lose something: what was typed in it, or the question

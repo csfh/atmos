@@ -12,7 +12,8 @@ import (
 )
 
 func init() {
-	Offer(Action{Name: "apps.add_web", Takes: []Column{TextColumn("name"), TextColumn("address")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: addWebApp})
+	// Taking it back at once must wait for it: the icon can take a while.
+	Offer(Action{Name: "apps.add_web", Queue: "apps", Takes: []Column{TextColumn("name"), TextColumn("address")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: addWebApp})
 }
 
 // addWebApp has Omarchy make a launcher that opens a website in a window of its own.

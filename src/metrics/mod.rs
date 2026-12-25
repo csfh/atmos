@@ -695,6 +695,11 @@ impl Feed {
         self.made.last().map(|made| made.id)
     }
 
+    /// Forgets the changes that only this would take back, as it is done in another way.
+    pub fn forget_undo(&mut self, back: &Call) {
+        self.made.retain(|made| !matches!(&made.was.to, To::Row(call, ..) if call == back));
+    }
+
     /// Makes the latest change one with the one before it, if that is `first`.
     pub fn join(&mut self, first: Option<u32>) {
         if let [.., before, last] = &mut self.made[..]

@@ -4,8 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
-    SMALL, app, asked, key, long_reason, machine, plain, press, reading, rect_of, settle, single, spoken, text_size,
-    texts, write,
+    SMALL, announced, app, asked, key, long_reason, machine, plain, press, reading, rect_of, settle, single, spoken,
+    text_size, texts, write,
 };
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Dialog, Overlay, Step, Target};
@@ -1205,5 +1205,6 @@ fn what_was_added_is_shown() {
         assert!(y > 46.0 && y + h < height, "{count}: {y}");
         assert_eq!(rt.state.scrolled.get()[0] == before, count == 8, "{count}: it scrolls only if it has to");
         assert_eq!(rt.state.focused.as_deref(), Some("apps.add_web button"));
+        assert!(announced(&rt).contains(&"Zoo was added to the list".to_string()), "{:?}", announced(&rt));
     }
 }

@@ -84,6 +84,21 @@ impl AppState {
         self.change_row(&name, end(was), end(call.clone()));
     }
 
+    /// Adds a web app. To take that back is to uninstall it, which must never hit another app: one that has the
+    /// name already makes atmosd refuse this.
+    pub(super) fn add_web_app(&mut self, call: &Call) {
+        let name = call.args.iter().find(|(name, _)| *name == "name").and_then(|(_, name)| name.as_str());
+        let Some(name) = name.map(str::to_string) else { return self.metrics.run(call) };
+        let apps = self.metrics.table::<AppsInstalledRow>();
+        let is = |other: &str| other.to_lowercase() == name.to_lowercase();
+        if apps.is_empty() || apps.iter().any(|app| is(&app.id) || is(&app.name)) {
+            return self.metrics.run(call);
+        }
+        let back = Call::new(Action::AppsUninstall).with("id", name.clone());
+        let (gone, there) = (format!("{name} is uninstalled"), format!("{name} is added again"));
+        self.change_row(&name, (back, gone), (call.clone(), there));
+    }
+
     /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it
     /// is to be, and what to say once it is so again.
     fn change_row(&mut self, of: &str, was: (Call, String), now: (Call, String)) {
@@ -213,6 +228,9 @@ impl AppState {
         }
         if matches!(call.action, Action::DockPin | Action::DockUnpin) {
             return self.pin(call);
+        }
+        if call.action == Action::AppsUninstall {
+            self.metrics.forget_undo(call);
         }
         self.metrics.run(call);
         if call.action == Action::DisksEject {

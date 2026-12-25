@@ -6,7 +6,7 @@ use serde_json::{Value as Json, json};
 use super::{
     announced, app, asked, key, machine, on_trial, plain, press, reading, rect_of, settle, single, spoken, texts, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Action, Call, Metric, Reading, State, Value};
 use atmos::state::{Lever, Toast};
 use atmos::{AppState, Hub};
 
@@ -406,6 +406,59 @@ fn a_variable_is_taken_back() {
     }
     let left = rt.elements().iter().find(|e| e.key.as_deref() == Some("take-back")).and_then(|e| e.label.clone());
     assert_eq!(left.as_deref(), Some("Undo: Firewall"));
+}
+
+/// Taking back a web app uninstalls it, and never another app that had the name before.
+#[test]
+fn a_web_app_is_taken_back() {
+    let mut rt = app(machine(Hub::Applications), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    let mut id = 1_000_000;
+    let mut answer = |rt: &mut Runtime<AppState>, how: Result<String, String>| {
+        id += 1;
+        rt.state.metrics.answer(id, how);
+        rt.invalidate();
+        settle(rt);
+    };
+    let add = |rt: &mut Runtime<AppState>, name: &str| {
+        press(rt, "apps.add_web button");
+        write(rt, name);
+        key(rt, Key::Tab);
+        write(rt, "example.com");
+        key(rt, Key::Enter);
+        asked(rt)
+    };
+    let undo = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.key.as_deref() == Some("take-back")).and_then(|e| e.label.clone())
+    };
+    let uninstall = json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": "Zoo"}});
+    let added = add(&mut rt, "Zoo");
+    answer(&mut rt, Ok(String::new()));
+    assert_eq!(undo(&rt).as_deref(), Some("Undo: Zoo"));
+    press(&mut rt, "take-back");
+    assert_eq!(asked(&mut rt), uninstall);
+    answer(&mut rt, Ok(String::new()));
+    assert!(texts(&rt).iter().any(|t| t == "Zoo is uninstalled"), "{:?}", texts(&rt));
+    press(&mut rt, "make-again");
+    assert_eq!(asked(&mut rt), added);
+    answer(&mut rt, Ok(String::new()));
+
+    // Uninstalled by hand there is nothing left to take back.
+    let call = Call::new(Action::AppsUninstall).with("id", "Zoo");
+    rt.state.run(&call);
+    assert!(rt.state.next_over(false).is_none());
+    assert_eq!(asked(&mut rt), uninstall);
+    answer(&mut rt, Ok(String::new()));
+
+    // Before atmosd has refused it, too, there is no way to uninstall what was there.
+    for name in ["Firefox", "firefox", "Mail"] {
+        add(&mut rt, name);
+        assert!(rt.state.next_over(false).is_none(), "{name}");
+        answer(&mut rt, Err(format!("there is already an app called {name}")));
+        assert!(rt.state.next_over(false).is_none(), "{name}");
+        press(&mut rt, "dialog-cancel");
+    }
 }
 
 /// Closing the prompt for the password calls a change off. That is no failure to tell of: a switch goes

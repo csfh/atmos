@@ -29,7 +29,7 @@ func init() {
 		}
 		return "", h.Launch("gtk-launch", a.Text("id"))
 	}})
-	Offer(Action{Name: "apps.uninstall", Takes: []Column{TextColumn("id")}, Run: uninstall})
+	Offer(Action{Name: "apps.uninstall", Queue: "apps", Takes: []Column{TextColumn("id")}, Run: uninstall})
 	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
 		starting, _ := startupApps(h)
 		all, _ := installedApps(h)

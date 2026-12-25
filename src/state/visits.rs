@@ -46,6 +46,8 @@ pub struct Added {
     /// The key of the list.
     pub list: String,
     pub name: String,
+    /// It doesn't replace one of the same name.
+    pub new: bool,
     /// Until when to look for it, on Rune's clock. The next frame sets that.
     pub until: Option<f64>,
 }
@@ -245,6 +247,7 @@ impl AppState {
         self.scroll_to = None;
         self.seeking = None;
         self.added = None;
+        self.told_added.clear();
         self.followed = None;
         self.landing = None;
         self.ringed = None;

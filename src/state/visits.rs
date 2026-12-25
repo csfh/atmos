@@ -46,6 +46,10 @@ pub struct Added {
     /// The key of the list.
     pub list: String,
     pub name: String,
+    /// The key of its row, where that is known: several may have the same name.
+    pub key: Option<String>,
+    /// What adds it, by the key of its progress.
+    pub by: String,
     /// It doesn't replace one of the same name.
     pub new: bool,
     /// Until when to look for it, on Rune's clock. The next frame sets that.

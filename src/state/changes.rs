@@ -1,6 +1,7 @@
 //! Changes: making them, keeping them, and taking them back.
 
 use super::AppState;
+use super::visits::Added;
 use crate::arrange::{self, Screen};
 use crate::hub::Hub;
 use crate::metrics::{
@@ -169,9 +170,18 @@ impl AppState {
     pub(super) fn add_hook(&mut self, call: &Call) {
         let (event, file) = (given(call, "event").unwrap_or_default(), given(call, "file").unwrap_or_default());
         let name = file.rsplit('/').next().unwrap_or(&file).to_string();
-        let back = Call::new(Action::HooksRemove).with("path", format!("{event}.d/{name}"));
+        let path = format!("{event}.d/{name}");
+        let back = Call::new(Action::HooksRemove).with("path", path.clone());
         let (gone, there) = (format!("The script {name} is removed"), format!("The script {name} is added again"));
         self.change_row(&name, (back, gone), (call.clone(), there));
+        self.added = Some(Added {
+            list: format!("list {}", Metric::HooksScripts.name()),
+            name: pages::hook_title(&name),
+            key: Some(path),
+            by: call.key(),
+            new: true,
+            until: None,
+        });
     }
 
     /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it

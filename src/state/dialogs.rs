@@ -516,7 +516,13 @@ impl AppState {
         let titled = if call.action == Action::InputAddCompose { "text" } else { "name" };
         let field = dialog.fields.iter().find(|field| field.name == titled)?;
         let name = self.typed(&field.key()).trim().to_string();
-        Some(Added { list: format!("list {}", table.name()), name, new: self.replaces.is_none(), until: None })
+        let keys = dialog.fields.iter().find(|field| field.name == "keys").map(|field| self.typed(&field.key()));
+        let key = keys.and_then(|typed| match call.action {
+            Action::InputAddCompose => Some(pages::sequence(typed).join(" ")),
+            _ => pages::combination(typed),
+        });
+        let (list, by) = (format!("list {}", table.name()), call.key());
+        Some(Added { list, name, key, by, new: self.replaces.is_none(), until: None })
     }
 
     /// Whether a press outside a dialog would lose something: what was typed in it, or the question

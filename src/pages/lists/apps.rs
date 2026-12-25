@@ -266,7 +266,7 @@ pub fn happens(event: &str) -> String {
 }
 
 /// What to call a hook, by the name of its file.
-pub(super) fn hook_title(file: &str) -> String {
+pub fn hook_title(file: &str) -> String {
     let name = [".hook", ".sh"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
     // A number at the start is only for their order.
     let name = match name.split_once('-') {

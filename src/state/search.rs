@@ -5,7 +5,7 @@ use rune::TextEdit;
 use super::AppState;
 use super::visits::{Added, Landing};
 use crate::hub::Hub;
-use crate::metrics::{Action, Metric, State};
+use crate::metrics::{Action, Metric, State, Work};
 use crate::pages::{self, Found, Item, List};
 use crate::ui::kit::{no_match, safe, unused};
 
@@ -48,6 +48,12 @@ impl AppState {
     pub fn show_added(&mut self, clock: f64) -> Option<String> {
         /// In seconds. Whoever does something else by then isn't to be led away from it.
         const LONG: f64 = 5.0;
+        match self.metrics.work(&self.added.as_ref()?.by) {
+            // One of the same name may be there already, which is why it can't be added.
+            Some(Work::Busy) => return None,
+            Some(Work::Failed(_)) => self.added = None,
+            _ => {}
+        }
         let added = self.added.as_mut()?;
         let late = clock > *added.until.get_or_insert(clock + LONG);
         if late || self.overlay.is_some() {
@@ -56,7 +62,10 @@ impl AppState {
         }
         let entries = pages::list_of(self.active_hub, &added.list)?.entries(self);
         let added = self.added.as_ref()?;
-        let at = entries.iter().position(|entry| entry.title == added.name)?;
+        let at = entries.iter().position(|entry| match &added.key {
+            Some(key) => entry.key == *key,
+            None => entry.title == added.name,
+        })?;
         let row = format!("{} {}", added.list, entries[at].key);
         let Added { list, name, new, .. } = self.added.take()?;
         self.told_added = if new { format!("{name} was added to the list") } else { String::new() };

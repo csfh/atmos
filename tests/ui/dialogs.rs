@@ -1272,3 +1272,77 @@ fn what_was_added_is_shown() {
         assert!(announced(&rt).contains(&"Zoo was added to the list".to_string()), "{:?}", announced(&rt));
     }
 }
+
+/// Several may have the same name, and then the one that was added is marked. Nothing is if it was refused, though
+/// its name is there.
+#[test]
+fn what_was_added_is_told_from_others_of_its_name() {
+    let shows = |rt: &mut Runtime<AppState>, metric: Metric, rows: &[Json]| {
+        rt.state.metrics.put(metric, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(rt);
+        settle(rt);
+        rt.state.sought.clone()
+    };
+    let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<String, String>| {
+        asked(rt);
+        rt.state.metrics.answer(1_000_000 + n, answer);
+        rt.invalidate();
+        settle(rt);
+    };
+
+    let hook = |path: &str| json!({"path": path, "name": "10-lamp.sh", "event": path.split('.').next(), "on": true});
+    let mut rows = vec![hook("font-set.d/10-lamp.sh")];
+    let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
+    rt.poll = Some(atmos::live::poll);
+    shows(&mut rt, Metric::HooksScripts, &rows);
+    for (n, event, answer) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(String::new()))] {
+        press(&mut rt, "hooks.add-trigger");
+        press(&mut rt, &format!("option-{event}"));
+        rt.resolve_file_dialog(Some("/data/10-lamp.sh".into())).unwrap();
+        settle(&mut rt);
+        assert_eq!(rt.state.sought, None, "{event}: it isn't known yet");
+        answers(&mut rt, n, answer);
+        assert_eq!(rt.state.sought, None, "{event}");
+    }
+    rows.push(hook("theme-set.d/10-lamp.sh"));
+    let sought = shows(&mut rt, Metric::HooksScripts, &rows);
+    assert_eq!(sought.as_deref(), Some("list hooks.scripts theme-set.d/10-lamp.sh"));
+    assert!(announced(&rt).contains(&"Lamp was added to the list".to_string()), "{:?}", announced(&rt));
+
+    let shortcut = |keys: &str| json!({"id": keys, "keys": keys, "does": "Files", "also": "", "command": "nautilus"});
+    let sequence = |keys: &str| json!({"keys": keys, "text": "Files", "own": true});
+    for (hub, metric, action, typed, rows, row) in [
+        (
+            Hub::Keybindings,
+            Metric::KeysShortcuts,
+            "keys.add_shortcut",
+            &["shift super f", "Files", "nautilus"][..],
+            [shortcut("Super + F"), shortcut("Super + Shift + F")],
+            "list keys.shortcuts Super + Shift + F",
+        ),
+        (
+            Hub::Input,
+            Metric::InputCompose,
+            "input.add_compose",
+            &["SPACE f", "Files"][..],
+            [sequence("f i"), sequence("Space f")],
+            "list input.compose Space f",
+        ),
+    ] {
+        let mut rt = app(machine(hub), (1040.0, 3000.0));
+        rt.poll = Some(atmos::live::poll);
+        shows(&mut rt, metric, &rows[..1]);
+        press(&mut rt, &format!("{action} button"));
+        for (i, text) in typed.iter().enumerate() {
+            if i > 0 {
+                key(&mut rt, Key::Tab);
+            }
+            write(&mut rt, text);
+        }
+        press(&mut rt, "dialog-accept");
+        answers(&mut rt, 1, Ok(String::new()));
+        assert_eq!(rt.state.sought, None, "{hub:?}: only the other is there");
+        assert_eq!(shows(&mut rt, metric, &rows).as_deref(), Some(row));
+    }
+}

@@ -67,12 +67,10 @@ Do these in order.
 
    ```sh
    git push origin stable-next:stable
-   git tag v0.4.1 stable-next
-   git push origin v0.4.1
    ```
 
-   The tag makes GitHub publish a release of 0.4.1, from the workflow that is still on that branch. Wait until it
-   is there. If it came after 0.5.0, it could become the latest release and end the switch.
+   Don't tag it. People get it from the branch, so it needs no release. A tag would make GitHub publish one, from
+   the workflow that is still on that branch, and that could take the place of 0.5.0 as the latest.
 
 2. **Publish 0.5.0 as a pre-release** with `just release` on `rune`.
 
@@ -99,10 +97,10 @@ Do these in order.
 
 ### If something is wrong
 
-Make 0.4.1 the latest release again. Nobody else is offered the switch then. Whoever has switched stays on 0.5.0.
+Make 0.4.0 the latest release again, as it is today. Nobody else is offered the switch then. Whoever has switched stays on 0.5.0.
 
 ```sh
-gh release edit v0.4.1 --latest
+gh release edit v0.4.0 --latest
 ```
 
 ### Afterwards

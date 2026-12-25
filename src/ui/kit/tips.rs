@@ -35,7 +35,12 @@ pub fn tipped_with(u: &Ui, e: El, key: &str, what: &str, shortcut: &str, (side, 
 /// Has a tooltip say the whole of a text, `e`, while it is cut off. It gets `key`, which no other
 /// text on the page may have, and `font` is what it is set in. What is read letter by letter is so in both.
 pub fn told_whole(u: &Ui, e: El, key: &str, words: &str, font: TextStyle) -> El {
-    if u.s.tip.as_deref() == Some(key) && cut_off(u, key, words, font) {
+    told_beyond(u, e, key, (words, words), font)
+}
+
+/// [`told_whole`] for a text of which only `shown` is there, if that is less.
+pub fn told_beyond(u: &Ui, e: El, key: &str, (words, shown): (&str, &str), font: TextStyle) -> El {
+    if u.s.tip.as_deref() == Some(key) && (shown != words || cut_off(u, key, words, font)) {
         let font = if font == type_::CODE { font } else { type_::HINT };
         tip(u, key, (words, font), "", Side::Top);
     }

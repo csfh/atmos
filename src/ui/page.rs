@@ -1323,6 +1323,28 @@ impl Beside<'_> {
         if self.more { MORE_ROOM + MORE_EDGE } else { 0.0 }
     }
 
+    /// How wide everything is that stands after the name of a row without a picker, bar or keys.
+    fn taken_by(&self, entry: &Entry) -> f32 {
+        let wide = |words: &str| rune::text::advance(words, type_::VALUE).ceil();
+        let value = match &entry.amount {
+            // Its share changes all the time, and what is under its name isn't to change with that.
+            Some(_) => wide(&entry.value).max(wide("100.0%")) + 2.0 * space::S2 + AMOUNT,
+            None if entry.value.is_empty() => 0.0,
+            None => wide(&entry.value).min(260.0) + space::S2,
+        };
+        let own = Beside::buttons_of(entry);
+        let buttons = match own {
+            _ if self.buttons > 0.0 => self.buttons,
+            0.0 => 0.0,
+            // Those without one for a menu may keep its room.
+            _ => own + space::S2 + if self.more && !entry.has_more() { MORE_ROOM } else { 0.0 },
+        };
+        let switch = self.both || entry.switch.is_some() || entry.locked.is_some();
+        let copy = if entry.copies.is_empty() { 0.0 } else { MORE_ROOM };
+        // Each comes with the gap before it, and the first has none.
+        (value + buttons + copy + if switch { SWITCH_ROOM } else { 0.0 } - space::S2).max(0.0)
+    }
+
     /// What a row with fewer buttons leaves free after its number, time or state.
     fn room_after(&self, entry: &Entry) -> f32 {
         let own = Beside::buttons_of(entry);
@@ -1628,7 +1650,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty() && still);
         let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
         let shown = match bar {
-            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width + beside.after())).into(),
+            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width + beside.after())),
             None if !entry.exact.is_empty() && still => {
                 let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
                 change_within(detail, u.name_beside(mark + value + (beside.buttons - space::S2).max(0.0)))
@@ -1638,6 +1660,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
                 let share = rune::text::advance("100.0%", type_::VALUE).max(value);
                 let taken = ICON + ICON_GAP + share + 2.0 * space::S2 + AMOUNT + beside.buttons;
                 folder_within(detail, u.name_beside(taken))
+            }
+            None if still && detail.contains(" · ") && entry.keys.is_empty() && entry.picks.is_empty() => {
+                let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
+                parts_within(detail, u.name_beside(mark + beside.taken_by(entry)))
             }
             None => Cow::Borrowed(detail),
         };

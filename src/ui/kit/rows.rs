@@ -10,7 +10,7 @@ use super::buttons::{Pressed, switchable, toggle_switch};
 use super::editing::{copied_value, copyable};
 use super::readings::charge_meter;
 use super::surfaces::gives_way;
-use super::tips::{TIP_DELAY, tipped, told_whole};
+use super::tips::{TIP_DELAY, tipped, told_beyond, told_whole};
 use super::words::{
     bare, marked, mid_sentence, news, one_line, prose, prose_to_copy, prose_within, sentence, together,
 };
@@ -151,15 +151,24 @@ pub fn switch_row(
 }
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part
-/// that is cut off says less than nothing.
-pub fn parts_within(detail: &str, room: f32) -> &str {
+/// that is cut off says less than nothing. Of a path at the end, as much as fits is shown from its end, if that
+/// is more than the name of the file.
+pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
+    let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
     let mut shown = detail;
-    while rune::text::advance(shown, type_::HINT) > room
-        && let Some((before, _)) = shown.rsplit_once(" · ")
+    while !fits(shown)
+        && let Some((before, last)) = shown.rsplit_once(" · ")
     {
+        if last.starts_with('/') || last.starts_with("~/") {
+            let folders = last.match_indices('/').skip(1).map(|(at, _)| &last[at..]);
+            let mut ends = folders.filter(|end| end[1..].contains('/')).map(|end| format!("{before} · …{end}"));
+            if let Some(short) = ends.find(|words| fits(words)) {
+                return short.into();
+            }
+        }
         shown = before;
     }
-    shown
+    shown.into()
 }
 
 /// A detail that begins with a folder, in this room. The beginning of the path gives way first, as most begin
@@ -225,7 +234,7 @@ pub fn item_row(
     };
     let line = one_line(line.font(font).color(p.t.text_secondary), shown);
     let line = if shown == detail { line } else { line.label(detail) };
-    let line = told_whole(u, line, &format!("{key} hint"), detail, font);
+    let line = told_beyond(u, line, &format!("{key} hint"), (detail, shown), font);
     let name =
         told_whole(u, one_line(marked(p, label, query, 1), label), &format!("{key} label"), label, type_::STRONG);
     // A short name leaves its room to the value. While something is done, it has more to say.

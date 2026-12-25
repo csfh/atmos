@@ -691,8 +691,10 @@ fn the_number_of_a_process_is_never_cut_off() {
         .put(Metric::SystemProcesses, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let rt = app(s, (560.0, 2000.0));
     for line in ["Process 4194303 · agy", "Process 4194302 · agy · systemd-resolve"] {
-        let told = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(line)).expect(line);
-        let number = rune::text::advance("Process 4194303…", atmos::theme::type_::HINT);
+        // Whoever hears the row is told all of it.
+        let heard = |e: &rune::ElementInfo| [&e.text, &e.label].iter().any(|t| t.as_deref() == Some(line));
+        let told = rt.elements().into_iter().find(heard).expect(line);
+        let number = rune::text::advance("Process 4194303", atmos::theme::type_::HINT);
         assert!(told.rect[2] >= number, "{line}: {} of {number}", told.rect[2]);
     }
 }

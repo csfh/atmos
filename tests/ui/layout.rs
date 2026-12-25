@@ -1191,3 +1191,65 @@ fn nothing_lies_over_the_round_corners_of_a_card() {
     }
     assert!(cards > 40, "{cards}");
 }
+
+/// The line under a name is made of parts: "Shows a game · process 41". Those there is no room for are left
+/// out as a whole, and only those.
+#[test]
+fn no_part_of_a_line_is_cut_off() {
+    let font = atmos::theme::type_::HINT;
+    let wide = |words: &str| rune::text::advance(words, font);
+    let (mut seen, mut left_out) = (0, 0);
+    for &hub in Hub::ALL {
+        for width in [560.0, 620.0, 700.0, 800.0, 1040.0] {
+            let rt = app(machine(hub), (width, 6000.0));
+            for e in rt.elements() {
+                let Some(shown) = e.text.as_deref().filter(|_| e.path.ends_with(" hint")) else { continue };
+                let whole = e.label.as_deref().unwrap_or(shown);
+                if !whole.contains(" · ") {
+                    continue;
+                }
+                seen += 1;
+                let room = e.rect[2];
+                assert!(!shown.contains(" · ") || wide(shown) <= room + 0.5, "{hub:?} {width}: {shown} in {room}");
+                if shown != whole && whole.starts_with(shown) {
+                    left_out += 1;
+                    let next = whole[shown.len() + " · ".len()..].split(" · ").next().unwrap();
+                    let more = wide(&format!("{shown} · {next}"));
+                    assert!(more > room - 12.0, "{hub:?} {width}: {next} fits after {shown}: {more} in {room}");
+                }
+            }
+        }
+    }
+    assert!(seen > 50 && left_out > 3, "{seen} {left_out}");
+}
+
+/// Of a path at the end of such a line, its end is shown, as long as that is more than the name of the file.
+/// All of it is in the tooltip.
+#[test]
+fn a_path_at_the_end_of_a_line_gives_way_from_its_beginning() {
+    let path = "/home/user/Work/a-project/target/deps/tool";
+    let line = |width: f32| {
+        let mut s = machine(Hub::Diagnostics);
+        let row = json!({"name": "tool", "path": path, "times": 3.0, "notify": true, "last": 1.0});
+        let table = json!({"state": "ok", "at": 1, "rows": [row]});
+        s.metrics.put(Metric::DiagnosticsCrashes, serde_json::from_value(table).unwrap());
+        let mut rt = app(s, (width, 3000.0));
+        let hint = |rt: &Runtime<AppState>| {
+            rt.elements().into_iter().find(|e| e.path.ends_with("diagnostics.crashes tool hint")).unwrap()
+        };
+        let shown = hint(&rt).text.unwrap();
+        let on = hint(&rt).rect;
+        rt.pointer_move(on[0] + 5.0, on[1] + on[3] / 2.0);
+        settle(&mut rt);
+        let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
+        (shown, tip)
+    };
+    let (all, tip) = line(1040.0);
+    assert!(all.ends_with(&format!(" · {path}")) && tip.is_none(), "{all} {tip:?}");
+    let first = all.split(" · ").next().unwrap();
+    let (short, tip) = line(700.0);
+    assert!(short.starts_with(&format!("{first} · …/")) && short.ends_with("/deps/tool"), "{short}");
+    assert_eq!(tip.as_deref(), Some(&*all));
+    let (least, tip) = line(560.0);
+    assert_eq!((least.as_str(), tip.as_deref()), (first, Some(&*all)));
+}

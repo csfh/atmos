@@ -70,7 +70,7 @@ func init() {
 		Columns: []Column{
 			TextColumn("pid"), TextColumn("name"), TextColumn("user"), NumberColumn("cpu", Percent), NumberColumn("memory", Bytes),
 			FlagColumn("own"), NumberColumn("parts", Count), TextColumn("app"), TextColumn("icon"),
-			TextColumn("folder").Optional(),
+			TextColumn("folder").Optional(), TextColumn("about").Optional(),
 		},
 		Read: new(workload).programs,
 	})
@@ -603,6 +603,8 @@ func partsOf(h *Host, first string) []string {
 type workload struct {
 	mu  sync.Mutex
 	was map[string]workloadAt
+	// about is what services say of themselves, by the file of each.
+	about map[string]string
 }
 
 type workloadAt struct {
@@ -692,9 +694,56 @@ func (w *workload) programs(h *Host) ([]Row, error) {
 			app.icon = drawn.of(icon)
 		}
 		row["app"], row["icon"] = app.name, app.icon
+		if app.name == "" {
+			if about := w.serviceAbout(h, row["pid"].(string)); about != "" {
+				row["about"] = about
+			}
+		}
 	}
 	tellApart(h, rows)
 	return rows, nil
+}
+
+// serviceAbout is what the service says of itself that a program runs in, or "" for one that runs in none. It is
+// read once: hardly any changes while it runs.
+func (w *workload) serviceAbout(h *Host, pid string) string {
+	// 0::/user.slice/user-1000.slice/user@1000.service/app.slice/some.service
+	group, err := h.File("/proc/" + pid + "/cgroup")
+	at := strings.TrimSpace(string(group))
+	unit := at[strings.LastIndex(at, "/")+1:]
+	if err != nil || !unitName.MatchString(unit) {
+		return ""
+	}
+	dirs := []string{"/etc/systemd/system/", "/run/systemd/system/", "/usr/lib/systemd/system/"}
+	if strings.Contains(at, "/user@") {
+		dirs = []string{h.Home(".config/systemd/user") + "/", "/etc/systemd/user/", "/run/systemd/user/", "/usr/lib/systemd/user/"}
+	}
+	key := h.Path(dirs[0] + unit)
+	if about, known := w.about[key]; known {
+		return about
+	}
+	// Several can be started from one file, such as getty@tty1.
+	file := unit
+	if name, _, ok := strings.Cut(unit, "@"); ok {
+		file = name + "@.service"
+	}
+	about := ""
+	for _, dir := range dirs {
+		text, _ := h.Text(dir + file)
+		if _, after, ok := strings.Cut("\n"+text, "\nDescription="); ok {
+			about, _, _ = strings.Cut(after, "\n")
+			break
+		}
+	}
+	// What systemd is to fill in says little without that.
+	if about = strings.TrimSpace(about); strings.Contains(about, "%") {
+		about = ""
+	}
+	if w.about == nil {
+		w.about = map[string]string{}
+	}
+	w.about[key] = about
+	return about
 }
 
 // tellApart gives programs of one name the folder that each works in, if that isn't the same one: their numbers

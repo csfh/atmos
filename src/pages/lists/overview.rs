@@ -142,7 +142,7 @@ fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)
     Some(match program {
         "Hyprland" => ("Window manager", Some(CLOSES_ALL)),
         "start-hyprland" => ("Starts the window manager", Some(CLOSES_ALL)),
-        "systemd" => ("Starts services", Some(CLOSES_ALL)),
+        "systemd" => ("Services", Some(CLOSES_ALL)),
         "quickshell" => ("Bar, dock, and notifications", Some(SHELL)),
         "Xwayland" => ("Runs games and older apps", Some(X11)),
         "wineserver" => ("Runs Windows programs", Some(WINDOWS)),
@@ -187,9 +187,20 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
             Some(folder) => (folder, format!(" in {folder}")),
         };
         let part = part_of_desktop(&r.name);
-        let about = part.map_or("", |(about, _)| about);
+        // There is one for the machine, and one for each who is logged in.
+        let about = match part {
+            Some(_) if r.name == "systemd" => {
+                if r.own {
+                    "Your services"
+                } else {
+                    "System services"
+                }
+            }
+            Some((about, _)) => about,
+            None => r.about.as_deref().unwrap_or_default(),
+        };
         // First what tells one from another of its name, as the end is cut off where there is little room.
-        let one_of_many = all.iter().any(|other| other.pid != r.pid && other.name == r.name);
+        let one_of_many = all.iter().any(|other| other.pid != r.pid && other.name == r.name && other.own == r.own);
         let (first, then) = if one_of_many { (&*which, about) } else { (about, &*which) };
         let detail = capital(&joined(&[folder, first, then, also, user]));
         let entry = Entry::new(r.pid.clone(), name).detail(detail).weight(r.memory);

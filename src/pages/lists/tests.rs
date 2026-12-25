@@ -153,7 +153,10 @@ fn parts_of_the_desktop_say_what_they_are_for() {
         program("2", "Xwayland"),
         program("3", "Xwayland"),
         program("4", "Hyprland"),
-        program("5", "vim")
+        program("5", "vim"),
+        program("6", "systemd"),
+        {"pid": "7", "name": "systemd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": ""},
+        {"pid": "8", "name": "fwupd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": "", "about": "Firmware update daemon"}
     ]);
     let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::SystemProcesses, rows);
@@ -161,7 +164,9 @@ fn parts_of_the_desktop_say_what_they_are_for() {
     let said: Vec<_> = all.iter().map(|e| &*e.detail).collect();
     let twice = ["Process 2 · Runs games and older apps", "Process 3 · Runs games and older apps"];
     assert_eq!(said[..3], ["Sound and screen sharing · process 1", twice[0], twice[1]]);
-    assert_eq!(said[3..], ["Window manager · process 4", "Process 5"]);
+    assert_eq!(said[3..5], ["Window manager · process 4", "Process 5"]);
+    assert_eq!(said[5..7], ["Your services · process 6", "System services · process 7 · root"]);
+    assert_eq!(said[7..], ["Firmware update daemon · process 8 · root"]);
     let asks = |i: usize| {
         let entry: &Entry = &all[i];
         entry.buttons.iter().map(|b| b.confirm.clone().unwrap()).collect::<Vec<_>>()

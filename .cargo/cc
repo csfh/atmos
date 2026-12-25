@@ -1,0 +1,6 @@
+#!/bin/sh
+# What cargo links with: the C compiler as always, and mold instead of Rust's own linker if there is one. Said in
+# config.toml itself, mold would have to be on every machine that builds this, and in the image that releases are
+# built in. It has to be called cc, as Rust goes by the name for what to tell a linker.
+command -v mold >/dev/null && set -- "$@" -fuse-ld=mold
+exec cc "$@"

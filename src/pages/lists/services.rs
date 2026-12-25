@@ -150,7 +150,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
             let asked = ends_with(user, &name).map_or(asked, String::from);
             Button { title, ..Button::run(label, call(action)).confirm(asked) }
         };
-        entry.aside = Some(button("Stop", Action::ServicesStop, asks("Stop"), format!("{FIRST}.")));
+        entry.asides.push(button("Stop", Action::ServicesStop, asks("Stop"), format!("{FIRST}.")));
         let again = Some(format!("Run {which} {title} again?"));
         let then = format!("{FIRST}. Then it starts again.");
         entry = entry.button(button("Run again", Action::ServicesRestart, again, then));

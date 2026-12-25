@@ -100,7 +100,7 @@ impl AppState {
         self.change_row(&name, (back, gone), (call.clone(), there));
     }
 
-    /// Adds, changes or removes a shortcut.
+    /// Adds, changes or removes a shortcut. On other pages than its own one can only be added.
     pub(super) fn change_shortcut(&mut self, call: &Call) {
         let own = |keys: &str| {
             let r =
@@ -112,7 +112,7 @@ impl AppState {
         };
         // They may be typed in any way. The list has them in one.
         let keys = given(call, "keys").and_then(|typed| pages::combination(&typed));
-        let back = keys.and_then(|keys| match call.action {
+        let back = keys.clone().and_then(|keys| match call.action {
             Action::KeysAddShortcut => {
                 let name = given(call, "name")?;
                 Some((Call::new(Action::KeysRemoveShortcut).with("keys", keys), name, ["is removed", "is added again"]))
@@ -132,6 +132,11 @@ impl AppState {
         let Some((back, name, said)) = back else { return self.metrics.run(call) };
         let [back_said, said] = said.map(|is| format!("The shortcut “{name}” {is}"));
         self.change_row(&name, (back, back_said), (call.clone(), said));
+        if let Some(keys) = keys.filter(|_| self.active_hub != Hub::Keybindings) {
+            // Nothing else here would show it.
+            let said = format!("{keys} was added as a shortcut for {name}");
+            self.taken.insert(call.key(), (Hub::Keybindings, said));
+        }
     }
 
     /// Changes a row in a way that can be taken back: by what it takes to have it as it was and as it

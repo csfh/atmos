@@ -982,8 +982,8 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
         let all = all.filter(|e| e.path.ends_with("/name") || e.path.contains("/edge"));
         all.map(|e| e.text.map_or("-".into(), |text| plain(&text))).collect::<Vec<_>>()
     };
-    assert_eq!(menu(&mut rt), ["Open", "-", "Add to the dock", "-", "Copy name", "Copy details"]);
-    press(&mut rt, "offer-1");
+    assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "-", "Add to the dock", "-", "Copy name", "Copy details"]);
+    press(&mut rt, "offer-2");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
     rt.state.metrics.answer(1_000_001, Ok(String::new()));
     rt.state.tell(1.0);
@@ -993,8 +993,8 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     rt.state.metrics.put(Metric::DockPinned, table(json!([{"id": "firefox"}])));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(menu(&mut rt)[2], "Remove from the dock");
-    press(&mut rt, "offer-1");
+    assert_eq!(menu(&mut rt)[3], "Remove from the dock");
+    press(&mut rt, "offer-2");
     assert_eq!(asked(&mut rt)["key"], "dock.unpin");
     rt.state.metrics.answer(1_000_002, Err("it was not possible".into()));
     rt.state.tell(2.0);
@@ -1004,7 +1004,7 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     rt.state.metrics.put(Metric::DockPinned, reading(State::Unavailable, []));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(menu(&mut rt), ["Open", "-", "Copy name", "Copy details"], "there is no dock");
+    assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "-", "Copy name", "Copy details"], "there is no dock");
 }
 
 /// What a machine can't do is told in the row of its button, which can't be pressed then.

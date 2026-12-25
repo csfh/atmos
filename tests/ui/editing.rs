@@ -608,6 +608,48 @@ fn what_fills_a_disk_can_be_shown() {
     }
 }
 
+/// A shortcut that opens an app needs only its keys, and says at once when they are taken.
+#[test]
+fn an_app_gets_a_shortcut_from_its_menu() {
+    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
+    let rows = vec![app("firefox", "Firefox"), app("Jo's Games", "Games")];
+    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    let commands = [
+        ("firefox", "Firefox", "uwsm-app -- gtk-launch -- firefox.desktop"),
+        ("Jo's Games", "Games", r"uwsm-app -- gtk-launch -- 'Jo'\''s Games.desktop'"),
+    ];
+    for (n, (id, name, command)) in commands.into_iter().enumerate() {
+        assert!(!rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
+        right_click(&mut rt, &format!("list apps.installed {id}"));
+        let at = can(&rt).iter().position(|does| does == "Add shortcut").expect("no such item");
+        press(&mut rt, &format!("offer-{at}"));
+        assert!(texts(&rt).contains(&format!("Add a shortcut for {name}")), "{:?}", texts(&rt));
+        assert!(rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
+        let taken = json!({"id": "Super + W", "keys": "Super + W", "does": "Close window", "also": ""});
+        rt.state.metrics.put(Metric::KeysShortcuts, Reading { rows: vec![taken], ..reading(State::Ok, []) });
+        write(&mut rt, "super w");
+        assert!(texts(&rt).iter().any(|t| t.contains("is in use already")), "{:?}", texts(&rt));
+        key(&mut rt, Key::Backspace);
+        write(&mut rt, "g");
+        press(&mut rt, "dialog-accept");
+        // Beside it, the window may ask to follow other readings.
+        let mut all = std::mem::take(&mut rt.state.metrics.unsent);
+        all.retain(|sent| sent["op"] == "actions.run");
+        assert_eq!(all.len(), 1, "{all:?}");
+        assert_eq!(all[0]["value"], json!({"keys": "super g", "name": name, "command": command}));
+        rt.state.metrics.answer(1_000_001 + n as u32, Ok(String::new()));
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(rt.state.overlay.is_none());
+        let said = format!("Super + G was added as a shortcut for {name}");
+        assert!(texts(&rt).contains(&said), "{:?}", texts(&rt));
+        rt.state.metrics.unsent.clear();
+    }
+}
+
 /// An app is uninstalled from the menu of its row, after a question that says how that goes.
 #[test]
 fn an_app_can_be_uninstalled() {

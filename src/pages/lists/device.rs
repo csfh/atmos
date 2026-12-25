@@ -76,7 +76,7 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
         entry.level = Some(share);
         // The page has a button for the disk with the home folder, which mostly is that of the system.
         if r.explorable == Some(true) && (r.path != "/" || home) {
-            entry.aside = Some(Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", r.path)));
+            entry.asides.push(Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", r.path)));
         }
         entry.value(format!("{} of {} free", storage(r.free), storage(r.size))).alert(share > 0.95)
     })

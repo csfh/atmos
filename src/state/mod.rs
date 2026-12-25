@@ -434,6 +434,10 @@ impl AppState {
         if self.search.focused || self.searching() {
             all.extend(pages::THINGS);
         }
+        // Which keys are taken is told as they are typed.
+        if matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.iter().any(|f| f.name == "keys")) {
+            all.push(Metric::KeysShortcuts);
+        }
         if self.active_hub == Hub::Changes || self.near.contains(&Hub::Changes) {
             all.extend(&self.logged);
         }

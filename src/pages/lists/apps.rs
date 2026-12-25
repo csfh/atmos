@@ -78,10 +78,24 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
                 button("Uninstall")
             }
         };
-        let aside = asked.map(uninstall);
-        let entry = Entry { docks: true, aside, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
+        let asides = std::iter::once(shortcut_to(&r)).chain(asked.map(uninstall)).collect();
+        let entry = Entry { docks: true, asides, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
         entry.switch("Starts at login", r.at_login, flip)
     })
+}
+
+/// Adds a shortcut that opens an app. Only the keys are left to choose.
+fn shortcut_to(app: &AppsInstalledRow) -> Button {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    let file = format!("{}.desktop", app.id);
+    let file = if file.chars().all(plain) { file } else { format!("'{}'", file.replace('\'', r"'\''")) };
+    // As Omarchy's own launcher does it.
+    let command = format!("uwsm-app -- gtk-launch -- {file}");
+    let call = Call::new(Action::KeysAddShortcut).with("name", app.name.clone()).with("command", command);
+    let button = Button::run("Add shortcut", call).tells(&format!("Opens {} when you press the keys.", app.name));
+    let button = Button { title: Some(format!("Add a shortcut for {}", app.name)), ..button };
+    let button = button.field(Field::new("keys", "Keys").example("Super + Shift + R"));
+    button.field(Field::new("name", "Name")).field(Field::new("command", "Command").long())
 }
 
 /// The apps that are always in the dock, in its order, and a menu of the others.
@@ -132,8 +146,11 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
         };
         let remove = Call::new(Action::BarRemovePlugin).with("id", r.id.clone());
         let asked = "Moves its plugin to the trash. Its place on the bar and its settings are forgotten.";
-        let aside = r.own.then(|| Button::run("Remove", remove).confirm(asked));
-        Entry { aside, ..Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip) }
+        let remove = r.own.then(|| Button::run("Remove", remove).confirm(asked));
+        Entry {
+            asides: remove.into_iter().collect(),
+            ..Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip)
+        }
     })
 }
 

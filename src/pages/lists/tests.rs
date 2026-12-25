@@ -972,7 +972,7 @@ fn a_finished_service_asks_first() {
     };
     let entry = of("ufw.service");
     let [again] = &entry.buttons[..] else { panic!("{} buttons", entry.buttons.len()) };
-    let stop = entry.aside.as_ref().unwrap();
+    let stop = entry.asides.first().unwrap();
     assert_eq!((again.label.as_str(), stop.label.as_str(), entry.value.as_str()), ("Run again", "Stop", "Finished"));
     assert_eq!(again.title.as_deref(), Some("Run the system service ufw again?"));
     assert_eq!(stop.title.as_deref(), Some("Stop the system service ufw?"));
@@ -981,7 +981,7 @@ fn a_finished_service_asks_first() {
     }
     assert!(entry.switch.is_some());
     let entry = of("user-runtime-dir@1000.service");
-    let asked = [entry.buttons[0].confirm.as_deref(), entry.aside.as_ref().unwrap().confirm.as_deref()];
+    let asked = [entry.buttons[0].confirm.as_deref(), entry.asides.first().unwrap().confirm.as_deref()];
     assert_eq!(asked, [Some(super::overview::CLOSES_ALL); 2]);
 }
 

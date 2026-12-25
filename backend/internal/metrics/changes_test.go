@@ -30,7 +30,7 @@ var changes = []change{
 	{"accounts.full_name", "Other Name"},
 	{"appearance.accent", "red"}, {"appearance.dark", false}, {"appearance.font", "JetBrainsMono Nerd Font"}, {"appearance.icons", "Papercraft"},
 	{"appearance.text_size", 15.0}, {"appearance.theme", "catppuccin-latte"}, {"appearance.wallpaper", "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}, {"appearance.wallpaper_intros", false},
-	{"audio.input", "mic"}, {"audio.output", "speakers"}, {"audio.muted", false}, {"audio.microphone_muted", true}, {"audio.volume", 30.0}, {"audio.microphone_volume", 70.0},
+	{"audio.input", "mic"}, {"audio.output", "speakers"}, {"displays.night_light_schedule", "20:00"}, {"audio.muted", false}, {"audio.microphone_muted", true}, {"audio.volume", 30.0}, {"audio.microphone_volume", 70.0},
 	{"bar.background", "none"}, {"bar.position", "top"}, {"bar.visible", false}, {"bar.height", 28.0}, {"bar.width", 40.0}, {"bar.clock", "HH:mm"}, {"bar.clock_side", "HH\nmm"},
 	{"dock.background", "glassy"}, {"dock.position", "left"}, {"dock.visibility", "off"}, {"dock.apps", "firefox, org.x.Paint"}, {"dock.apps", ""},
 	{"battery.charge_limit", false}, {"bluetooth.powered", false},

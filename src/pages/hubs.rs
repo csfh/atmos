@@ -174,6 +174,7 @@ page! { DISPLAYS
     "Brightness and night light" [
         set(M::DisplaysBrightness, "Brightness", ""),
         set(M::DisplaysNightLight, "Night light", "Warms the screen to ease your eyes in the evening."),
+        set(M::DisplaysNightLightSchedule, "Night light schedule", "Turns night light on and off at the same time every day."),
         set(M::DisplaysNightLightTemperature, "Color temperature", "Lower values are warmer."),
     ]
     "Related" [Item::Link(Hub::Workspaces)]

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "fba5e7732daf";
+pub const CATALOGUE: &str = "59b01176aece";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -149,6 +149,8 @@ pub enum Metric {
     DisplaysLight,
     /// `displays.night_light`, a toggle
     DisplaysNightLight,
+    /// `displays.night_light_schedule`, a choice
+    DisplaysNightLightSchedule,
     /// `displays.night_light_temperature`, a level
     DisplaysNightLightTemperature,
     /// `dock.apps`, a text
@@ -493,6 +495,7 @@ impl Metric {
         Metric::DisplaysConnected,
         Metric::DisplaysLight,
         Metric::DisplaysNightLight,
+        Metric::DisplaysNightLightSchedule,
         Metric::DisplaysNightLightTemperature,
         Metric::DockApps,
         Metric::DockBackground,
@@ -685,6 +688,7 @@ impl Metric {
             Metric::DisplaysConnected => "displays.connected",
             Metric::DisplaysLight => "displays.light",
             Metric::DisplaysNightLight => "displays.night_light",
+            Metric::DisplaysNightLightSchedule => "displays.night_light_schedule",
             Metric::DisplaysNightLightTemperature => "displays.night_light_temperature",
             Metric::DockApps => "dock.apps",
             Metric::DockBackground => "dock.background",
@@ -878,6 +882,7 @@ impl Metric {
             Metric::DisplaysConnected => Kind::Table,
             Metric::DisplaysLight => Kind::Table,
             Metric::DisplaysNightLight => Kind::Toggle,
+            Metric::DisplaysNightLightSchedule => Kind::Choice,
             Metric::DisplaysNightLightTemperature => Kind::Level,
             Metric::DockApps => Kind::Text,
             Metric::DockBackground => Kind::Choice,
@@ -1043,6 +1048,7 @@ impl Metric {
                 | Metric::DefaultsTerminal
                 | Metric::DisplaysBrightness
                 | Metric::DisplaysNightLight
+                | Metric::DisplaysNightLightSchedule
                 | Metric::DisplaysNightLightTemperature
                 | Metric::DockApps
                 | Metric::DockBackground

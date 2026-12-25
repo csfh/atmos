@@ -117,6 +117,7 @@ const ALSO: &[(&str, &str)] = &[
     ("appearance.font", "typeface fonts family monospace"),
     ("system.boot_colors", "plymouth splash"),
     ("displays.night_light", "blue light mode eye strain redshift warm sunset sunrise yellow orange tint screen"),
+    ("displays.night_light_schedule", "automatic automatically timer sunset sunrise"),
     ("displays.brightness", "screen monitor backlight dim darker brighter"),
     ("list displays.connected Resolution", "screen monitor 4k"),
     (

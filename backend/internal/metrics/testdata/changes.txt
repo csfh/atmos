@@ -54,6 +54,17 @@ $ omarchy-audio-input-set-default 3 mic
 ## audio.output speakers
 $ omarchy-audio-output-set-default 1 speakers
 
+## displays.night_light_schedule 20:00
+$ systemctl --user enable --quiet hyprsunset.service
+$ omarchy-restart-hyprsunset
+/home/user/.config/hypr/hyprsunset.conf
+  +# atmos:night-light
+  +profile {
+  +    time = 20:00
+  +    temperature = 4000
+  +}
+  +# atmos:night-light end
+
 ## audio.muted false
 $ wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
 

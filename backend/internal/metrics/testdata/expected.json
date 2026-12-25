@@ -95,6 +95,7 @@
   "idle.lock": {"values":{"":600}},
   "idle.screensaver": {"values":{"":150}},
   "idle.screensaver_enabled": {"values":{"":false}},
+  "idle.screensaver_text": {"values":{"":"Omarchy logo"}},
   "idle.stay_awake": {"values":{"":true}},
   "idle.suspend": {"values":{"":0}},
   "idle.suspend_in_menu": {"values":{"":true}},

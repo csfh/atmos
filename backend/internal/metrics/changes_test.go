@@ -76,6 +76,7 @@ var changes = []change{
 	{"displays.set_rotation", args{"display": "eDP-1", "rotation": "90"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "2"}},
 	{"drivers.update_firmware", args{}},
 	{"environment.set", args{"name": "MOZ_LOG", "value": `a "b" \c`}}, {"environment.remove", args{"name": "OMARCHY_SCREENSHOT_DIR"}}, {"environment.edit", args{"name": "EDITOR"}},
+	{"idle.show_screensaver", args{}}, {"idle.edit_screensaver", args{}}, {"idle.draw_screensaver", args{"file": "/data/me.png"}}, {"idle.restore_screensaver", args{}},
 	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
 	{"network.speed_test", args{}}, {"disks.speed_test", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
@@ -100,7 +101,7 @@ var changes = []change{
 
 	// What must be refused, before anything runs.
 	{"accounts.full_name", "a:b"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
-	{"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},
+	{"idle.draw_screensaver", args{"file": "/etc/passwd"}}, {"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},
 	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/gone.jpg"}}, {"appearance.add_wallpaper", args{"file": "/data/text.png"}},
 	{"dock.pin", args{"id": "../x"}}, {"dock.unpin", args{"id": "--help"}}, {"dock.move", args{"id": "firefox", "at": 0.0}},
 	{"apps.add_terminal", args{"name": "Mail", "command": "omarchy-dock"}}, {"apps.add_terminal", args{"name": "New", "command": "omarchy-dock; reboot"}},

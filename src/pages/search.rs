@@ -213,6 +213,10 @@ const ALSO: &[(&str, &str)] = &[
     ("system.restart_needed", "reboot"),
     ("idle.suspend", "sleep never wont doesnt"),
     ("idle.screensaver_enabled", "screen saver"),
+    ("idle.show_screensaver", "screen saver preview test try"),
+    ("idle.screensaver_text", "screen saver branding logo ascii art"),
+    ("idle.edit_screensaver", "screen saver branding logo ascii art"),
+    ("idle.draw_screensaver", "screen saver screensaver branding logo ascii art image photo"),
     ("idle.lock", "screen timeout off turn turns blank auto automatic automatically wont doesnt"),
     (
         "idle.stay_awake",

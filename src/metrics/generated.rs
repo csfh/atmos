@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "0f70d8bfd109";
+pub const CATALOGUE: &str = "330901028473";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -203,6 +203,8 @@ pub enum Metric {
     IdleScreensaver,
     /// `idle.screensaver_enabled`, a toggle
     IdleScreensaverEnabled,
+    /// `idle.screensaver_text`, a text
+    IdleScreensaverText,
     /// `idle.stay_awake`, a toggle
     IdleStayAwake,
     /// `idle.suspend`, a level
@@ -532,6 +534,7 @@ impl Metric {
         Metric::IdleLock,
         Metric::IdleScreensaver,
         Metric::IdleScreensaverEnabled,
+        Metric::IdleScreensaverText,
         Metric::IdleStayAwake,
         Metric::IdleSuspend,
         Metric::IdleSuspendInMenu,
@@ -730,6 +733,7 @@ impl Metric {
             Metric::IdleLock => "idle.lock",
             Metric::IdleScreensaver => "idle.screensaver",
             Metric::IdleScreensaverEnabled => "idle.screensaver_enabled",
+            Metric::IdleScreensaverText => "idle.screensaver_text",
             Metric::IdleStayAwake => "idle.stay_awake",
             Metric::IdleSuspend => "idle.suspend",
             Metric::IdleSuspendInMenu => "idle.suspend_in_menu",
@@ -929,6 +933,7 @@ impl Metric {
             Metric::IdleLock => Kind::Level,
             Metric::IdleScreensaver => Kind::Level,
             Metric::IdleScreensaverEnabled => Kind::Toggle,
+            Metric::IdleScreensaverText => Kind::Text,
             Metric::IdleStayAwake => Kind::Toggle,
             Metric::IdleSuspend => Kind::Level,
             Metric::IdleSuspendInMenu => Kind::Toggle,
@@ -1474,6 +1479,10 @@ pub enum Action {
     HooksEdit,
     HooksOpenFolder,
     HooksSet,
+    IdleDrawScreensaver,
+    IdleEditScreensaver,
+    IdleRestoreScreensaver,
+    IdleShowScreensaver,
     NetworkSpeedTest,
     NetworkVpn,
     NetworkWifiForget,
@@ -1585,6 +1594,10 @@ impl Action {
         Action::HooksEdit,
         Action::HooksOpenFolder,
         Action::HooksSet,
+        Action::IdleDrawScreensaver,
+        Action::IdleEditScreensaver,
+        Action::IdleRestoreScreensaver,
+        Action::IdleShowScreensaver,
         Action::NetworkSpeedTest,
         Action::NetworkVpn,
         Action::NetworkWifiForget,
@@ -1696,6 +1709,10 @@ impl Action {
             Action::HooksEdit => "hooks.edit",
             Action::HooksOpenFolder => "hooks.open_folder",
             Action::HooksSet => "hooks.set",
+            Action::IdleDrawScreensaver => "idle.draw_screensaver",
+            Action::IdleEditScreensaver => "idle.edit_screensaver",
+            Action::IdleRestoreScreensaver => "idle.restore_screensaver",
+            Action::IdleShowScreensaver => "idle.show_screensaver",
             Action::NetworkSpeedTest => "network.speed_test",
             Action::NetworkVpn => "network.vpn",
             Action::NetworkWifiForget => "network.wifi_forget",
@@ -1791,6 +1808,7 @@ impl Action {
             Action::EnvironmentSet => &[("name", "text", true), ("value", "text", true)],
             Action::HooksEdit => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
+            Action::IdleDrawScreensaver => &[("file", "text", true)],
             Action::NetworkVpn => &[("id", "text", true), ("on", "flag", true)],
             Action::NetworkWifiForget => &[("name", "text", true)],
             Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],

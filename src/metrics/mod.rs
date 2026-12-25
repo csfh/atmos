@@ -376,6 +376,7 @@ impl Call {
             Action::AccountsSetPicture
                 | Action::AppearanceAddWallpaper
                 | Action::DiagnosticsSave
+                | Action::IdleDrawScreensaver
                 | Action::OmafileSave
                 | Action::OmafileUse
         );

@@ -918,6 +918,23 @@ says: The variable is removed the next time you log in.
 ## environment.edit [name:EDITOR]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/uwsm/default
 
+## idle.show_screensaver []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-screensaver force
+
+## idle.edit_screensaver []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/branding/screensaver.txt
+
+## idle.draw_screensaver [file:/data/me.png]
+logs: Me
+$ env LC_ALL=C.UTF-8 omarchy-transcode-ascii /data/me.png /home/user/.cache/atmos/screensaver.txt
+/home/user/.config/omarchy/branding/screensaver.txt
+  +⣿⣿
+
+## idle.restore_screensaver []
+logs: Omarchy logo
+/home/user/.config/omarchy/branding/screensaver.txt
+  +omarchy
+
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
@@ -1427,6 +1444,9 @@ refused: the value must be from 0 to 40
 
 ## power.profile warp
 refused: "warp" is not one of the options
+
+## idle.draw_screensaver [file:/etc/passwd]
+refused: choose a PNG or SVG picture
 
 ## accounts.set_picture [file:/etc/passwd]
 refused: choose a PNG, JPEG, or WebP picture

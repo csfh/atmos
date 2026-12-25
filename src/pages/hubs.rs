@@ -497,6 +497,16 @@ page! { IDLE
         set(M::IdleLock, "Lock the screen after", "The screen is also locked before suspending."),
         set(M::IdleSuspend, "Suspend after", "Waits while an app keeps the machine awake."),
     ]
+    "Screensaver" [
+        run(Action::IdleShowScreensaver, "Start the screensaver now", "Fills every display, also while Screensaver is off.", "Start").item(),
+        with(M::IdleScreensaverText, "Screensaver text", "The screensaver animates this text.", &[
+            (While::Says("Custom"), run(Action::IdleRestoreScreensaver, "Restore the Omarchy logo", "", "Restore")
+                .confirm("Your text goes to the trash.")),
+        ]),
+        run(Action::IdleEditScreensaver, "Edit the screensaver text", "Opens the file in your editor.", "Edit").item(),
+        run(Action::IdleDrawScreensaver, "Make the text from a picture", "Takes a PNG or SVG. A custom text goes to the trash.", "Choose")
+            .file(Asks::Open(&["png", "svg"])).item(),
+    ]
     "System menu" [set(M::IdleSuspendInMenu, "Show Suspend in the system menu", "Adds Suspend to Omarchy's system menu.")]
     "Related" [Item::Link(Hub::Power)]
 }

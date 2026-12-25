@@ -49,5 +49,8 @@ fn main() {
             window.focus();
         });
     }
-    app.run();
+    if let Err(error) = app.try_run() {
+        eprintln!("atmos: {}", cli::unopened(&error));
+        std::process::exit(1);
+    }
 }

@@ -43,6 +43,10 @@ impl Home {
             .env("PATH", path)
             .env("HOME", &self.0)
             .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+            // Nothing here may open a window on the desktop of whoever runs the tests.
+            .env_remove("WAYLAND_DISPLAY")
+            .env_remove("WAYLAND_SOCKET")
+            .env_remove("DISPLAY")
             .env("XDG_RUNTIME_DIR", self.0.join("run"))
             .env("XDG_CONFIG_HOME", self.0.join(".config"))
             .env("XDG_DATA_HOME", self.0.join(".local/share"))
@@ -476,6 +480,12 @@ fn mistakes_are_told_and_help_is_there() {
     let home = Home::new("help");
     assert!(home.refused(&["instal"]).contains("no such command or page: atmos instal"));
     assert!(home.refused(&["service", "begin"]).contains("no such command or page: atmos service begin"));
+    // As over SSH.
+    for args in [&[][..], &["sound"], &["search", "wifi"]] {
+        let said = home.refused(args);
+        assert!(said.starts_with("atmos: the window can't be opened, as this terminal has no desktop"), "{said}");
+        assert!(said.contains("`atmos get`") && !said.contains("panicked"), "{said}");
+    }
     let help = home.atmos(&["help"]);
     assert!(help.contains("atmos uninstall"));
     let unnamed: Vec<_> = Hub::ALL.iter().filter(|hub| !help.contains(hub.slug())).collect();

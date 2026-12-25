@@ -81,6 +81,24 @@ pub fn run(args: &[String]) -> Option<i32> {
     })
 }
 
+/// Why there is no window, for who asked for one in a terminal. Mostly that is over SSH.
+pub fn unopened(error: &str) -> String {
+    let set = |name| std::env::var_os(name).filter(|value| !value.is_empty());
+    let wayland = set("WAYLAND_DISPLAY").is_some_and(|name| {
+        // Its name may be a path, which then replaces the folder.
+        let folder = set("XDG_RUNTIME_DIR").unwrap_or_default();
+        std::os::unix::net::UnixStream::connect(std::path::Path::new(&folder).join(name)).is_ok()
+    });
+    if wayland || set("WAYLAND_SOCKET").is_some() || set("DISPLAY").is_some() {
+        // Before that it says where in the code it was noticed.
+        let why = error.rsplit(": ").next().unwrap_or(error);
+        return format!("the window can't be opened: {why}");
+    }
+    "the window can't be opened, as this terminal has no desktop to open it on.\n\n\
+     `atmos get` prints live readings, and `atmos help` lists what else works in a terminal."
+        .into()
+}
+
 /// What each page is called here, those of a group on a line.
 fn pages() -> String {
     let groups = NavGroup::ALL.iter().map(|&group| {

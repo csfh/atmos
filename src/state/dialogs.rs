@@ -319,6 +319,18 @@ impl AppState {
                 given.push((field.name, text));
             }
         }
+        // A reminder is sent in minutes, and typed like any other time.
+        if let Some((name, text)) = given.iter_mut().find(|(name, _)| *name == "minutes") {
+            match scale::minutes(text) {
+                Ok(minutes) => *text = minutes.to_string(),
+                Err(why) => {
+                    self.field(&dialog.fields[0].key()).focused = true;
+                    dialog.step = Step::Refused(why, Some(*name));
+                    self.overlay = Some(Overlay::Dialog(dialog));
+                    return;
+                }
+            }
+        }
         let key = match &dialog.target {
             Target::Run(call) => {
                 let call = given.into_iter().fold(call.clone(), |call, (name, text)| call.with(name, text));

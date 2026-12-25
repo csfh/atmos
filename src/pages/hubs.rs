@@ -302,7 +302,7 @@ page! { NOTIFICATIONS
     ]
     "Reminders" [
         run(Action::NotificationsAddReminder, "Add a reminder", "Shows a banner, unless Do Not Disturb is on. Logging out or restarting cancels it.", "Add")
-            .fields(&[Field::new("minutes", "Minutes").example("30"), Field::new("message", "Message").optional().example("Check the oven")]).item(),
+            .fields(&[Field::new("minutes", "Time until the reminder").example("30 min or 1 h 20 min"), Field::new("message", "Message").optional().example("Check the oven")]).item(),
         list(&[M::NotificationsReminders], lists::reminders, "No reminders").item(),
     ]
 }

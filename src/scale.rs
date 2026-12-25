@@ -158,6 +158,19 @@ pub fn range(metric: Metric) -> String {
     }
 }
 
+/// The whole minutes until a reminder, which atmosd takes up to a day of. Otherwise what to type instead.
+pub fn minutes(text: &str) -> Result<u32, String> {
+    let Some(seconds) = time(&text.trim().to_lowercase()).filter(|s| s.is_finite()) else {
+        return Err("Type a time, such as 30 min or 1 h 20 min".into());
+    };
+    // Rather a little late than before what it is about.
+    match (seconds / 60.0).ceil() {
+        ..1.0 => Err("The shortest time is 1 min".into()),
+        1440.1.. => Err("The longest time is 24 h".into()),
+        minutes => Ok(minutes as u32),
+    }
+}
+
 /// "7", "7 min", "90 s", "1 h 20" or "1.5 h" in seconds.
 fn time(text: &str) -> Option<f64> {
     if matches!(text, "never" | "off") {
@@ -230,6 +243,24 @@ mod tests {
             (M::WindowsGapsIn, "-3", "The lowest value is 0 px"),
         ] {
             assert_eq!(typed(metric, text), Err(why.into()), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_reminder_comes_after_whole_minutes() {
+        for (text, want) in
+            [("30", 30), ("05", 5), (" 1 H 20 ", 80), ("1h 20min", 80), ("1,5 hours", 90), ("90 s", 2), ("24 h", 1440)]
+        {
+            assert_eq!(minutes(text), Ok(want), "{text}");
+        }
+        for (text, why) in [
+            ("soon", "Type a time, such as 30 min or 1 h 20 min"),
+            ("14:30", "Type a time, such as 30 min or 1 h 20 min"),
+            ("-5", "Type a time, such as 30 min or 1 h 20 min"),
+            ("0", "The shortest time is 1 min"),
+            ("24 h 1 min", "The longest time is 24 h"),
+        ] {
+            assert_eq!(minutes(text), Err(why.into()), "{text}");
         }
     }
 

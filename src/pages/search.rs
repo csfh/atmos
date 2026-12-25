@@ -141,6 +141,7 @@ const ALSO: &[(&str, &str)] = &[
     ("windows.corners", "rounded radius"),
     ("windows.layout", "layout floating split snap"),
     ("windows.single_square", "one 1-window aspect ratio ultrawide wide centered"),
+    ("windows.no_gaps", "gapless without no hide off"),
     ("windows.gaps_in", "spacing"),
     ("windows.gaps_out", "spacing margin"),
     ("windows.border", "width thickness"),

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "4f81413f3b48";
+pub const CATALOGUE: &str = "3e01ae7211b8";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -413,6 +413,8 @@ pub enum Metric {
     WindowsInactiveOpacity,
     /// `windows.layout`, a choice
     WindowsLayout,
+    /// `windows.no_gaps`, a toggle
+    WindowsNoGaps,
     /// `windows.rounding`, a level
     WindowsRounding,
     /// `windows.shadow`, a toggle
@@ -669,6 +671,7 @@ impl Metric {
         Metric::WindowsGapsOut,
         Metric::WindowsInactiveOpacity,
         Metric::WindowsLayout,
+        Metric::WindowsNoGaps,
         Metric::WindowsRounding,
         Metric::WindowsShadow,
         Metric::WindowsSingleSquare,
@@ -883,6 +886,7 @@ impl Metric {
             Metric::WindowsGapsOut => "windows.gaps_out",
             Metric::WindowsInactiveOpacity => "windows.inactive_opacity",
             Metric::WindowsLayout => "windows.layout",
+            Metric::WindowsNoGaps => "windows.no_gaps",
             Metric::WindowsRounding => "windows.rounding",
             Metric::WindowsShadow => "windows.shadow",
             Metric::WindowsSingleSquare => "windows.single_square",
@@ -1098,6 +1102,7 @@ impl Metric {
             Metric::WindowsGapsOut => Kind::Level,
             Metric::WindowsInactiveOpacity => Kind::Level,
             Metric::WindowsLayout => Kind::Choice,
+            Metric::WindowsNoGaps => Kind::Toggle,
             Metric::WindowsRounding => Kind::Level,
             Metric::WindowsShadow => Kind::Toggle,
             Metric::WindowsSingleSquare => Kind::Toggle,
@@ -1217,6 +1222,7 @@ impl Metric {
                 | Metric::WindowsGapsOut
                 | Metric::WindowsInactiveOpacity
                 | Metric::WindowsLayout
+                | Metric::WindowsNoGaps
                 | Metric::WindowsShadow
                 | Metric::WindowsSingleSquare
                 | Metric::WindowsTransparency

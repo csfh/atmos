@@ -23,7 +23,7 @@ import (
 var carried = []string{
 	"appearance.theme", "appearance.dark", "appearance.accent", "appearance.font", "appearance.icons", "appearance.text_size",
 	"appearance.wallpaper_intros",
-	"windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.transparency", "windows.blur", "windows.blur_size", "windows.shadow",
+	"windows.no_gaps", "windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.transparency", "windows.blur", "windows.blur_size", "windows.shadow",
 	"windows.dim_inactive", "windows.inactive_opacity", "windows.animations", "windows.layout", "windows.single_square",
 	"bar.position", "bar.background", "bar.visible", "bar.height", "bar.width", "bar.clock", "bar.clock_side",
 	"dock.visibility", "dock.position", "dock.background", "dock.apps",

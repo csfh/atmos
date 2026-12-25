@@ -198,6 +198,7 @@ page! { DISPLAYS
 page! { WINDOWS
     "Preview" [Item::Draw(Drawing::Desktop, DESKTOP)]
     "Gaps, borders, and corners" [
+        set(M::WindowsNoGaps, "Remove gaps and borders", "Also makes corners sharp, like Omarchy's shortcut for window gaps."),
         set(M::WindowsGapsIn, "Inner gaps", "Space between windows."),
         set(M::WindowsGapsOut, "Outer gaps", "Space between windows and the screen edge."),
         set(M::WindowsBorder, "Border", "Thickness of the window outline."),

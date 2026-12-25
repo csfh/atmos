@@ -200,6 +200,7 @@
   "windows.gaps_out": {"values":{"":10}},
   "windows.inactive_opacity": {"values":{"":0.95}},
   "windows.layout": {"values":{"":"scrolling"}},
+  "windows.no_gaps": {"values":{"":false}},
   "windows.rounding": {"values":{"":6}},
   "windows.shadow": {"values":{"":false}},
   "windows.single_square": {"values":{"":false}},

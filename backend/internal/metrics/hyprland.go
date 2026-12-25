@@ -173,9 +173,60 @@ func setHyprLine(h *Host, setting, code string) (was string, err error) {
 		if code != "" {
 			lines = slices.Insert(lines, at, code+hyprMark+setting)
 		}
-		return strings.Join(lines, "\n") + "\n", nil
+		return strings.Join(gapsRemovable(lines), "\n") + "\n", nil
 	})
 	return was, err
+}
+
+// Omarchy has a shortcut that removes the gaps, with a file that it loads before Atmos's. Lines there for what it
+// changes would win over it, so it is loaded once more after them.
+const (
+	noGaps     = "window-no-gaps"
+	noGapsFile = omarchyState + "toggles/hypr/" + noGaps + ".lua"
+	noGapsLine = `pcall(dofile, os.getenv("HOME") .. "/` + noGapsFile + `")` + hyprMark + "general.no_gaps"
+)
+
+// gapOptions are what the shortcut changes, of what has a line in Atmos's file.
+var gapOptions = []string{"general.gaps_in", "general.gaps_out", "general.border_size"}
+
+func gapsRemovable(lines []string) []string {
+	lines = slices.DeleteFunc(lines, func(l string) bool { return l == noGapsLine })
+	ofGaps := func(l string) bool {
+		return slices.ContainsFunc(gapOptions, func(option string) bool { return strings.HasSuffix(l, hyprMark+option) })
+	}
+	if slices.ContainsFunc(lines, ofGaps) {
+		lines = append(lines, noGapsLine)
+	}
+	return lines
+}
+
+// removeGaps does what the shortcut does.
+func removeGaps(h *Host, on bool) error {
+	err := h.Edit(h.Home(hyprFile), func(text string) (string, error) {
+		if text == "" {
+			return "", nil
+		}
+		return strings.Join(gapsRemovable(strings.Split(strings.TrimRight(text, "\n"), "\n")), "\n") + "\n", nil
+	})
+	if err != nil {
+		return err
+	}
+	return h.Run("omarchy-hyprland-toggle", noGaps, onOff(on))
+}
+
+// gapLevel is a size that has no effect while the gaps are removed. Who sets it wants to see it.
+func gapLevel(name, option string, high float64) Level {
+	level := hyprLevel(name, option, Pixels, 0, high, 1)
+	set := level.Write
+	level.Write = func(h *Host, v float64) error {
+		if h.Exists(h.Home(noGapsFile)) {
+			if err := removeGaps(h, false); err != nil {
+				return err
+			}
+		}
+		return set(h, v)
+	}
+	return level
 }
 
 func hyprLine(h *Host, setting string) string {

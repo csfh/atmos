@@ -470,6 +470,7 @@ $ omarchy-toggle-animations off
 ## windows.border 3
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 3 } }) -- atmos:general.border_size
+  +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -484,9 +485,13 @@ $ omarchy-hyprland-corners sharp
   +
   +require("hypr.atmos")
 
+## windows.no_gaps true
+$ omarchy-hyprland-toggle window-no-gaps on
+
 ## windows.gaps_in 9
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { gaps_in = 9 } }) -- atmos:general.gaps_in
+  +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -494,6 +499,7 @@ $ omarchy-hyprland-corners sharp
 ## windows.gaps_out 20
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { gaps_out = 20 } }) -- atmos:general.gaps_out
+  +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -1258,6 +1264,7 @@ says: Saved to /home/user/omafile.md
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.no_gaps": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
   +  "windows.transparency": "transparent",
@@ -1273,6 +1280,7 @@ says: windows.border
 says: 1 setting changed. Couldn't change security.firewall: not allowed in settings files and profiles.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 7 } }) -- atmos:general.border_size
+  +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
@@ -1366,6 +1374,7 @@ logs: Evening
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.no_gaps": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
   +  "windows.transparency": "transparent",
@@ -1435,6 +1444,7 @@ logs: Day
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.no_gaps": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
   +  "windows.transparency": "transparent",
@@ -1448,6 +1458,7 @@ logs: Night
 says: 1 setting changed.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 5 } }) -- atmos:general.border_size
+  +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")

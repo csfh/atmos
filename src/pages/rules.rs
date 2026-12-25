@@ -19,6 +19,11 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
         Metric::DisplaysNightLightTemperature if s.metrics.flag(Metric::DisplaysNightLight) == Some(false) => {
             Some("Turn on Night light to change this.")
         }
+        Metric::WindowsGapsIn | Metric::WindowsGapsOut | Metric::WindowsBorder
+            if s.metrics.flag(Metric::WindowsNoGaps) == Some(true) =>
+        {
+            Some("Turn off Remove gaps and borders to change this.")
+        }
         Metric::BarHeight if upright() == Some(true) => Some("Only used when the bar is at the top or bottom."),
         Metric::BarWidth if upright() == Some(false) => Some("Only used when the bar is on the left or right."),
         _ => None,
@@ -224,6 +229,10 @@ pub fn moot(s: &AppState, metric: Metric) -> Option<&'static str> {
             Metric::BarClockSide if upright == Some(false) => Some("Only used when the bar is on the left or right."),
             _ => hidden.then_some("Not visible while the bar is hidden."),
         };
+    }
+    if metric == Metric::WindowsCorners {
+        let removed = s.metrics.flag(Metric::WindowsNoGaps) == Some(true);
+        return removed.then_some("Always sharp while gaps and borders are removed.");
     }
     if metric == Metric::WindowsSingleSquare {
         let floating = s.metrics.text(Metric::WindowsLayout) == Some("floating");

@@ -167,9 +167,12 @@ fn a_setting_without_effect_waits() {
         s.metrics.put(Metric::BarPosition, Reading { values: [(String::new(), Value::Text(at.into()))].into(), ..was });
     };
     type Turn = Box<dyn Fn(&mut AppState, bool)>;
-    let cases: [(Hub, Metric, Turn); 4] = [
+    let cases: [(Hub, Metric, Turn); 7] = [
         (Hub::Idle, Metric::IdleScreensaver, Box::new(move |s, on| flag(s, Metric::IdleScreensaverEnabled, on))),
         (Hub::Windows, Metric::WindowsBlurSize, Box::new(move |s, on| flag(s, Metric::WindowsBlur, on))),
+        (Hub::Windows, Metric::WindowsGapsIn, Box::new(move |s, on| flag(s, Metric::WindowsNoGaps, !on))),
+        (Hub::Windows, Metric::WindowsGapsOut, Box::new(move |s, on| flag(s, Metric::WindowsNoGaps, !on))),
+        (Hub::Windows, Metric::WindowsBorder, Box::new(move |s, on| flag(s, Metric::WindowsNoGaps, !on))),
         (Hub::Bar, Metric::BarHeight, Box::new(move |s, on| side(s, if on { "top" } else { "left" }))),
         (Hub::Bar, Metric::BarWidth, Box::new(move |s, on| side(s, if on { "right" } else { "bottom" }))),
     ];

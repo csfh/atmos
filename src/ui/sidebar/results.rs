@@ -1,101 +1,111 @@
-//! The search field of the sidebar, and what it found.
+//! What the search in the sidebar found.
 
 use rune::tok::space;
-use rune::{El, Key, KeyEvent, Tx, col, el, icon, row, text_input};
+use rune::{Color, El, col, el, icon, row, text};
 
-use super::focus::LANDING;
-use super::keys::{PAGE, step, to_top};
-use super::kit::{self, Ui, told_whole};
-use super::sidebar::swatch;
-use super::{BAR, icons};
+use super::field::clear_search;
+use super::group_label;
+use super::hubs::nav_item;
 use crate::pages::{self, Found, Look};
-use crate::state::{AppState, Landing};
-use crate::theme::{Paint, radius, type_};
+use crate::state::AppState;
+use crate::theme::{Paint, Palette, radius, type_};
+use crate::ui::icons;
+use crate::ui::kit::{self, Pressed as _, Ui, pointable, told_whole};
 
 /// What a search result has beside its words: its icon and the space around both.
-pub(super) const BESIDE_FOUND: f32 = 4.0 * space::S2 + 16.0 + 10.0;
+pub(super) const BESIDE: f32 = 4.0 * space::S2 + 16.0 + 10.0;
 
-pub(super) fn search_field(u: &Ui) -> El {
+/// What was found, in groups, or that nothing was.
+pub(super) fn all(u: &Ui, mut list: El, width: f32, room: f32) -> El {
     let (s, p) = (u.s, u.p);
-    let changed = |s: &mut AppState, tx: &mut Tx| {
-        kit::no_blank(&mut s.search);
-        let had = std::mem::replace(&mut s.search_query, s.search.text.clone());
-        // With a space after a word it finds the same.
-        if had.trim() == s.search_query.trim() {
-            return;
-        }
-        s.found_row = None;
-        tx.scroll_to_y("nav-scroll", 0.0);
-    };
-    let editing = kit::Editing::new("search", |s| &mut s.search, changed);
-    let keys = |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| match ev.key {
-        _ if ev.mods.cmd || ev.mods.ctrl => false,
-        Key::Down => step(s, 1, tx),
-        Key::Up => step(s, -1, tx),
-        Key::PageDown => step(s, PAGE, tx),
-        Key::PageUp => step(s, -PAGE, tx),
-        Key::Escape => {
-            s.clear_search();
-            tx.blur();
-            tx.instant();
-            true
-        }
-        _ => false,
-    };
-    let mut input = text_input(&s.search, type_::BODY.lh(20.0))
-        .key("search")
-        .label("Search settings")
-        .single_line()
-        .grow(1.0)
-        .min_w(0.0)
-        .color(p.t.text)
-        .placeholder("Search", p.t.text_secondary)
-        .caret(p.accent, p.accent.alpha(0.3))
-        .on_edit(|s: &mut AppState| &mut s.search)
-        .on_submit(|s: &mut AppState, tx| {
-            let found = s.found();
-            if s.searching() {
-                // With nothing to open, what was typed stays to be put right.
-                let Some(chosen) = found.get(s.highlighted(&found)) else { return };
-                if chosen.is_all() {
-                    // The focus goes to the search of that list.
-                    s.go(chosen);
-                    return tx.instant();
-                }
-                to_top(s, chosen.key.is_none().then_some(chosen.hub), tx);
-                // This clears the search.
-                s.go(chosen);
-                s.arriving = true;
-                s.landing = Some(Landing::on(chosen));
-            } else {
-                s.clear_search();
-            }
-            if s.landing.is_none() {
-                tx.blur();
-            }
-            tx.instant();
-        });
-    let found = if s.searching() { s.found() } else { Vec::new() };
-    let on = found.get(s.highlighted(&found));
-    if let Some(on) = on {
-        input = input.active_descendant(on.row());
+    let found = s.found();
+    if found.is_empty() {
+        let (none, keys) = s.nothing_found();
+        let why = if keys { format!("{none}.") } else { format!("{none}. Try another word.") };
+        let packages = kit::button(p, "search-packages", "Search packages", kit::Weight::Plain, true)
+            .pressed(AppState::search_packages);
+        let again = kit::button(p, "search-again", "Clear search", kit::Weight::Quiet, true).pressed(clear_search);
+        let words = kit::empty(p, &icons::SEARCH, "No results", &why, width - 4.0 * space::S2 - p.hair).a11y_hidden();
+        // What there is on this machine is only now being read, and mostly there in a moment.
+        let reading = pages::THINGS.iter().any(|table| u.reading(*table));
+        let words = words.enter_delay(if reading { 0.4 } else { 0.0 });
+        list = list.child(
+            col()
+                .key("no-match")
+                .w_full()
+                .items_center()
+                .px(space::S2)
+                .py(space::S6)
+                .gap(space::S3)
+                .child(words)
+                .child(
+                    col().key("ways").items_center().gap(space::S1).children((!keys).then_some(packages)).child(again),
+                ),
+        );
     }
-    let input = editing.input(s, input, keys);
-    // Hands the focus to what is opened, see `landing`.
-    let handover = || el().key("handover").absolute(0.0, 0.0).a11y_hidden().focus_return(LANDING);
-    let mut field = kit::find_box(p, "search-box", Some(&s.search), input, None, clear_search)
-        .children(s.searching().then(handover));
-    if !s.search.focused && s.search_query.is_empty() {
-        field = field.child(kit::key_cap(p, "/", "").a11y_hidden());
+    let highlighted = s.highlighted(&found);
+    let many = found.iter().filter(|found| found.key.is_some() && found.thing.is_none()).count() == pages::MOST;
+    // Only heard: whoever sees the list needs no count.
+    let said = match found.iter().filter(|found| !found.is_all()).count() {
+        0 => s.nothing_found().0,
+        1 => "1 result".into(),
+        n if many => format!("The {n} best matches"),
+        n => format!("{n} results"),
+    };
+    let said = kit::heard(said);
+    let (mut on_pages, mut on_settings) = (Vec::new(), Vec::new());
+    let (mut on_things, mut on_keys, mut on_services) = (Vec::new(), Vec::new(), Vec::new());
+    // The groups stand in the order of what was found, as the arrow keys go by that.
+    let mut order = Vec::new();
+    for (i, found) in found.into_iter().enumerate() {
+        let (row, on, page) = (found.row(), i == highlighted, found.key.is_none());
+        let (thing, keys, service) = (found.thing.is_some(), found.is_shortcut(), found.is_service());
+        let item = if page { nav_item(u, found.hub, false, (false, room)) } else { found_item(u, found, room) };
+        // The keyboard stays in the search field. The arrows and the pointer move one highlight.
+        let item = item
+            .role("option")
+            .focusable(false)
+            .focus_selected(on)
+            .fill(if on { p.selected } else { Color::TRANSPARENT })
+            .hover(Color::TRANSPARENT);
+        let (name, into) = match () {
+            () if page => ("Pages", &mut on_pages),
+            () if keys => ("Keyboard shortcuts", &mut on_keys),
+            () if service => ("Services", &mut on_services),
+            () if thing => ("On this machine", &mut on_things),
+            () => ("Settings", &mut on_settings),
+        };
+        if !order.contains(&name) {
+            order.push(name);
+        }
+        into.push(pointable(item, |s| &mut s.found_row, row));
     }
-    let field = editing.menu(u, Some(&s.search), field);
-    row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(field)
-}
-
-/// Empties the search, to type another.
-pub(super) fn clear_search(s: &mut AppState) {
-    s.clear_search();
-    s.open_search();
+    let group = |name: &str, rows: Vec<El>| {
+        let heading = group_label(p, name).a11y_hidden();
+        let group = col().key(format!("found {name}")).role("group").label(name).w_full().gap(1.0);
+        let at = order.iter().position(|of| *of == name);
+        at.map(|at| (at, group.child(heading).children(rows)))
+    };
+    let mut groups = [
+        group("Pages", on_pages),
+        group("Settings", on_settings),
+        group("On this machine", on_things),
+        group("Keyboard shortcuts", on_keys),
+        group("Services", on_services),
+    ];
+    groups.sort_by_key(|group| group.as_ref().map(|(at, _)| *at));
+    list = list
+        .role("listbox")
+        .label("Search results")
+        .gap(14.0)
+        .children(groups.into_iter().flatten().map(|(_, group)| group));
+    if many {
+        let more = format!("These are the {} best matches. Type more to narrow them down.", pages::MOST);
+        list = list.child(
+            text(more).key("many").font(type_::CAPTION).color(p.t.text_secondary).mx(space::S2).wrap().a11y_hidden(),
+        );
+    }
+    list.child(said)
 }
 
 /// A name in the results of the search, with what it was found by standing out: all that was typed if it says
@@ -107,7 +117,7 @@ pub(super) fn found_by(p: Paint, name: &str, query: &str, least: usize) -> El {
 }
 
 /// A setting that search found, with the page it is on.
-pub(super) fn found_item(u: &Ui, found: Found, room: f32) -> El {
+fn found_item(u: &Ui, found: Found, room: f32) -> El {
     let (p, row_key) = (u.p, found.row());
     // Its section, too, as a page may be called the same as what is on it.
     let place = match found.section {
@@ -202,4 +212,18 @@ pub(super) fn found_item(u: &Ui, found: Found, room: f32) -> El {
                 )),
         )
         .on_press(move |s: &mut AppState| s.go(&found))
+}
+
+/// A theme as small as an icon: its accent on its background.
+fn swatch(p: Paint, palette: Palette) -> El {
+    let q = Paint::new(palette, false, 1.0 / p.hair).round_as(p);
+    row()
+        .key("icon")
+        .size(16.0, 16.0)
+        .center()
+        .radius(p.corner(5.0))
+        .fill(q.t.bg)
+        .border(p.hair, p.t.card_border)
+        .a11y_hidden()
+        .child(el().key("accent").size(8.0, 8.0).radius(4.0).fill(q.accent))
 }

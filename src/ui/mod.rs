@@ -4,7 +4,6 @@ pub mod across;
 pub(crate) mod charts;
 pub mod crumbs;
 mod drawings;
-mod finding;
 mod focus;
 pub mod icons;
 mod keys;

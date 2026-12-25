@@ -17,6 +17,7 @@ mod pages;
 mod readings;
 mod search;
 mod service;
+mod sidebar;
 mod sliders;
 mod toasts;
 mod trials;

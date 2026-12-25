@@ -1,5 +1,7 @@
 //! The colors of everything the window draws, made from a palette.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use rune::color::hex;
 use rune::tok::{Theme, space};
 use rune::{Color, oklch};
@@ -83,6 +85,15 @@ pub struct Paint {
     pub dark: bool,
     /// How round corners are, of what they are in [`radius`].
     round: f32,
+    /// What it is made from, in short.
+    made_from: u64,
+}
+
+/// Two that are equal by this paint the same.
+impl Hash for Paint {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        (self.made_from, self.round.to_bits(), self.ringed).hash(state);
+    }
 }
 
 /// How strong the color of danger is behind words in it.
@@ -305,6 +316,11 @@ impl Paint {
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
             round: 1.0,
+            made_from: {
+                let mut hasher = DefaultHasher::new();
+                (palette, high, scale.to_bits()).hash(&mut hasher);
+                hasher.finish()
+            },
         }
     }
 

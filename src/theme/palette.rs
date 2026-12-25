@@ -1,5 +1,7 @@
 //! The colors that a theme of the desktop has.
 
+use std::hash::{Hash, Hasher};
+
 use rune::color::hex;
 
 use super::color::{Lch, lch};
@@ -11,6 +13,14 @@ pub struct Palette {
     pub(super) background: Lch,
     pub(super) foreground: Lch,
     pub(super) accent: Lch,
+}
+
+impl Hash for Palette {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for (l, c, h) in [self.background, self.foreground, self.accent] {
+            [l, c, h].map(f32::to_bits).hash(state);
+        }
+    }
 }
 
 /// Before any theme has been read.

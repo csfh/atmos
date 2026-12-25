@@ -4,7 +4,7 @@ use std::net::IpAddr;
 
 use super::device::{show_usage, volume, volumes};
 use super::services::{NEEDED, mends, service_title, telling_first};
-use super::{entries, in_memory, joined, storage, whole};
+use super::{described, entries, in_memory, joined, storage, whole};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, Call, DiagnosticsProblemsRow, HardwareGraphicsRow, Metric, NetworkListeningRow, Reading,
@@ -199,7 +199,7 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
                 }
             }
             Some((about, _)) => about,
-            None => &telling_first(r.about.as_deref().unwrap_or_default()),
+            None => &telling_first(&described(&r.name, r.about.as_deref().unwrap_or_default())),
         };
         // First what tells one from another of its name, as the end is cut off where there is little room.
         let one_of_many = all

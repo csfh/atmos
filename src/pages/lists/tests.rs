@@ -1255,3 +1255,43 @@ fn a_driver_tells_its_version() {
     let want = [("amdgpu", false), ("nvidia 590.44.01", false), ("No driver", true)];
     assert_eq!(said, want.map(|(value, alert)| (value.to_string(), alert)));
 }
+
+/// What programs say about themselves reads as if one had written it.
+#[test]
+fn descriptions_are_written_alike() {
+    for (name, about, want) in [
+        ("git", "the fast distributed version control system", "The fast distributed version control system"),
+        ("Cursor", "The AI Code Editor.", "The AI Code Editor"),
+        ("exfatprogs", "exFAT filesystem utilities", "exFAT filesystem utilities"),
+        ("containerd", "containerd container runtime", "containerd container runtime"),
+        // Those that say nothing.
+        ("Mail", "mail", ""),
+        ("Mail", "Mail.", ""),
+        ("com.example.player", "player", ""),
+        ("Mail", " ", ""),
+        // A period that belongs there.
+        ("a", "Edits pictures, sounds, etc.", "Edits pictures, sounds, etc."),
+        ("a", "Loading...", "Loading..."),
+        ("a", "Keeps notes. Finds them again.", "Keeps notes. Finds them again."),
+    ] {
+        assert_eq!(super::described(name, about), want, "{about}");
+    }
+    let mut s = AppState::default();
+    let mut put = |metric: Metric, row: serde_json::Value| {
+        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+    };
+    let about = "reads the sensors of a machine.";
+    let service = json!({"name": "x.service", "about": about, "state": "active", "running": true, "failed": false,
+        "at_start": true, "can_enable": true});
+    put(Metric::ServicesUser, service.clone());
+    put(Metric::ServicesSystem, service);
+    put(Metric::SoftwarePackages, json!({"name": "x", "version": "1", "about": about, "size": 1, "source": "a"}));
+    put(Metric::SoftwareUpdates, json!({"name": "x", "version": "1", "available": "2", "about": about}));
+    let app = json!({"id": "x", "name": "X", "icon": "", "comment": about, "command": "x", "on": true});
+    put(Metric::AppsStartup, app);
+    let all = [user_services(&s), system_services(&s), packages(&s), updates(&s), startup(&s)];
+    for rows in all {
+        assert!(rows[0].detail.starts_with("Reads the sensors of a machine"), "{}", rows[0].detail);
+        assert!(!rows[0].detail.contains("machine."), "{}", rows[0].detail);
+    }
+}

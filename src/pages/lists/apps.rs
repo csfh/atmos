@@ -3,13 +3,13 @@
 use std::rc::Rc;
 
 use super::changes::bare;
-use super::{entries, head, joined, storage};
+use super::{described, entries, head, joined, storage};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
     HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State, SystemChannelsRow,
 };
-use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick, capital};
+use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick};
 use crate::state::{AppState, Field};
 
 /// What starts the server that agents talk to.
@@ -41,11 +41,8 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
 pub fn startup(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsStartupRow| {
         let flip = Call::new(Action::AppsSetStartup).with("id", r.id.clone()).with("on", !r.on);
-        let says = r.comment.filter(|comment| !comment.trim().eq_ignore_ascii_case(&r.name));
-        // Another fact follows it.
-        let says = says.unwrap_or_default();
-        let says = says.trim().trim_end_matches('.');
-        let entry = Entry::new(r.id, r.name).runs(says, r.command).mark(Mark::App(r.icon));
+        let says = described(&r.name, r.comment.as_deref().unwrap_or_default());
+        let entry = Entry::new(r.id, r.name).runs(&says, r.command).mark(Mark::App(r.icon));
         entry.switch("Starts at login", r.on, flip)
     })
 }
@@ -54,7 +51,9 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsInstalledRow| {
         let call = |action| Call::new(action).with("id", r.id.clone());
         let flip = call(Action::AppsSetStartup).with("on", !r.at_login);
-        let entry = Entry::new(r.id.clone(), r.name.clone()).about(r.comment.clone()).mark(Mark::App(r.icon.clone()));
+        let entry = Entry::new(r.id.clone(), r.name.clone())
+            .detail(described(&r.name, &r.comment))
+            .mark(Mark::App(r.icon.clone()));
         let asked = match r.uninstalls.as_deref() {
             Some("web app") => {
                 Some("This removes the web app from this machine. Your account and data on the website stay.")
@@ -139,7 +138,7 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
         let about = match widget_about(&r.id) {
             _ if !r.replaces.is_empty() => format!("Replaces the widget {}", r.replaces),
             Some(about) => about.into(),
-            None => r.about.trim_end_matches('.').into(),
+            None => described(&r.name, &r.about),
         };
         let about = match r.section == "tray" {
             true if no_tray => "Not visible while System tray is off".into(),
@@ -238,16 +237,6 @@ pub fn updates(s: &AppState) -> Vec<Entry> {
         let restart = if r.restart == Some(true) { "Needs a restart" } else { "" };
         entry.detail(joined(&[restart, &described(&r.name, r.about.as_deref().unwrap_or_default())]))
     })
-}
-
-/// What a package says it is, unless that is only its name once more. Some begin in small letters.
-fn described(name: &str, about: &str) -> String {
-    let first = about.split_whitespace().next().unwrap_or_default();
-    if about.eq_ignore_ascii_case(name) {
-        return String::new();
-    }
-    // Names such as eBPF, and its own, are written as they are.
-    if first != name && first.chars().all(|c| c.is_ascii_lowercase()) { capital(about) } else { about.into() }
 }
 
 pub fn packages(s: &AppState) -> Vec<Entry> {

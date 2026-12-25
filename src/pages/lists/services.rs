@@ -1,7 +1,7 @@
 //! The services of systemd.
 
-use super::joined;
 use super::overview::CLOSES_ALL;
+use super::{described, joined};
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
 use crate::pages::{Button, Entry, capital};
 use crate::state::AppState;
@@ -51,8 +51,8 @@ pub(super) fn service_about(name: &str, about: &str) -> String {
     }
     let rest = about.strip_prefix('[').and_then(|text| text.split_once(']'));
     match rest.filter(|(own, _)| bare(own) == bare(name)) {
-        Some((_, rest)) => capital(rest.trim_start_matches([':', '-', ' '])),
-        None => about.into(),
+        Some((_, rest)) => described("", rest.trim_start_matches([':', '-', ' '])),
+        None => described(&bare(name), about),
     }
 }
 

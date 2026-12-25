@@ -28,11 +28,13 @@ fn a_window_too_narrow_scrolls_sideways() {
         let mut rt = app(machine(hub), (NARROW, 700.0));
         let least = app(machine(hub), (560.0, 700.0));
         let page = rect_of(&rt, "/page");
+        let sidebar = rect_of(&rt, "/sidebar-edge");
         assert_eq!(page, rect_of(&least, "/page"), "{hub:?}");
         across(&mut rt, 1000.0);
         let end = rect_of(&rt, "/page");
         assert!((page[0] - end[0] - HIDDEN).abs() < 0.5, "{hub:?}: from {page:?} to {end:?}");
         assert!(end[0] + end[2] <= NARROW, "{hub:?}: {end:?}");
+        assert_eq!(rect_of(&rt, "/sidebar-edge"), sidebar, "{hub:?}: the sidebar stays");
         across(&mut rt, -1000.0);
         assert_eq!(rect_of(&rt, "/page"), page, "{hub:?}");
     }
@@ -55,7 +57,7 @@ fn a_bar_scrolls_it_with_the_mouse() {
     assert!(app(machine(Hub::Home), (560.0, 700.0)).find("across-bar").is_none());
     let mut rt = app(machine(Hub::Home), (NARROW, 700.0));
     let before = rect_of(&rt, "/page")[0];
-    // It is as much of the lower edge as is seen of all.
+    assert!(rect_of(&rt, "/across-bar")[0] >= rect_of(&rt, "/sidebar-edge")[0]);
     let (x, y) = (100.0, 700.0 - 5.0);
     rt.pointer_move(x, y);
     rt.pointer_down(x, y);

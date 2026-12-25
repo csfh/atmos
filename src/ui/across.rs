@@ -1,5 +1,6 @@
 //! A window that is narrower than a page needs. A tiling desktop makes one as small as it likes, whatever the
-//! least size that it was told. The window is then laid out as wide as it needs, and scrolls sideways.
+//! least size that it was told. The page is then laid out as wide as it needs, and scrolls sideways beside the
+//! sidebar.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,7 +18,7 @@ const EDGE: f32 = 2.0;
 /// The shortest that it gets.
 const SHORT: f32 = 24.0;
 
-/// How far the window is scrolled sideways, which the view keeps current without being built again.
+/// How far the page is scrolled sideways, which the view keeps current without being built again.
 pub struct Across {
     at: Rc<Cell<Option<ScrollPos>>>,
     thumb: Live<[f32; 4]>,
@@ -39,20 +40,21 @@ fn thumb(at: &ScrollPos) -> (f32, f32, f32) {
 }
 
 impl Across {
-    /// What holds `window`, and scrolls it if that is to be this `wide`, which the window on the screen isn't.
-    pub fn holds(&self, window: El, wide: Option<f32>) -> El {
-        let place = el().key(KEY).w_full().h_full();
+    /// What holds the page beside a sidebar that takes `left`, and scrolls it if it is to be this `wide`, for
+    /// which there is no room.
+    pub fn holds(&self, page: El, left: f32, wide: Option<f32>) -> El {
+        let place = el().key(KEY).grow(1.0).min_w(0.0).h_full();
         // In what scrolls sideways the full width would be that of its longest line.
-        let Some(wide) = wide else { return place.child(window.w_full()) };
+        let Some(wide) = wide else { return place.child(page.w_full()) };
         let (kept, drawn) = (self.at.clone(), self.thumb.clone());
-        place.scroll_x().child(window.w(wide)).on_scroll_offset(move |at| {
+        place.scroll_x().child(page.w(wide)).on_scroll_offset(move |at| {
             let (from, long, _) = thumb(&at);
-            drawn.snap([from, at.viewport[1] - EDGE - THICK, long, THICK]);
+            drawn.snap([left + from, at.viewport[1] - EDGE - THICK, long, THICK]);
             kept.set(Some(at));
         })
     }
 
-    /// The bar over the lower edge. It is there for as long as something is out of sight: a mouse has no other
+    /// The bar over the lower edge of the page. It is there for as long as something is out of sight: a mouse has no other
     /// way there but its wheel with Shift, which nobody would think of.
     pub fn bar(&self, p: Paint) -> El {
         let kept = self.at.clone();

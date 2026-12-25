@@ -100,8 +100,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let content = col().key("content");
     let content = if opens { content.instant_changes() } else { content };
     let content = content
-        .grow(1.0)
-        .min_w(0.0)
         .h_full()
         .child(titlebar(&u))
         .child(hairline(p, "titlebar-edge"))
@@ -117,8 +115,10 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
                 .children(overlay::toasts(&u, hidden)),
         )
         .child(overlay::trials(&u, now, hidden));
+    let beside = if folded { RAIL } else { SIDEBAR } + p.hair;
     let window = row()
         .key("window-row")
+        .w_full()
         .h_full()
         .child(if over {
             el().key("sidebar-place").w(RAIL).h_full().fill(p.sidebar).a11y_hidden()
@@ -126,7 +126,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             sidebar(&u, if folded { RAIL } else { SIDEBAR })
         })
         .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
-        .child(content);
+        .child(s.across.holds(content, beside, (hidden > 0.0).then_some(LEAST.0 - beside)));
     let opened = over.then(|| {
         let away = kit::scrim("search-scrim", Color::TRANSPARENT).on_press(AppState::clear_search);
         let bar = sidebar(&u, OVER.min(width.max(SIDEBAR))).absolute(0.0, 0.0).border(p.hair, p.t.separator);
@@ -135,7 +135,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let point = kit::context_menu(&u);
     let zoomed = el()
         .key("atmos-window")
-        .child(s.across.holds(window, (hidden > 0.0).then_some(LEAST.0)))
+        .child(window)
         .children((hidden > 0.0).then(|| s.across.bar(p)))
         .children(opened.into_iter().flatten())
         .children(u.layer.into_inner())

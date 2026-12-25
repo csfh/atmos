@@ -144,7 +144,7 @@ pub struct AppState {
     pub stepping: bool,
     /// The window has room for the names in the sidebar. The view keeps it current.
     pub roomy: Cell<bool>,
-    /// How far a window too narrow for a page is scrolled sideways.
+    /// How far the page is scrolled sideways in a window too narrow for it.
     pub across: Across,
     /// How far the page is scrolled, and how far it can be. The view keeps it current.
     pub scrolled: Rc<Cell<[f32; 2]>>,

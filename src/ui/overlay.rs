@@ -245,7 +245,7 @@ pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
             .gap(space::S2)
             .on_hover_change(|s: &mut AppState, inside, _| s.toasts_held = inside)
             .children(shown);
-        let toasts = if hidden > 0.0 { toasts.sticky_left(RAIL + w - hidden - space::S6 - wide) } else { toasts };
+        let toasts = if hidden > 0.0 { toasts.sticky_left(w - hidden - space::S6 - wide) } else { toasts };
         // Not even a line each: the latest are in view.
         if lines < 1.0 {
             return toasts.max_h(room.max(BARE + LINE)).scroll(ScrollSpec { stick_bottom: true });

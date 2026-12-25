@@ -40,6 +40,35 @@ fn can(rt: &Runtime<AppState>) -> Vec<String> {
     offered(rt).into_iter().filter(|(_, can)| *can).map(|(name, _)| name).collect()
 }
 
+/// The menu of a row says what it copies. Of a password that isn't shown it doesn't copy what stands in its place.
+#[test]
+fn a_menu_says_what_it_copies() {
+    let variable = |name: &str, value: &str, mine: bool, secret: bool| json!({"name": name, "value": value, "mine": mine, "secret": secret});
+    let rows = vec![
+        variable("EDITOR", "nvim", true, false),
+        variable("MY_TOKEN", "a`b`c", true, true),
+        variable("GITHUB_TOKEN", "", false, true),
+    ];
+    for (name, says, copied) in [
+        ("EDITOR", "Copy value", "nvim"),
+        ("MY_TOKEN", "Copy value", "a`b`c"),
+        ("GITHUB_TOKEN", "Copy name", "GITHUB_TOKEN"),
+    ] {
+        let (mut rt, clipboard) = window(Hub::Environment, (1040.0, 900.0));
+        rt.state.metrics.put(Metric::EnvironmentVariables, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        rt.invalidate();
+        settle(&mut rt);
+        right_click(&mut rt, &format!("list environment.variables {name}"));
+        let all = can(&rt);
+        assert!(!all.iter().any(|does| does == "Copy details"), "{name}: {all:?}");
+        let last = all.iter().rfind(|does| does.starts_with("Copy")).unwrap();
+        assert_eq!(last, says, "{name}: {all:?}");
+        let at = offered(&rt).iter().position(|(does, _)| does == says).unwrap();
+        press(&mut rt, &format!("offer-{at}"));
+        assert_eq!(held(&clipboard), copied);
+    }
+}
+
 #[test]
 fn a_right_click_in_a_field_offers_what_the_keys_do() {
     for size in [(1040.0, 900.0), (560.0, 420.0)] {

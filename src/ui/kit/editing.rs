@@ -368,21 +368,22 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
 }
 
 /// Lets the name of an entry be copied, and what stands below it, and does what its buttons do.
-pub fn copied_entry(u: &Ui, key: &str, (name, detail): (&str, &str), acts: Vec<Act>, row: El) -> El {
-    about(u, key, amid(acts, copies(name, detail)), row)
+pub fn copied_entry(u: &Ui, key: &str, words: Copied, acts: Vec<Act>, row: El) -> El {
+    about(u, key, amid(acts, copies(words)), row)
 }
 
-fn copies(name: &str, detail: &str) -> Vec<Offered> {
-    let is_path = (detail.starts_with('/') || detail.starts_with("~/")) && !detail.contains(" · ");
-    let details = if is_path { "Copy path" } else { "Copy details" };
+/// The name of an entry, and what else of it can be copied, with what that is called.
+type Copied<'a> = (&'a str, (&'static str, &'a str));
+
+fn copies((name, (does, other)): Copied) -> Vec<Offered> {
     // The keys copy what is selected, and not a row.
-    let offers = [("Copy name", name), (details, detail)].into_iter().filter(|(_, text)| !text.trim().is_empty());
+    let offers = [("Copy name", name), (does, other)].into_iter().filter(|(_, text)| !text.trim().is_empty());
     offers.map(|(does, text)| (does.into(), "", Offer::Copy(text.into()), true)).collect()
 }
 
 /// [`copied_entry`] for an installed app, which can be added to the dock, or removed from it. Not where there is no
 /// dock.
-pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), acts: Vec<Act>, row: El) -> El {
+pub fn docked_app(u: &Ui, key: &str, id: &str, words: Copied, acts: Vec<Act>, row: El) -> El {
     let known = matches!(u.s.metrics.get(Metric::DockPinned).state, State::Ok | State::Stale);
     let pin = known.then(|| {
         let there = u.s.docked().iter().any(|other| other == id);
@@ -390,7 +391,7 @@ pub fn docked_app(u: &Ui, key: &str, id: &str, (name, detail): (&str, &str), act
             if there { ("Remove from the dock", Action::DockUnpin) } else { ("Add to the dock", Action::DockPin) };
         (does.into(), "", Offer::Pin(Call::new(action).with("id", id)), !u.s.alone())
     });
-    about(u, key, amid(acts, pin.into_iter().chain(copies(name, detail))), row)
+    about(u, key, amid(acts, pin.into_iter().chain(copies(words))), row)
 }
 
 /// [`copied_entry`] for the app at this place of the dock, of so many, which can be moved among them.
@@ -398,7 +399,7 @@ pub fn moved_app(
     u: &Ui,
     key: &str,
     (id, at, count): (&str, usize, usize),
-    (name, detail): (&str, &str),
+    words: Copied,
     acts: Vec<Act>,
     row: El,
 ) -> El {
@@ -407,7 +408,7 @@ pub fn moved_app(
         (does.into(), shortcut, Offer::MoveApp(id.into(), to.unwrap_or(at)), to.is_some() && !u.s.alone())
     };
     let moves = [to("Move up", "Alt+Up", -1), to("Move down", "Alt+Down", 1)];
-    about(u, key, amid(acts, moves.into_iter().chain(copies(name, detail))), row)
+    about(u, key, amid(acts, moves.into_iter().chain(copies(words))), row)
 }
 
 /// Lets the value that a row shows be copied from anywhere on it, and not only from the few letters it has. `does`

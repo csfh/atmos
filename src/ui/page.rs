@@ -1576,12 +1576,15 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         _ => row,
     };
     // Whoever looks one up or types it into a terminal needs its name as it is.
-    let (own, detail) = (safe(&key), kit::bare(&entry.detail));
+    let (own, (does, other)) = (safe(&key), entry.copied());
+    // A value is copied as it is.
+    let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
     let mut out = match moving {
         Some((moving, at)) => {
             u.lines.replace(moving.lines.clone());
             let count = entries.iter().filter(|entry| entry.moves).count();
-            let row = moved_app(u, &own, (&entry.key, at, count), (&entry.title, &detail), acts(u, &key, entry), row);
+            let row =
+                moved_app(u, &own, (&entry.key, at, count), (&entry.title, (does, &other)), acts(u, &key, entry), row);
             let (id, of) = (entry.key.clone(), own.clone());
             let row = row.on_key(by_keys(move |s, by, tx| {
                 if let Some(to) = at.checked_add_signed(by) {
@@ -1593,9 +1596,9 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
         None if entry.docks => {
-            vec![docked_app(u, &own, &entry.key, (&entry.title, &detail), acts(u, &key, entry), row)]
+            vec![docked_app(u, &own, &entry.key, (&entry.title, (does, &other)), acts(u, &key, entry), row)]
         }
-        None => vec![copied_entry(u, &own, (&entry.title, &detail), acts(u, &key, entry), row)],
+        None => vec![copied_entry(u, &own, (&entry.title, (does, &other)), acts(u, &key, entry), row)],
     };
     if several {
         for one in &entry.picks {

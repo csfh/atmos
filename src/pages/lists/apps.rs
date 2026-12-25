@@ -9,7 +9,7 @@ use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
     HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State, SystemChannelsRow,
 };
-use crate::pages::{Button, Does, Entry, Mark, Pick};
+use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick};
 use crate::state::{AppState, Field};
 
 /// What starts the server that agents talk to.
@@ -295,9 +295,6 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
         entry
     })
 }
-
-/// In place of a value that others who see the window shouldn't.
-const HIDDEN: &str = "Hidden, may be a password or key";
 
 pub fn variables(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<EnvironmentVariablesRow>();

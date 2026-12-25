@@ -235,11 +235,27 @@ impl Button {
     }
 }
 
+/// In place of a value that others who see the window shouldn't.
+pub(super) const HIDDEN: &str = "Hidden, may be a password or key";
+
 impl Entry {
     /// Whether its row has anything that takes the focus.
     pub fn pressable(&self) -> bool {
         let others = self.switch.is_some() || !self.picks.is_empty() || self.leads.is_some() || self.slide.is_some();
         others || !self.buttons.is_empty() || !self.copies.is_empty()
+    }
+
+    /// What is copied from the menu of its row besides its name, and what that is called there.
+    pub fn copied(&self) -> (&'static str, &str) {
+        let is_path = (self.detail.starts_with('/') || self.detail.starts_with("~/")) && !self.detail.contains(" · ");
+        match &*self.detail {
+            // What its own button copies, which may not be shown.
+            _ if !self.copies.is_empty() => ("Copy value", &self.copies),
+            HIDDEN => ("", ""),
+            path if is_path => ("Copy path", path),
+            command if self.code == command => ("Copy command", command),
+            detail => ("Copy details", detail),
+        }
     }
 
     /// How many settings stand in rows of their own under it. A single picker is beside its name.

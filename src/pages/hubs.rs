@@ -76,7 +76,7 @@ const FULL: &str = "A program that keeps one processor thread fully busy shows 1
 page! { HOME
     "This machine" [Item::Draw(Drawing::Vitals, &[
         M::CpuUsage, M::SystemLoad, M::MemoryUsage, M::MemoryUsed, M::MemoryTotal, M::SystemUptime, M::SystemRestartNeeded,
-        M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
+        M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft, M::DisksMounted,
     ]), Item::Draw(Drawing::Wellness, &[M::DiagnosticsProblems])]
     "Quick settings" [Item::Draw(Drawing::Quick, &[
         M::AppearanceDark, M::DisplaysNightLight, M::NotificationsDoNotDisturb, M::NetworkWifi, M::BluetoothPowered,

@@ -404,11 +404,12 @@ fn ending_the_desktop_says_so() {
     }
 }
 
-/// Home says how the battery is doing, or on a machine without one how long it has been on.
+/// Home says how the battery is doing, or on a machine without one how much room there is.
 #[test]
 fn home_has_the_battery_if_there_is_one() {
     let tile = |charge: Reading, state: &str, time: Option<f64>| {
         let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
         s.metrics.put(Metric::BatteryCharge, charge);
         s.metrics.put(Metric::BatteryState, single(State::Ok, Value::Text(state.into())));
         let none = || reading(State::Unavailable, []);
@@ -431,32 +432,62 @@ fn home_has_the_battery_if_there_is_one() {
     assert!(low != fine && lowest != fine && low != lowest);
     assert_eq!(tile(at(6.0), "Charging", None).1, fine);
     let (said, level) = tile(reading(State::Unavailable, []), "Unknown", None);
-    assert_eq!((said.as_str(), level), ("Uptime|1 h|Restart needed", None));
+    assert!(said.starts_with("Disk space|") && level.is_some(), "{said}");
+}
+
+/// Without a battery Home says how much room there is on the disk with the home folders, unless the machine should be
+/// restarted.
+#[test]
+fn home_has_the_disk_if_there_is_no_battery() {
+    let row = |path: &str, free: f64| json!({"path": path, "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free});
+    let tile = |disks: Reading, restart: Reading| {
+        let mut s = machine(Hub::Home);
+        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+        s.metrics.put(Metric::DisksMounted, disks);
+        s.metrics.put(Metric::SystemRestartNeeded, restart);
+        let rt = app(s, (560.0, 900.0));
+        let all = rt.elements();
+        let words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
+        let place = all.iter().find(|e| e.path.ends_with("/vital-third")).unwrap().rect;
+        (words.collect::<Vec<_>>().join("|").replace('\u{a0}', " "), place)
+    };
+    let disks = |rows: Vec<serde_json::Value>| Reading { rows, ..reading(State::Ok, []) };
+    let text = |why: &str| single(State::Ok, Value::Text(why.into()));
+    let pending = || reading(State::Pending, []);
+    let system = || disks(vec![row("/", 585e9), row("/mnt/data", 3e11)]);
+    let (said, place) = tile(system(), text("No"));
+    assert_eq!(said, "Disk space|585 GB|Free of 1 TB");
+    assert_eq!(tile(disks(vec![row("/", 585e9), row("/home", 42e9)]), text("No")).0, "Disk space|42.0 GB|Free of 1 TB");
+    assert_eq!(tile(system(), text("Yes, the kernel was updated")), ("Uptime|1 h|Restart needed".into(), place));
+    assert_eq!(tile(reading(State::Failed, []), text("No")), ("Uptime|1 h|No restart needed".into(), place));
+    // It doesn't say one thing first and another right after.
+    for (disks, restart) in [(pending(), text("No")), (system(), pending())] {
+        let (said, waiting) = tile(disks, restart);
+        assert!(!said.contains(char::is_alphanumeric) && waiting == place, "{said}");
+    }
 }
 
 /// How long a machine has been on matters most when it should have been restarted.
 #[test]
 fn the_uptime_says_whether_a_restart_is_needed() {
     let text = |why: &str| single(State::Ok, Value::Text(why.into()));
-    for hub in [Hub::Home, Hub::Monitor] {
-        let tile = |restart: Reading| {
-            let mut s = machine(hub);
-            s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
-            s.metrics.put(Metric::SystemRestartNeeded, restart);
-            let rt = app(s, (1040.0, 900.0));
-            let all = rt.elements();
-            let mut words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
-            let tile = all.iter().find(|e| e.path.ends_with("/vital-third")).unwrap();
-            (words.next_back().unwrap(), tile.rect)
-        };
-        let (said, place) = tile(text("No"));
-        assert_eq!(said, "No restart needed");
-        assert_eq!(tile(text("Yes, the kernel was updated")), ("Restart needed".into(), place));
-        assert_eq!(tile(reading(State::Failed, [])), ("Since startup".into(), place));
-        // While it is being read nothing is claimed, and nothing moves.
-        let (said, waiting) = tile(reading(State::Pending, []));
-        assert!(!said.contains("estart") && waiting == place, "{said}, {waiting:?}, {place:?}");
-    }
+    let tile = |restart: Reading| {
+        let mut s = machine(Hub::Monitor);
+        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+        s.metrics.put(Metric::SystemRestartNeeded, restart);
+        let rt = app(s, (1040.0, 900.0));
+        let all = rt.elements();
+        let mut words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
+        let tile = all.iter().find(|e| e.path.ends_with("/vital-third")).unwrap();
+        (words.next_back().unwrap(), tile.rect)
+    };
+    let (said, place) = tile(text("No"));
+    assert_eq!(said, "No restart needed");
+    assert_eq!(tile(text("Yes, the kernel was updated")), ("Restart needed".into(), place));
+    assert_eq!(tile(reading(State::Failed, [])), ("Since startup".into(), place));
+    // While it is being read nothing is claimed, and nothing moves.
+    let (said, waiting) = tile(reading(State::Pending, []));
+    assert!(!said.contains("estart") && waiting == place, "{said}, {waiting:?}, {place:?}");
 }
 
 /// A running program has the icon of its app, and one that is no app a plain one in the same place.
@@ -673,6 +704,13 @@ fn the_numbers_on_home_lead_to_more() {
     let without_battery = || {
         let mut s = machine(Hub::Home);
         s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
+        s
+    };
+    let due = || {
+        let mut s = without_battery();
+        s.metrics
+            .put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("Yes, the kernel was updated".into())));
         s
     };
     let on_home = || machine(Hub::Home);
@@ -680,7 +718,8 @@ fn the_numbers_on_home_lead_to_more() {
         (on_home(), "vital-cpu", Hub::Monitor, "/chart cpu.usage"),
         (on_home(), "vital-memory", Hub::Monitor, "/chart memory.usage"),
         (on_home(), "vital-third", Hub::Power, "/battery.charge"),
-        (without_battery(), "vital-third", Hub::System, "/system.uptime"),
+        (without_battery(), "vital-third", Hub::Disks, "/list disks.mounted ∕"),
+        (due(), "vital-third", Hub::System, "/system.uptime"),
     ] {
         let mut rt = app(state, (1040.0, 700.0));
         rt.on_key = Some(atmos::ui::on_key);

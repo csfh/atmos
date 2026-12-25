@@ -826,6 +826,24 @@ fn a_web_app_is_added_by_its_address() {
     }
 }
 
+/// The message may be left out. A refusal shows at the minutes, and keeps what was typed.
+#[test]
+fn a_reminder_needs_only_its_minutes() {
+    let mut rt = app(machine(Hub::Notifications), (1040.0, 720.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "notifications.add_reminder button");
+    write(&mut rt, "soon");
+    press(&mut rt, "dialog-accept");
+    let sent = |minutes: &str| json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"minutes": minutes}});
+    assert_eq!(asked(&mut rt), sent("soon"));
+    rt.state.metrics.answer(1_000_001, Err("the minutes must be a whole number from 1 to 1440".into()));
+    rt.state.tell(1.0);
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.state.fields["dialog-minutes"].focused, "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|t| plain(t).contains("whole number from 1 to 1440")), "{:?}", texts(&rt));
+}
+
 /// A field shows an example of what to type, also to a screen reader, and one that tells enough by its label none.
 #[test]
 fn an_empty_field_shows_an_example() {

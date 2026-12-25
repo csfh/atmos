@@ -65,7 +65,7 @@ hubs! {
     Windows       Look     "windows"       "Windows"       "Gaps, borders, corners, blur, and tiling."
     Workspaces    Look     "workspaces"    "Workspaces"    "Choose a display for each workspace, and how to switch between them."
     Bar           Look     "bar"           "Bar"           "The bar, its clock and widgets, and the dock."
-    Notifications Look     "notifications" "Notifications" "Notification banners and Do Not Disturb."
+    Notifications Look     "notifications" "Notifications" "Notification banners, Do Not Disturb, and reminders."
     Profiles      Look     "profiles"      "Profiles"      "Saved sets of settings you can switch between."
     Input         Input    "input"         "Input"         "Mouse, touchpad, and keyboard."
     Keybindings   Input    "keybindings"   "Keybindings"   "Every keyboard shortcut on this desktop."

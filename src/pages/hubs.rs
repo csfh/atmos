@@ -284,6 +284,11 @@ page! { NOTIFICATIONS
         run(Action::NotificationsTest, "Send a test banner", "Shows where notifications appear on the screen.", "Send").item(),
         run(Action::NotificationsClear, "Clear all banners", "Dismisses every notification on the screen.", "Clear").item(),
     ]
+    "Reminders" [
+        run(Action::NotificationsAddReminder, "Add a reminder", "Shows a banner, unless Do Not Disturb is on. Logging out or restarting cancels it.", "Add")
+            .fields(&[Field::new("minutes", "Minutes").example("30"), Field::new("message", "Message").optional().example("Check the oven")]).item(),
+        list(&[M::NotificationsReminders], lists::reminders, "No reminders").item(),
+    ]
 }
 
 page! { PROFILES
@@ -526,7 +531,7 @@ page! { DEFAULTS
 
 page! { AGENTIC
     "Coding agents" [
-        Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
+        Item::Note("Connected agents can read these pages and change appearance, sound, input, and window settings. They can't see environment variables or reminders, or change security, accounts, or the kernel. They connect through an MCP server, which `atmos mcp` starts."),
         list(&[M::AgentsInstalled], lists::agents, "No coding agents are installed").heads("Coding agent", Switches("Connected")).item(),
     ]
     "Related" [Item::Link(Hub::Defaults), Item::Link(Hub::Changes)]

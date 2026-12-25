@@ -77,6 +77,7 @@ var changes = []change{
 	{"drivers.update_firmware", args{}},
 	{"environment.set", args{"name": "MOZ_LOG", "value": `a "b" \c`}}, {"environment.remove", args{"name": "OMARCHY_SCREENSHOT_DIR"}}, {"environment.edit", args{"name": "EDITOR"}},
 	{"idle.show_screensaver", args{}}, {"idle.edit_screensaver", args{}}, {"idle.draw_screensaver", args{"file": "/data/me.png"}}, {"idle.restore_screensaver", args{}},
+	{"notifications.add_reminder", args{"minutes": "05", "message": "Check the oven"}}, {"notifications.add_reminder", args{"minutes": "90"}}, {"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000"}},
 	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
 	{"network.speed_test", args{}}, {"disks.speed_test", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
@@ -101,6 +102,7 @@ var changes = []change{
 
 	// What must be refused, before anything runs.
 	{"accounts.full_name", "a:b"}, {"system.hostname", "two words"}, {"windows.gaps_in", 400.0}, {"power.profile", "warp"},
+	{"notifications.add_reminder", args{"minutes": "soon"}}, {"notifications.add_reminder", args{"minutes": "0"}}, {"notifications.cancel_reminder", args{"unit": "atmosd"}},
 	{"idle.draw_screensaver", args{"file": "/etc/passwd"}}, {"accounts.set_picture", args{"file": "/etc/passwd"}}, {"appearance.add_wallpaper", args{"file": "/etc/passwd"}}, {"appearance.remove_wallpaper", args{"file": "/data/me.png"}},
 	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/gone.jpg"}}, {"appearance.add_wallpaper", args{"file": "/data/text.png"}},
 	{"dock.pin", args{"id": "../x"}}, {"dock.unpin", args{"id": "--help"}}, {"dock.move", args{"id": "firefox", "at": 0.0}},

@@ -197,6 +197,7 @@ const ALSO: &[(&str, &str)] = &[
     ("list network.interfaces", "mac address adapter card"),
     ("network.gateway", "gateway"),
     ("network.dns", "servers resolver nameserver"),
+    ("notifications.add_reminder", "timer alarm countdown remind"),
     ("list network.vpns", "tailscale wireguard openvpn"),
     ("network.speed_test", "bandwidth slow internet wifi"),
     ("disks.speed_test", "benchmark slow ssd nvme disk throughput"),

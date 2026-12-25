@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "330901028473";
+pub const CATALOGUE: &str = "b349cf061f6b";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -281,6 +281,8 @@ pub enum Metric {
     NetworkWifiNetworks,
     /// `notifications.do_not_disturb`, a toggle
     NotificationsDoNotDisturb,
+    /// `notifications.reminders`, a table
+    NotificationsReminders,
     /// `power.firmware_settings`, a fact
     PowerFirmwareSettings,
     /// `power.hibernation`, a fact
@@ -573,6 +575,7 @@ impl Metric {
         Metric::NetworkWifiName,
         Metric::NetworkWifiNetworks,
         Metric::NotificationsDoNotDisturb,
+        Metric::NotificationsReminders,
         Metric::PowerFirmwareSettings,
         Metric::PowerHibernation,
         Metric::PowerProfile,
@@ -772,6 +775,7 @@ impl Metric {
             Metric::NetworkWifiName => "network.wifi_name",
             Metric::NetworkWifiNetworks => "network.wifi_networks",
             Metric::NotificationsDoNotDisturb => "notifications.do_not_disturb",
+            Metric::NotificationsReminders => "notifications.reminders",
             Metric::PowerFirmwareSettings => "power.firmware_settings",
             Metric::PowerHibernation => "power.hibernation",
             Metric::PowerProfile => "power.profile",
@@ -972,6 +976,7 @@ impl Metric {
             Metric::NetworkWifiName => Kind::Text,
             Metric::NetworkWifiNetworks => Kind::Table,
             Metric::NotificationsDoNotDisturb => Kind::Toggle,
+            Metric::NotificationsReminders => Kind::Table,
             Metric::PowerFirmwareSettings => Kind::Fact,
             Metric::PowerHibernation => Kind::Fact,
             Metric::PowerProfile => Kind::Choice,
@@ -1281,6 +1286,7 @@ impl Metric {
             Metric::NetworkSent => Some(Duration::from_millis(2000)),
             Metric::NetworkVpns => Some(Duration::from_millis(5000)),
             Metric::NetworkWifiNetworks => Some(Duration::from_millis(5000)),
+            Metric::NotificationsReminders => Some(Duration::from_millis(5000)),
             Metric::ProfilesSaved => Some(Duration::from_millis(5000)),
             Metric::SecurityFingerprint => Some(Duration::from_millis(60000)),
             Metric::SecurityFirewall => Some(Duration::from_millis(5000)),
@@ -1489,6 +1495,8 @@ pub enum Action {
     NetworkWifiJoin,
     NetworkWifiLeave,
     NetworkWifiScan,
+    NotificationsAddReminder,
+    NotificationsCancelReminder,
     NotificationsClear,
     NotificationsShowRecent,
     NotificationsTest,
@@ -1604,6 +1612,8 @@ impl Action {
         Action::NetworkWifiJoin,
         Action::NetworkWifiLeave,
         Action::NetworkWifiScan,
+        Action::NotificationsAddReminder,
+        Action::NotificationsCancelReminder,
         Action::NotificationsClear,
         Action::NotificationsShowRecent,
         Action::NotificationsTest,
@@ -1719,6 +1729,8 @@ impl Action {
             Action::NetworkWifiJoin => "network.wifi_join",
             Action::NetworkWifiLeave => "network.wifi_leave",
             Action::NetworkWifiScan => "network.wifi_scan",
+            Action::NotificationsAddReminder => "notifications.add_reminder",
+            Action::NotificationsCancelReminder => "notifications.cancel_reminder",
             Action::NotificationsClear => "notifications.clear",
             Action::NotificationsShowRecent => "notifications.show_recent",
             Action::NotificationsTest => "notifications.test",
@@ -1812,6 +1824,8 @@ impl Action {
             Action::NetworkVpn => &[("id", "text", true), ("on", "flag", true)],
             Action::NetworkWifiForget => &[("name", "text", true)],
             Action::NetworkWifiJoin => &[("name", "text", true), ("password", "text", false)],
+            Action::NotificationsAddReminder => &[("minutes", "text", true), ("message", "text", false)],
+            Action::NotificationsCancelReminder => &[("unit", "text", true)],
             Action::OmafileSave => &[("file", "text", true)],
             Action::OmafileUse => &[("file", "text", true), ("check", "flag", true), ("as", "text", false)],
             Action::ProfilesRemove => &[("name", "text", true)],
@@ -2254,6 +2268,18 @@ pub struct NetworkWifiNetworksRow {
 
 impl Row for NetworkWifiNetworksRow {
     const METRIC: Metric = Metric::NetworkWifiNetworks;
+}
+
+/// A row of `notifications.reminders`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct NotificationsRemindersRow {
+    pub unit: String,
+    pub message: String,
+    pub left: f64,
+}
+
+impl Row for NotificationsRemindersRow {
+    const METRIC: Metric = Metric::NotificationsReminders;
 }
 
 /// A row of `profiles.saved`.

@@ -1,11 +1,12 @@
-//! Displays, workspaces and profiles.
+//! Displays, workspaces, profiles and reminders.
 
 use std::rc::Rc;
 
 use super::overview::setting;
 use super::{entries, joined};
 use crate::metrics::{
-    Action, Call, DisplaysConnectedRow, Metric, Offered, ProfilesSavedRow, WorkspacesOpenRow, WorkspacesRulesRow,
+    Action, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
+    WorkspacesOpenRow, WorkspacesRulesRow,
 };
 use crate::pages::{Button, Entry, Pick, Slide};
 use crate::state::{AppState, Lever};
@@ -319,5 +320,15 @@ pub fn profiles(s: &AppState) -> Vec<Entry> {
             )),
         };
         entry.button(asks("Remove", Action::ProfilesRemove, "The profile is deleted. Your settings stay as they are."))
+    })
+}
+
+/// What is to come, the next one first.
+pub fn reminders(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: NotificationsRemindersRow| {
+        let cancel = Call::new(Action::NotificationsCancelReminder).with("unit", r.unit.clone());
+        Entry::new(r.unit, r.message)
+            .detail(format!("In {}", Unit::Seconds.format(r.left)))
+            .button(Button::run("Cancel", cancel))
     })
 }

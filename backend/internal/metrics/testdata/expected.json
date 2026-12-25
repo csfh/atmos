@@ -134,6 +134,7 @@
   "network.wifi_name": {"values":{"":"Home: attic"}},
   "network.wifi_networks": {"rows":[{"connected":true,"name":"Home: attic","saved":true,"secure":true,"signal":64},{"connected":false,"name":"Neighbour","saved":false,"secure":true,"signal":90},{"connected":false,"name":"Cafe","saved":false,"secure":false,"signal":30}]},
   "notifications.do_not_disturb": {"values":{"":true}},
+  "notifications.reminders": {"rows":[{"left":300,"message":"Check the oven","unit":"omarchy-reminder-5m-1798170000"},{"left":4800,"message":"90 minute reminder","unit":"omarchy-reminder-90m-1798170010"}]},
   "power.firmware_settings": {"values":{"":"Available"}},
   "power.hibernation": {"values":{"":"Available"}},
   "power.profile": {"values":{"":"power-saver"}},

@@ -935,6 +935,16 @@ logs: Omarchy logo
 /home/user/.config/omarchy/branding/screensaver.txt
   +omarchy
 
+## notifications.add_reminder [message:Check the oven minutes:05]
+$ omarchy-reminder 5 Check the oven
+
+## notifications.add_reminder [minutes:90]
+$ omarchy-reminder 90
+
+## notifications.cancel_reminder [unit:omarchy-reminder-5m-1798170000]
+$ systemctl --user stop omarchy-reminder-5m-1798170000.timer
+$ omarchy-shell -q omarchy.indicators refresh
+
 ## hooks.edit [path:theme-set]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
@@ -1444,6 +1454,15 @@ refused: the value must be from 0 to 40
 
 ## power.profile warp
 refused: "warp" is not one of the options
+
+## notifications.add_reminder [minutes:soon]
+refused: the minutes must be a whole number from 1 to 1440
+
+## notifications.add_reminder [minutes:0]
+refused: the minutes must be a whole number from 1 to 1440
+
+## notifications.cancel_reminder [unit:atmosd]
+refused: that is not a reminder
 
 ## idle.draw_screensaver [file:/etc/passwd]
 refused: choose a PNG or SVG picture

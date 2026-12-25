@@ -32,7 +32,8 @@ func TestAnAgentReadsAndSetsWhatItMay(t *testing.T) {
 		{"set", `{"name":"capture.recording_sound","value":"both"}`, "only be changed by the user"},
 		{"set", `{"name":"cpu.usage","value":3}`, "only be changed by the user"},
 		{"set", `{"name":"no.such","value":3}`, "no setting"},
-		{"read", `{"names":["cpu.usage","environment.variables"]}`, "passwords and keys"},
+		{"read", `{"names":["cpu.usage","environment.variables"]}`, "passwords, keys"},
+		{"read", `{"names":["notifications.reminders"]}`, "personal notes"},
 		{"read", `{}`, "needs names"},
 		{"run", `{}`, "no tool"},
 	} {

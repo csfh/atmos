@@ -21,7 +21,7 @@ const (
 func init() {
 	Register(Table{
 		Name: "bar.widgets", On: Files(polled, shellConfig, ".config/omarchy/plugins/"), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("about"), TextColumn("replaces"), FlagColumn("on")},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("about"), TextColumn("replaces"), FlagColumn("on"), FlagColumn("in_tray")},
 		Read:    widgets,
 	})
 	Offer(Action{Name: "bar.set_widget", Queue: "bar widgets", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
@@ -113,6 +113,11 @@ func widgets(h *Host) ([]Row, error) {
 		return nil, err
 	}
 	on := func(id string) bool { return slices.ContainsFunc(there, func(w placed) bool { return w.ID == id }) }
+	// The system tray has a drawer for some of them. It is closed until somebody points at it.
+	inTray := func(id string) bool {
+		i := slices.IndexFunc(there, func(w placed) bool { return w.ID == id })
+		return i >= 0 && there[i].Section == "tray"
+	}
 	var rows []Row
 	for _, p := range all {
 		// The shell has either a widget or somebody's own copy of it. While that is on the bar, it stands for both.
@@ -130,7 +135,7 @@ func widgets(h *Host) ([]Row, error) {
 		if about == "" {
 			about = p.Description
 		}
-		rows = append(rows, Row{"id": p.ID, "name": p.Name, "about": about, "replaces": replaces, "on": on(p.ID)})
+		rows = append(rows, Row{"id": p.ID, "name": p.Name, "about": about, "replaces": replaces, "on": on(p.ID), "in_tray": inTray(p.ID)})
 	}
 	slices.SortFunc(rows, func(a, b Row) int {
 		if d := strings.Compare(strings.ToLower(a["name"].(string)), strings.ToLower(b["name"].(string))); d != 0 {

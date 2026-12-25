@@ -256,6 +256,7 @@ page! { BAR
         list(&[M::DockPinned, M::AppsInstalled, M::DockApps], lists::docked, "No apps in the dock").item(),
     ]
     "Widgets on the bar" [
+        Item::Note("Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings."),
         list(&[M::BarWidgets], lists::widgets, "No widgets").find("Search widgets").heads("Widget", Switches("On the bar")).item(),
     ]
     "Troubleshooting" [

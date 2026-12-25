@@ -99,12 +99,18 @@ pub fn docked(s: &AppState) -> Vec<Entry> {
 
 /// What there is for the bar, whether it comes with Omarchy or was added.
 pub fn widgets(s: &AppState) -> Vec<Entry> {
+    let no_tray = s.metrics.table::<BarWidgetsRow>().iter().any(|r| r.id == "omarchy.tray" && !r.on);
     entries(s, |r: BarWidgetsRow| {
         let flip = Call::new(Action::BarSetWidget).with("id", r.id.clone()).with("on", !r.on);
         let about = match widget_about(&r.id) {
             _ if !r.replaces.is_empty() => format!("Replaces the widget {}", r.replaces),
             Some(about) => about.into(),
             None => r.about.trim_end_matches('.').into(),
+        };
+        let about = match r.in_tray {
+            true if no_tray => "Not visible while System tray is off".into(),
+            true => format!("In the system tray · {about}"),
+            false => about,
         };
         Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip)
     })

@@ -65,6 +65,16 @@ omarchy-bar set omarchy.media size 12 --json`
 		}
 		return strings.Join(out, ", ")
 	}
+	bar(`{"tray": ["omarchy.media"], "right": ["omarchy.clock"]}`)
+	rows, err := widgets(host())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r["in_tray"] != (r["id"] == "omarchy.media") {
+			t.Errorf("%v", r)
+		}
+	}
 	bar(`{"left": [{"id": "user.workspaces", "count": 5}]}`)
 	if got := names(); got != "Clock off, Media off, My Workspaces on" {
 		t.Error(got)

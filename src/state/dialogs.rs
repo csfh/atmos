@@ -7,7 +7,9 @@ use rune::{FileDialogOptions, TextEdit, Tx};
 use super::AppState;
 use super::levels::Lever;
 use super::visits::Added;
-use crate::metrics::{Action, Call, EnvironmentVariablesRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work};
+use crate::metrics::{
+    Action, Call, EnvironmentVariablesRow, KeysShortcutsRow, Kind, Metric, ProfilesSavedRow, UNSENT, Value, Work,
+};
 use crate::pages::{self};
 use crate::scale::{self, Scale};
 use crate::ui::kit::mid_sentence;
@@ -242,6 +244,19 @@ impl AppState {
             }
             _ => None,
         }
+    }
+
+    /// What the keys typed for a shortcut do already, unless they are its own.
+    pub fn taken_keys(&self, dialog: &Dialog) -> Option<String> {
+        let (Target::Run(call), Step::Asking | Step::Missing) = (&dialog.target, &dialog.step) else { return None };
+        let field = dialog.fields.iter().find(|field| field.name == "keys")?;
+        let keys = pages::combination(self.typed(&field.key()))?;
+        if call.args.iter().any(|(name, was)| *name == "was" && *was == *keys) {
+            return None;
+        }
+        // Those of a mode, such as resizing, have its name in their key.
+        let taken = self.metrics.table::<KeysShortcutsRow>().into_iter().find(|r| r.id == keys)?;
+        Some(format!("{keys} is in use already: {}.", taken.does.trim_end_matches('.')))
     }
 
     /// Does what the open dialog is about.

@@ -122,6 +122,7 @@ fn added_shortcut(entry: Entry, keys: String, name: &str, command: &str) -> Entr
     let change = change.field(Field::new("keys", "Keys")).field(Field::new("name", "Name"));
     entry
         .detail(command)
+        .command()
         .button(change.field(Field::new("command", "Command").long()))
         .button(remove.confirm("The keys then do nothing until you add a shortcut for them again."))
 }

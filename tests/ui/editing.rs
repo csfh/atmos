@@ -683,10 +683,18 @@ fn a_shortcut_is_added_changed_and_removed() {
     assert!(rt.find("list keys.shortcuts Super + W button 0").is_none());
 
     press(&mut rt, "list keys.shortcuts Super + Y button 0");
+    // Its own keys are no trouble. Others that do something are, before anything is asked for.
+    let says = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Super + W is in use already: Close window.");
+    assert!(!texts(&rt).iter().any(|t| t.contains("in use already")), "{:?}", texts(&rt));
+    write(&mut rt, "win+w");
+    assert!(says(&rt), "{:?}", texts(&rt));
+    key(&mut rt, Key::Backspace);
+    write(&mut rt, "y");
+    assert!(!says(&rt));
     press(&mut rt, "dialog-command");
     write(&mut rt, "!");
     press(&mut rt, "dialog-accept");
-    let value = json!({"was": "Super + Y", "keys": "Super + Y", "name": "Notes", "command": "foot nvim notes.md!"});
+    let value = json!({"was": "Super + Y", "keys": "win+y", "name": "Notes", "command": "foot nvim notes.md!"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.change_shortcut", "value": value}));
     rt.state.metrics.answer(1_000_001, Ok(String::new()));
     rt.state.tell(1.0);

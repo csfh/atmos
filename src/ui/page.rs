@@ -1529,7 +1529,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             title,
             detail,
             &*shown,
-            if !detail.is_empty() && entry.copies == entry.detail { detail } else { entry.code },
+            if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code },
         );
         // The keys of a shortcut have a letter, and not its name.
         let typed = if !entry.keys.is_empty() && pages::only_keys(typed).is_some() { "" } else { typed };

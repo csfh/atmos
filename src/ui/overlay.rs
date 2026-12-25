@@ -41,7 +41,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             .child(title.color(p.t.text).wrap_anywhere())
             .children((!dialog.body.is_empty()).then_some(says)),
     );
-    let replaces = &s.replaces;
+    let (replaces, taken_keys) = (&s.replaces, s.taken_keys(dialog));
     for f in &dialog.fields {
         let key = f.key();
         let label = match f.label {
@@ -99,7 +99,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
                 .child(if lacks || refused.is_some() { wrong(p, filled, focused) } else { filled })
                 .children(lacks.then(|| problem(p, &wants)))
                 .children(refused.map(|reason| problem(p, reason).live_region(rune::LiveRegion::Assertive)))
-                .children(replaces.as_ref().filter(|_| f.name == "name").map(|what| taken(p, what))),
+                .children(replaces.as_ref().filter(|_| f.name == "name").map(|what| taken(p, what)))
+                .children(taken_keys.as_ref().filter(|_| f.name == "keys").map(|what| taken(p, what))),
         );
     }
     if let Step::Refused(reason, None) = &dialog.step {

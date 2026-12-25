@@ -30,7 +30,7 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
                 danger: false,
             };
             let entry = entry.detail(format!("Add {MCP} to its MCP servers yourself."));
-            return Entry { code: MCP, ..entry }.button(copy);
+            return Entry { code: MCP.into(), ..entry }.button(copy);
         }
         let flip = Call::new(Action::AgentsConnect).with("id", r.id).with("on", !r.connected);
         entry.switch("Connected", r.connected, flip)
@@ -40,7 +40,11 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
 pub fn startup(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsStartupRow| {
         let flip = Call::new(Action::AppsSetStartup).with("id", r.id.clone()).with("on", !r.on);
-        Entry::new(r.id, r.name).about(r.command).mark(Mark::App(r.icon)).switch("Starts at login", r.on, flip)
+        Entry::new(r.id, r.name).about(r.command).command().mark(Mark::App(r.icon)).switch(
+            "Starts at login",
+            r.on,
+            flip,
+        )
     })
 }
 

@@ -23,7 +23,7 @@ pub struct Entry {
     /// The detail begins with a folder, of which the end says the most.
     pub placed: bool,
     /// The part of the detail that is a command, to set it apart.
-    pub code: &'static str,
+    pub code: String,
     pub value: String,
     /// Whether the value is a version. Some look like an address: `7.1.2.36`.
     pub versioned: bool,
@@ -256,6 +256,12 @@ impl Entry {
     pub(super) fn about(self, about: String) -> Entry {
         let repeats = about.trim().to_lowercase() == self.title.to_lowercase();
         self.detail(if repeats { String::new() } else { about })
+    }
+
+    /// A detail that is nothing but a command.
+    pub(super) fn command(mut self) -> Entry {
+        self.code = self.detail.clone();
+        self
     }
 
     pub(super) fn value(mut self, value: impl Into<String>) -> Entry {

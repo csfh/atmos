@@ -124,7 +124,7 @@
   "input.tap_to_click": {"values":{"":true}},
   "input.touchpad_natural_scroll": {"values":{"":true}},
   "input.touchpad_scroll_factor": {"values":{"":0.4}},
-  "keys.shortcuts": {"rows":[{"also":"Second one","does":"Terminal","group":"apps","id":"Super + Enter","keys":"Super + Enter"},{"also":"","does":"Close the window","id":"Super + Shift + Q","keys":"Super + Shift + Q"},{"also":"","does":"Go to workspace 1","group":"windows","id":"Super + 1","keys":"Super + 1"},{"also":"","does":"Mute","id":"AudioMute","keys":"AudioMute"},{"also":"Terminal","does":"Second one","id":"Super + Enter 2","keys":"Super + Enter"}]},
+  "keys.shortcuts": {"rows":[{"also":"Second one","does":"Terminal","group":"apps","id":"Super + Enter","keys":"Super + Enter"},{"also":"","does":"Close the window","id":"Super + Shift + Q","keys":"Super + Shift + Q"},{"also":"","does":"Go to workspace 1","group":"workspaces","id":"Super + 1","keys":"Super + 1"},{"also":"","does":"Mute","id":"AudioMute","keys":"AudioMute"},{"also":"Terminal","does":"Second one","id":"Super + Enter 2","keys":"Super + Enter"}]},
   "memory.swap_total": {"values":{"":"3.8 GB"}},
   "memory.swap_used": {"values":{"":1024000000}},
   "memory.total": {"values":{"":"15.3 GB"}},

@@ -630,7 +630,9 @@ fn a_large_list_is_made_once_for_each_reading() {
         }
 
         let mut next = s.metrics.get(table).clone();
-        next.rows.pop();
+        // The last of the shortcuts is told with another of the same keys.
+        let last = if table == Metric::KeysShortcuts { 1 } else { next.rows.len() - 1 };
+        next.rows.remove(last);
         s.metrics.put(table, next);
         assert_eq!(list.entries(&s).len(), all.len() - 1, "{table:?}");
     }

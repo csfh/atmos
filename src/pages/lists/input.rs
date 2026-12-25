@@ -140,12 +140,18 @@ fn last_key(keys: &str) -> &str {
 
 /// What the shortcuts are about, in the order of their list. Those added here come first, and those with keys that
 /// already show what they do last.
-const GROUPS: [(&str, &str); 9] = [
+const GROUPS: [(&str, &str); 15] = [
     ("added", "Added shortcuts"),
     ("clipboard", "Clipboard"),
-    ("language", "Input language"),
-    ("windows", "Windows and workspaces"),
+    ("windows", "Windows"),
+    ("window_sizes", "Window sizes"),
+    ("window_groups", "Window groups"),
+    ("workspaces", "Workspaces"),
+    ("displays", "Displays"),
     ("tools", "Menus and tools"),
+    ("notifications", "Notifications and reminders"),
+    ("capture", "Screenshots and recordings"),
+    ("language", "Input language"),
     ("dictation", "Dictation"),
     ("apps", "Apps"),
     ("other", "Other shortcuts"),
@@ -167,6 +173,7 @@ fn group(r: &KeysShortcutsRow) -> usize {
 /// What the desktop does for its keys. Two shortcuts for the same are in one row, if there is room for both.
 pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut all = s.metrics.table::<KeysShortcutsRow>();
+    tell_once(&mut all);
     all.sort_by_key(group);
     // Where each group begins that has a row of its own.
     let mut begins: Vec<(usize, usize)> = Vec::new();
@@ -207,6 +214,26 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let groups: Vec<_> = begins.into_iter().map(|(of, at)| (at, GROUPS[of].0, GROUPS[of].1)).collect();
     head(&mut rows, &groups);
     rows
+}
+
+/// Leaves one for keys that do several things at once, each of which says what the others do. It is the one that was
+/// added here, or else the one that tells the most: what other keys do, too, is told apart by the others.
+fn tell_once(all: &mut Vec<KeysShortcutsRow>) {
+    let together = |r: &KeysShortcutsRow| {
+        let mut does: Vec<_> = r.also.split(", ").chain(r.does.split(", ")).map(str::to_string).collect();
+        does.sort();
+        (r.keys.clone(), does)
+    };
+    let mut best: HashMap<_, (_, String)> = HashMap::new();
+    for r in all.iter().filter(|r| !r.also.is_empty()) {
+        let as_often = all.iter().filter(|other| other.does == r.does).count();
+        let rank = (r.command.is_none(), r.group.is_none(), as_often);
+        let had = best.entry(together(r)).or_insert_with(|| (rank, r.id.clone()));
+        if rank < had.0 {
+            *had = (rank, r.id.clone());
+        }
+    }
+    all.retain(|r| r.also.is_empty() || best.get(&together(r)).is_some_and(|(_, id)| *id == r.id));
 }
 
 /// Finds the shortcuts that do the same for each of the numbers from 1, with the key of that number: "Switch to

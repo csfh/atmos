@@ -211,7 +211,7 @@ fn shortcuts_have_a_heading_for_each_group() {
         row("Super + W", "Close window", Some("windows")),
         json!({"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": "", "command": "foot"}),
     ];
-    rows.extend((1..=6).map(|n| row(&format!("Super + {n}"), &format!("Switch to workspace {n}"), Some("windows"))));
+    rows.extend((1..=6).map(|n| row(&format!("Super + {n}"), &format!("Switch to workspace {n}"), Some("workspaces"))));
     let shown = |rows: &[serde_json::Value], query: &str| {
         let mut s = machine(Hub::Keybindings);
         s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
@@ -222,15 +222,48 @@ fn shortcuts_have_a_heading_for_each_group() {
         (titles, texts(&rt).iter().map(|text| plain(text)).collect::<Vec<_>>())
     };
     let (titles, all) = shown(&rows, "");
-    let want = ["Added shortcuts", "Windows and workspaces", "Apps", "Other shortcuts", "Special keys"];
+    let want = ["Added shortcuts", "Windows", "Workspaces", "Apps", "Other shortcuts", "Special keys"];
     assert_eq!(titles, want);
     // The sidebar comes before it, and has some of these words too.
     let at = |what: &str| all.iter().rposition(|text| text == what).unwrap_or_else(|| panic!("{what}: {all:?}"));
-    let order = ["Notes", want[1], "Close window", "Switch to workspace 1–6", want[2], "Terminal", want[3], "Desks"];
+    let order =
+        ["Notes", want[1], "Close window", want[2], "Switch to workspace 1–6", want[3], "Terminal", want[4], "Desks"];
     assert!(order.map(at).is_sorted(), "{all:?}");
-    assert!([want[3], "New one of Omarchy", want[4]].map(at).is_sorted(), "{all:?}");
+    assert!([want[4], "New one of Omarchy", want[5]].map(at).is_sorted(), "{all:?}");
     assert!(shown(&rows, "workspace").0.is_empty());
     assert!(shown(&rows[6..], "").0.is_empty(), "there is nothing to tell apart");
+}
+
+/// Keys that do two things at once are there once, under what only they do, and say the other. Either finds them.
+#[test]
+fn keys_that_do_two_things_are_told_once() {
+    let row = |id: &str, keys: &str, does: &str, also: &str| json!({"id": id, "keys": keys, "does": does, "also": also, "group": "windows"});
+    let mut rows = vec![
+        row("a", "Alt + Shift + Tab", "Raise it", "Previous window"),
+        row("b", "Alt + Tab", "Next window", "Raise it"),
+        row("c", "Alt + Shift + Tab", "Previous window", "Raise it"),
+        row("d", "Alt + Tab", "Raise it", "Next window"),
+        row("e", "Alt + Space", "Dictate", "Keep menus closed"),
+        json!({"id": "f", "keys": "Alt + Space", "does": "Keep menus closed", "also": "Dictate"}),
+        row("g", "Super + D", "Dictate", ""),
+    ];
+    let told = |rows: &[serde_json::Value]| {
+        let mut s = machine(Hub::Keybindings);
+        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+        assert_eq!(list.iter().filter(|e| e.matches("raise it")).count(), 2);
+        list.iter().map(|e| format!("{}: {} ({})", e.keys[0], e.title, e.detail)).collect::<Vec<_>>()
+    };
+    let want = [
+        "Alt + Tab: Next window (Also: Raise it)",
+        "Alt + Shift + Tab: Previous window (Also: Raise it)",
+        "Alt + Space: Dictate (Also: Keep menus closed)",
+        "Super + D: Dictate ()",
+    ];
+    assert_eq!(told(&rows), want);
+    // One's own stays, for it can be changed.
+    rows[5]["command"] = json!("true");
+    assert!(told(&rows)[0].starts_with("Alt + Space: Keep menus closed"), "{:?}", told(&rows));
 }
 
 /// Two shortcuts for the same are told in one row, and found by either. What does more than its name says stays
@@ -410,7 +443,7 @@ fn drives_have_the_icon_of_their_kind() {
     assert_eq!((of("disks.drives"), of("disks.mounted")), (3, 0));
 }
 
-/// Keys that do several things at once say so with each of them.
+/// Keys that do several things at once say so in the one row that they have.
 #[test]
 fn shared_shortcuts_say_what_else_they_do() {
     let mut s = machine(Hub::Keybindings);
@@ -424,7 +457,7 @@ fn shared_shortcuts_say_what_else_they_do() {
         .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let rt = app(s, (1040.0, 1200.0));
     let said: Vec<_> = texts(&rt).into_iter().filter(|t| t.starts_with("Also: ")).collect();
-    assert_eq!(said, ["Also: Raise it", "Also: Focus on next window"]);
+    assert_eq!(said, ["Also: Raise it"]);
 }
 
 /// What is heard in a recording is chosen, and no longer said beside each button.

@@ -3,6 +3,7 @@ package metrics
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,8 +40,36 @@ func shortcutGroups(h *Host) func(does string) string {
 		}
 	}
 	return func(does string) string {
-		return cmp.Or(groups[does], groups[strings.TrimRight(does, "0123456789")])
+		return closerGroup(cmp.Or(groups[does], groups[strings.TrimRight(does, "0123456789")]), does)
 	}
+}
+
+// closerGroups tell apart the many shortcuts of the two largest files, by the first of these words in what they do.
+var closerGroups = map[string][]struct {
+	group string
+	words []string
+}{
+	"windows": {
+		{"window_groups", []string{"group"}},
+		{"displays", []string{"monitor"}},
+		{"workspaces", []string{"workspace", "scratchpad", "quake console"}},
+		{"window_sizes", []string{"expand window", "shrink window", "resize window", "window width", "full width"}},
+	},
+	"tools": {
+		{"displays", []string{"laptop display"}},
+		{"notifications", []string{"notification", "reminder"}},
+		{"capture", []string{"capture", "screenshot", "screenrecording", "webcam", "color picker"}},
+	},
+}
+
+func closerGroup(group, does string) string {
+	does = strings.ToLower(does)
+	for _, closer := range closerGroups[group] {
+		if slices.ContainsFunc(closer.words, func(word string) bool { return strings.Contains(does, word) }) {
+			return closer.group
+		}
+	}
+	return group
 }
 
 // luaDispatcher is how Hyprland writes what a shortcut of a Lua configuration does. Its argument

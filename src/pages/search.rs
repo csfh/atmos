@@ -248,7 +248,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system.omarchy", "version os operating system"),
     ("omafile.save", "backup export transfer move new machine computer copy laptop pc"),
     ("omafile.use", "restore import"),
-    ("accounts.password", "change new"),
+    ("accounts.password", "change new login drive disk encryption luks"),
     ("accounts.picture", "avatar photo profile user"),
     ("accounts.user", "username login"),
     ("security.ssh_server", "sshd openssh remote login access remotely"),

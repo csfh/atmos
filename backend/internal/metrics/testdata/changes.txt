@@ -493,7 +493,7 @@ $ omarchy-hyprland-toggle single-window-aspect-ratio on
 
 ## accounts.password []
 says: Enter your new password in the terminal window that opens.
-$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation passwd
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-drive-password --login
 
 ## accounts.set_picture [file:/data/me.png]
 logs: 

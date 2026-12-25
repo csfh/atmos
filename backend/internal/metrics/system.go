@@ -216,7 +216,8 @@ func init() {
 		return "", setPicture(h, a.Text("file"))
 	}})
 	Offer(Action{Name: "accounts.password", Run: func(h *Host, _ Args) (string, error) {
-		return "Enter your new password in the terminal window that opens.", inTerminal(h, "passwd")
+		// With an encrypted system drive this changes both, or the drive would keep the old one. Else it is passwd.
+		return "Enter your new password in the terminal window that opens.", inTerminal(h, "omarchy-drive-password --login")
 	}})
 	Register(Toggle{
 		Name: "security.passwordless_sudo", On: Every(polled), Keep: NoHistory,

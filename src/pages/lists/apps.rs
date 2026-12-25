@@ -7,7 +7,7 @@ use super::{entries, storage};
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
-    HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State,
+    HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State, SystemChannelsRow,
 };
 use crate::pages::{Button, Does, Entry, Mark, Pick};
 use crate::state::{AppState, Field};
@@ -166,6 +166,28 @@ fn tail(version: &str) -> &str {
 pub(super) fn version(version: &str) -> &str {
     let all = tail(version);
     all.rsplit_once('-').map_or(all, |(own, _)| own)
+}
+
+/// Where Omarchy's releases come from. The one in use has no button.
+pub fn channels(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: SystemChannelsRow| {
+        let (name, about) = match r.id.as_str() {
+            "stable" => ("Stable", "Tested releases, for everyday use."),
+            "rc" => ("Release candidate", "The next release, while it is being tested."),
+            "edge" => ("Edge", "The newest changes, which can break things."),
+            _ => ("Development", "Omarchy's source code, for those who work on it."),
+        };
+        let entry = Entry::new(r.id.clone(), name).detail(about);
+        if r.on {
+            return entry.value("In use");
+        }
+        let switch = Button::run("Switch", Call::new(Action::SystemSetChannel).with("channel", r.id));
+        let asked = "Moves Omarchy and every package to the versions of this channel. Opens a terminal window that asks for your password.";
+        entry.button(Button {
+            title: Some(format!("Switch to the {} channel?", name.to_lowercase())),
+            ..switch.confirm(asked)
+        })
+    })
 }
 
 /// How many updates there are, beside the button that installs them.

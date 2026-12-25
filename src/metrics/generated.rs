@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "9d3b3c53ea62";
+pub const CATALOGUE: &str = "c15b73514909";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -319,6 +319,8 @@ pub enum Metric {
     SystemAutomaticUpdates,
     /// `system.channel`, a fact
     SystemChannel,
+    /// `system.channels`, a table
+    SystemChannels,
     /// `system.formats`, a choice
     SystemFormats,
     /// `system.hostname`, a text
@@ -582,6 +584,7 @@ impl Metric {
         Metric::SoftwareUpdates,
         Metric::SystemAutomaticUpdates,
         Metric::SystemChannel,
+        Metric::SystemChannels,
         Metric::SystemFormats,
         Metric::SystemHostname,
         Metric::SystemKernel,
@@ -776,6 +779,7 @@ impl Metric {
             Metric::SoftwareUpdates => "software.updates",
             Metric::SystemAutomaticUpdates => "system.automatic_updates",
             Metric::SystemChannel => "system.channel",
+            Metric::SystemChannels => "system.channels",
             Metric::SystemFormats => "system.formats",
             Metric::SystemHostname => "system.hostname",
             Metric::SystemKernel => "system.kernel",
@@ -971,6 +975,7 @@ impl Metric {
             Metric::SoftwareUpdates => Kind::Table,
             Metric::SystemAutomaticUpdates => Kind::Toggle,
             Metric::SystemChannel => Kind::Fact,
+            Metric::SystemChannels => Kind::Table,
             Metric::SystemFormats => Kind::Choice,
             Metric::SystemHostname => Kind::Text,
             Metric::SystemKernel => Kind::Fact,
@@ -1270,6 +1275,7 @@ impl Metric {
             Metric::SoftwarePackages => Some(Duration::from_millis(60000)),
             Metric::SoftwareUpdates => Some(Duration::from_millis(3600000)),
             Metric::SystemAutomaticUpdates => Some(Duration::from_millis(5000)),
+            Metric::SystemChannels => Some(Duration::from_millis(10000)),
             Metric::SystemFormats => Some(Duration::from_millis(5000)),
             Metric::SystemHostname => Some(Duration::from_millis(5000)),
             Metric::SystemLanguage => Some(Duration::from_millis(5000)),
@@ -1480,6 +1486,7 @@ pub enum Action {
     SystemEndProcess,
     SystemKillProcess,
     SystemRestoreSnapshot,
+    SystemSetChannel,
     SystemSnapshot,
     SystemUpdate,
     WorkspacesAssign,
@@ -1578,6 +1585,7 @@ impl Action {
         Action::SystemEndProcess,
         Action::SystemKillProcess,
         Action::SystemRestoreSnapshot,
+        Action::SystemSetChannel,
         Action::SystemSnapshot,
         Action::SystemUpdate,
         Action::WorkspacesAssign,
@@ -1676,6 +1684,7 @@ impl Action {
             Action::SystemEndProcess => "system.end_process",
             Action::SystemKillProcess => "system.kill_process",
             Action::SystemRestoreSnapshot => "system.restore_snapshot",
+            Action::SystemSetChannel => "system.set_channel",
             Action::SystemSnapshot => "system.snapshot",
             Action::SystemUpdate => "system.update",
             Action::WorkspacesAssign => "workspaces.assign",
@@ -1741,6 +1750,7 @@ impl Action {
             Action::SoftwareRemove => &[("name", "text", true)],
             Action::SystemEndProcess => &[("pid", "text", true)],
             Action::SystemKillProcess => &[("pid", "text", true)],
+            Action::SystemSetChannel => &[("channel", "text", true)],
             Action::WorkspacesAssign => &[("workspace", "text", true), ("display", "text", true), ("persistent", "flag", true)],
             Action::WorkspacesRelease => &[("workspace", "text", true)],
             _ => &[],
@@ -2236,6 +2246,17 @@ pub struct SoftwareUpdatesRow {
 
 impl Row for SoftwareUpdatesRow {
     const METRIC: Metric = Metric::SoftwareUpdates;
+}
+
+/// A row of `system.channels`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct SystemChannelsRow {
+    pub id: String,
+    pub on: bool,
+}
+
+impl Row for SystemChannelsRow {
+    const METRIC: Metric = Metric::SystemChannels;
 }
 
 /// A row of `system.processes`.

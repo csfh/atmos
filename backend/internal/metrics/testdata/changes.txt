@@ -1322,6 +1322,16 @@ $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-
 says: The update runs in a terminal window.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-update
 
+## system.set_channel [channel:edge]
+says: Continue in the terminal window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation omarchy-channel-set edge
+
+## system.set_channel [channel:stable]
+refused: this machine is on that update channel already
+
+## system.set_channel [channel:dev]
+refused: there is no update channel called "dev"
+
 ## workspaces.assign [display:eDP-1 persistent:false workspace:2]
 logs: Workspace 2: Built-in display
 /home/user/.config/hypr/atmos.lua

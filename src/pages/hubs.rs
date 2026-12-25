@@ -550,7 +550,6 @@ page! { SYSTEM
     "About this machine" [
         set(M::SystemHostname, "Hostname", "The name of this machine on the network. Asks for your password."),
         set(M::SystemOmarchy, "Omarchy version", ""),
-        set(M::SystemChannel, "Update channel", "Which releases of Omarchy this machine gets."),
         set(M::SystemKernel, "Kernel version", ""),
         set(M::SystemUptime, "Uptime", ""),
     ]
@@ -573,6 +572,10 @@ page! { SYSTEM
             (While::Not("No"), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
+    ]
+    "Update channel" [
+        Item::Note("Which releases of Omarchy this machine gets."),
+        list(&[M::SystemChannels], lists::channels, "No update channels").item(),
     ]
     "Snapshots" [
         run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),

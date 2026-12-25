@@ -32,6 +32,8 @@ pub fn told_with(metric: Metric) -> &'static [Metric] {
         Metric::CaptureRecording => &[Metric::CaptureRecordingTime],
         Metric::AppearanceWallpaperIntros => &[Metric::WindowsAnimations],
         Metric::AppsInstalled => &[Metric::DockPinned],
+        // The same in one word, for the diagnostic report.
+        Metric::SystemChannels => &[Metric::SystemChannel],
         // Of the buttons on its page.
         Metric::PowerProfile => &[Metric::IdleSuspend, Metric::PowerHibernation, Metric::PowerFirmwareSettings],
         Metric::CaptureRecordingSound => &[Metric::AudioMicrophoneMuted, Metric::AudioMicrophoneVolume],

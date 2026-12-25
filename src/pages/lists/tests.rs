@@ -249,6 +249,33 @@ fn changes_are_told_in_the_words_of_the_pages() {
     assert_eq!((page(0), page(4)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Defaults)));
 }
 
+/// The update channel in use says so, and the others can be switched to, after a question.
+#[test]
+fn an_update_channel_is_switched_to() {
+    let shown = |now: &str, all: &[&str]| -> Vec<(String, String, Option<String>)> {
+        let mut s = AppState::default();
+        let rows: Vec<_> = all.iter().map(|id| json!({"id": id, "on": *id == now})).collect();
+        let rows = json!({"state": "ok", "at": 1, "rows": rows});
+        s.metrics.put(Metric::SystemChannels, serde_json::from_value(rows).unwrap());
+        let title = |e: &Entry| {
+            let button = e.buttons.first()?;
+            assert!(button.confirm.as_ref().is_some_and(|asked| asked.contains("password")));
+            button.title.clone()
+        };
+        super::channels(&s).iter().map(|e| (e.title.clone(), e.value.clone(), title(e))).collect()
+    };
+    let row = |name: &str, value: &str, asks: Option<&str>| (name.into(), value.into(), asks.map(Into::into));
+    let want = [
+        row("Stable", "In use", None),
+        row("Release candidate", "", Some("Switch to the release candidate channel?")),
+        row("Edge", "", Some("Switch to the edge channel?")),
+    ];
+    assert_eq!(shown("stable", &["stable", "rc", "edge"]), want);
+    // Without knowing which it is, each can be chosen.
+    assert!(shown("unknown", &["stable", "rc", "edge"]).iter().all(|(_, _, asks)| asks.is_some()));
+    assert_eq!(shown("dev", &["stable", "rc", "edge", "dev"])[3], row("Development", "In use", None));
+}
+
 /// There is no way back to what isn't there any more. A clock format of one's own only isn't in the menu.
 #[test]
 fn what_is_gone_is_not_offered_again() {

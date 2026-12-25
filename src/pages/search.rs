@@ -238,7 +238,7 @@ const ALSO: &[(&str, &str)] = &[
     ("system.kernel", "linux version"),
     ("system.update", "upgrade install updates"),
     ("system.uptime", "uptime"),
-    ("system.channel", "stable release beta edge rc dev"),
+    ("list system.channels", "stable release beta edge rc dev"),
     ("system.update_reminder", "update notifications reminder"),
     ("system.omarchy", "version os operating system"),
     ("omafile.save", "backup export transfer move new machine computer copy laptop pc"),

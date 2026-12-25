@@ -68,7 +68,7 @@ func init() {
 	})
 	Register(Fact{Name: "system.omarchy", Read: func(h *Host) (string, error) { return line(h, "omarchy-version") }})
 	Register(Fact{Name: "system.kernel", Read: func(h *Host) (string, error) { return trimmed(h, "/proc/sys/kernel/osrelease") }})
-	Register(Fact{Name: "system.channel", Read: func(h *Host) (string, error) { return line(h, "omarchy-channel-current") }})
+	Register(Fact{Name: "system.channel", Read: channel})
 	Register(Text{
 		Name: "system.restart_needed", On: Every(time.Minute), Keep: NoHistory,
 		Read: restartNeeded,

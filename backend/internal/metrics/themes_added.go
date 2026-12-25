@@ -34,6 +34,36 @@ func init() {
 		}
 		return "The themes are updated in a terminal window.", inTerminal(h, "omarchy-theme-update")
 	}})
+	Offer(Action{
+		Name: "appearance.remove_theme", Queue: "themes", Takes: []Column{TextColumn("slug")},
+		Logs: func(_ *Host, a Args) string { return titled(a.Text("slug")) },
+		Run:  func(h *Host, a Args) (string, error) { return "", removeTheme(h, a.Text("slug")) },
+	})
+}
+
+// ownTheme is whether a theme has its folder among those that the user added. One that is only linked there
+// is worked on elsewhere.
+func ownTheme(h *Host, slug string) bool {
+	if slug == "" || slug != path.Base(slug) || strings.HasPrefix(slug, ".") {
+		return false
+	}
+	is, err := os.Lstat(h.Path(h.Home(ownThemes + slug)))
+	return err == nil && is.IsDir()
+}
+
+// removeTheme puts one in the trash. Omarchy's own command deletes it for good.
+func removeTheme(h *Host, slug string) error {
+	if !ownTheme(h, slug) {
+		return errors.New("only a theme that you have added can be removed")
+	}
+	now, err := stateLine(h, "current/theme.name")
+	if err != nil {
+		return err
+	}
+	if now == slug {
+		return errors.New("this theme is in use")
+	}
+	return slowly(h, "gio", "trash", h.Home(ownThemes+slug))
 }
 
 // What these allow means nothing to a shell, and is no option.

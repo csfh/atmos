@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "feee962ec864";
+pub const CATALOGUE: &str = "8276e1b1bbcc";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1401,6 +1401,7 @@ pub enum Action {
     AgentsConnect,
     AppearanceAddTheme,
     AppearanceAddWallpaper,
+    AppearanceRemoveTheme,
     AppearanceRemoveWallpaper,
     AppearanceUpdateThemes,
     AppsAddTerminal,
@@ -1505,6 +1506,7 @@ impl Action {
         Action::AgentsConnect,
         Action::AppearanceAddTheme,
         Action::AppearanceAddWallpaper,
+        Action::AppearanceRemoveTheme,
         Action::AppearanceRemoveWallpaper,
         Action::AppearanceUpdateThemes,
         Action::AppsAddTerminal,
@@ -1609,6 +1611,7 @@ impl Action {
             Action::AgentsConnect => "agents.connect",
             Action::AppearanceAddTheme => "appearance.add_theme",
             Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
+            Action::AppearanceRemoveTheme => "appearance.remove_theme",
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
             Action::AppearanceUpdateThemes => "appearance.update_themes",
             Action::AppsAddTerminal => "apps.add_terminal",
@@ -1715,6 +1718,7 @@ impl Action {
             Action::AgentsConnect => &[("id", "text", true), ("on", "flag", true)],
             Action::AppearanceAddTheme => &[("address", "text", true)],
             Action::AppearanceAddWallpaper => &[("file", "text", true)],
+            Action::AppearanceRemoveTheme => &[("slug", "text", true)],
             Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
             Action::AppsAddTerminal => &[("name", "text", true), ("command", "text", true)],
             Action::AppsAddWeb => &[("name", "text", true), ("address", "text", true)],
@@ -1816,6 +1820,7 @@ pub struct AppearanceThemesRow {
     pub slug: String,
     pub name: String,
     pub dark: bool,
+    pub own: bool,
     pub background: Option<String>,
     pub foreground: Option<String>,
     pub accent: Option<String>,

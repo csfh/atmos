@@ -468,6 +468,34 @@ fn an_added_wallpaper_can_be_removed() {
     assert_eq!(height(&rt, 2), first);
 }
 
+/// A theme that was added can be removed, which asks first. The one in use can't, nor what comes with Omarchy.
+#[test]
+fn an_added_theme_can_be_removed() {
+    let mut s = machine(Hub::Appearance);
+    let row = |i: usize| json!({"slug": format!("t{i}"), "name": format!("Theme {i}"), "dark": true, "own": i > 0});
+    s.metrics.put(Metric::AppearanceThemes, Reading { rows: (0..4).map(row).collect(), ..reading(State::Ok, []) });
+    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t1".into())));
+    let mut rt = app(s, (1040.0, 1400.0));
+    let there = (0..4).map(|i| rt.find(&format!("theme-t{i} remove")).is_some()).collect::<Vec<_>>();
+    assert_eq!(there, [false, false, true, true]);
+    let height = |rt: &Runtime<AppState>, i: usize| rect_of(rt, &format!("/theme-t{i}"))[3];
+    let first = height(&rt, 0);
+    assert!((1..4).all(|i| height(&rt, i) == first), "a card is higher than another");
+
+    press(&mut rt, "theme-t2 remove");
+    assert!(texts(&rt).contains(&"Remove Theme 2?".into()));
+    assert!(texts(&rt).contains(&"The theme's folder is moved to the trash.".into()));
+    press(&mut rt, "dialog-accept");
+    let want = json!({"op": "actions.run", "key": "appearance.remove_theme", "value": {"slug": "t2"}});
+    assert_eq!(asked(&mut rt), want);
+    assert!(texts(&rt).contains(&"Removing…".into()));
+    rt.state.metrics.answer(1_000_001, Err("this theme is in use".into()));
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(texts(&rt).contains(&"This theme is in use.".into()), "{:?}", texts(&rt));
+    assert_eq!(height(&rt, 2), first);
+}
+
 /// Each display has a card of its own, in the order of the drawing, and all is as high while it is
 /// being read as it will be.
 #[test]
@@ -752,7 +780,7 @@ fn a_theme_that_is_gone_leaves_the_others() {
 fn a_theme_without_colors_shows_none() {
     let mut s = machine(Hub::Appearance);
     let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
-    themes.rows.push(json!({"slug": "plain", "name": "Plain", "dark": true}));
+    themes.rows.push(json!({"slug": "plain", "name": "Plain", "dark": true, "own": false}));
     s.metrics.put(Metric::AppearanceThemes, themes);
     let rt = app(s, (1040.0, 1600.0));
     let has = |end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
@@ -800,7 +828,8 @@ fn no_place_stays_empty_among_the_first_themes() {
         assert_eq!(previews(unread(Hub::Appearance, Default::default())), first, "{width}, being read");
 
         let mut s = machine(Hub::Appearance);
-        let theme = |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": true});
+        let theme =
+            |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": true, "own": false});
         let table = json!({"state": "ok", "at": 1, "rows": (0..20).map(theme).collect::<Vec<_>>()});
         s.metrics.put(Metric::AppearanceThemes, serde_json::from_value(table).unwrap());
         s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t00".into())));
@@ -843,7 +872,8 @@ fn another_theme_is_there_at_once() {
 #[test]
 fn light_and_dark_themes_can_be_looked_at_apart() {
     let mut s = machine(Hub::Appearance);
-    let theme = |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": i % 6 != 5});
+    let theme =
+        |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": i % 6 != 5, "own": false});
     let table = |n: usize| {
         let rows: Vec<_> = (0..n).map(theme).collect();
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()

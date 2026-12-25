@@ -55,7 +55,7 @@ func init() {
 	Register(Table{
 		Name: "appearance.themes", On: EveryAnd(time.Minute, omarchyState+"current/theme.name", ownThemes), Key: "slug",
 		Columns: []Column{
-			TextColumn("slug"), TextColumn("name"), FlagColumn("dark"),
+			TextColumn("slug"), TextColumn("name"), FlagColumn("dark"), FlagColumn("own"),
 			TextColumn("background").Optional(), TextColumn("foreground").Optional(), TextColumn("accent").Optional(),
 		},
 		Read: themePalettes,
@@ -283,7 +283,7 @@ func themePalettes(h *Host) ([]Row, error) {
 	}
 	var rows []Row
 	for _, theme := range all {
-		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true}
+		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true, "own": ownTheme(h, theme.Value)}
 		for _, dir := range []string{h.Home(".config/omarchy/themes/"), omarchyShare + "themes/"} {
 			text, err := h.File(path.Join(dir, theme.Value, "colors.toml"))
 			if err != nil {

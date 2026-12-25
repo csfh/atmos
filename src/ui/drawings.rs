@@ -468,9 +468,10 @@ fn themes(u: &Ui) -> El {
     // How a change went is told on the card that was picked, if it shows.
     let attempt = s.metrics.attempt(Metric::AppearanceTheme);
     let told = attempt.is_some_and(|(tried, _)| all.iter().any(|t| *tried == Value::Text(t.slug.clone())));
-    let cards = all.into_iter().map(|theme| {
+    let keys: Vec<_> = all.iter().map(|t| pages::theme_place(&t.slug)).collect();
+    let cards = all.into_iter().enumerate().map(|(i, theme)| {
         let work = attempt.filter(|(tried, _)| **tried == Value::Text(theme.slug.clone())).map(|(_, work)| work);
-        theme_card(u, theme, &now, &lead, work)
+        returning(theme_card(u, theme, &now, &lead, work), &keys, i)
     });
     let mut out = col().key("themes-block").w_full().gap(space::S3);
     if !told && let Some(Work::Failed(reason)) = s.metrics.work(Metric::AppearanceTheme.name()) {
@@ -527,22 +528,19 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
         preview.fill(p.t.control_track).center().child(nothing)
     };
     let (slug, lead) = (theme.slug.clone(), lead.to_string());
-    let on = theme.slug == now;
-    let card = choice_card(
-        u,
-        &pages::theme_place(&theme.slug),
-        (&theme.name, None),
-        on,
-        preview,
-        (work, "Applying…"),
-        move |s| {
-            if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
-                s.first_theme.get_or_insert(lead.clone());
-                s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
-            }
-        },
-    );
-    u.needs_service(&pages::theme_place(&theme.slug), card)
+    let (key, on) = (pages::theme_place(&theme.slug), theme.slug == now);
+    let removal = Call::new(Action::AppearanceRemoveTheme).with("slug", theme.slug.as_str());
+    let work = removing(u, &removal, work);
+    // The one in use stays.
+    let remove = (theme.own && !on)
+        .then(|| remove_button(u, &key, &theme.name, "The theme's folder is moved to the trash.", removal));
+    let card = choice_card(u, &key, (&theme.name, remove), on, preview, work, move |s| {
+        if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
+            s.first_theme.get_or_insert(lead.clone());
+            s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
+        }
+    });
+    u.needs_service(&key, card)
 }
 
 /// Puts first what was in use and would be cut off behind the others. What is in sight stays where
@@ -640,22 +638,16 @@ fn wallpapers(u: &Ui) -> El {
         let work = attempt.filter(|(tried, _)| **tried == Value::Text(w.file.clone())).map(|(_, work)| work);
         let (key, on) = (&keys[i], w.file == now);
         let removal = Call::new(Action::AppearanceRemoveWallpaper).with("file", w.file.as_str());
-        let work = match s.metrics.work(&removal.key()) {
-            Some(going @ (Work::Busy | Work::Failed(_))) => (Some(going), "Removing…"),
-            _ => (work, "Applying…"),
-        };
-        let remove = w.own.then(|| remove_button(u, key, &w.name, on, removal));
+        let work = removing(u, &removal, work);
+        let next = if on { ", and another wallpaper is shown" } else { "" };
+        let after = format!("The file is moved to the trash{next}.");
+        let remove = w.own.then(|| remove_button(u, key, &w.name, &after, removal));
         let card = choice_card(u, key, (&w.name, remove), on, preview, work, move |s| {
             if s.metrics.text(METRIC) != Some(&w.file) {
                 s.metrics.set(METRIC, Value::Text(w.file.clone()));
             }
         });
-        let card = u.needs_service(key, card);
-        // Whoever removes it goes on from the one beside it.
-        match keys.get(i + 1).or(keys[..i].last()) {
-            Some(beside) => card.focus_return(beside.as_str()),
-            None => card,
-        }
+        returning(u.needs_service(key, card), &keys, i)
     });
     let cards = grid("wallpapers", columns, cards).role("grid").label("Wallpaper").focus_group();
     let rest = (count > WALLPAPERS).then(|| {
@@ -719,19 +711,34 @@ fn icon_sets(u: &Ui) -> El {
     block(grid("icon-sets", columns, cards).role("grid").label("App icons").focus_group())
 }
 
-/// Takes away a wallpaper that the user has added, after asking.
-fn remove_button(u: &Ui, card: &str, name: &str, shown: bool, call: Call) -> El {
-    let (key, about) = (format!("{card} remove"), name.to_string());
+/// Whoever removes the card at `i` goes on from the one beside it.
+fn returning(card: El, keys: &[String], i: usize) -> El {
+    match keys.get(i + 1).or(keys[..i].last()) {
+        Some(beside) => card.focus_return(beside.as_str()),
+        None => card,
+    }
+}
+
+/// How removing something goes, or else how choosing it does, and what to call that meanwhile.
+fn removing<'a>(u: &Ui<'a>, removal: &Call, chosen: Option<&'a Work>) -> (Option<&'a Work>, &'static str) {
+    match u.s.metrics.work(&removal.key()) {
+        Some(going @ (Work::Busy | Work::Failed(_))) => (Some(going), "Removing…"),
+        _ => (chosen, "Applying…"),
+    }
+}
+
+/// Takes away a theme or a wallpaper that the user has added, after asking. `after` says what happens to it.
+fn remove_button(u: &Ui, card: &str, name: &str, after: &str, call: Call) -> El {
+    let (key, about, after) = (format!("{card} remove"), name.to_string(), after.to_string());
     let button = icon_button(u.p, &key, &icons::CLOSE, &format!("Remove: {name}"), 24.0);
     // No card is higher for having one, and the cross stays near the corner.
     let button = button.my(-5.0).mr(-2.0).pressed({
         let key = key.clone();
         move |s: &mut AppState| {
             s.note_focus(Some(&key));
-            let next = if shown { ", and another wallpaper is shown" } else { "" };
             s.ask(Dialog {
                 title: format!("Remove {about}?"),
-                body: format!("The file is moved to the trash{next}."),
+                body: after.clone(),
                 fields: Vec::new(),
                 button: "Remove".into(),
                 danger: true,

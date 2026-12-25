@@ -563,6 +563,16 @@ refused: the address has to look like github.com/name/theme
 says: The themes are updated in a terminal window.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-theme-update
 
+## appearance.remove_theme [slug:dune]
+logs: Dune
+$ gio trash /home/user/.config/omarchy/themes/dune
+
+## appearance.remove_theme [slug:tokyo-night]
+refused: only a theme that you have added can be removed
+
+## appearance.remove_theme [slug:../themes]
+refused: only a theme that you have added can be removed
+
 ## apps.add_terminal [command:omarchy-dock --all name:Dock]
 logs: Dock
 $ omarchy-tui-install Dock omarchy-dock --all tile omarchy-terminal

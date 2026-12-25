@@ -58,3 +58,36 @@ func TestAThemeNeverReplacesAnother(t *testing.T) {
 		}
 	}
 }
+
+// One that is in use, linked from elsewhere, or not the user's stays.
+func TestOnlyAnAddedThemeIsRemoved(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	mine := filepath.Join(root, "home/user/.config/omarchy/themes")
+	state := filepath.Join(root, "home/user/.local/state/omarchy/current")
+	for _, dir := range []string{filepath.Join(mine, "blue"), filepath.Join(mine, "used"), filepath.Join(root, "work/red"), state} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "work/red"), filepath.Join(mine, "red")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "theme.name"), []byte("used\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"used", "red", "nord", "", ".", "..", "../themes", "blue/.."} {
+		if _, err := h.Act("appearance.remove_theme", metric.Args{"slug": slug}); err == nil {
+			t.Errorf("%q was removed", slug)
+		}
+	}
+	if did := strings.Join(h.Did(), "\n"); did != "" {
+		t.Errorf("it ran %s", did)
+	}
+	if _, err := h.Act("appearance.remove_theme", metric.Args{"slug": "blue"}); err != nil {
+		t.Error(err)
+	}
+	if did := strings.Join(h.Did(), "\n"); !strings.HasPrefix(did, "gio trash ") || !strings.HasSuffix(did, "/.config/omarchy/themes/blue") {
+		t.Errorf("it ran %s", did)
+	}
+}

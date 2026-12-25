@@ -16,7 +16,7 @@
   "appearance.icons": {"values":{"":"Arcade"},"options":[{"value":"Arcade","label":"Arcade"},{"value":"Papercraft","label":"Papercraft"}]},
   "appearance.text_size": {"values":{"":13}},
   "appearance.theme": {"values":{"":"tokyo-night"},"options":[{"value":"catppuccin-latte","label":"Catppuccin Latte"},{"value":"tokyo-night","label":"Tokyo Night"}]},
-  "appearance.themes": {"rows":[{"accent":"#1e66f5","background":"#eff1f5","dark":false,"foreground":"#4c4f69","name":"Catppuccin Latte","slug":"catppuccin-latte"},{"dark":true,"name":"Tokyo Night","slug":"tokyo-night"}]},
+  "appearance.themes": {"rows":[{"accent":"#1e66f5","background":"#eff1f5","dark":false,"foreground":"#4c4f69","name":"Catppuccin Latte","own":false,"slug":"catppuccin-latte"},{"dark":true,"name":"Tokyo Night","own":false,"slug":"tokyo-night"}]},
   "appearance.wallpaper": {"values":{"":"/home/user/.local/state/omarchy/current/theme/backgrounds/1-the-sea.png"},"options":[{"value":"/home/user/.local/state/omarchy/current/theme/backgrounds/1-the-sea.png","label":"The Sea"},{"value":"/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg","label":"My Dog"}]},
   "appearance.wallpaper_intros": {"values":{"":true}},
   "appearance.wallpapers": {"rows":[{"file":"/home/user/.local/state/omarchy/current/theme/backgrounds/1-the-sea.png","name":"The Sea","own":false,"preview":""},{"file":"/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg","name":"My Dog","own":true,"preview":""}]},

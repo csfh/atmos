@@ -197,6 +197,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::AccountsSetPicture => (Hub::Accounts, "Picture"),
         A::AgentsConnect => (Hub::Agentic, "Connected"),
         A::AppearanceAddWallpaper => (Hub::Appearance, "Wallpaper added"),
+        A::AppearanceRemoveTheme => (Hub::Appearance, "Theme removed"),
         A::AppearanceRemoveWallpaper => (Hub::Appearance, "Wallpaper removed"),
         A::AppsAddTerminal => (Hub::Applications, "Terminal app added"),
         A::AppsAddWeb => (Hub::Applications, "Web app added"),

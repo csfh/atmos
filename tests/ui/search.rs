@@ -588,7 +588,7 @@ fn search_finds_a_theme() {
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "search");
     // From here on they are read.
-    let row = |i: usize| json!({"slug": format!("theme-{i}"), "name": format!("Number{i} Night"), "dark": true, "background": "#1a1b26", "foreground": "#a9b1d6", "accent": null});
+    let row = |i: usize| json!({"slug": format!("theme-{i}"), "name": format!("Number{i} Night"), "dark": true, "own": false, "background": "#1a1b26", "foreground": "#a9b1d6", "accent": null});
     let themes = Reading { rows: (0..30).map(row).collect(), ..reading(State::Ok, []) };
     rt.state.metrics.put(Metric::AppearanceThemes, themes);
     write(&mut rt, "number27");

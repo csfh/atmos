@@ -358,6 +358,11 @@ page! { CAPTURE
         set(M::CaptureScreenshotFolder, "Save screenshots in", ""),
         set(M::CaptureScreenshotFormat, "Screenshot format", "Other formats keep the original PNG for a minute."),
     ]
+    "Copy from the screen" [
+        run(Action::CaptureText, "Copy text", "Drag to select an area. The text in it is copied, also from pictures and videos.", "Select").item(),
+        run(Action::CaptureQr, "Scan a QR code", "Drag to select the code. What it contains is copied, such as a web address.", "Select").item(),
+        run(Action::CaptureColor, "Pick a color", "Click anywhere on the screen. The code of that color is copied, such as #89b4fa.", "Pick").item(),
+    ]
     "Screen recordings" [
         run(Action::CaptureRecord, "Record part of the screen", "Drag to select an area, or click a window.", "Record")
             .args(&[("fullscreen", Arg::Flag(false))]).item(),

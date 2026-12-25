@@ -679,6 +679,15 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=OMARC
 ## capture.stop []
 $ omarchy-capture-screenrecording --stop-recording
 
+## capture.text []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-capture-text
+
+## capture.qr []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-capture-qr
+
+## capture.color []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- hyprpicker -a
+
 ## capture.open_folder [recordings:false]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/Shots
 

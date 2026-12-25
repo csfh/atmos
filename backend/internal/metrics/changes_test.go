@@ -64,7 +64,7 @@ var changes = []change{
 	{"bar.set_widget", args{"id": "omarchy.spacer", "on": false}}, {"bar.set_widget", args{"id": "--help", "on": true}},
 	{"bluetooth.scan", args{}}, {"bluetooth.pair", args{"address": "00:00:00:00:00:04"}}, {"bluetooth.connect", args{"address": "00:00:00:00:00:01"}},
 	{"bluetooth.disconnect", args{"address": "00:00:00:00:00:02"}}, {"bluetooth.forget", args{"address": "00:00:00:00:00:01"}},
-	{"capture.record", args{"fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}},
+	{"capture.record", args{"fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}}, {"capture.text", args{}}, {"capture.qr", args{}}, {"capture.color", args{}},
 	{"capture.open_folder", args{"recordings": false}}, {"capture.open_folder", args{"recordings": true}},
 	{"diagnostics.copy", args{}}, {"diagnostics.save", args{"file": "~/atmos-report.md"}},
 	{"disks.show_usage", args{}}, {"disks.show_usage", args{"path": "/"}}, {"disks.show_usage", args{"path": "/boot"}}, {"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},

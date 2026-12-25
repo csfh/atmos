@@ -71,7 +71,7 @@ hubs! {
     Keybindings   Input    "keybindings"   "Keybindings"   "Every keyboard shortcut on this desktop."
     Accessibility Input    "accessibility" "Accessibility" "Motion, contrast, cursor size, and zoom."
     Sound         Device   "sound"         "Sound"         "Volume, speakers, and microphones."
-    Capture       Device   "capture"       "Capture"       "Screenshots and screen recordings."
+    Capture       Device   "capture"       "Capture"       "Screenshots, screen recordings, and copying from the screen."
     Hardware      Device   "hardware"      "Hardware"      "Processor, memory, graphics, and other parts of this machine."
     Drivers       Device   "drivers"       "Drivers"       "Graphics drivers and firmware updates."
     Disks         Device   "disks"         "Disks"         "Disk space, drives, and drive health."

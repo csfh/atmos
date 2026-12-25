@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "c15b73514909";
+pub const CATALOGUE: &str = "ee97b63a7e6a";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1418,10 +1418,13 @@ pub enum Action {
     BluetoothForget,
     BluetoothPair,
     BluetoothScan,
+    CaptureColor,
     CaptureOpenFolder,
+    CaptureQr,
     CaptureRecord,
     CaptureScreenshot,
     CaptureStop,
+    CaptureText,
     DiagnosticsCopy,
     DiagnosticsEdit,
     DiagnosticsSave,
@@ -1517,10 +1520,13 @@ impl Action {
         Action::BluetoothForget,
         Action::BluetoothPair,
         Action::BluetoothScan,
+        Action::CaptureColor,
         Action::CaptureOpenFolder,
+        Action::CaptureQr,
         Action::CaptureRecord,
         Action::CaptureScreenshot,
         Action::CaptureStop,
+        Action::CaptureText,
         Action::DiagnosticsCopy,
         Action::DiagnosticsEdit,
         Action::DiagnosticsSave,
@@ -1616,10 +1622,13 @@ impl Action {
             Action::BluetoothForget => "bluetooth.forget",
             Action::BluetoothPair => "bluetooth.pair",
             Action::BluetoothScan => "bluetooth.scan",
+            Action::CaptureColor => "capture.color",
             Action::CaptureOpenFolder => "capture.open_folder",
+            Action::CaptureQr => "capture.qr",
             Action::CaptureRecord => "capture.record",
             Action::CaptureScreenshot => "capture.screenshot",
             Action::CaptureStop => "capture.stop",
+            Action::CaptureText => "capture.text",
             Action::DiagnosticsCopy => "diagnostics.copy",
             Action::DiagnosticsEdit => "diagnostics.edit",
             Action::DiagnosticsSave => "diagnostics.save",

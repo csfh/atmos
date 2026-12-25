@@ -68,6 +68,14 @@ func init() {
 		}
 		return "", h.LaunchWith(captureFolders(h), "omarchy-capture-screenrecording", args...)
 	}})
+	// What these find goes to the clipboard.
+	for name, command := range map[string][]string{
+		"capture.text": {"omarchy-capture-text"}, "capture.qr": {"omarchy-capture-qr"}, "capture.color": {"hyprpicker", "-a"},
+	} {
+		Offer(Action{Name: name, Run: func(h *Host, _ Args) (string, error) {
+			return "", h.Launch(command[0], command[1:]...)
+		}})
+	}
 	Offer(Action{Name: "capture.stop", Run: func(h *Host, _ Args) (string, error) {
 		return "", slowly(h, "omarchy-capture-screenrecording", "--stop-recording")
 	}})

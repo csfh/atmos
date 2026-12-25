@@ -38,6 +38,13 @@ func init() {
 		}
 		return used, err
 	})})
+	Register(Fact{Name: "memory.swap_total", Read: func(h *Host) (string, error) {
+		_, total, err := memory(h, "SwapTotal", "SwapFree")
+		if err == nil && total == 0 {
+			err = Absent("no swap")
+		}
+		return size(total), err
+	}})
 	Register(Fact{Name: "memory.total", Read: func(h *Host) (string, error) {
 		_, total, err := memory(h, "MemTotal", "MemAvailable")
 		return size(total), err

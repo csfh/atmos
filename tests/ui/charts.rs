@@ -432,6 +432,23 @@ fn the_memory_bar_and_its_key_agree() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rect_of(&rt, "/legend/swap"), swap);
+
+    // Of the swap no bar shows how much there is, so that is told.
+    let said = |rt: &Runtime<AppState>| {
+        let all = rt.elements();
+        all.iter().find(|e| e.path.ends_with("/legend/swap/value")).and_then(|e| e.text.clone()).map(|t| plain(&t))
+    };
+    rt.state.metrics.put(Metric::MemorySwapUsed, gib(13.6));
+    rt.state.metrics.put(Metric::MemorySwapTotal, single(State::Ok, Value::Text("133 GB".into())));
+    rt.invalidate();
+    settle(&mut rt);
+    assert_eq!(said(&rt).as_deref(), Some("13.6 GB of 133 GB"));
+    let none = || Reading { reason: Some("no swap".into()), ..reading(State::Unavailable, []) };
+    rt.state.metrics.put(Metric::MemorySwapUsed, none());
+    rt.state.metrics.put(Metric::MemorySwapTotal, none());
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(!said(&rt).unwrap().contains("of"), "{:?}", said(&rt));
 }
 
 /// The small chart of the processor begins with what atmosd recorded before the page was open, and

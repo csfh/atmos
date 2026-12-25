@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "8ea7f1939d00";
+pub const CATALOGUE: &str = "ef9f3c754344";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -235,6 +235,8 @@ pub enum Metric {
     InputTouchpadScrollFactor,
     /// `keys.shortcuts`, a table
     KeysShortcuts,
+    /// `memory.swap_total`, a fact
+    MemorySwapTotal,
     /// `memory.swap_used`, a timeseries
     MemorySwapUsed,
     /// `memory.total`, a fact
@@ -528,6 +530,7 @@ impl Metric {
         Metric::InputTouchpadNaturalScroll,
         Metric::InputTouchpadScrollFactor,
         Metric::KeysShortcuts,
+        Metric::MemorySwapTotal,
         Metric::MemorySwapUsed,
         Metric::MemoryTotal,
         Metric::MemoryUsage,
@@ -716,6 +719,7 @@ impl Metric {
             Metric::InputTouchpadNaturalScroll => "input.touchpad_natural_scroll",
             Metric::InputTouchpadScrollFactor => "input.touchpad_scroll_factor",
             Metric::KeysShortcuts => "keys.shortcuts",
+            Metric::MemorySwapTotal => "memory.swap_total",
             Metric::MemorySwapUsed => "memory.swap_used",
             Metric::MemoryTotal => "memory.total",
             Metric::MemoryUsage => "memory.usage",
@@ -905,6 +909,7 @@ impl Metric {
             Metric::InputTouchpadNaturalScroll => Kind::Toggle,
             Metric::InputTouchpadScrollFactor => Kind::Level,
             Metric::KeysShortcuts => Kind::Table,
+            Metric::MemorySwapTotal => Kind::Fact,
             Metric::MemorySwapUsed => Kind::Timeseries,
             Metric::MemoryTotal => Kind::Fact,
             Metric::MemoryUsage => Kind::Timeseries,

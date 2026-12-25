@@ -87,7 +87,7 @@ page! { MONITOR
         M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
     ])]
     "Processor threads" [Item::Draw(Drawing::Threads, &[M::CpuThreadUsage, M::CpuUsage, M::CpuFrequency])]
-    "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemorySwapUsed])]
+    "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemorySwapUsed, M::MemorySwapTotal])]
     "Usage history" [
         Item::Draw(Drawing::Span, &[]),
         Item::Note("Lines show the average. The lighter area reaches up to the highest value."),

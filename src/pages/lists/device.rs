@@ -2,9 +2,9 @@
 
 use super::{entries, in_memory, joined, storage};
 use crate::metrics::{
-    Action, AudioProgramsRow, BluetoothDevicesRow, BluetoothNearbyRow, Call, DiagnosticsHardwareRow, DisksDrivesRow,
-    DisksMountedRow, DriversFirmwareRow, HardwareGraphicsRow, HardwareMemoryRow, Metric, NetworkInterfacesRow,
-    NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
+    Action, AudioProgramsRow, BluetoothDevicesRow, BluetoothNearbyRow, Call, DiagnosticsCrashesRow,
+    DiagnosticsHardwareRow, DisksDrivesRow, DisksMountedRow, DriversFirmwareRow, HardwareGraphicsRow,
+    HardwareMemoryRow, Metric, NetworkInterfacesRow, NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
 };
 use crate::pages::{Button, Entry, Mark, Slide, Strength};
 use crate::state::{AppState, Field, Lever};
@@ -47,6 +47,24 @@ pub fn memory(s: &AppState) -> Vec<Entry> {
     entries(s, |r: HardwareMemoryRow| {
         let about = about(&r);
         Entry::new(r.slot.clone(), r.slot).detail(about).value(in_memory(r.size))
+    })
+}
+
+/// Programs that crashed, and whether one hears of it.
+pub fn crashed(s: &AppState) -> Vec<Entry> {
+    let silent = s.metrics.flag(Metric::TweaksCrashReports) == Some(false);
+    entries(s, |r: DiagnosticsCrashesRow| {
+        let call = Call::new(Action::DiagnosticsNotifyCrashes).with("name", r.name.clone()).with("on", !r.notify);
+        let times = match r.times {
+            0.0 => "No crashes".into(),
+            1.0 => "1 crash".into(),
+            times => format!("{} crashes", Unit::Count.format(times)),
+        };
+        let entry = Entry::new(r.name.clone(), r.name).detail(r.path).value(times);
+        match silent {
+            true => entry.locked("Notify me", "Turn on Notify me about crashes on the Tweaks page first."),
+            false => entry.switch("Notify me", r.notify, call),
+        }
     })
 }
 

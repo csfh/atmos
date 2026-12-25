@@ -2011,3 +2011,39 @@ fn the_headings_of_a_list_stay_in_view() {
     let last = rect_of(&rt, "app18 label");
     assert!(rect_of(&rt, heads)[1] <= last[1], "it goes with the last row");
 }
+
+/// A program whose crashes one hears of is silenced where they are counted, unless one hears of none.
+#[test]
+fn a_program_that_crashes_is_silenced() {
+    let rows = json!([
+        {"name": "paint", "path": "~/bin/paint", "times": 1250.0, "notify": true},
+        {"name": "tool", "path": "/usr/bin/tool", "times": 1.0, "notify": true},
+        {"name": "noisy", "path": "", "times": 0.0, "notify": false},
+    ]);
+    let table = || serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
+    for (all, sent) in [(true, 1), (false, 0)] {
+        for width in [560.0, 1040.0] {
+            let mut s = machine(Hub::Diagnostics);
+            s.metrics.put(Metric::DiagnosticsCrashes, table());
+            s.metrics.put(Metric::TweaksCrashReports, crate::single(State::Ok, atmos::metrics::Value::Flag(all)));
+            let mut rt = app(s, (width, 3000.0));
+            for says in ["1250 crashes", "1 crash", "No crashes"] {
+                assert!(texts(&rt).iter().any(|t| t == says), "{says}: {:?}", texts(&rt));
+            }
+            if let Some((x, y)) = rt.find("list diagnostics.crashes paint switch") {
+                rt.pointer_move(x, y);
+                rt.pointer_down(x, y);
+                rt.pointer_up(x, y);
+                settle(&mut rt);
+            }
+            assert_eq!(rt.state.metrics.unsent.len(), sent, "all of them: {all}");
+            if all {
+                let value = json!({"name": "paint", "on": false});
+                assert_eq!(
+                    asked(&mut rt),
+                    json!({"op": "actions.run", "key": "diagnostics.notify_crashes", "value": value})
+                );
+            }
+        }
+    }
+}

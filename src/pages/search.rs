@@ -202,6 +202,7 @@ const ALSO: &[(&str, &str)] = &[
     ("capture.screenshot_folder", "folder directory save location"),
     ("capture.recording_folder", "folder directory save location"),
     ("capture.screenshot_format", "jpg jpeg webp"),
+    ("list diagnostics.crashes", "crash crashed crashes core dump coredump segfault mute silence"),
     ("list diagnostics.hardware", "test drivers broken defective faulty"),
     ("capture.show_clipboard", "copied copy paste manager clear delete"),
     ("capture.recording_webcam", "camera face video"),

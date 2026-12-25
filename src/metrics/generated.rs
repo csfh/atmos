@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "9d83f72f1f9d";
+pub const CATALOGUE: &str = "5e18524e0c9f";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -143,6 +143,8 @@ pub enum Metric {
     DefaultsEditor,
     /// `defaults.terminal`, a choice
     DefaultsTerminal,
+    /// `diagnostics.crashes`, a table
+    DiagnosticsCrashes,
     /// `diagnostics.hardware`, a table
     DiagnosticsHardware,
     /// `diagnostics.problems`, a table
@@ -530,6 +532,7 @@ impl Metric {
         Metric::DefaultsBrowser,
         Metric::DefaultsEditor,
         Metric::DefaultsTerminal,
+        Metric::DiagnosticsCrashes,
         Metric::DiagnosticsHardware,
         Metric::DiagnosticsProblems,
         Metric::DiskRead,
@@ -742,6 +745,7 @@ impl Metric {
             Metric::DefaultsBrowser => "defaults.browser",
             Metric::DefaultsEditor => "defaults.editor",
             Metric::DefaultsTerminal => "defaults.terminal",
+            Metric::DiagnosticsCrashes => "diagnostics.crashes",
             Metric::DiagnosticsHardware => "diagnostics.hardware",
             Metric::DiagnosticsProblems => "diagnostics.problems",
             Metric::DiskRead => "disk.read",
@@ -955,6 +959,7 @@ impl Metric {
             Metric::DefaultsBrowser => Kind::Choice,
             Metric::DefaultsEditor => Kind::Choice,
             Metric::DefaultsTerminal => Kind::Choice,
+            Metric::DiagnosticsCrashes => Kind::Table,
             Metric::DiagnosticsHardware => Kind::Table,
             Metric::DiagnosticsProblems => Kind::Table,
             Metric::DiskRead => Kind::Timeseries,
@@ -1306,6 +1311,7 @@ impl Metric {
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
             Metric::CpuThreadUsage => Some(Duration::from_millis(1000)),
             Metric::CpuUsage => Some(Duration::from_millis(1000)),
+            Metric::DiagnosticsCrashes => Some(Duration::from_millis(15000)),
             Metric::DiagnosticsHardware => Some(Duration::from_millis(60000)),
             Metric::DiagnosticsProblems => Some(Duration::from_millis(15000)),
             Metric::DiskRead => Some(Duration::from_millis(2000)),
@@ -1540,6 +1546,7 @@ pub enum Action {
     CaptureText,
     DiagnosticsCopy,
     DiagnosticsEdit,
+    DiagnosticsNotifyCrashes,
     DiagnosticsSave,
     DisksEject,
     DisksShowUsage,
@@ -1674,6 +1681,7 @@ impl Action {
         Action::CaptureText,
         Action::DiagnosticsCopy,
         Action::DiagnosticsEdit,
+        Action::DiagnosticsNotifyCrashes,
         Action::DiagnosticsSave,
         Action::DisksEject,
         Action::DisksShowUsage,
@@ -1808,6 +1816,7 @@ impl Action {
             Action::CaptureText => "capture.text",
             Action::DiagnosticsCopy => "diagnostics.copy",
             Action::DiagnosticsEdit => "diagnostics.edit",
+            Action::DiagnosticsNotifyCrashes => "diagnostics.notify_crashes",
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
             Action::DisksShowUsage => "disks.show_usage",
@@ -1927,6 +1936,7 @@ impl Action {
             Action::CaptureRecord => &[("fullscreen", "flag", true)],
             Action::CaptureScreenshot => &[("area", "text", true)],
             Action::DiagnosticsEdit => &[("file", "text", true)],
+            Action::DiagnosticsNotifyCrashes => &[("name", "text", true), ("on", "flag", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],
             Action::DisksShowUsage => &[("path", "text", false)],
@@ -2160,6 +2170,19 @@ pub struct BluetoothNearbyRow {
 
 impl Row for BluetoothNearbyRow {
     const METRIC: Metric = Metric::BluetoothNearby;
+}
+
+/// A row of `diagnostics.crashes`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct DiagnosticsCrashesRow {
+    pub name: String,
+    pub path: String,
+    pub times: f64,
+    pub notify: bool,
+}
+
+impl Row for DiagnosticsCrashesRow {
+    const METRIC: Metric = Metric::DiagnosticsCrashes;
 }
 
 /// A row of `diagnostics.hardware`.

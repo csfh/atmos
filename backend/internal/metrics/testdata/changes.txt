@@ -1074,6 +1074,14 @@ logs: theme-set: Off
   +x
   \ No newline at end of file
 
+## diagnostics.notify_crashes [name:paint on:false]
+logs: paint: Off
+$ omarchy-crash-mute -- paint on
+
+## diagnostics.notify_crashes [name:-h on:true]
+logs: -h: On
+$ omarchy-crash-mute -- -h off
+
 ## network.speed_test []
 refused: the speed test returned no result
 $ omarchy-network-speedtest down
@@ -1695,6 +1703,12 @@ says: Applies to programs you open from now on.
 
 ## hooks.set [on:true path:../../x]
 refused: there is no hook "../../x"
+
+## diagnostics.notify_crashes [name:../x on:false]
+refused: "../x" isn't the name of a program
+
+## diagnostics.notify_crashes [name:.. on:false]
+refused: ".." isn't the name of a program
 
 ## diagnostics.save [file:/etc/passwd]
 refused: a file with that name already exists

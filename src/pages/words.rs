@@ -226,6 +226,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::BarSetWidget => (Hub::Bar, "On the bar"),
         A::BluetoothForget => (Hub::Bluetooth, "Forgotten"),
         A::BluetoothPair => (Hub::Bluetooth, "Paired"),
+        A::DiagnosticsNotifyCrashes => (Hub::Diagnostics, "Crash notifications"),
         A::DisplaysArrange => (Hub::Displays, "Arrangement"),
         A::DisplaysSetBrightness => (Hub::Displays, "Brightness"),
         A::DisplaysSetMode => (Hub::Displays, "Resolution"),

@@ -824,9 +824,11 @@ fn what_was_switched_can_be_switched_back() {
         (Metric::AppsInstalled, vec![app("firefox", "Firefox", false), app("tray", "Tray", true)]),
         (Metric::HooksScripts, vec![hook("font-set.d/20-show.sh.sample", false)]),
         (Metric::BarWidgets, vec![widget("omarchy.clock", "Clock", false)]),
+        (Metric::DiagnosticsCrashes, vec![json!({"name": "paint", "path": "", "times": 0, "notify": false})]),
         (
             Metric::AtmosChanges,
             vec![
+                row(12, "diagnostics.notify_crashes", "paint: Off"),
                 row(11, "bar.set_widget", "Clock: Off"),
                 row(10, "bar.set_widget", "Gone: On"),
                 row(9, "agents.connect", "Grok: Off"),
@@ -853,6 +855,7 @@ fn what_was_switched_can_be_switched_back() {
         .map(|e| format!("{} | {} | {}", e.title, e.detail, e.buttons.first().map(back).unwrap_or_default()))
         .collect();
     let want = [
+        r#"Diagnostics: Crash notifications turned off | paint | {"name":"paint","on":true}"#,
         r#"Bar: Removed from the bar | Clock | {"id":"omarchy.clock","on":true}"#,
         "Bar: Added to the bar | Gone | ",
         r#"Agentic: Disconnected | Grok | {"id":"grok","on":true}"#,

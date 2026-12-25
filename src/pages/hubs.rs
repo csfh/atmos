@@ -772,6 +772,10 @@ page! { DIAGNOSTICS
         run(Action::DiagnosticsSave, "Save a report", "Saves the same report as a file.", "Save as")
             .file(Asks::Save("atmos-report.md")).item(),
     ]
+    "Crashed programs" [
+        Item::Note("Your programs that crashed in the last 30 days, the latest first. Turn one off to stop its crash notifications."),
+        list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("Search programs").heads("Program", Switches("Notify me")).item(),
+    ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::System)]
 }
 

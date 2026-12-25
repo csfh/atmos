@@ -11,7 +11,8 @@ use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, AtmosChangesRow, BarWidgetsRow, Call,
-    DisplaysConnectedRow, DisplaysLightRow, HooksScriptsRow, Kind, Metric, Reading, State, Unit, Value,
+    DiagnosticsCrashesRow, DisplaysConnectedRow, DisplaysLightRow, HooksScriptsRow, Kind, Metric, Reading, State, Unit,
+    Value,
 };
 use crate::pages::{Button, Does, Entry, Found, Mark, logged, write};
 use crate::state::AppState;
@@ -125,7 +126,13 @@ impl Switched<'_> {
         };
         // The file of a hook that is off has another name.
         let what = if action == Action::HooksSet { bare(what) } else { what };
-        let known = [Action::AgentsConnect, Action::AppsSetStartup, Action::BarSetWidget, Action::HooksSet];
+        let known = [
+            Action::AgentsConnect,
+            Action::AppsSetStartup,
+            Action::BarSetWidget,
+            Action::DiagnosticsNotifyCrashes,
+            Action::HooksSet,
+        ];
         known.contains(&action).then_some(Switched { action, what, on })
     }
 
@@ -138,6 +145,8 @@ impl Switched<'_> {
             (Action::AppsSetStartup, false) => "No longer starts at login",
             (Action::BarSetWidget, true) => "Added to the bar",
             (Action::BarSetWidget, false) => "Removed from the bar",
+            (Action::DiagnosticsNotifyCrashes, true) => "Crash notifications turned on",
+            (Action::DiagnosticsNotifyCrashes, false) => "Crash notifications turned off",
             (_, true) => "Turned on",
             (_, false) => "Turned off",
         }
@@ -176,6 +185,10 @@ impl Switched<'_> {
             Action::BarSetWidget => {
                 let all = s.metrics.table::<BarWidgetsRow>().into_iter();
                 ("id", one(all.filter(|r| r.name == self.what).map(|r| (r.id, r.on)).collect()))
+            }
+            Action::DiagnosticsNotifyCrashes => {
+                let all = s.metrics.table::<DiagnosticsCrashesRow>().into_iter();
+                ("name", one(all.filter(|r| r.name == self.what).map(|r| (r.name, r.notify)).collect()))
             }
             _ => {
                 let all = s.metrics.table::<HooksScriptsRow>().into_iter();

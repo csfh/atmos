@@ -401,6 +401,7 @@ impl Call {
             Action::AgentsConnect
             | Action::AppsSetStartup
             | Action::BarSetWidget
+            | Action::DiagnosticsNotifyCrashes
             | Action::NetworkVpn
             | Action::DisplaysSetMode
             | Action::DisplaysSetScale

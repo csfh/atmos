@@ -75,6 +75,7 @@ You need Rust 1.96, Go and [just](https://just.systems).
 ```sh
 just run        # build and open the window
 just test       # everything that must pass
+just bench      # how long each page takes to draw
 just install    # install this build
 just package    # the archives of a release, which needs Docker
 just release    # publish them, see RELEASE.md

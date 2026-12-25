@@ -18,11 +18,16 @@ pub mod picture;
 pub mod prefs;
 pub mod scale;
 pub mod single;
+mod start;
 pub mod state;
 pub mod theme;
 pub mod ui;
 
 pub use hub::{Hub, NavGroup};
 pub use paths::APP_ID;
+pub use start::start;
 pub use state::AppState;
 pub use ui::view;
+
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;

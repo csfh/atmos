@@ -6,14 +6,20 @@ rust-version = "1.96"
 description = "Atmos preferences window for Omarchy, built with Rune and a Go backend"
 license = "MIT"
 
+[lib]
+doctest = false
+
 [[bin]]
 name = "atmos"
 path = "src/main.rs"
+test = false
 
 [dependencies]
 ciborium = "0.2"
 # Never called here. Rune reads pictures with it, and only PNG and JPEG on its own.
 image = { version = "0.25", default-features = false, features = ["webp"] }
+# A page is thousands of small pieces of memory. With this it is drawn a fifth faster than with the one of glibc.
+mimalloc = { version = "3.7", default-features = false }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false, features = ["accessibility", "native-file-dialog"] }
 # Only its scroll bar.
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false }
@@ -21,11 +27,32 @@ rustix = { version = "1", features = ["net", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[[bench]]
+name = "frames"
+harness = false
+
+# What `just install` builds. Built again after a change, only that is compiled. A panic has to unwind: Rune
+# catches those of damaged pictures.
 [profile.release]
 strip = true
+incremental = true
+codegen-units = 16
 
+# What `just package` builds for everybody, as fast and small as it gets. It takes minutes.
+[profile.dist]
+inherits = "release"
+incremental = false
+codegen-units = 1
+lto = "fat"
+
+# Everything is optimized but Atmos itself, which is what gets compiled again and again. It keeps some, as
+# Rune's runtime is generic and compiled along with it: without any the tests take four times as long. Said of
+# `package."*"` instead, macros and build scripts would be optimized too, and all else waits for those.
 [profile.dev]
-opt-level = 1
+opt-level = 2
+debug = false
 
-[profile.dev.package."*"]
-opt-level = 3
+[profile.dev.package.atmos]
+opt-level = 1
+# Backtraces still have files and lines. More than that is most of what linking takes.
+debug = "line-tables-only"

@@ -36,6 +36,10 @@ _rust:
     cargo clippy --all-targets -- -D warnings
     cargo test
 
+# How long each page takes to draw. `just bench sound` measures only that one.
+bench *page:
+    cargo bench --bench frames -- {{page}}
+
 # Build the archives of a release into dist/, for x86_64 and ARM. Needs Docker.
 package:
     docker build -t {{builder}} packaging
@@ -48,8 +52,8 @@ _package arch goarch:
     mkdir -p target/release-cargo dist/{{arch}}
     docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos \
         -e CARGO_HOME=/atmos/target/release-cargo -e CARGO_TARGET_DIR=/atmos/target/release-build \
-        {{builder}} cargo build --release --locked --target {{arch}}-unknown-linux-gnu
-    cp target/release-build/{{arch}}-unknown-linux-gnu/release/atmos LICENSE README.md dist/{{arch}}/
+        {{builder}} cargo build --profile dist --locked --target {{arch}}-unknown-linux-gnu
+    cp target/release-build/{{arch}}-unknown-linux-gnu/dist/atmos LICENSE README.md dist/{{arch}}/
     cd backend && CGO_ENABLED=0 GOOS=linux GOARCH={{goarch}} go build {{goflags}} -o ../dist/{{arch}}/atmosd ./cmd/atmosd
     tar -C dist/{{arch}} --owner=0 --group=0 -czf dist/atmos-{{version}}-linux-{{arch}}.tar.gz atmos atmosd LICENSE README.md
     rm -r dist/{{arch}}

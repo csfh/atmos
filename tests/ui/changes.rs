@@ -1526,6 +1526,32 @@ fn the_apps_of_the_dock_are_logged_by_name() {
     }
 }
 
+/// The log has a heading for each stretch of time that has changes, by the ages in its rows. A search has none, and
+/// neither has a log of a single day.
+#[test]
+fn the_log_has_headings_by_age() {
+    const HOUR: f64 = 3_600_000.0;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0;
+    let shown = |hours: &[f64], query: &str| {
+        let mut s = machine(Hub::Changes);
+        let row = |(i, hours): (usize, &f64)| json!({"id": i.to_string(), "at": now - hours * HOUR, "name": "audio.test", "now": format!("Number {i}")});
+        let rows = hours.iter().enumerate().map(row).collect();
+        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+        *s.field("list atmos.changes") = rune::TextEdit::new(query);
+        let rt = app(s, (1040.0, 2000.0));
+        let of_list = |e: &rune::ElementInfo| e.path.contains("list atmos.changes") && e.text.is_some();
+        let all = rt.elements().into_iter().filter(of_list).filter_map(|e| e.text);
+        all.filter(|t| t.ends_with(" ago") || ["Last ", "Older "].iter().any(|b| t.starts_with(b))).collect::<Vec<_>>()
+    };
+    let ages = [1.5, 23.5, 24.5, 160.0, 170.0, 700.0, 740.0, 741.0, 742.0, 743.0, 744.0, 745.0];
+    let all = shown(&ages, "");
+    let heads = |all: &[String]| all.iter().filter(|text| !text.ends_with(" ago")).cloned().collect::<Vec<_>>();
+    assert_eq!(heads(&all), ["Last 24 hours", "Last 7 days", "Last 30 days", "Older changes"]);
+    assert!(all[1..4] == ["1 h ago", "23 h ago", "Last 7 days"], "{all:?}");
+    assert!(heads(&shown(&ages, "number")).is_empty());
+    assert!(heads(&shown(&ages[..2], "")).is_empty());
+}
+
 /// The log has the names that menus give to what was chosen, and knows what was changed outside Atmos, also when
 /// their pages were never open. For that the page reads those settings, and no others.
 #[test]

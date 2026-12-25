@@ -1,12 +1,13 @@
 //! What was changed, in the words of the pages, and what takes it back.
 
 use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::apps::hook_title;
-use super::joined;
 use super::look::{display_name, is_of_rate, mode_name, told_of_display};
 use super::overview::setting;
 use super::services::service_title;
+use super::{head, joined};
 use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
@@ -499,5 +500,26 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
             None => entry,
         }
     };
-    all.iter().map(entry).collect()
+    let mut out: Vec<Entry> = all.iter().map(entry).collect();
+    let mut groups: Vec<(usize, &str, &str)> = Vec::new();
+    for (i, tries) in all.iter().enumerate() {
+        let (name, title) = past(tries.row.at);
+        if groups.last().is_none_or(|(_, last, _)| *last != name) {
+            groups.push((i, name, title));
+        }
+    }
+    head(&mut out, &groups);
+    out
+}
+
+/// Which of the groups a change is in by its age, of which its row tells days from the first whole one on.
+fn past(at: f64) -> (&'static str, &'static str) {
+    const DAY: f64 = 86_400_000.0;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0;
+    match (now - at) / DAY {
+        days if days < 1.0 => ("day", "Last 24 hours"),
+        days if days < 7.0 => ("week", "Last 7 days"),
+        days if days < 30.0 => ("month", "Last 30 days"),
+        _ => ("older", "Older changes"),
+    }
 }

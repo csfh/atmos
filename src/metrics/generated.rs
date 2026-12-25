@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "ee97b63a7e6a";
+pub const CATALOGUE: &str = "feee962ec864";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1399,8 +1399,10 @@ pub enum Action {
     AccountsPassword,
     AccountsSetPicture,
     AgentsConnect,
+    AppearanceAddTheme,
     AppearanceAddWallpaper,
     AppearanceRemoveWallpaper,
+    AppearanceUpdateThemes,
     AppsAddTerminal,
     AppsAddWeb,
     AppsOpen,
@@ -1501,8 +1503,10 @@ impl Action {
         Action::AccountsPassword,
         Action::AccountsSetPicture,
         Action::AgentsConnect,
+        Action::AppearanceAddTheme,
         Action::AppearanceAddWallpaper,
         Action::AppearanceRemoveWallpaper,
+        Action::AppearanceUpdateThemes,
         Action::AppsAddTerminal,
         Action::AppsAddWeb,
         Action::AppsOpen,
@@ -1603,8 +1607,10 @@ impl Action {
             Action::AccountsPassword => "accounts.password",
             Action::AccountsSetPicture => "accounts.set_picture",
             Action::AgentsConnect => "agents.connect",
+            Action::AppearanceAddTheme => "appearance.add_theme",
             Action::AppearanceAddWallpaper => "appearance.add_wallpaper",
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
+            Action::AppearanceUpdateThemes => "appearance.update_themes",
             Action::AppsAddTerminal => "apps.add_terminal",
             Action::AppsAddWeb => "apps.add_web",
             Action::AppsOpen => "apps.open",
@@ -1707,6 +1713,7 @@ impl Action {
         match self {
             Action::AccountsSetPicture => &[("file", "text", true)],
             Action::AgentsConnect => &[("id", "text", true), ("on", "flag", true)],
+            Action::AppearanceAddTheme => &[("address", "text", true)],
             Action::AppearanceAddWallpaper => &[("file", "text", true)],
             Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
             Action::AppsAddTerminal => &[("name", "text", true), ("command", "text", true)],

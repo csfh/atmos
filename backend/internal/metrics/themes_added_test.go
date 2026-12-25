@@ -1,0 +1,60 @@
+package metrics
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/csfh/atmos/backend/internal/metric"
+)
+
+// The names are those that Omarchy gives, which only takes off a prefix in small letters.
+func TestTheAddressOfATheme(t *testing.T) {
+	for typed, want := range map[string][2]string{
+		"https://github.com/some/omarchy-blue-theme.git": {"https://github.com/some/omarchy-blue-theme.git", "blue"},
+		" github.com/some/Omarchy-Night-Sky/ ":           {"https://github.com/some/Omarchy-Night-Sky", "omarchy-night-sky"},
+		"github.com/some/omarchy-Night-Sky/":             {"https://github.com/some/omarchy-Night-Sky", "night-sky"},
+		"git@github.com:some/omarchy-red-theme.git":      {"git@github.com:some/omarchy-red-theme.git", "red"},
+		"git@example.com:omarchy-red-theme.git":          {"git@example.com:omarchy-red-theme.git", "red"},
+		"ssh://git@example.com:22/some/theme":            {"ssh://git@example.com:22/some/theme", "theme"},
+		"":                                               {},
+		"blue":                                           {},
+		"github.com":                                     {},
+		"https://github.com/some/x; reboot":              {},
+		"https://github.com/some/$(reboot)":              {},
+		"https://github.com/some/..":                     {},
+		"ext::sh -c reboot":                              {},
+		"file:///home/user/theme":                        {},
+		"--upload-pack=x":                                {},
+		"https://-example.com/some/theme":                {},
+	} {
+		address, name, err := themeAt(typed)
+		if address != want[0] || name != want[1] || (err == nil) != (want[0] != "") {
+			t.Errorf("%q: %q %q %v", typed, address, name, err)
+		}
+	}
+}
+
+// Omarchy deletes a theme of the same name before it downloads the other.
+func TestAThemeNeverReplacesAnother(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	mine := filepath.Join(root, "home/user/.config/omarchy/themes")
+	for _, dir := range []string{filepath.Join(mine, "blue"), filepath.Join(root, "usr/share/omarchy/themes/nord")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One that the user works on elsewhere, also while that isn't there.
+	if err := os.Symlink("/data/red", filepath.Join(mine, "red")); err != nil {
+		t.Fatal(err)
+	}
+	for name, free := range map[string]bool{"blue": false, "nord": false, "red": false, "green": true} {
+		_, err := h.Act("appearance.add_theme", metric.Args{"address": "github.com/some/omarchy-" + name + "-theme"})
+		if did := strings.Join(h.Did(), "\n"); (err == nil) != free || strings.Contains(did, name) != free {
+			t.Errorf("%s: %v %s", name, err, did)
+		}
+	}
+}

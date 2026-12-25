@@ -552,6 +552,17 @@ $ muse mcp remove atmos --user
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- gtk-launch firefox
 
+## appearance.add_theme [address:github.com/some/omarchy-blue-theme]
+says: The theme is downloaded in a terminal window.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-theme-install https://github.com/some/omarchy-blue-theme
+
+## appearance.add_theme [address:x; reboot]
+refused: the address has to look like github.com/name/theme
+
+## appearance.update_themes []
+says: The themes are updated in a terminal window.
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-theme-update
+
 ## apps.add_terminal [command:omarchy-dock --all name:Dock]
 logs: Dock
 $ omarchy-tui-install Dock omarchy-dock --all tile omarchy-terminal

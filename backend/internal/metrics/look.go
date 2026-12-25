@@ -53,7 +53,7 @@ func init() {
 	})
 	// Every installed theme with the colors that a preview of it needs.
 	Register(Table{
-		Name: "appearance.themes", On: Every(time.Minute), Key: "slug",
+		Name: "appearance.themes", On: EveryAnd(time.Minute, omarchyState+"current/theme.name", ownThemes), Key: "slug",
 		Columns: []Column{
 			TextColumn("slug"), TextColumn("name"), FlagColumn("dark"),
 			TextColumn("background").Optional(), TextColumn("foreground").Optional(), TextColumn("accent").Optional(),

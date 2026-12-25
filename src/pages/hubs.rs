@@ -143,6 +143,11 @@ page! { FAVORITES "Favorite pages" [Item::Draw(Drawing::Favorites, &[])] }
 
 page! { APPEARANCE
     "Theme" [Item::Draw(Drawing::Themes, &[M::AppearanceTheme, M::AppearanceThemes])]
+    "More themes" [
+        run(Action::AppearanceAddTheme, "Add a theme", "Downloads a theme from omarchy.org/themes or another address, and applies it. Opens in a terminal window.", "Add")
+            .fields(&[Field::new("address", "Git address").long().example("github.com/name/theme")]).item(),
+        run(Action::AppearanceUpdateThemes, "Update added themes", "Gets the latest version of themes you added. Opens in a terminal window.", "Update").item(),
+    ]
     "Wallpaper" [
         run(Action::AppearanceAddWallpaper, "Add a wallpaper", "Adds a picture or video to the current theme.", "Choose")
             .file(Asks::Open(&["png", "jpg", "jpeg", "webp", "gif", "mp4", "webm"]))

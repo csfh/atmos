@@ -58,7 +58,7 @@ fn a_question_says_what_kind_of_thing_it_is_about() {
 fn what_is_missing_is_called_by_its_name() {
     for (hub, button, title, says) in [
         (Hub::Accounts, "accounts.git_name button", "Change Git name", "Enter a Git name."),
-        (Hub::Notifications, "notifications.add_reminder button", "Add a reminder", "Enter a time until the reminder."),
+        (Hub::Notifications, "notifications.add_reminder button", "Add a reminder", "Enter a time."),
         (Hub::Input, "input.add_compose button", "Add a sequence", "Enter the keys."),
     ] {
         let mut s = machine(hub);
@@ -894,20 +894,22 @@ fn a_reminder_needs_only_its_time() {
     let mut rt = app(machine(Hub::Notifications), (1040.0, 720.0));
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "notifications.add_reminder button");
-    for (typed, why) in [("soon", "Type a time, such as 30 min or 1 h 20 min"), ("25 h", "The longest time is 24 h")] {
-        *rt.state.field("dialog-minutes") = rune::TextEdit::new(typed);
+    for (typed, why) in
+        [("soon", "Type a time, such as 30 min, 1 h 20 min, or 14:30"), ("25 h", "The longest time is 24 h")]
+    {
+        *rt.state.field("dialog-time") = rune::TextEdit::new(typed);
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "dialog-accept");
-        assert!(rt.state.fields["dialog-minutes"].focused, "{:?}", texts(&rt));
+        assert!(rt.state.fields["dialog-time"].focused, "{:?}", texts(&rt));
         assert!(texts(&rt).iter().any(|t| plain(t).contains(why)), "{:?}", texts(&rt));
     }
-    *rt.state.field("dialog-minutes") = rune::TextEdit::new("1 h 20");
+    *rt.state.field("dialog-time") = rune::TextEdit::new("2:30 pm");
     rt.invalidate();
     settle(&mut rt);
     press(&mut rt, "dialog-accept");
     // It is the first that was sent.
-    let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"minutes": "80"}});
+    let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": "14:30"}});
     assert_eq!(asked(&mut rt), sent);
 }
 

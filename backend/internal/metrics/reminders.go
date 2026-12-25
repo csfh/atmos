@@ -24,7 +24,7 @@ func init() {
 		Columns: []Column{TextColumn("unit"), TextColumn("message"), NumberColumn("left", Seconds)},
 		Read:    reminders,
 	})
-	Offer(Action{Name: "notifications.add_reminder", Takes: []Column{TextColumn("minutes"), TextColumn("message").Optional()}, Run: addReminder})
+	Offer(Action{Name: "notifications.add_reminder", Takes: []Column{TextColumn("time"), TextColumn("message").Optional()}, Run: addReminder})
 	Offer(Action{Name: "notifications.cancel_reminder", Takes: []Column{TextColumn("unit")}, Run: cancelReminder})
 }
 
@@ -48,16 +48,32 @@ func reminders(h *Host) ([]Row, error) {
 	return rows, nil
 }
 
+// addReminder sets one for some minutes from now, or for a time of the day such as "14:30".
 func addReminder(h *Host, a Args) (string, error) {
-	minutes, err := strconv.Atoi(a.Text("minutes"))
-	if err != nil || minutes < 1 || minutes > longestReminder {
-		return "", errors.New("the minutes must be a whole number from 1 to 1440")
+	minutes, err := strconv.Atoi(a.Text("time"))
+	if clock, wrong := time.Parse("15:04", a.Text("time")); wrong == nil {
+		minutes = minutesUntil(h.Now.In(timeZone(h)), clock)
+	} else if err != nil || minutes < 1 || minutes > longestReminder {
+		return "", errors.New("the time must be from 1 to 1440 minutes, or one of the day such as 14:30")
 	}
 	run := []string{strconv.Itoa(minutes)}
 	if message := a.Text("message"); message != "" {
 		run = append(run, message)
 	}
 	return "", h.Run("omarchy-reminder", run...)
+}
+
+// minutesUntil the clock shows a time, which is tomorrow's once it was today. Omarchy counts in whole minutes, and
+// rather a little late than early.
+func minutesUntil(now, clock time.Time) int {
+	on := func(day int) time.Time {
+		return time.Date(now.Year(), now.Month(), day, clock.Hour(), clock.Minute(), 0, 0, now.Location())
+	}
+	at := on(now.Day())
+	if !at.After(now) {
+		at = on(now.Day() + 1)
+	}
+	return int(math.Ceil(at.Sub(now).Minutes()))
 }
 
 // cancelReminder ends one. Omarchy itself can only end all of them.

@@ -37,16 +37,20 @@ func changeLog(h *Host) ([]Row, error) {
 
 // dated adds to each row when it was.
 func dated(h *Host, rows []Row) {
-	// atmosd runs for weeks and keeps the time zone it was started in, so it is read each time.
-	zone := time.UTC
-	if data, err := h.File("/etc/localtime"); err == nil {
-		if local, err := time.LoadLocationFromTZData("Local", data); err == nil {
-			zone = local
-		}
-	}
+	zone := timeZone(h)
 	for _, row := range rows {
 		row["when"] = time.UnixMilli(int64(row["at"].(float64))).In(zone).Format("Mon 2 Jan 2006, 15:04")
 	}
+}
+
+// timeZone is that of this machine. atmosd runs for weeks and keeps the one it was started in, so it is read each time.
+func timeZone(h *Host) *time.Location {
+	if data, err := h.File("/etc/localtime"); err == nil {
+		if local, err := time.LoadLocationFromTZData("Local", data); err == nil {
+			return local
+		}
+	}
+	return time.UTC
 }
 
 // switched is what was switched, for the log.

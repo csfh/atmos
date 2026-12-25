@@ -1039,10 +1039,10 @@ logs: Omarchy logo
 /home/user/.config/omarchy/branding/screensaver.txt
   +omarchy
 
-## notifications.add_reminder [message:Check the oven minutes:05]
+## notifications.add_reminder [message:Check the oven time:05]
 $ omarchy-reminder 5 Check the oven
 
-## notifications.add_reminder [minutes:90]
+## notifications.add_reminder [time:90]
 $ omarchy-reminder 90
 
 ## notifications.cancel_reminder [unit:omarchy-reminder-5m-1798170000]
@@ -1658,11 +1658,14 @@ refused: only a workspace with a number can have a layout of its own
 ## workspaces.set_layout [layout:master workspace:2]
 refused: there is no layout called master
 
-## notifications.add_reminder [minutes:soon]
-refused: the minutes must be a whole number from 1 to 1440
+## notifications.add_reminder [time:soon]
+refused: the time must be from 1 to 1440 minutes, or one of the day such as 14:30
 
-## notifications.add_reminder [minutes:0]
-refused: the minutes must be a whole number from 1 to 1440
+## notifications.add_reminder [time:0]
+refused: the time must be from 1 to 1440 minutes, or one of the day such as 14:30
+
+## notifications.add_reminder [time:24:30]
+refused: the time must be from 1 to 1440 minutes, or one of the day such as 14:30
 
 ## notifications.cancel_reminder [unit:atmosd]
 refused: that is not a reminder

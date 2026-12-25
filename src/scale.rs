@@ -158,16 +158,38 @@ pub fn range(metric: Metric) -> String {
     }
 }
 
-/// The whole minutes until a reminder, which atmosd takes up to a day of. Otherwise what to type instead.
-pub fn minutes(text: &str) -> Result<u32, String> {
-    let Some(seconds) = time(&text.trim().to_lowercase()).filter(|s| s.is_finite()) else {
-        return Err("Type a time, such as 30 min or 1 h 20 min".into());
+/// When a reminder comes, as atmosd takes it: the whole minutes until then, which are up to a day, or a time of the
+/// day such as "14:30". Otherwise what to type instead.
+pub fn reminder(text: &str) -> Result<String, String> {
+    let text = text.trim().to_lowercase();
+    if let Some((hour, minute)) = clock(&text) {
+        return Ok(format!("{hour:02}:{minute:02}"));
+    }
+    let Some(seconds) = time(&text).filter(|s| s.is_finite()) else {
+        return Err("Type a time, such as 30 min, 1 h 20 min, or 14:30".into());
     };
     // Rather a little late than before what it is about.
     match (seconds / 60.0).ceil() {
         ..1.0 => Err("The shortest time is 1 min".into()),
         1440.1.. => Err("The longest time is 24 h".into()),
-        minutes => Ok(minutes as u32),
+        minutes => Ok(minutes.to_string()),
+    }
+}
+
+/// "14:30", "2:30 pm" or "2pm" as the hour and the minute.
+fn clock(text: &str) -> Option<(u32, u32)> {
+    let half = ["am", "pm"].into_iter().find(|half| text.ends_with(half));
+    let digits = half.map_or(text, |half| text[..text.len() - half.len()].trim_end());
+    let (hour, minute) = match digits.split_once(':') {
+        Some((hour, minute)) => (hour, Some(minute).filter(|m| m.len() == 2)?),
+        None => (digits, half.map(|_| "00")?),
+    };
+    let number = |part: &str| part.bytes().all(|b| b.is_ascii_digit()).then(|| part.parse::<u32>().ok())?;
+    let (hour, minute) = (number(hour)?, number(minute).filter(|m| *m < 60)?);
+    match half {
+        // Noon and midnight are the twelfth hours of their halves.
+        Some(half) => (1..=12).contains(&hour).then(|| (hour % 12 + if half == "pm" { 12 } else { 0 }, minute)),
+        None => (hour < 24).then_some((hour, minute)),
     }
 }
 
@@ -247,21 +269,30 @@ mod tests {
     }
 
     #[test]
-    fn a_reminder_comes_after_whole_minutes() {
-        for (text, want) in
-            [("30", 30), ("05", 5), (" 1 H 20 ", 80), ("1h 20min", 80), ("1,5 hours", 90), ("90 s", 2), ("24 h", 1440)]
-        {
-            assert_eq!(minutes(text), Ok(want), "{text}");
-        }
-        for (text, why) in [
-            ("soon", "Type a time, such as 30 min or 1 h 20 min"),
-            ("14:30", "Type a time, such as 30 min or 1 h 20 min"),
-            ("-5", "Type a time, such as 30 min or 1 h 20 min"),
-            ("0", "The shortest time is 1 min"),
-            ("24 h 1 min", "The longest time is 24 h"),
+    fn a_reminder_comes_after_some_minutes_or_at_a_time_of_the_day() {
+        for (text, want) in [
+            ("30", "30"),
+            ("05", "5"),
+            (" 1 H 20 ", "80"),
+            ("1h 20min", "80"),
+            ("1,5 hours", "90"),
+            ("90 s", "2"),
+            ("24 h", "1440"),
+            ("14:30", "14:30"),
+            (" 9:05", "09:05"),
+            ("0:00", "00:00"),
+            ("2:30 PM", "14:30"),
+            ("2pm", "14:00"),
+            ("12 am", "00:00"),
+            ("12:15pm", "12:15"),
         ] {
-            assert_eq!(minutes(text), Err(why.into()), "{text}");
+            assert_eq!(reminder(text), Ok(want.into()), "{text}");
         }
+        for text in ["soon", "-5", "", "24:30", "14:3", "14:60", "14:30 pm", "0 am", "pm", ":30", "+2:30", "1:20:30"] {
+            assert_eq!(reminder(text), Err("Type a time, such as 30 min, 1 h 20 min, or 14:30".into()), "{text}");
+        }
+        assert_eq!(reminder("0"), Err("The shortest time is 1 min".into()));
+        assert_eq!(reminder("24 h 1 min"), Err("The longest time is 24 h".into()));
     }
 
     /// What stands beside a slider can be left as it is, or typed again.

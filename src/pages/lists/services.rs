@@ -1,8 +1,9 @@
 //! The services of systemd.
 
+use super::joined;
 use super::overview::CLOSES_ALL;
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
-use crate::pages::{Button, Entry};
+use crate::pages::{Button, Entry, capital};
 use crate::state::AppState;
 
 /// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
@@ -32,6 +33,15 @@ pub(super) fn service_title(name: &str) -> String {
     title
 }
 
+/// `Virtual filesystem service - disk device monitor` with what tells it from others in front, as the end is left
+/// out where there is little room.
+pub(super) fn telling_first(about: &str) -> String {
+    match about.split_once(" - ") {
+        Some((kind, own)) if !own.trim().is_empty() => joined(&[&capital(own.trim()), kind.trim()]),
+        _ => about.into(),
+    }
+}
+
 /// What a service says about itself besides its name. For some that is all they say, and others begin with
 /// it: `[limine-snapper-sync.service] automatically synchronizes`, of which a narrow row shows no more.
 pub(super) fn service_about(name: &str, about: &str) -> String {
@@ -41,7 +51,7 @@ pub(super) fn service_about(name: &str, about: &str) -> String {
     }
     let rest = about.strip_prefix('[').and_then(|text| text.split_once(']'));
     match rest.filter(|(own, _)| bare(own) == bare(name)) {
-        Some((_, rest)) => crate::pages::capital(rest.trim_start_matches([':', '-', ' '])),
+        Some((_, rest)) => capital(rest.trim_start_matches([':', '-', ' '])),
         None => about.into(),
     }
 }
@@ -134,7 +144,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let ServicesSystemRow { name, about, state, running, failed, at_start, can_enable } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
     let title = service_title(&name);
-    let about = service_about(&name, &about);
+    let about = telling_first(&service_about(&name, &about));
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
     // Some are there twice, once for the machine and once for the user, and end something else.
     let which = if user { "your service" } else { "the system service" };

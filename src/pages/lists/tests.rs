@@ -168,8 +168,8 @@ fn parts_of_the_desktop_say_what_they_are_for() {
     s.metrics.put(Metric::SystemProcesses, rows);
     let all = processes(&s);
     let said: Vec<_> = all.iter().map(|e| &*e.detail).collect();
-    let twice = ["Process 2 · Runs games and older apps", "Process 3 · Runs games and older apps"];
-    assert_eq!(said[..3], ["Sound and screen sharing · process 1", twice[0], twice[1]]);
+    let twice = ["Process 2 · Games and old apps", "Process 3 · Games and old apps"];
+    assert_eq!(said[..3], ["Sound and recording · process 1", twice[0], twice[1]]);
     assert_eq!(said[3..5], ["Window manager · process 4", "Process 5"]);
     assert_eq!(said[5..7], ["Your services · process 6", "System services · process 7 · root"]);
     assert_eq!(said[7], "Firmware update daemon · process 8 · root");
@@ -1226,4 +1226,19 @@ fn startup_apps_say_what_they_are_for() {
         ("", ("Copy details", "")),
     ];
     assert_eq!(said, want);
+}
+
+/// Of what a service says in two halves, the one that tells it from others comes first.
+#[test]
+fn a_service_tells_first_what_is_its_own() {
+    use super::services::telling_first;
+    let table = [
+        ("Virtual filesystem service - disk device monitor", "Disk device monitor · Virtual filesystem service"),
+        ("Virtual filesystem service", "Virtual filesystem service"),
+        ("Self-contained tool", "Self-contained tool"),
+        ("Unfinished - ", "Unfinished - "),
+    ];
+    for (about, want) in table {
+        assert_eq!(telling_first(about), want);
+    }
 }

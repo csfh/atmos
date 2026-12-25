@@ -3,7 +3,7 @@
 use std::net::IpAddr;
 
 use super::device::{show_usage, volume, volumes};
-use super::services::{NEEDED, mends, service_title};
+use super::services::{NEEDED, mends, service_title, telling_first};
 use super::{entries, in_memory, joined, storage, whole};
 use crate::hub::Hub;
 use crate::metrics::{
@@ -132,7 +132,7 @@ fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str) {
 pub(super) const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
 
 /// What the parts of the desktop are for, whose names say it to few, and what happens when one is ended, where that is
-/// more than its own work.
+/// more than its own work. The first is short enough for the narrowest window.
 fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)> {
     const SOUND: &str = "Sound, screen recording, and screen sharing stop. If sound doesn't come back, restart audio on the Sound page.";
     const SHELL: &str =
@@ -142,13 +142,13 @@ fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)
     const WINDOWS: &str = "The Windows programs that it runs close, and unsaved work is lost.";
     Some(match program {
         "Hyprland" => ("Window manager", Some(CLOSES_ALL)),
-        "start-hyprland" => ("Starts the window manager", Some(CLOSES_ALL)),
+        "start-hyprland" => ("Starts Hyprland", Some(CLOSES_ALL)),
         "systemd" => ("Services", Some(CLOSES_ALL)),
-        "quickshell" => ("Bar, dock, and notifications", Some(SHELL)),
-        "Xwayland" => ("Runs games and older apps", Some(X11)),
-        "wineserver" => ("Runs Windows programs", Some(WINDOWS)),
+        "quickshell" => ("Bar and notifications", Some(SHELL)),
+        "Xwayland" => ("Games and old apps", Some(X11)),
+        "wineserver" => ("Runs Windows apps", Some(WINDOWS)),
         "gamescope" | "gamescope-wl" => ("Shows a game", Some(GAME)),
-        "pipewire" => ("Sound and screen sharing", Some(SOUND)),
+        "pipewire" => ("Sound and recording", Some(SOUND)),
         "pipewire-pulse" => ("Sound of programs", Some(SOUND)),
         "wireplumber" => ("Sound devices", Some(SOUND)),
         "dbus-broker" | "dbus-broker-launch" | "dbus-daemon" => ("Connects programs", Some(NEEDED)),
@@ -199,7 +199,7 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
                 }
             }
             Some((about, _)) => about,
-            None => r.about.as_deref().unwrap_or_default(),
+            None => &telling_first(r.about.as_deref().unwrap_or_default()),
         };
         // First what tells one from another of its name, as the end is cut off where there is little room.
         let one_of_many = all

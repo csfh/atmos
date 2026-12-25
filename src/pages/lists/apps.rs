@@ -42,11 +42,10 @@ pub fn startup(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AppsStartupRow| {
         let flip = Call::new(Action::AppsSetStartup).with("id", r.id.clone()).with("on", !r.on);
         let says = r.comment.filter(|comment| !comment.trim().eq_ignore_ascii_case(&r.name));
-        let entry = Entry::new(r.id, r.name).mark(Mark::App(r.icon));
-        let entry = match says {
-            Some(comment) => entry.detail(comment),
-            None => entry.about(r.command).command(),
-        };
+        // Another fact follows it.
+        let says = says.unwrap_or_default();
+        let says = says.trim().trim_end_matches('.');
+        let entry = Entry::new(r.id, r.name).runs(says, r.command).mark(Mark::App(r.icon));
         entry.switch("Starts at login", r.on, flip)
     })
 }

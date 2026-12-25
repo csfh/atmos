@@ -38,7 +38,7 @@ fn head(rows: &mut [Entry], groups: &[(usize, &str, &str)]) {
 }
 
 /// Joins what there is.
-fn joined(parts: &[&str]) -> String {
+pub(super) fn joined(parts: &[&str]) -> String {
     parts.iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 

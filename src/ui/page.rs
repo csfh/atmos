@@ -19,12 +19,12 @@ use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::kit::{
     self, CONTROL, COPY_EDGE, Editing, ICON, ICON_GAP, LOW_ROW, Moving, Pressed, Progress, ROW_PAD, Rest, Ringed,
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
-    copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row, heard,
-    icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match, note_row,
-    nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence, separator,
-    setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider, still_slider,
-    switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row, value_text,
-    with_scroll_bar, words_row,
+    code_within, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row,
+    heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match,
+    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
+    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
+    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row,
+    value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1663,7 +1663,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
             }
             None if still && detail.contains(" · ") && entry.keys.is_empty() && entry.picks.is_empty() => {
                 let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
-                parts_within(detail, u.name_beside(mark + beside.taken_by(entry)))
+                code_within(detail, &entry.code, u.name_beside(mark + beside.taken_by(entry)))
             }
             None => Cow::Borrowed(detail),
         };

@@ -171,6 +171,14 @@ pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
     shown.into()
 }
 
+/// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others.
+pub fn code_within<'a>(detail: &'a str, code: &str, room: f32) -> Cow<'a, str> {
+    let ends = !code.is_empty() && code != detail && detail.ends_with(code);
+    let Some((before, _)) = detail.rsplit_once(" · ").filter(|_| ends) else { return parts_within(detail, room) };
+    let said = rune::text::advance(&detail[..detail.len() - code.len()], type_::HINT);
+    if said + rune::text::advance(code, type_::CODE) <= room { detail.into() } else { parts_within(before, room) }
+}
+
 /// A detail that begins with a folder, in this room. The beginning of the path gives way first, as most begin
 /// alike, and then the other parts, which tell those in one folder apart.
 pub fn folder_within(detail: &str, room: f32) -> Cow<'_, str> {
@@ -229,6 +237,10 @@ pub fn item_row(
     // In a search, what was found is what to see.
     let line = if code.is_empty() || code == detail || !query.is_empty() {
         marked(p, shown, query, 1)
+    } else if let Some(before) = shown.strip_suffix(code) {
+        // As where it is all there is.
+        let span = rune::Span::new(before.len(), shown.len()).mono().size(type_::CODE.size);
+        text(shown).spans(vec![span])
     } else {
         prose(p, &shown.replace(code, &format!("`{code}`")))
     };

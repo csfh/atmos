@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::chords::{Chord, only_keys};
+use super::lists::joined;
 use super::places::Found;
 use super::search::{nearly, resembles};
 use crate::hub::Hub;
@@ -282,9 +283,9 @@ impl Entry {
             HIDDEN if !self.copies.is_empty() => ("Copy value for 1 minute", &self.copies),
             _ if !self.copies.is_empty() => ("Copy value", &self.copies),
             HIDDEN => ("", ""),
+            detail if !self.code.is_empty() && detail.ends_with(&self.code) => ("Copy command", &self.code),
             detail => match path {
                 Some(path) => ("Copy path", path),
-                None if self.code == detail => ("Copy command", detail),
                 None => ("Copy details", detail),
             },
         }
@@ -313,6 +314,13 @@ impl Entry {
     pub(super) fn about(self, about: String) -> Entry {
         let repeats = about.trim().to_lowercase() == self.title.to_lowercase();
         self.detail(if repeats { String::new() } else { about })
+    }
+
+    /// What it says and the command it runs, which is there where there is room for both.
+    pub(super) fn runs(self, says: &str, command: String) -> Entry {
+        let mut entry = self.about(command).command();
+        entry.detail = joined(&[says, &entry.code]);
+        entry
     }
 
     /// A detail that is nothing but a command.

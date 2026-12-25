@@ -1253,3 +1253,36 @@ fn a_path_at_the_end_of_a_line_gives_way_from_its_beginning() {
     let (least, tip) = line(560.0);
     assert_eq!((least.as_str(), tip.as_deref()), (first, Some(&*all)));
 }
+
+/// A command after what an app is for is there as a whole or not at all, in letters of its own.
+#[test]
+fn a_command_after_a_description_is_whole_or_gone() {
+    let command = "/usr/bin/tray --quiet --icons=small";
+    let (mut whole, mut gone) = (0, 0);
+    for width in (560..1000).step_by(8) {
+        let mut s = machine(Hub::Applications);
+        let row = json!({"id": "tray", "name": "Tray", "command": command, "icon": "", "on": true, "comment": "Shows print jobs and what became of them"});
+        let table = json!({"state": "ok", "at": 1, "rows": [row]});
+        s.metrics.put(Metric::AppsStartup, serde_json::from_value(table).unwrap());
+        let mut rt = app(s, (width as f32, 900.0));
+        let hint = |rt: &Runtime<AppState>| {
+            rt.elements().into_iter().find(|e| e.path.ends_with("apps.startup tray hint")).unwrap()
+        };
+        let (shown, on) = (hint(&rt).text.unwrap(), hint(&rt).rect);
+        rt.pointer_move(on[0] + 5.0, on[1] + on[3] / 2.0);
+        settle(&mut rt);
+        let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
+        if shown.contains(" · ") {
+            let before = rune::text::advance("Shows print jobs and what became of them · ", atmos::theme::type_::HINT);
+            let command = rune::text::advance(command, atmos::theme::type_::CODE);
+            assert!(before + command <= on[2], "{width}: {shown} in {}", on[2]);
+            assert_eq!(tip, None, "{width}");
+            whole += 1;
+        } else {
+            assert_eq!(plain(&shown), "Shows print jobs and what became of them", "{width}");
+            assert!(tip.is_some_and(|tip| tip.ends_with(command)), "{width}");
+            gone += 1;
+        }
+    }
+    assert!(whole > 5 && gone > 5, "{whole} {gone}");
+}

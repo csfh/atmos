@@ -153,7 +153,8 @@ impl AppState {
             To::Level(lever, value) => {
                 let (of, value) = (name.unwrap_or_default(), pages::write(lever.metric, &Value::Number(*value)));
                 let is = if forth { format!("{value} again") } else { format!("back to {value}") };
-                (lever.call(0.0).key(), Hub::Displays, format!("Brightness of {of} is {is}"))
+                let (hub, what) = lever.called(&of);
+                (lever.call(0.0).key(), hub, format!("{what} is {is}"))
             }
             To::Row(call, hub, _) => (call.key(), *hub, name.unwrap_or_default()),
         };
@@ -161,7 +162,8 @@ impl AppState {
             To::Set(metric, value) => self.metrics.put_back(metric, value),
             To::Level(lever, value) => {
                 self.metrics.run(&lever.call(value));
-                self.metrics.suppose(Metric::DisplaysLight, &lever.item, "brightness", value);
+                let (table, column) = lever.told_in();
+                self.metrics.suppose(table, &lever.item, column, value);
             }
             To::Row(call, ..) => {
                 // What was said of the way there may be under another key, and isn't so any more.

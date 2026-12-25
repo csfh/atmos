@@ -2,11 +2,21 @@
 
 use super::{entries, in_memory, joined, storage};
 use crate::metrics::{
-    Action, BluetoothDevicesRow, BluetoothNearbyRow, Call, DisksDrivesRow, DisksMountedRow, DriversFirmwareRow,
-    HardwareGraphicsRow, HardwareMemoryRow, NetworkInterfacesRow, NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
+    Action, AudioProgramsRow, BluetoothDevicesRow, BluetoothNearbyRow, Call, DisksDrivesRow, DisksMountedRow,
+    DriversFirmwareRow, HardwareGraphicsRow, HardwareMemoryRow, Metric, NetworkInterfacesRow, NetworkVpnsRow,
+    NetworkWifiNetworksRow, Unit, span,
 };
-use crate::pages::{Button, Entry, Mark, Strength};
-use crate::state::{AppState, Field};
+use crate::pages::{Button, Entry, Mark, Slide, Strength};
+use crate::state::{AppState, Field, Lever};
+
+/// What plays sound now, each as loud as it is by itself: the volume of the machine is on top of that.
+pub fn sounding(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: AudioProgramsRow| {
+        let slide =
+            Slide { label: "", lever: Lever::of(Metric::AudioVolume, &r.name), value: Some(r.volume), none: "" };
+        Entry { slide: Some(slide), ..Entry::new(r.name.clone(), r.name) }
+    })
+}
 
 pub fn graphics(s: &AppState) -> Vec<Entry> {
     entries(s, |r: HardwareGraphicsRow| {

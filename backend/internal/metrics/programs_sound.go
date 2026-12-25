@@ -1,0 +1,130 @@
+package metrics
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+// programSound is when programs start or stop to play, or are made louder.
+var programSound = Told(polled, func(line string) bool {
+	return strings.Contains(line, " on sink-input #") || strings.Contains(line, " on server #")
+}, "pactl", "subscribe")
+
+func init() {
+	Register(Table{
+		Name: "audio.programs", On: programSound, Key: "name",
+		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent)},
+		Read: func(h *Host) ([]Row, error) {
+			playing, err := soundStreams(h)
+			if err != nil {
+				return nil, err
+			}
+			loudest := map[string]float64{}
+			for _, s := range playing {
+				loudest[s.program()] = max(loudest[s.program()], s.percent())
+			}
+			rows := []Row{}
+			for name, volume := range loudest {
+				rows = append(rows, Row{"name": name, "volume": volume})
+			}
+			sortRows(rows, "name")
+			return rows, nil
+		},
+	})
+	Offer(Action{
+		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)},
+		Run: func(h *Host, a Args) (string, error) {
+			to := math.Round(a.Number("volume"))
+			if to < 0 || to > 100 {
+				return "", errors.New("volume must be from 0% to 100%")
+			}
+			playing, err := soundStreams(h)
+			if err != nil {
+				return "", err
+			}
+			found := false
+			for _, s := range playing {
+				if s.program() != a.Text("program") {
+					continue
+				}
+				found = true
+				id := strconv.Itoa(s.Index)
+				if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
+					return "", err
+				}
+				// It is told as 0%, so whoever turns it up wants to hear it.
+				if s.Mute && to > 0 {
+					if err := h.Run("pactl", "set-sink-input-mute", id, "0"); err != nil {
+						return "", err
+					}
+				}
+			}
+			if !found {
+				return "", fmt.Errorf("%s isn't playing sound any more", a.Text("program"))
+			}
+			return "", nil
+		},
+	})
+}
+
+// soundStream is one thing that a program plays. A browser has one for each tab with sound.
+type soundStream struct {
+	Index  int  `json:"index"`
+	Mute   bool `json:"mute"`
+	Volume map[string]struct {
+		Percent string `json:"value_percent"`
+	} `json:"volume"`
+	Properties map[string]string `json:"properties"`
+}
+
+// throughALSA is how a program is called that knows neither PipeWire nor PulseAudio.
+var throughALSA = regexp.MustCompile(`^(?:ALSA plug-in|PipeWire ALSA) \[(.+)\]$`)
+
+func (s soundStream) program() string {
+	for _, from := range []string{"application.name", "node.name", "application.process.binary", "media.name"} {
+		if name := strings.TrimSpace(s.Properties[from]); name != "" {
+			if inner := throughALSA.FindStringSubmatch(name); inner != nil {
+				return inner[1]
+			}
+			return name
+		}
+	}
+	return ""
+}
+
+// percent is how loud it is on its loudest side, which is not at all when it is muted.
+func (s soundStream) percent() float64 {
+	var loudest float64
+	if s.Mute {
+		return 0
+	}
+	for _, side := range s.Volume {
+		v, _ := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(side.Percent, "%")), 64)
+		loudest = max(loudest, v)
+	}
+	return loudest
+}
+
+// soundStreams leaves out what is over before anyone could turn it down, such as the sound of a notification or
+// the one that tests the speakers, and what only holds a place, as the one that reads text aloud does all day.
+func soundStreams(h *Host) ([]soundStream, error) {
+	var all, out []soundStream
+	if err := askJSON(h, &all, "pactl", "-f", "json", "list", "sink-inputs"); err != nil {
+		return nil, err
+	}
+	for _, s := range all {
+		switch name := s.program(); {
+		case name == "", name == "pw-play", name == "pw-cat", strings.HasPrefix(name, "speech-dispatcher"),
+			strings.EqualFold(s.Properties["media.role"], "event"):
+		default:
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}

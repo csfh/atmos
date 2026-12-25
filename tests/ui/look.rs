@@ -871,3 +871,37 @@ fn icon_sets_are_chosen_by_their_looks() {
     assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.icons", "value": "Papercraft"}));
     assert!(within(&rt, "icon-set-Papercraft/caption/busy"));
 }
+
+/// Each program that plays sound has a slider beside its name, which is that program's alone.
+#[test]
+fn a_program_has_a_volume_of_its_own() {
+    let playing = |rows: Json| Reading { rows: rows.as_array().unwrap().clone(), ..reading(State::Ok, []) };
+    let mut s = machine(Hub::Sound);
+    s.metrics.put(Metric::AudioPrograms, playing(json!([])));
+    let mut rt = app(s, (1040.0, 1200.0));
+    assert!(texts(&rt).contains(&"No programs are playing sound".into()));
+    let more = json!([{"name": "Firefox", "volume": 80}, {"name": "mpv", "volume": 35}]);
+    rt.state.metrics.put(Metric::AudioPrograms, playing(more));
+    rt.invalidate();
+    settle(&mut rt);
+    let left = |rt: &Runtime<AppState>, key: &str| rt.find(key).unwrap().0;
+    assert_eq!(left(&rt, "audio.volume mpv-slider"), left(&rt, "audio.volume-slider"), "in line with the machine's");
+
+    press(&mut rt, "audio.volume mpv-slider");
+    let body = asked(&mut rt);
+    let to = body["value"]["volume"].as_f64().unwrap();
+    assert_eq!(body["key"], "audio.set_program_volume");
+    assert!(body["value"]["program"] == "mpv" && (45.0..=55.0).contains(&to), "{body}");
+    assert!(texts(&rt).contains(&"80%".into()) && texts(&rt).contains(&format!("{to:.0}%")), "{:?}", texts(&rt));
+    press(&mut rt, "list audio.programs mpv type");
+    assert!(texts(&rt).contains(&"Volume of mpv".into()), "{:?}", texts(&rt));
+    press(&mut rt, "dialog-cancel");
+
+    // It can be taken back, too.
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
+    settle(&mut rt);
+    assert_eq!(asked(&mut rt)["value"], json!({"program": "mpv", "volume": 35.0}));
+    let said: Vec<_> = rt.state.taken.values().map(|(hub, said)| (*hub, said.as_str())).collect();
+    assert_eq!(said, [(Hub::Sound, "Volume of mpv is back to 35%")]);
+}

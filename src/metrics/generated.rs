@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "222d96dc78bb";
+pub const CATALOGUE: &str = "ef089733fba8";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -71,6 +71,8 @@ pub enum Metric {
     AudioMuted,
     /// `audio.output`, a choice
     AudioOutput,
+    /// `audio.programs`, a table
+    AudioPrograms,
     /// `audio.volume`, a level
     AudioVolume,
     /// `bar.background`, a choice
@@ -452,6 +454,7 @@ impl Metric {
         Metric::AudioMicrophoneVolume,
         Metric::AudioMuted,
         Metric::AudioOutput,
+        Metric::AudioPrograms,
         Metric::AudioVolume,
         Metric::BarBackground,
         Metric::BarClock,
@@ -643,6 +646,7 @@ impl Metric {
             Metric::AudioMicrophoneVolume => "audio.microphone_volume",
             Metric::AudioMuted => "audio.muted",
             Metric::AudioOutput => "audio.output",
+            Metric::AudioPrograms => "audio.programs",
             Metric::AudioVolume => "audio.volume",
             Metric::BarBackground => "bar.background",
             Metric::BarClock => "bar.clock",
@@ -835,6 +839,7 @@ impl Metric {
             Metric::AudioMicrophoneVolume => Kind::Level,
             Metric::AudioMuted => Kind::Toggle,
             Metric::AudioOutput => Kind::Choice,
+            Metric::AudioPrograms => Kind::Table,
             Metric::AudioVolume => Kind::Level,
             Metric::BarBackground => Kind::Choice,
             Metric::BarClock => Kind::Choice,
@@ -1384,6 +1389,7 @@ pub enum Action {
     AppsUninstall,
     AtmosReset,
     AudioRestart,
+    AudioSetProgramVolume,
     AudioTest,
     AudioTestMicrophone,
     BarRestart,
@@ -1477,6 +1483,7 @@ impl Action {
         Action::AppsUninstall,
         Action::AtmosReset,
         Action::AudioRestart,
+        Action::AudioSetProgramVolume,
         Action::AudioTest,
         Action::AudioTestMicrophone,
         Action::BarRestart,
@@ -1570,6 +1577,7 @@ impl Action {
             Action::AppsUninstall => "apps.uninstall",
             Action::AtmosReset => "atmos.reset",
             Action::AudioRestart => "audio.restart",
+            Action::AudioSetProgramVolume => "audio.set_program_volume",
             Action::AudioTest => "audio.test",
             Action::AudioTestMicrophone => "audio.test_microphone",
             Action::BarRestart => "bar.restart",
@@ -1663,6 +1671,7 @@ impl Action {
             Action::AppsOpen => &[("id", "text", true)],
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
             Action::AppsUninstall => &[("id", "text", true)],
+            Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
             Action::BluetoothConnect => &[("address", "text", true)],
             Action::BluetoothDisconnect => &[("address", "text", true)],
             Action::BluetoothForget => &[("address", "text", true)],
@@ -1834,6 +1843,17 @@ pub struct AtmosTrialsRow {
 
 impl Row for AtmosTrialsRow {
     const METRIC: Metric = Metric::AtmosTrials;
+}
+
+/// A row of `audio.programs`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AudioProgramsRow {
+    pub name: String,
+    pub volume: f64,
+}
+
+impl Row for AudioProgramsRow {
+    const METRIC: Metric = Metric::AudioPrograms;
 }
 
 /// A row of `bluetooth.devices`.

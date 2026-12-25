@@ -269,7 +269,7 @@ fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
     let mut out: Vec<El> = Vec::new();
     // From the last, as a remark about all of them may stand before the first.
     for entry in entries.iter().rev() {
-        let own = 1 + if entry.picks.len() > 1 { entry.picks.len() } else { 0 } + usize::from(entry.slide.is_some());
+        let own = 1 + entry.settings();
         let own = all.split_off(all.len().saturating_sub(own));
         out.push(rows(u.p, own).key(safe(&format!("card {}", entry.key))));
     }
@@ -968,8 +968,7 @@ fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
 /// How high the rows of an entry are, lines between them included. None if that takes measuring.
 fn height(entry: &Entry, hair: f32) -> Option<f32> {
     let reason = entry.alert && entry.value.is_empty() && !entry.detail.is_empty();
-    let own = if entry.picks.len() > 1 { entry.picks.len() } else { 0 } + usize::from(entry.slide.is_some());
-    let picks = own as f32 * (LOW_ROW + hair);
+    let picks = entry.settings() as f32 * (LOW_ROW + hair);
     (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
 }
 
@@ -1154,7 +1153,7 @@ fn heir(s: &AppState, list: &str, before: &[&Entry], after: &[&Entry]) -> String
 }
 
 /// The row of a slider that each entry of a list has.
-fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -> El {
+fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str, progress: &Progress) -> El {
     let (s, p, metric) = (u.s, u.p, slide.lever.metric);
     let Some(value) = slide.value else {
         let table = s.metrics.get(Metric::DisplaysLight);
@@ -1163,7 +1162,10 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
         }
         return absent_row(u, key, slide.label, slide.none);
     };
-    let label = format!("{}: {name}", slide.label);
+    let (title, label) = match slide.label {
+        "" => (name, slide.lever.called(name).1),
+        own => (own, format!("{own}: {name}")),
+    };
     let shown = s.moved(&slide.lever).unwrap_or(value);
     let held = s.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
     let said = pages::write(metric, &Value::Number(shown));
@@ -1174,7 +1176,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str) -
     let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
     let control = control.description(about.to_string());
     let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-    let row = setting_row(p, key, slide.label, "", &Progress::default(), u.needs_service(key, control));
+    let row = setting_row(p, key, title, "", progress, u.needs_service(key, control));
     level_row(u, key, &slide.lever, &label, shown, row)
 }
 
@@ -1336,6 +1338,10 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let key = format!("{list} {}", entry.key);
     let (name, progress) = (entry.name(), Progress::of(u, entry.work_keys()));
     let about = progress.about(&entry.detail);
+    if let Some(slide) = entry.slide.as_ref().filter(|slide| slide.label.is_empty()) {
+        let row = slide_row(u, &safe(&key), slide, title, &about, &progress);
+        return vec![row.focus_return(heir(s, list, &entries[..i], &entries[i + 1..]).as_str())];
+    }
 
     let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
     let told = |words: El, column: Option<&str>, value: &str| match column {
@@ -1558,7 +1564,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         // Who searched for it is led to the first.
         let metric = slide.lever.metric.name();
         let key = if i == 0 { metric.to_string() } else { format!("{metric} {}", slide.lever.item) };
-        let row = slide_row(u, &safe(&key), slide, &name, &about);
+        let row = slide_row(u, &safe(&key), slide, &name, &about, &Progress::default());
         out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
     }
     if entry.pressable() {

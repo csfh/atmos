@@ -6,17 +6,18 @@ use super::AppState;
 use rune::TextEdit;
 
 use super::dialogs::{Dialog, Field, Overlay, Step, Target};
-use crate::metrics::{Action, Call, DisplaysConnectedRow, DisplaysLightRow, End, Metric, To, Value};
+use crate::hub::Hub;
+use crate::metrics::{Action, AudioProgramsRow, Call, DisplaysConnectedRow, DisplaysLightRow, End, Metric, To, Value};
 use crate::pages;
 use crate::scale::{self, Scale};
 use crate::ui::kit::safe;
 
-/// What a slider moves: a level of the machine, or that of one of its displays.
+/// What a slider moves: a level of the machine, or that of one of its displays or programs.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Lever {
     /// What it is, and how far it goes.
     pub metric: Metric,
-    /// The display, or nothing if there is only one of it.
+    /// The display, or the program for the volume. Nothing if it is that of the machine.
     pub item: Rc<str>,
 }
 
@@ -33,9 +34,32 @@ impl Lever {
         }
     }
 
-    /// What sets it for one display.
+    fn is_sound(&self) -> bool {
+        self.metric == Metric::AudioVolume
+    }
+
+    /// What sets it for one display or program.
     pub fn call(&self, to: f64) -> Call {
-        Call::new(Action::DisplaysSetBrightness).with("display", &*self.item).with("brightness", to)
+        match self.is_sound() {
+            true => Call::new(Action::AudioSetProgramVolume).with("program", &*self.item).with("volume", to),
+            false => Call::new(Action::DisplaysSetBrightness).with("display", &*self.item).with("brightness", to),
+        }
+    }
+
+    /// The table that says where it is for one display or program, and the column there.
+    pub fn told_in(&self) -> (Metric, &'static str) {
+        match self.is_sound() {
+            true => (Metric::AudioPrograms, "volume"),
+            false => (Metric::DisplaysLight, "brightness"),
+        }
+    }
+
+    /// The page it is on, and what it is of `name`.
+    pub fn called(&self, name: &str) -> (Hub, String) {
+        match self.is_sound() {
+            true => (Hub::Sound, format!("Volume of {name}")),
+            false => (Hub::Displays, format!("Brightness of {name}")),
+        }
     }
 }
 
@@ -104,6 +128,10 @@ impl AppState {
         if lever.item.is_empty() {
             return self.metrics.number(lever.metric);
         }
+        if lever.is_sound() {
+            let all = self.metrics.table::<AudioProgramsRow>();
+            return all.into_iter().find(|r| r.name == *lever.item).map(|r| r.volume);
+        }
         self.metrics.table::<DisplaysLightRow>().into_iter().find(|r| r.name == *lever.item).map(|r| r.brightness)
     }
 
@@ -121,7 +149,8 @@ impl AppState {
             self.metrics.note(&lever.call(to).key(), end(was), end(to));
         }
         // It shows there at once. atmosd reads it again when it is done, however that went.
-        self.metrics.suppose(Metric::DisplaysLight, &lever.item, "brightness", to);
+        let (table, column) = lever.told_in();
+        self.metrics.suppose(table, &lever.item, column, to);
     }
 
     /// Sets what the keys left to be set.

@@ -897,6 +897,20 @@ $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-
 ## audio.test []
 $ pw-play --raw --format s16 --rate 48000 --channels 2 -
 
+## audio.set_program_volume [program:Firefox volume:30]
+$ pactl set-sink-input-volume 71 30%
+$ pactl set-sink-input-volume 72 30%
+
+## audio.set_program_volume [program:mpv volume:50]
+$ pactl set-sink-input-volume 80 50%
+$ pactl set-sink-input-mute 80 0
+
+## audio.set_program_volume [program:Gone volume:50]
+refused: Gone isn't playing sound any more
+
+## audio.set_program_volume [program:mpv volume:101]
+refused: volume must be from 0% to 100%
+
 ## audio.test_microphone []
 $ sh -c pw-record --raw --format s16 --rate 48000 --channels 1 - | head -c 288000
 $ pw-play --raw --format s16 --rate 48000 --channels 1 -

@@ -1,0 +1,5 @@
+[{"index":71,"driver":"PipeWire","mute":false,"corked":false,"volume":{"front-left":{"value":52429,"value_percent":"80%","db":"-5.81 dB"},"front-right":{"value":45875,"value_percent":"70%","db":"-9.29 dB"}},"balance":-0.12,"properties":{"application.name":"Firefox","media.name":"A song","node.name":"Firefox"}},
+{"index":72,"driver":"PipeWire","mute":false,"corked":true,"volume":{"front-left":{"value":26214,"value_percent":"40%","db":"-23.88 dB"}},"balance":0.00,"properties":{"application.name":"Firefox","media.name":"A film"}},
+{"index":80,"driver":"PipeWire","mute":true,"corked":false,"volume":{"mono":{"value":65536,"value_percent":"100%","db":"0.00 dB"}},"balance":0.00,"properties":{"application.name":"ALSA plug-in [mpv]"}},
+{"index":81,"driver":"PipeWire","mute":false,"corked":false,"volume":{"mono":{"value":65536,"value_percent":"100%","db":"0.00 dB"}},"balance":0.00,"properties":{"application.name":"libcanberra","media.role":"event"}},
+{"index":82,"driver":"PipeWire","mute":false,"corked":true,"volume":{"mono":{"value":65536,"value_percent":"100%","db":"0.00 dB"}},"balance":0.00,"properties":{"application.name":"speech-dispatcher-dummy"}}]

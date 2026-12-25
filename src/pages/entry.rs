@@ -134,6 +134,7 @@ pub fn marked(table: Metric) -> bool {
 /// A slider in the card of an entry.
 #[derive(Clone, Debug)]
 pub struct Slide {
+    /// Empty where there is nothing else to an entry: then it stands beside its name, in a single row.
     pub label: &'static str,
     pub lever: Lever,
     /// None while it isn't known, or if it can't be.
@@ -227,8 +228,14 @@ impl Button {
 impl Entry {
     /// Whether its row has anything that takes the focus.
     pub fn pressable(&self) -> bool {
-        let others = self.switch.is_some() || !self.picks.is_empty() || self.leads.is_some();
+        let others = self.switch.is_some() || !self.picks.is_empty() || self.leads.is_some() || self.slide.is_some();
         others || !self.buttons.is_empty() || !self.copies.is_empty()
+    }
+
+    /// How many settings stand in rows of their own under it. A single picker is beside its name.
+    pub fn settings(&self) -> usize {
+        let picks = if self.picks.len() > 1 { self.picks.len() } else { 0 };
+        picks + usize::from(self.slide.as_ref().is_some_and(|slide| !slide.label.is_empty()))
     }
 
     pub(super) fn new(key: impl Into<String>, title: impl Into<String>) -> Entry {

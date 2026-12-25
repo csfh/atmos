@@ -331,6 +331,7 @@ page! { SOUND
         set(M::AudioMuted, "Mute", ""),
         run(Action::AudioTest, "Test the sound", "Plays a tone on the left, then one on the right.", "Play").item(),
     ]
+    "Program volume" [list(&[M::AudioPrograms], lists::sounding, "No programs are playing sound").item()]
     "Microphone" [
         set(M::AudioInput, "Input device", ""),
         set(M::AudioMicrophoneVolume, "Microphone volume", ""),

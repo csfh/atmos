@@ -833,7 +833,7 @@ fn what_is_removed_hands_on_the_focus() {
     // Without another, it is the page.
     let button = "list environment.variables A button 1";
     let next = remove(Hub::Environment, Metric::EnvironmentVariables, &variables[..1], button, "A");
-    assert_eq!(next.as_deref(), Some("Add: Add a variable"));
+    assert_eq!(next.as_deref(), Some("Add a variable"));
 
     let wallpaper =
         |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": true});
@@ -1969,6 +1969,29 @@ fn a_value_is_heard_with_the_name_of_its_column() {
     // Without a name over it, a value is all there is to say.
     let rt = app(machine(Hub::Input), (1040.0, 4000.0));
     assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Touchpad"));
+}
+
+/// "Scan for networks" isn't heard as "Scan: Scan for networks". The button of an app says what it does to it all the
+/// same, whatever that is called.
+#[test]
+fn nothing_is_heard_twice() {
+    let names = |rt: &Runtime<AppState>| -> Vec<String> {
+        spoken(rt).iter().filter_map(|(node, _)| Some(node["name"].as_str()?.to_string())).collect()
+    };
+    for &hub in Hub::ALL {
+        for name in names(&app(machine(hub), (1040.0, 6000.0))) {
+            let twice = name.split_once(": ").is_some_and(|(does, what)| what.starts_with(&format!("{does} ")));
+            assert!(!twice, "{hub:?}: {name}");
+        }
+    }
+    let mut s = machine(Hub::Applications);
+    let office =
+        json!({"id": "office", "name": "Open Office", "comment": "", "source": "You", "icon": "", "at_login": false});
+    s.metrics
+        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [office]})).unwrap());
+    assert!(names(&app(s, (1040.0, 3000.0))).contains(&"Open: Open Office".into()));
+    let names = names(&app(machine(Hub::Diagnostics), (1040.0, 6000.0)));
+    assert!(names.iter().any(|name| name == "2 crashes") && !names.iter().any(|name| name.starts_with("Crashes: ")));
 }
 
 /// Far down a list nothing else says what a switch is for. The headings go when the last row does.

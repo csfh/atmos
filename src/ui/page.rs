@@ -621,7 +621,13 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
 /// A button that does something at once, or asks first.
 fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
     let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
-    let spoken = if b.label == about { b.label.clone() } else { format!("{}: {about}", b.label) };
+    // Those of a page are mostly called by what they do: "Scan for networks" with "Scan" on its button. In a list
+    // the name is that of a thing, and an app may be called Open Office.
+    let ours = !matches!(weight, Weight::Quiet);
+    let says_it = |about: &str| {
+        about.strip_prefix(&*b.label).is_some_and(|rest| rest.is_empty() || ours && rest.starts_with(' '))
+    };
+    let spoken = if says_it(about) { about.to_string() } else { format!("{}: {about}", b.label) };
     let own = safe(key);
     let copied = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
     let (b, about) = (b.clone(), about.to_string());
@@ -1375,7 +1381,12 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     }
 
     let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
-    let told = |words: El, column: Option<&str>, value: &str| match column {
+    // "1 crash" and "2 crashes" say what they are, below "Crashes".
+    let counts = |column: &str, value: &str| {
+        let last = value.rsplit(' ').next().unwrap_or_default();
+        !last.is_empty() && column.to_lowercase().starts_with(last)
+    };
+    let told = |words: El, column: Option<&str>, value: &str| match column.filter(|column| !counts(column, value)) {
         Some(column) => words.label(format!("{column}: {value}")),
         None => words,
     };

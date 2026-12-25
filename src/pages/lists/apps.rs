@@ -49,7 +49,18 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
         let call = |action| Call::new(action).with("id", r.id.clone());
         let flip = call(Action::AppsSetStartup).with("on", !r.at_login);
         let entry = Entry::new(r.id.clone(), r.name.clone()).about(r.comment.clone()).mark(Mark::App(r.icon.clone()));
-        let entry = Entry { docks: true, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
+        let asked = match r.uninstalls.as_deref() {
+            Some("web app") => {
+                Some("This removes the web app from this machine. Your account and data on the website stay.")
+            }
+            Some(_) => Some(
+                "Opens a terminal window that asks for your password. It shows what else is removed before you confirm.",
+            ),
+            None => None,
+        };
+        let uninstall = |asked: &str| Button::run("Uninstall", call(Action::AppsUninstall)).confirm(asked);
+        let aside = asked.map(uninstall);
+        let entry = Entry { docks: true, aside, ..entry.button(Button::run("Open", call(Action::AppsOpen))) };
         entry.switch("Starts at login", r.at_login, flip)
     })
 }

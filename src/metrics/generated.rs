@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "a15525aa58fa";
+pub const CATALOGUE: &str = "888ad5b8f0b6";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1381,6 +1381,7 @@ pub enum Action {
     AppearanceRemoveWallpaper,
     AppsOpen,
     AppsSetStartup,
+    AppsUninstall,
     AtmosReset,
     AudioRestart,
     AudioTest,
@@ -1472,6 +1473,7 @@ impl Action {
         Action::AppearanceRemoveWallpaper,
         Action::AppsOpen,
         Action::AppsSetStartup,
+        Action::AppsUninstall,
         Action::AtmosReset,
         Action::AudioRestart,
         Action::AudioTest,
@@ -1563,6 +1565,7 @@ impl Action {
             Action::AppearanceRemoveWallpaper => "appearance.remove_wallpaper",
             Action::AppsOpen => "apps.open",
             Action::AppsSetStartup => "apps.set_startup",
+            Action::AppsUninstall => "apps.uninstall",
             Action::AtmosReset => "atmos.reset",
             Action::AudioRestart => "audio.restart",
             Action::AudioTest => "audio.test",
@@ -1656,6 +1659,7 @@ impl Action {
             Action::AppearanceRemoveWallpaper => &[("file", "text", true)],
             Action::AppsOpen => &[("id", "text", true)],
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
+            Action::AppsUninstall => &[("id", "text", true)],
             Action::BluetoothConnect => &[("address", "text", true)],
             Action::BluetoothDisconnect => &[("address", "text", true)],
             Action::BluetoothForget => &[("address", "text", true)],
@@ -1778,6 +1782,7 @@ pub struct AppsInstalledRow {
     pub source: String,
     pub icon: String,
     pub at_login: bool,
+    pub uninstalls: Option<String>,
 }
 
 impl Row for AppsInstalledRow {

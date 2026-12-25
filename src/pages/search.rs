@@ -51,7 +51,7 @@ const ALSO: &[(&str, &str)] = &[
     ("workspaces", "virtual desktops"),
     // Pages
     ("appearance", "style look themes background"),
-    ("applications", "apps autostart startup programs"),
+    ("applications", "apps autostart startup programs uninstall"),
     ("changes", "undo revert reset history log go back"),
     ("defaults", "default app open with"),
     ("diagnostics", "problems errors troubleshoot logs help support bug journal fix repair"),
@@ -1313,6 +1313,7 @@ mod tests {
             ("bar transparent", Hub::Bar, "Background"),
             ("save location", Hub::Capture, "Save screenshots in"),
             ("touch id", Hub::Security, "Fingerprint"),
+            ("uninstall", Hub::Applications, "Applications"),
             ("sshd", Hub::Security, "SSH server"),
             ("remote login", Hub::Security, "SSH server"),
             ("sign in remotely", Hub::Security, "SSH sign-in command"),

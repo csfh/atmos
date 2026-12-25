@@ -608,6 +608,43 @@ fn what_fills_a_disk_can_be_shown() {
     }
 }
 
+/// An app is uninstalled from the menu of its row, after a question that says how that goes.
+#[test]
+fn an_app_can_be_uninstalled() {
+    let app = |id: &str, way: Option<&str>| {
+        let mut row = json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false});
+        if let Some(way) = way {
+            row["uninstalls"] = json!(way);
+        }
+        row
+    };
+    let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
+    let rows = vec![app("firefox", Some("package")), app("Mail", Some("web app")), app("notes", None)];
+    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    for (id, asks) in
+        [("firefox", Some("terminal window")), ("Mail", Some("data on the website stay")), ("notes", None)]
+    {
+        right_click(&mut rt, &format!("list apps.installed {id}"));
+        let does = can(&rt);
+        let Some(at) = does.iter().position(|does| does == "Uninstall") else {
+            assert!(asks.is_none(), "{id}: {does:?}");
+            key(&mut rt, Key::Escape);
+            settle(&mut rt);
+            continue;
+        };
+        assert_eq!(at + 1, does.len(), "what takes something away comes last: {does:?}");
+        press(&mut rt, &format!("offer-{at}"));
+        assert!(rt.state.metrics.unsent.is_empty());
+        let says = texts(&rt);
+        assert!(says.contains(&format!("Uninstall {id}?")), "{says:?}");
+        assert!(says.iter().any(|t| plain(t).contains(asks.unwrap())), "{says:?}");
+        press(&mut rt, "dialog-accept");
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": id}}));
+    }
+}
+
 fn can_show(rt: &Runtime<AppState>) -> bool {
     can(rt).iter().any(|does| does == "Show disk usage")
 }

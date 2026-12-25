@@ -541,6 +541,19 @@ $ muse mcp remove atmos --user
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect -- gtk-launch firefox
 
+## apps.uninstall [id:firefox]
+says: Confirm in the terminal window that opens.
+$ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns firefox
+
+## apps.uninstall [id:Mail]
+$ omarchy-webapp-remove Mail
+
+## apps.uninstall [id:notes]
+refused: Notes was not installed as a package or web app
+
+## apps.uninstall [id:gone]
+refused: there is no app called gone
+
 ## apps.set_startup [id:firefox on:true]
 logs: Firefox: On
 /home/user/.config/autostart/firefox.desktop

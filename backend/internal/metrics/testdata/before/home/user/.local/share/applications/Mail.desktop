@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+Comment=Mail
+Exec=omarchy-launch-webapp "https://mail.example.com"
+Icon=mail

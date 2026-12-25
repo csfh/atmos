@@ -15,7 +15,7 @@ import (
 func init() {
 	Register(Table{
 		Name: "apps.installed", On: EveryAnd(10*time.Second, drawnIcons, ".local/share/applications/"), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login")},
+		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login"), TextColumn("uninstalls").Optional()},
 		Read:    installedApps, Within: previewing + previewWithin,
 	})
 	Register(Table{
@@ -29,6 +29,7 @@ func init() {
 		}
 		return "", h.Launch("gtk-launch", a.Text("id"))
 	}})
+	Offer(Action{Name: "apps.uninstall", Takes: []Column{TextColumn("id")}, Run: uninstall})
 	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
 		starting, _ := startupApps(h)
 		all, _ := installedApps(h)
@@ -129,11 +130,75 @@ func installedApps(h *Host) ([]Row, error) {
 			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
 			}
-			rows = append(rows, Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": atLogin(file)})
+			row := Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": atLogin(file)}
+			if way := e.uninstalls(h, dir, id); way != "" {
+				row["uninstalls"] = way
+			}
+			rows = append(rows, row)
 		}
 	}
 	sortRows(rows, "name", "id")
 	return rows, nil
+}
+
+const packagedApps = "/usr/share/applications"
+
+// What an app is uninstalled as.
+const (
+	appOfWeb     = "web app"
+	appOfPackage = "package"
+)
+
+// ofWebApp is how Omarchy's own command tells what it may remove.
+var ofWebApp = regexp.MustCompile(`omarchy-launch-webapp|omarchy-webapp-handler`)
+
+// uninstalls is what an app is that can be uninstalled, or "". What somebody made themselves can't be: nobody
+// knows what else belongs to it.
+func (e entry) uninstalls(h *Host, dir, id string) string {
+	switch {
+	case dir == h.Home(".local/share/applications") && ofWebApp.MatchString(e["Exec"]):
+		return appOfWeb
+	case dir == packagedApps || h.Exists(path.Join(packagedApps, id+".desktop")):
+		return appOfPackage
+	}
+	return ""
+}
+
+func uninstall(h *Host, a Args) (string, error) {
+	id := a.Text("id")
+	if err := desktopID(id); err != nil {
+		return "", err
+	}
+	all, err := installedApps(h)
+	if err != nil {
+		return "", err
+	}
+	at := slices.IndexFunc(all, func(r Row) bool { return r["id"] == id })
+	if at < 0 {
+		return "", fmt.Errorf("there is no app called %s", id)
+	}
+	switch all[at]["uninstalls"] {
+	case appOfWeb:
+		// The login would go on to open it.
+		mine, err := h.Text(h.Home(".config/autostart/" + id + ".desktop"))
+		if err != nil {
+			return "", err
+		}
+		if strings.Contains(mine, madeByAtmos) {
+			if _, err := setStartup(h, Args{"id": id, "on": false}); err != nil {
+				return "", err
+			}
+		}
+		return "", h.Run("omarchy-webapp-remove", id)
+	case appOfPackage:
+		owner, err := h.Command("pacman", "-Qqo", path.Join(packagedApps, id+".desktop"))
+		owner = strings.TrimSpace(owner)
+		if err != nil || !packageName.MatchString(owner) {
+			return "", fmt.Errorf("no package has %s, so it can't be uninstalled here", all[at]["name"])
+		}
+		return "Confirm in the terminal window that opens.", inTerminal(h, "sudo pacman -Rns "+owner)
+	}
+	return "", fmt.Errorf("%s was not installed as a package or web app", all[at]["name"])
 }
 
 // startsAtLogin tells whether a login starts what has this file. See startupApps.

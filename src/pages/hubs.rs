@@ -499,7 +499,10 @@ page! { AGENTIC
 
 page! { APPLICATIONS
     "Startup apps" [list(&[M::AppsStartup], lists::startup, "No apps start at login").heads("App", Switches("Starts at login")).item()]
-    "Installed apps" [list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item()]
+    "Installed apps" [
+        Item::Note("Right-click an app to add it to the dock or uninstall it. Some apps can't be uninstalled here."),
+        list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
+    ]
 }
 
 page! { SOFTWARE

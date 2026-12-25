@@ -786,6 +786,35 @@ func TestTheCommandToSignInFromElsewhere(t *testing.T) {
 	is("OpenSSH is not installed")
 }
 
+// A web app that is gone isn't opened by the next login either.
+func TestAnUninstalledWebAppDoesNotStartAtLogin(t *testing.T) {
+	root := machine(t, "before")
+	do := func(run func(*metric.Host, metric.Args) (string, error), args metric.Args) {
+		t.Helper()
+		if _, err := run(metric.NewHost(root, time.Now()), args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(root, "home/user/.config/autostart/Mail.desktop")
+	there := func() bool { _, err := os.Stat(file); return err == nil }
+	do(setStartup, metric.Args{"id": "Mail", "on": true})
+	if !there() {
+		t.Fatal("it doesn't start at login")
+	}
+	do(uninstall, metric.Args{"id": "Mail"})
+	if there() {
+		t.Error("the login still opens it")
+	}
+	// What somebody wrote themselves stays.
+	if err := os.WriteFile(file, []byte("[Desktop Entry]\nType=Application\nName=Mail\nExec=mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	do(uninstall, metric.Args{"id": "Mail"})
+	if !there() {
+		t.Error("a file of the user's own is gone")
+	}
+}
+
 // Several terminals of one name are told apart by where they are.
 func TestLikeProgramsHaveTheirFolder(t *testing.T) {
 	root := t.TempDir()

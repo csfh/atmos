@@ -1463,9 +1463,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         control = control.child(shortcuts(p, &entry.keys, typed));
     }
     for (i, b) in entry.buttons.iter().enumerate() {
-        let button = press(u, &format!("{key} button {i}"), title, b, Weight::Quiet).description(about.clone());
-        control =
-            control.child(if entry.apart.is_empty() { button } else { button.label(format!("{}: {name}", b.label)) });
+        let button = press(u, &format!("{key} button {i}"), &name, b, Weight::Quiet);
+        control = control.child(button.description(about.clone()));
     }
     let (does, other) = entry.copied();
     // A value is copied as it is.
@@ -1480,13 +1479,18 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         true => kit::app_offers(u, &entry.key, copied, does),
         false => kit::entry_offers(copied, does),
     };
+    // Bars and buttons line up with those that have one after them.
+    let keeps_room = beside.more && (entry.level.is_some() || !entry.buttons.is_empty() && !beside.both);
     if entry.has_more() {
         control = control.child(kit::more_button(u, &safe(&key), &more_key(&key), &name, offers.clone()));
-    } else if beside.more && entry.level.is_some() {
-        // The bars line up with those that have one after them.
-        control = control.mr(beside.after());
+    } else if keeps_room {
+        control = control.child(el().key("no-more").w(CONTROL).a11y_hidden());
     }
-    let last = if entry.has_more() { Some(MORE_EDGE) } else { (!entry.buttons.is_empty()).then(|| -p.quiet_reach()) };
+    let last = if entry.has_more() || keeps_room {
+        Some(MORE_EDGE)
+    } else {
+        (!entry.buttons.is_empty()).then(|| -p.quiet_reach())
+    };
     if let Some(edge) = last.filter(|_| entry.picks.is_empty() && entry.switch.is_none()) {
         // The word or the dots end where the values and buttons of other rows do, not the room around them.
         control = control.mr(if beside.both { SWITCH_ROOM } else { edge });

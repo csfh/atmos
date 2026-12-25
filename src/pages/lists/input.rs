@@ -61,7 +61,7 @@ pub fn sequences(s: &AppState) -> Vec<Entry> {
             Button::run("Remove", Call::new(Action::InputRemoveCompose).with("keys", r.keys)).of("the sequence for");
         entry
             .button(change.field(Field::new("keys", "Keys")).field(Field::new("text", "Text")))
-            .button(remove.confirm("The keys then no longer type this."))
+            .aside(remove.confirm("The keys then no longer type this."))
     });
     if own > 0 && own < rows.len() {
         head(&mut rows, &[(0, "added", "Added sequences"), (own, "other", "Other sequences")]);
@@ -254,5 +254,5 @@ fn added_shortcut(entry: Entry, keys: String, name: &str, command: &str) -> Entr
         .detail(command)
         .command()
         .button(change.field(Field::new("command", "Command").long()))
-        .button(remove.confirm("The keys then do nothing until you add a shortcut for them again."))
+        .aside(remove.confirm("The keys then do nothing until you add a shortcut for them again."))
 }

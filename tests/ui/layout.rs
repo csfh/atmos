@@ -434,7 +434,7 @@ fn a_choice_stands_out_in_a_marked_row() {
 #[test]
 fn buttons_dont_look_like_values() {
     for (hub, value, button) in [
-        (Hub::Profiles, "In use", "Remove"),
+        (Hub::Profiles, "In use", "Use"),
         (Hub::Network, "Connected", "Disconnect"),
         (Hub::Services, "Running", "Stop"),
     ] {

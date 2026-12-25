@@ -20,13 +20,22 @@ fn the_buttons_of_a_list_line_up() {
         let e = all.iter().find(|e| e.path.ends_with(tail)).unwrap_or_else(|| panic!("no {tail}"));
         e.rect[0] + e.rect[2]
     };
-    let edge = end("/network.address value");
-    let joins: Vec<_> = all
+    // Only a network that is saved has a menu, and the others keep the room for its button.
+    let ends: Vec<_> = all
         .iter()
-        .filter(|e| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Connect"))
+        .filter(|e| e.path.contains("list network.wifi_networks") && e.path.contains(" button "))
+        .filter(|e| e.text.as_deref().is_some_and(|text| ["Connect", "Disconnect"].contains(&text)))
         .map(|e| e.rect[0] + e.rect[2])
         .collect();
-    assert!(!joins.is_empty() && joins.iter().all(|x| (x - edge).abs() < 1.0), "{joins:?}, the values at {edge}");
+    assert!(ends.len() > 2 && ends.iter().all(|x| (x - ends[0]).abs() < 1.0), "{ends:?}");
+    let (edge, more) = (end("/network.address value"), end("/list network.wifi_networks Home: attic more/icon"));
+    assert!((edge - more).abs() < 2.0, "the dots end at {more}, the values at {edge}");
+
+    let rt = app(machine(Hub::Bluetooth), (1040.0, 2000.0));
+    let all = rt.elements();
+    let pair = all.iter().find(|e| e.text.as_deref() == Some("Pair")).unwrap().rect;
+    let scan = all.iter().find(|e| e.path.ends_with("/bluetooth.scan button")).unwrap().rect;
+    assert!((pair[0] + pair[2] - scan[0] - scan[2]).abs() < 1.0, "{pair:?}, {scan:?}");
 }
 
 /// A list shows whole on request. Only the rows around the window are there, but wherever the page
@@ -826,12 +835,12 @@ fn what_is_removed_hands_on_the_focus() {
     let variable = |name: &str| json!({"name": name, "value": "1", "mine": true, "secret": false});
     let variables = ["A", "B", "C"].map(variable);
     for (gone, then) in [("A", "Change: B"), ("B", "Change: C"), ("C", "Change: B")] {
-        let button = format!("list environment.variables {gone} button 1");
+        let button = format!("list environment.variables {gone} › Remove");
         let next = remove(Hub::Environment, Metric::EnvironmentVariables, &variables, &button, gone);
         assert_eq!((gone, next.as_deref()), (gone, Some(then)));
     }
     // Without another, it is the page.
-    let button = "list environment.variables A button 1";
+    let button = "list environment.variables A › Remove";
     let next = remove(Hub::Environment, Metric::EnvironmentVariables, &variables[..1], button, "A");
     assert_eq!(next.as_deref(), Some("Add a variable"));
 
@@ -1765,19 +1774,21 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
                 .put(Metric::AccessibilityHighContrast, super::single(State::Ok, atmos::metrics::Value::Flag(high)));
             app(s, (width, 2000.0))
         };
-        let mut rt = shown(Hub::Network);
+        let mut rt = shown(Hub::Bluetooth);
         settle(&mut rt);
         let edged = |rt: &Runtime<AppState>, [x, y, w, h]: [f32; 4]| {
             let at =
                 |r: [f32; 4]| [(r[0], x), (r[1], y), (r[2], w), (r[3], h)].iter().all(|(a, b)| (a - b).abs() < 1.0);
             rt.instances.iter().any(|i| at(i.rect) && i.border[3] > 0.2 && i.params[0] > 0.0)
         };
-        let forget = rect_of(&rt, "list network.wifi_networks Home: attic button 1");
-        assert_eq!(edged(&rt, forget), high, "{width}: {forget:?}");
-        let scan = rect_of(&rt, "network.wifi_scan button");
+        let nearby =
+            rt.elements().into_iter().find(|e| e.path.ends_with(" button 0") && e.path.contains("bluetooth.nearby"));
+        let pair = nearby.unwrap().rect;
+        assert_eq!(edged(&rt, pair), high, "{width}: {pair:?}");
+        let scan = rect_of(&rt, "bluetooth.scan button");
         // All is drawn smaller in the narrow window.
         let unit = scan[3] / 28.0;
-        let over = (forget[0] + forget[2] - scan[0] - scan[2]) / unit;
+        let over = (pair[0] + pair[2] - scan[0] - scan[2]) / unit;
         assert!((over - if high { 0.0 } else { 8.0 }).abs() < 0.6, "high {high} at {width}: {over}");
 
         let mut rt = shown(Hub::Sentinel);

@@ -405,8 +405,8 @@ fn a_profile_says_what_it_changes() {
         assert!(all.iter().any(|t| t == want), "no {want}: {all:?}");
     }
     // The one in use is as things are now already.
-    assert_eq!(all.iter().filter(|t| *t == "Update").count(), 2);
-    press(&mut rt, "list profiles.saved Night button 1");
+    assert_eq!(all.iter().filter(|t| *t == "Use").count(), 2);
+    press(&mut rt, "list profiles.saved Night › Update");
     assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.update", "value": {"name": "Night"}}));

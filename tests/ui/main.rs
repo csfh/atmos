@@ -41,7 +41,14 @@ fn settle(rt: &mut Runtime<AppState>) {
     }
 }
 
+/// Presses what has this key, or of "a row › Remove" the "Remove" in the menu of that row.
 fn press(rt: &mut Runtime<AppState>, key: &str) {
+    if let Some((row, does)) = key.split_once(" › ") {
+        press(rt, &format!("{row} more"));
+        let offers = rt.elements().into_iter().filter(|e| e.path.contains("/edit-menu/") && e.role == "menuitem");
+        let offer = offers.filter(|e| e.label.as_deref() == Some(does)).find_map(|e| e.key);
+        return press(rt, &offer.unwrap_or_else(|| panic!("no {key}")));
+    }
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
     rt.pointer_down(x, y);
     rt.frame(1.0 / 60.0);

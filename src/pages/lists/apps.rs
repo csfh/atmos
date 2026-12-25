@@ -325,7 +325,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
                     .field(if r.secret { value.secret() } else { value.long() })
                     .tells("Applies to programs you open from now on."),
             )
-            .button(
+            .aside(
                 // Hyprland sets variables as it reads its settings again, but forgets none.
                 Button::run("Remove", call(Action::EnvironmentRemove))
                     .of("the variable")

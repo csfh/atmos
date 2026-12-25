@@ -38,15 +38,18 @@ fn a_question_says_what_kind_of_thing_it_is_about() {
     let own: Vec<_> = rt.elements().iter().filter_map(|e| e.key.as_deref().map(String::from)).collect();
     let own: Vec<_> =
         own.into_iter().filter(|key| key.starts_with("list keys.shortcuts") && key.contains(" button ")).collect();
+    let asides = own.iter().map(|key| key.rsplit_once(" button ").unwrap().0.to_string() + " › Remove");
+    let own: Vec<_> = own.iter().cloned().chain(asides).collect();
     let said: Vec<_> = own.iter().map(|key| title(&mut rt, key)).collect();
     assert!(said.iter().any(|s| s.starts_with("Change the shortcut for Firefox")), "{said:?}");
     assert!(said.iter().any(|s| s.starts_with("Remove the shortcut for Firefox") && s.ends_with('?')), "{said:?}");
     let mut each = said.clone();
+    each.sort();
     each.dedup();
-    assert_eq!(each.len(), said.len(), "two are asked about alike");
+    assert_eq!(each.len(), said.len(), "two are asked about alike: {said:?}");
 
     let mut rt = app(machine(Hub::Environment), (1040.0, 3000.0));
-    let asks = title(&mut rt, "list environment.variables OMARCHY_SCREENSHOT_DIR button 1");
+    let asks = title(&mut rt, "list environment.variables OMARCHY_SCREENSHOT_DIR › Remove");
     assert_eq!(asks, "Remove the variable OMARCHY_SCREENSHOT_DIR?");
 }
 
@@ -188,7 +191,7 @@ fn a_press_outside_loses_nothing() {
         assert!(escape(&mut rt), "{button}");
     }
     // A question.
-    let mut rt = open(Hub::Profiles, "list profiles.saved Night button 2");
+    let mut rt = open(Hub::Profiles, "list profiles.saved Night › Remove");
     assert!(!outside(&mut rt) && escape(&mut rt));
     // A menu.
     let mut rt = open(Hub::Sound, "audio.output-trigger");
@@ -789,7 +792,7 @@ fn dialogs_say_what_they_are_for() {
     );
     let host = said(Hub::System, "system.hostname button");
     assert!(host.0.starts_with("Change hostname|") && host.1 == "Hostname", "{host:?}");
-    let profile = said(Hub::Profiles, "list profiles.saved Night button 2");
+    let profile = said(Hub::Profiles, "list profiles.saved Night › Remove");
     assert!(profile.0.starts_with("Remove the profile Night?|The profile is deleted."), "{profile:?}");
     let volume = said(Hub::Sound, "audio.microphone_volume type");
     assert!(

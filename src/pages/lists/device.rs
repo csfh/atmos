@@ -192,7 +192,7 @@ pub fn wifi(s: &AppState) -> Vec<Entry> {
             return entry;
         }
         let forget = Button::run("Forget", Call::new(Action::NetworkWifiForget).with("name", r.name));
-        entry.button(forget.confirm("You will need the password to connect to this network again."))
+        entry.aside(forget.confirm("You will need the password to connect to this network again."))
     })
 }
 
@@ -240,7 +240,7 @@ pub fn paired(s: &AppState) -> Vec<Entry> {
             .mark(Mark::Device(r.kind))
             .detail(joined(&[state, &battery]))
             .button(Button::run(verb, call(action)))
-            .button(
+            .aside(
                 Button::run("Forget", call(Action::BluetoothForget))
                     .confirm("You will need to pair this device again to use it."),
             )

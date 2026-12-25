@@ -557,7 +557,7 @@ fn the_focus_ring_stands_out_from_what_is_colored() {
         assert!((got - clear).abs() <= 0.5, "{to}: {got}");
     }
     let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
-    press(&mut rt, "list profiles.saved Night button 2");
+    press(&mut rt, "list profiles.saved Night › Remove");
     settle(&mut rt);
     for (to, clear) in [("dialog-accept", 2.0), ("dialog-cancel", 0.0)] {
         tab_to(&mut rt, to);

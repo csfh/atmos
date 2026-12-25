@@ -414,7 +414,7 @@ fn a_shortcut_is_taken_back() {
     };
     let remove = |keys: &str| ("keys.remove_shortcut".to_string(), json!({"keys": keys}));
 
-    press(&mut rt, "list keys.shortcuts Super + Y button 1");
+    press(&mut rt, "list keys.shortcuts Super + Y › Remove");
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), remove("Super + Y"));
     goes(&mut rt);
@@ -468,7 +468,7 @@ fn a_compose_sequence_is_taken_back() {
         rt.invalidate();
         settle(rt);
     };
-    assert!(rt.find("list input.compose Space n button 1").is_some());
+    assert!(rt.find("list input.compose Space n more").is_some());
     assert!(rt.find("list input.compose m s button 0").is_none());
     let said = texts(&rt);
     let at = |what: &str| said.iter().position(|text| text == what).unwrap_or_else(|| panic!("{what}: {said:?}"));
@@ -494,7 +494,7 @@ fn a_compose_sequence_is_taken_back() {
     back["over"] = json!(true);
     sent(&mut rt, "input.change_compose", back);
 
-    press(&mut rt, "list input.compose Space n button 1");
+    press(&mut rt, "list input.compose Space n › Remove");
     press(&mut rt, "dialog-accept");
     sent(&mut rt, "input.remove_compose", json!({"keys": "Space n"}));
     press(&mut rt, "take-back");
@@ -556,7 +556,7 @@ fn a_variable_is_taken_back() {
     asked(&mut rt);
     goes(&mut rt);
 
-    press(&mut rt, "list environment.variables EDITOR button 1");
+    press(&mut rt, "list environment.variables EDITOR › Remove");
     // Hyprland goes on giving it to programs, and what is said mustn't promise more.
     assert!(texts(&rt).iter().any(|t| plain(t).contains("until you log in again")), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
@@ -755,7 +755,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
 
     // What a dialog asks about is read as it opens.
     let mut rt = app(machine(Hub::Network), (1040.0, 6000.0));
-    press(&mut rt, "list network.wifi_networks Home: attic button 1");
+    press(&mut rt, "list network.wifi_networks Home: attic › Forget");
     let body =
         rt.elements().into_iter().find(|e| e.path.ends_with("/body/held/about/text")).and_then(|e| e.text).unwrap();
     assert_eq!(about(&rt, "dialog"), body.replace('\u{a0}', " "));

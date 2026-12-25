@@ -313,13 +313,13 @@ pub fn profiles(s: &AppState) -> Vec<Entry> {
         };
         let entry = match r.active {
             true => entry.value("In use"),
-            false => entry.button(Button::run("Use", call(Action::ProfilesUse))).button(asks(
+            false => entry.button(Button::run("Use", call(Action::ProfilesUse))).aside(asks(
                 "Update",
                 Action::ProfilesUpdate,
                 "Replaces the settings in this profile with your current ones.",
             )),
         };
-        entry.button(asks("Remove", Action::ProfilesRemove, "The profile is deleted. Your settings stay as they are."))
+        entry.aside(asks("Remove", Action::ProfilesRemove, "The profile is deleted. Your settings stay as they are."))
     })
 }
 

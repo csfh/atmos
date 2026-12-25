@@ -853,7 +853,7 @@ fn a_shortcut_is_added_changed_and_removed() {
     settle(&mut rt);
     assert!(rt.state.overlay.is_none());
 
-    press(&mut rt, "list keys.shortcuts Super + Y button 1");
+    press(&mut rt, "list keys.shortcuts Super + Y › Remove");
     press(&mut rt, "dialog-accept");
     let sent = json!({"op": "actions.run", "key": "keys.remove_shortcut", "value": {"keys": "Super + Y"}});
     assert_eq!(asked(&mut rt), sent);

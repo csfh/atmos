@@ -360,6 +360,12 @@ impl Entry {
         self
     }
 
+    /// What is done with a row less often, or takes something away, is in its menu.
+    pub(super) fn aside(mut self, button: Button) -> Entry {
+        self.asides.push(button);
+        self
+    }
+
     pub(super) fn pick(mut self, pick: Pick) -> Entry {
         self.picks.push(pick);
         self

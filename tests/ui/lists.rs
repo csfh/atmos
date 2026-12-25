@@ -4,7 +4,8 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
-    announced, app, asked, frames, key, machine, press, reading, rect_of, settle, spoken, text_size, texts, write,
+    announced, app, asked, frames, key, machine, plain, press, reading, rect_of, settle, spoken, text_size, texts,
+    write,
 };
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Landing, Ringed};
@@ -148,6 +149,69 @@ fn a_list_shows_what_was_found() {
     assert!(none(marked(&rt, name)));
     let marks = marked(&rt, line);
     assert!(marks[..3] == [true; 3] && !marks[3..].contains(&true), "{marks:?}");
+}
+
+/// A row that is found by what is cut off under its name shows that part. All others look as they do without a
+/// search.
+#[test]
+fn a_list_shows_the_passage_that_was_found() {
+    let about = "Takes the colors of a wallpaper and makes a theme of them for every program that is there to be seen";
+    let mut s = machine(Hub::Software);
+    let row =
+        |i: i32| json!({"name": format!("pack-{i}"), "version": "1.0", "size": 9e6, "source": "extra", "about": about});
+    let table = json!({"state": "ok", "at": 1, "rows": (0..12).map(row).collect::<Vec<_>>()});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    let mut rt = app(s, (560.0, 3000.0));
+    let line = |rt: &Runtime<AppState>| {
+        let hint = rt.elements().into_iter().find(|e| e.path.ends_with("software.packages pack-3 hint")).unwrap();
+        (plain(&hint.text.unwrap()), hint.rect[2])
+    };
+    let (usual, _) = line(&rt);
+    assert!(usual.starts_with("Takes the") && usual.ends_with('…'), "{usual}");
+    for (query, sees) in [("colors", None), ("pack", None), ("program", Some("program")), ("pack seen", Some("seen"))] {
+        rt.state.field("list software.packages").text = query.into();
+        rt.invalidate();
+        settle(&mut rt);
+        let (shown, room) = line(&rt);
+        let Some(sees) = sees else {
+            assert_eq!(shown, usual, "{query}");
+            continue;
+        };
+        assert!(shown.starts_with('…') && shown.contains(sees), "{query}: {shown}");
+        assert!(about.contains(shown.trim_matches('…')), "{query}: {shown}");
+        assert!(rune::text::advance(&shown, atmos::theme::type_::HINT) <= room, "{query}: {shown}");
+    }
+    // A name that is itself cut off in its middle shows nothing for sure.
+    let name = "a-package-with-a-rather-long-name-of-which-program-is-a-part-and-much-more";
+    let row = |i: i32| json!({"name": format!("{name}-{i}"), "version": "1.0", "size": 9e6, "source": "extra", "about": about});
+    let table = json!({"state": "ok", "at": 1, "rows": (0..12).map(row).collect::<Vec<_>>()});
+    rt.state.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    rt.state.field("list software.packages").text = "program".into();
+    rt.invalidate();
+    settle(&mut rt);
+    let hint = rt.elements().into_iter().find(|e| e.path.ends_with(&format!("{name}-3 hint"))).unwrap();
+    assert!(plain(&hint.text.unwrap()).contains("program"));
+}
+
+/// A passage begins and ends with whole words, or folders of a path, and says where something is left out.
+#[test]
+fn a_passage_is_made_of_whole_words() {
+    let font = atmos::theme::type_::HINT;
+    let within = |detail: &str, seen: &[&str], query: &str, as_wide_as: &str| {
+        atmos::ui::kit::passage(detail, seen, query, rune::text::advance(as_wide_as, font), font)
+    };
+    let about = "Reads the sensors, fans, and drives of this machine";
+    assert_eq!(within(about, &[], "drives", "…fans, and drives…").as_deref(), Some("…fans, and drives…"));
+    assert_eq!(within(about, &[], "sensors", "Reads the sensors…").as_deref(), Some("Reads the sensors…"));
+    assert_eq!(within(about, &[], "machine", "…of this machine").as_deref(), Some("…of this machine"));
+    let path = "/usr/share/applications/deeply/within/file.desktop";
+    assert_eq!(within(path, &[], "deep", "…/deeply/within…").as_deref(), Some("…/deeply/within…"));
+    // What is to be seen elsewhere needs no passage, nor does what isn't there.
+    assert_eq!(within(about, &["Drives"], "drives", "…"), None);
+    assert_eq!(within(about, &[], "nowhere", "…"), None);
+    assert_eq!(within(about, &[], "", "…"), None);
+    // A word that is too long begins where it was found. Letters of several bytes are no trouble.
+    assert_eq!(within("überlängenträger", &[], "träger", "…t").as_deref(), Some("…träger"));
 }
 
 /// A list too short to be searched has no marks, though a link to one of its rows brings the name along.

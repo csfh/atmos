@@ -21,10 +21,10 @@ use crate::ui::kit::{
     SWITCH, TALL_ROW, TIP_DELAY, Ui, Weight, absent_row, app_icon, badge, block, button, by_keys, change_within,
     code_within, copied_row, copied_value, copy_button, faint, field, find_box, folder_row, folder_within, good_row,
     heard, icon_badge, item_row, key_cap, level_row, list_row, makes_way, marked, maybe_nothing, meter, no_match,
-    note_row, nothing, parts_within, picker, problem_row, rows, rows_between, safe, said_width, segmented, sentence,
-    separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row, slider,
-    still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box, value_row,
-    value_text, with_scroll_bar, words_row,
+    note_row, nothing, parts_within, passage, picker, problem_row, rows, rows_between, safe, said_width, segmented,
+    sentence, separator, setting_row, shortcuts, side_by_side, skeleton, skeleton_cards, skeleton_items, skeleton_row,
+    slider, still_slider, switch_row, switchable, tipped, together, toggle_switch, typed_value, unused, value_box,
+    value_row, value_text, with_scroll_bar, words_row,
 };
 use crate::ui::{BAR, LANDING, charts, drawings, icons};
 
@@ -1659,34 +1659,45 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         problem_row(p, &safe(&key), icon, (title, &entry.detail), typed, &progress, control)
     } else {
         let detail = entry.detail.as_str();
-        // What is beside it is as wide as it says. What is searched for has to be seen.
-        let still = typed.is_empty();
-        let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty() && still);
+        // What is beside it is as wide as it says.
+        let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty());
         let value = rune::text::advance(&entry.value, type_::VALUE).ceil();
-        let shown = match bar {
-            Some((_, width)) => parts_within(detail, u.name_beside(value + space::S2 + width + beside.after())),
-            None if !entry.exact.is_empty() && still => {
-                let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
-                change_within(detail, u.name_beside(mark + value + (beside.buttons - space::S2).max(0.0)))
+        let marked = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
+        let (shown, room) = match bar {
+            Some((_, width)) => {
+                let room = u.name_beside(value + space::S2 + width + beside.after());
+                (parts_within(detail, room), Some(room))
             }
-            None if entry.placed && still => {
+            None if !entry.exact.is_empty() => {
+                let room = u.name_beside(marked + value + (beside.buttons - space::S2).max(0.0));
+                (change_within(detail, room), Some(room))
+            }
+            None if entry.placed => {
                 // Its share changes all the time, and the folder isn't to change with that.
                 let share = rune::text::advance("100.0%", type_::VALUE).max(value);
-                let taken = ICON + ICON_GAP + share + 2.0 * space::S2 + AMOUNT + beside.buttons;
-                folder_within(detail, u.name_beside(taken))
+                let room = u.name_beside(ICON + ICON_GAP + share + 2.0 * space::S2 + AMOUNT + beside.buttons);
+                (folder_within(detail, room), Some(room))
             }
-            None if still && entry.keys.is_empty() && entry.picks.is_empty() => {
-                let mark = icon.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
-                code_within(detail, &entry.code, u.name_beside(mark + beside.taken_by(entry)))
+            None if entry.keys.is_empty() && entry.picks.is_empty() => {
+                let room = u.name_beside(marked + beside.taken_by(entry));
+                (code_within(detail, &entry.code, room), Some(room))
             }
-            None => Cow::Borrowed(detail),
+            None => (Cow::Borrowed(detail), None),
         };
-        let words = (
-            title,
-            detail,
-            &*shown,
-            if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code },
-        );
+        let code = if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code };
+        // What is searched for has to be seen.
+        let shown = match room.filter(|_| !typed.trim().is_empty()) {
+            Some(room) => {
+                let font = if code == detail { type_::CODE } else { type_::HINT };
+                // What is still too long is cut off somewhere.
+                let whole = |words, font| if rune::text::advance(words, font) <= room { words } else { "" };
+                let seen = [whole(title, type_::STRONG), &entry.value, whole(&shown, font)];
+                let found = passage(detail, &seen, typed, room, font);
+                found.map_or(shown, Cow::Owned)
+            }
+            None => shown,
+        };
+        let words = (title, detail, &*shown, code);
         // The keys of a shortcut have a letter, and not its name.
         let typed = if !entry.keys.is_empty() && pages::only_keys(typed).is_some() { "" } else { typed };
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))

@@ -243,9 +243,41 @@ pub fn change_within(detail: &str, room: f32) -> Cow<'_, str> {
     format!("{}{TO}{}{rest}", cut(was, share(was, now)), cut(now, share(now, was))).into()
 }
 
+/// The part of a detail that says why a search found it, in this room: around the first word of the query that is
+/// in the detail, and in none of the texts that are `seen` anyway. None if there is no such word.
+pub fn passage(detail: &str, seen: &[&str], query: &str, room: f32, font: TextStyle) -> Option<String> {
+    let fits = |words: &str| rune::text::advance(words, font) <= room;
+    let place = |words: &str, asked: &str| crate::pages::marks(words, asked, 1).first().copied();
+    let unseen = |asked: &&str| !seen.iter().any(|words| place(words, asked).is_some());
+    let (from, to) = query.split_whitespace().filter(unseen).find_map(|asked| place(detail, asked))?;
+    let part = |from: usize, to: usize| {
+        let before = if from > 0 { "…" } else { "" };
+        match detail[from..to].trim_end_matches([' ', ',', '·']) {
+            words if to < detail.len() => format!("{before}{words}…"),
+            _ => format!("{before}{}", &detail[from..to]),
+        }
+    };
+    // Words, and the folders of a path.
+    let starts = detail[..from].char_indices().rev().filter_map(|(at, c)| match c {
+        ' ' => Some(at + 1),
+        '/' => Some(at),
+        _ => None,
+    });
+    let mut ends = detail[to..].match_indices([' ', '/']).map(|(at, _)| to + at).chain([detail.len()]);
+    let word = ends.clone().next().unwrap_or(detail.len());
+    // As much before it as there is room for, and then after it. Of a word that is too long, what was found.
+    let start = starts.chain([0]).take_while(|&start| fits(&part(start, word))).last();
+    let Some(start) = start else { return Some(format!("…{}", &detail[from..])) };
+    let mut end = word;
+    while let Some(next) = ends.next().filter(|&next| fits(&part(start, next))) {
+        end = next;
+    }
+    Some(part(start, end))
+}
+
 /// A setting row for an item of a list. Its detail comes from the machine and can be endless, so
 /// it stays on one line.
-/// `shown` is as much of the detail as there is room for: see [`parts_within`] and [`change_within`].
+/// `shown` is as much of the detail as there is room for: see [`parts_within`], [`change_within`] and [`passage`].
 /// `code` is the part of the detail that is a command, if any. Where that is all of it, only its letters tell.
 /// `icon` is [`ICON`] large, and `query` is what the list is searched for. A row that is `whole` is one control,
 /// which says itself what is written in it.

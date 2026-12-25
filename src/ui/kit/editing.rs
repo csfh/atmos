@@ -190,7 +190,7 @@ impl Editing {
 
     fn show(&self, u: &Ui, menu: &EditMenu, edit: &TextEdit) {
         let items = Edit::ALL.map(|does| {
-            let item = item(u, does.words(), does.can(edit, self.fixed), menu.on == Some(does));
+            let item = item(u, does.words(), u.p.t.text, does.can(edit, self.fixed), menu.on == Some(does));
             if !does.can(edit, self.fixed) {
                 return item;
             }
@@ -216,7 +216,7 @@ fn edge(p: Paint) -> El {
 }
 
 /// One line of the menu, `on` with the highlight.
-fn item(u: &Ui, (name, shortcut, key): (&str, &str, &str), can: bool, on: bool) -> El {
+fn item(u: &Ui, (name, shortcut, key): (&str, &str, &str), color: Color, can: bool, on: bool) -> El {
     let p = u.p;
     let item = row()
         .key(key)
@@ -229,7 +229,7 @@ fn item(u: &Ui, (name, shortcut, key): (&str, &str, &str), can: bool, on: bool) 
         .justify_between()
         .radius(p.corner(5.0))
         .disabled(!can)
-        .child(text(name).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden())
+        .child(text(name).key("name").font(type_::LABEL).color(color).a11y_hidden())
         .child(text(shortcut).key("shortcut").font(type_::HINT).color(p.t.text_secondary).a11y_hidden());
     if can { item.fill(if on { p.selected } else { Color::TRANSPARENT }).press(p.t.press) } else { item.opacity(0.5) }
 }
@@ -479,26 +479,31 @@ pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.context.as_ref()?;
     let one = |(i, (does, shortcut, offer, can)): (usize, &Offered)| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
-        let item = item(u, (does, *shortcut, &key), *can, false);
+        // In red, as the button of the question that it asks.
+        let danger = matches!(&offer, Offer::Press(act) if act.danger);
+        let color = if danger { u.p.danger_menu } else { u.p.t.text };
+        let item = item(u, (does, *shortcut, &key), color, *can, false);
         if !can {
             return item;
         }
-        item.focusable(true).focus_highlight(u.p.selected).on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
-            s.context = None;
-            match &offer {
-                Offer::Press(act) => (act.run)(s, tx),
-                Offer::Copy(text) => tx.copy(text.clone()),
-                Offer::Star(hub) => s.star_from_afar(*hub),
-                Offer::Move(hub, by) => s.move_favorite(*hub, *by),
-                Offer::MoveApp(id, to) => s.move_app(id, *to),
-                Offer::Pin(call) => s.run(call),
-                Offer::Level(lever, to) => {
-                    s.settle_nudge();
-                    s.set_level(lever, *to);
+        item.focusable(true).focus_highlight(if danger { u.p.danger_wash() } else { u.p.selected }).on_press_tx(
+            move |s: &mut AppState, tx: &mut Tx| {
+                s.context = None;
+                match &offer {
+                    Offer::Press(act) => (act.run)(s, tx),
+                    Offer::Copy(text) => tx.copy(text.clone()),
+                    Offer::Star(hub) => s.star_from_afar(*hub),
+                    Offer::Move(hub, by) => s.move_favorite(*hub, *by),
+                    Offer::MoveApp(id, to) => s.move_app(id, *to),
+                    Offer::Pin(call) => s.run(call),
+                    Offer::Level(lever, to) => {
+                        s.settle_nudge();
+                        s.set_level(lever, *to);
+                    }
+                    Offer::Type(lever, label) => s.ask_value(lever, label),
                 }
-                Offer::Type(lever, label) => s.ask_value(lever, label),
-            }
-        })
+            },
+        )
     };
     let mut items = Vec::new();
     for (i, offered) in menu.offers.iter().enumerate() {

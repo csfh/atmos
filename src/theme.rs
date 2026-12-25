@@ -152,6 +152,8 @@ pub struct Paint {
     pub warn_dot: Color,
     pub warn: Color,
     pub danger: Color,
+    /// The same on a menu, for what takes something away.
+    pub danger_menu: Color,
     /// The fill of a button that destroys something, and the ring of a field that is typed in though
     /// something is wrong with it. `danger` is for text, and pale in a muted theme.
     pub danger_fill: Color,
@@ -179,6 +181,9 @@ pub fn contrast(a: Color, b: Color) -> f32 {
     let (a, b) = (a.luminance() + 0.05, b.luminance() + 0.05);
     a.max(b) / a.min(b)
 }
+
+/// How strong the color of danger is behind words in it.
+const DANGER_WASH: f32 = 0.10;
 
 /// `over` on top of the opaque `under`, blended as the window does.
 pub fn laid(over: Color, under: Color) -> Color {
@@ -249,6 +254,11 @@ impl Paint {
     /// the groove. It is solid, so that it is the same on the knob.
     pub fn at_rest(&self) -> Color {
         laid(self.t.control_off, laid(self.groove, self.t.card))
+    }
+
+    /// The highlight in a menu of what takes something away.
+    pub fn danger_wash(&self) -> Color {
+        self.danger.alpha(DANGER_WASH)
     }
 
     /// Whether this is for high contrast, where everything has an edge that can be seen by itself.
@@ -338,6 +348,11 @@ impl Paint {
         // The one that says that atmosd is gone.
         let strip = laid(warn_dot.alpha(0.12), bg);
         let danger = status(0.71, 0.54, 0.16, 22.0);
+        let danger_menu = readable(
+            &[(menu, TEXT), (laid(danger.alpha(DANGER_WASH), menu), TEXT)],
+            (if dark { 0.71 } else { 0.54 }, 0.16, 22.0),
+            dark,
+        );
         let danger_fill = readable(&[(card, PART)], (0.54, 0.2, 25.0), dark);
 
         Self {
@@ -405,6 +420,7 @@ impl Paint {
             warn_dot,
             warn,
             danger,
+            danger_menu,
             danger_fill,
             on_danger: label(danger_fill, Color::WHITE),
             // Gray on a light card it would look switched off.
@@ -640,6 +656,9 @@ mod tests {
         on("ring", p.ring, 3.0, &["sidebar", "page", "card", "menu", "question", "strip"]);
         on("accent", p.accent, 3.0, &["page", "card", "field card"]);
         on("track", p.t.control_off, 3.0, &["card"]);
+        all.push(("danger on menu".into(), contrast(p.danger_menu, p.menu), 4.5));
+        let lit = laid(p.danger_wash(), p.menu);
+        all.push(("danger on its highlight".into(), contrast(p.danger_menu, lit), 4.5));
         for (name, fill, ink) in [("accent", p.accent, p.on_accent), ("danger", p.danger_fill, p.on_danger)] {
             let (hover, press) = p.shades(fill, ink);
             for (state, over) in [("", Color::TRANSPARENT), ("hovered ", hover), ("pressed ", press)] {

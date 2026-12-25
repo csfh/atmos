@@ -647,6 +647,11 @@ fn an_app_can_be_uninstalled() {
             continue;
         };
         assert_eq!(at + 1, does.len(), "what takes something away comes last: {does:?}");
+        let color = |i: usize| {
+            let end = format!("offer-{i}/name");
+            rt.elements().into_iter().find(|e| e.path.ends_with(&end)).and_then(|e| e.text_color).expect("no words")
+        };
+        assert!((0..at).all(|i| color(i) == color(0)) && color(at) != color(0), "only that is in red: {does:?}");
         press(&mut rt, &format!("offer-{at}"));
         assert!(rt.state.metrics.unsent.is_empty());
         let says = texts(&rt);

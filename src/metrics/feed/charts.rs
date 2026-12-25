@@ -2,7 +2,7 @@
 
 use super::Feed;
 use crate::metrics::Metric;
-use crate::metrics::history::{Chart, History};
+use atmos_metrics::{Chart, History};
 
 impl Feed {
     /// Has exactly these charts, as they were when they were last open.

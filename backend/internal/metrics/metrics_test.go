@@ -105,7 +105,7 @@ func TestTheRustSideIsUpToDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != rustgen.Source(metric.All(), metric.Actions()) {
-		t.Error("src/metrics/generated.rs is out of date: run `just build`")
+		t.Error("crates/metrics/src/generated.rs is out of date: run `just build`")
 	}
 }
 

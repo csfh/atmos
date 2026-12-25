@@ -9,9 +9,9 @@ use super::Feed;
 use super::requests::Work;
 #[cfg(test)]
 use crate::metrics::link;
-use crate::metrics::reading::{Reading, State};
-use crate::metrics::value::Value;
 use crate::metrics::{Action, Metric, Row};
+use atmos_metrics::Value;
+use atmos_metrics::{Reading, State};
 
 impl Feed {
     /// Lets a reading arrive as if atmosd had sent it.

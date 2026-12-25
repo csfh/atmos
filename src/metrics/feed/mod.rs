@@ -16,10 +16,10 @@ pub use service::Place;
 pub use undo::{End, To};
 
 use super::Metric;
-use super::history::{Chart, History};
 use super::link::{self, Link, News};
-use super::reading::Reading;
-use super::value::Value;
+use atmos_metrics::Reading;
+use atmos_metrics::Value;
+use atmos_metrics::{Chart, History};
 use requests::{Asked, Job};
 use undo::Made;
 

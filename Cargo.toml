@@ -15,7 +15,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-ciborium = "0.2"
+atmos-metrics = { path = "crates/metrics" }
 # Never called here. Rune reads pictures with it, and only PNG and JPEG on its own.
 image = { version = "0.25", default-features = false, features = ["webp"] }
 # A page is thousands of small pieces of memory. With this it is drawn about a sixth faster than with the one of glibc.

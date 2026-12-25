@@ -318,12 +318,21 @@ dependencies = [
 name = "atmos"
 version = "0.5.0"
 dependencies = [
- "ciborium",
+ "atmos-metrics",
  "image",
  "mimalloc",
  "rune",
  "rune-kit",
  "rustix 1.1.7",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "atmos-metrics"
+version = "0.0.0"
+dependencies = [
+ "ciborium",
  "serde",
  "serde_json",
 ]

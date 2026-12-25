@@ -11,7 +11,7 @@ import (
 )
 
 // Path is where the file goes, from the backend directory.
-const Path = "../src/metrics/generated.rs"
+const Path = "../crates/metrics/src/generated.rs"
 
 func Source(all []metric.Metric, actions []metric.Action) string {
 	var b strings.Builder

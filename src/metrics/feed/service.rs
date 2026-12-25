@@ -11,8 +11,8 @@ use super::Feed;
 use super::requests::{UNSENT, Work};
 use crate::metrics::Metric;
 use crate::metrics::link::{self, Link};
-use crate::metrics::reading::State;
 use crate::paths;
+use atmos_metrics::State;
 
 /// Where atmosd is and lives. Without a `state` directory it keeps no history.
 pub struct Place {

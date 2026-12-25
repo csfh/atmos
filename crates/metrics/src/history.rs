@@ -20,7 +20,7 @@ pub struct History {
 
 impl History {
     /// Whether it is as long as this chart.
-    pub(super) fn fits(&self, chart: &Chart) -> bool {
+    pub fn fits(&self, chart: &Chart) -> bool {
         (self.to - self.from - chart.span_ms).abs() < 1000
     }
 }
@@ -36,7 +36,7 @@ pub struct Chart {
 
 impl Chart {
     /// Seconds between asking for it again: about one step.
-    pub(super) fn every(&self) -> f64 {
+    pub fn every(&self) -> f64 {
         (self.span_ms as f64 / 1000.0 / f64::from(self.points.max(1))).clamp(10.0, 120.0)
     }
 }

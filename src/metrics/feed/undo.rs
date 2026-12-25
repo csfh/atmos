@@ -5,12 +5,12 @@ use std::time::{Duration, Instant};
 use super::Feed;
 use super::requests::Work;
 use crate::hub::Hub;
-use crate::metrics::call::Call;
 use crate::metrics::link;
-use crate::metrics::reading::Offered;
-use crate::metrics::value::Value;
 use crate::metrics::{Kind, Metric};
 use crate::state::Lever;
+use atmos_metrics::Call;
+use atmos_metrics::Offered;
+use atmos_metrics::Value;
 
 /// What a setting is to be.
 #[derive(Clone, PartialEq, Debug)]

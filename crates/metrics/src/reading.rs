@@ -122,7 +122,7 @@ impl Reading {
     }
 
     /// Whether it says the same, whenever each was read.
-    pub(super) fn same(&self, other: &Reading) -> bool {
+    pub fn same(&self, other: &Reading) -> bool {
         let Reading { state, reason, at: _, values, rows, options } = self;
         (state, reason, values, rows, options)
             == (&other.state, &other.reason, &other.values, &other.rows, &other.options)
@@ -135,7 +135,7 @@ impl Reading {
 
     /// Notes that atmosd is gone. What was read stays, and what it said about the rest is still the
     /// best there is to say. The reason is not of this reading: [`Feed::lost`] has it.
-    pub(super) fn lose(&mut self) {
+    pub fn lose(&mut self) {
         if self.state == State::Ok {
             self.state = State::Stale;
         }

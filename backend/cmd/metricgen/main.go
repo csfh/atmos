@@ -1,4 +1,4 @@
-// Command metricgen writes src/metrics/generated.rs. Run it from the backend directory.
+// Command metricgen writes crates/metrics/src/generated.rs. Run it from the backend directory.
 package main
 
 import (

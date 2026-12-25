@@ -1,5 +1,7 @@
 //! The colors of everything the window draws, made from a palette.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::color::hex;
@@ -166,7 +168,24 @@ impl Paint {
         }
     }
 
+    /// The one of this palette. Those that were made last are remembered: finding colors that can be read takes many
+    /// tries, and the window needs the same ones each time it is drawn.
     pub fn new(palette: Palette, high: bool, scale: f32) -> Self {
+        /// The window has one, and each theme to choose from another.
+        const MOST: usize = 64;
+        thread_local!(static MADE: RefCell<HashMap<u64, Paint>> = RefCell::default());
+        let mut hasher = DefaultHasher::new();
+        (palette, high, scale.to_bits()).hash(&mut hasher);
+        let made_from = hasher.finish();
+        MADE.with_borrow_mut(|made| {
+            if made.len() >= MOST && !made.contains_key(&made_from) {
+                made.clear();
+            }
+            *made.entry(made_from).or_insert_with(|| Self { made_from, ..Self::make(palette, high, scale) })
+        })
+    }
+
+    fn make(palette: Palette, high: bool, scale: f32) -> Self {
         let Palette { background: (l, c, h), foreground: (fg_l, fg_c, fg_h), accent: accent_tone } = palette;
         let dark = palette.dark();
         // Room for the sidebar below black, and for the page above white.
@@ -316,11 +335,7 @@ impl Paint {
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
             round: 1.0,
-            made_from: {
-                let mut hasher = DefaultHasher::new();
-                (palette, high, scale.to_bits()).hash(&mut hasher);
-                hasher.finish()
-            },
+            made_from: 0,
         }
     }
 

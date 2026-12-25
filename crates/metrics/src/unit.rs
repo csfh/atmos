@@ -63,7 +63,7 @@ pub fn whole(size: String) -> String {
 
 /// With a decimal up to 100, where it still tells something: `1.5 KB`, `250 MB`. Never with more
 /// than three digits, so that a reading keeps its width and the larger of two looks larger.
-pub(super) fn size(value: f64, thousand: f64) -> String {
+pub fn size(value: f64, thousand: f64) -> String {
     let (mut value, mut unit) = (value, "B");
     for larger in ["KB", "MB", "GB", "TB"] {
         // What rounds to 1000 is about one of the next.
@@ -104,7 +104,7 @@ pub fn span(seconds: f64) -> String {
 }
 
 /// How long ago a moment was, in Unix milliseconds.
-pub(super) fn since(moment: f64) -> String {
+pub fn since(moment: f64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64();
     let ago = now - moment / 1000.0;
     // One part is enough here.

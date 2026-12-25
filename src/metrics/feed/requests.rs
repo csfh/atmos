@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 use serde_json::{Value as Json, json};
 
 use super::Feed;
-use crate::metrics::call::Call;
 use crate::metrics::link;
-use crate::metrics::reading::State;
-use crate::metrics::value::Value;
 use crate::metrics::{Action, AtmosTrialsRow, Metric};
 use crate::pages;
+use atmos_metrics::Call;
+use atmos_metrics::State;
+use atmos_metrics::Value;
 
 /// Why something wasn't even asked for, while atmosd is gone and once it is back.
 pub const UNSENT: [&str; 2] = ["not connected to the Atmos service", "the Atmos service was not connected"];

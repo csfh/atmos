@@ -2,6 +2,9 @@ version := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml`
 goflags := "-trimpath -ldflags='-s -w -X github.com/csfh/atmos/backend/internal/protocol.Version=" + version + "'"
 # What releases are built in: an older glibc than any Omarchy has, and a linker for ARM.
 builder := "atmos-builder"
+own := "-C target-cpu=native"
+# Any processor of the last 15 years has what the second level of x86-64 asks for. ARM has it all from the start.
+level := "-C target-cpu=x86-64-v2"
 in_builder := 'docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos -e CARGO_HOME=/atmos/target/release-cargo'
 
 # Build the backend and the window.
@@ -19,9 +22,10 @@ backend:
 run *args: backend
     cargo run -- {{args}}
 
-# Install this build for the current user. `just install --as NAME` picks another command name.
+# Install this build for the current user. `just install --as NAME` picks another command name. It is made for the
+# processor of this machine, which draws a tenth faster than what goes for all of them.
 install *args: backend
-    cargo build --release
+    RUSTFLAGS="{{own}}" cargo build --release
     target/release/atmos install {{args}}
 
 # Everything that must pass. The Rust tests talk to bin/atmosd, so it is built first.
@@ -34,12 +38,12 @@ _go:
     cd backend && go vet ./... && go test -race ./...
 
 _rust:
-    cargo clippy --all-targets -- -D warnings
-    cargo test
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo test --workspace
 
 # How long each page takes to draw. `just bench sound` measures only that one.
 bench *page:
-    cargo bench --bench frames -- {{page}}
+    RUSTFLAGS="{{own}}" cargo bench --bench frames -- {{page}}
 
 # Build the archives of a release into dist/, for x86_64 and ARM. Needs Docker.
 package:
@@ -54,7 +58,7 @@ package:
 _record:
     rm -rf target/release-record/raw && mkdir -p target/release-cargo target/release-record/raw
     {{in_builder}} -e CARGO_TARGET_DIR=/atmos/target/release-record \
-        -e RUSTFLAGS=-Cprofile-generate=/atmos/target/release-record/raw \
+        -e RUSTFLAGS="{{level}} -C profile-generate=/atmos/target/release-record/raw" \
         {{builder}} cargo bench --profile dist --locked --target x86_64-unknown-linux-gnu --bench frames
     {{in_builder}} {{builder}} sh -c '"$(rustc --print target-libdir)"/../bin/llvm-profdata merge \
         -o target/release-record/drawing.profdata target/release-record/raw'
@@ -62,7 +66,7 @@ _record:
 _package arch goarch:
     mkdir -p dist/{{arch}}
     {{in_builder}} -e CARGO_TARGET_DIR=/atmos/target/release-build \
-        -e RUSTFLAGS=-Cprofile-use=/atmos/target/release-record/drawing.profdata \
+        -e RUSTFLAGS="{{ if arch == "x86_64" { level } else { "" } }} -C profile-use=/atmos/target/release-record/drawing.profdata" \
         {{builder}} cargo build --profile dist --locked --target {{arch}}-unknown-linux-gnu
     cp target/release-build/{{arch}}-unknown-linux-gnu/dist/atmos LICENSE README.md dist/{{arch}}/
     cd backend && CGO_ENABLED=0 GOOS=linux GOARCH={{goarch}} go build {{goflags}} -o ../dist/{{arch}}/atmosd ./cmd/atmosd

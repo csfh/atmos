@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "a8999e232115";
+pub const CATALOGUE: &str = "416f611c8b8f";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -87,6 +87,8 @@ pub enum Metric {
     BarPosition,
     /// `bar.visible`, a toggle
     BarVisible,
+    /// `bar.widgets`, a table
+    BarWidgets,
     /// `bar.width`, a level
     BarWidth,
     /// `battery.charge`, a timeseries
@@ -464,6 +466,7 @@ impl Metric {
         Metric::BarHeight,
         Metric::BarPosition,
         Metric::BarVisible,
+        Metric::BarWidgets,
         Metric::BarWidth,
         Metric::BatteryCharge,
         Metric::BatteryChargeLimit,
@@ -657,6 +660,7 @@ impl Metric {
             Metric::BarHeight => "bar.height",
             Metric::BarPosition => "bar.position",
             Metric::BarVisible => "bar.visible",
+            Metric::BarWidgets => "bar.widgets",
             Metric::BarWidth => "bar.width",
             Metric::BatteryCharge => "battery.charge",
             Metric::BatteryChargeLimit => "battery.charge_limit",
@@ -851,6 +855,7 @@ impl Metric {
             Metric::BarHeight => Kind::Level,
             Metric::BarPosition => Kind::Choice,
             Metric::BarVisible => Kind::Toggle,
+            Metric::BarWidgets => Kind::Table,
             Metric::BarWidth => Kind::Level,
             Metric::BatteryCharge => Kind::Timeseries,
             Metric::BatteryChargeLimit => Kind::Toggle,
@@ -1400,6 +1405,7 @@ pub enum Action {
     AudioTest,
     AudioTestMicrophone,
     BarRestart,
+    BarSetWidget,
     BluetoothConnect,
     BluetoothDisconnect,
     BluetoothForget,
@@ -1496,6 +1502,7 @@ impl Action {
         Action::AudioTest,
         Action::AudioTestMicrophone,
         Action::BarRestart,
+        Action::BarSetWidget,
         Action::BluetoothConnect,
         Action::BluetoothDisconnect,
         Action::BluetoothForget,
@@ -1592,6 +1599,7 @@ impl Action {
             Action::AudioTest => "audio.test",
             Action::AudioTestMicrophone => "audio.test_microphone",
             Action::BarRestart => "bar.restart",
+            Action::BarSetWidget => "bar.set_widget",
             Action::BluetoothConnect => "bluetooth.connect",
             Action::BluetoothDisconnect => "bluetooth.disconnect",
             Action::BluetoothForget => "bluetooth.forget",
@@ -1685,6 +1693,7 @@ impl Action {
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
             Action::AppsUninstall => &[("id", "text", true)],
             Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
+            Action::BarSetWidget => &[("id", "text", true), ("on", "flag", true)],
             Action::BluetoothConnect => &[("address", "text", true)],
             Action::BluetoothDisconnect => &[("address", "text", true)],
             Action::BluetoothForget => &[("address", "text", true)],
@@ -1868,6 +1877,20 @@ pub struct AudioProgramsRow {
 
 impl Row for AudioProgramsRow {
     const METRIC: Metric = Metric::AudioPrograms;
+}
+
+/// A row of `bar.widgets`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct BarWidgetsRow {
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub replaces: String,
+    pub on: bool,
+}
+
+impl Row for BarWidgetsRow {
+    const METRIC: Metric = Metric::BarWidgets;
 }
 
 /// A row of `bluetooth.devices`.

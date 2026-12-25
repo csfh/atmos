@@ -1,0 +1,8 @@
+[
+  {"id": "omarchy.clock", "name": "Clock", "description": "", "firstParty": true, "sourceDir": "/usr/share/omarchy/shell/plugins/bar/widgets", "barWidget": {"description": "Date/time label with a calendar popup"}, "barWidgetPath": "/usr/share/omarchy/shell/plugins/bar/widgets/Clock.qml"},
+  {"id": "omarchy.dock", "name": "Dock", "description": "A dock", "firstParty": true, "sourceDir": "/usr/share/omarchy/shell/plugins/dock", "barWidget": null, "barWidgetPath": null},
+  {"id": "omarchy.media", "name": "Media", "description": "Now playing", "firstParty": true, "sourceDir": "/usr/share/omarchy/shell/plugins/media", "barWidget": {}, "barWidgetPath": "/usr/share/omarchy/shell/plugins/media/Widget.qml"},
+  {"id": "omarchy.spacer", "name": "Spacer", "description": "", "firstParty": true, "sourceDir": "/usr/share/omarchy/shell/plugins/bar/widgets", "barWidget": {"description": "Configurable blank space"}, "barWidgetPath": "/usr/share/omarchy/shell/plugins/bar/widgets/Spacer.qml"},
+  {"id": "omarchy.workspaces", "name": "Workspaces", "description": "", "firstParty": true, "sourceDir": "/usr/share/omarchy/shell/plugins/bar/widgets", "barWidget": {"description": "Workspace number indicators"}, "barWidgetPath": "/usr/share/omarchy/shell/plugins/bar/widgets/Workspaces.qml"},
+  {"id": "user.workspaces", "name": "My Workspaces", "description": "", "firstParty": false, "sourceDir": "/home/user/.config/omarchy/plugins/user.workspaces", "barWidget": {"description": "Workspace number indicators"}, "barWidgetPath": "/home/user/.config/omarchy/plugins/user.workspaces/Workspaces.qml"}
+]

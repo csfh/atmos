@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -41,38 +40,19 @@ func init() {
 
 // clockFormat reads a setting of the first clock on the bar, in the order that Omarchy looks for it.
 func clockFormat(h *Host, key string) (string, error) {
-	var file struct {
-		Bar struct {
-			Layout map[string]json.RawMessage
-		}
-	}
-	text, err := h.Text(h.Home(shellConfig))
-	if err == nil && strings.TrimSpace(text) == "" {
-		text, err = h.Text(shellDefaults)
-	}
+	there, err := onBar(h)
 	if err != nil {
 		return "", err
 	}
-	if err := json.Unmarshal([]byte(text), &file); err != nil {
-		return "", fmt.Errorf("~/%s: %w", shellConfig, err)
-	}
-	for _, section := range barSections {
-		var widgets []json.RawMessage
-		_ = json.Unmarshal(file.Bar.Layout[section], &widgets)
-		for _, widget := range widgets {
-			var id string
-			var has map[string]any
-			if json.Unmarshal(widget, &id) != nil && json.Unmarshal(widget, &has) == nil {
-				id, _ = has["id"].(string)
-			}
-			if id != barClock {
-				continue
-			}
-			if format, _ := has[key].(string); format != "" {
-				return format, nil
-			}
-			return clockFormats[key][0], nil
+	for _, widget := range there {
+		if widget.ID != barClock {
+			continue
 		}
+		var format string
+		if _ = json.Unmarshal(widget.Settings[key], &format); format != "" {
+			return format, nil
+		}
+		return clockFormats[key][0], nil
 	}
 	return "", Absent("the bar has no clock")
 }

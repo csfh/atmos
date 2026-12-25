@@ -255,6 +255,9 @@ page! { BAR
         Item::Note(MOVE_APPS),
         list(&[M::DockPinned, M::AppsInstalled, M::DockApps], lists::docked, "No apps in the dock").item(),
     ]
+    "Widgets on the bar" [
+        list(&[M::BarWidgets], lists::widgets, "No widgets").find("Search widgets").heads("Widget", Switches("On the bar")).item(),
+    ]
     "Troubleshooting" [
         run(Action::BarRestart, "Restart the bar and dock", "Also restarts notifications and the wallpaper. Your programs keep running.", "Restart").item(),
     ]
@@ -670,7 +673,7 @@ page! { DIAGNOSTICS
 
 page! { CHANGES
     "Recent changes" [
-        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").kept().item(),
+        list(&[M::AtmosChanges, M::DisplaysConnected, M::AgentsInstalled, M::AppsStartup, M::AppsInstalled, M::BarWidgets, M::HooksScripts], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").kept().item(),
     ]
     "Undo" [
         run(Action::AtmosReset, "Undo all changes", "Lists everything Atmos has changed, and asks before undoing it. Opens in a terminal window.", "Review").item(),

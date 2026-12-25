@@ -6,8 +6,8 @@ use super::changes::bare;
 use super::{entries, storage};
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, Call, EnvironmentVariablesRow, HooksScriptsRow,
-    Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State,
+    Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
+    HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State,
 };
 use crate::pages::{Button, Does, Entry, Mark, Pick};
 use crate::state::{AppState, Field};
@@ -95,6 +95,45 @@ pub fn docked(s: &AppState) -> Vec<Entry> {
         Entry { moves: true, tells, ..entry.button(Button::run("Remove", remove)) }
     });
     std::iter::once(add).chain(rows).collect()
+}
+
+/// What there is for the bar, whether it comes with Omarchy or was added.
+pub fn widgets(s: &AppState) -> Vec<Entry> {
+    entries(s, |r: BarWidgetsRow| {
+        let flip = Call::new(Action::BarSetWidget).with("id", r.id.clone()).with("on", !r.on);
+        let about = match widget_about(&r.id) {
+            _ if !r.replaces.is_empty() => format!("Replaces the widget {}", r.replaces),
+            Some(about) => about.into(),
+            None => r.about.trim_end_matches('.').into(),
+        };
+        Entry::new(r.id, r.name).about(about).switch("On the bar", r.on, flip)
+    })
+}
+
+/// What a widget of Omarchy shows, where its own words for that are for those who build them.
+fn widget_about(id: &str) -> Option<&'static str> {
+    Some(match id.strip_prefix("omarchy.")? {
+        "agents" => "Usage and limits of your AI subscriptions",
+        "audio" => "Volume, output device, and the volume of each program",
+        "bluetooth" => "Bluetooth devices, to connect and disconnect",
+        "camera" => "Picture settings, while a supported camera is in use",
+        "clock" => "Time and date, with a calendar",
+        "dropbox" => "Storage usage and recently synced files",
+        "elsewhen" => "Time in other cities",
+        "indicators" => "Icons for Do Not Disturb, night light, recordings, and more",
+        "keyboard-layout" => "Current keyboard layout",
+        "media" => "What is playing, with playback controls",
+        "menu" => "Opens the Omarchy menu",
+        "microphone" => "Whether the microphone is muted",
+        "mv7plus" => "Microphone settings, while a Shure MV7+ is connected",
+        "network" => "Wi-Fi networks and the connection",
+        "system-update" => "Shows when an update of Omarchy is available",
+        "tailscale" => "Tailscale connection and your other machines",
+        "tray" => "Icons of programs that run in the background",
+        "weather" => "Current weather, with a forecast",
+        "workspaces" => "Workspaces by number",
+        _ => return None,
+    })
 }
 
 /// A package's version without its epoch: `7.3.10-4` for `1:7.3.10-4`.

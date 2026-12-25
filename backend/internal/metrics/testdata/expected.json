@@ -37,6 +37,7 @@
   "bar.height": {"values":{"":30}},
   "bar.position": {"values":{"":"bottom"}},
   "bar.visible": {"values":{"":true}},
+  "bar.widgets": {"rows":[{"about":"Date/time label with a calendar popup","id":"omarchy.clock","name":"Clock","on":true,"replaces":""},{"about":"Now playing","id":"omarchy.media","name":"Media","on":false,"replaces":""},{"about":"Workspace number indicators","id":"user.workspaces","name":"My Workspaces","on":false,"replaces":"Workspaces"},{"about":"Workspace number indicators","id":"omarchy.workspaces","name":"Workspaces","on":false,"replaces":""}]},
   "bar.width": {"values":{"":34}},
   "battery.charge": {"values":{"":81}},
   "battery.charge_limit": {"values":{"":true}},

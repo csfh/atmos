@@ -625,6 +625,25 @@ $ omarchy-dock unpin org.x.Paint
 logs: Paint
 $ omarchy-dock pinned gone org.x.Paint
 
+## bar.set_widget [id:omarchy.clock on:false]
+logs: Clock: Off
+$ omarchy-plugin-disable omarchy.clock
+/home/user/.local/state/atmos/widgets.json
+  +{"omarchy.clock":{"section":"centerEnd","index":0,"settings":{"format":"ddd d MMM h:mm AP"}}}
+
+## bar.set_widget [id:omarchy.clock on:true]
+logs: Clock: On
+
+## bar.set_widget [id:omarchy.media on:true]
+logs: Media: On
+$ omarchy-plugin-enable omarchy.media
+
+## bar.set_widget [id:omarchy.spacer on:false]
+refused: there is no widget omarchy.spacer
+
+## bar.set_widget [id:--help on:true]
+refused: there is no widget --help
+
 ## bluetooth.scan []
 says: Found one device. It stays in the list for 30 seconds.
 $ bluetoothctl --timeout 12 scan on

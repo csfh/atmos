@@ -398,6 +398,7 @@ impl Call {
         Some(match self.action {
             Action::AgentsConnect
             | Action::AppsSetStartup
+            | Action::BarSetWidget
             | Action::NetworkVpn
             | Action::DisplaysSetMode
             | Action::DisplaysSetScale

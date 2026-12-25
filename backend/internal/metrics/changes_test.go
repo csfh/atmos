@@ -59,6 +59,8 @@ var changes = []change{
 	{"apps.set_startup", args{"id": "firefox", "on": true}}, {"apps.set_startup", args{"id": "notes", "on": false}},
 	{"apps.set_startup", args{"id": "tray", "on": true}}, {"apps.set_startup", args{"id": "keyring", "on": false}},
 	{"dock.pin", args{"id": "firefox"}}, {"dock.pin", args{"id": "firefox", "at": 1.0}}, {"dock.pin", args{"id": "gone", "at": 0.0}}, {"dock.unpin", args{"id": "org.x.Paint"}}, {"dock.move", args{"id": "org.x.Paint", "at": 1.0}},
+	{"bar.set_widget", args{"id": "omarchy.clock", "on": false}}, {"bar.set_widget", args{"id": "omarchy.clock", "on": true}}, {"bar.set_widget", args{"id": "omarchy.media", "on": true}},
+	{"bar.set_widget", args{"id": "omarchy.spacer", "on": false}}, {"bar.set_widget", args{"id": "--help", "on": true}},
 	{"bluetooth.scan", args{}}, {"bluetooth.pair", args{"address": "00:00:00:00:00:04"}}, {"bluetooth.connect", args{"address": "00:00:00:00:00:01"}},
 	{"bluetooth.disconnect", args{"address": "00:00:00:00:00:02"}}, {"bluetooth.forget", args{"address": "00:00:00:00:00:01"}},
 	{"capture.record", args{"fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}},

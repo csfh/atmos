@@ -733,20 +733,40 @@ fn many_equal_memory_modules_are_one_row() {
 
 /// What is on or off is told by what was done, and goes back by the opposite, while it still is so.
 #[test]
+fn a_widget_says_what_it_shows() {
+    let mut s = AppState::default();
+    let row = |id: &str, about: &str, replaces: &str| json!({"id": id, "name": "", "about": about, "replaces": replaces, "on": true});
+    let rows = [
+        row("omarchy.clock", "Date/time label", ""),
+        row("omarchy.new", "Something new.", ""),
+        row("me.clock", "Date/time label", "Clock"),
+        row("me.shelf", "Holds files.", ""),
+    ];
+    s.metrics.put(Metric::BarWidgets, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    let said: Vec<_> = widgets(&s).into_iter().map(|e| e.detail).collect();
+    assert_eq!(said, ["Time and date, with a calendar", "Something new", "Replaces the widget Clock", "Holds files"]);
+}
+
+#[test]
 fn what_was_switched_can_be_switched_back() {
     let mut s = AppState::default();
     let app = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "command": "", "comment": "", "source": "", "icon": "", "on": on, "at_login": on});
     let row = |id: i32, name: &str, now: &str| json!({"id": id.to_string(), "name": name, "now": now, "at": id});
     let agent = |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "connected": on, "icon": "", "can_connect": true});
+    let widget =
+        |id: &str, name: &str, on: bool| json!({"id": id, "name": name, "about": "", "replaces": "", "on": on});
     let hook = |path: &str, on: bool| json!({"path": path, "name": "20-show.sh", "event": "font-set", "on": on});
     for (metric, rows) in [
         (Metric::AgentsInstalled, vec![agent("grok", "Grok", false), agent("pi", "Pi", false)]),
         (Metric::AppsStartup, vec![app("tray", "Tray", true), app("a", "Twice", true), app("b", "Twice", true)]),
         (Metric::AppsInstalled, vec![app("firefox", "Firefox", false), app("tray", "Tray", true)]),
         (Metric::HooksScripts, vec![hook("font-set.d/20-show.sh.sample", false)]),
+        (Metric::BarWidgets, vec![widget("omarchy.clock", "Clock", false)]),
         (
             Metric::AtmosChanges,
             vec![
+                row(11, "bar.set_widget", "Clock: Off"),
+                row(10, "bar.set_widget", "Gone: On"),
                 row(9, "agents.connect", "Grok: Off"),
                 row(8, "agents.connect", "Grok: On"),
                 // Somebody has disconnected it since.
@@ -771,6 +791,8 @@ fn what_was_switched_can_be_switched_back() {
         .map(|e| format!("{} | {} | {}", e.title, e.detail, e.buttons.first().map(back).unwrap_or_default()))
         .collect();
     let want = [
+        r#"Bar: Removed from the bar | Clock | {"id":"omarchy.clock","on":true}"#,
+        "Bar: Added to the bar | Gone | ",
         r#"Agentic: Disconnected | Grok | {"id":"grok","on":true}"#,
         "Agentic: Connected | Grok · undone | ",
         "Agentic: Connected | Pi | ",

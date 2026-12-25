@@ -200,6 +200,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::AppearanceRemoveWallpaper => (Hub::Appearance, "Wallpaper removed"),
         A::AppsAddWeb => (Hub::Applications, "Web app added"),
         A::AppsSetStartup => (Hub::Applications, "Starts at login"),
+        A::BarSetWidget => (Hub::Bar, "On the bar"),
         A::BluetoothForget => (Hub::Bluetooth, "Forgotten"),
         A::BluetoothPair => (Hub::Bluetooth, "Paired"),
         A::DisplaysArrange => (Hub::Displays, "Arrangement"),

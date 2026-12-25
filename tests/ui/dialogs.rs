@@ -4,7 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
-    SMALL, app, asked, key, long_reason, machine, press, rect_of, settle, single, spoken, text_size, texts, write,
+    SMALL, app, asked, key, long_reason, machine, plain, press, rect_of, settle, single, spoken, text_size, texts,
+    write,
 };
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Dialog, Overlay, Step, Target};
@@ -792,6 +793,37 @@ fn adding_a_variable_says_what_it_replaces() {
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.find("dialog-accept").is_some() && !replaces(&rt) && !says(&rt, "Replace"));
+}
+
+/// A web app needs a name and an address, and what is wrong with one of them is said below it.
+#[test]
+fn a_web_app_is_added_by_its_address() {
+    let mut rt = app(machine(Hub::Applications), (1040.0, 720.0));
+    rt.poll = Some(atmos::live::poll);
+    press(&mut rt, "apps.add_web button");
+    write(&mut rt, "Calendar");
+    key(&mut rt, Key::Enter);
+    let focused = |rt: &Runtime<AppState>, name: &str| rt.state.fields[&format!("dialog-{name}")].focused;
+    assert!(rt.state.metrics.unsent.is_empty() && focused(&rt, "address"));
+    write(&mut rt, "ftp://example.com");
+    key(&mut rt, Key::Enter);
+    let value = json!({"name": "Calendar", "address": "ftp://example.com"});
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.add_web", "value": value}));
+    let answers = [
+        ("the website address has to start with https:// or http://", "address"),
+        ("there is already an app called Calendar", "name"),
+        ("the name can't contain /", "name"),
+    ];
+    for (n, (why, about)) in (1..).zip(answers) {
+        rt.state.metrics.answer(1_000_000 + n, Err(why.into()));
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(&mut rt);
+        assert!(focused(&rt, about), "{why}: {:?}", texts(&rt));
+        assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())), "{:?}", texts(&rt));
+        press(&mut rt, "dialog-accept");
+        asked(&mut rt);
+    }
 }
 
 /// Saving under the name of a profile that is there updates that one, and says so first.

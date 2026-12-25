@@ -86,7 +86,8 @@ func (e entry) starts(h *Host) bool {
 	return true
 }
 
-var desktopShape = regexp.MustCompile(`^[\w][\w .@+-]*$`)
+// Without a comma: see idsIn.
+var desktopShape = regexp.MustCompile(`^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .@+&'()!-]*$`)
 
 func desktopID(id string) error {
 	if !desktopShape.MatchString(id) {

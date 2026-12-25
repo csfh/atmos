@@ -552,6 +552,10 @@ $ muse mcp remove atmos --user
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect -- gtk-launch firefox
 
+## apps.add_web [address:example.com/calendar name:Kalender für uns]
+logs: Kalender für uns
+$ omarchy-webapp-install Kalender für uns https://example.com/calendar
+
 ## apps.uninstall [id:firefox]
 says: Confirm in the terminal window that opens.
 $ systemd-run --user --quiet --collect -- omarchy-launch-floating-terminal-with-presentation sudo pacman -Rns firefox
@@ -1342,6 +1346,15 @@ refused: "--help" is not the name of an app
 
 ## dock.move [at:0 id:firefox]
 refused: firefox is not in the dock any more
+
+## apps.add_web [address:example.com name:Mail]
+refused: there is already an app called Mail
+
+## apps.add_web [address:example.com name:a/b]
+refused: the name can't contain /
+
+## apps.add_web [address:file:///etc/passwd name:New]
+refused: the website address has to start with https:// or http://
 
 ## apps.open [id:../x]
 refused: "../x" is not the name of an app

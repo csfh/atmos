@@ -221,6 +221,7 @@ const ALSO: &[(&str, &str)] = &[
         "list apps.startup",
         "autostart startup boot apps programs login items start run login automatically opens by itself",
     ),
+    ("apps.add_web", "install website site shortcut pwa launcher url"),
     ("list software.packages", "uninstall remove apps programs delete"),
     // Admin
     ("system.hostname", "computer device name rename change"),

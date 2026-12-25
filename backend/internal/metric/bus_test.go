@@ -173,6 +173,15 @@ func TestAServiceIsToldByWhatItIsFor(t *testing.T) {
 		var v dbus.Variant
 		return b.call(s, "/it", "org.freedesktop.DBus.Properties.Get", &v, "a", "b")
 	}
+	folders := unitFolders
+	defer func() { unitFolders = folders }()
+	unitFolders = []string{t.TempDir()}
+	if err := ask("org.bluez"); err == nil || err.Error() != "the Bluetooth service is not installed" {
+		t.Errorf("one that isn't installed: %v", err)
+	}
+	if err := os.WriteFile(unitFolders[0]+"/bluetooth.service", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	err := ask("org.bluez")
 	if err == nil || err.Error() != "the Bluetooth service is not running" || Code(err) != string(Unavailable) {
 		t.Errorf("one that isn't there: %v", err)

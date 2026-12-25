@@ -1,9 +1,9 @@
 //! What a setting waits for, what it lacks, and when it has no effect.
 
 use super::hubs::{KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS};
-use super::{Found, absent};
+use super::{Button, Found, absent};
 use crate::hub::Hub;
-use crate::metrics::{Action, DisplaysConnectedRow, InputDevicesRow, Metric, State};
+use crate::metrics::{Action, Call, DisplaysConnectedRow, InputDevicesRow, Metric, State};
 use crate::state::AppState;
 
 /// What to do first, for a setting that has no effect as others are now.
@@ -253,13 +253,25 @@ fn sleepless(s: &AppState, metric: Metric) -> &'static str {
     }
 }
 
+/// What starts the service that a setting is read from, if that is all it lacks.
+pub fn starts(reason: &str) -> Option<Button> {
+    let unit = match reason.strip_suffix(" is not running")? {
+        "the Bluetooth service" => "bluetooth.service",
+        "NetworkManager" => "NetworkManager.service",
+        "the power profile service" => "power-profiles-daemon.service",
+        "the battery service" => "upower.service",
+        _ => return None,
+    };
+    Some(Button::run("Start service", Call::new(Action::ServicesStart).with("name", unit).with("user", false)))
+}
+
 /// What to do first, for an action that can only fail as things are now.
 pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
     let off = |radio| s.metrics.flag(radio) == Some(false);
     let on = |mute| s.metrics.flag(mute) == Some(true);
     let silent = |volume| s.metrics.number(volume) == Some(0.0);
     // It is there in all other cases, as far as anyone knows.
-    let lacks = |radio, what: &str| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.ends_with(what));
+    let lacks = |radio, what: &str| s.metrics.get(radio).reason.as_deref().is_some_and(|why| why.contains(what));
     let without = |radio| lacks(radio, " adapter");
     let cannot = |metric| s.metrics.get(metric).state == State::Unavailable;
     let no_microphone = || has_no(s, Metric::AudioMicrophoneMuted, "microphone");
@@ -273,13 +285,11 @@ pub fn action_waits_for(s: &AppState, action: Action) -> Option<&'static str> {
         {
             Some("Needs a Bluetooth adapter.")
         }
-        Action::NetworkWifiScan | Action::NetworkWifiJoin
-            if lacks(Metric::NetworkWifi, "NetworkManager is not running") =>
-        {
+        Action::NetworkWifiScan | Action::NetworkWifiJoin if lacks(Metric::NetworkWifi, "NetworkManager is not ") => {
             Some("Needs NetworkManager to be running.")
         }
         Action::BluetoothScan | Action::BluetoothPair | Action::BluetoothConnect
-            if lacks(Metric::BluetoothPowered, "the Bluetooth service is not running") =>
+            if lacks(Metric::BluetoothPowered, "the Bluetooth service is not ") =>
         {
             Some("Needs the Bluetooth service to be running.")
         }

@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
@@ -227,7 +230,7 @@ func (b *bus) call(s Service, path, method string, into any, args ...any) error 
 	if errors.As(err, &problem) {
 		switch strings.TrimPrefix(problem.Name, "org.freedesktop.DBus.Error.") {
 		case "ServiceUnknown", "NameHasNoOwner":
-			return Absent(s.called() + " is not running")
+			return s.gone()
 		case "UnknownObject":
 			return Absent(s.called() + " has nothing about this")
 		case "AccessDenied":
@@ -243,21 +246,36 @@ func (b *bus) call(s Service, path, method string, into any, args ...any) error 
 	return fmt.Errorf("%s: %w", s.called(), err)
 }
 
-// called is what people know a service as. Its name on the bus is an address.
+// services are what people know those of the system as, whose names on the bus are addresses, and their units.
+var services = map[Service]struct{ called, unit string }{
+	"org.bluez":                            {"the Bluetooth service", "bluetooth.service"},
+	"org.freedesktop.NetworkManager":       {"NetworkManager", "NetworkManager.service"},
+	"org.freedesktop.UDisks2":              {"the disk service", "udisks2.service"},
+	"org.freedesktop.UPower":               {"the battery service", "upower.service"},
+	"org.freedesktop.UPower.PowerProfiles": {"the power profile service", "power-profiles-daemon.service"},
+}
+
+// unitFolders are where the units of the system are.
+var unitFolders = []string{"/etc/systemd/system", "/usr/lib/systemd/system"}
+
 func (s Service) called() string {
-	switch s {
-	case "org.bluez":
-		return "the Bluetooth service"
-	case "org.freedesktop.NetworkManager":
-		return "NetworkManager"
-	case "org.freedesktop.UDisks2":
-		return "the disk service"
-	case "org.freedesktop.UPower":
-		return "the battery service"
-	case "org.freedesktop.UPower.PowerProfiles":
-		return "the power profile service"
+	if known, ok := services[s]; ok {
+		return known.called
 	}
 	return string(s)
+}
+
+// gone is why nobody answers for a service. The window offers to start one that isn't running.
+func (s Service) gone() error {
+	known, ok := services[s]
+	there := func(folder string) bool {
+		_, err := os.Stat(filepath.Join(folder, known.unit))
+		return err == nil
+	}
+	if ok && !slices.ContainsFunc(unitFolders, there) {
+		return Absent(known.called + " is not installed")
+	}
+	return Absent(s.called() + " is not running")
 }
 
 func (s Service) silent() error { return errors.New(s.called() + " did not answer") }

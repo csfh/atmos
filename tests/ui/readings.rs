@@ -312,6 +312,61 @@ fn what_is_not_there_is_said_plainly() {
     }
 }
 
+/// Where a service isn't running there is what starts it, once for all that need it, and where it isn't installed
+/// there is not.
+#[test]
+fn a_service_that_does_not_run_can_be_started_where_it_is_missed() {
+    let cases: [(Hub, &[Metric], &str, &str, &str); 4] = [
+        (
+            Hub::Bluetooth,
+            &[Metric::BluetoothPowered],
+            "bluetooth.powered",
+            "the Bluetooth service",
+            "bluetooth.service",
+        ),
+        (Hub::Network, &[Metric::NetworkWifi], "network.wifi", "NetworkManager", "NetworkManager.service"),
+        (
+            Hub::Power,
+            &[Metric::PowerProfile],
+            "power.profile",
+            "the power profile service",
+            "power-profiles-daemon.service",
+        ),
+        (
+            Hub::Power,
+            &[Metric::BatteryState, Metric::BatteryTimeLeft],
+            "missing battery.state",
+            "the battery service",
+            "upower.service",
+        ),
+    ];
+    for (hub, metrics, key, service, unit) in cases {
+        for width in [480.0, 1040.0] {
+            let shown = |reason: String| {
+                let mut s = machine(hub);
+                for metric in metrics {
+                    let gone = Reading { reason: Some(reason.clone()), ..reading(State::Unavailable, []) };
+                    s.metrics.put(*metric, gone);
+                }
+                app(s, (width, 1600.0))
+            };
+            let button = format!("{key} start");
+            let has = |rt: &Runtime<AppState>| rt.elements().iter().filter(|e| e.path.ends_with(&button)).count();
+            assert_eq!(has(&shown(format!("{service} is not installed"))), 0, "{unit}");
+
+            let mut rt = shown(format!("{service} is not running"));
+            assert_eq!(has(&rt), 1, "{unit}");
+            press(&mut rt, &button);
+            let call = asked(&mut rt).to_string();
+            assert!(call.contains("services.start") && call.contains(unit) && call.contains("false"), "{call}");
+            rt.state.metrics.answer(1_000_001, Err("it was not allowed".into()));
+            rt.invalidate();
+            settle(&mut rt);
+            assert!(texts(&rt).iter().any(|t| t.contains("not allowed")), "{unit}: {:?}", texts(&rt));
+        }
+    }
+}
+
 /// A setting that isn't there says why, and not what it would do.
 #[test]
 fn a_missing_setting_leaves_out_its_hint() {

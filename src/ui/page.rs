@@ -144,7 +144,7 @@ fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
                     },
                     false => format!("{labels}: {reason}."),
                 };
-                let line = note_row(u.p, &key, &told);
+                let line = stopped_row(u, &key, labels, reason).unwrap_or_else(|| note_row(u.p, &key, &told));
                 gathered.push(if sought.is_some() { line.fill(u.p.selected) } else { line });
             }
             continue;
@@ -432,6 +432,15 @@ fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(Whi
     if alert { row.fill(p.warn_dot.alpha(0.12)) } else { row }
 }
 
+/// A setting whose service isn't running, with what starts that.
+fn stopped_row(u: &Ui, key: &str, label: &str, reason: &str) -> Option<El> {
+    let button = pages::starts(reason)?;
+    let progress = Progress::of(u, [button.key()]);
+    let hint = format!("{} Asks for your password.", sentence(&pages::capital(reason)));
+    let control = press(u, &format!("{key} start"), label, &button, Weight::Plain).description(progress.about(&hint));
+    Some(setting_row(u.p, key, label, &hint, &progress, control))
+}
+
 /// A setting with the control for its kind, or its value when it can't be changed.
 pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let (s, p, key) = (u.s, u.p, metric.name());
@@ -462,6 +471,10 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
                 (None, Some(true)) => return skeleton_row(u, metric, label, hint),
                 (None, _) => {}
             }
+        }
+        let stopped = now.reason.as_ref().filter(|_| now.state == State::Unavailable);
+        if let Some(row) = stopped.and_then(|reason| stopped_row(u, key, label, reason)) {
+            return row;
         }
         let remark = remark.unwrap_or_else(|| "The Atmos service sent no value".into());
         // What it would do is of no use then, and would take the room of why it can't.

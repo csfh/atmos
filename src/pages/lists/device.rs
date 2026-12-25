@@ -14,7 +14,7 @@ pub fn sounding(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AudioProgramsRow| {
         let slide =
             Slide { label: "", lever: Lever::of(Metric::AudioVolume, &r.name), value: Some(r.volume), none: "" };
-        Entry { slide: Some(slide), ..Entry::new(r.name.clone(), r.name) }
+        Entry { slide: Some(slide), ..Entry::new(r.name.clone(), r.name).mark(Mark::App(r.icon)) }
     })
 }
 

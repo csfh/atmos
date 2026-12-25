@@ -880,7 +880,7 @@ fn a_program_has_a_volume_of_its_own() {
     s.metrics.put(Metric::AudioPrograms, playing(json!([])));
     let mut rt = app(s, (1040.0, 1200.0));
     assert!(texts(&rt).contains(&"No programs are playing sound".into()));
-    let more = json!([{"name": "Firefox", "volume": 80}, {"name": "mpv", "volume": 35}]);
+    let more = json!([{"name": "Firefox", "volume": 80, "icon": ""}, {"name": "mpv", "volume": 35, "icon": ""}]);
     rt.state.metrics.put(Metric::AudioPrograms, playing(more));
     rt.invalidate();
     settle(&mut rt);
@@ -911,7 +911,7 @@ fn a_program_has_a_volume_of_its_own() {
 fn a_long_name_stays_beside_its_slider() {
     let names =
         ["mpv", "com.example.unbreakable.application.identifier.without.spaces.Player", &"Long name ".repeat(12)];
-    let rows = names.map(|name| json!({"name": name, "volume": 40})).to_vec();
+    let rows = names.map(|name| json!({"name": name, "volume": 40, "icon": ""})).to_vec();
     for width in [1040.0, 560.0, 480.0] {
         let mut s = machine(Hub::Sound);
         s.metrics.put(Metric::AudioPrograms, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
@@ -920,6 +920,9 @@ fn a_long_name_stays_beside_its_slider() {
         for name in names {
             let (label, slider) = (row(name, " label"), rt.find(&format!("audio.volume {name}-slider")).unwrap());
             assert_eq!(row(name, "")[3], row("mpv", "")[3], "{width}: {name}");
+            // It has the icon of its app in front, as in every list of apps.
+            let icon = row(name, "/icon");
+            assert_eq!((icon[2], icon[3], label[0] - icon[0]), (28.0, 28.0, 40.0), "{width}: {name}");
             assert!(label[0] + label[2] < slider.0, "{width}: {name}: {label:?} {slider:?}");
         }
     }

@@ -117,6 +117,7 @@ pub fn marked(table: Metric) -> bool {
         table,
         M::AppsInstalled
             | M::AtmosChanges
+            | M::AudioPrograms
             | M::AppsStartup
             | M::DockPinned
             | M::AgentsInstalled

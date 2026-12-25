@@ -1152,8 +1152,15 @@ fn heir(s: &AppState, list: &str, before: &[&Entry], after: &[&Entry]) -> String
     }
 }
 
-/// The row of a slider that each entry of a list has.
-fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str, progress: &Progress) -> El {
+/// The row of a slider that each entry of a list has, by the name and the icon of that.
+fn slide_row(
+    u: &Ui,
+    key: &str,
+    slide: &pages::Slide,
+    (name, icon): (&str, Option<El>),
+    about: &str,
+    progress: &Progress,
+) -> El {
     let (s, p, metric) = (u.s, u.p, slide.lever.metric);
     let Some(value) = slide.value else {
         let table = s.metrics.get(Metric::DisplaysLight);
@@ -1179,7 +1186,7 @@ fn slide_row(u: &Ui, key: &str, slide: &pages::Slide, name: &str, about: &str, p
     let control = u.needs_service(key, control);
     let row = match slide.label {
         // It isn't one of our names, and can be of any length.
-        "" => item_row(u, key, None, (title, "", "", ""), "", progress, (control, false)),
+        "" => item_row(u, key, icon, (title, "", "", ""), "", progress, (control, false)),
         _ => setting_row(p, key, title, "", progress, control),
     };
     level_row(u, key, &slide.lever, &label, shown, row)
@@ -1344,7 +1351,8 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
     let (name, progress) = (entry.name(), Progress::of(u, entry.work_keys()));
     let about = progress.about(&entry.detail);
     if let Some(slide) = entry.slide.as_ref().filter(|slide| slide.label.is_empty()) {
-        let row = slide_row(u, &safe(&key), slide, title, &about, &progress);
+        let row =
+            slide_row(u, &safe(&key), slide, (title, entry.mark.as_ref().map(|of| mark(u, of))), &about, &progress);
         return vec![row.focus_return(heir(s, list, &entries[..i], &entries[i + 1..]).as_str())];
     }
 
@@ -1569,7 +1577,7 @@ fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, beside: Beside) 
         // Who searched for it is led to the first.
         let metric = slide.lever.metric.name();
         let key = if i == 0 { metric.to_string() } else { format!("{metric} {}", slide.lever.item) };
-        let row = slide_row(u, &safe(&key), slide, &name, &about, &Progress::default());
+        let row = slide_row(u, &safe(&key), slide, (&name, None), &about, &Progress::default());
         out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
     }
     if entry.pressable() {

@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -19,23 +20,33 @@ var programSound = Told(polled, func(line string) bool {
 func init() {
 	Register(Table{
 		Name: "audio.programs", On: programSound, Key: "name",
-		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent)},
+		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent), TextColumn("icon")},
 		Read: func(h *Host) ([]Row, error) {
 			playing, err := soundStreams(h)
 			if err != nil {
 				return nil, err
 			}
-			loudest := map[string]float64{}
-			for _, s := range playing {
-				loudest[s.program()] = max(loudest[s.program()], s.percent())
-			}
 			rows := []Row{}
+			if len(playing) == 0 {
+				return rows, nil
+			}
+			loudest, icons := map[string]float64{}, map[string]string{}
+			looks, drawn := programLooks(h), newIcons(h)
+			for _, s := range playing {
+				name := s.program()
+				loudest[name] = max(loudest[name], s.percent())
+				if icons[name] == "" {
+					says := s.Properties["application.icon_name"]
+					icons[name] = cmp.Or(looks(s.Properties["application.process.binary"], says, name).icon, drawn.of(says))
+				}
+			}
 			for name, volume := range loudest {
-				rows = append(rows, Row{"name": name, "volume": volume})
+				rows = append(rows, Row{"name": name, "volume": volume, "icon": icons[name]})
 			}
 			sortRows(rows, "name")
 			return rows, nil
 		},
+		Within: previewing + previewWithin,
 	})
 	Offer(Action{
 		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)},

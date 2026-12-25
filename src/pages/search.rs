@@ -64,6 +64,7 @@ const ALSO: &[(&str, &str)] = &[
     ("agentic", "ai mcp claude codex"),
     ("input", "trackpad"),
     ("keybindings", "shortcuts hotkeys keys bindings rebind remap"),
+    ("favorites", "pin bookmark star page pages"),
     ("network", "internet ethernet wireless lan wired cable"),
     ("bluetooth", "earbuds airpods headphones headset gamepad controller joystick connect pair"),
     ("capture", "video screencast print screen printscreen prtsc take"),
@@ -73,7 +74,7 @@ const ALSO: &[(&str, &str)] = &[
     ("bar.weather_units", "temperature celsius fahrenheit metric imperial wind forecast"),
     ("bar.week_start", "calendar monday sunday saturday starts"),
     ("bar.clock", "time date seconds 12-hour 24-hour 12h 24h am pm week"),
-    ("list bar.widgets", "tray icons indicators modules"),
+    ("list bar.widgets", "tray indicators modules remove delete order reorder plugins"),
     ("bar.restart", "shell frozen missing gone broken not working fix reset"),
     ("bar.position", "move top bottom left right side"),
     ("power", "energy"),
@@ -112,11 +113,12 @@ const ALSO: &[(&str, &str)] = &[
     ("list hardware.graphics", "gpu card nvidia amd intel"),
     ("list accounts.groups", "membership member permissions rights access"),
     // Look
-    ("wallpapers", "background picture image"),
+    ("wallpapers", "background picture image remove delete"),
     ("appearance.add_icon_set", "install download git icons"),
     ("appearance.browse_themes", "website find more"),
     ("appearance.add_theme", "install download git themes"),
     ("appearance.add_wallpaper", "own background picture photo image video"),
+    ("list dock.pinned", "pin unpin add move order reorder sort arrange"),
     ("dock.visibility", "launcher taskbar hide autohide missing gone hidden disappeared"),
     ("appearance.wallpaper_intros", "background animation animated moving wallpaper startup"),
     ("appearance.dark", "light mode theme"),
@@ -150,7 +152,7 @@ const ALSO: &[(&str, &str)] = &[
     ("notifications.do_not_disturb", "dnd silence mute focus no not showing missing popups"),
     ("notifications.show_recent", "history missed old past earlier"),
     ("appearance.accent", "colour color highlight gtk"),
-    ("themes", "palette colour light dark themes color scheme"),
+    ("themes", "palette colour light dark themes color scheme remove delete"),
     // Input
     ("input.sensitivity", "mouse pointer cursor fast slow sensitivity sensitive faster slower"),
     ("input.left_handed", "right click"),
@@ -175,10 +177,16 @@ const ALSO: &[(&str, &str)] = &[
         "input.add_compose",
         "key emoji smiley snippet signature type phrase xcompose accents umlauts special characters symbols",
     ),
-    ("list input.compose", "key emoji smiley accents accented letters umlauts special characters symbols euro sign"),
+    (
+        "list input.compose",
+        "key emoji smiley accents accented letters umlauts special characters symbols euro sign change remove delete",
+    ),
     ("list input.devices", "usb input mouse keyboard"),
     // Device
-    ("list bluetooth.devices", "battery mouse keyboard headphones headset earbuds controller"),
+    (
+        "list bluetooth.devices",
+        "battery mouse keyboard headphones headset earbuds controller forget unpair disconnect remove delete",
+    ),
     (
         "disks.show_usage",
         "what takes up space free up clean cleanup up largest biggest big files folders treemap disktree",
@@ -215,14 +223,17 @@ const ALSO: &[(&str, &str)] = &[
     ("list network.interfaces", "mac address adapter card"),
     ("network.gateway", "gateway"),
     ("network.dns", "servers resolver nameserver"),
+    ("list notifications.reminders", "cancel remove delete"),
     ("notifications.add_reminder", "timer alarm countdown remind"),
+    ("list keys.shortcuts", "change edit remove delete"),
     ("keys.add_shortcut", "hotkey keybinding bind rebind remap key custom"),
+    ("list profiles.saved", "remove delete update switch"),
     ("bar.add_plugin", "widget extension install"),
-    ("list network.vpns", "tailscale wireguard openvpn"),
+    ("list network.vpns", "tailscale wireguard openvpn connect disconnect"),
     ("network.speed_test", "bandwidth slow internet wifi"),
     ("disks.trash", "recycle bin deleted files clean cleanup free up space"),
     ("disks.speed_test", "benchmark slow ssd nvme disk throughput"),
-    ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify"),
+    ("network.wifi", "wireless wlan airplane flight mode ssid wfi wify forget network"),
     ("power.profile", "performance battery mode saver saving eco economy gaming games drain drains life longer"),
     ("battery.charge", "percentage level"),
     ("battery.charge_limit", "battery health threshold charge 80 percent"),
@@ -250,11 +261,13 @@ const ALSO: &[(&str, &str)] = &[
     ("defaults.terminal", "default console shell"),
     ("defaults.editor", "default text"),
     ("defaults.agent", "default"),
+    ("list hooks.scripts", "remove delete edit disable"),
     ("hooks.add", "automation automate command event"),
     (
         "list apps.startup",
-        "autostart startup boot apps programs login items start run login automatically opens by itself",
+        "autostart startup boot apps programs login items start run login automatically opens by itself disable stop prevent",
     ),
+    ("list apps.installed", "uninstall remove delete programs launch dock pin"),
     ("apps.add_terminal", "tui launcher shortcut"),
     ("apps.add_web", "install website site shortcut pwa launcher url"),
     ("list software.packages", "uninstall remove apps programs delete"),
@@ -296,7 +309,7 @@ const ALSO: &[(&str, &str)] = &[
     ("security.key", "yubikey fido passkey 2fa two factor authentication"),
     ("tweaks.file_watches", "inotify watches watchers"),
     ("tweaks.crash_reports", "crash crashed report reports core dump coredump"),
-    ("list environment.variables", "proxy secrets api key token"),
+    ("list environment.variables", "proxy secrets api key token change edit remove delete unset"),
 ];
 
 /// The settings that each item of a list has, in a row of their own. Search leads to those of the first.
@@ -445,6 +458,11 @@ pub fn find(query: &str) -> Vec<Found> {
 }
 
 fn look_for(query: &str) -> Vec<Found> {
+    // "Move the bar" is not about the apps in "the" dock. As the last word it may become "theme".
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let last = words.len().saturating_sub(1);
+    let said = words.iter().enumerate().filter(|(i, word)| *i == last || !word.eq_ignore_ascii_case("the"));
+    let query = &*said.map(|(_, word)| *word).collect::<Vec<_>>().join(" ");
     let all = whole(query);
     let mut found = look_for_subject(subject(query));
     // "Restore settings" is about what has both words, though most of what is found is a setting.
@@ -1200,7 +1218,7 @@ mod tests {
             ("internet slow", Hub::Network, "Speed test"),
             ("screen upside down", Hub::Displays, "Rotation"),
             ("lock now", Hub::Power, "Lock"),
-            ("remove program", Hub::Software, "Installed packages"),
+            ("remove program", Hub::Applications, "Installed apps"),
             // What is wrong, for who doesn't know what it comes from.
             ("screen won't lock", Hub::Idle, "Stay awake"),
             ("computer won't sleep", Hub::Idle, "Stay awake"),
@@ -1290,7 +1308,7 @@ mod tests {
             ("quiet", Hub::Sound, "Volume"),
             ("border width", Hub::Windows, "Border"),
             ("folder", Hub::Capture, "Save screenshots in"),
-            ("remove app", Hub::Software, "Installed packages"),
+            ("remove app", Hub::Applications, "Installed apps"),
             ("disable animations", Hub::Windows, "Animations"),
             ("can't hear anything", Hub::Sound, "Test the sound"),
             ("running programs", Hub::Sentinel, "Busiest programs"),
@@ -1373,6 +1391,21 @@ mod tests {
             ("change time", Hub::System, "Time zone"),
             ("log off", Hub::Power, "Log out"),
             ("move the bar", Hub::Bar, "Position"),
+            ("remove a widget", Hub::Bar, "Widgets on the bar"),
+            ("reorder the dock", Hub::Bar, "Apps in the dock"),
+            ("remove the theme", Hub::Appearance, "Theme"),
+            ("delete wallpaper", Hub::Appearance, "Wallpaper"),
+            ("delete script", Hub::Hooks, "Hook scripts"),
+            ("delete shortcut", Hub::Keybindings, "Desktop shortcuts"),
+            ("delete profile", Hub::Profiles, "Saved profiles"),
+            ("cancel reminder", Hub::Notifications, "Reminders"),
+            ("forget wifi", Hub::Network, "Wi-Fi"),
+            ("disconnect vpn", Hub::Network, "VPN"),
+            ("unpair", Hub::Bluetooth, "Paired devices"),
+            ("edit variable", Hub::Environment, "Environment variables"),
+            ("disable startup app", Hub::Applications, "Startup apps"),
+            ("pin app", Hub::Bar, "Apps in the dock"),
+            ("pin page", Hub::Favorites, "Favorites"),
             ("check for updates", Hub::Software, "Check for updates"),
             ("refresh updates", Hub::Software, "Check for updates"),
             ("force quit", Hub::Monitor, "Busiest programs"),
@@ -1415,7 +1448,7 @@ mod tests {
             ("user picture", Hub::Accounts, "Picture"),
             ("new password", Hub::Accounts, "Password"),
             ("stop program", Hub::Monitor, "Busiest programs"),
-            ("delete app", Hub::Software, "Installed packages"),
+            ("delete app", Hub::Applications, "Installed apps"),
             ("disk usage", Hub::Disks, "Disk usage"),
             ("free up space", Hub::Disks, "Disk usage"),
             ("what takes up space", Hub::Disks, "Disk usage"),

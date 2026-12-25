@@ -46,6 +46,11 @@ pub fn programs() -> Option<PathBuf> {
     Some(home("XDG_DATA_HOME", ".local/share")?.join(ID).join("bin"))
 }
 
+/// What can be made again.
+pub fn cache() -> Option<PathBuf> {
+    Some(home("XDG_CACHE_HOME", ".cache")?.join(ID))
+}
+
 /// The entries of the app launcher.
 pub fn launchers() -> Option<PathBuf> {
     Some(home("XDG_DATA_HOME", ".local/share")?.join("applications"))

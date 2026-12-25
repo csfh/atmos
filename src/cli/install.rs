@@ -1,8 +1,8 @@
 //! `atmos install` and `atmos uninstall`: both programs, the command, the launcher entry and the
 //! login service ([`service`]), for this user only.
 //!
-//! It touches nothing it didn't put there. What is its own is known by pointing at the installed
-//! program, so an earlier install is found under any name.
+//! It touches nothing it didn't put there, but for the original Atmos, whose place it takes ([`original`]). What
+//! is its own is known by pointing at the installed program, so an earlier install is found under any name.
 
 use std::fs;
 use std::io;
@@ -10,6 +10,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::cli::original::{self, Aside};
 use crate::cli::service;
 use crate::paths::{self, APP_ID};
 
@@ -32,16 +33,23 @@ impl Places {
                 launchers: paths::launchers()?,
             })
         };
-        let places = find().ok_or("HOME is not set")?;
-        // Its command, launcher entry and programs have the same names as these.
-        match places.programs.parent() {
-            Some(dir) if dir.join("shell.qml").exists() => Err(format!(
-                "the original Atmos is installed in {}. Remove that first, and its {} and {}",
-                dir.display(),
-                places.commands.join("atmos").display(),
-                places.launchers.join("atmos.desktop").display(),
+        find().ok_or("HOME is not set".into())
+    }
+
+    /// Where the original Atmos is, whose command, launcher entry and programs have the same names as these.
+    fn original(&self) -> Option<&Path> {
+        self.programs.parent().filter(|folder| original::is_in(folder))
+    }
+
+    /// These, of which none may be the original's.
+    fn own() -> Result<Places, String> {
+        let places = Places::find()?;
+        match places.original() {
+            Some(folder) => Err(format!(
+                "the original Atmos is installed in {}. `atmos install` puts this one in its place",
+                folder.display()
             )),
-            _ => Ok(places),
+            None => Ok(places),
         }
     }
 
@@ -94,11 +102,33 @@ pub fn install(name: &str) -> Result<(), String> {
         return Err(format!("{} doesn't run on this machine", atmosd.display()));
     }
 
+    let Some(folder) = places.original() else { return put_in(name, &places, &window, &atmosd) };
+    let (its_command, its_launcher) = (places.commands.join("atmos"), places.launchers.join("atmos.desktop"));
+    let aside = Aside::put(folder, &its_command, &its_launcher)?;
+    if let Err(reason) = put_in(name, &places, &window, &atmosd) {
+        let _ = service::uninstall();
+        for new in places.entries() {
+            let _ = fs::remove_file(new);
+        }
+        // It doesn't stay installed without its service, as it does where there was no original.
+        return Err(aside.back(reason.trim_start_matches(NO_SERVICE).to_string()));
+    }
+    say!("It has taken the place of the original Atmos. The settings you changed there stay.");
+    aside.remove().map_err(|e| format!("Atmos is installed, but some of the original is left: {e}"))
+}
+
+const NO_SERVICE: &str = "Atmos is installed, but its service is not: ";
+
+/// Installs the two programs in their place, and what points at them.
+fn put_in(name: &str, places: &Places, window: &Path, atmosd: &Path) -> Result<(), String> {
+    let command = places.commands.join(name);
+    let launcher = places.launchers.join(format!("{name}.desktop"));
+    let installed_atmosd = places.programs.join("atmosd");
     for dir in [&places.programs, &places.commands, &places.launchers] {
         at(dir, fs::create_dir_all(dir))?;
     }
-    put(&window, &places.atmos)?;
-    put(&atmosd, &installed_atmosd)?;
+    put(window, &places.atmos)?;
+    put(atmosd, &installed_atmosd)?;
     for old in places.entries() {
         at(&old, fs::remove_file(&old))?;
     }
@@ -119,12 +149,12 @@ pub fn install(name: &str) -> Result<(), String> {
         Err(e) => say!("Your settings file couldn't be updated: {e}"),
     }
 
-    service::install(&installed_atmosd).map_err(|e| format!("Atmos is installed, but its service is not: {e}"))
+    service::install(&installed_atmosd).map_err(|e| format!("{NO_SERVICE}{e}"))
 }
 
 /// Installs the newest release over this one, with the script that also installs the first.
 pub fn update() -> Result<(), String> {
-    let places = Places::find()?;
+    let places = Places::own()?;
     let command = places.entries().into_iter().find(|path| path.parent() == Some(&places.commands));
     let name = command.as_deref().and_then(Path::file_name).and_then(|name| name.to_str());
     let name = name.ok_or("Atmos is not installed, so there is nothing to update. Run `atmos install` first")?;
@@ -141,7 +171,7 @@ pub fn update() -> Result<(), String> {
 }
 
 pub fn uninstall() -> Result<(), String> {
-    let places = Places::find()?;
+    let places = Places::own()?;
     let mut files = places.entries();
     files.extend([places.atmos.clone(), places.programs.join("atmosd")]);
     files.retain(|path| path.symlink_metadata().is_ok());

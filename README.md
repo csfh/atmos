@@ -13,7 +13,8 @@ curl -fsSL https://raw.githubusercontent.com/csfh/atmos/rune/install.sh | sh
 ```
 
 It installs for your user only, in `~/.local`, on x86_64 and ARM. Later, `atmos update` gets the newest
-release and `atmos uninstall` removes it again.
+release and `atmos uninstall` removes it again. Where the original Atmos is installed, it takes the place of
+that, and the settings you changed there stay.
 
 ## Use
 

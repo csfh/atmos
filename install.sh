@@ -2,7 +2,8 @@
 # Installs the newest Atmos for this user, or updates it:
 #   curl -fsSL https://raw.githubusercontent.com/csfh/atmos/rune/install.sh | sh
 # `atmos update` runs this same script, with the version it has in ATMOS_HAVE and the name of its
-# command in ATMOS_NAME.
+# command in ATMOS_NAME. Only the release that GitHub has as the latest counts, so no pre-release. To try
+# one of those, set ATMOS_RELEASES to https://api.github.com/repos/csfh/atmos/releases/tags/v1.2.3
 set -eu
 
 fail() {
@@ -11,7 +12,7 @@ fail() {
 }
 
 main() {
-    releases=${ATMOS_RELEASES:-https://api.github.com/repos/csfh/atmos/releases?per_page=30}
+    releases=${ATMOS_RELEASES:-https://api.github.com/repos/csfh/atmos/releases/latest}
     [ "$(uname -s)" = Linux ] || fail "Atmos is for Omarchy, which is Linux"
     case $(uname -m) in
     x86_64) arch=x86_64 ;;
@@ -22,15 +23,20 @@ main() {
         command -v "$program" >/dev/null || fail "$program is needed"
     done
 
-    # Latest first. Releases of the original Atmos have no such file.
-    listed=$(curl -fsSL "$releases") || fail "the releases could not be listed"
+    # Releases of the original Atmos have no such file.
+    listed=$(curl -fsSL "$releases") || fail "GitHub could not be asked for the latest release"
     archive=$(printf '%s' "$listed" | grep -o "\"browser_download_url\": *\"[^\"]*-linux-$arch\.tar\.gz\"" | head -n 1 | cut -d '"' -f 4)
-    [ -n "$archive" ] || fail "no release has a build for $arch yet"
+    [ -n "$archive" ] || fail "the latest release has no build for $arch"
     file=${archive##*/}
     version=${file#atmos-}
     version=${version%"-linux-$arch.tar.gz"}
     if [ "$version" = "${ATMOS_HAVE:-}" ]; then
         echo "Atmos $version is the newest."
+        return
+    fi
+    # Whoever tries a pre-release is not taken back.
+    if [ "$(printf '%s\n' "$version" "${ATMOS_HAVE:-0}" | sort -V | tail -n 1)" != "$version" ]; then
+        echo "Atmos $ATMOS_HAVE is newer than the latest release, $version."
         return
     fi
 

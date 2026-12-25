@@ -1,6 +1,7 @@
 //! `atmos` on the command line. Without a command it opens the window.
 
 mod install;
+mod original;
 mod reset;
 pub(crate) mod service;
 

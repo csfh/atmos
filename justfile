@@ -54,7 +54,8 @@ _package arch goarch:
     tar -C dist/{{arch}} --owner=0 --group=0 -czf dist/atmos-{{version}}-linux-{{arch}}.tar.gz atmos atmosd LICENSE README.md
     rm -r dist/{{arch}}
 
-# Outside main it is a pre-release, so it doesn't become the latest of the original Atmos.
+# Outside main it is a pre-release, which nobody is updated to. To give it to everybody, the original Atmos
+# included: gh release edit v1.2.3 --prerelease=false --latest
 # Publish the version in Cargo.toml on GitHub, with everything tested and built first.
 release: _releasable test package
     gh release create "v{{version}}" dist/*.tar.gz dist/SHA256SUMS --title "Atmos {{version}}" --generate-notes \

@@ -27,8 +27,8 @@ impl Home {
         let home = Home(std::env::temp_dir().join(format!("atmos-install-{name}-{}", std::process::id())));
         fs::create_dir_all(home.0.join("fake")).unwrap();
         fs::create_dir_all(home.0.join("run")).unwrap();
-        // Nothing here may ask for a password.
-        for (name, script) in [("systemctl", SYSTEMCTL), ("pkexec", "#!/bin/sh\n")] {
+        // Nothing here may ask for a password, or close a window of whoever runs the tests.
+        for (name, script) in [("systemctl", SYSTEMCTL), ("pkexec", "#!/bin/sh\n"), ("quickshell", "#!/bin/sh\n")] {
             let program = home.0.join("fake").join(name);
             fs::write(&program, script).unwrap();
             fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -51,6 +51,7 @@ impl Home {
             .env("XDG_CONFIG_HOME", self.0.join(".config"))
             .env("XDG_DATA_HOME", self.0.join(".local/share"))
             .env("XDG_STATE_HOME", self.0.join(".local/state"))
+            .env("XDG_CACHE_HOME", self.0.join(".cache"))
             .output()
             .unwrap()
     }
@@ -215,27 +216,84 @@ fn what_belongs_to_something_else_is_left_alone() {
     assert_eq!(home.installed(), before);
 }
 
-/// The original Atmos has the same names for everything.
-#[test]
-fn the_original_is_not_mixed_with_this_one() {
-    let home = Home::new("original");
-    let unit = home.0.join(".config/systemd/user/atmosd.service");
+/// The original Atmos as its own installer leaves it, with a setting in the user's files and a file of theirs.
+fn original(home: &Home) {
+    let put = |path: &str, text: &str| {
+        let path = home.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    };
     let app = home.0.join(".local/share/atmos");
-    for dir in [app.join("bin").as_path(), unit.parent().unwrap(), &home.0.join(".local/bin")] {
-        fs::create_dir_all(dir).unwrap();
+    for part in ["bin/atmos", "bin/ratmos", "pages/Home.qml", "services/Hubs.js", "shell.qml", "REVISION", "mine.txt"] {
+        put(&format!(".local/share/atmos/{part}"), part);
     }
-    fs::write(app.join("shell.qml"), "").unwrap();
-    fs::write(app.join("bin/atmos"), "#!/bin/bash\n").unwrap();
+    for unit in ["ratmos.socket", "ratmos.service", "ratmos-sampler.service"] {
+        put(&format!(".config/systemd/user/{unit}"), unit);
+    }
+    put(".local/share/applications/atmos.desktop", &format!("TryExec={}\n", app.join("bin/atmos").display()));
+    put(".config/hypr/looknfeel.lua", "-- atmos:look begin\nhl.config({})\n-- atmos:look end\n");
+    put(".config/hypr/atmos.lua", "o.window(\"dev.csfh.atmos\", { tile = true })\n");
+    put(".config/atmos/channel", "stable\n");
+    put(".cache/atmos/src/shell.qml", "");
+    put(".cache/atmos/src/.git/HEAD", "");
+    put(".cache/atmos/previews/one.png", "");
+    fs::create_dir_all(home.0.join(".local/bin")).unwrap();
     symlink(app.join("bin/atmos"), home.0.join(".local/bin/atmos")).unwrap();
-    fs::write(&unit, "[Unit]\nDescription=Atmos sampler\n").unwrap();
+}
+
+/// The original has the same names for everything. This one takes its place, and its settings stay.
+#[test]
+fn the_original_is_replaced() {
+    let home = Home::new("original");
+    original(&home);
     let before = home.installed();
-    for command in ["install", "uninstall"] {
+    for command in ["uninstall", "update"] {
         assert!(home.refused(&[command]).contains("the original Atmos is installed"), "{command}");
     }
-    assert!(home.refused(&["service", "install"]).contains("belongs to something else"));
-    assert!(home.atmos(&["service", "uninstall"]).contains("not installed"));
     assert_eq!(home.installed(), before);
+
+    assert!(home.atmos(&["install"]).contains("taken the place of the original Atmos"));
+    let kept = [".config/hypr/atmos.lua", ".config/hypr/looknfeel.lua", ".local/share/atmos/mine.txt"];
+    let mut all: Vec<_> = expected("atmos").into_iter().chain(kept.map(String::from)).collect();
+    all.sort();
+    assert_eq!(home.installed(), all);
+    assert!(home.atmos(&["service"]).contains("running"));
+    let asked = fs::read_to_string(home.0.join("systemctl")).unwrap();
+    for unit in ["ratmos-sampler.service", "ratmos.service", "ratmos.socket"] {
+        assert!(asked.contains(&format!("disable --now {unit}\n")), "{asked}");
+    }
+    assert!(!home.0.join(".local/share/atmos.original").exists() && !home.0.join(".cache/atmos/src").exists());
+    assert!(home.0.join(".cache/atmos/previews/one.png").exists());
+    // From here on it is as any other.
+    home.atmos(&["install"]);
+    home.atmos(&["uninstall"]);
+    assert_eq!(home.installed(), kept);
+}
+
+/// If this one can't be installed, the original is there again as it was.
+#[test]
+fn the_original_comes_back_when_the_install_fails() {
+    let home = Home::new("original-back");
+    original(&home);
+    // A service of that name that isn't this one's is found last of all.
+    let unit = home.0.join(".config/systemd/user/atmosd.service");
+    fs::write(&unit, "[Unit]\nDescription=Atmos sampler\n").unwrap();
+    let before = home.installed();
+    let read = |path: &str| fs::read_to_string(home.0.join(path)).unwrap();
+    let said = home.refused(&["install"]);
+    assert!(
+        said.contains("belongs to something else") && said.contains("The original Atmos is still installed"),
+        "{said}"
+    );
+    assert!(!said.contains("Atmos is installed, but"), "{said}");
+    assert_eq!(home.installed(), before);
+    assert_eq!(read(".local/share/atmos/bin/atmos"), "bin/atmos");
+    assert_eq!(read(".local/bin/atmos"), "bin/atmos");
+    assert_eq!(read(".config/systemd/user/ratmos.service"), "ratmos.service");
+    assert!(read(".local/share/applications/atmos.desktop").starts_with("TryExec="));
+    assert!(read("systemctl").contains("enable --now ratmos.socket\n"));
     assert!(fs::read_to_string(&unit).unwrap().contains("sampler"));
+    assert!(home.0.join(".cache/atmos/src/shell.qml").exists());
 }
 
 #[test]
@@ -439,12 +497,12 @@ fn a_release_is_installed_and_updated() {
     let package = Path::new(env!("CARGO_MANIFEST_DIR"));
     let out = home.0.join("out");
     let arch = std::env::consts::ARCH;
-    // Newest first, as GitHub lists them, after one of the original.
+    // The latest, as GitHub tells it, which also has a file as the original's releases do.
     let publish = |version: &str| {
         let file = format!("atmos-{version}-linux-{arch}.tar.gz");
         let script = format!(
             r#"set -e; mkdir -p '{out}/{version}'; cd '{out}/{version}'; mkdir in; cp '{atmos}' '{atmosd}' in; tar -C in -I "gzip -1" -cf {file} atmos atmosd; sha256sum {file} > SHA256SUMS
-            printf '[{{"browser_download_url": "file://{out}/v9/atmos-v9.tar.gz"}}, {{"browser_download_url": "file://{out}/{version}/{file}"}}]' > '{out}/releases'"#,
+            printf '{{"assets": [{{"browser_download_url": "file://{out}/v9/atmos-v9.tar.gz"}}, {{"browser_download_url": "file://{out}/{version}/{file}"}}]}}' > '{out}/releases'"#,
             out = out.display(),
             atmos = env!("CARGO_BIN_EXE_atmos"),
             atmosd = package.join("bin/atmosd").display(),
@@ -467,6 +525,9 @@ fn a_release_is_installed_and_updated() {
 
     let said = update();
     assert!(String::from_utf8_lossy(&said.stdout).contains("is the newest"), "{said:?}");
+    publish("0.0.1");
+    let said = update();
+    assert!(String::from_utf8_lossy(&said.stdout).contains("newer than the latest release, 0.0.1"), "{said:?}");
     let archive = publish("99.0.0");
     let said = update();
     assert!(String::from_utf8_lossy(&said.stdout).contains("Downloading Atmos 99.0.0"), "{said:?}");

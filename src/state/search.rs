@@ -105,8 +105,16 @@ impl AppState {
             // Nothing else has keys, and what has a word that is called like one says nothing of them.
             return things;
         }
+        let to_do = things.is_empty();
+        if to_do {
+            things = pages::things_to_do(self, &self.search_query);
+        }
         // A guess at what was meant would be in the way of a thing that is called just that.
-        let find = if things.is_empty() { pages::find } else { pages::fitting };
+        let find = match () {
+            () if things.is_empty() => pages::find,
+            () if to_do => pages::finding,
+            () => pages::fitting,
+        };
         let mut found = find(&self.search_query);
         // A button that this machine has no use for isn't there to be led to, but its page is.
         let needless: Vec<_> = Action::ALL.iter().filter(|a| pages::is_needless(self, **a)).map(|a| a.name()).collect();
@@ -125,7 +133,8 @@ impl AppState {
             !again
         });
         self.put_missing_last(&mut found);
-        if !things.is_empty() && !pages::any_called(&found, &self.search_query) {
+        let named = to_do && things.first().is_some_and(|thing| pages::is_named(thing, &self.search_query));
+        if named || !things.is_empty() && !pages::any_called(&found, &self.search_query) {
             things.extend(found);
             return things;
         }

@@ -26,8 +26,8 @@ pub use lists::{
 pub use places::*;
 pub use rules::*;
 pub use search::{
-    MOST, Names, THINGS, any_called, find, fitting, found_in, marks, nearly, options, resembles, telling, things,
-    things_like, told_by,
+    MOST, Names, THINGS, any_called, find, finding, fitting, found_in, is_named, marks, nearly, options, resembles,
+    telling, things, things_like, things_to_do, told_by,
 };
 pub use words::*;
 

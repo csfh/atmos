@@ -835,6 +835,40 @@ fn a_space_is_no_search() {
     assert!(rt.state.typed("list services.user") == "7" && has(&rt, "clear"));
 }
 
+/// Somebody also types what to do with a thing, or what kind of thing it is. That leads to the thing, unless a
+/// setting is called so.
+#[test]
+fn things_are_found_with_what_to_do_with_them() {
+    let mut s = machine(Hub::Home);
+    let mut found = |query: &str| {
+        s.search_query = query.into();
+        let all = s.found().into_iter();
+        all.map(|f| f.thing.map_or(f.label.to_string(), |thing| format!("*{}", thing.name))).collect::<Vec<_>>()
+    };
+    for (query, first) in [
+        ("uninstall firefox", "*Firefox"),
+        ("remove firefox", "*Firefox"),
+        ("firefox app", "*Firefox"),
+        ("switch to tokyo night", "*Tokyo Night"),
+        ("tokyo night theme", "*Tokyo Night"),
+        ("connect cafe", "*Cafe"),
+        ("forget home attic", "*Home: attic"),
+        ("remove night profile", "*Night"),
+        // These are called so themselves.
+        ("use night light", "Night light"),
+        ("remove app", "Installed apps"),
+        ("change theme", "Theme"),
+        ("set volume", "Volume"),
+        ("restart sound", "Restart audio"),
+        ("delete a profile", "Saved profiles"),
+    ] {
+        assert_eq!(found(query)[0], first, "{query}: {:?}", found(query));
+    }
+    assert!(found("forget headset").contains(&"*Headset".to_string()));
+    // There are hundreds of services and shortcuts, with common words in their names.
+    assert!(found("open terminal").iter().all(|name| !name.starts_with('*')), "{:?}", found("open terminal"));
+}
+
 /// A slip of the finger still finds what has a name of its own, in the sidebar and in a long list. What fits
 /// as it was typed comes alone.
 #[test]

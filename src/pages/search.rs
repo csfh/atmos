@@ -457,6 +457,12 @@ pub fn find(query: &str) -> Vec<Found> {
     once(&LAST, query, look_for)
 }
 
+/// The same without what only has the most of it, or has it but for a typo.
+pub fn finding(query: &str) -> Vec<Found> {
+    thread_local!(static LAST: Last = const { RefCell::new(None) });
+    once(&LAST, query, |query| meant(subject(query)))
+}
+
 fn look_for(query: &str) -> Vec<Found> {
     // "Move the bar" is not about the apps in "the" dock. As the last word it may become "theme".
     let words: Vec<&str> = query.split_whitespace().collect();
@@ -672,6 +678,84 @@ pub fn things(s: &AppState, query: &str) -> Vec<Found> {
             () => None,
         }
     })
+}
+
+/// What people want to do with something that has a name: "uninstall firefox", "switch to tokyo night".
+const DOING: &[&str] = &[
+    "a",
+    "an",
+    "app",
+    "apply",
+    "change",
+    "close",
+    "connect",
+    "delete",
+    "disconnect",
+    "edit",
+    "eject",
+    "end",
+    "forget",
+    "from",
+    "kill",
+    "launch",
+    "my",
+    "open",
+    "pair",
+    "quit",
+    "remove",
+    "restart",
+    "run",
+    "set",
+    "start",
+    "stop",
+    "switch",
+    "the",
+    "to",
+    "uninstall",
+    "unpair",
+    "use",
+];
+
+/// What the things of a page are called, besides what the page is.
+fn kind_of(hub: Hub) -> &'static str {
+    match hub {
+        Hub::Applications => "app program",
+        Hub::Agentic => "agent",
+        Hub::Appearance => "theme",
+        Hub::Bluetooth | Hub::Input => "device",
+        Hub::Network => "wi-fi vpn",
+        Hub::Disks => "drive",
+        Hub::Keybindings => "shortcut",
+        _ => "",
+    }
+}
+
+/// Finds what is called by a query that also says what to do with it or what kind of thing it is, as in "remove night
+/// profile". All other words must be of its name, and whole but for the last, which may still be typed: those of
+/// services and shortcuts are common ones, so these must be meant as well.
+pub fn things_to_do(s: &AppState, query: &str) -> Vec<Found> {
+    let asked = plain(query);
+    let about: Vec<&String> = asked.iter().filter(|word| !DOING.contains(&word.as_str())).collect();
+    let runs = asked.iter().any(|word| ["start", "stop", "restart"].contains(&word.as_str()));
+    let last = asked.last();
+    ranked(s, query, |name| {
+        let home = words(&format!("{} {}", name.found.hub.label(), kind_of(name.found.hub)));
+        let kind = |word: &String| word.chars().count() > 2 && home.iter().any(|of| of.starts_with(word.as_str()));
+        let calls = |word: &String| name.all.iter().any(|of| of == word || Some(word) == last && of.starts_with(word));
+        let (called, others): (Vec<&String>, Vec<_>) = about.iter().partition(|word| calls(word));
+        let common = name.found.is_shortcut() || name.found.is_service() && !runs;
+        let fits = called.iter().any(|word| word.chars().count() > 2) && others.iter().all(|word| kind(word));
+        // Of "tokyo night" and "night", the first is what is called so.
+        (fits && !(common && others.is_empty())).then_some(others.len())
+    })
+}
+
+/// Whether a query has the whole name of this, one of several words: "tokyo night theme" is about that theme, though
+/// there is a night light, too.
+pub fn is_named(found: &Found, query: &str) -> bool {
+    let asked = plain(query);
+    let name = found.thing.as_ref().map(|thing| plain(&thing.name)).unwrap_or_default();
+    name.len() > 1 && name.iter().all(|word| asked.contains(word))
 }
 
 /// Finds what has nearly that name, for a query that finds nothing: with a typo in it, or with more words

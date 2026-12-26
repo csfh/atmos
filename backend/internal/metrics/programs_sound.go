@@ -67,7 +67,18 @@ func init() {
 		Within: previewing + previewWithin,
 	})
 	Offer(Action{
-		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)},
+		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)}, Table: "audio.programs",
+		Changes: func(h *Host, a Args) (Effect, error) {
+			playing, err := playedBy(h, a.Text("program"))
+			if err != nil {
+				return Effect{}, err
+			}
+			was := math.Round(playing[0].percent())
+			return Effect{
+				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", a.Number("volume")),
+				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100))),
+			}, nil
+		},
 		Run: func(h *Host, a Args) (string, error) {
 			to := math.Round(a.Number("volume"))
 			if to < 0 || to > 100 {
@@ -93,7 +104,12 @@ func init() {
 		},
 	})
 	Offer(Action{
-		Name: "audio.mute_program", Takes: []Column{TextColumn("program"), FlagColumn("on")},
+		Name: "audio.mute_program", Takes: []Column{TextColumn("program"), FlagColumn("on")}, Table: "audio.programs",
+		Changes: func(h *Host, a Args) (Effect, error) {
+			playing, err := playedBy(h, a.Text("program"))
+			loud := slices.ContainsFunc(playing, func(s soundStream) bool { return !s.Mute })
+			return turned("audio.mute_program", a.Text("program"), !loud, true, a), err
+		},
 		Run: func(h *Host, a Args) (string, error) {
 			playing, err := playedBy(h, a.Text("program"))
 			if err != nil {

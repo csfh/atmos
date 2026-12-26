@@ -104,12 +104,12 @@ fn the_service_has_a_menu() {
         // The switch stays open to show what it did.
         let on = rt.state.metrics.flag(Metric::HistoryCollecting).unwrap();
         press(&mut rt, "service-collect");
-        assert_eq!(asked(&mut rt), json!({"op": "metrics.collect", "value": !on}));
+        assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "history.collecting", "value": !on}));
         assert!(is_open(&rt));
         // Nothing is cut short.
         press(&mut rt, "service-restart");
         assert!(rt.state.metrics.unsent.is_empty() && is_open(&rt));
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "service-restart");
@@ -227,13 +227,13 @@ fn the_dot_beats_now_and_then() {
 }
 
 #[test]
-fn collecting_has_its_own_request() {
+fn collecting_is_a_setting() {
     let mut s = machine(Hub::Monitor);
     s.metrics.put(Metric::HistoryCollecting, single(State::Ok, Value::Flag(true)));
     let mut rt = app(s, (1040.0, 6000.0));
     assert_eq!(role(&rt, "history.collecting"), "switch");
     press(&mut rt, "history.collecting");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.collect", "value": false}));
+    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "history.collecting", "value": false}));
     assert_eq!(rt.state.metrics.work("history.collecting"), Some(&Work::Busy));
 }
 

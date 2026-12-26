@@ -8,8 +8,8 @@ use rune::{Color, El, Side, el, icon, row};
 use super::kit::{self, Pressed, TIP_DELAY, Ui, star, tipped_with};
 use super::sidebar::fold;
 use super::{BAR, crumbs, icons, service};
-use crate::prefs::Prefs;
-use crate::state::AppState;
+use crate::metrics::Turn;
+use crate::state::{AppState, can_be_favorite};
 use crate::theme::radius;
 use crate::ui::kit::Ringed as _;
 
@@ -17,7 +17,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
     let s = u.s;
     let hub = s.active_hub;
     // The star shows it, but the focus is elsewhere.
-    let starred = match (s.starred, s.prefs.is_favorite(hub)) {
+    let starred = match (s.told_star, s.is_starred(hub)) {
         (false, _) => s.told_added.as_str(),
         (true, true) => "Added to Favorites",
         (true, false) => "Removed from Favorites",
@@ -47,7 +47,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
                 .gap(space::S2)
                 .center_y()
                 .children(changes(u))
-                .children(Prefs::can_be_favorite(hub).then(|| star(u, hub, "favorite", None)))
+                .children(can_be_favorite(hub).then(|| star(u, hub, "favorite", None)))
                 .child(service::status(u))
                 .child(kit::heard(starred.into())),
         )
@@ -85,20 +85,19 @@ pub(super) fn way(u: &Ui, on: bool) -> El {
     tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
 }
 
-/// The buttons that take back the last change and make it again, once there was one. Both keep their
-/// place, as the ones that go from page to page.
+/// The buttons that undo the last change and make it again, once there was one. Both keep their place, as the ones
+/// that go from page to page.
 pub(super) fn changes(u: &Ui) -> Option<El> {
-    let (back, forth) = (u.s.next_over(false), u.s.next_over(true));
+    let (back, forth) = (u.s.next_over(Turn::Undo), u.s.next_over(Turn::Redo));
     if back.is_none() && forth.is_none() {
         return None;
     }
-    let button = |forth: bool, what: Option<String>| {
-        let (key, glyph, word, shortcut) = if forth {
-            ("make-again", &icons::REDO, "Redo", "Ctrl + Shift + Z")
-        } else {
-            ("take-back", &icons::UNDO, "Undo", "Ctrl + Z")
+    let button = |turn: Turn, what: Option<String>| {
+        let (key, glyph, word, shortcut) = match turn {
+            Turn::Redo => ("make-again", &icons::REDO, "Redo", "Ctrl + Shift + Z"),
+            _ => ("take-back", &icons::UNDO, "Undo", "Ctrl + Z"),
         };
-        // It would only fail, and not be there to be made again.
+        // It would only fail.
         let Some(what) = what.filter(|_| !u.s.alone()) else {
             let button =
                 row().key(key).size(28.0, 28.0).center().radius(u.p.corner(radius::CONTROL)).role("button").label(word);
@@ -107,11 +106,17 @@ pub(super) fn changes(u: &Ui) -> Option<El> {
         };
         let said = format!("{word}: {what}");
         let button = kit::icon_button(u.p, key, glyph, &said, 28.0).pressed(move |s: &mut AppState| {
-            s.go_over(forth);
+            s.go_over(turn);
             s.note_focus(Some(key));
         });
         tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
     };
     // Fading out, they would be pushed over the star beside them.
-    Some(row().key("changes").transition(kit::gives_way()).child(button(false, back)).child(button(true, forth)))
+    Some(
+        row()
+            .key("changes")
+            .transition(kit::gives_way())
+            .child(button(Turn::Undo, back))
+            .child(button(Turn::Redo, forth)),
+    )
 }

@@ -96,10 +96,7 @@ fn a_large_list_is_made_once_for_each_reading() {
 
         // All that its rows say is in its readings.
         let mut alone = AppState::default();
-        // Those that the log is about are read with it.
-        let logged: &[Metric] =
-            if table == Metric::AtmosChanges { &[Metric::WindowsBlur, Metric::WindowsShadow] } else { &[] };
-        for &metric in list.metrics.iter().chain(logged) {
+        for &metric in list.metrics {
             alone.metrics.put(metric, s.metrics.get(metric).clone());
         }
         let said = |all: &[Entry]| {

@@ -34,7 +34,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
         let entry = Entry { slide, ..entry };
         let pick = |label, now: String, options: Vec<Offered>, choose: fn(&str, &str) -> Call| {
             let display = r.name.clone();
-            Pick { label, now, options, choose: Rc::new(move |value| choose(&display, value)), goes_back: false }
+            Pick { label, now, options, choose: Rc::new(move |value| choose(&display, value)) }
         };
         let set_mode =
             |display: &str, mode: &str| Call::new(Action::DisplaysSetMode).with("display", display).with("mode", mode);
@@ -64,34 +64,6 @@ fn halves(mode: &str) -> (&str, &str) {
 
 fn size_name(size: &str) -> String {
     size.replace('x', " × ")
-}
-
-/// `6016x3384@60` as `6016 × 3384 at 60 Hz`.
-pub(super) fn mode_name(mode: &str) -> String {
-    let (size, rate) = halves(mode);
-    format!("{} at {rate} Hz", size_name(size))
-}
-
-/// Whether a change such as `Dell: 1920 × 1080 at 60 Hz → 1920 × 1080 at 50 Hz` leaves the size as it was.
-pub fn is_of_rate(change: &str) -> bool {
-    let Some((was, now)) = change.split_once(" → ") else { return false };
-    let size = |mode: &str| mode.split_once(" at ").map(|(size, _)| size.to_string());
-    size(now).is_some_and(|now| size(was).is_some_and(|was| was == now || was.ends_with(&format!(": {now}"))))
-}
-
-/// What the log says about a display, `Dell: 0° → 90°`, in the words of its menus. What stays as it was is
-/// left out. `of` begins with the action.
-pub fn told_of_display(of: &str, change: &str) -> String {
-    let word = |value: &str| match value {
-        "0°" if of.starts_with(Action::DisplaysSetRotation.name()) => "None".to_string(),
-        mode if is_of_rate(change) => mode.rsplit(" at ").next().unwrap_or(mode).into(),
-        _ => value.into(),
-    };
-    let told = change.rsplit_once(": ").and_then(|(display, values)| {
-        let (was, now) = values.split_once(" → ")?;
-        Some(format!("{display}: {} → {}", word(was), word(now)))
-    });
-    told.unwrap_or_else(|| change.into())
 }
 
 /// Each size that a display offers, once, as a television has a dozen rates for the same. Another one comes
@@ -217,7 +189,6 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
                 ANYWHERE => Call::new(Action::WorkspacesRelease).with("workspace", workspace.as_str()),
                 _ => assign(&workspace, display, persistent),
             }),
-            goes_back: true,
         });
         if display.is_empty() {
             return entry.locked(KEEP, "Choose a display first");
@@ -347,7 +318,6 @@ pub fn layouts(s: &AppState) -> Vec<Entry> {
             now,
             options: all.map(|layout| Offered::new(layout, crate::pages::titled(layout))).into(),
             choose: Rc::new(move |layout| set(&name).with("layout", layout)),
-            goes_back: true,
         })
     };
     numbers.into_iter().map(entry).collect()

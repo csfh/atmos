@@ -4,6 +4,9 @@ package protocol
 // Version is that of the release, set as it is built.
 var Version = "dev"
 
+// PictureLimit is the size of the largest picture that clients are sent.
+const PictureLimit = 5 << 20
+
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
@@ -22,8 +25,9 @@ type Event struct {
 }
 
 type Request struct {
-	ID     any      `json:"id,omitempty"`
-	Op     string   `json:"op"`
+	ID any    `json:"id,omitempty"`
+	Op string `json:"op"`
+	// Key is the setting, the action or the change that it is about.
 	Key    string   `json:"key,omitempty"`
 	Value  any      `json:"value,omitempty"`
 	Names  []string `json:"names,omitempty"`

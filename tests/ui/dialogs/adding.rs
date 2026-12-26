@@ -1,7 +1,7 @@
 //! Dialogs that add something to a list.
 
 use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use atmos::metrics::{Done, Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
@@ -120,7 +120,7 @@ fn a_new_reminder_is_marked_in_the_list() {
         write(&mut rt, typed);
         press(&mut rt, "dialog-accept");
         asked(&mut rt);
-        rt.state.metrics.answer(1_000_000 + n, Ok(String::new()));
+        rt.state.metrics.answer(1_000_000 + n, Ok(Default::default()));
         rows.insert(0, row(unit, called));
         put(&mut rt, &rows);
         assert_eq!(rt.state.sought, Some(format!("list notifications.reminders {unit}")));
@@ -149,13 +149,10 @@ fn a_terminal_app_is_added_by_its_command() {
     assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(why)), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
     asked(&mut rt);
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.state.overlay.is_none());
-    press(&mut rt, "take-back");
-    let uninstall = json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": "Containers"}});
-    assert_eq!(asked(&mut rt), uninstall);
 }
 
 /// Saving under the name of a profile that is there updates that one, and says so first.
@@ -180,7 +177,7 @@ fn saving_a_profile_again_replaces_it() {
     assert!(says(&rt, "This replaces the profile with the same name.") && says(&rt, "Replace"), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), sent("profiles.update", "Day"));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     rt.state.settle_dialog();
     rt.invalidate();
     settle(&mut rt);
@@ -205,7 +202,7 @@ fn what_was_added_is_shown() {
         write(&mut rt, "example.com");
         key(&mut rt, Key::Enter);
         asked(&mut rt);
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
         assert!(rt.state.overlay.is_none() && rt.state.sought.is_none(), "{count}: it isn't there yet");
@@ -234,7 +231,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
         settle(rt);
         rt.state.sought.clone()
     };
-    let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<String, String>| {
+    let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<Done, String>| {
         asked(rt);
         rt.state.metrics.answer(1_000_000 + n, answer);
         rt.invalidate();
@@ -246,7 +243,8 @@ fn what_was_added_is_told_from_others_of_its_name() {
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     shows(&mut rt, Metric::HooksScripts, &rows);
-    for (n, event, answer) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(String::new()))] {
+    for (n, event, answer) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(Default::default()))]
+    {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, &format!("option-{event}"));
         rt.resolve_file_dialog(Some("/data/10-lamp.sh".into())).unwrap();
@@ -291,7 +289,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
             write(&mut rt, text);
         }
         press(&mut rt, "dialog-accept");
-        answers(&mut rt, 1, Ok(String::new()));
+        answers(&mut rt, 1, Ok(Default::default()));
         assert_eq!(rt.state.sought, None, "{hub:?}: only the other is there");
         assert_eq!(shows(&mut rt, metric, &rows).as_deref(), Some(row));
     }

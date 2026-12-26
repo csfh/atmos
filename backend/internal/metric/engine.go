@@ -125,11 +125,12 @@ func NewEngine(all []Metric, root string, store *Store) *Engine {
 		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin, glance: glance, trust: trust,
 		store: store, slots: map[string]*slot{}, ears: map[*teller]*ear{},
 	}
-	e.changes.begin()
+	e.settleFor, e.trialFor = settleWithin, TrialTime
 	e.bus = newBus(func(s Service) { e.changed(s) })
 	for _, m := range all {
 		e.metrics[m.Name] = m
 	}
+	e.journal.load(store, func() { e.changed(Log) }, e.try)
 	if collecting, err := store.Collecting(); err == nil && collecting {
 		e.resume()
 	}
@@ -377,7 +378,7 @@ func (e *Engine) follow(s *slot, now time.Time) {
 
 func (e *Engine) host(now time.Time) *Host {
 	h := NewHost(e.root, now)
-	h.bus, h.engine, h.collecting = e.bus, e, e.store.Collecting
+	h.bus, h.engine = e.bus, e
 	return h
 }
 

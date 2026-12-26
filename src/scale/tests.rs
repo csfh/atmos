@@ -2,7 +2,6 @@ use std::rc::Rc;
 
 use super::Scale;
 use super::typed::{reminder, typed};
-use crate::hub::Hub;
 use crate::metrics::{Action, Metric, Value};
 use crate::pages;
 use crate::state::{Lever, Own};
@@ -126,13 +125,7 @@ fn others_are_even() {
 #[test]
 fn a_control_of_a_device_has_a_scale_of_its_own() {
     let lever = |range, unit: &str| Lever {
-        own: Some(Rc::new(Own {
-            range,
-            unit: unit.into(),
-            name: "Zoom".into(),
-            set: Action::CameraSet,
-            hub: Hub::Camera,
-        })),
+        own: Some(Rc::new(Own { range, unit: unit.into(), name: "Zoom".into(), set: Action::CameraSet })),
         ..Lever::of(Metric::CameraControls, "brio zoom")
     };
     let (turn, time) = (lever((-10.0, 10.0, 1.0), "°"), lever((0.3, 204.7, 0.1), " ms"));

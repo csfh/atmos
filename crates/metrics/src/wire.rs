@@ -3,6 +3,7 @@
 
 use std::io::{Error, ErrorKind, Read, Result, Write};
 
+pub use ciborium::Value;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -34,7 +35,7 @@ pub fn read<T: DeserializeOwned>(mut from: impl Read) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::{Value as Json, json};
 
     #[test]
     fn a_message_arrives_as_it_was_sent() {
@@ -44,10 +45,10 @@ mod tests {
         sent.iter().for_each(|m| write(&mut both, m).unwrap());
         let mut from = &both[..];
         for want in sent {
-            assert_eq!(read::<Value>(&mut from).unwrap(), want);
+            assert_eq!(read::<Json>(&mut from).unwrap(), want);
         }
-        assert_eq!(read::<Value>(&mut from).unwrap_err().kind(), ErrorKind::UnexpectedEof);
-        let foreign = read::<Value>(&b"{\"event\":\"hello\"}"[..]).unwrap_err();
+        assert_eq!(read::<Json>(&mut from).unwrap_err().kind(), ErrorKind::UnexpectedEof);
+        let foreign = read::<Json>(&b"{\"event\":\"hello\"}"[..]).unwrap_err();
         assert_eq!(foreign.kind(), ErrorKind::InvalidData);
     }
 }

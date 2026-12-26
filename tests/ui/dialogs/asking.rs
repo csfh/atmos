@@ -101,7 +101,7 @@ fn a_dialog_asks_for_what_is_missing() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening"}}));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.state.overlay.is_none() && rt.state.typed("dialog-name").is_empty());

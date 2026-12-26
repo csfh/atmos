@@ -2,7 +2,7 @@
 
 use super::AppState;
 use crate::hub::Hub;
-use crate::metrics::Work;
+use crate::metrics::{Done, Turn, Work, made_with};
 use crate::pages::{self, Item};
 
 /// Tells how something went whose page isn't open any more. On its page a row says it.
@@ -26,12 +26,41 @@ const TOASTS: usize = 3;
 /// The key of the one that tells about a favorite.
 pub const STARRED: &str = "favorite";
 
+/// The key of the one that says why the last change couldn't be undone or made again.
+const LAST: &str = "last change";
+
 impl AppState {
     /// Whether a list of this page has a row that says how this went.
     fn has_row(&self, key: &str) -> bool {
         let lists = pages::of(self.active_hub).iter().flat_map(|section| section.items);
         let mut lists = lists.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
         lists.any(|list| list.entries(self).iter().any(|entry| entry.work_keys().any(|own| own == key)))
+    }
+
+    /// Tells something, in place of what was told of the same before.
+    fn toast(&mut self, key: String, hub: Hub, text: String, failed: bool) {
+        self.toasts.retain(|toast| toast.key != key);
+        self.toasts.push(Toast { key, hub, text, failed, until: None });
+    }
+
+    /// Tells what was undone or made again by a key, which may be far from the open page.
+    fn tell_turned(&mut self, turn: Turn, answer: Result<Done, String>) {
+        let done = match answer {
+            Ok(done) => done,
+            Err(reason) => return self.toast(LAST.into(), Hub::Changes, reason, true),
+        };
+        let Some(change) = done.change else { return };
+        let told = pages::told(self, (&*change).into());
+        let key = made_with(&change);
+        // Of a setting, the title of the notification is its name.
+        let named = pages::place_of(told.hub, &key).is_some();
+        let said = told.turned(turn);
+        let said = if named { said } else { format!("{}: {said}", told.name()) };
+        // Not all that a profile changed may be possible any more.
+        match pages::told_of_missed(&done.said) {
+            Some(missed) => self.toast(key, told.hub, missed, true),
+            None => self.toast(key, told.hub, said, false),
+        }
     }
 
     /// Tells about what was left and has finished, and takes away the toasts whose time is up.
@@ -55,25 +84,25 @@ impl AppState {
                 Some(Work::Done(said)) if !said.is_empty() => (said.clone(), false),
                 _ => continue,
             };
-            self.toasts.retain(|toast| toast.key != key);
-            self.toasts.push(Toast { key, hub, text, failed, until: (!failed).then_some(clock + TOAST) });
+            self.toast(key, hub, text, failed);
         }
         let over = |key: &&String| self.metrics.work(key) != Some(&Work::Busy);
-        for key in self.taken.keys().filter(over).cloned().collect::<Vec<_>>() {
-            let Some((hub, said)) = self.taken.remove(&key) else { continue };
+        for key in self.telling.keys().filter(over).cloned().collect::<Vec<_>>() {
+            let Some((hub, said)) = self.telling.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
                 // Its row says so.
                 Some(Work::Failed(_)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
                     continue;
                 }
-                // Not all that a profile changed could be put back.
                 Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
                 // It was called off.
                 None => continue,
                 _ => (said, false),
             };
-            self.toasts.retain(|toast| toast.key != key);
-            self.toasts.push(Toast { key, hub, text, failed, until: (!failed).then_some(clock + TOAST) });
+            self.toast(key, hub, text, failed);
+        }
+        for (turn, answer) in self.metrics.turned() {
+            self.tell_turned(turn, answer);
         }
         let extra = self.toasts.len().saturating_sub(TOASTS);
         self.toasts.drain(..extra);

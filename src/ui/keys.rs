@@ -5,6 +5,7 @@ use rune::{Key, KeyEvent, Mods, Spring, Tx};
 use super::focus::{focused, note_tab};
 use super::kit::{self};
 use crate::hub::Hub;
+use crate::metrics::Turn;
 use crate::pages::Found;
 use crate::state::{AppState, page_key};
 
@@ -111,8 +112,8 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('k') => return step(s, -1, tx),
         // There is little time to get to the bar that asks, which is last on the page.
         Key::Enter if ev.mods.ctrl || ev.mods.cmd => return s.answer_trial(true, tx.key_repeat()),
-        Key::Command('z') if ev.mods.shift => return s.take_back(true, tx.key_repeat()),
-        Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(false, tx.key_repeat()),
+        Key::Command('z') if ev.mods.shift => return s.take_back(Turn::Redo, tx.key_repeat()),
+        Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(Turn::Undo, tx.key_repeat()),
         Key::Down if in_list && plain => return step(s, 1, tx),
         Key::Up if in_list && plain => return step(s, -1, tx),
         Key::Down | Key::Up if plain => return nudge(s, ev, tx),

@@ -33,24 +33,33 @@ func (h *Host) Takes(name string, value any) bool {
 	return err == nil
 }
 
-// Change sets another metric the way a window does.
+// Change sets another metric. It is a part of what the action does that calls it, so it isn't a change of its own.
 func (h *Host) Change(name string, value any) error {
+	return h.step(Step{Name: name, Value: value})
+}
+
+func (h *Host) step(s Step) error {
 	if h.engine != nil {
-		return h.engine.Set(name, value)
+		_, err := h.engine.step(s)
+		return err
 	}
-	m, ok := registered[name]
+	if _, ok := actions[s.Name]; ok {
+		_, err := h.Act(s.Name, s.With)
+		return err
+	}
+	m, ok := registered[s.Name]
 	if !ok {
-		return fmt.Errorf("unknown metric: %s", name)
+		return fmt.Errorf("unknown metric: %s", s.Name)
 	}
-	value, err := m.accept(value)
+	value, err := m.accept(s.Value)
 	if err != nil {
 		return err
 	}
 	return m.Write(NewHost(h.root, time.Now()), value)
 }
 
-// Act runs an action without the engine, for tests.
-func (h *Host) Act(name string, given map[string]any) (string, error) {
+// Act runs an action without the engine and its journal.
+func (h *Host) Act(name string, given Args) (string, error) {
 	a, ok := actions[name]
 	if !ok {
 		return "", fmt.Errorf("unknown action: %s", name)

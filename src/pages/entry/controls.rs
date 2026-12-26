@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use crate::metrics::{Call, Metric, Offered, Value};
+use crate::metrics::{AtmosChangesRow, Call, Metric, Offered, Turn};
 use crate::state::{Asks, Field, Lever};
 
 /// A slider in the card of an entry.
@@ -27,8 +27,6 @@ pub struct Pick {
     pub now: String,
     pub options: Vec<Offered>,
     pub choose: Rc<dyn Fn(&str) -> Call>,
-    /// Whether Ctrl+Z takes it back. What is on trial first has a way back of its own.
-    pub goes_back: bool,
 }
 
 #[derive(Clone)]
@@ -55,20 +53,28 @@ pub struct Button {
 #[derive(Clone)]
 pub enum Does {
     Run(Call),
-    Set(Metric, Value),
+    /// Undoes a change, or makes it again.
+    Turn(Turn, Box<AtmosChangesRow>),
     /// Asks for a new text.
     Edit(Metric),
-    /// Counts a problem no more, or again.
-    Ignore(String),
     /// Copies this, to use it elsewhere.
     Copy(&'static str),
 }
 
 impl Button {
     pub(crate) fn run(label: &str, call: Call) -> Button {
+        Button::does(label, Does::Run(call))
+    }
+
+    pub(crate) fn turn(turn: Turn, change: AtmosChangesRow) -> Button {
+        let label = if turn == Turn::Redo { "Redo" } else { "Undo" };
+        Button::does(label, Does::Turn(turn, Box::new(change)))
+    }
+
+    pub(crate) fn does(label: &str, does: Does) -> Button {
         Button {
             label: label.into(),
-            does: Does::Run(call),
+            does,
             confirm: None,
             title: None,
             of: "",
@@ -104,8 +110,8 @@ impl Button {
     pub fn key(&self) -> String {
         match &self.does {
             Does::Run(call) => call.key(),
-            Does::Set(metric, _) | Does::Edit(metric) => metric.name().into(),
-            Does::Ignore(problem) => format!("ignore {problem}"),
+            Does::Turn(turn, change) => turn.key(&change.id),
+            Does::Edit(metric) => metric.name().into(),
             Does::Copy(what) => format!("copy {what}"),
         }
     }

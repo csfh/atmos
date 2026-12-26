@@ -4,7 +4,7 @@ use crate::{app, asked, key, machine, press, settle, single, texts, write};
 use atmos::metrics::{Metric, State, Value};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, Runtime};
 use serde_json::json;
 
 /// A folder is chosen in the desktop's own dialog, which starts where it is now. Only without one is
@@ -39,7 +39,7 @@ fn a_folder_is_chosen_not_typed() {
     settle(&mut rt);
     let want = json!({"op": "metrics.set", "key": "capture.screenshot_folder", "value": "/data/my shots"});
     assert_eq!(asked(&mut rt), want);
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
 
     // The desktop refuses, as here a second one.
     press(&mut rt, change);
@@ -83,9 +83,9 @@ fn a_typed_path_is_explained() {
     }
 }
 
-/// The keyboard doesn't stay in the path that was typed for a settings file, which would keep Ctrl+Z from it.
+/// Nothing stays of the path that was typed for a settings file, or it would keep the keyboard, and Ctrl+Z.
 #[test]
-fn a_typed_settings_file_can_be_taken_back() {
+fn a_typed_settings_file_leaves_nothing_behind() {
     let mut rt = app(machine(Hub::Omafile), (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
@@ -106,9 +106,6 @@ fn a_typed_settings_file_can_be_taken_back() {
         }
     }
     assert!(rt.state.overlay.is_none() && rt.state.fields.is_empty(), "{:?}", rt.state.fields.keys());
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt)["key"], "profiles.restore");
 }
 
 /// A settings file can change dozens of settings at once, so first it is told which, and nothing is changed before
@@ -151,9 +148,7 @@ fn a_settings_file_tells_what_it_would_change() {
             rt.state.metrics.unsent.is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
         );
         press(&mut rt, "dialog-accept");
-        let mut used = asked(&mut rt);
-        assert!(used["value"].as_object_mut().unwrap().remove("as").is_some(), "{used}");
-        assert_eq!(used, sent(false));
+        assert_eq!(asked(&mut rt), sent(false));
         rt.state.metrics.answer(1_000_002, Ok("2 settings changed.".into()));
         rt.invalidate();
         settle(&mut rt);
@@ -239,7 +234,7 @@ fn what_became_of_a_chosen_file_is_told() {
         (Hub::Accounts, "accounts.set_picture"),
     ] {
         for (answer, says) in [
-            (Ok("Saved to /data/a.md".to_string()), "Saved to /data/a.md"),
+            (Ok("Saved to /data/a.md".into()), "Saved to /data/a.md"),
             (Err("access to /data was denied".to_string()), "Access to /data was denied."),
         ] {
             let mut rt = app(machine(hub), (1040.0, 4000.0));

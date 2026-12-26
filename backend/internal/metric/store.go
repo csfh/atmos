@@ -2,13 +2,11 @@ package metric
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,10 +19,8 @@ create table if not exists series(id integer primary key, name text not null, ke
 create table if not exists raw(series int, at int, v real, primary key(series, at)) without rowid;
 create table if not exists rolled(series int, at int, avg real, min real, max real, n int, primary key(series, at)) without rowid;
 create table if not exists changes(series int, at int, v, primary key(series, at)) without rowid;
-create table if not exists log(id integer primary key, at int, name text, was, now);
-create table if not exists names(name text, value text, label text, primary key(name, value)) without rowid;
-create table if not exists meta(key text primary key, value) without rowid;
-pragma user_version = 1;`
+create table if not exists journal(id integer primary key, change text not null);
+create table if not exists meta(key text primary key, value) without rowid;`
 
 // Store is the history: one SQLite file. Readings wait in memory until Flush, so a crash loses
 // what came after the last one.
@@ -118,7 +114,7 @@ func (s *Store) load() error {
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
-	if err := s.addUndo(); err != nil {
+	if err := s.takeOver(); err != nil {
 		return err
 	}
 	err := s.db.QueryRow(`select value from meta where key = 'collecting'`).Scan(&s.collecting)
@@ -466,195 +462,4 @@ func StateDir() (string, error) {
 	}
 	home, err := os.UserHomeDir()
 	return filepath.Join(home, ".local/state/atmos"), err
-}
-
-// logLimit is how many of the changes made through atmosd are remembered.
-const logLimit = 500
-
-// note remembers a change made through atmosd, and what of its options is in the log is called: a headset
-// that is unplugged can't be asked any more. Losing one is no reason to fail the change.
-func (s *Store) note(name string, was, now any, options ...Option) {
-	s.remember(name, was, now, "", nil, options)
-}
-
-// noteAction is note for what an action changed, and what takes that back. At the end of a trial, ends is how the
-// thing was when it began.
-func (s *Store) noteAction(name, what, ends string, back Args) {
-	s.remember(name, nil, what, ends, back, nil)
-}
-
-func (s *Store) remember(name string, was, now any, ends string, back Args, options []Option) {
-	if s.missing() != nil {
-		return
-	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	show := func(v any) any {
-		if v == nil {
-			return nil
-		}
-		return fmt.Sprint(v)
-	}
-	var how any
-	if back != nil {
-		if text, err := json.Marshal(back); err == nil {
-			how = string(text)
-		}
-	}
-	added, err := s.db.Exec(`insert into log(at, name, was, now, back) values(?, ?, ?, ?, ?)`, time.Now().UnixMilli(), name, show(was), show(now), how)
-	if err == nil {
-		if id, err := added.LastInsertId(); err == nil {
-			_ = s.settle(id, ends)
-		}
-	}
-	// Changed needs the first and the last of each setting, and of each thing that an action changed.
-	_, _ = s.db.Exec(`with each as (select id, name, case when `+ofOne+` then substr(now, 1, instr(now, ': ')) end as of from log)
-		delete from log where id <= (select max(id) from log) - ?
-		and id not in (select min(id) from each group by name, of union select max(id) from each group by name, of)`, logLimit)
-	for _, o := range options {
-		if o.Label != "" && o.Label != o.Value {
-			_, _ = s.db.Exec(`insert or replace into names select ?1, ?2, ?3
-				where exists (select 1 from log where name = ?1 and ?2 in (was, now))`, name, o.Value, o.Label)
-		}
-	}
-	_, _ = s.db.Exec(`delete from names where not exists (select 1 from log where log.name = names.name and value in (was, now))`)
-}
-
-// had is whether the log has a setting at this value, before a change or after it.
-func (s *Store) had(name string, value any) bool {
-	if s.missing() != nil {
-		return false
-	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	var there bool
-	err := s.db.QueryRow(`select exists (select 1 from log where name = ? and ? in (was, now))`, name, fmt.Sprint(value)).Scan(&there)
-	return err == nil && there
-}
-
-// called is what an option in the log was called, or its value.
-func (s *Store) called(name string, value any) string {
-	label := fmt.Sprint(value)
-	if s.missing() == nil {
-		s.writing.Lock()
-		defer s.writing.Unlock()
-		_ = s.db.QueryRow(`select label from names where name = ? and value = ?`, name, label).Scan(&label)
-	}
-	return label
-}
-
-// ofOne finds what an action says about one of several things: `Dell: 1 → 2` or `Dell: taken back`.
-const ofOne = `(was is null and (now like '%: % → %' or now like '%: taken back'))`
-
-// Changed is a setting that was changed through atmosd: what it was before the first change, and
-// what the last one made it.
-type Changed struct {
-	Name string `json:"name"`
-	// Of is which of several things an action changed, such as a display. Was and Now then are in the
-	// words of the log.
-	Of  string `json:"of,omitempty"`
-	Was string `json:"was"`
-	Now string `json:"now"`
-	// WasCalled is what Was was called where it was chosen, if that is something else.
-	WasCalled string `json:"was_called,omitempty"`
-	// Back is what the action takes to make it as it was, as JSON.
-	Back string `json:"back,omitempty"`
-}
-
-// Changed lists them in the order in which they were first changed.
-func (s *Store) Changed() ([]Changed, error) {
-	if err := s.missing(); err != nil {
-		return nil, err
-	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	found, err := s.db.Query(`select name, was, (select now from log l where l.name = f.name order by id desc limit 1),
-		coalesce((select label from names n where n.name = f.name and value = was), '')
-		from log f where id in (select min(id) from log group by name) and was is not null order by id`)
-	if err != nil {
-		return nil, err
-	}
-	defer found.Close()
-	out := []Changed{}
-	for found.Next() {
-		var c Changed
-		if err := found.Scan(&c.Name, &c.Was, &c.Now, &c.WasCalled); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	if err := found.Err(); err != nil {
-		return nil, err
-	}
-	each, err := s.changedEach()
-	return append(out, each...), err
-}
-
-// changedEach is Changed for the things that actions change one of.
-func (s *Store) changedEach() ([]Changed, error) {
-	found, err := s.db.Query(`select name, now, coalesce(back, '') from log where ` + ofOne + ` order by id`)
-	if err != nil {
-		return nil, err
-	}
-	defer found.Close()
-	var out []Changed
-	var before []string // the last change of each
-	for found.Next() {
-		var name, said, back string
-		if err := found.Scan(&name, &said, &back); err != nil {
-			return nil, err
-		}
-		at := strings.LastIndex(said, ": ")
-		of, change := said[:at], said[at+2:]
-		was, now, changed := strings.Cut(change, " → ")
-		i := slices.IndexFunc(out, func(c Changed) bool { return c.Name == name && c.Of == of })
-		switch {
-		case changed && i < 0:
-			out, before = append(out, Changed{Name: name, Of: of, Was: was, Now: now, Back: back}), append(before, was)
-		case changed:
-			out[i].Now, before[i] = now, was
-		case i >= 0: // it was taken back
-			out[i].Now = before[i]
-		}
-	}
-	return out, found.Err()
-}
-
-func (s *Store) log() ([]Row, error) {
-	if err := s.missing(); err != nil {
-		return nil, err
-	}
-	s.writing.Lock()
-	defer s.writing.Unlock()
-	stands, err := s.stands()
-	if err != nil {
-		return nil, err
-	}
-	found, err := s.db.Query(`select id, at, name, was, now,
-		(select label from names n where n.name = log.name and value = was),
-		(select label from names n where n.name = log.name and value = now) from log order by id desc limit 100`)
-	if err != nil {
-		return nil, err
-	}
-	defer found.Close()
-	var rows []Row
-	for found.Next() {
-		var id, at int64
-		var name, now string
-		var was, wasCalled, nowCalled sql.NullString
-		if err := found.Scan(&id, &at, &name, &was, &now, &wasCalled, &nowCalled); err != nil {
-			return nil, err
-		}
-		row := Row{"id": fmt.Sprint(id), "at": float64(at), "name": name, "now": now}
-		for column, text := range map[string]sql.NullString{"was": was, "was_called": wasCalled, "now_called": nowCalled} {
-			if text.Valid {
-				row[column] = text.String
-			}
-		}
-		if stands[id] {
-			row["undo"] = true
-		}
-		rows = append(rows, row)
-	}
-	return rows, found.Err()
 }

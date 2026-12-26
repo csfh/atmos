@@ -23,11 +23,12 @@ const askWithin = 1500 * time.Millisecond
 // Under a root other than "", which is for tests, nothing real is reached: commands answer from
 // commands/ and services from dbus/ inside it.
 type Host struct {
-	Now        time.Time
-	root       string
-	bus        *bus
-	engine     *Engine
-	collecting func() (bool, error)
+	Now    time.Time
+	root   string
+	bus    *bus
+	engine *Engine
+	// restoring is that an action undoes a change, or makes one again.
+	restoring bool
 	// until ends the commands of a duty with it. nil is never.
 	until context.Context
 
@@ -183,14 +184,19 @@ func (h *Host) while(sign string, keep func(error) bool, name string, args ...st
 
 // Collecting is whether atmosd reads in the background for its history.
 func (h *Host) Collecting() (bool, error) {
-	if h.collecting == nil {
+	if h.engine == nil {
 		return false, Absent("history isn't available")
 	}
-	return h.collecting()
+	return h.engine.store.Collecting()
 }
 
-// SetCollecting answers Collecting in tests.
-func (h *Host) SetCollecting(f func() (bool, error)) { h.collecting = f }
+// Collect turns that on or off.
+func (h *Host) Collect(on bool) error {
+	if h.engine == nil {
+		return Absent("history isn't available")
+	}
+	return h.engine.Collect(on)
+}
 
 func (h *Host) fixture(s Service) (Objects, error) {
 	data, err := os.ReadFile(filepath.Join("/", h.root, "dbus", string(s)+".json"))
@@ -215,7 +221,7 @@ func (a absent) Error() string { return string(a) }
 // Fresh is the same machine a moment later: what was asked before is asked again.
 func (h *Host) Fresh() *Host {
 	return &Host{
-		Now: time.Now(), root: h.root, bus: h.bus, engine: h.engine, collecting: h.collecting, until: h.until,
+		Now: time.Now(), root: h.root, bus: h.bus, engine: h.engine, restoring: h.restoring, until: h.until,
 		answers: map[string]*answer{},
 	}
 }
@@ -226,6 +232,10 @@ func (h *Host) Lasting() *Host {
 	out.until = nil
 	return out
 }
+
+// Restoring is whether an action undoes a change, or makes one again. What it is given was there before, and may
+// be something that isn't offered any more.
+func (h *Host) Restoring() bool { return h.restoring }
 
 // Pretending is whether this is a test root, where commands don't run and nothing reacts.
 func (h *Host) Pretending() bool { return h.root != "" }

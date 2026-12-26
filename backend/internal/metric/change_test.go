@@ -67,6 +67,40 @@ func running(t *testing.T, store *Store, all ...Definition) *Engine {
 	return e
 }
 
+// put is Set for who only wants to know whether it worked.
+func put(e *Engine, name string, value any) error {
+	_, err := e.Set(name, value)
+	return err
+}
+
+// told lists what was changed, latest first, each as in "a.level: 5 → 10".
+func told(t *testing.T, e *Engine) []string {
+	t.Helper()
+	rows, err := e.host(time.Now()).Journal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, row := range rows {
+		out = append(out, toldOf(row))
+	}
+	return out
+}
+
+func toldOf(row Row) string {
+	said := row["name"].(string)
+	if row["of"] != nil {
+		said += " " + row["of"].(string)
+	}
+	if row["was"] != nil && row["now"] != nil {
+		said += fmt.Sprint(": ", row["was"], " → ", row["now"])
+	}
+	if row["undone"] == true {
+		said += " (undone)"
+	}
+	return said
+}
+
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
@@ -97,37 +131,24 @@ func TestSetChangesAndReportsWhatTheMachineSays(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	if err := e.Set("a.level", 41.0); err != nil {
+	if err := put(e, "a.level", 41.0); err != nil {
 		t.Fatal(err)
 	}
 	if got := last.Load().(Reading); got.Values[""] != 40.0 || got.State != OK {
 		t.Errorf("Set returned before the window heard: %+v", got)
 	}
-	if err := e.Set("a.level", 40.0); err != nil || b.wrote != 1 {
+	if err := put(e, "a.level", 40.0); err != nil || b.wrote != 1 {
 		t.Errorf("setting what it is already: %v, %d writes", err, b.wrote)
 	}
 	b.late = 60 * time.Millisecond
-	if err := e.Set("a.level", 60.0); err != nil {
+	if err := put(e, "a.level", 60.0); err != nil {
 		t.Errorf("a slow machine: %v", err)
 	}
 	b.late, b.stuck = 0, true
-	wants(t, e.Set("a.level", 80.0), "the change had no effect")
+	wants(t, put(e, "a.level", 80.0), "the change had no effect")
 
-	h := e.host(time.Now())
-	log, err := h.Log()
-	if err != nil || len(log) != 2 {
-		t.Fatalf("%v %v", log, err)
-	}
-	if log[0]["was"] != "40" || log[0]["now"] != "60" || log[0]["name"] != "a.level" {
-		t.Errorf("the latest change is %v", log[0])
-	}
-	// Even a long log knows what a setting was at first.
-	for i := range logLimit + 10 {
-		store.note("b", i, i+1)
-	}
-	changed, err := store.Changed()
-	if want := []Changed{{Name: "a.level", Was: "20", Now: "60"}, {Name: "b", Was: "0", Now: "510"}}; err != nil || !slices.Equal(changed, want) {
-		t.Errorf("changed: %v %v", changed, err)
+	if got := told(t, e); !slices.Equal(got, []string{"a.level: 20 → 60"}) {
+		t.Errorf("changed: %q", got)
 	}
 }
 
@@ -157,72 +178,50 @@ func TestWhatWasWrittenByHandComesBack(t *testing.T) {
 	}
 	e := running(t, store, choice("a.format", true), choice("a.device", false))
 	for _, name := range []string{"a.format", "a.device"} {
-		if err := e.Set(name, "a"); err != nil {
+		if err := put(e, name, "a"); err != nil {
 			t.Fatal(err)
 		}
 		if name == "a.device" {
-			wants(t, e.Set(name, "mine"), "mine is no longer available")
-		} else if err := e.Set(name, "mine"); err != nil {
+			wants(t, put(e, name, "mine"), "mine is no longer available")
+		} else if err := put(e, name, "mine"); err != nil {
 			t.Error(err)
 		}
 	}
-	wants(t, e.Set("a.format", "another"), "another is not one of the choices")
+	wants(t, put(e, "a.format", "another"), "another is not one of the choices")
 }
 
-// What a headset is called can't be asked once it is unplugged. The log knows it from when it was chosen.
-func TestTheLogKeepsWhatWasChosenByName(t *testing.T) {
+// What a headset is called can't be asked once it is unplugged. It is known from when it was chosen.
+func TestTheJournalKeepsWhatWasChosenByName(t *testing.T) {
+	var mu sync.Mutex
+	at := "usb-1"
+	all := []Option{{Value: "usb-1", Label: "Headset"}, {Value: "pci-2", Label: "Speakers"}, {Value: "same", Label: "same"}}
 	dir := t.TempDir()
-	store, err := OpenStore(dir, nil)
-	if err != nil {
-		t.Fatal(err)
+	output := Choice{
+		Name: "a.output", On: Every(time.Hour), Keep: NoHistory,
+		Find:  func(*Host) ([]Option, error) { mu.Lock(); defer mu.Unlock(); return slices.Clone(all), nil },
+		Read:  func(*Host) (string, error) { mu.Lock(); defer mu.Unlock(); return at, nil },
+		Write: func(_ *Host, to string) error { mu.Lock(); defer mu.Unlock(); at = to; return nil },
 	}
-	// As it is after an update: there are changes, but the names were never noted.
-	store.note("a.output", "gone", "usb-1")
-	if _, err := store.db.Exec(`drop table names`); err != nil {
+	store := history(t, dir)
+	first := running(t, store, output)
+	if err := put(first, "a.output", "pci-2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if store, err = OpenStore(dir, nil); err != nil {
-		t.Fatal(err)
-	}
-	var mu sync.Mutex
-	at := "usb-1"
-	all := []Option{{Value: "usb-1", Label: "Headset"}, {Value: "pci-2", Label: "Speakers"}, {Value: "hdmi", Label: "Display"}, {Value: "same", Label: "same"}}
-	e := running(t, store, Choice{
-		Name: "a.output", On: Every(time.Hour), Keep: NoHistory,
-		Find:  func(*Host) ([]Option, error) { mu.Lock(); defer mu.Unlock(); return slices.Clone(all), nil },
-		Read:  func(*Host) (string, error) { mu.Lock(); defer mu.Unlock(); return at, nil },
-		Write: func(_ *Host, to string) error { mu.Lock(); defer mu.Unlock(); at = to; return nil },
-	})
-	for _, to := range []string{"pci-2", "same"} {
-		if err := e.Set("a.output", to); err != nil {
-			t.Fatal(err)
-		}
-	}
 	mu.Lock()
 	all = all[1:]
 	mu.Unlock()
-	log, err := e.host(time.Now()).Log()
-	if err != nil || len(log) != 3 {
-		t.Fatalf("%v %v", log, err)
+	e := running(t, history(t, dir), output)
+	rows, err := e.host(time.Now()).Journal()
+	if err != nil || len(rows) != 1 || rows[0]["was_called"] != "Headset" || rows[0]["now_called"] != "Speakers" {
+		t.Errorf("%v %v", rows, err)
 	}
-	var got [][2]any
-	for _, row := range log {
-		got = append(got, [2]any{row["was_called"], row["now_called"]})
-	}
-	if want := [][2]any{{"Speakers", nil}, {"Headset", "Speakers"}, {nil, "Headset"}}; !slices.Equal(got, want) {
-		t.Errorf("called %v, want %v", got, want)
-	}
-	wants(t, e.Set("a.output", "usb-1"), "Headset is no longer available")
-	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.output", Was: "gone", Now: "same"}}) {
-		t.Errorf("changed: %v %v", changed, err)
-	}
-	// Only what is in the log is kept.
-	var kept int
-	if err := store.db.QueryRow(`select count(*) from names`).Scan(&kept); err != nil || kept != 2 {
-		t.Errorf("%d names are kept, %v", kept, err)
+	wants(t, put(e, "a.output", "usb-1"), "Headset is no longer available")
+	done, err := e.Set("a.output", "same")
+	if err != nil || done.Change["now_called"] != nil {
+		t.Errorf("%v %v", done, err)
 	}
 }
 
@@ -236,10 +235,10 @@ func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	lamp := b.level(false).(Level)
 	lamp.Write = func(_ *Host, v float64) error { return b.set(50 * math.Round(v/50)) }
 	e := running(t, store, lamp)
-	wants(t, e.Set("a.level", 60.0), "changed to a different value")
-	wants(t, e.Set("a.level", 65.0), "the change had no effect")
-	if changed, err := store.Changed(); err != nil || !slices.Equal(changed, []Changed{{Name: "a.level", Was: "0", Now: "50"}}) {
-		t.Errorf("changed: %v %v", changed, err)
+	wants(t, put(e, "a.level", 60.0), "changed to a different value")
+	wants(t, put(e, "a.level", 65.0), "the change had no effect")
+	if got := told(t, e); !slices.Equal(got, []string{"a.level: 0 → 50"}) {
+		t.Errorf("changed: %q", got)
 	}
 }
 
@@ -274,65 +273,10 @@ func TestSetRefusesWhatDoesNotFit(t *testing.T) {
 		{"a.level", 101.0, "must be from"}, {"a.theme", "z", "z is not one of the choices"}, {"a.theme", "y", "no paint"},
 		{"a.host", "y", "bad name"}, {"a.host", "a\nb", "single line"}, {"a.crash", true, "crashed: boom"},
 	} {
-		wants(t, e.Set(c.name, c.value), c.want)
+		wants(t, put(e, c.name, c.value), c.want)
 	}
 	if b.wrote != 0 {
 		t.Errorf("%d writes got through", b.wrote)
-	}
-}
-
-func TestATrialEndsWhereItBeganUnlessItIsKept(t *testing.T) {
-	b := &box{value: 20.0}
-	e := running(t, nil, b.level(true))
-	set := func(v float64) {
-		t.Helper()
-		if err := e.Set("a.level", v); err != nil {
-			t.Fatal(err)
-		}
-	}
-	set(40)
-	set(60) // the second one must not make 40 the way back
-	if rows, _ := e.host(time.Now()).Trials(); len(rows) != 1 || rows[0]["name"] != "a.level" {
-		t.Errorf("on trial: %v", rows)
-	}
-	eventually(t, "taken back", func() bool { return b.get() == 20.0 })
-	wants(t, e.Keep("a.level"), "already kept or undone")
-
-	set(40)
-	if err := e.Keep("a.level"); err != nil {
-		t.Fatal(err)
-	}
-	time.Sleep(2 * e.trialFor)
-	if b.get() != 40.0 {
-		t.Errorf("a kept change became %v", b.get())
-	}
-	set(60)
-	if err := e.Undo("a.level"); err != nil || b.get() != 40.0 {
-		t.Errorf("undo: %v, %v", err, b.get())
-	}
-
-	// Whoever sets it back has answered. It stays, and nothing is asked.
-	set(60)
-	set(80)
-	set(40)
-	if rows, _ := e.host(time.Now()).Trials(); len(rows) != 0 {
-		t.Errorf("still on trial: %v", rows)
-	}
-	time.Sleep(2 * e.trialFor)
-	if b.get() != 40.0 {
-		t.Errorf("what was set back became %v", b.get())
-	}
-}
-
-func TestATrialIsTakenBackWhenAtmosdEnds(t *testing.T) {
-	b := &box{value: 20.0}
-	e := NewEngine([]Metric{b.level(true).metric()}, t.TempDir(), nil)
-	if err := e.Set("a.level", 40.0); err != nil {
-		t.Fatal(err)
-	}
-	e.EndTrials()
-	if b.get() != 20.0 {
-		t.Errorf("left at %v", b.get())
 	}
 }
 
@@ -370,7 +314,7 @@ func TestAReadingFromBeforeAChangeIsDropped(t *testing.T) {
 	}
 	defer stop()
 	eventually(t, "the slow reading began", func() bool { return len(reads) == 0 })
-	if err := e.Set("a.slow", true); err != nil {
+	if err := put(e, "a.slow", true); err != nil {
 		t.Fatal(err)
 	}
 	close(release)
@@ -425,33 +369,29 @@ func TestActions(t *testing.T) {
 	defer func() { actions = map[string]Action{} }()
 	actions = map[string]Action{}
 	var got Args
-	state := "small"
 	Offer(Action{
 		Name: "a.greet", Takes: []Column{TextColumn("who"), NumberColumn("times", Count).Optional()},
 		Run: func(_ *Host, a Args) (string, error) { got = a; return "hello " + a.Text("who"), nil },
 	})
 	Offer(Action{
-		Name: "a.resize",
-		Logs: func(*Host, Args) string { return state + " → big" },
-		Undo: func(*Host, Args) (func(*Host) error, error) {
-			was := state
-			return func(*Host) error { state = was; return nil }, nil
-		},
-		Run: func(*Host, Args) (string, error) { state = "big"; return "", nil },
+		Name:    "a.pair",
+		Changes: func(*Host, Args) (Effect, error) { return Effect{Of: "Mouse"}, nil },
+		Run:     func(*Host, Args) (string, error) { return "", nil },
 	})
 	Offer(Action{
-		Name: "a.fail",
-		Logs: func(*Host, Args) string { return "nothing" },
-		Run:  func(*Host, Args) (string, error) { return "", errors.New("no") },
+		Name:    "a.fail",
+		Changes: func(*Host, Args) (Effect, error) { return Effect{Of: "nothing"}, nil },
+		Run:     func(*Host, Args) (string, error) { return "", errors.New("no") },
 	})
-	store, err := OpenStore(t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	e := running(t, store)
-	if said, err := e.Do("a.greet", map[string]any{"who": "Ada"}); err != nil || said != "hello Ada" || got.Number("times") != 0 {
-		t.Errorf("%q %v %v", said, err, got)
+	Offer(Action{
+		Name:    "a.refuse",
+		Changes: func(*Host, Args) (Effect, error) { return Effect{}, errors.New("it is gone") },
+		Run:     func(*Host, Args) (string, error) { panic("must not run") },
+	})
+	e := running(t, nil)
+	done, err := e.Do("a.greet", map[string]any{"who": "Ada"})
+	if err != nil || done.Said != "hello Ada" || done.Change != nil || got.Number("times") != 0 {
+		t.Errorf("%v %v %v", done, err, got)
 	}
 	for given, want := range map[string]map[string]any{
 		"needs who": {}, "not text": {"who": 1.0}, "takes no x": {"who": "a", "x": true},
@@ -459,23 +399,21 @@ func TestActions(t *testing.T) {
 		_, err := e.Do("a.greet", want)
 		wants(t, err, given)
 	}
-	if _, err := e.Do("a.resize", nil); err != nil || state != "big" {
-		t.Fatal(state, err)
+	for name, why := range map[string]string{"a.fail": "no", "a.refuse": "it is gone", "a.none": "unknown action"} {
+		_, err := e.Do(name, nil)
+		wants(t, err, why)
 	}
-	if err := e.Undo("a.resize"); err != nil || state != "small" {
-		t.Error(state, err)
+	// What was done, but not what failed or changes nothing.
+	if done, err := e.Do("a.pair", nil); err != nil || toldOf(done.Change) != "a.pair Mouse" || done.Change["undo"] != nil {
+		t.Errorf("%v %v", done, err)
 	}
-	_, err = e.Do("a.fail", nil)
-	wants(t, err, "no")
-	// What was done and what was taken back, but not what failed or changes nothing.
-	log, err := e.host(time.Now()).Log()
-	if err != nil || len(log) != 2 || log[0]["now"] != "Taken back" || log[1]["now"] != "small → big" || log[1]["was"] != nil {
-		t.Errorf("%v %v", log, err)
+	if got := told(t, e); !slices.Equal(got, []string{"a.pair Mouse"}) {
+		t.Errorf("%q", got)
 	}
-	// None has a value from before, so `atmos reset` leaves them alone.
-	if changed, err := store.Changed(); err != nil || len(changed) != 0 {
-		t.Errorf("%v %v", changed, err)
-	}
+	_, err = e.Undo("")
+	wants(t, err, "nothing to undo")
+	_, err = e.Undo("1")
+	wants(t, err, "can't be undone")
 }
 
 func TestEditKeepsLinksAndPermissions(t *testing.T) {
@@ -570,82 +508,6 @@ func TestRunSaysWhyItFailed(t *testing.T) {
 	if out != "secret" || err != nil {
 		t.Errorf("%q %v", out, err)
 	}
-}
-
-// A change to one of several things must not be left when another was changed just before.
-func TestEachIsOnTrialByItself(t *testing.T) {
-	defer func() { actions = map[string]Action{} }()
-	actions = map[string]Action{}
-	var mu sync.Mutex
-	scale := map[string]string{"A": "1", "B": "1"}
-	get := func(of string) string { mu.Lock(); defer mu.Unlock(); return scale[of] }
-	set := func(of, to string) { mu.Lock(); defer mu.Unlock(); scale[of] = to }
-	Offer(Action{
-		Name: "a.scale", Takes: []Column{TextColumn("display"), TextColumn("scale")}, Each: "display",
-		Logs: func(_ *Host, a Args) string {
-			return a.Text("display") + ": " + get(a.Text("display")) + " → " + a.Text("scale")
-		},
-		Undo: func(_ *Host, a Args) (func(*Host) error, error) {
-			was := get(a.Text("display"))
-			return func(*Host) error { set(a.Text("display"), was); return nil }, nil
-		},
-		Run: func(_ *Host, a Args) (string, error) { set(a.Text("display"), a.Text("scale")); return "", nil },
-	})
-	store, err := OpenStore(t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	e := running(t, store)
-	e.trialFor = time.Minute
-	do := func(of, to string) {
-		t.Helper()
-		if _, err := e.Do("a.scale", map[string]any{"display": of, "scale": to}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	do("A", "2")
-	do("B", "2")
-	do("B", "3")
-	rows, _ := e.host(time.Now()).Trials()
-	var said []string
-	for _, row := range rows {
-		said = append(said, fmt.Sprint(row["name"], " | ", row["change"]))
-	}
-	// What is taken back is what was there at first.
-	if want := []string{"a.scale A | A: 1 → 2", "a.scale B | B: 1 → 3"}; !slices.Equal(said, want) {
-		t.Errorf("%q, not %q", said, want)
-	}
-	if err := e.Keep("a.scale A"); err != nil {
-		t.Error(err)
-	}
-	if err := e.Undo("a.scale B"); err != nil || get("A") != "2" || get("B") != "1" {
-		t.Error(get("A"), get("B"), err)
-	}
-	log, err := e.host(time.Now()).Log()
-	if err != nil || log[0]["now"] != "B: taken back" {
-		t.Errorf("%v %v", log, err)
-	}
-	// What each was at first, and is now, also after many more changes.
-	for i := range logLimit + 10 {
-		store.note("a.scale", nil, fmt.Sprintf("C: %d → %d", i, i+1))
-	}
-	changed, err := store.Changed()
-	want := []Changed{{"a.scale", "A", "1", "2", "", ""}, {"a.scale", "C", "0", "510", "", ""}}
-	if err != nil || !slices.Equal(slices.DeleteFunc(changed, func(c Changed) bool { return c.Of == "B" }), want) {
-		t.Errorf("changed: %v %v", changed, err)
-	}
-	// By itself, too.
-	e.trialFor = 50 * time.Millisecond
-	do("A", "3")
-	do("B", "3")
-	for range 100 {
-		if get("A") == "2" && get("B") == "1" {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Error("left as they were:", get("A"), get("B"))
 }
 
 func TestCodeTellsWhatWasCalledOff(t *testing.T) {

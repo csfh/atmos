@@ -110,31 +110,23 @@ func init() {
 			return fmt.Errorf("the display didn't accept %s", words(to))
 		}
 		Offer(Action{
-			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Each: "display", Of: "displays.connected",
+			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected",
 			Run: func(h *Host, a Args) (string, error) {
 				m, err := find(h, a)
 				if err != nil {
 					return "", err
 				}
-				if !slices.Contains(offered(m), a.Text(takes)) {
+				if !h.Restoring() && !slices.Contains(offered(m), a.Text(takes)) {
 					return "", fmt.Errorf("this display doesn't offer %s", words(a.Text(takes)))
 				}
 				return "", change(h, a, a.Text(takes))
 			},
-			Undo: func(h *Host, a Args) (func(*Host) error, error) {
+			Changes: func(h *Host, a Args) (Effect, error) {
 				m, err := find(h, a)
-				return func(h *Host) error { return change(h, a, now(m)) }, err
-			},
-			Logs: func(h *Host, a Args) string {
-				m, _ := find(h, a)
-				return fmt.Sprintf("%s: %s → %s", displayName(h, a.Text("display")), words(now(m)), words(a.Text(takes)))
-			},
-			Back: func(h *Host, a Args) Args {
-				m, err := find(h, a)
-				if err != nil {
-					return nil
-				}
-				return a.With(takes, now(m))
+				return Effect{
+					Of: displayName(h, a.Text("display")), Was: words(now(m)), Now: words(a.Text(takes)),
+					Undo: Back(name, a.With(takes, now(m))), Trial: true,
+				}, err
 			},
 		})
 	}
@@ -174,7 +166,7 @@ func init() {
 		},
 	})
 	Offer(Action{
-		Name: "displays.set_brightness", Takes: []Column{TextColumn("display"), NumberColumn("brightness", Percent)}, Of: "displays.light",
+		Name: "displays.set_brightness", Takes: []Column{TextColumn("display"), NumberColumn("brightness", Percent)}, Table: "displays.light",
 		Run: func(h *Host, a Args) (string, error) {
 			name, to := a.Text("display"), int(math.Round(a.Number("brightness")))
 			if to < 1 || to > 100 {
@@ -199,67 +191,32 @@ func init() {
 			}
 			return "", fmt.Errorf("the display didn't accept %d%%", to)
 		},
-		Logs: func(h *Host, a Args) string {
-			name, now := displayName(h, a.Text("display")), fmt.Sprintf("%.0f%%", a.Number("brightness"))
+		Changes: func(h *Host, a Args) (Effect, error) {
+			does := Effect{Of: displayName(h, a.Text("display")), Now: fmt.Sprintf("%.0f%%", a.Number("brightness"))}
 			if was, err := brightness(h, a.Text("display")); err == nil {
-				return fmt.Sprintf("%s: %d%% → %s", name, was, now)
+				does.Was, does.Undo = fmt.Sprintf("%d%%", was), Back("displays.set_brightness", a.With("brightness", float64(was)))
 			}
-			return name + ": " + now
-		},
-		Back: func(h *Host, a Args) Args {
-			was, err := brightness(h, a.Text("display"))
-			if err != nil {
-				return nil
-			}
-			return a.With("brightness", float64(was))
+			return does, nil
 		},
 	})
 	// One could end up where the pointer can't follow, so this goes back by itself as well.
 	Offer(Action{
-		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Of: "displays.connected",
+		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Table: "displays.connected",
 		Run: func(h *Host, a Args) (string, error) {
 			return "", place(h, a.Text("layout"))
 		},
-		Logs: func(h *Host, a Args) string { return rearranged(h, a.Text("layout")) },
-		Back: func(h *Host, a Args) Args {
+		Changes: func(h *Host, a Args) (Effect, error) {
 			now, err := layout(h)
-			if err != nil {
-				return nil
-			}
-			return a.With("layout", strings.Join(spots(now), " "))
-		},
-		Undo: func(h *Host, _ Args) (func(*Host) error, error) {
-			now, err := layout(h)
-			return func(h *Host) error {
-				there, err := layout(h.Fresh())
-				if err != nil {
-					return err
-				}
-				// One may have been unplugged since.
-				back := slices.DeleteFunc(slices.Clone(now), func(s screen) bool {
-					return !slices.ContainsFunc(there, func(t screen) bool { return t.name == s.name })
-				})
-				if len(back) == 0 {
-					return nil
-				}
-				return h.Run("omarchy-hyprland-monitor-layout", spots(back)...)
+			was := strings.Join(spots(now), " ")
+			return Effect{
+				Was: byName(was), Now: byName(a.Text("layout")), Undo: Back("displays.arrange", Args{"layout": was}), Trial: true,
 			}, err
 		},
 	})
 }
 
-// rearranged says where each display is and will be, written as it is asked for, in the order of
-// their names.
-func rearranged(h *Host, to string) string {
-	now, err := layout(h)
-	if err != nil {
-		return ""
-	}
-	was, next := spots(now), strings.Fields(to)
-	slices.Sort(was)
-	slices.Sort(next)
-	return "Displays: " + strings.Join(was, " ") + " → " + strings.Join(next, " ")
-}
+// byName is a layout in the order of the names of its displays.
+func byName(layout string) string { return strings.Join(slices.Sorted(strings.FieldsSeq(layout)), " ") }
 
 // screen is where a display is among the others, in points: pixels after its scale.
 type screen struct {
@@ -313,11 +270,16 @@ func place(h *Host, to string) error {
 	if err != nil {
 		return err
 	}
-	if len(now) < 2 {
-		return errors.New("there is only one display")
-	}
 	parts := strings.Fields(to)
-	if len(parts) != len(now) {
+	switch {
+	case h.Restoring(): // one may have been unplugged since
+		parts = slices.DeleteFunc(parts, func(part string) bool {
+			name, _, _ := strings.Cut(part, "=")
+			return !slices.ContainsFunc(now, func(s screen) bool { return s.name == name })
+		})
+	case len(now) < 2:
+		return errors.New("there is only one display")
+	case len(parts) != len(now):
 		return errors.New("the connected displays have changed")
 	}
 	next := make([]screen, 0, len(now))
@@ -337,7 +299,7 @@ func place(h *Host, to string) error {
 		}
 		next = append(next, s)
 	}
-	if err := fits(next); err != nil {
+	if err := fits(next); err != nil && !h.Restoring() {
 		return err
 	}
 	if err := h.Run("omarchy-hyprland-monitor-layout", spots(next)...); err != nil || h.Pretending() {

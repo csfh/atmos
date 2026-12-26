@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5f7256adf803";
+pub const CATALOGUE: &str = "e9181c98ff70";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -63,8 +63,10 @@ pub enum Metric {
     AppsStartup,
     /// `atmos.changes`, a table
     AtmosChanges,
-    /// `atmos.trials`, a table
-    AtmosTrials,
+    /// `atmos.favorites`, a text
+    AtmosFavorites,
+    /// `atmos.reset_plan`, a table
+    AtmosResetPlan,
     /// `audio.buffer`, a choice
     AudioBuffer,
     /// `audio.cards`, a table
@@ -602,7 +604,8 @@ impl Metric {
         Metric::AppsInstalled,
         Metric::AppsStartup,
         Metric::AtmosChanges,
-        Metric::AtmosTrials,
+        Metric::AtmosFavorites,
+        Metric::AtmosResetPlan,
         Metric::AudioBuffer,
         Metric::AudioCards,
         Metric::AudioHeadsetMicrophone,
@@ -870,7 +873,8 @@ impl Metric {
             Metric::AppsInstalled => "apps.installed",
             Metric::AppsStartup => "apps.startup",
             Metric::AtmosChanges => "atmos.changes",
-            Metric::AtmosTrials => "atmos.trials",
+            Metric::AtmosFavorites => "atmos.favorites",
+            Metric::AtmosResetPlan => "atmos.reset_plan",
             Metric::AudioBuffer => "audio.buffer",
             Metric::AudioCards => "audio.cards",
             Metric::AudioHeadsetMicrophone => "audio.headset_microphone",
@@ -1139,7 +1143,8 @@ impl Metric {
             Metric::AppsInstalled => Kind::Table,
             Metric::AppsStartup => Kind::Table,
             Metric::AtmosChanges => Kind::Table,
-            Metric::AtmosTrials => Kind::Table,
+            Metric::AtmosFavorites => Kind::Text,
+            Metric::AtmosResetPlan => Kind::Table,
             Metric::AudioBuffer => Kind::Choice,
             Metric::AudioCards => Kind::Table,
             Metric::AudioHeadsetMicrophone => Kind::Toggle,
@@ -1399,6 +1404,7 @@ impl Metric {
                 | Metric::AppearanceTheme
                 | Metric::AppearanceWallpaper
                 | Metric::AppearanceWallpaperIntros
+                | Metric::AtmosFavorites
                 | Metric::AudioBuffer
                 | Metric::AudioHeadsetMicrophone
                 | Metric::AudioInput
@@ -1451,6 +1457,7 @@ impl Metric {
                 | Metric::FilmSubtitleLanguages
                 | Metric::GraphicsDesktopCard
                 | Metric::GraphicsMemoryLimit
+                | Metric::HistoryCollecting
                 | Metric::IdleDim
                 | Metric::IdleLock
                 | Metric::IdleScreensaver
@@ -1614,6 +1621,8 @@ impl Metric {
             Metric::AppearanceWallpapers => Some(Duration::from_millis(2000)),
             Metric::AppsInstalled => Some(Duration::from_millis(10000)),
             Metric::AppsStartup => Some(Duration::from_millis(5000)),
+            Metric::AtmosFavorites => Some(Duration::from_millis(2000)),
+            Metric::AtmosResetPlan => Some(Duration::from_millis(10000)),
             Metric::AudioBuffer => Some(Duration::from_millis(5000)),
             Metric::AudioCards => Some(Duration::from_millis(5000)),
             Metric::AudioHeadsetMicrophone => Some(Duration::from_millis(5000)),
@@ -1883,7 +1892,6 @@ pub enum Action {
     AppsSetStartup,
     AppsUninstall,
     AtmosReset,
-    AtmosUndo,
     AudioMuteProgram,
     AudioRestart,
     AudioSetCard,
@@ -1912,6 +1920,7 @@ pub enum Action {
     DiagnosticsCopy,
     DiagnosticsDiagnoseCrash,
     DiagnosticsEdit,
+    DiagnosticsIgnore,
     DiagnosticsNotifyCrashes,
     DiagnosticsSave,
     DisksEject,
@@ -1976,7 +1985,6 @@ pub enum Action {
     PowerShutDown,
     PowerSuspend,
     ProfilesRemove,
-    ProfilesRestore,
     ProfilesSave,
     ProfilesUpdate,
     ProfilesUse,
@@ -2032,7 +2040,6 @@ impl Action {
         Action::AppsSetStartup,
         Action::AppsUninstall,
         Action::AtmosReset,
-        Action::AtmosUndo,
         Action::AudioMuteProgram,
         Action::AudioRestart,
         Action::AudioSetCard,
@@ -2061,6 +2068,7 @@ impl Action {
         Action::DiagnosticsCopy,
         Action::DiagnosticsDiagnoseCrash,
         Action::DiagnosticsEdit,
+        Action::DiagnosticsIgnore,
         Action::DiagnosticsNotifyCrashes,
         Action::DiagnosticsSave,
         Action::DisksEject,
@@ -2125,7 +2133,6 @@ impl Action {
         Action::PowerShutDown,
         Action::PowerSuspend,
         Action::ProfilesRemove,
-        Action::ProfilesRestore,
         Action::ProfilesSave,
         Action::ProfilesUpdate,
         Action::ProfilesUse,
@@ -2181,7 +2188,6 @@ impl Action {
             Action::AppsSetStartup => "apps.set_startup",
             Action::AppsUninstall => "apps.uninstall",
             Action::AtmosReset => "atmos.reset",
-            Action::AtmosUndo => "atmos.undo",
             Action::AudioMuteProgram => "audio.mute_program",
             Action::AudioRestart => "audio.restart",
             Action::AudioSetCard => "audio.set_card",
@@ -2210,6 +2216,7 @@ impl Action {
             Action::DiagnosticsCopy => "diagnostics.copy",
             Action::DiagnosticsDiagnoseCrash => "diagnostics.diagnose_crash",
             Action::DiagnosticsEdit => "diagnostics.edit",
+            Action::DiagnosticsIgnore => "diagnostics.ignore",
             Action::DiagnosticsNotifyCrashes => "diagnostics.notify_crashes",
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
@@ -2274,7 +2281,6 @@ impl Action {
             Action::PowerShutDown => "power.shut_down",
             Action::PowerSuspend => "power.suspend",
             Action::ProfilesRemove => "profiles.remove",
-            Action::ProfilesRestore => "profiles.restore",
             Action::ProfilesSave => "profiles.save",
             Action::ProfilesUpdate => "profiles.update",
             Action::ProfilesUse => "profiles.use",
@@ -2328,7 +2334,6 @@ impl Action {
             Action::AppsOpen => &[("id", "text", true)],
             Action::AppsSetStartup => &[("id", "text", true), ("on", "flag", true)],
             Action::AppsUninstall => &[("id", "text", true)],
-            Action::AtmosUndo => &[("id", "text", true)],
             Action::AudioMuteProgram => &[("program", "text", true), ("on", "flag", true)],
             Action::AudioSetCard => &[("id", "text", true), ("to", "text", true)],
             Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
@@ -2344,6 +2349,7 @@ impl Action {
             Action::CaptureScreenshot => &[("area", "text", true)],
             Action::DiagnosticsDiagnoseCrash => &[("name", "text", true)],
             Action::DiagnosticsEdit => &[("file", "text", true)],
+            Action::DiagnosticsIgnore => &[("name", "text", true), ("on", "flag", true)],
             Action::DiagnosticsNotifyCrashes => &[("name", "text", true), ("on", "flag", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],
@@ -2369,8 +2375,8 @@ impl Action {
             Action::HooksRemove => &[("path", "text", true)],
             Action::HooksSet => &[("path", "text", true), ("on", "flag", true)],
             Action::IdleDrawScreensaver => &[("file", "text", true)],
-            Action::InputAddCompose => &[("keys", "text", true), ("text", "text", true), ("over", "flag", false)],
-            Action::InputChangeCompose => &[("was", "text", true), ("keys", "text", true), ("text", "text", true), ("over", "flag", false)],
+            Action::InputAddCompose => &[("keys", "text", true), ("text", "text", true)],
+            Action::InputChangeCompose => &[("was", "text", true), ("keys", "text", true), ("text", "text", true)],
             Action::InputRemoveCompose => &[("keys", "text", true)],
             Action::KeysAddShortcut => &[("keys", "text", true), ("name", "text", true), ("command", "text", true)],
             Action::KeysChangeShortcut => &[("was", "text", true), ("keys", "text", true), ("name", "text", true), ("command", "text", true)],
@@ -2382,12 +2388,11 @@ impl Action {
             Action::NotificationsAddReminder => &[("time", "text", true), ("message", "text", false)],
             Action::NotificationsCancelReminder => &[("unit", "text", true), ("message", "text", false), ("at", "number", false)],
             Action::OmafileSave => &[("file", "text", true)],
-            Action::OmafileUse => &[("file", "text", true), ("check", "flag", true), ("as", "text", false)],
+            Action::OmafileUse => &[("file", "text", true), ("check", "flag", true)],
             Action::ProfilesRemove => &[("name", "text", true)],
-            Action::ProfilesRestore => &[("as", "text", true)],
             Action::ProfilesSave => &[("name", "text", true)],
             Action::ProfilesUpdate => &[("name", "text", true)],
-            Action::ProfilesUse => &[("name", "text", true), ("as", "text", false)],
+            Action::ProfilesUse => &[("name", "text", true)],
             Action::ServicesDisable => &[("name", "text", true), ("user", "flag", true)],
             Action::ServicesEnable => &[("name", "text", true), ("user", "flag", true)],
             Action::ServicesLog => &[("name", "text", true), ("user", "flag", true)],
@@ -2510,27 +2515,42 @@ pub struct AtmosChangesRow {
     pub at: f64,
     pub when: Option<String>,
     pub name: String,
+    pub of: Option<String>,
+    pub item: Option<String>,
     pub was: Option<String>,
-    pub now: String,
+    pub now: Option<String>,
     pub was_called: Option<String>,
     pub now_called: Option<String>,
+    pub settings: Option<String>,
+    pub undone: Option<bool>,
     pub undo: Option<bool>,
+    pub redo: Option<bool>,
+    pub next: Option<String>,
+    pub until: Option<f64>,
 }
 
 impl Row for AtmosChangesRow {
     const METRIC: Metric = Metric::AtmosChanges;
 }
 
-/// A row of `atmos.trials`.
+/// A row of `atmos.reset_plan`.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
-pub struct AtmosTrialsRow {
-    pub name: String,
-    pub until: f64,
-    pub change: Option<String>,
+pub struct AtmosResetPlanRow {
+    pub id: String,
+    pub name: Option<String>,
+    pub of: Option<String>,
+    pub was: Option<String>,
+    pub now: Option<String>,
+    pub was_called: Option<String>,
+    pub now_called: Option<String>,
+    pub file: Option<String>,
+    pub does: Option<String>,
+    pub password: Option<bool>,
+    pub why_not: Option<String>,
 }
 
-impl Row for AtmosTrialsRow {
-    const METRIC: Metric = Metric::AtmosTrials;
+impl Row for AtmosResetPlanRow {
+    const METRIC: Metric = Metric::AtmosResetPlan;
 }
 
 /// A row of `audio.cards`.
@@ -2672,6 +2692,7 @@ pub struct DiagnosticsProblemsRow {
     pub holds: Option<String>,
     pub free: Option<f64>,
     pub explorable: Option<bool>,
+    pub ignored: Option<bool>,
 }
 
 impl Row for DiagnosticsProblemsRow {

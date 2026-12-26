@@ -6,8 +6,7 @@ use rune::{Align, El, KeyEvent, Side, Tx, Vec2, el};
 use super::offers::{Offer, Offered};
 use super::{PAD, POINT, WIDTH, edge, item, parts, put};
 use crate::hub::Hub;
-use crate::prefs::Prefs;
-use crate::state::{AppState, Lever};
+use crate::state::{AppState, Lever, can_be_favorite};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 use crate::ui::kit::menus::{opens_menu, trigger_fill};
@@ -70,8 +69,8 @@ pub fn copied_value(u: &Ui, key: &str, does: &str, value: &str, row: El) -> El {
 /// Lets a page be made a favorite from the sidebar, without opening it.
 pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
     let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };
-    let can = Prefs::can_be_favorite(hub);
-    about(u, key, can.then(|| (star_words(u, hub).into(), shortcut, Offer::Star(hub), true)).into_iter().collect(), row)
+    let star = (star_words(u, hub).into(), shortcut, Offer::Star(hub), !u.s.alone());
+    about(u, key, can_be_favorite(hub).then_some(star).into_iter().collect(), row)
 }
 
 /// Lets the value of a slider be typed, and be what it is unless somebody changes it, where that is known.

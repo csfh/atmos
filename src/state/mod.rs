@@ -24,15 +24,15 @@ use rune::TextEdit;
 pub use carried::*;
 pub use changes::*;
 pub use dialogs::*;
+pub use favorites::can_be_favorite;
 pub use levels::*;
 pub use span::*;
 pub use toasts::*;
 pub use visits::*;
 
 use crate::hub::Hub;
-use crate::metrics::{AtmosChangesRow, Feed, Metric, Offered, Reading, Work};
+use crate::metrics::{Feed, Metric, Offered, Work};
 use crate::pages::{self, Item, Section};
-use crate::picture::Pictures;
 use crate::prefs::Prefs;
 use crate::theme::Palette;
 use crate::ui::across::Across;
@@ -66,8 +66,6 @@ pub struct AppState {
     pub near: Vec<Hub>,
     /// Everything atmosd reports, and what it was asked to change.
     pub metrics: Feed,
-    /// The pictures on the open page.
-    pub pictures: RefCell<Pictures>,
     pub prefs: Prefs,
     /// The sidebar search field. `search_query` follows its text.
     pub search: TextEdit,
@@ -102,16 +100,10 @@ pub struct AppState {
     pub titled: Option<Hub>,
     /// When that was, on Rune's clock.
     pub opened_at: f64,
-    /// The settings in the log of changes whose values have names that only atmosd knows.
-    pub logged: Vec<Metric>,
-    /// The log that they were found in.
-    pub logged_in: Option<Rc<Reading>>,
     /// The favorites as their page listed them before one was taken off, while it is open.
     pub listed: Vec<Hub>,
-    /// The favorites as they were before one was added or taken off from afar, to undo that.
-    pub before_star: Vec<Hub>,
     /// Whether the open page was made a favorite, or no longer, from the keyboard.
-    pub starred: bool,
+    pub told_star: bool,
     /// The favorite that was moved last, while the page is open.
     pub moved_favorite: Option<Hub>,
     /// The app of the dock that was moved last, while the page is open, and where it is now.
@@ -208,8 +200,8 @@ pub struct AppState {
     pub used_wallpapers: Vec<String>,
     /// What was still under way when its page was left, by key, and that page.
     pub left: BTreeMap<String, Hub>,
-    /// What is being taken back: its page, and what to say once it is.
-    pub taken: BTreeMap<String, (Hub, String)>,
+    /// What the open page won't show once it is done, by key: its page, and what to say then.
+    pub telling: BTreeMap<String, (Hub, String)>,
     /// How that went, the latest last.
     pub toasts: Vec<Toast>,
     /// The pointer is on the toasts, so they stay.
@@ -311,7 +303,6 @@ impl Default for AppState {
             alarm: Default::default(),
             near: Vec::new(),
             metrics: Feed::default(),
-            pictures: RefCell::default(),
             prefs: Prefs::unsaved(),
             search: TextEdit::new(""),
             search_query: String::new(),
@@ -321,12 +312,9 @@ impl Default for AppState {
             search_open: false,
             revealed: None,
             listed: Vec::new(),
-            before_star: Vec::new(),
-            starred: false,
+            told_star: false,
             moved_favorite: None,
             moved_app: None,
-            logged: Vec::new(),
-            logged_in: None,
             carried: None,
             dropped: false,
             titled: None,
@@ -383,7 +371,7 @@ impl Default for AppState {
             checking: None,
             used_wallpapers: Vec::new(),
             left: BTreeMap::new(),
-            taken: BTreeMap::new(),
+            telling: BTreeMap::new(),
             toasts: Vec::new(),
             toasts_held: false,
             toasts_reached: false,
@@ -461,30 +449,9 @@ impl AppState {
         if matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if dialog.is_for_a_shortcut()) {
             all.push(Metric::KeysShortcuts);
         }
-        // Its keys work on every page, and lead back to how it was.
-        all.extend(self.metrics.turning());
-        if self.active_hub == Hub::Changes || self.near.contains(&Hub::Changes) {
-            all.extend(&self.logged);
-        }
         all.sort_unstable();
         all.dedup();
         all
-    }
-
-    /// Finds which settings the log of changes is about. What they are now says what can still be undone, and has
-    /// the names of what was chosen. Says whether these are others than before.
-    pub fn note_logged(&mut self) -> bool {
-        let log = self.metrics.held(Metric::AtmosChanges);
-        if log.map(Rc::as_ptr) == self.logged_in.as_ref().map(Rc::as_ptr) {
-            return false;
-        }
-        self.logged_in = log.cloned();
-        let rows = self.metrics.table::<AtmosChangesRow>();
-        let mut all: Vec<_> =
-            rows.iter().filter_map(|row| Metric::from_name(&row.name)).filter(|m| m.writable()).collect();
-        all.sort_unstable();
-        all.dedup();
-        std::mem::replace(&mut self.logged, all) != self.logged
     }
 
     /// What a choice offers, with a readable name for each.

@@ -1,7 +1,6 @@
 package metric
 
 import (
-	"encoding/json"
 	"time"
 )
 
@@ -147,17 +146,6 @@ func (c Column) Optional() Column { c.MayBeMissing = true; return c }
 
 // Holds is "number", "flag" or "text".
 func (c Column) Holds() string { return c.holds.String() }
-
-func (c Column) MarshalJSON() ([]byte, error) {
-	out := map[string]any{"name": c.Name, "holds": c.Holds()}
-	if c.unit != (Unit{}) {
-		out["unit"] = c.unit
-	}
-	if c.MayBeMissing {
-		out["optional"] = true
-	}
-	return json.Marshal(out)
-}
 
 func (t Timeseries) metric() Metric {
 	return Metric{Name: t.Name, Kind: KindTimeseries, Unit: t.Unit, When: Every(t.Every), Read: t.Read, Keep: t.Keep}

@@ -410,21 +410,13 @@ fn a_fixed_size_is_not_no_share() {
     settle(&mut rt);
     assert_eq!(asked(&mut rt)["value"], json!(15.0));
 
-    // And taken back to what it was.
+    // So the list of changes says, too.
     let mut s = machine(Hub::Changes);
-    let change = json!({"id": "1", "at": 1000.0, "name": "tweaks.dirty_ratio", "was": "0", "now": "15"});
+    let change = json!({"id": "1", "at": 1000.0, "name": "tweaks.dirty_ratio", "was": "0", "now": "15", "undo": true});
     let table = json!({"state": "ok", "at": 1, "rows": [change]});
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
-    s.metrics.put(Metric::TweaksDirtyRatio, single(State::Ok, Value::Number(15.0)));
-    let mut rt = app(s, (1040.0, 1200.0));
+    let rt = app(s, (1040.0, 1200.0));
     assert_eq!(count(&rt, "Fixed → 15%"), 1);
-    let back = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Undo")).expect("a button");
-    let (x, y) = (back.rect[0] + back.rect[2] / 2.0, back.rect[1] + back.rect[3] / 2.0);
-    rt.pointer_down(x, y);
-    rt.frame(1.0 / 60.0);
-    rt.pointer_up(x, y);
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt)["value"], json!(0.0));
 }
 
 /// A slider marks what is usual where the page names it, and nowhere else. The knob goes there from nearby.

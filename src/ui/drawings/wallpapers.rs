@@ -4,7 +4,7 @@ use rune::tok::space;
 use rune::{El, col, el, icon, row, text};
 
 use super::choices::{choice_card, removing, returning};
-use crate::metrics::{Action, AppearanceWallpapersRow, Call, Metric, Value};
+use crate::metrics::{Action, AppearanceWallpapersRow, Call, Metric, Picture, Value};
 use crate::pages::WALLPAPERS;
 use crate::theme::{radius, type_};
 use crate::ui::icons;
@@ -90,17 +90,12 @@ pub(super) fn wallpapers(u: &Ui) -> El {
     let keys: Vec<_> = all.iter().map(card_key).collect();
     let next = every.into_iter().find(|key| !keys.contains(key));
     let cards = all.into_iter().enumerate().map(|(i, w)| {
-        let image = match w.preview.is_empty() {
-            true => None,
-            false => s.pictures.borrow_mut().of(w.preview.as_ref()),
-        };
-        let preview = match image {
-            Some(image) if image.is_ready() => {
+        let preview = match s.metrics.picture(&w.preview) {
+            Picture::There(image) => {
                 screen().pixels_fit(image.pixels(), rune::SurfaceFit::Fill).border(p.hair, p.t.card_border)
             }
-            // It is in a moment.
-            Some(_) => screen().fill(p.t.control_track),
-            None => screen()
+            Picture::Coming => screen().fill(p.t.control_track),
+            Picture::Missing => screen()
                 .fill(p.t.control_track)
                 .center()
                 .child(icon(&icons::APPEARANCE, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden()),
@@ -132,5 +127,8 @@ pub(super) fn wallpaper(u: &Ui) -> Option<rune::Image> {
     let now = u.s.metrics.text(Metric::AppearanceWallpaper)?;
     let all = u.s.metrics.table::<AppearanceWallpapersRow>();
     let used = all.iter().find(|w| w.file == now && !w.preview.is_empty())?;
-    u.s.pictures.borrow_mut().of(used.preview.as_ref()).filter(rune::Image::is_ready)
+    match u.s.metrics.picture(&used.preview) {
+        Picture::There(image) => Some(image),
+        _ => None,
+    }
 }

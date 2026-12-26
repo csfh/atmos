@@ -218,6 +218,12 @@ $ omarchy-toggle-nightlight
 ## displays.night_light_temperature 3500
 $ hyprctl hyprsunset temperature 3500
 
+## atmos.favorites sound bar
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "atmos.favorites": "sound bar"
+  +}
+
 ## idle.dim 120
 /home/user/.config/atmos/atmosd.json
   +{
@@ -349,6 +355,9 @@ $ omarchy-toggle-suspend
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
+
+## history.collecting false
+refused: history isn't available
 
 ## network.dns Google
 $ omarchy-dns Google
@@ -896,7 +905,7 @@ says: Enter your new password in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-drive-password --login
 
 ## accounts.set_picture [file:/data/me.png]
-logs: 
+changes: Me
 /home/user/.face
   -PNG
   \ No newline at end of file
@@ -907,25 +916,30 @@ logs:
   \ No newline at end of file
 
 ## agents.connect [id:claude on:false]
-logs: Claude Code: Off
+changes: Claude Code: On → Off
+undo: agents.connect [id:claude on:true]
 $ claude mcp remove --scope user atmos
 
 ## agents.connect [id:cursor-agent on:true]
-logs: Cursor CLI: On
+changes: Cursor CLI: Off → On
+undo: agents.connect [id:cursor-agent on:false]
 /home/user/.cursor/mcp.json
   -{"mcpServers":{"other":{"command":"x"}},"kept":1}
   +{"mcpServers":{"other":{"command":"x"}, "atmos": {"args":["mcp"],"command":"atmos"}},"kept":1}
 
 ## agents.connect [id:copilot on:true]
-logs: GitHub Copilot: On
+changes: GitHub Copilot: Off → On
+undo: agents.connect [id:copilot on:false]
 $ copilot mcp add atmos -- atmos mcp
 
 ## agents.connect [id:grok on:false]
-logs: Grok: Off
+changes: Grok: On → Off
+undo: agents.connect [id:grok on:true]
 $ grok mcp remove --scope user atmos
 
 ## agents.connect [id:pi on:true]
-logs: Pi: On
+changes: Pi: Off → On
+undo: agents.connect [id:pi on:false]
 /home/user/.pi/agent/mcp.json
   +{
   +  "mcpServers": {
@@ -942,18 +956,18 @@ logs: Pi: On
 refused: add an MCP server in OpenCode that runs: atmos mcp
 
 ## agents.connect [id:agy on:true]
-logs: Antigravity: On
+changes: Antigravity: Off → On
+undo: agents.connect [id:agy on:false]
 $ agy mcp add atmos atmos mcp
 
 ## agents.connect [id:muse on:false]
-logs: Muse Code: Off
+changes: Muse Code: On → Off
+undo: agents.connect [id:muse on:true]
 $ muse mcp remove atmos --user
 
-## atmos.undo [id:1]
-refused: history isn't available
-
 ## camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:150]
-logs: Integrated Camera, zoom: 100% → 150%
+changes: Integrated Camera, zoom: 100% → 150%
+undo: camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:100]
 $ v4l2-ctl -d /dev/video0 --set-ctrl zoom_absolute=150
 /home/user/.local/state/atmos/cameras.json
   +{
@@ -963,7 +977,8 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl zoom_absolute=150
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 pan_absolute to:-2.2]
-logs: Integrated Camera, pan: 3° → -2°
+changes: Integrated Camera, pan: 3° → -2°
+undo: camera.set [id:0c45_Integrated_Camera_01 pan_absolute to:3]
 $ v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-7200
 /home/user/.local/state/atmos/cameras.json
   +{
@@ -973,7 +988,8 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-7200
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 auto_exposure to:off]
-logs: Integrated Camera, automatic exposure: On → Off
+changes: Integrated Camera, automatic exposure: On → Off
+undo: camera.set [id:0c45_Integrated_Camera_01 auto_exposure to:on]
 $ v4l2-ctl -d /dev/video0 --set-ctrl auto_exposure=1
 /home/user/.local/state/atmos/cameras.json
   +{
@@ -983,7 +999,8 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl auto_exposure=1
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 power_line_frequency to:1]
-logs: Integrated Camera, flicker from lamps: 60 Hz → 50 Hz
+changes: Integrated Camera, flicker from lamps: 60 Hz → 50 Hz
+undo: camera.set [id:0c45_Integrated_Camera_01 power_line_frequency to:2]
 $ v4l2-ctl -d /dev/video0 --set-ctrl power_line_frequency=1
 /home/user/.local/state/atmos/cameras.json
   +{
@@ -1002,28 +1019,32 @@ refused: it goes from 100% to 500%
 refused: there is no "gone zoom_absolute". It may have been unplugged
 
 ## graphics.set [id:0000:01:00.0 speed to:high]
-logs: AMD Radeon RX 7600, speed: Automatic → Always fast
+changes: AMD Radeon RX 7600, speed: Automatic → Always fast
+undo: graphics.set [id:0000:01:00.0 speed to:auto]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/power_dpm_force_performance_level high
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.speed without Atmos: auto
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/power_dpm_force_performance_level}="high"
 
 ## graphics.set [id:0000:01:00.0 workload to:1]
-logs: AMD Radeon RX 7600, tuned for: Default → Games
+changes: AMD Radeon RX 7600, tuned for: Default → Games
+undo: graphics.set [id:0000:01:00.0 workload to:0]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/pp_power_profile_mode 1
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.workload without Atmos: 0
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/pp_power_profile_mode}="1"
 
 ## graphics.set [id:0000:01:00.0 power_limit to:120]
-logs: AMD Radeon RX 7600, power limit: 165 W → 120 W
+changes: AMD Radeon RX 7600, power limit: 165 W → 120 W
+undo: graphics.set [id:0000:01:00.0 power_limit to:165]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/power1_cap 120000000
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.power_limit without Atmos: 165
   < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{power1_cap}="120000000"
 
 ## graphics.set [id:0000:01:00.0 automatic_fan to:off]
-logs: AMD Radeon RX 7600, automatic fan: On → Off
+changes: AMD Radeon RX 7600, automatic fan: On → Off
+undo: graphics.set [id:0000:01:00.0 automatic_fan to:on]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/pwm1_enable 1 /sys/class/drm/card1/device/hwmon/hwmon3/pwm1 77
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.fan without Atmos: auto
@@ -1033,14 +1054,16 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 refused: Turn off the automatic fan first
 
 ## graphics.set [id:0000:01:00.0 reserved_memory to:2]
-logs: AMD Radeon RX 7600, reserved memory: 512 MB (minimum) → 64 GB (high)
+changes: AMD Radeon RX 7600, reserved memory: 512 MB (minimum) → 64 GB (high)
+undo: graphics.set [id:0000:01:00.0 reserved_memory to:0]
 $ admin sh -c printf %s "$2" > "$1" sh /sys/class/drm/card1/device/uma/carveout 2
 
 ## graphics.set [id:0000:01:00.0 speed to:fast]
 refused: "fast" is not one of the choices: auto, low, high
 
 ## film.set_display [id:eDP-1 color to:hdr]
-logs: Built-in display, color: As in your display settings → HDR
+changes: Built-in display, color: As in your display settings → HDR (on trial)
+undo: film.set_display [id:eDP-1 color to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", cm = "hdr" }) -- atmos:monitor.eDP-1.cm
 /home/user/.config/hypr/hyprland.lua
@@ -1048,10 +1071,12 @@ logs: Built-in display, color: As in your display settings → HDR
   +require("hypr.atmos")
 
 ## film.set_display [id:eDP-1 color to:default]
-logs: Built-in display, color: As in your display settings → As in your display settings
+changes: Built-in display, color: As in your display settings → As in your display settings (on trial)
+undo: film.set_display [id:eDP-1 color to:default]
 
 ## film.set_display [id:eDP-1 depth to:10]
-logs: Built-in display, color depth: As in your display settings → 10 bits
+changes: Built-in display, color depth: As in your display settings → 10 bits (on trial)
+undo: film.set_display [id:eDP-1 depth to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", bitdepth = 10 }) -- atmos:monitor.eDP-1.bitdepth
 /home/user/.config/hypr/hyprland.lua
@@ -1059,7 +1084,8 @@ logs: Built-in display, color depth: As in your display settings → 10 bits
   +require("hypr.atmos")
 
 ## film.set_display [id:eDP-1 variable_rate to:2]
-logs: Built-in display, variable refresh rate: As in your display settings → In full screen
+changes: Built-in display, variable refresh rate: As in your display settings → In full screen (on trial)
+undo: film.set_display [id:eDP-1 variable_rate to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", vrr = 2 }) -- atmos:monitor.eDP-1.vrr
 /home/user/.config/hypr/hyprland.lua
@@ -1070,7 +1096,8 @@ logs: Built-in display, variable refresh rate: As in your display settings → I
 refused: Choose HDR as the color first
 
 ## film.set_display [id:eDP-1 profile to:/home/user/.local/share/icc/Desk.icc]
-logs: Built-in display, color profile: None from Atmos → Desk
+changes: Built-in display, color profile: None from Atmos → Desk (on trial)
+undo: film.set_display [id:eDP-1 profile to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", icc = "/home/user/.local/share/icc/Desk.icc" }) -- atmos:monitor.eDP-1.icc
 /home/user/.config/hypr/hyprland.lua
@@ -1078,37 +1105,44 @@ logs: Built-in display, color profile: None from Atmos → Desk
   +require("hypr.atmos")
 
 ## displays.set_control [id:eDP-1 contrast to:60]
-logs: Built-in display, contrast: 80 → 60
+changes: Built-in display, contrast: 80 → 60
+undo: displays.set_control [id:eDP-1 contrast to:80]
 $ ddcutil --bus 4 --noverify setvcp 12 60
 
 ## displays.set_control [id:eDP-1 preset to:08]
-logs: Built-in display, color preset: 6500 K → 9300 K
+changes: Built-in display, color preset: 6500 K → 9300 K
+undo: displays.set_control [id:eDP-1 preset to:05]
 $ ddcutil --bus 4 --noverify setvcp 14 0x08
 
 ## displays.set_control [id:eDP-1 speaker_volume to:10]
-logs: Built-in display, speaker volume: 50 → 10
+changes: Built-in display, speaker volume: 50 → 10
+undo: displays.set_control [id:eDP-1 speaker_volume to:50]
 $ ddcutil --bus 4 --noverify setvcp 62 10
 
 ## displays.set_control [id:eDP-1 input to:11]
-logs: Built-in display, input: DisplayPort 1 → HDMI 1
+changes: Built-in display, input: DisplayPort 1 → HDMI 1 (on trial)
+undo: displays.set_control [id:eDP-1 input to:0f]
 $ ddcutil --bus 4 --noverify setvcp 60 0x11
 
 ## hardware.set_usb [id:1532:00c3 wake to:off]
-logs: Razer DeathAdder V3 Pro, wakes the machine: On → Off
+changes: Razer DeathAdder V3 Pro, wakes the machine: On → Off
+undo: hardware.set_usb [id:1532:00c3 wake to:on]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/wakeup disabled /sys/bus/usb/devices/1-1.2/power/wakeup disabled
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.1532-00c3.wake without Atmos: enabled
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/wakeup}="disabled"
 
 ## hardware.set_usb [id:1532:00c3 saving to:on]
-logs: Razer DeathAdder V3 Pro, power saving: Off → On
+changes: Razer DeathAdder V3 Pro, power saving: Off → On
+undo: hardware.set_usb [id:1532:00c3 saving to:off]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/control auto /sys/bus/usb/devices/1-1.2/power/control auto
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.1532-00c3.saving without Atmos: on
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/control}="auto"
 
 ## hardware.set_usb [id:0c45:6713 saving to:off]
-logs: Sonix Technology Integrated Camera, power saving: On → Off
+changes: Sonix Technology Integrated Camera, power saving: On → Off
+undo: hardware.set_usb [id:0c45:6713 saving to:on]
 $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/2-1/power/control on
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.0c45-6713.saving without Atmos: auto
@@ -1118,39 +1152,47 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 refused: it takes on or off
 
 ## hardware.set_thunderbolt [id:52e58780-00e1 connects to:manual]
-logs: Maker Ltd. DOCK, connects: While memory is protected → Only when you allow it each time
+changes: Maker Ltd. DOCK, connects: While memory is protected → Only when you allow it each time
+undo: hardware.set_thunderbolt [id:52e58780-00e1 connects to:iommu]
 $ boltctl config device.policy 52e58780-00e1 manual
 
 ## hardware.set_thunderbolt [id:52e58780-00e1 connects to:none]
-logs: Maker Ltd. DOCK, connects: While memory is protected → Not allowed
+changes: Maker Ltd. DOCK, connects: While memory is protected → Not allowed
+undo: hardware.set_thunderbolt [id:52e58780-00e1 connects to:iommu]
 $ boltctl forget 52e58780-00e1
 
 ## hardware.set_thunderbolt [id:99e58780-00e1 connects to:auto]
-logs: New Drive, connects: Not allowed → Whenever it is plugged in
+changes: New Drive, connects: Not allowed → Whenever it is plugged in
+undo: hardware.set_thunderbolt [id:99e58780-00e1 connects to:none]
 $ boltctl enroll --policy=auto 99e58780-00e1
 
 ## network.set_control [id:aa-1 metered to:yes]
-logs: Desk: wired, metered: Automatic → Yes
+changes: Desk: wired, metered: Automatic → Yes
+undo: network.set_control [id:aa-1 metered to:unknown]
 $ nmcli connection modify uuid aa-1 connection.metered yes
 $ nmcli device reapply eth0
 
 ## network.set_control [id:aa-1 wake to:magic]
-logs: Desk: wired, wake over the network: Automatic → On
+changes: Desk: wired, wake over the network: Automatic → On
+undo: network.set_control [id:aa-1 wake to:default]
 $ nmcli connection modify uuid aa-1 802-3-ethernet.wake-on-lan magic
 $ nmcli device reapply eth0
 
 ## network.set_control [id:aa-1 private_address to:2]
-logs: Desk: wired, private IPv6 address: Automatic → On
+changes: Desk: wired, private IPv6 address: Automatic → On
+undo: network.set_control [id:aa-1 private_address to:-1]
 $ nmcli connection modify uuid aa-1 ipv6.ip6-privacy 2
 $ nmcli device reapply eth0
 
 ## network.set_control [id:bb-2 band to:a]
-logs: Cafe, Wi-Fi band: Automatic → 5 GHz
+changes: Cafe, Wi-Fi band: Automatic → 5 GHz
+undo: network.set_control [id:bb-2 band to:any]
 $ nmcli connection modify uuid bb-2 802-11-wireless.band a
 $ nmcli device reapply wlan0
 
 ## audio.set_card [id:alsa_card.usb-1 profile to:pro-audio]
-logs: Seiren, used for: Analog Stereo Output → Pro Audio
+changes: Seiren, used for: Analog Stereo Output → Pro Audio
+undo: audio.set_card [id:alsa_card.usb-1 profile to:output:analog]
 $ pactl set-card-profile alsa_card.usb-1 pro-audio
 
 ## audio.set_card [id:alsa_card.usb-1 profile to:output:iec958]
@@ -1174,7 +1216,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open https://omarchy.org/themes/
 
 ## appearance.remove_theme [slug:dune]
-logs: Dune
+changes: Dune
 $ gio trash /home/user/.config/omarchy/themes/dune
 
 ## appearance.remove_theme [slug:tokyo-night]
@@ -1192,18 +1234,20 @@ says: The icon sets are updated in a terminal window.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-icons-update
 
 ## appearance.remove_icon_set [name:Soft Blue]
-logs: Soft Blue
+changes: Soft Blue
 $ gio trash /home/user/.config/omarchy/icons/soft-blue
 
 ## appearance.remove_icon_set [name:Papercraft]
 refused: only icon sets that you have added can be removed
 
 ## apps.add_terminal [command:omarchy-dock --all name:Dock]
-logs: Dock
+changes: Dock
+undo: apps.uninstall [id:Dock]
 $ omarchy-tui-install Dock omarchy-dock --all tile omarchy-terminal
 
 ## apps.add_web [address:example.com/calendar name:Kalender für uns]
-logs: Kalender für uns
+changes: Kalender für uns
+undo: apps.uninstall [id:Kalender für uns]
 $ omarchy-webapp-install Kalender für uns https://example.com/calendar
 
 ## apps.uninstall [id:firefox]
@@ -1227,7 +1271,8 @@ $ gio trash /home/user/.local/share/applications/notes.desktop
 refused: there is no app called gone
 
 ## apps.set_startup [id:firefox on:true]
-logs: Firefox: On
+changes: Firefox: Off → On
+undo: apps.set_startup [id:firefox on:false]
 /home/user/.config/autostart/firefox.desktop
   +[Desktop Entry]
   +X-Atmos=true
@@ -1241,55 +1286,65 @@ logs: Firefox: On
   +Name=New window
 
 ## apps.set_startup [id:notes on:false]
-logs: Notes: Off
+changes: Notes: On → Off
+undo: apps.set_startup [id:notes on:true]
 /home/user/.config/autostart/notes.desktop
   +Hidden=true
 
 ## apps.set_startup [id:tray on:true]
-logs: Tray: On
+changes: Tray: Off → On
+undo: apps.set_startup [id:tray on:false]
 /home/user/.config/autostart/tray.desktop
   -[Desktop Entry]
   -X-Atmos=true
   -Hidden=true
 
 ## apps.set_startup [id:keyring on:false]
-logs: Keyring: Off
+changes: Keyring: On → Off
+undo: apps.set_startup [id:keyring on:true]
 /home/user/.config/autostart/keyring.desktop
   +[Desktop Entry]
   +X-Atmos=true
   +Hidden=true
 
 ## dock.pin [id:firefox]
-logs: Firefox
+changes: Firefox
+undo: dock.unpin [id:firefox]
 $ omarchy-dock pin firefox
 
 ## dock.pin [at:1 id:firefox]
-logs: Firefox
+changes: Firefox
+undo: dock.unpin [id:firefox]
 $ omarchy-dock pinned org.x.Paint firefox gone
 
 ## dock.pin [at:0 id:gone]
-logs: gone
+changes: gone
+undo: dock.pin [at:1 id:gone]
 $ omarchy-dock pinned gone org.x.Paint
 
 ## dock.unpin [id:org.x.Paint]
-logs: Paint
+changes: Paint
+undo: dock.pin [at:0 id:org.x.Paint]
 $ omarchy-dock unpin org.x.Paint
 
 ## dock.move [at:1 id:org.x.Paint]
-logs: Paint
+changes: Paint
+undo: dock.pin [at:0 id:org.x.Paint]
 $ omarchy-dock pinned gone org.x.Paint
 
 ## bar.set_widget [id:omarchy.clock on:false]
-logs: Clock: Off
+changes: Clock: On → Off
+undo: bar.set_widget [id:omarchy.clock on:true]
 $ omarchy-plugin-disable omarchy.clock
 /home/user/.local/state/atmos/widgets.json
   +{"omarchy.clock":{"section":"centerEnd","index":0,"settings":{"format":"ddd d MMM h:mm AP"}}}
 
 ## bar.set_widget [id:omarchy.clock on:true]
-logs: Clock: On
+changes: 
 
 ## bar.set_widget [id:omarchy.media on:true]
-logs: Media: On
+changes: Media: Off → On
+undo: bar.set_widget [id:omarchy.media on:false]
 $ omarchy-plugin-enable omarchy.media
 
 ## bar.set_widget [id:omarchy.spacer on:false]
@@ -1299,20 +1354,23 @@ refused: there is no widget omarchy.spacer
 refused: there is no widget --help
 
 ## input.add_compose [keys:omw text:On my "way"]
-logs: omw
+changes: o m w
+undo: input.remove_compose [keys:o m w]
 $ omarchy-restart-xcompose
 /home/user/.XCompose
   +<Multi_key> <o> <m> <w> : "On my \"way\""
 
 ## input.change_compose [keys:space n text:Anna was:Space n]
-logs: space n
+changes: Space n
+undo: input.change_compose [keys:Space n text:Ann was:Space n]
 $ omarchy-restart-xcompose
 /home/user/.XCompose
   -<Multi_key> <space> <n> : "Ann"   # my name
   +<Multi_key> <space> <n> : "Anna"   # my name
 
 ## input.remove_compose [keys:Space n]
-logs: Space n
+changes: Space n
+undo: input.add_compose [keys:Space n text:Ann]
 $ omarchy-restart-xcompose
 /home/user/.XCompose
   -<Multi_key> <space> <n> : "Ann"   # my name
@@ -1321,7 +1379,8 @@ $ omarchy-restart-xcompose
 refused: the keys m s already type 😄
 
 ## keys.add_shortcut [command:xdg-terminal-exec -e "btop" keys:super shift r name:System monitor]
-logs: System monitor
+changes: System monitor
+undo: keys.remove_shortcut [keys:Super + Shift + R]
 /home/user/.config/hypr/atmos.lua
   +hl.bind("SUPER + SHIFT + R", hl.dsp.exec_cmd("xdg-terminal-exec -e \"btop\""), { description = "System monitor" }) -- atmos:shortcut.Super + Shift + R
 /home/user/.config/hypr/hyprland.lua
@@ -1344,7 +1403,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 refused: no plugin was added by its address
 
 ## bar.remove_plugin [id:user.workspaces]
-logs: My Workspaces
+changes: My Workspaces
 $ gio trash /home/user/.config/omarchy/plugins/user.workspaces
 $ omarchy-shell shell rescanPlugins
 
@@ -1356,17 +1415,21 @@ says: Found one device. It stays in the list for 30 seconds.
 $ bluetoothctl --timeout 12 scan on
 
 ## bluetooth.pair [address:00:00:00:00:00:04]
-logs: Speaker
+changes: Speaker
 $ omarchy-bluetooth-device pair 00:00:00:00:00:04
 
 ## bluetooth.connect [address:00:00:00:00:00:01]
+changes: Keyboard
+undo: bluetooth.disconnect [address:00:00:00:00:00:01]
 $ omarchy-bluetooth-device connect 00:00:00:00:00:01
 
 ## bluetooth.disconnect [address:00:00:00:00:00:02]
+changes: Headset
+undo: bluetooth.connect [address:00:00:00:00:00:02]
 $ omarchy-bluetooth-device disconnect 00:00:00:00:00:02
 
 ## bluetooth.forget [address:00:00:00:00:00:01]
-logs: Keyboard
+changes: Keyboard
 $ omarchy-bluetooth-device forget 00:00:00:00:00:01
 
 ## capture.record [fullscreen:false]
@@ -1538,15 +1601,18 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=ATMOS
   +}
 
 ## displays.set_mode [display:eDP-1 mode:1920x1080@60]
-logs: Built-in display: 2256 × 1504 at 60 Hz → 1920 × 1080 at 60 Hz
+changes: Built-in display: 2256 × 1504 at 60 Hz → 1920 × 1080 at 60 Hz (on trial)
+undo: displays.set_mode [display:eDP-1 mode:2256x1504@60]
 $ omarchy-hyprland-monitor-resolution --monitor eDP-1 1920x1080@60
 
 ## displays.set_rotation [display:eDP-1 rotation:90]
-logs: Built-in display: 0° → 90°
+changes: Built-in display: 0° → 90° (on trial)
+undo: displays.set_rotation [display:eDP-1 rotation:0]
 $ omarchy-hyprland-monitor-rotate --monitor eDP-1 90
 
 ## displays.set_scale [display:eDP-1 scale:2]
-logs: Built-in display: 1.57× → 2×
+changes: Built-in display: 1.57× → 2× (on trial)
+undo: displays.set_scale [display:eDP-1 scale:1.57]
 $ omarchy-hyprland-monitor-scaling --monitor eDP-1 2
 
 ## drivers.update_firmware []
@@ -1554,7 +1620,8 @@ says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-update-firmware
 
 ## environment.set [name:MOZ_LOG value:a "b" \c]
-logs: MOZ_LOG
+changes: MOZ_LOG
+undo: environment.remove [name:MOZ_LOG]
 says: Applies to programs you open from now on.
 /home/user/.config/hypr/atmos.lua
   +hl.env("MOZ_LOG", "a \"b\" \\c") -- atmos:env.MOZ_LOG
@@ -1563,7 +1630,8 @@ says: Applies to programs you open from now on.
   +require("hypr.atmos")
 
 ## environment.remove [name:OMARCHY_SCREENSHOT_DIR]
-logs: OMARCHY_SCREENSHOT_DIR
+changes: OMARCHY_SCREENSHOT_DIR
+undo: environment.set [name:OMARCHY_SCREENSHOT_DIR value:/home/user/Shots]
 says: The variable is removed the next time you log in.
 /home/user/.config/hypr/atmos.lua
   -hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
@@ -1581,13 +1649,13 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/branding/screensaver.txt
 
 ## idle.draw_screensaver [file:/data/me.png]
-logs: Me
+changes: Me
 $ env LC_ALL=C.UTF-8 omarchy-transcode-ascii /data/me.png /home/user/.cache/atmos/screensaver.txt
 /home/user/.config/omarchy/branding/screensaver.txt
   +⣿⣿
 
 ## idle.restore_screensaver []
-logs: Omarchy logo
+changes: Omarchy logo
 /home/user/.config/omarchy/branding/screensaver.txt
   +omarchy
 
@@ -1601,14 +1669,20 @@ $ omarchy-reminder 90
 $ omarchy-reminder 150
 
 ## notifications.cancel_reminder [unit:omarchy-reminder-5m-1798170000]
+changes: Check the oven
+undo: notifications.add_reminder [message:Check the oven time:@1798170300]
 $ systemctl --user stop omarchy-reminder-5m-1798170000.timer
 $ omarchy-shell -q omarchy.indicators refresh
 
 ## notifications.cancel_reminder [at:1.7981703e+12 message:Check the oven unit:omarchy-reminder-5m-1798170000]
+changes: Check the oven
+undo: notifications.add_reminder [message:Check the oven time:@1798170300]
 $ systemctl --user stop omarchy-reminder-5m-1798170000.timer
 $ omarchy-shell -q omarchy.indicators refresh
 
 ## notifications.cancel_reminder [at:1.79817026e+12 message:Check the oven unit:omarchy-reminder-9m-1798169740]
+changes: Check the oven
+undo: notifications.add_reminder [message:Check the oven time:@1798170300]
 $ systemctl --user stop omarchy-reminder-5m-1798170000.timer
 $ omarchy-shell -q omarchy.indicators refresh
 
@@ -1616,11 +1690,12 @@ $ omarchy-shell -q omarchy.indicators refresh
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
 ## hooks.remove [path:font-set.d/show.sample]
-logs: show
+changes: show
 $ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
 
 ## hooks.add [event:post-boot file:~/.config/omarchy/hooks/theme-set]
-logs: theme-set
+changes: theme-set
+undo: hooks.remove [path:post-boot.d/theme-set]
 $ omarchy-hook-install post-boot /home/user/.config/omarchy/hooks/theme-set
 
 ## hooks.add [event:../x file:~/.bashrc]
@@ -1633,7 +1708,8 @@ refused: there is no hook "../omarchy.json"
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 
 ## hooks.set [on:true path:font-set.d/show.sample]
-logs: font-set.d/show: On
+changes: font-set.d/show: Off → On
+undo: hooks.set [on:false path:font-set.d/show]
 /home/user/.config/omarchy/hooks/font-set.d/show
   +x
   \ No newline at end of file
@@ -1642,7 +1718,8 @@ logs: font-set.d/show: On
   \ No newline at end of file
 
 ## hooks.set [on:false path:theme-set]
-logs: theme-set: Off
+changes: theme-set: On → Off
+undo: hooks.set [on:true path:theme-set.sample]
 /home/user/.config/omarchy/hooks/theme-set
   -x
   \ No newline at end of file
@@ -1650,12 +1727,25 @@ logs: theme-set: Off
   +x
   \ No newline at end of file
 
+## diagnostics.ignore [name:disk sda on:true]
+changes: disk sda: Off → On
+undo: diagnostics.ignore [name:disk sda on:false]
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "diagnostics.ignored": "disk sda: Old is failing. Copy what matters off it soon."
+  +}
+
+## diagnostics.ignore [name:disk gone on:true]
+refused: this problem is gone
+
 ## diagnostics.notify_crashes [name:paint on:false]
-logs: paint: Off
+changes: paint: On → Off
+undo: diagnostics.notify_crashes [name:paint on:true]
 $ omarchy-crash-mute -- paint on
 
 ## diagnostics.notify_crashes [name:-h on:true]
-logs: -h: On
+changes: -h: Off → On
+undo: diagnostics.notify_crashes [name:-h on:false]
 $ omarchy-crash-mute -- -h off
 
 ## diagnostics.diagnose_crash [name:paint]
@@ -1673,25 +1763,29 @@ $ omarchy-disk-speedtest
 $ gio trash --empty
 
 ## network.vpn [id:0a on:true]
+changes: Work: Off → On
+undo: network.vpn [id:0a on:false]
 $ nmcli connection up uuid 0a
 
 ## network.vpn [id:tailscale on:false]
+changes: Tailscale: On → Off
+undo: network.vpn [id:tailscale on:true]
 $ tailscale down
 
 ## network.wifi_forget [name:Cafe]
-logs: Cafe
+changes: Cafe
 $ omarchy-network-wifi forget --ssid Cafe
 
 ## network.wifi_join [name:Neighbour password:not-in-the-command]
-logs: Neighbour
+changes: Neighbour
 $ omarchy-network-wifi connect --password-stdin -- Neighbour
 
 ## network.wifi_join [name:Cafe]
-logs: Cafe
+changes: Cafe
 $ omarchy-network-wifi connect -- Cafe
 
 ## network.wifi_join [name:Attic password:not-in-the-command]
-logs: Attic
+changes: Attic
 $ omarchy-network-wifi connect --hidden --password-stdin -- Attic
 
 ## network.wifi_join [name:Neighbour password:short]
@@ -1705,35 +1799,77 @@ says: 3 networks are in range.
 $ omarchy-network-wifi scan --json
 
 ## appearance.add_wallpaper [file:/data/me.png]
-logs: Me
+changes: Me
 $ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/me.png
 /home/user/.config/omarchy/backgrounds/tokyo-night/me.png
   +GIF8 a picture
   \ No newline at end of file
 
 ## appearance.add_wallpaper [file:/data/my_dog.jpg]
-logs: My Dog
+changes: My Dog
 $ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog-2.jpg
 /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog-2.jpg
   +GIF8 another dog
   \ No newline at end of file
 
 ## appearance.remove_wallpaper [file:/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg]
-logs: My Dog
+changes: My Dog
 $ gio trash /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 
 ## atmos.reset []
-says: Continue in the terminal window that opens.
-$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation atmos reset
+says: Everything that Atmos changed is as it was before. A copy of the files is in ~/.local/state/atmos/before-reset-1797940800000.
+$ claude mcp remove --scope user atmos
+$ grok mcp remove --scope user atmos
+$ muse mcp remove atmos --user
+$ hyprctl reload
+/home/user/.config/atmos/profiles/Day.json
+  -{
+  -  "appearance.dark": true,
+  -  "windows.border": 2
+  -}
+/home/user/.config/atmos/profiles/Night.json
+  -{
+  -  "windows.border": 5
+  -}
+/home/user/.config/autostart/tray.desktop
+  -[Desktop Entry]
+  -X-Atmos=true
+  -Hidden=true
+/home/user/.config/hypr/atmos.lua
+  -hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true }) -- atmos:workspace.4
+  -hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
+  -hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" }) -- atmos:workspaces.swipe
+/home/user/.local/state/atmos/before-reset-1797940800000/.config/atmos/profiles/Day.json
+  +{
+  +  "appearance.dark": true,
+  +  "windows.border": 2
+  +}
+/home/user/.local/state/atmos/before-reset-1797940800000/.config/atmos/profiles/Night.json
+  +{
+  +  "windows.border": 5
+  +}
+/home/user/.local/state/atmos/before-reset-1797940800000/.config/autostart/tray.desktop
+  +[Desktop Entry]
+  +X-Atmos=true
+  +Hidden=true
+/home/user/.local/state/atmos/before-reset-1797940800000/.config/hypr/atmos.lua
+  +-- Settings changed in Atmos. `atmos reset` takes them back.
+  +hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true }) -- atmos:workspace.4
+  +hl.env("OMARCHY_SCREENSHOT_DIR", "/home/user/Shots") -- atmos:env.OMARCHY_SCREENSHOT_DIR
+  +hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" }) -- atmos:workspaces.swipe
 
 ## audio.test []
 $ pw-play --raw --format s16 --rate 48000 --channels 2 -
 
 ## audio.set_program_volume [program:Firefox volume:30]
+changes: Firefox: 80% → 30%
+undo: audio.set_program_volume [program:Firefox volume:80]
 $ pactl set-sink-input-volume 71 30%
 $ pactl set-sink-input-volume 72 30%
 
 ## audio.set_program_volume [program:mpv volume:50]
+changes: mpv: 100% → 50%
+undo: audio.set_program_volume [program:mpv volume:100]
 $ pactl set-sink-input-volume 80 50%
 $ pactl set-sink-input-mute 80 0
 
@@ -1744,10 +1880,14 @@ refused: Gone isn't playing sound any more
 refused: volume must be from 0% to 100%
 
 ## audio.mute_program [on:true program:Firefox]
+changes: Firefox: Off → On
+undo: audio.mute_program [on:false program:Firefox]
 $ pactl set-sink-input-mute 71 1
 $ pactl set-sink-input-mute 72 1
 
 ## audio.mute_program [on:false program:mpv]
+changes: mpv: On → Off
+undo: audio.mute_program [on:true program:mpv]
 $ pactl set-sink-input-mute 80 0
 
 ## audio.mute_program [on:true program:Gone]
@@ -1866,9 +2006,11 @@ says: Saved to /home/user/omafile.md
   +```
 
 ## omafile.use [check:true file:/data/omafile.md]
+changes: 
 says: windows.border
 
 ## omafile.use [check:false file:/data/omafile.md]
+changes: omafile.md
 says: 1 setting changed. Couldn't change security.firewall: not allowed in settings files and profiles.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 7 } }) -- without Atmos: 2 -- atmos:general.border_size
@@ -1876,9 +2018,6 @@ says: 1 setting changed. Couldn't change security.firewall: not allowed in setti
 /home/user/.config/hypr/hyprland.lua
   +
   +require("hypr.atmos")
-
-## profiles.restore [as:nothing]
-refused: the settings from before are no longer known. The Changes page can undo them one by one
 
 ## power.lock []
 $ omarchy-system-lock
@@ -1910,7 +2049,8 @@ says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-hibernation-remove
 
 ## profiles.save [name:Evening]
-logs: Evening
+changes: Evening
+undo: profiles.remove [name:Evening]
 /home/user/.config/atmos/profiles/Evening.json
   +{
   +  "accessibility.cursor_size": 24,
@@ -1992,7 +2132,7 @@ logs: Evening
   \ No newline at end of file
 
 ## profiles.update [name:Day]
-logs: Day
+changes: Day
 /home/user/.config/atmos/profiles/Day.json
   +  "accessibility.cursor_size": 24,
   +  "accessibility.high_contrast": false,
@@ -2074,7 +2214,7 @@ logs: Day
   \ No newline at end of file
 
 ## profiles.use [name:Night]
-logs: Night
+changes: Night
 says: 1 setting changed.
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 5 } }) -- without Atmos: 2 -- atmos:general.border_size
@@ -2084,7 +2224,7 @@ says: 1 setting changed.
   +require("hypr.atmos")
 
 ## profiles.remove [name:Night]
-logs: Night
+changes: Night
 /home/user/.config/atmos/profiles/Night.json
   -{
   -  "windows.border": 5
@@ -2126,11 +2266,13 @@ says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
 
 ## services.disable [name:sys-ok.service user:false]
-logs: sys-ok.service (system)
+changes: sys-ok.service (system)
+undo: services.enable [name:sys-ok.service user:false]
 $ systemctl disable sys-ok.service
 
 ## services.enable [name:usr-off.service user:true]
-logs: usr-off.service (user)
+changes: usr-off.service (user)
+undo: services.disable [name:usr-off.service user:true]
 $ systemctl --user enable usr-off.service
 
 ## services.restart [name:sys-ok.service user:false]
@@ -2138,7 +2280,8 @@ says: The service restarted.
 $ systemctl restart sys-ok.service
 
 ## services.start [name:sys-off.service user:false]
-logs: sys-off.service (system)
+changes: sys-off.service (system)
+undo: services.stop [name:sys-off.service user:false]
 $ systemctl start sys-off.service
 
 ## services.log [name:sys-bad.service user:false]
@@ -2151,7 +2294,8 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 refused: "a'; reboot; '.service" is not the name of a service
 
 ## services.stop [name:usr-ok.service user:true]
-logs: usr-ok.service (user)
+changes: usr-ok.service (user)
+undo: services.start [name:usr-ok.service user:true]
 $ systemctl --user stop usr-ok.service
 
 ## software.add []
@@ -2199,7 +2343,8 @@ refused: this machine is on that update channel already
 refused: there is no update channel called "dev"
 
 ## workspaces.assign [display:eDP-1 persistent:false workspace:2]
-logs: Workspace 2: Built-in display
+changes: Workspace 2:  → Built-in display
+undo: workspaces.release [workspace:2]
 /home/user/.config/hypr/atmos.lua
   +hl.workspace_rule({ workspace = "2", monitor = "eDP-1", persistent = false }) -- atmos:workspace.2
 /home/user/.config/hypr/hyprland.lua
@@ -2207,7 +2352,8 @@ logs: Workspace 2: Built-in display
   +require("hypr.atmos")
 
 ## workspaces.release [workspace:4]
-logs: Workspace 4
+changes: Workspace 4: Built-in display, kept when empty → 
+undo: workspaces.assign [display:eDP-1 persistent:true workspace:4]
 /home/user/.config/hypr/atmos.lua
   -hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true }) -- atmos:workspace.4
 /home/user/.config/hypr/hyprland.lua
@@ -2215,7 +2361,8 @@ logs: Workspace 4
   +require("hypr.atmos")
 
 ## workspaces.set_layout [layout:floating workspace:2]
-logs: Workspace 2: Floating
+changes: Workspace 2: Default → Floating
+undo: workspaces.set_layout [layout:default workspace:2]
 $ omarchy-restart-hyprctl
 $ omarchy-shell -q omarchy.workspaces refresh
 $ omarchy-shell -q omarchy.dock refresh
@@ -2223,7 +2370,8 @@ $ omarchy-shell -q omarchy.dock refresh
   +o.workspace_mode({ workspace = "2", mode = "floating" })
 
 ## workspaces.set_layout [layout:default workspace:3]
-logs: Workspace 3: Default
+changes: Workspace 3: Scrolling → Default
+undo: workspaces.set_layout [layout:scrolling workspace:3]
 $ omarchy-restart-hyprctl
 $ omarchy-shell -q omarchy.workspaces refresh
 $ omarchy-shell -q omarchy.dock refresh
@@ -2336,7 +2484,8 @@ refused: this display doesn't offer 9×
 refused: the display DP-9 is not connected
 
 ## displays.set_brightness [brightness:40 display:eDP-1]
-logs: Built-in display: 62% → 40%
+changes: Built-in display: 62% → 40%
+undo: displays.set_brightness [brightness:62 display:eDP-1]
 $ omarchy-brightness-display --no-osd --monitor eDP-1 40%
 
 ## displays.set_brightness [brightness:0 display:eDP-1]

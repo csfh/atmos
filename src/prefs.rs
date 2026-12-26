@@ -6,7 +6,6 @@ use std::fs;
 
 use serde::{Deserialize, Serialize};
 
-use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::paths;
 use crate::state::Span;
@@ -30,8 +29,9 @@ impl Room {
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
-    /// Pinned pages, by slug.
-    favorites: Vec<String>,
+    /// The favorite pages when the window was last open, by slug, so it opens with them. atmosd has them, and takes
+    /// over what an older Atmos kept only here.
+    pub favorites: Vec<String>,
     /// The theme's colors when the window was last open, so it opens in them.
     pub colors: Vec<(String, String)>,
     /// The desktop's text size then, so it opens as large.
@@ -42,8 +42,6 @@ pub struct Prefs {
     pub lists: BTreeMap<String, Room>,
     /// What this machine didn't have the last time, by metric, and why.
     pub missing: BTreeMap<String, String>,
-    /// The problems that aren't counted, see [`crate::pages::problem_key`].
-    ignored: Vec<String>,
     /// How far back the charts go, by its label.
     span: String,
     /// The lists that are in the other of their two orders, by table.
@@ -81,49 +79,6 @@ impl Prefs {
             .map_err(|e| e.to_string())
     }
 
-    pub fn favorites(&self) -> impl Iterator<Item = Hub> {
-        self.favorites.iter().filter_map(|slug| Hub::from_slug(slug)).filter(|&hub| Self::can_be_favorite(hub))
-    }
-
-    /// The pages that list the favorites would only lead to themselves.
-    pub fn can_be_favorite(hub: Hub) -> bool {
-        !matches!(hub, Hub::Home | Hub::Favorites)
-    }
-
-    pub fn is_favorite(&self, hub: Hub) -> bool {
-        self.favorites.iter().any(|slug| slug == hub.slug())
-    }
-
-    /// One that is in `order` comes back to its place there.
-    pub fn toggle_favorite(&mut self, hub: Hub, order: &[Hub]) -> Result<(), String> {
-        if self.is_favorite(hub) {
-            self.favorites.retain(|slug| slug != hub.slug());
-        } else {
-            self.favorites.push(hub.slug().into());
-        }
-        if order.is_empty() { self.save() } else { self.order_favorites(order) }
-    }
-
-    /// What isn't in `order` comes after it.
-    pub fn order_favorites(&mut self, order: &[Hub]) -> Result<(), String> {
-        self.favorites.sort_by_key(|slug| order.iter().position(|of| of.slug() == slug).unwrap_or(usize::MAX));
-        self.save()
-    }
-
-    pub fn ignores(&self, problem: &str) -> bool {
-        self.ignored.iter().any(|had| had == problem)
-    }
-
-    /// What is ignored no more isn't either once it has become worse, see [`crate::pages::problem_key`].
-    pub fn toggle_ignored(&mut self, problem: &str) -> Result<(), String> {
-        if self.ignores(problem) {
-            self.ignored.retain(|had| !had.starts_with(problem));
-        } else {
-            self.ignored.push(problem.into());
-        }
-        self.save()
-    }
-
     /// How the charts and the lists were last looked at. What a later Atmos no longer has is left out.
     pub fn views(&self) -> (Span, Vec<(Metric, usize)>) {
         let span = Span::ALL.into_iter().find(|span| span.label() == self.span).unwrap_or_default();
@@ -147,6 +102,14 @@ impl Prefs {
     pub fn fold(&mut self) {
         self.folded = !self.folded;
         let _ = self.save();
+    }
+
+    /// Remembers the favorites, by slug.
+    pub fn remember_favorites(&mut self, favorites: Vec<String>) {
+        if self.favorites != favorites {
+            self.favorites = favorites;
+            let _ = self.save();
+        }
     }
 
     /// Remembers the theme's colors. It matters little when that fails.
@@ -217,21 +180,6 @@ mod tests {
             serde_json::from_str(r#"{"favorites": ["bar"], "span": "Year", "turned": ["gone", "services.user 2", "software.packages", "system.processes x"]}"#).unwrap();
         let known = vec![(Metric::ServicesUser, 2), (Metric::SoftwarePackages, 1)];
         assert_eq!(other.views(), (Span::Day, known));
-        assert!(other.is_favorite(Hub::Bar));
-    }
-
-    #[test]
-    fn a_favorite_comes_and_goes() {
-        let mut prefs = Prefs::unsaved();
-        prefs.toggle_favorite(Hub::Sound, &[]).unwrap();
-        prefs.toggle_favorite(Hub::Bar, &[]).unwrap();
-        assert_eq!(prefs.favorites().collect::<Vec<_>>(), [Hub::Sound, Hub::Bar]);
-        prefs.toggle_favorite(Hub::Sound, &[Hub::Sound, Hub::Bar]).unwrap();
-        assert_eq!(prefs.favorites().collect::<Vec<_>>(), [Hub::Bar]);
-        prefs.toggle_favorite(Hub::Sound, &[Hub::Sound, Hub::Bar]).unwrap();
-        assert_eq!(prefs.favorites().collect::<Vec<_>>(), [Hub::Sound, Hub::Bar]);
-        // A page that a later Atmos no longer has.
-        let old: Prefs = serde_json::from_str(r#"{"favorites": ["gone", "favorites", "bar", "home"]}"#).unwrap();
-        assert_eq!(old.favorites().collect::<Vec<_>>(), [Hub::Bar]);
+        assert_eq!(other.favorites, ["bar"]);
     }
 }

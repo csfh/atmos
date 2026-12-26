@@ -1,7 +1,9 @@
 //! `atmos` on the command line. Without a command it opens the window.
 
 mod asking;
+mod changes;
 mod install;
+mod listing;
 mod original;
 mod reset;
 pub(crate) mod service;
@@ -19,14 +21,25 @@ Atmos, preferences for Omarchy
   atmos [PAGE]             open the window, on a page such as monitor or sound
         [--new-window]     open another window instead of showing the open one
   atmos search [WORDS...]  open the window at its search
-  atmos get [METRIC...]    print live readings, of every metric if none is named
   atmos install            install Atmos and its service for this user
         [--as NAME]        use another name for the command
   atmos update             get the newest release and install it
   atmos uninstall          remove Atmos and its service; settings and history stay
-  atmos reset [--yes]      undo every setting Atmos has changed, after asking
   atmos mcp                an MCP server, for agents that may read and change settings
   atmos version
+
+Everything on the pages can be read and changed here, too:
+
+  atmos list [PREFIX]      what there is to read, set and run, such as all of sound with audio
+  atmos get [NAME...]      print live readings, all of them if none is named
+  atmos set NAME VALUE     change a setting, such as idle.lock 600
+  atmos run NAME [ARGUMENT=VALUE...]
+                           do something, such as services.restart name=sshd.service
+  atmos log                what was changed, the latest first
+  atmos undo [ID]          undo the last change, or the one with this number
+  atmos redo [ID]          make the change again that was undone last, or this one
+  atmos keep [ID]          keep a change that would be undone by itself, such as of a display
+  atmos reset [--yes]      undo everything Atmos has changed, after asking
 
 atmosd, which reads the machine and records history in the background:
 
@@ -38,6 +51,27 @@ atmosd, which reads the machine and records history in the background:
   atmos service resume     record history again
   atmos service logs       show its log
 ";
+
+/// The first words that are no page.
+const COMMANDS: [&str; 17] = [
+    "get",
+    "help",
+    "install",
+    "keep",
+    "list",
+    "log",
+    "mcp",
+    "redo",
+    "reset",
+    "run",
+    "search",
+    "service",
+    "set",
+    "undo",
+    "uninstall",
+    "update",
+    "version",
+];
 
 /// Runs the command in `args` and returns the exit code, or None when the window should open.
 pub fn run(args: &[String]) -> Option<i32> {
@@ -60,7 +94,14 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["reset", "--yes"] => reset::run(true),
         ["mcp"] => mcp(),
         ["service", ref command @ ..] if let Some(done) = service::run(command) => done,
+        ["list"] => listing::list(""),
+        ["list", prefix] => listing::list(prefix),
         ["get", ref names @ ..] => get(names),
+        ["set", name, value] => changes::set(name, value),
+        ["run", name, ref given @ ..] => changes::run(name, given),
+        ["log"] => changes::list(),
+        [op @ ("undo" | "redo" | "keep")] => changes::turn(op, None),
+        [op @ ("undo" | "redo" | "keep"), id] => changes::turn(op, Some(id)),
         ["search", ..] => return None,
         // For another window, and Rune's own, for snapshots and the like.
         [flag, ..] if flag.starts_with('-') => return None,
@@ -109,8 +150,6 @@ fn pages() -> String {
 /// What somebody may have wanted who asked for something that isn't there: how a command is used, one that is
 /// spelled nearly so, or the pages that the search in the window leads to.
 fn instead(args: &[&str]) -> String {
-    const COMMANDS: [&str; 10] =
-        ["get", "help", "install", "mcp", "reset", "search", "service", "uninstall", "update", "version"];
     /// More would be a list to read, and not an answer.
     const PAGES: usize = 3;
     let uses = |line: &str, command: &str| {
@@ -151,4 +190,24 @@ fn mcp() -> Result<(), String> {
     }
     let atmosd = paths::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
     Err(format!("{}: {}", atmosd.display(), std::process::Command::new(&atmosd).arg("mcp").exec()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `atmos sound` opens the window there, and so does the slug of every other page.
+    #[test]
+    fn no_command_takes_the_name_of_a_page() {
+        for command in COMMANDS {
+            assert!(Hub::from_slug(command).is_none(), "{command}");
+            assert!(
+                HELP.contains(&format!("\n  atmos {command}")) || command == "help",
+                "{command} is not in the help"
+            );
+        }
+        for hub in Hub::ALL {
+            assert_eq!(run(&[hub.slug().into()]), None, "{hub:?}");
+        }
+    }
 }

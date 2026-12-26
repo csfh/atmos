@@ -31,7 +31,7 @@ func main() {
 
 	args := flag.Args()
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|metrics|get NAME...|talk|ask OP [JSON]|mcp|mend|version>")
+		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|mend|version>")
 		os.Exit(2)
 	}
 
@@ -41,9 +41,6 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		return
-	case "metrics":
-		printJSON(metric.All())
 		return
 	case "talk":
 		if err := talk(*socket, os.Stdin, os.Stdout); err != nil {
@@ -76,12 +73,6 @@ func main() {
 		return
 	case "version":
 		fmt.Println(protocol.Version)
-		return
-	case "get":
-		if err := get(*root, args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
 		return
 	}
 
@@ -125,25 +116,6 @@ func runDaemon(root, socket, state string) error {
 		return syscall.Exec(program, os.Args, os.Environ()) // which also lets go of the lock
 	}
 	return err
-}
-
-// get prints readings of the named metrics, or of all of them, without a daemon.
-func get(root string, names []string) error {
-	if len(names) == 0 {
-		for _, m := range metric.All() {
-			names = append(names, m.Name)
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	engine := metric.NewEngine(metric.All(), root, nil)
-	go engine.Run(ctx)
-	readings, err := engine.Get(ctx, names)
-	if err != nil {
-		return err
-	}
-	printJSON(readings)
-	return nil
 }
 
 func dial(socket string) (net.Conn, error) {

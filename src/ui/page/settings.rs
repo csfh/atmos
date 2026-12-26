@@ -169,8 +169,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     };
     // An old value is shown, and said to be old.
     let hint = remark.as_deref().unwrap_or(hint);
-    // Whether to collect is atmosd's own switch, not a setting of the machine.
-    if !metric.writable() && metric != Metric::HistoryCollecting {
+    if !metric.writable() {
         let said = pages::write(metric, &value);
         if below && !said.is_empty() && remark.is_none() {
             return list_row(u, metric, label, Some(&said));

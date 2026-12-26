@@ -158,8 +158,8 @@ func shortcuts(h *Host) ([]Row, error) {
 			id += " " + strconv.Itoa(seen[id])
 		}
 		row := Row{"id": id, "keys": text, "does": does, "also": ""}
-		if name, command, ok := ownShortcut(h, text); ok && name == does {
-			row["command"] = command
+		if own, err := ownShortcut(h, text); err == nil && own["name"] == does {
+			row["command"] = own["command"]
 		} else if about := group(does); about != "" {
 			row["group"] = about
 		}

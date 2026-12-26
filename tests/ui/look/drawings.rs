@@ -9,10 +9,7 @@ use serde_json::json;
 /// where there is no picture of it.
 #[test]
 fn the_desktop_is_drawn_on_its_wallpaper() {
-    let folder = std::env::temp_dir().join(format!("atmos-desktop-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let small = folder.join("small");
-    std::fs::write(&small, BLUE).unwrap();
+    const SMALL: &str = "/small/sea";
     for hub in [Hub::Bar, Hub::Windows] {
         let drawn = |preview: &str, used: &str| {
             let mut s = machine(hub);
@@ -21,6 +18,7 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
             s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(used.into())));
             let mut rt = app(s, (1040.0, 1000.0));
             rt.poll = Some(atmos::live::poll);
+            rt.state.metrics.put_picture(SMALL, Some(BLUE));
             for _ in 0..40 {
                 settle(&mut rt);
                 let all = rt.elements();
@@ -33,12 +31,11 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
             }
             None
         };
-        let (layer, screen) = drawn(small.to_str().unwrap(), "/w/sea.webp").expect("the wallpaper");
+        let (layer, screen) = drawn(SMALL, "/w/sea.webp").expect("the wallpaper");
         assert!(layer.iter().zip(screen).all(|(a, b)| (a - b).abs() <= 1.0), "{hub:?}: {layer:?} on {screen:?}");
         assert_eq!(drawn("", "/w/sea.webp"), None);
-        assert_eq!(drawn(small.to_str().unwrap(), "/w/other.webp"), None);
+        assert_eq!(drawn(SMALL, "/w/other.webp"), None);
     }
-    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 /// The preview has the widgets of the bar in their places, on the page that has their switches. Those that are off, or in

@@ -1,7 +1,7 @@
 //! The window itself: the sidebar, the bar at the top, favorites, and the way back.
 
-use super::{app, asked, key, machine, press, reading, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State, Value};
+use super::{app, asked, key, machine, press, put_changes, reading, rect_of, settle, texts, write};
+use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Call, Span};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
@@ -148,9 +148,12 @@ fn going_back_leads_to_where_one_was() {
 fn the_bar_at_the_top_has_room() {
     for &hub in Hub::ALL {
         let mut s = machine(hub);
-        let on = s.metrics.flag(Metric::SecurityFirewall).unwrap();
-        s.metrics.set(Metric::SecurityFirewall, Value::Flag(!on));
-        s.metrics.answer(1_000_001, Ok(String::new()));
+        put_changes(
+            &mut s,
+            [
+                json!({"id": "1", "name": "security.firewall", "was": "true", "now": "false", "undo": true, "next": "undo"}),
+            ],
+        );
         s.metrics.lose(Some("the Atmos service stopped"));
         s.gone = Some((-100.0, true));
         let rt = app(s, (560.0, 700.0));
@@ -165,8 +168,12 @@ fn the_bar_at_the_top_has_room() {
 fn the_bar_at_the_top_stays_as_pages_change() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Home);
-        s.metrics.set(Metric::SecurityFirewall, Value::Flag(false));
-        s.metrics.answer(1_000_001, Ok(String::new()));
+        put_changes(
+            &mut s,
+            [
+                json!({"id": "1", "name": "security.firewall", "was": "true", "now": "false", "undo": true, "next": "undo"}),
+            ],
+        );
         let mut rt = app(s, (width, 700.0));
         let mut places = std::collections::BTreeMap::new();
         for &hub in Hub::ALL {

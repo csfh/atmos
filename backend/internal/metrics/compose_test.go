@@ -77,7 +77,19 @@ func TestComposeSequences(t *testing.T) {
 		t.Fatal(err)
 	}
 	do("input.add_compose", metric.Args{"keys": "ss", "text": "x"}, "already type ß")
-	do("input.add_compose", metric.Args{"keys": "ss", "text": "x", "over": true}, "")
+	// One that somebody wrote in place of X's comes back all the same.
+	if err := os.WriteFile(file, []byte(composeStart+"<Multi_key> <s> <s> : \"x\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := metric.NewEngine(metric.All(), root, nil)
+	if _, err := e.Do("input.remove_compose", metric.Args{"keys": "ss"}); err != nil {
+		t.Fatal(err)
+	}
+	is(composeStart)
+	if _, err := e.Undo(""); err != nil {
+		t.Fatal(err)
+	}
+	is(composeStart + "<Multi_key> <s> <s> : \"x\"\n")
 	// It is one's own now, and changing it takes nothing more.
 	do("input.change_compose", metric.Args{"was": "s s", "keys": "ss", "text": "y"}, "")
 	is(composeStart + "<Multi_key> <s> <s> : \"y\"\n")

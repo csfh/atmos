@@ -30,13 +30,13 @@ pub fn icon_button(p: Paint, key: &str, glyph: &'static Icon, label: &str, size:
 
 /// What making a page a favorite is called, or no longer.
 pub fn star_words(u: &Ui, hub: Hub) -> &'static str {
-    if u.s.prefs.is_favorite(hub) { "Remove from Favorites" } else { "Add to Favorites" }
+    if u.s.is_starred(hub) { "Remove from Favorites" } else { "Add to Favorites" }
 }
 
 /// The button that makes a page a favorite, or no longer. Among others it says which page, `of`. The one
 /// for the open page has a shortcut.
 pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
-    let (p, on) = (u.p, u.s.prefs.is_favorite(hub));
+    let (p, on) = (u.p, u.s.is_starred(hub));
     let says = star_words(u, hub);
     let (glyph, color) = if on { (&icons::STAR_FILL, p.accent_text) } else { (&icons::FAVORITES, p.t.text_secondary) };
     let button = row()
@@ -53,6 +53,7 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
         .press_scale(0.92)
         .pressed(move |s: &mut AppState| s.toggle_favorite(hub))
         .child(icon(glyph, 16.0).key("star").color(color).group_color(if on { p.accent_text } else { p.t.text }));
+    let button = u.served(key, button);
     let how = (Side::Bottom, TIP_DELAY);
     match of {
         Some(_) => tipped(u, button, key, says, how),

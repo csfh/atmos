@@ -25,19 +25,57 @@ func init() {
 		Read:    composed,
 	})
 	keys, text := TextColumn("keys"), TextColumn("text")
-	logs := func(_ *Host, a Args) string { return a.Text("keys") }
-	// Taking a change back may bring one that is there in place of X's, as somebody wrote it.
-	over := FlagColumn("over").Optional()
-	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text, over}, Logs: logs,
+	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text},
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			now, err := composeKeys(a.Text("keys"))
+			return Effect{Of: now, Undo: Back("input.remove_compose", Args{"keys": now})}, err
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", compose(h, "", a.Text("keys"), a.Text("text")) }})
+	Offer(Action{Name: "input.change_compose", Queue: "compose", Takes: []Column{TextColumn("was"), keys, text},
+		Changes: func(h *Host, a Args) (Effect, error) {
+			was, had, err := ownSequence(h, a.Text("was"))
+			if err != nil {
+				return Effect{}, err
+			}
+			now, err := composeKeys(a.Text("keys"))
+			return Effect{Of: now, Undo: Back("input.change_compose", Args{"was": now, "keys": was, "text": had})}, err
+		},
 		Run: func(h *Host, a Args) (string, error) {
-			return "", compose(h, "", a.Text("keys"), a.Text("text"), a.Flag("over"))
+			return "", compose(h, a.Text("was"), a.Text("keys"), a.Text("text"))
 		}})
-	Offer(Action{Name: "input.change_compose", Queue: "compose", Takes: []Column{TextColumn("was"), keys, text, over}, Logs: logs,
-		Run: func(h *Host, a Args) (string, error) {
-			return "", compose(h, a.Text("was"), a.Text("keys"), a.Text("text"), a.Flag("over"))
-		}})
-	Offer(Action{Name: "input.remove_compose", Queue: "compose", Takes: []Column{keys}, Logs: logs,
-		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "", false) }})
+	Offer(Action{Name: "input.remove_compose", Queue: "compose", Takes: []Column{keys},
+		Changes: func(h *Host, a Args) (Effect, error) {
+			was, had, err := ownSequence(h, a.Text("keys"))
+			return Effect{Of: was, Undo: Back("input.add_compose", Args{"keys": was, "text": had})}, err
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "") }})
+}
+
+// composeKeys are keys that somebody typed, as they are in the list.
+func composeKeys(typed string) (string, error) {
+	syms, err := composeSyms(typed)
+	return composeShown(syms), err
+}
+
+// ownSequence has the keys of one that the user added, as they are in the list, and what they type.
+func ownSequence(h *Host, typed string) (keys, text string, err error) {
+	syms, err := composeSyms(typed)
+	if err != nil {
+		return "", "", err
+	}
+	all, err := compositions(h, h.Home(composeFile), "", true, 0)
+	if err != nil {
+		return "", "", err
+	}
+	i := slices.IndexFunc(all, func(c composition) bool { return c.own && slices.Equal(c.syms, syms) })
+	if i < 0 {
+		return "", "", notOwnSequence(syms)
+	}
+	return composeShown(syms), all[i].text, nil
+}
+
+func notOwnSequence(syms []string) error {
+	return fmt.Errorf("there is no sequence of yours with the keys %s", composeShown(syms))
 }
 
 var (
@@ -208,12 +246,12 @@ func composed(h *Host) ([]Row, error) {
 	return append(own, others...), err
 }
 
-// compose has keys type a text, in place of what was. Without keys, what was only goes. One of X's gives way only
-// if it may go over them.
-func compose(h *Host, was, keys, text string, over bool) error {
+// compose has keys type a text, in place of what was. Without keys, what was only goes. One of X's only gives way to
+// what was there before.
+func compose(h *Host, was, keys, text string) error {
 	file := h.Home(composeFile)
 	x := xCompose(h)
-	if over {
+	if h.Restoring() {
 		x = ""
 	}
 	all, err := compositions(h, file, x, true, 0)
@@ -226,7 +264,7 @@ func compose(h *Host, was, keys, text string, over bool) error {
 			return err
 		}
 		if !slices.ContainsFunc(all, func(c composition) bool { return c.own && slices.Equal(c.syms, old) }) {
-			return fmt.Errorf("there is no sequence of yours with the keys %s", composeShown(old))
+			return notOwnSequence(old)
 		}
 	}
 	if keys != "" || was == "" {

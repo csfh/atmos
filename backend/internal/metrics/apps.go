@@ -30,11 +30,13 @@ func init() {
 		return "", h.Launch("gtk-launch", a.Text("id"))
 	}})
 	Offer(Action{Name: "apps.uninstall", Queue: "apps", Takes: []Column{TextColumn("id")}, Run: uninstall})
-	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Of: "apps.startup", Logs: func(h *Host, a Args) string {
-		starting, _ := startupApps(h)
-		all, _ := installedApps(h)
-		return switched(called(append(starting, all...), "id", a.Text("id")), a)
-	}, Back: switchedBack, Run: setStartup})
+	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "apps.startup", Run: setStartup,
+		Changes: func(h *Host, a Args) (Effect, error) {
+			starting, err := startupApps(h)
+			all, _ := installedApps(h)
+			on, _ := rowOf(starting, "id", a.Text("id"))["on"].(bool)
+			return turned("apps.set_startup", called(append(starting, all...), "id", a.Text("id")), on, err == nil, a), nil
+		}})
 }
 
 // entry is a .desktop file.

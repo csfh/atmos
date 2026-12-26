@@ -24,10 +24,8 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("icon"), FlagColumn("connected"), FlagColumn("can_connect")},
 		Read:    agentList, Within: previewing + previewWithin,
 	})
-	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
-		agents, _ := agentList(h)
-		return switched(called(agents, "id", a.Text("id")), a)
-	}, Back: switchedBack, Run: connectAgent})
+	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "agents.installed",
+		Changes: flips("agents.connect", "id", "connected", agentList), Run: connectAgent})
 }
 
 // serve is the command that agents run to reach Atmos.

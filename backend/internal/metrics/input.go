@@ -154,17 +154,23 @@ func init() {
 		Queue: "workspaces.rules",
 		Takes: []Column{TextColumn("workspace"), TextColumn("display"), FlagColumn("persistent")},
 		Run:   assignWorkspace,
-		Logs: func(h *Host, a Args) string {
-			return "Workspace " + a.Text("workspace") + ": " + displayName(h, a.Text("display"))
+		Changes: func(h *Host, a Args) (Effect, error) {
+			does, err := workspaceRule(h, a.Text("workspace"))
+			does.Now = ruleWords(h, a.Text("display"), a.Flag("persistent"))
+			return does, err
 		},
 	})
-	Offer(Action{Name: "workspaces.release", Queue: "workspaces.rules", Takes: []Column{TextColumn("workspace")}, Logs: func(_ *Host, a Args) string { return "Workspace " + a.Text("workspace") }, Run: func(h *Host, a Args) (string, error) {
-		setting := "workspace." + a.Text("workspace")
-		if hyprLine(h, setting) == "" {
-			return "", Absent("Atmos has no rule for that workspace")
-		}
-		return "", configure(h, setting, "", func(*Host) bool { return true })
-	}})
+	Offer(Action{
+		Name: "workspaces.release", Queue: "workspaces.rules", Takes: []Column{TextColumn("workspace")},
+		Changes: func(h *Host, a Args) (Effect, error) { return workspaceRule(h, a.Text("workspace")) },
+		Run: func(h *Host, a Args) (string, error) {
+			setting := "workspace." + a.Text("workspace")
+			if hyprLine(h, setting) == "" {
+				return "", Absent("Atmos has no rule for that workspace")
+			}
+			return "", configure(h, setting, "", func(*Host) bool { return true })
+		},
+	})
 	Register(Toggle{
 		Name: "workspaces.swipe", On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (bool, error) { return hyprLine(h, "workspaces.swipe") != "", nil },
@@ -439,6 +445,25 @@ func workspaceRules(h *Host) ([]Row, error) {
 	}
 	sortRows(rows, "workspace")
 	return rows, nil
+}
+
+// workspaceRule is what a workspace was assigned to in Atmos before a change of that, and what has it so again.
+func workspaceRule(h *Host, workspace string) (Effect, error) {
+	does := Effect{Of: "Workspace " + workspace, Undo: Back("workspaces.release", Args{"workspace": workspace})}
+	rows, err := workspaceRules(h)
+	if rule := rowOf(rows, "workspace", workspace); rule["removable"] == true {
+		display, _ := rule["display"].(string)
+		does.Was = ruleWords(h, display, rule["persistent"] == true)
+		does.Undo = Back("workspaces.assign", Args{"workspace": workspace, "display": display, "persistent": rule["persistent"]})
+	}
+	return does, err
+}
+
+func ruleWords(h *Host, display string, persistent bool) string {
+	if persistent {
+		return displayName(h, display) + ", kept when empty"
+	}
+	return displayName(h, display)
 }
 
 var plainWorkspace = regexp.MustCompile(`^([1-9]\d{0,2}|name:[\w -]{1,32})$`)

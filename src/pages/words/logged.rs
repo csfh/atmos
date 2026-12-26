@@ -2,7 +2,7 @@
 
 use crate::hub::Hub;
 use crate::metrics::{Action, Kind, Metric, Value};
-use crate::pages::lists::controls_of;
+use crate::pages::controls_of;
 use crate::pages::places::home_of;
 use crate::pages::{Item, Section, of};
 
@@ -16,7 +16,7 @@ pub(crate) fn logged(metric: Metric, text: &str) -> Option<Value> {
     }
 }
 
-/// The page of an action that atmosd logs, and what was done there.
+/// The page of an action that atmosd remembers, and what was done there.
 pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
     use Action as A;
     if let Some((hub, _)) = controls_of(action) {
@@ -43,8 +43,13 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::KeysRemoveShortcut => (Hub::Keybindings, "Shortcut removed"),
         A::BarRemovePlugin => (Hub::Bar, "Plugin removed"),
         A::BarSetWidget => (Hub::Bar, "On the bar"),
+        A::AudioMuteProgram => (Hub::Sound, "App muted"),
+        A::AudioSetProgramVolume => (Hub::Sound, "App volume"),
+        A::BluetoothConnect => (Hub::Bluetooth, "Connected"),
+        A::BluetoothDisconnect => (Hub::Bluetooth, "Disconnected"),
         A::BluetoothForget => (Hub::Bluetooth, "Forgotten"),
         A::BluetoothPair => (Hub::Bluetooth, "Paired"),
+        A::DiagnosticsIgnore => (Hub::Diagnostics, "Problem ignored"),
         A::DiagnosticsNotifyCrashes => (Hub::Diagnostics, "Crash notifications"),
         A::DisplaysArrange => (Hub::Displays, "Arrangement"),
         A::DisplaysSetBrightness => (Hub::Displays, "Brightness"),
@@ -56,9 +61,12 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
         A::DockUnpin => (Hub::Bar, "Removed from the dock"),
         A::EnvironmentRemove => (Hub::Environment, "Variable removed"),
         A::EnvironmentSet => (Hub::Environment, "Variable set"),
-        A::HooksSet => (Hub::Hooks, "Script changed"),
+        A::HooksSet => (Hub::Hooks, "Script enabled"),
+        A::NetworkVpn => (Hub::Network, "VPN connected"),
         A::NetworkWifiForget => (Hub::Network, "Forgotten"),
         A::NetworkWifiJoin => (Hub::Network, "Connected"),
+        A::NotificationsCancelReminder => (Hub::Notifications, "Reminder canceled"),
+        A::OmafileUse => (Hub::Omafile, "Settings loaded"),
         A::ProfilesRemove => (Hub::Profiles, "Removed"),
         A::ProfilesSave => (Hub::Profiles, "Saved"),
         A::ProfilesUpdate => (Hub::Profiles, "Updated"),

@@ -227,11 +227,16 @@ type session struct {
 	out    chan []byte
 	// unwatch releases what the client watches. Only the session's reader touches it.
 	unwatch func()
+	// asked is closed once all that the client has asked for and that can be undone is over. It is the reader's, too.
+	asked <-chan struct{}
 }
 
 func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	ctx, stop := context.WithCancel(ctx)
 	s := &session{daemon: d, conn: conn, out: make(chan []byte, backlog), unwatch: func() {}}
+	none := make(chan struct{})
+	close(none)
+	s.asked = none
 	context.AfterFunc(ctx, func() { conn.Close() })
 	written := make(chan struct{})
 	go func() {
@@ -297,16 +302,31 @@ func (s *session) send(v any) {
 
 // change answers once a change to the machine has worked or failed. It goes on when the client
 // leaves meanwhile, and Run waits for it, so nothing is left half done.
-func (s *session) change(req protocol.Request, do func() (string, error)) {
-	d := s.daemon
-	d.changing.Go(func() {
-		said, err := do()
+func (s *session) change(req protocol.Request, do func() (metric.Done, error)) {
+	s.daemon.changing.Go(func() {
+		done, err := do()
 		if err != nil {
 			s.send(protocol.Err(req.ID, metric.Code(err), metric.Why(err)))
 			return
 		}
-		s.send(protocol.OK(req.ID, map[string]any{"said": said}))
+		s.send(protocol.OK(req.ID, done))
 	})
+}
+
+// inTurn is change for what is remembered. before is closed once all of that is over that the client asked for
+// earlier: what is to be undone may still be under way.
+func (s *session) inTurn(req protocol.Request, do func(before <-chan struct{}) (metric.Done, error)) {
+	before, over := s.asked, make(chan struct{})
+	s.asked = over
+	s.change(req, func() (metric.Done, error) {
+		defer s.daemon.changing.Go(func() { <-before; close(over) })
+		return do(before)
+	})
+}
+
+// turn undoes or redoes a change, after all others.
+func (s *session) turn(req protocol.Request, do func(id string) (metric.Done, error)) {
+	s.inTurn(req, func(before <-chan struct{}) (metric.Done, error) { <-before; return do(req.Key) })
 }
 
 func (s *session) handle(ctx context.Context, req protocol.Request) {
@@ -318,6 +338,8 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 	case "daemon.stop":
 		s.send(protocol.OK(req.ID, nil))
 		time.AfterFunc(50*time.Millisecond, func() { d.stop(nil) }) // for it to be written
+	case "metrics.list":
+		s.send(protocol.OK(req.ID, metric.Catalogue(d.Metrics)))
 	case "metrics.get":
 		go func() {
 			ctx, cancel := context.WithTimeout(ctx, answerWithin)
@@ -365,42 +387,33 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 			}
 			s.send(protocol.OK(req.ID, map[string]any{"history": found}))
 		}()
-	case "metrics.collect":
-		on, ok := req.Value.(bool)
+	case "pictures.get":
+		known, ok := req.Value.(map[string]any)
 		if !ok {
-			bad("bad_request", "metrics.collect takes a value of true or false")
+			bad("bad_request", "pictures.get takes the version that is known of each file, or an empty one")
 			return
 		}
-		go func() {
-			if err := d.engine.Collect(on); err != nil {
-				bad("unavailable", metric.Why(err))
-				return
-			}
-			s.send(protocol.OK(req.ID, map[string]any{"collecting": on}))
-		}()
-	case "metrics.changed":
-		go func() {
-			changed, err := d.Store.Changed()
-			if err != nil {
-				bad("unavailable", metric.Why(err))
-				return
-			}
-			s.send(protocol.OK(req.ID, map[string]any{"changed": changed}))
-		}()
+		go func() { s.send(protocol.OK(req.ID, map[string]any{"pictures": pictures(d.Root, known)})) }()
 	case "metrics.set":
-		s.change(req, func() (string, error) { return "", d.engine.Set(req.Key, req.Value) })
+		s.inTurn(req, func(<-chan struct{}) (metric.Done, error) { return d.engine.Set(req.Key, req.Value) })
 	case "actions.run":
-		s.change(req, func() (string, error) {
-			args, ok := req.Value.(map[string]any)
-			if !ok && req.Value != nil {
-				return "", errors.New("actions.run takes its arguments by name")
-			}
-			return d.engine.Do(req.Key, args)
-		})
-	case "trials.keep":
-		s.change(req, func() (string, error) { return "", d.engine.Keep(req.Key) })
-	case "trials.undo":
-		s.change(req, func() (string, error) { return "", d.engine.Undo(req.Key) })
+		args, ok := req.Value.(map[string]any)
+		if !ok && req.Value != nil {
+			bad("bad_request", "actions.run takes its arguments by name")
+			return
+		}
+		if !metric.Remembered(req.Key) { // looking for updates takes a while, and leaves nothing to undo
+			s.change(req, func() (metric.Done, error) { return d.engine.Do(req.Key, args) })
+			return
+		}
+		s.inTurn(req, func(<-chan struct{}) (metric.Done, error) { return d.engine.Do(req.Key, args) })
+	// Each of these takes the id of a change, or none for the next one.
+	case "changes.undo":
+		s.turn(req, d.engine.Undo)
+	case "changes.redo":
+		s.turn(req, d.engine.Redo)
+	case "changes.keep":
+		s.change(req, func() (metric.Done, error) { return d.engine.Keep(req.Key) })
 	default:
 		bad("bad_request", "atmosd has no such operation: "+req.Op)
 	}

@@ -14,7 +14,6 @@ pub mod live;
 pub mod metrics;
 pub mod pages;
 mod paths;
-pub mod picture;
 pub mod prefs;
 pub mod scale;
 pub mod single;

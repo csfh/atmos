@@ -47,7 +47,7 @@ fn a_theme_card_tells_how_picking_it_went() {
 
     // Once it is applied, the next visit has it first.
     press(&mut rt, "theme-catppuccin-latte");
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
     assert!(!texts(&rt).contains(&reason.into()));

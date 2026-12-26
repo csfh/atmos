@@ -1,6 +1,6 @@
 //! What needs attention.
 
-use crate::{app, machine, press, reading, rect_of, settle, texts};
+use crate::{app, asked, machine, press, reading, rect_of, settle, texts};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -41,11 +41,14 @@ fn a_problem_leads_to_its_page() {
 }
 
 /// A problem that is known can be ignored: it stays in the list, quietly and last, but no longer
-/// counts in the sidebar. It does again once something else is wrong with the same thing.
+/// counts in the sidebar. atmosd knows which are.
 #[test]
 fn a_known_problem_can_be_ignored() {
-    let problems = |s: &mut AppState, all: &[(&str, &str)]| {
-        let rows = all.iter().map(|(name, reason)| json!({"name": name, "reason": reason})).collect();
+    let put = |s: &mut AppState, ignored: bool| {
+        let rows = vec![
+            json!({"name": "disk /data", "reason": "96 % full", "ignored": ignored}),
+            json!({"name": "services.user backup.service", "reason": "This service failed"}),
+        ];
         s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
     };
     let count = |rt: &Runtime<AppState>| atmos::pages::troubles(&rt.state);
@@ -53,13 +56,20 @@ fn a_known_problem_can_be_ignored() {
         let all = rt.elements();
         all.into_iter().find(|e| e.text.as_deref() == Some(words)).unwrap_or_else(|| panic!("no {words}")).rect[1]
     };
+    let ignore =
+        |on: bool| json!({"op": "actions.run", "key": "diagnostics.ignore", "value": {"name": "disk /data", "on": on}});
     let mut s = machine(Hub::Sentinel);
-    problems(&mut s, &[("disk /data", "96 % full"), ("services.user backup.service", "This service failed")]);
+    put(&mut s, false);
     let mut rt = app(s, (1040.0, 900.0));
     assert_eq!(count(&rt), 2);
     assert!(top(&rt, "96% full") < top(&rt, "This service failed"));
 
     press(&mut rt, "list diagnostics.problems disk ∕data button 0");
+    assert_eq!(asked(&mut rt), ignore(true));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    put(&mut rt.state, true);
+    rt.invalidate();
+    settle(&mut rt);
     assert_eq!(count(&rt), 1);
     // Not under the pointer, where a second press would ignore the next one.
     assert!(top(&rt, "96% full") < top(&rt, "This service failed"));
@@ -67,45 +77,6 @@ fn a_known_problem_can_be_ignored() {
     settle(&mut rt);
     assert!(top(&rt, "96% full") > top(&rt, "This service failed"));
     assert!(texts(&rt).iter().any(|t| t == "Stop ignoring"));
-
-    // Only fuller, and then something else.
-    problems(&mut rt.state, &[("disk /data", "97 % full")]);
-    assert_eq!(count(&rt), 0);
-    problems(&mut rt.state, &[("disk /data", "Can only be read")]);
-    assert_eq!(count(&rt), 1);
-
-    problems(&mut rt.state, &[("disk /data", "97 % full")]);
-    rt.invalidate();
-    settle(&mut rt);
     press(&mut rt, "list diagnostics.problems disk ∕data button 0");
-    assert_eq!(count(&rt), 1);
-
-    // It has become worse since it was ignored.
-    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
-    assert_eq!(count(&rt), 0);
-    problems(&mut rt.state, &[("disk /data", "99 % full")]);
-    assert_eq!(count(&rt), 1);
-    rt.invalidate();
-    settle(&mut rt);
-    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
-    problems(&mut rt.state, &[("disk /data", "100 % full")]);
-    assert_eq!(count(&rt), 0);
-    // Counting it again counts all of that.
-    problems(&mut rt.state, &[("disk /data", "97 % full")]);
-    rt.invalidate();
-    settle(&mut rt);
-    press(&mut rt, "list diagnostics.problems disk ∕data button 0");
-    problems(&mut rt.state, &[("disk /data", "99 % full")]);
-    assert_eq!(count(&rt), 1);
-
-    // A complaint about the configuration stays ignored when another comes before it, and the same
-    // one about another line isn't.
-    problems(&mut rt.state, &[("Hyprland 1", "input.lua:12: no such option")]);
-    rt.invalidate();
-    settle(&mut rt);
-    press(&mut rt, "list diagnostics.problems Hyprland 1 button 0");
-    assert_eq!(count(&rt), 0);
-    let two = [("Hyprland 1", "input.lua:4: no such option"), ("Hyprland 2", "input.lua:12: no such option")];
-    problems(&mut rt.state, &two);
-    assert_eq!(count(&rt), 1);
+    assert_eq!(asked(&mut rt), ignore(false));
 }

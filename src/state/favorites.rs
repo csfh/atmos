@@ -1,16 +1,40 @@
 //! The favorite pages, and their order.
 
 use crate::hub::Hub;
-use crate::prefs::Prefs;
+use crate::metrics::{AtmosChangesRow, Metric, Turn, Value};
 use crate::state::AppState;
 use crate::state::toasts::{STARRED, Toast};
 
+/// The pages that list the favorites would only lead to themselves.
+pub fn can_be_favorite(hub: Hub) -> bool {
+    !matches!(hub, Hub::Home | Hub::Favorites)
+}
+
 impl AppState {
+    /// The favorite pages, in their order. Until atmosd has said which they are, they are those of the last time.
+    pub fn starred(&self) -> Vec<Hub> {
+        let slugs: Vec<&str> = match self.metrics.text(Metric::AtmosFavorites) {
+            Some(slugs) => slugs.split(' ').collect(),
+            None => self.prefs.favorites.iter().map(String::as_str).collect(),
+        };
+        // A later Atmos may have others.
+        slugs.into_iter().filter_map(Hub::from_slug).filter(|&hub| can_be_favorite(hub)).collect()
+    }
+
+    pub fn is_starred(&self, hub: Hub) -> bool {
+        self.starred().contains(&hub)
+    }
+
+    fn star(&mut self, all: &[Hub]) {
+        let slugs: Vec<_> = all.iter().map(|hub| hub.slug()).collect();
+        self.metrics.set(Metric::AtmosFavorites, Value::Text(slugs.join(" ")));
+    }
+
     /// The favorites to list. On their own page, one that was just taken off stays until the page is
     /// left, so that it can be put back.
     pub fn favorites(&self) -> Vec<Hub> {
         // One can be added from the sidebar meanwhile.
-        let new = self.prefs.favorites().filter(|hub| !self.listed.contains(hub));
+        let new = self.starred().into_iter().filter(|hub| !self.listed.contains(hub));
         self.listed.iter().copied().chain(new).collect()
     }
 
@@ -21,9 +45,14 @@ impl AppState {
         if self.active_hub == Hub::Favorites {
             self.listed = self.favorites();
         }
-        if let Err(reason) = self.prefs.toggle_favorite(hub, &self.listed) {
-            eprintln!("atmos: the favorites were not saved: {reason}");
+        let mut all = self.starred();
+        match all.iter().position(|&of| of == hub) {
+            Some(at) => _ = all.remove(at),
+            None => all.push(hub),
         }
+        // One that is still listed comes back to its place there.
+        all.sort_by_key(|of| self.listed.iter().position(|had| had == of).unwrap_or(usize::MAX));
+        self.star(&all);
     }
 
     /// Where a favorite is among those that are listed, and the place above (-1) or below (1) it, if there is one.
@@ -47,9 +76,9 @@ impl AppState {
         let hub = all.remove(at);
         all.insert(to, hub);
         self.moved_favorite = Some(hub);
-        if let Err(reason) = self.prefs.order_favorites(&all) {
-            eprintln!("atmos: the favorites were not saved: {reason}");
-        }
+        // One that was taken off is only listed.
+        let kept = self.starred();
+        self.star(&all.iter().copied().filter(|hub| kept.contains(hub)).collect::<Vec<_>>());
         if !self.listed.is_empty() {
             self.listed = all;
         }
@@ -57,9 +86,9 @@ impl AppState {
 
     /// Ctrl+D, as in browsers. Held down, it does this once. Not for a page that can't be a favorite.
     pub fn star_page(&mut self, repeated: bool) -> bool {
-        let can = Prefs::can_be_favorite(self.active_hub);
-        if can && !repeated {
-            self.starred = true;
+        let can = can_be_favorite(self.active_hub);
+        if can && !repeated && !self.alone() {
+            self.told_star = true;
             self.toggle_favorite(self.active_hub);
         }
         can
@@ -72,23 +101,23 @@ impl AppState {
             self.star_page(false);
             return;
         }
-        self.before_star = self.prefs.favorites().collect();
         self.toggle_favorite(hub);
         if self.active_hub == Hub::Favorites {
             return;
         }
-        let text = if self.prefs.is_favorite(hub) { "Added to Favorites" } else { "Removed from Favorites" };
+        let text = if self.is_starred(hub) { "Added to Favorites" } else { "Removed from Favorites" };
         self.toasts.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
     }
 
-    /// Takes back what [`AppState::star_from_afar`] did last. One that was taken off goes back to its place.
-    pub fn unstar_from_afar(&mut self, hub: Hub) {
+    /// Undoes what [`AppState::star_from_afar`] did last, which is the last change of the favorites. That may be
+    /// undone already.
+    pub fn unstar_from_afar(&mut self) {
         self.toasts.retain(|toast| toast.key != STARRED);
-        let before = std::mem::take(&mut self.before_star);
-        if self.prefs.is_favorite(hub) != before.contains(&hub)
-            && let Err(reason) = self.prefs.toggle_favorite(hub, &before)
-        {
-            eprintln!("atmos: the favorites were not saved: {reason}");
+        let favorites = Metric::AtmosFavorites.name();
+        let mut changes = self.metrics.table::<AtmosChangesRow>().into_iter();
+        let last = changes.find(|change| change.name == favorites);
+        if let Some(last) = last.filter(|change| change.undo == Some(true)) {
+            self.metrics.turn(Turn::Undo, &last);
         }
     }
 }

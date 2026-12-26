@@ -70,11 +70,6 @@ pub fn window() -> Option<PathBuf> {
     Some(config()?.join(ID).join("window.json"))
 }
 
-/// Omarchy's state, where the original Atmos keeps some of its own.
-pub fn omarchy_state() -> Option<PathBuf> {
-    Some(home("XDG_STATE_HOME", ".local/state")?.join("omarchy"))
-}
-
 /// The unit file of the login service.
 pub fn service() -> Option<PathBuf> {
     Some(config()?.join("systemd/user").join(format!("{UNIT}.service")))

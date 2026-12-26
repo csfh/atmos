@@ -1,6 +1,6 @@
 //! The log of the changes.
 
-use crate::{app, machine, on_trial, plain, press, reading, rect_of, settle, single, texts, write};
+use crate::{app, machine, now, plain, press, put_changes, reading, rect_of, settle, single, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -88,11 +88,11 @@ fn a_change_tells_its_exact_time() {
 fn a_new_arrangement_is_told_in_words() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Displays);
-        on_trial(&mut s);
-        let mut trial = s.metrics.get(Metric::AtmosTrials).clone();
-        trial.rows[0]["name"] = json!("displays.arrange");
-        trial.rows[0]["change"] = json!("Displays: DP-2=1440x0 eDP-1=0x0 → DP-2=0x0 eDP-1=9000x0");
-        s.metrics.put(Metric::AtmosTrials, trial);
+        let (was, is) = ("DP-2=1440x0 eDP-1=0x0", "DP-2=0x0 eDP-1=9000x0");
+        put_changes(
+            &mut s,
+            [json!({"id": "1", "name": "displays.arrange", "was": was, "now": is, "until": now() + 9_000.0})],
+        );
         let rt = app(s, (width, 1200.0));
         let all = texts(&rt);
         assert!(all.iter().any(|t| t == "Keep the new arrangement?"), "{all:?}");
@@ -105,12 +105,12 @@ fn a_new_arrangement_is_told_in_words() {
 #[test]
 fn the_times_of_changes_line_up() {
     // Far enough apart that none is part of another.
-    let row = |id: u32, name: &str, was: &str, now: &str| json!({"id": id.to_string(), "at": f64::from(id) * 600_000.0, "when": "1 Jan 1970, 00:00", "name": name, "was": was, "now": now});
+    let row = |id: u32, name: &str, can: &str| json!({"id": id.to_string(), "at": f64::from(id) * 600_000.0, "when": "1 Jan 1970, 00:00", "name": name, "was": "true", "now": "false", can: true});
     let rows = vec![
-        row(4, "windows.shadow", "true", "false"),
-        row(3, "network.wifi", "false", "true"),
-        row(2, "network.wifi", "true", "false"),
-        row(1, "gone.since", "1", "2"),
+        row(4, "windows.shadow", "undo"),
+        row(3, "network.wifi", "undo"),
+        row(2, "network.wifi", "undone"),
+        row(1, "gone.since", "undone"),
     ];
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Changes);
@@ -118,7 +118,7 @@ fn the_times_of_changes_line_up() {
         let rt = app(s, (width, 900.0));
         let all = texts(&rt);
         let count = |what: &str| all.iter().filter(|t| *t == what).count();
-        assert_eq!((count("Undo"), count("Show")), (2 + 1, 3), "the title of a section is the third");
+        assert_eq!((count("Undo"), count("Show")), (2, 3));
         let ends: Vec<_> = rt
             .elements()
             .iter()
@@ -188,7 +188,7 @@ fn the_apps_of_the_dock_are_logged_by_name() {
 #[test]
 fn the_log_has_headings_by_age() {
     const HOUR: f64 = 3_600_000.0;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0;
+    let now = now();
     let shown = |hours: &[f64], query: &str| {
         let mut s = machine(Hub::Changes);
         let row = |(i, hours): (usize, &f64)| json!({"id": i.to_string(), "at": now - hours * HOUR, "name": "audio.test", "now": format!("Number {i}")});
@@ -209,43 +209,11 @@ fn the_log_has_headings_by_age() {
     assert!(heads(&shown(&ages[..2], "")).is_empty());
 }
 
-/// The log has the names that menus give to what was chosen, and knows what was changed outside Atmos, also when
-/// their pages were never open. For that the page reads those settings, and no others.
-#[test]
-fn the_log_reads_what_it_is_about() {
-    let mut s = machine(Hub::Changes);
-    let row = |id: &str, name: &str, was: &str, now: &str| json!({"id": id, "at": 1000, "name": name, "was": was, "now": now});
-    let rows = [
-        row("1", "defaults.editor", "nvim", "cursor"),
-        row("2", "bar.position", "top", "left"),
-        row("3", "windows.shadow", "true", "false"),
-    ];
-    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
-    s.metrics.put(Metric::DefaultsEditor, reading(State::Pending, []));
-    let mut rt = app(s, (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
-    settle(&mut rt);
-    let follows = |rt: &Runtime<AppState>, metric| rt.state.followed_metrics().contains(&metric);
-    for metric in [Metric::DefaultsEditor, Metric::BarPosition, Metric::WindowsShadow] {
-        assert!(follows(&rt, metric), "{metric:?}");
-    }
-    assert!(!follows(&rt, Metric::DefaultsBrowser), "the log says nothing of it");
-    let editors = json!([{"value": "nvim", "label": "Neovim"}, {"value": "cursor", "label": "Cursor"}]);
-    let said = json!({"state": "ok", "at": 1, "values": {"": "cursor"}, "options": editors});
-    rt.state.metrics.put(Metric::DefaultsEditor, serde_json::from_value(said).unwrap());
-    rt.invalidate();
-    settle(&mut rt);
-    assert!(texts(&rt).iter().any(|text| plain(text) == "Neovim → Cursor"), "{:?}", texts(&rt));
-    rt.state.open(Hub::Home);
-    assert!(!follows(&rt, Metric::DefaultsEditor), "only where the log is");
-}
-
 /// How long ago something was goes on while its page is open, though nothing else is read.
 #[test]
 fn times_ago_go_on() {
-    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
     // An hour ago in three seconds.
-    let at = (now() - 3597.0) * 1000.0;
+    let at = now() - 3_597_000.0;
     let change = json!({"id": "1", "at": at, "name": "windows.blur", "was": "true", "now": "false"});
     let crash = json!({"name": "paint", "path": "", "times": 1.0, "notify": true, "last": at});
     let pages = [
@@ -263,7 +231,7 @@ fn times_ago_go_on() {
             (rt, metric, before)
         })
         .collect();
-    std::thread::sleep(std::time::Duration::from_secs_f64((at / 1000.0 + 3601.0 - now()).max(0.0)));
+    std::thread::sleep(std::time::Duration::from_secs_f64(((at - now()) / 1000.0 + 3601.0).max(0.0)));
     for (mut rt, metric, before) in windows {
         for _ in 0..70 {
             rt.frame(1.0);

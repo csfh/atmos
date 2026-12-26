@@ -1,7 +1,7 @@
 //! Apps, windows and the account.
 
 use crate::{BLUE, RED, app, asked, machine, plain, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Metric, Picture, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -63,9 +63,7 @@ fn an_agent_without_a_switch_says_what_to_do() {
 /// can't be shown has its name at least.
 #[test]
 fn the_account_shows_its_picture() {
-    let folder = std::env::temp_dir().join(format!("atmos-picture-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("face");
+    const FILE: &str = "/home/someone/.face";
     let page = |rt: &mut Runtime<AppState>| {
         // Decoding is done by threads of its own. Only that it is done draws the page again.
         rt.invalidate();
@@ -82,27 +80,30 @@ fn the_account_shows_its_picture() {
         panic!("the picture is never ready");
     };
     let mut s = machine(Hub::Accounts);
-    s.metrics.put(Metric::AccountsPicture, single(State::Ok, Value::Text(file.display().to_string())));
+    s.metrics.put(Metric::AccountsPicture, single(State::Ok, Value::Text(FILE.into())));
     let mut rt = app(s, (560.0, 1000.0));
     rt.poll = Some(atmos::live::poll);
+    rt.state.metrics.put_picture(FILE, None);
     assert_eq!(page(&mut rt), (false, true), "there is no such file");
-    let id = |rt: &Runtime<AppState>| rt.state.pictures.borrow_mut().of(&file).unwrap().id();
+    let id = |rt: &Runtime<AppState>| match rt.state.metrics.picture(FILE) {
+        Picture::There(image) => image.id(),
+        _ => panic!("there is none"),
+    };
 
-    std::fs::write(&file, RED).unwrap();
+    rt.state.metrics.put_picture(FILE, Some(RED));
     assert_eq!(page(&mut rt), (true, false));
     let (red, row) = (id(&rt), rect_of(&rt, "/accounts.picture"));
     assert_eq!(row[3], 56.0, "it makes the row higher");
-    std::fs::write(&file, [BLUE, b"more"].concat()).unwrap();
+    rt.state.metrics.put_picture(FILE, Some(BLUE));
     assert_eq!(page(&mut rt), (true, false));
     assert_ne!(id(&rt), red, "it is still the old one");
 
     let webp = b"RIFF<\x00\x00\x00WEBPVP8 0\x00\x00\x00\xd0\x01\x00\x9d\x01*\x08\x00\x08\x00\x01@&%\xa0\x02t\xba\x01\xf8\x00\x03\xb0\x00\xfe\xf2\xeb\x7f\xfc\xd8\x15\xcds\xef\xf7\xff\xd2\xe0\xfd.\x0f\xd2\xe0\xff\xd2\x90\x00\x00";
-    std::fs::write(&file, webp).unwrap();
+    rt.state.metrics.put_picture(FILE, Some(webp));
     assert_eq!(page(&mut rt), (true, false), "Choose offers those, too");
 
-    std::fs::write(&file, "RIFF, as a WebP has it").unwrap();
+    rt.state.metrics.put_picture(FILE, Some(b"RIFF, as a WebP has it"));
     assert_eq!(page(&mut rt), (false, true));
-    std::fs::remove_dir_all(&folder).unwrap();
 
     // Nor does the row move when there is none at all.
     rt.state.metrics.put(Metric::AccountsPicture, reading(State::Unavailable, []));

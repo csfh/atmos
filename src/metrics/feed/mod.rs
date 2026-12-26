@@ -1,27 +1,30 @@
 //! The window's side of the metrics: what was read, and the changes under way.
 
 mod charts;
+mod pictures;
 mod readings;
 mod requests;
 mod service;
-mod undo;
+mod turning;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde_json::Value as Json;
 
+pub use pictures::Picture;
 pub use requests::{UNSENT, Work};
 pub use service::Place;
-pub use undo::{End, To};
+pub use turning::{Turn, Turned, made_with};
 
 use super::Metric;
 use super::link::{self, Link, News};
 use atmos_metrics::Reading;
 use atmos_metrics::Value;
 use atmos_metrics::{Chart, History};
+use pictures::Pictures;
 use requests::{Asked, Job};
-use undo::Made;
 
 /// The latest reading of every metric being watched, and the changes under way. The default is not
 /// connected, so a test that builds an `AppState` never starts or reaches atmosd.
@@ -44,16 +47,16 @@ pub struct Feed {
     kept_charts: BTreeMap<Metric, History>,
     /// What [`Feed::look_back`] asked for, once it is there.
     past: Option<History>,
+    /// Drawing the page is what asks for them.
+    pictures: RefCell<Pictures>,
     /// When to ask for the charts again, on Rune's clock.
     charts_due: f64,
     jobs: BTreeMap<u32, Job>,
     last_job: u32,
     work: BTreeMap<String, Work>,
     asked: Vec<Asked>,
-    /// What was changed in this window, the latest last.
-    made: Vec<Made>,
-    /// What was taken back since, the latest last.
-    unmade: Vec<Made>,
+    /// What was undone or made again since this was looked at last.
+    turned: Vec<Turned>,
     /// What each setting was last asked to be, whatever came of it.
     tried: BTreeMap<Metric, Value>,
     /// What a setting is about to be, which isn't asked for yet.
@@ -80,6 +83,7 @@ impl Feed {
         let news = self.link.as_ref().map(Link::take).unwrap_or_default();
         let mut changed = std::mem::take(&mut self.given);
         self.awaited = false;
+        let mut drawn = false;
         for item in news {
             match item {
                 News::Reading(metric, reading) if self.holds(metric) => {
@@ -98,6 +102,7 @@ impl Feed {
                     self.past = Some(history);
                     changed = true;
                 }
+                News::Pictures(found) => drawn |= self.pictures.get_mut().take_in(found),
                 News::Answer(id, answer) => {
                     self.answer(id, answer);
                     changed = true;
@@ -122,6 +127,7 @@ impl Feed {
                 }
                 News::Dropped => {
                     changed |= !self.jobs.is_empty();
+                    self.pictures.get_mut().unanswered();
                     let unknown = "the Atmos service stopped before it answered, so this may not have happened";
                     for id in self.jobs.keys().copied().collect::<Vec<_>>() {
                         self.answer(id, Err(unknown.into()));
@@ -142,6 +148,9 @@ impl Feed {
                 changed = true;
             }
         }
-        changed
+        if changed {
+            self.pictures.get_mut().outdate();
+        }
+        changed || drawn
     }
 }

@@ -3,7 +3,7 @@
 use crate::{app, asked, machine, press, reading, rect_of, settle, spoken, texts};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::Runtime;
 use serde_json::{Value as Json, json};
 
 /// A program can be muted without losing how loud it was. That shows at once, and can be taken back.
@@ -56,14 +56,6 @@ fn a_program_has_a_volume_of_its_own() {
     press(&mut rt, "list audio.programs mpv type");
     assert!(texts(&rt).contains(&"Volume of mpv".into()), "{:?}", texts(&rt));
     press(&mut rt, "dialog-cancel");
-
-    // It can be taken back, too.
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt)["value"], json!({"program": "mpv", "volume": 35.0}));
-    let said: Vec<_> = rt.state.taken.values().map(|(hub, said)| (*hub, said.as_str())).collect();
-    assert_eq!(said, [(Hub::Sound, "Volume of mpv is back to 35%")]);
 }
 
 /// Programs choose their names themselves. Whatever they are, each stays on one line and beside its slider.

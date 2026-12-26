@@ -226,7 +226,7 @@ fn the_microphone_test_says_when_to_speak() {
     settle(&mut rt);
     assert!(says(&rt, "Playing it back…") && !says(&rt, "Speak now…"));
     assert_eq!(row(&rt), before);
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
     assert!(!says(&rt, "Playing it back…") && rt.state.listening.is_none());

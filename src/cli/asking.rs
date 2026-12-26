@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 
-use crate::metrics::{Metric, Reading, State, Value, wire};
+use crate::metrics::{Done, Metric, Reading, Row, State, Value, wire};
 use crate::paths;
 
 /// A short conversation with a running atmosd.
@@ -31,11 +31,6 @@ impl Atmosd {
         Atmosd::connect().ok_or_else(|| "atmosd is not running. Open Atmos, or run `atmos service start`".into())
     }
 
-    /// Waits for as long as somebody needs to type a password.
-    pub fn patient(&mut self) {
-        let _ = self.stream.get_ref().set_read_timeout(Some(Duration::from_secs(300)));
-    }
-
     pub(super) fn next(&mut self) -> Result<Json, String> {
         wire::read(&mut self.stream).map_err(|e| match e.kind() {
             ErrorKind::UnexpectedEof => "atmosd closed the connection".into(),
@@ -56,6 +51,35 @@ impl Atmosd {
                 return Ok(answer["result"].take());
             }
             return Err(answer["error"]["message"].as_str().unwrap_or("atmosd refused").to_string());
+        }
+    }
+
+    /// Asks for a change, and waits for as long as somebody needs to type a password.
+    pub fn change(&mut self, request: Json) -> Result<Done, String> {
+        let _ = self.stream.get_ref().set_read_timeout(Some(Duration::from_secs(600)));
+        serde_json::from_value(self.ask(request)?).map_err(|e| e.to_string())
+    }
+
+    /// What atmosd says that one of the `metrics` or `actions` is.
+    pub(super) fn described(&mut self, of: &str, name: &str) -> Result<Json, String> {
+        let mut all = self.ask(json!({"op": "metrics.list"}))?;
+        let found = all[of].as_array_mut().and_then(|all| all.iter_mut().find(|one| one["name"] == name));
+        let kind = if of == "actions" { "action" } else { "setting" };
+        found.map(Json::take).ok_or_else(|| format!("there is no {kind} called {name}. See `atmos list`"))
+    }
+
+    /// What a menu offers now.
+    pub(super) fn offered(&mut self, name: &str) -> Result<Vec<String>, String> {
+        let all = self.readings(&[name])?.into_iter().flat_map(|(_, reading)| reading.options);
+        Ok(all.map(|option| option.value).collect())
+    }
+
+    /// The rows of a table, or why there are none.
+    pub(super) fn table<R: Row>(&mut self, metric: Metric) -> Result<Vec<R>, String> {
+        let Some((_, reading)) = self.readings(&[metric.name()])?.pop() else { return Ok(Vec::new()) };
+        match reading.reason {
+            Some(why) if reading.state != State::Ok => Err(why),
+            _ => Ok(reading.rows.iter().filter_map(|row| R::deserialize(row).ok()).collect()),
         }
     }
 

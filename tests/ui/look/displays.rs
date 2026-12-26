@@ -115,7 +115,7 @@ fn displays_are_arranged_by_dragging() {
     for (key, answer) in [("moved", [("A", [1920, 0, 1440, 960]), ("B", [0, 0, 1920, 1080])]), ("back", [A, B])] {
         rt.state.metrics.put(Metric::DisplaysConnected, displays(&answer));
         let id = 1_000_000;
-        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, Ok(String::new())));
+        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, Ok(Default::default())));
         rt.invalidate();
         settle(&mut rt);
         let first = rect_of(&rt, "display A")[0] < rect_of(&rt, "display B")[0];

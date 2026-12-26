@@ -1,37 +1,46 @@
-//! Taking back the last change, and doing it again.
+//! Undoing the last change, and doing it again. atmosd knows which that is, and does it.
 
-use crate::{app, asked, key, machine, on_trial, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{app, asked, done, key, machine, now, on_trial, press, put_changes, rect_of, settle, texts};
+use atmos::metrics::{Action, Call, Metric, Turn, Value};
 use atmos::state::Lever;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-/// What Ctrl+Z does can be pressed too, in the bar at the top, which says what it would take back.
+const UNDO: (Key, bool) = (Key::Command('z'), false);
+const REDO: (Key, bool) = (Key::Command('z'), true);
+
+fn ctrl(rt: &mut Runtime<AppState>, (key, shift): (Key, bool)) {
+    rt.key(KeyEvent { key, mods: Mods { ctrl: true, cmd: true, shift, ..Mods::default() } });
+    settle(rt);
+}
+
+/// Of the button with this key.
+fn label(rt: &Runtime<AppState>, key: &str) -> Option<String> {
+    rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label.clone())
+}
+
+fn firewall(next: &str) -> Json {
+    json!({"id": "7", "name": "security.firewall", "was": "true", "now": "false", next: true, "next": next})
+}
+
+/// What Ctrl+Z does can be pressed too, in the bar at the top, which says what it would undo.
 #[test]
-fn a_change_can_be_taken_back_with_the_mouse() {
-    let has = |rt: &Runtime<AppState>, key: &str| rt.elements().iter().any(|e| e.key.as_deref() == Some(key));
-    let label = |rt: &Runtime<AppState>, key: &str| {
-        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label.clone()).unwrap_or_default()
-    };
-    let answer = |rt: &mut Runtime<AppState>, id: u32| {
-        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
-        rt.state.tell(1.0);
-        rt.invalidate();
-        settle(rt);
-    };
+fn a_change_can_be_undone_with_the_mouse() {
     for w in [560.0, 1040.0] {
         let mut rt = app(machine(Hub::Security), (w, 900.0));
         rt.on_key = Some(atmos::ui::on_key);
-        assert!(!has(&rt, "take-back") && !has(&rt, "make-again"), "nothing was changed yet");
+        assert_eq!((label(&rt, "take-back"), label(&rt, "make-again")), (None, None), "nothing was changed yet");
         let beside = |rt: &Runtime<AppState>| ["/live", "/favorite", "/breadcrumb"].map(|key| rect_of(rt, key));
         let was_beside = beside(&rt);
-        let was = rt.state.metrics.flag(Metric::SecurityFirewall).unwrap();
-        rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
-        answer(&mut rt, 1);
-        asked(&mut rt);
-        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
-        assert_eq!(label(&rt, "make-again"), "Redo");
+        let lists = |rt: &mut Runtime<AppState>, row: Json| {
+            put_changes(&mut rt.state, [row]);
+            rt.invalidate();
+            settle(rt);
+        };
+        lists(&mut rt, firewall("undo"));
+        assert_eq!(label(&rt, "take-back").as_deref(), Some("Undo: Firewall"));
+        assert_eq!(label(&rt, "make-again").as_deref(), Some("Redo"));
         assert_eq!(beside(&rt), was_beside, "they moved");
         let place = rect_of(&rt, "/take-back");
         let [way, live] = [was_beside[2], was_beside[0]];
@@ -40,312 +49,171 @@ fn a_change_can_be_taken_back_with_the_mouse() {
         press(&mut rt, "make-again");
         assert!(rt.state.metrics.unsent.is_empty());
 
-        // Also from a search, where the key would take back what was typed. In a narrow window that lies
-        // over the page.
+        // Also from a search, where the key would undo what was typed. In a narrow window that lies over the page.
         if w > 1000.0 {
             rt.state.open_search();
         }
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "take-back");
-        assert_eq!(asked(&mut rt)["value"], json!(was));
-        answer(&mut rt, 2);
+        assert_eq!(asked(&mut rt), json!({"op": "changes.undo"}));
+        lists(&mut rt, firewall("redo"));
         assert_eq!(rect_of(&rt, "/take-back"), place);
-        assert_eq!((label(&rt, "take-back"), label(&rt, "make-again")), ("Undo".into(), "Redo: Firewall".into()));
+        assert_eq!(label(&rt, "take-back").as_deref(), Some("Undo"));
+        assert_eq!(label(&rt, "make-again").as_deref(), Some("Redo: Firewall"));
         press(&mut rt, "make-again");
-        assert_eq!(asked(&mut rt)["value"], json!(!was));
-        answer(&mut rt, 3);
-        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
+        assert_eq!(asked(&mut rt), json!({"op": "changes.redo"}));
 
         // What is on trial has a way back of its own.
         on_trial(&mut rt.state);
         rt.invalidate();
         settle(&mut rt);
-        assert!(!has(&rt, "take-back"));
+        assert_eq!(label(&rt, "take-back"), None);
     }
     // Of a list it says which row.
-    let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
-    let call = atmos::metrics::Call::new(atmos::metrics::Action::HooksSet).with("path", "theme-set").with("on", false);
-    rt.state.flip(&call, "Runs", "Theme set");
-    rt.invalidate();
-    settle(&mut rt);
-    assert_eq!(label(&rt, "take-back"), "Undo: Theme set");
+    let mut s = machine(Hub::Hooks);
+    put_changes(
+        &mut s,
+        [
+            json!({"id": "1", "name": "hooks.set", "of": "theme-set", "item": "theme-set", "was": "On", "now": "Off", "undo": true, "next": "undo"}),
+        ],
+    );
+    let rt = app(s, (1040.0, 900.0));
+    let says = label(&rt, "take-back").unwrap();
+    assert!(says.ends_with(" · Theme set"), "{says}");
 }
 
-/// Taking back a switch by its entry in the log is the same as flipping it: it can be made again, and what
-/// was changed before can still be taken back.
+/// Ctrl+Z undoes the last change, with Shift the other way, and what atmosd has done is told.
 #[test]
-fn the_log_takes_back_switches_like_their_rows() {
-    let label = |rt: &Runtime<AppState>, key: &str| {
-        rt.elements().iter().find(|e| e.key.as_deref() == Some(key)).and_then(|e| e.label.clone()).unwrap_or_default()
-    };
-    for (name, now, action, back, forth) in [
-        ("hooks.set", "theme-set: On", "hooks.set", json!({"path": "theme-set", "on": false}), "Theme set"),
-        ("agents.connect", "Agent: On", "agents.connect", json!({"id": "a", "on": false}), "Agent"),
-    ] {
-        let mut s = machine(Hub::Changes);
-        let mut agents = s.metrics.get(Metric::AgentsInstalled).clone();
-        agents.rows.truncate(1);
-        for (of, value) in
-            [("id", json!("a")), ("name", json!("Agent")), ("connected", json!(true)), ("can_connect", json!(true))]
-        {
-            agents.rows[0][of] = value;
-        }
-        s.metrics.put(Metric::AgentsInstalled, agents);
-        let row = json!({"id": "1", "at": 1000, "name": name, "now": now});
-        s.metrics
-            .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
-        let firewall = s.metrics.flag(Metric::SecurityFirewall).unwrap();
-        s.metrics.set(Metric::SecurityFirewall, Value::Flag(!firewall));
-        s.metrics.answer(1_000_001, Ok(String::new()));
-        s.metrics.unsent.clear();
-        let mut rt = app(s, (1040.0, 900.0));
-        assert_eq!(label(&rt, "take-back"), "Undo: Firewall");
-        press(&mut rt, "list atmos.changes 1 button 0");
-        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": action, "value": back}));
-        rt.state.metrics.answer(1_000_002, Ok(String::new()));
-        rt.invalidate();
-        settle(&mut rt);
-        assert_eq!(label(&rt, "take-back"), format!("Undo: {forth}"));
-        press(&mut rt, "take-back");
-        asked(&mut rt);
-        rt.state.metrics.answer(1_000_003, Ok(String::new()));
-        rt.state.tell(1.0);
-        rt.invalidate();
-        settle(&mut rt);
-        assert_eq!(label(&rt, "take-back"), "Undo: Firewall", "{name}: what was before it is gone");
-        let toast = rt.state.toasts.last().unwrap();
-        assert!(toast.hub != Hub::Changes && toast.text.ends_with(&format!("is on again for {forth}")), "{toast:?}");
-    }
-}
-
-/// The same for a setting, which the log doesn't read. Its latest value stands there. Without that, a press on the
-/// wrong row would lose what was chosen, as all that was tried in a row is one row.
-#[test]
-fn the_log_takes_back_settings_like_their_pages() {
-    for known in [false, true] {
-        let mut s = machine(Hub::Changes);
-        let row = |id: u32, was: &str, now: &str| json!({"id": id.to_string(), "at": 1000 * id, "name": "capture.screenshot_format", "was": was, "now": now});
-        let rows = vec![row(2, "jpg", "webp"), row(1, "png", "jpg")];
-        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
-        let webp = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "webp"}})).unwrap();
-        let read = if known { webp } else { Reading::default() };
-        s.metrics.put(Metric::CaptureScreenshotFormat, read);
-        let mut rt = app(s, (1040.0, 900.0));
-        let label = |rt: &Runtime<AppState>, key: &str| {
-            rt.elements()
-                .iter()
-                .find(|e| e.key.as_deref() == Some(key))
-                .and_then(|e| e.label.clone())
-                .unwrap_or_default()
-        };
-        press(&mut rt, "list atmos.changes 1 button 0");
-        assert_eq!(asked(&mut rt)["value"], json!("png"));
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
-        rt.invalidate();
-        settle(&mut rt);
-        assert_eq!(label(&rt, "take-back"), "Undo: Screenshot format");
-        press(&mut rt, "take-back");
-        assert_eq!(asked(&mut rt)["value"], json!("webp"));
-        rt.state.metrics.answer(1_000_002, Ok(String::new()));
-        rt.state.tell(1.0);
-        let toast = rt.state.toasts.last().unwrap();
-        assert_eq!(toast.text, "Back to WebP");
-    }
-}
-
-/// All that Atmos has changed is taken back from a window that asks, not by the press itself.
-#[test]
-fn everything_can_be_taken_back() {
-    let mut rt = app(machine(Hub::Changes), (1040.0, 900.0));
-    press(&mut rt, "atmos.reset button");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.reset", "value": {}}));
-    rt.state.metrics.answer(1_000_001, Ok("Continue in the terminal window that opens.".into()));
-    rt.invalidate();
-    settle(&mut rt);
-    assert!(texts(&rt).iter().any(|t| t == "Continue in the terminal window that opens."));
-}
-
-/// Ctrl+Z makes the last setting as it was, then the one before, and says so.
-#[test]
-fn the_last_change_is_taken_back() {
-    let undo = |rt: &mut Runtime<AppState>, shift: bool| {
-        let mods = Mods { ctrl: true, cmd: true, shift, ..Mods::default() };
-        rt.key(KeyEvent { key: Key::Command('z'), mods });
-        settle(rt);
-    };
-    let sent = |rt: &mut Runtime<AppState>| {
-        let all = std::mem::take(&mut rt.state.metrics.unsent);
-        let of = |body: &Json| (body["key"].as_str().unwrap_or_default().to_string(), body["value"].clone());
-        all.iter().map(of).collect::<Vec<_>>()
-    };
-    let mut answered = 0;
-    let mut answer = |rt: &mut Runtime<AppState>, how: Result<String, String>| {
-        answered += 1;
-        rt.state.metrics.answer(1_000_000 + answered, how);
-        rt.state.tell(1.0);
-        rt.invalidate();
-        settle(rt);
-    };
-    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+fn the_keys_undo_and_redo() {
+    let mut rt = app(machine(Hub::Power), (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
-    undo(&mut rt, false);
-    assert!(sent(&mut rt).is_empty(), "nothing was changed yet");
+    ctrl(&mut rt, UNDO);
+    ctrl(&mut rt, REDO);
+    assert!(rt.state.metrics.unsent.is_empty(), "nothing was changed yet");
 
-    // A slider that is moved is one change, however many steps it takes.
-    for to in [50.0, 60.0, 70.0] {
-        rt.state.metrics.set(Metric::AudioMicrophoneVolume, Value::Number(to));
-        answer(&mut rt, Ok(String::new()));
-    }
-    let muted = rt.state.metrics.flag(Metric::AudioMicrophoneMuted).unwrap();
-    rt.state.metrics.set(Metric::AudioMicrophoneMuted, Value::Flag(!muted));
-    answer(&mut rt, Ok(String::new()));
-    // What failed changed nothing.
-    rt.state.metrics.set(Metric::AudioVolume, Value::Number(10.0));
-    answer(&mut rt, Err("no".into()));
-    rt.state.open(Hub::Power);
-    rt.invalidate();
-    settle(&mut rt);
-    sent(&mut rt);
-
-    undo(&mut rt, true);
-    assert!(sent(&mut rt).is_empty(), "nothing was taken back yet");
-    undo(&mut rt, false);
-    assert_eq!(sent(&mut rt), [("audio.microphone_muted".into(), json!(muted))]);
+    let volume = |next: &str| json!({"id": "3", "name": "audio.microphone_volume", "was": "40", "now": "70", next: true, "next": next});
+    let mut id = 1_000_000;
+    let mut answer = |rt: &mut Runtime<AppState>, how: Result<Json, &str>, then: Json| {
+        id += 1;
+        rt.state.metrics.answer(id, how.map(|change| done("", change)).map_err(Into::into));
+        put_changes(&mut rt.state, [then]);
+        rt.state.tell(1.0);
+        rt.invalidate();
+        settle(rt);
+    };
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
+    put_changes(&mut rt.state, [volume("undo")]);
+    ctrl(&mut rt, REDO);
+    assert!(rt.state.metrics.unsent.is_empty(), "nothing was undone yet");
+    ctrl(&mut rt, UNDO);
+    assert_eq!(asked(&mut rt), json!({"op": "changes.undo"}));
     assert!(!texts(&rt).iter().any(|t| t.starts_with("Back to")), "it isn't done yet");
-    answer(&mut rt, Ok(String::new()));
-    let said = if muted { "Back to On" } else { "Back to Off" };
-    assert!(texts(&rt).iter().any(|t| t == said), "{:?}", texts(&rt));
-    undo(&mut rt, false);
-    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);
-    answer(&mut rt, Err("the microphone is gone".into()));
-    assert!(texts(&rt).iter().any(|t| t == "The microphone is gone."), "{:?}", texts(&rt));
+    answer(&mut rt, Err("the microphone is gone"), volume("undo"));
+    assert!(says(&rt, "The microphone is gone."), "{:?}", texts(&rt));
     // That can be tried again.
-    undo(&mut rt, false);
-    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(40.0))]);
-    answer(&mut rt, Ok(String::new()));
-    undo(&mut rt, false);
-    assert!(sent(&mut rt).is_empty(), "there is nothing before that");
-
-    // With Shift it goes the other way, to where the slider was left.
-    undo(&mut rt, true);
-    assert_eq!(sent(&mut rt), [("audio.microphone_volume".into(), json!(70.0))]);
-    answer(&mut rt, Ok(String::new()));
-    assert!(texts(&rt).iter().any(|t| t == "Changed to 70% again"), "{:?}", texts(&rt));
-    undo(&mut rt, true);
-    assert_eq!(sent(&mut rt), [("audio.microphone_muted".into(), json!(!muted))]);
-    answer(&mut rt, Ok(String::new()));
-    undo(&mut rt, true);
-    assert!(sent(&mut rt).is_empty(), "there is nothing after that");
-    // Not after something else was changed.
-    undo(&mut rt, false);
-    answer(&mut rt, Ok(String::new()));
-    rt.state.metrics.put(Metric::AudioVolume, single(State::Ok, Value::Number(30.0)));
-    rt.state.metrics.set(Metric::AudioVolume, Value::Number(10.0));
-    answer(&mut rt, Ok(String::new()));
-    sent(&mut rt);
-    undo(&mut rt, true);
-    assert!(sent(&mut rt).is_empty(), "it goes another way now");
+    ctrl(&mut rt, UNDO);
+    assert_eq!(asked(&mut rt), json!({"op": "changes.undo"}));
+    answer(&mut rt, Ok(volume("redo")), volume("redo"));
+    assert!(says(&rt, "Back to 40%") && says(&rt, "Microphone volume"), "{:?}", texts(&rt));
+    ctrl(&mut rt, UNDO);
+    assert!(rt.state.metrics.unsent.is_empty(), "there is nothing before that");
+    ctrl(&mut rt, REDO);
+    assert_eq!(asked(&mut rt), json!({"op": "changes.redo"}));
+    answer(&mut rt, Ok(volume("undo")), volume("undo"));
+    assert!(says(&rt, "Changed to 70% again") && !says(&rt, "Back to 40%"), "{:?}", texts(&rt));
 }
 
-/// The volume has keys and Omarchy has a menu for themes. What was set with those is there again after going back
-/// and forth, and not what Atmos had made of it before.
+/// What is still under way is the last change, though atmosd doesn't list it yet. It waits for that. Somebody who
+/// types undoes what was typed.
 #[test]
-fn going_forth_leads_to_where_it_was() {
-    let step = |rt: &mut Runtime<AppState>, forth: bool| {
-        rt.state.metrics.unsent.clear();
-        assert!(rt.state.go_over(forth));
-        let id = rt.state.metrics.next_job() - 1;
-        let asked = std::mem::take(&mut rt.state.metrics.unsent).remove(0)["value"].clone();
-        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
-        asked
-    };
-    let volume = |to: f64| single(State::Ok, Value::Number(to));
-    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
-    rt.state.metrics.put(Metric::AudioVolume, volume(30.0));
-    rt.state.metrics.set(Metric::AudioVolume, Value::Number(50.0));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    // Read a little off from where it was set, it is still that.
-    rt.state.metrics.put(Metric::AudioVolume, volume(50.2));
-    assert_eq!((step(&mut rt, false), step(&mut rt, true)), (json!(30.0), json!(50.0)));
-    rt.state.metrics.put(Metric::AudioVolume, volume(80.0));
-    assert_eq!((step(&mut rt, false), step(&mut rt, true)), (json!(30.0), json!(80.0)));
-    // The same the other way.
-    assert_eq!(step(&mut rt, false), json!(30.0));
-    rt.state.metrics.put(Metric::AudioVolume, volume(10.0));
-    assert_eq!((step(&mut rt, true), step(&mut rt, false)), (json!(80.0), json!(10.0)));
-
-    // Also from a page that has nothing to do with it, which goes on reading what may be gone back to.
-    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
-    rt.state.metrics.put(Metric::AudioVolume, volume(30.0));
-    let follows = |rt: &Runtime<AppState>| rt.state.followed_metrics().contains(&Metric::AudioVolume);
-    rt.state.open(Hub::Tweaks);
-    assert!(!follows(&rt));
-    rt.state.open(Hub::Sound);
-    rt.state.metrics.set(Metric::AudioVolume, Value::Number(50.0));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    rt.state.open(Hub::Tweaks);
-    assert!(follows(&rt));
-    rt.state.metrics.put(Metric::AudioVolume, volume(80.0));
-    assert_eq!(step(&mut rt, false), json!(30.0));
-    assert!(follows(&rt), "it can be made again");
-    assert_eq!(step(&mut rt, true), json!(80.0));
-
-    // So has a display.
-    let light = |to: f64| {
-        let table = json!({"state": "ok", "at": 1, "rows": [{"name": "eDP-1", "brightness": to}]});
-        serde_json::from_value::<Reading>(table).unwrap()
-    };
-    let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
-    rt.state.metrics.put(Metric::DisplaysLight, light(62.0));
-    rt.state.set_level(&Lever::of(Metric::DisplaysBrightness, "eDP-1"), 70.0);
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    rt.state.metrics.put(Metric::DisplaysLight, light(40.0));
-    let (back, forth) = (step(&mut rt, false), step(&mut rt, true));
-    assert_eq!((&back["brightness"], &forth["brightness"]), (&json!(62.0), &json!(40.0)));
-}
-
-/// One display's brightness goes back as well. What no key takes back isn't passed over for an
-/// older change, and somebody who types takes back what was typed.
-#[test]
-fn only_the_last_change_is_taken_back() {
-    let undo = |rt: &mut Runtime<AppState>| {
-        rt.state.metrics.unsent.clear();
-        rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-        settle(rt);
-        std::mem::take(&mut rt.state.metrics.unsent)
-    };
+fn what_is_under_way_is_undone_too() {
     let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
-    let light = json!({"state": "ok", "at": 1, "rows": [{"name": "eDP-1", "brightness": 62.0}]});
-    rt.state.metrics.put(Metric::DisplaysLight, serde_json::from_value(light).unwrap());
-    let lever = Lever::of(Metric::DisplaysBrightness, "eDP-1");
-    for to in [70.0, 80.0] {
-        rt.state.set_level(&lever, to);
-    }
-    // Also from a page that knows neither the display nor its name.
-    rt.state.open(Hub::Power);
-    rt.state.metrics.watch(&[]);
-    let body = undo(&mut rt);
-    let said: Vec<_> = rt.state.taken.values().map(|(_, said)| said.as_str()).collect();
-    assert_eq!(said, ["Brightness of Built-in display is back to 62%"]);
-    assert_eq!(body.len(), 1);
-    assert_eq!((&body[0]["key"], &body[0]["value"]["brightness"]), (&json!("displays.set_brightness"), &json!(62.0)));
-    assert!(undo(&mut rt).is_empty());
-
-    let set = |rt: &mut Runtime<AppState>| rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(false));
-    rt.state.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(true)));
-    set(&mut rt);
+    rt.state.set_level(&Lever::of(Metric::DisplaysBrightness, "eDP-1"), 70.0);
     rt.state.open_search();
     rt.invalidate();
     settle(&mut rt);
-    assert!(undo(&mut rt).is_empty(), "while something is typed");
+    rt.state.metrics.unsent.clear();
+    ctrl(&mut rt, UNDO);
+    assert!(rt.state.metrics.unsent.is_empty(), "while something is typed");
     key(&mut rt, Key::Escape);
     settle(&mut rt);
-    let stop = atmos::metrics::Call::new(atmos::metrics::Action::ServicesStop).with("name", "sshd.service");
-    rt.state.run(&stop);
-    assert!(undo(&mut rt).is_empty(), "a service was stopped after it");
-    rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(true));
-    set(&mut rt);
-    assert_eq!(undo(&mut rt).len(), 1, "one that comes after is taken back again");
+    ctrl(&mut rt, UNDO);
+    assert_eq!(asked(&mut rt), json!({"op": "changes.undo"}));
+}
+
+/// Without atmosd nothing can be undone, and nothing says so either.
+#[test]
+fn nothing_is_undone_without_atmosd() {
+    let mut s = machine(Hub::Security);
+    put_changes(&mut s, [firewall("undo")]);
+    let mut rt = app(s, (1040.0, 900.0));
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.state.metrics.lose(Some("the Atmos service stopped"));
+    rt.state.gone = Some((0.0, true));
+    rt.invalidate();
+    settle(&mut rt);
+    ctrl(&mut rt, UNDO);
+    assert!(rt.state.metrics.unsent.is_empty() && !rt.state.go_over(Turn::Undo));
+}
+
+/// A control that was just used shows what it is again as soon as that is undone, and not what was asked for.
+#[test]
+fn a_control_goes_back_with_its_change() {
+    let call = Call::new(Action::DisplaysSetScale).with("display", "eDP-1").with("scale", "2");
+    let scale = json!({"id": "4", "name": "displays.set_scale", "of": "Built-in display", "item": "eDP-1", "was": "1", "now": "2", "undo": true, "next": "undo", "until": now() + 9_000.0});
+    for by_id in [true, false] {
+        let mut s = machine(Hub::Displays);
+        s.run(&call);
+        s.metrics.answer(1_000_001, Ok(Default::default()));
+        put_changes(&mut s, [scale.clone()]);
+        assert!(s.metrics.asked(&call).is_some());
+        let change = s.metrics.next(Turn::Undo).unwrap();
+        if by_id {
+            s.metrics.turn(Turn::Undo, &change)
+        } else {
+            s.metrics.turn_last(Turn::Undo)
+        }
+        assert!(s.metrics.asked(&call).is_none());
+    }
+}
+
+/// Everything goes back only after a question, and the page lists what that is.
+#[test]
+fn everything_can_be_undone() {
+    let mut s = machine(Hub::Changes);
+    let plan = json!({"state": "ok", "at": 1, "rows": [
+        {"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox"},
+        {"id": "keys.add_shortcut 1", "name": "keys.add_shortcut", "of": "Paint", "password": true},
+        {"id": "/home/user/.config/hypr/atmos.lua", "file": "/home/user/.config/hypr/atmos.lua", "does": "remove"},
+        {"id": "x", "name": "displays.set_scale", "of": "Dell", "item": "DP-2", "was": "1×", "now": "2×", "why_not": "it isn't connected"},
+    ]});
+    s.metrics.put(Metric::AtmosResetPlan, serde_json::from_value(plan).unwrap());
+    let mut rt = app(s, (1040.0, 1800.0));
+    let all = texts(&rt);
+    for told in [
+        "Appearance: Theme",
+        "Gruvbox → Nord",
+        "Paint · asks for your password",
+        "/home/user/.config/hypr/atmos.lua",
+        "Remove",
+        "Dell: 2× → 1× · it isn't connected",
+    ] {
+        assert!(all.iter().any(|t| t == told), "{told}: {all:?}");
+    }
+    press(&mut rt, "atmos.reset button");
+    assert!(rt.state.metrics.unsent.is_empty(), "it doesn't ask");
+    press(&mut rt, "dialog-accept");
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.reset", "value": {}}));
+}
+
+/// The changes that sliders make as they are moved are asked for one after the other, and are one for atmosd.
+#[test]
+fn a_slider_only_sets() {
+    let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
+    for to in [50.0, 60.0] {
+        rt.state.metrics.set(Metric::AudioVolume, Value::Number(to));
+        assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "audio.volume", "value": to}));
+    }
 }

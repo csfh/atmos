@@ -108,7 +108,8 @@ fn stop() -> Result<(), String> {
 }
 
 fn collect(on: bool) -> Result<(), String> {
-    Atmosd::running()?.ask(json!({"op": "metrics.collect", "value": on}))?;
+    let name = Metric::HistoryCollecting.name();
+    Atmosd::running()?.ask(json!({"op": "metrics.set", "key": name, "value": on}))?;
     say!("{}", if on { "Recording history in the background." } else { "Paused. Open pages stay live." });
     Ok(())
 }

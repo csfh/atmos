@@ -150,10 +150,10 @@ fn a_size_is_chosen_apart_from_its_rate() {
     assert_eq!(sizes, ["3840 × 2160=3840x2160@60", "1920 × 1080=1920x1080@144", "800 × 600=800x600@75"]);
     assert_eq!(rates.len(), 3);
 
-    let row = |id: &str, now: &str| json!({"id": id, "name": "displays.set_mode", "now": now, "at": 1e12});
+    let row = |id: &str, was: &str, now: &str| json!({"id": id, "name": "displays.set_mode", "of": "Dell", "was": was, "now": now, "at": 1e12});
     let rows = json!([
-        row("2", "Dell: 1920 × 1080 at 144 Hz → 1920 × 1080 at 60 Hz"),
-        row("1", "Dell: 3840 × 2160 at 60 Hz → 1920 × 1080 at 60 Hz"),
+        row("2", "1920 × 1080 at 144 Hz", "1920 × 1080 at 60 Hz"),
+        row("1", "3840 × 2160 at 60 Hz", "1920 × 1080 at 60 Hz"),
     ]);
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let titles: Vec<_> = changes(&s).into_iter().map(|e| e.title).collect();

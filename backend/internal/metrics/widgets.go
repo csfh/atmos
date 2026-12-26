@@ -24,10 +24,8 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("about"), TextColumn("replaces"), FlagColumn("on"), TextColumn("section"), NumberColumn("at", Count), FlagColumn("own")},
 		Read:    widgets,
 	})
-	Offer(Action{Name: "bar.set_widget", Queue: "bar widgets", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Of: "bar.widgets", Logs: func(h *Host, a Args) string {
-		all, _ := widgets(h)
-		return switched(called(all, "id", a.Text("id")), a)
-	}, Back: switchedBack, Run: setWidget})
+	Offer(Action{Name: "bar.set_widget", Queue: "bar widgets", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "bar.widgets",
+		Changes: flips("bar.set_widget", "id", "on", widgets), Run: setWidget})
 }
 
 // placed is a widget on the bar: its part of the bar, its place there, and its own settings.

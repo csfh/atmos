@@ -54,13 +54,11 @@ pub fn said_width(metric: Metric) -> f32 {
 /// A setting that is being read, with a placeholder the size of the control it will have.
 pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     let p = u.p;
-    // Whether to collect is changed in its own way, but it is a switch all the same.
-    let changes = metric.writable() || metric == Metric::HistoryCollecting;
     let (w, h) = match metric.kind() {
-        Kind::Toggle if changes => (SWITCH.0, SWITCH.1),
+        Kind::Toggle if metric.writable() => (SWITCH.0, SWITCH.1),
         // A hint beside it wraps as it will beside the control.
-        Kind::Choice if changes => (u.control_width(), CONTROL),
-        Kind::Level if changes => (u.slider_width() + space::S3 + said_width(metric), 8.0),
+        Kind::Choice if metric.writable() => (u.control_width(), CONTROL),
+        Kind::Level if metric.writable() => (u.slider_width() + space::S3 + said_width(metric), 8.0),
         _ => (72.0, 12.0),
     };
     let blank = skeleton(p, "reading", w, h);

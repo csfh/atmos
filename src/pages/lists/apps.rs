@@ -2,7 +2,6 @@
 
 use std::rc::Rc;
 
-use super::changes::bare;
 use super::{described, entries, head, joined, storage};
 use crate::hub::Hub;
 use crate::metrics::{
@@ -113,7 +112,6 @@ pub fn docked(s: &AppState) -> Vec<Entry> {
         now: "Choose an app".into(),
         options: others.collect(),
         choose: Rc::new(|id| Call::new(Action::DockPin).with("id", id)),
-        goes_back: false,
     };
     let add = Entry::new("add", "Add an app").mark(Mark::Page(Hub::Applications)).pick(add);
     let rows = pinned.into_iter().map(|id| {
@@ -267,6 +265,11 @@ pub fn happens(event: &str) -> String {
         // Other programs have events of their own.
         other => format!("When a program runs “{other}”"),
     }
+}
+
+/// The file of a hook as it is when it is on.
+fn bare(path: &str) -> &str {
+    path.strip_suffix(".sample").unwrap_or(path)
 }
 
 /// What to call a hook, by the name of its file.

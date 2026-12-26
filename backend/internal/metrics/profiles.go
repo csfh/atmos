@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -54,56 +54,66 @@ func init() {
 		Columns: []Column{TextColumn("name"), NumberColumn("settings", Count), FlagColumn("active"), TextColumn("differs")},
 		Read:    profiles,
 	})
-	Offer(Action{Name: "profiles.save", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
-		file, err := profileFile(h, a.Text("name"))
-		if err != nil {
-			return "", err
-		}
-		return "", h.Edit(file, func(had string) (string, error) {
-			if had != "" {
-				return "", fmt.Errorf("a profile called %s already exists", a.Text("name"))
+	Offer(Action{
+		Name: "profiles.save", Takes: []Column{TextColumn("name")},
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: a.Text("name"), Undo: Back("profiles.remove", a)}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) {
+			file, err := profileFile(h, a.Text("name"))
+			if err != nil {
+				return "", err
 			}
-			return gather(h)
-		})
-	}})
-	Offer(Action{Name: "profiles.update", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
-		file, err := profileFile(h, a.Text("name"))
-		if err != nil {
-			return "", err
-		}
-		return "", h.Edit(file, func(had string) (string, error) {
-			if had == "" {
+			return "", h.Edit(file, func(had string) (string, error) {
+				if had != "" {
+					return "", fmt.Errorf("a profile called %s already exists", a.Text("name"))
+				}
+				return gather(h)
+			})
+		},
+	})
+	Offer(Action{
+		Name: "profiles.update", Takes: []Column{TextColumn("name")}, Changes: named(given("name")),
+		Run: func(h *Host, a Args) (string, error) {
+			file, err := profileFile(h, a.Text("name"))
+			if err != nil {
+				return "", err
+			}
+			return "", h.Edit(file, func(had string) (string, error) {
+				if had == "" {
+					return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
+				}
+				return gather(h)
+			})
+		},
+	})
+	Offer(Action{
+		Name: "profiles.use", Takes: []Column{TextColumn("name")},
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: a.Text("name"), Settings: carried}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) {
+			file, err := profileFile(h, a.Text("name"))
+			if err != nil {
+				return "", err
+			}
+			text, err := h.File(file)
+			if err != nil {
 				return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
 			}
-			return gather(h)
-		})
-	}})
-	Offer(Action{Name: "profiles.use", Takes: []Column{TextColumn("name"), TextColumn("as").Optional()}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
-		file, err := profileFile(h, a.Text("name"))
-		if err != nil {
-			return "", err
-		}
-		text, err := h.File(file)
-		if err != nil {
-			return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
-		}
-		return earlier.keep(h, a.Text("as"), func() (string, error) { return put(h, string(text)) })
-	}})
-	// It puts back what was there before a profile or an Omafile was used as this.
-	Offer(Action{Name: "profiles.restore", Takes: []Column{TextColumn("as")}, Run: func(h *Host, a Args) (string, error) {
-		settings, ok := earlier.of(a.Text("as"))
-		if !ok {
-			return "", errors.New("the settings from before are no longer known. The Changes page can undo them one by one")
-		}
-		return put(h, settings)
-	}})
-	Offer(Action{Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
-		file, err := profileFile(h, a.Text("name"))
-		if err != nil {
-			return "", err
-		}
-		return "", h.Edit(file, func(string) (string, error) { return "", nil })
-	}})
+			return put(h, string(text))
+		},
+	})
+	Offer(Action{
+		Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Changes: named(given("name")),
+		Run: func(h *Host, a Args) (string, error) {
+			file, err := profileFile(h, a.Text("name"))
+			if err != nil {
+				return "", err
+			}
+			return "", h.Edit(file, func(string) (string, error) { return "", nil })
+		},
+	})
 	Offer(Action{Name: "omafile.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {
@@ -125,72 +135,47 @@ func init() {
 		})
 		return "Saved to " + file, err
 	}})
-	Offer(Action{Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check"), TextColumn("as").Optional()}, Run: func(h *Host, a Args) (string, error) {
-		file, err := chosen(h, a.Text("file"))
-		if err != nil {
-			return "", err
-		}
-		if info, err := os.Stat(h.Path(file)); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-			return "", fmt.Errorf("there is no Omafile at %s", file)
-		}
-		text, err := h.File(file)
-		if err != nil {
-			return "", err
-		}
-		_, settings, ok := strings.Cut(string(text), omafileStart)
-		if !ok {
-			return "", fmt.Errorf("%s is not an Omafile", file)
-		}
-		settings, _, _ = strings.Cut(settings, omafileEnd)
-		if a.Flag("check") { // only says what it would change
-			wanted, err := readSettings(settings)
-			return strings.Join(differing(h, wanted, map[string]any{}), " "), err
-		}
-		return earlier.keep(h, a.Text("as"), func() (string, error) { return put(h, settings) })
-	}})
+	Offer(Action{
+		Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check")},
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			if a.Flag("check") { // it only says what it would change
+				return Effect{}, nil
+			}
+			return Effect{Of: path.Base(a.Text("file")), Settings: carried}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) {
+			settings, err := omafile(h, a.Text("file"))
+			if err != nil {
+				return "", err
+			}
+			if a.Flag("check") {
+				wanted, err := readSettings(settings)
+				return strings.Join(differing(h, wanted, map[string]any{}), " "), err
+			}
+			return put(h, settings)
+		},
+	})
 }
 
-// earlier is how the settings were before profiles and Omafiles were used, by what whoever asked called that.
-var earlier before
-
-type before struct {
-	mu       sync.Mutex
-	names    []string // the latest last
-	settings map[string]string
-}
-
-// keep notes all that is another way after use, which may be more than it says itself: a theme brings its
-// own wallpaper and corners.
-func (b *before) keep(h *Host, name string, use func() (string, error)) (string, error) {
-	// More than the window goes back.
-	const most = 64
-	if name == "" {
-		return use()
+// omafile are the settings in one, as JSON.
+func omafile(h *Host, typed string) (string, error) {
+	file, err := chosen(h, typed)
+	if err != nil {
+		return "", err
 	}
-	was := settingsNow(h.Fresh())
-	said, err := use()
-	now := settingsNow(h.Fresh())
-	maps.DeleteFunc(was, func(name string, v any) bool { return now[name] == v })
-	text, _ := json.Marshal(was)
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.settings == nil {
-		b.settings = map[string]string{}
+	if info, err := os.Stat(h.Path(file)); err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+		return "", fmt.Errorf("there is no Omafile at %s", file)
 	}
-	b.names = append(slices.DeleteFunc(b.names, func(had string) bool { return had == name }), name)
-	b.settings[name] = string(text)
-	if len(b.names) > most {
-		delete(b.settings, b.names[0])
-		b.names = b.names[1:]
+	text, err := h.File(file)
+	if err != nil {
+		return "", err
 	}
-	return said, err
-}
-
-func (b *before) of(name string) (string, bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	settings, ok := b.settings[name]
-	return settings, ok
+	_, settings, ok := strings.Cut(string(text), omafileStart)
+	if !ok {
+		return "", fmt.Errorf("%s is not an Omafile", file)
+	}
+	settings, _, _ = strings.Cut(settings, omafileEnd)
+	return settings, nil
 }
 
 func profileFile(h *Host, name string) (string, error) {
@@ -244,22 +229,14 @@ func differing(h *Host, wanted, now map[string]any) []string {
 	return differs
 }
 
-// put changes what differs and says what it could not change, by the reason. The window looks for "Couldn't
-// change" and puts the names of the settings on its pages in place of these.
+// put changes what differs, and says what it could not change.
 func put(h *Host, text string) (string, error) {
 	wanted, err := readSettings(text)
 	if err != nil {
 		return "", err
 	}
 	changed := 0
-	var reasons []string
-	missed := map[string][]string{}
-	miss := func(name, reason string) {
-		if _, had := missed[reason]; !had {
-			reasons = append(reasons, reason)
-		}
-		missed[reason] = append(missed[reason], name)
-	}
+	var missed Missed
 	for _, name := range carried {
 		want, ok := wanted[name]
 		if !ok {
@@ -269,7 +246,7 @@ func put(h *Host, text string) (string, error) {
 			continue
 		}
 		if err := h.Change(name, want); err != nil {
-			miss(name, strings.TrimRight(Why(err), "."))
+			missed.Add(name, err)
 			continue
 		}
 		changed++
@@ -282,7 +259,7 @@ func put(h *Host, text string) (string, error) {
 		if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz._") != "" {
 			name = strconv.Quote(name)
 		}
-		miss(name, "not allowed in settings files and profiles")
+		missed.Add(name, errors.New("not allowed in settings files and profiles"))
 	}
 	said := fmt.Sprintf("%d settings changed.", changed)
 	switch changed {
@@ -291,10 +268,7 @@ func put(h *Host, text string) (string, error) {
 	case 1:
 		said = "1 setting changed."
 	}
-	for _, reason := range reasons {
-		said += fmt.Sprintf(" Couldn't change %s: %s.", strings.Join(missed[reason], ", "), reason)
-	}
-	return said, nil
+	return strings.TrimSpace(said + " " + missed.String()), nil
 }
 
 // profiles lists them, with the settings that each would change, in the order in which it does.

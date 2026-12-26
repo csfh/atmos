@@ -1,65 +1,110 @@
-//! Changes: making them, keeping them, and taking them back.
+//! Changes: asking for them, keeping them, and undoing them. atmosd makes them, and remembers how it was.
 
 mod displays;
 mod dock;
-mod items;
-mod undo;
 
 pub use displays::Arranged;
 
 use super::AppState;
-use crate::metrics::{Action, AtmosChangesRow, Call, Metric, Value, WorkspacesRulesRow};
-use crate::pages::{self, Item, Pick, capital};
+use super::visits::Added;
+use crate::hub::Hub;
+use crate::metrics::{Action, Call, Metric, Turn};
+use crate::pages;
 
 impl AppState {
-    /// Flips the switch of a row, by what it is for and what the row is called.
-    pub fn flip(&mut self, call: &Call, what: &str, of: &str) {
-        let end = |call: Call, on: bool| {
-            let state = if on { "on" } else { "off" };
-            let said = match what {
-                "" => format!("{} is {state} again", capital(of)),
-                what => format!("“{what}” is {state} again for {of}"),
-            };
-            (call, said)
-        };
-        let on = call.turns_on();
-        let was = self.unassigned(call).unwrap_or_else(|| call.opposite());
-        self.change_row(of, end(was, !on), end(call.clone(), on));
-    }
-
-    /// What takes back the assignment of a workspace that has no display yet: it had none before, and not
-    /// only wasn't kept open there. And what takes back that it has none any more.
-    fn unassigned(&self, call: &Call) -> Option<Call> {
-        let (_, workspace) = call.args.iter().find(|(name, _)| *name == "workspace")?;
-        let workspace = workspace.as_str()?;
-        let rules = self.metrics.table::<WorkspacesRulesRow>();
-        if call.action == Action::WorkspacesRelease {
-            let assign = Call::new(Action::WorkspacesAssign).with("workspace", workspace);
-            if let Some(asked) = self.metrics.asked(&assign).filter(|asked| asked.action == assign.action) {
-                return Some(asked.clone());
+    /// Asks for an action. What it does that the open page doesn't show is told once it is done.
+    pub fn run(&mut self, call: &Call) {
+        self.metrics.run(call);
+        let given = |which: &str| call.args.iter().find(|(name, _)| *name == which).and_then(|(_, v)| v.as_str());
+        let told = match call.action {
+            Action::DockPin => given("id").map(|id| (Hub::Bar, format!("{} was added to the dock", self.app_name(id)))),
+            Action::DockUnpin => {
+                given("id").map(|id| (Hub::Bar, format!("{} was removed from the dock", self.app_name(id))))
             }
-            let rule = rules.iter().find(|rule| rule.workspace == workspace)?;
-            return Some(assign.with("display", rule.display.as_str()).with("persistent", rule.persistent));
+            Action::KeysAddShortcut => given("name").zip(given("keys")).map(|(name, typed)| {
+                let keys = pages::combination(typed).unwrap_or_else(|| typed.into());
+                (Hub::Keybindings, format!("{keys} was added as a shortcut for {name}"))
+            }),
+            _ => None,
+        };
+        if let Some((hub, said)) = told.filter(|(hub, _)| *hub != self.active_hub) {
+            self.telling.insert(call.key(), (hub, said));
         }
-        let assigned = rules.iter().any(|rule| rule.workspace == workspace && !rule.display.is_empty());
-        (!assigned).then(|| Call::new(Action::WorkspacesRelease).with("workspace", workspace))
+        match call.action {
+            // Its row goes, and with it the place that would say so.
+            Action::DisksEject => _ = self.left.insert(call.key(), self.active_hub),
+            // It gets a file of the same name in the folder of its event.
+            Action::HooksAdd => {
+                let (event, file) = (given("event").unwrap_or_default(), given("file").unwrap_or_default());
+                let name = file.rsplit('/').next().unwrap_or(file);
+                self.added = Some(Added {
+                    list: format!("list {}", Metric::HooksScripts.name()),
+                    name: pages::hook_title(name),
+                    key: Some(format!("{event}.d/{name}")),
+                    had: None,
+                    by: call.key(),
+                    new: true,
+                    until: None,
+                });
+            }
+            _ => {}
+        }
     }
 
-    /// Chooses an option of the picker of a row.
-    pub fn choose(&mut self, pick: &Pick, value: &str, of: &str) {
-        if value == pick.now {
-            return;
+    /// Keeps the change on trial that ends first, or undoes it. False if there is none that can be seen. A key
+    /// that is still held doesn't answer the next one as well.
+    pub fn answer_trial(&mut self, keep: bool, held: bool) -> bool {
+        let trials = self.metrics.trials();
+        let Some(first) = trials.first().filter(|_| self.overlay.is_none()) else { return false };
+        if !held && self.metrics.can_turn(first) {
+            self.metrics.turn(if keep { Turn::Keep } else { Turn::Undo }, first);
         }
-        if !pick.goes_back {
-            return self.run(&(pick.choose)(value));
+        true
+    }
+
+    /// Undoes the last change, and what was before it the next time, or makes it again. False if there is nothing. A
+    /// key that is still held goes only one step.
+    pub fn take_back(&mut self, turn: Turn, held: bool) -> bool {
+        // A text has its own way back.
+        let typing = self.search.focused || self.fields.values().any(|edit| edit.focused);
+        !typing && !held && self.go_over(turn)
+    }
+
+    /// What [`AppState::go_over`] would undo, or make again. None while something is on trial, which has a way
+    /// back of its own.
+    pub fn next_over(&self, turn: Turn) -> Option<String> {
+        if !self.metrics.trials().is_empty() {
+            return None;
         }
-        let end = |value: &str| {
-            let option = pick.options.iter().find(|option| option.value == value);
-            let name = option.map_or(value, |option| &option.label);
-            let what = if pick.label.is_empty() { capital(of) } else { format!("{} of {of}", pick.label) };
-            ((pick.choose)(value), format!("{what} is back to {name}"))
+        self.metrics.next(turn).map(|change| pages::told(self, (&change).into()).name())
+    }
+
+    /// [`AppState::take_back`], wherever the keyboard is.
+    pub fn go_over(&mut self, turn: Turn) -> bool {
+        // Without atmosd it would only fail.
+        if self.overlay.is_some() || self.alone() {
+            return false;
+        }
+        self.settle_nudge();
+        // What is under way will be the last one.
+        if self.metrics.next(turn).is_none() && self.metrics.busy().next().is_none() {
+            return false;
+        }
+        self.metrics.turn_last(turn);
+        true
+    }
+
+    /// Takes away the tip of a button of these that has nothing left to do, or it would come back with the next
+    /// change by itself.
+    pub fn drop_spent_tip(&mut self) {
+        let turn = match self.tip.as_deref() {
+            Some("take-back") => Turn::Undo,
+            Some("make-again") => Turn::Redo,
+            _ => return,
         };
-        self.change_row(of, end(&pick.now), end(value));
+        if self.next_over(turn).is_none() {
+            self.tip = None;
+        }
     }
 
     /// Lets the controls say how their last changes went. Says whether any now says something else.
@@ -67,73 +112,5 @@ impl AppState {
         let known = self.metrics.over().map(|(key, work)| (key.clone(), work.clone())).collect();
         self.known_at = None;
         std::mem::replace(&mut self.known, known) != self.known
-    }
-
-    /// Sets a setting from the page that is open, which may not be its own. What it is now is in the log then, and
-    /// is needed to take this back.
-    pub fn set_here(&mut self, metric: Metric, value: Value) {
-        let last = || {
-            let all = self.metrics.table::<AtmosChangesRow>();
-            pages::logged(metric, &all.iter().find(|row| row.name == metric.name())?.now)
-        };
-        let was = self.metrics.value(metric).cloned().or_else(last);
-        self.metrics.set_from(metric, was, value);
-    }
-
-    /// Asks for an action of a button.
-    pub fn run(&mut self, call: &Call) {
-        // The same as a switch, on this page or on another.
-        if let Some((what, of)) = self.switch_of(call) {
-            return self.flip(call, what, &of);
-        }
-        if let (Action::ProfilesUse, Some(name)) = (call.action, call.args.first().and_then(|(_, name)| name.as_str()))
-        {
-            return self.use_settings(call, &format!("profile {name}"));
-        }
-        if matches!(call.action, Action::DockPin | Action::DockUnpin) {
-            return self.pin(call);
-        }
-        if call.action == Action::NotificationsCancelReminder {
-            return self.cancel_reminder(call);
-        }
-        if call.action == Action::AppsUninstall {
-            self.metrics.forget_undo(call);
-        }
-        self.metrics.run(call);
-        if call.action == Action::DisksEject {
-            // Its row goes, and with it the place that would say so.
-            self.left.insert(call.key(), self.active_hub);
-        }
-    }
-
-    /// Uses the settings of a profile or a file. All that this changes is taken back at once: atmosd remembers
-    /// what it was, by a name that no other window gives it.
-    pub(super) fn use_settings(&mut self, call: &Call, what: &str) {
-        let name = format!("{}-{}", std::process::id(), self.metrics.next_job());
-        let back = Call::new(Action::ProfilesRestore).with("as", name.as_str());
-        let there = call.clone().with("as", name);
-        let said = format!("Your settings are back to how they were before you used the {what}");
-        self.change_row(what, (back, said), (there, format!("The {what} is used again")));
-    }
-
-    /// The switch that this would flip: what that is for, and what its row is called.
-    fn switch_of(&self, call: &Call) -> Option<(&'static str, String)> {
-        let (hub, _) = pages::deed(call.action)?;
-        pages::of(hub).iter().flat_map(|section| section.items).find_map(|item| {
-            let Item::List(list) = item else { return None };
-            list.entries(self).iter().find_map(|entry| {
-                let (what, _, flips) = entry.switch.as_ref()?;
-                // It shows what was asked for last, before its row has been read again.
-                let ahead = || self.metrics.asked(flips) == Some(flips) && flips.opposite() == *call;
-                (flips == call || ahead()).then(|| (*what, entry.title.clone()))
-            })
-        })
-    }
-
-    /// Counts a problem no more, or again.
-    pub fn ignore(&mut self, problem: &str) {
-        if let Err(reason) = self.prefs.toggle_ignored(problem) {
-            eprintln!("atmos: what is ignored was not saved: {reason}");
-        }
     }
 }

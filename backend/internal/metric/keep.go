@@ -1,7 +1,6 @@
 package metric
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -66,18 +65,4 @@ func (k Keep) check(every time.Duration) error {
 		return fmt.Errorf("averages expire before the raw values they replace")
 	}
 	return nil
-}
-
-func (k Keep) MarshalJSON() ([]byte, error) {
-	switch {
-	case k.changes > 0:
-		return json.Marshal(map[string]int{"changes": k.changes})
-	case k.step == 0:
-		return []byte(`"latest"`), nil
-	}
-	out := map[string]float64{"stepSec": k.step.Seconds(), "rawSec": k.raw.Seconds()}
-	if k.bucket > 0 {
-		out["averageSec"], out["averagesKeptSec"] = k.bucket.Seconds(), k.rolled.Seconds()
-	}
-	return json.Marshal(out)
 }

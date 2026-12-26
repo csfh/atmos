@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value as Json, json};
 
 use super::Feed;
-use crate::metrics::link;
-use crate::metrics::{Action, AtmosTrialsRow, Metric};
+use super::turning::Turn;
+use crate::metrics::link::{self, Done};
+use crate::metrics::{Action, Metric};
 use crate::pages;
 use atmos_metrics::Call;
 use atmos_metrics::State;
@@ -35,53 +36,38 @@ pub(super) struct Job {
     pub(super) key: String,
     /// The setting it changes, and to what.
     sets: Option<(Metric, Value)>,
+    /// What it does with the last change, whichever that is.
+    turns: Option<Turn>,
 }
 
 /// What was asked for with the switch or a picker of a row, until the row is read again.
 pub(super) struct Asked {
     subject: String,
-    call: Call,
+    pub(super) call: Call,
     /// When atmosd said that it is done.
     done: Option<Instant>,
+}
+
+impl Job {
+    pub(super) fn called(key: &str) -> Job {
+        Job { key: key.into(), sets: None, turns: None }
+    }
+
+    pub(super) fn turning(key: &str, turn: Turn) -> Job {
+        Job { turns: Some(turn), ..Job::called(key) }
+    }
 }
 
 impl Feed {
     /// Changes a setting. Until atmosd answers, [`Feed::wanted`] is the new value.
     pub fn set(&mut self, metric: Metric, value: Value) {
-        self.set_from(metric, self.value(metric).cloned(), value);
+        self.tried.insert(metric, value.clone());
+        let body = json!({"op": "metrics.set", "key": metric.name(), "value": value});
+        self.start(Job { sets: Some((metric, value)), ..Job::called(metric.name()) }, body);
     }
 
-    /// The same for one that isn't watched, by who knows what it is.
-    pub fn set_from(&mut self, metric: Metric, was: Option<Value>, value: Value) {
-        let ends = was.filter(|was| *was != value).map(|was| (self.end(metric, was), self.end(metric, value.clone())));
-        self.put_back(metric, value);
-        if let Some((was, now)) = ends {
-            self.note(metric.name(), was, now);
-        }
-    }
-
-    /// [`Feed::set`] without a way back, for what is one itself.
-    pub fn put_back(&mut self, metric: Metric, value: Value) {
-        let body = match (metric, &value) {
-            // Whether to collect isn't the machine's, so it has a request of its own.
-            (Metric::HistoryCollecting, _) => json!({"op": "metrics.collect", "value": value}),
-            _ => json!({"op": "metrics.set", "key": metric.name(), "value": value}),
-        };
-        self.start(metric.name().to_string(), Some((metric, value)), body);
-    }
-
+    /// Runs an action.
     pub fn run(&mut self, call: &Call) {
-        // What can't be taken back by a key would seem to be, if that went on to an older change.
-        let slides = call.action == Action::DisplaysSetBrightness;
-        if !slides && (pages::deed(call.action).is_some() || call.action == Action::AtmosReset) {
-            self.made.clear();
-            self.unmade.clear();
-        }
-        self.change(call);
-    }
-
-    /// [`Feed::run`] for what can be taken back, or is that itself.
-    pub fn change(&mut self, call: &Call) {
         // How it went when something else was done to the same thing is no news any more.
         let key = call.key();
         let split = |key: &str| {
@@ -94,7 +80,7 @@ impl Feed {
             self.asked.retain(|asked| asked.subject != subject);
             self.asked.push(Asked { subject, call: call.clone(), done: None });
         }
-        self.start(key, None, call.request());
+        self.start(Job::called(&key), call.request());
     }
 
     /// What was asked for last with the control of a row that this is one choice of. It shows that at once, and
@@ -126,35 +112,8 @@ impl Feed {
         (self.asked.len() != had, next)
     }
 
-    /// Settles a change that atmosd takes back by itself unless it is kept.
-    pub fn settle_trial(&mut self, name: &str, keep: bool) {
-        if !keep {
-            // Its picker shows what it was again.
-            self.asked.retain(|asked| asked.call.key() != name);
-        }
-        let op = if keep { "trials.keep" } else { "trials.undo" };
-        self.start(format!("trial {name}"), None, json!({"op": op, "key": name}));
-    }
-
-    /// Forgets how settling went for the changes that are no longer on trial. The next one of the
-    /// same setting has nothing to do with it.
-    pub fn forget_trials(&mut self, open: &[AtmosTrialsRow]) {
-        self.work.retain(|key, work| {
-            let name = key.strip_prefix("trial ");
-            *work == Work::Busy || name.is_none_or(|name| open.iter().any(|trial| trial.name == name))
-        });
-    }
-
-    /// The number of the next request, which no other one has.
-    pub fn next_job(&self) -> u32 {
-        self.last_job + 1
-    }
-
-    pub(super) fn start(&mut self, key: String, sets: Option<(Metric, Value)>, mut body: Json) {
+    pub(super) fn start(&mut self, job: Job, mut body: Json) {
         self.last_job += 1;
-        if let Some((metric, value)) = &sets {
-            self.tried.insert(*metric, value.clone());
-        }
         let id = link::JOBS + self.last_job;
         body["id"] = json!(id);
         let sent = match &self.link {
@@ -165,12 +124,11 @@ impl Feed {
             }
         };
         if sent {
-            self.jobs.insert(id, Job { key: key.clone(), sets });
-            self.work.insert(key, Work::Busy);
+            self.work.insert(job.key.clone(), Work::Busy);
+            self.jobs.insert(id, job);
         } else {
             // The banner over the page tells why.
-            self.work.insert(key, Work::Failed(UNSENT[0].into()));
-            self.missed(id);
+            self.work.insert(job.key, Work::Failed(UNSENT[0].into()));
         }
     }
 
@@ -219,10 +177,14 @@ impl Feed {
     }
 
     /// Takes the answer to a request.
-    pub fn answer(&mut self, id: u32, answer: Result<String, String>) {
+    pub fn answer(&mut self, id: u32, answer: Result<Done, String>) {
         let Some(job) = self.jobs.remove(&id) else {
             return;
         };
+        if let Some(turn) = job.turns {
+            self.turned.push((turn, answer.clone()));
+        }
+        let answer = answer.map(|done| done.said);
         // A later change of the same thing is what counts.
         let latest = !self.jobs.values().any(|other| other.key == job.key);
         if let (Some((metric, value)), Ok(_)) = (job.sets, &answer)
@@ -237,9 +199,6 @@ impl Feed {
         // A VPN says something only if it isn't connected yet: it goes on in a terminal window.
         let goes_on = job.key.split(' ').next() == Some(Action::NetworkVpn.name());
         let goes_on = goes_on && answer.as_ref().is_ok_and(|said| !said.is_empty());
-        if answer.is_err() || goes_on {
-            self.missed(id);
-        }
         if latest && goes_on {
             self.asked.retain(|asked| asked.call.key() != job.key);
         }
@@ -264,7 +223,6 @@ impl Feed {
     /// there is nothing to say of it.
     pub fn dismissed(&mut self, id: u32) {
         let Some(job) = self.jobs.remove(&id) else { return };
-        self.missed(id);
         if !self.jobs.values().any(|other| other.key == job.key) {
             self.work.remove(&job.key);
         }

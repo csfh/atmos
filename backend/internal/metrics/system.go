@@ -16,6 +16,7 @@ import (
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
 var hostnameShape = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
@@ -240,7 +241,7 @@ func init() {
 			return "", Absent("no picture")
 		},
 	})
-	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")}, Logs: func(*Host, Args) string { return "" }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")}, Changes: named(pictureGiven), Run: func(h *Host, a Args) (string, error) {
 		return "", setPicture(h, a.Text("file"))
 	}})
 	Offer(Action{Name: "accounts.password", Run: func(h *Host, _ Args) (string, error) {
@@ -482,8 +483,6 @@ func accountOf(h *Host, id string) ([]string, error) {
 	return nil, errors.New("/etc/passwd does not list this user")
 }
 
-const pictureLimit = 5 << 20
-
 var errNoPicture = errors.New("choose a PNG, JPEG, or WebP picture")
 
 func setPicture(h *Host, file string) error {
@@ -498,7 +497,7 @@ func setPicture(h *Host, file string) error {
 	if !info.Mode().IsRegular() {
 		return errNoPicture
 	}
-	if info.Size() > pictureLimit {
+	if info.Size() > protocol.PictureLimit {
 		return errors.New("choose a picture of up to 5 MB")
 	}
 	data, err := os.ReadFile(h.Path(file))

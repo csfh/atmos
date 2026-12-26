@@ -188,7 +188,7 @@ impl AppState {
             self.dark_themes = None;
             self.used_wallpapers.clear();
             self.listed.clear();
-            self.starred = false;
+            self.told_star = false;
             self.moved_favorite = None;
             self.moved_app = None;
             self.carried = None;

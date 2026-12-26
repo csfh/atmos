@@ -7,7 +7,6 @@ package metric
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -323,7 +322,7 @@ func (h holds) String() string { return [...]string{"number", "flag", "text"}[h]
 // reached was built from other definitions.
 func Fingerprint(all []Metric) string {
 	h := sha256.New()
-	fmt.Fprintln(h, "wire 3")
+	fmt.Fprintln(h, "wire 4")
 	for _, m := range all {
 		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil)
 	}
@@ -331,41 +330,6 @@ func Fingerprint(all []Metric) string {
 		fmt.Fprintln(h, a.Name, a.Takes)
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)[:6])
-}
-
-// MarshalJSON describes the metric to a client that wasn't generated from the definitions.
-func (m Metric) MarshalJSON() ([]byte, error) {
-	out := map[string]any{"name": m.Name, "kind": m.Kind}
-	if m.Unit != (Unit{}) {
-		out["unit"] = m.Unit.id
-	}
-	switch when := m.When.(type) {
-	case beat:
-		out["everyMs"] = time.Duration(when).Milliseconds()
-	case Service:
-		out["on"] = string(when)
-	case *teller:
-		out["on"] = "files"
-		if when.name != "" {
-			out["on"] = when.name
-		}
-	}
-	if m.Kind != KindFact && m.Kind != KindTable {
-		out["keep"] = m.Keep
-	}
-	if m.Options != nil {
-		out["options"] = m.Options
-	}
-	if m.Kind == KindLevel {
-		out["min"], out["max"], out["step"] = m.Min, m.Max, m.Step
-	}
-	if m.Write != nil {
-		out["writable"] = true
-	}
-	if m.Columns != nil {
-		out["columns"], out["key"] = m.Columns, m.Key
-	}
-	return json.Marshal(out)
 }
 
 // New is the metric of one definition, for a test that needs it without registering it.

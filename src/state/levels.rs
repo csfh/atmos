@@ -6,8 +6,7 @@ use super::AppState;
 use rune::TextEdit;
 
 use super::dialogs::{Dialog, Field, Overlay, Step, Target};
-use crate::hub::Hub;
-use crate::metrics::{Action, Call, DisplaysConnectedRow, End, Metric, To, Value};
+use crate::metrics::{Action, Call, Metric, Value};
 use crate::pages;
 use crate::scale::{self, Scale};
 use crate::ui::kit::safe;
@@ -33,7 +32,6 @@ pub struct Own {
     /// What it is called where its row isn't seen: "Zoom of Logitech BRIO".
     pub name: String,
     pub set: Action,
-    pub hub: Hub,
 }
 
 impl Lever {
@@ -100,14 +98,12 @@ impl Lever {
         value.as_f64().or_else(|| value.as_str()?.parse().ok())
     }
 
-    /// The page it is on, and what it is of `name`.
-    pub fn called(&self, name: &str) -> (Hub, String) {
-        if let Some(own) = &self.own {
-            return (own.hub, own.name.clone());
-        }
-        match self.is_sound() {
-            true => (Hub::Sound, format!("Volume of {name}")),
-            false => (Hub::Displays, format!("Brightness of {name}")),
+    /// What it is called, of `name`.
+    pub fn called(&self, name: &str) -> String {
+        match &self.own {
+            Some(own) => own.name.clone(),
+            None if self.is_sound() => format!("Volume of {name}"),
+            None => format!("Brightness of {name}"),
         }
     }
 }
@@ -133,8 +129,6 @@ pub struct Nudged {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Picked {
     pub metric: Metric,
-    /// The change that the first of them was, for the way back.
-    pub first: Option<u32>,
     /// When that counts as done, on Rune's clock. The next frame sets that.
     pub until: Option<f64>,
 }
@@ -154,7 +148,7 @@ impl AppState {
         }
         self.settle_nudge();
         self.metrics.set(metric, value);
-        self.picked = Some(Picked { metric, first: self.metrics.last_made(), until: None });
+        self.picked = Some(Picked { metric, until: None });
     }
 
     /// Moves a slider by a key. The first step is set at once. Those that follow it closely, as from
@@ -184,27 +178,18 @@ impl AppState {
         if lever.item.is_empty() {
             return self.metrics.set(lever.metric, Value::Number(to));
         }
-        let was = self.level(lever).filter(|was| *was != to);
         self.metrics.run(&lever.call(to));
-        if let Some(was) = was {
-            let all = self.metrics.table::<DisplaysConnectedRow>();
-            let of = all.iter().find(|display| display.name == *lever.item);
-            let of = of.map_or(lever.item.to_string(), |display| pages::display_name(display, &all));
-            let end = |to: f64| End { to: To::Level(lever.clone(), to), name: Some(of.clone()) };
-            self.metrics.note(&lever.call(to).key(), end(was), end(to));
-        }
         // It shows there at once. atmosd reads it again when it is done, however that went.
         self.metrics.suppose(lever, to);
     }
 
     /// Sets what the keys left to be set.
     pub fn settle_nudge(&mut self) {
-        if let Some(picked) = self.picked.take()
+        if self.picked.take().is_some()
             && let Some((metric, value)) = self.metrics.ahead.take()
             && self.metrics.value(metric) != Some(&value)
         {
             self.metrics.set(metric, value);
-            self.metrics.join(picked.first);
         }
         if let Some(Nudged { lever, to, set: false, .. }) = self.nudged.take() {
             self.set_level(&lever, to);

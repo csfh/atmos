@@ -1,6 +1,6 @@
 //! The settings that devices bring along, such as the zoom of a webcam.
 
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
 
 use crate::{app, asked, key, machine, press, reading, settle, texts, write};
@@ -37,7 +37,7 @@ fn a_device_is_set_by_its_controls() {
     rt.poll = Some(atmos::live::poll);
     rt.state.metrics.unsent.clear();
     let done = |rt: &mut Runtime<AppState>, id: u32| {
-        rt.state.metrics.answer(id, Ok(String::new()));
+        rt.state.metrics.answer(id, Ok(Default::default()));
         rt.invalidate();
         settle(rt);
         rt.state.metrics.unsent.clear();
@@ -52,15 +52,11 @@ fn a_device_is_set_by_its_controls() {
     assert_eq!(asked(&mut rt), sent("a Zoom", "250"));
     assert!(texts(&rt).iter().any(|text| text == "250%"), "it shows what was asked for");
 
-    // A switch, and back with the keyboard.
+    // A switch.
     done(&mut rt, 1_000_001);
     press(&mut rt, &format!("{row} Light"));
     assert_eq!(asked(&mut rt), sent("a Light", "off"));
     done(&mut rt, 1_000_002);
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt), sent("a Light", "on"));
-    done(&mut rt, 1_000_003);
 
     // A menu.
     press(&mut rt, &format!("{row} Mains-trigger"));
@@ -93,8 +89,8 @@ fn each_of_several_devices_has_a_heading() {
 fn a_change_to_a_device_is_undone_by_atmosd() {
     let mut s = machine(Hub::Changes);
     let rows = vec![
-        json!({"id": "8", "at": 2000, "name": "camera.set", "now": "Logitech BRIO, zoom: 100% → 150%", "undo": true}),
-        json!({"id": "7", "at": 1000, "name": "camera.set", "now": "Logitech BRIO, pan: 0° → 3°"}),
+        json!({"id": "8", "at": 2000, "name": "camera.set", "of": "Logitech BRIO, zoom", "was": "100%", "now": "150%", "undo": true}),
+        json!({"id": "7", "at": 1000, "name": "camera.set", "of": "Logitech BRIO, pan", "was": "0°", "now": "3°"}),
     ];
     s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
@@ -110,5 +106,5 @@ fn a_change_to_a_device_is_undone_by_atmosd() {
     let undo = buttons(&rt);
     assert_eq!(undo.len(), 1, "{undo:?}");
     press(&mut rt, &undo[0]);
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.undo", "value": {"id": "8"}}));
+    assert_eq!(asked(&mut rt), json!({"op": "changes.undo", "key": "8"}));
 }

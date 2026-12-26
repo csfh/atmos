@@ -24,10 +24,10 @@ func init() {
 		}
 		return "", inTerminal(h, "omarchy-plugin-update")
 	}})
-	Offer(Action{Name: "bar.remove_plugin", Queue: "bar widgets", Takes: []Column{TextColumn("id")}, Logs: func(h *Host, a Args) string {
+	Offer(Action{Name: "bar.remove_plugin", Queue: "bar widgets", Takes: []Column{TextColumn("id")}, Changes: named(func(h *Host, a Args) string {
 		all, _ := widgets(h)
 		return called(all, "id", a.Text("id"))
-	}, Run: removePlugin})
+	}), Run: removePlugin})
 }
 
 // isOwn is whether the user added a plugin. One that is only linked there is worked on elsewhere, or belongs to

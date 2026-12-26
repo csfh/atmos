@@ -7,6 +7,7 @@ mod starting;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Condvar, Mutex};
@@ -17,12 +18,13 @@ use rustix::net::sockopt::socket_peercred;
 use rustix::process::{PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::Value as Json;
 
+pub use messages::{Done, Fetched};
 pub use requests::{JOBS, REFRESH};
 pub use starting::show_log;
 
 use super::{Chart, History, Metric, Place, Reading};
 use connection::{UNSEEN, mismatch};
-use requests::{PAST, ask_chart, ask_history, send, watch};
+use requests::{PAST, ask_chart, ask_history, ask_pictures, send, watch};
 
 /// Why there is no atmosd when there is one that hangs.
 pub const HANGS: &str = "the Atmos service stopped answering";
@@ -35,8 +37,10 @@ pub enum News {
     History(Metric, Result<History, String>),
     /// How a metric went lately, for who asked with [`Link::past`].
     Past(History),
+    /// The pictures that were asked for with [`Link::pictures`], but for those that would have been too much.
+    Pictures(BTreeMap<String, Fetched>),
     /// How a change or an action went: what atmosd says about it, or why it failed.
-    Answer(u32, Result<String, String>),
+    Answer(u32, Result<Done, String>),
     /// Whoever asked for a change closed the prompt for the password.
     Dismissed(u32),
     Connected,
@@ -122,6 +126,13 @@ impl Link {
         if let Some(stream) = &self.0.lock().stream {
             let _ = ask_history(stream, PAST, chart);
         }
+    }
+
+    /// Asks for pictures by their files, each with the version that is here. The answer is `News::Pictures`. False
+    /// when there is nobody to ask.
+    pub fn pictures(&self, files: &BTreeMap<String, String>) -> bool {
+        let inner = self.0.lock();
+        inner.heard && inner.stream.as_ref().is_some_and(|stream| ask_pictures(stream, files).is_ok())
     }
 
     /// Sends a request with an id from [`JOBS`] on. The answer is `News::Answer`. False when there

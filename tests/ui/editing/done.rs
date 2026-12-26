@@ -39,7 +39,7 @@ fn an_app_gets_a_shortcut_from_its_menu() {
         all.retain(|sent| sent["op"] == "actions.run");
         assert_eq!(all.len(), 1, "{all:?}");
         assert_eq!(all[0]["value"], json!({"keys": "super g", "name": name, "command": command}));
-        rt.state.metrics.answer(1_000_001 + n as u32, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001 + n as u32, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
         assert!(rt.state.overlay.is_none());
@@ -133,7 +133,7 @@ fn a_shortcut_is_added_changed_and_removed() {
     press(&mut rt, "dialog-accept");
     let value = json!({"was": "Super + Y", "keys": "win+y", "name": "Notes", "command": "foot nvim notes.md!"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.change_shortcut", "value": value}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);
@@ -161,7 +161,7 @@ fn a_shortcut_is_added_changed_and_removed() {
     assert!(texts(&rt).iter().any(told), "{:?}", texts(&rt));
 }
 
-/// A script is added by its event and then its file, and goes again with one press.
+/// A script is added by its event and then its file.
 #[test]
 fn a_hook_is_added_by_its_event() {
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
@@ -177,13 +177,7 @@ fn a_hook_is_added_by_its_event() {
     }
     let value = json!({"event": "theme-set", "file": "/home/user/bin/20-lamp.sh"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.add", "value": value}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    rt.invalidate();
-    settle(&mut rt);
-    press(&mut rt, "take-back");
-    let value = json!({"path": "theme-set.d/20-lamp.sh"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.remove", "value": value}));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
 
@@ -194,7 +188,7 @@ fn a_hook_is_added_by_its_event() {
     settle(&mut rt);
     asked(&mut rt);
     let why = "Omarchy runs scripts with Bash, and this one is for python3";
-    rt.state.metrics.answer(1_000_003, Err(why.into()));
+    rt.state.metrics.answer(1_000_002, Err(why.into()));
     rt.invalidate();
     settle(&mut rt);
     assert!(texts(&rt).iter().any(|t| t.contains(why)), "{:?}", texts(&rt));

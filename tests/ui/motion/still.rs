@@ -1,6 +1,8 @@
 //! What stays where it is while the window is used.
 
-use crate::{app, asked, frames, key, machine, placeholders, press, reading, rect_of, settle, texts, unread};
+use crate::{
+    app, asked, frames, key, machine, placeholders, press, put_changes, reading, rect_of, settle, texts, unread,
+};
 use atmos::metrics::{History, Metric, Reading, State, Unit, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -245,11 +247,6 @@ fn a_page_stays_where_it_is_pressed() {
         let row = |name: &&str| json!({"id": name, "name": name, "command": "", "icon": "", "on": true});
         table(names.iter().map(row).collect())
     };
-    let undo = |rt: &mut Runtime<AppState>| {
-        rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-        settle(rt);
-        asked(rt)
-    };
     for (scrolled, by_key) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut s = machine(Hub::Applications);
         s.metrics.put(Metric::AppsStartup, starts(&["Mail", "Tray"]));
@@ -275,7 +272,7 @@ fn a_page_stays_where_it_is_pressed() {
         let start =
             |on: bool| json!({"op": "actions.run", "key": "apps.set_startup", "value": {"id": "app02", "on": on}});
         assert_eq!(asked(&mut rt), start(true));
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         let before = top(&rt);
         rt.state.metrics.put(Metric::AppsStartup, starts(&["App 02", "Mail", "Tray"]));
         for _ in 0..60 {
@@ -283,7 +280,6 @@ fn a_page_stays_where_it_is_pressed() {
             let now = top(&rt);
             assert!((now - before).abs() < 1.0, "scrolled {scrolled}, by key {by_key}: from {before} to {now}");
         }
-        assert_eq!(undo(&mut rt), start(false));
     }
 }
 
@@ -437,8 +433,16 @@ fn nothing_is_drawn_over_what_it_replaces() {
     let hint = count(&rt, line);
     assert_eq!(count(&rt, arrows), 0);
     press(&mut rt, "windows.blur");
+    let change =
+        json!({"id": "1", "name": "windows.blur", "was": "true", "now": "false", "undo": true, "next": "undo"});
+    put_changes(&mut rt.state, [change]);
+    rt.invalidate();
+    settle(&mut rt);
     assert!(count(&rt, arrows) > 0);
-    rt.update(|s, _| s.metrics.answer(1_000_001, Err("it broke".into())));
+    rt.update(|s, _| {
+        s.metrics.answer(1_000_001, Err("it broke".into()));
+        put_changes(s, []);
+    });
     // Something this faint isn't drawn in the very first frame.
     (0..3).for_each(|_| _ = rt.frame(1.0 / 60.0));
     let (failed, left) = (count(&rt, line), count(&rt, arrows));

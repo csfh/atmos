@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -28,7 +29,20 @@ func init() {
 	})
 	Offer(Action{Name: "notifications.add_reminder", Takes: []Column{TextColumn("time"), TextColumn("message").Optional()}, Run: addReminder})
 	Offer(Action{Name: "notifications.cancel_reminder", Takes: []Column{TextColumn("unit"), TextColumn("message").Optional(), NumberColumn("at", Moment).Optional()},
-		Run: cancelReminder})
+		Changes: func(h *Host, a Args) (Effect, error) {
+			all, err := reminders(h)
+			if err != nil {
+				return Effect{}, err
+			}
+			i, err := thatReminder(all, a)
+			if err != nil {
+				return Effect{}, err
+			}
+			// It comes back for the time that it was set for.
+			message := all[i]["message"].(string)
+			again := Args{"time": fmt.Sprintf("@%.0f", all[i]["at"].(float64)/1000), "message": message}
+			return Effect{Of: message, Undo: Back("notifications.add_reminder", again)}, nil
+		}, Run: cancelReminder})
 }
 
 // reminders are those that wait, the next one first.
@@ -125,28 +139,37 @@ func minutesUntil(now, clock time.Time) int {
 	return wholeMinutes(at.Sub(now))
 }
 
+// thatReminder is which of them is meant. One that was canceled and is there again has another unit, and may come up
+// to a minute later.
+func thatReminder(all []Row, a Args) (int, error) {
+	i := slices.IndexFunc(all, func(r Row) bool { return r["unit"] == a.Text("unit") })
+	if message := a.Text("message"); i < 0 && message != "" {
+		i = slices.IndexFunc(all, func(r Row) bool {
+			return r["message"] == message && math.Abs(r["at"].(float64)-a.Number("at")) <= 61_000
+		})
+	}
+	if i < 0 {
+		return 0, errors.New("that reminder is no longer there")
+	}
+	return i, nil
+}
+
 // cancelReminder ends one. Omarchy itself can only end all of them.
 func cancelReminder(h *Host, a Args) (string, error) {
 	unit := a.Text("unit")
 	if !reminderUnit.MatchString(unit) {
 		return "", errors.New("that is not a reminder")
 	}
-	if message := a.Text("message"); message != "" {
-		// One that was canceled and is there again has another unit, and may come up to a minute later.
+	if a.Text("message") != "" {
 		all, err := reminders(h)
 		if err != nil {
 			return "", err
 		}
-		same := slices.IndexFunc(all, func(r Row) bool { return r["unit"] == unit })
-		if same < 0 {
-			same = slices.IndexFunc(all, func(r Row) bool {
-				return r["message"] == message && math.Abs(r["at"].(float64)-a.Number("at")) <= 61_000
-			})
+		i, err := thatReminder(all, a)
+		if err != nil {
+			return "", err
 		}
-		if same < 0 {
-			return "", errors.New("that reminder is no longer there")
-		}
-		unit = all[same]["unit"].(string)
+		unit = all[i]["unit"].(string)
 	}
 	if err := h.Run("systemctl", "--user", "stop", unit+".timer"); err != nil {
 		return "", err

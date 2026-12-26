@@ -20,14 +20,20 @@ func init() {
 	})
 	Offer(Action{
 		Name: "hooks.set", Takes: []Column{TextColumn("path"), FlagColumn("on")}, Run: setHook,
-		// The file of one that is off has another name.
-		Logs: func(_ *Host, a Args) string { return switched(strings.TrimSuffix(a.Text("path"), ".sample"), a) },
-		Back: func(h *Host, a Args) Args {
+		Changes: func(h *Host, a Args) (Effect, error) {
+			hook, err := findHook(h, a.Text("path"))
+			if err != nil {
+				return Effect{}, err
+			}
 			at := strings.TrimSuffix(a.Text("path"), ".sample")
-			if !a.Flag("on") {
+			does := turned("hooks.set", at, hook["on"] == true, true, a)
+			if does.Undo != nil && !a.Flag("on") { // the file of one that is off has another name
 				at += ".sample"
 			}
-			return switchedBack(h, a).With("path", at)
+			if does.Undo != nil {
+				does.Undo.With["path"] = at
+			}
+			return does, nil
 		},
 	})
 	Offer(Action{Name: "hooks.edit", Takes: []Column{TextColumn("path")}, Run: func(h *Host, a Args) (string, error) {
@@ -37,12 +43,15 @@ func init() {
 		return "", h.Launch("omarchy-launch-editor", h.Home(hookFolder+"/"+a.Text("path")))
 	}})
 	Offer(Action{Name: "hooks.add", Takes: []Column{TextColumn("event"), TextColumn("file")},
-		Logs: func(_ *Host, a Args) string { return path.Base(a.Text("file")) }, Run: addHook})
-	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Logs: func(h *Host, a Args) string {
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			name := path.Base(a.Text("file"))
+			return Effect{Of: name, Undo: Back("hooks.remove", Args{"path": a.Text("event") + ".d/" + name})}, nil
+		}, Run: addHook})
+	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Changes: named(func(h *Host, a Args) string {
 		hook, _ := findHook(h, a.Text("path"))
 		name, _ := hook["name"].(string)
 		return name
-	}, Run: func(h *Host, a Args) (string, error) {
+	}), Run: func(h *Host, a Args) (string, error) {
 		if _, err := findHook(h, a.Text("path")); err != nil {
 			return "", err
 		}

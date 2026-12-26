@@ -210,6 +210,7 @@ impl Shared {
                 Message::Reading(metric, reading) => self.post(News::Reading(metric, reading)),
                 Message::History(metric, found) => self.post(News::History(metric, found)),
                 Message::Past(history) => self.post(News::Past(history)),
+                Message::Pictures(found) => self.post(News::Pictures(found)),
                 Message::Answer(id, answer) => self.post(News::Answer(id, answer)),
                 Message::Dismissed(id) => self.post(News::Dismissed(id)),
                 Message::Restarting => drop(self.lock().stream.take()),

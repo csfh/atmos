@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ func init() {
 			TextColumn("holds").Optional(),
 			// Of a full disk, what is left, and whether there is a way to see what takes up the rest.
 			NumberColumn("free", Bytes).Optional(), FlagColumn("explorable").Optional(),
+			// Whether somebody knows of it, and it isn't counted.
+			FlagColumn("ignored").Optional(),
 		},
 		Read: problems,
 	})
@@ -96,8 +99,14 @@ func problems(h *Host) ([]Row, error) {
 	if h.Hyprland("configerrors", &complaints) == nil {
 		rows = append(rows, configProblems(h, complaints)...)
 	}
+	known, err := ignoredProblems(h)
+	for _, row := range rows {
+		if slices.Contains(known, problemKey(row)) {
+			row["ignored"] = true
+		}
+	}
 	sortRows(rows, "name")
-	return rows, nil
+	return rows, err
 }
 
 // driveProblem says which drive is failing, since few know what theirs is called, and what to do.

@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,11 +36,12 @@ var changes = []change{
 	{"capture.recording_folder", "~/Clips"}, {"capture.recording_format", "webm"}, {"capture.recording_sound", "both"}, {"capture.recording_sound", "desktop"}, {"capture.recording_webcam", "small"}, {"capture.recording_webcam", "none"}, {"capture.screenshot_format", "jpg"}, {"capture.screenshot_folder", "/data/shots"},
 	{"defaults.agent", "pi"}, {"defaults.agent", "local"}, {"defaults.browser", "chromium"}, {"defaults.editor", "nvim"}, {"defaults.terminal", "foot"},
 	{"displays.brightness", 40.0}, {"displays.night_light", false}, {"displays.night_light_temperature", 3500.0},
+	{"atmos.favorites", "sound bar"},
 	{"idle.dim", 120.0}, {"idle.lock", 900.0}, {"idle.screensaver", 0.0}, {"idle.screensaver_enabled", true}, {"idle.stay_awake", false}, {"idle.suspend", 1800.0}, {"idle.suspend_in_menu", false},
 	{"input.acceleration", "flat"}, {"input.caps_lock", "ctrl"}, {"input.disable_while_typing", false}, {"input.layout", "dk"}, {"input.left_handed", true},
 	{"input.natural_scroll", true}, {"input.numlock", false}, {"input.repeat_delay", 300.0}, {"input.repeat_rate", 50.0}, {"input.scroll_factor", 1.5},
 	{"input.sensitivity", 0.1}, {"input.tap_to_click", false}, {"input.touchpad_natural_scroll", false}, {"input.touchpad_scroll_factor", 0.5},
-	{"network.dns", "Google"}, {"network.wifi", false}, {"notifications.do_not_disturb", false}, {"power.profile", "balanced"},
+	{"history.collecting", false}, {"network.dns", "Google"}, {"network.wifi", false}, {"notifications.do_not_disturb", false}, {"power.profile", "balanced"},
 	{"security.firewall", false}, {"security.ssh_server", false}, {"security.ssh_agent", true},
 	{"system.automatic_updates", true}, {"system.formats", "en-US"}, {"system.hostname", "desk"}, {"system.language", "da"}, {"system.network_time", false}, {"system.timezone", "America/New_York"}, {"system.update_reminder", true},
 	{"tweaks.cache_pressure", 50.0}, {"tweaks.crash_reports", false}, {"tweaks.dirty_background", 5.0}, {"tweaks.dirty_ratio", 10.0}, {"tweaks.dirty_ratio", 0.0},
@@ -63,7 +63,6 @@ var changes = []change{
 	{"agents.connect", args{"id": "claude", "on": false}}, {"agents.connect", args{"id": "cursor-agent", "on": true}},
 	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
 	{"agents.connect", args{"id": "opencode", "on": true}}, {"agents.connect", args{"id": "agy", "on": true}}, {"agents.connect", args{"id": "muse", "on": false}},
-	{"atmos.undo", args{"id": "1"}},
 	{"camera.set", args{"id": "0c45_Integrated_Camera_01 zoom_absolute", "to": "150"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 pan_absolute", "to": "-2.2"}},
 	{"camera.set", args{"id": "0c45_Integrated_Camera_01 auto_exposure", "to": "off"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 power_line_frequency", "to": "1"}},
 	{"camera.set", args{"id": "0c45_Integrated_Camera_01 white_balance_temperature", "to": "5000"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 zoom_absolute", "to": "900"}}, {"camera.set", args{"id": "gone zoom_absolute", "to": "100"}},
@@ -109,13 +108,14 @@ var changes = []change{
 	{"notifications.cancel_reminder", args{"unit": "omarchy-reminder-5m-1798170000", "message": "Check the oven", "at": 1798170300000.0}},
 	{"notifications.cancel_reminder", args{"unit": "omarchy-reminder-9m-1798169740", "message": "Check the oven", "at": 1798170260000.0}},
 	{"hooks.edit", args{"path": "theme-set"}}, {"hooks.remove", args{"path": "font-set.d/show.sample"}}, {"hooks.add", args{"event": "post-boot", "file": "~/.config/omarchy/hooks/theme-set"}}, {"hooks.add", args{"event": "../x", "file": "~/.bashrc"}}, {"hooks.remove", args{"path": "../omarchy.json"}}, {"hooks.open_folder", args{}}, {"hooks.set", args{"path": "font-set.d/show.sample", "on": true}}, {"hooks.set", args{"path": "theme-set", "on": false}},
+	{"diagnostics.ignore", args{"name": "disk sda", "on": true}}, {"diagnostics.ignore", args{"name": "disk gone", "on": true}},
 	{"diagnostics.notify_crashes", args{"name": "paint", "on": false}}, {"diagnostics.notify_crashes", args{"name": "-h", "on": true}}, {"diagnostics.diagnose_crash", args{"name": "paint"}},
 	{"network.speed_test", args{}}, {"disks.speed_test", args{}}, {"disks.empty_trash", args{}}, {"network.vpn", args{"id": "0a", "on": true}}, {"network.vpn", args{"id": "tailscale", "on": false}},
 	{"network.wifi_forget", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "not-in-the-command"}},
 	{"network.wifi_join", args{"name": "Cafe"}}, {"network.wifi_join", args{"name": "Attic", "password": "not-in-the-command"}}, {"network.wifi_join", args{"name": "Neighbour", "password": "short"}}, {"network.wifi_leave", args{}}, {"network.wifi_scan", args{}},
 	{"appearance.add_wallpaper", args{"file": "/data/me.png"}}, {"appearance.add_wallpaper", args{"file": "/data/my_dog.jpg"}},
 	{"appearance.remove_wallpaper", args{"file": "/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg"}}, {"atmos.reset", args{}}, {"audio.test", args{}}, {"audio.set_program_volume", args{"program": "Firefox", "volume": 30.0}}, {"audio.set_program_volume", args{"program": "mpv", "volume": 50.0}}, {"audio.set_program_volume", args{"program": "Gone", "volume": 50.0}}, {"audio.set_program_volume", args{"program": "mpv", "volume": 101.0}}, {"audio.mute_program", args{"program": "Firefox", "on": true}}, {"audio.mute_program", args{"program": "mpv", "on": false}}, {"audio.mute_program", args{"program": "Gone", "on": true}}, {"audio.test_microphone", args{}}, {"audio.restart", args{}}, {"bar.restart", args{}}, {"notifications.clear", args{}}, {"notifications.show_recent", args{}}, {"capture.show_clipboard", args{}}, {"network.wifi_share", args{}}, {"notifications.test", args{}},
-	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}}, {"profiles.restore", args{"as": "nothing"}},
+	{"omafile.save", args{"file": "~/omafile.md"}}, {"omafile.use", args{"file": "/data/omafile.md", "check": true}}, {"omafile.use", args{"file": "/data/omafile.md", "check": false}},
 	{"power.lock", args{}}, {"power.suspend", args{}}, {"power.restart", args{}}, {"power.log_out", args{}}, {"power.shut_down", args{}}, {"power.firmware", args{}}, {"power.hibernate", args{}}, {"power.set_up_hibernation", args{}}, {"power.remove_hibernation", args{}},
 	{"profiles.save", args{"name": "Evening"}}, {"profiles.update", args{"name": "Day"}}, {"profiles.use", args{"name": "Night"}}, {"profiles.remove", args{"name": "Night"}},
 	{"system.synchronize_clock", args{}},
@@ -156,14 +156,26 @@ var changes = []change{
 	{"system.kill_process", args{"pid": "1"}}, {"system.kill_process", args{"pid": "-5"}}, {"workspaces.assign", args{"workspace": `4" })`, "display": "eDP-1", "persistent": true}},
 }
 
-// logs is what the log of changes gets of an action, if it gets anything.
-func logs(h *metric.Host, name string, given args) (string, bool) {
+// effect is what an action says that it changes, and whether it says anything. It is asked before the action runs.
+func effect(h *metric.Host, name string, given args) (does metric.Effect, says bool, err error) {
 	for _, a := range metric.Actions() {
-		if a.Name == name && a.Logs != nil {
-			return a.Logs(h, metric.Args(given)), true
+		if a.Name == name && a.Changes != nil {
+			does, err = a.Changes(h, metric.Args(given))
+			return does, true, err
 		}
 	}
-	return "", false
+	return does, false, nil
+}
+
+func toldOf(does metric.Effect) string {
+	said := does.Of
+	if does.Was != "" || does.Now != "" {
+		said += ": " + does.Was + " → " + does.Now
+	}
+	if does.Trial {
+		said += " (on trial)"
+	}
+	return said
 }
 
 func TestEveryChangeDoesWhatItShould(t *testing.T) {
@@ -200,15 +212,21 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		if err != nil {
 			out.WriteString("refused: " + show.Replace(err.Error()) + "\n")
 		}
-		if given, action := c.to.(args); action {
-			// It is asked before it is known whether the action is refused.
-			if text, logged := logs(metric.NewHost(was, h.Now), c.name, given); logged && err == nil {
-				out.WriteString("logs: " + text + "\n")
-				if password, _ := given["password"].(string); password != "" && strings.Contains(text, password) {
-					t.Errorf("%s logs a password", c.name)
-				}
-				if value, _ := given["value"].(string); value != "" && strings.Contains(text, value) {
-					t.Errorf("%s logs a value, which may be a secret", c.name)
+		if given, action := c.to.(args); action && err == nil {
+			does, says, refused := effect(metric.NewHost(was, h.Now), c.name, given)
+			if refused != nil {
+				t.Errorf("%s does it all the same: %v", c.name, refused)
+			}
+			if says {
+				out.WriteString("changes: " + toldOf(does) + "\n")
+			}
+			if does.Undo != nil {
+				with := strings.TrimPrefix(show.Replace(fmt.Sprint(does.Undo.With)), "map")
+				out.WriteString("undo: " + does.Undo.Name + " " + with + "\n")
+			}
+			for _, secret := range []string{"password", "value"} {
+				if text, _ := given[secret].(string); text != "" && (!does.Secret || strings.Contains(toldOf(does), text)) {
+					t.Errorf("%s doesn't keep the %s to itself", c.name, secret)
 				}
 			}
 		}
@@ -402,68 +420,52 @@ func TestTwinDisplaysAreToldApart(t *testing.T) {
 		action string
 		given  args
 	}{
-		"Dell U2720Q (DP-2): 1.5× → 2×":   {"displays.set_scale", args{"display": "DP-2", "scale": "2"}},
-		"Dell U2720Q (DP-1): 40%":         {"displays.set_brightness", args{"display": "DP-1", "brightness": 40.0}},
-		"Built-in display: 40%":           {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
-		"DP-9: 40%":                       {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
-		"Workspace 3: Dell U2720Q (DP-2)": {"workspaces.assign", args{"workspace": "3", "display": "DP-2", "persistent": false}},
+		"Dell U2720Q (DP-2): 1.5× → 2× (on trial)": {"displays.set_scale", args{"display": "DP-2", "scale": "2"}},
+		"Dell U2720Q (DP-1):  → 40%":               {"displays.set_brightness", args{"display": "DP-1", "brightness": 40.0}},
+		"Built-in display:  → 40%":                 {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
+		"DP-9:  → 40%":                             {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
+		"Workspace 3:  → Dell U2720Q (DP-2)":       {"workspaces.assign", args{"workspace": "3", "display": "DP-2", "persistent": false}},
 	} {
-		if got, _ := logs(h, c.action, c.given); got != want {
-			t.Errorf("%q, not %q", got, want)
+		if does, _, _ := effect(h, c.action, c.given); toldOf(does) != want {
+			t.Errorf("%q, not %q", toldOf(does), want)
 		}
 	}
 }
 
-// All that a file or a profile changes can be put back at once, and nothing else is changed by that.
+// All that a file or a profile changes is put back at once, and nothing else is changed by that.
 func TestSettingsArePutBack(t *testing.T) {
 	root := machine(t, "before")
-	h := metric.NewHost(root, time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	now := func() map[string]any { return settingsNow(metric.NewHost(root, time.Now())) }
 	file := filepath.Join(root, "data", "other.md")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	was := settingsNow(h.Fresh())
 	text := omafileStart + `{"bar.height": 41, "idle.lock": 1200, "idle.dim": 60}` + omafileEnd
 	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	do := func(name string, given args) (string, error) { return h.Fresh().Act(name, given) }
-	said, err := do("omafile.use", args{"file": "/data/other.md", "check": false, "as": "one"})
-	if err != nil || strings.Contains(said, "Couldn't") {
-		t.Fatalf("%s, %v", said, err)
+	was := now()
+	e := metric.NewEngine(metric.All(), root, nil)
+	if done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": true}); err != nil || done.Change != nil || !strings.Contains(done.Said, "bar.height") {
+		t.Fatalf("only looking: %v, %v", done, err)
 	}
-	changed := settingsNow(h.Fresh())
-	if changed["bar.height"] != 41.0 || changed["idle.lock"] != 1200.0 {
-		t.Fatalf("it wasn't used: %v, %v", changed["bar.height"], changed["idle.lock"])
+	done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": false})
+	if err != nil || done.Said != "3 settings changed." || done.Change["settings"] != "bar.height idle.dim idle.lock" {
+		t.Fatalf("%v, %v", done, err)
 	}
 	// What somebody changes since stays.
-	if err := h.Fresh().Change("bar.width", 44.0); err != nil {
+	if _, err := e.Set("bar.width", 44.0); err != nil {
 		t.Fatal(err)
 	}
 	was["bar.width"] = 44.0
-	if said, err = do("profiles.restore", args{"as": "one"}); err != nil || strings.Contains(said, "Couldn't") {
-		t.Fatalf("%s, %v", said, err)
+	if done, err := e.Undo(done.Change["id"].(string)); err != nil || done.Said != "" {
+		t.Fatalf("%v, %v", done, err)
 	}
-	if now := settingsNow(h.Fresh()); !maps.Equal(now, was) {
+	if now := now(); !maps.Equal(now, was) {
 		for name := range was {
 			if now[name] != was[name] {
 				t.Errorf("%s is %v, not %v", name, now[name], was[name])
 			}
 		}
-	}
-	// Without a name nothing is kept, and only so many are.
-	if _, err := do("profiles.restore", args{"as": ""}); err == nil {
-		t.Error("it put back what nobody asked to keep")
-	}
-	var b before
-	for i := range 70 {
-		if _, err := b.keep(h, strconv.Itoa(i), func() (string, error) { return "", nil }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	_, first := b.of("0")
-	_, last := b.of("69")
-	if first || !last || len(b.settings) != 64 {
-		t.Errorf("it keeps %d, the first %v, the last %v", len(b.settings), first, last)
 	}
 }

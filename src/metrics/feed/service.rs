@@ -33,6 +33,7 @@ impl Feed {
 
     /// `connect` with a place of its own, for tests.
     pub fn connect_to(&mut self, place: Place, waker: Waker) {
+        self.pictures.get_mut().wake = waker.clone();
         self.link = Some(Link::start(place, waker));
     }
 
@@ -124,8 +125,9 @@ impl Feed {
     pub(super) fn outdate(&mut self) {
         let all = self.readings.values_mut().chain(self.kept.values_mut());
         all.for_each(|r| Rc::make_mut(r).lose());
-        if let Some(trials) = self.readings.get_mut(&Metric::AtmosTrials) {
-            Rc::make_mut(trials).rows.clear();
+        if let Some(changes) = self.readings.get_mut(&Metric::AtmosChanges) {
+            let rows = Rc::make_mut(changes).rows.iter_mut();
+            rows.filter_map(|row| row.as_object_mut()).for_each(|row| _ = row.remove("until"));
         }
     }
 

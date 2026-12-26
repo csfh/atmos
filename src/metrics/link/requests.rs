@@ -1,5 +1,6 @@
 //! What atmosd is asked over the connection.
 
+use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -16,6 +17,9 @@ pub(super) const CHARTS: u32 = 1000;
 
 /// Asks for what [`Link::past`] does.
 pub(super) const PAST: u32 = 3;
+
+/// Asks for what [`Link::pictures`] does.
+pub(super) const PICTURES: u32 = 4;
 
 /// Changes and actions are numbered from here.
 pub const JOBS: u32 = 1_000_000;
@@ -36,6 +40,10 @@ pub(super) fn ask_history(stream: &UnixStream, id: u32, chart: &Chart) -> std::i
         "since": now - chart.span_ms, "until": now, "points": chart.points,
     });
     send(stream, &body)
+}
+
+pub(super) fn ask_pictures(stream: &UnixStream, files: &BTreeMap<String, String>) -> std::io::Result<()> {
+    send(stream, &json!({"id": PICTURES, "op": "pictures.get", "value": files}))
 }
 
 pub(super) fn send(stream: &UnixStream, body: &Json) -> std::io::Result<()> {

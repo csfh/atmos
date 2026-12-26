@@ -4,7 +4,7 @@ use rune::tok::space;
 use rune::{El, Side, col, el, icon, row, text};
 
 use super::MENU_MAX;
-use crate::metrics::{Metric, Offered};
+use crate::metrics::{Metric, Offered, Picture};
 use crate::state::AppState;
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
@@ -32,9 +32,11 @@ pub(super) const OPTION_ICON: f32 = 16.0;
 
 /// Draws an app's icon in its place, if it has one.
 pub fn app_icon(s: &AppState, file: &str, place: El) -> Option<El> {
-    let image = if file.is_empty() { None } else { s.pictures.borrow_mut().of(file.as_ref()) };
-    // It draws nothing for the moment until it is ready.
-    Some(place.pixels_fit(image?.pixels(), rune::SurfaceFit::Fit))
+    match s.metrics.picture(file) {
+        Picture::Coming => Some(place),
+        Picture::Missing => None,
+        Picture::There(image) => Some(place.pixels_fit(image.pixels(), rune::SurfaceFit::Fit)),
+    }
 }
 
 /// Whether the options of a picker have icons. Those of apps always do, as what runs in a terminal often

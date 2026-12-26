@@ -13,7 +13,7 @@ use rune::{Spring, Tx};
 pub use samples::{RECENT, STEP};
 pub use scrolling::with_results;
 
-use crate::metrics::{AppearanceColorsRow, AtmosTrialsRow, Metric, State};
+use crate::metrics::{AppearanceColorsRow, Metric, State};
 use crate::pages;
 use crate::state::{AppState, Pages};
 use crate::ui::{charts, page};
@@ -68,7 +68,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());
     s.metrics.follow_charts(&pages::charts(s.active_hub, s.span), clock);
-    let asked = s.metrics.table::<AtmosTrialsRow>().len();
+    let asked = s.metrics.trials().len();
     let changed = s.metrics.receive();
     if changed {
         let colors = Some(s.palette());
@@ -77,20 +77,16 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             tx.settle();
         }
         remember(s);
-        if s.note_logged() {
-            s.metrics.watch(&s.followed_metrics());
-        }
         let had = s.above.clone();
         s.look_again();
         s.hold_rows();
         steady_page(s, had, tx);
-        let trials = s.metrics.table::<AtmosTrialsRow>();
-        s.metrics.forget_trials(&trials);
+        s.metrics.forget_turned();
         // On their way to other places, rows would lie over each other and over the one that leaves.
         let moved = s.rows_changed();
         if s.metrics.awaited || moved || clock - s.opened_at < AT_ONCE {
             tx.instant();
-        } else if trials.len() < asked {
+        } else if s.metrics.trials().len() < asked {
             tx.motion(LEAVES);
         }
     }
@@ -109,7 +105,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let carried = carry(s, clock, tx);
     let sampled = sample(s);
     let aged = age(s, clock, tx);
-    let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.pictures.get_mut().arrived();
+    let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
     let added = s.show_added(clock);
     if let Some(row) = &added {
         tx.scroll_into_view(row.clone());
@@ -119,6 +115,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
     }
     let copied = copied(s, clock, tx);
+    s.drop_spent_tip();
     let cooled = tips_cooled(s, clock, tx);
     let gone = gone(s, clock, tx);
     let nudged = nudged(s, clock, tx);
@@ -130,7 +127,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let listening = listening(s, clock, tx);
     let beaten = beat(s, clock, tx);
     // The bar that asks whether to keep a change counts down.
-    let counting = !s.metrics.table::<AtmosTrialsRow>().is_empty();
+    let counting = !s.metrics.trials().is_empty();
     if counting {
         s.alarm.wake_after(tx, Duration::from_millis(500));
     }
@@ -200,6 +197,10 @@ fn remember(s: &mut AppState) {
     }
     if let Some(px) = s.metrics.number(Metric::WindowsRounding) {
         s.prefs.remember_rounding(px);
+    }
+    if let Some(favorites) = s.metrics.text(Metric::AtmosFavorites) {
+        let favorites = favorites.split_whitespace().map(Into::into).collect();
+        s.prefs.remember_favorites(favorites);
     }
     let colors = s.metrics.table::<AppearanceColorsRow>();
     if !colors.is_empty() {

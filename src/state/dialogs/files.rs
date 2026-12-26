@@ -19,20 +19,13 @@ pub enum Asks {
 }
 
 impl AppState {
-    /// Runs a call on the file that was chosen for it. A settings file is only looked at first: see
+    /// Runs a call that may be on a file. A settings file is only looked at first: see
     /// [`AppState::settle_check`].
     pub(super) fn run_on_file(&mut self, call: &Call) {
         if call.action == Action::OmafileUse && call.args.contains(&("check", true.into())) {
             self.checking = Some(call.clone());
-        } else if call.action == Action::OmafileUse {
-            let file = call.args.iter().find(|(name, _)| *name == "file").and_then(|(_, file)| file.as_str());
-            let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
-            return self.use_settings(call, &format!("file {file}"));
         }
-        if call.action == Action::HooksAdd {
-            return self.add_hook(call);
-        }
-        self.metrics.run(call);
+        self.run(call);
     }
 
     /// Asks for another folder with the desktop's own dialog. Without one it is typed.

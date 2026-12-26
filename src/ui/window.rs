@@ -66,7 +66,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         lines: RefCell::default(),
     };
 
-    s.pictures.borrow_mut().turn_to(s.active_hub);
+    s.metrics.turn_to(s.active_hub);
     let page = page::page(&u);
     if let Some(Overlay::Dialog(dialog)) = &s.overlay {
         overlay::dialog(&u, dialog);

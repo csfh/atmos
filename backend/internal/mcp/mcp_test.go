@@ -3,131 +3,111 @@ package mcp
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/csfh/atmos/backend/internal/metric"
 	_ "github.com/csfh/atmos/backend/internal/metrics"
+	"github.com/csfh/atmos/backend/internal/wire"
 )
 
-func TestAnAgentReadsAndSetsWhatItMay(t *testing.T) {
-	var asked []string
+// Every tool is a request to atmosd, for any setting and any action.
+func TestToolsAskAtmosd(t *testing.T) {
+	var asked string
 	ask := func(op string, fields map[string]any) (any, error) {
 		body, _ := json.Marshal(fields)
-		asked = append(asked, op+" "+string(body))
-		return "done", nil
+		asked = op + " " + string(body)
+		if fields["key"] == "no.such" {
+			return nil, errors.New("unknown metric: no.such")
+		}
+		return map[string]any{"said": "fine"}, nil
 	}
-	call := func(tool, args string) string {
-		in := strings.NewReader(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + "}}\n")
+	for _, c := range []struct{ tool, args, asks, says string }{
+		{"read", `{"names":["cpu.usage","environment.variables"]}`, `metrics.get {"names":["cpu.usage","environment.variables"]}`, "fine"},
+		{"set", `{"name":"windows.border","value":3}`, `metrics.set {"key":"windows.border","value":3}`, "fine"},
+		{"set", `{"name":"security.firewall","value":false}`, `metrics.set {"key":"security.firewall","value":false}`, "fine"},
+		{"set", `{"name":"no.such","value":3}`, `metrics.set {"key":"no.such","value":3}`, "unknown metric"},
+		{"run", `{"action":"hooks.set","with":{"path":"x","on":true}}`, `actions.run {"key":"hooks.set","value":{"on":true,"path":"x"}}`, "fine"},
+		{"run", `{"action":"audio.test"}`, `actions.run {"key":"audio.test"}`, "fine"},
+		{"undo", `{}`, `changes.undo {}`, "fine"},
+		{"undo", `{"id":"4"}`, `changes.undo {"key":"4"}`, "fine"},
+		{"redo", `{"id":"4"}`, `changes.redo {"key":"4"}`, "fine"},
+		{"keep", `{}`, `changes.keep {}`, "fine"},
+		{"read", `{}`, "", "read needs names"},
+		{"set", `{"name":"windows.border"}`, "", "set needs value"},
+		{"run", `{}`, "", "run needs action"},
+		{"no_such", `{}`, "", "no tool"},
+	} {
+		asked = ""
+		in := strings.NewReader(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"` + c.tool + `","arguments":` + c.args + "}}\n")
 		var out bytes.Buffer
 		if err := Serve(in, &out, "1", ask); err != nil {
 			t.Fatal(err)
 		}
-		return out.String()
-	}
-	for _, c := range []struct{ tool, args, want string }{
-		{"read", `{"names":["cpu.usage"]}`, "done"},
-		{"set", `{"name":"windows.border","value":3}`, "done"},
-		{"set", `{"name":"security.firewall","value":false}`, "only be changed by the user"},
-		{"set", `{"name":"tweaks.swappiness","value":3}`, "only be changed by the user"},
-		{"set", `{"name":"capture.recording_sound","value":"both"}`, "only be changed by the user"},
-		{"set", `{"name":"cpu.usage","value":3}`, "only be changed by the user"},
-		{"set", `{"name":"no.such","value":3}`, "no setting"},
-		{"read", `{"names":["cpu.usage","environment.variables"]}`, "passwords, keys"},
-		{"read", `{"names":["notifications.reminders"]}`, "personal notes"},
-		{"read", `{}`, "needs names"},
-		{"read", `{"names":["atmos.changes"]}`, "the tool changes"},
-		{"set", `{"name":"input.layout","value":"dk"}`, "done"},
-		{"set", `{"name":"startup.kernel","value":"linux"}`, "done"},
-		{"run", `{"action":"camera.set","with":{"id":"A zoom","to":"200"}}`, "done"},
-		{"run", `{"action":"camera.set"}`, "needs with"},
-		{"run", `{"action":"agents.connect","with":{"id":"claude","on":true}}`, "only be used by the user"},
-		{"run", `{"action":"hooks.set","with":{"path":"x","on":true}}`, "only be used by the user"},
-		{"run", `{"action":"apps.uninstall","with":{"id":"firefox"}}`, "only be used by the user"},
-		{"run", `{"action":"no.such","with":{}}`, "no action"},
-		{"no_such", `{}`, "no tool"},
-	} {
-		if got := call(c.tool, c.args); !strings.Contains(got, c.want) || strings.Contains(got, "isError") == (c.want == "done") {
-			t.Errorf("%s %s answered %s", c.tool, c.args, got)
+		if got := out.String(); asked != c.asks || !strings.Contains(got, c.says) || strings.Contains(got, "isError") == (c.says == "fine") {
+			t.Errorf("%s %s asked %q and answered %s", c.tool, c.args, asked, got)
 		}
-	}
-	want := []string{
-		`metrics.get {"names":["cpu.usage"]}`,
-		`metrics.set {"key":"windows.border","value":3}`,
-		`metrics.get {"names":["windows.border"]}`,
-		`metrics.set {"key":"input.layout","value":"dk"}`,
-		`metrics.get {"names":["input.layout","atmos.trials"]}`,
-		`metrics.set {"key":"startup.kernel","value":"linux"}`,
-		`metrics.get {"names":["startup.kernel"]}`,
-		`actions.run {"key":"camera.set","value":{"id":"A zoom","to":"200"}}`,
-		`metrics.get {"names":["atmos.trials","camera.controls"]}`,
-	}
-	if strings.Join(asked, "\n") != strings.Join(want, "\n") {
-		t.Errorf("atmosd was asked %q", asked)
-	}
-	if list := call("list", `{"starts_with":"environment"}`); strings.Contains(list, "environment.variables") {
-		t.Errorf("the list offers variables: %s", list)
 	}
 }
 
-// An agent sees and undoes only what it could have changed itself.
-func TestAnAgentUndoes(t *testing.T) {
-	var undone []any
-	ask := func(op string, fields map[string]any) (any, error) {
-		if op == "actions.run" {
-			undone = append(undone, fields["key"], fields["value"].(map[string]any)["id"])
-			return nil, nil
-		}
-		return map[string]any{"readings": []any{map[string]any{"name": "atmos.changes", "rows": []any{
-			map[string]any{"id": "5", "name": "camera.set", "now": "Brio, zoom: 100% → 150%", "undo": true},
-			map[string]any{"id": "4", "name": "security.firewall", "was": "true", "now": "false", "undo": true},
-			map[string]any{"id": "3", "name": "bar.weather_location", "was": "Oslo", "now": "Rome", "undo": true},
-			map[string]any{"id": "2", "name": "agents.connect", "now": "Pi: On", "undo": true},
-			map[string]any{"id": "1", "name": "windows.border", "was": "2", "now": "3"},
-		}}}}, nil
-	}
-	all, err := call("changes", nil, ask)
+// overTheSocket is a value as it comes out of the socket.
+func overTheSocket(t *testing.T, v any) any {
+	t.Helper()
+	message, err := wire.Encode(v)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(all)
-	want := `[{"id":"5","name":"camera.set","now":"Brio, zoom: 100% → 150%","undo":true},{"id":"1","name":"windows.border","was":"2","now":"3","undo":false}]`
-	if string(body) != want {
-		t.Errorf("changes are %s", body)
+	var out any
+	if err := wire.Decode(message[4:], &out); err != nil {
+		t.Fatal(err)
 	}
-	if some, _ := call("changes", map[string]any{"most": 1.0}, ask); len(some.([]change)) != 1 {
-		t.Error("more than asked for")
+	return wire.Plain(out)
+}
+
+func TestTheListHasEverything(t *testing.T) {
+	ask := func(string, map[string]any) (any, error) {
+		return overTheSocket(t, metric.Catalogue(metric.All())), nil
 	}
-	for _, id := range []string{"4", "3", "2", "9", ""} {
-		if _, err := call("undo", map[string]any{"id": id}, ask); err == nil {
-			t.Errorf("an agent undid %q", id)
+	names := func(start, kind string) (all []string) {
+		out, err := call("list", given{"starts_with": start}, ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range out.(map[string]any)[kind].([]any) {
+			all = append(all, row.(map[string]any)["name"].(string))
+		}
+		return all
+	}
+	for _, m := range metric.All() {
+		if !slices.Contains(names(m.Name, "metrics"), m.Name) {
+			t.Errorf("no %s", m.Name)
 		}
 	}
-	if _, err := call("undo", map[string]any{"id": "5"}, ask); err != nil {
-		t.Error(err)
+	if some, all := names("dock.", "actions"), names("", "actions"); len(all) != len(metric.Actions()) || !slices.Equal(some, []string{"dock.move", "dock.pin", "dock.unpin"}) {
+		t.Errorf("%d actions, and of the dock %q", len(all), some)
 	}
-	if len(undone) != 2 || undone[0] != "atmos.undo" || undone[1] != "5" {
-		t.Errorf("atmosd was asked for %v", undone)
+	tables := names("", "metrics")
+	for _, a := range metric.Actions() {
+		if a.Table != "" && !slices.Contains(tables, a.Table) {
+			t.Errorf("%s is for the rows of %s, which there is not", a.Name, a.Table)
+		}
 	}
 }
 
-// Whatever agents can change of a thing can be undone, and is said where to look for it.
-func TestActionsForAgentsHaveTheirTable(t *testing.T) {
-	tables := map[string]bool{}
-	for _, m := range metric.All() {
-		tables[m.Name] = m.Kind == metric.KindTable
-	}
-	some := 0
-	for _, a := range metric.Actions() {
-		if runs(a) {
-			some++
-			if !tables[a.Of] {
-				t.Errorf("%s changes things of %q, which is no table", a.Name, a.Of)
-			}
+func TestChangesAreTheLatest(t *testing.T) {
+	reading := map[string]any{"rows": []any{map[string]any{"id": "2"}, map[string]any{"id": "1"}}}
+	ask := func(string, map[string]any) (any, error) { return map[string]any{"readings": []any{reading}}, nil }
+	for most, want := range map[any]int{nil: 2, 1.0: 1, 9.0: 2} {
+		got, err := call("changes", given{"most": most}, ask)
+		if err != nil || len(got.(map[string]any)["changes"].([]any)) != want {
+			t.Errorf("%v: %v, %v", most, got, err)
 		}
 	}
-	if some < 10 {
-		t.Errorf("agents can only run %d actions", some)
+	reading["reason"] = "history isn't available"
+	if _, err := call("changes", nil, ask); err == nil {
+		t.Error("it didn't say why there are none")
 	}
 }
 

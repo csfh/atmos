@@ -8,7 +8,7 @@ use crate::state::AppState;
 /// problem any more once another page is open: it has the name of a metric, which is one word.
 pub fn troubles(s: &AppState) -> usize {
     let all = s.metrics.table::<crate::metrics::DiagnosticsProblemsRow>();
-    all.iter().filter(|r| r.name.contains(' ') && !s.prefs.ignores(&problem_key(&r.name, &r.reason))).count()
+    all.iter().filter(|r| r.name.contains(' ') && r.ignored != Some(true)).count()
 }
 
 /// That so many things need attention, in words.
@@ -79,16 +79,3 @@ pub fn few(names: &[impl AsRef<str>]) -> String {
 }
 
 const WATCHED: &str = "Disks, drives, services, and Hyprland's configuration";
-
-/// What a problem is ignored by. Something else that is wrong with the same thing is another one,
-/// and so is a disk with next to nothing left, which was only getting full before.
-pub fn problem_key(name: &str, reason: &str) -> String {
-    // Its complaints that name no file are numbered as they come.
-    let numbered = name.strip_prefix("Hyprland ").is_some_and(|place| place.parse::<u32>().is_ok());
-    let name = if numbered { "Hyprland" } else { name };
-    match reason.strip_suffix(" % full").and_then(|used| used.parse::<f64>().ok()) {
-        Some(used) if used >= 99.0 => format!("{name}: full to the brim"),
-        Some(_) => format!("{name}: full"),
-        None => format!("{name}: {reason}"),
-    }
-}

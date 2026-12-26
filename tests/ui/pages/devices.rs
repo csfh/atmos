@@ -1,7 +1,7 @@
 //! Networks, drives and other devices.
 
 use crate::{app, asked, machine, press, reading, settle, single, texts};
-use atmos::metrics::{Metric, State, Value};
+use atmos::metrics::{Done, Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -74,7 +74,7 @@ fn a_stick_is_ejected() {
         assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "disks.eject", "value": {"device": "sdc"}}));
         rt
     };
-    let answer = |rt: &mut Runtime<AppState>, answer: Result<String, String>| {
+    let answer = |rt: &mut Runtime<AppState>, answer: Result<Done, String>| {
         let id = 1_000_000;
         (id..id + 3).for_each(|id| rt.state.metrics.answer(id, answer.clone()));
         rt.invalidate();

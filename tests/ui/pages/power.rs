@@ -103,7 +103,7 @@ fn a_machine_that_cannot_hibernate_says_why() {
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "power.hibernate button");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "power.hibernate", "value": {}}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     // That one closes everything, and asks first.
     press(&mut rt, "power.firmware button");
     assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));

@@ -22,9 +22,13 @@ that, and the settings you changed there stay.
 atmos                  # open the window
 atmos sound            # on a page; an open window goes there
 atmos search wifi      # with what the search finds
+atmos list audio       # what there is to read, set and run, here of sound
 atmos get cpu.usage    # print a reading
+atmos set idle.lock 600
+atmos log              # what was changed, in the window, here or by an agent
+atmos undo             # take back the last change
+atmos reset            # undo everything Atmos has changed
 atmos service          # is the background service running?
-atmos reset            # undo every setting Atmos has changed
 atmos help             # the rest
 ```
 
@@ -33,23 +37,27 @@ Press `/` in the window to search pages and settings.
 - Changes to the display and the keyboard layout are undone after 15 seconds unless you keep them.
 - What needs an administrator asks for your password in the system's own dialog. Atmos never sees it.
 - Hyprland settings go in one file, `~/.config/hypr/atmos.lua`. Your own files only get one line, which loads it.
-- The Changes page lists what was changed, and can take it back.
+- The Changes page lists what was changed, in the window, in a terminal or by an agent. Each change can be undone
+  and made again, also after a restart.
 
 ### Coding agents
 
-The Agentic page connects Claude Code, Codex, Gemini and Cursor to `atmos mcp`, an MCP server. An agent can
-read what the pages show, except environment variables, reminders and Compose sequences. It can change most
-settings, those of devices included, such as the zoom of a webcam or the power limit of a graphics card. It sees
-what was changed, and can undo that. It can't change security, accounts, hooks, kernel tweaks, or system settings
-such as the hostname. What needs an administrator still asks you for the password, and a change on trial is only
-kept if you say so in the window.
+The Agentic page connects Claude Code, Codex, Gemini and Cursor to `atmos mcp`, an MCP server. An agent can read
+and change all that you can in the window. **That includes environment variables, which may hold keys, and
+reminders, accounts, hooks and security**, so only connect one that you would trust with them. What needs an
+administrator still asks you for the password. An agent's changes are in the same list as yours, and can be undone
+in the same way.
 
 ## How it works
 
 `atmos` is the window and the command, in Rust on [Rune](https://github.com/anomalyco/rune). `atmosd` is a
 service in Go that runs as your user. It does all the reading and changing, and records history in
 `~/.local/state/atmos`, which the Monitor page can pause. Small previews of your wallpapers and app icons are in
-`~/.cache/atmos/previews` and can be deleted at any time. The two talk CBOR over a local socket.
+`~/.cache/atmos/previews` and can be deleted at any time.
+
+The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
+knows nothing of the machine but what comes over it, pictures included, and the commands and the MCP server use the
+same socket. `atmosd` also remembers every change and how to undo it, so they all share one history.
 
 Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
 read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in

@@ -37,7 +37,6 @@ pub fn start() {
         families: theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
-            s.pictures.get_mut().wake = waker.clone();
             s.metrics.connect(waker);
         }),
         poll: Some(live::poll),

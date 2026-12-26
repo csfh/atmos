@@ -50,12 +50,16 @@ func init() {
 		devices, err := bluetoothNearby(h.Fresh())
 		return heard(len(devices)), err
 	}})
+	opposite := map[string]string{"connect": "disconnect", "disconnect": "connect"}
 	for _, verb := range []string{"pair", "connect", "disconnect", "forget"} {
-		var logs func(*Host, Args) string // connecting is for the moment
-		if verb == "pair" || verb == "forget" {
-			logs = bluetoothName
+		changes := func(h *Host, a Args) (Effect, error) {
+			does := Effect{Of: bluetoothName(h, a)}
+			if back := opposite[verb]; back != "" {
+				does.Undo = Back("bluetooth."+back, a)
+			}
+			return does, nil
 		}
-		Offer(Action{Name: "bluetooth." + verb, Takes: []Column{TextColumn("address")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
+		Offer(Action{Name: "bluetooth." + verb, Queue: "bluetooth", Takes: []Column{TextColumn("address")}, Changes: changes, Run: func(h *Host, a Args) (string, error) {
 			_, err := h.Do(Do{Name: "omarchy-bluetooth-device", Args: []string{verb, a.Text("address")}, Within: time.Minute})
 			if err != nil || h.Pretending() {
 				return "", err
@@ -74,10 +78,8 @@ func bluetoothName(h *Host, a Args) string {
 
 // called is the name of the row with this key, or the key when there is none.
 func called(rows []Row, column, key string) string {
-	for _, row := range rows {
-		if name, _ := row["name"].(string); row[column] == key && name != "" {
-			return name
-		}
+	if name, _ := rowOf(rows, column, key)["name"].(string); name != "" {
+		return name
 	}
 	return key
 }

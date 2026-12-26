@@ -21,7 +21,7 @@ fn a_page_is_made_a_favorite_from_the_keyboard() {
     let starred = |rt: &mut Runtime<AppState>| {
         rt.key(KeyEvent { key: Key::Command('d'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
         settle(rt);
-        (rt.state.prefs.favorites().collect::<Vec<_>>(), announced(rt).join(" "))
+        (rt.state.starred(), announced(rt).join(" "))
     };
     assert_eq!(starred(&mut rt), (vec![Hub::Sound], "Added to Favorites".into()));
     assert_eq!(starred(&mut rt), (vec![], "Removed from Favorites".into()));
@@ -75,7 +75,7 @@ fn a_favorite_is_taken_off_in_the_list() {
     [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
     s.open(Hub::Favorites);
     let mut rt = app(s, (560.0, 720.0));
-    let kept = |rt: &Runtime<AppState>| rt.state.prefs.favorites().collect::<Vec<_>>();
+    let kept = |rt: &Runtime<AppState>| rt.state.starred();
     let label = |rt: &Runtime<AppState>| {
         rt.elements().into_iter().find(|e| e.path.ends_with("/star-sound")).and_then(|e| e.label).unwrap()
     };
@@ -115,7 +115,7 @@ fn favorites_have_an_order() {
         let kept = |rt: &Runtime<AppState>| {
             let mut seen = ["sound", "bar", "input"].map(|of| (rect_of(rt, &format!("/open-{of}"))[1], of));
             seen.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let saved: Vec<_> = rt.state.prefs.favorites().map(Hub::slug).collect();
+            let saved: Vec<_> = rt.state.starred().into_iter().map(Hub::slug).collect();
             (seen.map(|(_, of)| of), saved)
         };
         let choose = |rt: &mut Runtime<AppState>, of: &str, does: &str| {
@@ -187,7 +187,7 @@ fn a_favorite_is_dragged_to_its_place() {
         rt.on_key = Some(atmos::ui::on_key);
         rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
-        let saved = |rt: &Runtime<AppState>| rt.state.prefs.favorites().map(Hub::slug).collect::<Vec<_>>();
+        let saved = |rt: &Runtime<AppState>| rt.state.starred().into_iter().map(Hub::slug).collect::<Vec<_>>();
         let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/open-{of}"))[1];
         let places = ["sound", "bar", "input"].map(|of| y(&rt, of));
         let (x, from) = rt.find("handle-sound").unwrap();
@@ -230,7 +230,7 @@ fn a_favorite_is_dragged_to_its_place() {
 /// under the pointer. That ends with the last place, and with letting go. The wheel scrolls under it, too.
 #[test]
 fn a_dragged_favorite_scrolls_the_page() {
-    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::prefs::Prefs::can_be_favorite(hub)).collect();
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::state::can_be_favorite(hub)).collect();
     for (hub, size) in [(Hub::Favorites, (1040.0, 700.0)), (Hub::Home, (1040.0, 700.0)), (Hub::Home, (560.0, 420.0))] {
         let mut s = machine(hub);
         all.iter().for_each(|&hub| s.toggle_favorite(hub));
@@ -243,7 +243,7 @@ fn a_dragged_favorite_scrolls_the_page() {
             y + h / 2.0
         };
         let frames = |rt: &mut Runtime<AppState>, count: usize| (0..count).for_each(|_| _ = rt.frame(1.0 / 60.0));
-        let place = |rt: &Runtime<AppState>, of: Hub| rt.state.prefs.favorites().position(|hub| hub == of).unwrap();
+        let place = |rt: &Runtime<AppState>, of: Hub| rt.state.starred().into_iter().position(|hub| hub == of).unwrap();
         let scrolled = |rt: &Runtime<AppState>| rt.state.scrolled.get()[0];
 
         // To the end from the first that can be seen.
@@ -323,7 +323,7 @@ fn a_dragged_favorite_scrolls_the_page() {
 fn a_finger_scrolls_over_the_favorites() {
     use rune::TouchPhase::{Ended, Moved, Started};
     let mut s = machine(Hub::Favorites);
-    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::prefs::Prefs::can_be_favorite(hub)).collect();
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::state::can_be_favorite(hub)).collect();
     all.iter().for_each(|&hub| s.toggle_favorite(hub));
     let mut rt = app(s, (1040.0, 700.0));
     rt.poll = Some(atmos::live::poll);
@@ -337,7 +337,7 @@ fn a_finger_scrolls_over_the_favorites() {
         }
         rt.touch(1, Ended, x, y - 130.0, 0.5);
         settle(&mut rt);
-        let at = rt.state.prefs.favorites().position(|hub| hub == all[5]);
+        let at = rt.state.starred().into_iter().position(|hub| hub == all[5]);
         assert_eq!((at, rt.state.active_hub), (Some(if moves { 3 } else { 5 }), Hub::Favorites), "{on}");
         assert!(rt.state.scrolled.get()[0] > 100.0, "{on}: {:?}", rt.state.scrolled.get());
     }

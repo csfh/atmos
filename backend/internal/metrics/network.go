@@ -53,7 +53,8 @@ func init() {
 	Offer(Action{
 		Name:  "network.wifi_join",
 		Takes: []Column{TextColumn("name"), TextColumn("password").Optional()},
-		Logs:  func(_ *Host, a Args) string { return a.Text("name") },
+		// The password isn't for the disk.
+		Changes: func(_ *Host, a Args) (Effect, error) { return Effect{Of: a.Text("name"), Secret: true}, nil },
 		Run: func(h *Host, a Args) (string, error) {
 			name, password := a.Text("name"), a.Text("password")
 			d := Do{Name: "omarchy-network-wifi", Args: []string{"connect"}, Within: time.Minute}
@@ -83,7 +84,7 @@ func init() {
 		}
 		return "", summoned(said, "Wi-Fi QR")
 	}})
-	Offer(Action{Name: "network.wifi_forget", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "network.wifi_forget", Takes: []Column{TextColumn("name")}, Changes: named(given("name")), Run: func(h *Host, a Args) (string, error) {
 		return "", h.Run("omarchy-network-wifi", "forget", "--ssid", a.Text("name"))
 	}})
 
@@ -156,7 +157,7 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on"), TextColumn("needs").Optional()},
 		Read:    vpns,
 	})
-	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Run: switchVPN})
+	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "network.vpns", Changes: flips("network.vpn", "id", "on", vpns), Run: switchVPN})
 	Register(Timeseries{
 		Name: "network.received", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(0)),
 		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),

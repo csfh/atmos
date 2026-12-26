@@ -18,10 +18,10 @@ func init() {
 		Columns: []Column{TextColumn("name"), TextColumn("value"), FlagColumn("mine"), FlagColumn("secret"), TextColumn("file").Optional()},
 		Read:    environment,
 	})
-	Offer(Action{Name: "environment.set", Takes: []Column{TextColumn("name"), TextColumn("value")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "environment.set", Takes: []Column{TextColumn("name"), TextColumn("value")}, Changes: variable, Run: func(h *Host, a Args) (string, error) {
 		return "Applies to programs you open from now on.", setEnvironment(h, a.Text("name"), a.Text("value"))
 	}})
-	Offer(Action{Name: "environment.remove", Takes: []Column{TextColumn("name")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "environment.remove", Takes: []Column{TextColumn("name")}, Changes: variable, Run: func(h *Host, a Args) (string, error) {
 		if hyprLine(h, "env."+a.Text("name")) == "" {
 			return "", errors.New("this variable wasn't set in Atmos")
 		}
@@ -47,6 +47,17 @@ var (
 	// Changing these from here could keep the desktop from starting.
 	untouchable = []string{"PATH", "HOME", "USER", "SHELL", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "HYPRLAND_INSTANCE_SIGNATURE", "LD_PRELOAD", "LD_LIBRARY_PATH"}
 )
+
+// variable is what becomes of one. One that isn't set in Atmos is only covered by its own, so taking that away brings
+// it back. Any may hold a password or a key.
+func variable(h *Host, a Args) (Effect, error) {
+	name := a.Text("name")
+	does := Effect{Of: name, Undo: Back("environment.remove", Args{"name": name}), Secret: true}
+	if was, mine := setHere(h, name); mine {
+		does.Undo = Back("environment.set", Args{"name": name, "value": was})
+	}
+	return does, nil
+}
 
 func setHere(h *Host, variable string) (string, bool) {
 	found := envLine.FindStringSubmatch(hyprLine(h, "env."+variable))

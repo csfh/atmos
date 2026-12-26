@@ -4,10 +4,10 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, asked, key, long_reason, machine, on_trial, press, reading, rect_of, settle, text_size,
-    texts,
+    SMALL, announced, app, asked, key, long_reason, machine, now, on_trial, press, put_changes, rect_of, settle,
+    text_size, texts,
 };
-use atmos::metrics::{Metric, Reading, State, Work};
+use atmos::metrics::{Metric, Work};
 use atmos::state::Toast;
 use atmos::{AppState, Hub};
 
@@ -15,14 +15,11 @@ use atmos::{AppState, Hub};
 #[test]
 fn a_trial_asks_whether_to_keep_it() {
     let mut s = machine(Hub::Home);
-    let until =
-        (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() + 9_500) as f64;
-    let rows = vec![json!({"name": "input.layout", "until": until})];
-    s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
+    put_changes(&mut s, [json!({"id": "1", "name": "input.layout", "until": now() + 9_500.0})]);
     let mut rt = app(s, (1040.0, 900.0));
     assert!(texts(&rt).iter().any(|t| t == "It is undone in 10 seconds." || t == "It is undone in 9 seconds."));
     press(&mut rt, "trial-keep");
-    assert_eq!(asked(&mut rt), json!({"op": "trials.keep", "key": "input.layout"}));
+    assert_eq!(asked(&mut rt), json!({"op": "changes.keep", "key": "1"}));
 }
 
 /// Whoever swaps the buttons of the mouse is asked, in words of its own, and gets the keyboard back
@@ -33,10 +30,7 @@ fn swapped_mouse_buttons_are_on_trial() {
         rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default()
     };
     let mut s = machine(Hub::Input);
-    on_trial(&mut s);
-    let mut trials = s.metrics.get(Metric::AtmosTrials).clone();
-    trials.rows[0]["name"] = json!("input.left_handed");
-    s.metrics.put(Metric::AtmosTrials, trials);
+    put_changes(&mut s, [json!({"id": "1", "name": "input.left_handed", "until": now() + 20_000.0})]);
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     assert!(rt.find("input.left_handed").is_some());
@@ -46,8 +40,8 @@ fn swapped_mouse_buttons_are_on_trial() {
         rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
     }
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt), json!({"op": "trials.undo", "key": "input.left_handed"}));
-    rt.state.metrics.put(Metric::AtmosTrials, reading(State::Ok, []));
+    assert_eq!(asked(&mut rt), json!({"op": "changes.undo", "key": "1"}));
+    put_changes(&mut rt.state, []);
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(on(&rt), "input.left_handed");
@@ -57,39 +51,33 @@ fn swapped_mouse_buttons_are_on_trial() {
 /// one is chosen the buttons wait, and what became of it isn't told of the next trial.
 #[test]
 fn a_trial_is_told_once_and_answered_once() {
-    let end = |s: &mut AppState| {
-        s.metrics.put(Metric::AtmosTrials, Reading { rows: Vec::new(), ..reading(State::Ok, []) });
-        s.metrics.forget_trials(&[]);
-    };
-    let ends_in = |s: &mut AppState, ms: u128| {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
-        let rows = vec![json!({"name": "input.layout", "until": (now + ms) as f64})];
-        s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
+    let ends_in = |s: &mut AppState, id: &str, ms: f64| {
+        put_changes(s, [json!({"id": id, "name": "input.layout", "until": now() + ms})]);
+        s.metrics.forget_turned();
     };
     let mut s = machine(Hub::Home);
-    ends_in(&mut s, 19_500);
+    ends_in(&mut s, "1", 19_500.0);
     let mut rt = app(s, (1040.0, 900.0));
     let told = announced(&rt);
     assert_eq!(told, ["Keep the new keyboard layout? It is undone automatically unless you keep it."]);
-    ends_in(&mut rt.state, 500);
+    ends_in(&mut rt.state, "1", 500.0);
     rt.invalidate();
     settle(&mut rt);
     assert!(texts(&rt).contains(&"It is undone in 1 second.".into()));
     assert_eq!(announced(&rt), told);
 
     press(&mut rt, "trial-keep");
-    assert_eq!(asked(&mut rt)["op"], "trials.keep");
-    assert_eq!(rt.state.metrics.work("trial input.layout"), Some(&Work::Busy));
+    assert_eq!(asked(&mut rt)["op"], "changes.keep");
+    assert_eq!(rt.state.metrics.turning("1"), Some(&Work::Busy));
     press(&mut rt, "trial-keep");
     press(&mut rt, "trial-undo");
     assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
 
-    rt.state.metrics.fail("trial input.layout", "no such trial".into());
+    rt.state.metrics.fail("changes.keep 1", "this change isn't on trial any more".into());
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(announced(&rt), [format!("No such trial. {}", told[0])]);
-    end(&mut rt.state);
-    ends_in(&mut rt.state, 19_500);
+    assert_eq!(announced(&rt), [format!("This change isn't on trial any more. {}", told[0])]);
+    ends_in(&mut rt.state, "2", 19_500.0);
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(announced(&rt), told, "an old answer is told of a new trial");
@@ -107,12 +95,12 @@ fn a_failed_trial_leaves_room_for_the_page() {
                 s.open_search();
             }
             on_trial(&mut s);
-            s.metrics.fail("trial input.layout", long_reason());
+            s.metrics.fail("changes.undo 1", long_reason());
             let mut rt = app(s, window);
             settle(&mut rt);
-            let (page, bar) = (rect_of(&rt, "/page-area"), rect_of(&rt, "/trial-input.layout"));
+            let (page, bar) = (rect_of(&rt, "/page-area"), rect_of(&rt, "/trial-1"));
             assert!(page[3] > bar[3], "{window:?}, searching {searching}: {bar:?} leaves {page:?}");
-            let why = rect_of(&rt, "/trial input.layout failed");
+            let why = rect_of(&rt, "/trial 1 failed");
             rt.pointer_move(why[0] + 5.0, why[1] + 5.0);
             settle(&mut rt);
             let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
@@ -132,12 +120,12 @@ fn a_trial_pushes_the_page_without_covering_anything() {
         if asks {
             on_trial(&mut rt.state);
         } else {
-            rt.state.metrics.put(Metric::AtmosTrials, Reading { rows: Vec::new(), ..reading(State::Ok, []) });
+            put_changes(&mut rt.state, []);
         }
         rt.invalidate();
         for frame in 1..=60 {
             rt.frame(1.0 / 60.0);
-            let bar = rt.elements().into_iter().find(|e| e.path.ends_with("/trial-input.layout") && e.visible[3] > 0.0);
+            let bar = rt.elements().into_iter().find(|e| e.path.ends_with("/trial-1") && e.visible[3] > 0.0);
             let Some([_, top, _, height]) = bar.map(|e| e.visible) else { continue };
             assert!(top >= end(&rt) - 1.0, "frame {frame}: it starts at {top}, the page ends at {}", end(&rt));
             let below = 720.0;
@@ -150,68 +138,76 @@ fn a_trial_pushes_the_page_without_covering_anything() {
 /// The bar asks about what was changed, with the names and the values that its menu has.
 #[test]
 fn a_trial_speaks_as_the_menu_does() {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
-    let long = "Dell U2720Q: 1920 × 1080 at 60 Hz → 1920 × 1080 at 50 Hz";
-    for (action, change, asks, told) in [
-        ("rotation", "Dell: 0° → 90°", "Keep the new rotation?", "Dell: None → 90°"),
-        ("rotation", "Dell: 90° → 0°", "Keep the new rotation?", "Dell: 90° → None"),
-        ("mode", long, "Keep the new refresh rate?", "Dell U2720Q: 60 Hz → 50 Hz"),
-        ("scale", "Dell: 1× → 2×", "Keep the new scale?", "Dell: 1× → 2×"),
+    let (long, slow) = ("1920 × 1080 at 60 Hz", "1920 × 1080 at 50 Hz");
+    for (action, was, is, asks, told) in [
+        ("rotation", "0°", "90°", "Keep the new rotation?", "Dell: None → 90°"),
+        ("rotation", "90°", "0°", "Keep the new rotation?", "Dell: 90° → None"),
+        ("mode", long, slow, "Keep the new refresh rate?", "Dell: 60 Hz → 50 Hz"),
+        ("scale", "1×", "2×", "Keep the new scale?", "Dell: 1× → 2×"),
     ] {
         let mut s = machine(Hub::Home);
-        let rows =
-            vec![json!({"name": format!("displays.set_{action} DP-2"), "until": now + 9_500.0, "change": change})];
-        s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
+        let name = format!("displays.set_{action}");
+        put_changes(
+            &mut s,
+            [json!({
+                "id": "1", "name": name, "of": "Dell", "item": "DP-2", "was": "a", "now": "b", "was_called": was,
+                "now_called": is, "until": now() + 9_500.0,
+            })],
+        );
         let all = texts(&app(s, (1040.0, 720.0)));
-        assert!(all.iter().any(|t| t == asks) && all.iter().any(|t| t == told), "{change}: {all:?}");
+        assert!(all.iter().any(|t| t == asks) && all.iter().any(|t| t == told), "{action}: {all:?}");
     }
 }
 
 /// Each display is on trial by itself, and the bar says which it is and what has changed.
 #[test]
 fn a_trial_says_which_display_it_is() {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
     let (own, dell) = ("Built-in display: 1.57× → 2×", "Dell U2720Q: 3840 × 2160 at 60 Hz → 1920 × 1080 at 60 Hz");
-    let rows = vec![
-        json!({"name": "displays.set_scale eDP-1", "until": now + 9_500.0, "change": own}),
-        json!({"name": "displays.set_mode DP-2", "until": now + 14_500.0, "change": dell}),
+    let rows = [
+        json!({
+            "id": "2", "name": "displays.set_mode", "of": "Dell U2720Q", "item": "DP-2",
+            "was": "3840 × 2160 at 60 Hz", "now": "1920 × 1080 at 60 Hz", "until": now() + 14_500.0,
+        }),
+        json!({
+            "id": "1", "name": "displays.set_scale", "of": "Built-in display", "item": "eDP-1", "was": "1.57×",
+            "now": "2×", "until": now() + 9_500.0,
+        }),
     ];
     for window in [(1040.0, 720.0), (560.0, 480.0)] {
         let mut s = machine(Hub::Displays);
-        s.metrics.put(Metric::AtmosTrials, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        put_changes(&mut s, rows.clone());
         let mut rt = app(s, window);
         let all = texts(&rt);
         assert!(all.contains(&own.into()) && all.contains(&dell.into()), "{all:?}");
         let told = announced(&rt).join(" ");
         assert!(told.contains("Built-in display: 1.57× to 2×. It is undone automatically"), "{told}");
         // Neither covers the other, and all of what changed can be read.
-        let (first, second) =
-            (rect_of(&rt, "/trial-displays.set_scale eDP-1"), rect_of(&rt, "/trial-displays.set_mode DP-2"));
+        let (first, second) = (rect_of(&rt, "/trial-1"), rect_of(&rt, "/trial-2"));
         assert!(first[1] + first[3] <= second[1] + 0.6 && second[1] + second[3] <= window.1, "{first:?} {second:?}");
-        let (words, keep) = (rect_of(&rt, "DP-2/labels"), rect_of(&rt, "DP-2/trial-keep"));
+        let (words, keep) = (rect_of(&rt, "trial-2/labels"), rect_of(&rt, "trial-2/trial-keep"));
         assert!(words[0] + words[2] <= keep[0] && keep[0] + keep[2] <= window.0, "{words:?} {keep:?}");
         press(&mut rt, "trial-keep");
-        assert_eq!(asked(&mut rt), json!({"op": "trials.keep", "key": "displays.set_scale eDP-1"}));
+        assert_eq!(asked(&mut rt), json!({"op": "changes.keep", "key": "1"}));
     }
 }
 
 /// There are seconds to answer what is on trial, so keys do from anywhere: the one that ends first.
 #[test]
 fn keys_answer_what_is_on_trial() {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
-    let (first, second) = ("displays.set_scale eDP-1", "displays.set_scale DP-2");
-    let trials = |s: &mut AppState, names: &[&str]| {
-        let row = |(i, name): (usize, &&str)| json!({"name": name, "until": now + 9_500.0 + i as f64 * 3000.0});
-        let rows = names.iter().enumerate().map(row).collect();
-        s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
-        let open = s.metrics.table();
-        s.metrics.forget_trials(&open);
+    let (first, second) = (("1", "eDP-1"), ("2", "DP-2"));
+    let trials = |s: &mut AppState, all: &[(&str, &str)]| {
+        let row = |(i, (id, display)): (usize, &(&str, &str))| {
+            let until = now() + 9_500.0 + i as f64 * 3000.0;
+            json!({"id": id, "name": "displays.set_scale", "of": display, "item": display, "until": until})
+        };
+        put_changes(s, all.iter().enumerate().map(row));
+        s.metrics.forget_turned();
     };
     let ctrl = |rt: &mut Runtime<AppState>, key: Key| {
         rt.key(KeyEvent { key, mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
         settle(rt);
     };
-    for (key_, op) in [(Key::Enter, "trials.keep"), (Key::Command('z'), "trials.undo")] {
+    for (key_, op) in [(Key::Enter, "changes.keep"), (Key::Command('z'), "changes.undo")] {
         let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
         rt.on_key = Some(atmos::ui::on_key);
         ctrl(&mut rt, key_.clone());
@@ -223,9 +219,8 @@ fn keys_answer_what_is_on_trial() {
         // The bar says so once, for the one that is meant.
         let says = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Ctrl Enter" || *t == "Ctrl Z").count();
         assert_eq!(says(&rt), 2);
-        let buttons = |rt: &Runtime<AppState>| {
-            ["undo", "keep"].map(|does| rect_of(rt, &format!("/trial-displays.set_scale DP-2/trial-{does}")))
-        };
+        let buttons =
+            |rt: &Runtime<AppState>| ["undo", "keep"].map(|does| rect_of(rt, &format!("/trial-2/trial-{does}")));
         let were = buttons(&rt);
         // Not while a menu covers it. Closing that leaves the focus on what opened it.
         press(&mut rt, "list displays.connected eDP-1 Scale-trigger");
@@ -233,16 +228,16 @@ fn keys_answer_what_is_on_trial() {
         assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some());
         key(&mut rt, Key::Escape);
         ctrl(&mut rt, key_.clone());
-        assert_eq!(asked(&mut rt), json!({"op": op, "key": first}));
+        assert_eq!(asked(&mut rt), json!({"op": op, "key": "1"}));
         ctrl(&mut rt, key_.clone());
         assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         trials(&mut rt.state, &[second]);
         rt.invalidate();
         settle(&mut rt);
         assert_eq!((says(&rt), buttons(&rt)), (2, were), "they move from under the pointer");
         ctrl(&mut rt, key_.clone());
-        assert_eq!(asked(&mut rt), json!({"op": op, "key": second}));
+        assert_eq!(asked(&mut rt), json!({"op": op, "key": "2"}));
         // A small window has no room to say it.
         rt.set_viewport((560.0, 900.0), 1.0);
         settle(&mut rt);
@@ -265,19 +260,25 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
         }
         panic!("{key_} isn't reached");
     };
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
+    // Each has its name as its id.
     let put = |s: &mut AppState, names: &[&str]| {
-        let change = "Built-in display: 2256 × 1504 at 60 Hz → 2256 × 1504 at 48 Hz";
-        let rows = names.iter().map(|name| json!({"name": name, "until": now + 14_000.0, "change": change})).collect();
-        s.metrics.put(Metric::AtmosTrials, Reading { rows, ..reading(State::Ok, []) });
-        let open = s.metrics.table();
-        s.metrics.forget_trials(&open);
+        let row = |(i, name): (usize, &&str)| {
+            let mut row = json!({"id": name, "name": name, "until": now() + 14_000.0 + i as f64});
+            if name.starts_with("displays.") {
+                row["of"] = json!("Built-in display");
+                row["item"] = json!("eDP-1");
+                (row["was"], row["now"]) = (json!("2256 × 1504 at 60 Hz"), json!("2256 × 1504 at 48 Hz"));
+            }
+            row
+        };
+        put_changes(s, names.iter().enumerate().map(row));
+        s.metrics.forget_turned();
     };
-    let (scale, turn) = ("displays.set_scale eDP-1", "displays.set_rotation eDP-1");
+    let (scale, turn) = ("displays.set_scale", "displays.set_rotation");
     for (hub, trials, then) in [
         (Hub::Displays, &[scale, turn][..], "list displays.connected eDP-1 Rotation-trigger"),
         (Hub::Displays, &[turn, scale], "list displays.connected eDP-1 Scale-trigger"),
-        (Hub::Displays, &["displays.set_mode eDP-1"], "list displays.connected eDP-1 Refresh rate-trigger"),
+        (Hub::Displays, &["displays.set_mode"], "list displays.connected eDP-1 Refresh rate-trigger"),
         (Hub::Input, &["input.layout"], "input.layout-trigger"),
     ] {
         let mut s = machine(hub);
@@ -288,7 +289,7 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
         for i in 0..trials.len() {
             key(&mut rt, Key::Text(" ".into()));
             assert_eq!(asked(&mut rt)["key"], json!(trials[i]));
-            rt.state.metrics.answer(1_000_001 + i as u32, Ok(String::new()));
+            rt.state.metrics.answer(1_000_001 + i as u32, Ok(Default::default()));
             put(&mut rt.state, &trials[i + 1..]);
             rt.invalidate();
             settle(&mut rt);
@@ -353,10 +354,10 @@ fn the_bar_fades_in_as_one() {
     });
     let all = rt.elements();
     let of = |end: &str| all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).opacity;
-    let bar = of("/trial-input.layout");
+    let bar = of("/trial-1");
     assert!(bar < 0.9, "{bar}");
     for part in ["/labels/what", "/labels/left", "/trial-undo/label", "/trial-undo/keys", "/trial-keep/label"] {
-        let end = format!("trial-input.layout{part}");
+        let end = format!("trial-1{part}");
         assert!((of(&end) - bar).abs() < 0.01, "{part}: {} is not {bar}", of(&end));
     }
 }
@@ -368,7 +369,7 @@ fn the_question_is_in_line_with_the_page() {
         let mut s = machine(Hub::Input);
         on_trial(&mut s);
         let rt = app(s, (width, 900.0));
-        let (bar, row) = (rect_of(&rt, "/trial-input.layout"), rect_of(&rt, "/input.layout"));
+        let (bar, row) = (rect_of(&rt, "/trial-1"), rect_of(&rt, "/input.layout"));
         assert!(bar[0] <= row[0] && bar[0] + bar[2] >= row[0] + row[2], "{width}: {bar:?} and {row:?}");
         assert!(bar[2] <= 720.5 && bar[1] + bar[3] < 900.0, "{width}: {bar:?}");
     }
@@ -380,7 +381,7 @@ fn the_question_is_in_line_with_the_page() {
 fn nothing_is_asked_while_atmosd_is_gone() {
     let mut s = machine(Hub::Input);
     on_trial(&mut s);
-    let asks = s.metrics.get(Metric::AtmosTrials).clone();
+    let asks = s.metrics.get(Metric::AtmosChanges).clone();
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     let shown = |rt: &Runtime<AppState>| rt.find("trial-keep").is_some();
@@ -395,7 +396,7 @@ fn nothing_is_asked_while_atmosd_is_gone() {
 
     // One that was only out of reach still has it on trial.
     rt.state.metrics.lose(None);
-    rt.state.metrics.put(Metric::AtmosTrials, asks);
+    rt.state.metrics.put(Metric::AtmosChanges, asks);
     rt.invalidate();
     settle(&mut rt);
     assert!(shown(&rt));

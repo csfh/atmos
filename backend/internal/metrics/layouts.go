@@ -28,8 +28,16 @@ func init() {
 	Offer(Action{
 		Name: "workspaces.set_layout", Queue: "workspaces.layouts", Takes: []Column{TextColumn("workspace"), TextColumn("layout")},
 		Run: func(h *Host, a Args) (string, error) { return "", setLayout(h, a.Text("workspace"), a.Text("layout")) },
-		Logs: func(_ *Host, a Args) string {
-			return "Workspace " + a.Text("workspace") + ": " + titled(a.Text("layout"))
+		Changes: func(h *Host, a Args) (Effect, error) {
+			rows, err := workspaceLayouts(h)
+			was, own := rowOf(rows, "workspace", a.Text("workspace"))["layout"].(string)
+			if !own {
+				was = "default"
+			}
+			return Effect{
+				Of: "Workspace " + a.Text("workspace"), Was: titled(was), Now: titled(a.Text("layout")),
+				Undo: Back("workspaces.set_layout", a.With("layout", was)),
+			}, err
 		},
 	})
 }

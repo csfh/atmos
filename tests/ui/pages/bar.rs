@@ -1,7 +1,7 @@
 //! The bar and the dock.
 
 use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Done, Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -87,14 +87,9 @@ fn apps_of_the_dock_are_chosen() {
 
     press(&mut rt, "list dock.pinned foot button 0");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.unpin", "value": {"id": "foot"}}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.invalidate();
     settle(&mut rt);
-    press(&mut rt, "take-back");
-    assert_eq!(asked(&mut rt)["value"], json!({"id": "foot", "at": 2}));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
-    rt.state.tell(1.0);
-    assert_eq!(rt.state.toasts.last().unwrap().text, "Foot is in the dock again");
 
     // Only those that aren't there yet are offered.
     rt.invalidate();
@@ -113,7 +108,7 @@ fn apps_of_the_dock_are_chosen() {
 }
 
 /// The apps of the dock are dragged to their places by their icons, or moved by the keyboard or from their menus. They
-/// are there at once, also after several moves, and undo puts them back.
+/// are there at once, also after several moves.
 #[test]
 fn apps_of_the_dock_are_moved() {
     let mut s = machine(Hub::Bar);
@@ -135,7 +130,7 @@ fn apps_of_the_dock_are_moved() {
         all.sort_by(|a, b| y(rt, a).total_cmp(&y(rt, b)));
         all
     };
-    let done = |rt: &mut Runtime<AppState>, n: u32, how: Result<String, String>| {
+    let done = |rt: &mut Runtime<AppState>, n: u32, how: Result<Done, String>| {
         rt.state.metrics.answer(1_000_000 + n, how);
         rt.invalidate();
         settle(rt);
@@ -185,8 +180,8 @@ fn apps_of_the_dock_are_moved() {
     settle(&mut rt);
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
     assert_eq!(asked(&mut rt), moved("foot", 1));
-    done(&mut rt, 1, Ok(String::new()));
-    done(&mut rt, 2, Ok(String::new()));
+    done(&mut rt, 1, Ok(Default::default()));
+    done(&mut rt, 2, Ok(Default::default()));
     rt.state.metrics.put(Metric::DockPinned, pinned(&["maps", "foot", "folio", "notes"]));
     rt.invalidate();
     settle(&mut rt);
@@ -220,9 +215,6 @@ fn apps_of_the_dock_are_moved() {
     done(&mut rt, 3, Err("Omarchy didn't answer".into()));
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
     assert!(texts(&rt).iter().any(|text| plain(text).contains("Omarchy didn't answer")));
-
-    press(&mut rt, "take-back");
-    assert_eq!(asked(&mut rt), moved("foot", 0));
 }
 
 /// How apps of the dock are moved is said where there are several, and none can be added where there is no dock. The
@@ -277,7 +269,7 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "-", "Add to the dock", "-", "Copy name", "Copy details"]);
     press(&mut rt, "offer-2");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.tell(1.0);
     assert_eq!(rt.state.toasts.last().unwrap().text, "Firefox was added to the dock");
 

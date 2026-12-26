@@ -8,7 +8,7 @@ use super::links::{link_row, wellness_row};
 use super::lists::entries;
 use super::rooms::room_key;
 use super::settings::{chosen_first, counted, reading, remark, setting, stopped_row};
-use crate::metrics::{Metric, State};
+use crate::metrics::{Metric, Picture, State};
 use crate::pages::{self, Item, List, Section};
 use crate::state::AppState;
 use crate::ui::kit::{
@@ -273,20 +273,19 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
 /// is one that can't.
 pub(super) fn avatar(u: &Ui) -> (El, bool) {
     const SIZE: f32 = 36.0;
-    let path = u.s.metrics.text(Metric::AccountsPicture);
-    let image = path.and_then(|path| u.s.pictures.borrow_mut().of(path.as_ref()));
+    let picture = u.s.metrics.text(Metric::AccountsPicture).map(|file| u.s.metrics.picture(file));
     let circle = row().key("picture").size(SIZE, SIZE).center().radius(SIZE / 2.0);
-    let drawn = match image.as_ref().filter(|image| image.is_ready()) {
+    let drawn = match &picture {
         // Without a line around it, one with a pale edge would run into the card.
-        Some(image) => circle
+        Some(Picture::There(image)) => circle
             .role("image")
             .label("Your picture")
             .pixels_fit(image.pixels(), rune::SurfaceFit::Fill)
             .border(u.p.hair, u.p.t.card_border),
-        None => circle
+        _ => circle
             .fill(u.p.t.control_track)
             .child(icon(&icons::ACCOUNTS, 18.0).key("nobody").color(u.p.t.text_secondary))
             .a11y_hidden(),
     };
-    (drawn, path.is_some() && image.is_none())
+    (drawn, matches!(picture, Some(Picture::Missing)))
 }

@@ -7,6 +7,7 @@ use rune::Tx;
 use super::LEAVES;
 use crate::alarm::Alarm;
 use crate::metrics::{Action, Metric, Work};
+use crate::pages::{self, Item};
 use crate::state::{AppState, Overlay};
 use crate::ui::{crumbs, service};
 
@@ -148,7 +149,9 @@ fn is_over(alarm: &Alarm, what: &mut Option<(String, Option<f64>)>, seconds: f64
 /// Whether a list that says how long ago something was, of changes or of crashes, is due to be written again.
 pub(super) fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const TELL: [Metric; 2] = [Metric::AtmosChanges, Metric::DiagnosticsCrashes];
-    if TELL.iter().all(|&metric| s.metrics.get(metric).rows.is_empty()) {
+    let tells = |item: &Item| matches!(item, Item::List(list) if list.table().is_some_and(|of| TELL.contains(&of)));
+    let mut items = pages::of(s.active_hub).iter().flat_map(|section| section.items);
+    if !items.any(tells) || TELL.iter().all(|&metric| s.metrics.get(metric).rows.is_empty()) {
         return false;
     }
     let due = clock >= s.aged + AGES;

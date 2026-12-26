@@ -218,16 +218,9 @@ fn a_secret_variable_is_not_shown() {
     write(&mut rt, "swordfish ");
     press(&mut rt, "dialog-accept");
     sent(&mut rt, "swordfish");
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.settle_dialog();
     rt.invalidate();
     settle(&mut rt);
-    press(&mut rt, "take-back");
-    sent(&mut rt, "hunter2");
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
-    rt.state.tell(1.0);
-    rt.invalidate();
-    settle(&mut rt);
     hides(&rt);
-    assert!(texts(&rt).iter().any(|text| text == "API_KEY is set again"), "{:?}", texts(&rt));
 }

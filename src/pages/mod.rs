@@ -23,10 +23,7 @@ pub use attention::*;
 pub use buttons::{Arg, Count, Each, Run, While, offered};
 pub use chords::{combination, only_keys, sequence};
 pub use entry::*;
-pub use lists::{
-    ControlChanged, DisplayChanged, controls_of, display_name, displays_back, file_would_change, hook_title,
-    is_of_rate, named, option_name, told_of_display, told_of_missed,
-};
+pub use lists::{Change, Told, controls_of, display_name, file_would_change, hook_title, told, told_of_missed};
 pub use places::*;
 pub use rules::*;
 pub use search::{
@@ -49,15 +46,16 @@ pub fn of(hub: Hub) -> &'static [Section] {
     hubs::of(hub)
 }
 
-/// What the window itself needs on every page: its colors, how large it is, its corners, how it moves, changes
-/// on trial, and what needs attention.
-const ALWAYS: [Metric; 8] = [
+/// What the window itself needs on every page: its colors, how large it is, its corners, how it moves, the
+/// changes that can be undone or are on trial, the favorites, and what needs attention.
+const ALWAYS: [Metric; 9] = [
     Metric::AppearanceColors,
     Metric::AppearanceTextSize,
     Metric::WindowsRounding,
     Metric::AccessibilityReduceMotion,
     Metric::AccessibilityHighContrast,
-    Metric::AtmosTrials,
+    Metric::AtmosChanges,
+    Metric::AtmosFavorites,
     Metric::DiagnosticsProblems,
     // The menu of the service has its switch.
     Metric::HistoryCollecting,

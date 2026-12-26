@@ -221,7 +221,9 @@ fn home_tells_what_needs_attention() {
     press(&mut rt, "open-sentinel");
     assert_eq!(rt.state.active_hub, Hub::Sentinel);
     let mut rt = of(&units[..1]);
-    rt.state.ignore("services.user a.service: This service failed");
+    let mut known = rt.state.metrics.get(Metric::DiagnosticsProblems).clone();
+    known.rows[0]["ignored"] = json!(true);
+    rt.state.metrics.put(Metric::DiagnosticsProblems, known);
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(told(&rt), is("Nothing needs attention", "1 ignored"));

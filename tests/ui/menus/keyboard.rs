@@ -16,7 +16,7 @@ fn choices_are_entered_at_the_chosen_one() {
     let focused =
         |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path).unwrap_or_default();
     press(&mut rt, "accent-green");
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     asked(&mut rt);
     press(&mut rt, "nav-appearance");
     let mut stops = Vec::new();
@@ -219,12 +219,6 @@ fn choices_that_are_gone_through_are_one_change() {
         assert_eq!(sent(&mut rt, metric), last);
         assert_eq!(rt.state.metrics.text(metric), Some(by[3]));
 
-        assert!(rt.state.go_over(false));
-        assert_eq!(sent(&mut rt, metric), [start], "one step takes all of it back");
-        assert!(!rt.state.go_over(false), "there is more to take back");
-        assert!(rt.state.go_over(true));
-        assert_eq!(sent(&mut rt, metric), [by[3]]);
-
         // One after the other they are changes of their own.
         let mut rt = open();
         for to in &by[..2] {
@@ -232,8 +226,6 @@ fn choices_that_are_gone_through_are_one_change() {
             rest(&mut rt);
             assert_eq!(sent(&mut rt, metric), [*to]);
         }
-        assert!(rt.state.go_over(false));
-        assert_eq!(sent(&mut rt, metric), [by[0]]);
 
         // Leaving the page sets it at once, rather than never.
         let mut rt = open();

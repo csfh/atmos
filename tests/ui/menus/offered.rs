@@ -3,8 +3,8 @@
 use crate::{app, asked, machine, press, reading, settle, texts, with_another_display};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
-use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::{Value as Json, json};
+use rune::Runtime;
+use serde_json::json;
 
 /// A workspace can be kept open once it has a display. Until then its switch does nothing, and says why.
 #[test]
@@ -48,36 +48,16 @@ fn one_display_has_no_pickers() {
     press(&mut rt, "list workspaces.rules 4 switch");
     let release = json!({"op": "actions.run", "key": "workspaces.release", "value": {"workspace": "4"}});
     assert_eq!(asked(&mut rt), release);
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    let kept = json!({"workspace": "4", "display": "eDP-1", "persistent": true});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "workspaces.assign", "value": kept}));
 }
 
-/// Of one display there is nothing to choose, so the switch takes that. Taking it back leaves the workspace
-/// without one, as it was.
+/// Of one display there is nothing to choose, so the switch takes that.
 #[test]
 fn a_workspace_is_kept_open_on_the_only_display() {
     let mut rt = app(machine(Hub::Workspaces), (1040.0, 2000.0));
     rt.on_key = Some(atmos::ui::on_key);
     assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|k| k.ends_with(" locked"))));
-    let run = |action: &str, value: Json| json!({"op": "actions.run", "key": action, "value": value});
     press(&mut rt, "list workspaces.rules 5 switch");
     settle(&mut rt);
     let kept = json!({"workspace": "5", "display": "eDP-1", "persistent": true});
-    assert_eq!(asked(&mut rt), run("workspaces.assign", kept.clone()));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    let undo =
-        |shift| KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, shift, ..Mods::default() } };
-    rt.key(undo(false));
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt), run("workspaces.release", json!({"workspace": "5"})));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
-    rt.state.tell(1.0);
-    let said: Vec<_> = rt.state.toasts.iter().map(|t| t.text.clone()).collect();
-    assert_eq!(said, ["“Keep open when empty” is off again for Workspace 5"]);
-    rt.key(undo(true));
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt), run("workspaces.assign", kept));
+    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "workspaces.assign", "value": kept}));
 }

@@ -13,7 +13,6 @@ import (
 
 func init() {
 	controls{table: "network.controls", action: "network.set_control", every: 5 * time.Second, read: connectionControls}.offer()
-	secure := dropIn{file: "systemd/resolved.conf", section: "Resolve", key: "DNSOverTLS", then: "systemctl reload-or-restart systemd-resolved"}
 	Register(Choice{
 		Name: "network.dns_over_tls", On: Every(5 * time.Second), Keep: NoHistory, Others: true,
 		Find: always("no", "Off", "opportunistic", "When the server has it", "yes", "Always"),
@@ -29,7 +28,7 @@ func init() {
 			}
 			return "", fmt.Errorf("resolvectl doesn't say whether DNS is encrypted")
 		},
-		Write: secure.write,
+		Write: secureNames.write,
 	})
 	Register(Text{Name: "network.link", On: Every(10 * time.Second), Keep: NoHistory, Read: linkSpeed})
 }

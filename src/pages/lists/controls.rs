@@ -33,7 +33,6 @@ struct Control {
     #[serde(default)]
     unit: String,
     locked: Option<String>,
-    trial: bool,
 }
 
 /// Their tables, what sets one of each, and the page it is on.
@@ -53,68 +52,11 @@ pub fn controls_of(action: Action) -> Option<(Hub, Metric)> {
     TABLES.iter().find(|(_, set, _)| *set == action).map(|(table, _, hub)| (*hub, *table))
 }
 
-/// What the log says of one: `Logitech BRIO, zoom: 100% → 150%`, as the control, its device, and the change.
-pub(super) fn told_of_control(text: &str) -> Option<(String, &str, &str)> {
-    let (of, change) = text.rsplit_once(": ")?;
-    let (device, control) = of.rsplit_once(", ")?;
-    Some((capital(control), device, change))
-}
-
-/// A control that was changed: what it was before the first change, and what the last one made it, both as the log
-/// has it. `back` is what its action takes to set it back, as JSON.
-#[derive(Deserialize)]
-pub struct ControlChanged {
-    name: String,
-    of: String,
-    was: String,
-    now: String,
-    #[serde(default)]
-    back: String,
-}
-
-impl ControlChanged {
-    pub fn action(&self) -> Option<Action> {
-        Action::from_name(&self.name).filter(|action| controls_of(*action).is_some())
-    }
-
-    /// The id of the control, and the value that it had.
-    pub fn args(&self) -> Option<(String, String)> {
-        #[derive(Deserialize)]
-        struct Args {
-            id: String,
-            to: String,
-        }
-        serde_json::from_str::<Args>(&self.back).ok().map(|args| (args.id, args.to))
-    }
-
-    /// What sets it back if it still is as it was made, with what to say of that and whether it is on trial then.
-    /// Or why it can't be set back. `rows` are those of its table.
-    pub fn back(&self, rows: &[serde_json::Value]) -> Option<Result<(String, Call, bool), String>> {
-        let (action, (id, to)) = (self.action()?, self.args()?);
-        let what = match self.of.rsplit_once(", ") {
-            Some((device, control)) => format!("the {control} of {device}"),
-            None => self.of.clone(),
-        };
-        let row = rows.iter().find(|row| row["id"] == *id).and_then(|row| Control::deserialize(row).ok());
-        let Some(control) = row else {
-            return Some(Err(format!("{} is not there, so it can't be set back to {}.", capital(&what), self.was)));
-        };
-        if !control.is_near(&self.now) || control.value == to || self.was == self.now {
-            return None;
-        }
-        if let Some(first) = &control.locked {
-            return Some(Err(format!("{} can't be set back to {}: {first}.", capital(&what), self.was)));
-        }
-        let call = Call::new(action).with("id", id).with("to", to);
-        Some(Ok((format!("set {what} back from {} to {}", control.shown(), self.was), call, control.trial)))
-    }
-}
-
 fn controls(s: &AppState, table: Metric) -> Vec<Entry> {
-    let Some((_, set, hub)) = TABLES.iter().find(|(of, ..)| *of == table).copied() else { return Vec::new() };
+    let Some((_, set, _)) = TABLES.iter().find(|(of, ..)| *of == table).copied() else { return Vec::new() };
     let read = |row: &serde_json::Value| Control::deserialize(row).ok();
     let all: Vec<Control> = s.metrics.get(table).rows.iter().filter_map(read).collect();
-    let mut rows: Vec<Entry> = all.iter().map(|c| c.entry(table, set, hub)).collect();
+    let mut rows: Vec<Entry> = all.iter().map(|c| c.entry(table, set)).collect();
     let mut groups: Vec<(usize, &str, &str)> = Vec::new();
     for (i, c) in all.iter().enumerate() {
         if groups.last().is_none_or(|(_, device, _)| *device != c.device) {
@@ -138,7 +80,7 @@ impl Control {
         self.options.lines().filter_map(option).collect()
     }
 
-    /// Its value, as the log has it.
+    /// Its value in words.
     fn shown(&self) -> String {
         match &*self.kind {
             "choice" => {
@@ -150,16 +92,7 @@ impl Control {
         }
     }
 
-    /// Whether it is at a value that the log has. A device may round what it is given.
-    fn is_near(&self, logged: &str) -> bool {
-        let number = |text: &str| text.strip_suffix(&*self.unit).and_then(|v| v.parse::<f64>().ok());
-        match (&*self.kind, number(&self.shown()), number(logged)) {
-            ("level", Some(now), Some(then)) => (now - then).abs() <= self.step,
-            _ => self.shown() == logged,
-        }
-    }
-
-    fn entry(&self, table: Metric, set: Action, hub: Hub) -> Entry {
+    fn entry(&self, table: Metric, set: Action) -> Entry {
         let call = Call::new(set).with("id", &*self.id);
         let entry = Entry::new(&*self.id, &*self.label).apart(&*self.title);
         if let Some(first) = &self.locked {
@@ -172,8 +105,6 @@ impl Control {
                 now: self.value.clone(),
                 options: self.options(),
                 choose: Rc::new(move |value| call.clone().with("to", value)),
-                // What is on trial has a way back of its own.
-                goes_back: !self.trial,
             }),
             "level" => {
                 let own = Own {
@@ -181,7 +112,6 @@ impl Control {
                     unit: self.unit.clone(),
                     name: format!("{} of {}", self.label, self.title),
                     set,
-                    hub,
                 };
                 let lever = Lever { own: Some(Rc::new(own)), ..Lever::of(table, &self.id) };
                 let slide = Slide { label: "", lever, value: self.value.parse().ok(), none: "", mute: None };

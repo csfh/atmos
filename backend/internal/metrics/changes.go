@@ -8,36 +8,28 @@ import (
 
 func init() {
 	Register(Table{
-		Name: "atmos.trials", On: Trials, Key: "name",
-		Columns: []Column{TextColumn("name"), NumberColumn("until", Moment), TextColumn("change").Optional()},
-		Read:    (*Host).Trials,
-	})
-	Register(Table{
 		Name: "atmos.changes", On: Log, Key: "id",
 		Columns: []Column{
-			TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(), TextColumn("name"),
-			TextColumn("was").Optional(), TextColumn("now"),
+			TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(),
+			// The setting or the action, which of several things that changed, and that thing as the action takes it.
+			TextColumn("name"), TextColumn("of").Optional(), TextColumn("item").Optional(),
+			TextColumn("was").Optional(), TextColumn("now").Optional(),
 			// What they were called where they were chosen, if that is something else.
 			TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
-			// Whether atmos.undo can take it back.
-			FlagColumn("undo").Optional(),
+			// Those that an action changed, with spaces between them.
+			TextColumn("settings").Optional(),
+			// Whether it was undone, and what can be done with it. "undo" or "redo" is next for the one that is
+			// undone or made again when nobody says which.
+			FlagColumn("undone").Optional(), FlagColumn("undo").Optional(), FlagColumn("redo").Optional(), TextColumn("next").Optional(),
+			// When it is undone unless somebody keeps it.
+			NumberColumn("until", Moment).Optional(),
 		},
-		Read: changeLog,
+		Read: func(h *Host) ([]Row, error) {
+			rows, err := h.Journal()
+			dated(h, rows)
+			return rows, err
+		},
 	})
-	Offer(Action{Name: "atmos.undo", Takes: []Column{TextColumn("id")}, Run: func(h *Host, a Args) (string, error) {
-		return "", h.Revert(a.Text("id"))
-	}})
-	// It lists what it would do, and asks.
-	Offer(Action{Name: "atmos.reset", Run: func(h *Host, _ Args) (string, error) {
-		return "Continue in the terminal window that opens.", inTerminal(h, "atmos reset")
-	}})
-}
-
-// changeLog is the log, with the date and time of each on the clock of this machine.
-func changeLog(h *Host) ([]Row, error) {
-	rows, err := h.Log()
-	dated(h, rows)
-	return rows, err
 }
 
 // dated adds to each row when it was.
@@ -58,13 +50,43 @@ func timeZone(h *Host) *time.Location {
 	return time.UTC
 }
 
-// switched is what was switched, for the log.
-func switched(what string, a Args) string {
-	if a.Flag("on") {
-		return what + ": On"
-	}
-	return what + ": Off"
+// named is what only has a name, and can't be taken back.
+func named(name func(*Host, Args) string) func(*Host, Args) (Effect, error) {
+	return func(h *Host, a Args) (Effect, error) { return Effect{Of: name(h, a)}, nil }
 }
 
-// switchedBack is what undoes switching something on or off.
-func switchedBack(_ *Host, a Args) Args { return a.With("on", !a.Flag("on")) }
+// given is the name that an action was given for this.
+func given(argument string) func(*Host, Args) string {
+	return func(_ *Host, a Args) string { return a.Text(argument) }
+}
+
+// turned is what an action does that turns a thing on or off, or nothing if it is so already. known is whether it
+// can be told how it is now.
+func turned(action, of string, now, known bool, a Args) Effect {
+	on := a.Flag("on")
+	if known && now == on {
+		return Effect{}
+	}
+	words := map[bool]string{true: "On", false: "Off"}
+	return Effect{Of: of, Was: words[!on], Now: words[on], Undo: Back(action, a.With("on", !on))}
+}
+
+// flips is turned for one that has a row, by the column that names it and the one that says whether it is on.
+func flips(action, key, column string, rows func(*Host) ([]Row, error)) func(*Host, Args) (Effect, error) {
+	return func(h *Host, a Args) (Effect, error) {
+		all, _ := rows(h) // the action itself says what is wrong
+		row := rowOf(all, key, a.Text(key))
+		now, known := row[column].(bool)
+		return turned(action, called(all, key, a.Text(key)), now, known, a), nil
+	}
+}
+
+// rowOf is the row with this key, or nil.
+func rowOf(rows []Row, column, key string) Row {
+	for _, row := range rows {
+		if row[column] == key {
+			return row
+		}
+	}
+	return nil
+}

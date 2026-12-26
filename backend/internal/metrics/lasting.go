@@ -94,6 +94,12 @@ type dropIn struct {
 }
 
 // ours is read after all others.
+var (
+	logSize     = dropIn{file: "systemd/journald.conf", section: "Journal", key: "SystemMaxUse", then: "systemctl reload systemd-journald"}
+	swapFormat  = dropIn{file: "systemd/zram-generator.conf", section: "zram0", key: "compression-algorithm"}
+	secureNames = dropIn{file: "systemd/resolved.conf", section: "Resolve", key: "DNSOverTLS", then: "systemctl reload-or-restart systemd-resolved"}
+)
+
 func (d dropIn) ours() string { return "/etc/" + d.file + ".d/zz-atmos.conf" }
 
 func (d dropIn) read(h *Host) (string, error) {

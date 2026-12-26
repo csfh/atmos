@@ -42,11 +42,11 @@ func TestADutyFollowsItsSettings(t *testing.T) {
 			}}})
 		}()
 		time.Sleep(10 * time.Second)
-		if err := e.Set("test.times", 2.0); err != nil {
+		if err := put(e, "test.times", 2.0); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(10 * time.Second)
-		if err := e.Set("test.times", 3.0); err != nil {
+		if err := put(e, "test.times", 3.0); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(tryAgain + 10*time.Second) // so it is tried twice

@@ -104,13 +104,16 @@ func init() {
 	})
 	Offer(Action{
 		Name: "appearance.add_wallpaper", Takes: []Column{TextColumn("file")},
-		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
-		Run:  func(h *Host, a Args) (string, error) { return "", addWallpaper(h, a.Text("file")) },
+		// Its file stays in the list, for whoever wants it again.
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: pictureName(a.Text("file")), Settings: []string{"appearance.wallpaper"}}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", addWallpaper(h, a.Text("file")) },
 	})
 	Offer(Action{
 		Name: "appearance.remove_wallpaper", Takes: []Column{TextColumn("file")},
-		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
-		Run:  func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
+		Changes: named(pictureGiven),
+		Run:     func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
 	})
 	// The same ones to look at.
 	Register(Table{
@@ -478,6 +481,9 @@ func showable(file string) bool {
 }
 
 var pictureNumber = regexp.MustCompile(`^\d+-`)
+
+// pictureGiven is the name of the one that an action was given.
+func pictureGiven(_ *Host, a Args) string { return pictureName(a.Text("file")) }
 
 func pictureName(file string) string {
 	name := strings.TrimSuffix(path.Base(file), path.Ext(file))

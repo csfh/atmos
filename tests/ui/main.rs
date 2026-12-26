@@ -92,6 +92,8 @@ fn machine(hub: Hub) -> AppState {
         reading["at"] = json!(1);
         s.metrics.put(Metric::from_name(&name).unwrap(), serde_json::from_value(reading).unwrap());
     }
+    // It has no history, and nothing to say of whether that is written.
+    s.metrics.put(Metric::HistoryCollecting, single(State::Ok, Value::Flag(true)));
     text_size(&mut s, 12.0);
     s
 }
@@ -143,11 +145,31 @@ fn long_reason() -> String {
     format!("couldn't write /home/user/{}report.txt: no space left on device", "a-long-folder/".repeat(12))
 }
 
-/// Puts a change of the keyboard layout on trial.
+/// Now, as atmosd tells the time.
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64
+}
+
+/// What was changed, the latest first, each with what `row` says of it.
+fn put_changes(s: &mut AppState, rows: impl IntoIterator<Item = Json>) {
+    let whole = |mut row: Json| {
+        let at = json!(now());
+        row.as_object_mut().unwrap().entry("at").or_insert(at);
+        row
+    };
+    let rows = rows.into_iter().map(whole).collect();
+    s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+}
+
+/// What atmosd answers once a change was made, undone or made again.
+fn done(said: &str, mut change: Json) -> atmos::metrics::Done {
+    change.as_object_mut().unwrap().entry("at").or_insert(json!(1.0));
+    atmos::metrics::Done { said: said.into(), change: serde_json::from_value(change).unwrap() }
+}
+
+/// Puts a change of the keyboard layout on trial. Its id is 1.
 fn on_trial(s: &mut AppState) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as f64;
-    let trial = json!({"state": "ok", "at": 1, "rows": [{"name": "input.layout", "until": now + 20_000.0}]});
-    s.metrics.put(Metric::AtmosTrials, serde_json::from_value(trial).unwrap());
+    put_changes(s, [json!({"id": "1", "name": "input.layout", "undo": true, "until": now() + 20_000.0})]);
 }
 
 /// What a screen reader is given: every node with whether changes to it are announced, which goes

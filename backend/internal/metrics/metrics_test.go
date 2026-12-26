@@ -54,9 +54,6 @@ func TestEveryMetricReadsItsFixture(t *testing.T) {
 	}
 	now := time.UnixMilli(1_800_000_000_000)
 	before, after := metric.NewHost(machine(t, "before"), now), metric.NewHost(machine(t, "before", "after"), now.Add(time.Second))
-	for _, h := range []*metric.Host{before, after} {
-		h.SetCollecting(func() (bool, error) { return true, nil })
-	}
 	got := map[string]expectation{}
 	for _, m := range metric.All() {
 		r, err := m.Replay(before, after)
@@ -976,9 +973,10 @@ func TestArrange(t *testing.T) {
 	if err := os.WriteFile(file, text, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := "Displays: DP-1=1440x0 eDP-1=0x0 → DP-1=0x-960 eDP-1=1080x0"
-	if got := rearranged(metric.NewHost(root, time.Now()), "eDP-1=1080x0 DP-1=0x-960"); got != want {
-		t.Errorf("it logs %q, not %q", got, want)
+	want := ": DP-1=1440x0 eDP-1=0x0 → DP-1=0x-960 eDP-1=1080x0 (on trial)"
+	does, _, err := effect(metric.NewHost(root, time.Now()), "displays.arrange", args{"layout": "eDP-1=1080x0 DP-1=0x-960"})
+	if toldOf(does) != want || err != nil {
+		t.Errorf("it says that it changes %q, not %q, %v", toldOf(does), want, err)
 	}
 	for to, want := range map[string]string{
 		"eDP-1=0x0 DP-1=1440x0":           "",

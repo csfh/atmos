@@ -11,7 +11,7 @@ import (
 )
 
 func init() {
-	Offer(Action{Name: "apps.add_terminal", Queue: "apps", Takes: []Column{TextColumn("name"), TextColumn("command")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: addTerminalApp})
+	Offer(Action{Name: "apps.add_terminal", Queue: "apps", Takes: []Column{TextColumn("name"), TextColumn("command")}, Changes: addsApp, Run: addTerminalApp})
 }
 
 // addTerminalApp has Omarchy make a launcher that runs a command in a terminal window.

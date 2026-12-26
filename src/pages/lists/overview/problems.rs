@@ -5,9 +5,21 @@ use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric};
 use crate::pages::lists::device::{show_usage, volume, volumes};
 use crate::pages::lists::services::{mends, service_title};
 use crate::pages::lists::{entries, joined, storage};
-use crate::pages::{Button, Does, Entry, Mark, label};
+use crate::pages::{Button, Entry, Mark, label};
 use crate::state::AppState;
 use crate::ui::kit::{capital, sentence};
+
+/// What a problem is about.
+pub(in crate::pages::lists) fn troubled(name: &str) -> String {
+    match name.split_once(' ') {
+        Some(("services.system" | "services.user", service)) => service_title(service),
+        Some(("disk", path)) if path.starts_with('/') => format!("Disks: {}", volume(path)),
+        Some(("disk", disk)) => format!("Disks: {disk}"),
+        Some(("Hyprland", place)) => configured(place),
+        Some(_) => name.into(),
+        None => setting(name),
+    }
+}
 
 /// What is wrong. What is ignored comes last, and quietly.
 pub fn problems(s: &AppState) -> Vec<Entry> {
@@ -20,16 +32,9 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             Some((table, name)) => Metric::from_name(table).map(|table| (table, service_title(name))),
             None => Metric::from_name(&r.name).map(|metric| (metric, String::new())),
         };
-        let title = match r.name.split_once(' ') {
-            Some(("services.system" | "services.user", service)) => service_title(service),
-            Some(("disk", path)) if path.starts_with('/') => format!("Disks: {}", volume(path)),
-            Some(("disk", disk)) => format!("Disks: {disk}"),
-            Some(("Hyprland", place)) => configured(place),
-            Some(_) => r.name.clone(),
-            None => setting(&r.name),
-        };
-        let key = crate::pages::problem_key(&r.name, &r.reason);
-        let ignored = s.prefs.ignores(&key);
+        let title = troubled(&r.name);
+        let ignored = r.ignored == Some(true);
+        let ignore = Call::new(Action::DiagnosticsIgnore).with("name", &*r.name).with("on", !ignored);
         let row = r.name.split_once(' ').map(|(_, row)| row);
         let leads = leads.and_then(|(metric, sought)| {
             let mut home = crate::pages::home_of(metric)?;
@@ -68,17 +73,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         if !lasts {
             return entry;
         }
-        let entry = entry.button(Button {
-            label: if ignored { "Stop ignoring" } else { "Ignore" }.into(),
-            does: Does::Ignore(key),
-            confirm: None,
-            tells: String::new(),
-            of: "",
-            title: None,
-            fields: Vec::new(),
-            asks: None,
-            danger: false,
-        });
+        let entry = entry.button(Button::run(if ignored { "Stop ignoring" } else { "Ignore" }, ignore));
         // In the user's own files. Once one is saved, Hyprland reads it again.
         match r.file {
             Some(file) => entry.button(Button::run("Edit", Call::new(Action::DiagnosticsEdit).with("file", file))),

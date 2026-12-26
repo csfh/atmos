@@ -173,8 +173,7 @@ impl List {
         let Some(table) = self.table().filter(|&table| self.kept && s.metrics.held(table).is_some()) else {
             return make();
         };
-        let named = if table == Metric::AtmosChanges { &s.logged[..] } else { &[] };
-        let of = || self.metrics.iter().chain(named).map(|&metric| s.metrics.held(metric));
+        let of = || self.metrics.iter().map(|&metric| s.metrics.held(metric));
         if let Some((from, all, was)) = s.made.borrow().get(&table)
             && from
                 .iter()

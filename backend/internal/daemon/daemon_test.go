@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -157,6 +158,10 @@ func TestRequests(t *testing.T) {
 	if got["id"] != 7.0 || reading["state"] != "ok" {
 		t.Fatalf("get gave %v", got)
 	}
+	list := c.reply(t, `{"op":"metrics.list"}`)["result"].(map[string]any)["metrics"].([]any)
+	if one := list[0].(map[string]any); one["name"] != "a.b" || one["kind"] != "timeseries" || one["unit"] != "count" || one["writable"] != false {
+		t.Errorf("the list has %v", list)
+	}
 	if got := c.reply(t, `{"op":"metrics.refresh"}`); got["ok"] != true {
 		t.Fatalf("refresh gave %v", got)
 	}
@@ -165,6 +170,7 @@ func TestRequests(t *testing.T) {
 		`{"op":"metrics.watch","names":["a.b","x.y"]}`:   "bad_request",
 		`{"op":"metrics.history","names":["a.b"]}`:       "unavailable",
 		`{"op":"settings.set","key":"gapsIn","value":1}`: "bad_request",
+		`{"op":"actions.run","key":"x.y","value":[1]}`:   "bad_request",
 		`"nonsense"`: "bad_request",
 	} {
 		if got := c.reply(t, body); got["ok"] != false || got["error"].(map[string]any)["code"] != code {
@@ -292,7 +298,7 @@ func TestItStopsWhenAsked(t *testing.T) {
 	}
 }
 
-func TestHistoryIsServedAndPaused(t *testing.T) {
+func TestHistoryIsServed(t *testing.T) {
 	m := metric.Metric{Name: "a.b", Kind: metric.KindTimeseries, Unit: metric.Count, When: metric.Every(5 * time.Millisecond),
 		Keep: metric.Record(20*time.Millisecond, time.Hour), Read: metric.One(func(*metric.Host) (float64, error) { return 7, nil })}
 	store, err := metric.OpenStore(t.TempDir(), []metric.Metric{m})
@@ -310,15 +316,6 @@ func TestHistoryIsServedAndPaused(t *testing.T) {
 	history := c.reply(t, ask)["result"].(map[string]any)["history"].(map[string]any)
 	if history["name"] != "a.b" || history["points"] == nil {
 		t.Errorf("history gave %v", history)
-	}
-	if got := c.reply(t, `{"op":"metrics.collect","value":false}`); got["ok"] != true {
-		t.Errorf("pausing gave %v", got)
-	}
-	if on, err := store.Collecting(); on || err != nil {
-		t.Errorf("collecting is %v, %v", on, err)
-	}
-	if got := c.reply(t, `{"op":"metrics.collect"}`); got["ok"] != false {
-		t.Errorf("no value gave %v", got)
 	}
 }
 
@@ -366,6 +363,13 @@ func setting(on *atomic.Bool, fail error) metric.Metric {
 	})
 }
 
+// change is the change that an answer tells of.
+func change(answer map[string]any) map[string]any {
+	result, _ := answer["result"].(map[string]any)
+	made, _ := result["change"].(map[string]any)
+	return made
+}
+
 func TestAChangeIsAnsweredAndTakenBackWhenItStops(t *testing.T) {
 	var on atomic.Bool
 	socket, _, ended := start(t, &Daemon{Metrics: []metric.Metric{setting(&on, nil)}}, 0)
@@ -373,15 +377,23 @@ func TestAChangeIsAnsweredAndTakenBackWhenItStops(t *testing.T) {
 	if got := c.reply(t, `{"id":4,"op":"metrics.set","key":"a.switch","value":"yes"}`); got["ok"] != false {
 		t.Errorf("text for a switch gave %v", got)
 	}
-	if got := c.reply(t, `{"id":5,"op":"metrics.set","key":"a.switch","value":true}`); got["ok"] != true || got["id"] != 5.0 || !on.Load() {
+	got := c.reply(t, `{"id":5,"op":"metrics.set","key":"a.switch","value":true}`)
+	if made := change(got); got["ok"] != true || got["id"] != 5.0 || made["was"] != "false" || made["now"] != "true" || made["until"] == nil || !on.Load() {
 		t.Errorf("setting gave %v", got)
 	}
-	if got := c.reply(t, `{"op":"trials.keep","key":"a.switch"}`); got["ok"] != true {
+	if got := change(c.reply(t, `{"op":"changes.keep","key":"1"}`)); got["id"] != "1" || got["until"] != nil {
 		t.Errorf("keeping gave %v", got)
 	}
-	if got := c.reply(t, `{"op":"trials.undo","key":"a.switch"}`); got["ok"] != false {
-		t.Errorf("undoing what was kept gave %v", got)
+	if got := c.reply(t, `{"op":"changes.keep"}`); got["ok"] != false {
+		t.Errorf("keeping it again gave %v", got)
 	}
+	if got := change(c.reply(t, `{"op":"changes.undo"}`)); got["undone"] != true || got["next"] != "redo" || on.Load() {
+		t.Errorf("undoing gave %v", got)
+	}
+	if got := change(c.reply(t, `{"op":"changes.redo","key":"1"}`)); got["undone"] != nil || got["until"] == nil || !on.Load() {
+		t.Errorf("redoing gave %v", got)
+	}
+	c.reply(t, `{"op":"changes.keep"}`)
 	c.reply(t, `{"op":"metrics.set","key":"a.switch","value":false}`)
 	c.reply(t, `{"op":"daemon.stop"}`)
 	if err := ends(t, ended); err != nil {
@@ -389,6 +401,36 @@ func TestAChangeIsAnsweredAndTakenBackWhenItStops(t *testing.T) {
 	}
 	if !on.Load() {
 		t.Error("a change nobody kept outlived atmosd")
+	}
+}
+
+// Undone at once, it is the change that was asked for just before, and not the one before that.
+func TestUndoingWaitsForTheChangeBefore(t *testing.T) {
+	level := 1.0
+	var mu sync.Mutex
+	slow := metric.New(metric.Level{
+		Name: "a.level", Unit: metric.Percent, Max: 100, Step: 1, On: metric.Every(time.Hour), Keep: metric.NoHistory,
+		Read: func(*metric.Host) (float64, error) { mu.Lock(); defer mu.Unlock(); return level, nil },
+		Write: func(_ *metric.Host, v float64) error {
+			time.Sleep(50 * time.Millisecond)
+			mu.Lock()
+			defer mu.Unlock()
+			level = v
+			return nil
+		},
+	})
+	socket, _, _ := start(t, &Daemon{Metrics: []metric.Metric{slow}}, 0)
+	c := dial(t, socket)
+	c.next(t) // the greeting
+	c.ask(t, `{"id":1,"op":"metrics.set","key":"a.level","value":7}`)
+	c.ask(t, `{"id":2,"op":"changes.undo"}`)
+	c.ask(t, `{"id":3,"op":"changes.redo"}`)
+	for id := 1.0; id <= 3; id++ {
+		got := c.next(t)
+		made := change(got)
+		if got["id"] != id || made["was"] != "1" || made["now"] != "7" || (made["undone"] == true) != (id == 2) {
+			t.Errorf("answer %v is %v", id, got)
+		}
 	}
 }
 

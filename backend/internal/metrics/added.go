@@ -69,8 +69,8 @@ func (a addable) offer(add, update, remove, column string, slug func(string) str
 	}})
 	Offer(Action{
 		Name: remove, Queue: a.many, Takes: []Column{TextColumn(column)},
-		Logs: func(_ *Host, given Args) string { return titled(given.Text(column)) },
-		Run:  func(h *Host, given Args) (string, error) { return "", a.remove(h, slug(given.Text(column))) },
+		Changes: named(func(_ *Host, given Args) string { return titled(given.Text(column)) }),
+		Run:     func(h *Host, given Args) (string, error) { return "", a.remove(h, slug(given.Text(column))) },
 	})
 }
 

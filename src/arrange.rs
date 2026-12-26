@@ -65,18 +65,6 @@ fn spots(layout: &str) -> Option<BTreeMap<&str, [i32; 2]>> {
     layout.split(' ').map(|part| part.split_once('=').and_then(|(name, at)| Some((name, spot(at)?)))).collect()
 }
 
-/// Whether the displays are arranged like this. None if they are not the same ones.
-pub fn is(layout: &str, all: &[DisplaysConnectedRow]) -> Option<bool> {
-    let (spots, now) = (spots(layout)?, screens(all));
-    let same = spots.len() == now.len() && now.iter().all(|s| spots.contains_key(s.name.as_str()));
-    same.then(|| now.iter().all(|s| spots[s.name.as_str()] == [s.x, s.y]))
-}
-
-/// Asks for a layout that was logged.
-pub fn again(layout: &str) -> Call {
-    Call::new(Action::DisplaysArrange).with("layout", layout)
-}
-
 /// An arrangement in words: `Dell left of Built-in display`.
 pub fn told(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
     let spots = spots(layout)?;
@@ -95,13 +83,6 @@ pub fn told(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
     };
     let listed = || spots.keys().map(|of| name(of)).collect::<Vec<_>>().join(", ");
     Some(along(0, " left of ").or_else(|| along(1, " above ")).unwrap_or_else(listed))
-}
-
-/// What the log says about a new arrangement, `Displays: eDP-1=0x0 DP-1=1440x0 → …`, in words.
-pub fn told_change(change: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
-    let (was, now) = change.strip_prefix("Displays: ")?.split_once(" → ")?;
-    let (was, now) = (told(was, all)?, told(now, all)?);
-    Some(if was == now { format!("{now}, moved along") } else { format!("{was} → {now}") })
 }
 
 /// The corners around all of them: left, top, right and bottom.

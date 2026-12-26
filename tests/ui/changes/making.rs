@@ -1,9 +1,10 @@
 //! Making a change, and how it went.
 
 use crate::{
-    announced, app, asked, key, machine, plain, press, reading, rect_of, settle, single, spoken, texts, write,
+    announced, app, asked, key, machine, plain, press, put_changes, reading, rect_of, settle, single, spoken, texts,
+    write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Done, Metric, Reading, State, Turn, Value};
 use atmos::state::Toast;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -87,7 +88,7 @@ fn a_service_says_why_it_failed() {
     press(&mut rt, "list services.user a.service button 1");
     assert_eq!(asked(&mut rt)["key"], "services.start");
     assert!(!says(&rt), "it is no news any more");
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     put(&mut rt, "running");
     assert!(!says(&rt), "it came back");
 }
@@ -123,9 +124,9 @@ fn a_change_starts_from_what_is_there() {
     assert!(rt.state.typed("dialog-name").is_empty() && rt.state.typed("dialog-value").is_empty());
 }
 
-/// What Git isn't told yet says so, starts from nothing, and goes back to that.
+/// What Git isn't told yet says so, and starts from nothing.
 #[test]
-fn a_name_for_git_is_set_and_taken_back() {
+fn a_name_for_git_is_set() {
     let mut s = machine(Hub::Accounts);
     s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
     let mut rt = app(s, (1040.0, 1400.0));
@@ -138,13 +139,11 @@ fn a_name_for_git_is_set_and_taken_back() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(asked(&mut rt)["value"], json!("Ann"));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text("Ann".into())));
     rt.invalidate();
     settle(&mut rt);
     assert_eq!((says(&rt, "Not set"), says(&rt, "Ann")), (0, 1), "{:?}", texts(&rt));
-    press(&mut rt, "take-back");
-    assert_eq!(asked(&mut rt)["value"], json!(""));
 }
 
 /// The weather goes by a place that one types, or by none, which is told as what it means.
@@ -162,7 +161,7 @@ fn the_place_of_the_weather_may_be_left_empty() {
     settle(&mut rt);
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "bar.weather_location", "value": ""}));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.metrics.put(Metric::BarWeatherLocation, single(State::Ok, Value::Text(String::new())));
     rt.invalidate();
     settle(&mut rt);
@@ -180,16 +179,15 @@ fn the_place_of_the_weather_may_be_left_empty() {
 #[test]
 fn a_button_that_is_done_keeps_no_tip() {
     let mut rt = app(machine(Hub::Security), (1040.0, 900.0));
-    let set = |rt: &mut Runtime<AppState>, metric: Metric, id: u32| {
-        let on = rt.state.metrics.flag(metric).unwrap();
-        rt.state.metrics.set(metric, Value::Flag(!on));
-        rt.state.metrics.answer(1_000_000 + id, Ok(String::new()));
+    rt.poll = Some(atmos::live::poll);
+    let row = |id: u32, name: &str, next: &str| json!({"id": id.to_string(), "name": name, "was": "true", "now": "false", next: true, "next": next});
+    let lists = |rt: &mut Runtime<AppState>, rows: Vec<Json>| {
+        put_changes(&mut rt.state, rows);
         rt.invalidate();
         settle(rt);
     };
     let tip = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
-    set(&mut rt, Metric::SecurityFirewall, 1);
-    set(&mut rt, Metric::SecuritySshServer, 2);
+    lists(&mut rt, vec![row(2, "security.ssh_server", "undo"), row(1, "security.firewall", "undone")]);
     let (x, y) = rt.find("take-back").unwrap();
     rt.pointer_move(x, y);
     for _ in 0..90 {
@@ -197,14 +195,12 @@ fn a_button_that_is_done_keeps_no_tip() {
     }
     assert!(tip(&rt, "Undo: SSH server"), "{:?}", texts(&rt));
     press(&mut rt, "take-back");
-    rt.state.metrics.answer(1_000_003, Ok(String::new()));
-    rt.invalidate();
-    settle(&mut rt);
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    lists(&mut rt, vec![row(2, "security.ssh_server", "redo"), row(1, "security.firewall", "undo")]);
     assert!(tip(&rt, "Undo: Firewall"), "it doesn't say what is next");
     press(&mut rt, "take-back");
-    rt.state.metrics.answer(1_000_004, Ok(String::new()));
-    rt.invalidate();
-    settle(&mut rt);
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
+    lists(&mut rt, vec![row(1, "security.firewall", "redo")]);
     assert_eq!(rt.state.tip, None);
     let (x, y) = rt.find("make-again").unwrap();
     rt.pointer_move(x, y);
@@ -214,7 +210,7 @@ fn a_button_that_is_done_keeps_no_tip() {
 }
 
 /// Closing the prompt for the password calls a change off. That is no failure to tell of: a switch goes
-/// back, a dialog keeps what was typed, and taking a change back is still to be done.
+/// back, a dialog keeps what was typed, and a change that was to be undone still can be.
 #[test]
 fn what_is_called_off_did_not_fail() {
     let called_off = |rt: &mut Runtime<AppState>, id: u32| {
@@ -244,14 +240,15 @@ fn what_is_called_off_did_not_fail() {
     assert_eq!(texts(&rt), before);
     assert_eq!(undo(&mut rt), 0, "there is nothing to take back");
 
-    // Taking one back, from another page.
-    rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    // Undoing one, from another page.
+    let row =
+        json!({"id": "1", "name": "security.firewall", "was": "true", "now": "false", "undo": true, "next": "undo"});
+    put_changes(&mut rt.state, [row]);
     rt.state.open(Hub::Sound);
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(undo(&mut rt), 1);
-    called_off(&mut rt, 3);
+    called_off(&mut rt, 2);
     assert!(rt.state.toasts.is_empty(), "{:?}", rt.state.toasts);
     assert_eq!(undo(&mut rt), 1, "it can't be tried again");
 
@@ -391,14 +388,13 @@ fn turning_off_the_login_screen_asks_first() {
     press(&mut rt, "dialog-accept");
     let sent = asked(&mut rt);
     assert_eq!((&sent["key"], &sent["value"]["name"]), (&json!("services.disable"), &json!("greetd.service")));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
+    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.metrics.put(Metric::ServicesSystem, table(false));
     rt.invalidate();
     settle(&mut rt);
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt)["key"], "services.enable", "it can be taken back");
-    rt.state.metrics.answer(1_000_002, Ok(String::new()));
+    press(&mut rt, SWITCH);
+    assert_eq!(asked(&mut rt)["key"], "services.enable", "turning it on is no trouble");
+    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     settle(&mut rt);
 
     // It is on now, although its row hasn't been read again. That asks just the same.
@@ -406,13 +402,6 @@ fn turning_off_the_login_screen_asks_first() {
     assert!(asks(&rt) && rt.state.metrics.unsent.is_empty());
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt)["key"], "services.disable");
-    rt.state.metrics.answer(1_000_003, Ok(String::new()));
-    settle(&mut rt);
-
-    // Turning it on is no trouble.
-    press(&mut rt, SWITCH);
-    assert!(!asks(&rt));
-    assert_eq!(asked(&mut rt)["key"], "services.enable");
 }
 
 /// The switch of a row moves as it is flipped, not only once that is done, and can be flipped back meanwhile. It
@@ -451,7 +440,7 @@ fn a_switch_of_a_row_moves_at_once() {
             settle(rt);
             asked(rt)
         };
-        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<String, String>| {
+        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
             rt.state.metrics.answer(id, answer);
             rt.invalidate();
             settle(rt);
@@ -464,14 +453,14 @@ fn a_switch_of_a_row_moves_at_once() {
         assert_ne!(there, back, "{list}");
         assert_eq!(flip(&mut rt), there, "{list}");
         // What was asked for before is done, and the row may have been read in between.
-        answer(&mut rt, 1_000_001, Ok(String::new()));
-        answer(&mut rt, 1_000_002, Ok(String::new()));
+        answer(&mut rt, 1_000_001, Ok(Default::default()));
+        answer(&mut rt, 1_000_002, Ok(Default::default()));
         assert_eq!(on(&rt), !was, "{list}");
         answer(&mut rt, 1_000_003, Err("it broke".into()));
         assert_eq!(on(&rt), was, "{list} doesn't tell that it failed");
 
         assert_eq!(flip(&mut rt), there, "{list}");
-        answer(&mut rt, 1_000_004, Ok(String::new()));
+        answer(&mut rt, 1_000_004, Ok(Default::default()));
         assert_eq!(on(&rt), !was, "{list} goes back before its row is read again");
         waits.push((list, rt, was, switch.label.clone().unwrap()));
     }
@@ -524,7 +513,7 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
             press(rt, &key);
             (was, name, asked(rt))
         };
-        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<String, String>| {
+        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
             rt.state.metrics.answer(id, answer);
             rt.invalidate();
             settle(rt);
@@ -537,15 +526,16 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
         let (_, chosen, _) = other(&mut rt);
         let (before, again, _) = other(&mut rt);
         assert_eq!((&before, shown(&rt)), (&chosen, again.clone()), "{picker} can't be used again");
-        answer(&mut rt, 1_000_002, Ok(String::new()));
-        answer(&mut rt, 1_000_003, Ok(String::new()));
+        answer(&mut rt, 1_000_002, Ok(Default::default()));
+        answer(&mut rt, 1_000_003, Ok(Default::default()));
         assert_eq!(shown(&rt), again, "{picker} goes back before its row is read again");
         if picker == scale {
             // What isn't kept is gone at once.
             let (_, chosen, _) = other(&mut rt);
-            answer(&mut rt, 1_000_004, Ok(String::new()));
+            answer(&mut rt, 1_000_004, Ok(Default::default()));
             assert_eq!(shown(&rt), chosen);
-            rt.state.metrics.settle_trial("displays.set_scale eDP-1", false);
+            let change = json!({"id": "1", "at": 1.0, "name": "displays.set_scale", "item": "eDP-1"});
+            rt.state.metrics.turn(Turn::Undo, &serde_json::from_value(change).unwrap());
             rt.invalidate();
             settle(&mut rt);
             assert_eq!(shown(&rt), was);
@@ -586,8 +576,7 @@ fn a_circle_turns_while_something_is_done() {
     assert!(circle(&rt).is_none());
 }
 
-/// A VPN that asks for something in a terminal window isn't connected yet: its switch says so, and there is nothing
-/// to take back.
+/// A VPN that asks for something in a terminal window isn't connected yet, and its switch says so.
 #[test]
 fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
     for (said, on) in [("Continue in the terminal window that opens.", false), ("", true)] {
@@ -598,7 +587,6 @@ fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
         settle(&mut rt);
         let high = rect_of(&rt, "/list network.vpns 0a")[3];
         press(&mut rt, "list network.vpns 0a switch");
-        assert!(rt.find("take-back").is_some());
         rt.state.metrics.answer(1_000_001, Ok(said.into()));
         rt.invalidate();
         settle(&mut rt);
@@ -607,7 +595,6 @@ fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
         let all = spoken(&rt);
         let (switch, _) = all.iter().find(|(node, _)| of(node)).expect("its switch");
         assert_eq!(switch["states"].to_string().contains("\"checked"), on, "{switch}");
-        assert_eq!(rt.state.metrics.last_made().is_some(), on);
         assert!(said.is_empty() || texts(&rt).iter().any(|t| plain(t) == said));
         assert_eq!(rect_of(&rt, "/list network.vpns 0a")[3], high);
     }

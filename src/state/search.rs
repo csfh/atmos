@@ -71,7 +71,7 @@ impl AppState {
         let Added { list, name, new, had, .. } = self.added.take()?;
         let name = if had.is_some() { entries[at].title.to_string() } else { name };
         self.told_added = if new { format!("{name} was added to the list") } else { String::new() };
-        self.starred = false;
+        self.told_star = false;
         // What is searched for there might hide it, and so might the button for more.
         self.fields.remove(&list);
         if entries.len() > pages::SEARCHED {

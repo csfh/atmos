@@ -25,7 +25,7 @@ pub(super) fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) 
     let (b, about) = (b.clone(), about.to_string());
     let (label, spoken) = if copied { ("Copied".to_string(), "Copied".into()) } else { (b.label.clone(), spoken) };
     let can = can_press(u.s, &b);
-    let needs = !matches!(b.does, Does::Copy(_) | Does::Ignore(_));
+    let needs = !matches!(b.does, Does::Copy(_));
     if !can {
         let button = button(u.p, &own, &label, weight, false).label(spoken);
         return if u.s.alone() { u.served(&own, button) } else { button };
@@ -45,8 +45,8 @@ pub(super) fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) 
 fn can_press(s: &AppState, b: &Button) -> bool {
     match &b.does {
         Does::Run(call) => !s.alone() && pages::action_waits_for(s, call.action).is_none(),
-        Does::Set(..) | Does::Edit(_) => !s.alone(),
-        Does::Copy(_) | Does::Ignore(_) => true,
+        Does::Turn(..) | Does::Edit(_) => !s.alone(),
+        Does::Copy(_) => true,
     }
 }
 
@@ -100,8 +100,7 @@ fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mu
         if b.confirm.is_none() && b.fields.is_empty() {
             return match &b.does {
                 Does::Run(call) => s.run(call),
-                Does::Set(metric, value) => s.set_here(*metric, value.clone()),
-                Does::Ignore(problem) => s.ignore(problem),
+                Does::Turn(turn, change) => s.metrics.turn(*turn, change),
                 // These are done already.
                 Does::Edit(_) | Does::Copy(_) => {}
             };
@@ -126,9 +125,8 @@ pub(super) fn ask_first(s: &mut AppState, about: &str, b: &Button) {
         danger: b.danger,
         target: match &b.does {
             Does::Run(call) => Target::Run(call.clone()),
-            Does::Set(metric, _) => Target::Set(*metric),
             // These never ask here.
-            Does::Edit(_) | Does::Ignore(_) | Does::Copy(_) => return,
+            Does::Turn(..) | Does::Edit(_) | Does::Copy(_) => return,
         },
         step: Step::Asking,
     });
@@ -139,11 +137,11 @@ pub(super) fn mute_button(u: &Ui, key: &str, name: &str, on: bool, flip: Call) -
     const MUTE: &str = "Mute";
     let own = format!("{key} mute");
     let glyph = if on { &icons::MUTED } else { &icons::SOUND };
-    let (focus, of) = (own.clone(), name.to_string());
+    let focus = own.clone();
     let button = kit::icon_button(u.p, &own, glyph, &format!("{MUTE}: {name}"), CONTROL).role("switch").checked(on);
     let button = button.pressed(move |s: &mut AppState| {
         s.note_focus(Some(&focus));
-        s.flip(&flip, MUTE, &of);
+        s.run(&flip);
     });
     tipped(u, button, &own, if on { "Unmute" } else { MUTE }, (Side::Top, TIP_DELAY))
 }

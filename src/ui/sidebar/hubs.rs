@@ -23,8 +23,7 @@ pub(super) fn all(u: &Ui, list: El, (folded, room): (bool, f32)) -> El {
     if own(s.tip.as_ref()) || own(s.context.as_ref().and_then(|menu| menu.row.as_ref())) {
         return groups(u, list, (folded, room));
     }
-    let favorites: Vec<Hub> = s.prefs.favorites().collect();
-    let shown = (s.active_hub, folded, room.to_bits(), pages::troubles(s), favorites);
+    let shown = (s.active_hub, folded, room.to_bits(), pages::troubles(s), s.starred());
     memo("nav", (u.p, shown, s.tip_left.is_some()), || groups(u, list, (folded, room)))
 }
 

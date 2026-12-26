@@ -220,7 +220,7 @@ fn what_a_word_mostly_means_comes_first() {
         ("timer", Hub::Notifications, "Add a reminder"),
         ("set a timer", Hub::Notifications, "Add a reminder"),
         ("version", Hub::System, "Omarchy version"),
-        ("reset", Hub::Changes, "Changes"),
+        ("reset", Hub::Changes, "Reset"),
         ("encrypted", Hub::Security, "System drive encryption"),
         ("transparent", Hub::Windows, "Window transparency"),
         ("speakers", Hub::Sound, "Sound"),

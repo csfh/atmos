@@ -114,30 +114,28 @@ func init() {
 			return h.Admin("snapper", "-c", "root", "set-config", "NUMBER_LIMIT="+n, "NUMBER_LIMIT_IMPORTANT="+n)
 		},
 	})
-	journal := dropIn{file: "systemd/journald.conf", section: "Journal", key: "SystemMaxUse", then: "systemctl reload systemd-journald"}
 	Register(Choice{
 		Name: "disks.log_size", On: Every(time.Minute), Keep: NoHistory, Others: true,
 		Find: func(h *Host) ([]Option, error) {
 			all := options("50M", "50 MB", "100M", "100 MB", "250M", "250 MB", "500M", "500 MB", "1G", "1 GB", "4G", "4 GB")
-			now, err := journal.read(h)
+			now, err := logSize.read(h)
 			if now == "" {
 				return append(options(byDefault, "Automatic"), all...), err
 			}
 			return withOption(all, now, now+"B"), err
 		},
 		Read: func(h *Host) (string, error) {
-			now, err := journal.read(h)
+			now, err := logSize.read(h)
 			return cmp.Or(now, byDefault), err
 		},
 		Write: func(h *Host, to string) error {
 			if to == byDefault {
 				to = ""
 			}
-			return journal.write(h, to)
+			return logSize.write(h, to)
 		},
 	})
 	// It counts from the next start, as swap would have to be emptied first.
-	swap := dropIn{file: "systemd/zram-generator.conf", section: "zram0", key: "compression-algorithm"}
 	Register(Choice{
 		Name: "memory.swap_compression", On: Every(time.Minute), Keep: NoHistory,
 		Find: func(h *Host) ([]Option, error) {
@@ -156,7 +154,7 @@ func init() {
 			if err != nil || text == "" {
 				return "", Absent("no compressed swap")
 			}
-			now, err := swap.read(h)
+			now, err := swapFormat.read(h)
 			if now, _, _ = strings.Cut(now, "("); err != nil || strings.TrimSpace(now) != "" {
 				now, _, _ = strings.Cut(strings.TrimSpace(now), " ")
 				return now, err
@@ -165,7 +163,7 @@ func init() {
 			running, _, _ = strings.Cut(running, "]")
 			return running, nil
 		},
-		Write: swap.write,
+		Write: swapFormat.write,
 	})
 	Register(Choice{
 		Name: "capture.share_rate", On: Files(polled, shareFile), Keep: NoHistory, Others: true,

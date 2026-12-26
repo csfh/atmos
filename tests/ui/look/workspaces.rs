@@ -1,9 +1,9 @@
 //! Workspaces and profiles.
 
 use crate::{app, asked, machine, plain, press, settle, single, texts};
-use atmos::metrics::{Metric, State, Value};
+use atmos::metrics::{Done, Metric, State, Value};
 use atmos::{AppState, Hub};
-use rune::{Key, KeyEvent, Mods, Runtime};
+use rune::Runtime;
 use serde_json::{Value as Json, json};
 
 /// A profile says what it would change, before it does, and is only replaced when that is asked for.
@@ -46,24 +46,12 @@ fn a_workspace_has_a_layout_of_its_own() {
     press(&mut rt, "option-default");
     settle(&mut rt);
     assert_eq!(asked(&mut rt), set("default"));
-    rt.state.metrics.answer(1_000_001, Ok(String::new()));
-    rt.state.tell(1.0);
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.invalidate();
-    settle(&mut rt);
-    rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    settle(&mut rt);
-    assert_eq!(asked(&mut rt), set("scrolling"));
 }
 
 /// The display of a workspace is chosen for good: one that is kept when empty stays so, what fails is
-/// said in its row, and all of it can be taken back.
+/// said in its row.
 #[test]
 fn a_workspace_moves_with_all_it_has() {
-    let undo = |rt: &mut Runtime<AppState>| {
-        rt.key(KeyEvent { key: Key::Command('z'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-        settle(rt);
-    };
     let mut s = machine(Hub::Workspaces);
     let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
     both.rows.truncate(1);
@@ -89,7 +77,7 @@ fn a_workspace_moves_with_all_it_has() {
         asked(rt)
     };
     let mut answered = 0;
-    let mut answer = |rt: &mut Runtime<AppState>, how: Result<String, String>| {
+    let mut answer = |rt: &mut Runtime<AppState>, how: Result<Done, String>| {
         answered += 1;
         rt.state.metrics.answer(1_000_000 + answered, how);
         rt.state.tell(1.0);
@@ -99,26 +87,15 @@ fn a_workspace_moves_with_all_it_has() {
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
 
     assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
-    answer(&mut rt, Ok(String::new()));
-    undo(&mut rt);
-    assert_eq!(asked(&mut rt), assign(&first));
-    answer(&mut rt, Ok(String::new()));
-    let said = rt.state.toasts.iter().map(|t| t.text.clone()).collect::<Vec<_>>();
-    assert!(said.len() == 1 && said[0].starts_with("Display of Workspace 4 is back to "), "{said:?}");
+    answer(&mut rt, Ok(Default::default()));
 
     assert_eq!(choose(&mut rt, "-"), release);
     answer(&mut rt, Err("Hyprland is busy".into()));
     assert!(says(&rt, "Hyprland is busy."), "{:?}", texts(&rt));
     // It is no news once something else was chosen.
     assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
-    answer(&mut rt, Ok(String::new()));
+    answer(&mut rt, Ok(Default::default()));
     assert!(!says(&rt, "Hyprland is busy."));
-    assert_eq!(choose(&mut rt, "-"), release);
-    answer(&mut rt, Ok(String::new()));
-    // It goes back to where it was right before that.
-    undo(&mut rt);
-    assert_eq!(asked(&mut rt), assign(&json!("DP-9")));
-    answer(&mut rt, Ok(String::new()));
 
     // The switch is flipped for the display that was chosen just now, though the row says another still.
     assert_eq!(choose(&mut rt, "eDP-1"), assign(&first));

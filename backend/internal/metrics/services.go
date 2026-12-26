@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -24,22 +25,15 @@ func init() {
 		})
 	}
 	for _, verb := range []string{"start", "stop", "restart", "enable", "disable"} {
-		// One of the same name may run for the machine and for the user. No name has a space or a bracket.
-		logs := func(_ *Host, a Args) string {
-			if a.Flag("user") {
-				return a.Text("name") + " (user)"
-			}
-			return a.Text("name") + " (system)"
-		}
-		did := ""              // its row shows it
-		if verb == "restart" { // it runs as before, so nothing else would tell
-			logs, did = nil, "The service restarted."
+		changes, did := serves(verb), "" // its row shows it
+		if verb == "restart" {           // it runs as before, so nothing else would tell
+			changes, did = nil, "The service restarted."
 		}
 		queue := ""
 		if verb == "enable" || verb == "disable" { // a switch may be flipped back before it is done
 			queue = "services.at_start"
 		}
-		Offer(Action{Name: "services." + verb, Queue: queue, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Logs: logs, Run: func(h *Host, a Args) (string, error) {
+		Offer(Action{Name: "services." + verb, Queue: queue, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Changes: changes, Run: func(h *Host, a Args) (string, error) {
 			if !unitName.MatchString(a.Text("name")) {
 				return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
 			}
@@ -64,6 +58,25 @@ func init() {
 		// The shell would take the \x2d of a name apart. It can't have a quote.
 		return "", inTerminal(h, "journalctl "+whose+" --pager-end --unit '"+a.Text("name")+"'")
 	}})
+}
+
+// serves is what a verb of systemctl changes: whether a service runs, or whether it starts with the machine.
+func serves(verb string) func(*Host, Args) (Effect, error) {
+	back := map[string]string{"start": "stop", "stop": "start", "enable": "disable", "disable": "enable"}[verb]
+	column := map[string]string{"start": "running", "stop": "running"}[verb]
+	column = cmp.Or(column, "at_start")
+	return func(h *Host, a Args) (Effect, error) {
+		all, _ := services(h, a.Flag("user"))
+		if is, known := rowOf(all, "name", a.Text("name"))[column].(bool); known && is == (verb == "start" || verb == "enable") {
+			return Effect{}, nil // it is so already
+		}
+		// One of the same name may run for the machine and for the user. No name has a space or a bracket.
+		whose := " (system)"
+		if a.Flag("user") {
+			whose = " (user)"
+		}
+		return Effect{Of: a.Text("name") + whose, Undo: Back("services."+back, a)}, nil
+	}
 }
 
 var unitName = regexp.MustCompile(`^[\w@][\w@:.\\-]*\.service$`)

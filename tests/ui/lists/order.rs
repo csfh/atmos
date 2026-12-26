@@ -345,7 +345,7 @@ fn what_is_removed_hands_on_the_focus() {
         press(&mut rt, button);
         press(&mut rt, "dialog-accept");
         put(&mut rt.state, table, rows, name);
-        rt.state.metrics.answer(1_000_001, Ok(String::new()));
+        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
         focused(&rt)

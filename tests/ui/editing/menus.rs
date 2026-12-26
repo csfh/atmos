@@ -1,7 +1,7 @@
 //! The menus of rows, cards, sliders and pages.
 
 use super::{can, held, offered, right_click, window};
-use crate::{app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, write};
+use crate::{app, asked, key, machine, plain, press, put_changes, reading, rect_of, settle, single, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -58,7 +58,7 @@ fn a_page_can_be_starred_in_the_sidebar() {
         let (mut rt, _) = window(Hub::Network, size);
         // The sidebar goes to the open page.
         settle(&mut rt);
-        let starred = |rt: &Runtime<AppState>, hub| rt.state.prefs.is_favorite(hub);
+        let starred = |rt: &Runtime<AppState>, hub| rt.state.is_starred(hub);
         let told = |rt: &Runtime<AppState>| {
             let all = rt.state.toasts.iter().map(|toast| (toast.hub, toast.text.clone(), toast.until.is_some()));
             all.collect::<Vec<_>>()
@@ -80,7 +80,7 @@ fn a_page_can_be_starred_in_the_sidebar() {
         let (name, keys) = (rect_of(&rt, "/offer-0/name"), rect_of(&rt, "/offer-0/shortcut"));
         assert!(name[0] + name[2] + 8.0 <= keys[0] && keys[0] + keys[2] <= menu[0] + menu[2], "{menu:?} {keys:?}");
         press(&mut rt, "offer-0");
-        assert!(starred(&rt, Hub::Network) && told(&rt).is_empty() && rt.state.starred, "it is heard");
+        assert!(starred(&rt, Hub::Network) && told(&rt).is_empty() && rt.state.told_star, "it is heard");
     }
     let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
     rt.wheel(100.0, 400.0, 4000.0);
@@ -91,26 +91,45 @@ fn a_page_can_be_starred_in_the_sidebar() {
     }
 }
 
-/// What was done to the favorites from the sidebar is undone in the notification that tells of it. One that was
-/// taken off is where it was.
+/// What was done to the favorites from the sidebar is undone in the notification that tells of it.
 #[test]
 fn a_page_starred_by_mistake_is_put_back() {
     let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
     settle(&mut rt);
     [Hub::Sound, Hub::Bluetooth, Hub::Bar].into_iter().for_each(|hub| rt.state.toggle_favorite(hub));
-    let all = |rt: &Runtime<AppState>| rt.state.prefs.favorites().collect::<Vec<_>>();
+    let all = |rt: &Runtime<AppState>| rt.state.starred();
     let before = all(&rt);
+    let slugs = before.iter().map(|hub| hub.slug()).collect::<Vec<_>>().join(" ");
+    let put_back =
+        |rt: &mut Runtime<AppState>| rt.state.metrics.set(Metric::AtmosFavorites, Value::Text(slugs.clone()));
     for (hub, words) in [(Hub::Bluetooth, "Removed from Favorites"), (Hub::Power, "Added to Favorites")] {
         right_click(&mut rt, &format!("nav-{}", hub.slug()));
         press(&mut rt, "offer-0");
         assert_eq!(rt.state.toasts[0].text, words);
         assert_ne!(all(&rt), before);
         assert!(rt.find("toast-show").is_none(), "it leads to a page that is in the sidebar");
+        let favorites = |id: &str| json!({"id": id, "name": "atmos.favorites", "undo": true});
+        put_changes(
+            &mut rt.state,
+            [json!({"id": "9", "name": "idle.lock", "undo": true}), favorites("8"), favorites("7")],
+        );
+        rt.state.metrics.unsent.clear();
         press(&mut rt, "toast-undo");
         settle(&mut rt);
-        assert_eq!(all(&rt), before);
+        let [asked] = &rt.state.metrics.unsent[..] else { panic!("{:?}", rt.state.metrics.unsent) };
+        assert_eq!((&asked["op"], &asked["key"]), (&json!("changes.undo"), &json!("8")));
         assert!(rt.state.toasts.is_empty() && rt.state.active_hub == Hub::Network);
+        put_back(&mut rt);
     }
+    // Undone by a key since, it doesn't undo the one before that as well.
+    right_click(&mut rt, "nav-power");
+    press(&mut rt, "offer-0");
+    let undone = json!({"id": "8", "name": "atmos.favorites", "undone": true, "redo": true});
+    put_changes(&mut rt.state, [undone, json!({"id": "7", "name": "atmos.favorites", "undo": true})]);
+    rt.state.metrics.unsent.clear();
+    press(&mut rt, "toast-undo");
+    assert!(rt.state.metrics.unsent.is_empty());
+    put_back(&mut rt);
     // Changed by its star since, there is nothing left to undo.
     right_click(&mut rt, "nav-power");
     press(&mut rt, "offer-0");
@@ -162,7 +181,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
             let asked = asked(rt);
             assert_eq!((&asked["op"], &asked["key"]), (&json!("metrics.set"), &json!("tweaks.swappiness")));
             let to = asked["value"].as_f64().unwrap();
-            rt.state.metrics.answer(id as u32, Ok(String::new()));
+            rt.state.metrics.answer(id as u32, Ok(Default::default()));
             set(rt, to);
             to
         };

@@ -78,7 +78,7 @@ fn slide_row(
         return absent_row(u, key, slide.label, slide.none);
     };
     let (title, label) = match slide.label {
-        "" => (name, slide.lever.called(name).1),
+        "" => (name, slide.lever.called(name)),
         own => (own, format!("{own}: {name}")),
     };
     let shown = s.moved(&slide.lever).unwrap_or(value);
@@ -227,8 +227,12 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         {
             chosen.now = option.value.clone();
         }
-        let (now, of) = (chosen.now.clone(), name.to_string());
-        let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
+        let now = chosen.now.clone();
+        let run = move |s: &mut AppState, value: &str| {
+            if value != chosen.now {
+                s.run(&(chosen.choose)(value));
+            }
+        };
         // Every row of the list has one of this name.
         let label = called(pick.label, &name);
         let own = if pick.label.is_empty() { key.clone() } else { format!("{key} {}", pick.label) };
@@ -261,7 +265,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
             s.note_focus(Some(&own));
             match &asks {
                 Some(asks) => ask_first(s, &of, asks),
-                None => s.flip(&flip, what, &of),
+                None => s.run(&flip),
             }
         };
         switchable(e, p, &called(what, &name), on, flip).description(about.clone())

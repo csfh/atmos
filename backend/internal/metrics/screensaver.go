@@ -36,11 +36,11 @@ func init() {
 	}})
 	Offer(Action{
 		Name: "idle.draw_screensaver", Takes: []Column{TextColumn("file")},
-		Logs: func(_ *Host, a Args) string { return pictureName(a.Text("file")) },
-		Run:  func(h *Host, a Args) (string, error) { return "", drawScreensaver(h, a.Text("file")) },
+		Changes: named(pictureGiven),
+		Run:     func(h *Host, a Args) (string, error) { return "", drawScreensaver(h, a.Text("file")) },
 	})
 	Offer(Action{
-		Name: "idle.restore_screensaver", Logs: func(*Host, Args) string { return "Omarchy logo" },
+		Name: "idle.restore_screensaver", Changes: named(func(*Host, Args) string { return "Omarchy logo" }),
 		Run: func(h *Host, _ Args) (string, error) {
 			logo, err := h.File(omarchyLogo)
 			if err != nil {

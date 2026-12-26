@@ -13,7 +13,12 @@ import (
 
 func init() {
 	// Taking it back at once must wait for it: the icon can take a while.
-	Offer(Action{Name: "apps.add_web", Queue: "apps", Takes: []Column{TextColumn("name"), TextColumn("address")}, Logs: func(_ *Host, a Args) string { return a.Text("name") }, Run: addWebApp})
+	Offer(Action{Name: "apps.add_web", Queue: "apps", Takes: []Column{TextColumn("name"), TextColumn("address")}, Changes: addsApp, Run: addWebApp})
+}
+
+// addsApp is taken back by uninstalling the app. That can't be another one: a name that is taken is refused.
+func addsApp(_ *Host, a Args) (Effect, error) {
+	return Effect{Of: a.Text("name"), Undo: Back("apps.uninstall", Args{"id": a.Text("name")})}, nil
 }
 
 // addWebApp has Omarchy make a launcher that opens a website in a window of its own.

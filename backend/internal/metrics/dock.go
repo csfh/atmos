@@ -48,7 +48,7 @@ func init() {
 		Write: func(h *Host, text string) error { return pinAll(h, idsIn(text)) },
 	})
 	// Where it was among the others is for taking back that it was removed.
-	Offer(Action{Name: "dock.pin", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count).Optional()}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "dock.pin", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count).Optional()}, Changes: docks("pin"), Run: func(h *Host, a Args) (string, error) {
 		id := a.Text("id")
 		if err := desktopID(id); err != nil {
 			return "", err
@@ -62,7 +62,7 @@ func init() {
 		}
 		return "", pinAt(h, ids, id, a.Number("at"))
 	}})
-	Offer(Action{Name: "dock.move", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count)}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "dock.move", Queue: dock, Takes: []Column{TextColumn("id"), NumberColumn("at", Count)}, Changes: docks("move"), Run: func(h *Host, a Args) (string, error) {
 		id := a.Text("id")
 		ids, err := pinned(h)
 		if err != nil {
@@ -73,12 +73,33 @@ func init() {
 		}
 		return "", pinAt(h, ids, id, a.Number("at"))
 	}})
-	Offer(Action{Name: "dock.unpin", Queue: dock, Takes: []Column{TextColumn("id")}, Logs: appName, Run: func(h *Host, a Args) (string, error) {
+	Offer(Action{Name: "dock.unpin", Queue: dock, Takes: []Column{TextColumn("id")}, Changes: docks("unpin"), Run: func(h *Host, a Args) (string, error) {
 		if err := desktopID(a.Text("id")); err != nil {
 			return "", err
 		}
 		return "", h.Run(dock, "unpin", a.Text("id"))
 	}})
+}
+
+// docks is what becomes of an app in the dock. Undoing that has it in its place again, or not there.
+func docks(verb string) func(*Host, Args) (Effect, error) {
+	return func(h *Host, a Args) (Effect, error) {
+		ids, err := pinned(h)
+		if err != nil {
+			return Effect{}, err
+		}
+		id := a.Text("id")
+		at := slices.Index(ids, id)
+		if _, placed := a["at"]; !placed && (at >= 0) == (verb == "pin") {
+			return Effect{}, nil // it is so already
+		}
+		all, _ := installedApps(h)
+		does := Effect{Of: called(all, "id", id), Undo: Back("dock.unpin", Args{"id": id})}
+		if at >= 0 {
+			does.Undo = Back("dock.pin", Args{"id": id, "at": float64(at)})
+		}
+		return does, nil
+	}
 }
 
 // pinAt gives an app this place among the others.
@@ -108,11 +129,6 @@ func idsIn(text string) []string {
 		return nil
 	}
 	return strings.Split(text, ", ")
-}
-
-func appName(h *Host, a Args) string {
-	all, _ := installedApps(h)
-	return called(all, "id", a.Text("id"))
 }
 
 // pinned returns the ids of the apps in the dock, in its order. Omarchy has some for who never chose any.

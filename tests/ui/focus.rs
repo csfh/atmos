@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, rect_of, settle, write};
+use super::{app, asked, key, machine, press, put_changes, rect_of, settle, write};
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 
@@ -212,7 +212,8 @@ fn enter_presses_what_has_the_focus() {
     let mut rt = app(machine(Hub::System), (1040.0, 1200.0));
     reach(&mut rt, "favorite");
     key(&mut rt, Key::Enter);
-    assert!(rt.state.prefs.is_favorite(Hub::System));
+    assert!(rt.state.is_starred(Hub::System));
+    assert_eq!(asked(&mut rt)["key"], "atmos.favorites");
     reach(&mut rt, "system.automatic_updates");
     key(&mut rt, Key::Enter);
     assert_eq!(asked(&mut rt)["key"], "system.automatic_updates");
@@ -487,8 +488,19 @@ fn a_button_that_is_spent_keeps_the_focus() {
         let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
         rt.on_key = Some(atmos::ui::on_key);
         rt.poll = Some(atmos::live::poll);
-        press(&mut rt, if buttons[0] == "back" { "nav-sound" } else { "input.natural_scroll" });
-        settle(&mut rt);
+        // atmosd lists what is left to do.
+        let lists = |rt: &mut Runtime<AppState>, next: &str| {
+            let row = json!({"id": "1", "name": "input.natural_scroll", "was": "true", "now": "false", next: true, "next": next});
+            put_changes(&mut rt.state, [row]);
+            rt.invalidate();
+            settle(rt);
+        };
+        if buttons[0] == "back" {
+            press(&mut rt, "nav-sound");
+            settle(&mut rt);
+        } else {
+            lists(&mut rt, "undo");
+        }
         for button in buttons {
             for _ in 0..80 {
                 if focused(&rt) == button {
@@ -500,6 +512,11 @@ fn a_button_that_is_spent_keeps_the_focus() {
             assert!(focused(&rt) == button && !off(&rt, button), "{button}");
             key(&mut rt, by.clone());
             settle(&mut rt);
+            match button {
+                "take-back" => lists(&mut rt, "redo"),
+                "make-again" => lists(&mut rt, "undo"),
+                _ => {}
+            }
             assert_eq!(focused(&rt), button, "{by:?}");
             assert!(off(&rt, button), "{button}");
             // Once more does nothing.

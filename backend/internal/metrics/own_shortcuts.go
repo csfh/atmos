@@ -14,21 +14,25 @@ import (
 func init() {
 	texts := []Column{TextColumn("keys"), TextColumn("name"), TextColumn("command")}
 	Offer(Action{Name: "keys.add_shortcut", Queue: "shortcuts", Takes: texts,
-		Logs: func(_ *Host, a Args) string { return a.Text("name") },
-		Run:  func(h *Host, a Args) (string, error) { return "", setShortcut(h, "", a) }})
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			keys, _, err := chord(a.Text("keys"))
+			return Effect{Of: a.Text("name"), Undo: Back("keys.remove_shortcut", Args{"keys": keys})}, err
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", setShortcut(h, "", a) }})
 	Offer(Action{Name: "keys.change_shortcut", Queue: "shortcuts", Takes: append([]Column{TextColumn("was")}, texts...),
-		Logs: func(_ *Host, a Args) string { return a.Text("name") },
-		Run: func(h *Host, a Args) (string, error) {
-			was := a.Text("was")
-			if _, _, ok := ownShortcut(h, was); !ok {
-				return "", errNotOwn
+		Changes: func(h *Host, a Args) (Effect, error) {
+			had, err := ownShortcut(h, a.Text("was"))
+			if err != nil {
+				return Effect{}, err
 			}
-			return "", setShortcut(h, was, a)
-		}})
+			keys, _, err := chord(a.Text("keys"))
+			return Effect{Of: a.Text("name"), Undo: Back("keys.change_shortcut", had.With("was", keys))}, err
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", setShortcut(h, a.Text("was"), a) }})
 	Offer(Action{Name: "keys.remove_shortcut", Queue: "shortcuts", Takes: []Column{TextColumn("keys")},
-		Logs: func(h *Host, a Args) string {
-			name, _, _ := ownShortcut(h, a.Text("keys"))
-			return name
+		Changes: func(h *Host, a Args) (Effect, error) {
+			had, err := ownShortcut(h, a.Text("keys"))
+			return Effect{Of: had.Text("name"), Undo: Back("keys.add_shortcut", had)}, err
 		},
 		Run: func(h *Host, a Args) (string, error) { return "", removeShortcut(h, a.Text("keys")) }})
 }
@@ -46,6 +50,11 @@ func setShortcut(h *Host, was string, a Args) error {
 		return errors.New("a shortcut needs a name and a command")
 	case strings.ContainsAny(name+command, "\n\r\x00"):
 		return errOneLine
+	}
+	if was != "" {
+		if _, err := ownShortcut(h, was); err != nil {
+			return err
+		}
 	}
 	rows, err := shortcuts(h)
 	if err != nil {
@@ -70,27 +79,27 @@ func setShortcut(h *Host, was string, a Args) error {
 }
 
 func removeShortcut(h *Host, keys string) error {
-	name, _, ok := ownShortcut(h, keys)
-	if !ok {
-		return errNotOwn
+	had, err := ownShortcut(h, keys)
+	if err != nil {
+		return err
 	}
 	return configure(h, "shortcut."+keys, "", func(h *Host) bool {
 		rows, err := shortcuts(h)
-		return err == nil && !slices.ContainsFunc(rows, func(r Row) bool { return r["keys"] == keys && r["does"] == name })
+		return err == nil && !slices.ContainsFunc(rows, func(r Row) bool { return r["keys"] == keys && r["does"] == had["name"] })
 	})
 }
 
 var bindLine = regexp.MustCompile(`^hl\.bind\(".*", hl\.dsp\.exec_cmd\((".*")\), \{ description = (".*") \}\)$`)
 
 // ownShortcut is what was given for a shortcut that was added here.
-func ownShortcut(h *Host, keys string) (name, command string, ok bool) {
+func ownShortcut(h *Host, keys string) (Args, error) {
 	found := bindLine.FindStringSubmatch(hyprLine(h, "shortcut."+keys))
 	if found == nil {
-		return "", "", false
+		return nil, errNotOwn
 	}
 	command, err := strconv.Unquote(found[1])
 	name, also := strconv.Unquote(found[2])
-	return name, command, err == nil && also == nil
+	return Args{"keys": keys, "name": name, "command": command}, errors.Join(err, also)
 }
 
 var (

@@ -171,14 +171,15 @@ func (all controls) offer() {
 		return control{}, fmt.Errorf("there is no %q. It may have been unplugged", a.Text("id"))
 	}
 	Offer(Action{
-		Name: all.action, Takes: []Column{TextColumn("id"), TextColumn("to")}, Each: "id", Of: all.table, Queue: all.table,
+		Name: all.action, Takes: []Column{TextColumn("id"), TextColumn("to")}, Table: all.table, Queue: all.table,
 		Run: func(h *Host, a Args) (string, error) {
 			c, err := find(h, a)
 			if err != nil {
 				return "", err
 			}
 			to, err := c.accept(a.Text("to"))
-			if err != nil || c.is(to) {
+			// What it says is too old where it can't be read back.
+			if err != nil || c.is(to) && !c.silent {
 				return "", err
 			}
 			if err := c.write(h, to); err != nil || c.silent || h.Pretending() {
@@ -194,36 +195,16 @@ func (all controls) offer() {
 				}
 			}
 		},
-		Logs: func(h *Host, a Args) string {
+		Changes: func(h *Host, a Args) (Effect, error) {
 			c, err := find(h, a)
 			if err != nil {
-				return a.Text("id")
+				return Effect{}, err
 			}
 			to, err := c.accept(a.Text("to"))
-			if err != nil {
-				to = a.Text("to")
-			}
-			return fmt.Sprintf("%s, %s: %s → %s", c.title, lowered(c.label), c.shown(c.now), c.shown(to))
-		},
-		Back: func(h *Host, a Args) Args {
-			c, err := find(h, a)
-			if err != nil {
-				return nil
-			}
-			return a.With("to", c.now)
-		},
-		Undo: func(h *Host, a Args) (func(*Host) error, error) {
-			c, err := find(h, a)
-			if err != nil || !c.trial {
-				return nil, err
-			}
-			return func(h *Host) error {
-				// It may have never changed. Then there is no need to bother the device again.
-				if now, err := find(h, a); err == nil && now.is(c.now) && !c.silent {
-					return nil
-				}
-				return c.write(h, c.now)
-			}, nil
+			return Effect{
+				Of: c.title + ", " + lowered(c.label), Was: c.shown(c.now), Now: c.shown(to),
+				Undo: Back(all.action, a.With("to", c.now)), Trial: c.trial,
+			}, err
 		},
 	})
 }

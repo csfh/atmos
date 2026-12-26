@@ -6,6 +6,8 @@
 #
 # Should the compiler ever hang or fail for no reason, ATMOS_PLAIN=1 goes without. The first build after switching is
 # a slow one.
+here=${0%/*}
+. "$here/limit"
 if [ -z "$ATMOS_PLAIN" ]; then
     name= last=
     for arg; do

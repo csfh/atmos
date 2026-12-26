@@ -1,0 +1,14 @@
+# Keeps builds on some of the processors, for a machine that has something else to do. Read by .cargo/sh and
+# .cargo/rustc, which stay there with everything they start.
+#
+# The file .cargo/cpus says which ones, and is not in git: `8-15,24-31` always, `8-15,24-31 gamescope-wl` only while a
+# program of that name runs. ATMOS_CPUS=0-7 goes before the file, and an empty ATMOS_CPUS= is no limit.
+if [ -z "${ATMOS_CPUS+set}" ]; then
+    ATMOS_CPUS=
+    if [ -r "$here/cpus" ]; then
+        read -r cpus while < "$here/cpus" || :
+        if [ -z "$while" ] || pgrep -x "$while" >/dev/null 2>&1; then ATMOS_CPUS=$cpus; fi
+    fi
+    export ATMOS_CPUS
+fi
+if [ -n "$ATMOS_CPUS" ]; then taskset -cp "$ATMOS_CPUS" $$ >/dev/null 2>&1 || :; fi

@@ -1,3 +1,6 @@
+# Recipes run on the processors that .cargo/cpus allows, if there is such a file. See .cargo/limit.
+set shell := [".cargo/sh", "-cu"]
+
 version := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml`
 goflags := "-trimpath -ldflags='-s -w -X github.com/csfh/atmos/backend/internal/protocol.Version=" + version + "'"
 # What releases are built in: an older glibc than any Omarchy has, and a linker for ARM.
@@ -5,7 +8,7 @@ builder := "atmos-builder"
 own := "-C target-cpu=native"
 # Any processor of the last 15 years has what the second level of x86-64 asks for. ARM has it all from the start.
 level := "-C target-cpu=x86-64-v2"
-in_builder := 'docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos -e CARGO_HOME=/atmos/target/release-cargo'
+in_builder := 'docker run --rm ${ATMOS_CPUS:+--cpuset-cpus="$ATMOS_CPUS"} --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos -e CARGO_HOME=/atmos/target/release-cargo'
 
 # Build the backend and the window.
 build: backend

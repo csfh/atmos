@@ -1,0 +1,5 @@
+#!/bin/sh
+# The shell that just runs its recipes with: sh as always, on the processors that builds may use. See limit.
+here=${0%/*}
+. "$here/limit"
+exec sh "$@"

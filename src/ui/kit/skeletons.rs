@@ -47,7 +47,8 @@ pub(super) const SAID: f32 = 66.0;
 
 /// Room beside a slider for whatever it can say, so that nothing moves or is cut off on the way.
 pub fn said_width(metric: Metric) -> f32 {
-    if metric.unit() == Some(Unit::Seconds) { SECONDS } else { SAID }
+    let minutes = metric.unit() == Some(Unit::Seconds) && metric.range().is_none_or(|(_, most, _)| most > 60.0);
+    if minutes { SECONDS } else { SAID }
 }
 
 /// A setting that is being read, with a placeholder the size of the control it will have.

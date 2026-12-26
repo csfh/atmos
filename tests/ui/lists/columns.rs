@@ -246,7 +246,10 @@ fn no_list_has_switches_without_a_name() {
             for item in item.items {
                 let atmos::pages::Item::List(list) = item else { continue };
                 let entries = list.entries(&s);
-                let Some((what, ..)) = entries.iter().find_map(|entry| entry.switch.as_ref()) else { continue };
+                let switched = |entry: &atmos::pages::Entry| Some((entry.title.clone(), entry.switch.as_ref()?.0));
+                let Some((title, what)) = entries.iter().find_map(switched) else { continue };
+                // Without a name of its own it is called as its row.
+                let what = if what.is_empty() { title } else { what.to_string() };
                 let all = texts(&rt);
                 assert!(
                     all.iter().any(|text| !text.is_empty() && what.starts_with(text.as_str())),

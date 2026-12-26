@@ -23,6 +23,12 @@ type Action struct {
 	// Logs is for an action that changes something to stay. It says to what, for the log of changes,
 	// and looks before Run. Never let it tell what is secret: the log is a plain file.
 	Logs func(*Host, Args) string
+	// Back is what to give the same action to have it as it was, looked up before Run, or nil if that isn't known.
+	// It is kept in the log, so it must not tell what is secret either. Logs has to say from what to what, as in
+	// `Dell: 1 → 2`, or that something is on or off, as in `Firefox: On`.
+	Back func(*Host, Args) Args
+	// Of is the table that says how the things are that it changes, if there is one: each has a row there.
+	Of string
 	// Queue is the same for actions that wait for each other, as what turns something on and what turns it off
 	// must. Without one an action waits only for itself.
 	Queue string
@@ -56,6 +62,13 @@ func Actions() []Action {
 	return out
 }
 
+// With is a copy of what an action was given, with another value for one argument.
+func (a Args) With(name string, value any) Args {
+	out := maps.Clone(a)
+	out[name] = value
+	return out
+}
+
 // trial is what a change to one thing is called while it is on trial.
 func (a Action) trial(given Args) string {
 	if a.Each == "" {
@@ -79,6 +92,8 @@ func (a Action) check() error {
 		return errors.New("no callback")
 	case repeats(names):
 		return errors.New("two arguments have the same name")
+	case a.Back != nil && a.Logs == nil:
+		return errors.New("what can be taken back has to be in the log")
 	case a.Each != "" && !slices.Contains(names, a.Each):
 		return fmt.Errorf("it takes no %s", a.Each)
 	}

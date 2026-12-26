@@ -9,7 +9,9 @@ use serde_json::json;
 use super::Rooted;
 use crate::cli::Atmosd;
 use crate::metrics::{Action, Kind, Metric, Reading, Row, State, Value};
-use crate::pages::{DisplayChanged, displays_back, label, logged, option_name, write as written};
+use crate::pages::{
+    ControlChanged, DisplayChanged, controls_of, displays_back, label, logged, option_name, write as written,
+};
 
 /// Something atmosd sets back.
 pub(super) struct Back {
@@ -55,6 +57,15 @@ pub(super) fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back
         serde_json::Value::Array(all) => all,
         _ => Vec::new(),
     };
+    let of_control = |c: &serde_json::Value| Action::from_name(c["name"].as_str()?).and_then(controls_of);
+    let controls: Vec<_> = settings.extract_if(.., |c| of_control(c).is_some()).collect();
+    let controls: Vec<ControlChanged> = controls.into_iter().map(read_as).collect::<Result<_, _>>()?;
+    // Those that go with a file needn't be set back one by one. What the firmware keeps is in none.
+    let goes = |c: &ControlChanged| {
+        let kept = c.args().is_some_and(|(id, _)| id.ends_with(" reserved_memory"));
+        !kept && c.action().is_some_and(|action| rooted.iter().any(|r| r.runs.contains(&action)))
+    };
+    let controls: Vec<_> = controls.into_iter().filter(|c| !goes(c)).collect();
     let displays: Vec<_> = settings.extract_if(.., |c| c["of"].is_string()).collect();
     let displays: Vec<DisplayChanged> = displays.into_iter().map(read_as).collect::<Result<_, _>>()?;
     let changed: Vec<Changed> = settings.into_iter().map(read_as).collect::<Result<_, _>>()?;
@@ -73,6 +84,10 @@ pub(super) fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back
     if !displays.is_empty() {
         names.extend([Metric::DisplaysConnected.name(), Metric::DisplaysLight.name()]);
     }
+    let tables = controls.iter().filter_map(|c| Some(controls_of(c.action()?)?.1));
+    names.extend(tables.map(Metric::name));
+    names.sort_unstable();
+    names.dedup();
     let mut readings: BTreeMap<_, _> = atmosd.readings(&names)?.into_iter().collect();
 
     let (mut backs, mut out_of_reach) = (Vec::new(), Vec::new());
@@ -111,6 +126,17 @@ pub(super) fn backs(atmosd: &mut Atmosd, rooted: &[&Rooted]) -> Result<(Vec<Back
             trial: None,
             request: json!({"op": "actions.run", "key": "agents.connect", "value": {"id": agent["id"], "on": false}}),
         });
+    }
+    for control in &controls {
+        let Some((_, table)) = control.action().and_then(controls_of) else { continue };
+        let Some(reading) = readings.get(table.name()) else { continue };
+        match control.back(&reading.rows) {
+            Some(Ok((what, call, trial))) => {
+                backs.push(Back { what, trial: trial.then(|| call.key()), request: call.request() });
+            }
+            Some(Err(why)) => out_of_reach.push(why),
+            None => {}
+        }
     }
     let (all, light) = (rows(&readings), rows(&readings));
     let (ours, gone) = displays_back(&displays, &all, &light);

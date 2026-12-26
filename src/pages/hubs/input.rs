@@ -16,6 +16,11 @@ page! { INPUT
         set(M::InputNaturalScroll, "Natural scrolling", "Content moves in the same direction as your fingers, like on a phone."),
         set(M::InputScrollFactor, "Scroll distance", ""),
         set(M::InputLeftHanded, "Left-handed mouse", "Swaps the left and right mouse buttons. Asks you to confirm."),
+        set(M::InputScrollMethod, "Scroll with", "Automatic is the wheel of a mouse, and two fingers on a touchpad."),
+        set(M::InputScrollButton, "Button to scroll with", "Hold it and move the pointer."),
+        set(M::InputMiddleClickPaste, "Paste with the middle button", "Pastes the text that you selected last."),
+        set(M::InputFocus, "Active window", "Which window you type in."),
+        set(M::InputHidePointer, "Hide the pointer after", "When it hasn't moved for this long."),
     ]
     "Touchpad" [
         set(M::InputTouchpadNaturalScroll, "Natural scrolling on the touchpad", ""),

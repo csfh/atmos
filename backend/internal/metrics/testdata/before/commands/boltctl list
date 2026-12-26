@@ -1,0 +1,18 @@
+ * Maker Ltd. DOCK
+   |- type:          peripheral
+   |- name:          DOCK
+   |- uuid:          52e58780-00e1
+   |- status:        authorized
+   |  |- domain:     322c3804-91ea
+   |  |- rx speed:   40 Gb/s = 2 lanes * 20 Gb/s
+   |  `- authflags:  boot
+   `- stored:        Fri 25 Sep 2026
+      |- policy:     iommu
+      `- key:        no
+
+ * New Drive
+   |- name:          Drive
+   |- uuid:          99e58780-00e1
+   |- status:        connected
+   `- stored:        no
+

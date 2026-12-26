@@ -2,6 +2,7 @@
 
 use crate::hub::Hub;
 use crate::metrics::{Action, Kind, Metric, Value};
+use crate::pages::lists::controls_of;
 use crate::pages::places::home_of;
 use crate::pages::{Item, Section, of};
 
@@ -18,6 +19,9 @@ pub(crate) fn logged(metric: Metric, text: &str) -> Option<Value> {
 /// The page of an action that atmosd logs, and what was done there.
 pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
     use Action as A;
+    if let Some((hub, _)) = controls_of(action) {
+        return Some((hub, "Device setting"));
+    }
     Some(match action {
         A::AccountsSetPicture => (Hub::Accounts, "Picture"),
         A::AgentsConnect => (Hub::Agentic, "Connected"),

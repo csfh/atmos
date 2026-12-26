@@ -10,7 +10,7 @@ use super::buttons::{SHOW, acts, ask_first, more_key, mute_button, press, shows}
 use super::lists::HEADING;
 use super::long_list::heir;
 use crate::hub::Hub;
-use crate::metrics::{Call, Metric, Offered, State, Value};
+use crate::metrics::{Call, Metric, Offered, State};
 use crate::pages::{self, Does, Entry, Mark};
 use crate::state::AppState;
 use crate::theme::{radius, type_};
@@ -21,6 +21,11 @@ use crate::ui::kit::{
     level_row, marked, meter, parts_within, passage, picker, problem_row, safe, said_width, setting_row, shortcuts,
     skeleton_row, slider, switchable, tipped, toggle_switch, typed_value, value_box, value_within,
 };
+
+/// What a switch or a picker is called where its row isn't seen.
+fn called(what: &str, name: &str) -> String {
+    if what.is_empty() { name.into() } else { format!("{what}: {name}") }
+}
 
 /// What an entry is known by: the icon of an app, or a drawing of what kind of thing it is.
 pub(super) fn mark(u: &Ui, mark: &Mark) -> El {
@@ -61,7 +66,7 @@ fn slide_row(
     key: &str,
     slide: &pages::Slide,
     (name, icon): (&str, Option<El>),
-    about: &str,
+    (about, explained): (&str, Option<&str>),
     progress: &Progress,
 ) -> El {
     let (s, p, metric) = (u.s, u.p, slide.lever.metric);
@@ -78,7 +83,7 @@ fn slide_row(
     };
     let shown = s.moved(&slide.lever).unwrap_or(value);
     let held = s.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
-    let said = pages::write(metric, &Value::Number(shown));
+    let said = slide.lever.write(shown);
     // As it was asked for, and not only once that is done.
     let mute = slide.mute.as_ref().map(|(on, flip)| match s.metrics.asked(flip).map(Call::turns_on) {
         Some(now) if now != *on => (now, flip.opposite()),
@@ -95,6 +100,7 @@ fn slide_row(
     let control = row().key("control").gap(space::S3).center_y().children(mute).child(control).child(value);
     let control = u.needs_service(key, control);
     let row = match slide.label {
+        "" if explained.is_some() => setting_row(p, key, title, explained.unwrap_or_default(), progress, control),
         // It isn't one of our names, and can be of any length.
         "" => item_row(u, key, icon, (title, "", "", ""), "", progress, (control, false)),
         _ => setting_row(p, key, title, "", progress, control),
@@ -117,8 +123,9 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
     let (name, progress) = (entry.name(), Progress::of(u, entry.work_keys()));
     let about = progress.about(&entry.detail);
     if let Some(slide) = entry.slide.as_ref().filter(|slide| slide.label.is_empty()) {
-        let row =
-            slide_row(u, &safe(&key), slide, (title, entry.mark.as_ref().map(|of| mark(u, of))), &about, &progress);
+        let icon = entry.mark.as_ref().map(|of| mark(u, of));
+        let explained = entry.explains.then_some(&*entry.detail);
+        let row = slide_row(u, &safe(&key), slide, (title, icon), (&about, explained), &progress);
         return vec![row.focus_return(heir(s, list, &entries[..i], &entries[i + 1..]).as_str())];
     }
 
@@ -223,8 +230,8 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         let (now, of) = (chosen.now.clone(), name.to_string());
         let run = move |s: &mut AppState, value: &str| s.choose(&chosen, value, &of);
         // Every row of the list has one of this name.
-        let label = format!("{}: {name}", pick.label);
-        let own = format!("{key} {}", pick.label);
+        let label = called(pick.label, &name);
+        let own = if pick.label.is_empty() { key.clone() } else { format!("{key} {}", pick.label) };
         let picker = picker(u, &own, &label, &pick.options, &now, run);
         u.needs_service(&safe(&format!("{own}-trigger")), picker.description(about.clone()))
     };
@@ -232,9 +239,11 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
     let several = entry.picks.len() > 1;
     if let [only] = &entry.picks[..] {
         // In a very narrow row it gives way before the switch after it leaves the card, by as much as the others.
-        let room = u.left_beside(if beside.switches { SWITCH_ROOM } else { 0.0 });
+        // Settings of a device aren't compared with each other, so each stands at the end of its row.
+        let switches = beside.switches && !entry.explains;
+        let room = u.left_beside(if switches { SWITCH_ROOM } else { 0.0 });
         control = control.child(pick(only).w(u.control_width().min(room)).shrink().min_w(0.0));
-        if beside.switches && entry.switch.is_none() && entry.locked.is_none() {
+        if switches && entry.switch.is_none() && entry.locked.is_none() {
             // Where others have their switch, so that the pickers of the list line up.
             control = control.mr(SWITCH_ROOM);
         }
@@ -255,7 +264,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
                 None => s.flip(&flip, what, &of),
             }
         };
-        switchable(e, p, &format!("{what}: {name}"), on, flip).description(about.clone())
+        switchable(e, p, &called(what, &name), on, flip).description(about.clone())
     };
     let holder = |key: &str, on: bool| {
         let holder = row().key(key.to_string()).padding(AROUND).radius(14.0);
@@ -283,7 +292,11 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         let key = safe(&format!("{key} switch"));
         let holder = holder(&key, on);
         let switch = if whole { holder } else { u.served(&key, flips(holder, &key, what, on, flip)) };
-        control = control.child(tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)));
+        // One without a name of its own is called as its row.
+        control = control.child(match *what {
+            "" => switch,
+            what => tipped(u, switch, &key, what, (Side::Top, TIP_DELAY)),
+        });
     }
 
     let moving = entry.moves.then(|| {
@@ -298,6 +311,8 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
     };
     let row = if troubled {
         problem_row(p, &safe(&key), icon, (title, &entry.detail), typed, &progress, control)
+    } else if entry.explains {
+        setting_row(p, &safe(&key), title, &entry.detail, &progress, control)
     } else {
         let detail = entry.detail.as_str();
         // What is beside it is as wide as it says.
@@ -381,7 +396,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         // Who searched for it is led to the first.
         let metric = slide.lever.metric.name();
         let key = if i == 0 { metric.to_string() } else { format!("{metric} {}", slide.lever.item) };
-        let row = slide_row(u, &safe(&key), slide, (&name, None), &about, &Progress::default());
+        let row = slide_row(u, &safe(&key), slide, (&name, None), (&about, None), &Progress::default());
         out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
     }
     if entry.pressable() {

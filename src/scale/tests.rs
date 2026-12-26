@@ -1,7 +1,11 @@
+use std::rc::Rc;
+
 use super::Scale;
 use super::typed::{reminder, typed};
-use crate::metrics::{Metric, Value};
+use crate::hub::Hub;
+use crate::metrics::{Action, Metric, Value};
 use crate::pages;
+use crate::state::{Lever, Own};
 
 #[test]
 fn values_are_read_as_people_type_them() {
@@ -32,7 +36,7 @@ fn values_are_read_as_people_type_them() {
         (M::InputRepeatRate, "40/s", 40.0),
         (M::DisplaysNightLightTemperature, "4000 k", 4000.0),
     ] {
-        assert_eq!(typed(metric, text), Ok(want), "{text}");
+        assert_eq!(typed(&metric.into(), text), Ok(want), "{text}");
     }
     for (metric, text, why) in [
         (M::IdleLock, "soon", "Type a time, such as 7 min or 1 h 20 min"),
@@ -44,7 +48,7 @@ fn values_are_read_as_people_type_them() {
         (M::WindowsGapsIn, "41", "The highest value is 40 px"),
         (M::WindowsGapsIn, "-3", "The lowest value is 0 px"),
     ] {
-        assert_eq!(typed(metric, text), Err(why.into()), "{text}");
+        assert_eq!(typed(&metric.into(), text), Err(why.into()), "{text}");
     }
 }
 
@@ -86,7 +90,7 @@ fn every_value_is_read_as_it_is_written() {
         for place in [0.0, 0.2, 0.5, 0.9, 1.0] {
             let v = scale.at(place);
             let said = pages::write(metric, &Value::Number(v));
-            let read = typed(metric, &said).unwrap_or_else(|e| panic!("{metric:?} {said}: {e}"));
+            let read = typed(&metric.into(), &said).unwrap_or_else(|e| panic!("{metric:?} {said}: {e}"));
             assert!((read - v).abs() < 1e-6, "{metric:?} {said}: {read} for {v}");
         }
     }
@@ -116,4 +120,33 @@ fn others_are_even() {
     assert_eq!((scale.place(0.0), scale.at(0.5), scale.at(0.649)), (0.5, 0.0, 0.3));
     assert_eq!((scale.stepped(0.2, 1.0), scale.stepped(1.0, 1.0), scale.stepped(0.0, -3.0)), (0.3, 1.0, -0.3));
     assert_eq!(scale.place(5.0), 1.0);
+}
+
+/// How far such a slider goes and what stands after its number is only known from the device.
+#[test]
+fn a_control_of_a_device_has_a_scale_of_its_own() {
+    let lever = |range, unit: &str| Lever {
+        own: Some(Rc::new(Own {
+            range,
+            unit: unit.into(),
+            name: "Zoom".into(),
+            set: Action::CameraSet,
+            hub: Hub::Camera,
+        })),
+        ..Lever::of(Metric::CameraControls, "brio zoom")
+    };
+    let (turn, time) = (lever((-10.0, 10.0, 1.0), "°"), lever((0.3, 204.7, 0.1), " ms"));
+    for (lever, text, want) in [
+        (&turn, "-3°", Ok(-3.0)),
+        (&turn, "4.4", Ok(4.0)),
+        (&turn, "11", Err("The highest value is 10°")),
+        (&time, "25 ms", Ok(25.0)),
+        (&time, "0,5", Ok(0.5)),
+        (&time, "long", Err("Type a number, such as 102.5 ms")),
+    ] {
+        assert_eq!(typed(lever, text), want.map_err(String::from), "{text}");
+    }
+    assert_eq!((turn.write(-0.0), time.write(0.1 + 0.2)), ("0°".into(), "0.3 ms".into()));
+    let call = time.call(0.1 + 0.2);
+    assert_eq!((call.key(), call.args[1].1.as_str()), ("camera.set brio zoom".into(), Some("0.3")));
 }

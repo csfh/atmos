@@ -11,12 +11,13 @@ pub use displays::{DisplayChanged, displays_back};
 pub use options::{named, option_name};
 pub(crate) use switches::bare;
 
+use super::controls::{controls_of, told_of_control};
 use super::look::{is_of_rate, told_of_display};
 use super::overview::setting;
 use super::{head, joined};
 use crate::arrange;
 use crate::hub::Hub;
-use crate::metrics::{Action, AtmosChangesRow, DisplaysConnectedRow, Metric, Unit};
+use crate::metrics::{Action, AtmosChangesRow, Call, DisplaysConnectedRow, Metric, Unit};
 use crate::pages::{Button, Does, Entry, Found, Mark, logged};
 use crate::state::AppState;
 use crate::ui::kit::capital;
@@ -89,16 +90,29 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         };
         let back = of_display.filter(|_| !as_before && !replaced).and_then(|(action, change)| change.back(s, action));
         let back = back.or_else(|| switched.as_ref().filter(|_| !flipped)?.back(s));
+        let action = Action::from_name(&r.name);
+        let control = action.and_then(controls_of).zip(told_of_control(&r.now));
+        // atmosd knows best what it can take back, where the setting has no way back of its own here.
+        let back = back.or_else(|| {
+            let undoes = r.undo == Some(true) && r.was.is_none() && !flipped;
+            undoes.then(|| Call::new(Action::AtmosUndo).with("id", &*r.id))
+        });
         let title = match (&switched, Action::from_name(&r.name).and_then(crate::pages::deed)) {
             (Some(change), Some((hub, _))) => format!("{}: {}", hub.label(), change.done()),
             (None, Some((hub, _))) if is_of_rate(&r.now) => format!("{}: Refresh rate", hub.label()),
-            _ => setting(&r.name),
+            _ => match &control {
+                Some(((hub, _), (control, ..))) => format!("{}: {control}", hub.label()),
+                None => setting(&r.name),
+            },
         };
         let show = |text: &str| match metric.and_then(|m| Some((m, logged(m, text)?))) {
             Some((metric, value)) => {
                 let offered = s.metrics.get(metric).options.iter().any(|option| option.value == text);
                 let before = called.get(&(r.name.clone(), text.into())).filter(|_| !offered);
                 before.cloned().unwrap_or_else(|| named(s, metric, &value))
+            }
+            None if control.is_some() => {
+                control.as_ref().map(|(_, (_, device, change))| format!("{device}: {change}")).unwrap_or_default()
             }
             None if switched.is_some() => switched.as_ref().map(Switched::title).unwrap_or_default(),
             None if r.name.starts_with("services.") => served(text),

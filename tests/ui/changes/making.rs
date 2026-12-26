@@ -591,7 +591,7 @@ fn a_circle_turns_while_something_is_done() {
 #[test]
 fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
     for (said, on) in [("Continue in the terminal window that opens.", false), ("", true)] {
-        let mut rt = app(machine(Hub::Network), (560.0, 1600.0));
+        let mut rt = app(machine(Hub::Network), (560.0, 2800.0));
         let vpn = json!({"id": "0a", "name": "Work", "kind": "VPN", "on": false});
         rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
         rt.invalidate();
@@ -616,7 +616,7 @@ fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
 /// A VPN that can't be connected yet says why beside its switch, before anybody tries.
 #[test]
 fn a_vpn_says_what_it_needs() {
-    let mut rt = app(machine(Hub::Network), (560.0, 1600.0));
+    let mut rt = app(machine(Hub::Network), (560.0, 2800.0));
     let vpn = |id: &str, name: &str, kind: &str, needs: Json| json!({"id": id, "name": name, "kind": kind, "on": false, "needs": needs});
     let rows =
         vec![vpn("tailscale", "Tailscale", "Tailscale", json!("Not signed in")), vpn("0a", "Work", "VPN", Json::Null)];

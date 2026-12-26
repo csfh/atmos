@@ -177,6 +177,15 @@ func init() {
 		},
 	})
 	Register(hyprToggle("workspaces.back_and_forth", "binds.workspace_back_and_forth"))
+	Register(hyprToggle("workspaces.move_pointer", "cursor.warp_on_change_workspace"))
+	Register(hyprChoice("input.focus", "input.follow_mouse",
+		"1", "Follows the pointer", "2", "On a click, scrolling follows the pointer", "3", "On a click, but not on the desktop", "0", "On a click"))
+	Register(hyprLevel("input.hide_pointer", "cursor.inactive_timeout", Seconds, 0, 60, 1))
+	Register(hyprToggle("input.middle_click_paste", "misc.middle_click_paste"))
+	Register(hyprChoice("input.scroll_method", "input.scroll_method",
+		byDefault, "Automatic", "2fg", "Two fingers", "edge", "Along the edge", "on_button_down", "While a button is held", "no_scroll", "Off"))
+	Register(hyprChoice("input.scroll_button", "input.scroll_button",
+		"0", "Automatic", "274", "Middle", "275", "Back", "276", "Forward"))
 }
 
 var capsLock = map[string]string{

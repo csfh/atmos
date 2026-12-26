@@ -26,6 +26,8 @@ pub struct Entry {
     pub detail: String,
     /// The detail begins with a folder, of which the end says the most.
     pub placed: bool,
+    /// The detail is a sentence, like the hint of a setting, and all of it is to be read.
+    pub explains: bool,
     /// The part of the detail that is a command, to set it apart.
     pub code: String,
     pub value: String,
@@ -202,6 +204,17 @@ impl Entry {
     pub(super) fn asks(mut self, first: Option<Button>) -> Entry {
         self.asks = first;
         self
+    }
+
+    /// What it is of, where others of its list have the same title.
+    pub(super) fn apart(mut self, of: impl Into<String>) -> Entry {
+        self.apart = of.into();
+        self
+    }
+
+    /// What it does, as the hint of a setting tells it.
+    pub(super) fn explained(self, how: impl Into<String>) -> Entry {
+        Entry { explains: true, ..self.detail(how) }
     }
 
     pub(super) fn locked(mut self, what: &'static str, first: &'static str) -> Entry {

@@ -6,10 +6,10 @@ use super::lists::FIND;
 use super::long_list::height;
 use crate::hub::Hub;
 use crate::metrics::Metric;
-use crate::pages::{self, Drawing, Item, List};
+use crate::pages::{self, Drawing, Entry, Item, List};
 use crate::prefs::Room;
 use crate::state::AppState;
-use crate::ui::kit::{CONTROL, LOW_ROW, TALL_ROW};
+use crate::ui::kit::{CONTROL, LOW_ROW, SWITCH, TALL_ROW, control_width, explained_height, value_width};
 
 // Lists
 
@@ -55,7 +55,11 @@ pub(super) fn room(s: &AppState, list: &List) -> Room {
     /// The line between two rows of an entry. It is thinner on some screens, which matters little.
     const HAIR: f32 = 1.0;
     // Those that take measuring are as high as two lines, or a little higher.
-    let mut heights: Vec<f32> = all[..shown].iter().map(|entry| height(entry, HAIR).unwrap_or(TALL_ROW)).collect();
+    let high = |entry: &&Entry| match entry.explains && !entry.heads {
+        true => explained(s.page.get().unwrap_or(super::PAGE), entry),
+        false => height(entry, HAIR).unwrap_or(TALL_ROW),
+    };
+    let mut heights: Vec<f32> = all[..shown].iter().map(high).collect();
     let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
     if searched {
         heights.push(FIND);
@@ -64,6 +68,16 @@ pub(super) fn room(s: &AppState, list: &List) -> Room {
         heights.push(CONTROL + 2.0 * space::S1);
     }
     Room { rows: heights.len(), height: heights.iter().sum(), low }
+}
+
+/// How high the row of an entry is that has all of its detail, however many lines that takes.
+fn explained(page: f32, entry: &Entry) -> f32 {
+    let control = match entry {
+        Entry { switch: Some(_), .. } => SWITCH.0,
+        Entry { value, .. } if !value.is_empty() => value_width(value, true),
+        _ => control_width(page),
+    };
+    explained_height(page, &entry.title, &entry.detail, control)
 }
 
 pub(super) fn is_moot(s: &AppState, list: &List) -> bool {

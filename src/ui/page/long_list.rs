@@ -18,7 +18,8 @@ pub(super) fn height(entry: &Entry, hair: f32) -> Option<f32> {
     if entry.heads {
         return Some(HEADING);
     }
-    let reason = entry.alert && entry.value.is_empty() && !entry.detail.is_empty();
+    let wraps = entry.explains || entry.alert && entry.value.is_empty();
+    let reason = wraps && !entry.detail.is_empty();
     let picks = entry.settings() as f32 * (LOW_ROW + hair);
     (!reason).then_some(picks + if entry.detail.is_empty() { LOW_ROW } else { TALL_ROW })
 }

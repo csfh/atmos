@@ -9,13 +9,17 @@ pub use displays::Arranged;
 
 use super::AppState;
 use crate::metrics::{Action, AtmosChangesRow, Call, Metric, Value, WorkspacesRulesRow};
-use crate::pages::{self, Item, Pick};
+use crate::pages::{self, Item, Pick, capital};
 
 impl AppState {
     /// Flips the switch of a row, by what it is for and what the row is called.
     pub fn flip(&mut self, call: &Call, what: &str, of: &str) {
         let end = |call: Call, on: bool| {
-            let said = format!("“{what}” is {} again for {of}", if on { "on" } else { "off" });
+            let state = if on { "on" } else { "off" };
+            let said = match what {
+                "" => format!("{} is {state} again", capital(of)),
+                what => format!("“{what}” is {state} again for {of}"),
+            };
             (call, said)
         };
         let on = call.turns_on();
@@ -52,7 +56,8 @@ impl AppState {
         let end = |value: &str| {
             let option = pick.options.iter().find(|option| option.value == value);
             let name = option.map_or(value, |option| &option.label);
-            ((pick.choose)(value), format!("{} of {of} is back to {name}", pick.label))
+            let what = if pick.label.is_empty() { capital(of) } else { format!("{} of {of}", pick.label) };
+            ((pick.choose)(value), format!("{what} is back to {name}"))
         };
         self.change_row(of, end(&pick.now), end(value));
     }

@@ -16,7 +16,7 @@ fn a_slider_can_read_what_it_says() {
         loop {
             let said = atmos::pages::write(metric, &Value::Number(at));
             let next = scale.stepped(at, 1.0);
-            let heard = read(metric, &said).unwrap_or(f64::NAN);
+            let heard = read(&metric.into(), &said).unwrap_or(f64::NAN);
             assert_eq!(scale.stepped(heard, 1.0), next, "{metric:?} says {said:?} for {at}, and hears {heard}");
             if next == at || seen > 2000 {
                 break;

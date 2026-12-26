@@ -375,6 +375,105 @@ $ omarchy-setup-security-ssh-agent
 
 ## system.automatic_updates true
 $ admin sh -s
+  < set -e
+  < getent group atmos-update >/dev/null || groupadd --system atmos-update
+  < mkdir -p /usr/local/lib
+  < cat >/usr/local/lib/atmos-update <<'END_OF_FILE'
+  < #!/bin/bash
+  < # Written by Atmos.
+  < #
+  < # Updates Omarchy by itself, every night. atmos-update.service runs this, as you where it says
+  < # ready and update, and as root where it says allow and revoke. "remove" takes it all away again.
+  < 
+  < rule=/etc/sudoers.d/zz-atmos-update
+  < 
+  < case ${1:-} in
+  < ready)
+  <   # The update needs the desktop, enough power to finish and the network. Any of them may come
+  <   # later in the day.
+  <   export XDG_RUNTIME_DIR=/run/user/$UID
+  <   for ((try = 0; try < 100; try++)); do
+  <     if systemctl --user --quiet is-active graphical-session.target && systemd-ac-power; then
+  <       checkupdates >/dev/null 2>&1
+  <       case $? in
+  <       0) exit 0 ;;
+  <       2) exit 1 ;; # there are none
+  <       esac
+  <     fi
+  <     sleep 300
+  <   done
+  <   exit 1
+  <   ;;
+  < allow)
+  <   # Nobody is there to type a password. Only what the service starts is in this group, so nothing
+  <   # else gets more than it had.
+  <   umask 0227
+  <   echo '%atmos-update ALL=(ALL:ALL) NOPASSWD: ALL' >"$rule"
+  <   ;;
+  < revoke)
+  <   rm -f "$rule"
+  <   ;;
+  < update)
+  <   export XDG_RUNTIME_DIR=/run/user/$UID
+  <   set -a
+  <   eval "$(systemctl --user show-environment)"
+  <   set +a
+  <   omarchy-update -y && exit
+  <   omarchy-notification-send -u critical "The automatic update stopped" "Run omarchy update to see why."
+  <   exit 1
+  <   ;;
+  < remove)
+  <   if [[ -e $rule && $(systemctl show --property=ActiveState --value atmos-update.service) == activating ]]; then
+  <     echo "an update is running, so try again when it is done" >&2
+  <     exit 1
+  <   fi
+  <   systemctl disable --now --quiet atmos-update.timer
+  <   systemctl stop --quiet atmos-update.service
+  <   rm -f "$rule" /etc/systemd/system/atmos-update.{service,timer} "$0"
+  <   systemctl daemon-reload
+  <   systemctl reset-failed --quiet atmos-update.service 2>/dev/null
+  <   groupdel atmos-update 2>/dev/null
+  <   exit 0
+  <   ;;
+  < *)
+  <   echo "Usage: $0 ready|allow|update|revoke|remove" >&2
+  <   exit 2
+  <   ;;
+  < esac
+  < END_OF_FILE
+  < chmod 755 /usr/local/lib/atmos-update
+  < cat >/etc/systemd/system/atmos-update.service <<'END_OF_FILE'
+  < # Written by Atmos.
+  < [Unit]
+  < Description=Update Omarchy by itself
+  < After=network-online.target
+  < 
+  < [Service]
+  < Type=oneshot
+  < User=user
+  < SupplementaryGroups=atmos-update
+  < ExecCondition=/usr/local/lib/atmos-update ready
+  < ExecStartPre=+/usr/local/lib/atmos-update allow
+  < ExecStart=/usr/local/lib/atmos-update update
+  < ExecStopPost=+/usr/local/lib/atmos-update revoke
+  < END_OF_FILE
+  < chmod 644 /etc/systemd/system/atmos-update.service
+  < cat >/etc/systemd/system/atmos-update.timer <<'END_OF_FILE'
+  < # Written by Atmos.
+  < [Unit]
+  < Description=Update Omarchy every night
+  < 
+  < [Timer]
+  < OnCalendar=*-*-* 04:00
+  < Persistent=true
+  < RandomizedDelaySec=30min
+  < 
+  < [Install]
+  < WantedBy=timers.target
+  < END_OF_FILE
+  < chmod 644 /etc/systemd/system/atmos-update.timer
+  < systemctl daemon-reload
+  < systemctl enable --now --quiet atmos-update.timer
 
 ## system.formats en-US
 $ omarchy-region-formats en-US
@@ -428,24 +527,35 @@ $ systemctl --user enable --now atmos-updates.timer
 
 ## tweaks.cache_pressure 50
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+  < # Written by Atmos.
+  < vm.vfs_cache_pressure = 50
 
 ## tweaks.crash_reports false
 $ omarchy-toggle-crash-capture
 
 ## tweaks.dirty_background 5
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+  < # Written by Atmos.
+  < vm.dirty_background_ratio = 5
 
 ## tweaks.dirty_ratio 10
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+  < # Written by Atmos.
+  < vm.dirty_ratio = 10
 
 ## tweaks.dirty_ratio 0
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && { sysctl -q --system || :; }
+  < # Written by Atmos.
 
 ## tweaks.file_watches 1.048576e+06
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+  < # Written by Atmos.
+  < fs.inotify.max_user_watches = 1048576
 
 ## tweaks.swappiness 10
 $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+  < # Written by Atmos.
+  < vm.swappiness = 10
 
 ## tweaks.trim true
 $ systemctl enable --now fstrim.timer
@@ -516,6 +626,238 @@ $ omarchy-hyprland-workspace-layout-default dwindle
 
 ## windows.single_square true
 $ omarchy-hyprland-toggle single-window-aspect-ratio on
+
+## windows.resize_on_border true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { resize_on_border = true } }) -- without Atmos: false -- atmos:general.resize_on_border
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.snap true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { snap = { enabled = true } } }) -- without Atmos: false -- atmos:general.snap.enabled
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.blur_style 4
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { blur = { variant = 4 } } }) -- without Atmos: 0 -- atmos:decoration.blur.variant
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.wobble true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { wobble = { enabled = true } } }) -- without Atmos: false -- atmos:decoration.wobble.enabled
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.motion_blur true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ decoration = { motion_blur = { enabled = true } } }) -- without Atmos: false -- atmos:decoration.motion_blur.enabled
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## windows.tearing true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ general = { allow_tearing = true } }) -- without Atmos: false -- atmos:general.allow_tearing
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## workspaces.move_pointer false
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ cursor = { warp_on_change_workspace = false } }) -- without Atmos: true -- atmos:cursor.warp_on_change_workspace
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.focus 2
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { follow_mouse = 2 } }) -- without Atmos: 1 -- atmos:input.follow_mouse
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.hide_pointer 3
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ cursor = { inactive_timeout = 3 } }) -- without Atmos: 0 -- atmos:cursor.inactive_timeout
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.middle_click_paste true
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ misc = { middle_click_paste = true } }) -- without Atmos: false -- atmos:misc.middle_click_paste
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.scroll_method on_button_down
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { scroll_method = "on_button_down" } }) -- without Atmos: "" -- atmos:input.scroll_method
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## input.scroll_method default
+
+## input.scroll_button 274
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ input = { scroll_button = 274 } }) -- without Atmos: 0 -- atmos:input.scroll_button
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.auto_hdr 0
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ render = { cm_auto_hdr = 0 } }) -- without Atmos: 1 -- atmos:render.cm_auto_hdr
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.direct_scanout 2
+/home/user/.config/hypr/atmos.lua
+  +hl.config({ render = { direct_scanout = 2 } }) -- without Atmos: 0 -- atmos:render.direct_scanout
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.decoding auto
+/home/user/.config/mpv/mpv.conf
+  -hwdec=auto-safe # fast
+  +hwdec=auto
+
+## film.decoding no
+/home/user/.config/mpv/mpv.conf
+  -hwdec=auto-safe # fast
+
+## film.audio_languages da, en
+/home/user/.config/mpv/mpv.conf
+  +alang=da,en
+
+## film.audio_languages da; rm
+refused: enter language codes with commas between them, such as en, da
+
+## film.subtitle_languages pt-BR
+/home/user/.config/mpv/mpv.conf
+  +slang=pt-BR
+
+## graphics.memory_limit default
+$ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ ?ttm\.pages_limit=[0-9]+//g' /etc/default/limine && omarchy-boot-rebuild
+
+## graphics.memory_limit 11
+$ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ttm\.pages_limit=[0-9]+/ttm.pages_limit=2883584/g' /etc/default/limine && omarchy-boot-rebuild
+
+## graphics.desktop_card 0000:01:00.0
+$ admin sh -c cat > /etc/udev/rules.d/99-atmos.rules && chmod 644 /etc/udev/rules.d/99-atmos.rules && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:graphics.name0 without Atmos: none
+  < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/atmos-0000-01-00-0"
+/home/user/.config/uwsm/env.d/90-atmos-graphics.conf
+  +# Written by Atmos: the card that draws the desktop comes first.
+  +export AQ_DRM_DEVICES=/dev/dri/atmos-0000-01-00-0
+
+## audio.sample_rates 44100 48000
+$ pw-metadata -n settings 0 clock.allowed-rates [ 44100 48000 ]
+/home/user/.config/pipewire/pipewire.conf.d/atmos.conf
+  +# Written by Atmos. `atmos reset` removes it.
+  +context.properties = {
+  +    default.clock.allowed-rates = [ 44100 48000 ]
+  +}
+
+## audio.buffer 256
+$ pw-metadata -n settings 0 clock.quantum 256
+/home/user/.config/pipewire/pipewire.conf.d/atmos.conf
+  +# Written by Atmos. `atmos reset` removes it.
+  +context.properties = {
+  +    default.clock.quantum = 256
+  +}
+
+## audio.mono true
+$ wpctl settings --save node.features.audio.mono true
+
+## audio.mute_when_unplugged true
+$ wpctl settings --save device.routes.mute-on-alsa-playback-removed true
+
+## audio.mute_when_bluetooth_leaves false
+$ wpctl settings --save device.routes.mute-on-bluetooth-playback-removed false
+
+## audio.headset_microphone false
+$ wpctl settings --save bluetooth.autoswitch-to-headset-profile false
+
+## power.boost false
+$ admin sh -c echo 0 > /sys/devices/system/cpu/cpufreq/boost && printf '# Written by Atmos.\nw /sys/devices/system/cpu/cpufreq/boost - - - - 0\n' > /etc/tmpfiles.d/zz-atmos.conf
+
+## power.boost true
+$ admin sh -c echo 1 > /sys/devices/system/cpu/cpufreq/boost && rm -f /etc/tmpfiles.d/zz-atmos.conf
+
+## power.light 20
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger none /sys/class/leds/chromeos:white:power/brightness 20
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:power.light without Atmos: auto
+  < SUBSYSTEM=="leds", KERNEL=="chromeos:white:power", ATTR{trigger}="none", ATTR{brightness}="20"
+
+## power.light auto
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger chromeos-auto
+  < # Written by Atmos. `atmos reset` removes it.
+
+## audio.buffer 256; x
+refused: "256; x" can't be set
+
+## film.decoding no script=x
+refused: "no\nscript=x" can't be set
+
+## startup.kernel linux
+$ admin omarchy-kernel set linux
+
+## startup.kernel x; reboot
+refused: "x; reboot" can't be set
+
+## startup.menu_time 10
+$ admin sh -c PATH=/usr/bin:/usr/sbin; if grep -qE '^timeout:' /boot/limine.conf; then sed -i -E 's/^timeout:.*/timeout: 10/' /boot/limine.conf; else sed -i '1i timeout: 10' /boot/limine.conf; fi && if grep -qsE '^ENABLE_ENROLL_LIMINE_CONFIG="?yes' /etc/default/limine /etc/limine-entry-tool.d/*.conf; then limine-enroll-config; fi
+
+## startup.snapshots 12
+$ admin snapper -c root set-config NUMBER_LIMIT=12 NUMBER_LIMIT_IMPORTANT=12
+
+## disks.log_size 500M
+$ admin sh -c mkdir -p /etc/systemd/journald.conf.d && cat > /etc/systemd/journald.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/journald.conf.d/zz-atmos.conf && systemctl reload systemd-journald
+  < # Written by Atmos. `atmos reset` removes it.
+  < [Journal]
+  < SystemMaxUse=500M
+
+## disks.log_size 1G x=1
+refused: "1G\nx=1" can't be set
+
+## memory.swap_compression zstd
+$ admin sh -c mkdir -p /etc/systemd/zram-generator.conf.d && cat > /etc/systemd/zram-generator.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/zram-generator.conf.d/zz-atmos.conf
+  < # Written by Atmos. `atmos reset` removes it.
+  < [zram0]
+  < compression-algorithm=zstd
+
+## network.dns_over_tls yes
+$ admin sh -c mkdir -p /etc/systemd/resolved.conf.d && cat > /etc/systemd/resolved.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/resolved.conf.d/zz-atmos.conf && systemctl reload-or-restart systemd-resolved
+  < # Written by Atmos. `atmos reset` removes it.
+  < [Resolve]
+  < DNSOverTLS=yes
+
+## capture.share_rate 30
+$ systemctl --user try-restart xdg-desktop-portal-hyprland.service
+/home/user/.config/hypr/xdph.conf
+  +    max_fps = 30
+
+## capture.share_rate default
+$ systemctl --user try-restart xdg-desktop-portal-hyprland.service
+
+## capture.remember_share false
+$ systemctl --user try-restart xdg-desktop-portal-hyprland.service
+/home/user/.config/hypr/xdph.conf
+  -    allow_token_by_default = true
+  +    allow_token_by_default = false
 
 ## windows.shadow true
 /home/user/.config/hypr/atmos.lua
@@ -606,6 +948,213 @@ $ agy mcp add atmos atmos mcp
 ## agents.connect [id:muse on:false]
 logs: Muse Code: Off
 $ muse mcp remove atmos --user
+
+## atmos.undo [id:1]
+refused: history isn't available
+
+## camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:150]
+logs: Integrated Camera, zoom: 100% → 150%
+$ v4l2-ctl -d /dev/video0 --set-ctrl zoom_absolute=150
+/home/user/.local/state/atmos/cameras.json
+  +{
+  +  "0c45_Integrated_Camera_01": {
+  +    "zoom_absolute": "150"
+  +  }
+  +}
+
+## camera.set [id:0c45_Integrated_Camera_01 pan_absolute to:-2.2]
+logs: Integrated Camera, pan: 3° → -2°
+$ v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-7200
+/home/user/.local/state/atmos/cameras.json
+  +{
+  +  "0c45_Integrated_Camera_01": {
+  +    "pan_absolute": "-7200"
+  +  }
+  +}
+
+## camera.set [id:0c45_Integrated_Camera_01 auto_exposure to:off]
+logs: Integrated Camera, automatic exposure: On → Off
+$ v4l2-ctl -d /dev/video0 --set-ctrl auto_exposure=1
+/home/user/.local/state/atmos/cameras.json
+  +{
+  +  "0c45_Integrated_Camera_01": {
+  +    "auto_exposure": "1"
+  +  }
+  +}
+
+## camera.set [id:0c45_Integrated_Camera_01 power_line_frequency to:1]
+logs: Integrated Camera, flicker from lamps: 60 Hz → 50 Hz
+$ v4l2-ctl -d /dev/video0 --set-ctrl power_line_frequency=1
+/home/user/.local/state/atmos/cameras.json
+  +{
+  +  "0c45_Integrated_Camera_01": {
+  +    "power_line_frequency": "1"
+  +  }
+  +}
+
+## camera.set [id:0c45_Integrated_Camera_01 white_balance_temperature to:5000]
+refused: Turn off automatic white balance first
+
+## camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:900]
+refused: it goes from 100% to 500%
+
+## camera.set [id:gone zoom_absolute to:100]
+refused: there is no "gone zoom_absolute". It may have been unplugged
+
+## graphics.set [id:0000:01:00.0 speed to:high]
+logs: AMD Radeon RX 7600, speed: Automatic → Always fast
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/power_dpm_force_performance_level high
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:graphics.1002-7480.speed without Atmos: auto
+  < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/power_dpm_force_performance_level}="high"
+
+## graphics.set [id:0000:01:00.0 workload to:1]
+logs: AMD Radeon RX 7600, tuned for: Default → Games
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/pp_power_profile_mode 1
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:graphics.1002-7480.workload without Atmos: 0
+  < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/pp_power_profile_mode}="1"
+
+## graphics.set [id:0000:01:00.0 power_limit to:120]
+logs: AMD Radeon RX 7600, power limit: 165 W → 120 W
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/power1_cap 120000000
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:graphics.1002-7480.power_limit without Atmos: 165
+  < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{power1_cap}="120000000"
+
+## graphics.set [id:0000:01:00.0 automatic_fan to:off]
+logs: AMD Radeon RX 7600, automatic fan: On → Off
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/pwm1_enable 1 /sys/class/drm/card1/device/hwmon/hwmon3/pwm1 77
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:graphics.1002-7480.fan without Atmos: auto
+  < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{pwm1_enable}="1", ATTR{pwm1}="77"
+
+## graphics.set [id:0000:01:00.0 fan_speed to:50]
+refused: Turn off the automatic fan first
+
+## graphics.set [id:0000:01:00.0 reserved_memory to:2]
+logs: AMD Radeon RX 7600, reserved memory: 512 MB (minimum) → 64 GB (high)
+$ admin sh -c printf %s "$2" > "$1" sh /sys/class/drm/card1/device/uma/carveout 2
+
+## graphics.set [id:0000:01:00.0 speed to:fast]
+refused: "fast" is not one of the choices: auto, low, high
+
+## film.set_display [id:eDP-1 color to:hdr]
+logs: Built-in display, color: As in your display settings → HDR
+/home/user/.config/hypr/atmos.lua
+  +hl.monitor({ output = "eDP-1", cm = "hdr" }) -- atmos:monitor.eDP-1.cm
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.set_display [id:eDP-1 color to:default]
+logs: Built-in display, color: As in your display settings → As in your display settings
+
+## film.set_display [id:eDP-1 depth to:10]
+logs: Built-in display, color depth: As in your display settings → 10 bits
+/home/user/.config/hypr/atmos.lua
+  +hl.monitor({ output = "eDP-1", bitdepth = 10 }) -- atmos:monitor.eDP-1.bitdepth
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.set_display [id:eDP-1 variable_rate to:2]
+logs: Built-in display, variable refresh rate: As in your display settings → In full screen
+/home/user/.config/hypr/atmos.lua
+  +hl.monitor({ output = "eDP-1", vrr = 2 }) -- atmos:monitor.eDP-1.vrr
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## film.set_display [id:eDP-1 sdr_brightness to:120]
+refused: Choose HDR as the color first
+
+## film.set_display [id:eDP-1 profile to:/home/user/.local/share/icc/Desk.icc]
+logs: Built-in display, color profile: None from Atmos → Desk
+/home/user/.config/hypr/atmos.lua
+  +hl.monitor({ output = "eDP-1", icc = "/home/user/.local/share/icc/Desk.icc" }) -- atmos:monitor.eDP-1.icc
+/home/user/.config/hypr/hyprland.lua
+  +
+  +require("hypr.atmos")
+
+## displays.set_control [id:eDP-1 contrast to:60]
+logs: Built-in display, contrast: 80 → 60
+$ ddcutil --bus 4 --noverify setvcp 12 60
+
+## displays.set_control [id:eDP-1 preset to:08]
+logs: Built-in display, color preset: 6500 K → 9300 K
+$ ddcutil --bus 4 --noverify setvcp 14 0x08
+
+## displays.set_control [id:eDP-1 speaker_volume to:10]
+logs: Built-in display, speaker volume: 50 → 10
+$ ddcutil --bus 4 --noverify setvcp 62 10
+
+## displays.set_control [id:eDP-1 input to:11]
+logs: Built-in display, input: DisplayPort 1 → HDMI 1
+$ ddcutil --bus 4 --noverify setvcp 60 0x11
+
+## hardware.set_usb [id:1532:00c3 wake to:off]
+logs: Razer DeathAdder V3 Pro, wakes the machine: On → Off
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/wakeup disabled /sys/bus/usb/devices/1-1.2/power/wakeup disabled
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:usb.1532-00c3.wake without Atmos: enabled
+  < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/wakeup}="disabled"
+
+## hardware.set_usb [id:1532:00c3 saving to:on]
+logs: Razer DeathAdder V3 Pro, power saving: Off → On
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/control auto /sys/bus/usb/devices/1-1.2/power/control auto
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:usb.1532-00c3.saving without Atmos: on
+  < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/control}="auto"
+
+## hardware.set_usb [id:0c45:6713 saving to:off]
+logs: Sonix Technology Integrated Camera, power saving: On → Off
+$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/2-1/power/control on
+  < # Written by Atmos. `atmos reset` removes it.
+  < # atmos:usb.0c45-6713.saving without Atmos: auto
+  < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c45", ATTR{idProduct}=="6713", ATTR{power/control}="on"
+
+## hardware.set_usb [id:0c45:6713 saving to:maybe]
+refused: it takes on or off
+
+## hardware.set_thunderbolt [id:52e58780-00e1 connects to:manual]
+logs: Maker Ltd. DOCK, connects: While memory is protected → Only when you allow it each time
+$ boltctl config device.policy 52e58780-00e1 manual
+
+## hardware.set_thunderbolt [id:52e58780-00e1 connects to:none]
+logs: Maker Ltd. DOCK, connects: While memory is protected → Not allowed
+$ boltctl forget 52e58780-00e1
+
+## hardware.set_thunderbolt [id:99e58780-00e1 connects to:auto]
+logs: New Drive, connects: Not allowed → Whenever it is plugged in
+$ boltctl enroll --policy=auto 99e58780-00e1
+
+## network.set_control [id:aa-1 metered to:yes]
+logs: Desk: wired, metered: Automatic → Yes
+$ nmcli connection modify uuid aa-1 connection.metered yes
+$ nmcli device reapply eth0
+
+## network.set_control [id:aa-1 wake to:magic]
+logs: Desk: wired, wake over the network: Automatic → On
+$ nmcli connection modify uuid aa-1 802-3-ethernet.wake-on-lan magic
+$ nmcli device reapply eth0
+
+## network.set_control [id:aa-1 private_address to:2]
+logs: Desk: wired, private IPv6 address: Automatic → On
+$ nmcli connection modify uuid aa-1 ipv6.ip6-privacy 2
+$ nmcli device reapply eth0
+
+## network.set_control [id:bb-2 band to:a]
+logs: Cafe, Wi-Fi band: Automatic → 5 GHz
+$ nmcli connection modify uuid bb-2 802-11-wireless.band a
+$ nmcli device reapply wlan0
+
+## audio.set_card [id:alsa_card.usb-1 profile to:pro-audio]
+logs: Seiren, used for: Analog Stereo Output → Pro Audio
+$ pactl set-card-profile alsa_card.usb-1 pro-audio
+
+## audio.set_card [id:alsa_card.usb-1 profile to:output:iec958]
+refused: "output:iec958" is not one of the choices: output:analog, pro-audio, off
 
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- gtk-launch firefox
@@ -890,7 +1439,10 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree --
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree /
 
 ## disks.show_usage [path:/boot]
-refused: "/boot" is not a disk that can be looked at
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- disktree /boot
+
+## disks.show_usage [path:/home]
+refused: "/home" is not a disk that can be looked at
 
 ## disks.eject [device:sdc]
 says: You can now safely remove Ultra.
@@ -1081,7 +1633,7 @@ refused: there is no hook "../omarchy.json"
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 
 ## hooks.set [on:true path:font-set.d/show.sample]
-logs: font-set.d/show.sample: On
+logs: font-set.d/show: On
 /home/user/.config/omarchy/hooks/font-set.d/show
   +x
   \ No newline at end of file
@@ -1271,12 +1823,17 @@ says: Saved to /home/user/omafile.md
   +  "input.acceleration": "default",
   +  "input.caps_lock": "escape",
   +  "input.disable_while_typing": true,
+  +  "input.focus": "1",
+  +  "input.hide_pointer": 0,
   +  "input.left_handed": false,
+  +  "input.middle_click_paste": false,
   +  "input.natural_scroll": false,
   +  "input.numlock": true,
   +  "input.repeat_delay": 250,
   +  "input.repeat_rate": 40,
+  +  "input.scroll_button": "0",
   +  "input.scroll_factor": 1,
+  +  "input.scroll_method": "default",
   +  "input.sensitivity": -0.25,
   +  "input.tap_to_click": true,
   +  "input.touchpad_natural_scroll": true,
@@ -1285,6 +1842,7 @@ says: Saved to /home/user/omafile.md
   +  "windows.animations": true,
   +  "windows.blur": true,
   +  "windows.blur_size": 4,
+  +  "windows.blur_style": "0",
   +  "windows.border": 2,
   +  "windows.corners": "rounded",
   +  "windows.dim_inactive": false,
@@ -1292,11 +1850,17 @@ says: Saved to /home/user/omafile.md
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.motion_blur": false,
   +  "windows.no_gaps": false,
+  +  "windows.resize_on_border": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.snap": false,
+  +  "windows.tearing": false,
   +  "windows.transparency": "transparent",
+  +  "windows.wobble": false,
   +  "workspaces.back_and_forth": false,
+  +  "workspaces.move_pointer": true,
   +  "workspaces.swipe": true
   +}
   +```
@@ -1385,12 +1949,17 @@ logs: Evening
   +  "input.acceleration": "default",
   +  "input.caps_lock": "escape",
   +  "input.disable_while_typing": true,
+  +  "input.focus": "1",
+  +  "input.hide_pointer": 0,
   +  "input.left_handed": false,
+  +  "input.middle_click_paste": false,
   +  "input.natural_scroll": false,
   +  "input.numlock": true,
   +  "input.repeat_delay": 250,
   +  "input.repeat_rate": 40,
+  +  "input.scroll_button": "0",
   +  "input.scroll_factor": 1,
+  +  "input.scroll_method": "default",
   +  "input.sensitivity": -0.25,
   +  "input.tap_to_click": true,
   +  "input.touchpad_natural_scroll": true,
@@ -1399,6 +1968,7 @@ logs: Evening
   +  "windows.animations": true,
   +  "windows.blur": true,
   +  "windows.blur_size": 4,
+  +  "windows.blur_style": "0",
   +  "windows.border": 2,
   +  "windows.corners": "rounded",
   +  "windows.dim_inactive": false,
@@ -1406,11 +1976,17 @@ logs: Evening
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.motion_blur": false,
   +  "windows.no_gaps": false,
+  +  "windows.resize_on_border": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.snap": false,
+  +  "windows.tearing": false,
   +  "windows.transparency": "transparent",
+  +  "windows.wobble": false,
   +  "workspaces.back_and_forth": false,
+  +  "workspaces.move_pointer": true,
   +  "workspaces.swipe": true
   +}
   \ No newline at end of file
@@ -1455,12 +2031,17 @@ logs: Day
   +  "input.acceleration": "default",
   +  "input.caps_lock": "escape",
   +  "input.disable_while_typing": true,
+  +  "input.focus": "1",
+  +  "input.hide_pointer": 0,
   +  "input.left_handed": false,
+  +  "input.middle_click_paste": false,
   +  "input.natural_scroll": false,
   +  "input.numlock": true,
   +  "input.repeat_delay": 250,
   +  "input.repeat_rate": 40,
+  +  "input.scroll_button": "0",
   +  "input.scroll_factor": 1,
+  +  "input.scroll_method": "default",
   +  "input.sensitivity": -0.25,
   +  "input.tap_to_click": true,
   +  "input.touchpad_natural_scroll": true,
@@ -1469,6 +2050,7 @@ logs: Day
   +  "windows.animations": true,
   +  "windows.blur": true,
   +  "windows.blur_size": 4,
+  +  "windows.blur_style": "0",
   +  "windows.border": 2,
   +  "windows.corners": "rounded",
   +  "windows.dim_inactive": false,
@@ -1476,11 +2058,17 @@ logs: Day
   +  "windows.gaps_out": 10,
   +  "windows.inactive_opacity": 0.95,
   +  "windows.layout": "scrolling",
+  +  "windows.motion_blur": false,
   +  "windows.no_gaps": false,
+  +  "windows.resize_on_border": false,
   +  "windows.shadow": false,
   +  "windows.single_square": false,
+  +  "windows.snap": false,
+  +  "windows.tearing": false,
   +  "windows.transparency": "transparent",
+  +  "windows.wobble": false,
   +  "workspaces.back_and_forth": false,
+  +  "workspaces.move_pointer": true,
   +  "workspaces.swipe": true
   +}
   \ No newline at end of file

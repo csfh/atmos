@@ -6,7 +6,6 @@ use rune::tok::motion;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, Tx, el};
 
 use super::{CLEAR, Ringed};
-use crate::scale::Scale;
 use crate::state::{AppState, Lever};
 use crate::theme::Paint;
 
@@ -37,7 +36,7 @@ pub fn slider_steps(ev: &KeyEvent) -> Option<f64> {
 /// take the machine a moment. `held` says that it is being dragged, and `rests` that it has no effect
 /// for now.
 pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &str, (held, rests): (bool, bool)) -> El {
-    let scale = Rc::new(Scale::of(lever.metric));
+    let scale = Rc::new(lever.scale());
     let travel = f64::from(w - KNOB);
     let half = f64::from(KNOB) / 2.0;
     let on_knob = move |x: f64, ratio: f64| (x - half - ratio * travel).abs() <= half + 2.0;
@@ -125,7 +124,7 @@ fn slider_look(
     said: &str,
     (held, rests): (bool, bool),
 ) -> El {
-    let scale = Scale::of(lever.metric);
+    let scale = lever.scale();
     let (min, max) = (scale.min, scale.max);
     let (h, knob, bar) = (24.0, KNOB, 4.0);
     let travel = f64::from(w - knob);

@@ -27,7 +27,7 @@ func init() {
 	Offer(Action{Name: "agents.connect", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Logs: func(h *Host, a Args) string {
 		agents, _ := agentList(h)
 		return switched(called(agents, "id", a.Text("id")), a)
-	}, Run: connectAgent})
+	}, Back: switchedBack, Run: connectAgent})
 }
 
 // serve is the command that agents run to reach Atmos.

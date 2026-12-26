@@ -3,10 +3,9 @@
 use rune::TextEdit;
 
 use super::{Dialog, Overlay, Step, Target};
-use crate::metrics::{Kind, Value};
-use crate::pages;
-use crate::scale::{self, Scale};
-use crate::state::AppState;
+use crate::metrics::Kind;
+use crate::scale;
+use crate::state::{AppState, Lever};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Field {
@@ -93,21 +92,21 @@ impl AppState {
     /// it asks for something else.
     pub fn step_value(&mut self, steps: f64) -> bool {
         let Some(Overlay::Dialog(dialog)) = &self.overlay else { return false };
-        let metric = match &dialog.target {
-            Target::Set(metric) if metric.kind() == Kind::Level => *metric,
-            Target::Level(lever) => lever.metric,
+        let lever = match &dialog.target {
+            Target::Set(metric) if metric.kind() == Kind::Level => Lever::from(*metric),
+            Target::Level(lever) => lever.clone(),
             _ => return false,
         };
         let Some(field) = dialog.fields.first() else { return false };
         if !matches!(dialog.step, Step::Sent(_)) {
             let (key, had) = (field.key(), self.now(&dialog.target, field));
             // From what it is now if there is no number.
-            let from = scale::read(metric, self.typed(&key)).or_else(|| scale::read(metric, &had));
-            let scale = Scale::of(metric);
+            let from = scale::read(&lever, self.typed(&key)).or_else(|| scale::read(&lever, &had));
+            let scale = lever.scale();
             let to = scale.stepped(from.unwrap_or(scale.min), steps);
             let edit = self.field(&key);
             edit.set_selection(0, edit.text.len());
-            edit.insert(&pages::write(metric, &Value::Number(to)));
+            edit.insert(&lever.write(to));
             edit.set_selection(0, edit.text.len());
             self.reconsider();
         }

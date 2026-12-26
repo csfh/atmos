@@ -3,9 +3,6 @@
 use rune::tok::space;
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, Vec2, col, el, row, text};
 
-use crate::metrics::Value;
-use crate::pages;
-use crate::scale::Scale;
 use crate::state::{AppState, Dialog, Field, Step};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
@@ -113,8 +110,8 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let waits = working(p, "Working…", type_::HINT);
     // At the other side, as it takes nothing of what was typed.
     let reset = dialog.target.lever().and_then(|lever| {
-        let usual = Scale::of(lever.metric).usual.filter(|usual| s.level(&lever) != Some(*usual))?;
-        let does = format!("Reset to default ({})", pages::write(lever.metric, &Value::Number(usual)));
+        let usual = lever.scale().usual.filter(|usual| s.level(&lever) != Some(*usual))?;
+        let does = format!("Reset to default ({})", lever.write(usual));
         let reset = button(p, "dialog-reset", "Reset to default", Weight::Quiet, !busy).label(does);
         // Its words begin where those above it do.
         Some(reset.ml(-space::S2).pressed(AppState::accept_usual))

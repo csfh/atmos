@@ -25,10 +25,47 @@ page! { SOUND
         set(M::AudioMicrophoneUse, "Programs using the microphone", ""),
         run(Action::AudioTestMicrophone, "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").item(),
     ]
+    "Headphones and headsets" [
+        set(M::AudioMono, "Mono sound", "Plays both channels on both sides, for listening with one ear."),
+        set(M::AudioMuteWhenUnplugged, "Mute when headphones are unplugged", "Keeps the speakers from playing on out loud."),
+        set(M::AudioMuteWhenBluetoothLeaves, "Mute when Bluetooth headphones disconnect", ""),
+        set(M::AudioHeadsetMicrophone, "Use the microphone of Bluetooth headsets", "Switches to it when an app records. Everything sounds worse meanwhile."),
+    ]
+    "Sound cards" [list(&[M::AudioCards], lists::sound_cards, "No sound card").item()]
+    "Quality and delay" [
+        set(M::AudioSampleRates, "Sample rates", "With more than one, music plays at its own rate."),
+        set(M::AudioBuffer, "Buffer", "A small one has less delay, but the sound may crackle."),
+    ]
     "Troubleshooting" [
         run(Action::AudioRestart, "Restart audio", "Use this when sound stops working. Anything that is playing is interrupted.", "Restart").item(),
     ]
     "Related" [Item::Link(Hub::Capture), Item::Link(Hub::Bluetooth)]
+}
+
+page! { FILM
+    "Color and motion" [
+        Item::Note("A new color, depth, refresh rate, or profile is undone after 15 seconds unless you keep it, in case the screen goes dark."),
+        list(&[M::FilmDisplays], lists::film_displays, "No display was found").item(),
+    ]
+    "Full-screen videos and games" [
+        set(M::FilmAutoHdr, "Automatic HDR", "Switches the display to HDR while something in HDR fills the screen."),
+        set(M::FilmDirectScanout, "Direct scanout", "Less delay in full screen. Asks you to confirm."),
+    ]
+    "Video player" [
+        set(M::FilmDecoding, "Decode videos with", "For mpv. The graphics card uses less power."),
+        set(M::FilmAudioLanguages, "Audio languages", "For mpv. Language codes, such as en, da. Leave this empty for automatic."),
+        set(M::FilmSubtitleLanguages, "Subtitle languages", "For mpv. Language codes, such as en, da. Leave this empty for automatic."),
+    ]
+    "Related" [Item::Link(Hub::Displays), Item::Link(Hub::Graphics)]
+}
+
+page! { CAMERA
+    "Webcams" [set(M::CameraConnected, "Connected webcam", "")]
+    "Picture" [
+        Item::Note("A webcam forgets its settings when it is unplugged. Atmos sets them again when it is back."),
+        list(&[M::CameraControls], lists::webcams, "This webcam has no settings").item(),
+    ]
+    "Related" [Item::Link(Hub::Capture)]
 }
 
 page! { CAPTURE
@@ -61,7 +98,11 @@ page! { CAPTURE
         set(M::CaptureRecordingFormat, "Recording format", "GIFs have no sound, so an MP4 is kept too."),
     ]
     "Webcam" [set(M::CaptureWebcamUse, "Programs using the webcam", "")]
-    "Related" [Item::Link(Hub::Sound)]
+    "Screen sharing" [
+        set(M::CaptureShareRate, "Frame rate", "Fewer take less of your connection. A change ends what is being shared."),
+        set(M::CaptureRememberShare, "Remember what an app may share", "It can share the same window again without asking. A change ends what is being shared."),
+    ]
+    "Related" [Item::Link(Hub::Sound), Item::Link(Hub::Camera)]
 }
 
 page! { HARDWARE
@@ -72,10 +113,29 @@ page! { HARDWARE
         set(M::MemoryTotal, "Memory", "Without what the firmware and graphics reserve."),
         set(M::HardwareMainboard, "Mainboard", ""),
         set(M::HardwareBios, "Firmware", ""),
+        set(M::HardwareController, "Embedded controller", "Runs the keyboard, the battery, and the fans."),
+        set(M::HardwareNpu, "Neural processor", "Runs AI models with little power."),
     ]
     "Graphics cards" [list(&[M::HardwareGraphics], lists::graphics, "No graphics card").item()]
     "Memory modules" [list(&[M::HardwareMemory], lists::memory, "No memory modules").item()]
-    "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::System)]
+    "USB devices" [
+        Item::Note("A change asks for your password."),
+        list(&[M::HardwareUsb], lists::usb, "No USB devices with settings").item(),
+    ]
+    "Thunderbolt devices" [list(&[M::HardwareThunderbolt], lists::thunderbolt, "No Thunderbolt device").item()]
+    "Related" [Item::Link(Hub::Monitor), Item::Link(Hub::Graphics), Item::Link(Hub::Drivers), Item::Link(Hub::Disks), Item::Link(Hub::System)]
+}
+
+page! { GRAPHICS
+    "Graphics card settings" [
+        Item::Note("A change asks for your password, and stays after a restart."),
+        list(&[M::GraphicsControls], lists::graphics_controls, "No graphics card with settings").item(),
+    ]
+    "Shared memory" [
+        set(M::GraphicsMemoryLimit, "Shared memory limit", "For built-in graphics. Asks for your password. Applies after a restart."),
+    ]
+    "Desktop" [set(M::GraphicsDesktopCard, "Card that draws the desktop", "")]
+    "Related" [Item::Link(Hub::Film), Item::Link(Hub::Hardware), Item::Link(Hub::Drivers)]
 }
 
 page! { DRIVERS
@@ -88,7 +148,7 @@ page! { DRIVERS
         // Only what has an update is listed, whatever else could have one.
         list(&[M::DriversFirmware], lists::firmware, "No firmware updates available").heads("Device", Value("Version")).item(),
     ]
-    "Related" [Item::Link(Hub::Hardware)]
+    "Related" [Item::Link(Hub::Hardware), Item::Link(Hub::Graphics)]
 }
 
 page! { DISKS
@@ -99,6 +159,7 @@ page! { DISKS
             (While::Not("Empty"), run(Action::DisksEmptyTrash, "Empty the trash", "", "Empty")
                 .confirm("Everything in it is deleted for good, also on other drives. This can't be undone.")),
         ]),
+        set(M::DisksLogSize, "System log limit", "The oldest messages are deleted beyond this. Asks for your password."),
     ]
     "Drives" [list(&[M::DisksDrives, M::DisksMounted], lists::drives, "No drives").item()]
     "Disk activity" [
@@ -119,6 +180,7 @@ page! { NETWORK
     ]
     "Network connection" [
         set(M::NetworkConnection, "Connection type", ""),
+        set(M::NetworkLink, "Cable speed", ""),
         set(M::NetworkAddress, "IP address", ""),
         set(M::NetworkGateway, "Router address", ""),
         set(M::NetworkReceived, "Download speed", ""),
@@ -127,7 +189,9 @@ page! { NETWORK
     "DNS" [
         set(M::NetworkDns, "DNS provider", "Looks up website addresses. Asks for your password."),
         set(M::NetworkDnsServers, "DNS servers", ""),
+        set(M::NetworkDnsOverTls, "Encrypt DNS", "Hides which websites you look up. Asks for your password."),
     ]
+    "Connection settings" [list(&[M::NetworkControls], lists::connections, "Not connected to a network").item()]
     "VPN" [list(&[M::NetworkVpns], lists::vpns, "No VPN is set up").heads("Name", Switches("Connected")).item()]
     "Internet speed" [run(Action::NetworkSpeedTest, "Speed test", "Measures your download and upload speed.", "Start").item()]
     // Last, as containers add to it and take from it while they run.
@@ -146,7 +210,10 @@ page! { BLUETOOTH
 }
 
 page! { POWER
-    "Performance" [set(M::PowerProfile, "Power profile", "Balances speed and power use.")]
+    "Performance" [
+        set(M::PowerProfile, "Power profile", "Balances speed and power use."),
+        set(M::PowerBoost, "Processor boost", "Faster, but warmer and louder. Asks for your password."),
+    ]
     "Battery" [
         set(M::BatteryCharge, "Battery level", ""),
         set(M::BatteryState, "Charging status", ""),
@@ -168,6 +235,7 @@ page! { POWER
                 .confirm("Frees the reserved disk space. The machine can't hibernate until you set it up again. Opens in a terminal window.")),
         ]),
     ]
+    "Power button" [set(M::PowerLight, "Power light", "Asks for your password.")]
     "Related" [Item::Link(Hub::Idle)]
 }
 

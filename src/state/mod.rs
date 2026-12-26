@@ -94,6 +94,8 @@ pub struct AppState {
     /// How large the window is, and how large it was in the frame before.
     pub room: Cell<Option<(f32, f32)>>,
     pub room_before: Option<(f32, f32)>,
+    /// How wide the open page is, once it was drawn.
+    pub page: Cell<Option<f32>>,
     /// The colors of the theme as of the last reading.
     pub painted: Option<Palette>,
     /// The page that the title of the window names, for whoever looks for it among others.
@@ -335,6 +337,7 @@ impl Default for AppState {
             page_row: Cell::new(None),
             room: Cell::new(None),
             room_before: None,
+            page: Default::default(),
             painted: None,
             sought: None,
             landing: None,

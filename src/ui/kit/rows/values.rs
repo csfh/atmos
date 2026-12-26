@@ -79,7 +79,15 @@ pub fn typed_value(u: &Ui, key: &str, value: &str) -> El {
     let p = u.p;
     let own = format!("{key} type");
     let words = text(value).key("words").font(value_font(value)).color(p.t.text_secondary);
-    let place = row().key(own.clone()).h(24.0).px(6.0).mr(-6.0).center_y().radius(p.corner(radius::CONTROL));
+    let place = row()
+        .key(own.clone())
+        .h(24.0)
+        .min_w(24.0)
+        .justify_end()
+        .px(6.0)
+        .mr(-6.0)
+        .center_y()
+        .radius(p.corner(radius::CONTROL));
     let place = place.hover(p.t.hover).press(p.t.press).child(words);
     tipped(u, place, &own, "Type a value", (Side::Top, TIP_DELAY))
 }

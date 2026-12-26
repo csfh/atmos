@@ -43,6 +43,11 @@ impl Scale {
         Scale { usual, ..Scale::new(min, max, step, metric.unit() == Some(Unit::Seconds) && max >= 3600.0) }
     }
 
+    /// That of a control of a device: its lowest and highest value, and the step between two.
+    pub fn even((min, max, step): (f64, f64, f64)) -> Scale {
+        Scale::new(min, max, step, false)
+    }
+
     fn new(min: f64, max: f64, step: f64, times: bool) -> Scale {
         let fits = |v: &f64| (min..=max).contains(v) && (v - min) % step == 0.0;
         let stops = if times { TIMES.into_iter().filter(fits).collect() } else { Vec::new() };

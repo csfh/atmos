@@ -6,10 +6,7 @@ use rune::{Align, El, KeyEvent, Side, Tx, Vec2, el};
 use super::offers::{Offer, Offered};
 use super::{PAD, POINT, WIDTH, edge, item, parts, put};
 use crate::hub::Hub;
-use crate::metrics::Value;
-use crate::pages;
 use crate::prefs::Prefs;
-use crate::scale::Scale;
 use crate::state::{AppState, Lever};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
@@ -82,8 +79,8 @@ pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row:
     if u.s.alone() {
         return row;
     }
-    let usual = Scale::of(lever.metric).usual.map(|usual| {
-        let does = format!("Reset to default ({})", pages::write(lever.metric, &Value::Number(usual)));
+    let usual = lever.scale().usual.map(|usual| {
+        let does = format!("Reset to default ({})", lever.write(usual));
         (does, "", Offer::Level(lever.clone(), usual), value != usual)
     });
     let types = ("Type a value".into(), "Enter", Offer::Type(lever.clone(), label.into()), true);

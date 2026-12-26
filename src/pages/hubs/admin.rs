@@ -47,6 +47,11 @@ page! { SYSTEM
     "Snapshots" [
         run(Action::SystemSnapshot, "Create a snapshot", "Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.", "Create").item(),
         run(Action::SystemRestoreSnapshot, "Restore a snapshot", "Returns the system to a snapshot that you choose. Opens in a terminal window.", "Restore").item(),
+        set(M::StartupSnapshots, "Keep this many snapshots", "The oldest are deleted when there are more. Asks for your password."),
+    ]
+    "Startup" [
+        set(M::StartupKernel, "Kernel to start", "Asks for your password. Changes apply after a restart."),
+        set(M::StartupMenuTime, "Show the boot menu for", "To choose a kernel or a snapshot. Asks for your password."),
     ]
     "Related" [Item::Link(Hub::Hardware), Item::Link(Hub::Software), Item::Link(Hub::Diagnostics)]
 }
@@ -55,6 +60,7 @@ page! { TWEAKS
     "Memory and disk writes" [
         Item::Note("Every setting on this page asks for your password, except crash notifications."),
         set(M::TweaksSwappiness, "Swappiness", "Lower values keep programs in memory instead of swap. Linux\u{a0}default:\u{a0}60."),
+        set(M::MemorySwapCompression, "Swap compression", "Of the swap in memory. Changes apply after a restart."),
         set(M::TweaksCachePressure, "Cache pressure", "How readily the kernel clears cached file names. Linux\u{a0}default:\u{a0}100."),
         set(M::TweaksDirtyBackground, "Background write threshold", "Memory that unwritten data can fill before writing starts. Linux\u{a0}default:\u{a0}10%."),
         set(M::TweaksDirtyRatio, "Unwritten data limit", "Beyond this, programs wait until unwritten data is on the disk. Linux\u{a0}default:\u{a0}20%."),
@@ -131,6 +137,7 @@ page! { SECURITY
     ]
     "Startup and encryption" [
         set(M::SecuritySecureBoot, "Secure Boot", "Lets only signed systems start. You change it in the machine's firmware."),
+        set(M::SecurityFirmwareLevel, "Firmware protection", "How well the firmware protects this machine, as fwupd rates it."),
         set(M::SecurityDriveEncryption, "System drive encryption", "Protects your files if the drive is stolen."),
         with(M::SecurityPasswordlessStart, "Start without a password", "Unlocks the system drive by itself. The screen isn't locked after sleep either.", &[
             (While::Says("Off"), run(Action::SecurityAllowPasswordlessStart, "Allow starting without a password", "", "Allow")

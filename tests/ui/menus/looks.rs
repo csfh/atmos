@@ -192,7 +192,7 @@ fn a_menu_of_apps_has_their_icons() {
     assert!(options > 0);
     assert_eq!(under(&rt, "/option-"), options);
 
-    let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
+    let mut rt = app(machine(Hub::Input), (1040.0, 1600.0));
     press(&mut rt, "input.caps_lock-trigger");
     settle(&mut rt);
     assert!(rt.state.overlay.is_some());

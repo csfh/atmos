@@ -3,6 +3,7 @@
 mod accounts;
 mod apps;
 mod changes;
+mod controls;
 mod device;
 mod input;
 mod look;
@@ -14,6 +15,7 @@ mod tests;
 pub use accounts::*;
 pub use apps::*;
 pub use changes::*;
+pub use controls::*;
 pub use device::*;
 pub use input::*;
 pub use look::*;

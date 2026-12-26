@@ -6,6 +6,7 @@ mod actions;
 pub use absent::{had_several_displays, is_apart, is_idle, is_moot, is_needless, lacks, missing_here};
 pub use actions::{action_waits_for, instead, starts};
 
+use crate::hub::Hub;
 use crate::metrics::{Metric, State};
 use crate::state::AppState;
 use absent::{for_touchpads, has_no};
@@ -14,8 +15,18 @@ use absent::{for_touchpads, has_no};
 pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
     let upright = || s.metrics.text(Metric::BarPosition).map(|at| matches!(at, "left" | "right"));
     match metric {
-        Metric::WindowsBlurSize if s.metrics.flag(Metric::WindowsBlur) == Some(false) => {
+        Metric::WindowsBlurSize | Metric::WindowsBlurStyle if s.metrics.flag(Metric::WindowsBlur) == Some(false) => {
             Some("Turn on Blur to change this.")
+        }
+        Metric::WindowsWobble | Metric::WindowsMotionBlur
+            if s.metrics.flag(Metric::WindowsAnimations) == Some(false) =>
+        {
+            Some("Turn on Animations to change this.")
+        }
+        Metric::InputScrollButton
+            if s.metrics.text(Metric::InputScrollMethod).is_some_and(|with| with != "on_button_down") =>
+        {
+            Some("Only used when you scroll while a button is held.")
         }
         Metric::IdleScreensaver if s.metrics.flag(Metric::IdleScreensaverEnabled) == Some(false) => {
             Some("Turn on Screensaver to change this.")
@@ -53,6 +64,18 @@ pub fn told_with(metric: Metric) -> &'static [Metric] {
 
 /// What is to be known of a setting on a machine like this one, in place of what is said on others.
 pub fn told_here(s: &AppState, metric: Metric) -> Option<&'static str> {
+    if metric == Metric::GraphicsDesktopCard {
+        // There is nothing to change with a single card. Until that is known, it is as the last time.
+        let had = || {
+            let page = crate::ui::page::room_key(Hub::Graphics, "list graphics.controls");
+            s.prefs.lists.contains_key(&page) && !s.prefs.missing.contains_key(metric.name())
+        };
+        let several = match s.metrics.get(metric).state {
+            State::Pending => had(),
+            state => state != State::Unavailable,
+        };
+        return several.then_some("Changes apply after you log in again.");
+    }
     let battery = || match s.metrics.get(Metric::BatteryCharge).state {
         // As it was the last time.
         State::Pending => !s.prefs.missing.contains_key(Metric::BatteryCharge.name()),

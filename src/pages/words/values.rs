@@ -33,10 +33,18 @@ pub fn is_a_list(metric: Metric) -> bool {
 pub fn write(metric: Metric, value: &Value) -> String {
     match (metric, value) {
         (Metric::AccountsGitName | Metric::AccountsGitEmail, Value::Text(text)) if text.is_empty() => "Not set".into(),
-        (Metric::BarWeatherLocation, Value::Text(text)) if text.is_empty() => "Automatic".into(),
-        (Metric::IdleDim | Metric::IdleLock | Metric::IdleScreensaver | Metric::IdleSuspend, Value::Number(0.0)) => {
-            "Never".into()
-        }
+        (
+            Metric::BarWeatherLocation | Metric::FilmAudioLanguages | Metric::FilmSubtitleLanguages,
+            Value::Text(text),
+        ) if text.is_empty() => "Automatic".into(),
+        (
+            Metric::IdleDim
+            | Metric::IdleLock
+            | Metric::IdleScreensaver
+            | Metric::IdleSuspend
+            | Metric::InputHidePointer,
+            Value::Number(0.0),
+        ) => "Never".into(),
         // The kernel has none of the two as a share while it is a number of bytes.
         (Metric::TweaksDirtyRatio | Metric::TweaksDirtyBackground, Value::Number(0.0)) => "Fixed".into(),
         (Metric::WindowsInactiveOpacity, Value::Number(v)) => Unit::Percent.format(v * 100.0),

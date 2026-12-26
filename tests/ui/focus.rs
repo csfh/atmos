@@ -374,7 +374,7 @@ fn what_is_shown_has_the_focus() {
     fill(&mut rt);
     assert_eq!((rt.state.active_hub, focused(&rt)), (Hub::Sentinel, Some(show)));
 
-    let mut rt = start(Hub::Network, 1400.0);
+    let mut rt = start(Hub::Network, 2600.0);
     press(&mut rt, "network.speed_test button");
     press(&mut rt, "nav-sound");
     rt.state.metrics.answer(1_000_001, Ok("512 Mbit/s down".into()));

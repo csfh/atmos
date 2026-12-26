@@ -25,6 +25,7 @@ func init() {
 	Offer(Action{
 		Name: "diagnostics.notify_crashes", Takes: []Column{TextColumn("name"), FlagColumn("on")},
 		Logs: func(_ *Host, a Args) string { return switched(a.Text("name"), a) },
+		Back: switchedBack, Of: "diagnostics.crashes",
 		Run: func(h *Host, a Args) (string, error) {
 			// It becomes the name of a file.
 			name := a.Text("name")

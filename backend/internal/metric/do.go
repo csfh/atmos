@@ -65,7 +65,10 @@ func (h *Host) Admin(name string, args ...string) error {
 // effects/<line> is copied over the root.
 func (h *Host) Do(d Do) (string, error) {
 	if h.root != "" {
-		return h.pretend(d.line())
+		if !d.Admin { // what programs are given can be a picture
+			d.Input = ""
+		}
+		return h.pretend(d.line(), d.Input)
 	}
 	if h.engine != nil {
 		defer h.engine.kept.forget()
@@ -138,7 +141,7 @@ func (h *Host) Environment() []string {
 	return session.environment()
 }
 
-func (h *Host) pretend(line string) (string, error) {
+func (h *Host) pretend(line, input string) (string, error) {
 	root := filepath.Join("/", h.root)
 	did, err := os.OpenFile(filepath.Join(root, "did"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -147,6 +150,11 @@ func (h *Host) pretend(line string) (string, error) {
 	defer did.Close()
 	if _, err := fmt.Fprintln(did, line); err != nil {
 		return "", err
+	}
+	for l := range strings.Lines(input) {
+		if _, err := fmt.Fprintln(did, "  < "+strings.TrimRight(l, "\n")); err != nil {
+			return "", err
+		}
 	}
 	effects := filepath.Join(root, "effects", strings.ReplaceAll(line, "/", "_"))
 	err = filepath.WalkDir(effects, func(path string, d fs.DirEntry, err error) error {
@@ -160,7 +168,7 @@ func (h *Host) pretend(line string) (string, error) {
 		rel, _ := filepath.Rel(effects, path)
 		return replace(filepath.Join(root, rel), data)
 	})
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENAMETOOLONG) { // one that long has no effects there
 		err = nil
 	}
 	return "", err

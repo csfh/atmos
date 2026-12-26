@@ -246,7 +246,7 @@ fn dialogs_say_what_they_are_for() {
         volume.0.starts_with("Microphone volume|Type a value from 0% to 100%.") && volume.1 == "Microphone volume",
         "{volume:?}"
     );
-    let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
+    let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
     let joins =
         |e: &&rune::ElementInfo| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Connect");
     let [x, y, w, h] = rt.elements().iter().find(joins).unwrap().rect;

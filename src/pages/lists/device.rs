@@ -171,10 +171,12 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
         let temperature = r.temperature.map(|v| Unit::Celsius.format(v)).unwrap_or_default();
         let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();
         let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
+        let written = r.written.map(|v| format!("{} written", whole(storage(v)))).unwrap_or_default();
         // An NVMe drive also says why.
         let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
         let why = crate::pages::capital(why);
-        let detail = joined(&[&why, &r.kind, &whole(storage(r.size)), &contains, &temperature, &worn, &hours]);
+        let detail =
+            joined(&[&why, &r.kind, &whole(storage(r.size)), &contains, &temperature, &worn, &hours, &written]);
         let alert = matches!(health, "Failing" | "Too hot");
         let health = if health == "It doesn't say" { "Health unknown" } else { health };
         let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);

@@ -21,7 +21,7 @@ pub use within::{change_within, code_within, folder_within, parts_within, passag
 use super::buttons::{switchable, toggle_switch};
 use super::tips::{told_beyond, told_whole};
 use super::words::{marked, one_line, prose, prose_within, together};
-use super::{ROW_PAD, Ui, skeleton_line, working};
+use super::{ROW_PAD, Ui, name_beside, skeleton_line, working};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
 use values::value_font;
@@ -137,6 +137,22 @@ pub fn problem_row(
 pub const TALL_ROW: f32 = 56.0;
 pub const LOW_ROW: f32 = 44.0;
 
+/// How high a [`setting_row`] is that says all of this beside a control this wide, on a page this wide.
+pub fn explained_height(page: f32, label: &str, hint: &str, control: f32) -> f32 {
+    let room = name_beside(page, control).max(NAME);
+    let anywhere = rune::text::RichLayoutOptions::new().wrap_anywhere();
+    let high = |words: &str, font| rune::text::measure_with(&together(words), &[], font, Some(room), anywhere).1;
+    let name = high(label, type_::STRONG);
+    if hint.is_empty() {
+        return LOW_ROW.max(name + 2.0 * LOW_PAD);
+    }
+    TALL_ROW.max(name + LABEL_GAP + high(hint, type_::HINT) + 2.0 * space::S2)
+}
+
+/// Above and below a name alone, and between a name and the line under it.
+const LOW_PAD: f32 = 3.0;
+const LABEL_GAP: f32 = 2.0;
+
 /// What a name keeps of its row at least, unless it is shorter, however long the value beside it
 /// is. The value is cut off first.
 pub const NAME: f32 = 120.0;
@@ -178,8 +194,8 @@ fn led_row(
     }
     // Nothing below the row may move when the outcome comes. It lies over the hint, which keeps
     // its place. Without a hint, the row is just high enough for both lines.
-    let (height, pad) = if hint.is_some() { (TALL_ROW, space::S2) } else { (LOW_ROW, 3.0) };
-    let labels = col().key("labels").grow(1.0).min_w(keeps).gap(2.0).transition(Transition::none()).child(title);
+    let (height, pad) = if hint.is_some() { (TALL_ROW, space::S2) } else { (LOW_ROW, LOW_PAD) };
+    let labels = col().key("labels").grow(1.0).min_w(keeps).gap(LABEL_GAP).transition(Transition::none()).child(title);
     // They have what a value leaves them, which is another width with every other reading. Nobody sees how they
     // get there, and the window would draw half a second for it.
     let labels = if progress.changes { labels } else { labels.instant_changes() };

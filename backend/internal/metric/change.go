@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -231,6 +232,11 @@ func (e *Engine) Do(name string, given map[string]any) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("unknown action: %s", name)
 	}
+	return e.do(a, given, true)
+}
+
+func (e *Engine) do(a Action, given map[string]any, try bool) (string, error) {
+	name := a.Name
 	args, err := a.accept(given)
 	if err != nil {
 		return "", err
@@ -239,9 +245,13 @@ func (e *Engine) Do(name string, given map[string]any) (string, error) {
 	defer e.refresh()
 	var undo func(*Host) error
 	var said, logs string
+	var before Args
 	err = protect(func() (err error) {
 		if a.Logs != nil {
 			logs = a.Logs(e.host(time.Now()), args)
+		}
+		if a.Back != nil {
+			before = a.Back(e.host(time.Now()), args)
 		}
 		if a.Undo != nil {
 			if undo, err = a.Undo(e.host(time.Now()), args); err != nil {
@@ -251,15 +261,15 @@ func (e *Engine) Do(name string, given map[string]any) (string, error) {
 		said, err = a.Run(e.host(time.Now()), args)
 		return err
 	})
-	note := func(what string) {
+	note := func(what, ends string, back Args) {
 		if a.Logs != nil {
-			e.store.note(name, nil, what)
+			e.store.noteAction(name, what, ends, back)
 			e.changed(Log)
 		}
 	}
 	if undo == nil {
 		if err == nil {
-			note(logs)
+			note(logs, "", before)
 		}
 		return said, err
 	}
@@ -271,14 +281,18 @@ func (e *Engine) Do(name string, given map[string]any) (string, error) {
 		_ = back() // it may have got halfway
 		return "", err
 	}
-	note(logs)
+	note(logs, "", before)
+	if !try {
+		return said, nil
+	}
 	e.try(trial{name: a.trial(args), of: name, change: logs, undo: func() error {
 		err := back()
 		if err == nil {
 			if which, _, ok := strings.Cut(logs, ": "); ok {
-				note(which + ": taken back")
+				_, from, _, _ := made{now: logs}.change()
+				note(which+": "+takenBack, from, nil)
 			} else {
-				note("Taken back")
+				note("Taken back", "", nil)
 			}
 		}
 		return err
@@ -384,7 +398,99 @@ func (h *Host) Log() ([]Row, error) {
 	if h.engine == nil {
 		return nil, Absent("history isn't available")
 	}
-	return h.engine.store.log()
+	rows, err := h.engine.store.log()
+	for _, row := range rows {
+		if row["undo"] == true && !h.engine.returns(row) {
+			delete(row, "undo")
+		}
+	}
+	return rows, err
+}
+
+// returns is whether what the log says of a setting or an action is enough to have it as it was.
+func (e *Engine) returns(row Row) bool {
+	name, _ := row["name"].(string)
+	was, set := row["was"].(string)
+	if !set {
+		return actions[name].Back != nil
+	}
+	m, ok := e.metrics[name]
+	if !ok || m.Write == nil {
+		return false
+	}
+	_, err := m.logged(was)
+	return err == nil
+}
+
+// logged is a value as the log has it, which is all text, with its type again.
+func (m Metric) logged(text string) (any, error) {
+	var value any = text
+	var err error
+	switch m.Kind {
+	case KindToggle:
+		value, err = strconv.ParseBool(text)
+	case KindLevel:
+		value, err = strconv.ParseFloat(text, 64)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s can't be %q", m.Name, text)
+	}
+	return m.accept(value)
+}
+
+// Revert takes back a change of the log, whether or not it is on trial. It doesn't go on trial itself: how it was
+// before is nothing new, and who asks for it may not be there to keep it.
+func (h *Host) Revert(id string) error {
+	if h.engine == nil {
+		return Absent("history isn't available")
+	}
+	return h.engine.revert(id)
+}
+
+func (e *Engine) revert(id string) error {
+	made, err := e.store.standing(id)
+	if err != nil {
+		return err
+	}
+	if !made.was.Valid {
+		a, ok := actions[made.name]
+		if !ok || a.Back == nil || made.back == nil {
+			return errors.New("this change can't be undone")
+		}
+		if e.tries(a.trial(made.back)) {
+			return e.Undo(a.trial(made.back))
+		}
+		if _, err := e.do(a, made.back, false); err != nil {
+			return err
+		}
+		return e.store.undid(made.id)
+	}
+	m, ok := e.metrics[made.name]
+	if !ok || m.Write == nil {
+		return errors.New("this change can't be undone")
+	}
+	was, err := m.logged(made.was.String)
+	if err != nil {
+		return err
+	}
+	if e.tries(m.Name) {
+		return e.Undo(m.Name)
+	}
+	defer e.busy.lock(m.Name)()
+	now, unread := e.read(m)
+	if then, err := m.logged(made.now); unread == nil && err == nil && !m.same(then, now.values[""]) {
+		return errors.New("it was changed outside Atmos since")
+	}
+	if err := e.set(m, was, false); err != nil {
+		return err
+	}
+	return e.store.undid(made.id)
+}
+
+func (e *Engine) tries(name string) bool {
+	e.trying.Lock()
+	defer e.trying.Unlock()
+	return e.trials[name] != nil
 }
 
 // Code sorts an error for a client the way a reading's State does, and tells what was called off.

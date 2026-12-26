@@ -20,7 +20,8 @@ pub fn gathered(all: Vec<&Entry>) -> Vec<&Entry> {
 /// the number of a process, or else by their place among them.
 pub fn tell_apart(all: &mut [Entry]) {
     let mut same: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (i, entry) in all.iter().enumerate() {
+    // Those of a device say themselves of which.
+    for (i, entry) in all.iter().enumerate().filter(|(_, entry)| entry.apart.is_empty()) {
         same.entry(entry.title.trim()).or_default().push(i);
     }
     let same: Vec<_> = same.into_values().filter(|same| same.len() > 1).collect();

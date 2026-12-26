@@ -359,7 +359,7 @@ fn a_switch_of_a_row_is_taken_back() {
         ),
     ];
     for (hub, table, row, [there, back], said) in cases {
-        let mut rt = app(machine(hub), (1040.0, 1600.0));
+        let mut rt = app(machine(hub), (1040.0, 2600.0));
         rt.on_key = Some(atmos::ui::on_key);
         rt.state.metrics.put(Metric::DisplaysNightLight, single(State::Ok, Value::Flag(true)));
         rt.state.metrics.set(Metric::DisplaysNightLight, Value::Flag(false));

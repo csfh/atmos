@@ -110,7 +110,7 @@ func init() {
 			return fmt.Errorf("the display didn't accept %s", words(to))
 		}
 		Offer(Action{
-			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Each: "display",
+			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Each: "display", Of: "displays.connected",
 			Run: func(h *Host, a Args) (string, error) {
 				m, err := find(h, a)
 				if err != nil {
@@ -128,6 +128,13 @@ func init() {
 			Logs: func(h *Host, a Args) string {
 				m, _ := find(h, a)
 				return fmt.Sprintf("%s: %s → %s", displayName(h, a.Text("display")), words(now(m)), words(a.Text(takes)))
+			},
+			Back: func(h *Host, a Args) Args {
+				m, err := find(h, a)
+				if err != nil {
+					return nil
+				}
+				return a.With(takes, now(m))
 			},
 		})
 	}
@@ -167,7 +174,7 @@ func init() {
 		},
 	})
 	Offer(Action{
-		Name: "displays.set_brightness", Takes: []Column{TextColumn("display"), NumberColumn("brightness", Percent)},
+		Name: "displays.set_brightness", Takes: []Column{TextColumn("display"), NumberColumn("brightness", Percent)}, Of: "displays.light",
 		Run: func(h *Host, a Args) (string, error) {
 			name, to := a.Text("display"), int(math.Round(a.Number("brightness")))
 			if to < 1 || to > 100 {
@@ -199,14 +206,28 @@ func init() {
 			}
 			return name + ": " + now
 		},
+		Back: func(h *Host, a Args) Args {
+			was, err := brightness(h, a.Text("display"))
+			if err != nil {
+				return nil
+			}
+			return a.With("brightness", float64(was))
+		},
 	})
 	// One could end up where the pointer can't follow, so this goes back by itself as well.
 	Offer(Action{
-		Name: "displays.arrange", Takes: []Column{TextColumn("layout")},
+		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Of: "displays.connected",
 		Run: func(h *Host, a Args) (string, error) {
 			return "", place(h, a.Text("layout"))
 		},
 		Logs: func(h *Host, a Args) string { return rearranged(h, a.Text("layout")) },
+		Back: func(h *Host, a Args) Args {
+			now, err := layout(h)
+			if err != nil {
+				return nil
+			}
+			return a.With("layout", strings.Join(spots(now), " "))
+		},
 		Undo: func(h *Host, _ Args) (func(*Host) error, error) {
 			now, err := layout(h)
 			return func(h *Host) error {

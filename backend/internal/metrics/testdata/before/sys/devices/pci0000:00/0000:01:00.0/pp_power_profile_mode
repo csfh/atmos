@@ -1,0 +1,9 @@
+PROFILE_INDEX(NAME) CLOCK_TYPE(NAME) FPS MinFreqType
+ 0 BOOTUP_DEFAULT*:
+                    0(       GFXCLK)       0       5
+ 1 3D_FULL_SCREEN :
+                    0(       GFXCLK)       0       5
+ 2   POWER_SAVING :
+                    0(       GFXCLK)       0       5
+ 6         CUSTOM :
+                    0(       GFXCLK)       0       5

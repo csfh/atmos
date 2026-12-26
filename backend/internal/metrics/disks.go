@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
@@ -27,6 +28,7 @@ func init() {
 		Columns: []Column{
 			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), TextColumn("health"), FlagColumn("ejects").Optional(),
 			NumberColumn("temperature", Celsius).Optional(), NumberColumn("worn", Percent).Optional(), NumberColumn("hours", Count).Optional(),
+			NumberColumn("written", Bytes).Optional(),
 		},
 		Read: drives,
 	})
@@ -298,6 +300,9 @@ func diskHealth(h *Host) map[string]Row {
 			if v, ok := number(nvme["SmartPowerOnHours"]); ok && v > 0 {
 				row["hours"] = v
 			}
+			if v, ok := lifetimeWritten(h, drive); ok {
+				row["written"] = v
+			}
 		}
 		if ata := about["org.freedesktop.UDisks2.Drive.Ata"]; ata != nil && ata["SmartSupported"] == true {
 			row["health"] = "Good"
@@ -314,6 +319,25 @@ func diskHealth(h *Host) map[string]Row {
 		out[path.Base(at)] = row
 	}
 	return out
+}
+
+// lifetimeWritten is how much an NVMe drive has been given to write in its life. It says so only when asked, which is once
+// an hour.
+func lifetimeWritten(h *Host, drive string) (float64, bool) {
+	out, err := h.CommandWhile(h.Now.Format("2006-01-02 15"), "busctl", "--json=short", "call", "org.freedesktop.UDisks2", drive,
+		"org.freedesktop.UDisks2.NVMe.Controller", "SmartGetAttributes", "a{sv}", "0")
+	if err != nil {
+		return 0, false
+	}
+	var said struct {
+		Data []struct {
+			Total struct{ Data float64 } `json:"total_data_written"`
+		}
+	}
+	if json.Unmarshal([]byte(out), &said) != nil || len(said.Data) == 0 || said.Data[0].Total.Data <= 0 {
+		return 0, false
+	}
+	return said.Data[0].Total.Data, true
 }
 
 func math0(v float64) float64 { return round(v, 0) }

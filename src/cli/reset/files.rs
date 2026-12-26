@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::REMINDER;
 use super::marks::{only_the_window, unmarked};
 use crate::cli::install::at;
+use crate::paths;
 
 /// The files in `~/.config` that the original writes marked blocks to.
 const MARKED: [&str; 6] = [
@@ -72,9 +73,13 @@ pub(super) fn plan(config: &Path, state: &Path) -> Result<Vec<Change>, String> {
         config.join("atmos/settings.json"),
         config.join("atmos/window.json"),
         config.join("atmos/channel"),
+        config.join("pipewire/pipewire.conf.d/atmos.conf"),
+        config.join("uwsm/env.d/90-atmos-graphics.conf"),
         state.join("atmos-favorites.json"),
         state.join("atmos-presentation.json"),
     ];
+    // How each webcam was set, for when it is plugged in again.
+    ours.extend(paths::state().map(|own| own.join("cameras.json")));
     ours.retain(|path| path.is_file());
     ours.extend(files(&config.join("atmos/profiles"), |_| true));
     let made = |mark: &'static str| move |path: &Path| fs::read_to_string(path).is_ok_and(|text| text.contains(mark));

@@ -1,39 +1,45 @@
 //! What somebody types for the value of a slider, or as a time.
 
-use super::Scale;
-use crate::metrics::{Metric, Unit, Value};
-use crate::pages;
+use crate::metrics::Unit;
+use crate::state::Lever;
+
+/// That of a control of a device is only something to write after its number.
+fn unit(lever: &Lever) -> Option<Unit> {
+    lever.metric.unit().filter(|_| lever.own.is_none())
+}
 
 /// What somebody typed for a value of a slider, whether it can have that or not. A time without a unit
 /// is in minutes.
-pub fn read(metric: Metric, text: &str) -> Option<f64> {
+pub fn read(lever: &Lever, text: &str) -> Option<f64> {
     let text = text.trim().to_lowercase();
-    let value = match metric.unit() {
+    let unit = unit(lever);
+    let value = match unit {
         Some(Unit::Seconds) => time(&text),
         _ => {
             // Its own unit may be there, as it is written on the page.
-            let own = pages::write(metric, &Value::Number(Scale::of(metric).max))
+            let own = lever
+                .write(lever.scale().max)
                 .to_lowercase()
-                .trim_start_matches(|c: char| !c.is_alphabetic() && !"%×/".contains(c))
+                .trim_start_matches(|c: char| !c.is_alphabetic() && !"%×/°".contains(c))
                 .to_string();
             let number = text.strip_suffix(own.as_str()).unwrap_or(&text);
             let number = if own == "×" { number.trim_end_matches('x') } else { number };
             // Counts have their digits in threes. Elsewhere a comma is what many have for a point.
-            let comma = if metric.unit() == Some(Unit::Count) { "" } else { "." };
+            let comma = if unit == Some(Unit::Count) { "" } else { "." };
             let number = number.trim().replace(',', comma).replace('−', "-").parse::<f64>().ok();
             // It is told in percent, and is a part.
-            number.map(|v| if metric.unit() == Some(Unit::Factor) && own == "%" { v / 100.0 } else { v })
+            number.map(|v| if unit == Some(Unit::Factor) && own == "%" { v / 100.0 } else { v })
         }
     };
     value.filter(|v| v.is_finite())
 }
 
 /// [`read`], as the nearest value that the slider can have. Otherwise what to type instead.
-pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
-    let scale = Scale::of(metric);
-    let write = |v: f64| pages::write(metric, &Value::Number(v));
-    let Some(value) = read(metric, text) else {
-        return Err(match metric.unit() == Some(Unit::Seconds) {
+pub fn typed(lever: &Lever, text: &str) -> Result<f64, String> {
+    let (scale, unit) = (lever.scale(), unit(lever));
+    let write = |v: f64| lever.write(v);
+    let Some(value) = read(lever, text) else {
+        return Err(match unit == Some(Unit::Seconds) {
             true => "Type a time, such as 7 min or 1 h 20 min".into(),
             false => format!("Type a number, such as {}", write(scale.at(0.5))),
         });
@@ -43,17 +49,17 @@ pub fn typed(metric: Metric, text: &str) -> Result<f64, String> {
         return Err(format!("The lowest value is {}", write(scale.min)));
     }
     if value > scale.max + scale.step / 2.0 {
-        let most = if metric.unit() == Some(Unit::Seconds) { "longest time" } else { "highest value" };
+        let most = if unit == Some(Unit::Seconds) { "longest time" } else { "highest value" };
         return Err(format!("The {most} is {}", write(scale.max)));
     }
     Ok(scale.snap(value))
 }
 
 /// What can be typed for a value of a slider.
-pub fn range(metric: Metric) -> String {
-    let scale = Scale::of(metric);
-    let write = |v: f64| pages::write(metric, &Value::Number(v));
-    match metric.unit() {
+pub fn range(lever: &Lever) -> String {
+    let scale = lever.scale();
+    let write = |v: f64| lever.write(v);
+    match unit(lever) {
         Some(Unit::Seconds) if scale.min == 0.0 => {
             format!("Type a time up to {}, or 0 for never", write(scale.max))
         }

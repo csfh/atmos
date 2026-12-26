@@ -84,6 +84,25 @@ impl Ringed for El {
     }
 }
 
+/// What the name of a row and the line under it have beside something this wide, on a page this wide.
+fn name_beside(page: f32, taken: f32) -> f32 {
+    (page - 2.0 * (space::S1 + ROW_PAD) - space::S6 - taken).floor()
+}
+
+fn slider_width(page: f32) -> f32 {
+    // Beside the longest that a slider says.
+    let left = name_beside(page, SECONDS + space::S3) - NAME;
+    if page < NARROW { left.clamp(80.0, 108.0) } else { SLIDER }
+}
+
+/// As wide as a slider with its value.
+pub fn control_width(page: f32) -> f32 {
+    slider_width(page) + space::S3 + skeletons::SAID
+}
+
+/// A page narrower than this has fewer columns, and narrower controls.
+const NARROW: f32 = 520.0;
+
 /// What drawing a page needs.
 pub struct Ui<'a> {
     pub s: &'a AppState,
@@ -104,14 +123,13 @@ pub struct Ui<'a> {
 impl Ui<'_> {
     /// How long a slider is. On a narrow page it leaves the name beside it enough room.
     pub fn slider_width(&self) -> f32 {
-        // Beside the longest that a slider says.
-        if self.narrow() { self.left_beside(SECONDS + space::S3).clamp(80.0, 108.0) } else { SLIDER }
+        slider_width(self.page)
     }
 
     /// How wide a picker is, and choices side by side: as a slider with its value, so that the controls
     /// below each other line up. As wide as what is chosen, a picker would change its size with that.
     pub fn control_width(&self) -> f32 {
-        self.slider_width() + space::S3 + skeletons::SAID
+        control_width(self.page)
     }
 
     /// How wide the bar of a level is, if there is room for one beside what it says in full: how much
@@ -129,12 +147,12 @@ impl Ui<'_> {
 
     /// What the name of a row and the line under it have beside something this wide.
     pub fn name_beside(&self, taken: f32) -> f32 {
-        (self.page - 2.0 * (space::S1 + ROW_PAD) - space::S6 - taken).floor()
+        name_beside(self.page, taken)
     }
 
     /// Fewer columns on a narrow page.
     pub fn columns(&self, wide: usize, narrow: usize) -> usize {
-        if self.page < 520.0 { narrow } else { wide }
+        if self.page < NARROW { narrow } else { wide }
     }
 
     pub fn narrow(&self) -> bool {

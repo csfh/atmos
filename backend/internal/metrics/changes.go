@@ -19,9 +19,14 @@ func init() {
 			TextColumn("was").Optional(), TextColumn("now"),
 			// What they were called where they were chosen, if that is something else.
 			TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
+			// Whether atmos.undo can take it back.
+			FlagColumn("undo").Optional(),
 		},
 		Read: changeLog,
 	})
+	Offer(Action{Name: "atmos.undo", Takes: []Column{TextColumn("id")}, Run: func(h *Host, a Args) (string, error) {
+		return "", h.Revert(a.Text("id"))
+	}})
 	// It lists what it would do, and asks.
 	Offer(Action{Name: "atmos.reset", Run: func(h *Host, _ Args) (string, error) {
 		return "Continue in the terminal window that opens.", inTerminal(h, "atmos reset")
@@ -60,3 +65,6 @@ func switched(what string, a Args) string {
 	}
 	return what + ": Off"
 }
+
+// switchedBack is what undoes switching something on or off.
+func switchedBack(_ *Host, a Args) Args { return a.With("on", !a.Flag("on")) }

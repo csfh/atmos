@@ -155,6 +155,13 @@ func init() {
 	Register(hyprToggle("windows.shadow", "decoration.shadow.enabled"))
 	Register(hyprToggle("windows.dim_inactive", "decoration.dim_inactive"))
 	Register(hyprLevel("windows.inactive_opacity", "decoration.inactive_opacity", Factor, 0.5, 1, 0.05))
+	Register(hyprToggle("windows.resize_on_border", "general.resize_on_border"))
+	Register(hyprToggle("windows.snap", "general.snap.enabled"))
+	Register(hyprChoice("windows.blur_style", "decoration.blur.variant",
+		"0", "Plain", "1", "Frost", "8", "Acrylic", "10", "Haze", "6", "Prism", "4", "Water", "2", "Ripple", "3", "Drops", "5", "Fluid jar", "7", "Heat shimmer", "9", "Aurora"))
+	Register(hyprToggle("windows.wobble", "decoration.wobble.enabled"))
+	Register(hyprToggle("windows.motion_blur", "decoration.motion_blur.enabled"))
+	Register(hyprToggle("windows.tearing", "general.allow_tearing"))
 	// These are also in Omarchy's own menu, so they are changed its way: a line in Atmos's
 	// file would make that menu do nothing.
 	Register(Toggle{

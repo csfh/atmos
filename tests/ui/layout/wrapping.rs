@@ -232,7 +232,7 @@ fn a_symbol_leaves_arabic_joined() {
 #[test]
 fn hints_take_two_lines_at_most() {
     const LINE: f32 = 16.0;
-    let mut seen = 0;
+    let (mut seen, mut long) = (0, Vec::new());
     for &hub in Hub::ALL {
         let mut rt = app(machine(hub), (560.0, 900.0));
         settle(&mut rt);
@@ -240,9 +240,12 @@ fn hints_take_two_lines_at_most() {
             let said = plain(&e.text.unwrap_or_default());
             let most = if said.contains("Linux default:") { 3.0 } else { 2.0 };
             seen += 1;
-            assert!(e.rect[3] <= most * LINE + 1.0, "{hub:?}: {} high: {said}", e.rect[3]);
+            if e.rect[3] > most * LINE + 1.0 {
+                long.push(format!("{hub:?}: {} high: {said}", e.rect[3]));
+            }
         }
     }
+    assert!(long.is_empty(), "{}", long.join("\n"));
     assert!(seen > 80, "only {seen} were seen");
 }
 

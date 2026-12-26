@@ -2,6 +2,7 @@ package metric
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -115,6 +116,9 @@ func OpenStore(dir string, all []Metric) (*Store, error) {
 
 func (s *Store) load() error {
 	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+	if err := s.addUndo(); err != nil {
 		return err
 	}
 	err := s.db.QueryRow(`select value from meta where key = 'collecting'`).Scan(&s.collecting)
@@ -470,6 +474,16 @@ const logLimit = 500
 // note remembers a change made through atmosd, and what of its options is in the log is called: a headset
 // that is unplugged can't be asked any more. Losing one is no reason to fail the change.
 func (s *Store) note(name string, was, now any, options ...Option) {
+	s.remember(name, was, now, "", nil, options)
+}
+
+// noteAction is note for what an action changed, and what takes that back. At the end of a trial, ends is how the
+// thing was when it began.
+func (s *Store) noteAction(name, what, ends string, back Args) {
+	s.remember(name, nil, what, ends, back, nil)
+}
+
+func (s *Store) remember(name string, was, now any, ends string, back Args, options []Option) {
 	if s.missing() != nil {
 		return
 	}
@@ -481,7 +495,18 @@ func (s *Store) note(name string, was, now any, options ...Option) {
 		}
 		return fmt.Sprint(v)
 	}
-	_, _ = s.db.Exec(`insert into log(at, name, was, now) values(?, ?, ?, ?)`, time.Now().UnixMilli(), name, show(was), show(now))
+	var how any
+	if back != nil {
+		if text, err := json.Marshal(back); err == nil {
+			how = string(text)
+		}
+	}
+	added, err := s.db.Exec(`insert into log(at, name, was, now, back) values(?, ?, ?, ?, ?)`, time.Now().UnixMilli(), name, show(was), show(now), how)
+	if err == nil {
+		if id, err := added.LastInsertId(); err == nil {
+			_ = s.settle(id, ends)
+		}
+	}
 	// Changed needs the first and the last of each setting, and of each thing that an action changed.
 	_, _ = s.db.Exec(`with each as (select id, name, case when `+ofOne+` then substr(now, 1, instr(now, ': ')) end as of from log)
 		delete from log where id <= (select max(id) from log) - ?
@@ -532,6 +557,8 @@ type Changed struct {
 	Now string `json:"now"`
 	// WasCalled is what Was was called where it was chosen, if that is something else.
 	WasCalled string `json:"was_called,omitempty"`
+	// Back is what the action takes to make it as it was, as JSON.
+	Back string `json:"back,omitempty"`
 }
 
 // Changed lists them in the order in which they were first changed.
@@ -565,7 +592,7 @@ func (s *Store) Changed() ([]Changed, error) {
 
 // changedEach is Changed for the things that actions change one of.
 func (s *Store) changedEach() ([]Changed, error) {
-	found, err := s.db.Query(`select name, now from log where ` + ofOne + ` order by id`)
+	found, err := s.db.Query(`select name, now, coalesce(back, '') from log where ` + ofOne + ` order by id`)
 	if err != nil {
 		return nil, err
 	}
@@ -573,8 +600,8 @@ func (s *Store) changedEach() ([]Changed, error) {
 	var out []Changed
 	var before []string // the last change of each
 	for found.Next() {
-		var name, said string
-		if err := found.Scan(&name, &said); err != nil {
+		var name, said, back string
+		if err := found.Scan(&name, &said, &back); err != nil {
 			return nil, err
 		}
 		at := strings.LastIndex(said, ": ")
@@ -583,7 +610,7 @@ func (s *Store) changedEach() ([]Changed, error) {
 		i := slices.IndexFunc(out, func(c Changed) bool { return c.Name == name && c.Of == of })
 		switch {
 		case changed && i < 0:
-			out, before = append(out, Changed{Name: name, Of: of, Was: was, Now: now}), append(before, was)
+			out, before = append(out, Changed{Name: name, Of: of, Was: was, Now: now, Back: back}), append(before, was)
 		case changed:
 			out[i].Now, before[i] = now, was
 		case i >= 0: // it was taken back
@@ -599,6 +626,10 @@ func (s *Store) log() ([]Row, error) {
 	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	stands, err := s.stands()
+	if err != nil {
+		return nil, err
+	}
 	found, err := s.db.Query(`select id, at, name, was, now,
 		(select label from names n where n.name = log.name and value = was),
 		(select label from names n where n.name = log.name and value = now) from log order by id desc limit 100`)
@@ -619,6 +650,9 @@ func (s *Store) log() ([]Row, error) {
 			if text.Valid {
 				row[column] = text.String
 			}
+		}
+		if stands[id] {
+			row["undo"] = true
 		}
 		rows = append(rows, row)
 	}

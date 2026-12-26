@@ -17,7 +17,7 @@ use atmos::{AppState, Hub};
 fn what_was_left_under_way_is_told_in_a_toast() {
     const SPEED: u32 = 1_000_001;
     let start = |leave: bool| {
-        let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
+        let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
         rt.poll = Some(atmos::live::poll);
         press(&mut rt, "network.speed_test button");
         if leave {
@@ -274,7 +274,7 @@ fn toasts_stay_on_the_page_in_a_small_window() {
 /// Each part of an announcement with a name is announced by itself, so one is a single part.
 #[test]
 fn an_announcement_is_told_once() {
-    let mut rt = app(machine(Hub::Network), (1040.0, 1400.0));
+    let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "network.speed_test button");
     press(&mut rt, "nav-sound");

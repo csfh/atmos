@@ -57,7 +57,11 @@ page! { DISPLAYS
         set(M::DisplaysNightLightSchedule, "Night light schedule", "Turns night light on and off at the same time every day."),
         set(M::DisplaysNightLightTemperature, "Color temperature", "Lower values are warmer."),
     ]
-    "Related" [Item::Link(Hub::Workspaces)]
+    "Display hardware" [
+        Item::Note("The same settings as in the menu of the display, sent to it through the cable."),
+        list(&[M::DisplaysControls], lists::display_controls, "No display that takes settings from the machine").item(),
+    ]
+    "Related" [Item::Link(Hub::Workspaces), Item::Link(Hub::Film)]
 }
 
 page! { WINDOWS
@@ -76,10 +80,18 @@ page! { WINDOWS
         set(M::WindowsTransparency, "Window transparency", "Transparent is subtle. Glassy blurs what is behind."),
         set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
         set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),
+        set(M::WindowsBlurStyle, "Blur style", "What the glass looks like."),
         set(M::WindowsShadow, "Shadows", ""),
         set(M::WindowsDimInactive, "Dim other windows", "Darkens every window except the active one."),
         set(M::WindowsInactiveOpacity, "Opacity of other windows", "100% is fully opaque."),
     ]
+    "Moving and resizing" [
+        set(M::WindowsResizeOnBorder, "Resize by the border", "Drag the edge of a window to resize it."),
+        set(M::WindowsSnap, "Snap floating windows", "To each other and to the edges of the screen."),
+        set(M::WindowsWobble, "Wobbly windows", "Windows bend while you move them."),
+        set(M::WindowsMotionBlur, "Motion blur", "Blurs windows while they move."),
+    ]
+    "Games" [set(M::WindowsTearing, "Allow tearing", "Games that ask for it have less delay, but the picture can tear.")]
     "Tiling layout for each workspace" [
         Item::Note("Default is the tiling layout chosen above."),
         list(&[M::WorkspacesLayouts], lists::layouts, "No workspaces").item(),
@@ -116,6 +128,7 @@ page! { WORKSPACES
     "Switching workspaces" [
         set(M::WorkspacesSwipe, "Three-finger swipe", "Swipe with three fingers on the touchpad to switch workspaces."),
         set(M::WorkspacesBackAndForth, "Return to the previous workspace", "Selecting the current workspace again takes you back to the previous one."),
+        set(M::WorkspacesMovePointer, "Move the pointer along", "To the window that was last active on the workspace."),
     ]
     "Related" [Item::Link(Hub::Displays), Item::Link(Hub::Windows)]
 }

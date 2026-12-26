@@ -25,6 +25,7 @@ var carried = []string{
 	"appearance.wallpaper_intros",
 	"windows.no_gaps", "windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.transparency", "windows.blur", "windows.blur_size", "windows.shadow",
 	"windows.dim_inactive", "windows.inactive_opacity", "windows.animations", "windows.layout", "windows.single_square",
+	"windows.resize_on_border", "windows.snap", "windows.blur_style", "windows.wobble", "windows.motion_blur", "windows.tearing",
 	"bar.position", "bar.background", "bar.visible", "bar.height", "bar.width", "bar.clock", "bar.clock_side",
 	"dock.visibility", "dock.position", "dock.background", "dock.apps",
 	"notifications.do_not_disturb",
@@ -33,8 +34,9 @@ var carried = []string{
 	"input.sensitivity", "input.acceleration", "input.natural_scroll", "input.scroll_factor", "input.left_handed",
 	"input.touchpad_natural_scroll", "input.tap_to_click", "input.touchpad_scroll_factor", "input.disable_while_typing",
 	"input.repeat_rate", "input.repeat_delay", "input.numlock", "input.caps_lock",
+	"input.focus", "input.hide_pointer", "input.middle_click_paste", "input.scroll_method", "input.scroll_button",
 	"accessibility.reduce_motion", "accessibility.high_contrast", "accessibility.cursor_size",
-	"workspaces.swipe", "workspaces.back_and_forth",
+	"workspaces.swipe", "workspaces.back_and_forth", "workspaces.move_pointer",
 	"capture.screenshot_format", "capture.recording_format",
 	"defaults.browser", "defaults.terminal", "defaults.editor",
 }

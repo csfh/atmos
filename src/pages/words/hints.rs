@@ -17,7 +17,7 @@ pub fn hint(metric: Metric) -> &'static str {
 
 /// Whether its text may be left empty, which its hint then says the meaning of.
 pub fn may_be_empty(metric: Metric) -> bool {
-    metric == Metric::BarWeatherLocation
+    matches!(metric, Metric::BarWeatherLocation | Metric::FilmAudioLanguages | Metric::FilmSubtitleLanguages)
 }
 
 /// Whether its text is where a folder is, which nobody should have to type.

@@ -150,11 +150,14 @@ fn every_row_can_do_what_it_offers() {
                 for button in &row.buttons {
                     check(button, name);
                 }
-                let calls = row.switch.iter().map(|(label, _, call)| (*label, call.clone()));
-                let picked = row.picks.iter().flat_map(|p| p.options.iter().map(|o| (p.label, (p.choose)(&o.value))));
+                // One that is all there is to its row is called as that.
+                let called = |own: &'static str| if own.is_empty() { row.title.clone() } else { own.to_string() };
+                let calls = row.switch.iter().map(|(label, _, call)| (called(label), call.clone()));
+                let picks = row.picks.iter();
+                let picked = picks.flat_map(|p| p.options.iter().map(|o| (called(p.label), (p.choose)(&o.value))));
                 for (label, call) in calls.chain(picked) {
                     assert!(call.subject().is_some(), "{name}: {label} doesn't show at once what was chosen");
-                    check(&Button::run(label, call), name);
+                    check(&Button::run(&label, call), name);
                 }
                 if let Some((.., call)) = &row.switch {
                     assert_eq!(call.subject(), call.opposite().subject(), "{name}");

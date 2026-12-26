@@ -79,7 +79,7 @@ fn a_question_leads_to_its_answer() {
         ("can't hear anything", Hub::Sound, "Test the sound"),
         ("notifications not showing", Hub::Notifications, "Do Not Disturb"),
         ("yellow screen", Hub::Displays, "Night light"),
-        ("tearing", Hub::Displays, "Refresh rate"),
+        ("screen tearing", Hub::Displays, "Refresh rate"),
         ("blurry", Hub::Displays, "Scale"),
         ("bar missing", Hub::Bar, "Show the bar"),
         ("dock missing", Hub::Bar, "Show the dock"),
@@ -243,7 +243,7 @@ fn what_a_word_mostly_means_comes_first() {
     assert_eq!(labels("time")[..2], ["System", "Time zone"]);
     // Two words in a row are one, but not where that begins another word by chance.
     assert!(!labels("timer").contains(&"Time remaining"));
-    assert_eq!(labels("paste"), ["Clipboard history"]);
+    assert_eq!(labels("paste"), ["Paste with the middle button", "Clipboard history"]);
     assert_eq!(labels("darkmode")[0], "Dark mode");
     // "Gets" says nothing.
     assert_eq!(labels("laptop gets hot"), labels("hot"));
@@ -379,7 +379,7 @@ fn search_knows_what_people_call_things() {
     assert_eq!(first("sound/volume"), Some((Hub::Sound, "Sound")));
     assert!(labels("night & light").contains(&"Night light"));
     // Not everything on a page for its name, nor the middle of a word while a start fits.
-    assert!(find("sound").len() < 8 && find("printer").is_empty());
+    assert!(find("sound").len() < 10 && find("printer").is_empty());
     assert!(find("ai").iter().all(|f| f.label != "Mainboard"));
 }
 

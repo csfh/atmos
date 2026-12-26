@@ -21,7 +21,7 @@ use serde_json::json;
 
 use crate::cli::install::at;
 use crate::cli::{Atmosd, service};
-use crate::metrics::Metric;
+use crate::metrics::{Action, Metric};
 use crate::paths;
 use files::plan;
 use settings::{backs, undo};
@@ -35,6 +35,8 @@ struct Rooted {
     path: &'static str,
     /// The settings it is for, which then needn't be set back one by one.
     holds: &'static [Metric],
+    /// The actions whose controls it is for, in the same way.
+    runs: &'static [Action],
     undo: &'static str,
 }
 
@@ -46,23 +48,58 @@ const TWEAKS: &[Metric] = &[
     Metric::TweaksFileWatches,
 ];
 
-const ROOTED: [Rooted; 3] = [
+const ROOTED: [Rooted; 8] = [
     Rooted {
         // Kernel settings, read at every start. What the system's own files say counts again, and
         // what they don't mention stays until a restart.
         path: "/etc/sysctl.d/zz-atmos.conf",
         holds: TWEAKS,
+        runs: &[],
         undo: "rm -f /etc/sysctl.d/zz-atmos.conf && sysctl -q --system",
     },
     Rooted {
         // Its first name.
         path: "/etc/sysctl.d/99-atmos.conf",
         holds: TWEAKS,
+        runs: &[],
         undo: "rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q --system",
+    },
+    Rooted {
+        // Devices stay as they are until a restart, or until they are plugged in again.
+        path: "/etc/udev/rules.d/99-atmos.rules",
+        holds: &[Metric::PowerLight],
+        runs: &[Action::GraphicsSet, Action::HardwareSetUsb],
+        undo: "rm -f /etc/udev/rules.d/99-atmos.rules && udevadm control --reload",
+    },
+    Rooted {
+        path: "/etc/tmpfiles.d/zz-atmos.conf",
+        holds: &[Metric::PowerBoost],
+        runs: &[],
+        undo: "rm -f /etc/tmpfiles.d/zz-atmos.conf && echo 1 > /sys/devices/system/cpu/cpufreq/boost",
+    },
+    Rooted {
+        path: "/etc/systemd/journald.conf.d/zz-atmos.conf",
+        holds: &[Metric::DisksLogSize],
+        runs: &[],
+        undo: "rm -f /etc/systemd/journald.conf.d/zz-atmos.conf && systemctl reload systemd-journald",
+    },
+    Rooted {
+        path: "/etc/systemd/resolved.conf.d/zz-atmos.conf",
+        holds: &[Metric::NetworkDnsOverTls],
+        runs: &[],
+        undo: "rm -f /etc/systemd/resolved.conf.d/zz-atmos.conf && systemctl reload-or-restart systemd-resolved",
+    },
+    Rooted {
+        // Counts from the next start, as it did when it was set.
+        path: "/etc/systemd/zram-generator.conf.d/zz-atmos.conf",
+        holds: &[Metric::MemorySwapCompression],
+        runs: &[],
+        undo: "rm -f /etc/systemd/zram-generator.conf.d/zz-atmos.conf",
     },
     Rooted {
         path: "/usr/local/lib/atmos-update",
         holds: &[Metric::SystemAutomaticUpdates],
+        runs: &[],
         undo: "/usr/local/lib/atmos-update remove",
     },
 ];

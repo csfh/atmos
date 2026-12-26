@@ -51,6 +51,12 @@ fn after_trial(s: &AppState, trials: &[AtmosTrialsRow], i: usize) -> String {
             && s.metrics.table::<DisplaysConnectedRow>().iter().any(|d| d.on && d.name == display);
         here.then(|| safe(&format!("list {} {display} {pick}-trigger", Metric::DisplaysConnected.name())))
     });
+    // Its picker is called as its row.
+    let of = of.or_else(|| {
+        let (action, id) = name.split_once(' ')?;
+        let (hub, table) = Action::from_name(action).and_then(pages::controls_of)?;
+        (s.active_hub == hub).then(|| safe(&format!("list {} {id}-trigger", table.name())))
+    });
     let layout = Metric::InputLayout.name();
     let of = of.or_else(|| match name {
         _ if s.active_hub != Hub::Input => None,
@@ -67,6 +73,10 @@ fn ask_to_keep(u: &Ui, trial: AtmosTrialsRow, now_ms: f64, first: bool) -> El {
         name if name == Metric::InputLayout.name() => ("Keep the new keyboard layout?", "Keyboard layout"),
         name if name == Metric::InputLeftHanded.name() => ("Keep the mouse buttons like this?", "Mouse buttons"),
         name if name == Action::DisplaysArrange.name() => ("Keep the new arrangement?", "Displays"),
+        name if name == Metric::FilmDirectScanout.name() => ("Keep the new way to fill the screen?", "Direct scanout"),
+        name if name.split(' ').next().and_then(Action::from_name).is_some_and(Action::sets_a_control) => {
+            ("Keep the new display setting?", "Display setting")
+        }
         _ => match menu_of(&trial) {
             Some("Refresh rate") => ("Keep the new refresh rate?", "Refresh rate"),
             Some("Scale") => ("Keep the new scale?", "Scale"),

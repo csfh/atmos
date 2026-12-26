@@ -1,7 +1,10 @@
 {
   "getoption layout:single_window_aspect_ratio": {
     "option": "layout:single_window_aspect_ratio",
-    "vec2": [0, 0],
+    "vec2": [
+      0,
+      0
+    ],
     "set": false
   },
   "getoption general:gaps_in": {
@@ -154,7 +157,18 @@
         "2256x1504@60.00Hz",
         "1920x1080@60.00Hz",
         "2256x1504@48.00Hz"
-      ]
+      ],
+      "currentFormat": "XRGB8888",
+      "colorManagementPreset": "srgb",
+      "sdrBrightness": 1,
+      "sdrSaturation": 1,
+      "hardwareDetails": {
+        "backend": "drm",
+        "hdr": true,
+        "chroma": true,
+        "bt2020": true,
+        "vrrCapable": true
+      }
     }
   ],
   "workspaces": [
@@ -263,7 +277,16 @@
     "tablets": []
   },
   "binds": [
-    {"modmask": 0, "key": "switch:on:Lid Switch", "keycode": 0, "mouse": false, "submap": "", "description": "", "dispatcher": "HL.Dispatcher(exec_cmd)", "arg": "455"},
+    {
+      "modmask": 0,
+      "key": "switch:on:Lid Switch",
+      "keycode": 0,
+      "mouse": false,
+      "submap": "",
+      "description": "",
+      "dispatcher": "HL.Dispatcher(exec_cmd)",
+      "arg": "455"
+    },
     {
       "modmask": 64,
       "key": "RETURN",
@@ -327,5 +350,75 @@
   ],
   "configerrors": [
     ""
-  ]
+  ],
+  "getoption render:cm_auto_hdr": {
+    "option": "render:cm_auto_hdr",
+    "int": 1,
+    "set": true
+  },
+  "getoption render:direct_scanout": {
+    "option": "render:direct_scanout",
+    "int": 0,
+    "set": true
+  },
+  "getoption general:resize_on_border": {
+    "option": "general:resize_on_border",
+    "bool": false,
+    "set": true
+  },
+  "getoption general:snap:enabled": {
+    "option": "general:snap:enabled",
+    "bool": false,
+    "set": true
+  },
+  "getoption decoration:blur:variant": {
+    "option": "decoration:blur:variant",
+    "int": 0,
+    "set": true
+  },
+  "getoption decoration:wobble:enabled": {
+    "option": "decoration:wobble:enabled",
+    "bool": false,
+    "set": true
+  },
+  "getoption decoration:motion_blur:enabled": {
+    "option": "decoration:motion_blur:enabled",
+    "bool": false,
+    "set": true
+  },
+  "getoption general:allow_tearing": {
+    "option": "general:allow_tearing",
+    "bool": false,
+    "set": true
+  },
+  "getoption cursor:warp_on_change_workspace": {
+    "option": "cursor:warp_on_change_workspace",
+    "int": 1,
+    "set": true
+  },
+  "getoption input:follow_mouse": {
+    "option": "input:follow_mouse",
+    "int": 1,
+    "set": true
+  },
+  "getoption cursor:inactive_timeout": {
+    "option": "cursor:inactive_timeout",
+    "float": 0.0,
+    "set": true
+  },
+  "getoption misc:middle_click_paste": {
+    "option": "misc:middle_click_paste",
+    "bool": false,
+    "set": true
+  },
+  "getoption input:scroll_method": {
+    "option": "input:scroll_method",
+    "str": "[[EMPTY]]",
+    "set": true
+  },
+  "getoption input:scroll_button": {
+    "option": "input:scroll_button",
+    "int": 0,
+    "set": true
+  }
 }

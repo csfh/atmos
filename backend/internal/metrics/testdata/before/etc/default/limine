@@ -1,0 +1,3 @@
+KERNEL_CMDLINE[default]+=" quiet"
+# ttm.pages_limit=1
+KERNEL_CMDLINE[default]+=" iommu=pt ttm.pages_limit=2097152"

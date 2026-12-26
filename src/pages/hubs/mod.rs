@@ -18,7 +18,7 @@ use super::Section;
 use crate::hub::Hub;
 use admin::{ACCOUNTS, CHANGES, DIAGNOSTICS, OMAFILE, SECURITY, SERVICES, SYSTEM, TWEAKS};
 use apps::{AGENTIC, APPLICATIONS, DEFAULTS, ENVIRONMENT, HOOKS, SOFTWARE};
-use device::{BLUETOOTH, CAPTURE, DISKS, DRIVERS, HARDWARE, IDLE, NETWORK, POWER, SOUND};
+use device::{BLUETOOTH, CAMERA, CAPTURE, DISKS, DRIVERS, FILM, GRAPHICS, HARDWARE, IDLE, NETWORK, POWER, SOUND};
 use input::{ACCESSIBILITY, INPUT, KEYBINDINGS};
 use look::{APPEARANCE, BAR, DISPLAYS, NOTIFICATIONS, PROFILES, WINDOWS, WORKSPACES};
 use overview::{FAVORITES, HOME, MONITOR, SENTINEL};
@@ -40,8 +40,11 @@ pub fn of(hub: Hub) -> &'static [Section] {
         Hub::Keybindings => KEYBINDINGS,
         Hub::Accessibility => ACCESSIBILITY,
         Hub::Sound => SOUND,
+        Hub::Film => FILM,
+        Hub::Camera => CAMERA,
         Hub::Capture => CAPTURE,
         Hub::Hardware => HARDWARE,
+        Hub::Graphics => GRAPHICS,
         Hub::Drivers => DRIVERS,
         Hub::Disks => DISKS,
         Hub::Network => NETWORK,

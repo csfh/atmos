@@ -1,0 +1,9 @@
+Settings for eth0:
+	Supported link modes:   10baseT/Half 10baseT/Full
+	                        1000baseT/Full
+	                        5000baseT/Full
+	Advertised link modes:  5000baseT/Full
+	Link partner advertised link modes:  10baseT/Half 10baseT/Full
+	                                     1000baseT/Full
+	Link partner advertised pause frame use: Symmetric
+	Speed: 1000Mb/s

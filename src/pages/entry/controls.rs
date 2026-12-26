@@ -22,6 +22,7 @@ pub struct Slide {
 /// A picker whose options run an action.
 #[derive(Clone)]
 pub struct Pick {
+    /// Empty where the entry is called what it chooses.
     pub label: &'static str,
     pub now: String,
     pub options: Vec<Offered>,

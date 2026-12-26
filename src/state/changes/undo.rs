@@ -1,6 +1,6 @@
 //! Taking changes back, and making them again.
 
-use crate::metrics::{AtmosTrialsRow, End, To, Value, Work};
+use crate::metrics::{AtmosTrialsRow, End, To, Work};
 use crate::pages;
 use crate::state::AppState;
 
@@ -38,7 +38,7 @@ impl AppState {
                 let hub = pages::home_of(*metric).map_or(self.active_hub, |found| found.hub);
                 pages::place_of(hub, metric.name()).map_or(hub.label(), |(label, _)| label).into()
             }
-            To::Level(..) => format!("Brightness of {}", end.name.as_deref().unwrap_or("the display")),
+            To::Level(lever, _) => lever.called(end.name.as_deref().unwrap_or("the display")).1,
             To::Row(.., of) => pages::capital(of),
         })
     }
@@ -59,7 +59,7 @@ impl AppState {
                 (metric.name().to_string(), hub, said)
             }
             To::Level(lever, value) => {
-                let (of, value) = (name.unwrap_or_default(), pages::write(lever.metric, &Value::Number(*value)));
+                let (of, value) = (name.unwrap_or_default(), lever.write(*value));
                 let is = if forth { format!("{value} again") } else { format!("back to {value}") };
                 let (hub, what) = lever.called(&of);
                 (lever.call(0.0).key(), hub, format!("{what} is {is}"))
@@ -70,8 +70,7 @@ impl AppState {
             To::Set(metric, value) => self.metrics.put_back(metric, value),
             To::Level(lever, value) => {
                 self.metrics.run(&lever.call(value));
-                let (table, column) = lever.told_in();
-                self.metrics.suppose(table, &lever.item, column, value);
+                self.metrics.suppose(&lever, value);
             }
             To::Row(call, ..) => {
                 // What was said of the way there may be under another key, and isn't so any more.

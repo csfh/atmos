@@ -7,7 +7,7 @@ use rune::TextEdit;
 
 use super::dialogs::{Dialog, Field, Overlay, Step, Target};
 use crate::hub::Hub;
-use crate::metrics::{Action, AudioProgramsRow, Call, DisplaysConnectedRow, DisplaysLightRow, End, Metric, To, Value};
+use crate::metrics::{Action, Call, DisplaysConnectedRow, End, Metric, To, Value};
 use crate::pages;
 use crate::scale::{self, Scale};
 use crate::ui::kit::safe;
@@ -19,11 +19,43 @@ pub struct Lever {
     pub metric: Metric,
     /// The display, or the program for the volume. Nothing if it is that of the machine.
     pub item: Rc<str>,
+    /// What is only known of a control that a device has. The metric is then the table with these.
+    pub own: Option<Rc<Own>>,
+}
+
+/// A slider for a control that a device has, such as the zoom of a webcam.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Own {
+    /// From the lowest to the highest value, and the step between two.
+    pub range: (f64, f64, f64),
+    /// What stands after its number: "%", or " W" with the space it needs.
+    pub unit: String,
+    /// What it is called where its row isn't seen: "Zoom of Logitech BRIO".
+    pub name: String,
+    pub set: Action,
+    pub hub: Hub,
 }
 
 impl Lever {
     pub fn of(metric: Metric, item: &str) -> Lever {
-        Lever { metric, item: item.into() }
+        Lever { metric, item: item.into(), own: None }
+    }
+
+    /// Where its values are along it.
+    pub fn scale(&self) -> Scale {
+        match &self.own {
+            Some(own) => Scale::even(own.range),
+            None => Scale::of(self.metric),
+        }
+    }
+
+    /// A value of it, as its page writes it.
+    pub fn write(&self, value: f64) -> String {
+        match &self.own {
+            // Adding zero turns -0 into 0.
+            Some(own) => format!("{}{}", (value * 1000.0).round() / 1000.0 + 0.0, own.unit),
+            None => pages::write(self.metric, &Value::Number(value)),
+        }
     }
 
     /// The key of its slider.
@@ -38,24 +70,41 @@ impl Lever {
         self.metric == Metric::AudioVolume
     }
 
-    /// What sets it for one display or program.
+    /// What sets it for one display or program, or for a control.
     pub fn call(&self, to: f64) -> Call {
+        if let Some(own) = &self.own {
+            let to = ((to * 1000.0).round() / 1000.0 + 0.0).to_string();
+            return Call::new(own.set).with("id", &*self.item).with("to", to);
+        }
         match self.is_sound() {
             true => Call::new(Action::AudioSetProgramVolume).with("program", &*self.item).with("volume", to),
             false => Call::new(Action::DisplaysSetBrightness).with("display", &*self.item).with("brightness", to),
         }
     }
 
-    /// The table that says where it is for one display or program, and the column there.
-    pub fn told_in(&self) -> (Metric, &'static str) {
+    /// The table that says where it is for one display or program. Then the column there that has what it is of,
+    /// and the one that has where it is.
+    pub fn told_in(&self) -> (Metric, &'static str, &'static str) {
         match self.is_sound() {
-            true => (Metric::AudioPrograms, "volume"),
-            false => (Metric::DisplaysLight, "brightness"),
+            _ if self.own.is_some() => (self.metric, "id", "value"),
+            true => (Metric::AudioPrograms, "name", "volume"),
+            false => (Metric::DisplaysLight, "name", "brightness"),
         }
+    }
+
+    /// Where it is by the rows of that table.
+    pub fn found_in(&self, rows: &[serde_json::Value]) -> Option<f64> {
+        let (_, of, column) = self.told_in();
+        let value = &rows.iter().find(|row| row[of] == *self.item)?[column];
+        // Those of a device are written as text, as not all are numbers.
+        value.as_f64().or_else(|| value.as_str()?.parse().ok())
     }
 
     /// The page it is on, and what it is of `name`.
     pub fn called(&self, name: &str) -> (Hub, String) {
+        if let Some(own) = &self.own {
+            return (own.hub, own.name.clone());
+        }
         match self.is_sound() {
             true => (Hub::Sound, format!("Volume of {name}")),
             false => (Hub::Displays, format!("Brightness of {name}")),
@@ -128,11 +177,7 @@ impl AppState {
         if lever.item.is_empty() {
             return self.metrics.number(lever.metric);
         }
-        if lever.is_sound() {
-            let all = self.metrics.table::<AudioProgramsRow>();
-            return all.into_iter().find(|r| r.name == *lever.item).map(|r| r.volume);
-        }
-        self.metrics.table::<DisplaysLightRow>().into_iter().find(|r| r.name == *lever.item).map(|r| r.brightness)
+        lever.found_in(&self.metrics.get(lever.told_in().0).rows)
     }
 
     pub fn set_level(&mut self, lever: &Lever, to: f64) {
@@ -149,8 +194,7 @@ impl AppState {
             self.metrics.note(&lever.call(to).key(), end(was), end(to));
         }
         // It shows there at once. atmosd reads it again when it is done, however that went.
-        let (table, column) = lever.told_in();
-        self.metrics.suppose(table, &lever.item, column, to);
+        self.metrics.suppose(lever, to);
     }
 
     /// Sets what the keys left to be set.
@@ -181,7 +225,7 @@ impl AppState {
         let usual = usual(lever.metric).map_or(String::new(), |usual| format!(" The default is {usual}."));
         self.ask(Dialog {
             title: label.into(),
-            body: format!("{}.{usual}", scale::range(lever.metric)),
+            body: format!("{}.{usual}", scale::range(lever)),
             fields: vec![Field::titled("value")],
             button: "Set".into(),
             danger: false,

@@ -9,7 +9,7 @@ use crate::metrics::{
 };
 use crate::pages;
 use crate::scale;
-use crate::state::AppState;
+use crate::state::{AppState, Lever};
 
 impl AppState {
     /// What a field of a dialog is about to change: the value of the setting, or what the call has
@@ -20,9 +20,7 @@ impl AppState {
                 Some(v) => pages::write(*metric, &Value::Number(v)),
                 None => self.metrics.text(*metric).unwrap_or_default().into(),
             },
-            Target::Level(lever) => {
-                self.level(lever).map_or(String::new(), |v| pages::write(lever.metric, &Value::Number(v)))
-            }
+            Target::Level(lever) => self.level(lever).map_or(String::new(), |v| lever.write(v)),
             Target::Run(call) => {
                 let had = call.args.iter().find(|(name, _)| *name == field.name);
                 had.and_then(|(_, value)| value.as_str()).unwrap_or_default().into()
@@ -34,15 +32,15 @@ impl AppState {
     fn unchanged(&self, dialog: &Dialog) -> bool {
         // It may be written another way, as without its unit.
         let number = match &dialog.target {
-            Target::Set(metric) => self.metrics.number(*metric).map(|is| (*metric, is)),
-            Target::Level(lever) => self.level(lever).map(|is| (lever.metric, is)),
+            Target::Set(metric) => self.metrics.number(*metric).map(|is| (Lever::from(*metric), is)),
+            Target::Level(lever) => self.level(lever).map(|is| (lever.clone(), is)),
             Target::Run(_) => None,
         };
         let same = |field: &Field| {
             let now = self.now(&dialog.target, field);
             let typed = self.typed(&field.key());
             !now.trim().is_empty() && typed.trim() == now.trim()
-                || number.is_some_and(|(of, is)| scale::typed(of, typed) == Ok(is))
+                || number.as_ref().is_some_and(|(of, is)| scale::typed(of, typed) == Ok(*is))
         };
         !dialog.fields.is_empty() && dialog.fields.iter().all(same)
     }
@@ -187,7 +185,7 @@ impl AppState {
             }
             Target::Level(lever) => {
                 let Some((_, text)) = given.pop() else { return };
-                match scale::typed(lever.metric, &text) {
+                match scale::typed(lever, &text) {
                     Ok(to) => {
                         let lever = lever.clone();
                         self.set_level(&lever, to);
@@ -205,7 +203,7 @@ impl AppState {
                 // One that has to have something wasn't accepted without.
                 let text = given.pop().map(|(_, text)| text).unwrap_or_default();
                 let value = match metric.kind() {
-                    Kind::Level => scale::typed(*metric, &text).map(Value::Number),
+                    Kind::Level => scale::typed(&Lever::from(*metric), &text).map(Value::Number),
                     _ => Ok(Value::Text(text)),
                 };
                 match value {

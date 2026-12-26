@@ -1,5 +1,5 @@
 //! Remix Icon glyphs, the same set the Quickshell Atmos uses. See `icons/NOTICE`.
-//! Those that are lines instead of shapes are drawn for this app, as are `MOON`, `SUN` and `SEARCH`.
+//! Those that are lines instead of shapes are drawn for this app, as are `MOON`, `SUN`, `SEARCH` and `GRAPHICS`.
 
 use rune::text::Icon;
 
@@ -90,6 +90,21 @@ pub static CAPTURE: Icon = Icon {
     name: "screenshot-2-line",
     view: 24.0,
     body: r#"<path d="M3 3H5V5H3V3ZM7 3H9V5H7V3ZM11 3H13V5H11V3ZM15 3H17V5H15V3ZM19 3H21V5H19V3ZM19 7H21V9H19V7ZM3 19H5V21H3V19ZM3 15H5V17H3V15ZM3 11H5V13H3V11ZM3 7H5V9H3V7ZM10.6667 11L11.7031 9.4453C11.8886 9.1671 12.2008 9 12.5352 9H15.4648C15.7992 9 16.1114 9.1671 16.2969 9.4453L17.3333 11H20C20.5523 11 21 11.4477 21 12V20C21 20.5523 20.5523 21 20 21H8C7.44772 21 7 20.5523 7 20V12C7 11.4477 7.44772 11 8 11H10.6667ZM9 19H19V13H16.263L14.9296 11H13.0704L11.737 13H9V19ZM14 18C12.8954 18 12 17.1046 12 16C12 14.8954 12.8954 14 14 14C15.1046 14 16 14.8954 16 16C16 17.1046 15.1046 18 14 18Z"/>"#,
+};
+pub static FILM: Icon = Icon {
+    name: "film-line",
+    view: 24.0,
+    body: r#"<path d="M2 3.9934C2 3.44476 2.45531 3 2.9918 3H21.0082C21.556 3 22 3.44495 22 3.9934V20.0066C22 20.5552 21.5447 21 21.0082 21H2.9918C2.44405 21 2 20.5551 2 20.0066V3.9934ZM8 5V19H16V5H8ZM4 5V7H6V5H4ZM18 5V7H20V5H18ZM4 9V11H6V9H4ZM18 9V11H20V9H18ZM4 13V15H6V13H4ZM18 13V15H20V13H18ZM4 17V19H6V17H4ZM18 17V19H20V17H18Z"/>"#,
+};
+pub static CAMERA: Icon = Icon {
+    name: "webcam-line",
+    view: 24.0,
+    body: r#"<path d="M11 21V19.9291C7.60771 19.4439 5 16.5265 5 13V8C5 4.13401 8.13401 1 12 1C15.866 1 19 4.13401 19 8V13C19 16.5265 16.3923 19.4439 13 19.9291V21H17V23H7V21H11ZM12 3C9.23858 3 7 5.23858 7 8V13C7 15.7614 9.23858 18 12 18C14.7614 18 17 15.7614 17 13V8C17 5.23858 14.7614 3 12 3ZM12 9C12.5523 9 13 8.55228 13 8C13 7.44772 12.5523 7 12 7C11.4477 7 11 7.44772 11 8C11 8.55228 11.4477 9 12 9ZM12 11C10.3431 11 9 9.65685 9 8C9 6.34315 10.3431 5 12 5C13.6569 5 15 6.34315 15 8C15 9.65685 13.6569 11 12 11Z"/>"#,
+};
+pub static GRAPHICS: Icon = Icon {
+    name: "graphics-card",
+    view: 24.0,
+    body: r#"<path d="M2 4H4V6H21C21.5523 6 22 6.44772 22 7V16C22 16.5523 21.5523 17 21 17H18V19H8V17H4V21H2V4ZM4 8V15H20V8H4ZM15 9C16.3807 9 17.5 10.1193 17.5 11.5C17.5 12.8807 16.3807 14 15 14C13.6193 14 12.5 12.8807 12.5 11.5C12.5 10.1193 13.6193 9 15 9ZM6 10H10V13H6V10Z"/>"#,
 };
 pub static HARDWARE: Icon = Icon {
     name: "cpu-line",
@@ -359,7 +374,7 @@ pub fn device(kind: &str) -> Option<&'static Icon> {
         "Controller" => &CONTROLLER,
         "Phone" => &PHONE,
         "Machine" | "Display" | "Touchscreen" => &DISPLAYS,
-        "Camera" => &CAPTURE,
+        "Camera" => &CAMERA,
         "NVMe SSD" | "SSD" => &SOLID,
         "Hard disk" => &DISKS,
         "USB" => &STICK,
@@ -395,8 +410,11 @@ pub fn hub(hub: Hub) -> &'static Icon {
         Hub::Keybindings => &KEYBINDINGS,
         Hub::Accessibility => &ACCESSIBILITY,
         Hub::Sound => &SOUND,
+        Hub::Film => &FILM,
+        Hub::Camera => &CAMERA,
         Hub::Capture => &CAPTURE,
         Hub::Hardware => &HARDWARE,
+        Hub::Graphics => &GRAPHICS,
         Hub::Drivers => &DRIVERS,
         Hub::Disks => &DISKS,
         Hub::Network => &NETWORK,

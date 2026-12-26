@@ -18,7 +18,18 @@ func init() {
 		Columns: []Column{TextColumn("path"), TextColumn("name"), TextColumn("event"), FlagColumn("on")},
 		Read:    hooks,
 	})
-	Offer(Action{Name: "hooks.set", Takes: []Column{TextColumn("path"), FlagColumn("on")}, Logs: func(_ *Host, a Args) string { return switched(a.Text("path"), a) }, Run: setHook})
+	Offer(Action{
+		Name: "hooks.set", Takes: []Column{TextColumn("path"), FlagColumn("on")}, Run: setHook,
+		// The file of one that is off has another name.
+		Logs: func(_ *Host, a Args) string { return switched(strings.TrimSuffix(a.Text("path"), ".sample"), a) },
+		Back: func(h *Host, a Args) Args {
+			at := strings.TrimSuffix(a.Text("path"), ".sample")
+			if !a.Flag("on") {
+				at += ".sample"
+			}
+			return switchedBack(h, a).With("path", at)
+		},
+	})
 	Offer(Action{Name: "hooks.edit", Takes: []Column{TextColumn("path")}, Run: func(h *Host, a Args) (string, error) {
 		if _, err := findHook(h, a.Text("path")); err != nil {
 			return "", err

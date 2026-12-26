@@ -128,9 +128,10 @@ impl Feed {
                 Some(self.end(*metric, now.clone()))
             }
             To::Level(lever, value) => {
-                let (table, column) = lever.told_in();
-                let row = self.get(table).rows.iter().find(|row| row["name"] == *lever.item)?;
-                let now = row[column].as_f64().filter(|now| (now - value).abs() >= 0.5)?;
+                let now = lever.found_in(&self.get(lever.told_in().0).rows)?;
+                // A device may round what it is given. Of its own controls it says how fine they are.
+                let near = lever.own.as_ref().map_or(0.5, |own| own.range.2 / 2.0);
+                let now = Some(now).filter(|now| (now - value).abs() >= near)?;
                 Some(End { to: To::Level(lever.clone(), now), name: end.name.clone() })
             }
             To::Row(..) => None,

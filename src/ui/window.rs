@@ -122,6 +122,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
     // be seen through each other.
     s.room.set(room);
+    s.page.set(room.map(|_| u.page));
     let resized = s.room_before.is_some_and(|before| Some(before) != room);
     let zoomed = if resized { zoomed.instant_changes() } else { zoomed };
     // Laid out in a window as much smaller as everything is then drawn larger, about the middle.

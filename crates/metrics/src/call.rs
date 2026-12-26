@@ -4,6 +4,14 @@ use serde_json::{Value as Json, json};
 
 use super::Action;
 
+impl Action {
+    /// Whether it sets one of the controls that a device has, such as the zoom of a webcam. All of those take the
+    /// id of the control, and what to set it to.
+    pub fn sets_a_control(self) -> bool {
+        matches!(self.takes(), [("id", ..), ("to", ..)])
+    }
+}
+
 /// An action with its arguments.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Call {
@@ -59,6 +67,7 @@ impl Call {
     pub fn subject(&self) -> Option<String> {
         let (_, of) = self.args.first()?;
         Some(match self.action {
+            action if action.sets_a_control() => self.key(),
             Action::AgentsConnect
             | Action::AppsSetStartup
             | Action::AudioMuteProgram
@@ -86,6 +95,7 @@ impl Call {
         match self.action {
             Action::ServicesEnable => true,
             Action::ServicesDisable => false,
+            _ if self.action.sets_a_control() => matches!(self.args.last(), Some((_, Json::String(to))) if to == "on"),
             _ => matches!(self.args.last(), Some((_, Json::Bool(true)))),
         }
     }
@@ -105,7 +115,10 @@ impl Call {
                     *path = if on { path.trim_end_matches(".sample").into() } else { format!("{path}.sample") };
                 }
                 if let Some((_, last)) = call.args.last_mut() {
-                    *last = json!(!on);
+                    *last = match self.action.sets_a_control() {
+                        true => json!(if on { "off" } else { "on" }),
+                        false => json!(!on),
+                    };
                 }
             }
         }

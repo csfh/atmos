@@ -48,12 +48,34 @@ var changes = []change{
 	{"tweaks.file_watches", 1048576.0}, {"tweaks.swappiness", 10.0}, {"tweaks.trim", true},
 	{"windows.animations", false}, {"windows.blur", false}, {"windows.blur_size", 8.0}, {"windows.border", 3.0}, {"windows.corners", "sharp"},
 	{"windows.dim_inactive", true}, {"windows.no_gaps", true}, {"windows.gaps_in", 9.0}, {"windows.gaps_out", 20.0}, {"windows.inactive_opacity", 0.9}, {"windows.layout", "dwindle"}, {"windows.single_square", true},
+	{"windows.resize_on_border", true}, {"windows.snap", true}, {"windows.blur_style", "4"}, {"windows.wobble", true}, {"windows.motion_blur", true}, {"windows.tearing", true},
+	{"workspaces.move_pointer", false}, {"input.focus", "2"}, {"input.hide_pointer", 3.0}, {"input.middle_click_paste", true}, {"input.scroll_method", "on_button_down"}, {"input.scroll_method", "default"}, {"input.scroll_button", "274"},
+	{"film.auto_hdr", "0"}, {"film.direct_scanout", "2"}, {"film.decoding", "auto"}, {"film.decoding", "no"}, {"film.audio_languages", "da, en"}, {"film.audio_languages", "da; rm"}, {"film.subtitle_languages", "pt-BR"},
+	{"graphics.memory_limit", "default"}, {"graphics.memory_limit", "11"}, {"graphics.desktop_card", "0000:01:00.0"},
+	{"audio.sample_rates", "44100 48000"}, {"audio.buffer", "256"}, {"audio.mono", true}, {"audio.mute_when_unplugged", true}, {"audio.mute_when_bluetooth_leaves", false}, {"audio.headset_microphone", false},
+	{"power.boost", false}, {"power.boost", true}, {"power.light", "20"}, {"power.light", "auto"}, {"audio.buffer", "256; x"}, {"film.decoding", "no\nscript=x"},
+	{"startup.kernel", "linux"}, {"startup.kernel", "x; reboot"}, {"startup.menu_time", 10.0}, {"startup.snapshots", 12.0},
+	{"disks.log_size", "500M"}, {"disks.log_size", "1G\nx=1"}, {"memory.swap_compression", "zstd"}, {"network.dns_over_tls", "yes"},
+	{"capture.share_rate", "30"}, {"capture.share_rate", "default"}, {"capture.remember_share", false},
 	{"windows.shadow", true}, {"windows.transparency", "glassy"}, {"workspaces.back_and_forth", true}, {"workspaces.swipe", false},
 
 	{"security.allow_docker", args{}}, {"security.restrict_docker", args{}}, {"accounts.password", args{}}, {"accounts.set_picture", args{"file": "/data/me.png"}},
 	{"agents.connect", args{"id": "claude", "on": false}}, {"agents.connect", args{"id": "cursor-agent", "on": true}},
 	{"agents.connect", args{"id": "copilot", "on": true}}, {"agents.connect", args{"id": "grok", "on": false}}, {"agents.connect", args{"id": "pi", "on": true}},
 	{"agents.connect", args{"id": "opencode", "on": true}}, {"agents.connect", args{"id": "agy", "on": true}}, {"agents.connect", args{"id": "muse", "on": false}},
+	{"atmos.undo", args{"id": "1"}},
+	{"camera.set", args{"id": "0c45_Integrated_Camera_01 zoom_absolute", "to": "150"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 pan_absolute", "to": "-2.2"}},
+	{"camera.set", args{"id": "0c45_Integrated_Camera_01 auto_exposure", "to": "off"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 power_line_frequency", "to": "1"}},
+	{"camera.set", args{"id": "0c45_Integrated_Camera_01 white_balance_temperature", "to": "5000"}}, {"camera.set", args{"id": "0c45_Integrated_Camera_01 zoom_absolute", "to": "900"}}, {"camera.set", args{"id": "gone zoom_absolute", "to": "100"}},
+	{"graphics.set", args{"id": "0000:01:00.0 speed", "to": "high"}}, {"graphics.set", args{"id": "0000:01:00.0 workload", "to": "1"}}, {"graphics.set", args{"id": "0000:01:00.0 power_limit", "to": "120"}},
+	{"graphics.set", args{"id": "0000:01:00.0 automatic_fan", "to": "off"}}, {"graphics.set", args{"id": "0000:01:00.0 fan_speed", "to": "50"}}, {"graphics.set", args{"id": "0000:01:00.0 reserved_memory", "to": "2"}}, {"graphics.set", args{"id": "0000:01:00.0 speed", "to": "fast"}},
+	{"film.set_display", args{"id": "eDP-1 color", "to": "hdr"}}, {"film.set_display", args{"id": "eDP-1 color", "to": "default"}}, {"film.set_display", args{"id": "eDP-1 depth", "to": "10"}},
+	{"film.set_display", args{"id": "eDP-1 variable_rate", "to": "2"}}, {"film.set_display", args{"id": "eDP-1 sdr_brightness", "to": "120"}}, {"film.set_display", args{"id": "eDP-1 profile", "to": "/home/user/.local/share/icc/Desk.icc"}},
+	{"displays.set_control", args{"id": "eDP-1 contrast", "to": "60"}}, {"displays.set_control", args{"id": "eDP-1 preset", "to": "08"}}, {"displays.set_control", args{"id": "eDP-1 speaker_volume", "to": "10"}}, {"displays.set_control", args{"id": "eDP-1 input", "to": "11"}},
+	{"hardware.set_usb", args{"id": "1532:00c3 wake", "to": "off"}}, {"hardware.set_usb", args{"id": "1532:00c3 saving", "to": "on"}}, {"hardware.set_usb", args{"id": "0c45:6713 saving", "to": "off"}}, {"hardware.set_usb", args{"id": "0c45:6713 saving", "to": "maybe"}},
+	{"hardware.set_thunderbolt", args{"id": "52e58780-00e1 connects", "to": "manual"}}, {"hardware.set_thunderbolt", args{"id": "52e58780-00e1 connects", "to": "none"}}, {"hardware.set_thunderbolt", args{"id": "99e58780-00e1 connects", "to": "auto"}},
+	{"network.set_control", args{"id": "aa-1 metered", "to": "yes"}}, {"network.set_control", args{"id": "aa-1 wake", "to": "magic"}}, {"network.set_control", args{"id": "aa-1 private_address", "to": "2"}}, {"network.set_control", args{"id": "bb-2 band", "to": "a"}},
+	{"audio.set_card", args{"id": "alsa_card.usb-1 profile", "to": "pro-audio"}}, {"audio.set_card", args{"id": "alsa_card.usb-1 profile", "to": "output:iec958"}},
 	{"apps.open", args{"id": "firefox"}},
 	{"appearance.add_theme", args{"address": "github.com/some/omarchy-blue-theme"}}, {"appearance.add_theme", args{"address": "x; reboot"}}, {"appearance.update_themes", args{}}, {"appearance.browse_themes", args{}},
 	{"appearance.remove_theme", args{"slug": "dune"}}, {"appearance.remove_theme", args{"slug": "tokyo-night"}}, {"appearance.remove_theme", args{"slug": "../themes"}},
@@ -76,7 +98,7 @@ var changes = []change{
 	{"capture.record", args{"fullscreen": false}}, {"capture.screenshot", args{"area": "region"}}, {"capture.stop", args{}}, {"capture.text", args{}}, {"capture.qr", args{}}, {"capture.color", args{}},
 	{"capture.open_folder", args{"recordings": false}}, {"capture.open_folder", args{"recordings": true}},
 	{"diagnostics.copy", args{}}, {"diagnostics.save", args{"file": "~/atmos-report.md"}},
-	{"disks.show_usage", args{}}, {"disks.show_usage", args{"path": "/"}}, {"disks.show_usage", args{"path": "/boot"}}, {"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
+	{"disks.show_usage", args{}}, {"disks.show_usage", args{"path": "/"}}, {"disks.show_usage", args{"path": "/boot"}}, {"disks.show_usage", args{"path": "/home"}}, {"disks.eject", args{"device": "sdc"}}, {"disks.eject", args{"device": "sda"}}, {"disks.eject", args{"device": "nvme0n1"}},
 	{"displays.arrange", args{"layout": "eDP-1=0x0"}},
 	{"displays.identify", args{}}, {"displays.set_mode", args{"display": "eDP-1", "mode": "1920x1080@60"}},
 	{"displays.set_rotation", args{"display": "eDP-1", "rotation": "90"}}, {"displays.set_scale", args{"display": "eDP-1", "scale": "2"}},
@@ -194,7 +216,9 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 			out.WriteString("says: " + show.Replace(said) + "\n")
 		}
 		for _, line := range h.Did() {
-			if line != "" {
+			if strings.HasPrefix(line, "  <") {
+				out.WriteString(line + "\n")
+			} else if line != "" {
 				out.WriteString("$ " + line + "\n")
 			}
 		}

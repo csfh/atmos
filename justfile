@@ -5,7 +5,10 @@ version := `sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml`
 goflags := "-trimpath -ldflags='-s -w -X github.com/csfh/atmos/backend/internal/protocol.Version=" + version + "'"
 # What releases are built in: an older glibc than any Omarchy has, and a linker for ARM.
 builder := "atmos-builder"
-own := "-C target-cpu=native"
+native := "-C target-cpu=native"
+# What `just tune` recorded, if it ever ran. Its name changes with it, as cargo looks at no more than that.
+drawing := `ls -d "$PWD"/target/tune/*.profdata 2>/dev/null || true`
+own := native + if drawing == "" { "" } else { " -C profile-use=" + drawing }
 # Any processor of the last 15 years has what the second level of x86-64 asks for. ARM has it all from the start.
 level := "-C target-cpu=x86-64-v2"
 in_builder := 'docker run --rm ${ATMOS_CPUS:+--cpuset-cpus="$ATMOS_CPUS"} --user "$(id -u):$(id -g)" -v "$PWD:/atmos" -w /atmos -e CARGO_HOME=/atmos/target/release-cargo'
@@ -30,6 +33,17 @@ run *args: backend
 install *args: backend
     RUSTFLAGS="{{own}}" cargo build --release
     target/release/atmos install {{args}}
+
+# Record which code draws the pages, for `just install` to make fast. It takes a minute or two and needs Docker, for a
+# tool of Rust's. Once is enough: pages are drawn a seventh faster from then on, also after changes.
+tune:
+    docker build -t {{builder}} packaging
+    rm -rf target/tune/raw && mkdir -p target/tune/raw
+    CARGO_TARGET_DIR=target/tune RUSTFLAGS="{{native}} -C profile-generate=$PWD/target/tune/raw" cargo bench --bench frames
+    {{in_builder}} {{builder}} sh -c '"$(rustc --print target-libdir)"/../bin/llvm-profdata merge \
+        -o target/tune/merged target/tune/raw'
+    rm -rf target/tune/raw target/tune/*.profdata
+    mv target/tune/merged target/tune/$(sha256sum target/tune/merged | cut -c1-12).profdata
 
 # Everything that must pass. The Rust tests talk to bin/atmosd, so it is built first.
 test: backend _checks

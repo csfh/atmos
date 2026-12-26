@@ -1,3 +1,7 @@
+# Compiles the largest crates with several threads. See the script.
+[build]
+rustc-wrapper = ".cargo/rustc"
+
 # Links with mold where that is installed, which takes 0.2 s off every build. See the script.
 [target.x86_64-unknown-linux-gnu]
 linker = ".cargo/cc"

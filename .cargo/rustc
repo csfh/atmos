@@ -1,0 +1,24 @@
+#!/bin/sh
+# Runs the compiler for cargo, with its parallel front end for the few crates that all others wait for. A clean build
+# takes a quarter less with it. Rust doesn't call that stable yet, so it has to be told to accept it. It is only for
+# development: what is installed or released has opt-level 3, and is compiled as always. So don't list what macros use:
+# that has no level in either.
+#
+# Should the compiler ever hang or fail for no reason, ATMOS_PLAIN=1 goes without. The first build after switching is
+# a slow one.
+if [ -z "$ATMOS_PLAIN" ]; then
+    name= last=
+    for arg; do
+        case $arg in
+        opt-level=3) exec "$@" ;;
+        esac
+        [ "$last" = --crate-name ] && name=$arg
+        last=$arg
+    done
+    case $name in
+    read_fonts | skrifa | swash | naga | wgpu_core | wgpu_hal | zbus | rune | rune_kit | atmos | ui)
+        RUSTC_BOOTSTRAP=1 exec "$@" -Zthreads=8
+        ;;
+    esac
+fi
+exec "$@"

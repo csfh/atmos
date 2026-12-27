@@ -77,7 +77,7 @@ func init() {
 	Register(Table{
 		Name: "displays.connected", On: Every(polled), Key: "name",
 		Columns: []Column{
-			TextColumn("name"), TextColumn("title"), FlagColumn("on"), TextColumn("mode"), TextColumn("modes"),
+			TextColumn("name"), TextColumn("title"), TextColumn("called"), FlagColumn("on"), TextColumn("mode"), TextColumn("modes"),
 			NumberColumn("scale", Factor), TextColumn("scales"), TextColumn("rotation"), FlagColumn("focused"),
 			// Its place and size among the others. One that is off or shows the same as another has no size.
 			NumberColumn("x", Points), NumberColumn("y", Points), NumberColumn("width", Points), NumberColumn("height", Points),
@@ -85,12 +85,17 @@ func init() {
 		Read: displays,
 	})
 	rotations := func(monitor) []string { return []string{"0", "90", "180", "270"} }
-	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", monitor.mode, monitor.modes, func(mode string) string {
+	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modes, func(mode string) string {
 		size, rate, _ := strings.Cut(mode, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
 	})
 	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" })
-	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string { return turn + "°" })
+	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string {
+		if turn == "0" {
+			return "None"
+		}
+		return turn + "°"
+	})
 	Offer(Action{Name: "displays.identify", Run: identify})
 }
 
@@ -109,17 +114,25 @@ func init() {
 				return nil, nil
 			}
 			// All at once, as each may take as long as a reading may.
-			said := make([]Row, len(all))
+			said, problems := make([]Row, len(all)), make([]error, len(all))
 			var asked sync.WaitGroup
 			for i, m := range all {
 				asked.Go(func() {
-					if v, err := brightness(h, m.Name); err == nil {
-						said[i] = Row{"name": m.Name, "brightness": float64(v)}
+					v, err := brightness(h, m.Name)
+					if err != nil {
+						problems[i] = err
+						return
 					}
+					said[i] = Row{"name": m.Name, "brightness": float64(v)}
 				})
 			}
 			asked.Wait()
-			return slices.DeleteFunc(said, func(r Row) bool { return r == nil }), nil
+			// Not every screen lets a computer change it. That none does may have another reason.
+			said = slices.DeleteFunc(said, func(r Row) bool { return r == nil })
+			if len(said) == 0 {
+				return nil, problems[0]
+			}
+			return said, nil
 		},
 	})
 	Offer(Action{
@@ -178,7 +191,7 @@ func setDisplay(name, takes, command string, now func(monitor) string, offered f
 		// The command doesn't say whether the display took it.
 		took := func(h *Host) bool { m, err := connected(h, a.Text("display")); return err == nil && now(m) == to }
 		if !h.Await(3*time.Second, took) {
-			return fmt.Errorf("the display didn't accept %s", words(to))
+			return fmt.Errorf("the display didn't accept the %s %s", takes, words(to))
 		}
 		return nil
 	}
@@ -190,7 +203,7 @@ func setDisplay(name, takes, command string, now func(monitor) string, offered f
 				return "", err
 			}
 			if !h.Restoring() && !slices.Contains(offered(m), a.Text(takes)) {
-				return "", fmt.Errorf("this display doesn't offer %s", words(a.Text(takes)))
+				return "", fmt.Errorf("this display doesn't offer the %s %s", takes, words(a.Text(takes)))
 			}
 			return "", change(h, a, a.Text(takes))
 		},
@@ -353,10 +366,8 @@ func round(v float64, places int) float64 {
 	return math.Round(v*p) / p
 }
 
-// mode is written as Omarchy's command takes it.
-func (m monitor) mode() string {
-	return fmt.Sprintf("%.0fx%.0f@%s", m.Width, m.Height, luaValue(round(m.RefreshRate, 2)))
-}
+// decimal is a number as people and programs write it, with no more digits than it has.
+func decimal(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func (m monitor) rotation() string {
 	return [...]string{"0", "90", "180", "270"}[m.Transform&3]
@@ -382,52 +393,63 @@ func (m monitor) title() string {
 	return m.Description
 }
 
-// displayName is what to call the display that is plugged in there. Two of one model are told apart
-// by where, as the app does.
-func displayName(h *Host, name string) string {
-	all, _ := monitors(h)
-	i := slices.IndexFunc(all, func(m monitor) bool { return m.Name == name })
-	if i < 0 || all[i].title() == "" {
-		return name
-	}
-	title := all[i].title()
-	if slices.ContainsFunc(all, func(m monitor) bool { return m.Name != name && m.title() == title }) {
-		return title + " (" + name + ")"
+// called is what to call a display among all. Two of one model are told apart by where they are plugged in.
+func (m monitor) called(all []monitor) string {
+	title := m.title()
+	switch {
+	case title == "":
+		return m.Name
+	case slices.ContainsFunc(all, func(other monitor) bool { return other.Name != m.Name && other.title() == title }):
+		return title + " (" + m.Name + ")"
 	}
 	return title
 }
 
+// displayName is what the one is called that is plugged in there.
+func displayName(h *Host, name string) string {
+	all, _ := monitors(h)
+	if i := slices.IndexFunc(all, func(m monitor) bool { return m.Name == name }); i >= 0 {
+		return all[i].called(all)
+	}
+	return name
+}
+
+// mode is a size in pixels and a rate in hertz.
+type mode struct{ width, height, rate float64 }
+
+func (m mode) String() string {
+	return fmt.Sprintf("%.0fx%.0f@%s", m.width, m.height, decimal(m.rate))
+}
+
+// mode is what it shows now. As text it is written as Omarchy's command takes it.
+func (m monitor) mode() mode { return mode{m.Width, m.Height, round(m.RefreshRate, 2)} }
+
 // modes lists what the screen offers once each, the largest first.
 func (m monitor) modes() []string {
-	now := m.mode()
-	out := []string{}
-	for _, text := range m.AvailableModes {
-		size, rate, _ := strings.Cut(strings.TrimSuffix(text, "Hz"), "@")
-		var hertz float64
-		fmt.Sscan(rate, &hertz)
-		mode := size + "@" + luaValue(round(hertz, 2))
-		if !slices.Contains(out, mode) {
-			out = append(out, mode)
+	all := []mode{m.mode()}
+	for _, text := range m.AvailableModes { // such as 2256x1504@59.99Hz
+		var one mode
+		if _, err := fmt.Sscanf(text, "%fx%f@%f", &one.width, &one.height, &one.rate); err == nil {
+			one.rate = round(one.rate, 2)
+			all = append(all, one)
 		}
 	}
-	if !slices.Contains(out, now) {
-		out = append(out, now)
-	}
-	slices.SortStableFunc(out, func(a, b string) int {
-		var aw, ah, ar, bw, bh, br float64
-		fmt.Sscanf(a, "%fx%f@%f", &aw, &ah, &ar)
-		fmt.Sscanf(b, "%fx%f@%f", &bw, &bh, &br)
-		return cmp.Or(cmp.Compare(bw*bh, aw*ah), cmp.Compare(br, ar))
+	slices.SortFunc(all, func(a, b mode) int {
+		return cmp.Or(cmp.Compare(b.width*b.height, a.width*a.height), cmp.Compare(b.width, a.width), cmp.Compare(b.rate, a.rate))
 	})
+	var out []string
+	for _, one := range slices.Compact(all) {
+		out = append(out, one.String())
+	}
 	return out
 }
 
-func (m monitor) scale() string { return luaValue(round(m.Scale, 2)) }
+func (m monitor) scale() string { return decimal(round(m.Scale, 2)) }
 
 // scaleSteps is how many steps there are between two whole scales. Hyprland has no others.
 const scaleSteps = 120
 
-func scaleOf(steps int) string { return luaValue(round(float64(steps)/scaleSteps, 2)) }
+func scaleOf(steps int) string { return decimal(round(float64(steps)/scaleSteps, 2)) }
 
 // scales lists the usual scales in those steps, each moved to the next one that gives the screen whole pixels,
 // which is what Omarchy's command does with it too. The one in use is always there.
@@ -492,7 +514,7 @@ func displays(h *Host) ([]Row, error) {
 	for _, m := range all {
 		w, high := m.size()
 		rows = append(rows, Row{
-			"name": m.Name, "title": m.title(), "on": !m.Disabled, "mode": m.mode(), "modes": strings.Join(m.modes(), " "),
+			"name": m.Name, "title": m.title(), "called": m.called(all), "on": !m.Disabled, "mode": m.mode().String(), "modes": strings.Join(m.modes(), " "),
 			"scale": round(m.Scale, 2), "scales": strings.Join(m.fitting(), " "), "rotation": m.rotation(), "focused": m.Focused,
 			"x": m.X, "y": m.Y, "width": float64(w), "height": float64(high),
 		})

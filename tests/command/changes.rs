@@ -54,6 +54,8 @@ fn the_command_line_does_what_the_window_does() {
 fn what_could_not_be_changed_is_told() {
     let home = Home::new("missed");
     let (_running, _) = MadeUp::obliging(&home);
+    let looked = home.atmos(&["run", "omafile.use", "file=/data/omafile.md", "check=on"]);
+    assert_eq!(looked, "This would change windows.border.\n");
     let said = home.atmos(&["run", "omafile.use", "file=/data/omafile.md", "check=off"]);
     let lines: Vec<_> = said.lines().collect();
     let missed = "Couldn't change security.firewall: not allowed in settings files and profiles.";

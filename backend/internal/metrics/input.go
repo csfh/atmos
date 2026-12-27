@@ -130,14 +130,14 @@ func init() {
 				return err
 			}
 			// Three places: GTK apps, what starts from now on, and the pointer on screen.
-			if err := h.Run("gsettings", "set", desktop, "cursor-size", luaValue(size)); err != nil {
+			if err := h.Run("gsettings", "set", desktop, "cursor-size", decimal(size)); err != nil {
 				return err
 			}
-			code := fmt.Sprintf(`hl.env("XCURSOR_SIZE", %q) hl.env("HYPRCURSOR_SIZE", %q)`, luaValue(size), luaValue(size))
+			code := fmt.Sprintf(`hl.env("XCURSOR_SIZE", %q) hl.env("HYPRCURSOR_SIZE", %q)`, decimal(size), decimal(size))
 			if err := configure(h, "cursor.size", code, nil); err != nil {
 				return err
 			}
-			return h.Run("hyprctl", "setcursor", theme, luaValue(size))
+			return h.Run("hyprctl", "setcursor", theme, decimal(size))
 		},
 	})
 	Register(hyprLevel("accessibility.zoom", "cursor.zoom_factor", Factor, 1, 5, 0.25))

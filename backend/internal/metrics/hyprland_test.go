@@ -106,3 +106,15 @@ func TestASettingSetBackLeavesNoLine(t *testing.T) {
 		t.Error(line)
 	}
 }
+
+// Without a file of Hyprland's own to load it from, a line would only wait there and count at some later time.
+func TestALineThatCannotBeLoadedDoesNotStay(t *testing.T) {
+	root := t.TempDir()
+	h := metric.NewHost(root, time.Now())
+	if err := configure(h, "general.border_size", "hl.config({})", nil); err == nil {
+		t.Error("it says that it is set")
+	}
+	if line := hyprLine(h.Fresh(), "general.border_size"); line != "" {
+		t.Errorf("%q stays", line)
+	}
+}

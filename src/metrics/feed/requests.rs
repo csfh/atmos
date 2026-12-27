@@ -25,6 +25,8 @@ pub enum Work {
     Done(String),
     /// Some of it was done, of which atmosd says something, and some wasn't.
     Partly(String, Vec<Missed>),
+    /// Nothing was done yet: these are the settings that it would change.
+    Would(Vec<String>),
     /// Why, and which of the things that were given is wrong, if one is.
     Failed(String, Option<String>),
 }
@@ -159,11 +161,6 @@ impl Feed {
         self.work.insert(key.to_string(), Work::Failed(reason, None));
     }
 
-    /// Says how something is that needed no change.
-    pub fn finish(&mut self, key: &str, said: &str) {
-        self.work.insert(key.to_string(), Work::Done(said.into()));
-    }
-
     pub fn forget(&mut self, key: &str) {
         self.work.remove(key);
     }
@@ -210,6 +207,7 @@ impl Feed {
             self.work.insert(
                 job.key,
                 match answer {
+                    Ok(done) if !done.would.is_empty() => Work::Would(done.would),
                     Ok(done) if !done.missed.is_empty() => Work::Partly(done.said, done.missed),
                     Ok(done) => Work::Done(done.said),
                     Err(refusal) => Work::Failed(refusal.reason, refusal.about),

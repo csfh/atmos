@@ -798,7 +798,8 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod
   < # atmos:graphics.name1 without Atmos: none
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/atmos-0000-01-00-0"
 /home/user/.config/uwsm/env.d/90-atmos-graphics.conf
-  +# Written by Atmos: the card that draws the desktop comes first.
+  +# Written by Atmos.
+  +# The card that draws the desktop comes first.
   +export AQ_DRM_DEVICES=/dev/dri/atmos-0000-02-00-0:/dev/dri/atmos-0000-01-00-0
 
 ## audio.sample_rates 44100 48000
@@ -1664,7 +1665,7 @@ undo: displays.set_mode [display:eDP-1 mode:2256x1504@60]
 $ omarchy-hyprland-monitor-resolution --monitor eDP-1 1920x1080@60
 
 ## displays.set_rotation [display:eDP-1 rotation:90]
-changes: Built-in display: 0 → 90, called 0° → 90° (on trial)
+changes: Built-in display: 0 → 90, called None → 90° (on trial)
 undo: displays.set_rotation [display:eDP-1 rotation:0]
 $ omarchy-hyprland-monitor-rotate --monitor eDP-1 90
 
@@ -2070,7 +2071,7 @@ says: Saved to /home/user/omafile.md
 
 ## omafile.use [check:true file:/data/omafile.md]
 changes: 
-says: windows.border
+would change: windows.border
 
 ## omafile.use [check:false file:/data/omafile.md]
 changes: omafile.md
@@ -2563,7 +2564,7 @@ refused: there is no app called nothing
 refused: there is no "; reboot"
 
 ## displays.set_scale [display:eDP-1 scale:9]
-refused: this display doesn't offer 9×
+refused: this display doesn't offer the scale 9×
 
 ## displays.set_mode [display:DP-9 mode:1x1@1]
 refused: the display DP-9 is not connected

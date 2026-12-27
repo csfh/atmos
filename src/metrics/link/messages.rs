@@ -26,6 +26,8 @@ pub struct Done {
     pub said: String,
     /// What of several settings it couldn't change.
     pub missed: Vec<Missed>,
+    /// Which settings an action would change that was only asked about that.
+    pub would: Vec<String>,
     /// The change as it is in the list now, if it was one.
     pub change: Option<Box<AtmosChangesRow>>,
 }

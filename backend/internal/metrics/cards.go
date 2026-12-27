@@ -127,7 +127,7 @@ func memoryLimit(h *Host) (string, error) {
 	if pages == 0 {
 		return byDefault, nil
 	}
-	return luaValue(round(pages*pageSize/gibibyte, 1)), nil
+	return decimal(round(pages*pageSize/gibibyte, 1)), nil
 }
 
 func totalMemory(h *Host) (float64, error) {
@@ -153,7 +153,7 @@ func memoryLimits(h *Host) ([]Option, error) {
 	for _, share := range []float64{0.625, 0.75, 0.875} {
 		// The rest is for the system and the programs.
 		if gb := math.Floor(total / gibibyte * share); total/gibibyte-gb >= 4 {
-			all = append(all, Option{Value: luaValue(gb), Label: fmt.Sprintf("%.0f GB", gb)})
+			all = append(all, Option{Value: decimal(gb), Label: fmt.Sprintf("%.0f GB", gb)})
 		}
 	}
 	now, err := memoryLimit(h)
@@ -319,7 +319,7 @@ func setDesktopCard(h *Host, to string) error {
 		}
 	}
 	return h.Edit(file, func(string) (string, error) {
-		return "# Written by Atmos: the card that draws the desktop comes first.\nexport " + drmDevices + "=" + strings.Join(list, ":") + "\n", nil
+		return byAtmos + "\n# The card that draws the desktop comes first.\nexport " + drmDevices + "=" + strings.Join(list, ":") + "\n", nil
 	})
 }
 
@@ -414,7 +414,7 @@ func (t tuned) powerLimit(h *Host, sensors string) []control {
 		return nil
 	}
 	usual, _ := firstNumber(h, sensors+"power1_cap_default")
-	watts := func(v float64) string { return luaValue(math.Round(v / 1e6)) }
+	watts := func(v float64) string { return decimal(math.Round(v / 1e6)) }
 	return []control{{
 		name: "power_limit", label: "Power limit", about: "Less is cooler and quieter, and costs some speed.",
 		now: watts(now), low: math.Ceil(low / 1e6), high: math.Floor(high / 1e6), step: 1, unit: " W",
@@ -433,8 +433,8 @@ func (t tuned) fan(h *Host, sensors string) []control {
 	}
 	percent := math.Round(pace / most * 100)
 	manual := func(h *Host, percent float64) error {
-		return t.keepSensor(h, "fan", automatic, luaValue(percent), sensors,
-			onDevice{"pwm1_enable", "1"}, onDevice{"pwm1", luaValue(math.Round(percent * most / 100))})
+		return t.keepSensor(h, "fan", automatic, decimal(percent), sensors,
+			onDevice{"pwm1_enable", "1"}, onDevice{"pwm1", decimal(math.Round(percent * most / 100))})
 	}
 	itself := control{
 		name: "automatic_fan", label: "Automatic fan", about: "The fan follows the temperature.", now: onOff(mode != 1),
@@ -446,7 +446,7 @@ func (t tuned) fan(h *Host, sensors string) []control {
 		},
 	}
 	speed := control{
-		name: "fan_speed", label: "Fan speed", now: luaValue(percent), low: slowestFan, high: 100, step: 1, unit: "%",
+		name: "fan_speed", label: "Fan speed", now: decimal(percent), low: slowestFan, high: 100, step: 1, unit: "%",
 		write: func(h *Host, to string) error {
 			v, err := strconv.ParseFloat(to, 64)
 			if err != nil {

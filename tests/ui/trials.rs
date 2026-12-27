@@ -140,8 +140,8 @@ fn a_trial_pushes_the_page_without_covering_anything() {
 fn a_trial_speaks_as_the_menu_does() {
     let (long, slow) = (["1920x1080@60", "1920 × 1080 at 60 Hz"], ["1920x1080@50", "1920 × 1080 at 50 Hz"]);
     for (action, was, is, asks, told) in [
-        ("rotation", ["0", "0°"], ["90", "90°"], "Keep the new rotation?", "Dell: None → 90°"),
-        ("rotation", ["90", "90°"], ["0", "0°"], "Keep the new rotation?", "Dell: 90° → None"),
+        ("rotation", ["0", "None"], ["90", "90°"], "Keep the new rotation?", "Dell: None → 90°"),
+        ("rotation", ["90", "90°"], ["0", "None"], "Keep the new rotation?", "Dell: 90° → None"),
         ("mode", long, slow, "Keep the new refresh rate?", "Dell: 60 Hz → 50 Hz"),
         ("scale", ["1", "1×"], ["2", "2×"], "Keep the new scale?", "Dell: 1× → 2×"),
     ] {

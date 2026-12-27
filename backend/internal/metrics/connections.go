@@ -148,7 +148,7 @@ func linkSpeed(h *Host) (string, error) {
 
 func wired(v float64) string {
 	if v >= 1000 {
-		return luaValue(v/1000) + " Gb/s"
+		return decimal(v/1000) + " Gb/s"
 	}
-	return luaValue(v) + " Mb/s"
+	return decimal(v) + " Mb/s"
 }

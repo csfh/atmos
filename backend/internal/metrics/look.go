@@ -132,6 +132,6 @@ func init() {
 			}
 			return 12, err // what Omarchy uses without the line
 		},
-		Write: func(h *Host, size float64) error { return slowly(h, "omarchy-display-text-size", luaValue(size)) },
+		Write: func(h *Host, size float64) error { return slowly(h, "omarchy-display-text-size", decimal(size)) },
 	})
 }

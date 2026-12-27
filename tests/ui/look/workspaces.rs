@@ -56,7 +56,7 @@ fn a_workspace_moves_with_all_it_has() {
     let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
     both.rows.truncate(1);
     let mut second = both.rows[0].clone();
-    (second["name"], second["title"]) = (json!("DP-9"), json!("Desk"));
+    (second["name"], second["title"], second["called"]) = (json!("DP-9"), json!("Desk"), json!("Desk"));
     both.rows.push(second);
     s.metrics.put(Metric::DisplaysConnected, both);
     let first = s.metrics.get(Metric::DisplaysConnected).rows[0]["name"].clone();

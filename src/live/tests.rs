@@ -26,7 +26,7 @@ fn what_is_read_does_not_fade_in() {
         });
         let display = |name: &str, title: &str| {
             json!({
-                "name": name, "title": title, "on": true, "mode": "1x1@60", "modes": "1x1@60",
+                "name": name, "title": title, "called": title, "on": true, "mode": "1x1@60", "modes": "1x1@60",
                 "scale": 1, "scales": "1", "rotation": "0", "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
             })
         };

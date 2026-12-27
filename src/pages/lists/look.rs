@@ -70,7 +70,7 @@ pub(super) fn rate_name(rate: &str) -> String {
 }
 
 /// What a rotation is called, by its degrees.
-pub(super) fn turn_name(degrees: &str) -> String {
+fn turn_name(degrees: &str) -> String {
     if degrees == "0" { "None".into() } else { format!("{degrees}°") }
 }
 
@@ -108,15 +108,6 @@ fn scales(all: &str) -> Vec<Offered> {
     all.split(' ').map(offered).collect()
 }
 
-/// What to call a display. Two of one model are told apart by where they are plugged in.
-pub fn display_name(d: &DisplaysConnectedRow, all: &[DisplaysConnectedRow]) -> String {
-    match all.iter().filter(|other| other.title == d.title).count() {
-        _ if d.title.is_empty() => d.name.clone(),
-        1 => d.title.clone(),
-        _ => format!("{} ({})", d.title, d.name),
-    }
-}
-
 /// The ten workspaces the keys reach, and any other that has a rule.
 pub fn workspaces(s: &AppState) -> Vec<Entry> {
     const ANYWHERE: &str = "-";
@@ -143,7 +134,7 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
         let entry = Entry::new(name.clone(), format!("Workspace {name}")).detail(detail);
         if rule.is_some_and(|r| !r.removable && (r.persistent || !r.display.is_empty())) {
             let place = match displays.iter().find(|d| d.name == display) {
-                Some(d) => display_name(d, &displays),
+                Some(d) => d.called.clone(),
                 None if display.is_empty() => "Kept open".into(),
                 None => display.into(),
             };
@@ -170,7 +161,7 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
             return entry.switch(KEEP, persistent, flip);
         }
         let mut options = vec![Offered::new(ANYWHERE, "Any display")];
-        options.extend(displays.iter().map(|d| Offered::new(d.name.clone(), display_name(d, &displays))));
+        options.extend(displays.iter().map(|d| Offered::new(d.name.clone(), d.called.clone())));
         let assign = |workspace: &str, display: &str, kept: bool| {
             let call = Call::new(Action::WorkspacesAssign).with("workspace", workspace);
             call.with("display", display).with("persistent", kept)
@@ -208,8 +199,8 @@ fn would_change(settings: &[String]) -> String {
 }
 
 /// What a settings file would change, before it does.
-pub fn file_would_change(differs: &str) -> String {
-    let all: Vec<_> = differs.split_whitespace().map(setting).collect();
+pub fn file_would_change(differs: &[String]) -> String {
+    let all: Vec<_> = differs.iter().map(|name| setting(name)).collect();
     match all.len() {
         1 => format!("This changes 1 setting: {}.", which(&all)),
         n @ 0..=FEW => format!("This changes {n} settings: {}.", which(&all)),
@@ -229,7 +220,7 @@ pub fn trouble(work: &Work) -> Option<String> {
     match work {
         Work::Failed(reason, _) => Some(reason.clone()),
         Work::Partly(said, missed) => Some(told_of_missed(said, missed)),
-        Work::Busy | Work::Done(_) => None,
+        Work::Busy | Work::Done(_) | Work::Would(_) => None,
     }
 }
 

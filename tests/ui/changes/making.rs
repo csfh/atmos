@@ -491,7 +491,7 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
         let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
         let mut second = both.rows[0].clone();
         second["name"] = json!("DP-9");
-        second["title"] = json!("Other");
+        (second["title"], second["called"]) = (json!("Other"), json!("Other"));
         both.rows.push(second);
         s.metrics.put(Metric::DisplaysConnected, both);
         let mut rt = app(s, (1040.0, 3000.0));

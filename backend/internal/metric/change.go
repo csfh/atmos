@@ -46,6 +46,8 @@ type Done struct {
 	Said string `json:"said,omitempty"`
 	// Missed is what couldn't be changed, where other settings were.
 	Missed misses `json:"missed,omitempty"`
+	// Would is which settings an action would change, that was only asked about that.
+	Would []string `json:"would,omitempty"`
 	// Change is its row in the list of changes. There is none when nothing is another way than before.
 	Change Row `json:"change,omitempty"`
 }
@@ -169,7 +171,7 @@ func (e *Engine) run(a Action, args Args, restoring bool) (done Done, err error)
 	h := e.host(time.Now())
 	h.restoring = restoring
 	err = protect(func() (err error) { done.Said, err = a.Run(h, args); return err })
-	done.Missed = h.Missed()
+	done.Missed, done.Would = h.missed, h.would
 	return done, err
 }
 
@@ -357,8 +359,11 @@ func (m *misses) add(name string, err error) {
 // action says.
 func (h *Host) Miss(name string, err error) { h.missed.add(name, err) }
 
-// Missed is what was noted so.
-func (h *Host) Missed() []Missed { return h.missed }
+// WouldChange is for an action that only tells which settings it would change.
+func (h *Host) WouldChange(names []string) { h.would = names }
+
+// Told is what was noted so.
+func (h *Host) Told() (missed []Missed, would []string) { return h.missed, h.would }
 
 // Code sorts an error for a client the way a reading's State does, and tells what was called off.
 func Code(err error) string {

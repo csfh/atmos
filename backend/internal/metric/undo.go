@@ -149,6 +149,9 @@ func (e *Engine) EndTrials() {
 	all := e.journal.trials()
 	e.journal.mu.Unlock()
 	for _, c := range slices.Backward(all) {
-		_, _ = e.Undo(strconv.FormatInt(c.id, 10))
+		if _, err := e.Undo(strconv.FormatInt(c.id, 10)); err != nil {
+			// It is still on trial when atmosd starts again.
+			fmt.Fprintf(os.Stderr, "atmosd: %s couldn't be undone: %v\n", c.Name, err)
+		}
 	}
 }

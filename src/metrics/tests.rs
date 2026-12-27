@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::feed::Feed;
-use super::link::{Link, News};
+use super::link::{Done, JOBS, Link, News};
 use super::{Action, BluetoothDevicesRow, Call, Chart, History, Metric, Reading, State, Value};
 
 /// atmosd first says of everything that it is still reading it. After it was started again a page would be
@@ -39,13 +39,13 @@ fn sound_stays_while_it_is_started_again() {
     };
     feed.run(&Call::new(Action::AudioRestart));
     assert_eq!(arrives(&mut feed, State::Ok, Some(80.0)).1, Some(80.0), "nothing was there before");
-    for (last, after) in [(Some(80.0), State::Ok), (None, State::Unavailable)] {
+    for (job, last, after) in [(2, Some(80.0), State::Ok), (3, None, State::Unavailable)] {
         feed.link = None;
         feed.run(&Call::new(Action::AudioRestart));
         assert_eq!(arrives(&mut feed, State::Unavailable, None), (false, Some(80.0), State::Ok));
         assert_eq!(arrives(&mut feed, after, last), (false, Some(80.0), State::Ok));
         feed.link = None;
-        feed.finish(Action::AudioRestart.name(), "");
+        (1..=job).for_each(|id| feed.answer(JOBS + id, Ok(Done::default())));
         assert_eq!((feed.receive(), feed.number(METRIC), feed.get(METRIC).state), (last.is_none(), last, after));
     }
 }

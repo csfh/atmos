@@ -83,6 +83,11 @@ fn a_typed_path_is_explained() {
     }
 }
 
+/// What atmosd answers when it is asked what a settings file would change.
+fn would(names: &str) -> Done {
+    Done { would: names.split_whitespace().map(Into::into).collect(), ..Done::default() }
+}
+
 /// Nothing stays of the path that was typed for a settings file, or it would keep the keyboard, and Ctrl+Z.
 #[test]
 fn a_typed_settings_file_leaves_nothing_behind() {
@@ -96,8 +101,8 @@ fn a_typed_settings_file_leaves_nothing_behind() {
     write(&mut rt, "/data/omafile.md");
     press(&mut rt, "dialog-accept");
     asked(&mut rt);
-    for (n, said) in [(1, "windows.border"), (2, "1 setting changed.")] {
-        rt.state.metrics.answer(1_000_000 + n, Ok(said.into()));
+    for (n, done) in [(1, would("windows.border")), (2, "1 setting changed.".into())] {
+        rt.state.metrics.answer(1_000_000 + n, Ok(done));
         rt.invalidate();
         settle(&mut rt);
         if n == 1 {
@@ -134,7 +139,9 @@ fn a_settings_file_tells_what_it_would_change() {
         };
         let answered = |differs: &str| {
             let mut rt = open();
-            rt.state.metrics.answer(1_000_001, Ok(differs.into()));
+            let nothing = "Nothing in this file would change your settings.";
+            let done = if differs.is_empty() { nothing.into() } else { would(differs) };
+            rt.state.metrics.answer(1_000_001, Ok(done));
             rt.invalidate();
             settle(&mut rt);
             rt
@@ -209,7 +216,7 @@ fn settings_that_did_not_change_are_told() {
                 rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
                 settle(&mut rt);
                 asked(&mut rt);
-                rt.state.metrics.answer(1_000_001, Ok("windows.border".into()));
+                rt.state.metrics.answer(1_000_001, Ok(would("windows.border")));
                 rt.invalidate();
                 settle(&mut rt);
                 press(&mut rt, "dialog-accept");

@@ -10,13 +10,13 @@ use serde_json::{Value as Json, json};
 /// Displays have the names of the page Displays in the menus of Workspaces, too.
 #[test]
 fn a_display_has_one_name() {
-    let shown = |titles: [&str; 2]| {
+    let shown = |called: [&str; 2]| {
         let mut s = machine(Hub::Workspaces);
         let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
         let mut second = both.rows[0].clone();
-        both.rows[0]["title"] = json!(titles[0]);
+        both.rows[0]["called"] = json!(called[0]);
         second["name"] = json!("DP-1");
-        second["title"] = json!(titles[1]);
+        second["called"] = json!(called[1]);
         both.rows.push(second);
         s.metrics.put(Metric::DisplaysConnected, both);
         let mut rt = app(s, (1040.0, 1400.0));
@@ -27,11 +27,9 @@ fn a_display_has_one_name() {
     };
     let two = shown(["Built-in display", "Dell U2723QE"]);
     assert!(["Built-in display", "Dell U2723QE"].iter().all(|name| two.iter().any(|t| t == name)), "{two:?}");
-    let alike = shown(["Dell U2723QE", "Dell U2723QE"]);
-    assert!(
-        ["Dell U2723QE (eDP-1)", "Dell U2723QE (DP-1)"].iter().all(|name| alike.iter().any(|t| t == name)),
-        "{alike:?}"
-    );
+    let twins = ["Dell U2723QE (eDP-1)", "Dell U2723QE (DP-1)"];
+    let alike = shown(twins);
+    assert!(twins.iter().all(|name| alike.iter().any(|t| t == name)), "{alike:?}");
 }
 
 /// Displays are dragged to where they stand, and atmosd is asked once, as one is let go.
@@ -41,7 +39,8 @@ fn displays_are_arranged_by_dragging() {
         let first = machine(Hub::Displays).metrics.get(Metric::DisplaysConnected).rows[0].clone();
         let row = |(name, [x, y, w, h]): &(&str, [i32; 4])| {
             let mut row = first.clone();
-            let own = json!({"name": name, "title": format!("Screen {name}"), "x": x, "y": y, "width": w, "height": h});
+            let called = format!("Screen {name}");
+            let own = json!({"name": name, "title": called, "called": called, "x": x, "y": y, "width": w, "height": h});
             own.as_object().unwrap().iter().for_each(|(key, value)| row[key] = value.clone());
             row
         };
@@ -155,7 +154,7 @@ fn displays_are_arranged_with_the_arrow_keys() {
     let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
     let mut second = both.rows[0].clone();
     second["name"] = json!("DP-1");
-    second["title"] = json!("Dell U2723QE");
+    (second["title"], second["called"]) = (json!("Dell U2723QE"), json!("Dell U2723QE"));
     second["x"] = json!(1440);
     both.rows.push(second);
     s.metrics.put(Metric::DisplaysConnected, both);
@@ -186,7 +185,8 @@ fn each_display_has_a_card() {
     let mut s = machine(Hub::Displays);
     let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
     let mut second = both.rows[0].clone();
-    let own = json!({"name": "DP-1", "title": "Dell", "x": -1920, "y": 0, "width": 1920, "height": 1080});
+    let own =
+        json!({"name": "DP-1", "title": "Dell", "called": "Dell", "x": -1920, "y": 0, "width": 1920, "height": 1080});
     own.as_object().unwrap().iter().for_each(|(key, value)| second[key] = value.clone());
     both.rows.push(second);
     s.metrics.put(Metric::DisplaysConnected, both.clone());
@@ -254,9 +254,9 @@ fn each_display_has_its_own_brightness() {
     let two = |s: &mut AppState| {
         let mut rows = s.metrics.get(Metric::DisplaysConnected).rows.clone();
         let more =
-            [("name", json!("DP-2")), ("title", json!("Dell U2720Q")), ("x", json!(1440)), ("focused", json!(false))];
+            json!({"name": "DP-2", "title": "Dell U2720Q", "called": "Dell U2720Q", "x": 1440, "focused": false});
         let mut other = rows[0].clone();
-        more.into_iter().for_each(|(name, value)| other[name] = value);
+        more.as_object().unwrap().iter().for_each(|(name, value)| other[name] = value.clone());
         rows.push(other);
         s.metrics.put(Metric::DisplaysConnected, Reading { rows, ..reading(State::Ok, []) });
     };
@@ -334,7 +334,12 @@ fn twin_displays_are_told_apart() {
     let one = s.metrics.get(Metric::DisplaysConnected).rows[0].clone();
     let twin = |(i, name): (usize, &str)| {
         let mut row = one.clone();
-        for (column, value) in [("name", json!(name)), ("title", json!("Dell U2720Q")), ("x", json!(i * 1440))] {
+        for (column, value) in [
+            ("name", json!(name)),
+            ("title", json!("Dell U2720Q")),
+            ("called", json!(format!("Dell U2720Q ({name})"))),
+            ("x", json!(i * 1440)),
+        ] {
             row[column] = value;
         }
         row

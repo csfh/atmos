@@ -13,7 +13,6 @@ import (
 // all others, as the last one that sets something counts. `atmos reset` removes it.
 const (
 	deviceRules  = "/etc/udev/rules.d/99-atmos.rules"
-	rulesHeader  = "# Written by Atmos. `atmos reset` removes it."
 	rulesSetting = "# atmos:"
 	rulesWithout = " without Atmos: "
 )
@@ -41,7 +40,7 @@ const writeDevice = `rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$
 
 // withRule is the text of the file with another rule for a setting, or without one.
 func withRule(text, setting, was, to, rule string) string {
-	lines := []string{rulesHeader}
+	lines := []string{removable}
 	all := strings.Split(strings.TrimSpace(text), "\n")
 	for i := 0; i < len(all); i++ {
 		about, ok := strings.CutPrefix(all[i], rulesSetting)
@@ -156,6 +155,6 @@ func (d dropIn) write(h *Host, value string) error {
 	if value == "" {
 		return asRoot(h, removeAnd, "", args...)
 	}
-	text := fmt.Sprintf("# Written by Atmos. `atmos reset` removes it.\n[%s]\n%s=%s\n", d.section, d.key, value)
+	text := fmt.Sprintf(removable+"\n[%s]\n%s=%s\n", d.section, d.key, value)
 	return asRoot(h, writeAnd, text, args...)
 }

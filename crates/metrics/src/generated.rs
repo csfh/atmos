@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "a57cce144993";
+pub const CATALOGUE: &str = "8051051361d8";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -2785,6 +2785,7 @@ impl Row for DisksMountedRow {
 pub struct DisplaysConnectedRow {
     pub name: String,
     pub title: String,
+    pub called: String,
     pub on: bool,
     pub mode: String,
     pub modes: String,

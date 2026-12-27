@@ -130,7 +130,15 @@ func init() {
 			}
 			if a.Flag("check") {
 				wanted, err := readSettings(settings)
-				return strings.Join(differing(h, wanted, map[string]any{}), " "), err
+				if err != nil {
+					return "", err
+				}
+				differs := differing(h, wanted, map[string]any{})
+				if len(differs) == 0 {
+					return "Nothing in this file would change your settings.", nil
+				}
+				h.WouldChange(differs)
+				return "", nil
 			}
 			return put(h, settings)
 		},

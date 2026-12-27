@@ -69,7 +69,7 @@ const allRates = "44100 48000 88200 96000 176400 192000"
 
 func bufferName(size string) string {
 	v, _ := strconv.ParseFloat(size, 64)
-	return fmt.Sprintf("%s samples (%s ms)", size, luaValue(round(v/48, 1)))
+	return fmt.Sprintf("%s samples (%s ms)", size, decimal(round(v/48, 1)))
 }
 
 var metadataLine = regexp.MustCompile(`key:'([^']+)' value:'([^']*)'`)
@@ -106,7 +106,7 @@ func setPipewire(h *Host, key, to string) error {
 		return err
 	}
 	return h.Edit(h.Home(pipewireFile), func(text string) (string, error) {
-		lines := []string{"# Written by Atmos. `atmos reset` removes it.", "context.properties = {"}
+		lines := []string{removable, "context.properties = {"}
 		for l := range strings.Lines(text) {
 			if m := pipewireLine.FindStringSubmatch(l); m != nil && m[1] != key {
 				lines = append(lines, "    default."+m[1]+" = "+m[2])

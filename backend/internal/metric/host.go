@@ -33,6 +33,8 @@ type Host struct {
 	restoring bool
 	// missed is what an action couldn't change: see Miss.
 	missed misses
+	// would is what it only says that it would change: see WouldChange.
+	would []string
 	// until ends the commands of a duty with it. nil is never.
 	until context.Context
 

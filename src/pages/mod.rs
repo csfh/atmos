@@ -23,9 +23,7 @@ pub use attention::*;
 pub use buttons::{Arg, Count, Each, Run, While, offered};
 pub use chords::{CAP, CAP_PAD, beside, combination, keys_of, only_keys, sequence};
 pub use entry::*;
-pub use lists::{
-    Change, Told, controls_of, display_name, file_would_change, hook_title, told, told_of_missed, trouble,
-};
+pub use lists::{Change, Told, controls_of, file_would_change, hook_title, told, told_of_missed, trouble};
 pub use places::*;
 pub use rules::*;
 pub use search::{

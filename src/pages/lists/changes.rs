@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::apps::hook_title;
 use super::controls::controls_of;
-use super::look::{halves, rate_name, turn_name};
+use super::look::{halves, rate_name};
 use super::overview::{setting, troubled};
 use super::services::service_title;
 use super::{entries, head, joined};
@@ -13,7 +13,7 @@ use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Metric, Turn, Unit, Value,
 };
-use crate::pages::{Button, Entry, Found, Item, Mark, deed, display_name, home_of, logged, of, write};
+use crate::pages::{Button, Entry, Found, Item, Mark, deed, home_of, logged, of, write};
 use crate::phrases::raised;
 use crate::state::AppState;
 
@@ -143,13 +143,6 @@ pub fn told(s: &AppState, change: Change) -> Told {
             {
                 (told.what, told.was, told.now) =
                     ("Refresh rate".into(), Some(rate_name(before)), Some(rate_name(after)));
-            }
-        }
-        Some(Action::DisplaysSetRotation) => {
-            for (turn, told) in [(change.was, &mut told.was), (change.now, &mut told.now)] {
-                if turn == Some("0") {
-                    *told = Some(turn_name("0"));
-                }
             }
         }
         Some(Action::DiagnosticsIgnore) => told.of = troubled(&told.of),
@@ -291,10 +284,7 @@ fn sorted(order: &str) -> Option<String> {
 /// An arrangement in words: `Dell left of Built-in display`.
 fn arrangement(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
     let spots = spots(layout)?;
-    let name = |name: &str| match all.iter().find(|d| d.name == name) {
-        Some(d) => display_name(d, all),
-        None => name.into(),
-    };
+    let name = |name: &str| all.iter().find(|d| d.name == name).map_or_else(|| name.into(), |d| d.called.clone());
     let row = |name: &str| all.iter().find(|d| d.name == name);
     // Along one side, if none reaches past where the next begins.
     let along = |axis: usize, word: &str| {

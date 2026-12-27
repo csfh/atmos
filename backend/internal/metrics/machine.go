@@ -68,7 +68,7 @@ func init() {
 		},
 		// Limine may check that nobody has changed its file, and then has to be told that it was meant.
 		Write: func(h *Host, seconds float64) error {
-			return asRoot(h, setMenuTime, "", limineFile, luaValue(seconds), limineMain, limineParts)
+			return asRoot(h, setMenuTime, "", limineFile, decimal(seconds), limineMain, limineParts)
 		},
 	})
 	Register(Level{
@@ -84,7 +84,7 @@ func init() {
 			return 0, errors.New("snapper doesn't say how many it keeps")
 		},
 		Write: func(h *Host, many float64) error {
-			n := luaValue(many)
+			n := decimal(many)
 			return h.Admin("snapper", "-c", "root", "set-config", "NUMBER_LIMIT="+n, "NUMBER_LIMIT_IMPORTANT="+n)
 		},
 	})

@@ -51,7 +51,7 @@ func init() {
 			},
 			Write: func(h *Host, v float64) error {
 				return h.Edit(h.Home(shellStyle), func(text string) (string, error) {
-					return withTomlValue(text, "bar", key, luaValue(v)), nil
+					return withTomlValue(text, "bar", key, decimal(v)), nil
 				})
 			},
 		})
@@ -162,7 +162,7 @@ func init() {
 			}
 		},
 		Write: func(h *Host, v float64) error {
-			if err := h.Run("hyprctl", "hyprsunset", "temperature", luaValue(v)); err != nil {
+			if err := h.Run("hyprctl", "hyprsunset", "temperature", decimal(v)); err != nil {
 				return err
 			}
 			return scheduleWarmth(h, v)
@@ -183,7 +183,7 @@ func init() {
 			return v, nil
 		},
 		Write: func(h *Host, v float64) error {
-			return h.Run("omarchy-brightness-display", "--no-osd", luaValue(v)+"%")
+			return h.Run("omarchy-brightness-display", "--no-osd", decimal(v)+"%")
 		},
 	})
 }

@@ -32,7 +32,7 @@ func init() {
 				if v < s.low && v == 0 {
 					return unsetKernel(h, s.file)
 				}
-				return setKernel(h, s.file, luaValue(v))
+				return setKernel(h, s.file, decimal(v))
 			},
 		})
 	}
@@ -125,12 +125,11 @@ func writeKernel(h *Host, file, value, load string) error {
 
 // withKernelLine is the text of the file with another value for a setting, or without it for "".
 func withKernelLine(text, key, value string) string {
-	const header = "# Written by Atmos."
 	keyOf := func(l string) string { name, _, _ := strings.Cut(l, "="); return strings.TrimSpace(name) }
 	lines := slices.DeleteFunc(linesOf(text), func(l string) bool { return !strings.Contains(l, "=") })
 	line := ""
 	if value != "" {
 		line = key + " = " + value
 	}
-	return fileOf(append([]string{header}, withLine(lines, func(l string) bool { return keyOf(l) == key }, line)...))
+	return fileOf(append([]string{byAtmos}, withLine(lines, func(l string) bool { return keyOf(l) == key }, line)...))
 }

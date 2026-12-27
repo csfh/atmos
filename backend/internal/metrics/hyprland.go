@@ -148,7 +148,7 @@ func luaValue(v any) string {
 	case string:
 		return luaText(v)
 	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
+		return decimal(v)
 	}
 	return fmt.Sprint(v)
 }
@@ -166,7 +166,8 @@ func configure(h *Host, setting, code string, applied func(*Host) bool) error {
 		return err
 	}
 	if err := loadHyprFile(h); err != nil {
-		return err
+		_, back := setHyprLine(h, setting, was)
+		return errors.Join(err, back)
 	}
 	if applied == nil || h.Await(500*time.Millisecond, applied) {
 		return nil

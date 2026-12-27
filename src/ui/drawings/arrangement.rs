@@ -142,7 +142,7 @@ impl<'a> Ground<'a> {
         let p = self.u.p;
         let by = self.held.filter(|(name, _)| *name == at.name).map(|(_, by)| *by);
         let row = self.rows.iter().find(|row| row.name == at.name);
-        let name = row.map_or(at.name.clone(), |row| pages::display_name(row, self.rows));
+        let name = row.map_or(at.name.clone(), |row| row.called.clone());
         // While one is held the others show how they will be.
         let spot = self.landing.as_ref().filter(|_| by.is_none()).and_then(|next| next.get(i)).unwrap_or(at);
         let key = safe(&format!("display {}", at.name));

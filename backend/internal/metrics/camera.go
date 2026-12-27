@@ -179,10 +179,10 @@ func (l lens) control(camera camera, f found) (control, bool) {
 		c.now = f.values["value"]
 	case f.kind == "int" && high > low:
 		c.low, c.high, c.step = low/per, high/per, max(number("step"), 1)/per
-		c.now = luaValue(round(number("value")/per, 3))
+		c.now = decimal(round(number("value")/per, 3))
 		raw = func(to string) string {
 			v, _ := strconv.ParseFloat(to, 64)
-			return luaValue(round(v*per, 0))
+			return decimal(round(v*per, 0))
 		}
 	default:
 		return c, false

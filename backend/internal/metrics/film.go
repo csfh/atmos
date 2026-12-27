@@ -73,7 +73,7 @@ func hyprChoice(name, option string, pairs ...string) Choice {
 		Read: func(h *Host) (string, error) {
 			a, err := hyprOption(h, option)
 			if numbers {
-				return luaValue(a.number()), err
+				return decimal(a.number()), err
 			}
 			if text := a.text(); text != "" {
 				return text, err
@@ -221,7 +221,7 @@ func (m shows) controls(h *Host) []control {
 		locked = "Choose HDR as the color first"
 	}
 	near := func(is float64, to string) bool { v, _ := strconv.ParseFloat(to, 64); return abs(is-v) < 0.005 }
-	percent := func(v float64) string { return luaValue(math.Round(v * 100)) }
+	percent := func(v float64) string { return decimal(math.Round(v * 100)) }
 	add(control{
 		name: "sdr_brightness", label: "Brightness of what isn't HDR", about: "The desktop can look dim while HDR is on.",
 		now: percent(m.SDRBrightness), low: 50, high: 200, step: 5, unit: "%", locked: locked,
@@ -295,9 +295,6 @@ func displayRule(h *Host, output, field string) string {
 	if json.Unmarshal([]byte(value), &text) == nil { // Lua's text is written the same way here
 		return text
 	}
-	if v, err := strconv.ParseFloat(value, 64); err == nil && strings.HasPrefix(field, "sdr") {
-		return luaValue(math.Round(v * 100))
-	}
 	return value
 }
 
@@ -318,7 +315,7 @@ func (m shows) rule(h *Host, field, to string, is func(shows, string) bool) erro
 		if err != nil {
 			return err
 		}
-		value = luaValue(v / 100)
+		value = decimal(v / 100)
 		to = value
 	}
 	applied := func(h *Host) bool {
@@ -337,7 +334,7 @@ func (m shows) rule(h *Host, field, to string, is func(shows, string) bool) erro
 		return nil
 	}
 	whole := fmt.Sprintf(`hl.monitor({ output = %s, mode = %s, position = "%.0fx%.0f", scale = %s, transform = %d, %s = %s })`,
-		luaText(m.Name), luaText(m.mode()), m.X, m.Y, luaValue(m.Scale), m.Transform, field, value)
+		luaText(m.Name), luaText(m.mode().String()), m.X, m.Y, decimal(m.Scale), m.Transform, field, value)
 	if configure(h, setting, whole, applied) != nil {
 		return err
 	}

@@ -85,9 +85,9 @@ func (c control) accept(to string) (string, error) {
 			return "", fmt.Errorf("%q is not a number", to)
 		}
 		if v < c.low || v > c.high {
-			return "", fmt.Errorf("it goes from %s to %s", c.shown(luaValue(c.low)), c.shown(luaValue(c.high)))
+			return "", fmt.Errorf("it goes from %s to %s", c.shown(decimal(c.low)), c.shown(decimal(c.high)))
 		}
-		return luaValue(round(min(c.high, c.low+math.Round((v-c.low)/c.step)*c.step), 3)), nil
+		return decimal(round(min(c.high, c.low+math.Round((v-c.low)/c.step)*c.step), 3)), nil
 	}
 	if to != "on" && to != "off" {
 		return "", errors.New("it takes on or off")

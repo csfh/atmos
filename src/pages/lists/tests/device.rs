@@ -131,7 +131,7 @@ fn a_size_is_chosen_apart_from_its_rate() {
     let modes = "3840x2160@60 3840x2160@59.94 3840x2160@30 1920x1080@144 1920x1080@60 1920x1080@30 800x600@75";
     let picks = |s: &mut AppState, mode: &str| {
         let row = json!({
-            "name": "DP-1", "title": "Dell", "on": true, "mode": mode, "modes": modes, "scale": 1, "scales": "1",
+            "name": "DP-1", "title": "Dell", "called": "Dell", "on": true, "mode": mode, "modes": modes, "scale": 1, "scales": "1",
             "rotation": "0", "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
         });
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
@@ -161,7 +161,7 @@ fn a_size_is_chosen_apart_from_its_rate() {
 #[test]
 fn a_scale_tells_how_much_fits() {
     let row = json!({
-        "name": "DP-1", "title": "Dell", "on": true, "mode": "6016x3384@59.99", "modes": "6016x3384@59.99", "scale": 2,
+        "name": "DP-1", "title": "Dell", "called": "Dell", "on": true, "mode": "6016x3384@59.99", "modes": "6016x3384@59.99", "scale": 2,
         "scales": "1=6016x3384 1.33=4512x2538 1.37 2=3008x1692", "rotation": "0", "focused": true, "x": 0, "y": 0,
         "width": 1, "height": 1,
     });

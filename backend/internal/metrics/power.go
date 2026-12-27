@@ -108,7 +108,7 @@ func init() {
 			if on { // as it starts by itself
 				return asRoot(h, `echo 1 > "$2" && rm -f "$1"`, "", boostRule, boostFile)
 			}
-			return asRoot(h, `echo 0 > "$2" && `+writeFile, "# Written by Atmos.\nw "+boostFile+" - - - - 0\n", boostRule, boostFile)
+			return asRoot(h, `echo 0 > "$2" && `+writeFile, byAtmos+"\nw "+boostFile+" - - - - 0\n", boostRule, boostFile)
 		},
 	})
 	Register(Choice{
@@ -215,7 +215,7 @@ func powerLight(h *Host) (string, error) {
 	if err != nil || most <= 0 {
 		return "", cmp.Or(err, errors.New("the light doesn't say how bright it is"))
 	}
-	return luaValue(math.Round(now / most * 100)), nil
+	return decimal(math.Round(now / most * 100)), nil
 }
 
 func setPowerLight(h *Host, to string) error {
@@ -236,7 +236,7 @@ func setPowerLight(h *Host, to string) error {
 	if err != nil {
 		return err
 	}
-	raw := luaValue(math.Round(percent * most / 100))
+	raw := decimal(math.Round(percent * most / 100))
 	return lasting(h, "power.light", automatic, to, rule(match, onDevice{"trigger", "none"}, onDevice{"brightness", raw}),
 		onDevice{folder + "trigger", "none"}, onDevice{folder + "brightness", raw})
 }

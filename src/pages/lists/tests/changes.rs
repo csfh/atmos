@@ -88,7 +88,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
             "1920 × 1080 at 60 Hz",
         ),
         row(9, "displays.set_mode", "Dell", "3840x2160@60", "3840x2160@30"),
-        called(row(10, "displays.set_rotation", "Dell", "0", "90"), "0°", "90°"),
+        called(row(10, "displays.set_rotation", "Dell", "0", "90"), "None", "90°"),
         row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"),
         row(12, "gone.setting", "", "1", "2"),
         row(13, "atmos.favorites", "", "sound", "sound bar"),
@@ -151,7 +151,7 @@ fn all_that_atmosd_remembers_has_a_name() {
 fn an_arrangement_is_told_in_words() {
     let display = |name: &str, title: &str, x: i32, width: i32| {
         json!({
-            "name": name, "title": title, "on": true, "focused": false, "x": x, "y": 0, "width": width,
+            "name": name, "title": title, "called": title, "on": true, "focused": false, "x": x, "y": 0, "width": width,
             "height": 1000, "mode": "", "modes": "", "scale": 1, "scales": "1", "rotation": "0",
         })
     };

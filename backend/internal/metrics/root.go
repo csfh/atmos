@@ -7,6 +7,12 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+// A file that is all of Atmos's begins with one of these. The first is for one that has nothing to do with resetting.
+const (
+	byAtmos   = "# Written by Atmos."
+	removable = byAtmos + " `atmos reset` removes it."
+)
+
 // writeFile is how a script begins that writes its input to a file, which everybody may read.
 const writeFile = `mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1"`
 

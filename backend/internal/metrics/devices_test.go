@@ -43,12 +43,12 @@ func TestARuleIsKeptOnlyWhileItIsNeeded(t *testing.T) {
 	text = withRule(text, "b.wake", "on", "off", `ATTR{wake}="off"`)
 	// How it was at first is what counts, not how it was before this change.
 	text = withRule(text, "a.speed", "high", "low", `ATTR{speed}="low"`)
-	want := rulesHeader + "\n# atmos:b.wake without Atmos: on\nATTR{wake}=\"off\"\n# atmos:a.speed without Atmos: auto\nATTR{speed}=\"low\"\n"
+	want := removable + "\n# atmos:b.wake without Atmos: on\nATTR{wake}=\"off\"\n# atmos:a.speed without Atmos: auto\nATTR{speed}=\"low\"\n"
 	if text != want {
 		t.Fatalf("got\n%s", text)
 	}
 	text = withRule(withRule(text, "a.speed", "low", "auto", "x"), "b.wake", "off", "on", "x")
-	if text != rulesHeader+"\n" {
+	if text != removable+"\n" {
 		t.Errorf("set back, it has\n%s", text)
 	}
 }

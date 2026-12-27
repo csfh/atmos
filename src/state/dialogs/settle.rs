@@ -16,18 +16,14 @@ impl AppState {
         let key = call.key();
         let differs = match self.metrics.work(&key) {
             Some(Work::Busy) => return false,
-            Some(Work::Done(differs)) => differs.clone(),
-            // Its row or its dialog tells why.
+            Some(Work::Would(differs)) => differs.clone(),
+            // Its row or its dialog tells why there is nothing to ask.
             _ => {
                 self.form.checking = None;
-                return false;
+                return true;
             }
         };
         let Some(call) = self.form.checking.take() else { return false };
-        if differs.is_empty() {
-            self.metrics.finish(&key, "Nothing in this file would change your settings.");
-            return true;
-        }
         self.metrics.forget(&key);
         let file = call.args.iter().find(|(name, _)| *name == "file").and_then(|(_, file)| file.as_str());
         let file = Path::new(file.unwrap_or_default()).file_name().unwrap_or_default().to_string_lossy();
@@ -76,7 +72,7 @@ impl AppState {
                 }
                 self.form.sent.clear();
             }
-            Some(Work::Done(_) | Work::Partly(..)) => {
+            Some(Work::Done(_) | Work::Partly(..) | Work::Would(_)) => {
                 let added = self.adds(dialog);
                 self.dismiss();
                 self.arrival.added = added;

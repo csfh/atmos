@@ -120,7 +120,11 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		if said != "" {
 			out.WriteString("says: " + show.Replace(said) + "\n")
 		}
-		for _, missed := range h.Missed() {
+		missed, would := h.Told()
+		if would != nil {
+			out.WriteString("would change: " + strings.Join(would, ", ") + "\n")
+		}
+		for _, missed := range missed {
 			out.WriteString("missed: " + strings.Join(missed.Names, ", ") + ": " + missed.Reason + "\n")
 		}
 		for _, line := range h.Did() {
@@ -340,7 +344,7 @@ func TestSettingsArePutBack(t *testing.T) {
 	}
 	was := now()
 	e := metric.NewEngine(metric.All(), root, nil)
-	if done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": true}); err != nil || done.Change != nil || !strings.Contains(done.Said, "bar.height") {
+	if done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": true}); err != nil || done.Change != nil || !slices.Contains(done.Would, "bar.height") {
 		t.Fatalf("only looking: %v, %v", done, err)
 	}
 	done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": false})

@@ -190,9 +190,9 @@ fn the_dot_beats_now_and_then() {
     let dot = rect_of(&rt, "/live/dot");
     assert!((2..=3).contains(&beats(&mut rt)));
     assert_eq!(rect_of(&rt, "/live/dot"), dot);
-    rt.state.feed.put("accessibility.reduce_motion", value(true));
+    rt.state.desktop.still = true;
     assert_eq!(beats(&mut rt), 0);
-    rt.state.feed.put("accessibility.reduce_motion", value(false));
+    rt.state.desktop.still = false;
     assert!(beats(&mut rt) > 0);
     rt.state.away = true;
     assert_eq!(beats(&mut rt), 0);
@@ -253,10 +253,7 @@ fn a_lost_atmosd_leaves_room_for_the_page() {
 fn a_lost_atmosd_pushes_the_page_without_covering_it() {
     for reduced in [false, true] {
         let mut s = machine(Hub::Input);
-        s.feed.put(
-            "accessibility.reduce_motion",
-            serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": reduced}})).unwrap(),
-        );
+        s.desktop.still = reduced;
         let mut rt = app(s, (1040.0, 720.0));
         settle(&mut rt);
         let top = rect_of(&rt, "/page-area")[1];

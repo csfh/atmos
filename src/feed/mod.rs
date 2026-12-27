@@ -56,8 +56,6 @@ pub struct Feed {
     charts: BTreeMap<String, Plot>,
     /// Drawing the page is what asks for them.
     pictures: RefCell<Pictures>,
-    /// What [`Feed::last_window`] tells once.
-    last_window: Option<String>,
     /// What [`Feed::file`] tells once.
     file: Option<Chosen>,
     jobs: BTreeMap<u32, Job>,
@@ -157,10 +155,6 @@ impl Feed {
             News::Found(found) => self.found = *found,
             News::Sought(sought) => return self.hear_sought(sought),
             News::Told(id, answer) => return self.told(id, &answer),
-            News::LastWindow(text) => {
-                self.last_window = Some(text);
-                return false;
-            }
             News::Pictures(found) => return self.pictures.get_mut().take_in(found),
             News::File(chosen) => self.has_file(chosen),
             News::Answer(id, answer) => self.answer(id, answer),

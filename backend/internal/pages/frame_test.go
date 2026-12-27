@@ -15,9 +15,6 @@ func TestAFrameIsWhatIsAroundThePages(t *testing.T) {
 	if of := frame.Attention["sentinel"]; of.Count == 0 || of.Says == "" {
 		t.Errorf("nothing needs attention: %v", frame.Attention)
 	}
-	if frame.Look.Colors["background"] == "" {
-		t.Errorf("it has no colors: %v", frame.Look.Colors)
-	}
 
 	// Pages that there no longer are, or that can't be favorites, are left out.
 	m = machinetest.Value(m, "atmos.favorites", "sound gone home disks")

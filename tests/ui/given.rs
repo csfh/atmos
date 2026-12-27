@@ -44,7 +44,7 @@ pub fn window_on(hub: Hub, made_up: bool) -> AppState {
 
 /// Everything is drawn larger with a text size above 12.
 pub fn text_size(s: &mut AppState, size: f64) {
-    s.feed.put("appearance.text_size", value(size));
+    s.desktop.text_size = size;
 }
 
 pub fn reading(state: State, values: impl IntoIterator<Item = (String, f64)>) -> Reading {
@@ -197,7 +197,7 @@ pub fn read_page(s: &mut AppState) {
 /// The window as `machine` leaves it for the next start, with nothing read yet.
 pub fn unread(hub: Hub, memory: atmos::memory::Memory) -> AppState {
     let mut s = unknown(hub);
-    s.memory.recall(memory);
+    s.memory = memory;
     text_size(&mut s, 12.0);
     s
 }

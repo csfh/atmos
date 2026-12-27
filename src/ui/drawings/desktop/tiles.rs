@@ -3,7 +3,6 @@
 use rune::tok::space;
 use rune::{El, col, el, row};
 
-use super::SCALE;
 use super::look::Look;
 
 /// The windows as they are laid out. Hyprland puts the inner gap on both sides of a window, so neighbours sit two
@@ -42,7 +41,7 @@ pub(super) fn tiles(look: &Look) -> El {
 
 fn window(look: &Look, key: &'static str, focused: bool) -> El {
     let p = look.u.p;
-    let (border, round) = (look.length("windows.border"), look.u.s.rounding() * SCALE);
+    let (border, round) = (look.length("windows.border"), look.length("windows.rounding"));
     // Hardly any looks the same as none in so small a drawing, so there is a bit more of it here.
     let solid = match look.text("windows.transparency") {
         Some("opaque") => 1.0,

@@ -17,7 +17,7 @@ use crate::ui::{crumbs, service};
 /// it does: so it is short, and not often.
 pub(super) fn beat(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const EVERY: f64 = 10.0;
-    if s.away || s.feed.frame().look.still || s.feed.lost().is_some() || !s.feed.heard() {
+    if s.away || s.desktop.still || s.feed.lost().is_some() || !s.feed.heard() {
         return false;
     }
     let left = s.beat_at + EVERY - clock;

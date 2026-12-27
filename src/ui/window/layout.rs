@@ -38,7 +38,7 @@ impl Layout {
     pub(super) fn of(s: &AppState, cx: &Cx<AppState>) -> Layout {
         let size = cx.layout_with("atmos", |[_, _, w, h]| (w, h));
         let fits = size.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
-        let zoom = s.zoom().min(fits);
+        let zoom = s.desktop.zoom().min(fits);
         let width = size.map_or(f32::MAX, |(w, _)| w / zoom);
         let folded = width < FOLD || s.views.folded;
         let searching = s.search.open || !s.search.query.is_empty();

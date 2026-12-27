@@ -1,4 +1,5 @@
-//! The window, from when it opens until it is closed. All that it knows and does goes through the socket of atmosd.
+//! The window, from when it opens until it is closed. What it shows and sets of the system goes through the socket of
+//! atmosd. What it needs only to be a good window it reads by itself.
 //! What has to be there before it, and what comes after, is for the command that opens it.
 
 use std::sync::OnceLock;
@@ -6,8 +7,10 @@ use std::sync::OnceLock;
 use rune::{App, AppHandle, AppSpec};
 
 use crate::alarm::Alarm;
+use crate::desktop::Following;
+use crate::memory::Memory;
 use crate::state::{AppState, Goal};
-use crate::{APP_ID, Hub, live, theme, ui};
+use crate::{APP_ID, Hub, live, paths, theme, ui};
 
 /// The page to open anew on. The window says so as it closes, and [`open`] hands it on.
 static ANEW: OnceLock<Hub> = OnceLock::new();
@@ -33,6 +36,8 @@ pub fn open(reached: impl FnOnce(AppHandle<AppState>)) -> Result<Option<Hub>, St
         families: theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
+            s.following = Following::start(waker.clone());
+            s.memory = Memory::read(paths::state().map(|folder| folder.join("window.json")));
             s.feed.connect(waker);
             live::begin(s);
         }),

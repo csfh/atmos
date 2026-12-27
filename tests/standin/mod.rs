@@ -55,7 +55,7 @@ impl Standin {
             program,
             to,
             from,
-            news: vec![News::Connected, News::LastWindow(String::new())],
+            news: vec![News::Connected],
             stale: true,
             gone: false,
             page: None,

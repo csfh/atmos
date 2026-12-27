@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -34,5 +33,3 @@ func (c *client) shown(t *testing.T) bool {
 		}
 	}
 }
-
-func quoted(text string) string { return `"` + strings.ReplaceAll(text, `"`, `\"`) + `"` }

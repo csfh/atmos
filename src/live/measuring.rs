@@ -1,4 +1,4 @@
-//! Keeps what the next window opens like: the room that lists take, the size of the text, the corners, and the theme.
+//! Keeps what the next window opens like: the room that lists take.
 
 use crate::state::AppState;
 use crate::ui::{charts, page};
@@ -16,20 +16,5 @@ pub(super) fn measure(s: &mut AppState) {
     if !new.is_empty() {
         s.page.measured.extend(new.iter().map(|(key, _)| key.clone()));
         s.memory.remember_lists(new);
-    }
-}
-
-pub(super) fn remember(s: &mut AppState) {
-    let look = &s.feed.frame().look;
-    if let Some(size) = look.text_size {
-        s.memory.remember_text_size(size);
-    }
-    if let Some(px) = look.rounding {
-        s.memory.remember_rounding(px);
-    }
-    if !look.colors.is_empty() {
-        let used = |name: &&String| matches!(name.as_str(), "background" | "foreground" | "accent");
-        let kept = look.colors.keys().filter(used).map(|name| (name.clone(), look.colors[name].clone()));
-        s.memory.remember_colors(kept.collect());
     }
 }

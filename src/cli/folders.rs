@@ -3,16 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::paths::{ID, UNIT, var};
-
-fn home(name: &str, default: &str) -> Option<PathBuf> {
-    var(name).or_else(|| Some(var("HOME")?.join(default)))
-}
-
-/// The history.
-pub fn state() -> Option<PathBuf> {
-    Some(home("XDG_STATE_HOME", ".local/state")?.join(ID))
-}
+pub use crate::paths::state;
+use crate::paths::{ID, UNIT, home, var};
 
 /// The installed programs.
 pub fn programs() -> Option<PathBuf> {

@@ -9,15 +9,14 @@ import (
 
 // Around are the metrics that a frame is made from.
 var Around = []string{
-	"accessibility.high_contrast", "accessibility.reduce_motion", "appearance.colors", "appearance.text_size",
 	"apps.installed", "atmos.changes", "atmos.chart_span", "atmos.compact_sidebar", "atmos.favorites",
-	"atmos.list_orders", "diagnostics.problems", "history.collecting", "windows.rounding",
+	"atmos.list_orders", "diagnostics.problems", "history.collecting",
 }
 
 // Frame is what is around the pages.
 func Frame(m machine.Machine) view.Frame {
 	out := view.Frame{
-		Attention: map[string]view.Attention{}, Trials: trials(m), Favorites: starred(m), Look: look(m), Kept: kept(m),
+		Attention: map[string]view.Attention{}, Trials: trials(m), Favorites: starred(m), Kept: kept(m),
 		Service: service(m),
 	}
 	for _, page := range All {
@@ -56,31 +55,10 @@ func starred(m machine.Machine) []string {
 // CanBeFavorite is whether a page can be a favorite. Those that list them would only lead to themselves.
 func CanBeFavorite(slug string) bool { return slug != homePage.Slug && slug != favoritesPage.Slug }
 
-func look(m machine.Machine) view.Look {
-	out := view.Look{
-		TextSize: number(m, "appearance.text_size"), Rounding: number(m, "windows.rounding"),
-		Still: m.On("accessibility.reduce_motion"), Contrast: m.On("accessibility.high_contrast"),
-	}
-	if colors := m.Rows("appearance.colors"); len(colors) > 0 {
-		out.Colors = map[string]string{}
-		for _, r := range colors {
-			out.Colors[r.Text("name")] = r.Text("value")
-		}
-	}
-	return out
-}
-
 func kept(m machine.Machine) view.Kept {
 	out := view.Kept{Compact: flag(m, "atmos.compact_sidebar"), Orders: turned(m)}
 	out.Span, _ = m.Text("atmos.chart_span")
 	return out
-}
-
-func number(m machine.Machine, name string) *float64 {
-	if v, ok := m.Number(name); ok {
-		return &v
-	}
-	return nil
 }
 
 func flag(m machine.Machine, name string) *bool {

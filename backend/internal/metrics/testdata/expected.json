@@ -11,7 +11,6 @@
   "accounts.user": {"values":{"":"user"}},
   "agents.installed": {"rows":[{"can_connect":true,"connected":false,"icon":"","id":"agy","name":"Antigravity"},{"can_connect":true,"connected":true,"icon":"/usr/share/icons/hicolor/64x64/apps/omarchy-agent-claude.png","id":"claude","name":"Claude Code"},{"can_connect":true,"connected":false,"icon":"","id":"cursor-agent","name":"Cursor CLI"},{"can_connect":true,"connected":false,"icon":"","id":"copilot","name":"GitHub Copilot"},{"can_connect":true,"connected":true,"icon":"","id":"grok","name":"Grok"},{"can_connect":true,"connected":true,"icon":"","id":"muse","name":"Muse Code"},{"can_connect":false,"connected":false,"icon":"","id":"opencode","name":"OpenCode"},{"can_connect":true,"connected":false,"icon":"","id":"pi","name":"Pi"}]},
   "appearance.accent": {"values":{"":"teal"}},
-  "appearance.colors": {"rows":[{"name":"mode","value":"dark"},{"name":"accent","value":"#7aa2f7"},{"name":"background","value":"#1a1b26"},{"name":"foreground","value":"#a9b1d6"}]},
   "appearance.dark": {"values":{"":true}},
   "appearance.font": {"values":{"":"Fira Code"},"options":[{"value":"Fira Code","label":"Fira Code"},{"value":"JetBrainsMono Nerd Font","label":"JetBrainsMono Nerd Font"}]},
   "appearance.icon_sets": {"rows":[{"examples":["/usr/share/icons/hicolor/64x64/apps/foot.png"],"name":"Arcade","own":false},{"examples":["/usr/share/icons/hicolor/64x64/apps/foot.png"],"name":"Papercraft","own":false}]},

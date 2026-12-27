@@ -23,9 +23,6 @@ pub trait Peer: Any {
     /// when there is nobody to ask.
     fn pictures(&self, files: &BTreeMap<String, String>) -> bool;
 
-    /// Has it keep how this window looks, unless it hasn't said yet how the last one did.
-    fn keep_window(&self, text: &str) -> bool;
-
     /// Sends a request with an id from [`QUESTIONS`](super::QUESTIONS) or from [`JOBS`](super::JOBS) on. The answer is
     /// [`News::Told`] or [`News::Answer`]. False when there is nobody to send it to.
     fn send(&self, body: &Json) -> bool;

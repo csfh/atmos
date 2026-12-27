@@ -213,7 +213,6 @@ pub struct Frame {
     pub trials: Vec<Trial>,
     #[serde(deserialize_with = "or_none")]
     pub favorites: Vec<String>,
-    pub look: Look,
     pub kept: Kept,
     pub service: Service,
 }
@@ -342,17 +341,6 @@ pub struct Listed {
     pub long: bool,
     pub restless: bool,
     pub cards: bool,
-}
-
-#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Look {
-    #[serde(deserialize_with = "or_none")]
-    pub colors: BTreeMap<String, String>,
-    pub text_size: Option<f64>,
-    pub rounding: Option<f64>,
-    pub still: bool,
-    pub contrast: bool,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]

@@ -1,12 +1,11 @@
 //! What things look like, and that they can be seen and pressed.
 
 use super::is_one_switch;
-use crate::{Atmosd, Reading, State, app, machine, on_trial, press, reading, rect_of, settle, spoken};
+use crate::{Atmosd, app, machine, on_trial, press, rect_of, settle, spoken, value};
 
 use atmos::feed::Lost;
 use atmos::{AppState, Hub};
 use rune::Runtime;
-use serde_json::json;
 
 /// Whatever else is in their rows, switches and bars stand in a line.
 #[test]
@@ -136,7 +135,7 @@ fn buttons_dont_look_like_values() {
 /// Every text on every page can be read on what is drawn under it, in themes that make it hard.
 #[test]
 fn every_text_can_be_read_on_what_is_under_it() {
-    use atmos::theme::{Paint, contrast, laid};
+    use atmos::theme::{Paint, Palette, contrast, laid};
     let mut poor = std::collections::BTreeMap::new();
     for (theme, colors) in [
         ("everforest", ["#2d353b", "#d3c6aa", "#7fbbb3"]),
@@ -148,13 +147,12 @@ fn every_text_can_be_read_on_what_is_under_it() {
         let themed = |hub: Hub| {
             let mut s = machine(hub);
             let names = ["background", "foreground", "accent"];
-            let rows = names.iter().zip(colors).map(|(name, value)| json!({"name": name, "value": value})).collect();
-            s.feed.put("appearance.colors", Reading { rows, ..reading(State::Ok, []) });
+            s.desktop.palette = Palette::from(names.into_iter().zip(colors));
             s
         };
         let mut look = |rt: &Runtime<AppState>, place: String| {
             let all = rt.elements();
-            let page = Paint::new(rt.state.palette(), false, 1.0).t.bg;
+            let page = Paint::new(rt.state.desktop.palette, false, 1.0).t.bg;
             for e in all.iter().filter(|e| e.opacity > 0.99 && !e.exiting) {
                 let (Some(words), Some(color)) = (&e.text, e.text_color) else { continue };
                 if words.trim().is_empty() {
@@ -206,9 +204,10 @@ fn every_text_can_be_read_on_what_is_under_it() {
 /// is round by nature.
 #[test]
 fn corners_follow_those_of_windows() {
-    let rounded = |hub: Hub, px: f64| {
+    let rounded = |hub: Hub, px: f32, set: f32| {
         let mut s = machine(hub);
-        s.feed.put("windows.rounding", reading(State::Ok, [(String::new(), px)]));
+        s.desktop.rounding = px;
+        s.feed.put("windows.rounding", value(set));
         app(s, (1040.0, 2400.0))
     };
     let of = |rt: &Runtime<AppState>, end: &str| {
@@ -216,7 +215,7 @@ fn corners_follow_those_of_windows() {
         all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).radius
     };
     for &hub in Hub::ALL {
-        for e in rounded(hub, 0.0).elements() {
+        for e in rounded(hub, 0.0, 0.0).elements() {
             // A switch with the room around it, a knob, a dot, a level, a line, or a picture of somebody.
             let [_, _, w, h] = e.rect;
             let part = e.path.rsplit('/').next().unwrap();
@@ -228,17 +227,12 @@ fn corners_follow_those_of_windows() {
         }
     }
     for (px, button, segment) in [(0.0, 0.0, 0.0), (6.0, 6.0, 4.0), (7.0, 7.0, 5.0), (40.0, 10.0, 8.0)] {
-        let rt = rounded(Hub::Windows, px);
+        let rt = rounded(Hub::Windows, px, 16.0);
         assert!((of(&rt, "/nav-windows") - button).abs() < 0.01, "{px}: {}", of(&rt, "/nav-windows"));
         assert!((of(&rt, "/thumb") - segment).abs() < 0.01, "{px}: {}", of(&rt, "/thumb"));
-        // The preview shows a window as it is, at its scale.
-        assert!((of(&rt, "/w1") - px as f32 * 0.4).abs() < 0.01, "{px}: {}", of(&rt, "/w1"));
+        // The preview shows what is set, which is for atmosd to say, at its scale.
+        assert!((of(&rt, "/w1") - 16.0 * 0.4).abs() < 0.01, "{px}: {}", of(&rt, "/w1"));
     }
-    // Before atmosd has said anything they are as the last time.
-    let mut s = AppState::default();
-    assert_eq!(s.rounding(), 7.0);
-    s.memory.rounding = Some(0.0);
-    assert_eq!(s.rounding(), 0.0);
 }
 
 /// What can be pressed is at least as large as accessibility guidelines ask for, however small it is drawn, and
@@ -277,7 +271,7 @@ fn nothing_lies_over_the_round_corners_of_a_card() {
     let mut cards = 0;
     for &hub in Hub::ALL {
         let mut s = machine(hub);
-        s.feed.put("windows.rounding", reading(State::Ok, [(String::new(), 40.0)]));
+        s.desktop.rounding = 40.0;
         let rt = app(s, (1040.0, 6000.0));
         let all = rt.elements();
         for card in all.iter().filter(|e| e.path.split('/').next_back().is_some_and(|key| key.starts_with("card-"))) {

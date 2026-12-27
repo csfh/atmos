@@ -27,7 +27,7 @@ use atmos_protocol::Hub;
 use atmos_protocol::view::{Found, Frame, Plot, Sought, Update};
 use atmos_protocol::wire::Value;
 use connection::UNSEEN;
-use requests::{ask_pictures, close, keep_window, open, search, seek, send, show};
+use requests::{ask_pictures, close, open, search, seek, send, show};
 
 pub enum News {
     /// What is new about the open page.
@@ -42,8 +42,6 @@ pub enum News {
     Sought(Sought),
     /// The pictures that were asked for with [`Link::pictures`], but for those that would have been too much.
     Pictures(Option<BTreeMap<String, Fetched>>),
-    /// How the last window looked.
-    LastWindow(String),
     /// What came of the dialog for a file or a folder.
     File(Chosen),
     /// The answer to a question, which is for who asked with this id.
@@ -85,8 +83,6 @@ struct Inner {
     shown: Option<Shown>,
     /// The open connection. Taking it out before closing marks the end as intended.
     stream: Option<UnixStream>,
-    /// Whether atmosd has said how the last window looked, which it does once.
-    recalled: bool,
     /// Whether atmosd said anything on it. The system connects also to one that hangs.
     heard: bool,
     news: Vec<News>,
@@ -148,11 +144,6 @@ impl Peer for Link {
     fn pictures(&self, files: &BTreeMap<String, String>) -> bool {
         let inner = self.0.lock();
         inner.heard && inner.stream.as_ref().is_some_and(|stream| ask_pictures(stream, files).is_ok())
-    }
-
-    fn keep_window(&self, text: &str) -> bool {
-        let inner = self.0.lock();
-        inner.recalled && inner.stream.as_ref().is_some_and(|stream| keep_window(stream, text).is_ok())
     }
 
     fn wait(&self, patience: Duration) -> bool {

@@ -17,12 +17,6 @@ func init() {
 		Read:  func(h *Host) (string, error) { return stateLine(h, "current/theme.name") },
 		Write: func(h *Host, theme string) error { return slowly(h, "omarchy-theme-set", theme) },
 	})
-	// What the window paints itself with.
-	Register(Table{
-		Name: "appearance.colors", On: colorsFile, Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("value")},
-		Read:    themeColors,
-	})
 	// Every installed theme with the colors that a preview of it needs.
 	Register(Table{
 		Name: "appearance.themes", On: EveryAnd(time.Minute, omarchyState+"current/theme.name", ownThemes), Key: "slug",

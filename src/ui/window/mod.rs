@@ -22,10 +22,10 @@ use root::root;
 pub use layout::page_width;
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    let look = &s.feed.frame().look;
-    cx.reduced_motion(look.still);
+    let desktop = s.desktop;
+    cx.reduced_motion(desktop.still);
     let room = Layout::of(s, cx);
-    let mut p = Paint::new(s.palette(), look.contrast, cx.env().scale * room.zoom).rounded(s.rounding());
+    let mut p = Paint::new(desktop.palette, desktop.contrast, cx.env().scale * room.zoom).rounded(desktop.rounding);
     p.ringed = ringed(s, cx);
     s.sidebar.narrow.set(room.width < FOLD);
     let u = Ui {

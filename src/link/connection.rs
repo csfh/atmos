@@ -6,7 +6,7 @@ use std::sync::{MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::messages::{Message, understand};
-use super::requests::{ask_last_window, show};
+use super::requests::show;
 use super::{Inner, Lost, News, Shared};
 use atmos_protocol::wire;
 
@@ -136,9 +136,6 @@ impl Shared {
             if !inner.wanted() {
                 return Ok(());
             }
-            if !inner.recalled {
-                let _ = ask_last_window(&stream);
-            }
             if let Some(shown) = &inner.shown {
                 let _ = show(&stream, shown);
             }
@@ -183,12 +180,7 @@ impl Shared {
                 self.post(News::Connected);
             }
             match message {
-                Message::News(news) => {
-                    if matches!(news, News::LastWindow(_)) {
-                        self.lock().recalled = true;
-                    }
-                    self.post(news);
-                }
+                Message::News(news) => self.post(news),
                 Message::Restarting => drop(self.lock().stream.take()),
                 Message::Other => {}
                 Message::Fault(why) => return End::For(why),

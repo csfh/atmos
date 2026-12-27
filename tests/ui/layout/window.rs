@@ -169,11 +169,6 @@ fn everything_grows_with_the_text_size() {
         let button = rect(&app(s, window), "/profiles.save button");
         assert!((button[3] - high).abs() < 0.5, "{window:?}: a button {} high", button[3]);
     }
-    // Before atmosd has said anything, it is as large as last time.
-    let mut s = AppState::default();
-    assert_eq!(s.zoom(), 1.0);
-    s.memory.text_size = Some(18.0);
-    assert_eq!(s.zoom(), 1.5);
 }
 
 /// The window goes by the text size of the desktop on every page, also when something else changes it.
@@ -182,10 +177,12 @@ fn every_page_follows_the_text_size() {
     for hub in Hub::ALL {
         let mut rt = app(unknown(*hub), (1040.0, 900.0));
         settle(&mut rt);
-        assert_eq!(rt.state.zoom(), 1.0);
+        let usual = rect_of(&rt, "/nav-home")[3];
         text_size(&mut rt.state, 15.0);
+        rt.invalidate();
         settle(&mut rt);
-        assert_eq!(rt.state.zoom(), 1.25, "{hub:?}");
+        let large = rect_of(&rt, "/nav-home")[3];
+        assert!((large - usual * 1.25).abs() < 0.5, "{hub:?}: {usual} became {large}");
     }
 }
 

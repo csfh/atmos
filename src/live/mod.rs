@@ -8,16 +8,18 @@ use std::time::Duration;
 
 use rune::{Spring, Tx};
 
-use crate::memory::Memory;
 use crate::state::{AppState, Pages};
 use crate::ui::enter;
-use measuring::{measure, remember};
+use measuring::measure;
 use moments::{beat, calmed, copied, gone, known, nudged, staged, tips_cooled};
 use scrolling::{carry, hold, land, resume, reveal, scroll_on, steady_page};
 
 /// What arrives within these seconds after a page was opened is just there, and what a placeholder
 /// stood for always is. Fading it in would take longer than reading it did.
 const AT_ONCE: f64 = 0.2;
+
+/// How long a window waits to know how the desktop looks. Mostly that is a few milliseconds.
+const PATIENCE: Duration = Duration::from_millis(400);
 
 /// What the page made room for leaves faster than it came.
 const LEAVES: Spring = Spring::new(0.2, 0.0);
@@ -26,15 +28,24 @@ const LEAVES: Spring = Spring::new(0.2, 0.0);
 pub fn begin(s: &mut AppState) {
     s.feed.show(s.active_hub);
     s.feed.wait_to_open();
-    recall(s);
+    if let Some(desktop) = s.following.first(PATIENCE) {
+        s.desktop = desktop;
+    }
     s.follow_views();
 }
 
-/// Takes in how the last window looked, once atmosd has said so.
-fn recall(s: &mut AppState) {
-    if let Some(last) = s.feed.last_window() {
-        s.memory.recall(Memory::read(&last));
+/// Goes with how the desktop looks by now. Says whether that is another way.
+fn follow_desktop(s: &mut AppState, tx: &mut Tx) -> bool {
+    let news = s.following.news();
+    if let Some(desktop) = news {
+        s.desktop = desktop;
     }
+    let palette = Some(s.desktop.palette);
+    if std::mem::replace(&mut s.painted, palette).is_some_and(|before| Some(before) != palette) {
+        // Another theme is there at once. Halfway from dark to light, the text would be as gray as the page.
+        tx.settle();
+    }
+    news.is_some()
 }
 
 /// Rune's poll hook. Says whether the view changed.
@@ -87,15 +98,8 @@ fn follow(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.follow_searches();
     let asked = s.feed.frame().trials.len();
-    let changed = s.feed.receive();
-    recall(s);
+    let changed = s.feed.receive() | follow_desktop(s, tx);
     if changed {
-        let colors = Some(s.palette());
-        if std::mem::replace(&mut s.painted, colors).is_some_and(|before| Some(before) != colors) {
-            // Another theme is there at once. Halfway from dark to light, the text would be as gray as the page.
-            tx.settle();
-        }
-        remember(s);
         if s.follow_views() {
             // The names and the icons of the sidebar alone would be seen through each other.
             tx.instant();
@@ -115,11 +119,7 @@ fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.scroll.before = s.scroll.at.get()[0];
     s.note_wallpaper();
     measure(s);
-    if let Some(news) = s.memory.news()
-        && s.feed.keep_window(&news)
-    {
-        s.memory.told();
-    }
+    s.memory.keep();
     changed
 }
 

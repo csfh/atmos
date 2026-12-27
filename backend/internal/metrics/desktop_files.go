@@ -15,7 +15,6 @@ const (
 
 // The files that say how the desktop looks. Whoever changes them, the window follows at once.
 var (
-	colorsFile   = Files(polled/4, currentTheme+"colors.toml")
 	styleFiles   = Files(polled, shellStyle, currentTheme+"shell.toml")
 	configFile   = Files(polled, shellConfig)
 	switchFiles  = Files(polled, omarchyState+"toggles/", omarchyState+"indicators/")

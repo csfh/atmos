@@ -3,7 +3,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
-use super::requests::{FILE, JOBS, KEEP_WINDOW, LAST_WINDOW, PICTURES, QUESTIONS};
+use super::requests::{FILE, JOBS, PICTURES, QUESTIONS};
 use super::{Lost, News};
 use atmos_protocol::DIALECT;
 use atmos_protocol::view::{Dialog, Outcome};
@@ -157,8 +157,6 @@ fn answered(sent: &Sent) -> Message {
             _ => Chosen::Failed(refusal.reason),
         })),
         (Some(PICTURES), _) => Some(News::Pictures(sent.part("pictures").ok())),
-        (Some(LAST_WINDOW), None) => sent.part("window").map(News::LastWindow).ok(),
-        (Some(LAST_WINDOW | KEEP_WINDOW), _) => None,
         (_, Some(refusal)) => return Message::Fault(Lost::Failed(refusal.reason)),
         _ => None,
     };

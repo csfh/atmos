@@ -10,9 +10,9 @@ const PATIENCE: Duration = Duration::from_millis(400);
 const MOMENT: Duration = Duration::from_millis(50);
 
 impl Feed {
-    /// Waits until what is around the pages is known, the page itself, and how the last window looked.
+    /// Waits until what is around the pages is known, and the page itself.
     pub fn wait_to_open(&mut self) {
-        self.wait(PATIENCE, |feed| feed.known && feed.last_window.is_some() && feed.page().is_some());
+        self.wait(PATIENCE, |feed| feed.known && feed.page().is_some());
     }
 
     /// Waits until something of the open page is known.
@@ -29,16 +29,5 @@ impl Feed {
             }
             self.catch_up();
         }
-    }
-
-    /// How the last window looked, once atmosd has said so.
-    pub fn last_window(&mut self) -> Option<String> {
-        self.last_window.take()
-    }
-
-    /// Has atmosd keep how this one looks. False while that can't be, as when it isn't known how the last one did,
-    /// which would be lost.
-    pub fn keep_window(&mut self, text: &str) -> bool {
-        self.peer.as_ref().is_some_and(|peer| peer.keep_window(text))
     }
 }

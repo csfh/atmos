@@ -13,9 +13,6 @@ const SHOWN: u32 = 1;
 pub const REFRESH: u32 = 2;
 /// Asks for what [`Link::pictures`](super::Link::pictures) does.
 pub(super) const PICTURES: u32 = 4;
-/// How the last window looked, and how this one does.
-pub(super) const LAST_WINDOW: u32 = 5;
-pub(super) const KEEP_WINDOW: u32 = 6;
 /// Asks atmosd to restart.
 pub const RESTART: u32 = 7;
 /// Asks for a file or a folder, of which one is chosen at a time.
@@ -66,14 +63,6 @@ pub(super) fn close(stream: &UnixStream) -> std::io::Result<()> {
 
 pub(super) fn ask_pictures(stream: &UnixStream, files: &BTreeMap<String, String>) -> std::io::Result<()> {
     send(stream, &json!({"id": PICTURES, "op": "pictures.get", "value": files}))
-}
-
-pub(super) fn ask_last_window(stream: &UnixStream) -> std::io::Result<()> {
-    send(stream, &json!({"id": LAST_WINDOW, "op": "window.last"}))
-}
-
-pub(super) fn keep_window(stream: &UnixStream, text: &str) -> std::io::Result<()> {
-    send(stream, &json!({"id": KEEP_WINDOW, "op": "window.keep", "value": text}))
 }
 
 /// What to ask atmosd for to have a file or a folder chosen.

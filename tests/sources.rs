@@ -1,5 +1,6 @@
-//! What the sources keep to: the window reaches nothing but atmosd, knows nothing of the settings that it shows, and no
-//! part of it names one that builds on it.
+//! What the sources keep to: what is shown and set of the system goes through atmosd, what the window needs only to be a
+//! good window it reads by itself, it knows nothing of the settings that it shows, and no part of it names one that builds
+//! on it.
 
 use std::path::{Path, PathBuf};
 
@@ -87,15 +88,24 @@ const ELSEWHERE: [&str; 30] = [
     "cli::",
 ];
 
+/// Where the window reads by itself what it needs only to be a good window, and what may lead out there: how the desktop
+/// looks, and the room that lists took in the last window. Rune sees to the rest of it, such as fonts and the clipboard.
+const DIRECTLY: [(&str, &[&str]); 2] = [
+    ("desktop/", &["fs::", "UnixStream", "Command::", "process::", ".spawn()"]),
+    ("memory/file.rs", &["fs::", "OpenOptions", "process::id"]),
+];
+
 /// What Atmos shows or sets of the system goes through atmosd, so what the window can do agents and the command line can
-/// do as well. What it needs only to be a good window, such as font files and the clipboard, it may read directly, and
-/// Rune does that. So nothing but the socket leads out of its own code. The commands start atmosd before it opens, and
-/// talk to it themselves.
+/// do as well. The commands start atmosd before it opens, and talk to it themselves.
 #[test]
 fn the_window_only_talks_to_atmosd() {
     let mut connects = false;
     for (name, program) in programs().iter().filter(|(name, _)| !name.starts_with("cli/") && name != "main.rs") {
         for line in program.lines().filter(|line| ELSEWHERE.iter().any(|way| line.contains(way))) {
+            let own = DIRECTLY.iter().find(|(place, _)| name.starts_with(place));
+            if own.is_some_and(|(_, ways)| ways.iter().any(|way| line.contains(way))) {
+                continue;
+            }
             let socket = name.starts_with("link/") && line.contains("UnixStream");
             assert!(socket, "{name} goes around atmosd: {line}");
             connects = true;
@@ -104,8 +114,29 @@ fn the_window_only_talks_to_atmosd() {
     assert!(connects, "nothing was found of its connection, so this looks for the wrong thing");
 }
 
-/// The programs that the commands start, and where. They install, start and update Atmos itself, and close the original.
-const OWN: [(&str, &str); 5] = [
+/// What the window reads of the desktop by itself is only for drawing the window: no setting is shown from it, and
+/// nothing is changed that way.
+#[test]
+fn what_is_read_directly_is_only_for_drawing_the_window() {
+    const CHANGES: [&str; 8] =
+        ["\"set\"", "keyword", "/eval", "dispatch", "fs::write", "fs::rename", "fs::remove", "OpenOptions"];
+    const DRAWS: [&str; 5] = ["desktop/", "state/mod.rs", "live/", "ui/window/", "window.rs"];
+    let mut drawn = false;
+    for (name, program) in programs() {
+        let uses = [".desktop.", ".desktop;", "crate::desktop"].iter().any(|way| program.contains(way));
+        assert!(!uses || DRAWS.iter().any(|place| name.starts_with(place)), "{name} shows what atmosd is to say");
+        drawn |= uses && name.starts_with("ui/window/");
+        for change in CHANGES.iter().filter(|_| name.starts_with("desktop/")) {
+            assert!(!program.contains(change), "{name} is only to read, and has {change}");
+        }
+    }
+    assert!(drawn, "nothing was found where the window is drawn, so this looks for the wrong thing");
+}
+
+/// The programs that are started by name, and where: to install, start and update Atmos itself, to close the original,
+/// and to read what the window goes by.
+const OWN: [(&str, &str); 6] = [
+    ("gsettings", "desktop/preferences.rs"),
     ("systemctl", "cli/service/"),
     ("systemd-run", "cli/service/"),
     ("journalctl", "cli/service/"),
@@ -113,10 +144,9 @@ const OWN: [(&str, &str); 5] = [
     ("quickshell", "cli/original.rs"),
 ];
 
-/// The commands set nothing of the system by themselves either: any other program that is started, such as gsettings, is
-/// for atmosd to start.
+/// The commands set nothing of the system by themselves either. Any other program is for atmosd to start.
 #[test]
-fn the_commands_only_start_what_atmos_itself_needs() {
+fn only_what_atmos_itself_needs_is_started() {
     let mut started = Vec::new();
     for (name, program) in programs() {
         // One that isn't named is a program of Atmos, by its path.
@@ -150,10 +180,11 @@ fn the_window_knows_no_settings() {
 /// Each part of the program builds only on those before it, so that each can be read without those after it.
 #[test]
 fn no_part_names_one_that_builds_on_it() {
-    const ORDER: [&[&str]; 9] = [
+    const ORDER: [&[&str]; 10] = [
         &["paths", "alarm"],
         &["link"],
         &["feed", "theme", "memory"],
+        &["desktop"],
         &["state"],
         &["ui"],
         &["live"],

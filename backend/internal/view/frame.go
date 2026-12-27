@@ -12,7 +12,6 @@ type Frame struct {
 	Trials []Trial `json:"trials"`
 	// Favorites are pages, in their order.
 	Favorites []string `json:"favorites"`
-	Look      Look     `json:"look"`
 	Kept      Kept     `json:"kept"`
 	Service   Service  `json:"service"`
 }
@@ -38,18 +37,6 @@ type Trial struct {
 	Made Place `json:"made"`
 	Keep Call  `json:"keep"`
 	Undo Call  `json:"undo"`
-}
-
-// Look is how the desktop looks, for a window to look like it. What isn't known yet is nil.
-type Look struct {
-	// Colors are those of the theme, by name.
-	Colors   map[string]string `json:"colors,omitempty"`
-	TextSize *float64          `json:"text_size,omitempty"`
-	// Rounding is how round the corners of windows are.
-	Rounding *float64 `json:"rounding,omitempty"`
-	// Still is a desktop without motion, and Contrast one with more of it.
-	Still    bool `json:"still,omitempty"`
-	Contrast bool `json:"contrast,omitempty"`
 }
 
 // Kept is how a window was left, which the next one shows again.

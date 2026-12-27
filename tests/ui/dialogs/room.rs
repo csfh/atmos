@@ -101,6 +101,7 @@ fn a_long_dialog_has_a_scroll_bar() {
     let Some(Overlay::Dialog(dialog)) = &mut rt.state.overlay else { panic!("the dialog closed") };
     dialog.asks.body = "Short.".into();
     text_size(&mut rt.state, 13.0);
+    rt.invalidate();
     settle(&mut rt);
     assert!(!seen(&rt), "a dialog that fits has a scroll bar");
 }

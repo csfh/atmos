@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use atmos::cli::window::Asked;
 use atmos::cli::window::single::{Start, meet};
+use atmos::memory::Memory;
 use atmos::state::Goal;
 use atmos::{AppState, Hub};
 use atmos_protocol::view::Call;
@@ -90,8 +91,8 @@ fn a_search_finds_what_atmosd_knows() {
     wait(&mut rt, "end", &|s| first(s).is_none());
 }
 
-/// What a window has seen, and how it was set to show that, is there for the next one before that is drawn. All of
-/// it comes from atmosd. Without one, a window opens all the same.
+/// What a window has seen, and how it was set to show that, is there for the next one before that is drawn.
+/// Without an atmosd, a window opens all the same.
 #[test]
 fn a_window_opens_like_the_last_one() {
     let dir = Dir::new("last");
@@ -99,22 +100,21 @@ fn a_window_opens_like_the_last_one() {
     let window = || {
         let mut s = AppState { active_hub: Hub::Sound, ..AppState::default() };
         s.feed = dir.feed(Hub::Sound).0;
+        s.memory = Memory::read(Some(dir.0.join("window.json")));
         atmos::live::begin(&mut s);
         s
     };
     let first = window();
-    assert_eq!((&first.views, &first.memory), (&Default::default(), &Default::default()));
+    assert!(first.views == Default::default() && first.memory.lists.is_empty());
     let mut rt = shown(first);
     rt.frame(0.016);
     assert!(rt.state.fold_sidebar());
     rt.state.run(&Call::set("atmos.chart_span", "month"));
-    wait(&mut rt, "lists that atmosd has kept", &|s| {
-        !s.memory.lists.is_empty() && s.memory.news().is_none() && s.feed.busy().next().is_none()
-    });
+    wait(&mut rt, "lists to remember", &|s| !s.memory.lists.is_empty() && s.feed.busy().next().is_none());
     let mut next = window();
     assert_eq!(next.views, rt.state.views);
-    assert!(next.views.folded && !next.memory.colors.is_empty());
-    assert_eq!(next.memory.lists, rt.state.memory.lists);
+    assert!(next.views.folded);
+    assert_eq!(next.memory, rt.state.memory);
     // Both can be undone. What a window has seen is nothing that anybody changed.
     next.feed.show(Hub::Changes);
     let changes = item(&mut next.feed, "list atmos.changes", |list| list.rows.len() == 2);

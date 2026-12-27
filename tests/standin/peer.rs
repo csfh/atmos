@@ -35,10 +35,6 @@ impl Peer for Standin {
         !inner.gone
     }
 
-    fn keep_window(&self, _: &str) -> bool {
-        !self.0.borrow().gone
-    }
-
     fn send(&self, body: &Json) -> bool {
         let mut inner = self.0.borrow_mut();
         if inner.gone {

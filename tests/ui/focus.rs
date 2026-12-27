@@ -480,7 +480,7 @@ fn a_button_that_is_spent_keeps_the_focus() {
 #[test]
 fn the_focus_ring_stands_out_from_what_is_colored() {
     let gap = |rt: &Runtime<AppState>, around: &str| {
-        let ring = atmos::theme::Paint::new(rt.state.palette(), false, 1.0).ring.premul(1.0);
+        let ring = atmos::theme::Paint::new(rt.state.desktop.palette, false, 1.0).ring.premul(1.0);
         let all = rt.elements();
         // A switch is in its row.
         let is = |path: &str| match around.strip_suffix(" switch") {
@@ -530,7 +530,7 @@ fn the_focus_ring_stands_out_from_what_is_colored() {
 #[test]
 fn the_ring_goes_into_a_dialog_and_comes_back() {
     let around = |rt: &Runtime<AppState>| {
-        let ring = atmos::theme::Paint::new(rt.state.palette(), false, 1.0).ring.premul(1.0);
+        let ring = atmos::theme::Paint::new(rt.state.desktop.palette, false, 1.0).ring.premul(1.0);
         let all: Vec<_> = rt.instances.iter().filter(|i| i.border == ring).map(|i| i.rect).collect();
         let at = |[x, y, w, h]: [f32; 4]| (x + w / 2.0, y + h / 2.0);
         let inside = |(x, y): (f32, f32), [l, t, w, h]: [f32; 4]| x > l && x < l + w && y > t && y < t + h;

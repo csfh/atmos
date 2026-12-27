@@ -6,7 +6,6 @@ use super::{
 };
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::{Value as Json, json};
 
 #[test]
 fn every_page_opens_from_the_sidebar() {
@@ -311,9 +310,6 @@ fn the_sidebar_stays_as_it_is_from_page_to_page() {
 /// has just been opened.
 #[test]
 fn the_pages_are_never_out_of_date() {
-    fn single(s: &mut AppState, metric: &str, value: Json) {
-        s.feed.put(metric, Reading { state: State::Ok, values: [(String::new(), value)].into(), ..Reading::default() });
-    }
     type Change = fn(&mut AppState);
     let changes: [(&str, Change); 9] = [
         ("another page", |s| s.open(Hub::Sound)),
@@ -328,11 +324,10 @@ fn the_pages_are_never_out_of_date() {
         }),
         ("another theme", |s| {
             let colors = [("background", "#fafafa"), ("foreground", "#202020"), ("accent", "#c02040")];
-            let rows = colors.map(|(name, value)| json!({"name": name, "value": value}));
-            s.feed.put("appearance.colors", Reading { state: State::Ok, rows: rows.into(), ..Reading::default() });
+            s.desktop.palette = atmos::theme::Palette::from(colors.into_iter());
         }),
-        ("high contrast", |s| single(s, "accessibility.high_contrast", json!(true))),
-        ("square corners", |s| single(s, "windows.rounding", json!(0.0))),
+        ("high contrast", |s| s.desktop.contrast = true),
+        ("square corners", |s| s.desktop.rounding = 0.0),
         ("larger text", |s| text_size(s, 14.0)),
         ("folded", |s| _ = s.fold_sidebar()),
     ];

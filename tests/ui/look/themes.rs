@@ -143,9 +143,8 @@ fn another_theme_is_there_at_once() {
         for (background, foreground, accent) in [("#eff1f5", "#4c4f69", "#1e66f5"), ("#1a1b26", "#c0caf5", "#7aa2f7")] {
             let before = colors(&rt);
             rt.update(|s, _| {
-                let rows = [("background", background), ("foreground", foreground), ("accent", accent)];
-                let rows = rows.map(|(name, value)| json!({"name": name, "value": value})).into();
-                s.feed.put("appearance.colors", Reading { rows, ..reading(State::Ok, []) });
+                let colors = [("background", background), ("foreground", foreground), ("accent", accent)];
+                s.desktop.palette = atmos::theme::Palette::from(colors.into_iter());
             });
             (0..2).for_each(|_| _ = rt.frame(1.0 / 60.0));
             let at_once = colors(&rt);

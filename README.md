@@ -61,26 +61,29 @@ The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, tha
 and the MCP server use the same socket, so they can read and change whatever the window can.
 
 One rule says what goes over it: **what Atmos shows or sets of your system goes through `atmosd`. What the window needs
-only to be a good window, it may read directly.** The same thing can be both, and then each use keeps to its own way:
+only to be a good window, it must read directly.** The same thing can be both, and then each use keeps to its own way:
 
 | | Through `atmosd` | Directly |
 | --- | --- | --- |
-| Reduce motion | the switch: what it shows, and what it sets | whether the window itself may animate |
+| Theme | the one that is set, and those to choose from | the colors that the window is drawn in |
+| Text size | the slider: what it shows, and what it sets | how large the window draws everything |
+| Corners of windows | the level, and the preview of the desktop | how round the window's own corners are |
+| Reduce motion, high contrast | the switches | whether the window moves things, and how strong its edges are |
 | Fonts | the font that is set, and those to choose from | the font files that text is drawn with |
 | Displays | the scale, resolution and place of each | the size and scale that the window is drawn at |
 | Keyboard | the layout, repeat rate and keybindings | the keys that are pressed in the window |
 | Clipboard, clock, graphics driver, screen readers | | copying a value, counting down, drawing, being read aloud |
+| The last window | | the room that its lists took, so that nothing moves as the next one opens |
 
-What is read directly is never shown as the value of a setting, and nothing of the system is set that way. The other
-way round is fine: whether to animate, the colors and the text size come from `atmosd` anyway, which tells the window as
-they change. [Rune](https://github.com/anomalyco/rune), which draws the window, does the direct reading, so the code of the
-window opens no files and starts no programs. The commands do both, but only to install, start and update Atmos itself.
-`tests/sources.rs` checks this.
+What is read directly is never shown as the value of a setting, and nothing of the system is set that way. The window
+reads how the desktop looks in `src/desktop`, and what the last window left in `src/memory`.
+[Rune](https://github.com/anomalyco/rune), which draws the window, sees to the rest. The commands open files and start
+programs too, but only to install, start and update Atmos itself. `tests/sources.rs` checks all of this.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
-by itself unless somebody keeps it. It keeps your favorites and how the window last looked, and has the open window
-come to the front instead of a second one. `atmos` sees to it that `atmosd` runs before it opens the window, and
-systemd starts it again if it ends or hangs.
+by itself unless somebody keeps it. It keeps your favorites, and has the open window come to the front instead of a
+second one. `atmos` sees to it that `atmosd` runs before it opens the window, and systemd starts it again if it ends or
+hangs.
 
 Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is read and
 written, and how long it is kept. What the pages hold is in `backend/internal/pages`. `atmosd` makes each page from
@@ -111,6 +114,8 @@ Each file has one concern, on both sides.
 | The window | |
 |---|---|
 | `src/link` | the connection to `atmosd` |
+| `src/desktop` | how the desktop looks, which the window reads by itself to look like it |
+| `src/memory` | what the last window left for the next one |
 | `src/feed` | what the window has of it: the open page, and what was asked for |
 | `src/state` | what is open and going on in the window, in a file per subject |
 | `src/ui` | how it is drawn. `src/ui/kit` has a file per kind of control |
@@ -126,9 +131,9 @@ Each file has one concern, on both sides.
 | `tests/command` | tests that run the `atmos` command, and make every change and read everything by socket, MCP and command |
 
 Each part of the window builds only on those before it: `link`, `feed`, `state`, `ui`, `live`, and then `window.rs`, which
-opens it all. Only `src/link` talks to `atmosd`, and no part of the window uses a file or a program. What does is in
-`src/cli`: `atmos` starts `atmosd` before it opens the window, and becomes the new version after an update once the
-window has closed. `tests/sources.rs` keeps it so, and that the window names no settings.
+opens it all. Only `src/link` talks to `atmosd`, and only `src/desktop` and `src/memory` read anything else. `src/cli`
+starts `atmosd` before it opens the window, and becomes the new version after an update once the window has closed.
+`tests/sources.rs` keeps it so, and that the window names no settings.
 
 To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, put
 it on a page in `backend/internal/pages`, and run `just build`. The window needs no change.

@@ -54,6 +54,7 @@ pub use toasts::{Toast, Toasts};
 pub use views::Views;
 pub use visits::{Trail, Visit};
 
+use crate::desktop::{Desktop, Following};
 use crate::feed::Feed;
 use crate::memory::Memory;
 use crate::theme::Palette;
@@ -66,6 +67,9 @@ pub struct AppState {
     pub alarm: crate::alarm::Alarm,
     /// Everything atmosd has said, and what it was asked to do.
     pub feed: Feed,
+    /// How the desktop looks, for the window to go with it, and what tells once that is another way.
+    pub desktop: Desktop,
+    pub following: Following,
     /// How the window looked last, for the next one.
     pub memory: Memory,
     pub views: Views,
@@ -79,7 +83,7 @@ pub struct AppState {
     pub room: Cell<Option<(f32, f32)>>,
     pub room_before: Option<(f32, f32)>,
     pub scroll: Scroll,
-    /// The colors of the theme as of the last reading.
+    /// The colors that the window was drawn in last.
     pub painted: Option<Palette>,
     /// The page that the title of the window names, for whoever looks for it among others.
     pub titled: Option<Hub>,

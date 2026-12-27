@@ -127,7 +127,7 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
     for (high, width) in [(false, 1040.0), (true, 1040.0), (false, 560.0), (true, 560.0)] {
         let shown = |hub| {
             let mut s = machine(hub);
-            s.feed.put("accessibility.high_contrast", single(State::Ok, json!(high)));
+            s.desktop.contrast = high;
             app(s, (width, 2000.0))
         };
         let mut rt = shown(Hub::Bluetooth);

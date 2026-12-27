@@ -8,6 +8,7 @@ macro_rules! say {
 
 pub mod alarm;
 pub mod cli;
+pub mod desktop;
 pub mod feed;
 mod link;
 pub mod live;

@@ -83,17 +83,6 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	"window.came": func(s *session, _ context.Context, req protocol.Request) {
 		s.answer(req, nil, metric.Misasked(s.daemon.windows.came(req.Key)))
 	},
-	"window.last": func(s *session, _ context.Context, req protocol.Request) {
-		s.send(protocol.OK(req.ID, map[string]any{"window": s.daemon.lastWindow()}))
-	},
-	"window.keep": func(s *session, _ context.Context, req protocol.Request) {
-		text, ok := req.Value.(string)
-		if !ok {
-			s.refuse(req, metric.Misasked(errors.New("window.keep takes a text")))
-			return
-		}
-		s.answer(req, nil, s.daemon.keepWindow(text))
-	},
 
 	"metrics.set": func(s *session, _ context.Context, req protocol.Request) {
 		s.inTurn(req, func() (metric.Done, error) { return s.daemon.engine.Set(req.Key, req.Value) })

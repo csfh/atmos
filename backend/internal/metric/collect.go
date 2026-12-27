@@ -60,6 +60,9 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 		s.due = s.wrote.Add(1)
 		return
 	}
+	if e.isUnsettled(s) {
+		return // it is read again once that is over
+	}
 	if errors.Is(o.err, errPending) {
 		s.due = at.Add(min(secondSample, s.metric.Beat()))
 		return

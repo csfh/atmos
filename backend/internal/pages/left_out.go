@@ -86,3 +86,6 @@ func isMoot(m machine.Machine, table string) bool {
 	return table == "network.wifi_networks" && m.Off("network.wifi") ||
 		table == "bluetooth.nearby" && m.Off("bluetooth.powered")
 }
+
+// Needless is whether a button has no use on this machine, so that a search leads to its page instead.
+func Needless(m machine.Machine, action string) bool { return needless(m, action) }

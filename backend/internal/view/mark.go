@@ -2,7 +2,8 @@ package view
 
 // Mark is what a row is known by before its name is read.
 type Mark struct {
-	// Kind is "app", "device", "wifi", "page" or "reach".
+	// Kind is "app", "device", "wifi", "page", "reach" or "theme". A theme is by its slug, and its colors come with the
+	// result that has it, as Colors.
 	Kind string `json:"kind"`
 	// Of is the file with the icon of an app, the kind of a device, the page, how strong a Wi-Fi network is, or who can
 	// reach a program: "open" or "local".

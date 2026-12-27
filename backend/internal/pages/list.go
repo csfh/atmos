@@ -62,3 +62,14 @@ func (i Item) valuesAndSwitches(rows, value, what string) Item {
 	i.list.Heads = &view.Heads{Rows: rows, Value: value, Switches: what}
 	return i
 }
+
+// Searchable is whether a list has a search field of its own, once it is long.
+func (i Item) Searchable() bool { return i.list != nil && i.list.Find != "" }
+
+// Entries are the rows of a list as they are now, or none for an item that is not a list.
+func (i Item) Entries(m machine.Machine) []view.Entry {
+	if i.list == nil {
+		return nil
+	}
+	return i.list.rows(m)
+}

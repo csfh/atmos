@@ -2,7 +2,11 @@ package pages
 
 import (
 	"github.com/csfh/atmos/backend/internal/rows"
+	"github.com/csfh/atmos/backend/internal/view"
 )
+
+// recorded is how many seconds the test of the microphone records, with what starting that takes.
+const recorded = 3.1
 
 var soundPage = Page{
 	Slug: "sound", Group: Devices, Label: "Sound",
@@ -22,7 +26,8 @@ var soundPage = Page{
 			set("audio.microphone_volume", "Microphone volume", ""),
 			set("audio.microphone_muted", "Mute microphone", ""),
 			set("audio.microphone_use", "Programs using the microphone", ""),
-			run("audio.test_microphone", "Test the microphone", "Records for 3 seconds, then plays it back.", "Record"),
+			run("audio.test_microphone", "Test the microphone", "Records for 3 seconds, then plays it back.", "Record").
+				meanwhile(view.Stage{Says: "Speak now…"}, view.Stage{After: recorded, Says: "Playing it back…"}),
 		}},
 		{"Headphones and headsets", []Item{
 			set("audio.mono", "Mono sound", "Plays both channels on both sides, for listening with one ear."),

@@ -27,6 +27,8 @@ type Action struct {
 	// Queue is the same for actions that wait for each other, as what turns something on and what turns it off
 	// must. Without one an action waits only for itself.
 	Queue string
+	// Unsettles is what the names of the metrics begin with that say something wrong while it runs.
+	Unsettles string
 }
 
 // Words are what people read of a change: what of the thing changed, and what it went from and to. Each is "" where the

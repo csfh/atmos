@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"github.com/csfh/atmos/backend/internal/charts"
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/view"
 )
@@ -47,7 +48,7 @@ func (i Item) show(m machine.Machine) view.Item {
 		page, _ := Named(i.page)
 		out.Label, out.Hint, out.Leads = page.Label, page.About, &view.Place{Page: page.Slug}
 	case view.Chart:
-		out.Metric = i.metric()
+		out.Metric, out.Hint, out.Of = i.metric(), charts.Fully(m, i.metric()), charts.Now(m, i.metric())
 	case view.Drawing:
 		out.Drawing = string(i.drawing)
 		if of := draws[i.drawing]; of != nil {

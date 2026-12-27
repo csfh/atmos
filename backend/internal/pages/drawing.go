@@ -1,5 +1,7 @@
 package pages
 
+import "github.com/csfh/atmos/backend/internal/view"
+
 // drawing is something that the window has a drawing of its own for.
 type drawing string
 
@@ -38,4 +40,14 @@ var chooses = map[drawing]choice{
 	wallpapers: {"appearance.wallpaper", "Wallpaper", "wallpapers"},
 	iconSets:   {"appearance.icons", "App icons", "icon-sets"},
 	accents:    {"appearance.accent", "Accent color", "appearance.accent"},
+}
+
+// Chooses is the metric that is chosen in a drawing, what that is called and the key of where it is. It is not ok for
+// a drawing that chooses nothing.
+func (i Item) Chooses() (metric, label, place string, ok bool) {
+	if i.kind != view.Drawing {
+		return "", "", "", false
+	}
+	c, ok := chooses[i.drawing]
+	return c.metric, c.label, c.place, ok
 }

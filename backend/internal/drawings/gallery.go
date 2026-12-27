@@ -29,20 +29,12 @@ type Choice struct {
 	// Removes is a button for what was added.
 	Removes *view.Button `json:"removes,omitempty"`
 	// Colors are those of a theme.
-	Colors *Colors `json:"colors,omitempty"`
+	Colors *view.Colors `json:"colors,omitempty"`
 	// Picture is the file of a wallpaper in small.
 	Picture string `json:"picture,omitempty"`
 	// Icons are the files of a few of a set, and Waits is one of which they aren't known yet.
 	Icons []string `json:"icons,omitempty"`
 	Waits bool     `json:"waits,omitempty"`
-}
-
-// Colors are those that a theme is known by. Any may be missing.
-type Colors struct {
-	Dark       bool   `json:"dark"`
-	Background string `json:"background,omitempty"`
-	Foreground string `json:"foreground,omitempty"`
-	Accent     string `json:"accent,omitempty"`
 }
 
 // none is why a gallery is empty, from the readings that it is made of.

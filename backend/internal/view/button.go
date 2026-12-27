@@ -13,4 +13,12 @@ type Button struct {
 	Danger bool `json:"danger,omitempty"`
 	// Waits is what to do first. Until then it can't be pressed.
 	Waits string `json:"waits,omitempty"`
+	// Meanwhile is what to do while it works, one after the other, if that is more than wait.
+	Meanwhile []Stage `json:"meanwhile,omitempty"`
+}
+
+// Stage is what to say of something under way from so many seconds after it began.
+type Stage struct {
+	After float64 `json:"after"`
+	Says  string  `json:"says"`
 }

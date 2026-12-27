@@ -747,7 +747,7 @@
 == home
 # This machine
 - drawing draw overview
-  drawing: overview [{"label":"Processor","value":{"reading":true},"recent":"cpu.usage","leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"","value":{"reading":true}}]
+  drawing: overview [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage","samples":null},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"","value":{"reading":true}}]
 - drawing draw wellness
   drawing: wellness {"wrong":null,"says":"Checking for problems","more":"Disks, drives, services, and Hyprland's configuration"}
 # Quick settings
@@ -942,7 +942,7 @@
 == monitor
 # Current usage
 - drawing draw vitals
-  drawing: vitals [{"label":"Processor","value":{"reading":true},"recent":"cpu.usage"},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0}},{"label":"","value":{"reading":true}}]
+  drawing: vitals [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage","samples":null}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0}},{"label":"","value":{"reading":true}}]
 # Processor threads
 - drawing draw threads
   drawing: threads {"caption":{"reading":true},"threads":null}
@@ -951,32 +951,45 @@
   drawing: memory {"used":0,"parts":[{"kind":"used","label":"In use","value":{"reading":true}},{"kind":"free","label":"Free","value":{"reading":true}},{"kind":"swap","label":"Swap in use","value":{"reading":true}}]}
 # Usage history
 - drawing draw span
+  drawing: span {"label":"Time range","now":"day","options":[{"value":"hour","label":"Hour"},{"value":"day","label":"Day"},{"value":"month","label":"Month"}],"does":{"op":"metrics.set","name":"atmos.chart_span","key":"atmos.chart_span"},"into":"value"}
 - note note Lines show the average. 
   label: Lines show the average. The lighter area reaches up to the highest value.
 - chart chart cpu.usage
   label: Processor usage
+  drawing:  {}
 - chart chart system.load
   label: System load
+  drawing:  {}
 - chart chart memory.usage
   label: Memory in use
+  drawing:  {}
 - chart chart network.received
   label: Download speed
+  drawing:  {}
 - chart chart network.sent
   label: Upload speed
+  drawing:  {}
 - chart chart disk.read
   label: Disk read speed
+  drawing:  {}
 - chart chart disk.written
   label: Disk write speed
+  drawing:  {}
 - chart chart gpu.usage
   label: Graphics usage
+  drawing:  {}
 - chart chart gpu.power
   label: Graphics power
+  drawing:  {}
 - chart chart sensors.temperature
   label: Temperatures
+  drawing:  {}
 - chart chart sensors.fans
   label: Fans
+  drawing:  {}
 - chart chart battery.charge
   label: Battery level
+  drawing:  {}
 # Busiest programs
 - note note A program that keeps one
   label: A program that keeps one processor thread fully busy shows 100%.
@@ -1137,7 +1150,7 @@
 - button omafile.use
   label: Load settings from a file
   hint: Shows what would change before replacing your settings.
-  button: Choose -> omafile.use [omafile.use]
+  button: Choose -> omafile.use check=true [omafile.use]
     file: open [md] 
 - note note The file contains no pas
   label: The file contains no passwords, and can't change settings that need one.
@@ -1507,6 +1520,7 @@
 - button system.update
   label: Update now
   hint: Updates Omarchy and every package. Opens in a terminal window.
+  is: reading
   button: Update -> system.update [system.update]
 - setting system.automatic_updates
   label: Update automatically

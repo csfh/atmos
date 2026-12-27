@@ -14,9 +14,6 @@ import (
 // Outcome is what atmosd says of a change, and what of it couldn't be done, with the names that settings have on the
 // pages.
 func Outcome(done metric.Done) view.Outcome {
-	if len(done.Would) > 0 {
-		return view.Outcome{Says: fileWouldChange(done.Would)}
-	}
 	var said []string
 	if done.Said != "" {
 		said = append(said, done.Said)
@@ -24,7 +21,12 @@ func Outcome(done metric.Done) view.Outcome {
 	for _, missed := range done.Missed {
 		said = append(said, "Couldn't change "+which(missed.Names)+": "+missed.Reason+".")
 	}
-	return view.Outcome{Says: strings.Join(said, " "), Short: len(done.Missed) > 0}
+	out := view.Outcome{Says: strings.Join(said, " "), Short: len(done.Missed) > 0}
+	if done.Change.Flag("undo") {
+		back := over("changes.undo", done.Change.Text("id"))
+		out.Back = &back
+	}
+	return out
 }
 
 // Turned is what to say of a change that was undone or made again. Its page may be far from the open one.
@@ -34,7 +36,7 @@ func Turned(m machine.Machine, done metric.Done, undone bool) view.Outcome {
 		return out
 	}
 	told := Tell(m, done.Change)
-	out.Page, out.Of = told.Page, told.Name()
+	out.At, out.Of, out.Back = &view.Place{Page: told.Page, Key: madeWith(done.Change)}, told.Name(), nil
 	if out.Short { // not all that a profile changed may be possible any more
 		return out
 	}
@@ -83,15 +85,4 @@ func which(settings []string) string {
 		in = " in " + words.And(said)
 	}
 	return fmt.Sprint(len(settings), " settings", in)
-}
-
-// fileWouldChange is what a settings file would change, before it does.
-func fileWouldChange(settings []string) string {
-	switch count := len(settings); {
-	case count == 1:
-		return "This changes 1 setting: " + which(settings) + "."
-	case count <= few:
-		return fmt.Sprintf("This changes %d settings: %s.", count, which(settings))
-	}
-	return "This changes " + which(settings) + "."
 }

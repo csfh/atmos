@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"context"
+
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/pages"
 	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
@@ -9,9 +12,10 @@ import (
 // Run waits for it, so nothing is left half done. What was changed although it failed is in the list of changes.
 func (s *session) change(req protocol.Request, do func() (metric.Done, error)) {
 	s.daemon.changing.Go(func() {
+		had := pages.Listed(s.open.shown(), req.Key)
 		done, err := do()
-		s.open.tell()
-		s.answer(req, s.tellOf(req, done), err)
+		s.open.tell(context.Background())
+		s.answer(req, s.tellOf(req, done, had), err)
 	})
 }
 

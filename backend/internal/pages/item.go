@@ -68,3 +68,22 @@ func (i Item) buttons() []*button {
 	}
 	return all
 }
+
+// Kind is what the item is: a setting, a reading, a button, a list, and so on.
+func (i Item) Kind() view.Kind { return i.kind }
+
+// Label is what the item is called, and Hint what it is for, as the page says it.
+func (i Item) Label() string { return i.label }
+func (i Item) Hint() string  { return i.hint }
+
+// Metrics are what the item shows. The first is what a setting or a chart is of, or the table of a list.
+func (i Item) Metrics() []string { return i.metrics }
+
+// ButtonLabels are what the buttons of the item are called, whether or not they are there now.
+func (i Item) ButtonLabels() []string {
+	var labels []string
+	for _, b := range i.buttons() {
+		labels = append(labels, b.label)
+	}
+	return labels
+}

@@ -77,6 +77,12 @@ func chordOf(a Args) (shown, bound string, err error) {
 	return shown, bound, About("keys", err)
 }
 
+// ShortcutKeys are the keys of a shortcut that somebody typed, as they are in the list.
+func ShortcutKeys(typed string) (string, error) {
+	shown, _, err := chord(typed)
+	return shown, About("keys", err)
+}
+
 // chord reads keys as somebody types them, such as "super shift r". It returns them as they are in the list of
 // shortcuts, and as Hyprland takes them.
 func chord(typed string) (shown, bound string, err error) {

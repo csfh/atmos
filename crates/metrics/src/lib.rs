@@ -2,24 +2,37 @@
 //! generated from the Go definitions, so a name can't be misspelt here.
 
 mod call;
+mod calls;
+mod format;
 #[allow(clippy::too_many_lines, reason = "they have a line for each metric or action")]
 mod generated;
 mod history;
+mod hub;
 mod reading;
+mod scale;
+mod telling;
 #[cfg(test)]
 mod tests;
 mod unit;
 mod value;
+pub mod view;
 pub mod wire;
 
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 
 pub use call::{Call, Step};
 pub use generated::*;
 pub use history::{Chart, History};
+pub use hub::Hub;
 pub use reading::{Absence, Offered, Reading, State};
 pub use unit::{since, size, span, storage, whole};
 pub use value::Value;
+
+/// What there is, or nothing of it where atmosd says that there is none.
+fn or_none<'de, D: Deserializer<'de>, T: Deserialize<'de> + Default>(from: D) -> Result<T, D::Error> {
+    Ok(Option::deserialize(from)?.unwrap_or_default())
+}
 
 /// A row of a table metric. The generated structs implement it.
 pub trait Row: DeserializeOwned {

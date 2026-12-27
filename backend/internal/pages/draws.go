@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"github.com/csfh/atmos/backend/internal/charts"
 	"github.com/csfh/atmos/backend/internal/drawings"
 	"github.com/csfh/atmos/backend/internal/machine"
 )
@@ -20,5 +21,6 @@ var draws = map[drawing]func(machine.Machine) any{
 	accents:     drawings.Accents,
 	thisMachine: drawings.Machine,
 	arrangement: drawings.Arrangement,
+	span:        func(m machine.Machine) any { return charts.Chosen(m) },
 	wellness:    func(m machine.Machine) any { return health(m) },
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
+	"github.com/csfh/atmos/backend/internal/view"
 )
 
 // The desktop's own dialog for files and folders. It is another program that shows it, over the portal of the desktop.
@@ -25,7 +27,7 @@ const (
 )
 
 // errNoDialog has the path typed instead.
-var errNoDialog = metric.Absent("the desktop's dialog for files didn't open")
+var errNoDialog = errors.New("the desktop's dialog for files didn't open")
 
 // globs are the files that a dialog offers, as the portal takes them. The kind of a pattern like *.png is 0.
 type (
@@ -40,46 +42,50 @@ type (
 )
 
 // chooseFile has somebody choose a file or a folder, and answers with its path. It is dismissed if they don't, and
-// closed if the client leaves.
+// closed if the client leaves. Without a dialog of the desktop the answer is one to type the path in.
 func (s *session) chooseFile(ctx context.Context, req protocol.Request) {
-	asked, _ := req.Value.(map[string]any)
-	what := metric.Args(asked)
-	method, options := "OpenFile", map[string]dbus.Variant{"handle_token": dbus.MakeVariant("atmos")}
-	switch what.Text("kind") {
-	case "open":
-	case "save":
-		method, options["current_name"] = "SaveFile", dbus.MakeVariant(what.Text("name"))
-	case "folder":
-		options["directory"] = dbus.MakeVariant(true)
-	default:
+	var what view.File
+	if err := decode(req.Value, &what); err != nil || !slices.Contains([]string{"open", "save", "folder"}, what.Kind) {
 		s.refuse(req, metric.Misasked(errors.New("files.choose takes a kind: open, save or folder")))
 		return
 	}
-	if s.daemon.Root != "" {
-		s.refuse(req, metric.Absent("a made-up machine has no desktop"))
-		return
-	}
-	if from := what.Text("from"); from != "" {
-		// Some dialogs show an error for a folder that isn't there.
-		from = metric.NewHost(s.daemon.Root, time.Now()).Nearest(from)
-		options["current_folder"] = dbus.MakeVariant(append([]byte(from), 0))
-	}
-	if endings, _ := what["endings"].([]any); len(endings) > 0 {
-		options["filters"] = dbus.MakeVariant([]globs{{"Files", patterns(endings)}})
-	}
 	s.later(req, func() (any, error) {
-		path, err := choose(ctx, method, what.Text("title"), options)
+		path, err := s.daemon.choose(ctx, what)
+		if errors.Is(err, errNoDialog) {
+			return map[string]any{"asks": what.ByPath()}, nil
+		}
 		return map[string]any{"path": path}, err
 	})
 }
 
+// choose has somebody choose it in the dialog of the desktop, which a made-up machine doesn't have.
+func (d *Daemon) choose(ctx context.Context, what view.File) (string, error) {
+	if d.Root != "" {
+		return "", errNoDialog
+	}
+	method, options := "OpenFile", map[string]dbus.Variant{"handle_token": dbus.MakeVariant("atmos")}
+	switch what.Kind {
+	case "save":
+		method, options["current_name"] = "SaveFile", dbus.MakeVariant(what.Name)
+	case "folder":
+		options["directory"] = dbus.MakeVariant(true)
+	}
+	if what.From != "" {
+		// Some dialogs show an error for a folder that isn't there.
+		from := metric.NewHost(d.Root, time.Now()).Nearest(what.From)
+		options["current_folder"] = dbus.MakeVariant(append([]byte(from), 0))
+	}
+	if len(what.Endings) > 0 {
+		options["filters"] = dbus.MakeVariant([]globs{{"Files", patterns(what.Endings)}})
+	}
+	return choose(ctx, method, what.Title, options)
+}
+
 // patterns are those of files with these endings. The dialog tells IMG_1.JPG from IMG_1.jpg.
-func patterns(endings []any) []glob {
+func patterns(endings []string) []glob {
 	var all []glob
 	for _, ending := range endings {
-		if ending, ok := ending.(string); ok {
-			all = append(all, glob{0, "*." + ending}, glob{0, "*." + strings.ToUpper(ending)})
-		}
+		all = append(all, glob{0, "*." + ending}, glob{0, "*." + strings.ToUpper(ending)})
 	}
 	return all
 }

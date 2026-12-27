@@ -11,11 +11,8 @@ import (
 	"github.com/csfh/atmos/backend/internal/metrics"
 )
 
-// Path is where the file goes, from the backend directory.
-const Path = "../crates/metrics/src/generated.rs"
-
-// Source is the file: every metric and action as the window knows them.
-func Source() string {
+// metricsSource is every metric and action as the window knows them.
+func metricsSource() string {
 	all, actions := metric.All(), metric.Actions()
 	var f file
 	f.put("// Generated from backend/internal/metrics by `just build`. Do not edit.")

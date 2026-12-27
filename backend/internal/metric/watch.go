@@ -77,7 +77,7 @@ func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
 			if s := e.slots[name]; s != nil {
 				delete(s.watchers, w)
 				if len(s.watchers) == 0 {
-					delete(e.slots, name)
+					e.leave(name, s)
 				}
 			}
 		}

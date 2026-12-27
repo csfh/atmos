@@ -17,17 +17,24 @@ import (
 // open is what a client shows, and is told of whenever it changes. The session's reader opens and closes these, and
 // whatever has made a change tells of it.
 type open struct {
-	page  atomic.Pointer[live.Page]
-	frame atomic.Pointer[live.Frame]
+	page   atomic.Pointer[live.Page]
+	frame  atomic.Pointer[live.Frame]
+	search atomic.Pointer[live.Search]
 }
 
-// tell has the client know of what is new before anything else is said.
-func (o *open) tell() {
+// catchUp is how long an answer waits at most for what the client shows to say the same. Most is read again in a few
+// milliseconds.
+const catchUp = time.Second
+
+// tell has the client know of what is new before it hears that a change is done.
+func (o *open) tell(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, catchUp)
+	defer cancel()
 	if page := o.page.Load(); page != nil {
-		page.Tell()
+		page.CatchUp(ctx)
 	}
 	if frame := o.frame.Load(); frame != nil {
-		frame.Tell()
+		frame.CatchUp(ctx)
 	}
 }
 
@@ -38,6 +45,17 @@ func (o *open) close() {
 	if frame := o.frame.Swap(nil); frame != nil {
 		frame.Close()
 	}
+	if search := o.search.Swap(nil); search != nil {
+		search.Close()
+	}
+}
+
+// shown is the page that the client has open, as it was told last.
+func (o *open) shown() view.Page {
+	if page := o.page.Load(); page != nil {
+		return page.Shown()
+	}
+	return view.Page{}
 }
 
 // machine is what is known of the machine for the names of apps and the like. Without a window that isn't much.
@@ -59,27 +77,48 @@ func pageNamed(slug string) (pages.Page, error) {
 	return page, nil
 }
 
-// openPage sends the client all of a page, and then what is new about it, in place of the one that it had open. Without
-// a name it only closes that.
+// openPage sends the client all of a page, and then what is new about it, in place of the one that it had open. Names
+// are pages that may be next.
 func (s *session) openPage(_ context.Context, req protocol.Request) {
-	var next *live.Page
-	if req.Key != "" {
-		page, err := pageNamed(req.Key)
-		if err == nil {
-			next, err = live.Open(s.daemon.engine, page, s.daemon.home(), func(u view.Update) {
-				s.send(protocol.Event{Event: "page", Result: u})
-			})
-		}
-		if err != nil {
-			s.refuse(req, err)
-			return
-		}
+	page, err := pageNamed(req.Key)
+	if err != nil {
+		s.refuse(req, err)
+		return
 	}
+	next, err := live.Open(s.daemon.engine, s.daemon.Store, page, s.daemon.home(), live.To{
+		Page:   func(u view.Update) { s.send(protocol.Event{Event: "page", Result: u}) },
+		Charts: func(all []view.Plot) { s.send(protocol.Event{Event: "charts", Result: all}) },
+	})
+	if err != nil {
+		s.refuse(req, err)
+		return
+	}
+	s.readAhead(req.Names)
 	// The next one is open before this is closed, so that what is on both is still known.
 	if had := s.open.page.Swap(next); had != nil {
 		had.Close()
 	}
 	s.send(protocol.OK(req.ID, nil))
+}
+
+// closeAll ends all that the client is told of what it shows, as for a window that nobody sees. For one that is left
+// open on another workspace it would go on around the clock, and take from the battery.
+func (s *session) closeAll(_ context.Context, req protocol.Request) {
+	s.open.close()
+	s.send(protocol.OK(req.ID, nil))
+}
+
+// readAhead reads the pages with these names, one of which is likely to be opened next.
+func (s *session) readAhead(names []string) {
+	var next []pages.Page
+	for _, name := range names {
+		if page, ok := pages.Named(name); ok {
+			next = append(next, page)
+		}
+	}
+	if len(next) > 0 {
+		go live.Ahead(s.daemon.engine, next)
+	}
 }
 
 // openFrame sends the client what is around its pages, and again whenever that changes.

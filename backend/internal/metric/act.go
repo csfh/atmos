@@ -50,6 +50,7 @@ func (e *Engine) do(a Action, args Args) (Done, error) {
 // run does an action. again is the step of a change that it undoes or makes once more, or nil.
 func (e *Engine) run(a Action, args Args, again *Step) (done Done, err error) {
 	defer e.readAgain()
+	defer e.unsettle(a)()
 	h := e.host(time.Now())
 	if again != nil {
 		h.restoring, h.former = true, again.Former

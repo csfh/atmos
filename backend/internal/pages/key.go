@@ -34,3 +34,6 @@ func (i Item) key() string {
 	}
 	return i.metrics[0]
 }
+
+// Key tells the item apart on its page. It is the same key that a client is sent for it.
+func (i Item) Key() string { return i.key() }

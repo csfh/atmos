@@ -23,6 +23,8 @@ type button struct {
 	file     *view.File
 	count    *count
 	menu     *menu
+	// meanwhile is what to do while it runs.
+	meanwhile []view.Stage
 }
 
 // count is the table of what a button is for, and what to say of that many rows.
@@ -54,6 +56,9 @@ func (i Item) given(name string, value any) Item {
 	}
 	return i
 }
+
+// first is an argument for when it isn't done yet, but only looked at.
+func (i Item) first(name string, value any) Item { i.run.args = view.Args{name: value}; return i }
 
 // confirm asks this first.
 func (i Item) confirm(question string) Item { i.run.question = question; return i }
@@ -90,6 +95,9 @@ func (i Item) each(argument string, called func(string) string, values ...string
 	return i
 }
 
+// meanwhile says what to do while it runs, one after the other.
+func (i Item) meanwhile(stages ...view.Stage) Item { i.run.meanwhile = stages; return i }
+
 func (b *button) call() view.Call { return view.Run(b.action, b.args, b.on...) }
 
 // anywhere are the titles of dialogs that say what they are about, from whatever page.
@@ -101,7 +109,7 @@ var anywhere = map[string]string{
 // button is how a client shows it.
 func (b *button) button() view.Button {
 	call := b.call()
-	out := view.Button{Label: b.says, Does: &call, File: b.file, Danger: b.question != ""}
+	out := view.Button{Label: b.says, Does: &call, File: b.file, Danger: b.question != "", Meanwhile: b.meanwhile}
 	if b.question == "" && len(b.fields) == 0 {
 		return out
 	}
@@ -164,6 +172,21 @@ func (i Item) offered(m machine.Machine) []*button {
 			value != nil && offer.holds(of, value):
 			out = append(out, offer.button)
 		}
+	}
+	return out
+}
+
+// Buttons are what can be done with the item now: its button, or those of its reading that the machine offers.
+func (i Item) Buttons(m machine.Machine) []view.Button {
+	if i.run != nil {
+		return []view.Button{i.run.button()}
+	}
+	if len(i.offers) == 0 {
+		return nil
+	}
+	var out []view.Button
+	for _, b := range i.offered(m) {
+		out = append(out, b.button())
 	}
 	return out
 }

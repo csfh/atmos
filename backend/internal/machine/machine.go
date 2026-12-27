@@ -12,6 +12,8 @@ type Machine struct {
 	// Home is the folder that paths are written from with a tilde.
 	Home     string
 	Readings map[string]metric.Reading
+	// Recent are the last minutes of what is drawn as it goes, by metric.
+	Recent map[string][]Sample
 	// Missed is told the name of a metric that has no reading, for a test to find one that doesn't exist.
 	Missed func(name string)
 }

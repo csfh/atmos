@@ -24,7 +24,12 @@ func (i Item) showButton(m machine.Machine, out *view.Item) {
 	} else {
 		out.Buttons = []view.Button{button}
 	}
-	if b.count != nil && m.Read(b.count.table) {
+	if b.count == nil {
+		return
+	}
+	// How much there is is still to come, and the button is there already.
+	out.Reading = m.State(b.count.table) == metric.Pending
+	if m.Read(b.count.table) {
 		count := len(m.Rows(b.count.table))
 		out.Count = b.count.says(count)
 		if place, _, ok := home(b.count.table); ok && count > 0 {

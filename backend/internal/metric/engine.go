@@ -30,14 +30,18 @@ type Engine struct {
 
 	mu    sync.Mutex
 	slots map[string]*slot
+	// lasts are the last readings of what nobody watches now.
+	lasts map[string]Reading
 	ears  map[*teller]*ear
+	// unsettled is what the names of metrics begin with that are not to be believed for now.
+	unsettled []string
 }
 
 // NewEngine reads all under root, which is "" outside tests. store may be nil, for no history.
 func NewEngine(all []Metric, root string, store *Store) *Engine {
 	e := &Engine{
 		root: root, metrics: map[string]Metric{}, kick: make(chan struct{}, 1), timeout: answerWithin, glance: glance, trust: trust,
-		store: store, slots: map[string]*slot{}, ears: map[*teller]*ear{},
+		store: store, slots: map[string]*slot{}, lasts: map[string]Reading{}, ears: map[*teller]*ear{},
 	}
 	e.settleFor, e.trialFor = settleWithin, TrialTime
 	e.prompts, e.endPrompts = context.WithCancel(context.Background())

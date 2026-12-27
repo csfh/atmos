@@ -6,11 +6,13 @@ import (
 )
 
 func TestTheRustSideIsUpToDate(t *testing.T) {
-	got, err := os.ReadFile("../../" + Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != Source() {
-		t.Error("crates/metrics/src/generated.rs is out of date: run `just build`")
+	for _, file := range Files {
+		got, err := os.ReadFile("../../" + file.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != file.Source() {
+			t.Errorf("%s is out of date: run `just build`", file.Path)
+		}
 	}
 }

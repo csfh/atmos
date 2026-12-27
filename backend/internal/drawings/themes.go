@@ -22,7 +22,7 @@ func Themes(m machine.Machine) any {
 	out.Above = "The current theme, " + now + ", is no longer installed."
 	for _, theme := range m.Rows(table) {
 		slug, name := theme.Text("slug"), theme.Text("name")
-		choice := Choice{Key: "theme-" + slug, Name: name, Value: slug, On: slug == now, Colors: &Colors{
+		choice := Choice{Key: "theme-" + slug, Name: name, Value: slug, On: slug == now, Colors: &view.Colors{
 			Dark: theme.Flag("dark"), Accent: theme.Text("accent"),
 			Background: theme.Text("background"), Foreground: theme.Text("foreground"),
 		}}

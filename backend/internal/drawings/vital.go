@@ -15,10 +15,16 @@ type Vital struct {
 	// shown. There are none before it is read.
 	Captions []string `json:"captions,omitempty"`
 	Meter    *Meter   `json:"meter,omitempty"`
-	// Recent is the metric whose last minutes are drawn.
-	Recent string `json:"recent,omitempty"`
+	// Recent are the last minutes of it, as a line.
+	Recent *Recent `json:"recent,omitempty"`
 	// Leads is where there is more about it.
 	Leads *view.Place `json:"leads,omitempty"`
+}
+
+// Recent is how something went lately.
+type Recent struct {
+	Label   string           `json:"label"`
+	Samples []machine.Sample `json:"samples"`
 }
 
 // Meter is how full something is.

@@ -2,6 +2,8 @@ package pages
 
 import (
 	"slices"
+
+	"github.com/csfh/atmos/backend/internal/charts"
 )
 
 // toldWith is what else tells whether a setting is of use, where the setting doesn't say so itself. It may be on
@@ -35,6 +37,9 @@ func (p Page) Metrics() []string {
 				all = append(all, b.count.table)
 			}
 		}
+	}
+	if p.Charts() != nil {
+		all = append(all, charts.Setting)
 	}
 	slices.Sort(all)
 	return slices.Compact(all)

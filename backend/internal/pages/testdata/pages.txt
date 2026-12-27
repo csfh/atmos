@@ -887,7 +887,7 @@ mm [bar.clock_side]
 == home
 # This machine
 - drawing draw overview
-  drawing: overview [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":"cpu.usage","leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true},"leads":{"page":"power"}}]
+  drawing: overview [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage","samples":null},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true},"leads":{"page":"power"}}]
 - drawing draw wellness
   drawing: wellness {"wrong":true,"says":"4 things need attention","more":"Disks: My stick, sda · Services: sys-bad, usr-bad"}
 # Quick settings
@@ -1103,7 +1103,7 @@ mm [bar.clock_side]
 == monitor
 # Current usage
 - drawing draw vitals
-  drawing: vitals [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":"cpu.usage"},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true}}]
+  drawing: vitals [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage","samples":null}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true}}]
 # Processor threads
 - drawing draw threads
   drawing: threads {"caption":{"says":"25% in use across 4 threads at 2.50 GHz"},"threads":[{"number":0,"name":"Thread 0","usage":0,"says":"0%"},{"number":1,"name":"Thread 1","usage":25,"says":"25%"},{"number":2,"name":"Thread 2","usage":55,"says":"55%"},{"number":10,"name":"Thread 10","usage":100,"says":"100%"}]}
@@ -1112,32 +1112,46 @@ mm [bar.clock_side]
   drawing: memory {"used":0.25,"parts":[{"kind":"used","label":"In use","value":{"says":"3.8 GB"}},{"kind":"free","label":"Free","value":{"says":"11.4 GB"}},{"kind":"swap","label":"Swap in use","value":{"says":"977 MB of 3.8 GB"}}]}
 # Usage history
 - drawing draw span
+  drawing: span {"label":"Time range","now":"day","options":[{"value":"hour","label":"Hour"},{"value":"day","label":"Day"},{"value":"month","label":"Month"}],"does":{"op":"metrics.set","name":"atmos.chart_span","key":"atmos.chart_span"},"into":"value"}
 - note note Lines show the average. 
   label: Lines show the average. The lighter area reaches up to the highest value.
 - chart chart cpu.usage
   label: Processor usage
+  drawing:  {"":"25%"}
 - chart chart system.load
   label: System load
+  hint: Fully busy at 4
+  drawing:  {"":"1.50"}
 - chart chart memory.usage
   label: Memory in use
+  drawing:  {"":"25%"}
 - chart chart network.received
   label: Download speed
+  drawing:  {"":"4.0 KB/s"}
 - chart chart network.sent
   label: Upload speed
+  drawing:  {"":"1.0 KB/s"}
 - chart chart disk.read
   label: Disk read speed
+  drawing:  {"":"1.0 MB/s"}
 - chart chart disk.written
   label: Disk write speed
+  drawing:  {"":"25.6 KB/s"}
 - chart chart gpu.usage
   label: Graphics usage
+  drawing:  {"AMD Radeon RX 7600":"12%"}
 - chart chart gpu.power
   label: Graphics power
+  drawing:  {"AMD Radeon RX 7600":"21.5 W"}
 - chart chart sensors.temperature
   label: Temperatures
+  drawing:  {"AMD Radeon RX 7600":"47 °C","AMD Radeon RX 7600 hot spot":"50 °C","Disk":"39 °C","Mainboard near processor":"45 °C","Processor":"54 °C","WD_BLACK SN850X 1000GB":"41 °C"}
 - chart chart sensors.fans
   label: Fans
+  drawing:  {"Mainboard":"2100 RPM","Mainboard (2)":"0 RPM"}
 - chart chart battery.charge
   label: Battery level
+  drawing:  {"":"81%"}
 # Busiest programs
 - note note A program that keeps one
   label: A program that keeps one processor thread fully busy shows 100%.
@@ -1302,7 +1316,7 @@ mm [bar.clock_side]
 - button omafile.use
   label: Load settings from a file
   hint: Shows what would change before replacing your settings.
-  button: Choose -> omafile.use [omafile.use]
+  button: Choose -> omafile.use check=true [omafile.use]
     file: open [md] 
 - note note The file contains no pas
   label: The file contains no passwords, and can't change settings that need one.

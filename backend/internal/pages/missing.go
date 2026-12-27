@@ -108,3 +108,12 @@ func (l *lack) line(all bool) *view.Item {
 	}
 	return out
 }
+
+// Why is why this machine doesn't have the setting, or the reading, or the chart, as the words of the pages say it. It
+// is empty when it has it, or nobody knows yet.
+func (i Item) Why(m machine.Machine) string {
+	if why := i.lacks(m); why != nil {
+		return why.reason
+	}
+	return ""
+}

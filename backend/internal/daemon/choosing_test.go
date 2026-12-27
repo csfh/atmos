@@ -81,7 +81,7 @@ func TestAFileIsChosenInTheDialogOfTheDesktop(t *testing.T) {
 			chose(0, "file:///data/IMG%231.PNG", "file:///other"), "/data/IMG#1.PNG", "",
 		},
 		{`{"kind": "save", "title": "Save", "name": "a.md"}`, `save "Save" false "" "a.md" <nil>`, chose(1), "", "dismissed"},
-		{`{"kind": "open", "title": "Add"}`, `open "Add" false "" "" <nil>`, chose(2), "", "unavailable"},
+		{`{"kind": "open", "title": "Add"}`, `open "Add" false "" "" <nil>`, chose(2), "", ""},
 		{`{"kind": "open", "title": "Add", "endings": []}`, `open "Add" false "" "" <nil>`, chose(0, "sftp://host/a"), "", "failed"},
 		{`{"kind": "open", "title": "Add"}`, `open "Add" false "" "" <nil>`, chose(0, "file:///data/%ff"), "", "failed"},
 	} {
@@ -137,14 +137,12 @@ func TestADialogGoesWithItsWindow(t *testing.T) {
 
 func TestADesktopMayHaveNoDialog(t *testing.T) {
 	withDesktop(t, false)
-	socket, _, _ := start(t, &Daemon{}, 0)
-	got := dial(t, socket).reply(t, `{"id": 1, "op": "files.choose", "value": {"kind": "open", "title": "Add"}}`)
-	if why, _ := got["error"].(map[string]any); why["code"] != "unavailable" {
-		t.Error(got)
-	}
-	socket, _, _ = start(t, &Daemon{Root: t.TempDir()}, 0)
-	got = dial(t, socket).reply(t, `{"id": 1, "op": "files.choose", "value": {"kind": "open", "title": "Add"}}`)
-	if why, _ := got["error"].(map[string]any); why["code"] != "unavailable" {
-		t.Error(got)
+	for _, d := range []*Daemon{{}, {Root: t.TempDir()}} {
+		socket, _, _ := start(t, d, 0)
+		got := dial(t, socket).reply(t, `{"id": 1, "op": "files.choose", "value": {"kind": "open", "title": "Add"}}`)
+		result, _ := got["result"].(map[string]any)
+		if asks, _ := result["asks"].(map[string]any); asks["title"] != "Add" {
+			t.Errorf("there is no path to type: %v", got)
+		}
 	}
 }

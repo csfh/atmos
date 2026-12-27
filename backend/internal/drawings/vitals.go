@@ -33,7 +33,7 @@ func processor(m machine.Machine) Vital {
 	}
 	return Vital{
 		Label: "Processor", Value: read(m, "cpu.usage"), Captions: captions(m, "cpu.usage", append(says, load)...),
-		Recent: "cpu.usage",
+		Recent: &Recent{Label: "Recent processor usage", Samples: m.Recent["cpu.usage"]},
 	}
 }
 

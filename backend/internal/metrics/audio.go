@@ -49,7 +49,7 @@ func init() {
 			},
 		})
 	}
-	Offer(Action{Name: "audio.restart", Run: restartAudio})
+	Offer(Action{Name: "audio.restart", Run: restartAudio, Unsettles: "audio."})
 }
 
 // restartAudio starts the programs that play sound anew. Only for a USB device that is stuck does the command need

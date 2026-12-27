@@ -5,6 +5,9 @@ import (
 	"github.com/csfh/atmos/backend/internal/machine"
 )
 
+// displays is the table of those that are connected.
+const displays = "displays.connected"
+
 // Ground is where the displays stand, to be moved to where they are on a desk.
 type Ground struct {
 	Reading  bool     `json:"reading,omitempty"`
@@ -22,19 +25,37 @@ type Placed struct {
 
 // Arrangement is how the displays stand. One alone has nothing to be beside, and there is nothing to draw then.
 func Arrangement(m machine.Machine) any {
-	const table = "displays.connected"
-	out := Ground{Hint: "Drag the displays to match how they stand on your desk.", Reading: pending(m, table)}
+	out := Ground{Hint: "Drag the displays to match how they stand on your desk.", Reading: pending(m, displays)}
+	all := standing(m)
+	if len(all) > 1 {
+		out.Displays = placed(m, all)
+	}
+	out.Reach = arrange.Reach(all)
+	return out
+}
+
+// standing is where the displays are.
+func standing(m machine.Machine) []arrange.Screen {
 	var all []arrange.Screen
-	for _, d := range m.Rows(table) {
+	for _, d := range m.Rows(displays) {
 		at := func(name string) int { return int(d.Number(name)) }
 		s := arrange.Screen{Name: d.Text("name"), X: at("x"), Y: at("y"), W: at("width"), H: at("height")}
 		if s.W > 0 && s.H > 0 {
-			all, out.Displays = append(all, s), append(out.Displays, Placed{s, d.Text("called")})
+			all = append(all, s)
 		}
 	}
-	if len(all) < 2 {
-		out.Displays = nil
+	return all
+}
+
+// placed are the displays there with what people call them.
+func placed(m machine.Machine, all []arrange.Screen) []Placed {
+	called := map[string]string{}
+	for _, d := range m.Rows(displays) {
+		called[d.Text("name")] = d.Text("called")
 	}
-	out.Reach = arrange.Reach(all)
+	out := make([]Placed, len(all))
+	for i, s := range all {
+		out[i] = Placed{s, called[s.Name]}
+	}
 	return out
 }

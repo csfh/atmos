@@ -60,6 +60,9 @@ func apart(all []view.Entry, like []int) []string {
 // name gives the questions of an entry their titles.
 func name(e *view.Entry) {
 	about := e.Name()
+	if e.Slide != nil {
+		e.Slide = e.Slide.Typed()
+	}
 	if e.Switch != nil {
 		title(e.Switch.Asks, about)
 	}

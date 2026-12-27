@@ -22,4 +22,6 @@ type Slide struct {
 	// see that, where nothing beside it does.
 	Rests bool   `json:"rests,omitempty"`
 	Why   string `json:"why,omitempty"`
+	// Asks is for typing its value.
+	Asks *Dialog `json:"asks,omitempty"`
 }

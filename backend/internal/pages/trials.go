@@ -26,10 +26,9 @@ func trials(m machine.Machine) []view.Trial {
 
 func trial(m machine.Machine, r metric.Row) view.Trial {
 	told, id := Tell(m, r), r.Text("id")
-	call := func(op string) view.Call { return view.Call{Op: op, Name: id, Key: op + " " + id} }
 	out := view.Trial{
 		ID: id, Asks: "Keep the new " + strings.ToLower(told.What) + "?", Heard: told.Spoken(), Until: r.Number("until"),
-		Made: view.Place{Page: told.Page, Key: madeWith(r)}, Keep: call("changes.keep"), Undo: call("changes.undo"),
+		Made: view.Place{Page: told.Page, Key: madeWith(r)}, Keep: over("changes.keep", id), Undo: over("changes.undo", id),
 	}
 	detail, _ := told.Went()
 	out.Change, out.Name = detail.String(), cmp.Or(out.Heard, told.What)
@@ -45,6 +44,9 @@ func trial(m machine.Machine, r metric.Row) view.Trial {
 	}
 	return out
 }
+
+// over is something to do with the change of this id.
+func over(op, id string) view.Call { return view.Call{Op: op, Name: id, Key: op + " " + id} }
 
 // setsControl is whether an action sets one of the controls that a device has, by its id.
 func setsControl(name string) bool {

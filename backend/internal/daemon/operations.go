@@ -51,9 +51,14 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	"pages.list": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, map[string]any{"groups": pages.Catalogue()}))
 	},
-	"pages.get":  (*session).showPage,
-	"pages.open": (*session).openPage,
-	"frame.open": (*session).openFrame,
+	"pages.get":      (*session).showPage,
+	"pages.open":     (*session).openPage,
+	"pages.close":    (*session).closeAll,
+	"frame.open":     (*session).openFrame,
+	"search":         (*session).searchFor,
+	"search.open":    (*session).openSearch,
+	"search.close":   (*session).closeSearch,
+	"search.options": (*session).searchOptions,
 	"pictures.get": func(s *session, _ context.Context, req protocol.Request) {
 		s.later(req, func() (any, error) {
 			known, ok := req.Value.(map[string]any)
@@ -64,7 +69,11 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		})
 	},
 
-	"files.choose": (*session).chooseFile,
+	"files.choose":  (*session).chooseFile,
+	"displays.move": (*session).moveDisplay,
+
+	"dialog.check": (*session).checkDialog,
+	"slider.read":  (*session).readSlider,
 
 	"window.open": (*session).openWindow,
 	// The window that was called is there. Its key is the call.

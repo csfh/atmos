@@ -21,7 +21,7 @@ func init() {
 	keys, text := TextColumn("keys"), TextColumn("text")
 	Offer(Action{Name: "input.add_compose", Queue: "compose", Takes: []Column{keys, text},
 		Changes: func(_ *Host, a Args) (Effect, error) {
-			now, err := composeKeys(a.Text("keys"))
+			now, err := ComposeKeys(a.Text("keys"))
 			return Effect{Of: now, Undo: Back("input.remove_compose", Args{"keys": now})}, err
 		},
 		Run: func(h *Host, a Args) (string, error) { return "", compose(h, "", a.Text("keys"), a.Text("text")) }})
@@ -31,7 +31,7 @@ func init() {
 			if err != nil {
 				return Effect{}, err
 			}
-			now, err := composeKeys(a.Text("keys"))
+			now, err := ComposeKeys(a.Text("keys"))
 			return Effect{Of: now, Undo: Back("input.change_compose", Args{"was": now, "keys": was, "text": had})}, err
 		},
 		Run: func(h *Host, a Args) (string, error) {
@@ -45,8 +45,8 @@ func init() {
 		Run: func(h *Host, a Args) (string, error) { return "", compose(h, a.Text("keys"), "", "") }})
 }
 
-// composeKeys are keys that somebody typed, as they are in the list.
-func composeKeys(typed string) (string, error) {
+// ComposeKeys are the keys of a sequence that somebody typed, as they are in the list.
+func ComposeKeys(typed string) (string, error) {
 	syms, err := composeSyms(typed)
 	return composeShown(syms), About("keys", err)
 }

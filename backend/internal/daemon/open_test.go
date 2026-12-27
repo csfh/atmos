@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/csfh/atmos/backend/internal/metric"
@@ -73,4 +74,32 @@ func TestAPageIsShownOnceToWhoeverAsks(t *testing.T) {
 			t.Errorf("%s of a page that there isn't gave %v", op, got)
 		}
 	}
+}
+
+// What an action has changed is read again, and that is told before the action is over.
+func TestAnOpenPageShowsWhatAnActionDidBeforeItIsDone(t *testing.T) {
+	c := madeUp(t)
+	c.reply(t, `{"id":2,"op":"pages.open","key":"environment"}`)
+	c.ask(t, `{"op":"actions.run","key":"environment.set","value":{"name":"PAGER","value":"less"}}`)
+	c.until(t, "page", func(page map[string]any) bool {
+		rows, _ := item(page, "list environment.variables")["rows"].([]any)
+		return slices.ContainsFunc(rows, func(row any) bool { return row.(map[string]any)["key"] == "PAGER" })
+	})
+}
+
+// The charts of a page come by themselves, and all again when another time is chosen.
+func TestAnOpenPageHasItsCharts(t *testing.T) {
+	c := madeUp(t)
+	charts := func(ago string) {
+		for m := c.next(t); ; m = c.next(t) {
+			all, _ := m["result"].([]any)
+			if m["event"] == "charts" && len(all) == 12 && all[0].(map[string]any)["ago"] == ago {
+				return
+			}
+		}
+	}
+	c.ask(t, `{"id":2,"op":"pages.open","key":"monitor"}`)
+	charts("24 hours ago")
+	c.ask(t, `{"op":"metrics.set","key":"atmos.chart_span","value":"hour"}`)
+	charts("An hour ago")
 }

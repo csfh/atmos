@@ -31,6 +31,8 @@ type Host struct {
 	engine *Engine
 	// restoring is that an action undoes a change, or makes one again.
 	restoring bool
+	// former is that of the Step that it does.
+	former string
 	// missed is what an action couldn't change: see Miss.
 	missed misses
 	// would is what it only says that it would change: see WouldChange.
@@ -238,7 +240,7 @@ func (a *absent) Error() string { return a.why }
 // Fresh is the same machine a moment later: what was asked before is asked again.
 func (h *Host) Fresh() *Host {
 	return &Host{
-		Now: time.Now(), root: h.root, bus: h.bus, engine: h.engine, restoring: h.restoring, until: h.until,
+		Now: time.Now(), root: h.root, bus: h.bus, engine: h.engine, restoring: h.restoring, former: h.former, until: h.until,
 		answers: map[string]*answer{},
 	}
 }
@@ -307,6 +309,9 @@ func (h *Host) Lasting() *Host {
 // Restoring is whether an action undoes a change, or makes one again. What it is given was there before, and may
 // be something that isn't offered any more.
 func (h *Host) Restoring() bool { return h.restoring }
+
+// Former is what the action left in its Step for this, or "".
+func (h *Host) Former() string { return h.former }
 
 // Pretending is whether this is a test root, where commands don't run and nothing reacts.
 func (h *Host) Pretending() bool { return h.root != "" }

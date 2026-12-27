@@ -112,7 +112,7 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 			}
 			if does.Undo != nil {
 				with := strings.TrimPrefix(show.Replace(fmt.Sprint(does.Undo.With)), "map")
-				out.WriteString("undo: " + does.Undo.Name + " " + with + "\n")
+				out.WriteString(strings.TrimSpace("undo: "+does.Undo.Name+" "+with+" "+does.Undo.Former) + "\n")
 			}
 			for _, secret := range []string{"password", "value"} {
 				if text, _ := c.With[secret].(string); text != "" && (!does.Secret || strings.Contains(toldOf(does), text)) {

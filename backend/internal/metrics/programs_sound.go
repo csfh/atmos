@@ -34,14 +34,18 @@ func init() {
 	})
 	Offer(Action{
 		Name:  "audio.set_program_volume",
-		Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent), TextColumn("each").Optional()}, Table: "audio.programs",
+		Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)}, Table: "audio.programs",
 		Changes: func(h *Host, a Args) (Effect, error) {
 			playing, err := playedBy(h, a.Text("program"))
-			was := math.Round(soundOf(playing).Volume)
-			return Effect{
-				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", a.Number("volume")),
-				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100)).With("each", soundOfEach(playing))),
-			}, err
+			was, to := math.Round(soundOf(playing).Volume), math.Round(a.Number("volume"))
+			does := Effect{
+				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", to),
+				Undo: soundBack("audio.set_program_volume", a.With("volume", min(was, 100)), playing),
+			}
+			if was == to && !alike(playing, func(s sound) float64 { return math.Round(s.Volume) }) {
+				does.Was = "" // only what was quieter changes
+			}
+			return does, err
 		},
 		Run: func(h *Host, a Args) (string, error) {
 			to := math.Round(a.Number("volume"))
@@ -58,10 +62,15 @@ func init() {
 	})
 	Offer(Action{
 		Name:  "audio.mute_program",
-		Takes: []Column{TextColumn("program"), FlagColumn("on"), TextColumn("each").Optional()}, Table: "audio.programs",
+		Takes: []Column{TextColumn("program"), FlagColumn("on")}, Table: "audio.programs",
 		Changes: func(h *Host, a Args) (Effect, error) {
 			playing, err := playedBy(h, a.Text("program"))
-			return turned("audio.mute_program", a.Text("program"), soundOf(playing).Muted, true, a.With("each", soundOfEach(playing))), err
+			known := alike(playing, func(s sound) bool { return s.Muted })
+			does := turned("audio.mute_program", a.Text("program"), soundOf(playing).Muted, known, a)
+			if does.Undo != nil {
+				does.Undo = soundBack(does.Undo.Name, does.Undo.With, playing)
+			}
+			return does, err
 		},
 		Run: func(h *Host, a Args) (string, error) {
 			return "", setSound(h, a, func(now sound, was *sound) sound {
@@ -123,27 +132,34 @@ func soundOf(playing []soundStream) sound {
 	return is
 }
 
-// soundOfEach is how all that a program plays sounds, by its number. An action sets it all to the same, and gets this
-// as "each" when it is undone.
-func soundOfEach(playing []soundStream) string {
+// alike is whether all that a program plays is the same in this.
+func alike[T comparable](playing []soundStream, in func(sound) T) bool {
+	return !slices.ContainsFunc(playing, func(s soundStream) bool { return in(s.sound()) != in(playing[0].sound()) })
+}
+
+// soundBack takes back an action that sets all that a program plays to the same. Each of it, by its number, gets the
+// sound that it had, and what plays only since then what the step says.
+func soundBack(action string, with Args, playing []soundStream) *Step {
 	each := map[int]sound{}
 	for _, s := range playing {
 		each[s.Index] = s.sound()
 	}
 	text, _ := json.Marshal(each) // numbers and flags always can be
-	return string(text)
+	back := Back(action, with)
+	back.Former = string(text)
+	return back
 }
 
-// setSound changes how all that a program plays sounds. was is what "each" says of it, or nil.
+// setSound changes how all that a program plays sounds. was is how it did before the change that this undoes, or nil.
 func setSound(h *Host, a Args, to func(now sound, was *sound) sound) error {
 	playing, err := playedBy(h, a.Text("program"))
 	if err != nil {
 		return err
 	}
 	each := map[int]*sound{}
-	if text := a.Text("each"); text != "" {
+	if text := h.Former(); text != "" {
 		if err := json.Unmarshal([]byte(text), &each); err != nil {
-			return About("each", err)
+			return err
 		}
 	}
 	for _, s := range playing {

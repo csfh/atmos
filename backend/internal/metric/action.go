@@ -60,10 +60,13 @@ type Step struct {
 	Name  string `json:"name"`
 	Value any    `json:"value,omitempty"`
 	With  Args   `json:"with,omitempty"`
+	// Former is what an action needs besides to have it all as it was. It gets this from Host.Former, and no client
+	// can give it.
+	Former string `json:"former,omitempty"`
 }
 
 func (s Step) is(other Step) bool {
-	return s.Name == other.Name && s.Value == other.Value && maps.Equal(s.With, other.With)
+	return s.Name == other.Name && s.Value == other.Value && s.Former == other.Former && maps.Equal(s.With, other.With)
 }
 
 // Back is a step that takes back what another action, or the same, did.

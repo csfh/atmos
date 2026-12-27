@@ -472,6 +472,32 @@ func TestAChangeThatCantBeCheckedIsOnTrialAllTheSame(t *testing.T) {
 	eventually(t, "taken back", func() bool { return b.get() == 20.0 })
 }
 
+// Where nobody could say how it was there is no way back, and none is made up.
+func TestAFormerValueThatCantBeReadIsNotMadeUp(t *testing.T) {
+	b := &box{value: 20.0}
+	level := b.level(true).(Level)
+	read := level.Read
+	level.Read = func(h *Host) (float64, error) {
+		if b.get() == 20.0 {
+			return 0, errors.New("nothing to see")
+		}
+		return read(h)
+	}
+	e := running(t, nil, level)
+	done, err := e.Set("a.level", 40.0)
+	if err != nil || done.Change == nil {
+		t.Fatalf("%v %v", done.Change, err)
+	}
+	for _, column := range []string{"was", "undo", "until"} {
+		if says, there := done.Change[column]; there && says != false {
+			t.Errorf("%s: %v", column, says)
+		}
+	}
+	if _, err := e.Undo(done.Change["id"].(string)); err == nil || b.get() != 40.0 {
+		t.Errorf("undone to %v: %v", b.get(), err)
+	}
+}
+
 // While an action changes several settings nobody else does, or what it leaves to undo would be of both.
 func TestAnActionHoldsTheSettingsThatItChanges(t *testing.T) {
 	b := &box{value: 20.0}

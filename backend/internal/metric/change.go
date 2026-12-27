@@ -135,13 +135,13 @@ func (e *Engine) step(s Step) (Done, error) {
 	if err != nil {
 		return Done{}, err
 	}
-	return e.run(a, args, true)
+	return e.run(a, args, &s)
 }
 
 // do runs an action, and remembers what it changed.
 func (e *Engine) do(a Action, args Args) (Done, error) {
 	if a.Changes == nil {
-		return e.run(a, args, false)
+		return e.run(a, args, nil)
 	}
 	var does Effect
 	err := protect(func() (err error) { does, err = a.Changes(e.host(time.Now()), args); return err })
@@ -151,7 +151,7 @@ func (e *Engine) do(a Action, args Args) (Done, error) {
 	// Each of them is a setting that somebody may be changing just now.
 	defer e.busy.lock(does.Settings...)()
 	before := e.values(does.Settings)
-	done, err := e.run(a, args, false)
+	done, err := e.run(a, args, nil)
 	switch {
 	case does.Settings != nil:
 		// They tell themselves what was changed, which can be something even if it failed.
@@ -159,17 +159,20 @@ func (e *Engine) do(a Action, args Args) (Done, error) {
 	case err == nil:
 		done.Change = e.note(does.made(a, args))
 	case does.Trial && does.Undo != nil && does.Undo.Name == a.Name: // it may have got halfway
-		if _, back := e.run(a, does.Undo.With, true); back != nil {
+		if _, back := e.run(a, does.Undo.With, does.Undo); back != nil {
 			err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
 		}
 	}
 	return done, err
 }
 
-func (e *Engine) run(a Action, args Args, restoring bool) (done Done, err error) {
+// run does an action. again is the step of a change that it undoes or makes once more, or nil.
+func (e *Engine) run(a Action, args Args, again *Step) (done Done, err error) {
 	defer e.readAgain()
 	h := e.host(time.Now())
-	h.restoring = restoring
+	if again != nil {
+		h.restoring, h.former = true, again.Former
+	}
 	err = protect(func() (err error) { done.Said, err = a.Run(h, args); return err })
 	done.Missed, done.Would = h.missed, h.would
 	return done, err
@@ -273,6 +276,9 @@ func (e *Engine) readAs(h *Host, m Metric) (s sample, err error) {
 		}
 		return m.verify(s)
 	})
+	if err != nil {
+		s.values = nil // what a callback returns besides an error isn't how it is
+	}
 	return s, err
 }
 

@@ -29,14 +29,15 @@ func lasting(h *Host, setting, was, to, rule string, now ...onDevice) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"-c", `rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; ` +
-		`cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; }`, "sh", deviceRules}
+	args := []string{deviceRules}
 	for _, w := range now {
 		args = append(args, w.file, w.value)
 	}
-	_, err = h.Do(Do{Name: "sh", Args: args, Input: withRule(text, setting, was, to, rule), Admin: true})
-	return err
+	return asRoot(h, writeDevice, withRule(text, setting, was, to, rule), args...)
 }
+
+// writeDevice gets the file with the rules, and then pairs of a file of the kernel and its value.
+const writeDevice = `rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; }`
 
 // withRule is the text of the file with another rule for a setting, or without one.
 func withRule(text, setting, was, to, rule string) string {
@@ -89,15 +90,21 @@ func oneWord(value string) error {
 type dropIn struct {
 	// file is such as systemd/journald.conf, below /etc.
 	file, section, key string
-	// then has the running system take it.
-	then string
+	// then is the command that has the running system take it, if there is one.
+	then []string
 }
 
 // ours is read after all others.
 var (
-	logSize     = dropIn{file: "systemd/journald.conf", section: "Journal", key: "SystemMaxUse", then: "systemctl reload systemd-journald"}
+	logSize     = dropIn{file: "systemd/journald.conf", section: "Journal", key: "SystemMaxUse", then: []string{"systemctl", "reload", "systemd-journald"}}
 	swapFormat  = dropIn{file: "systemd/zram-generator.conf", section: "zram0", key: "compression-algorithm"}
-	secureNames = dropIn{file: "systemd/resolved.conf", section: "Resolve", key: "DNSOverTLS", then: "systemctl reload-or-restart systemd-resolved"}
+	secureNames = dropIn{file: "systemd/resolved.conf", section: "Resolve", key: "DNSOverTLS", then: []string{"systemctl", "reload-or-restart", "systemd-resolved"}}
+)
+
+// Both get a file, and then a command for afterwards, if there is one.
+const (
+	writeAnd  = writeFile + ` && shift && "$@"`
+	removeAnd = `rm -f "$1" && shift && "$@"`
 )
 
 func (d dropIn) ours() string { return "/etc/" + d.file + ".d/zz-atmos.conf" }
@@ -145,16 +152,10 @@ func (d dropIn) write(h *Host, value string) error {
 	if err := oneWord(value); value != "" && err != nil {
 		return err
 	}
-	then := ""
-	if d.then != "" {
-		then = " && " + d.then
-	}
+	args := append([]string{d.ours()}, d.then...)
 	if value == "" {
-		return h.Admin("sh", "-c", "rm -f "+d.ours()+then)
+		return asRoot(h, removeAnd, "", args...)
 	}
-	_, err := h.Do(Do{
-		Name: "sh", Args: []string{"-c", "mkdir -p /etc/" + d.file + ".d && cat > " + d.ours() + " && chmod 644 " + d.ours() + then},
-		Input: fmt.Sprintf("# Written by Atmos. `atmos reset` removes it.\n[%s]\n%s=%s\n", d.section, d.key, value), Admin: true,
-	})
-	return err
+	text := fmt.Sprintf("# Written by Atmos. `atmos reset` removes it.\n[%s]\n%s=%s\n", d.section, d.key, value)
+	return asRoot(h, writeAnd, text, args...)
 }

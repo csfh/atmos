@@ -110,7 +110,7 @@ func crashes(h *Host) ([]Row, error) {
 	for _, c := range all {
 		name := path.Base(c.Exe)
 		if i, had := at[name]; had {
-			rows[i]["times"] = rows[i]["times"].(float64) + 1
+			rows[i]["times"] = rows[i].Number("times") + 1
 			continue
 		}
 		at[name] = len(rows)

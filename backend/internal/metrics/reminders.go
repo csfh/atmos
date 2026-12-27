@@ -39,8 +39,8 @@ func init() {
 				return Effect{}, err
 			}
 			// It comes back for the time that it was set for.
-			message := all[i]["message"].(string)
-			again := Args{"time": fmt.Sprintf("@%.0f", all[i]["at"].(float64)/1000), "message": message}
+			message := all[i].Text("message")
+			again := Args{"time": fmt.Sprintf("@%.0f", all[i].Number("at")/1000), "message": message}
 			return Effect{Of: message, Undo: Back("notifications.add_reminder", again)}, nil
 		}, Run: cancelReminder})
 }
@@ -188,7 +188,7 @@ func thatReminder(all []Row, a Args) (int, error) {
 	i := slices.IndexFunc(all, func(r Row) bool { return r["unit"] == a.Text("unit") })
 	if message := a.Text("message"); i < 0 && message != "" {
 		i = slices.IndexFunc(all, func(r Row) bool {
-			return r["message"] == message && math.Abs(r["at"].(float64)-a.Number("at")) <= 61_000
+			return r["message"] == message && math.Abs(r.Number("at")-a.Number("at")) <= 61_000
 		})
 	}
 	if i < 0 {
@@ -212,7 +212,7 @@ func cancelReminder(h *Host, a Args) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		unit = all[i]["unit"].(string)
+		unit = all[i].Text("unit")
 	}
 	if err := h.Run("systemctl", "--user", "stop", unit+".timer"); err != nil {
 		return "", err

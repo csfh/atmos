@@ -36,7 +36,7 @@ func init() {
 func dated(h *Host, rows []Row) {
 	zone := timeZone(h)
 	for _, row := range rows {
-		row["when"] = time.UnixMilli(int64(row["at"].(float64))).In(zone).Format("Mon 2 Jan 2006, 15:04")
+		row["when"] = time.UnixMilli(int64(row.Number("at"))).In(zone).Format("Mon 2 Jan 2006, 15:04")
 	}
 }
 

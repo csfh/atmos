@@ -57,23 +57,24 @@ type rootFile struct {
 	path string
 	// holds are the settings and the actions that it is for, which then needn't be put back one by one.
 	holds []string
-	undo  string
+	// undo is a script that gets the path as $1.
+	undo string
 }
 
 var kernelSettings = []string{"tweaks.swappiness", "tweaks.cache_pressure", "tweaks.dirty_ratio", "tweaks.dirty_background", "tweaks.file_watches"}
 
 var rootFiles = []rootFile{
 	// What the system's own files say counts again, and what they don't mention stays until a restart.
-	{kernelFile, kernelSettings, "rm -f " + kernelFile + " && sysctl -q --system"},
-	{kernelEarly, kernelSettings, "rm -f " + kernelEarly + " && sysctl -q --system"},
+	{kernelFile, kernelSettings, `rm -f "$1" && sysctl -q --system`},
+	{kernelEarly, kernelSettings, `rm -f "$1" && sysctl -q --system`},
 	// Devices stay as they are until a restart, or until they are plugged in again.
-	{deviceRules, []string{"power.light", "graphics.set", "hardware.set_usb"}, "rm -f " + deviceRules + " && udevadm control --reload"},
-	{boostRule, []string{"power.boost"}, "rm -f " + boostRule + " && echo 1 > " + boostFile},
-	{logSize.ours(), []string{"disks.log_size"}, "rm -f " + logSize.ours() + " && " + logSize.then},
-	{secureNames.ours(), []string{"network.dns_over_tls"}, "rm -f " + secureNames.ours() + " && " + secureNames.then},
+	{deviceRules, []string{"power.light", "graphics.set", "hardware.set_usb"}, `rm -f "$1" && udevadm control --reload`},
+	{boostRule, []string{"power.boost"}, `rm -f "$1" && echo 1 > ` + boostFile},
+	{logSize.ours(), []string{"disks.log_size"}, `rm -f "$1" && ` + strings.Join(logSize.then, " ")},
+	{secureNames.ours(), []string{"network.dns_over_tls"}, `rm -f "$1" && ` + strings.Join(secureNames.then, " ")},
 	// Counts from the next start, as it did when it was set.
-	{swapFormat.ours(), []string{"memory.swap_compression"}, "rm -f " + swapFormat.ours()},
-	{updateScript, []string{"system.automatic_updates"}, updateScript + " remove"},
+	{swapFormat.ours(), []string{"memory.swap_compression"}, `rm -f "$1"`},
+	{updateScript, []string{"system.automatic_updates"}, `"$1" remove`},
 }
 
 // passing is what is only for the moment or about Atmos itself, and connections to agents, which are ended whoever
@@ -133,16 +134,13 @@ func (r reset) covers(left Left) bool {
 	if name == "apps.set_startup" {
 		return true
 	}
-	id, _ := left.Back.With["id"].(string)
-	return !strings.HasSuffix(id, " "+reservedMemory) &&
+	return !strings.HasSuffix(left.Back.With.Text("id"), " "+reservedMemory) &&
 		slices.ContainsFunc(r.rooted, func(f rootFile) bool { return slices.Contains(f.holds, name) })
 }
 
 // thing is the setting or the action, and which of several things that changed.
 func thing(left Left) (name, of string) {
-	name, _ = left.Row["name"].(string)
-	of, _ = left.Row["of"].(string)
-	return name, of
+	return left.Row.Text("name"), left.Row.Text("of")
 }
 
 func (r reset) rows() []Row {
@@ -253,17 +251,17 @@ func (r reset) clearRoot(h *Host, missed *missed) bool {
 	for _, f := range r.rooted {
 		paths = append(paths, f.path)
 	}
-	err := h.Admin("sh", "-c", undoAll(r.rooted))
+	err := asRoot(h, undoAll(r.rooted), "", paths...)
 	missed.note(strings.Join(paths, " and "), err)
 	return err == nil
 }
 
-// undoAll is one command, so that one password is enough. All of it is tried, whatever fails.
+// undoAll is a script that gets the paths of the files. All of it is tried, whatever fails.
 func undoAll(files []rootFile) string {
 	var script strings.Builder
 	script.WriteString("failed=0; ")
 	for _, f := range files {
-		script.WriteString("{ " + f.undo + "; } || failed=1; ")
+		script.WriteString("{ " + f.undo + "; } || failed=1; shift; ")
 	}
 	return script.String() + "exit $failed"
 }

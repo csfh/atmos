@@ -99,7 +99,7 @@ func fileSystems(out string) map[string]Row {
 			continue
 		}
 		at := strings.Join(f[5:], " ")
-		if had := by[f[0]]; had == nil || len(at) < len(had["path"].(string)) {
+		if had := by[f[0]]; had == nil || len(at) < len(had.Text("path")) {
 			by[f[0]] = Row{"path": at, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
 		}
 	}
@@ -117,13 +117,13 @@ func mounts(h *Host) ([]Row, error) {
 	drives, _ := blocks(h) // without it, or for one that isn't on a drive of this machine, nothing is said of either
 	for _, row := range fileSystems(out) {
 		for _, drive := range drives {
-			if found, encrypted := holding([]block{drive}, row["path"].(string)); found {
+			if found, encrypted := holding([]block{drive}, row.Text("path")); found {
 				row["encrypted"], row["drive"] = encrypted, drive.Name
 				break
 			}
 		}
 		// Not all can be looked into: that which starts the machine is mostly the administrator's.
-		if has && syscall.Access(h.Path(row["path"].(string)), readAndEnter) == nil {
+		if has && syscall.Access(h.Path(row.Text("path")), readAndEnter) == nil {
 			row["explorable"] = true
 		}
 		rows = append(rows, row)

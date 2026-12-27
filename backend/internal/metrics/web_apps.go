@@ -51,7 +51,7 @@ func unusedAppName(h *Host, name string) error {
 		return err
 	}
 	for _, app := range all {
-		if of, _ := app["name"].(string); strings.EqualFold(of, name) {
+		if of := app.Text("name"); strings.EqualFold(of, name) {
 			return fmt.Errorf("there is already an app called %s", of)
 		}
 	}

@@ -65,8 +65,8 @@ func identify(h *Host, _ Args) (string, error) {
 	// Without the theme's colors it has its own.
 	colors, _ := themeColors(h)
 	for _, c := range colors {
-		if name := c["name"]; name == "background" || name == "foreground" {
-			variables = append(variables, fmt.Sprintf("ATMOS_%s=%s", strings.ToUpper(name.(string)), c["value"]))
+		if name := c.Text("name"); name == "background" || name == "foreground" {
+			variables = append(variables, fmt.Sprintf("ATMOS_%s=%s", strings.ToUpper(name), c["value"]))
 		}
 	}
 	// Pressed again while they are there, nothing more is shown.
@@ -197,7 +197,7 @@ func setDisplay(name, takes, command string, now func(monitor) string, offered f
 		Changes: func(h *Host, a Args) (Effect, error) {
 			m, err := connected(h, a.Text("display"))
 			return Effect{
-				Of: displayName(h, a.Text("display")), Was: words(now(m)), Now: words(a.Text(takes)),
+				Of: displayName(h, a.Text("display")), Was: now(m), Now: a.Text(takes), Called: words,
 				Undo: Back(name, a.With(takes, now(m))), Trial: true,
 			}, err
 		},

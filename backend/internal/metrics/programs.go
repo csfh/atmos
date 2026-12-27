@@ -91,19 +91,14 @@ func (w *workload) programs(h *Host) ([]Row, error) {
 // host is one that hasn't read anything before that.
 func (w *workload) look(h *Host) (fresh *Host, was, now workloadAt) {
 	look := func() workloadAt {
-		at := h.Now
-		if !h.Pretending() {
-			at = time.Now()
-		}
-		return workloadAt{at, allProcesses(h)}
+		return workloadAt{h.Clock(), allProcesses(h)}
 	}
 	was, now = w.was[h.Path("/")], look()
 	if now.at.Sub(was.at) > workloadKept {
 		was = now
 	}
-	if early := workloadApart - now.at.Sub(was.at); early > 0 && !h.Pretending() {
-		time.Sleep(early)
-		h = h.Fresh()
+	if early := workloadApart - now.at.Sub(was.at); early > 0 {
+		h = h.Later(early)
 		now = look()
 	}
 	if w.was == nil {

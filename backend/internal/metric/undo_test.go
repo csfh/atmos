@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -334,6 +335,40 @@ func TestWhatIsBeingUndoneCannotBeKept(t *testing.T) {
 	}
 	if b.get() != 20.0 {
 		t.Errorf("it is %v", b.get())
+	}
+}
+
+// Somebody may set the same thing, from another window or the command line, just as it is being undone. Whatever comes
+// first, the machine is as the list of changes says.
+func TestWhatIsSetWhileUndoingIsNotOverwritten(t *testing.T) {
+	b := &box{value: 20.0, late: 5 * time.Millisecond}
+	e := running(t, nil, b.level(false))
+	for range 20 {
+		change(t, e, "a.level", 40.0)
+		var both sync.WaitGroup
+		both.Go(func() { _, _ = e.Undo("") })
+		both.Go(func() { change(t, e, "a.level", 60.0) })
+		both.Wait()
+		rows, err := e.host(time.Now()).Journal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 20.0
+		for _, row := range rows {
+			if row["undone"] != true {
+				want, _ = strconv.ParseFloat(row["now"].(string), 64)
+				break
+			}
+		}
+		if got := b.get(); got != want {
+			t.Fatalf("it is %v, and the list says %v: %v", got, want, rows)
+		}
+		for err == nil {
+			_, err = e.Undo("")
+		}
+		if b.get() != 20.0 {
+			t.Fatalf("undoing all leads to %v", b.get())
+		}
 	}
 }
 

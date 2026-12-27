@@ -59,6 +59,7 @@ func (h *Host) leftSo(m Metric, c *made) (still bool, why error) {
 func (h *Host) PutBack(left Left) error {
 	back := left.Back
 	if h.engine != nil {
+		defer h.engine.busy.lock(changing([]Step{back})...)()
 		_, err := h.engine.step(back)
 		return err
 	}

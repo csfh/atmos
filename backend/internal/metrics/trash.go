@@ -26,7 +26,7 @@ func trashes(h *Host) []string {
 	disks, _ := mounts(h) // without them it is the one at home
 	id := strconv.Itoa(os.Getuid())
 	for _, disk := range disks {
-		at := strings.TrimSuffix(disk["path"].(string), "/")
+		at := strings.TrimSuffix(disk.Text("path"), "/")
 		all = append(all, at+"/.Trash-"+id, at+"/.Trash/"+id)
 	}
 	return all

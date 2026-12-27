@@ -26,15 +26,16 @@ func (e *Engine) turn(id string, forth bool) (Done, error) {
 }
 
 func (e *Engine) turnLocked(id string, forth bool) (Done, error) {
-	j := &e.journal
-	c, steps, err := j.find(id, forth)
+	c, steps, free, err := e.claim(id, forth)
 	if err != nil {
 		return Done{}, err
 	}
+	defer free()
 	done, err := e.play(steps)
 	if err != nil {
 		return Done{}, err
 	}
+	j := &e.journal
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	defer j.tell()
@@ -48,6 +49,22 @@ func (e *Engine) turnLocked(id string, forth bool) (Done, error) {
 	j.store.remember(c)
 	done.Change = j.told(c)
 	return done, nil
+}
+
+// claim finds a change, and until it is freed nobody else changes what that changed. What was set while this waited for
+// that counts: then it may be another change that is the last one, or this one can't be undone any more.
+func (e *Engine) claim(id string, forth bool) (c *made, steps []Step, free func(), err error) {
+	for {
+		if c, steps, err = e.journal.find(id, forth); err != nil {
+			return nil, nil, nil, err
+		}
+		free = e.busy.lock(changing(steps)...)
+		again, now, err := e.journal.find(id, forth)
+		if err == nil && again == c && slices.EqualFunc(steps, now, Step.is) {
+			return c, steps, free, nil
+		}
+		free()
+	}
 }
 
 // try begins the trial of a change that needs one. The caller holds the lock of the journal.

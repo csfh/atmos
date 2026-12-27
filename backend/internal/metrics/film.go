@@ -103,9 +103,7 @@ var languageList = regexp.MustCompile(`^[a-zA-Z]{2,3}(-[a-zA-Z0-9]+)*(\s*,\s*[a-
 // mpvLines are the lines of its settings, and how many of them are for everything. What comes after the first
 // [profile] is only for that.
 func mpvLines(text string) (lines []string, general int) {
-	if text = strings.TrimRight(text, "\n"); text != "" {
-		lines = strings.Split(text, "\n")
-	}
+	lines = linesOf(text)
 	general = slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "[") })
 	if general < 0 {
 		general = len(lines)
@@ -137,26 +135,12 @@ func mpvOption(h *Host, option string) (string, error) {
 func setMpvOption(h *Host, option, to string) error {
 	return h.Edit(h.Home(mpvFile), func(text string) (string, error) {
 		lines, general := mpvLines(text)
-		at, out := -1, []string{}
-		for i, l := range lines {
-			if key, _ := mpvKey(l); key == option && i < general {
-				if at < 0 {
-					at = len(out)
-				}
-				continue
-			}
-			out = append(out, l)
-		}
-		if at < 0 {
-			at = general
-		}
+		line := ""
 		if to != "" {
-			out = slices.Insert(out, at, option+"="+to)
+			line = option + "=" + to
 		}
-		if len(out) == 0 {
-			return "", nil
-		}
-		return strings.Join(out, "\n") + "\n", nil
+		sets := func(l string) bool { key, _ := mpvKey(l); return key == option }
+		return fileOf(slices.Concat(withLine(lines[:general], sets, line), lines[general:])), nil
 	})
 }
 

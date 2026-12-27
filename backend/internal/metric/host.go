@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -222,8 +224,44 @@ func (h *Host) Fresh() *Host {
 	}
 }
 
-// Await is Until for something that the machine says. Many programs don't tell whether what they were asked for has
-// worked. A made-up machine does nothing by itself, so there it always has.
+// Clock is the time, which stands still on a made-up machine.
+func (h *Host) Clock() time.Time {
+	if h.Pretending() {
+		return h.Now
+	}
+	return time.Now()
+}
+
+// Later is the same machine once this much time has gone by. On a made-up one nothing happens meanwhile.
+func (h *Host) Later(after time.Duration) *Host {
+	if h.Pretending() {
+		return h
+	}
+	time.Sleep(after)
+	return h.Fresh()
+}
+
+// User is whose session this is. Of the one of a made-up machine only the number is known.
+func (h *Host) User() user.User {
+	if h.Pretending() {
+		return user.User{Uid: "1000"}
+	}
+	if u, err := user.Current(); err == nil {
+		return *u
+	}
+	return user.User{Uid: strconv.Itoa(os.Getuid())}
+}
+
+// Check is what became of something, for programs that don't tell whether it has worked. A made-up machine does nothing
+// by itself, so there it always has.
+func (h *Host) Check(worked func(*Host) error) error {
+	if h.Pretending() {
+		return nil
+	}
+	return worked(h.Fresh())
+}
+
+// Await is Check for what may take a moment, and says whether it was so within that time.
 func (h *Host) Await(within time.Duration, so func(*Host) bool) bool {
 	return h.Pretending() || Until(within, func() bool { return so(h.Fresh()) })
 }

@@ -50,9 +50,7 @@ func init() {
 // shareLines finds the part of the portal's file that is about sharing the screen: from the line after its brace to
 // the one that closes it.
 func shareLines(text string) (lines []string, from, to int) {
-	if text = strings.TrimRight(text, "\n"); text != "" {
-		lines = strings.Split(text, "\n")
-	}
+	lines = linesOf(text)
 	from = slices.IndexFunc(lines, func(l string) bool {
 		return strings.HasPrefix(strings.TrimSpace(l), "screencopy") && strings.Contains(l, "{")
 	}) + 1
@@ -87,16 +85,12 @@ func setShareOption(h *Host, option, value string) error {
 			lines = append(lines, "screencopy {", "}")
 			from, to = len(lines)-1, len(lines)-1
 		}
-		var part []string
-		for _, l := range lines[from:to] {
-			if key, _, ok := strings.Cut(l, "="); !ok || strings.TrimSpace(key) != option {
-				part = append(part, l)
-			}
-		}
+		line := ""
 		if value != "" {
-			part = append(part, fmt.Sprintf("    %s = %s", option, value))
+			line = fmt.Sprintf("    %s = %s", option, value)
 		}
-		return strings.Join(slices.Concat(lines[:from], part, lines[to:]), "\n") + "\n", nil
+		sets := func(l string) bool { key, _, ok := strings.Cut(l, "="); return ok && strings.TrimSpace(key) == option }
+		return fileOf(slices.Concat(lines[:from], withLine(lines[from:to], sets, line), lines[to:])), nil
 	})
 	if err != nil {
 		return err

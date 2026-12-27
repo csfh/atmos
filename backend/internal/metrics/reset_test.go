@@ -41,10 +41,14 @@ func TestOnlyMarkedBlocksAreTakenOut(t *testing.T) {
 
 func TestWhatNeedsAPasswordIsUndoneInOneGo(t *testing.T) {
 	run := func(files ...rootFile) (string, error) {
-		out, err := exec.Command("sh", "-c", undoAll(files)).Output()
+		args := []string{"-c", undoAll(files), "sh"}
+		for _, f := range files {
+			args = append(args, f.path)
+		}
+		out, err := exec.Command("sh", args...).Output()
 		return string(out), err
 	}
-	if out, err := run(rootFile{undo: "echo one && false"}, rootFile{undo: "echo two"}); out != "one\ntwo\n" || err == nil {
+	if out, err := run(rootFile{path: "/a b", undo: `echo "$1" && false`}, rootFile{path: "/c", undo: `echo "$1"`}); out != "/a b\n/c\n" || err == nil {
 		t.Errorf("%q, %v", out, err)
 	}
 	if out, err := run(rootFile{undo: "true"}); out != "" || err != nil {

@@ -53,7 +53,7 @@ func failedServices(h *Host) []Row {
 		all, _ := services.([]Row)
 		for _, s := range all {
 			if s["failed"] == true {
-				rows = append(rows, Row{"name": table + " " + s["name"].(string), "reason": "This service failed"})
+				rows = append(rows, Row{"name": table + " " + s.Text("name"), "reason": "This service failed"})
 			}
 		}
 	}
@@ -72,11 +72,11 @@ func diskProblems(h *Host) []Row {
 		if wrong == "" {
 			continue
 		}
-		row := Row{"name": "disk " + d["device"].(string), "reason": wrong}
+		row := Row{"name": "disk " + d.Text("device"), "reason": wrong}
 		var holds []string
 		for _, m := range disks {
 			if m["drive"] == d["device"] {
-				holds = append(holds, m["path"].(string))
+				holds = append(holds, m.Text("path"))
 			}
 		}
 		if len(holds) > 0 {
@@ -85,8 +85,8 @@ func diskProblems(h *Host) []Row {
 		rows = append(rows, row)
 	}
 	for _, m := range disks {
-		if used := 100 * m["used"].(float64) / m["size"].(float64); used > 95 {
-			row := Row{"name": "disk " + m["path"].(string), "reason": fmt.Sprintf("%.0f %% full", used), "free": m["free"]}
+		if used := 100 * m.Number("used") / m.Number("size"); used > 95 {
+			row := Row{"name": "disk " + m.Text("path"), "reason": fmt.Sprintf("%.0f %% full", used), "free": m["free"]}
 			if m["explorable"] == true {
 				row["explorable"] = true
 			}
@@ -120,7 +120,7 @@ func problems(h *Host) ([]Row, error) {
 
 // driveProblem says which drive is failing, since few know what theirs is called, and what to do.
 func driveProblem(d Row) string {
-	name, health := d["model"].(string), d["health"].(string)
+	name, health := d.Text("model"), d.Text("health")
 	if name == "" {
 		name = "This drive"
 	}

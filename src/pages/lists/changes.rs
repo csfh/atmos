@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::apps::hook_title;
 use super::controls::controls_of;
+use super::look::{halves, rate_name, turn_name};
 use super::overview::{setting, troubled};
 use super::services::service_title;
 use super::{entries, head, joined};
@@ -137,19 +138,19 @@ pub fn told(s: &AppState, change: Change) -> Told {
         }
         // The menus have the size and the rate each by itself.
         Some(Action::DisplaysSetMode) => {
-            let halves = |mode: &Option<String>| {
-                mode.as_ref()?.split_once(" at ").map(|(size, rate)| (size.to_string(), rate.to_string()))
-            };
-            if let (Some((was, before)), Some((now, after))) = (halves(&told.was), halves(&told.now))
+            if let (Some((was, before)), Some((now, after))) = (change.was.map(halves), change.now.map(halves))
                 && was == now
             {
-                (told.what, told.was, told.now) = ("Refresh rate".into(), Some(before), Some(after));
+                (told.what, told.was, told.now) =
+                    ("Refresh rate".into(), Some(rate_name(before)), Some(rate_name(after)));
             }
         }
         Some(Action::DisplaysSetRotation) => {
-            [&mut told.was, &mut told.now].into_iter().flatten().filter(|turn| *turn == "0°").for_each(|turn| {
-                *turn = "None".into();
-            });
+            for (turn, told) in [(change.was, &mut told.was), (change.now, &mut told.now)] {
+                if turn == Some("0") {
+                    *told = Some(turn_name("0"));
+                }
+            }
         }
         Some(Action::DiagnosticsIgnore) => told.of = troubled(&told.of),
         Some(Action::HooksSet) => told.of = hook_title(told.of.rsplit('/').next().unwrap_or_default()),

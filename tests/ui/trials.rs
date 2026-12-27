@@ -138,20 +138,20 @@ fn a_trial_pushes_the_page_without_covering_anything() {
 /// The bar asks about what was changed, with the names and the values that its menu has.
 #[test]
 fn a_trial_speaks_as_the_menu_does() {
-    let (long, slow) = ("1920 × 1080 at 60 Hz", "1920 × 1080 at 50 Hz");
+    let (long, slow) = (["1920x1080@60", "1920 × 1080 at 60 Hz"], ["1920x1080@50", "1920 × 1080 at 50 Hz"]);
     for (action, was, is, asks, told) in [
-        ("rotation", "0°", "90°", "Keep the new rotation?", "Dell: None → 90°"),
-        ("rotation", "90°", "0°", "Keep the new rotation?", "Dell: 90° → None"),
+        ("rotation", ["0", "0°"], ["90", "90°"], "Keep the new rotation?", "Dell: None → 90°"),
+        ("rotation", ["90", "90°"], ["0", "0°"], "Keep the new rotation?", "Dell: 90° → None"),
         ("mode", long, slow, "Keep the new refresh rate?", "Dell: 60 Hz → 50 Hz"),
-        ("scale", "1×", "2×", "Keep the new scale?", "Dell: 1× → 2×"),
+        ("scale", ["1", "1×"], ["2", "2×"], "Keep the new scale?", "Dell: 1× → 2×"),
     ] {
         let mut s = machine(Hub::Home);
         let name = format!("displays.set_{action}");
         put_changes(
             &mut s,
             [json!({
-                "id": "1", "name": name, "of": "Dell", "item": "DP-2", "was": "a", "now": "b", "was_called": was,
-                "now_called": is, "until": now() + 9_500.0,
+                "id": "1", "name": name, "of": "Dell", "item": "DP-2", "was": was[0], "now": is[0],
+                "was_called": was[1], "now_called": is[1], "until": now() + 9_500.0,
             })],
         );
         let all = texts(&app(s, (1040.0, 720.0)));
@@ -166,11 +166,12 @@ fn a_trial_says_which_display_it_is() {
     let rows = [
         json!({
             "id": "2", "name": "displays.set_mode", "of": "Dell U2720Q", "item": "DP-2",
-            "was": "3840 × 2160 at 60 Hz", "now": "1920 × 1080 at 60 Hz", "until": now() + 14_500.0,
+            "was": "3840x2160@60", "now": "1920x1080@60",
+            "was_called": "3840 × 2160 at 60 Hz", "now_called": "1920 × 1080 at 60 Hz", "until": now() + 14_500.0,
         }),
         json!({
-            "id": "1", "name": "displays.set_scale", "of": "Built-in display", "item": "eDP-1", "was": "1.57×",
-            "now": "2×", "until": now() + 9_500.0,
+            "id": "1", "name": "displays.set_scale", "of": "Built-in display", "item": "eDP-1", "was": "1.57",
+            "now": "2", "was_called": "1.57×", "now_called": "2×", "until": now() + 9_500.0,
         }),
     ];
     for window in [(1040.0, 720.0), (560.0, 480.0)] {
@@ -267,7 +268,7 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
             if name.starts_with("displays.") {
                 row["of"] = json!("Built-in display");
                 row["item"] = json!("eDP-1");
-                (row["was"], row["now"]) = (json!("2256 × 1504 at 60 Hz"), json!("2256 × 1504 at 48 Hz"));
+                (row["was"], row["now"]) = (json!("2256x1504@60"), json!("2256x1504@48"));
             }
             row
         };

@@ -154,9 +154,8 @@ func sshCommand(h *Host) (string, error) {
 	const usual = 22.0
 	port := 0.0
 	for _, row := range ports {
-		at, _ := row["port"].(float64)
 		if (row["service"] == "sshd" || row["program"] == "sshd") && row["open"] == true && port != usual {
-			port = at
+			port = row.Number("port")
 		}
 	}
 	command := "ssh "

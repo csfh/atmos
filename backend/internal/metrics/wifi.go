@@ -163,7 +163,7 @@ func wifiNetworks(h *Host) ([]Row, error) {
 		}
 		signal, _ := strconv.ParseFloat(f[1], 64)
 		row := Row{"name": f[3], "signal": signal, "secure": f[2] != "", "connected": f[0] == "*", "saved": known[f[3]]}
-		if had := byName[f[3]]; had == nil || row["connected"] == true || had["connected"] != true && signal > had["signal"].(float64) {
+		if had := byName[f[3]]; had == nil || row["connected"] == true || had["connected"] != true && signal > had.Number("signal") {
 			byName[f[3]] = row
 		}
 	}
@@ -177,7 +177,7 @@ func wifiNetworks(h *Host) ([]Row, error) {
 			if r["connected"] == true {
 				return 1000
 			}
-			return r["signal"].(float64)
+			return r.Number("signal")
 		}
 		return int(rank(b) - rank(a))
 	})

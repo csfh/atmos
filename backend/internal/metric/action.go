@@ -32,6 +32,8 @@ type Effect struct {
 	// Was and Now are how that was and is to be, for one that goes from one state to another. Those of the same
 	// thing are then one change when they follow each other at once, as when a slider is dragged.
 	Was, Now string
+	// Called is what people call these, where that is something else.
+	Called func(string) string
 	// Undo has it as it was, or is nil when nothing can.
 	Undo *Step
 	// Settings are those that may change, for an action that is many changes in one. They are undone together.
@@ -57,19 +59,7 @@ func (s Step) is(other Step) bool {
 func Back(action string, with Args) *Step { return &Step{Name: action, With: with} }
 
 // Args is what an action is given, checked against Takes.
-type Args Row
-
-// Text, Number and Flag are arguments by name, or empty for one that was left out.
-func (a Args) Text(name string) string    { v, _ := a[name].(string); return v }
-func (a Args) Number(name string) float64 { v, _ := a[name].(float64); return v }
-func (a Args) Flag(name string) bool      { v, _ := a[name].(bool); return v }
-
-// With is a copy of what an action was given, with another value for one argument.
-func (a Args) With(name string, value any) Args {
-	out := maps.Clone(a)
-	out[name] = value
-	return out
-}
+type Args = Row
 
 var actions = map[string]Action{}
 

@@ -25,10 +25,19 @@ type changes struct {
 // keyed gives everything with the same name the same lock.
 type keyed struct{ locks sync.Map }
 
-func (k *keyed) lock(name string) (unlock func()) {
-	l, _ := k.locks.LoadOrStore(name, &sync.Mutex{})
-	l.(*sync.Mutex).Lock()
-	return l.(*sync.Mutex).Unlock
+// lock takes the locks of these names, always in the same order, so that two who want several can't wait for each other.
+func (k *keyed) lock(names ...string) (unlock func()) {
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
+	for _, name := range names {
+		l, _ := k.locks.LoadOrStore(name, &sync.Mutex{})
+		l.(*sync.Mutex).Lock()
+	}
+	return func() {
+		for _, name := range names {
+			l, _ := k.locks.Load(name)
+			l.(*sync.Mutex).Unlock()
+		}
+	}
 }
 
 // Done is what came of a change.
@@ -68,7 +77,8 @@ func (e *Engine) Do(name string, given map[string]any) (Done, error) {
 	return done, err
 }
 
-// play does steps that were done before. It fails when none of them can be, and else tells which couldn't.
+// play does steps that were done before. It fails when none of them can be, and else tells which couldn't. The caller
+// holds the locks of what they change.
 func (e *Engine) play(steps []Step) (Done, error) {
 	var done Done
 	var said []string
@@ -94,13 +104,25 @@ func (e *Engine) play(steps []Step) (Done, error) {
 	return done, nil
 }
 
-// step does one, without a note of it. It leads to what was there before, so a setting isn't held to its limits.
+// changing are the locks of what steps change.
+func changing(steps []Step) []string {
+	names := make([]string, len(steps))
+	for i, s := range steps {
+		names[i] = s.Name
+		if a, ok := actions[s.Name]; ok {
+			names[i] = a.queue()
+		}
+	}
+	return names
+}
+
+// step does one, without a note of it. It leads to what was there before, so a setting isn't held to its limits. The
+// caller holds its lock.
 func (e *Engine) step(s Step) (Done, error) {
 	if m, ok := e.metrics[s.Name]; ok {
 		if err := m.writes(s.Value); err != nil {
 			return Done{}, err
 		}
-		defer e.busy.lock(m.Name)()
 		_, err := e.write(m, s.Value)
 		return Done{}, err
 	}
@@ -112,7 +134,6 @@ func (e *Engine) step(s Step) (Done, error) {
 	if err != nil {
 		return Done{}, err
 	}
-	defer e.busy.lock(a.queue())()
 	return e.run(a, args, true)
 }
 

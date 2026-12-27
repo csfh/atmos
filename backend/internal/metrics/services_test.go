@@ -27,8 +27,8 @@ func TestInstalledServicesAreAskedForWhenTheyChange(t *testing.T) {
 	look := func(what string, asks bool) {
 		t.Helper()
 		before := times
-		files, err := u.files(now, func() ([]string, error) {
-			return []string{link, filepath.Join(dir, "none")}, nil
+		files, err := u.files(now, func() []string {
+			return []string{link, filepath.Join(dir, "none")}
 		}, func() ([]unitFile, error) {
 			times++
 			if failing {

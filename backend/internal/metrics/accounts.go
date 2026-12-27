@@ -3,8 +3,6 @@ package metrics
 import (
 	"errors"
 	"os"
-	"os/user"
-	"strconv"
 	"strings"
 	"time"
 
@@ -84,11 +82,7 @@ func groups(h *Host) ([]string, error) {
 
 // passwd is the user's line in the account list.
 func passwd(h *Host) ([]string, error) {
-	id := strconv.Itoa(os.Getuid())
-	if h.Pretending() {
-		id = "1000"
-	}
-	return accountOf(h, id)
+	return accountOf(h, h.User().Uid)
 }
 
 // accountOf returns the fields of an account in /etc/passwd.
@@ -102,7 +96,7 @@ func accountOf(h *Host, id string) ([]string, error) {
 			return f, nil
 		}
 	}
-	if u, err := user.Current(); err == nil && u.Uid == id && !h.Pretending() { // kept elsewhere
+	if u := h.User(); u.Uid == id && u.Username != "" { // kept elsewhere
 		return []string{u.Username, "", u.Uid, u.Gid, u.Name, u.HomeDir, ""}, nil
 	}
 	return nil, errors.New("/etc/passwd does not list this user")

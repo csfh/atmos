@@ -411,20 +411,53 @@ $ omarchy-setup-security-ssh-agent
   +[Socket]
 
 ## system.automatic_updates true
-$ admin sh -s
-  < set -e
-  < getent group atmos-update >/dev/null || groupadd --system atmos-update
-  < mkdir -p /usr/local/lib
-  < cat >/usr/local/lib/atmos-update <<'END_OF_FILE'
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 755 "$1" && "$1" install "$2" sh /usr/local/lib/atmos-update user
   < #!/bin/bash
   < # Written by Atmos.
   < #
   < # Updates Omarchy by itself, every night. atmos-update.service runs this, as you where it says
-  < # ready and update, and as root where it says allow and revoke. "remove" takes it all away again.
+  < # ready and update, and as root where it says allow and revoke. "install" sets that up for a user, and "remove"
+  < # takes it all away again.
   < 
   < rule=/etc/sudoers.d/zz-atmos-update
+  < units=/etc/systemd/system
   < 
   < case ${1:-} in
+  < install)
+  <   set -e
+  <   getent group atmos-update >/dev/null || groupadd --system atmos-update
+  <   cat >"$units/atmos-update.service" <<UNIT
+  < # Written by Atmos.
+  < [Unit]
+  < Description=Update Omarchy by itself
+  < After=network-online.target
+  < 
+  < [Service]
+  < Type=oneshot
+  < User=$2
+  < SupplementaryGroups=atmos-update
+  < ExecCondition=$0 ready
+  < ExecStartPre=+$0 allow
+  < ExecStart=$0 update
+  < ExecStopPost=+$0 revoke
+  < UNIT
+  <   cat >"$units/atmos-update.timer" <<UNIT
+  < # Written by Atmos.
+  < [Unit]
+  < Description=Update Omarchy every night
+  < 
+  < [Timer]
+  < OnCalendar=*-*-* 04:00
+  < Persistent=true
+  < RandomizedDelaySec=30min
+  < 
+  < [Install]
+  < WantedBy=timers.target
+  < UNIT
+  <   chmod 644 "$units"/atmos-update.{service,timer}
+  <   systemctl daemon-reload
+  <   systemctl enable --now --quiet atmos-update.timer
+  <   ;;
   < ready)
   <   # The update needs the desktop, enough power to finish and the network. Any of them may come
   <   # later in the day.
@@ -466,51 +499,17 @@ $ admin sh -s
   <   fi
   <   systemctl disable --now --quiet atmos-update.timer
   <   systemctl stop --quiet atmos-update.service
-  <   rm -f "$rule" /etc/systemd/system/atmos-update.{service,timer} "$0"
+  <   rm -f "$rule" "$units"/atmos-update.{service,timer} "$0"
   <   systemctl daemon-reload
   <   systemctl reset-failed --quiet atmos-update.service 2>/dev/null
   <   groupdel atmos-update 2>/dev/null
   <   exit 0
   <   ;;
   < *)
-  <   echo "Usage: $0 ready|allow|update|revoke|remove" >&2
+  <   echo "Usage: $0 install USER|ready|allow|update|revoke|remove" >&2
   <   exit 2
   <   ;;
   < esac
-  < END_OF_FILE
-  < chmod 755 /usr/local/lib/atmos-update
-  < cat >/etc/systemd/system/atmos-update.service <<'END_OF_FILE'
-  < # Written by Atmos.
-  < [Unit]
-  < Description=Update Omarchy by itself
-  < After=network-online.target
-  < 
-  < [Service]
-  < Type=oneshot
-  < User=user
-  < SupplementaryGroups=atmos-update
-  < ExecCondition=/usr/local/lib/atmos-update ready
-  < ExecStartPre=+/usr/local/lib/atmos-update allow
-  < ExecStart=/usr/local/lib/atmos-update update
-  < ExecStopPost=+/usr/local/lib/atmos-update revoke
-  < END_OF_FILE
-  < chmod 644 /etc/systemd/system/atmos-update.service
-  < cat >/etc/systemd/system/atmos-update.timer <<'END_OF_FILE'
-  < # Written by Atmos.
-  < [Unit]
-  < Description=Update Omarchy every night
-  < 
-  < [Timer]
-  < OnCalendar=*-*-* 04:00
-  < Persistent=true
-  < RandomizedDelaySec=30min
-  < 
-  < [Install]
-  < WantedBy=timers.target
-  < END_OF_FILE
-  < chmod 644 /etc/systemd/system/atmos-update.timer
-  < systemctl daemon-reload
-  < systemctl enable --now --quiet atmos-update.timer
 
 ## system.formats en-US
 $ omarchy-region-formats en-US
@@ -563,7 +562,7 @@ $ systemctl --user enable --now atmos-updates.timer
   +WantedBy=timers.target
 
 ## tweaks.cache_pressure 50
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && sysctl -q -p "$1" sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
   < vm.vfs_cache_pressure = 50
 
@@ -571,26 +570,26 @@ $ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-at
 $ omarchy-toggle-crash-capture
 
 ## tweaks.dirty_background 5
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && sysctl -q -p "$1" sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
   < vm.dirty_background_ratio = 5
 
 ## tweaks.dirty_ratio 10
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && sysctl -q -p "$1" sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
   < vm.dirty_ratio = 10
 
 ## tweaks.dirty_ratio 0
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && { sysctl -q --system || :; }
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && { sysctl -q --system || :; } sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
 
 ## tweaks.file_watches 1.048576e+06
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && sysctl -q -p "$1" sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
   < fs.inotify.max_user_watches = 1048576
 
 ## tweaks.swappiness 10
-$ admin sh -c cat > /etc/sysctl.d/zz-atmos.conf && chmod 644 /etc/sysctl.d/zz-atmos.conf && rm -f /etc/sysctl.d/99-atmos.conf && sysctl -q -p /etc/sysctl.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && rm -f "$2" && sysctl -q -p "$1" sh /etc/sysctl.d/zz-atmos.conf /etc/sysctl.d/99-atmos.conf
   < # Written by Atmos.
   < vm.swappiness = 10
 
@@ -786,13 +785,13 @@ about: value
   +slang=pt-BR
 
 ## graphics.memory_limit default
-$ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ ?ttm\.pages_limit=[0-9]+//g' /etc/default/limine && omarchy-boot-rebuild
+$ admin sh -c PATH=/usr/bin:/usr/sbin; sed -i -E "s/( ?)ttm\.pages_limit=[0-9]+/$2/g" "$1" && omarchy-boot-rebuild sh /etc/default/limine
 
 ## graphics.memory_limit 11
-$ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ttm\.pages_limit=[0-9]+/ttm.pages_limit=2883584/g' /etc/default/limine && omarchy-boot-rebuild
+$ admin sh -c PATH=/usr/bin:/usr/sbin; sed -i -E "s/( ?)ttm\.pages_limit=[0-9]+/$2/g" "$1" && omarchy-boot-rebuild sh /etc/default/limine \1ttm.pages_limit=2883584
 
 ## graphics.desktop_card 0000:02:00.0
-$ admin sh -c cat > /etc/udev/rules.d/99-atmos.rules && chmod 644 /etc/udev/rules.d/99-atmos.rules && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm sh /etc/udev/rules.d/99-atmos.rules
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.name0 without Atmos: none
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:02:00.0", SYMLINK+="dri/atmos-0000-02-00-0"
@@ -831,19 +830,21 @@ $ wpctl settings --save device.routes.mute-on-bluetooth-playback-removed false
 $ wpctl settings --save bluetooth.autoswitch-to-headset-profile false
 
 ## power.boost false
-$ admin sh -c echo 0 > /sys/devices/system/cpu/cpufreq/boost && printf '# Written by Atmos.\nw /sys/devices/system/cpu/cpufreq/boost - - - - 0\n' > /etc/tmpfiles.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; echo 0 > "$2" && mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" sh /etc/tmpfiles.d/zz-atmos.conf /sys/devices/system/cpu/cpufreq/boost
+  < # Written by Atmos.
+  < w /sys/devices/system/cpu/cpufreq/boost - - - - 0
 
 ## power.boost true
-$ admin sh -c echo 1 > /sys/devices/system/cpu/cpufreq/boost && rm -f /etc/tmpfiles.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; echo 1 > "$2" && rm -f "$1" sh /etc/tmpfiles.d/zz-atmos.conf /sys/devices/system/cpu/cpufreq/boost
 
 ## power.light 20
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger none /sys/class/leds/chromeos:white:power/brightness 20
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger none /sys/class/leds/chromeos:white:power/brightness 20
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:power.light without Atmos: auto
   < SUBSYSTEM=="leds", KERNEL=="chromeos:white:power", ATTR{trigger}="none", ATTR{brightness}="20"
 
 ## power.light auto
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger chromeos-auto
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/leds/chromeos:white:power/trigger chromeos-auto
   < # Written by Atmos. `atmos reset` removes it.
 
 ## audio.buffer 256; x
@@ -859,13 +860,13 @@ $ admin omarchy-kernel set linux
 refused: "x; reboot" can't be set
 
 ## startup.menu_time 10
-$ admin sh -c PATH=/usr/bin:/usr/sbin; if grep -qE '^timeout:' /boot/limine.conf; then sed -i -E 's/^timeout:.*/timeout: 10/' /boot/limine.conf; else sed -i '1i timeout: 10' /boot/limine.conf; fi && if grep -qsE '^ENABLE_ENROLL_LIMINE_CONFIG="?yes' /etc/default/limine /etc/limine-entry-tool.d/*.conf; then limine-enroll-config; fi
+$ admin sh -c PATH=/usr/bin:/usr/sbin; if grep -q "^timeout:" "$1"; then sed -i "s/^timeout:.*/timeout: $2/" "$1"; else sed -i "1i timeout: $2" "$1"; fi && if grep -qsE '^ENABLE_ENROLL_LIMINE_CONFIG="?yes' "$3" "$4"*.conf; then limine-enroll-config; fi sh /boot/limine.conf 10 /etc/default/limine /etc/limine-entry-tool.d/
 
 ## startup.snapshots 12
 $ admin snapper -c root set-config NUMBER_LIMIT=12 NUMBER_LIMIT_IMPORTANT=12
 
 ## disks.log_size 500M
-$ admin sh -c mkdir -p /etc/systemd/journald.conf.d && cat > /etc/systemd/journald.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/journald.conf.d/zz-atmos.conf && systemctl reload systemd-journald
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && shift && "$@" sh /etc/systemd/journald.conf.d/zz-atmos.conf systemctl reload systemd-journald
   < # Written by Atmos. `atmos reset` removes it.
   < [Journal]
   < SystemMaxUse=500M
@@ -874,13 +875,13 @@ $ admin sh -c mkdir -p /etc/systemd/journald.conf.d && cat > /etc/systemd/journa
 refused: "1G\nx=1" can't be set
 
 ## memory.swap_compression zstd
-$ admin sh -c mkdir -p /etc/systemd/zram-generator.conf.d && cat > /etc/systemd/zram-generator.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/zram-generator.conf.d/zz-atmos.conf
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && shift && "$@" sh /etc/systemd/zram-generator.conf.d/zz-atmos.conf
   < # Written by Atmos. `atmos reset` removes it.
   < [zram0]
   < compression-algorithm=zstd
 
 ## network.dns_over_tls yes
-$ admin sh -c mkdir -p /etc/systemd/resolved.conf.d && cat > /etc/systemd/resolved.conf.d/zz-atmos.conf && chmod 644 /etc/systemd/resolved.conf.d/zz-atmos.conf && systemctl reload-or-restart systemd-resolved
+$ admin sh -c PATH=/usr/bin:/usr/sbin; mkdir -p "${1%/*}" && cat > "$1" && chmod 644 "$1" && shift && "$@" sh /etc/systemd/resolved.conf.d/zz-atmos.conf systemctl reload-or-restart systemd-resolved
   < # Written by Atmos. `atmos reset` removes it.
   < [Resolve]
   < DNSOverTLS=yes
@@ -1052,7 +1053,7 @@ refused: there is no "gone zoom_absolute". It may have been unplugged
 ## graphics.set [id:0000:01:00.0 speed to:high]
 changes: AMD Radeon RX 7600, speed: Automatic → Always fast
 undo: graphics.set [id:0000:01:00.0 speed to:auto]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/power_dpm_force_performance_level high
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/power_dpm_force_performance_level high
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.speed without Atmos: auto
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/power_dpm_force_performance_level}="high"
@@ -1060,7 +1061,7 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 ## graphics.set [id:0000:01:00.0 workload to:1]
 changes: AMD Radeon RX 7600, tuned for: Default → Games
 undo: graphics.set [id:0000:01:00.0 workload to:0]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/pp_power_profile_mode 1
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/pp_power_profile_mode 1
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.workload without Atmos: 0
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/pp_power_profile_mode}="1"
@@ -1068,7 +1069,7 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 ## graphics.set [id:0000:01:00.0 power_limit to:120]
 changes: AMD Radeon RX 7600, power limit: 165 W → 120 W
 undo: graphics.set [id:0000:01:00.0 power_limit to:165]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/power1_cap 120000000
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/power1_cap 120000000
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.power_limit without Atmos: 165
   < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{power1_cap}="120000000"
@@ -1076,7 +1077,7 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 ## graphics.set [id:0000:01:00.0 automatic_fan to:off]
 changes: AMD Radeon RX 7600, automatic fan: On → Off
 undo: graphics.set [id:0000:01:00.0 automatic_fan to:on]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/pwm1_enable 1 /sys/class/drm/card1/device/hwmon/hwmon3/pwm1 77
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/pwm1_enable 1 /sys/class/drm/card1/device/hwmon/hwmon3/pwm1 77
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.1002-7480.fan without Atmos: auto
   < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{pwm1_enable}="1", ATTR{pwm1}="77"
@@ -1087,7 +1088,7 @@ refused: Turn off the automatic fan first
 ## graphics.set [id:0000:01:00.0 reserved_memory to:2]
 changes: AMD Radeon RX 7600, reserved memory: 512 MB (minimum) → 64 GB (high)
 undo: graphics.set [id:0000:01:00.0 reserved_memory to:0]
-$ admin sh -c printf %s "$2" > "$1" sh /sys/class/drm/card1/device/uma/carveout 2
+$ admin sh -c PATH=/usr/bin:/usr/sbin; printf %s "$2" > "$1" sh /sys/class/drm/card1/device/uma/carveout 2
 
 ## graphics.set [id:0000:01:00.0 speed to:fast]
 refused: "fast" is not one of the choices: auto, low, high
@@ -1158,7 +1159,7 @@ $ ddcutil --bus 4 --noverify setvcp 60 0x11
 ## hardware.set_usb [id:1532:00c3 wake to:off]
 changes: Razer DeathAdder V3 Pro, wakes the machine: On → Off
 undo: hardware.set_usb [id:1532:00c3 wake to:on]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/wakeup disabled /sys/bus/usb/devices/1-1.2/power/wakeup disabled
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/wakeup disabled /sys/bus/usb/devices/1-1.2/power/wakeup disabled
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.1532-00c3.wake without Atmos: enabled
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/wakeup}="disabled"
@@ -1166,7 +1167,7 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 ## hardware.set_usb [id:1532:00c3 saving to:on]
 changes: Razer DeathAdder V3 Pro, power saving: Off → On
 undo: hardware.set_usb [id:1532:00c3 saving to:off]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/control auto /sys/bus/usb/devices/1-1.2/power/control auto
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/control auto /sys/bus/usb/devices/1-1.2/power/control auto
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.1532-00c3.saving without Atmos: on
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/control}="auto"
@@ -1174,7 +1175,7 @@ $ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || e
 ## hardware.set_usb [id:0c45:6713 saving to:off]
 changes: Sonix Technology Integrated Camera, power saving: On → Off
 undo: hardware.set_usb [id:0c45:6713 saving to:on]
-$ admin sh -c rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/2-1/power/control on
+$ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/2-1/power/control on
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:usb.0c45-6713.saving without Atmos: auto
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c45", ATTR{idProduct}=="6713", ATTR{power/control}="on"
@@ -1658,17 +1659,17 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup --setenv=ATMOS
   +}
 
 ## displays.set_mode [display:eDP-1 mode:1920x1080@60]
-changes: Built-in display: 2256 × 1504 at 60 Hz → 1920 × 1080 at 60 Hz (on trial)
+changes: Built-in display: 2256x1504@60 → 1920x1080@60, called 2256 × 1504 at 60 Hz → 1920 × 1080 at 60 Hz (on trial)
 undo: displays.set_mode [display:eDP-1 mode:2256x1504@60]
 $ omarchy-hyprland-monitor-resolution --monitor eDP-1 1920x1080@60
 
 ## displays.set_rotation [display:eDP-1 rotation:90]
-changes: Built-in display: 0° → 90° (on trial)
+changes: Built-in display: 0 → 90, called 0° → 90° (on trial)
 undo: displays.set_rotation [display:eDP-1 rotation:0]
 $ omarchy-hyprland-monitor-rotate --monitor eDP-1 90
 
 ## displays.set_scale [display:eDP-1 scale:2]
-changes: Built-in display: 1.57× → 2× (on trial)
+changes: Built-in display: 1.57 → 2, called 1.57× → 2× (on trial)
 undo: displays.set_scale [display:eDP-1 scale:1.57]
 $ omarchy-hyprland-monitor-scaling --monitor eDP-1 2
 
@@ -1956,7 +1957,7 @@ $ pactl set-sink-input-mute 80 0
 refused: Gone isn't playing sound any more
 
 ## audio.test_microphone []
-$ sh -c pw-record --raw --format s16 --rate 48000 --channels 1 - | head -c 288000
+$ sh -c pw-record --raw --format s16 --rate "$1" --channels 1 - | head -c "$2" sh 48000 288000
 $ pw-play --raw --format s16 --rate 48000 --channels 1 -
 
 ## audio.restart []

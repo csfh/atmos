@@ -186,7 +186,7 @@ func tellOthers(same []Row) {
 		var others []string
 		for j, other := range same {
 			if j != i {
-				others = append(others, other["does"].(string))
+				others = append(others, other.Text("does"))
 			}
 		}
 		row["also"] = strings.Join(others, ", ")

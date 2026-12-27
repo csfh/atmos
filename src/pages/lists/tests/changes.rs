@@ -66,6 +66,12 @@ fn what_is_gone_keeps_its_name() {
     assert_eq!(changes(&listed(vec![one]))[0].detail, "Headset → Speakers");
 }
 
+/// With what atmosd calls these values.
+fn called(mut row: Json, was: &str, now: &str) -> Json {
+    (row["was_called"], row["now_called"]) = (json!(was), json!(now));
+    row
+}
+
 #[test]
 fn changes_are_told_in_the_words_of_the_pages() {
     let s = listed(vec![
@@ -76,9 +82,13 @@ fn changes_are_told_in_the_words_of_the_pages() {
         row(5, "agents.connect", "Grok", "On", "Off"),
         row(6, "hooks.set", "font-set.d/20-show.sh", "Off", "On"),
         row(7, "camera.set", "Integrated Camera, zoom", "100%", "150%"),
-        row(8, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "1920 × 1080 at 60 Hz"),
-        row(9, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "3840 × 2160 at 30 Hz"),
-        row(10, "displays.set_rotation", "Dell", "0°", "90°"),
+        called(
+            row(8, "displays.set_mode", "Dell", "3840x2160@60", "1920x1080@60"),
+            "3840 × 2160 at 60 Hz",
+            "1920 × 1080 at 60 Hz",
+        ),
+        row(9, "displays.set_mode", "Dell", "3840x2160@60", "3840x2160@30"),
+        called(row(10, "displays.set_rotation", "Dell", "0", "90"), "0°", "90°"),
         row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"),
         row(12, "gone.setting", "", "1", "2"),
         row(13, "atmos.favorites", "", "sound", "sound bar"),
@@ -181,7 +191,7 @@ fn a_reset_is_told_before_it_is_done() {
     let mut s = AppState::default();
     let plan = json!([
         {"id": "a", "name": "audio.volume", "was": "40", "now": "55", "password": true},
-        {"id": "b", "name": "displays.set_scale", "of": "Dell", "was": "1×", "now": "2×", "why_not": "it isn't connected"},
+        {"id": "b", "name": "displays.set_scale", "of": "Dell", "was": "1", "now": "2", "was_called": "1×", "now_called": "2×", "why_not": "it isn't connected"},
         {"id": "c", "file": "/home/user/.config/hypr/atmos.lua", "does": "remove"},
     ]);
     put(&mut s, Metric::AtmosResetPlan, plan);

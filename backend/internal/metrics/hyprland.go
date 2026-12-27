@@ -189,18 +189,15 @@ func setHyprLine(h *Host, setting, code string) (was string, err error) {
 		if text == "" {
 			text = hyprHeader
 		}
-		lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-		at := slices.IndexFunc(lines, func(l string) bool { return strings.HasSuffix(l, hyprMark+setting) })
-		if at >= 0 {
-			was = strings.TrimSuffix(lines[at], hyprMark+setting)
-			lines = slices.Delete(lines, at, at+1)
-		} else {
-			at = len(lines)
-		}
+		lines, line := linesOf(text), ""
 		if code != "" {
-			lines = slices.Insert(lines, at, code+hyprMark+setting)
+			line = code + hyprMark + setting
 		}
-		return strings.Join(gapsRemovable(lines), "\n") + "\n", nil
+		sets := func(l string) bool { return strings.HasSuffix(l, hyprMark+setting) }
+		if at := slices.IndexFunc(lines, sets); at >= 0 {
+			was = strings.TrimSuffix(lines[at], hyprMark+setting)
+		}
+		return fileOf(gapsRemovable(withLine(lines, sets, line))), nil
 	})
 	return was, err
 }
@@ -234,13 +231,13 @@ func Mend(h *Host) (string, error) {
 		if text == "" {
 			return "", nil
 		}
-		was := strings.TrimRight(text, "\n")
-		now := strings.Join(gapsRemovable(strings.Split(was, "\n")), "\n")
-		if now == was {
+		lines := linesOf(text)
+		now := gapsRemovable(slices.Clone(lines))
+		if slices.Equal(now, lines) {
 			return text, nil
 		}
 		said = "Updated ~/" + hyprFile + ", so that Omarchy's shortcut removes window gaps."
-		return now + "\n", nil
+		return fileOf(now), nil
 	})
 	return said, err
 }

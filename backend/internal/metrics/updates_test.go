@@ -34,7 +34,7 @@ func TestLookedForUpdates(t *testing.T) {
 		{"online", after, false, 0, nil, 1},
 	} {
 		l.at, looks, fails = l.at.Add(-c.age), 0, c.fails
-		out, err := l.get(c.packages, c.again, look)
+		out, err := l.get("/", c.packages, c.again, look)
 		if looks != c.looks || err != c.fails || (err == nil && out != "found") {
 			t.Errorf("%s: %q, %v after %d looks", c.name, out, err, looks)
 		}

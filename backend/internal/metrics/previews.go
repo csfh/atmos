@@ -36,7 +36,7 @@ func newPreviewer(h *Host) previewer { return previewer{h, time.Now()} }
 // of is a small picture of a file, or "" while there is none.
 func (p previewer) of(file string) string {
 	small, err := previewOf(p.h, file)
-	if errors.Is(err, os.ErrNotExist) && small != "" && !p.h.Pretending() && time.Since(p.start) < previewing {
+	if errors.Is(err, os.ErrNotExist) && small != "" && time.Since(p.start) < previewing {
 		err = makePreview(p.h, file, file, small)
 		tidyPreviews(p.h.Path(p.h.Home(previews)), p.h.Now)
 	}

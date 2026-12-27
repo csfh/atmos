@@ -38,7 +38,6 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
         };
         let set_mode =
             |display: &str, mode: &str| Call::new(Action::DisplaysSetMode).with("display", display).with("mode", mode);
-        let words = |all: &str, name: fn(&str) -> String| all.split(' ').map(|v| Offered::new(v, name(v))).collect();
         entry
             .pick(pick("Resolution", r.mode.clone(), sizes(&r.mode, &r.modes), set_mode))
             .pick(pick("Refresh rate", r.mode.clone(), rates(&r.mode, &r.modes), set_mode))
@@ -48,7 +47,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
             .pick(pick(
                 "Rotation",
                 r.rotation,
-                words("0 90 180 270", |v| if v == "0" { "None".into() } else { format!("{v}°") }),
+                ["0", "90", "180", "270"].map(|turn| Offered::new(turn, turn_name(turn))).into(),
                 |display, rotation| {
                     Call::new(Action::DisplaysSetRotation).with("display", display).with("rotation", rotation)
                 },
@@ -58,12 +57,21 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
 }
 
 /// The size and the rate of `6016x3384@60`.
-fn halves(mode: &str) -> (&str, &str) {
+pub(super) fn halves(mode: &str) -> (&str, &str) {
     mode.split_once('@').unwrap_or((mode, ""))
 }
 
 fn size_name(size: &str) -> String {
     size.replace('x', " × ")
+}
+
+pub(super) fn rate_name(rate: &str) -> String {
+    format!("{rate} Hz")
+}
+
+/// What a rotation is called, by its degrees.
+pub(super) fn turn_name(degrees: &str) -> String {
+    if degrees == "0" { "None".into() } else { format!("{degrees}°") }
 }
 
 /// Each size that a display offers, once, as a television has a dozen rates for the same. Another one comes
@@ -85,7 +93,7 @@ fn sizes(now: &str, modes: &str) -> Vec<Offered> {
 /// The rates that a display has for the size it shows now.
 fn rates(now: &str, modes: &str) -> Vec<Offered> {
     let same = modes.split(' ').filter(|mode| halves(mode).0 == halves(now).0);
-    same.map(|mode| Offered::new(mode, format!("{} Hz", halves(mode).1))).collect()
+    same.map(|mode| Offered::new(mode, rate_name(halves(mode).1))).collect()
 }
 
 /// The scales of a display, each with how much fits on it: as much as on one with so many pixels at 1×.

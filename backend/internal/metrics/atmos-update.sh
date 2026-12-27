@@ -2,11 +2,48 @@
 # Written by Atmos.
 #
 # Updates Omarchy by itself, every night. atmos-update.service runs this, as you where it says
-# ready and update, and as root where it says allow and revoke. "remove" takes it all away again.
+# ready and update, and as root where it says allow and revoke. "install" sets that up for a user, and "remove"
+# takes it all away again.
 
 rule=/etc/sudoers.d/zz-atmos-update
+units=/etc/systemd/system
 
 case ${1:-} in
+install)
+  set -e
+  getent group atmos-update >/dev/null || groupadd --system atmos-update
+  cat >"$units/atmos-update.service" <<UNIT
+# Written by Atmos.
+[Unit]
+Description=Update Omarchy by itself
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=$2
+SupplementaryGroups=atmos-update
+ExecCondition=$0 ready
+ExecStartPre=+$0 allow
+ExecStart=$0 update
+ExecStopPost=+$0 revoke
+UNIT
+  cat >"$units/atmos-update.timer" <<UNIT
+# Written by Atmos.
+[Unit]
+Description=Update Omarchy every night
+
+[Timer]
+OnCalendar=*-*-* 04:00
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  chmod 644 "$units"/atmos-update.{service,timer}
+  systemctl daemon-reload
+  systemctl enable --now --quiet atmos-update.timer
+  ;;
 ready)
   # The update needs the desktop, enough power to finish and the network. Any of them may come
   # later in the day.
@@ -48,14 +85,14 @@ remove)
   fi
   systemctl disable --now --quiet atmos-update.timer
   systemctl stop --quiet atmos-update.service
-  rm -f "$rule" /etc/systemd/system/atmos-update.{service,timer} "$0"
+  rm -f "$rule" "$units"/atmos-update.{service,timer} "$0"
   systemctl daemon-reload
   systemctl reset-failed --quiet atmos-update.service 2>/dev/null
   groupdel atmos-update 2>/dev/null
   exit 0
   ;;
 *)
-  echo "Usage: $0 ready|allow|update|revoke|remove" >&2
+  echo "Usage: $0 install USER|ready|allow|update|revoke|remove" >&2
   exit 2
   ;;
 esac

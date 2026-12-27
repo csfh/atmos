@@ -163,6 +163,13 @@ func memoryLimits(h *Host) ([]Option, error) {
 	return all, err
 }
 
+const (
+	// limitInGroup gets what omarchy-boot-cmdline takes.
+	limitInGroup = `omarchy-boot-cmdline "$@" && omarchy-boot-rebuild`
+	// limitInFile gets a file, and what the limit in it becomes, where \1 is the space before it.
+	limitInFile = `sed -i -E "s/( ?)ttm\.pages_limit=[0-9]+/$2/g" "$1" && omarchy-boot-rebuild`
+)
+
 // setMemoryLimit changes the line that has it, wherever that is, as the last one counts. It takes a while: the boot
 // images have the kernel's options in them.
 func setMemoryLimit(h *Host, to string) error {
@@ -179,22 +186,18 @@ func setMemoryLimit(h *Host, to string) error {
 		pages = limitName + "=" + strconv.FormatFloat(math.Round(gb*gibibyte/pageSize), 'f', 0, 64)
 	}
 	ours := limineParts + limitGroup + ".conf"
-	change := ""
+	elsewhere := file != "" && file != ours
 	switch {
 	case file == "" && pages == "":
 		return nil
-	case file == "" || file == ours:
-		change = "omarchy-boot-cmdline unset " + limitGroup
-		if pages != "" {
-			change = "omarchy-boot-cmdline set " + limitGroup + " " + pages
-		}
-	default:
-		change = `sed -i -E 's/ ?ttm\.pages_limit=[0-9]+//g' ` + file
-		if pages != "" {
-			change = `sed -i -E 's/ttm\.pages_limit=[0-9]+/` + pages + `/g' ` + file
-		}
+	case elsewhere && pages == "":
+		return asRoot(h, limitInFile, "", file, "")
+	case elsewhere:
+		return asRoot(h, limitInFile, "", file, `\1`+pages)
+	case pages == "":
+		return asRoot(h, limitInGroup, "", "unset", limitGroup)
 	}
-	return h.Admin("sh", "-c", "PATH=/usr/bin:/usr/sbin && "+change+" && omarchy-boot-rebuild")
+	return asRoot(h, limitInGroup, "", "set", limitGroup, pages)
 }
 
 const (
@@ -310,10 +313,8 @@ func setDesktopCard(h *Host, to string) error {
 		for i, r := range rules {
 			text = withRule(text, fmt.Sprintf("graphics.name%d", i), "none", "named", r)
 		}
-		if _, err := h.Do(Do{
-			Name: "sh", Args: []string{"-c", "cat > " + deviceRules + " && chmod 644 " + deviceRules + " && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm"},
-			Input: text, Admin: true,
-		}); err != nil {
+		const andName = ` && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm`
+		if err := asRoot(h, writeFile+andName, text, deviceRules); err != nil {
 			return err
 		}
 	}
@@ -481,7 +482,7 @@ func (c card) memory(h *Host) []control {
 		name: reservedMemory, label: "Reserved memory", now: now, options: all,
 		about: "Most games need little. Changes apply after a restart.",
 		write: func(h *Host, to string) error {
-			return h.Admin("sh", "-c", `printf %s "$2" > "$1"`, "sh", c.dir+"/uma/carveout", to)
+			return asRoot(h, `printf %s "$2" > "$1"`, "", c.dir+"/uma/carveout", to)
 		},
 	}}
 }

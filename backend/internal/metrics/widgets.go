@@ -149,10 +149,10 @@ func widgets(h *Host) ([]Row, error) {
 		rows = append(rows, Row{"id": p.ID, "name": p.Name, "about": about, "replaces": replaces, "on": on(p.ID), "section": is.Section, "at": float64(is.Index), "own": p.isOwn(h)})
 	}
 	slices.SortFunc(rows, func(a, b Row) int {
-		if d := strings.Compare(strings.ToLower(a["name"].(string)), strings.ToLower(b["name"].(string))); d != 0 {
+		if d := strings.Compare(strings.ToLower(a.Text("name")), strings.ToLower(b.Text("name"))); d != 0 {
 			return d
 		}
-		return strings.Compare(a["id"].(string), b["id"].(string))
+		return strings.Compare(a.Text("id"), b.Text("id"))
 	})
 	return rows, nil
 }

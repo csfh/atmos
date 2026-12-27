@@ -143,7 +143,7 @@ func listening(h *Host) ([]Row, error) {
 		}
 	}
 	slices.SortFunc(rows, func(a, b Row) int {
-		return cmp.Or(cmp.Compare(a["port"].(float64), b["port"].(float64)), strings.Compare(a["id"].(string), b["id"].(string)))
+		return cmp.Or(cmp.Compare(a.Number("port"), b.Number("port")), strings.Compare(a.Text("id"), b.Text("id")))
 	})
 	return rows, nil
 }

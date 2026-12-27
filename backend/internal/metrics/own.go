@@ -132,7 +132,7 @@ func ignoredProblems(h *Host) ([]string, error) {
 // problemKey is what a problem is ignored by. Something else that is wrong with the same thing is another one, and so
 // is a disk with next to nothing left, which was only getting full before.
 func problemKey(problem Row) string {
-	name, reason := problem["name"].(string), problem["reason"].(string)
+	name, reason := problem.Text("name"), problem.Text("reason")
 	// Hyprland's complaints that name no file are numbered as they come.
 	if place, ok := strings.CutPrefix(name, "Hyprland "); ok {
 		if _, err := strconv.Atoi(place); err == nil {

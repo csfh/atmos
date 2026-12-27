@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -96,13 +97,13 @@ const (
 
 // setKernel changes a kernel setting now and for the next start.
 func setKernel(h *Host, file, value string) error {
-	return writeKernel(h, file, value, "sysctl -q -p "+kernelFile)
+	return writeKernel(h, file, value, `sysctl -q -p "$1"`)
 }
 
 // unsetKernel leaves a kernel setting to the other files again. One of theirs may be for something
 // that this machine doesn't have, which is not what was asked for.
 func unsetKernel(h *Host, file string) error {
-	return writeKernel(h, file, "", "{ sysctl -q --system || :; }")
+	return writeKernel(h, file, "", `{ sysctl -q --system || :; }`)
 }
 
 // kernelText is what Atmos has set, from the early file until there is the other.
@@ -119,24 +120,17 @@ func writeKernel(h *Host, file, value, load string) error {
 	if err != nil {
 		return err
 	}
-	// One command, so one password: write the file, then load it. The text goes in as input.
-	_, err = h.Do(Do{
-		Name: "sh", Args: []string{"-c", "cat > " + kernelFile + " && chmod 644 " + kernelFile + " && rm -f " + kernelEarly + " && " + load},
-		Input: withKernelLine(text, strings.ReplaceAll(file, "/", "."), value), Admin: true,
-	})
-	return err
+	return asRoot(h, writeFile+` && rm -f "$2" && `+load, withKernelLine(text, strings.ReplaceAll(file, "/", "."), value), kernelFile, kernelEarly)
 }
 
 // withKernelLine is the text of the file with another value for a setting, or without it for "".
 func withKernelLine(text, key, value string) string {
-	lines := []string{"# Written by Atmos."}
-	for l := range strings.Lines(text) {
-		if name, _, ok := strings.Cut(l, "="); ok && strings.TrimSpace(name) != key {
-			lines = append(lines, strings.TrimSpace(l))
-		}
-	}
+	const header = "# Written by Atmos."
+	keyOf := func(l string) string { name, _, _ := strings.Cut(l, "="); return strings.TrimSpace(name) }
+	lines := slices.DeleteFunc(linesOf(text), func(l string) bool { return !strings.Contains(l, "=") })
+	line := ""
 	if value != "" {
-		lines = append(lines, key+" = "+value)
+		line = key + " = " + value
 	}
-	return strings.Join(lines, "\n") + "\n"
+	return fileOf(append([]string{header}, withLine(lines, func(l string) bool { return keyOf(l) == key }, line)...))
 }

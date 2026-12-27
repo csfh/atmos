@@ -66,8 +66,8 @@ mod tests {
         assert_eq!(step(theme), "set appearance.theme back from gruvbox to nord");
         let shortcut = json!({"id": "keys", "name": "keys.add_shortcut", "of": "Paint"});
         assert_eq!(step(shortcut), "undo keys.add_shortcut Paint");
-        let gone = json!({"id": "scale", "name": "displays.set_scale", "of": "Dell", "was": "1×", "now": "2×", "why_not": "it is not connected"});
-        assert_eq!(step(gone), "not set displays.set_scale Dell back from 2× to 1×: it is not connected");
+        let gone = json!({"id": "scale", "name": "displays.set_scale", "of": "Dell", "was": "1", "now": "2", "why_not": "it is not connected"});
+        assert_eq!(step(gone), "not set displays.set_scale Dell back from 2 to 1: it is not connected");
         let file = json!({"id": "/etc/a", "file": "/etc/a", "does": "remove", "password": true});
         assert_eq!(step(file), "remove /etc/a, which asks for your password");
     }

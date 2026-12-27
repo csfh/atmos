@@ -60,13 +60,13 @@ func init() {
 		// It is in memory only. What records doesn't end well by itself, so the shell takes as much as
 		// is needed.
 		said, err := h.Do(Do{
-			Name: "sh", Args: []string{"-c", fmt.Sprintf("pw-record --raw --format s16 --rate %d --channels 1 - | head -c %d", testRate, saidLong)},
+			Name: "sh", Args: []string{"-c", `pw-record --raw --format s16 --rate "$1" --channels 1 - | head -c "$2"`, "sh", strconv.Itoa(testRate), strconv.Itoa(saidLong)},
 			Within: 8 * time.Second,
 		})
 		if err != nil {
 			return "", errors.New("no sound came from the microphone")
 		}
-		if err := audible(said); err != nil && !h.Pretending() {
+		if err := h.Check(func(*Host) error { return audible(said) }); err != nil {
 			return "", err
 		}
 		return "", play(h, 1, said)

@@ -187,7 +187,7 @@ fn everything_can_be_undone() {
         {"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox", "was_called": "Nord", "now_called": "Gruvbox"},
         {"id": "keys.add_shortcut 1", "name": "keys.add_shortcut", "of": "Paint", "password": true},
         {"id": "/home/user/.config/hypr/atmos.lua", "file": "/home/user/.config/hypr/atmos.lua", "does": "remove"},
-        {"id": "x", "name": "displays.set_scale", "of": "Dell", "item": "DP-2", "was": "1×", "now": "2×", "why_not": "it isn't connected"},
+        {"id": "x", "name": "displays.set_scale", "of": "Dell", "item": "DP-2", "was": "1", "now": "2", "was_called": "1×", "now_called": "2×", "why_not": "it isn't connected"},
     ]});
     s.metrics.put(Metric::AtmosResetPlan, serde_json::from_value(plan).unwrap());
     let mut rt = app(s, (1040.0, 1800.0));

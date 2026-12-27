@@ -57,6 +57,9 @@ func toldOf(does metric.Effect) string {
 	if does.Was != "" || does.Now != "" {
 		said += ": " + does.Was + " → " + does.Now
 	}
+	if does.Called != nil {
+		said += ", called " + does.Called(does.Was) + " → " + does.Called(does.Now)
+	}
 	if does.Trial {
 		said += " (on trial)"
 	}
@@ -177,7 +180,7 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 
 func TestOneKernelLineChanges(t *testing.T) {
 	had := "# Written by Atmos.\nvm.swappiness = 10\nvm.dirty_ratio = 5\n"
-	want := "# Written by Atmos.\nvm.dirty_ratio = 5\nvm.swappiness = 20\n"
+	want := "# Written by Atmos.\nvm.swappiness = 20\nvm.dirty_ratio = 5\n"
 	if got := withKernelLine(had, "vm.swappiness", "20"); got != want {
 		t.Errorf("got %q", got)
 	}
@@ -213,7 +216,7 @@ func TestKernelFileMoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	did := strings.Join(h.Did(), "\n")
-	if !strings.Contains(did, "rm -f "+kernelEarly) {
+	if !strings.Contains(did, `rm -f "$2"`) || !strings.HasSuffix(did, " "+kernelFile+" "+kernelEarly+"\n  < # Written by Atmos.\n  < vm.swappiness = 10\n  < vm.vfs_cache_pressure = 50") {
 		t.Errorf("the early one stays: %s", did)
 	}
 }
@@ -311,11 +314,11 @@ func TestTwinDisplaysAreToldApart(t *testing.T) {
 		action string
 		given  args
 	}{
-		"Dell U2720Q (DP-2): 1.5× → 2× (on trial)": {"displays.set_scale", args{"display": "DP-2", "scale": "2"}},
-		"Dell U2720Q (DP-1):  → 40%":               {"displays.set_brightness", args{"display": "DP-1", "brightness": 40.0}},
-		"Built-in display:  → 40%":                 {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
-		"DP-9:  → 40%":                             {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
-		"Workspace 3:  → Dell U2720Q (DP-2)":       {"workspaces.assign", args{"workspace": "3", "display": "DP-2", "persistent": false}},
+		"Dell U2720Q (DP-2): 1.5 → 2, called 1.5× → 2× (on trial)": {"displays.set_scale", args{"display": "DP-2", "scale": "2"}},
+		"Dell U2720Q (DP-1):  → 40%":                               {"displays.set_brightness", args{"display": "DP-1", "brightness": 40.0}},
+		"Built-in display:  → 40%":                                 {"displays.set_brightness", args{"display": "eDP-1", "brightness": 40.0}},
+		"DP-9:  → 40%":                                             {"displays.set_brightness", args{"display": "DP-9", "brightness": 40.0}},
+		"Workspace 3:  → Dell U2720Q (DP-2)":                       {"workspaces.assign", args{"workspace": "3", "display": "DP-2", "persistent": false}},
 	} {
 		if does, _, _ := effect(h, c.action, c.given); toldOf(does) != want {
 			t.Errorf("%q, not %q", toldOf(does), want)

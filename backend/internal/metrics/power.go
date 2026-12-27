@@ -105,12 +105,10 @@ func init() {
 			return v != 0, err
 		},
 		Write: func(h *Host, on bool) error {
-			// On is how it starts by itself.
-			keep := "rm -f " + boostRule
-			if !on {
-				keep = "printf '# Written by Atmos.\\nw " + boostFile + " - - - - 0\\n' > " + boostRule
+			if on { // as it starts by itself
+				return asRoot(h, `echo 1 > "$2" && rm -f "$1"`, "", boostRule, boostFile)
 			}
-			return h.Admin("sh", "-c", "echo "+either(on, "1", "0")+" > "+boostFile+" && "+keep)
+			return asRoot(h, `echo 0 > "$2" && `+writeFile, "# Written by Atmos.\nw "+boostFile+" - - - - 0\n", boostRule, boostFile)
 		},
 	})
 	Register(Choice{

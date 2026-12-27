@@ -50,8 +50,7 @@ func init() {
 		}, Run: addHook})
 	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Changes: named(func(h *Host, a Args) string {
 		hook, _ := findHook(h, a.Text("path"))
-		name, _ := hook["name"].(string)
-		return name
+		return hook.Text("name")
 	}), Run: func(h *Host, a Args) (string, error) {
 		file, err := hookGiven(h, a)
 		if err != nil {

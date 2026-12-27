@@ -34,7 +34,7 @@ func init() {
 		Changes: func(h *Host, a Args) (Effect, error) {
 			starting, err := startupApps(h)
 			all, _ := installedApps(h)
-			on, _ := rowOf(starting, "id", a.Text("id"))["on"].(bool)
+			on := rowOf(starting, "id", a.Text("id")).Flag("on")
 			return turned("apps.set_startup", called(append(starting, all...), "id", a.Text("id")), on, err == nil, a), nil
 		}})
 }

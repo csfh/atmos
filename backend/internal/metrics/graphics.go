@@ -55,7 +55,7 @@ func cardName(h *Host, dir, fallback string) string {
 	}
 	for _, g := range graphics(h) {
 		if g["address"] == filepath.Base(device) {
-			return g["name"].(string)
+			return g.Text("name")
 		}
 	}
 	return fallback

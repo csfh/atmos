@@ -27,7 +27,7 @@ func tomlValue(text, section, key string) (string, bool) {
 // value stays.
 func withTomlValue(text, section, key, value string) string {
 	entry := key + " = " + value
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	lines := linesOf(text)
 	inside, after := false, -1
 	for i, l := range lines {
 		l = strings.TrimSpace(l)
@@ -44,17 +44,15 @@ func withTomlValue(text, section, key, value string) string {
 			if noted {
 				lines[i] += had[len(strings.TrimRight(had, " \t")):] + " #" + note
 			}
-			return strings.Join(lines, "\n") + "\n"
+			return fileOf(lines)
 		}
 		after = i + 1
 	}
 	if after < 0 {
-		if text != "" {
+		if len(lines) > 0 {
 			lines = append(lines, "")
-		} else {
-			lines = nil
 		}
-		return strings.Join(append(lines, "["+section+"]", entry), "\n") + "\n"
+		return fileOf(append(lines, "["+section+"]", entry))
 	}
-	return strings.Join(slices.Insert(lines, after, entry), "\n") + "\n"
+	return fileOf(slices.Insert(lines, after, entry))
 }

@@ -151,7 +151,7 @@ func workspaceRule(h *Host, workspace string) (Effect, error) {
 	does := Effect{Of: "Workspace " + workspace, Undo: Back("workspaces.release", Args{"workspace": workspace})}
 	rows, err := workspaceRules(h)
 	if rule := rowOf(rows, "workspace", workspace); rule["removable"] == true {
-		display, _ := rule["display"].(string)
+		display := rule.Text("display")
 		does.Was = ruleWords(h, display, rule["persistent"] == true)
 		does.Undo = Back("workspaces.assign", Args{"workspace": workspace, "display": display, "persistent": rule["persistent"]})
 	}

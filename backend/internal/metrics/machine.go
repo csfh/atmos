@@ -17,6 +17,9 @@ const (
 	snapperOf  = "/etc/snapper/configs/root"
 )
 
+// setMenuTime gets the file and the seconds, and then where it says whether Limine checks that file.
+const setMenuTime = `if grep -q "^timeout:" "$1"; then sed -i "s/^timeout:.*/timeout: $2/" "$1"; else sed -i "1i timeout: $2" "$1"; fi && if grep -qsE '^ENABLE_ENROLL_LIMINE_CONFIG="?yes' "$3" "$4"*.conf; then limine-enroll-config; fi`
+
 func init() {
 	Register(Choice{
 		Name: "startup.kernel", On: Every(time.Minute), Keep: NoHistory,
@@ -65,9 +68,7 @@ func init() {
 		},
 		// Limine may check that nobody has changed its file, and then has to be told that it was meant.
 		Write: func(h *Host, seconds float64) error {
-			to := "timeout: " + luaValue(seconds)
-			return h.Admin("sh", "-c", "PATH=/usr/bin:/usr/sbin; if grep -qE '^timeout:' "+limineFile+"; then sed -i -E 's/^timeout:.*/"+to+"/' "+limineFile+
-				"; else sed -i '1i "+to+"' "+limineFile+"; fi && if grep -qsE '^ENABLE_ENROLL_LIMINE_CONFIG=\"?yes' "+limineMain+" "+limineParts+"*.conf; then limine-enroll-config; fi")
+			return asRoot(h, setMenuTime, "", limineFile, luaValue(seconds), limineMain, limineParts)
 		},
 	})
 	Register(Level{

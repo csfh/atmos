@@ -109,6 +109,9 @@ func (does Effect) made(a Action, args Args) *made {
 	if does.Now != "" {
 		c.Now = &does.Now
 	}
+	if does.Called != nil {
+		c.WasCalled, c.NowCalled = does.Called(does.Was), does.Called(does.Now)
+	}
 	if does.Undo != nil {
 		c.Undo = []Step{*does.Undo}
 	}

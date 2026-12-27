@@ -61,10 +61,10 @@ func init() {
 		}
 		Offer(Action{Name: "bluetooth." + verb, Queue: "bluetooth", Takes: []Column{TextColumn("address")}, Changes: changes, Run: func(h *Host, a Args) (string, error) {
 			_, err := h.Do(Do{Name: "omarchy-bluetooth-device", Args: []string{verb, a.Text("address")}, Within: time.Minute})
-			if err != nil || h.Pretending() {
+			if err != nil {
 				return "", err
 			}
-			return "", bluetoothDid(h.Fresh(), verb, a.Text("address"))
+			return "", h.Check(func(h *Host) error { return bluetoothDid(h, verb, a.Text("address")) })
 		}})
 	}
 }
@@ -78,10 +78,7 @@ func bluetoothName(h *Host, a Args) string {
 
 // called is the name of the row with this key, or the key when there is none.
 func called(rows []Row, column, key string) string {
-	if name, _ := rowOf(rows, column, key)["name"].(string); name != "" {
-		return name
-	}
-	return key
+	return cmp.Or(rowOf(rows, column, key).Text("name"), key)
 }
 
 // bluetoothDid checks what the command does not say: it ends well either way.
@@ -163,8 +160,7 @@ func bluetoothKind(device map[string]any) string {
 func sortRows(rows []Row, columns ...string) {
 	slices.SortFunc(rows, func(a, b Row) int {
 		for _, column := range columns {
-			x, _ := a[column].(string)
-			y, _ := b[column].(string)
+			x, y := a.Text(column), b.Text(column)
 			if c := cmp.Or(cmp.Compare(strings.ToLower(x), strings.ToLower(y)), cmp.Compare(x, y)); c != 0 {
 				return c
 			}

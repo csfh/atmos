@@ -158,17 +158,14 @@ type unitFiles struct {
 var servicesInstalled = map[bool]*unitFiles{false: {}, true: {}}
 
 // files are the installed services. Without folders to look at, they are not kept.
-func (u *unitFiles) files(now time.Time, folders func() ([]string, error), ask func() ([]unitFile, error)) ([]unitFile, error) {
+func (u *unitFiles) files(now time.Time, folders func() []string, ask func() ([]unitFile, error)) ([]unitFile, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if age := now.Sub(u.asked); len(u.dirs) > 0 && age >= 0 && age < 5*time.Minute && u.stamp == stampOf(u.dirs) {
 		return u.known, nil
 	}
 	u.dirs = nil
-	dirs, err := folders()
-	if err != nil {
-		return nil, err
-	}
+	dirs := folders()
 	// Before it is asked: what changes while systemd is reading is noticed the next time.
 	stamp := stampOf(dirs)
 	known, err := ask()
@@ -210,16 +207,13 @@ func services(h *Host, user bool) ([]Row, error) {
 	if err := ask(&units, "list-units", "--type=service", "--all"); err != nil {
 		return nil, err
 	}
-	files, err := servicesInstalled[user].files(h.Now, func() ([]string, error) {
-		if h.Pretending() {
-			return nil, nil
-		}
+	files, err := servicesInstalled[user].files(h.Now, func() []string {
 		which := []string{"show", "--property=UnitPath", "--value"}
 		if user {
 			which = append([]string{"--user"}, which...)
 		}
-		said, err := h.Command("systemctl", which...)
-		return strings.Fields(said), err
+		said, _ := h.Command("systemctl", which...)
+		return strings.Fields(said)
 	}, func() (files []unitFile, err error) {
 		err = ask(&files, "list-unit-files", "--type=service")
 		return files, err

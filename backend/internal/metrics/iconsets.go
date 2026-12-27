@@ -88,7 +88,7 @@ func drawnBySet(h *Host, set string, apps []string, colors string) map[string]st
 			}
 		}
 	}
-	if len(templates) == 0 || h.Pretending() {
+	if len(templates) == 0 {
 		return drawn
 	}
 	// Without them an app shows what it brings.

@@ -94,7 +94,7 @@ fn the_command_line_undoes_what_was_changed() {
     fs::create_dir_all(&effect).unwrap();
     fs::write(effect.join("hyprland.json"), scaled).unwrap();
     let tried = atmos("run displays.set_scale display=eDP-1 scale=2");
-    assert!(tried.starts_with("displays.set_scale Built-in display: 1.57× → 2×\n"), "{tried}");
+    assert!(tried.starts_with("displays.set_scale Built-in display: 1.57 → 2\n"), "{tried}");
     let id = tried.split("atmos keep ").nth(1).unwrap_or_else(|| panic!("{tried}")).trim();
     assert!(!atmos(&format!("keep {id}")).contains("atmos keep"));
     assert!(!refused("keep").is_empty(), "nothing is on trial any more");

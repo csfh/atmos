@@ -131,7 +131,7 @@ var dockerBridge = regexp.MustCompile(`^br-([0-9a-f]{12})$`)
 // starts it when it is asked, so it is asked only while it runs. The address is given, as the user's
 // settings can lead to the Docker of another machine.
 func nameDockerNetworks(h *Host, rows []Row) {
-	isDocker := func(row Row) bool { return dockerBridge.MatchString(row["name"].(string)) }
+	isDocker := func(row Row) bool { return dockerBridge.MatchString(row.Text("name")) }
 	if !slices.ContainsFunc(rows, isDocker) {
 		return
 	}
@@ -149,7 +149,7 @@ func nameDockerNetworks(h *Host, rows []Row) {
 		names["br-"+id] = name
 	}
 	for _, row := range rows {
-		if name := names[row["name"].(string)]; name != "" {
+		if name := names[row.Text("name")]; name != "" {
 			row["network"] = name
 		}
 	}

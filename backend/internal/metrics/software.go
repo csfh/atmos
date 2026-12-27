@@ -87,7 +87,7 @@ func packages(h *Host) ([]Row, error) {
 		if row["name"] == "" {
 			continue
 		}
-		if slices.Contains(elsewhere, row["name"].(string)) {
+		if slices.Contains(elsewhere, row.Text("name")) {
 			row["source"] = "Built or AUR"
 		}
 		rows = append(rows, row)
@@ -139,16 +139,17 @@ type looked struct {
 	out        string
 	at         time.Time // as the clock on the wall has it, which goes on while the machine sleeps
 	packages   time.Time
+	machine    string
 }
 
 const lookedFor = 10 * time.Minute
 
 // get looks if nobody has lately, or again is set. Packages is when the installed ones last changed.
-func (l *looked) get(packages time.Time, again bool, look func() (string, error)) (string, error) {
+func (l *looked) get(machine string, packages time.Time, again bool, look func() (string, error)) (string, error) {
 	l.Lock()
 	defer l.Unlock()
 	age := time.Now().Round(0).Sub(l.at)
-	if !again && age >= 0 && age < lookedFor && packages.Equal(l.packages) {
+	if !again && age >= 0 && age < lookedFor && machine == l.machine && packages.Equal(l.packages) {
 		return l.out, nil
 	}
 	out, err := look()
@@ -156,7 +157,7 @@ func (l *looked) get(packages time.Time, again bool, look func() (string, error)
 		l.at = time.Time{}
 		return "", err
 	}
-	l.out, l.at, l.packages = out, time.Now().Round(0), packages
+	l.out, l.at, l.packages, l.machine = out, time.Now().Round(0), packages, machine
 	return out, nil
 }
 
@@ -172,13 +173,13 @@ func updates(h *Host, again bool) ([]Row, error) {
 	if info, err := os.Stat(h.Path(packageFolder)); err == nil {
 		changed = info.ModTime()
 	}
-	out, err := lastLooked.get(changed, again || h.Pretending(), look)
+	out, err := lastLooked.get(h.Path("/"), changed, again, look)
 	if err != nil {
 		return nil, notLooked(err)
 	}
 	rows := listed(out, restarters(h))
 	for _, row := range rows {
-		if about := packageAbout(h, row["name"].(string), row["version"].(string)); about != "" {
+		if about := packageAbout(h, row.Text("name"), row.Text("version")); about != "" {
 			row["about"] = about
 		}
 	}

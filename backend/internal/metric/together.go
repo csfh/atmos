@@ -33,7 +33,9 @@ func (h *Host) Takes(name string, value any) bool {
 	return err == nil
 }
 
-// Change sets another metric. It is a part of what the action does that calls it, so it isn't a change of its own.
+// Change sets another metric. It is a part of what the action does that calls it, so it isn't a change of its own. Such an
+// action tells its Settings, so that each of them is undone by itself. Undoing holds what it changes, and if it ran the
+// action again that would wait for it forever.
 func (h *Host) Change(name string, value any) error {
 	all := registered
 	if h.engine != nil {

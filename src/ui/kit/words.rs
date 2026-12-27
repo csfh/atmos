@@ -4,7 +4,7 @@ use rune::text::RichLayoutOptions;
 use rune::tok::TextStyle;
 use rune::{El, el, text};
 
-use crate::paths::UNIT;
+use crate::phrases::bare;
 use crate::theme::{Paint, type_};
 
 /// Keeps the last two words of a sentence together, so that where it wraps, no word is left alone on
@@ -149,57 +149,10 @@ pub fn prose_to_copy(words: &str) -> El {
     text(bare(words)).spans(spans)
 }
 
-/// What [`prose`] is given, for where there is only one kind of letters. One backtick that has no other
-/// half is meant to be there.
-pub fn bare(words: &str) -> String {
-    if words.matches('`').count().is_multiple_of(2) { words.replace('`', "") } else { words.into() }
-}
-
-/// What atmosd says went wrong, as a sentence of its own. It writes its reasons to follow a colon.
-pub fn sentence(reason: &str) -> String {
-    let said = capital(reason.trim_end());
-    if said.is_empty() || said.ends_with(['.', '!', '?', '…', ':']) { said } else { said + "." }
-}
-
 /// Has `e`, which says `words`, on one line that is cut off where there is no room. A single name,
 /// such as of a package or a file, is cut in its middle: many begin alike, and differ in how they end.
 pub fn one_line(e: El, words: &str) -> El {
     if words.contains(char::is_whitespace) { e.truncate() } else { e.truncate_middle() }
-}
-
-/// With a capital to begin with.
-pub fn capital(reason: &str) -> String {
-    let first = reason.split(' ').next().unwrap_or_default();
-    let mut rest = reason.chars();
-    match rest.next() {
-        // Not the name of a program or a file.
-        Some(_) if first == UNIT => reason.to_string(),
-        Some(c) if first.chars().all(|c| c.is_alphabetic() || c == '\'') => c.to_uppercase().chain(rest).collect(),
-        _ => reason.to_string(),
-    }
-}
-
-/// A label within a sentence: "Copy kernel version", but "Copy IP address" and "Copy Omarchy version".
-pub fn mid_sentence(label: &str) -> String {
-    const NAMES: [&str; 9] = ["Atmos", "Bluetooth", "Caps", "Docker", "Git", "Hyprland", "Linux", "Num", "Omarchy"];
-    if ["Do Not Disturb", "Secure Boot"].iter().any(|name| label.starts_with(name)) {
-        return label.to_string();
-    }
-    let first = label.split(' ').next().unwrap_or_default();
-    let mut letters = label.chars();
-    match letters.next() {
-        Some(c) if !NAMES.contains(&first) && !first.chars().skip(1).any(char::is_uppercase) => {
-            c.to_lowercase().chain(letters).collect()
-        }
-        _ => label.to_string(),
-    }
-}
-
-/// What to do about an empty field: "Enter a name", but "Enter the keys".
-pub fn missing(label: &str) -> String {
-    let many = label.ends_with('s') && !label.ends_with("ss");
-    let article = if many || label == "Text" { "the" } else { "a" };
-    format!("Enter {article} {}", mid_sentence(label))
 }
 
 /// A text in the results of a search, with what was typed standing out. A color leaves the text as
@@ -229,56 +182,11 @@ pub fn heard(words: String) -> El {
     el().key("said").absolute(0.0, 0.0).size(1.0, 1.0).role("status").label(words)
 }
 
-/// What a search says that found nothing.
-pub fn no_match(query: &str) -> String {
-    format!("Nothing matches “{}”", query.trim())
-}
-
-/// What a search for keys says that found none.
-pub fn unused(keys: &str) -> String {
-    format!("No desktop shortcut uses {keys}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::NAME;
     use super::super::tips::height;
     use super::*;
-
-    #[test]
-    fn names_and_abbreviations_keep_their_capitals_in_a_sentence() {
-        for (label, within) in [
-            ("Kernel version", "kernel version"),
-            ("IP address", "IP address"),
-            ("DNS servers", "DNS servers"),
-            ("SSH sign-in command", "SSH sign-in command"),
-            ("Wi-Fi", "Wi-Fi"),
-            ("Omarchy version", "Omarchy version"),
-            ("Caps Lock key", "Caps Lock key"),
-            ("Turn on Num Lock at startup", "turn on Num Lock at startup"),
-            ("Git name", "Git name"),
-            ("Docker without a password", "Docker without a password"),
-            ("Secure Boot", "Secure Boot"),
-            ("Security key", "security key"),
-            ("Do Not Disturb", "Do Not Disturb"),
-            ("", ""),
-        ] {
-            assert_eq!(mid_sentence(label), within);
-        }
-    }
-
-    #[test]
-    fn an_empty_field_is_asked_for_as_people_would() {
-        for (label, says) in [
-            ("Name", "Enter a name"),
-            ("Keys", "Enter the keys"),
-            ("Minutes", "Enter the minutes"),
-            ("Text", "Enter the text"),
-            ("Git address", "Enter a Git address"),
-        ] {
-            assert_eq!(missing(label), says);
-        }
-    }
 
     #[test]
     fn what_is_new_about_a_version_is_known() {

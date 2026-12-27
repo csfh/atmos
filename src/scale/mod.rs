@@ -4,7 +4,7 @@
 mod tests;
 mod typed;
 
-pub use typed::{range, read, reminder, typed};
+pub use typed::{range, read, typed};
 
 use crate::metrics::{Metric, Unit};
 

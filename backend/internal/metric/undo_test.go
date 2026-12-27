@@ -291,6 +291,7 @@ func TestATrialEndsWhereItBeganUnlessItIsKept(t *testing.T) {
 	eventually(t, "undone", func() bool { return slices.Equal(told(t, e), []string{"a.level: 20 → 60 (undone)"}) })
 	wants(t, keep(e, "1"), "already kept or undone")
 	wants(t, keep(e, ""), "already kept or undone")
+	wants(t, keep(e, "99"), "there is no such change")
 
 	change(t, e, "a.level", 40.0)
 	if err := keep(e, ""); err != nil {

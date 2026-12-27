@@ -3,6 +3,7 @@ package metrics
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,28 +57,34 @@ func TestAReminderComesBackForItsOwnTime(t *testing.T) {
 	}
 }
 
-// "2:30" is the next one on a clock of twelve hours, and in the night on one of twenty-four.
-func TestAReminderKnowsTheAfternoon(t *testing.T) {
-	now := time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC)
+// A reminder is set for a time as people type it. "2:30" is the next one on a clock of twelve hours, and in the night
+// on one of twenty-four.
+func TestTheTimeOfAReminderIsReadAsPeopleTypeIt(t *testing.T) {
+	const noTime, short, long = "the time has to look like", "at least 1 min", "up to 24 h"
 	for _, c := range []struct {
-		times  string
+		typed  string
 		twelve bool
 		want   int
+		why    string
 	}{
-		{"02:30|14:30", true, 90},
-		{"02:30|14:30", false, 13*60 + 30},
-		{"11:00|23:00", true, 10 * 60},
-		{"12:15|00:15", true, 11*60 + 15},
-		{"14:30", true, 90},
-		{"02:30", true, 13*60 + 30},
+		{"30", true, 30, ""}, {"05", true, 5, ""}, {" 1 H 20 ", true, 80, ""}, {"1h 20min", true, 80, ""},
+		{"1 hour 20 minutes", true, 80, ""}, {"1,5 hours", true, 90, ""}, {"90 s", true, 2, ""}, {"2 min 30", true, 3, ""},
+		{"24 h", true, 1440, ""},
+		{"14:30", true, 90, ""}, {"2:30", true, 90, ""}, {"2:30", false, 13*60 + 30, ""}, {"02:30", true, 13*60 + 30, ""},
+		{"11:00", true, 10 * 60, ""}, {"12:15", true, 11*60 + 15, ""}, {"0:00", true, 11 * 60, ""},
+		{"2:30 PM", false, 90, ""}, {"2pm", true, 60, ""}, {"12 am", true, 11 * 60, ""}, {"12:15pm", true, 23*60 + 15, ""},
+		{"soon", true, 0, noTime}, {"", true, 0, noTime}, {"24:30", true, 0, noTime}, {"14:3", true, 0, noTime},
+		{"14:60", true, 0, noTime}, {"14:30 pm", true, 0, noTime}, {"pm", true, 0, noTime}, {":30", true, 0, noTime},
+		{"1:20:30", true, 0, noTime}, {"5 months", true, 0, noTime}, {"5 px", true, 0, noTime},
+		{"0", true, 0, short}, {"-5", true, 0, short}, {"24 h 1 min", true, 0, long},
 	} {
-		if got, ok := untilNext(now, c.times, c.twelve); !ok || got != c.want {
-			t.Errorf("%s, %v: %d minutes, want %d", c.times, c.twelve, got, c.want)
-		}
-	}
-	for _, wrong := range []string{"", "soon", "24:30", "02:30|soon"} {
-		if _, ok := untilNext(now, wrong, true); ok {
-			t.Errorf("%q is no time", wrong)
+		root := t.TempDir()
+		format := map[bool]string{true: "h:mm AP", false: "HH:mm"}[c.twelve]
+		writeAt(t, root, "/home/user/"+shellConfig, `{"bar": {"layout": {"center": [{"id": "omarchy.clock", "format": "`+format+`"}]}}}`)
+		h := metric.NewHost(root, time.Date(2026, 12, 25, 13, 0, 0, 0, time.UTC))
+		got, err := untilReminder(h, c.typed)
+		if got != c.want || (err != nil) != (c.why != "") || err != nil && !strings.Contains(err.Error(), c.why) {
+			t.Errorf("%q: %d minutes, %v, want %d%s", c.typed, got, err, c.want, c.why)
 		}
 	}
 }

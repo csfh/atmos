@@ -4,8 +4,8 @@ use crate::metrics::{Action, Call, SystemProcessesRow};
 use crate::pages::lists::services::{NEEDED, telling_first};
 use crate::pages::lists::{described, entries, in_memory, joined};
 use crate::pages::{Button, Entry, Mark};
+use crate::phrases::capital;
 use crate::state::AppState;
-use crate::ui::kit::capital;
 
 /// What a program is called: as the app that it is, and then also by its own name, if that says
 /// something else: `chrome` says nothing that "Google Chrome" doesn't, and `agy` does of "Antigravity". That

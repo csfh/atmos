@@ -6,9 +6,10 @@ use rune::{Cursor, Drag, El, Key, KeyEvent, Mods, Phase, col, el, row, text};
 use crate::arrange::{self, Screen};
 use crate::metrics::{DisplaysConnectedRow, Metric, Work};
 use crate::pages;
+use crate::phrases::sentence;
 use crate::state::AppState;
 use crate::theme::{radius, type_};
-use crate::ui::kit::{ROW_PAD, Ringed, Ui, card, safe, sentence, skeleton_line, told_whole};
+use crate::ui::kit::{ROW_PAD, Ringed, Ui, card, safe, skeleton_line, told_whole};
 
 /// Words in as many lines as they need to be no wider than `room`.
 fn lines(words: &str, room: f32) -> Vec<String> {

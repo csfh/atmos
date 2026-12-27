@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::overview::setting;
 use super::{entries, joined};
 use crate::metrics::{
-    Action, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
+    Action, COULD_NOT, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
     WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
 use crate::pages::{Button, Entry, Pick, Slide};
@@ -224,8 +224,7 @@ pub fn file_would_change(differs: &str) -> String {
 /// What atmosd says of settings of which it couldn't change some, with the names that they have on the pages. Of
 /// anything else that it says this is nothing.
 pub fn told_of_missed(said: &str) -> Option<String> {
-    const MISSED: &str = "Couldn't change ";
-    let mut parts = said.split(MISSED);
+    let mut parts = said.split(COULD_NOT);
     let mut told = parts.next()?.to_string();
     let mut any = false;
     for part in parts {
@@ -233,7 +232,7 @@ pub fn told_of_missed(said: &str) -> Option<String> {
         let (names, reason) = part.split_once(": ")?;
         let known = |name: &str| if name.starts_with('"') { name.to_string() } else { setting(name) };
         let names: Vec<_> = names.split(", ").map(known).collect();
-        told += &format!("{MISSED}{}: {reason}", which(&names));
+        told += &format!("{COULD_NOT}{}: {reason}", which(&names));
     }
     any.then_some(told)
 }

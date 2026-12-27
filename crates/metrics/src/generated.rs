@@ -9,6 +9,9 @@ use super::Row;
 /// Which definitions this was generated from. atmosd says its own when a window connects.
 pub const CATALOGUE: &str = "a57cce144993";
 
+/// How atmosd begins each sentence about settings that it couldn't change.
+pub const COULD_NOT: &str = "Couldn't change ";
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
     /// `accessibility.cursor_size`, a level

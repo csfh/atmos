@@ -14,8 +14,8 @@ use atmos_metrics::Call;
 use atmos_metrics::State;
 use atmos_metrics::Value;
 
-/// Why something wasn't even asked for, while atmosd is gone and once it is back.
-pub const UNSENT: [&str; 2] = ["not connected to the Atmos service", "the Atmos service was not connected"];
+/// Why something wasn't even asked for. It is as true once atmosd is back.
+const UNSENT: &str = "the Atmos service was not connected";
 
 /// How long after a change the rows that it is about are read again at most.
 const READ_AGAIN: Duration = Duration::from_secs(2);
@@ -132,7 +132,7 @@ impl Feed {
             self.jobs.insert(id, job);
         } else {
             // The banner over the page tells why.
-            self.work.insert(job.key, Work::Failed(UNSENT[0].into()));
+            self.work.insert(job.key, Work::Failed(UNSENT.into()));
         }
     }
 

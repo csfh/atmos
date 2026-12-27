@@ -3,6 +3,8 @@ package metric
 import (
 	"cmp"
 	"errors"
+	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -75,6 +77,7 @@ func (e *Engine) expire(id string, until int64) {
 	}
 	if _, err := e.turned(id, false); err != nil {
 		// Such as of a display that is unplugged. There is nobody to ask any more.
+		fmt.Fprintf(os.Stderr, "atmosd: %s stays, as it couldn't be undone: %v\n", c.Name, err)
 		_, _ = e.Keep(id)
 	}
 }
@@ -86,7 +89,10 @@ func (e *Engine) Keep(id string) (Done, error) {
 	defer j.mu.Unlock()
 	var c *made
 	if id != "" {
-		c, _ = j.byID(id)
+		var err error
+		if c, err = j.byID(id); err != nil {
+			return Done{}, err
+		}
 	} else if all := j.trials(); len(all) > 0 {
 		c = all[0]
 	}

@@ -229,7 +229,7 @@ fn a_change_without_atmosd_fails() {
     feed.watch(BOTH);
     assert_eq!(why_lost(&mut feed), ABSENT);
     feed.set(Metric::AudioMuted, Value::Flag(true));
-    let failed = Work::Failed("not connected to the Atmos service".into());
+    let failed = Work::Failed("the Atmos service was not connected".into());
     assert_eq!(feed.work(Metric::AudioMuted.name()), Some(&failed));
 }
 

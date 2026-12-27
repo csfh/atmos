@@ -15,6 +15,7 @@ pub mod memory;
 pub mod metrics;
 pub mod pages;
 mod paths;
+mod phrases;
 pub mod scale;
 pub mod single;
 mod start;

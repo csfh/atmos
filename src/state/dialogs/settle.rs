@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::field::Field;
 use super::{Dialog, Overlay, Step, Target};
-use crate::metrics::{Action, Metric, UNSENT, Work};
+use crate::metrics::{Action, Metric, Work};
 use crate::pages;
 use crate::state::AppState;
 use crate::state::visits::Added;
@@ -70,12 +70,6 @@ impl AppState {
     /// whether anything changed.
     pub fn settle_dialog(&mut self) -> bool {
         let Some(Overlay::Dialog(dialog)) = &self.overlay else { return false };
-        if matches!(&dialog.step, Step::Refused(why, _) if why == UNSENT[0]) && self.metrics.lost().is_none() {
-            if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
-                dialog.step = Step::Refused(UNSENT[1].into(), None);
-            }
-            return true;
-        }
         let Step::Sent(key) = &dialog.step else { return false };
         match self.metrics.work(key) {
             Some(Work::Busy) => return false,

@@ -7,11 +7,12 @@ use super::copying::{COPY_EDGE, copy_of};
 use super::progress::Progress;
 use super::{NAME, row_with, words_row};
 use crate::metrics::Metric;
+use crate::phrases::sentence;
 use crate::theme::{radius, type_};
 use crate::ui::kit::editing::{copied_value, copyable};
 use crate::ui::kit::readings::charge_meter;
 use crate::ui::kit::tips::{TIP_DELAY, tipped, told_beyond};
-use crate::ui::kit::words::{marked, news, one_line, sentence, together};
+use crate::ui::kit::words::{marked, news, one_line, together};
 use crate::ui::kit::{Ui, skeleton_line};
 
 /// Monospaced for addresses, paths and commands, also several of them. All else is in the letters of the page:

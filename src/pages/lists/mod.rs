@@ -23,7 +23,8 @@ pub use overview::*;
 pub use services::*;
 
 use crate::metrics::{Row, Unit, storage, whole};
-use crate::pages::{Entry, capital};
+use crate::pages::Entry;
+use crate::phrases::raised;
 use crate::state::AppState;
 
 fn entries<R: Row>(s: &AppState, entry: impl Fn(R) -> Entry) -> Vec<Entry> {
@@ -59,7 +60,7 @@ fn described(name: &str, about: &str) -> String {
     }
     // Names such as eBPF, and its own, are written as they are.
     let first = about.split_whitespace().next().unwrap_or_default();
-    if first != name && first.chars().all(|c| c.is_ascii_lowercase()) { capital(about) } else { about.into() }
+    if first != name && first.chars().all(|c| c.is_ascii_lowercase()) { raised(about) } else { about.into() }
 }
 
 fn in_memory(v: f64) -> String {

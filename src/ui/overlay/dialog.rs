@@ -3,12 +3,13 @@
 use rune::tok::space;
 use rune::{Color, El, Key, KeyEvent, ScrollSpec, TextEdit, Tx, Vec2, col, el, row, text};
 
+use crate::phrases::{bare, capital, mid_sentence, missing, sentence};
 use crate::state::{AppState, Dialog, Field, Step};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    Editing, Pressed, Ui, Weight, bare, boxed, button, edged, field, floating, grown, icon_button, long_field,
-    mid_sentence, missing, pops, prose, scrim, sentence, slider_steps, with_scroll_bar, working,
+    Editing, Pressed, Ui, Weight, boxed, button, edged, field, floating, grown, icon_button, long_field, pops, prose,
+    scrim, slider_steps, with_scroll_bar, working,
 };
 
 /// The key of the button that closes a dialog and does nothing. One without fields opens with the focus on it.
@@ -93,7 +94,7 @@ fn asked(u: &Ui, dialog: &Dialog, f: &Field) -> El {
     let edit = s.form.fields.get(&key);
     let label = match f.label {
         // The value itself, and not what is done with it.
-        "" => dialog.title.strip_prefix("Change ").map_or_else(|| dialog.title.clone(), crate::ui::kit::capital),
+        "" => dialog.title.strip_prefix("Change ").map_or_else(|| dialog.title.clone(), capital),
         label if f.optional => format!("{label} (optional)"),
         label => label.to_string(),
     };

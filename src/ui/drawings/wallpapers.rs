@@ -6,9 +6,10 @@ use rune::{El, col, el, row, text};
 use super::choices::{beside_cards, blank_card, choice_card, chooses, choosing, no_picture, removing, returning};
 use crate::metrics::{Action, AppearanceWallpapersRow, Call, Metric, Picture};
 use crate::pages::WALLPAPERS;
+use crate::phrases::sentence;
 use crate::theme::radius;
 use crate::ui::icons;
-use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, safe, sentence, skeleton};
+use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, safe, skeleton};
 use crate::ui::page::remark;
 
 /// Puts first what was in use and would be cut off behind the others. What is in sight stays where

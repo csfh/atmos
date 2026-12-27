@@ -18,7 +18,7 @@ use super::AppState;
 use super::levels::Lever;
 use crate::metrics::{Action, Call, Metric};
 use crate::pages;
-use crate::ui::kit::mid_sentence;
+use crate::phrases::mid_sentence;
 use files::instead_of_picker;
 
 /// What lies over the page.

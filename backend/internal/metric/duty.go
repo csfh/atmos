@@ -52,12 +52,12 @@ func Duties() []Duty {
 	return out
 }
 
-// Attend does all duties until ctx ends, and returns when each has ended.
-func (e *Engine) Attend(ctx context.Context, all []Duty) {
+// DoDuties does them all until ctx ends, and returns when each has ended.
+func (e *Engine) DoDuties(ctx context.Context, all []Duty) {
 	var running sync.WaitGroup
 	for _, d := range all {
 		running.Go(func() {
-			if err := e.attend(ctx, d); err != nil {
+			if err := e.doDuty(ctx, d); err != nil {
 				fmt.Fprintf(os.Stderr, "atmosd: %s: %v\n", d.Name, err)
 			}
 		})
@@ -65,7 +65,7 @@ func (e *Engine) Attend(ctx context.Context, all []Duty) {
 	running.Wait()
 }
 
-func (e *Engine) attend(ctx context.Context, d Duty) error {
+func (e *Engine) doDuty(ctx context.Context, d Duty) error {
 	var mu sync.Mutex
 	last := map[string]Reading{}
 	news := make(chan struct{}, 1)

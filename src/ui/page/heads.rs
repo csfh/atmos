@@ -9,9 +9,10 @@ use super::beside::{AMOUNT, Beside, SWITCH_ROOM};
 use super::lists::{FIND, find_key, place};
 use crate::metrics::Metric;
 use crate::pages::{Columns, Heads};
+use crate::phrases::capital;
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
-use crate::ui::kit::{self, Pressed, ROW_PAD, Ringed, Ui, safe};
+use crate::ui::kit::{Pressed, ROW_PAD, Ringed, Ui, safe};
 
 /// The orders of a list, if it has any: those of which table, what they are called, and what is in it, such as `your services`.
 type Orders = (Metric, &'static [&'static str], &'static str);
@@ -29,8 +30,7 @@ pub(super) fn heads_row(u: &Ui, list: &str, heads: Heads, beside: Option<Beside>
         let place = orders.and_then(|(_, names, _)| names.iter().position(|name| *name == words));
         let Some(((table, _, rows), order)) = orders.zip(place) else { return plain(words) };
         let now = order == u.s.order_of(table);
-        let does =
-            if now { kit::capital(&format!("{rows} sorted by {words}")) } else { format!("Sort {rows} by {words}") };
+        let does = if now { capital(&format!("{rows} sorted by {words}")) } else { format!("Sort {rows} by {words}") };
         let key = safe(&format!("{list} order-{words}"));
         let search = search.clone();
         sorting(p, &key, words, now, words == heads.rows).label(does).pressed_tx(move |s, tx| {

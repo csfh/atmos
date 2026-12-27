@@ -3,11 +3,12 @@
 use rune::El;
 
 use crate::metrics::{Action, Work};
+use crate::phrases::{bare, sentence};
 use crate::theme::{Paint, type_};
 use crate::ui::kit::Ui;
 use crate::ui::kit::editing::copyable;
 use crate::ui::kit::surfaces::gives_way;
-use crate::ui::kit::words::{bare, prose_to_copy, sentence};
+use crate::ui::kit::words::prose_to_copy;
 
 /// How a change is going, and where a row is told. The default is for a row that only shows something.
 #[derive(Default)]

@@ -6,8 +6,8 @@ use crate::pages::lists::device::{show_usage, volume, volumes};
 use crate::pages::lists::services::{mends, service_title};
 use crate::pages::lists::{entries, joined, storage};
 use crate::pages::{Button, Entry, Mark, label};
+use crate::phrases::{capital, sentence};
 use crate::state::AppState;
-use crate::ui::kit::{capital, sentence};
 
 /// What a problem is about.
 pub(in crate::pages::lists) fn troubled(name: &str) -> String {

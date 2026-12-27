@@ -33,7 +33,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 		Level{Name: "a.b", Unit: Percent, Max: 1, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: NoHistory},
 		Text{Name: "a.b", On: often, Read: name, Keep: NoHistory},
 	} {
-		if err := Verify(d.metric()); err != nil {
+		if err := validate(d.metric()); err != nil {
 			t.Error(err)
 		}
 	}
@@ -72,7 +72,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 		{"Key must", columns("on", FlagColumn("on"))},
 		{"a column is", columns("id", TextColumn("id"), TextColumn("Bad Name"))},
 	} {
-		if err := Verify(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
+		if err := validate(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("want an error with %q, got %v", c.want, err)
 		}
 	}

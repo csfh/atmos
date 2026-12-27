@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+// trimmed is what is in a file, without the space around it.
 func trimmed(h *Host, path string) (string, error) {
 	text, err := h.File(path)
 	return strings.TrimSpace(string(text)), err
@@ -74,8 +76,7 @@ func slowly(h *Host, name string, args ...string) error {
 
 // stateLine is a file in Omarchy's state that holds one word or line.
 func stateLine(h *Host, rel string) (string, error) {
-	text, err := h.File(h.Home(omarchyState + rel))
-	return strings.TrimSpace(string(text)), err
+	return trimmed(h, h.Home(omarchyState+rel))
 }
 
 // setting reads a GNOME setting, which GTK apps follow.
@@ -121,6 +122,24 @@ func says(err error, parts ...string) bool {
 func line(h *Host, name string, args ...string) (string, error) {
 	out, err := h.Command(name, args...)
 	return strings.TrimSpace(out), err
+}
+
+// lineOf is line for a program that only says what is in a file of the user's.
+func lineOf(h *Host, file, name string, args ...string) (string, error) {
+	out, err := h.CommandOf(h.Home(file), name, args...)
+	return strings.TrimSpace(out), err
+}
+
+// askJSON reads what a program prints as JSON.
+func askJSON(h *Host, into any, name string, args ...string) error {
+	out, err := h.Command(name, args...)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal([]byte(out), into); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }
 
 func onOff(on bool) string {

@@ -7,12 +7,12 @@ use rune::tok::space;
 use rune::{Color, El, Side, Transition, col, icon, row, text};
 
 use crate::metrics::{Action, Call, Metric, Value, Work};
+use crate::phrases::{bare, sentence};
 use crate::state::{AppState, Dialog, Step, Target};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    self, Pressed, Ringed, TIP_DELAY, Ui, bare, icon_button, placeholder, prose, sentence, skeleton_line, tipped,
-    told_whole,
+    self, Pressed, Ringed, TIP_DELAY, Ui, icon_button, placeholder, prose, skeleton_line, tipped, told_whole,
 };
 
 /// A card while it isn't known yet what there is to choose. `picture` is as large as those to come.

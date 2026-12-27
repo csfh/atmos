@@ -8,7 +8,8 @@ use serde::Deserialize;
 use super::head;
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, Metric, Offered};
-use crate::pages::{Entry, Pick, Slide, capital};
+use crate::pages::{Entry, Pick, Slide};
+use crate::phrases::raised;
 use crate::state::{AppState, Lever, Own};
 
 /// A row of any of their tables.
@@ -88,7 +89,7 @@ impl Control {
                 now.map_or_else(|| self.value.clone(), |o| o.label)
             }
             "level" => format!("{}{}", self.value, self.unit),
-            _ => capital(&self.value),
+            _ => raised(&self.value),
         }
     }
 

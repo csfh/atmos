@@ -6,8 +6,8 @@ use super::programs::known_as;
 use crate::metrics::{Metric, NetworkListeningRow};
 use crate::pages::lists::joined;
 use crate::pages::{Entry, Mark};
+use crate::phrases::capital;
 use crate::state::AppState;
-use crate::ui::kit::capital;
 
 /// What a port is for, where it isn't one of the user's own programs that has it.
 fn usual(port: f64) -> Option<&'static str> {

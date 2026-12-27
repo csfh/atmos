@@ -125,7 +125,9 @@ func (e *Engine) do(a Action, args Args) (string, *made, error) {
 	said, err := e.run(a, args, false)
 	if err != nil {
 		if does.Trial && does.Undo != nil && does.Undo.Name == a.Name { // it may have got halfway
-			_, _ = e.run(a, does.Undo.With, true)
+			if _, back := e.run(a, does.Undo.With, true); back != nil {
+				err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
+			}
 		}
 		return "", nil, err
 	}
@@ -320,12 +322,15 @@ func (m *Missed) Add(name string, err error) {
 	m.count++
 }
 
-// String is a sentence for each reason. The window looks for "Couldn't change" and puts the names of the
-// settings on its pages in place of these.
+// CouldNot begins each sentence of what was missed. The window looks for it, and puts the names that the settings have
+// on its pages in place of these.
+const CouldNot = "Couldn't change "
+
+// String is a sentence for each reason.
 func (m Missed) String() string {
 	said := make([]string, len(m.reasons))
 	for i, reason := range m.reasons {
-		said[i] = fmt.Sprintf("Couldn't change %s: %s.", strings.Join(m.names[reason], ", "), reason)
+		said[i] = CouldNot + strings.Join(m.names[reason], ", ") + ": " + reason + "."
 	}
 	return strings.Join(said, " ")
 }

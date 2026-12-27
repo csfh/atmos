@@ -10,10 +10,11 @@ use super::rooms::room_key;
 use super::settings::{chosen_first, counted, reading, remark, setting, stopped_row};
 use crate::metrics::{Metric, Picture, State};
 use crate::pages::{self, Drawing, Item, List, Section};
+use crate::phrases::{mid_sentence, sentence};
 use crate::state::AppState;
 use crate::ui::kit::{
-    self, Progress, Ui, Weight, block, makes_way, maybe_nothing, note_row, nothing, rows, rows_between, safe, sentence,
-    setting_row, skeleton_cards,
+    Progress, Ui, Weight, block, makes_way, maybe_nothing, note_row, nothing, rows, rows_between, safe, setting_row,
+    skeleton_cards,
 };
 use crate::ui::{charts, drawings, icons};
 
@@ -274,7 +275,7 @@ fn missing(u: &Ui, section: &Section) -> Vec<Missing> {
         };
         match all.iter_mut().find(|(.., had)| had == reason) {
             Some((labels, metrics, _)) => {
-                *labels += &format!(", {}", kit::mid_sentence(label));
+                *labels += &format!(", {}", mid_sentence(label));
                 metrics.push(*metric);
             }
             None => all.push((label.to_string(), vec![*metric], reason.to_string())),

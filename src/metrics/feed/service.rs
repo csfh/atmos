@@ -7,7 +7,6 @@ use rune::Waker;
 use serde_json::json;
 
 use super::Feed;
-use super::requests::{UNSENT, Work};
 use crate::metrics::Metric;
 use crate::metrics::link::{self, Link};
 use crate::paths;
@@ -66,9 +65,6 @@ impl Feed {
     /// Notes that atmosd is there.
     pub(super) fn found(&mut self) {
         self.lost = None;
-        for work in self.work.values_mut().filter(|work| matches!(work, Work::Failed(why) if why == UNSENT[0])) {
-            *work = Work::Failed(UNSENT[1].into());
-        }
     }
 
     /// Notes that atmosd is gone in all that was read. As it ends it takes back what is on trial, so

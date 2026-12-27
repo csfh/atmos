@@ -1,5 +1,6 @@
 //! Key combinations as people write them, to find the shortcut that has them.
 
+use crate::phrases::raised;
 /// The keys that a search asks for, by the names they have here.
 pub struct Chord(Vec<String>);
 
@@ -86,9 +87,9 @@ pub fn combination(query: &str) -> Option<String> {
     let key = match key {
         "pageup" => "Page Up".into(),
         "pagedown" => "Page Down".into(),
-        key => super::capital(key),
+        key => raised(key),
     };
-    let held = HELD.iter().filter(|key| held.contains(key)).map(|key| super::capital(key));
+    let held = HELD.iter().filter(|key| held.contains(key)).map(|key| raised(key));
     Some(held.chain([key]).collect::<Vec<_>>().join(" + "))
 }
 

@@ -130,7 +130,7 @@ func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
 	running.Go(func() { d.engine.Run(ctx) })
 	running.Go(func() { d.keepHistory(ctx) })
 	if d.Root == "" {
-		running.Go(func() { d.engine.Attend(ctx, d.Duties) })
+		running.Go(func() { d.engine.DoDuties(ctx, d.Duties) })
 	}
 	running.Go(func() { d.watchOver(ctx, stop, ln, socket) })
 	for {

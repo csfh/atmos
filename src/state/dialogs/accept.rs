@@ -163,10 +163,6 @@ impl AppState {
                 given.push((field.name, text));
             }
         }
-        // When a reminder comes is typed like any other time.
-        if let Some((name, text)) = given.iter_mut().find(|(name, _)| *name == "time") {
-            *text = scale::reminder(text).map_err(|why| (why, *name))?;
-        }
         // One that has to have something wasn't accepted without.
         let only =
             |given: Vec<(&'static str, String)>| given.into_iter().next_back().map_or(String::new(), |(_, text)| text);

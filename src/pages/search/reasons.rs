@@ -4,6 +4,7 @@ use super::index::what_it_is;
 use super::query::telling;
 use crate::hub::Hub;
 use crate::pages::{Found, hint_of};
+use crate::phrases::raised;
 
 /// What a page is found by when its name doesn't say so: what its description lists that has a word of the
 /// query which isn't in the name, or else all of the description, as for "earbuds". It is no longer than
@@ -21,7 +22,7 @@ pub fn told_by(hub: Hub, query: &str, fits: impl Fn(&str) -> bool) -> Option<Str
     let half = |part: &'static str| if fits(part) { part } else { part.split(" and ").find(has).unwrap_or(part) };
     let part = listed.into_iter().find(has).map(half);
     Some(match part {
-        Some(part) if !fits(whole) => crate::pages::words::capital(part),
+        Some(part) if !fits(whole) => raised(part),
         _ => whole.into(),
     })
 }

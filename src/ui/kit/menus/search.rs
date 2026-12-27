@@ -8,13 +8,14 @@ use rune::{Color, El, GrowthSpec, Key, KeyEvent, Tx, col, el, row};
 use super::option::{BESIDE_NAME, OPTION_ICON, has_icons, high_as, option_icon, option_key, option_row};
 use super::{MENU_MAX, pointable, scrolling};
 use crate::metrics::Offered;
+use crate::phrases::no_match;
 use crate::state::AppState;
 use crate::theme::type_;
 use crate::ui::kit::Ui;
 use crate::ui::kit::editing::Editing;
 use crate::ui::kit::fields::{field, glass, no_blank};
 use crate::ui::kit::rows::note_row;
-use crate::ui::kit::words::{heard, no_match};
+use crate::ui::kit::words::heard;
 
 /// With more options than this a menu can be searched.
 pub(super) const SEARCHED: usize = 12;

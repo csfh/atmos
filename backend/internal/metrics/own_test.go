@@ -42,8 +42,11 @@ func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 `
 	takeOver(want)
 	takeOver(want) // it is there only once
+	// Whoever knows better can still get at it.
 	write(`not JSON`)
-	takeOver(want)
+	if err := TakeOver(h.Fresh()); err == nil || !h.Fresh().Exists(h.Home(windowFile)) {
+		t.Errorf("%v, and the file is gone", err)
+	}
 }
 
 // A disk that is nearly full is another problem than one that is full, and complaints are the same whatever their

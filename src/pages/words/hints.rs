@@ -1,9 +1,9 @@
 //! What stands below the name of a setting, or in the place of what isn't there.
 
-use super::capital;
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, Metric};
 use crate::pages::{Button, Item, of};
+use crate::phrases::raised;
 
 /// What the row of a setting says below its name.
 pub fn hint(metric: Metric) -> &'static str {
@@ -43,5 +43,5 @@ pub fn absent(reason: &str) -> String {
     if within.iter().any(|part| reason.contains(part)) {
         return format!("Not available: {reason}");
     }
-    capital(reason)
+    raised(reason)
 }

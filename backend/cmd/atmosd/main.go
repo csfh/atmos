@@ -28,67 +28,58 @@ func main() {
 	socket := flag.String("socket", "", "where daemon listens (default $XDG_RUNTIME_DIR/atmos/atmosd.sock)")
 	state := flag.String("state", "", "where daemon keeps its history (default: no history)")
 	flag.Parse()
-
-	args := flag.Args()
-	if len(args) == 0 {
+	if flag.NArg() == 0 {
 		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|mend|version>")
 		os.Exit(2)
 	}
+	if err := run(*root, *socket, *state, flag.Args()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
 
+func run(root, socket, state string, args []string) error {
 	switch args[0] {
 	case "daemon":
-		if err := runDaemon(*root, *socket, *state); err != nil && !errors.Is(err, daemon.ErrRunning) {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+		if err := runDaemon(root, socket, state); !errors.Is(err, daemon.ErrRunning) {
+			return err
 		}
-		return
+		return nil
 	case "talk":
-		if err := talk(*socket, os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		return talk(socket, os.Stdin, os.Stdout)
 	case "ask":
-		if err := askOnce(*socket, args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		return askOnce(socket, args[1:])
 	case "mcp":
-		ask := func(op string, fields map[string]any) (any, error) { return askDaemon(*socket, op, fields) }
-		if err := mcp.Serve(os.Stdin, os.Stdout, protocol.Version, ask); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		ask := func(op string, fields map[string]any) (any, error) { return askDaemon(socket, op, fields) }
+		return mcp.Serve(os.Stdin, os.Stdout, protocol.Version, ask)
 	case "mend": // run by `atmos install`
-		said, err := metrics.Mend(metric.NewHost(*root, time.Now()))
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if said != "" {
+		said, err := metrics.Mend(metric.NewHost(root, time.Now()))
+		if err == nil && said != "" {
 			fmt.Println(said)
 		}
-		return
+		return err
 	case "version":
 		fmt.Println(protocol.Version)
-		return
+		return nil
+	default:
+		return errors.New("unknown command: " + args[0])
 	}
+}
 
-	fmt.Fprintf(os.Stderr, "unknown command: %s\n", args[0])
-	os.Exit(2)
+// socketAt is where atmosd listens, unless another place was given.
+func socketAt(given string) (string, error) {
+	if given != "" {
+		return given, nil
+	}
+	return daemon.SocketPath()
 }
 
 // runDaemon serves metrics until it is told to stop. Told to restart, or when a new build takes its place on disk, it
 // becomes what is there, so nobody else has to start it.
 func runDaemon(root, socket, state string) error {
-	if socket == "" {
-		path, err := daemon.SocketPath()
-		if err != nil {
-			return err
-		}
-		socket = path
+	socket, err := socketAt(socket)
+	if err != nil {
+		return err
 	}
 	program, err := os.Executable()
 	if err != nil {
@@ -122,14 +113,11 @@ func runDaemon(root, socket, state string) error {
 }
 
 func dial(socket string) (net.Conn, error) {
-	if socket == "" {
-		path, err := daemon.SocketPath()
-		if err != nil {
-			return nil, err
-		}
-		socket = path
+	path, err := socketAt(socket)
+	if err != nil {
+		return nil, err
 	}
-	return net.Dial("unix", socket)
+	return net.Dial("unix", path)
 }
 
 // askDaemon asks the running atmosd one thing.

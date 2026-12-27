@@ -10,5 +10,5 @@ mod link;
 mod tests;
 
 pub use atmos_metrics::*;
-pub use feed::{Feed, Picture, Turn, Turned, UNSENT, Work, made_with};
+pub use feed::{Feed, Picture, Turn, Turned, Work, made_with};
 pub use link::{ABSENT, Done, HANGS};

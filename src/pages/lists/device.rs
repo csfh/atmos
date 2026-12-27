@@ -7,6 +7,7 @@ use crate::metrics::{
     HardwareMemoryRow, Metric, NetworkInterfacesRow, NetworkVpnsRow, NetworkWifiNetworksRow, Unit, span,
 };
 use crate::pages::{Button, Entry, Mark, Slide, Strength};
+use crate::phrases::raised;
 use crate::state::{AppState, Field, Lever};
 
 /// What plays sound now, each as loud as it is by itself: the volume of the machine is on top of that.
@@ -97,12 +98,12 @@ pub fn checked(s: &AppState) -> Vec<Entry> {
             "audio-input" => "Microphone".into(),
             "panel" => "Built-in display".into(),
             "backlight" => "Display brightness".into(),
-            other => crate::pages::capital(other),
+            other => raised(other),
         };
         let about = match (r.part.as_str(), r.result.as_str()) {
             ("audio-output" | "audio-input" | "backlight", "pass") => String::new(),
             ("bluetooth", "pass") => "Turned on".into(),
-            _ => crate::pages::capital(&r.about),
+            _ => raised(&r.about),
         };
         let result = match r.result.as_str() {
             "pass" => "Works",
@@ -174,7 +175,7 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
         let written = r.written.map(|v| format!("{} written", whole(storage(v)))).unwrap_or_default();
         // An NVMe drive also says why.
         let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
-        let why = crate::pages::capital(why);
+        let why = raised(why);
         let detail =
             joined(&[&why, &r.kind, &whole(storage(r.size)), &contains, &temperature, &worn, &hours, &written]);
         let alert = matches!(health, "Failing" | "Too hot");

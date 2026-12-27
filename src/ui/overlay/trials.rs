@@ -5,9 +5,10 @@ use rune::{El, Transition, col, row, text};
 
 use crate::metrics::{Action, AtmosChangesRow, Kind, Metric, Turn, Work};
 use crate::pages;
+use crate::phrases::{bare, sentence};
 use crate::state::{AppState, page_key};
 use crate::theme::{radius, type_};
-use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, bare, button, prose, safe, sentence, told_whole};
+use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, button, prose, safe, told_whole};
 use crate::ui::{LEAST, RAIL};
 
 /// Changes on trial, each with the time it has left. They are taken back when it runs out.

@@ -3,9 +3,10 @@
 use rune::tok::space;
 use rune::{El, col, icon, row, text};
 
+use crate::phrases::bare;
 use crate::state::{AppState, page_key};
 use crate::theme::{radius, type_};
-use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, bare, button, prose, told_whole};
+use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, button, prose, told_whole};
 use crate::ui::{icons, service};
 
 /// Says that atmosd is gone, over every page: nothing on them can be relied on or changed.

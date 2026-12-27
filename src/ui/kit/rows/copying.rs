@@ -8,12 +8,12 @@ use rune::{El, Side, Tx, icon, row};
 use super::progress::Progress;
 use super::values::{value_box, value_text};
 use super::words_row;
+use crate::phrases::mid_sentence;
 use crate::state::AppState;
 use crate::ui::icons;
 use crate::ui::kit::buttons::Pressed;
 use crate::ui::kit::editing::{copied_value, copyable};
 use crate::ui::kit::tips::{TIP_DELAY, tipped};
-use crate::ui::kit::words::mid_sentence;
 use crate::ui::kit::{Ringed, Ui};
 
 /// The button that copies the value of this row, for whoever hears it.

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/csfh/atmos/backend/internal/metric"
 )
 
 // How the window looked last, such as its colors and the room of each list, is kept for the next one, which opens like
@@ -31,6 +33,5 @@ func (d *Daemon) keepWindow(text string) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next := d.windowFile() + ".new"
-	return errors.Join(os.WriteFile(next, []byte(text), 0o600), os.Rename(next, d.windowFile()))
+	return metric.Replace(d.windowFile(), []byte(text), 0o600)
 }

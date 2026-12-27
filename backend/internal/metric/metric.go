@@ -51,7 +51,7 @@ var registered = map[string]Metric{}
 // Register adds a definition. It panics on a bad one, so atmosd can't start with it.
 func Register(d Definition) {
 	m := d.metric()
-	if err := Verify(m); err != nil {
+	if err := validate(m); err != nil {
 		panic(err)
 	}
 	if _, taken := registered[m.Name]; taken {
@@ -77,8 +77,8 @@ var (
 	validColumn = regexp.MustCompile(`^` + word + `$`)
 )
 
-// Verify says what is wrong with a metric.
-func Verify(m Metric) error {
+// validate says what is wrong with a metric.
+func validate(m Metric) error {
 	if err := m.check(); err != nil {
 		return fmt.Errorf("metric %q: %w", m.Name, err)
 	}

@@ -132,15 +132,14 @@ func (h *Host) Edit(path string, change func(text string) (string, error)) error
 	case text == "":
 		return os.Remove(real)
 	}
-	return replace(real, []byte(text))
+	return Replace(real, []byte(text), 0o644)
 }
 
-// replace writes a file whole, and keeps its permissions.
-func replace(path string, data []byte) error {
+// Replace writes a file whole or not at all, and keeps its permissions. A new one gets those of mode.
+func Replace(path string, data []byte, mode fs.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	mode := fs.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
 		mode = info.Mode().Perm()
 	}

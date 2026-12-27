@@ -54,8 +54,8 @@ impl AppState {
         self.views != before
     }
 
-    /// Folds the sidebar to icons, or opens it again, and says whether it did. In a narrow window it is always
-    /// folded.
+    /// Folds the sidebar to icons, or opens it again, but not once more while the key is held. Says whether it can: in a
+    /// narrow window it is always folded.
     pub fn fold_sidebar(&mut self, repeated: bool) -> bool {
         let can = !self.sidebar.narrow.get();
         if can && !repeated {

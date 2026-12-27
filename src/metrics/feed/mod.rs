@@ -15,7 +15,7 @@ use std::rc::Rc;
 use serde_json::Value as Json;
 
 pub use pictures::Picture;
-pub use requests::{UNSENT, Work};
+pub use requests::Work;
 pub use turning::{Turn, Turned, made_with};
 
 use super::Metric;

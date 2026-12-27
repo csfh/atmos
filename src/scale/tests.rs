@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use super::Scale;
-use super::typed::{reminder, typed};
+use super::typed::typed;
 use crate::metrics::{Action, Metric, Value};
 use crate::pages;
 use crate::state::{Lever, Own};
@@ -49,36 +49,6 @@ fn values_are_read_as_people_type_them() {
     ] {
         assert_eq!(typed(&metric.into(), text), Err(why.into()), "{text}");
     }
-}
-
-#[test]
-fn a_reminder_comes_after_some_minutes_or_at_a_time_of_the_day() {
-    for (text, want) in [
-        ("30", "30"),
-        ("05", "5"),
-        (" 1 H 20 ", "80"),
-        ("1h 20min", "80"),
-        ("1,5 hours", "90"),
-        ("90 s", "2"),
-        ("24 h", "1440"),
-        ("14:30", "14:30"),
-        (" 9:05", "09:05|21:05"),
-        ("12:30", "12:30|00:30"),
-        ("09:05", "09:05"),
-        ("9:05 am", "09:05"),
-        ("0:00", "00:00"),
-        ("2:30 PM", "14:30"),
-        ("2pm", "14:00"),
-        ("12 am", "00:00"),
-        ("12:15pm", "12:15"),
-    ] {
-        assert_eq!(reminder(text), Ok(want.into()), "{text}");
-    }
-    for text in ["soon", "-5", "", "24:30", "14:3", "14:60", "14:30 pm", "0 am", "pm", ":30", "+2:30", "1:20:30"] {
-        assert_eq!(reminder(text), Err("Type a time, such as 30 min, 1 h 20 min, or 14:30".into()), "{text}");
-    }
-    assert_eq!(reminder("0"), Err("The shortest time is 1 min".into()));
-    assert_eq!(reminder("24 h 1 min"), Err("The longest time is 24 h".into()));
 }
 
 /// What stands beside a slider can be left as it is, or typed again.

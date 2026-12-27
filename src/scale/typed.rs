@@ -1,4 +1,4 @@
-//! What somebody types for the value of a slider, or as a time.
+//! What somebody types for the value of a slider.
 
 use crate::metrics::Unit;
 use crate::state::Lever;
@@ -64,44 +64,6 @@ pub fn range(lever: &Lever) -> String {
             format!("Type a time up to {}, or 0 for never", write(scale.max))
         }
         _ => format!("Type a value from {} to {}", write(scale.min), write(scale.max)),
-    }
-}
-
-/// When a reminder comes, as atmosd takes it: the whole minutes until then, which are up to a day, or a time of the
-/// day such as "14:30", or two such times where both can be meant. Otherwise what to type instead.
-pub fn reminder(text: &str) -> Result<String, String> {
-    let text = text.trim().to_lowercase();
-    if let Some((hour, minute)) = clock(&text) {
-        let written = |hour: u32| format!("{hour:02}:{minute:02}");
-        // "2:30" may be in the afternoon too. atmosd knows whether the clock here has one.
-        let either = (1..=12).contains(&hour) && !text.starts_with('0') && !text.ends_with('m');
-        return Ok(if either { [hour, (hour + 12) % 24].map(written).join("|") } else { written(hour) });
-    }
-    let Some(seconds) = time(&text).filter(|s| s.is_finite()) else {
-        return Err("Type a time, such as 30 min, 1 h 20 min, or 14:30".into());
-    };
-    // Rather a little late than before what it is about.
-    match (seconds / 60.0).ceil() {
-        ..1.0 => Err("The shortest time is 1 min".into()),
-        1440.1.. => Err("The longest time is 24 h".into()),
-        minutes => Ok(minutes.to_string()),
-    }
-}
-
-/// "14:30", "2:30 pm" or "2pm" as the hour and the minute.
-fn clock(text: &str) -> Option<(u32, u32)> {
-    let half = ["am", "pm"].into_iter().find(|half| text.ends_with(half));
-    let digits = half.map_or(text, |half| text[..text.len() - half.len()].trim_end());
-    let (hour, minute) = match digits.split_once(':') {
-        Some((hour, minute)) => (hour, Some(minute).filter(|m| m.len() == 2)?),
-        None => (digits, half.map(|_| "00")?),
-    };
-    let number = |part: &str| part.bytes().all(|b| b.is_ascii_digit()).then(|| part.parse::<u32>().ok())?;
-    let (hour, minute) = (number(hour)?, number(minute).filter(|m| *m < 60)?);
-    match half {
-        // Noon and midnight are the twelfth hours of their halves.
-        Some(half) => (1..=12).contains(&hour).then(|| (hour % 12 + if half == "pm" { 12 } else { 0 }, minute)),
-        None => (hour < 24).then_some((hour, minute)),
     }
 }
 

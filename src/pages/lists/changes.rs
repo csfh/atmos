@@ -13,7 +13,8 @@ use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Kind, Metric, Turn, Unit, Value,
 };
-use crate::pages::{Button, Entry, Found, Mark, capital, deed, home_of, logged, write};
+use crate::pages::{Button, Entry, Found, Mark, deed, home_of, logged, write};
+use crate::phrases::raised;
 use crate::state::AppState;
 
 /// A change: one that was made, or one that a reset would take back.
@@ -147,7 +148,7 @@ pub fn told(s: &AppState, change: Change) -> Told {
         }
         Some(action) if controls_of(action).is_some() => {
             if let Some((device, control)) = told.of.clone().rsplit_once(", ") {
-                (told.what, told.of) = (capital(control), device.into());
+                (told.what, told.of) = (raised(control), device.into());
             }
         }
         _ => {}
@@ -205,7 +206,7 @@ pub fn reset_plan(s: &AppState) -> Vec<Entry> {
         let password = if r.password == Some(true) { "asks for your password" } else { "" };
         if let Some(file) = &r.file {
             return Entry::new(&*r.id, &**file)
-                .detail(joined(&[&capital(r.does.as_deref().unwrap_or_default()), password]))
+                .detail(joined(&[&raised(r.does.as_deref().unwrap_or_default()), password]))
                 .mark(Mark::Page(Hub::Changes));
         }
         // It goes from what is now to what was.
@@ -268,7 +269,7 @@ fn option_name(s: &AppState, metric: Metric, value: &str) -> String {
     }
     let words = |slug: &str| {
         let words = slug.split(['-', '_', ' ']).filter(|word| !word.is_empty());
-        words.map(capital).collect::<Vec<_>>().join(" ")
+        words.map(raised).collect::<Vec<_>>().join(" ")
     };
     match metric {
         Metric::AppearanceWallpaper => {

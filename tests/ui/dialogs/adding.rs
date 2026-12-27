@@ -2,6 +2,7 @@
 
 use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, settle, texts, write};
 use atmos::metrics::{Done, Metric, Reading, State};
+use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
@@ -72,28 +73,34 @@ fn a_web_app_is_added_by_its_address() {
     }
 }
 
-/// The message may be left out. The time is typed like any other, and what is none is told before it is sent.
+/// The message may be left out. The time goes to atmosd as it was typed, and what it says of one that is none stands
+/// at its field.
 #[test]
 fn a_reminder_needs_only_its_time() {
     let mut rt = app(machine(Hub::Notifications), (1040.0, 720.0));
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "notifications.add_reminder button");
-    for (typed, why) in
-        [("soon", "Type a time, such as 30 min, 1 h 20 min, or 14:30"), ("25 h", "The longest time is 24 h")]
-    {
+    let refusals = ["the time has to look like 30 min, 1 h 20 min, or 14:30", "the time can be up to 24 h"];
+    for (job, (typed, why)) in (1_000_001..).zip(["soon", "25 h"].into_iter().zip(refusals)) {
         *rt.state.field("dialog-time") = rune::TextEdit::new(typed);
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "dialog-accept");
+        let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": typed}});
+        assert_eq!(asked(&mut rt), sent);
+        rt.state.metrics.answer(job, Err(why.into()));
+        rt.invalidate();
+        settle(&mut rt);
         assert!(rt.state.form.fields["dialog-time"].focused, "{:?}", texts(&rt));
-        assert!(texts(&rt).iter().any(|t| plain(t).contains(why)), "{:?}", texts(&rt));
+        assert!(texts(&rt).iter().any(|t| plain(t).contains(&why[1..])), "{:?}", texts(&rt));
+        let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("{:?}", texts(&rt)) };
+        assert!(matches!(&dialog.step, Step::Refused(_, Some("time"))), "{why}");
     }
     *rt.state.field("dialog-time") = rune::TextEdit::new("2:30 pm");
     rt.invalidate();
     settle(&mut rt);
     press(&mut rt, "dialog-accept");
-    // It is the first that was sent.
-    let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": "14:30"}});
+    let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": "2:30 pm"}});
     assert_eq!(asked(&mut rt), sent);
 }
 

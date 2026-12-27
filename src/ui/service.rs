@@ -5,10 +5,11 @@ use rune::{Align, El, Transition, col, el, icon, text};
 
 use crate::hub::Hub;
 use crate::metrics::{ABSENT, Action, Call, HANGS, Metric, Work};
+use crate::phrases::sentence;
 use crate::state::{AppState, Toast};
 use crate::theme::type_;
 use crate::ui::icons;
-use crate::ui::kit::{self, Pressed as _, Ui, sentence};
+use crate::ui::kit::{self, Pressed as _, Ui};
 
 /// What the menu is called among those that can be open.
 pub const MENU: &str = "service";

@@ -472,20 +472,3 @@ fn a_menu_closes_when_nothing_in_it_works() {
     lose(&mut rt, Some("the Atmos service stopped"));
     assert!(open(&rt, "/service-menu"));
 }
-
-/// What failed for want of atmosd still says so once that is back, but no longer that it is gone.
-#[test]
-fn an_old_failure_is_not_told_as_news() {
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
-    let (gone, was) = ("Not connected to the Atmos service.", "The Atmos service was not connected.");
-    let row = Metric::InputSensitivity;
-    let mut s = machine(Hub::Input);
-    s.metrics.fail(row.name(), "not connected to the Atmos service".into());
-    s.metrics.lose(Some("the Atmos service stopped"));
-    let mut rt = app(s, (1040.0, 900.0));
-    assert!(says(&rt, gone) && !says(&rt, was));
-    rt.state.metrics.lose(None);
-    rt.invalidate();
-    settle(&mut rt);
-    assert!(says(&rt, was) && !says(&rt, gone));
-}

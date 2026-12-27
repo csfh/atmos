@@ -7,11 +7,12 @@ use super::buttons::{press, shows};
 use super::sections::avatar;
 use crate::metrics::{Kind, Metric, Offered, Reading, State, Value, Work};
 use crate::pages::{self, Button, Count, Does, Item, Run, While};
+use crate::phrases::{raised, sentence};
 use crate::state::{AppState, Lever};
 use crate::theme::laid;
 use crate::ui::kit::{
     Pressed, Progress, Ui, Weight, absent_row, button, copied_row, copied_value, faint, folder_row, level_row,
-    list_row, picker, safe, said_width, segmented, sentence, setting_row, side_by_side, skeleton, skeleton_row, slider,
+    list_row, picker, safe, said_width, segmented, setting_row, side_by_side, skeleton, skeleton_row, slider,
     still_slider, switch_row, typed_value, value_box, value_row, value_text, words_row,
 };
 
@@ -123,7 +124,7 @@ pub(super) fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'s
 pub(super) fn stopped_row(u: &Ui, key: &str, label: &str, reason: &str) -> Option<El> {
     let button = pages::starts(reason)?;
     let progress = Progress::of(u, [button.key()]);
-    let hint = format!("{} Asks for your password.", sentence(&pages::capital(reason)));
+    let hint = format!("{} Asks for your password.", sentence(&raised(reason)));
     let control = press(u, &format!("{key} start"), label, &button, Weight::Plain).description(progress.about(&hint));
     Some(setting_row(u.p, key, label, &hint, &progress, control))
 }

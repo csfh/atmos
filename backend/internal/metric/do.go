@@ -167,7 +167,7 @@ func (h *Host) pretend(line, input string) (string, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(effects, path)
-		return replace(filepath.Join(root, rel), data)
+		return Replace(filepath.Join(root, rel), data, 0o644)
 	})
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENAMETOOLONG) { // one that long has no effects there
 		err = nil

@@ -14,6 +14,7 @@ use super::long_list::heir;
 use crate::hub::Hub;
 use crate::metrics::Call;
 use crate::pages::{self, Does, Entry, Mark};
+use crate::phrases::bare;
 use crate::state::AppState;
 use crate::theme::{radius, type_};
 use crate::ui::icons;
@@ -183,7 +184,7 @@ impl Line<'_> {
         let (entry, does) = (self.entry, acts(self.u, &self.key, self.entry));
         let (what, other) = entry.copied();
         // A value is copied as it is.
-        let other = if entry.copies.is_empty() { kit::bare(other) } else { other.into() };
+        let other = if entry.copies.is_empty() { bare(other) } else { other.into() };
         // Whoever looks one up or types it into a terminal needs its name as it is.
         let copied = (entry.title.as_str(), (what, &*other));
         let offers = match entry.docks {

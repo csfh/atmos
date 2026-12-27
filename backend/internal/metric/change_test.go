@@ -53,7 +53,7 @@ func running(t *testing.T, store *Store, all ...Definition) *Engine {
 	t.Helper()
 	var metrics []Metric
 	for _, d := range all {
-		if err := Verify(d.metric()); err != nil {
+		if err := validate(d.metric()); err != nil {
 			t.Fatal(err)
 		}
 		metrics = append(metrics, d.metric())
@@ -483,7 +483,7 @@ func TestEditKeepsLinksAndPermissions(t *testing.T) {
 func TestATestRootIsNeverLeft(t *testing.T) {
 	root := t.TempDir()
 	effect := filepath.Join(root, "effects", "admin turn it on", "etc", "it")
-	if err := replace(effect, []byte("on")); err != nil {
+	if err := Replace(effect, []byte("on"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHost(root, time.Now())

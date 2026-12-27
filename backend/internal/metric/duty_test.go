@@ -28,7 +28,7 @@ func TestADutyFollowsItsSettings(t *testing.T) {
 		ended := make(chan struct{})
 		go func() {
 			defer close(ended)
-			e.Attend(ctx, []Duty{{Name: "test.duty", Follows: []string{"test.times"}, Run: func(ctx context.Context, h *Host) error {
+			e.DoDuties(ctx, []Duty{{Name: "test.duty", Follows: []string{"test.times"}, Run: func(ctx context.Context, h *Host) error {
 				mu.Lock()
 				now := times
 				mu.Unlock()

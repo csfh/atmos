@@ -6,10 +6,11 @@ use rune::{Color, El, col, el, row, text};
 use super::choices::{beside_cards, blank_card, choice_card, choosing, no_picture, removing, returning};
 use crate::metrics::{Action, AppearanceThemesRow, Call, Metric, Value, Work};
 use crate::pages;
+use crate::phrases::sentence;
 use crate::state::AppState;
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
-use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, segmented, sentence, skeleton};
+use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, segmented, skeleton};
 use crate::ui::page::remark;
 
 // Look

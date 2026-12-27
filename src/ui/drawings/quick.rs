@@ -4,9 +4,10 @@ use rune::El;
 
 use super::UNKNOWN;
 use crate::metrics::{BluetoothDevicesRow, Metric, Value};
+use crate::phrases::sentence;
 use crate::state::AppState;
 use crate::ui::icons;
-use crate::ui::kit::{Ringed, Ui, grid, sentence, tile};
+use crate::ui::kit::{Ringed, Ui, grid, tile};
 use crate::ui::page::remark;
 
 /// What Wi-Fi or Bluetooth is connected to, which says more than that it is on.

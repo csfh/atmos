@@ -3,7 +3,8 @@
 use super::overview::CLOSES_ALL;
 use super::{described, joined};
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
-use crate::pages::{Button, Entry, capital};
+use crate::pages::{Button, Entry};
+use crate::phrases::raised;
 use crate::state::AppState;
 
 /// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
@@ -37,7 +38,7 @@ pub(super) fn service_title(name: &str) -> String {
 /// out where there is little room.
 pub(super) fn telling_first(about: &str) -> String {
     match about.split_once(" - ") {
-        Some((kind, own)) if !own.trim().is_empty() => joined(&[&capital(own.trim()), kind.trim()]),
+        Some((kind, own)) if !own.trim().is_empty() => joined(&[&raised(own.trim()), kind.trim()]),
         _ => about.into(),
     }
 }

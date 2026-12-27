@@ -126,7 +126,11 @@ func (e *Engine) hear(t *teller, a *ear) {
 
 // lines passes on what a program prints.
 func (e *Engine) lines(t *teller, a *ear) {
-	cmd := exec.Command(t.name, t.args...)
+	file, err := program(t.name)
+	if err != nil {
+		return
+	}
+	cmd := exec.Command(file, t.args...)
 	cmd.Env, cmd.Dir = session.environment(), "/"
 	out, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {

@@ -30,26 +30,28 @@ type windows struct {
 // call has the open window come with what it is wanted for, and says whether it did. If not, or if nothing is wanted,
 // s takes its place.
 func (w *windows) call(s *session, of string, wanted any) bool {
-	id, came := w.ring(s, of, wanted)
+	id, came := w.want(s, of, wanted)
 	if came == nil {
 		return false
 	}
-	shown := false
 	select {
 	case <-came:
-		shown = true
 	case <-time.After(patience):
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	delete(w.calls, id)
-	if !shown {
+	// It can have come just as the time was over.
+	_, missed := w.calls[id]
+	if missed {
+		delete(w.calls, id)
 		w.open[of] = s
 	}
-	return shown
+	return !missed
 }
 
-func (w *windows) ring(s *session, of string, wanted any) (string, chan struct{}) {
+// want tells the open window what it is wanted for. The channel is closed once it has come. Without one there is nothing
+// to wait for, and s is the open window.
+func (w *windows) want(s *session, of string, wanted any) (string, chan struct{}) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	there := w.open[of]

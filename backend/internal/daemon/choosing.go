@@ -24,7 +24,10 @@ const (
 	opensWithin = 30 * time.Second
 )
 
-// globs are the files that a dialog offers, as the portal takes them: a name, and patterns that are each of the kind 0.
+// errNoDialog has the path typed instead.
+var errNoDialog = metric.Absent("the desktop's dialog for files didn't open")
+
+// globs are the files that a dialog offers, as the portal takes them. The kind of a pattern like *.png is 0.
 type (
 	globs struct {
 		Name     string
@@ -83,10 +86,9 @@ func patterns(endings []any) []glob {
 
 // choose opens the dialog, on a connection of its own: when that ends, the desktop closes it.
 func choose(ctx context.Context, method, title string, options map[string]dbus.Variant) (string, error) {
-	none := metric.Absent("the desktop has no dialog for files")
 	bus, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
 	if err != nil {
-		return "", none
+		return "", errNoDialog
 	}
 	defer bus.Close()
 	// It could be answered before the call is.
@@ -100,7 +102,7 @@ func choose(ctx context.Context, method, title string, options map[string]dbus.V
 	var request dbus.ObjectPath
 	// No window is named that it belongs to: under Wayland, Atmos doesn't know its own.
 	if err := bus.Object(portal, portalObject).CallWithContext(opening, portalChooser+"."+method, 0, "", title, options).Store(&request); err != nil {
-		return "", none
+		return "", errNoDialog
 	}
 	for signal := range said {
 		if signal.Path == request && signal.Name == portalRequest+".Response" {
@@ -117,8 +119,15 @@ func chosen(answer []any) (string, error) {
 	if err := dbus.Store(answer, &status, &results); err != nil {
 		return "", err
 	}
+	switch status {
+	case 0:
+	case 1:
+		return "", metric.ErrDismissed
+	default:
+		return "", errNoDialog
+	}
 	files, _ := results["uris"].Value().([]string)
-	if status != 0 || len(files) == 0 {
+	if len(files) == 0 {
 		return "", metric.ErrDismissed
 	}
 	file, err := url.Parse(files[0])

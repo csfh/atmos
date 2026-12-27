@@ -17,6 +17,18 @@ import (
 
 var update = flag.Bool("update", false, "write what the metrics give to expected.json, to be looked through")
 
+// No test runs a program of this machine, unless it says so.
+func TestMain(m *testing.M) {
+	metric.OnlyPrograms("/nonexistent")
+	os.Exit(m.Run())
+}
+
+// realPrograms has this test run those of this machine. They only get files that it has made.
+func realPrograms(t *testing.T) {
+	t.Helper()
+	t.Cleanup(metric.OnlyPrograms("/usr/bin:/usr/share/omarchy/bin"))
+}
+
 // machine is a made-up laptop with the files of rounds laid over each other.
 func machine(t *testing.T, rounds ...string) string {
 	root := t.TempDir()

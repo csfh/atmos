@@ -1,6 +1,6 @@
 // Package daemon serves metrics to every Atmos window over one Unix socket, so all of them share
-// one set of readings, and keeps collecting history when there is no window. Package wire is how
-// they write to each other.
+// one set of readings, and keeps collecting history when there is no window. Package wire has the form
+// of what they send each other.
 //
 // Changes to the machine go through it too, so every window sees them and one that turns out badly
 // is taken back even when the window that made it is gone.

@@ -475,6 +475,9 @@ func TestActions(t *testing.T) {
 	} {
 		_, err := e.Do("a.greet", want)
 		wants(t, err, given)
+		if Code(err) != "bad_request" {
+			t.Errorf("%v is %s", err, Code(err))
+		}
 	}
 	for name, why := range map[string]string{"a.fail": "no", "a.refuse": "it is gone", "a.none": "unknown action"} {
 		_, err := e.Do(name, nil)
@@ -530,7 +533,23 @@ func TestEditKeepsLinksAndPermissions(t *testing.T) {
 	}
 }
 
-func TestATestRootIsNeverLeft(t *testing.T) {
+// The session can have more folders with programs than atmosd was started with.
+func TestAProgramIsFoundAsInTheSession(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/only-here", []byte("#!/bin/sh\necho found\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	defer OnlyPrograms(dir)()
+	h := NewHost("", time.Now())
+	if said, err := h.Do(Do{Name: "only-here"}); said != "found\n" || err != nil || !h.Has("only-here") {
+		t.Errorf("%q %v", said, err)
+	}
+	if _, err := h.Do(Do{Name: "nowhere-at-all"}); Code(err) != "unavailable" || h.Has("nowhere-at-all") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestUnderATestRootNothingRuns(t *testing.T) {
 	root := t.TempDir()
 	effect := filepath.Join(root, "effects", "admin turn it on", "etc", "it")
 	if err := Replace(effect, []byte("on"), 0o644); err != nil {

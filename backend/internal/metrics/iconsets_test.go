@@ -61,6 +61,7 @@ func TestDrawTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	drawn := ""
+	realPrograms(t)
 	err = drawTemplates(metric.NewHost("", time.Now()), map[string]string{"foot": template}, func(app, picture string) {
 		text, err := os.ReadFile(picture)
 		if app != "foot" || err != nil {

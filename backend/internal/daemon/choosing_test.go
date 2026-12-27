@@ -81,6 +81,7 @@ func TestAFileIsChosenInTheDialogOfTheDesktop(t *testing.T) {
 			chose(0, "file:///data/IMG%231.PNG", "file:///other"), "/data/IMG#1.PNG", "",
 		},
 		{`{"kind": "save", "title": "Save", "name": "a.md"}`, `save "Save" false "" "a.md" <nil>`, chose(1), "", "dismissed"},
+		{`{"kind": "open", "title": "Add"}`, `open "Add" false "" "" <nil>`, chose(2), "", "unavailable"},
 		{`{"kind": "open", "title": "Add", "endings": []}`, `open "Add" false "" "" <nil>`, chose(0, "sftp://host/a"), "", "failed"},
 		{`{"kind": "open", "title": "Add"}`, `open "Add" false "" "" <nil>`, chose(0, "file:///data/%ff"), "", "failed"},
 	} {

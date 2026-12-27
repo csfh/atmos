@@ -40,7 +40,7 @@ func TestSwitchingAVPN(t *testing.T) {
 		{"tailscale", true, "Access denied: checkprefs access denied\n\nUse 'sudo tailscale up'.\nTo not require root, use 'sudo tailscale set --operator=$USER' once.", "Stopped", "", "", "pkexec DIR/tailscale up"},
 	} {
 		dir := t.TempDir()
-		t.Setenv("PATH", dir)
+		restore := metric.OnlyPrograms(dir)
 		put := func(name, script string) {
 			t.Helper()
 			log := "#!/bin/sh\n[ \"$1\" = status ] || [ \"$1\" = show ] || echo \"" + name + " $*\" >> " + dir + "/did\n"
@@ -62,6 +62,7 @@ func TestSwitchingAVPN(t *testing.T) {
 		put("pkexec", "")
 		put("systemd-run", "")
 		said, err := switchVPN(metric.NewHost("", time.Now()), metric.Args{"id": c.id, "on": c.on})
+		restore()
 		problem := ""
 		if err != nil {
 			problem = err.Error()

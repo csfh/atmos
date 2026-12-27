@@ -460,7 +460,7 @@ func TestOneFailureIsNoProblemYet(t *testing.T) {
 		for _, s := range e.slots {
 			e.finish(s, at, outcome{err: err}, true)
 		}
-		rows, _ := e.host(at).Unread()
+		rows := e.host(at).Unread()
 		for _, row := range rows {
 			told = append(told, row["name"].(string))
 		}

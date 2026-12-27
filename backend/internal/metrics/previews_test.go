@@ -74,6 +74,7 @@ func TestMakePreview(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	realPrograms(t)
 	h := metric.NewHost("", time.Now())
 	for _, name := range []string{"it's a sea.webp", "sea.png", "icon.svg", "broken.jpg", "broken.svg"} {
 		file := filepath.Join(home, name)

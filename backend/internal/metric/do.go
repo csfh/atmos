@@ -79,9 +79,9 @@ func (h *Host) Do(d Do) (string, error) {
 	}
 	if d.Admin {
 		d.Within = adminWithin
-		full, err := exec.LookPath(d.Name)
+		full, err := program(d.Name)
 		if err != nil {
-			return "", Absent(d.Name + " is not installed")
+			return "", err
 		}
 		d.Name, d.Args = "pkexec", append([]string{full}, d.Args...)
 	}
@@ -117,20 +117,29 @@ func (h *Host) LaunchWith(variables []string, name string, args ...string) error
 }
 
 // Has is whether a program is installed.
-func (h *Host) Has(program string) bool {
+func (h *Host) Has(name string) bool {
 	if h.root != "" {
-		return h.Exists("/usr/bin/" + program)
+		return h.Exists("/usr/bin/" + name)
 	}
+	_, err := program(name)
+	return err == nil
+}
+
+// program is where one is installed. It is looked for as in the session, whose PATH can be longer than that of atmosd.
+func program(name string) (string, error) {
 	for _, line := range session.environment() {
-		if path, ok := strings.CutPrefix(line, "PATH="); ok {
-			for _, dir := range filepath.SplitList(path) {
-				if info, err := os.Stat(filepath.Join(dir, program)); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
-					return true
-				}
+		path, ok := strings.CutPrefix(line, "PATH=")
+		if !ok {
+			continue
+		}
+		for _, dir := range filepath.SplitList(path) {
+			file := filepath.Join(dir, name)
+			if info, err := os.Stat(file); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+				return file, nil
 			}
 		}
 	}
-	return false
+	return "", Absent(name + " is not installed")
 }
 
 // Environment is what programs of the user's session are started with, as NAME=value.
@@ -185,6 +194,10 @@ func (h *Host) Did() []string {
 }
 
 func (h *Host) run(d Do) (string, error) {
+	file, err := program(d.Name)
+	if err != nil {
+		return "", err
+	}
 	until := h.until
 	switch {
 	case until != nil:
@@ -196,20 +209,18 @@ func (h *Host) run(d Do) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(until, d.Within)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, d.Name, d.Args...)
+	cmd := exec.CommandContext(ctx, file, d.Args...)
 	cmd.Env = session.environment()
 	cmd.Dir = "/"
 	cmd.Stdin = strings.NewReader(d.Input)
 	cmd.WaitDelay = 100 * time.Millisecond
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem
-	err := cmd.Run()
+	err = cmd.Run()
 	switch {
 	case err == nil, errors.Is(err, exec.ErrWaitDelay):
 		// What it started may keep the output open after it has ended well.
 		return out.String(), nil
-	case errors.Is(err, exec.ErrNotFound):
-		return "", Absent(d.Name + " is not installed")
 	case until.Err() != nil:
 		return "", until.Err()
 	}
@@ -303,6 +314,8 @@ type desktop struct {
 	mu   sync.Mutex
 	read time.Time
 	env  []string
+	// made is what a test has in its place.
+	made []string
 }
 
 var session desktop
@@ -310,6 +323,9 @@ var session desktop
 func (s *desktop) environment() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.made != nil {
+		return s.made
+	}
 	if s.env != nil && time.Since(s.read) < 10*time.Second {
 		return s.env
 	}
@@ -347,7 +363,7 @@ func (s *desktop) environment() []string {
 		found["PATH"] += ":" + bin
 	}
 	found["LC_ALL"] = "C.UTF-8"
-	// These are between systemd and atmosd.
+	// With these systemd watches over atmosd, and over nothing that atmosd starts.
 	for _, name := range []string{"NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID"} {
 		delete(found, name)
 	}

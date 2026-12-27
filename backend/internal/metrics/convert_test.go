@@ -137,6 +137,7 @@ func TestEveryFormatComesOut(t *testing.T) {
 	}
 	run("magick", "-size", "40x30", "xc:none", "-fill", "red", "-draw", "circle 20,15 20,5", dir+"/a.png")
 	run("ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=d=1:s=64x48", "-f", "lavfi", "-i", "sine=d=1", "-shortest", dir+"/b.mp4")
+	realPrograms(t)
 	h := metric.NewHost("", time.Now())
 	for _, to := range []string{"jpg", "webp"} {
 		if err := picture(h, dir+"/a.png", dir+"/a."+to); err != nil {

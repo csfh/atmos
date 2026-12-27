@@ -112,10 +112,7 @@ func diskProblems(h *Host) []Row {
 // problems is what is wrong now: readings that fail, services that crashed, disks that are
 // failing or full, and settings Hyprland complains about.
 func problems(h *Host) ([]Row, error) {
-	rows, err := h.Unread()
-	if err != nil {
-		return nil, err
-	}
+	rows := h.Unread()
 	for _, row := range rows {
 		row["title"], row["unread"] = row["name"], true
 	}

@@ -149,7 +149,7 @@ func (e *Engine) EndTrials() {
 	e.journal.mu.Lock()
 	all := e.journal.trials()
 	for _, c := range all {
-		c.timer.Stop()
+		c.timer.Stop() // and Until stays, for one that can't go back now
 		c.timer = nil
 	}
 	e.journal.mu.Unlock()

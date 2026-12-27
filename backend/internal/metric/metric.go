@@ -158,7 +158,7 @@ func (m Metric) checkOptions() error {
 		return nil
 	}
 	if m.Find != nil || len(m.Options) < 2 || slices.Contains(m.Options, "") || repeats(m.Options) {
-		return errors.New("needs at least two different options, or a way to find them")
+		return errors.New("needs either two different options or more, or a way to find them")
 	}
 	return nil
 }
@@ -224,7 +224,7 @@ func (m Metric) holds() holds {
 	return number
 }
 
-// oneWord tells a value that was set elsewhere from what a command says when it fails.
+// oneWord is what a value looks like that was set elsewhere. A command that fails says more than that.
 var oneWord = regexp.MustCompile(`^[\w-]{1,32}$`)
 
 // verify refuses a sample that isn't what the definition says, so nothing odd reaches a window.

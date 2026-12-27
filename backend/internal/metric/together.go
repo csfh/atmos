@@ -72,9 +72,9 @@ func (h *Host) Act(name string, given Args) (string, error) {
 
 // Unread lists the watched metrics that can't be read, not those this machine doesn't have, nor those
 // that went wrong only once and are soon tried again.
-func (h *Host) Unread() ([]Row, error) {
+func (h *Host) Unread() []Row {
 	if h.engine == nil {
-		return nil, nil
+		return nil
 	}
 	h.engine.mu.Lock()
 	defer h.engine.mu.Unlock()
@@ -84,5 +84,5 @@ func (h *Host) Unread() ([]Row, error) {
 			rows = append(rows, Row{"name": name, "reason": s.last.Reason})
 		}
 	}
-	return rows, nil
+	return rows
 }

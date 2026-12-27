@@ -139,7 +139,7 @@ func (a Action) accept(given Args) (Args, error) {
 	}
 	for name := range given {
 		if _, known := out[name]; !known {
-			return nil, fmt.Errorf("%s takes no %s", a.Name, name)
+			return nil, Misasked(fmt.Errorf("%s takes no %s", a.Name, name))
 		}
 	}
 	return out, nil

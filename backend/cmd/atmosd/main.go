@@ -80,8 +80,8 @@ func main() {
 	os.Exit(2)
 }
 
-// runDaemon serves metrics until it is told to stop. When a new build takes its place on disk it
-// becomes that one, so collecting goes on without a window to start it.
+// runDaemon serves metrics until it is told to stop. Told to restart, or when a new build takes its place on disk, it
+// becomes what is there, so nobody else has to start it.
 func runDaemon(root, socket, state string) error {
 	if socket == "" {
 		path, err := daemon.SocketPath()
@@ -115,7 +115,7 @@ func runDaemon(root, socket, state string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err = d.Run(ctx, socket)
-	if errors.Is(err, daemon.ErrReplaced) {
+	if errors.Is(err, daemon.ErrRestart) {
 		return syscall.Exec(program, os.Args, os.Environ()) // which also lets go of the lock
 	}
 	return err

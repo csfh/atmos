@@ -16,11 +16,10 @@ use serde_json::Value as Json;
 
 pub use pictures::Picture;
 pub use requests::{UNSENT, Work};
-pub use service::Place;
 pub use turning::{Turn, Turned, made_with};
 
 use super::Metric;
-use super::link::{self, Link, News};
+use super::link::{Link, News};
 use atmos_metrics::Reading;
 use atmos_metrics::Value;
 use atmos_metrics::{Chart, History};
@@ -70,9 +69,7 @@ pub struct Feed {
     given: bool,
     /// Why atmosd isn't there.
     lost: Option<String>,
-    /// Whether somebody asked to look for it again, and there is no answer yet.
-    retrying: bool,
-    /// Whether somebody had atmosd end, and it isn't back yet.
+    /// Whether somebody had atmosd start again, and it isn't back yet.
     restarting: bool,
     pub(super) link: Option<Link>,
     /// Without a connection, what would have been sent.
@@ -117,17 +114,14 @@ impl Feed {
                 }
                 News::Connected => {
                     self.found();
-                    self.retrying = false;
                     self.restarting = false;
                     changed = true;
                 }
                 News::Lost(reason) => {
                     changed = true;
                     self.outdate();
-                    // The first time is what was asked for. After that it failed to start, or still hangs.
-                    self.restarting &= reason != link::HANGS && (self.lost.is_none() || self.hangs());
+                    self.restarting = false;
                     self.lost = Some(reason);
-                    self.retrying = false;
                 }
                 News::Dropped => {
                     changed |= !self.jobs.is_empty();

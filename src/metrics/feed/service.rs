@@ -1,6 +1,5 @@
 //! Reaching atmosd, and what is known of it while it is gone.
 
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -14,27 +13,16 @@ use crate::metrics::link::{self, Link};
 use crate::paths;
 use atmos_metrics::State;
 
-/// Where atmosd is and lives. Without a `state` directory it keeps no history.
-pub struct Place {
-    pub socket: Option<PathBuf>,
-    pub atmosd: Option<PathBuf>,
-    pub state: Option<PathBuf>,
-    /// Start atmosd through systemd, as the installed service or a unit of its own, so that it isn't stopped along with the app.
-    pub unit: bool,
-}
-
 impl Feed {
     /// Lets this feed reach atmosd. `waker` is called when [`Feed::receive`] has news.
     pub fn connect(&mut self, waker: Waker) {
-        let place =
-            Place { socket: paths::socket(), atmosd: crate::paths::atmosd(), state: paths::state(), unit: true };
-        self.connect_to(place, waker);
+        self.connect_to(paths::socket(), waker);
     }
 
-    /// `connect` with a place of its own, for tests.
-    pub fn connect_to(&mut self, place: Place, waker: Waker) {
+    /// `connect` with a socket of its own, for tests.
+    pub fn connect_to(&mut self, socket: Option<PathBuf>, waker: Waker) {
         self.pictures.get_mut().wake = waker.clone();
-        self.link = Some(Link::start(place, waker));
+        self.link = Some(Link::start(socket, waker));
     }
 
     /// Has atmosd read again what is shown, for somebody who comes back to the window. It leaves
@@ -58,29 +46,17 @@ impl Feed {
         self.readings.iter().any(|(metric, r)| r.state != State::Pending && !self.dated.contains(metric))
     }
 
-    /// Looks for atmosd at once, rather than when it is time to.
-    pub fn retry(&mut self) {
-        self.retrying = true;
-        if let Some(link) = &self.link {
-            link.hurry();
-        }
-    }
-
-    /// Has atmosd end. What keeps the connection starts it again. One that hangs can't be asked to.
-    pub fn restart(&mut self) -> Result<(), String> {
-        let body = json!({"id": link::REFRESH, "op": "daemon.stop"});
+    /// Has atmosd start again. One that hangs can't be asked to, and systemd does it.
+    pub fn restart(&mut self) {
+        let body = json!({"id": link::REFRESH, "op": "daemon.restart"});
         match &self.link {
-            Some(link) if self.hangs() => {
-                link.end().map_err(|e| format!("The Atmos service can't be restarted: {e}"))?;
-            }
             Some(link) => _ = link.send(&body),
             None => self.unsent.push(body),
         }
         self.restarting = true;
-        Ok(())
     }
 
-    /// Whether there is an atmosd that doesn't answer. Looking for it again doesn't help then.
+    /// Whether there is an atmosd that doesn't answer.
     pub fn hangs(&self) -> bool {
         self.lost.as_deref() == Some(link::HANGS)
     }
@@ -90,26 +66,9 @@ impl Feed {
         self.lost.as_deref() == Some(link::UPDATED)
     }
 
-    /// Opens in a terminal what atmosd said lately. The window does that by itself, as it is of most
-    /// use when atmosd is gone.
-    pub fn show_log(&mut self) -> Result<(), String> {
-        if self.link.is_none() {
-            self.unsent.push(json!({"op": "log"}));
-            return Ok(());
-        }
-        link::show_log().map_err(|e| match e.kind() {
-            ErrorKind::NotFound => "The log can't be shown: Omarchy's command that opens a terminal is missing.".into(),
-            _ => format!("The log can't be shown: {e}"),
-        })
-    }
-
-    /// Whether it is gone because somebody had it end.
+    /// Whether somebody had it start again, and it isn't back yet.
     pub fn restarting(&self) -> bool {
         self.restarting
-    }
-
-    pub fn retrying(&self) -> bool {
-        self.retrying
     }
 
     /// Notes that atmosd is there.
@@ -138,6 +97,6 @@ impl Feed {
             None => self.found(),
         }
         self.lost = reason.map(Into::into);
-        self.retrying = false;
+        self.restarting = false;
     }
 }

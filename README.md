@@ -56,9 +56,14 @@ service in Go that runs as your user. It does all the reading and changing, and 
 `~/.cache/atmos/previews` and can be deleted at any time.
 
 The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
-knows nothing of the machine but what comes over it, pictures included, and the commands and the MCP server use the
-same socket. `atmosd` also remembers every change and how to undo it, so they all share one history, and keeps your
-favorites and how the window last looked.
+uses nothing else: it opens no other files and starts no programs, and a test keeps it that way. All it knows comes
+over the socket, pictures included. The commands and the MCP server use the same one, so they can read and change
+whatever the window can.
+
+`atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
+by itself unless somebody keeps it. It keeps your favorites and how the window last looked, and has the open window
+come to the front instead of a second one. `atmos` sees to it that `atmosd` runs before it opens the window, and
+systemd starts it again if it ends or hangs.
 
 Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
 read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in
@@ -88,6 +93,7 @@ You need Rust 1.96, Go and [just](https://just.systems).
 ```sh
 just run        # build and open the window
 just test       # everything that must pass
+just lint       # only the part of that which looks at how the code is written
 just bench      # how long each page takes to draw
 just install    # install this build
 just tune       # record once which code draws the pages, and later installs are faster. Needs Docker

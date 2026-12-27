@@ -75,7 +75,7 @@ var changes = []change{
 	{"hardware.set_thunderbolt", args{"id": "52e58780-00e1 connects", "to": "manual"}}, {"hardware.set_thunderbolt", args{"id": "52e58780-00e1 connects", "to": "none"}}, {"hardware.set_thunderbolt", args{"id": "99e58780-00e1 connects", "to": "auto"}},
 	{"network.set_control", args{"id": "aa-1 metered", "to": "yes"}}, {"network.set_control", args{"id": "aa-1 wake", "to": "magic"}}, {"network.set_control", args{"id": "aa-1 private_address", "to": "2"}}, {"network.set_control", args{"id": "bb-2 band", "to": "a"}},
 	{"audio.set_card", args{"id": "alsa_card.usb-1 profile", "to": "pro-audio"}}, {"audio.set_card", args{"id": "alsa_card.usb-1 profile", "to": "output:iec958"}},
-	{"apps.open", args{"id": "firefox"}},
+	{"apps.open", args{"id": "firefox"}}, {"atmos.show_log", args{}},
 	{"appearance.add_theme", args{"address": "github.com/some/omarchy-blue-theme"}}, {"appearance.add_theme", args{"address": "x; reboot"}}, {"appearance.update_themes", args{}}, {"appearance.browse_themes", args{}},
 	{"appearance.remove_theme", args{"slug": "dune"}}, {"appearance.remove_theme", args{"slug": "tokyo-night"}}, {"appearance.remove_theme", args{"slug": "../themes"}},
 	{"appearance.add_icon_set", args{"address": "github.com/some/omarchy-flat-icons"}}, {"appearance.update_icon_sets", args{}}, {"appearance.remove_icon_set", args{"name": "Soft Blue"}}, {"appearance.remove_icon_set", args{"name": "Papercraft"}},

@@ -1,22 +1,18 @@
 //! One window is enough: who runs `atmos sound` while it is open, or presses its entry in the launcher once more,
 //! gets that one, on the page that was asked for.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{ErrorKind, Read, Write};
-use std::net::Shutdown;
-use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use rustix::net::sockopt::socket_peercred;
-use rustix::process::getuid;
+use serde_json::{Value as Json, json};
 
-use crate::Hub;
+use crate::cli::Atmosd;
+use crate::metrics::wire;
 use crate::state::Call;
+use crate::{Hub, paths};
 
 /// Opens another window all the same.
 pub const NEW: &str = "--new-window";
@@ -24,8 +20,11 @@ pub const NEW: &str = "--new-window";
 /// Opens the window at its search, for the words after it.
 pub const SEARCH: &str = "search";
 
-/// How long the open window has to answer. One that hangs is of no use to anybody.
-const PATIENCE: Duration = Duration::from_secs(2);
+/// How long atmosd has to say something. A window doesn't wait for one that hangs.
+const PATIENCE: Duration = Duration::from_secs(1);
+
+/// How long until an atmosd that is gone is looked for again.
+const AGAIN: Duration = Duration::from_secs(2);
 
 /// What another start of Atmos asks the open window for.
 #[derive(Clone, PartialEq, Debug)]
@@ -37,35 +36,48 @@ pub struct Asked {
 }
 
 pub enum Start {
-    /// The window that the next ones ask.
+    /// The window that the next ones ask for.
     First(Listener),
-    /// A window that nobody asks, as there is another or no way to be asked.
+    /// A window that nobody asks for, as it is another on purpose.
     Beside,
     /// The open window has what was asked for.
     Shown,
 }
 
-pub struct Listener(UnixListener);
-
-/// What the window is known by to others of this user, on this desktop and from the same build: an older one that
-/// is still open after an update would show old pages, and may not get on with atmosd. There is no file for it
-/// that could be left behind.
-fn name() -> Option<String> {
+/// Which windows go together: those on this desktop and of the same build. An older one that is still open after an
+/// update would show old pages, and may not get on with atmosd.
+fn own() -> Option<String> {
     let program = std::fs::metadata("/proc/self/exe").ok()?;
-    let mut hash = DefaultHasher::new();
-    (getuid().as_raw(), program.dev(), program.ino()).hash(&mut hash);
-    ["XDG_RUNTIME_DIR", "WAYLAND_DISPLAY"].map(std::env::var_os).hash(&mut hash);
-    Some(format!("{}/window/{:016x}", crate::APP_ID, hash.finish()))
+    let desktop = std::env::var("WAYLAND_DISPLAY").unwrap_or_default();
+    Some(format!("{:x}-{:x} {desktop}", program.dev(), program.ino()))
 }
 
-/// Asks the open window for what is in `args`, or becomes the one to ask.
+/// Has the open window do what is in `args`, or becomes the one that is open.
 pub fn start(args: &[String]) -> Start {
     // With Rune's own flags it draws a picture, or is looked into.
     if args.iter().any(|arg| arg.starts_with('-')) {
         return Start::Beside;
     }
     let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
-    name().map_or(Start::Beside, |name| meet(&name, &Asked { call: call(args), token }))
+    match (paths::socket(), own()) {
+        (Some(socket), Some(own)) => meet(&socket, &own, &Asked { call: call(args), token }),
+        _ => Start::Beside,
+    }
+}
+
+/// Asks the atmosd at this socket, which knows of the open windows. Without one there is none to show.
+pub fn meet(socket: &Path, own: &str, asked: &Asked) -> Start {
+    let mut atmosd = Atmosd::at(socket, PATIENCE);
+    if atmosd.as_mut().is_some_and(|atmosd| open(atmosd, own, Some(asked))) {
+        return Start::Shown;
+    }
+    Start::First(Listener { socket: socket.into(), own: own.into(), atmosd })
+}
+
+/// Takes the place of the open window, unless that comes for what is asked. Says whether it does.
+fn open(atmosd: &mut Atmosd, own: &str, asked: Option<&Asked>) -> bool {
+    let answer = atmosd.ask(json!({"op": "window.open", "key": own, "value": asked.map(Asked::write)}));
+    answer.is_ok_and(|answer| answer["shown"] == true)
 }
 
 /// The page that is named in the arguments, or what is to be searched for.
@@ -75,6 +87,17 @@ pub fn call(args: &[String]) -> Option<Call> {
         // On one line, as it is handed on.
         SEARCH => Some(Call::Search(words.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" "))),
         first => Hub::from_slug(first).or_else(|| words.find_map(Hub::from_slug)).map(Call::Page),
+    }
+}
+
+impl Asked {
+    fn write(&self) -> Json {
+        json!({"call": self.call.as_ref().map(Call::write), "token": self.token})
+    }
+
+    fn read(sent: &Json) -> Asked {
+        let text = |name: &str| sent[name].as_str().unwrap_or_default();
+        Asked { call: Call::read(text("call")), token: text("token").into() }
     }
 }
 
@@ -101,9 +124,13 @@ pub fn replaced() -> Option<PathBuf> {
     place.is_file().then_some(place)
 }
 
-/// Becomes the program that was put in the place of this one, on a page. It returns only if that fails, and says why.
+/// Starts Atmos anew in place of this one, on a page: the program that was put in its place, if there is one. It
+/// returns only if that fails, and says why.
 pub fn reopen(hub: Hub) -> String {
-    let Some(program) = replaced() else { return "the new version was not found".into() };
+    let program = match replaced().map_or_else(std::env::current_exe, Ok) {
+        Ok(program) => program,
+        Err(e) => return e.to_string(),
+    };
     let mut command = Command::new(program);
     command.arg(hub.slug());
     // One of two on purpose stays that.
@@ -114,76 +141,59 @@ pub fn reopen(hub: Hub) -> String {
     command.env_remove("XDG_ACTIVATION_TOKEN").exec().to_string()
 }
 
-fn meet(name: &str, asked: &Asked) -> Start {
-    let Ok(at) = SocketAddr::from_abstract_name(name) else { return Start::Beside };
-    match UnixListener::bind_addr(&at) {
-        Ok(listener) => Start::First(Listener(listener)),
-        Err(e) if e.kind() == ErrorKind::AddrInUse && ask(&at, asked).is_ok() => Start::Shown,
-        Err(_) => Start::Beside,
-    }
-}
-
-/// Any user can take a name or call it.
-fn is_own(stream: &UnixStream) -> bool {
-    socket_peercred(stream).is_ok_and(|peer| peer.uid == getuid())
-}
-
-fn ask(at: &SocketAddr, asked: &Asked) -> std::io::Result<()> {
-    let mut stream = UnixStream::connect_addr(at)?;
-    if !is_own(&stream) {
-        return Err(ErrorKind::PermissionDenied.into());
-    }
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
-    write!(stream, "{}\n{}", asked.call.as_ref().map(Call::write).unwrap_or_default(), asked.token)?;
-    stream.shutdown(Shutdown::Write)?;
-    stream.read_exact(&mut [0])
+/// What the open window hears atmosd with when it is asked for.
+pub struct Listener {
+    socket: PathBuf,
+    own: String,
+    atmosd: Option<Atmosd>,
 }
 
 impl Listener {
     /// Hands on what it is asked for, with what says that it was done.
-    pub fn serve(self, does: impl Fn(Asked, Box<dyn FnOnce() + Send>) + Send + 'static) {
+    pub fn serve(mut self, does: impl Fn(Asked, Box<dyn FnOnce() + Send>) + Send + 'static) {
         std::thread::spawn(move || {
-            for mut stream in self.0.incoming().flatten().filter(is_own) {
-                let mut said = String::new();
-                let _ = stream.set_read_timeout(Some(PATIENCE));
-                if (&stream).take(4096).read_to_string(&mut said).is_err() {
-                    continue;
+            loop {
+                if let Some(atmosd) = &mut self.atmosd {
+                    hear(atmosd, &does);
                 }
-                let (call, token) = said.split_once('\n').unwrap_or_default();
-                let asked = Asked { call: Call::read(call), token: token.into() };
-                does(asked, Box::new(move || _ = stream.write_all(b"1")));
+                std::thread::sleep(AGAIN);
+                self.atmosd = Atmosd::at(&self.socket, PATIENCE);
+                if let Some(atmosd) = &mut self.atmosd {
+                    open(atmosd, &self.own, None);
+                }
             }
         });
+    }
+}
+
+/// Listens until atmosd ends or hangs, which otherwise says every few seconds that it is well.
+fn hear(atmosd: &mut Atmosd, does: &impl Fn(Asked, Box<dyn FnOnce() + Send>)) {
+    while let Ok(sent) = atmosd.hear() {
+        if sent["event"] != "called" {
+            continue;
+        }
+        let (called, back) = (&sent["result"], atmosd.answers());
+        let came = json!({"id": 1, "op": "window.came", "key": called["call"]});
+        let done = move || {
+            if let Ok(back) = back {
+                let _ = wire::write(back, &came);
+            }
+        };
+        does(Asked::read(&called["wanted"]), Box::new(done));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc::channel;
 
     #[test]
-    fn the_second_window_is_the_first() {
-        let name = format!("atmos-test/{}", std::process::id());
-        let asked = |call: &Option<Call>| Asked { call: call.clone(), token: "a token".into() };
+    fn what_is_asked_arrives() {
         let search = |words: &str| Some(Call::Search(words.into()));
-        let hangs = Some(Call::Page(Hub::Power));
-        let Start::First(listener) = meet(&name, &asked(&None)) else { panic!("it is the first") };
-        let (tell, told) = channel();
-        listener.serve(move |asked, done| {
-            // One that hangs says nothing.
-            if asked.call != Some(Call::Page(Hub::Power)) {
-                done();
-            }
-            tell.send(asked).unwrap();
-        });
         for call in [Some(Call::Page(Hub::Sound)), None, search(""), search("night light")] {
-            assert!(matches!(meet(&name, &asked(&call)), Start::Shown));
-            assert_eq!(told.recv().unwrap(), asked(&call));
+            let asked = Asked { call, token: "a token".into() };
+            assert_eq!(Asked::read(&asked.write()), asked);
         }
-        assert!(matches!(meet(&name, &asked(&hangs)), Start::Beside), "it opens its own window then");
-        assert!(matches!(meet(&format!("{name} 2"), &asked(&None)), Start::First(_)), "another desktop or build");
     }
 
     #[test]

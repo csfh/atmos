@@ -1,30 +1,30 @@
-//! The connection to the atmosd service, kept by one thread.
+//! The connection to the atmosd service, kept by one thread. It is all that the window has to do with atmosd: that
+//! is started by the `atmos` command, and again by systemd or by itself.
 
 mod connection;
 mod messages;
 mod requests;
-mod starting;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use rune::Waker;
-use rustix::net::sockopt::socket_peercred;
-use rustix::process::{PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
 use serde_json::Value as Json;
 
 pub use messages::{Done, Fetched};
 pub use requests::{JOBS, REFRESH};
-pub use starting::show_log;
 
-use super::{Chart, History, Metric, Place, Reading};
+use super::{Chart, History, Metric, Reading};
 use connection::{UNSEEN, mismatch};
 use requests::{PAST, ask_chart, ask_history, ask_pictures, keep_window, send, watch};
+
+/// Why there is no atmosd when nobody answers at its socket.
+pub const ABSENT: &str = "the Atmos service isn't running";
 
 /// Why there is no atmosd when there is one that hangs.
 pub const HANGS: &str = "the Atmos service stopped answering";
@@ -56,7 +56,7 @@ pub enum News {
 pub struct Link(Arc<Shared>);
 
 struct Shared {
-    place: Place,
+    socket: Option<PathBuf>,
     waker: Waker,
     inner: Mutex<Inner>,
     changed: Condvar,
@@ -80,13 +80,11 @@ struct Inner {
     /// workspace it would go on around the clock, and take from the battery.
     rests: bool,
     closed: bool,
-    /// Whether to try again at once.
-    hurry: bool,
 }
 
 impl Link {
-    pub fn start(place: Place, waker: Waker) -> Link {
-        let shared = Arc::new(Shared { place, waker, inner: Mutex::default(), changed: Condvar::new() });
+    pub fn start(socket: Option<PathBuf>, waker: Waker) -> Link {
+        let shared = Arc::new(Shared { socket, waker, inner: Mutex::default(), changed: Condvar::new() });
         let own = shared.clone();
         std::thread::Builder::new().name("atmosd".into()).spawn(move || own.run()).expect("start the atmosd thread");
         Link(shared)
@@ -95,9 +93,8 @@ impl Link {
     /// One that nobody is at the other end of, with this to take.
     #[cfg(test)]
     pub fn told(news: Vec<News>) -> Link {
-        let place = Place { socket: None, atmosd: None, state: None, unit: false };
         let inner = Mutex::new(Inner { news, ..Inner::default() });
-        Link(Arc::new(Shared { place, waker: Arc::new(|| ()), inner, changed: Condvar::new() }))
+        Link(Arc::new(Shared { socket: None, waker: Arc::new(|| ()), inner, changed: Condvar::new() }))
     }
 
     pub fn want(&self, metrics: &[Metric]) {
@@ -157,41 +154,6 @@ impl Link {
         let inner = self.0.lock();
         // One that hangs would do it whenever it goes on, long after it is said to have failed.
         inner.heard && inner.stream.as_ref().is_some_and(|stream| send(stream, body).is_ok())
-    }
-
-    /// Tries to connect now rather than in a while.
-    pub fn hurry(&self) {
-        self.0.lock().hurry = true;
-        self.0.changed.notify_all();
-    }
-
-    /// Ends an atmosd that hangs, which can't be asked to, and has another started. The system knows whose
-    /// socket it is.
-    pub fn end(&self) -> Result<(), String> {
-        const OTHER: &str = "another program answers in its place";
-        let socket = self.0.place.socket.as_deref().ok_or("XDG_RUNTIME_DIR is not set")?;
-        match UnixStream::connect(socket) {
-            Ok(stream) => {
-                let end = || {
-                    let pid = socket_peercred(&stream)?.pid;
-                    let process = pidfd_open(pid, PidfdFlags::empty())?;
-                    let program = std::fs::read_link(format!("/proc/{}/exe", pid.as_raw_nonzero()))?;
-                    // Its file may be gone since, which is said after its name.
-                    let name = program.file_name().and_then(|name| name.to_str()).unwrap_or_default();
-                    if name.trim_end_matches(" (deleted)") != "atmosd" {
-                        return Err(std::io::Error::other(OTHER));
-                    }
-                    pidfd_send_signal(process, Signal::KILL)?;
-                    Ok(())
-                };
-                end().map_err(|e: std::io::Error| e.to_string())?;
-            }
-            // It ended by itself.
-            Err(e) if matches!(e.kind(), ErrorKind::ConnectionRefused | ErrorKind::NotFound) => {}
-            Err(e) => return Err(e.to_string()),
-        }
-        self.hurry();
-        Ok(())
     }
 
     /// What there is to tell. Whoever takes it is about to show it.

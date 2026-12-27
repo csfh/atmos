@@ -6,7 +6,7 @@ use std::path::PathBuf;
 const ID: &str = "atmos";
 /// What the desktop knows the window as.
 pub const APP_ID: &str = "dev.csfh.atmos";
-/// The systemd user unit atmosd runs in, whether installed or started by a window.
+/// The systemd user unit atmosd runs in, whether installed or started by `atmos` without that.
 pub const UNIT: &str = "atmosd";
 
 fn var(name: &str) -> Option<PathBuf> {

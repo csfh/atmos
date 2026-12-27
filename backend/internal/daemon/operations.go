@@ -24,7 +24,11 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	},
 	"daemon.stop": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, nil))
-		time.AfterFunc(50*time.Millisecond, func() { s.daemon.stop(nil) }) // for it to be written
+		time.AfterFunc(written, func() { s.daemon.stop(nil) })
+	},
+	"daemon.restart": func(s *session, _ context.Context, req protocol.Request) {
+		s.send(protocol.OK(req.ID, nil))
+		go s.daemon.restart()
 	},
 
 	"metrics.list": func(s *session, _ context.Context, req protocol.Request) {
@@ -55,6 +59,12 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 			}
 			return map[string]any{"pictures": pictures(s.daemon.Root, known)}, nil
 		})
+	},
+
+	"window.open": (*session).openWindow,
+	// The window that was called is there. Its key is the call.
+	"window.came": func(s *session, _ context.Context, req protocol.Request) {
+		s.answer(req, nil, misasked(s.daemon.windows.came(req.Key)))
 	},
 	"window.last": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, map[string]any{"window": s.daemon.lastWindow()}))

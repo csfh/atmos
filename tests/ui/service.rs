@@ -42,17 +42,10 @@ fn a_lost_atmosd_is_told_on_every_page() {
         assert!(told(&rt), "only on one page");
         let all = rt.elements();
         let rect = |end: &str| all.iter().find(|e| e.path.ends_with(end)).unwrap().rect;
-        let ([x, y, w, h], button, title) = (rect("/gone"), rect("/try-again"), rect("/page-header"));
+        let ([x, y, w, h], button, title) = (rect("/gone"), rect("/gone-reopen"), rect("/page-header"));
         assert!(button[0] >= x && button[0] + button[2] <= x + w && x + w <= width);
         assert!(y + h <= title[1], "it lies over the page");
 
-        press(&mut rt, "try-again");
-        assert!(rt.state.metrics.retrying() && texts(&rt).contains(&"Trying…".into()));
-        // The next failure ends the try, and the button is there for another.
-        rt.state.metrics.lose(Some("the Atmos service did not answer"));
-        rt.invalidate();
-        settle(&mut rt);
-        assert!(told(&rt) && texts(&rt).contains(&"Try again".into()));
         rt.state.metrics.lose(None);
         rt.invalidate();
         settle(&mut rt);
@@ -113,11 +106,9 @@ fn the_service_has_a_menu() {
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "service-restart");
-        assert_eq!(asked(&mut rt)["op"], "daemon.stop");
-        assert!(!is_open(&rt));
-        rt.state.metrics.lose(Some("the Atmos service stopped"));
-        rt.invalidate();
+        assert_eq!(asked(&mut rt)["op"], "daemon.restart");
         settle(&mut rt);
+        assert!(!is_open(&rt));
         assert_eq!(status(&rt), "Restarting…");
     }
 
@@ -128,13 +119,14 @@ fn the_service_has_a_menu() {
     (0..3).for_each(|_| key(&mut rt, Key::Down));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), json!({"op": "log"}));
+    let sent = asked(&mut rt);
+    assert_eq!((&sent["op"], &sent["key"]), (&json!("actions.run"), &json!("atmos.show_log")));
     press(&mut rt, "live");
     key(&mut rt, Key::Escape);
     settle(&mut rt);
     assert!(!is_open(&rt));
 
-    // When it is gone it can be started, and its log says why. It is told as it is written, in full.
+    // Nothing can be asked of one that is gone. It is started along with a window.
     let mut rt = app(machine(Hub::Home), (1040.0, 720.0));
     rt.state.metrics.lose(Some("the Atmos service stopped"));
     rt.invalidate();
@@ -145,63 +137,50 @@ fn the_service_has_a_menu() {
         "{:?}",
         texts(&rt)
     );
-    press(&mut rt, "service-collect");
-    assert!(rt.state.metrics.unsent.is_empty());
-    press(&mut rt, "service-log");
-    assert_eq!(asked(&mut rt), json!({"op": "log"}));
-    press(&mut rt, "live");
-    press(&mut rt, "service-start");
-    assert!(rt.state.metrics.retrying() && !is_open(&rt));
-}
-
-/// One that is there and doesn't answer can only be restarted: from its menu and from the notice.
-#[test]
-fn a_service_that_hangs_can_be_restarted() {
-    for from in ["menu", "notice"] {
-        let mut rt = app(machine(Hub::Home), (560.0, 720.0));
-        rt.poll = Some(atmos::live::poll);
-        rt.state.metrics.lose(Some("the Atmos service stopped answering"));
-        rt.invalidate();
-        (0..2).for_each(|_| settle(&mut rt));
-        let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
-        assert!(says(&rt, "Not connected") && says(&rt, "Restart service") && !says(&rt, "Try again"));
-        if from == "menu" {
-            press(&mut rt, "live");
-            assert!(!says(&rt, "Start the service"));
-            press(&mut rt, "service-restart");
-        } else {
-            press(&mut rt, "try-again");
-        }
-        assert_eq!(asked(&mut rt)["op"], "daemon.stop");
-        settle(&mut rt);
-        assert_eq!(texts(&rt).iter().filter(|t| *t == "Restarting…").count(), 2, "{from}");
-        press(&mut rt, "try-again");
-        assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
+    for item in ["service-collect", "service-log"] {
+        press(&mut rt, item);
+        assert!(rt.state.metrics.unsent.is_empty() && is_open(&rt), "{item}");
     }
+    assert!(texts(&rt).iter().any(|t| t == "Reopen Atmos"));
 }
 
-/// A window that was open during an install can only be reopened, which it does by itself. Trying again is no use.
+/// One that is there and doesn't answer is restarted without the window, which can't do anything about it.
+#[test]
+fn a_service_that_hangs_is_waited_for() {
+    let mut rt = app(machine(Hub::Home), (560.0, 720.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.state.metrics.lose(Some("the Atmos service stopped answering"));
+    rt.invalidate();
+    (0..2).for_each(|_| settle(&mut rt));
+    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
+    assert!(says(&rt, "It stopped answering. If that lasts, it is restarted.") && !says(&rt, "Reopen Atmos"));
+    press(&mut rt, "live");
+    press(&mut rt, "service-restart");
+    assert!(rt.state.metrics.unsent.is_empty(), "it can't be asked");
+}
+
+/// A window that was open during an install can only be reopened, which it does by itself.
 #[test]
 fn a_window_from_before_an_update_can_be_reopened() {
-    for from in ["service-reopen", "try-again"] {
+    for from in ["service-reopen", "gone-reopen"] {
         let mut rt = app(machine(Hub::Sound), (560.0, 720.0));
         rt.poll = Some(atmos::live::poll);
         rt.state.metrics.lose(Some("Atmos was updated while it was open"));
         rt.invalidate();
         (0..2).for_each(|_| settle(&mut rt));
         let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
-        assert!(says(&rt, "Reopen Atmos") && !says(&rt, "Try again"), "{:?}", texts(&rt));
+        assert!(says(&rt, "Reopen Atmos"), "{:?}", texts(&rt));
         if from == "service-reopen" {
             press(&mut rt, "live");
             let about = "Atmos was updated while it was open. Until you reopen it, changes fail.";
-            assert!(says(&rt, about) && !says(&rt, "Start the service"), "{:?}", texts(&rt));
+            assert!(says(&rt, about), "{:?}", texts(&rt));
         }
         press(&mut rt, from);
         settle(&mut rt);
-        // This program was not replaced, so there is nothing to start.
+        // A test must not become another program.
         let told = &rt.state.toasts.all[0].text;
-        assert!(told.starts_with("Atmos couldn't be reopened: the new version was not found."), "{told}");
-        assert!(rt.state.overlay.is_none() && !rt.state.metrics.retrying(), "{from}");
+        assert!(told.starts_with("Atmos couldn't be reopened: there is nothing to open."), "{told}");
+        assert!(rt.state.overlay.is_none(), "{from}");
     }
 }
 
@@ -268,7 +247,7 @@ fn a_lost_atmosd_leaves_room_for_the_page() {
         s.gone = Some((0.0, true));
         let mut rt = app(s, window);
         settle(&mut rt);
-        let (page, alert, button) = (rect_of(&rt, "/page-area"), rect_of(&rt, "/gone"), rect_of(&rt, "/try-again"));
+        let (page, alert, button) = (rect_of(&rt, "/page-area"), rect_of(&rt, "/gone"), rect_of(&rt, "/gone-reopen"));
         assert!(page[3] > alert[3], "{window:?}: {alert:?} leaves {page:?}");
         assert!(button[0] + button[2] <= alert[0] + alert[2] && alert[0] + alert[2] <= window.0, "{window:?}");
         let about = rect_of(&rt, "/gone about");

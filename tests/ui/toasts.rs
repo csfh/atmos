@@ -295,9 +295,6 @@ fn an_announcement_is_told_once() {
     let told = announced(&rt);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].starts_with("Not connected to the Atmos service. Run just build and see. Until"));
-    press(&mut rt, "try-again");
-    assert!(texts(&rt).contains(&"Trying…".into()));
-    assert_eq!(announced(&rt), told, "it is told again as its button changes");
 }
 
 /// What looks the same afterwards says in its row that it was done. Once the row is gone, no toast says so.

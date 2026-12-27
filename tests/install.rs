@@ -69,6 +69,15 @@ impl Home {
         String::from_utf8(out.stderr).unwrap()
     }
 
+    /// What `atmos LINE` prints, or why it fails.
+    fn said(&self, line: &str) -> String {
+        self.atmos(&line.split(' ').collect::<Vec<_>>())
+    }
+
+    fn said_no(&self, line: &str) -> String {
+        self.refused(&line.split(' ').collect::<Vec<_>>())
+    }
+
     /// Every file that isn't the test's own, a history or a runtime file.
     fn installed(&self) -> Vec<String> {
         fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
@@ -331,10 +340,9 @@ fn the_command_line_does_what_the_window_does() {
     for command in [&["list"][..], &["set", "idle.lock", "900"], &["undo"], &["reset", "--yes"]] {
         assert!(home.refused(command).contains("atmos service start"), "{command:?}");
     }
-    let (_running, root) = MadeUp::start(&home);
-    let atmos = |line: &str| home.atmos(&line.split(' ').collect::<Vec<_>>());
-    let refused = |line: &str| home.refused(&line.split(' ').collect::<Vec<_>>());
-    let lock = || home.atmos(&["get", "idle.lock"]).trim().to_string();
+    let _running = MadeUp::start(&home);
+    let atmos = |line: &str| home.said(line);
+    let refused = |line: &str| home.said_no(line);
 
     // What there is.
     let all = atmos("list");
@@ -349,9 +357,9 @@ fn the_command_line_does_what_the_window_does() {
 
     // Settings, and what they can't be.
     assert_eq!(atmos("log"), "Nothing was changed yet.\n");
-    let was = lock();
+    let was = atmos("get idle.lock");
     assert_eq!(atmos("set idle.lock 900"), "idle.lock: 600 → 900\n");
-    assert_ne!(lock(), was);
+    assert_ne!(atmos("get idle.lock"), was);
     assert_eq!(atmos("set idle.stay_awake on"), "idle.stay_awake was that already.\n");
     // What the window looks like is changed, but not in the log below.
     assert_eq!(atmos("set atmos.compact_sidebar on"), "Done.\n");
@@ -368,6 +376,18 @@ fn the_command_line_does_what_the_window_does() {
         let said = refused(line);
         assert!(said.contains(why), "{line}: {said}");
     }
+}
+
+/// What was changed is undone and made again, or kept, from the command line and by an agent.
+#[test]
+fn the_command_line_undoes_what_was_changed() {
+    let home = Home::new("undoing");
+    let (_running, root) = MadeUp::start(&home);
+    let atmos = |line: &str| home.said(line);
+    let refused = |line: &str| home.said_no(line);
+    let was = atmos("get idle.lock");
+    atmos("set idle.lock 900");
+    atmos("set idle.dim 120");
 
     // Back and forth, the last one and any other.
     assert_eq!(atmos("undo"), "idle.dim: 0 → 120, undone\n");
@@ -376,7 +396,7 @@ fn the_command_line_does_what_the_window_does() {
     let rows: Vec<Vec<&str>> = listed.lines().map(|line| line.split('\t').collect()).collect();
     assert_eq!(rows.iter().map(|row| row[2]).collect::<Vec<_>>(), ["idle.dim: 0 → 120", "idle.lock: 600 → 900"]);
     assert_eq!(atmos(&format!("undo {}", rows[1][0])), "idle.lock: 600 → 900, undone\n");
-    assert_eq!(lock(), was);
+    assert_eq!(atmos("get idle.lock"), was);
     assert!(refused(&format!("undo {}", rows[1][0])).contains("undone"));
     assert!(refused("undo 99").contains("99") || !refused("undo 99").is_empty());
 

@@ -1,5 +1,7 @@
 //! `atmos service`: atmosd as a systemd user service that starts at login.
 
+mod starting;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -11,6 +13,11 @@ use crate::cli::Atmosd;
 use crate::cli::install::at;
 use crate::metrics::{CATALOGUE, Metric};
 use crate::paths::{self, UNIT};
+
+pub use starting::wake;
+
+/// How long atmosd may not say that it is well until systemd starts it again. It does with every pulse.
+const WATCHDOG: &str = "WatchdogSec=30";
 
 /// How the unit file begins.
 const WRITTEN: &str = "# Written by `atmos service install`.";
@@ -103,7 +110,7 @@ fn stop() -> Result<(), String> {
         return Ok(());
     }
     end()?;
-    say!("atmosd is stopped. An Atmos window or your next login starts it again.");
+    say!("atmosd is stopped. Opening Atmos or your next login starts it again.");
     Ok(())
 }
 
@@ -163,7 +170,7 @@ fn begin() -> Result<(), String> {
     }
 }
 
-/// Ends whichever atmosd is running, the service or one a window started, and waits until it has
+/// Ends whichever atmosd is running, the service or one that was started with a window, and waits until it has
 /// saved its history.
 pub fn end() -> Result<(), String> {
     let _ = systemctl(&["stop", UNIT]);
@@ -205,6 +212,7 @@ Type=exec
 ExecStart={} --state {} daemon
 Restart=on-failure
 RestartSec=2
+{WATCHDOG}
 
 [Install]
 WantedBy=default.target

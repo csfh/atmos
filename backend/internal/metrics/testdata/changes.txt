@@ -1222,6 +1222,9 @@ refused: "output:iec958" is not one of the choices: output:analog, pro-audio, of
 ## apps.open [id:firefox]
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- gtk-launch firefox
 
+## atmos.show_log []
+$ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation journalctl --user --pager-end --unit atmosd
+
 ## appearance.add_theme [address:github.com/some/omarchy-blue-theme]
 says: The theme is downloaded in a terminal window.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-theme-install https://github.com/some/omarchy-blue-theme

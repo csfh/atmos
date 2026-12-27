@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "994e48da3a49";
+pub const CATALOGUE: &str = "a57cce144993";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1914,6 +1914,7 @@ pub enum Action {
     AppsSetStartup,
     AppsUninstall,
     AtmosReset,
+    AtmosShowLog,
     AudioMuteProgram,
     AudioRestart,
     AudioSetCard,
@@ -2062,6 +2063,7 @@ impl Action {
         Action::AppsSetStartup,
         Action::AppsUninstall,
         Action::AtmosReset,
+        Action::AtmosShowLog,
         Action::AudioMuteProgram,
         Action::AudioRestart,
         Action::AudioSetCard,
@@ -2210,6 +2212,7 @@ impl Action {
             Action::AppsSetStartup => "apps.set_startup",
             Action::AppsUninstall => "apps.uninstall",
             Action::AtmosReset => "atmos.reset",
+            Action::AtmosShowLog => "atmos.show_log",
             Action::AudioMuteProgram => "audio.mute_program",
             Action::AudioRestart => "audio.restart",
             Action::AudioSetCard => "audio.set_card",

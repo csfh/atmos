@@ -512,7 +512,7 @@ func TestRunSaysWhyItFailed(t *testing.T) {
 
 func TestCodeTellsWhatWasCalledOff(t *testing.T) {
 	for want, err := range map[string]error{
-		"dismissed": fmt.Errorf("sh: %w", Dismissed), "denied": NotAllowed, "failed": errors.New("no"),
+		"dismissed": fmt.Errorf("sh: %w", ErrDismissed), "denied": ErrNotAllowed, "failed": errors.New("no"),
 	} {
 		if got := Code(err); got != want {
 			t.Errorf("%v is %q, not %q", err, got, want)

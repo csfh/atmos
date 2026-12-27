@@ -167,6 +167,16 @@ func (e *Engine) Save() error {
 	return err
 }
 
+// Answers returns once the engine can be asked for something, which one that hangs never can.
+func (e *Engine) Answers() {
+	for _, l := range []sync.Locker{&e.mu, &e.journal.mu} {
+		func() {
+			l.Lock()
+			defer l.Unlock()
+		}()
+	}
+}
+
 func (e *Engine) resume() {
 	var recorded []string
 	for name, m := range e.metrics {

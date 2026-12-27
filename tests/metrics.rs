@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atmos::metrics::{
-    BluetoothDevicesRow, CATALOGUE, Chart, Feed, Metric, Picture, Place, Reading, State, Value, Work, wire,
+    ABSENT, BluetoothDevicesRow, CATALOGUE, Chart, Feed, Metric, Picture, Reading, State, Value, Work, wire,
 };
 use atmos::{AppState, Hub};
 use rune::{Env, Runtime};
@@ -73,12 +73,26 @@ impl Drop for Running {
     }
 }
 
+/// Starts this atmosd on the socket of the test, once one from before has ended.
+fn start(dir: &Dir, atmosd: &Path) {
+    while dir.pid().is_some() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let mut command = Command::new(atmosd);
+    command.arg("--state").arg(dir.0.join("state")).arg("--socket").arg(dir.socket()).arg("daemon");
+    let mut child = command.spawn().unwrap();
+    std::thread::spawn(move || child.wait());
+}
+
+/// What a window has of this atmosd, or of whatever else is at the socket of the test, and how often it was woken.
 fn feed(dir: &Dir, atmosd: Option<PathBuf>) -> (Feed, Arc<AtomicUsize>) {
+    if let Some(atmosd) = atmosd {
+        start(dir, &atmosd);
+    }
     let wakes = Arc::new(AtomicUsize::new(0));
     let count = wakes.clone();
     let mut feed = Feed::default();
-    let place = Place { socket: Some(dir.socket()), atmosd, state: Some(dir.0.join("state")), unit: false };
-    feed.connect_to(place, Arc::new(move || _ = count.fetch_add(1, Ordering::Relaxed)));
+    feed.connect_to(Some(dir.socket()), Arc::new(move || _ = count.fetch_add(1, Ordering::Relaxed)));
     (feed, wakes)
 }
 
@@ -150,7 +164,7 @@ fn a_known_machine_gives_the_expected_values() {
         std::thread::sleep(Duration::from_millis(5));
     }
     // Only now, or the window would start an atmosd that reads the real machine.
-    let (mut feed, wakes) = feed(&dir, Some(atmosd()));
+    let (mut feed, wakes) = feed(&dir, None);
     feed.watch(BOTH);
     assert_eq!(feed.get(Metric::CpuUsage).state, State::Pending);
 
@@ -211,25 +225,19 @@ fn atmosd_sends_the_pictures() {
 #[test]
 fn a_change_without_atmosd_fails() {
     let dir = Dir::new("alone");
-    let (mut feed, _) = feed(&dir, Some(dir.0.join("nothing")));
+    let (mut feed, _) = feed(&dir, None);
     feed.watch(BOTH);
-    why_lost(&mut feed);
+    assert_eq!(why_lost(&mut feed), ABSENT);
     feed.set(Metric::AudioMuted, Value::Flag(true));
     let failed = Work::Failed("not connected to the Atmos service".into());
     assert_eq!(feed.work(Metric::AudioMuted.name()), Some(&failed));
 }
 
-/// The window starts atmosd, says when it dies and brings it back. atmosd stays when it is let go.
+/// The window says when atmosd dies, and goes on once it is back. atmosd stays when its window is let go.
 #[test]
 fn atmosd_outlives_the_window() {
     let dir = Dir::new("life");
     let (mut feed, _) = feed(&dir, Some(atmosd()));
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while dir.pid().is_none() {
-        assert!(Instant::now() < deadline, "atmosd waits for a page that shows metrics");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-
     feed.watch(BOTH);
     let threads = wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state == State::Ok);
     assert!(!threads.by_number().is_empty() && threads.by_number().iter().all(|(_, v)| (0.0..=100.0).contains(v)));
@@ -238,17 +246,9 @@ fn atmosd_outlives_the_window() {
     let lost = wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state != State::Ok);
     assert_eq!((lost.state, &lost.reason, feed.lost()), (State::Stale, &None, Some("the Atmos service stopped")));
     assert_eq!(lost.values.len(), threads.values.len());
+    start(&dir, &atmosd());
     wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state == State::Ok);
-
-    // Whoever asks for it needn't wait for the next try.
-    dir.signal("-KILL");
-    wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state != State::Ok);
-    let asked = Instant::now();
-    feed.retry();
-    assert!(feed.retrying());
-    wait_for(&mut feed, Metric::CpuThreadUsage, |r| r.state == State::Ok);
-    assert!(asked.elapsed() < Duration::from_secs(4), "it took {:?}", asked.elapsed());
-    assert!(!feed.retrying() && feed.lost().is_none());
+    assert_eq!(feed.lost(), None);
 
     let pid = dir.pid();
     drop(feed);
@@ -345,7 +345,7 @@ fn told_by(name: &str, bytes: Vec<u8>) -> String {
     let server = UnixListener::bind(dir.socket()).unwrap();
     let (mut feed, _) = feed(&dir, None);
     feed.watch(&[Metric::CpuUsage]);
-    // The window connects once as it opens and again to watch. Each connection stays open.
+    // Each connection stays open.
     std::thread::spawn(move || {
         let mut clients = Vec::new();
         for mut client in server.incoming().flatten() {
@@ -396,69 +396,64 @@ fn an_atmosd_that_hangs_stays_lost() {
     }
 }
 
-/// One that hangs can't be asked to end, so the system ends it, and a new one takes its place. Nothing but an
-/// atmosd is ever ended.
+/// It starts again when it is asked to, as the same process, and nobody is told that it was gone.
 #[test]
-fn an_atmosd_that_hangs_can_be_restarted() {
-    let dir = Dir::new("frozen");
+fn a_window_can_have_atmosd_restart() {
+    let dir = Dir::new("again");
     let (mut feed, _) = feed(&dir, Some(atmosd()));
     feed.watch(&[Metric::MemoryUsage]);
     wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok);
-    let old = dir.pid();
-    dir.signal("-STOP");
-    let within = |feed: &mut Feed, what: &str, done: &dyn Fn(&Feed) -> bool| {
-        let since = Instant::now();
-        while !done(feed) {
-            feed.receive();
-            assert!(since.elapsed() < Duration::from_secs(12), "{what}");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    };
-    within(&mut feed, "it isn't missed", &Feed::hangs);
-    feed.restart().unwrap();
+    let (pid, asked) = (dir.pid(), Instant::now());
+    feed.restart();
     assert!(feed.restarting());
-    within(&mut feed, "it isn't back", &|feed| feed.lost().is_none());
-    assert!(!feed.restarting() && dir.pid().is_some() && dir.pid() != old);
-    wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok);
-
-    // Here this test itself is at the other end.
-    let dir = Dir::new("other");
-    let _server = UnixListener::bind(dir.socket()).unwrap();
-    let (mut feed, _) = self::feed(&dir, None);
-    feed.watch(&[Metric::CpuUsage]);
-    within(&mut feed, "it isn't missed", &Feed::hangs);
-    let told = feed.restart().unwrap_err();
-    assert!(told.contains("another program") && !feed.restarting(), "{told}");
+    while feed.restarting() {
+        feed.receive();
+        assert_eq!(feed.lost(), None);
+        assert!(asked.elapsed() < Duration::from_secs(12), "it isn't back");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let back = now_ms();
+    wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok && r.at >= back);
+    assert!(pid.is_some() && dir.pid() == pid);
 }
 
-/// Who has the window try again right as an atmosd ends may get the one that is ending. The next try
-/// comes soon after.
+/// Another start of Atmos has the open window do what it is for. That goes through atmosd, and on after that was
+/// away.
 #[test]
-fn a_try_that_meets_an_ending_atmosd_is_made_again() {
-    let dir = Dir::new("ending");
-    let server = UnixListener::bind(dir.socket()).unwrap();
-    let (mut feed, _) = feed(&dir, None);
-    feed.watch(&[Metric::CpuUsage]);
-    // How many more are hung up on. The others stay connected.
-    let ending = Arc::new(AtomicUsize::new(usize::MAX));
-    let left = ending.clone();
-    std::thread::spawn(move || {
-        let mut clients = Vec::new();
-        for mut client in server.incoming().flatten() {
-            if left.load(Ordering::SeqCst) == 0 {
-                let _ = client.write_all(&hello());
-                clients.push(client);
-            } else {
-                left.fetch_sub(1, Ordering::SeqCst);
-            }
+fn the_second_window_is_the_first() {
+    use atmos::single::{Asked, Start, meet};
+    use atmos::state::Call;
+    let dir = Dir::new("windows");
+    let asked = |hub: Hub| Asked { call: Some(Call::Page(hub)), token: "a token".into() };
+    assert!(matches!(meet(&dir.socket(), "here", &asked(Hub::Home)), Start::First(_)), "without an atmosd");
+    start(&dir, &atmosd());
+    while UnixStream::connect(dir.socket()).is_err() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let Start::First(listener) = meet(&dir.socket(), "here", &asked(Hub::Home)) else { panic!("it is the first") };
+    let (tell, told) = std::sync::mpsc::channel();
+    listener.serve(move |asked, done| {
+        // One that hangs says nothing.
+        if asked.call != Some(Call::Page(Hub::Power)) {
+            done();
         }
+        tell.send(asked).unwrap();
     });
-    why_lost(&mut feed);
-    ending.store(1, Ordering::SeqCst);
-    feed.retry();
-    std::thread::sleep(Duration::from_millis(1500));
-    feed.receive();
-    assert_eq!((ending.load(Ordering::SeqCst), feed.lost()), (0, None));
+    assert!(matches!(meet(&dir.socket(), "here", &asked(Hub::Sound)), Start::Shown));
+    assert_eq!(told.recv().unwrap(), asked(Hub::Sound));
+    assert!(matches!(meet(&dir.socket(), "elsewhere", &asked(Hub::Sound)), Start::First(_)), "another desktop");
+
+    dir.signal("-KILL");
+    std::thread::sleep(Duration::from_millis(100));
+    start(&dir, &atmosd());
+    let back = Instant::now();
+    // Until it has said that it is there, another would open.
+    while !matches!(meet(&dir.socket(), "here", &asked(Hub::Idle)), Start::Shown) {
+        assert!(back.elapsed() < Duration::from_secs(8), "it isn't known any more");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(told.recv().unwrap(), asked(Hub::Idle));
+    assert!(matches!(meet(&dir.socket(), "here", &asked(Hub::Power)), Start::First(_)), "it opens its own then");
 }
 
 #[test]
@@ -484,19 +479,6 @@ fn an_atmosd_that_does_not_fit_is_explained() {
     }
 }
 
-#[test]
-fn an_atmosd_that_can_not_start_is_explained() {
-    for (name, bin, want) in
-        [("absent", None, "not found"), ("broken", Some(PathBuf::from("/usr/bin/false")), "just build")]
-    {
-        let dir = Dir::new(name);
-        let (mut feed, _) = feed(&dir, bin);
-        feed.watch(&[Metric::CpuUsage]);
-        let reason = why_lost(&mut feed);
-        assert!(reason.contains(want), "{name}: {reason}");
-    }
-}
-
 /// The page is only drawn again for a reading that says something new.
 #[test]
 fn a_reading_that_repeats_the_last_is_no_news() {
@@ -504,8 +486,6 @@ fn a_reading_that_repeats_the_last_is_no_news() {
     let server = UnixListener::bind(dir.socket()).unwrap();
     let (mut feed, wakes) = feed(&dir, None);
     feed.watch(&[Metric::CpuUsage]);
-    // The window connects once as it opens and again to watch.
-    let _opened = server.accept().unwrap();
     let (mut client, _) = server.accept().unwrap();
     wire::write(&client, &json!({"event": "hello", "result": {"catalogue": CATALOGUE}})).unwrap();
     let mut send = |state: &str, at: i64, value: f64| {
@@ -566,7 +546,6 @@ fn what_was_called_off_is_no_failure() {
     let server = UnixListener::bind(dir.socket()).unwrap();
     let (mut feed, wakes) = feed(&dir, None);
     feed.watch(&[Metric::CpuUsage]);
-    let _opened = server.accept().unwrap();
     let (client, _) = server.accept().unwrap();
     wire::write(&client, &json!({"event": "hello", "result": {"catalogue": CATALOGUE}})).unwrap();
     // Being connected is news of its own. Before that nothing can be asked.
@@ -607,7 +586,7 @@ fn a_search_has_atmosd_read_the_names() {
         std::thread::sleep(Duration::from_millis(5));
     }
     let mut s = AppState { active_hub: Hub::Home, ..AppState::default() };
-    s.metrics = feed(&dir, Some(atmosd())).0;
+    s.metrics = feed(&dir, None).0;
     let mut rt = Runtime::new(s, atmos::view, (1040.0, 700.0), Env::new(true, 1.0));
     rt.poll = Some(atmos::live::poll);
     let wait = |rt: &mut Runtime<AppState>, what: &str, done: &dyn Fn(&AppState) -> bool| {
@@ -699,8 +678,8 @@ fn an_atmosd_that_another_starts_is_found_soon() {
     };
     let (mut feed, _) = feed(&dir, None);
     feed.watch(&[Metric::MemoryUsage]);
-    for wait in [1000, 700] {
-        // Past the first try, right after which it would be found anyway.
+    for wait in [2500, 700] {
+        // Past the first try, which waits for one that was just started.
         std::thread::sleep(Duration::from_millis(wait));
         feed.receive();
         assert!(feed.lost().is_some());
@@ -713,5 +692,52 @@ fn an_atmosd_that_another_starts_is_found_soon() {
         }
         wait_for(&mut feed, Metric::MemoryUsage, |r| r.state == State::Ok);
         drop(atmosd);
+    }
+}
+
+/// All `.rs` files in a folder that are part of the program rather than of its tests.
+fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
+        }
+    }
+    found.retain(|path| !path.components().any(|part| part.as_os_str() == "tests") && !path.ends_with("tests.rs"));
+}
+
+/// The window reads and changes nothing by itself. Only the socket of atmosd leads out of it, so what it can do
+/// agents and the command line can do as well.
+#[test]
+fn the_window_only_talks_to_atmosd() {
+    /// What reaches something else: programs, files, and other connections.
+    const ELSEWHERE: [&str; 8] =
+        ["Command::", ".spawn()", "fs::", "File::", "OpenOptions", "UnixListener", "UnixDatagram", "TcpStream"];
+    /// Becoming the program that an update has put in place of this one, and which of the two it is.
+    const ITSELF: [&str; 3] =
+        ["use std::os::unix::fs::MetadataExt;", "std::fs::metadata(\"/proc/self/exe\")", "Command::new(program)"];
+    let src = package("src");
+    let mut files = Vec::new();
+    sources(&src, &mut files);
+    assert!(files.len() > 100, "{files:?}");
+    for file in files {
+        let name = file.strip_prefix(&src).unwrap().to_str().unwrap().to_string();
+        // The commands that install atmosd, start it, and talk to it themselves.
+        if name.starts_with("cli/") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).unwrap();
+        let program = text.split("#[cfg(test)]").next().unwrap();
+        for line in program.lines().map(str::trim).filter(|line| !line.starts_with("//")) {
+            let known =
+                name == "single.rs" && (ITSELF.iter().any(|own| line.contains(own)) || line.starts_with("use "));
+            assert!(known || !ELSEWHERE.iter().any(|way| line.contains(way)), "{name} goes around atmosd: {line}");
+            let connects = line.contains("UnixStream") && !name.starts_with("metrics/link/");
+            assert!(!connects, "{name} has a connection of its own: {line}");
+            let commands = line.contains("cli::") && name != "start.rs" && line != "use crate::cli::Atmosd;";
+            assert!(!commands, "{name} does what a command is for: {line}");
+        }
     }
 }

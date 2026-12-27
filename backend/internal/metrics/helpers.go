@@ -40,7 +40,7 @@ func allowed(err error) error {
 	if err != nil {
 		said := strings.TrimSuffix(err.Error(), ".")
 		if strings.HasSuffix(said, "Access denied") || strings.HasSuffix(said, "nteractive authentication required") {
-			return NotAllowed
+			return ErrNotAllowed
 		}
 	}
 	return err

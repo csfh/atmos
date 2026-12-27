@@ -30,12 +30,19 @@ pub fn start() {
     if matches!(start, Start::Shown) {
         return;
     }
+    // The window only connects, and waits a moment for one that is about to be there.
+    std::thread::spawn(|| {
+        if let Err(why) = cli::service::wake() {
+            eprintln!("atmos: {why}");
+        }
+    });
     rune::set_app_id(APP_ID);
     let app = App::new(AppSpec {
         min_size: Some((560.0, 420.0)),
         families: theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
+            s.reopens = Some(single::reopen);
             s.metrics.connect(waker);
             live::begin(s);
         }),

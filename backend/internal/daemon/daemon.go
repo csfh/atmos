@@ -27,8 +27,8 @@ import (
 var (
 	// ErrRunning means another atmosd already serves the socket.
 	ErrRunning = errors.New("atmosd is already running")
-	// ErrReplaced means the program on disk is no longer the one that is running.
-	ErrReplaced = errors.New("atmosd was replaced by another build")
+	// ErrRestart means that atmosd is to start again: a client asked for it, or another build took its place on disk.
+	ErrRestart = errors.New("atmosd is to start again")
 )
 
 const (
@@ -37,6 +37,8 @@ const (
 	// pulse is how often clients hear that atmosd is alive, and how often it looks whether it
 	// has been replaced or its socket is gone.
 	pulse = 5 * time.Second
+	// written is how long the last messages have to reach the clients before atmosd ends.
+	written = 50 * time.Millisecond
 	// saveEvery and pruneEvery trade what a crash loses against writing to disk.
 	saveEvery  = 5 * time.Minute
 	pruneEvery = time.Hour
@@ -52,7 +54,7 @@ type Daemon struct {
 	// Store is the history, or nil for none. Run closes it.
 	Store *metric.Store
 	// Program is the running executable. When another takes its place, Run ends with
-	// ErrReplaced. Empty for no check.
+	// ErrRestart. Empty for no check.
 	Program string
 	// Pulse replaces the usual one in tests.
 	Pulse time.Duration
@@ -62,6 +64,7 @@ type Daemon struct {
 	mu       sync.Mutex
 	sessions map[*session]struct{}
 	changing sync.WaitGroup
+	windows  windows
 }
 
 // SocketPath is where windows look.
@@ -123,6 +126,7 @@ func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
 	defer stop(nil)
 	context.AfterFunc(ctx, func() { ln.Close() })
 	d.sessions, d.stop = map[*session]struct{}{}, stop
+	d.windows.open, d.windows.calls = map[string]*session{}, map[string]chan struct{}{}
 	running.Go(func() { d.engine.Run(ctx) })
 	running.Go(func() { d.keepHistory(ctx) })
 	if d.Root == "" {
@@ -135,7 +139,7 @@ func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
 			if ctx.Err() == nil {
 				return err
 			}
-			if cause := context.Cause(ctx); errors.Is(cause, ErrReplaced) {
+			if cause := context.Cause(ctx); errors.Is(cause, ErrRestart) {
 				return cause
 			}
 			return nil
@@ -192,13 +196,20 @@ func (d *Daemon) watchOver(ctx context.Context, stop context.CancelCauseFunc, ln
 			return
 		}
 		if program != nil && replaced(d.Program, program) {
-			d.broadcast("restarting")
-			time.Sleep(50 * time.Millisecond) // for it to be written
-			stop(ErrReplaced)
+			d.restart()
 			return
 		}
 		d.broadcast("alive")
+		d.engine.Answers()
+		tellSystemd()
 	}
+}
+
+// restart ends Run, for its caller to begin anew. Clients know that atmosd will be right back.
+func (d *Daemon) restart() {
+	d.broadcast("restarting")
+	time.Sleep(written)
+	d.stop(ErrRestart)
 }
 
 // replaced is whether another build that works has taken the program's place.
@@ -238,9 +249,9 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	close(none)
 	s.asked = none
 	context.AfterFunc(ctx, func() { conn.Close() })
-	written := make(chan struct{})
+	done := make(chan struct{})
 	go func() {
-		defer close(written)
+		defer close(done)
 		for {
 			select {
 			case message := <-s.out:
@@ -253,13 +264,14 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 			}
 		}
 	}()
-	defer func() { <-written }()
+	defer func() { <-done }()
 	defer stop()
 	defer func() { s.unwatch() }()
 	d.mu.Lock()
 	d.sessions[s] = struct{}{}
 	d.mu.Unlock()
 	defer func() {
+		d.windows.forget(s)
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		delete(d.sessions, s)

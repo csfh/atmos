@@ -87,12 +87,12 @@ func (h *Host) Do(d Do) (string, error) {
 	return h.run(d)
 }
 
-// Dismissed is that somebody closed the prompt for their password. They know, so it is no failure to
+// ErrDismissed is that somebody closed the prompt for their password. They know, so it is no failure to
 // tell them of.
-var Dismissed = errors.New("the password prompt was dismissed")
+var ErrDismissed = errors.New("the password prompt was dismissed")
 
-// NotAllowed is that the password was wrong, or that there is no way to ask for it.
-var NotAllowed error = notAllowed{}
+// ErrNotAllowed is that the password was wrong, or that there is no way to ask for it.
+var ErrNotAllowed error = notAllowed{}
 
 type notAllowed struct{}
 
@@ -212,9 +212,9 @@ func (h *Host) run(d Do) (string, error) {
 	case ctx.Err() != nil:
 		return "", fmt.Errorf("%s did not answer", name)
 	case d.Name == "pkexec" && errors.As(err, &exit) && exit.ExitCode() == 126:
-		return "", Dismissed
+		return "", ErrDismissed
 	case d.Name == "pkexec" && errors.As(err, &exit) && exit.ExitCode() == 127:
-		return "", NotAllowed
+		return "", ErrNotAllowed
 	}
 	errors.As(err, &exit)
 	for _, all := range []string{problem.String(), out.String()} {
@@ -331,6 +331,10 @@ func (s *desktop) environment() []string {
 		found["PATH"] += ":" + bin
 	}
 	found["LC_ALL"] = "C.UTF-8"
+	// These are between systemd and atmosd.
+	for _, name := range []string{"NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID"} {
+		delete(found, name)
+	}
 	s.env = s.env[:0:0]
 	for name, value := range found {
 		s.env = append(s.env, name+"="+value)

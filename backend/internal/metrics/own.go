@@ -64,6 +64,9 @@ func init() {
 		Name: "diagnostics.ignore", Takes: []Column{TextColumn("name"), FlagColumn("on")}, Table: "diagnostics.problems",
 		Run: ignoreProblem, Changes: flips("diagnostics.ignore", "name", "ignored", problems),
 	})
+	Offer(Action{Name: "atmos.show_log", Run: func(h *Host, _ Args) (string, error) {
+		return "", inTerminal(h, "journalctl --user --pager-end --unit atmosd")
+	}})
 }
 
 // TakeOver makes settings of what an older window kept in a file of its own, and removes that.

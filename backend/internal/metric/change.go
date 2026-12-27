@@ -332,7 +332,7 @@ func (m Missed) String() string {
 
 // Code sorts an error for a client the way a reading's State does, and tells what was called off.
 func Code(err error) string {
-	if errors.Is(err, Dismissed) {
+	if errors.Is(err, ErrDismissed) {
 		return "dismissed"
 	}
 	return string(stateOf(err))

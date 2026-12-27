@@ -318,7 +318,7 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     s.metrics.lose(Some("the Atmos service stopped"));
     s.gone = Some((0.0, true));
     let mut rt = app(s, (1040.0, 900.0));
-    tab_to(&mut rt, "try-again");
+    tab_to(&mut rt, "gone-reopen");
     rt.state.metrics.lose(None);
     rt.state.gone = None;
     rt.invalidate();

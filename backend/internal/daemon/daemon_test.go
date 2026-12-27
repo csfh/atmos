@@ -276,7 +276,7 @@ func TestItMakesWayForAWorkingBuildOnly(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 	put("#!/bin/sh\nexit 0\n# newer\n")
-	if err := ends(t, ended); !errors.Is(err, ErrReplaced) {
+	if err := ends(t, ended); !errors.Is(err, ErrRestart) {
 		t.Fatalf("ended with %v", err)
 	}
 	told := false

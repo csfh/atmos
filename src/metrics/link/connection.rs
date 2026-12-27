@@ -7,14 +7,13 @@ use std::time::{Duration, Instant};
 
 use super::messages::{Message, understand};
 use super::requests::{ask_chart, ask_last_window, watch};
-use super::starting::{Way, start};
-use super::{HANGS, Inner, News, Shared, UPDATED};
+use super::{ABSENT, HANGS, Inner, News, Shared, UPDATED};
 use crate::metrics::wire;
 
-/// How long a started atmosd has to open its socket.
+/// How long an atmosd that is about to be there has to open its socket.
 const STARTUP: Duration = Duration::from_secs(2);
 
-/// How often it is looked for an atmosd that another has started.
+/// How often it is looked for an atmosd that is back.
 const LOOK: Duration = Duration::from_millis(300);
 
 /// The wait before trying again. An atmosd from an older build needs about as long to notice that
@@ -52,100 +51,61 @@ impl Shared {
     }
 
     pub(super) fn run(&self) {
-        // atmosd collects whatever page is open. If it can't start, the first page to need it says so.
-        drop(self.open());
-        let mut hurried = false;
+        // One that was just started, as with this window, needs a moment.
+        let mut patience = STARTUP;
         loop {
             let waited = self.changed.wait_while(self.lock(), |i| !i.closed && i.want.is_empty());
             if waited.unwrap_or_else(PoisonError::into_inner).closed {
                 return;
             }
             let begun = Instant::now();
-            let opened = self.open();
+            let opened = self.open(patience);
             let answered = opened.is_ok();
             let ended = opened.and_then(|stream| self.follow(stream));
             self.post(News::Dropped);
             let Err(reason) = ended else {
-                continue; // hung up on purpose
+                patience = STARTUP;
+                continue; // hung up on purpose, or it starts again
             };
+            patience = Duration::ZERO;
             self.post(News::Lost(reason));
-            // Whoever has it try right as an atmosd ends may still get that one, which then hangs up.
-            let caught = hurried && answered;
-            let pause = if begun.elapsed() > RETRY || caught { SOON } else { RETRY };
-            hurried = self.rest(pause, answered);
+            self.rest(if begun.elapsed() > RETRY { SOON } else { RETRY }, answered);
         }
     }
 
-    /// Waits before the next try, or until an atmosd is there that wasn't. Others start it too, such as
-    /// an update. One that was there all along is what the last try failed with.
-    /// Says whether it was told to hurry.
-    fn rest(&self, pause: Duration, answered: bool) -> bool {
+    /// Waits before the next try, or until an atmosd is there that wasn't. One that was there all along is what the
+    /// last try failed with.
+    fn rest(&self, pause: Duration, answered: bool) {
         let until = Instant::now() + pause;
         let mut gone = !answered;
         loop {
             let left = until.saturating_duration_since(Instant::now()).min(LOOK);
-            let waited = self.changed.wait_timeout_while(self.lock(), left, |i| i.wanted() && !i.hurry);
-            let (mut inner, timeout) = waited.unwrap_or_else(PoisonError::into_inner);
-            if !timeout.timed_out() || Instant::now() >= until {
-                return std::mem::take(&mut inner.hurry);
+            let waited = self.changed.wait_timeout_while(self.lock(), left, |i| i.wanted());
+            if !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out() || Instant::now() >= until {
+                return;
             }
-            drop(inner);
-            let there = self.place.socket.as_deref().is_some_and(|socket| UnixStream::connect(socket).is_ok());
+            let there = self.socket.as_deref().is_some_and(|socket| UnixStream::connect(socket).is_ok());
             if there && gone {
-                return false;
+                return;
             }
             gone |= !there;
         }
     }
 
-    /// Connects, starting atmosd when nothing answers.
-    fn open(&self) -> Result<UnixStream, String> {
-        let socket = self.place.socket.as_deref().ok_or("XDG_RUNTIME_DIR is not set")?;
-        if let Ok(stream) = UnixStream::connect(socket) {
-            return Ok(stream);
+    /// Connects, which may take this long.
+    fn open(&self, patience: Duration) -> Result<UnixStream, String> {
+        let socket = self.socket.as_deref().ok_or("XDG_RUNTIME_DIR is not set")?;
+        let deadline = Instant::now() + patience;
+        loop {
+            match UnixStream::connect(socket) {
+                Ok(stream) => return Ok(stream),
+                Err(_) if Instant::now() >= deadline => return Err(ABSENT.into()),
+                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            }
+            if self.lock().closed {
+                return Err(ABSENT.into());
+            }
         }
-        let atmosd = self
-            .place
-            .atmosd
-            .as_deref()
-            .ok_or("the Atmos service was not found. Reinstall Atmos, or run `just build` in its source")?;
-        let mut ways =
-            if self.place.unit { &[Way::Service, Way::Unit, Way::Direct][..] } else { &[Way::Direct] }.iter();
-        let mut next = || {
-            let mut failed = None;
-            for way in ways.by_ref() {
-                match start(atmosd, socket, self.place.state.as_deref(), way) {
-                    Ok(child) => return Ok(child),
-                    Err(e) => failed = Some(format!("the Atmos service did not start: {e}")),
-                }
-            }
-            Err(failed.unwrap_or(
-                "the Atmos service stopped as it started. Reinstall Atmos, or run `just build` in its source".into(),
-            ))
-        };
-        let mut child = next()?;
-        let deadline = Instant::now() + STARTUP;
-        let result = loop {
-            if let Ok(stream) = UnixStream::connect(socket) {
-                break Ok(stream);
-            }
-            // Success means another window's atmosd got there first.
-            if let Ok(Some(status)) = child.try_wait()
-                && !status.success()
-            {
-                match next() {
-                    Ok(another) => child = another,
-                    Err(reason) => break Err(reason),
-                }
-            }
-            if Instant::now() > deadline {
-                break Err("the Atmos service did not answer".to_string());
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        // Collects its exit status, so it doesn't stay behind as a zombie.
-        std::thread::spawn(move || child.wait());
-        result
     }
 
     /// Passes readings on until the connection ends. Ok when this side ended it.

@@ -5,13 +5,12 @@ use std::rc::Rc;
 
 use rune::TextEdit;
 
-use super::AppState;
 use super::visits::{Added, Landing};
+use super::{AppState, safe};
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric, State, Work};
 use crate::pages::{self, Found, Item, List};
 use crate::phrases::{no_match, unused};
-use crate::ui::kit::safe;
 
 /// What is searched for in the sidebar, and found.
 #[derive(Default)]

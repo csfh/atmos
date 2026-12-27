@@ -2,14 +2,13 @@
 
 use std::rc::Rc;
 
-use super::AppState;
 use rune::TextEdit;
 
 use super::dialogs::{Dialog, Field, Overlay, Step, Target};
+use super::{AppState, safe, typed};
 use crate::metrics::{Action, Call, Metric, Value};
 use crate::pages;
-use crate::scale::{self, Scale};
-use crate::ui::kit::safe;
+use crate::scale::Scale;
 
 /// What a slider moves: a level of the machine, or that of one of its displays or programs.
 #[derive(Clone, PartialEq, Debug)]
@@ -180,7 +179,7 @@ impl AppState {
         }
         self.metrics.run(&lever.call(to));
         // It shows there at once. atmosd reads it again when it is done, however that went.
-        self.metrics.suppose(lever, to);
+        self.metrics.suppose(lever.told_in(), &lever.item, to);
     }
 
     /// Sets what the keys left to be set.
@@ -210,7 +209,7 @@ impl AppState {
         let usual = usual(lever.metric).map_or(String::new(), |usual| format!(" The default is {usual}."));
         self.ask(Dialog {
             title: label.into(),
-            body: format!("{}.{usual}", scale::range(lever)),
+            body: format!("{}.{usual}", typed::range(lever)),
             fields: vec![Field::titled("value")],
             button: "Set".into(),
             danger: false,

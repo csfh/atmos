@@ -44,6 +44,7 @@ const (
 	pruneEvery = time.Hour
 )
 
+// Daemon serves the metrics and actions on the socket, and records what they were.
 type Daemon struct {
 	Metrics []metric.Metric
 	// Duties is what it does by itself. None under a test root.

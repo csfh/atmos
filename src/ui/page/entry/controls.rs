@@ -6,18 +6,18 @@ use rune::{El, Side, el, row};
 use super::{Line, Switch, called};
 use crate::metrics::Offered;
 use crate::pages::Pick;
-use crate::state::AppState;
+use crate::state::{AppState, Offering, safe};
 use crate::theme::type_;
 use crate::ui::kit::{
-    self, CONTROL, COPY_EDGE, Pressed, TIP_DELAY, Weight, button, copy_button, faint, marked, meter, picker, safe,
-    shortcuts, tipped, toggle_switch, value_box, value_within,
+    self, CONTROL, COPY_EDGE, Pressed, TIP_DELAY, Weight, button, copy_button, faint, marked, meter, picker, shortcuts,
+    tipped, toggle_switch, value_box, value_within,
 };
 use crate::ui::page::beside::{AMOUNT, AROUND, Beside, MORE_EDGE, SWITCH_ROOM, VALUE_ROOM};
 use crate::ui::page::buttons::{SHOW, more_key, press, shows};
 
 impl Line<'_> {
     /// All of it, in one line. With `whole` it is the row that switches.
-    pub(super) fn control(&self, offers: &[kit::Offered], switch: Option<&Switch>, whole: bool) -> El {
+    pub(super) fn control(&self, offers: &[Offering], switch: Option<&Switch>, whole: bool) -> El {
         let (entry, beside) = (self.entry, self.beside);
         let mut control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0);
         if entry.switch.is_none() {
@@ -105,7 +105,7 @@ impl Line<'_> {
     }
 
     /// Adds the button for its menu, or the room of that, and has the row end where the others do.
-    fn ends(&self, mut control: El, offers: &[kit::Offered]) -> El {
+    fn ends(&self, mut control: El, offers: &[Offering]) -> El {
         let (entry, beside) = (self.entry, self.beside);
         let pressed = !entry.buttons.is_empty() || entry.leads.is_some();
         // Bars and buttons line up with those that have one after them.

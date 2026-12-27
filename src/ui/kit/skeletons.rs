@@ -5,9 +5,10 @@ use rune::{El, LoopSpec, col, el, icon, row, text};
 
 use super::rows::{ICON, ICON_GAP, LOW_ROW, NOTE_PAD, Progress, TALL_ROW, setting_row};
 use super::surfaces::rows;
-use super::{CONTROL, ROW_PAD, SWITCH, Ui, safe};
+use super::{CONTROL, ROW_PAD, SWITCH, Ui};
 use crate::memory::Room;
 use crate::metrics::{Kind, Metric, Unit};
+use crate::state::safe;
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 

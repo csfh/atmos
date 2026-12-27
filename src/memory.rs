@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::hub::Hub;
 use crate::metrics::Metric;
 
 /// The room a list takes: its rows, and how high they are together, without the lines between them.
@@ -21,6 +22,11 @@ pub struct Room {
 impl Room {
     /// Of a list that isn't there at all. One without rows has a line that says so.
     pub const NONE: Room = Room { rows: 0, height: 0.0, low: 1 };
+}
+
+/// What the room of a list is remembered by. Pages show different rows of the same table.
+pub fn room_key(hub: Hub, key: &str) -> String {
+    format!("{} {key}", hub.slug())
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -68,6 +74,11 @@ impl Memory {
         self.lists.extend(now.lists);
         self.missing.extend(now.missing);
         self.changed = now.changed;
+    }
+
+    /// The room that a list of this page took.
+    pub fn room(&self, hub: Hub, key: &str) -> Option<Room> {
+        self.lists.get(&room_key(hub, key)).copied()
     }
 
     pub fn remember_colors(&mut self, colors: Vec<(String, String)>) {

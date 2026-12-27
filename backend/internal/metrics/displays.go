@@ -269,14 +269,15 @@ func place(h *Host, to string) error {
 		return err
 	}
 	parts := strings.Fields(to)
-	if h.Restoring() { // one may have been unplugged since
+	switch {
+	case h.Restoring(): // one may have been unplugged since
 		parts = slices.DeleteFunc(parts, func(part string) bool {
 			name, _, _ := strings.Cut(part, "=")
 			return !slices.ContainsFunc(now, func(s screen) bool { return s.name == name })
 		})
-	} else if len(now) < 2 {
+	case len(now) < 2:
 		return errors.New("there is only one display")
-	} else if len(parts) != len(now) {
+	case len(parts) != len(now):
 		return errMoved
 	}
 	next, err := standing(now, parts)

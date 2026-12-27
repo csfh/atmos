@@ -59,6 +59,7 @@ func Read(r io.Reader) ([]byte, error) {
 	return body, err
 }
 
+// Decode reads what Read gave.
 func Decode(body []byte, into any) error { return decoding.Unmarshal(body, into) }
 
 // Plain gives a decoded value the types that JSON has, so every number is a float64.

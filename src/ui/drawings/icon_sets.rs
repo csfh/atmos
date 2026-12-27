@@ -5,9 +5,10 @@ use rune::{El, col, el, row};
 
 use super::choices::{beside_cards, blank_card, choice_card, chooses, choosing, no_picture, removing, returning};
 use crate::metrics::{Action, AppearanceIconSetsRow, Call, Metric};
+use crate::state::safe;
 use crate::theme::radius;
 use crate::ui::icons;
-use crate::ui::kit::{self, Ui, grid, note_row, prose, rows, safe};
+use crate::ui::kit::{self, Ui, grid, note_row, prose, rows};
 use crate::ui::page::remark;
 
 /// The sets of app icons, each with a few of its icons.

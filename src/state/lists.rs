@@ -7,11 +7,10 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use super::AppState;
+use super::{AppState, safe};
 use crate::Hub;
 use crate::metrics::{Metric, Reading};
 use crate::pages::{self, Entry, Item, Section};
-use crate::ui::kit::safe;
 
 /// The rows of a page, and the readings they were made of.
 pub struct Rows {

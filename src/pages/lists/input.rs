@@ -4,9 +4,8 @@ use std::collections::HashMap;
 
 use super::{entries, head};
 use crate::metrics::{Action, Call, InputComposeRow, InputDevicesRow, KeysShortcutsRow};
-use crate::pages::{Button, Entry, Mark, Series};
+use crate::pages::{Button, Entry, Mark, Series, beside};
 use crate::state::{AppState, Field};
-use crate::ui::kit::beside;
 
 pub fn devices(s: &AppState) -> Vec<Entry> {
     entries(s, |r: InputDevicesRow| Entry::new(r.id, r.name).value(r.kind.clone()).mark(Mark::Device(r.kind)))

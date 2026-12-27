@@ -60,11 +60,11 @@ func (w watched) addAll(fd int, files []string) {
 	for _, file := range files {
 		w.add(fd, file)
 		// Also where it is linked to, as from a folder of dotfiles.
-		if real, err := filepath.EvalSymlinks(file); err == nil && real != filepath.Clean(file) {
+		if target, err := filepath.EvalSymlinks(file); err == nil && target != filepath.Clean(file) {
 			if strings.HasSuffix(file, "/") {
-				real += "/"
+				target += "/"
 			}
-			w.add(fd, real)
+			w.add(fd, target)
 		}
 	}
 }

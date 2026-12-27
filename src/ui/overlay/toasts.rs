@@ -5,9 +5,9 @@ use rune::{El, ScrollSpec, Spring, SpringPair, Transition, col, icon, row, text}
 
 use crate::pages;
 use crate::phrases::{bare, sentence};
-use crate::state::{AppState, STARRED, Toast, page_key};
+use crate::state::{AppState, STARRED, Toast, page_key, safe};
 use crate::theme::type_;
-use crate::ui::kit::{Pressed, Ui, Weight, button, floating, icon_button, prose, safe, told_whole};
+use crate::ui::kit::{Pressed, Ui, Weight, button, floating, icon_button, prose, told_whole};
 use crate::ui::{LANDING, icons};
 
 /// How things went that were left under way, in the corner of the page.

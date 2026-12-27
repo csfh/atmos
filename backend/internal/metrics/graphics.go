@@ -13,6 +13,9 @@ func init() {
 	Register(Timeseries{Name: "gpu.power", Unit: Watts, Every: polled, Keep: day(), Read: Each(eachCard(cardPower))})
 }
 
+// card is a graphics card: its folder below /sys, and its name for people.
+type card struct{ dir, name string }
+
 // address is where the card is plugged in, such as 0000:64:00.0.
 func (c card) address(h *Host) string {
 	device, err := filepath.EvalSymlinks(h.Path(c.dir))
@@ -23,8 +26,6 @@ func (c card) address(h *Host) string {
 }
 
 func (c card) node() string { return filepath.Base(filepath.Dir(c.dir)) }
-
-type card struct{ dir, name string }
 
 // cards lists the graphics cards, each with a name for people.
 func cards(h *Host) ([]card, error) {

@@ -3,6 +3,7 @@
 use rune::El;
 
 use crate::metrics::{Action, Work};
+use crate::pages::trouble;
 use crate::phrases::{bare, sentence};
 use crate::theme::{Paint, type_};
 use crate::ui::kit::Ui;
@@ -56,10 +57,9 @@ impl<'a> Progress<'a> {
     /// What a screen reader adds to the name of a row's control: how its last change went, or
     /// else the hint. Both stand beside the control, where the focus doesn't come.
     pub fn about(&self, hint: &str) -> String {
-        match self.known {
-            Some(Work::Failed(reason, _)) => bare(&sentence(reason)),
-            Some(Work::Partly(said)) => bare(said),
-            Some(Work::Done(said)) if !said.is_empty() => bare(said),
+        match (self.known.and_then(trouble), self.known) {
+            (Some(why), _) => bare(&sentence(&why)),
+            (None, Some(Work::Done(said))) if !said.is_empty() => bare(said),
             _ => bare(hint),
         }
     }
@@ -69,16 +69,17 @@ impl<'a> Progress<'a> {
     pub(super) fn below(&self) -> Option<f32> {
         // Two lines beside a slider.
         const BESIDE: f32 = 270.0;
-        let Some(Work::Failed(reason, _) | Work::Partly(reason)) = self.now else { return None };
-        self.room.filter(|_| rune::text::advance(&bare(&sentence(reason)), type_::HINT) > BESIDE)
+        let why = trouble(self.now?)?;
+        self.room.filter(|_| rune::text::advance(&bare(&sentence(&why)), type_::HINT) > BESIDE)
     }
 
     /// What to say in place of a row's hint.
     pub(super) fn line(&self, p: Paint, key: &str) -> Option<El> {
-        let (said, color) = match self.now? {
+        let now = self.now?;
+        let (said, color) = match now {
             Work::Busy => (self.says?.to_string(), p.accent_text),
-            Work::Failed(reason, _) => (sentence(reason), p.danger),
-            Work::Partly(said) => (said.clone(), p.warn),
+            Work::Failed(..) => (sentence(&trouble(now)?), p.danger),
+            Work::Partly(_) => (sentence(&trouble(now)?), p.warn),
             Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
             _ => return None,
         };

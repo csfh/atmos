@@ -321,7 +321,7 @@ func displayRule(h *Host, output, field string) string {
 func (m shows) rule(h *Host, field, to string, is func(shows, string) bool) error {
 	setting := displaySetting(m.Name, field)
 	if to == byDefault {
-		return configure(h, setting, "", func(h *Host) bool { return true })
+		return configure(h, setting, "", func(*Host) bool { return true })
 	}
 	value := to
 	switch field {

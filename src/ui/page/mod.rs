@@ -19,7 +19,8 @@ use rune::tok::space;
 use rune::{El, ScrollSpec, Transition, col, text};
 
 pub use links::{link_row, link_row_by, wellness_row};
-pub use rooms::{lists, room_key};
+pub use lists::with_results;
+pub use rooms::lists;
 pub use settings::{remark, setting};
 
 use crate::hub::Hub;

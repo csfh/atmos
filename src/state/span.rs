@@ -82,6 +82,12 @@ pub struct Charts {
     pub recent: Vec<(i64, f32)>,
 }
 
+/// How far back the recent samples of processor usage go, in milliseconds.
+pub const RECENT: i64 = 120_000;
+
+/// What one point of them stands for. atmosd reads the processor this often while no window is open.
+pub const RECENT_STEP: i64 = 10_000;
+
 impl AppState {
     /// Closes what the keyboard opened on a chart. Says whether there was anything.
     pub fn close_reading(&mut self) -> bool {

@@ -14,9 +14,9 @@ pub use search::MENU_FIND;
 
 use super::surfaces::{floating, pops, scrim, with_scroll_bar};
 use super::tips::told_whole;
-use super::{CONTROL, Ringed, Ui, safe};
+use super::{CONTROL, Ringed, Ui};
 use crate::metrics::Offered;
-use crate::state::{AppState, Overlay};
+use crate::state::{AppState, Overlay, safe};
 use crate::theme::{Paint, laid, radius, type_};
 use crate::ui::icons;
 use option::{has_icons, high_as, option_icon, option_key, option_row, tell_option, wrapped};

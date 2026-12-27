@@ -6,29 +6,33 @@ mod changes;
 mod dialogs;
 mod favorites;
 mod fields;
+mod keys;
 mod levels;
 mod lists;
+mod menus;
 mod scroll;
 mod search;
 mod sidebar;
 mod span;
 mod tips;
 mod toasts;
+pub mod typed;
 mod views;
 mod visits;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
 
 pub use appearance::Look;
 pub use carried::*;
 pub use changes::*;
 pub use dialogs::*;
 pub use favorites::can_be_favorite;
+pub use keys::*;
 pub use levels::*;
 pub use lists::{Long, Still};
-pub use scroll::Scroll;
+pub use menus::*;
+pub use scroll::{Across, Scroll};
 pub use search::Search;
 pub use sidebar::*;
 pub use span::*;
@@ -124,20 +128,6 @@ pub struct Focus {
     /// The focus is moving, and when `known` is due for that.
     pub moving: bool,
     pub known_at: Option<f64>,
-}
-
-/// The open menu, whichever that is.
-#[derive(Default)]
-pub struct Menus {
-    /// The menu of a text field, while it is open.
-    pub editing: Option<crate::ui::kit::EditMenu>,
-    /// The menu of a text that can be copied, while it is open.
-    pub context: Option<crate::ui::kit::ContextMenu>,
-    /// The highlighted option of a menu that is searched, which Enter chooses. In any other it is
-    /// where it opened, which mostly is what is chosen, until the highlight has moved.
-    pub pointed: Option<String>,
-    /// What was typed to open a menu, and when the last letter was, if more may follow.
-    pub word: Option<(String, Option<Instant>)>,
 }
 
 impl AppState {

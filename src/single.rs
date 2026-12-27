@@ -117,17 +117,10 @@ impl Call {
     }
 }
 
-/// The program that was put in the place of this one, as an install does.
-pub fn replaced() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?;
-    let place = PathBuf::from(program.to_str()?.strip_suffix(" (deleted)")?);
-    place.is_file().then_some(place)
-}
-
 /// Starts Atmos anew in place of this one, on a page: the program that was put in its place, if there is one. It
 /// returns only if that fails, and says why.
 pub fn reopen(hub: Hub) -> String {
-    let program = match replaced().map_or_else(std::env::current_exe, Ok) {
+    let program = match paths::replaced().map_or_else(std::env::current_exe, Ok) {
         Ok(program) => program,
         Err(e) => return e.to_string(),
     };

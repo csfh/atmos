@@ -4,7 +4,7 @@ use rune::TextEdit;
 
 use super::{Dialog, Overlay, Step, Target};
 use crate::metrics::Kind;
-use crate::scale;
+use crate::state::typed;
 use crate::state::{AppState, Lever};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -101,7 +101,7 @@ impl AppState {
         if !matches!(dialog.step, Step::Sent(_)) {
             let (key, had) = (field.key(), self.now(&dialog.target, field));
             // From what it is now if there is no number.
-            let from = scale::read(&lever, self.typed(&key)).or_else(|| scale::read(&lever, &had));
+            let from = typed::read(&lever, self.typed(&key)).or_else(|| typed::read(&lever, &had));
             let scale = lever.scale();
             let to = scale.stepped(from.unwrap_or(scale.min), steps);
             let edit = self.field(&key);

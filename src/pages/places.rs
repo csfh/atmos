@@ -3,6 +3,7 @@
 use super::{Item, List, Section, metrics, of};
 use crate::hub::Hub;
 use crate::metrics::Metric;
+use crate::state::safe;
 use crate::theme::Palette;
 
 /// A page or a setting that search found.
@@ -191,7 +192,7 @@ impl Found {
             None => format!("nav-{}", self.hub.slug()),
             Some(key) => {
                 let place = self.thing.as_ref().map_or(key, |thing| &thing.place);
-                format!("found-{}-{}", self.hub.slug(), crate::ui::kit::safe(place))
+                format!("found-{}-{}", self.hub.slug(), safe(place))
             }
         }
     }

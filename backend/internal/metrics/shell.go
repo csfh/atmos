@@ -147,7 +147,7 @@ func init() {
 			light, err := nightLight(h)
 			return light.Enabled, err
 		},
-		Write: func(h *Host, on bool) error { return h.Run("omarchy-toggle-nightlight") }, // only called when it differs
+		Write: func(h *Host, _ bool) error { return h.Run("omarchy-toggle-nightlight") }, // only called when it differs
 	})
 	Register(Level{
 		Name: "displays.night_light_temperature", Unit: Kelvin, Min: 2500, Max: 5900, Step: 100, On: Every(polled), Keep: NoHistory,

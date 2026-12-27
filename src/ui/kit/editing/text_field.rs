@@ -5,16 +5,8 @@ use std::rc::Rc;
 use rune::{El, Key, KeyEvent, TextEdit, Tx, el};
 
 use super::{POINT, edge, item, parts, put};
-use crate::state::AppState;
+use crate::state::{AppState, Edit, EditMenu};
 use crate::ui::kit::Ui;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Edit {
-    Cut,
-    Copy,
-    Paste,
-    SelectAll,
-}
 
 impl Edit {
     pub const ALL: [Edit; 4] = [Edit::Cut, Edit::Copy, Edit::Paste, Edit::SelectAll];
@@ -39,17 +31,6 @@ impl Edit {
             Edit::SelectAll => edit.selected().len() < edit.text.len(),
         }
     }
-}
-
-/// The open menu of a text field.
-#[derive(Clone, PartialEq, Debug)]
-pub struct EditMenu {
-    /// The key of the field.
-    pub field: String,
-    /// Where in the box of the field it was asked for.
-    pub(super) at: (f32, f32),
-    /// What is highlighted.
-    on: Option<Edit>,
 }
 
 type Access = Rc<dyn Fn(&mut AppState) -> &mut TextEdit>;

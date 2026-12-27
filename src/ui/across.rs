@@ -2,12 +2,9 @@
 //! least size that it was told. The page is then laid out as wide as it needs, and scrolls sideways beside the
 //! sidebar.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
-use rune::live::Live;
 use rune::{Drag, El, Phase, ScrollPos, Tx, el};
 
+use crate::state::Across;
 use crate::theme::Paint;
 
 /// The key of what scrolls.
@@ -17,18 +14,6 @@ const THICK: f32 = 6.0;
 const EDGE: f32 = 2.0;
 /// The shortest that it gets.
 const SHORT: f32 = 24.0;
-
-/// How far the page is scrolled sideways, which the view keeps current without being built again.
-pub struct Across {
-    at: Rc<Cell<Option<ScrollPos>>>,
-    thumb: Live<[f32; 4]>,
-}
-
-impl Default for Across {
-    fn default() -> Across {
-        Across { at: Rc::default(), thumb: Live::new([0.0; 4]) }
-    }
-}
 
 /// Where the thumb starts and how long it is, and how far it can go.
 fn thumb(at: &ScrollPos) -> (f32, f32, f32) {

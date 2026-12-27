@@ -12,7 +12,6 @@ use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 use crate::ui::keys::{on_key, scroll, to_top};
 use crate::ui::kit::{self, Ringed as _, TIP_DELAY, Ui, tipped, told_whole};
-use crate::ui::window::hairline;
 
 /// All pages. They look the same nearly every time the window is drawn, so they are only made again when something
 /// that they show or do is another. A sixth of the time that takes is saved with that.
@@ -37,7 +36,7 @@ fn groups(u: &Ui, mut list: El, (folded, room): (bool, f32)) -> El {
             col().key(format!("nav-group-{}", group.label())).role("group").label(group.label()).w_full().gap(1.0);
         if folded {
             if group != NavGroup::Overview {
-                items = items.child(hairline(p, "edge").mb(space::S2));
+                items = items.child(kit::hairline(p, "edge").mb(space::S2));
             }
         } else {
             items = items.child(group_label(p, group.label()).a11y_hidden());

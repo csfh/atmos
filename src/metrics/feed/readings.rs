@@ -10,9 +10,7 @@ use super::requests::Work;
 #[cfg(test)]
 use crate::metrics::link;
 use crate::metrics::{Action, Metric, Row};
-use crate::state::Lever;
-use atmos_metrics::Value;
-use atmos_metrics::{Reading, State};
+use atmos_metrics::{Reading, State, Value};
 
 impl Feed {
     /// Lets a reading arrive as if atmosd had sent it.
@@ -21,11 +19,11 @@ impl Feed {
         self.link = Some(link::Link::told(vec![link::News::Reading(metric, reading)]));
     }
 
-    /// Puts what was asked for with a slider into its row, until that is read again.
-    pub fn suppose(&mut self, lever: &Lever, value: f64) {
-        let (table, of, column) = lever.told_in();
+    /// Puts a value that was asked for into a table, until that is read again: into this column of the row whose
+    /// column `of` says `item`.
+    pub fn suppose(&mut self, (table, of, column): (Metric, &str, &str), item: &str, value: f64) {
         let Some(reading) = self.readings.get_mut(&table) else { return };
-        for row in Rc::make_mut(reading).rows.iter_mut().filter(|row| row[of] == *lever.item) {
+        for row in Rc::make_mut(reading).rows.iter_mut().filter(|row| row[of] == *item) {
             row[column] = if row[column].is_string() { json!(value.to_string()) } else { json!(value) };
         }
     }

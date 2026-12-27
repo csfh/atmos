@@ -7,11 +7,9 @@ mod text_field;
 use rune::tok::space;
 use rune::{Align, Color, El, Side, Vec2, col, el, row, text};
 
-pub use context_menu::{
-    ContextMenu, about, context_menu, copied_value, copyable, level_row, more_button, starred_page,
-};
-pub use offers::{Act, Offer, Offered, Pressing, app_offers, dock_offers, entry_offers, hiding, page_offers};
-pub use text_field::{Edit, EditMenu, Editing};
+pub use context_menu::{about, context_menu, copied_value, copyable, level_row, more_button, starred_page};
+pub use offers::{app_offers, dock_offers, entry_offers, hiding, page_offers};
+pub use text_field::Editing;
 
 use super::surfaces::{floating, pops, scrim};
 use super::{CONTROL, Ui};

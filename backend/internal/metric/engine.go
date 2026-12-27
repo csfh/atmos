@@ -11,6 +11,7 @@ import (
 	"time"
 )
 
+// State is how the last reading of a metric went.
 type State string
 
 const (

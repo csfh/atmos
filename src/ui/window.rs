@@ -149,7 +149,7 @@ fn content(u: &Ui, hidden: f32) -> El {
     content
         .h_full()
         .child(titlebar(u))
-        .child(hairline(u.p, "titlebar-edge"))
+        .child(kit::hairline(u.p, "titlebar-edge"))
         .child(overlay::gone(u))
         .child(area)
         .child(overlay::trials(u, now, hidden))
@@ -230,8 +230,4 @@ fn stir(s: &mut AppState, at: PointerEvent, tx: &mut Tx) {
     }
     // Nothing looks different for it.
     tx.live_only();
-}
-
-pub(super) fn hairline(p: Paint, key: &str) -> El {
-    el().key(key).h(p.hair).w_full().fill(p.t.separator).a11y_hidden()
 }

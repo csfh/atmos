@@ -5,11 +5,10 @@ use std::collections::BTreeMap;
 use rune::TextEdit;
 
 use super::toasts::Toast;
-use super::{AppState, Overlay};
+use super::{AppState, Overlay, safe};
 use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::pages::{self, Found};
-use crate::ui::kit::safe;
 
 /// How many pages the way back remembers.
 const VISITS: usize = 50;
@@ -55,11 +54,6 @@ pub struct Added {
     pub new: bool,
     /// Until when to look for it, on Rune's clock. The next frame sets that.
     pub until: Option<f64>,
-}
-
-/// The key of what scrolls on a page.
-pub fn page_key(hub: Hub) -> String {
-    format!("page-scroll-{}", hub.slug())
 }
 
 /// What Atmos is started for.

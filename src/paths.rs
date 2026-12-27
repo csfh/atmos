@@ -31,6 +31,13 @@ fn shortened(path: &str, home: &str) -> String {
     }
 }
 
+/// The program that was put in the place of this one, as an install does.
+pub fn replaced() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let place = PathBuf::from(program.to_str()?.strip_suffix(" (deleted)")?);
+    place.is_file().then_some(place)
+}
+
 /// Where windows and commands reach atmosd.
 pub fn socket() -> Option<PathBuf> {
     Some(var("XDG_RUNTIME_DIR")?.join(ID).join("atmosd.sock"))

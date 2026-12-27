@@ -198,8 +198,3 @@ impl Ui<'_> {
 pub fn faint(control: El) -> El {
     control.opacity(0.5)
 }
-
-/// A key without the slash that would make it a path.
-pub fn safe(key: &str) -> String {
-    key.replace('/', "∕")
-}

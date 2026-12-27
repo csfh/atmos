@@ -3,9 +3,9 @@
 use rune::tok::{motion, space};
 use rune::{Color, El, el, row, text};
 
-use super::{CONTROL, Ringed, Ui, safe};
+use super::{CONTROL, Ringed, Ui};
 use crate::metrics::{Metric, Offered};
-use crate::state::AppState;
+use crate::state::{AppState, safe};
 use crate::theme::{Paint, radius, type_};
 
 /// The room around the segments of a control and between them: the one under the pointer doesn't touch

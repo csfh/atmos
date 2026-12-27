@@ -9,6 +9,7 @@ import (
 // compile.
 type Definition interface{ metric() Metric }
 
+// Kind is which of the definitions a metric was made with.
 type Kind string
 
 const (
@@ -148,6 +149,7 @@ type Column struct {
 	holds        holds
 }
 
+// NumberColumn, FlagColumn and TextColumn are the columns of a Table, by what they hold.
 func NumberColumn(name string, unit Unit) Column { return Column{Name: name, unit: unit} }
 func FlagColumn(name string) Column              { return Column{Name: name, holds: flag} }
 func TextColumn(name string) Column              { return Column{Name: name, holds: text} }

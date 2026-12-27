@@ -1,6 +1,9 @@
 //! Key combinations as people write them, to find the shortcut that has them.
 
+use rune::tok::space;
+
 use crate::phrases::raised;
+use crate::theme::type_;
 /// The keys that a search asks for, by the names they have here.
 pub struct Chord(Vec<String>);
 
@@ -133,6 +136,37 @@ pub fn sequence(typed: &str) -> Vec<String> {
         named.map_or_else(|| part.chars().map(String::from).collect(), |key| vec![key.to_string()])
     });
     keys.collect()
+}
+
+/// How high a key is, and how wide at least.
+pub const CAP: f32 = 20.0;
+
+/// The room beside the name of a key.
+pub const CAP_PAD: f32 = 5.0;
+
+/// The keys of a shortcut written like "Super + AudioMute", as people know them.
+pub fn keys_of(shortcut: &str) -> Vec<String> {
+    let spaced = |key: &str| {
+        let mut out = String::new();
+        for c in key.chars() {
+            if c.is_ascii_uppercase() && out.ends_with(|last: char| last.is_ascii_lowercase()) {
+                out.push(' ');
+            }
+            out.push(c);
+        }
+        out
+    };
+    shortcut.split(" + ").map(spaced).collect()
+}
+
+/// Whether these shortcuts leave their row enough room for its whole name, also in the narrowest window.
+pub fn beside(name: &str, all: &[String]) -> bool {
+    /// How wide what is in a row is there, but for the gap between the name and the keys.
+    const ROOM: f32 = 396.0;
+    let cap = |key: &String| (rune::text::advance(key, type_::CAPTION).ceil() + 2.0 * CAP_PAD).max(CAP) + space::S1;
+    let caps: f32 = all.iter().flat_map(|shortcut| keys_of(shortcut)).map(|key| cap(&key)).sum();
+    let or = rune::text::advance("or", type_::HINT).ceil() + 2.0 * space::S2;
+    rune::text::advance(name, type_::STRONG).ceil() + caps + or * all.len().saturating_sub(1) as f32 <= ROOM
 }
 
 #[cfg(test)]

@@ -10,9 +10,6 @@ use std::time::Duration;
 
 use rune::{Spring, Tx};
 
-pub use samples::{RECENT, STEP};
-pub use scrolling::with_results;
-
 use crate::memory::Memory;
 use crate::metrics::{AppearanceColorsRow, Metric, State};
 use crate::pages;

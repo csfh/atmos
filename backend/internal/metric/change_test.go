@@ -298,7 +298,7 @@ func TestSetRefusesWhatDoesNotFit(t *testing.T) {
 	host := Text{
 		Name: "a.host", On: Every(time.Hour), Keep: NoHistory,
 		Read:  func(*Host) (string, error) { return "x", nil },
-		Check: func(s string) error { return errors.New("bad name") },
+		Check: func(string) error { return errors.New("bad name") },
 		Write: func(*Host, string) error { panic("must not run") },
 	}
 	crash := Toggle{
@@ -469,9 +469,9 @@ func TestEditKeepsLinksAndPermissions(t *testing.T) {
 		}
 	}
 	edit("one\n")
-	real := h.Path(path)
+	file := h.Path(path)
 	kept := filepath.Join(root, "kept.lua")
-	for _, err := range []error{os.Chmod(real, 0o600), os.Rename(real, kept), os.Symlink(kept, real)} {
+	for _, err := range []error{os.Chmod(file, 0o600), os.Rename(file, kept), os.Symlink(kept, file)} {
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -479,7 +479,7 @@ func TestEditKeepsLinksAndPermissions(t *testing.T) {
 	edit("two\n")
 	data, _ := os.ReadFile(kept)
 	info, _ := os.Stat(kept)
-	link, _ := os.Lstat(real)
+	link, _ := os.Lstat(file)
 	if string(data) != "two\n" || info.Mode().Perm() != 0o600 || link.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("%q %v %v", data, info.Mode(), link.Mode())
 	}
@@ -489,7 +489,7 @@ func TestEditKeepsLinksAndPermissions(t *testing.T) {
 	if data, _ := os.ReadFile(kept); string(data) != "two\n" {
 		t.Errorf("a failed edit left %q", data)
 	}
-	left, _ := filepath.Glob(filepath.Dir(real) + "/.*")
+	left, _ := filepath.Glob(filepath.Dir(file) + "/.*")
 	if len(left) > 0 {
 		t.Errorf("left behind: %v", left)
 	}

@@ -5,18 +5,13 @@ use rune::tok::space;
 use super::lists::FIND;
 use super::long_list::height;
 use crate::hub::Hub;
-use crate::memory::Room;
+use crate::memory::{Room, room_key};
 use crate::metrics::Metric;
 use crate::pages::{self, Drawing, Entry, Item, List};
 use crate::state::AppState;
 use crate::ui::kit::{CONTROL, LOW_ROW, SWITCH, TALL_ROW, control_width, explained_height, value_width};
 
 // Lists
-
-/// What the room of a list is remembered by. Pages show different rows of the same table.
-pub fn room_key(hub: Hub, key: &str) -> String {
-    format!("{} {key}", hub.slug())
-}
 
 type Measure = Box<dyn Fn(&AppState) -> Room>;
 

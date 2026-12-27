@@ -10,8 +10,8 @@ use super::beside::Beside;
 use super::entry::entry_rows;
 use super::lists::HEADING;
 use crate::pages::Entry;
-use crate::state::{AppState, page_key};
-use crate::ui::kit::{LOW_ROW, TALL_ROW, Ui, safe, separator};
+use crate::state::{AppState, page_key, safe};
+use crate::ui::kit::{LOW_ROW, TALL_ROW, Ui, separator};
 
 /// How high the rows of an entry are, lines between them included. None if that takes measuring.
 pub(super) fn height(entry: &Entry, hair: f32) -> Option<f32> {

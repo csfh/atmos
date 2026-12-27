@@ -20,9 +20,7 @@ pub use turning::{Turn, Turned, made_with};
 
 use super::Metric;
 use super::link::{Link, News};
-use atmos_metrics::Reading;
-use atmos_metrics::Value;
-use atmos_metrics::{Chart, History};
+use atmos_metrics::{Chart, History, Reading, Value};
 use pictures::Pictures;
 use requests::{Asked, Job};
 

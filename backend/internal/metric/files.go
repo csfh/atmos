@@ -113,13 +113,13 @@ var editing keyed
 // Edit changes a file from what it holds now, or from "" when there is none. Nobody sees it half
 // written, and two edits of one file follow each other. An empty result removes the file.
 func (h *Host) Edit(path string, change func(text string) (string, error)) error {
-	real := h.Path(path)
+	file := h.Path(path)
 	// A link, as dotfile managers make, stays one.
-	if target, err := filepath.EvalSymlinks(real); err == nil {
-		real = target
+	if target, err := filepath.EvalSymlinks(file); err == nil {
+		file = target
 	}
-	defer editing.lock(real)()
-	data, err := os.ReadFile(real)
+	defer editing.lock(file)()
+	data, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -130,9 +130,9 @@ func (h *Host) Edit(path string, change func(text string) (string, error)) error
 	case text == string(data):
 		return nil
 	case text == "":
-		return os.Remove(real)
+		return os.Remove(file)
 	}
-	return Replace(real, []byte(text), 0o644)
+	return Replace(file, []byte(text), 0o644)
 }
 
 // Replace writes a file whole or not at all, and keeps its permissions. A new one gets those of mode.

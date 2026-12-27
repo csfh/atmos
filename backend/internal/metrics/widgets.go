@@ -127,7 +127,7 @@ func widgets(h *Host) ([]Row, error) {
 	var rows []Row
 	for _, p := range all {
 		// The shell has either a widget or somebody's own copy of it. While that is on the bar, it stands for both.
-		if slices.ContainsFunc(all, func(copy plugin) bool { return copy.clonedFrom == p.ID && on(copy.ID) }) {
+		if slices.ContainsFunc(all, func(own plugin) bool { return own.clonedFrom == p.ID && on(own.ID) }) {
 			continue
 		}
 		replaces := ""

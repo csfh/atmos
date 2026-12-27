@@ -8,10 +8,9 @@ use super::skeletons::skeleton_line;
 use super::surfaces::{card, icon_badge};
 use super::tips::told_whole;
 use super::{ROW_PAD, Ringed, Ui};
-use crate::live::{RECENT, STEP};
 use crate::metrics::Metric;
 use crate::pages::Found;
-use crate::state::AppState;
+use crate::state::{AppState, RECENT, RECENT_STEP};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 
@@ -177,12 +176,12 @@ const TRAIL: f32 = 300.0;
 fn evened(samples: &[(i64, f32)]) -> Vec<(i64, f32)> {
     let Some(&(newest, _)) = samples.last() else { return Vec::new() };
     let average = |of: &[(i64, f32)]| of.iter().map(|(_, v)| *v).sum::<f32>() / of.len() as f32;
-    let steps = samples.chunk_by(|(a, _), (b, _)| a.div_euclid(STEP) == b.div_euclid(STEP));
+    let steps = samples.chunk_by(|(a, _), (b, _)| a.div_euclid(RECENT_STEP) == b.div_euclid(RECENT_STEP));
     // The middle of what was read, not of the step, as it may have begun late.
     let middle = |of: &[(i64, f32)]| (of[0].0 + of[of.len() - 1].0) / 2;
     let mut points: Vec<_> = steps.map(|of| (middle(of), average(of))).collect();
     points.pop();
-    let last = samples.partition_point(|(at, _)| newest - at >= STEP);
+    let last = samples.partition_point(|(at, _)| newest - at >= RECENT_STEP);
     points.push((newest, average(&samples[last..])));
     points
 }
@@ -259,7 +258,7 @@ mod tests {
     /// What was read each second is as calm as what was read every ten before.
     #[test]
     fn a_small_chart_is_as_smooth_at_its_end() {
-        let mut samples: Vec<_> = (0..6).map(|i| (i * STEP + 5000, 30.0)).collect();
+        let mut samples: Vec<_> = (0..6).map(|i| (i * RECENT_STEP + 5000, 30.0)).collect();
         // It goes up and down all the time, by 30 on average.
         samples.extend((60..95).map(|i| (i * 1000, if i % 2 == 0 { 5.0 } else { 55.0 })));
         let points = evened(&samples);

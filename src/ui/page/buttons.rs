@@ -6,9 +6,9 @@ use rune::{El, Side, Tx};
 
 use crate::metrics::{Call, Work};
 use crate::pages::{self, Button, Does, Entry};
-use crate::state::{AppState, Dialog, Step, Target};
+use crate::state::{Act, AppState, Dialog, Step, Target, safe};
 use crate::ui::icons;
-use crate::ui::kit::{self, CONTROL, Pressed, TIP_DELAY, Ui, Weight, button, safe, tipped};
+use crate::ui::kit::{self, CONTROL, Pressed, TIP_DELAY, Ui, Weight, button, tipped};
 
 /// A button that does something at once, or asks first.
 pub(super) fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
@@ -57,7 +57,7 @@ pub(super) fn more_key(row: &str) -> String {
 
 /// What the buttons of an entry do, for the menu of its row, in the order that they stand there, and then what only
 /// the menu has. What copies has its own line there.
-pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
+pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<Act> {
     let buttons =
         entry.buttons.iter().chain(&entry.asides).enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
     let act = |(i, b): (usize, &Button)| {
@@ -66,12 +66,12 @@ pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<kit::Act> {
         let own = if i < entry.buttons.len() { format!("{key} button {i}") } else { more_key(key) };
         let own = safe(&own);
         let does = pressing(own.clone(), entry.name(), b.clone());
-        kit::Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
+        Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
     };
     let show = entry.leads.clone().map(|(home, sought)| {
         let own = safe(&format!("{key} show"));
         let does = shows(own.clone(), home, sought);
-        kit::Act { does: SHOW.into(), can: true, danger: false, own, run: Rc::new(move |s, _| does(s)) }
+        Act { does: SHOW.into(), can: true, danger: false, own, run: Rc::new(move |s, _| does(s)) }
     });
     let mut acts: Vec<_> = buttons.map(act).collect();
     let shown = entry.buttons.iter().filter(|b| !matches!(b.does, Does::Copy(_))).count();

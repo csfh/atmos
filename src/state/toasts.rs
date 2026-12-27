@@ -98,9 +98,10 @@ impl AppState {
                 continue;
             }
             let Some(hub) = self.toasts.left.remove(&key) else { continue };
-            let (text, failed) = match self.metrics.work(&key) {
-                Some(Work::Failed(reason, _) | Work::Partly(reason)) => (reason.clone(), true),
-                Some(Work::Done(said)) if !said.is_empty() => (said.clone(), false),
+            let work = self.metrics.work(&key);
+            let (text, failed) = match (work.and_then(pages::trouble), work) {
+                (Some(why), _) => (why, true),
+                (None, Some(Work::Done(said))) if !said.is_empty() => (said.clone(), false),
                 _ => continue,
             };
             self.toast(key, hub, text, failed);
@@ -113,10 +114,9 @@ impl AppState {
                 Some(Work::Failed(..)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
                     continue;
                 }
-                Some(Work::Failed(reason, _) | Work::Partly(reason)) => (reason.clone(), true),
+                Some(work) => pages::trouble(work).map_or((said, false), |why| (why, true)),
                 // It was called off.
                 None => continue,
-                _ => (said, false),
             };
             self.toast(key, hub, text, failed);
         }

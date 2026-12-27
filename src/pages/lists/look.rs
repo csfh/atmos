@@ -6,7 +6,7 @@ use super::overview::setting;
 use super::{entries, joined};
 use crate::metrics::{
     Action, COULD_NOT, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
-    WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
+    Work, WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
 use crate::pages::{Button, Entry, Pick, Slide};
 use crate::state::{AppState, Lever};
@@ -235,6 +235,15 @@ pub fn told_of_missed(said: &str) -> Option<String> {
         told += &format!("{COULD_NOT}{}: {reason}", which(&names));
     }
     any.then_some(told)
+}
+
+/// What went wrong with a change, if anything did: why it failed, or what of it couldn't be done.
+pub fn trouble(work: &Work) -> Option<String> {
+    match work {
+        Work::Failed(reason, _) => Some(reason.clone()),
+        Work::Partly(said) => told_of_missed(said).or_else(|| Some(said.clone())),
+        Work::Busy | Work::Done(_) => None,
+    }
 }
 
 /// How many settings are told one by one.

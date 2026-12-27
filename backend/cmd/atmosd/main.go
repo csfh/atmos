@@ -1,3 +1,4 @@
+// Command atmosd reads and changes the machine for the window, the commands of atmos and coding agents.
 package main
 
 import (

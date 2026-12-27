@@ -10,19 +10,18 @@ use super::beside::Beside;
 use super::entry::entry_rows;
 use super::heads::heads_row;
 use super::long_list::{heir, long_list};
-use super::rooms::{FIRST, is_moot, room_key};
+use super::rooms::{FIRST, is_moot};
 use super::settings::list_remark;
-use crate::live::with_results;
 use crate::memory::Room;
 use crate::metrics::Metric;
 use crate::pages::{self, Columns, Entry, List};
 use crate::phrases::{no_match, unused};
-use crate::state::AppState;
+use crate::state::{AppState, safe};
 use crate::theme::radius;
 use crate::ui::BAR;
 use crate::ui::kit::{
     self, CONTROL, Editing, LOW_ROW, Pressed, ROW_PAD, Rest, Ui, Weight, button, field, find_box, good_row, heard,
-    key_cap, note_row, safe, skeleton_items,
+    key_cap, note_row, skeleton_items,
 };
 
 /// How many rows are in sight at least below the search of a list that is gone to.
@@ -99,7 +98,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
 
 /// What stands in for the rows of a list that is still being read: as many as it had the last time.
 fn still_read(u: &Ui, key: &str, list: &List) -> Vec<El> {
-    let room = u.s.memory.lists.get(&room_key(u.s.active_hub, key)).copied();
+    let room = u.s.memory.room(u.s.active_hub, key);
     if room == Some(Room::NONE) {
         return Vec::new();
     }
@@ -226,4 +225,9 @@ pub(super) fn place(u: &Ui, key: &str) -> Option<Ordering> {
         middle if middle < window => Ordering::Equal,
         _ => Ordering::Greater,
     })
+}
+
+/// The key of the room that the search of a list takes together with the first of its rows.
+pub fn with_results(key: &str) -> String {
+    format!("{key} with results")
 }

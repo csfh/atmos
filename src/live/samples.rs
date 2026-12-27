@@ -1,13 +1,7 @@
 //! The recent samples of processor usage.
 
 use crate::metrics::{Chart, Metric};
-use crate::state::AppState;
-
-/// How far back the recent samples of processor usage go, in milliseconds.
-pub const RECENT: i64 = 120_000;
-
-/// What one point of it stands for. atmosd reads the processor this often while no window is open.
-pub const STEP: i64 = 10_000;
+use crate::state::{AppState, RECENT, RECENT_STEP};
 
 /// Keeps the recent samples, with those that atmosd recorded before the page was open. Says whether
 /// there are others, which may equal the last.
@@ -25,7 +19,7 @@ pub(super) fn sample(s: &mut AppState) -> bool {
         }
         s.charts.recent.push((at, v as f32));
         // The last one that is too old says where the line comes from, and all of its step are averaged.
-        let old = s.charts.recent.partition_point(|(then, _)| at - then > RECENT + 2 * STEP);
+        let old = s.charts.recent.partition_point(|(then, _)| at - then > RECENT + 2 * RECENT_STEP);
         s.charts.recent.drain(..old.saturating_sub(1));
         new = true;
     }

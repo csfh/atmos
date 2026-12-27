@@ -6,9 +6,9 @@ use rune::tok::{motion, space};
 use rune::{El, Icon, Key, KeyEvent, Mods, Side, Transition, Tx, el, icon, row, text};
 
 use super::tips::{TIP_DELAY, tipped, tipped_with};
-use super::{CLEAR, CONTROL, Ringed, SWITCH, Ui, safe};
+use super::{CLEAR, CONTROL, Ringed, SWITCH, Ui};
 use crate::hub::Hub;
-use crate::state::AppState;
+use crate::state::{AppState, safe};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 

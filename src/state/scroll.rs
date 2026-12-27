@@ -3,7 +3,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use crate::ui::across::Across;
+use rune::ScrollPos;
+use rune::live::Live;
 
 /// The part of the open page that is in the window. The view keeps the cells current.
 #[derive(Default)]
@@ -24,4 +25,17 @@ pub struct Scroll {
     pub before: f32,
     /// How far to scroll the page that was gone back to.
     pub resume: Option<f32>,
+}
+
+/// How far the page is scrolled sideways, which the view keeps current without being built again.
+pub struct Across {
+    pub at: Rc<Cell<Option<ScrollPos>>>,
+    /// Where its bar is in the window.
+    pub thumb: Live<[f32; 4]>,
+}
+
+impl Default for Across {
+    fn default() -> Across {
+        Across { at: Rc::default(), thumb: Live::new([0.0; 4]) }
+    }
 }

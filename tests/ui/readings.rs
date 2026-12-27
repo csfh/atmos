@@ -195,7 +195,7 @@ fn what_needs_a_radio_waits_for_it() {
 
         // Nor is there room for it the next time, before anything is read.
         let mut s = machine(hub);
-        s.memory.remember_lists(vec![(atmos::ui::page::room_key(hub, &list[1..]), atmos::memory::Room::NONE)]);
+        s.memory.remember_lists(vec![(atmos::memory::room_key(hub, &list[1..]), atmos::memory::Room::NONE)]);
         assert!(!line(&app(unread(hub, s.memory), (1040.0, 2000.0))), "{hub:?}");
     }
 }

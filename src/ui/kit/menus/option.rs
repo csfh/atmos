@@ -5,12 +5,12 @@ use rune::{El, Side, col, el, icon, row, text};
 
 use super::MENU_MAX;
 use crate::metrics::{Metric, Offered, Picture};
-use crate::state::AppState;
+use crate::state::{AppState, safe};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
+use crate::ui::kit::Ui;
 use crate::ui::kit::tips::{TIP_DELAY, cut_off, height, show_tip};
 use crate::ui::kit::words::marked;
-use crate::ui::kit::{Ui, safe};
 
 /// The height of an option in a menu, and how far a menu is from what opened it.
 const OPTION: f32 = 28.0;

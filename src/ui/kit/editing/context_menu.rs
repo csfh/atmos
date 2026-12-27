@@ -3,10 +3,9 @@
 use rune::tok::space;
 use rune::{Align, El, Side, Tx, Vec2, el};
 
-use super::offers::{Offer, Offered};
 use super::{PAD, POINT, WIDTH, edge, item, parts, put};
 use crate::hub::Hub;
-use crate::state::{AppState, Lever, can_be_favorite};
+use crate::state::{AppState, ContextMenu, Lever, Offer, Offering, can_be_favorite};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 use crate::ui::kit::menus::{opened_by_keys, trigger_fill};
@@ -14,19 +13,6 @@ use crate::ui::kit::rows::copy_hidden;
 use crate::ui::kit::surfaces::pops;
 use crate::ui::kit::tips::{TIP_DELAY, tipped};
 use crate::ui::kit::{CONTROL, Ui, icon_button, star_words};
-
-/// The open menu of what was right-clicked: a text, an entry of a list, or a page in the sidebar. An entry may have a
-/// button for it as well.
-#[derive(Clone, PartialEq, Debug)]
-pub struct ContextMenu {
-    offers: Vec<Offered>,
-    /// The row that it is about, if it is all of one.
-    pub row: Option<String>,
-    /// Where in the window it was asked for, unless that was with a button.
-    pub(super) at: Option<(f32, f32)>,
-    /// What had the keyboard, and has it again afterwards. It is the button that opened it.
-    from: Option<String>,
-}
 
 /// Lets a text be selected and copied, by keys or in a menu. `words` are all of it, also where it is cut off.
 /// Its key is alone in the window.
@@ -89,7 +75,7 @@ pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row:
 
 /// The button of a row that opens its menu, for what the row has no button of its own for. Its key is `own`, and
 /// that of the row `key`.
-pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offered>) -> El {
+pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offering>) -> El {
     const SAYS: &str = "More actions";
     let open = u.s.menu.context.as_ref().is_some_and(|menu| menu.at.is_none() && menu.row.as_deref() == Some(key));
     let (row, trigger) = (key.to_string(), own.to_string());
@@ -107,12 +93,12 @@ pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offered
 }
 
 /// Has a row open a menu. While that is open the row is lit, to show which one it is about.
-pub fn about(u: &Ui, key: &str, offers: Vec<Offered>, row: El) -> El {
+pub fn about(u: &Ui, key: &str, offers: Vec<Offering>, row: El) -> El {
     about_part(u, key, offers, None, row)
 }
 
 /// As [`about`], and gives the keyboard to `to` afterwards, if there is that.
-fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: El) -> El {
+fn about_part(u: &Ui, key: &str, offers: Vec<Offering>, to: Option<String>, row: El) -> El {
     if offers.is_empty() {
         return row;
     }
@@ -133,7 +119,7 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: 
 /// would press the button below it that had it before.
 pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.menu.context.as_ref()?;
-    let one = |(i, (does, shortcut, offer, can)): (usize, &Offered)| {
+    let one = |(i, (does, shortcut, offer, can)): (usize, &Offering)| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
         // In red, as the button of the question that it asks.
         let danger = matches!(&offer, Offer::Press(act) if act.danger);

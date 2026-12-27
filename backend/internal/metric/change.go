@@ -190,11 +190,12 @@ func (e *Engine) set(m Metric, value any) (*made, error) {
 	options := slices.Concat(before.options, after.options)
 	if errors.Is(err, errOther) {
 		now := after.values[""]
-		if unread != nil {
+		switch {
+		case unread != nil:
 			err = errors.New("the new value didn't take effect")
-		} else if m.same(now, was) {
+		case m.same(now, was):
 			err = errors.New("the change had no effect")
-		} else {
+		default:
 			// Such as the nearest that the device can do.
 			e.refresh()
 			return m.made(was, now, options), err
@@ -310,6 +311,7 @@ type Missed struct {
 	count   int
 }
 
+// Add notes one that couldn't be changed.
 func (m *Missed) Add(name string, err error) {
 	reason := strings.TrimRight(Why(err), ".")
 	if m.names == nil {

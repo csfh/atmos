@@ -9,7 +9,8 @@ use serde_json::json;
 /// Whatever a slider says its value is can be typed for it, so the arrows go on from there.
 #[test]
 fn a_slider_can_read_what_it_says() {
-    use atmos::scale::{Scale, read};
+    use atmos::scale::Scale;
+    use atmos::state::typed::read;
     for metric in Metric::ALL.iter().copied().filter(|metric| metric.range().is_some()) {
         let scale = Scale::of(metric);
         let (mut at, mut seen) = (scale.min, 0);

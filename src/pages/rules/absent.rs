@@ -80,8 +80,7 @@ pub fn is_apart(s: &AppState, metric: Metric) -> bool {
 
 /// Whether there were several displays the last time, for the room that their page keeps for them.
 pub fn had_several_displays(s: &AppState) -> bool {
-    let key = crate::ui::page::room_key(Hub::Displays, "list displays.connected");
-    s.memory.lists.get(&key).is_some_and(|room| room.rows > 1)
+    s.memory.room(Hub::Displays, "list displays.connected").is_some_and(|room| room.rows > 1)
 }
 
 /// Whether a button has no use on this machine, so that it is left out: one display alone needs no telling apart.
@@ -111,8 +110,7 @@ fn few_shortcuts(s: &AppState) -> bool {
     let now = s.metrics.get(Metric::KeysShortcuts);
     if now.state == State::Pending {
         // As many as there were the last time. The search has a row, too.
-        let key = crate::ui::page::room_key(Hub::Keybindings, "list keys.shortcuts");
-        return s.memory.lists.get(&key).is_some_and(|room| room.rows <= SEARCHED + 1);
+        return s.memory.room(Hub::Keybindings, "list keys.shortcuts").is_some_and(|room| room.rows <= SEARCHED + 1);
     }
     // Two for the same are one row, so that only among a few they have to be counted.
     now.rows.len() <= SEARCHED || now.rows.len() <= 2 * SEARCHED && crate::pages::lists::shortcuts(s).len() <= SEARCHED
@@ -139,8 +137,7 @@ pub fn is_idle(s: &AppState, note: &str) -> bool {
     match s.metrics.get(Metric::DockPinned).state {
         State::Pending => {
             // As many as there were the last time, below the row that adds one.
-            let key = crate::ui::page::room_key(Hub::Bar, "list dock.pinned");
-            s.memory.lists.get(&key).is_some_and(|room| room.rows < 3)
+            s.memory.room(Hub::Bar, "list dock.pinned").is_some_and(|room| room.rows < 3)
         }
         _ => s.docked().len() < 2,
     }

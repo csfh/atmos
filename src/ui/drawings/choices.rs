@@ -8,7 +8,7 @@ use rune::{Color, El, Side, Transition, col, icon, row, text};
 
 use crate::metrics::{Action, Call, Metric, Value, Work};
 use crate::phrases::{bare, sentence};
-use crate::state::{AppState, Dialog, Step, Target};
+use crate::state::{Act, AppState, Dialog, Pressing, Step, Target};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
@@ -98,7 +98,7 @@ pub(super) fn choice_card(
 ) -> El {
     let p = u.p;
     let pick = Rc::new(pick);
-    let act = |does: &str, can: bool, run: kit::Pressing| kit::Act {
+    let act = |does: &str, can: bool, run: Pressing| Act {
         does: does.into(),
         own: format!("{key} {}", does.to_lowercase()),
         can: can && !u.s.alone() && work != Some(&Work::Busy),
@@ -113,7 +113,7 @@ pub(super) fn choice_card(
         let own = format!("{key} remove");
         let ask = asks_to_remove(own.clone(), name.into(), after, call);
         let asks = ask.clone();
-        acts.push(kit::Act { danger: true, ..act("Remove", true, Rc::new(move |s, _| asks(s))) });
+        acts.push(Act { danger: true, ..act("Remove", true, Rc::new(move |s, _| asks(s))) });
         let button = icon_button(p, &own, &icons::CLOSE, &format!("Remove: {name}"), 24.0);
         // No card is higher for having one, and the cross stays near the corner.
         tipped(u, button.my(-5.0).mr(-2.0).pressed(ask), &own, "Remove", (Side::Top, TIP_DELAY))

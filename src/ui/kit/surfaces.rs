@@ -56,6 +56,11 @@ pub fn block(p: Paint, key: &str, (title, marked): (&str, bool), aside: Option<E
     block.child(heading).child(content)
 }
 
+/// A line across all of what it is in.
+pub fn hairline(p: Paint, key: &str) -> El {
+    el().key(key).h(p.hair).w_full().fill(p.t.separator).a11y_hidden()
+}
+
 /// A card of rows with hairlines between them.
 pub fn rows(p: Paint, rows: Vec<El>) -> El {
     rows_between(p, rows, &[])

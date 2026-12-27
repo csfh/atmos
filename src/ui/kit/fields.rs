@@ -5,8 +5,8 @@ use rune::{Color, El, TextEdit, auto_grow, icon, row, text, text_input};
 
 use super::buttons::{Pressed, icon_button};
 use super::surfaces::with_scroll_bar;
-use super::{CONTROL, RING, Ui, safe};
-use crate::state::AppState;
+use super::{CONTROL, RING, Ui};
+use crate::state::{AppState, safe};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 

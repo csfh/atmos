@@ -29,6 +29,7 @@ func (k Keep) ThenAverage(bucket, keep time.Duration) Keep {
 // Zero is refused, so leaving it out is an error; write NoHistory to keep none.
 type Changes int
 
+// NoHistory keeps no past changes.
 const NoHistory Changes = -1
 
 func (c Changes) keep() Keep {

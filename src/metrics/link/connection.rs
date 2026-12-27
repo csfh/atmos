@@ -36,7 +36,7 @@ const MISMATCH: &str =
 
 /// Why an atmosd of another build is of no use here.
 pub(super) fn mismatch() -> String {
-    if crate::single::replaced().is_some() { UPDATED } else { MISMATCH }.into()
+    if crate::paths::replaced().is_some() { UPDATED } else { MISMATCH }.into()
 }
 
 impl Shared {

@@ -7,8 +7,8 @@ use rune::Tx;
 use crate::hub::Hub;
 use crate::metrics::State;
 use crate::pages;
-use crate::state::{AppState, Followed, Landing, Overlay, Revealed, Ringed, page_key};
-use crate::ui::kit::safe;
+use crate::state::{AppState, Followed, Landing, Overlay, Revealed, Ringed, page_key, safe};
+use crate::ui::page::with_results;
 
 /// Leaves what has the pointer or the keyboard where it is on the screen as rows come and go above it: a button that was just pressed may have added one there, and the next one must not be
 /// somewhere else.
@@ -83,11 +83,6 @@ pub(super) fn hold(s: &mut AppState, tx: &mut Tx) {
         tx.scroll_into_view_in("nav-scroll", row);
         tx.instant();
     }
-}
-
-/// The key of the room that the search of a list takes together with the first of its rows.
-pub fn with_results(key: &str) -> String {
-    format!("{key} with results")
 }
 
 /// Scrolls to what the page was opened for. Lists above it that come later push it away, so it is

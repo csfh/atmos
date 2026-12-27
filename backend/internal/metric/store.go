@@ -378,6 +378,7 @@ type History struct {
 	Changes map[string][]Change `json:"changes,omitzero"`
 }
 
+// Change is a value that a metric took, and when.
 type Change struct {
 	At    int64 `json:"at"`
 	Value any   `json:"value"`

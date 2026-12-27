@@ -379,7 +379,7 @@ func TestTheJournalOutlivesAtmosd(t *testing.T) {
 	secret := map[string]string{"KEY": "old"}
 	Offer(Action{
 		Name: "b.keep", Takes: []Column{TextColumn("to")},
-		Changes: func(_ *Host, a Args) (Effect, error) {
+		Changes: func(*Host, Args) (Effect, error) {
 			return Effect{Of: "KEY", Undo: Back("b.keep", Args{"to": secret["KEY"]}), Secret: true}, nil
 		},
 		Run: func(_ *Host, a Args) (string, error) { secret["KEY"] = a.Text("to"); return "", nil },

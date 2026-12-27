@@ -9,10 +9,7 @@ use super::Feed;
 use super::turning::Turn;
 use crate::metrics::link::{self, Done, Refusal};
 use crate::metrics::{Action, Metric};
-use crate::pages;
-use atmos_metrics::Call;
-use atmos_metrics::State;
-use atmos_metrics::Value;
+use atmos_metrics::{COULD_NOT, Call, State, Value};
 
 /// Why something wasn't even asked for. It is as true once atmosd is back.
 const UNSENT: &str = "the Atmos service was not connected";
@@ -214,10 +211,8 @@ impl Feed {
             self.work.insert(
                 job.key,
                 match answer {
-                    Ok(said) => match pages::told_of_missed(&said) {
-                        Some(told) => Work::Partly(told),
-                        None => Work::Done(said),
-                    },
+                    Ok(said) if said.contains(COULD_NOT) => Work::Partly(said),
+                    Ok(said) => Work::Done(said),
                     Err(refusal) => Work::Failed(refusal.reason, refusal.about),
                 },
             );

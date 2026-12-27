@@ -10,9 +10,10 @@ use super::lists::{FIND, find_key, place};
 use crate::metrics::Metric;
 use crate::pages::{Columns, Heads};
 use crate::phrases::capital;
+use crate::state::safe;
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
-use crate::ui::kit::{Pressed, ROW_PAD, Ringed, Ui, safe};
+use crate::ui::kit::{Pressed, ROW_PAD, Ringed, Ui};
 
 /// The orders of a list, if it has any: those of which table, what they are called, and what is in it, such as `your services`.
 type Orders = (Metric, &'static [&'static str], &'static str);

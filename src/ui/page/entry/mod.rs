@@ -15,12 +15,11 @@ use crate::hub::Hub;
 use crate::metrics::Call;
 use crate::pages::{self, Does, Entry, Mark};
 use crate::phrases::bare;
-use crate::state::AppState;
+use crate::state::{AppState, Offering, safe};
 use crate::theme::{radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{
-    self, ICON, Moving, Progress, ROW_PAD, Ui, app_icon, by_keys, heard, item_row, problem_row, safe, setting_row,
-    switchable,
+    self, ICON, Moving, Progress, ROW_PAD, Ui, app_icon, by_keys, heard, item_row, problem_row, setting_row, switchable,
 };
 use slide::slide_row;
 
@@ -180,7 +179,7 @@ impl Line<'_> {
     }
 
     /// What can be done with it, and copied of it.
-    fn offers(&self) -> Vec<kit::Offered> {
+    fn offers(&self) -> Vec<Offering> {
         let (entry, does) = (self.entry, acts(self.u, &self.key, self.entry));
         let (what, other) = entry.copied();
         // A value is copied as it is.

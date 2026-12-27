@@ -6,14 +6,13 @@ use rune::{El, col, icon, row};
 use super::buttons::press;
 use super::links::{link_row, wellness_row};
 use super::lists::entries;
-use super::rooms::room_key;
 use super::settings::{chosen_first, counted, reading, remark, setting, stopped_row};
 use crate::metrics::{Metric, Picture, State};
 use crate::pages::{self, Drawing, Item, List, Section};
 use crate::phrases::{mid_sentence, sentence};
-use crate::state::AppState;
+use crate::state::{AppState, safe};
 use crate::ui::kit::{
-    Progress, Ui, Weight, block, makes_way, maybe_nothing, note_row, nothing, rows, rows_between, safe, setting_row,
+    Progress, Ui, Weight, block, makes_way, maybe_nothing, note_row, nothing, rows, rows_between, setting_row,
     skeleton_cards,
 };
 use crate::ui::{charts, drawings, icons};
@@ -224,7 +223,7 @@ fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
     let (s, hub, how) = (u.s, u.s.active_hub, list.filled?);
     let key = safe(&format!("{} nothing", item.key()));
     if list.metrics.iter().any(|metric| u.reading(*metric)) {
-        let had = s.memory.lists.get(&room_key(hub, &item.key()))?;
+        let had = s.memory.room(hub, &item.key())?;
         // Where it couldn't be read, a line says why.
         let missing = list.table().is_some_and(|table| s.memory.missing.contains_key(table.name()));
         return (had.rows == 0 && !missing).then(|| maybe_nothing(u.p, &key));
@@ -235,7 +234,7 @@ fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
 
 /// A list with a card for each entry, as each has the same settings as the others.
 fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
-    let had = u.s.memory.lists.get(&room_key(u.s.active_hub, &item.key())).copied();
+    let had = u.s.memory.room(u.s.active_hub, &item.key());
     if list.metrics.iter().any(|metric| u.reading(*metric)) && had.is_none_or(|room| room.rows > 0) {
         return skeleton_cards(u, &item.key(), had);
     }

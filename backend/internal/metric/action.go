@@ -59,6 +59,7 @@ func Back(action string, with Args) *Step { return &Step{Name: action, With: wit
 // Args is what an action is given, checked against Takes.
 type Args Row
 
+// Text, Number and Flag are arguments by name, or empty for one that was left out.
 func (a Args) Text(name string) string    { v, _ := a[name].(string); return v }
 func (a Args) Number(name string) float64 { v, _ := a[name].(float64); return v }
 func (a Args) Flag(name string) bool      { v, _ := a[name].(bool); return v }

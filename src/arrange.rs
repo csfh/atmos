@@ -1,9 +1,6 @@
 //! How displays sit beside each other, and where one goes that is moved.
 
-use std::collections::BTreeMap;
-
 use crate::metrics::{Action, Call, DisplaysConnectedRow};
-use crate::pages::display_name;
 
 /// A display and its place among the others, in points.
 #[derive(Clone, PartialEq, Debug)]
@@ -54,35 +51,6 @@ pub fn screens(all: &[DisplaysConnectedRow]) -> Vec<Screen> {
 pub fn ask(all: &[Screen]) -> Call {
     let spots: Vec<_> = all.iter().map(|s| format!("{}={}x{}", s.name, s.x, s.y)).collect();
     Call::new(Action::DisplaysArrange).with("layout", spots.join(" "))
-}
-
-/// The places in `eDP-1=0x0 DP-1=1440x0`, by the names of the displays.
-fn spots(layout: &str) -> Option<BTreeMap<&str, [i32; 2]>> {
-    let spot = |part: &str| -> Option<[i32; 2]> {
-        let (x, y) = part.split_once('x')?;
-        Some([x.parse().ok()?, y.parse().ok()?])
-    };
-    layout.split(' ').map(|part| part.split_once('=').and_then(|(name, at)| Some((name, spot(at)?)))).collect()
-}
-
-/// An arrangement in words: `Dell left of Built-in display`.
-pub fn told(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
-    let spots = spots(layout)?;
-    let name = |name: &str| match all.iter().find(|d| d.name == name) {
-        Some(d) => display_name(d, all),
-        None => name.into(),
-    };
-    let row = |name: &str| all.iter().find(|d| d.name == name);
-    // Along one side, if none reaches past where the next begins.
-    let along = |axis: usize, word: &str| {
-        let mut order: Vec<_> = spots.iter().map(|(name, at)| (at[axis], *name)).collect();
-        order.sort_unstable();
-        let long = |of: &str| row(of).map_or(1, |d| [d.width, d.height][axis] as i32);
-        let clear = order.windows(2).all(|two| two[0].0 + long(two[0].1) <= two[1].0);
-        clear.then(|| order.iter().map(|(_, of)| name(of)).collect::<Vec<_>>().join(word))
-    };
-    let listed = || spots.keys().map(|of| name(of)).collect::<Vec<_>>().join(", ");
-    Some(along(0, " left of ").or_else(|| along(1, " above ")).unwrap_or_else(listed))
 }
 
 /// The corners around all of them: left, top, right and bottom.

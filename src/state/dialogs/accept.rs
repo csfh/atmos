@@ -8,7 +8,7 @@ use crate::metrics::{
     ProfilesSavedRow, Value,
 };
 use crate::pages;
-use crate::scale;
+use crate::state::typed;
 use crate::state::{AppState, Lever};
 
 impl AppState {
@@ -40,7 +40,7 @@ impl AppState {
             let now = self.now(&dialog.target, field);
             let typed = self.typed(&field.key());
             !now.trim().is_empty() && typed.trim() == now.trim()
-                || number.as_ref().is_some_and(|(of, is)| scale::typed(of, typed) == Ok(*is))
+                || number.as_ref().is_some_and(|(of, is)| typed::typed(of, typed) == Ok(*is))
         };
         !dialog.fields.is_empty() && dialog.fields.iter().all(same)
     }
@@ -185,14 +185,14 @@ impl AppState {
                 call.key()
             }
             Target::Level(lever) => {
-                let to = scale::typed(lever, &only(given)).map_err(wrong)?;
+                let to = typed::typed(lever, &only(given)).map_err(wrong)?;
                 self.set_level(lever, to);
                 lever.call(to).key()
             }
             Target::Set(metric) => {
                 let text = only(given);
                 let value = match metric.kind() {
-                    Kind::Level => Value::Number(scale::typed(&Lever::from(*metric), &text).map_err(wrong)?),
+                    Kind::Level => Value::Number(typed::typed(&Lever::from(*metric), &text).map_err(wrong)?),
                     _ => Value::Text(text),
                 };
                 self.metrics.set(*metric, value);

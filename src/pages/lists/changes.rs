@@ -1,5 +1,6 @@
 //! What was changed, in the words of the pages. atmosd says what can be undone or made again.
 
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::apps::hook_title;
@@ -7,12 +8,11 @@ use super::controls::controls_of;
 use super::overview::{setting, troubled};
 use super::services::service_title;
 use super::{entries, head, joined};
-use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Metric, Turn, Unit, Value,
 };
-use crate::pages::{Button, Entry, Found, Mark, deed, home_of, logged, write};
+use crate::pages::{Button, Entry, Found, Mark, deed, display_name, home_of, logged, write};
 use crate::phrases::raised;
 use crate::state::AppState;
 
@@ -118,7 +118,7 @@ pub fn told(s: &AppState, change: Change) -> Told {
     match Action::from_name(change.name) {
         Some(Action::DisplaysArrange) => {
             let all = s.metrics.table::<DisplaysConnectedRow>();
-            let layout = |spots: Option<&str>| spots.and_then(|spots| arrange::told(spots, &all));
+            let layout = |spots: Option<&str>| spots.and_then(|spots| arrangement(spots, &all));
             (told.was, told.now) = (layout(change.was).or(told.was), layout(change.now).or(told.now));
             if told.was == told.now {
                 (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
@@ -258,4 +258,33 @@ pub(super) fn named(s: &AppState, metric: Metric, value: &Value) -> String {
         }
         _ => write(metric, value),
     }
+}
+
+/// An arrangement in words: `Dell left of Built-in display`.
+fn arrangement(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
+    let spots = spots(layout)?;
+    let name = |name: &str| match all.iter().find(|d| d.name == name) {
+        Some(d) => display_name(d, all),
+        None => name.into(),
+    };
+    let row = |name: &str| all.iter().find(|d| d.name == name);
+    // Along one side, if none reaches past where the next begins.
+    let along = |axis: usize, word: &str| {
+        let mut order: Vec<_> = spots.iter().map(|(name, at)| (at[axis], *name)).collect();
+        order.sort_unstable();
+        let long = |of: &str| row(of).map_or(1, |d| [d.width, d.height][axis] as i32);
+        let clear = order.windows(2).all(|two| two[0].0 + long(two[0].1) <= two[1].0);
+        clear.then(|| order.iter().map(|(_, of)| name(of)).collect::<Vec<_>>().join(word))
+    };
+    let listed = || spots.keys().map(|of| name(of)).collect::<Vec<_>>().join(", ");
+    Some(along(0, " left of ").or_else(|| along(1, " above ")).unwrap_or_else(listed))
+}
+
+/// The places in `eDP-1=0x0 DP-1=1440x0`, by the names of the displays.
+fn spots(layout: &str) -> Option<BTreeMap<&str, [i32; 2]>> {
+    let spot = |part: &str| -> Option<[i32; 2]> {
+        let (x, y) = part.split_once('x')?;
+        Some([x.parse().ok()?, y.parse().ok()?])
+    };
+    layout.split(' ').map(|part| part.split_once('=').and_then(|(name, at)| Some((name, spot(at)?)))).collect()
 }

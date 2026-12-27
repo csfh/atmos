@@ -17,13 +17,13 @@ import (
 func init() {
 	Register(Text{
 		Name: "capture.screenshot_folder", On: Every(polled), Keep: NoHistory,
-		Read:  func(h *Host) (string, error) { return screenshotFolder(h) },
+		Read:  screenshotFolder,
 		Check: folder, Form: expand,
 		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", dir) },
 	})
 	Register(Text{
 		Name: "capture.recording_folder", On: Every(polled), Keep: NoHistory,
-		Read:  func(h *Host) (string, error) { return recordingFolder(h) },
+		Read:  recordingFolder,
 		Check: folder, Form: expand,
 		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", dir) },
 	})

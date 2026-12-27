@@ -352,3 +352,27 @@ func TestSettingsArePutBack(t *testing.T) {
 		}
 	}
 }
+
+// The time zone is the one that is set now, not the one that atmosd was started in.
+func TestChangesAreDated(t *testing.T) {
+	root := t.TempDir()
+	at := float64(time.Date(2026, 1, 5, 23, 30, 0, 0, time.UTC).UnixMilli())
+	when := func() any {
+		rows := []metric.Row{{"at": at}}
+		dated(metric.NewHost(root, time.Now()), rows)
+		return rows[0]["when"]
+	}
+	if got := when(); got != "Mon 5 Jan 2026, 23:30" {
+		t.Errorf("without a time zone: %v", got)
+	}
+	zone, err := os.ReadFile("/usr/share/zoneinfo/Asia/Tokyo")
+	if err != nil {
+		t.Skip("no time zones here")
+	}
+	if err := errors.Join(os.MkdirAll(filepath.Join(root, "etc"), 0o755), os.WriteFile(filepath.Join(root, "etc/localtime"), zone, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if got := when(); got != "Tue 6 Jan 2026, 08:30" {
+		t.Errorf("in Tokyo: %v", got)
+	}
+}

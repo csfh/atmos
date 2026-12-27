@@ -2,9 +2,6 @@
 
 #[cfg(test)]
 mod tests;
-mod typed;
-
-pub use typed::{range, read, typed};
 
 use crate::metrics::{Metric, Unit};
 
@@ -104,7 +101,7 @@ impl Scale {
         *next.unwrap_or(&from)
     }
 
-    fn snap(&self, v: f64) -> f64 {
+    pub fn snap(&self, v: f64) -> f64 {
         let v = (self.min + ((v - self.min) / self.step).round() * self.step).clamp(self.min, self.max);
         // Without this 0.1 steps end in 0.30000000000000004.
         (v * 10_000.0).round() / 10_000.0

@@ -59,7 +59,7 @@ fn ask_to_keep(u: &Ui, trial: &AtmosChangesRow, now_ms: f64, first: bool) -> El 
         _ if own => "Keep the new display setting?".into(),
         _ => format!("Keep the new {}?", told.what.to_lowercase()),
     };
-    let [change, heard] = [told.detail(), told.spoken()].map(|change| match own {
+    let [change, heard] = [told.detail().to_string(), told.spoken()].map(|change| match own {
         true => format!("{} · {change}", told.what),
         false => change,
     });

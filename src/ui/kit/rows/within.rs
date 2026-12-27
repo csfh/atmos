@@ -128,11 +128,9 @@ pub fn folder_within(detail: &Detail, room: f32) -> Cow<'_, str> {
 /// `Old → New` in this room. Both are cut off where they are too long, as the end alone would lose what is
 /// new. A part after that, such as whether it is undone, stays.
 pub fn change_within(detail: &Detail, room: f32) -> Cow<'_, str> {
-    const TO: &str = " → ";
     let wide = |words: &str| rune::text::advance(words, type_::HINT);
-    let (change, rest) = detail.split_at(detail.first(1).len());
-    let Some((was, now)) = change.split_once(TO).filter(|_| wide(detail) > room) else { return (&**detail).into() };
-    let both = (room - wide(TO) - wide(rest)).max(0.0);
+    let Some((was, now, rest)) = detail.went().filter(|_| wide(detail) > room) else { return (&**detail).into() };
+    let both = (room - wide(&Detail::change("", "")) - wide(rest)).max(0.0);
     // What one of them doesn't need is for the other.
     let share = |own: &str, other: &str| (both - wide(other)).max(both / 2.0).min(wide(own));
     let cut = |words: &str, room: f32| {
@@ -144,7 +142,7 @@ pub fn change_within(detail: &Detail, room: f32) -> Cow<'_, str> {
         let fits = ends.partition_point(|at| wide(&short(*at)) <= room);
         short(ends[fits.saturating_sub(1)])
     };
-    format!("{}{TO}{}{rest}", cut(was, share(was, now)), cut(now, share(now, was))).into()
+    format!("{}{rest}", Detail::change(&cut(was, share(was, now)), &cut(now, share(now, was)))).into()
 }
 
 /// The part of a detail that says why a search found it, in this room: around the first word of the query that is

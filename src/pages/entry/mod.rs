@@ -15,6 +15,7 @@ pub use mark::{Mark, Strength, marked};
 use super::places::Found;
 use super::search::nearly;
 use crate::metrics::{Action, Call};
+use detail::ARROW;
 
 /// One row of a list, whatever the list is of.
 #[derive(Clone, Default)]
@@ -34,6 +35,8 @@ pub struct Entry {
     pub value: String,
     /// Whether the value is a version. Some look like an address: `7.1.2.36`.
     pub versioned: bool,
+    /// Where in the value begins what is new about it, if it is an update.
+    pub newer: Option<usize>,
     /// How much room or memory it takes, in a column of its own after the value. Empty if only this
     /// one doesn't say.
     pub amount: Option<String>,
@@ -141,6 +144,12 @@ impl Entry {
 
     pub(super) fn version(self, version: impl Into<String>) -> Entry {
         Entry { versioned: true, ..self.value(version) }
+    }
+
+    /// From what version to what other one it can go.
+    pub(super) fn update(self, was: &str, now: &str) -> Entry {
+        let newer = new_from(was, now).map(|from| was.len() + ARROW.len() + from);
+        Entry { newer, ..self.version(&*Detail::change(was, now)) }
     }
 
     pub(super) fn detail(mut self, detail: impl Into<Detail>) -> Entry {
@@ -284,5 +293,44 @@ impl Entry {
             .iter()
             .flat_map(|(call, all)| all.iter().map(|&action| Call { action, args: call.args.clone() }.key()));
         told.chain(switch).chain(picks).chain(slide).chain(self.buttons.iter().chain(&self.asides).map(Button::key))
+    }
+}
+
+/// Where in the new one of two versions it is no longer as the old one: `1.14.0` and `1.15.1` at its `15.1`. Numbers
+/// are compared as a whole. None if nothing is new.
+fn new_from(was: &str, now: &str) -> Option<usize> {
+    let same: usize = was.chars().zip(now.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum();
+    let ends = |rest: &str| !rest.starts_with(char::is_alphanumeric);
+    if ends(&was[same..]) && ends(&now[same..]) {
+        return Some(same + now[same..].find(char::is_alphanumeric)?);
+    }
+    Some(now[..same].rfind(|c: char| !c.is_alphanumeric()).map_or(0, |at| at + 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_new_about_a_version_is_known() {
+        for (was, now, new) in [
+            ("3.35.11", "3.36.4", "36.4"),
+            ("7.3.10-4", "7.3.10-6", "6"),
+            ("1.1.4", "1.1.8", "8"),
+            ("1.9", "1.10", "10"),
+            ("1.1", "1.10", "10"),
+            ("1.1", "1.1.2", "2"),
+            ("5.0-1", "1:5.0-1", "1:5.0-1"),
+            ("2026.12.14", "2027.01.02", "2027.01.02"),
+            ("r12.ab3f", "r13.c01d", "r13.c01d"),
+            ("1.0+é1", "1.0+é2", "é2"),
+        ] {
+            let entry = Entry::new("a", "a").update(was, now);
+            assert_eq!(entry.value, format!("{was} → {now}"));
+            assert_eq!(entry.newer.map(|from| &entry.value[from..]), Some(new), "{was} {now}");
+        }
+        for (was, now) in [("1.1", "1.1"), ("1.1.2", "1.1")] {
+            assert_eq!(new_from(was, now), None, "{was} {now}");
+        }
     }
 }

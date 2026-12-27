@@ -116,8 +116,8 @@ pub fn checked(s: &AppState) -> Vec<Entry> {
 
 pub fn firmware(s: &AppState) -> Vec<Entry> {
     entries(s, |r: DriversFirmwareRow| {
-        let value = if r.available.is_empty() { r.version } else { format!("{} → {}", r.version, r.available) };
-        Entry::new(r.id, r.name).version(value)
+        let entry = Entry::new(r.id, r.name);
+        if r.available.is_empty() { entry.version(r.version) } else { entry.update(&r.version, &r.available) }
     })
 }
 

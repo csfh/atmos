@@ -218,10 +218,8 @@ pub fn updates(s: &AppState) -> Vec<Entry> {
         // Only packaged anew: then what tells them apart is what was left out.
         let same = old == new;
         let (old, new) = if same { (tail(&r.version), tail(&r.available)) } else { (old, new) };
-        let entry = Entry::new(r.name.clone(), r.name.clone()).version(match old == new {
-            true => format!("{} → {}", r.version, r.available),
-            false => format!("{old} → {new}"),
-        });
+        let entry = Entry::new(r.name.clone(), r.name.clone());
+        let entry = if old == new { entry.update(&r.version, &r.available) } else { entry.update(old, new) };
         let restart = if r.restart == Some(true) { "Needs a restart" } else { "" };
         entry.detail(joined(&[restart, &described(&r.name, r.about.as_deref().unwrap_or_default())]))
     })

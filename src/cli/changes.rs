@@ -3,7 +3,10 @@
 use serde_json::{Map, Value as Json, json};
 
 use super::Atmosd;
-use crate::metrics::{AtmosChangesRow, Done, Kind, Metric};
+use crate::metrics::{AtmosChangesRow, Done, Metric};
+use crate::pages::{self, Change};
+use crate::phrases::mid_sentence;
+use crate::state::AppState;
 
 /// `atmos set idle.lock 600`
 pub(super) fn set(name: &str, value: &str) -> Result<(), String> {
@@ -84,35 +87,24 @@ pub(super) fn list() -> Result<(), String> {
     Ok(())
 }
 
-/// The name of a setting or an action, and which of several things it was.
-pub(super) fn told(name: &str, of: Option<&str>) -> String {
-    of.map_or_else(|| name.into(), |of| format!("{name} {of}"))
-}
-
-/// What a setting was or is, in the words of `atmos get`.
-pub(super) fn shown<'a>(name: &str, value: &'a str) -> &'a str {
-    let toggle = Metric::from_name(name).is_some_and(|metric| metric.kind() == Kind::Toggle);
-    match value {
-        "" => "nothing",
-        "true" if toggle => "On",
-        "false" if toggle => "Off",
-        _ => value,
+/// What a change was in the words of the pages, but after the name that it has here:
+/// `idle.lock: 10 min → 15 min`.
+pub(super) fn told(change: Change) -> String {
+    let told = pages::told(&AppState::default(), change);
+    let mut line = change.name.to_string();
+    if !told.of.is_empty() {
+        line += &format!(" {}", told.of);
     }
+    if let Some(what) = change.what {
+        line += &format!(" ({})", mid_sentence(what));
+    }
+    let change = told.change();
+    if change.is_empty() { line } else { format!("{line}: {change}") }
 }
 
-/// What a change was, such as `idle.lock: 600 → 900, undone`.
 fn line(change: &AtmosChangesRow) -> String {
-    let mut line = told(&change.name, change.of.as_deref());
-    let show = |value| shown(&change.name, value);
-    match (&change.was, &change.now) {
-        (Some(was), Some(now)) => line += &format!(": {} → {}", show(was), show(now)),
-        (None, Some(now)) => line += &format!(": {}", show(now)),
-        _ => {}
-    }
-    if change.undone == Some(true) {
-        line += ", undone";
-    }
-    line
+    let undone = if change.undone == Some(true) { ", undone" } else { "" };
+    format!("{}{undone}", told(change.into()))
 }
 
 /// Says what was done.
@@ -162,10 +154,14 @@ mod tests {
     fn a_change_is_a_line() {
         let told = |row| line(&serde_json::from_value(row).unwrap());
         let lock = json!({"id": "3", "at": 1.0, "name": "idle.lock", "was": "600", "now": "900", "undone": true});
-        assert_eq!(told(lock), "idle.lock: 600 → 900, undone");
+        assert_eq!(told(lock), "idle.lock: 10 min → 15 min, undone");
         let awake = json!({"id": "4", "at": 1.0, "name": "idle.stay_awake", "was": "false", "now": "true"});
         assert_eq!(told(awake), "idle.stay_awake: Off → On");
         let shortcut = json!({"id": "4", "at": 1.0, "name": "keys.add_shortcut", "of": "Paint"});
         assert_eq!(told(shortcut), "keys.add_shortcut Paint");
+        // atmosd has words of its own for some.
+        let rate = json!({"id": "5", "at": 1.0, "name": "displays.set_mode", "of": "DP-1", "of_called": "Dell",
+            "what": "Refresh rate", "was": "1x1@60", "now": "1x1@48", "was_called": "60 Hz", "now_called": "48 Hz"});
+        assert_eq!(told(rate), "displays.set_mode Dell (refresh rate): 60 Hz → 48 Hz");
     }
 }

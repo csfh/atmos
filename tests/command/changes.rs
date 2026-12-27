@@ -42,7 +42,7 @@ fn the_command_line_does_what_the_window_does() {
     // Settings, and what they can't be.
     assert_eq!(atmos("log"), "Nothing was changed yet.\n");
     let was = atmos("get idle.lock");
-    assert_eq!(atmos("set idle.lock 900"), "idle.lock: 600 → 900\n");
+    assert_eq!(atmos("set idle.lock 900"), "idle.lock: 10 min → 15 min\n");
     assert_ne!(atmos("get idle.lock"), was);
     assert_eq!(atmos("set idle.stay_awake on"), "idle.stay_awake was that already.\n");
     // How the window shows things is a setting like the others.
@@ -50,7 +50,7 @@ fn the_command_line_does_what_the_window_does() {
     assert_eq!(atmos("get atmos.compact_sidebar"), "atmos.compact_sidebar\tOn\n");
     assert_eq!(atmos("undo"), "atmos.compact_sidebar: Off → On, undone\n");
     assert_eq!(atmos("get atmos.compact_sidebar"), "atmos.compact_sidebar\tOff\n");
-    assert_eq!(atmos("set idle.dim 120"), "idle.dim: 0 → 120\n");
+    assert_eq!(atmos("set idle.dim 120"), "idle.dim: Never → 2 min\n");
     for (line, why) in [
         ("set idle.lock soon", "a number, not soon"),
         ("set idle.stay_awake maybe", "on or off, not maybe"),
@@ -89,19 +89,22 @@ fn the_command_line_undoes_what_was_changed() {
     atmos("set idle.dim 120");
 
     // Back and forth, the last one and any other.
-    assert_eq!(atmos("undo"), "idle.dim: 0 → 120, undone\n");
-    assert_eq!(atmos("redo"), "idle.dim: 0 → 120\n");
+    assert_eq!(atmos("undo"), "idle.dim: Never → 2 min, undone\n");
+    assert_eq!(atmos("redo"), "idle.dim: Never → 2 min\n");
     let listed = atmos("log");
     let rows: Vec<Vec<&str>> = listed.lines().map(|line| line.split('\t').collect()).collect();
-    assert_eq!(rows.iter().map(|row| row[2]).collect::<Vec<_>>(), ["idle.dim: 0 → 120", "idle.lock: 600 → 900"]);
-    assert_eq!(atmos(&format!("undo {}", rows[1][0])), "idle.lock: 600 → 900, undone\n");
+    assert_eq!(
+        rows.iter().map(|row| row[2]).collect::<Vec<_>>(),
+        ["idle.dim: Never → 2 min", "idle.lock: 10 min → 15 min"]
+    );
+    assert_eq!(atmos(&format!("undo {}", rows[1][0])), "idle.lock: 10 min → 15 min, undone\n");
     assert_eq!(atmos("get idle.lock"), was);
     assert!(refused(&format!("undo {}", rows[1][0])).contains("undone"));
     assert!(refused("undo 99").contains("99") || !refused("undo 99").is_empty());
 
     // Something for a list, which is undone by the same command.
-    assert_eq!(atmos("run hooks.set path=theme-set on=off"), "hooks.set theme-set: On → Off\n");
-    assert_eq!(atmos("undo"), "hooks.set theme-set: On → Off, undone\n");
+    assert_eq!(atmos("run hooks.set path=theme-set on=off"), "hooks.set Theme set: On → Off\n");
+    assert_eq!(atmos("undo"), "hooks.set Theme set: On → Off, undone\n");
 
     // What is undone by itself unless somebody keeps it.
     let desktop = fs::read_to_string(root.join("hyprland.json")).unwrap();
@@ -111,7 +114,7 @@ fn the_command_line_undoes_what_was_changed() {
     fs::create_dir_all(&effect).unwrap();
     fs::write(effect.join("hyprland.json"), scaled).unwrap();
     let tried = atmos("run displays.set_scale display=eDP-1 scale=2");
-    assert!(tried.starts_with("displays.set_scale Built-in display: 1.57 → 2\n"), "{tried}");
+    assert!(tried.starts_with("displays.set_scale Built-in display: 1.57× → 2×\n"), "{tried}");
     let id = tried.split("atmos keep ").nth(1).unwrap_or_else(|| panic!("{tried}")).trim();
     assert!(!atmos(&format!("keep {id}")).contains("atmos keep"));
     assert!(!refused("keep").is_empty(), "nothing is on trial any more");
@@ -136,11 +139,11 @@ fn a_reset_asks_first() {
     // Without a terminal it only tells.
     let out = home.run(atmos, &["reset"]);
     let (said, why) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
-    assert!(said.contains("  set idle.lock back from 900 to 600\n") && said.contains("  remove "), "{said}");
+    assert!(said.contains("  set back idle.lock: 15 min → 10 min\n") && said.contains("  remove "), "{said}");
     assert!(!out.status.success() && why.contains("--yes") && lock() != was, "{why}");
 
     let said = home.atmos(&["reset", "--yes"]);
-    assert!(said.contains("set idle.lock back"), "{said}");
+    assert!(said.contains("set back idle.lock"), "{said}");
     assert_eq!(lock(), was);
     assert!(!own.exists());
     assert!(!home.atmos(&["reset", "--yes"]).contains("idle.lock"));

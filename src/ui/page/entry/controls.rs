@@ -73,7 +73,7 @@ impl Line<'_> {
         let shown = beside.value_of(u, entry);
         let color = if entry.alert { u.p.danger } else { u.p.t.text_secondary };
         let words = (&*entry.value, &*shown, &*entry.exact);
-        let value = value_within(u, &safe(&self.key), words, !entry.versioned, beside.typed).color(color);
+        let value = value_within(u, &safe(&self.key), words, !entry.versioned, entry.newer, beside.typed).color(color);
         let value = Self::told(value, beside.names[0], &entry.value);
         let room = VALUE_ROOM - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = match entry.exact.is_empty() && !beside.both {

@@ -12,7 +12,7 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::editing::{copied_value, copyable};
 use crate::ui::kit::readings::charge_meter;
 use crate::ui::kit::tips::{TIP_DELAY, tipped, told_beyond};
-use crate::ui::kit::words::{marked, new_from, one_line, together};
+use crate::ui::kit::words::{marked, one_line, together};
 use crate::ui::kit::{Ui, skeleton_line};
 
 /// Monospaced for addresses, paths and commands, also several of them. All else is in the letters of the page:
@@ -46,15 +46,22 @@ pub fn value_width(value: &str, sure: bool) -> f32 {
 /// place or a version.
 /// `query` is what the list that it is in is searched for. What is `exact` is told in any case.
 pub fn value_text(u: &Ui, key: &str, (value, exact): (&str, &str), sure: bool, query: &str) -> El {
-    value_within(u, key, (value, value, exact), sure, query)
+    value_within(u, key, (value, value, exact), sure, None, query)
 }
 
-/// [`value_text`] of which only `shown` is there: see [`path_within`].
-pub fn value_within(u: &Ui, key: &str, (whole, value, exact): (&str, &str, &str), sure: bool, query: &str) -> El {
+/// [`value_text`] of which only `shown` is there: see [`path_within`]. What is `newer` of a version stands out, as
+/// package managers show how much of it an update changes.
+pub fn value_within(
+    u: &Ui,
+    key: &str,
+    (whole, value, exact): (&str, &str, &str),
+    sure: bool,
+    newer: Option<usize>,
+    query: &str,
+) -> El {
     let p = u.p;
     let font = if sure { value_font(whole) } else { type_::HINT };
-    // How much of a version an update changes, as package managers show it.
-    let words = match new_from(value).filter(|_| !sure && query.trim().is_empty()) {
+    let words = match newer.filter(|_| query.trim().is_empty()) {
         Some(from) => text(value).spans(vec![rune::Span::new(from, value.len()).color(p.t.text)]),
         None => marked(p, value, query, 1),
     };

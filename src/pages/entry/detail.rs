@@ -11,20 +11,38 @@ use crate::phrases::capital;
 pub struct Detail {
     text: String,
     ends: Vec<usize>,
+    /// Where the first of them turns from what was to what is, if it is a change.
+    turns: Option<usize>,
 }
 
 const BETWEEN: &str = " · ";
 
+/// Between what something was and what it is.
+pub(super) const ARROW: &str = " → ";
+
 impl Detail {
+    /// From what to what something went.
+    pub fn change(was: &str, now: &str) -> Detail {
+        Detail { turns: Some(was.len()), ..format!("{was}{ARROW}{now}").into() }
+    }
+
+    /// What was, what is, and what else is said after that, if this is a change.
+    pub fn went(&self) -> Option<(&str, &str, &str)> {
+        let (change, rest) = self.text.split_at(*self.ends.first()?);
+        let (was, now) = change.split_at(self.turns?);
+        Some((was, &now[ARROW.len()..], rest))
+    }
+
     /// This, and then what else there is to say, if anything.
     pub fn and(mut self, next: impl Into<Detail>) -> Detail {
         let next = next.into();
         if next.is_empty() {
             return self;
         }
-        if !self.is_empty() {
-            self.text.push_str(BETWEEN);
+        if self.is_empty() {
+            return next;
         }
+        self.text.push_str(BETWEEN);
         let at = self.text.len();
         self.text.push_str(&next.text);
         self.ends.extend(next.ends.iter().map(|end| at + end));
@@ -62,7 +80,7 @@ impl Detail {
 impl From<String> for Detail {
     fn from(text: String) -> Detail {
         let ends = if text.is_empty() { Vec::new() } else { vec![text.len()] };
-        Detail { text, ends }
+        Detail { text, ends, turns: None }
     }
 }
 
@@ -101,6 +119,15 @@ impl PartialEq<&str> for Detail {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_knows_where_it_turns() {
+        // What a value holds may look like one.
+        let change = Detail::from("").and(Detail::change("a → b", "c")).and("undone");
+        assert_eq!(change, "a → b → c · undone");
+        assert_eq!(change.went(), Some(("a → b", "c", " · undone")));
+        assert_eq!(Detail::from("a → b").and(Detail::change("c", "d")).went(), None);
+    }
 
     #[test]
     fn a_detail_knows_its_parts() {

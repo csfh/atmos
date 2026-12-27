@@ -5,7 +5,7 @@ use std::io::{IsTerminal, Write};
 use serde_json::json;
 
 use super::Atmosd;
-use super::changes::{asked, shown, told};
+use super::changes::{asked, told};
 use crate::metrics::{Action, AtmosResetPlanRow, Metric};
 
 pub fn run(sure: bool) -> Result<(), String> {
@@ -26,20 +26,16 @@ pub fn run(sure: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// One step, such as `set idle.lock back from 900 to 600`.
+/// One step, such as `set back idle.lock: 15 min → 10 min`.
 fn line(step: &AtmosResetPlanRow) -> String {
     if let Some(file) = &step.file {
         let password = if step.password == Some(true) { ", which asks for your password" } else { "" };
         return format!("{} {file}{password}", step.does.as_deref().unwrap_or("change"));
     }
-    let name = step.name.as_deref().unwrap_or_default();
-    let what = told(name, step.of.as_deref());
-    let back = match (&step.now, &step.was) {
-        (Some(now), Some(was)) => format!("set {what} back from {} to {}", shown(name, now), shown(name, was)),
-        _ => format!("undo {what}"),
-    };
+    let does = if step.was.is_some() && step.now.is_some() { "set back" } else { "undo" };
+    let back = format!("{does} {}", told(step.into()));
     match &step.why_not {
-        Some(why) => format!("not {back}: {why}"),
+        Some(why) => format!("not {back} ({why})"),
         None => back,
     }
 }
@@ -62,12 +58,12 @@ mod tests {
     #[test]
     fn a_step_says_what_it_does() {
         let step = |row| line(&serde_json::from_value(row).unwrap());
-        let theme = json!({"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox"});
-        assert_eq!(step(theme), "set appearance.theme back from gruvbox to nord");
+        let theme = json!({"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox", "was_called": "Nord", "now_called": "Gruvbox"});
+        assert_eq!(step(theme), "set back appearance.theme: Gruvbox → Nord");
         let shortcut = json!({"id": "keys", "name": "keys.add_shortcut", "of": "Paint"});
         assert_eq!(step(shortcut), "undo keys.add_shortcut Paint");
         let gone = json!({"id": "scale", "name": "displays.set_scale", "of": "Dell", "was": "1", "now": "2", "why_not": "it is not connected"});
-        assert_eq!(step(gone), "not set displays.set_scale Dell back from 2 to 1: it is not connected");
+        assert_eq!(step(gone), "not set back displays.set_scale Dell: 2 → 1 (it is not connected)");
         let file = json!({"id": "/etc/a", "file": "/etc/a", "does": "remove", "password": true});
         assert_eq!(step(file), "remove /etc/a, which asks for your password");
     }

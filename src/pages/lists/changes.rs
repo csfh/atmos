@@ -5,17 +5,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::{entries, head, joined};
 use crate::hub::Hub;
 use crate::metrics::{Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, Metric, Turn, Unit, Value};
-use crate::pages::{Button, Entry, Found, Item, Mark, deed, home_of, logged, of, setting, write};
+use crate::pages::{Button, Detail, Entry, Found, Item, Mark, deed, home_of, logged, of, setting, write};
 use crate::phrases::raised;
 use crate::state::AppState;
 
 /// A change: one that was made, or one that a reset would take back.
 #[derive(Clone, Copy, Default)]
 pub struct Change<'a> {
-    name: &'a str,
+    pub name: &'a str,
     of: Option<&'a str>,
     /// What of it changed, where the name doesn't say.
-    what: Option<&'a str>,
+    pub what: Option<&'a str>,
     was: Option<&'a str>,
     now: Option<&'a str>,
     was_called: Option<&'a str>,
@@ -38,6 +38,22 @@ impl<'a> From<&'a AtmosChangesRow> for Change<'a> {
     }
 }
 
+/// What a reset does: it goes from what is now to what was.
+impl<'a> From<&'a AtmosResetPlanRow> for Change<'a> {
+    fn from(r: &'a AtmosResetPlanRow) -> Change<'a> {
+        Change {
+            name: r.name.as_deref().unwrap_or_default(),
+            of: r.of_called.as_deref().or(r.of.as_deref()),
+            what: r.what.as_deref(),
+            was: r.now.as_deref(),
+            now: r.was.as_deref(),
+            was_called: r.now_called.as_deref(),
+            now_called: r.was_called.as_deref(),
+            settings: None,
+        }
+    }
+}
+
 /// The same in the words of the pages.
 pub struct Told {
     /// Where it was changed.
@@ -56,34 +72,32 @@ impl Told {
         joined(&[&self.what, &self.of]).to_string()
     }
 
-    /// From what to what it went, if that can be said.
-    pub fn change(&self) -> Option<String> {
-        self.went(" → ")
-    }
-
-    fn went(&self, to: &str) -> Option<String> {
-        let show = |value: &str| if value.is_empty() { "Not set".into() } else { value.to_string() };
-        match (&self.was, &self.now) {
-            (Some(was), Some(now)) => Some(format!("{}{to}{}", show(was), show(now))),
-            (_, now) => now.as_deref().map(show),
-        }
+    /// From what to what it went, as far as that can be said.
+    pub fn change(&self) -> Detail {
+        self.after("")
     }
 
     /// The same, and of what.
-    pub fn detail(&self) -> String {
-        self.with_of(self.change())
+    pub fn detail(&self) -> Detail {
+        match self.change() {
+            change if change.is_empty() => self.of.as_str().into(),
+            change if self.of.is_empty() => change,
+            _ => self.after(&format!("{}: ", self.of)),
+        }
+    }
+
+    fn after(&self, before: &str) -> Detail {
+        let show = |value: &str| if value.is_empty() { "Not set".into() } else { value.to_string() };
+        match (&self.was, &self.now) {
+            (Some(was), Some(now)) => Detail::change(&format!("{before}{}", show(was)), &show(now)),
+            (_, now) => format!("{before}{}", now.as_deref().map(show).unwrap_or_default()).into(),
+        }
     }
 
     /// [`Told::detail`] for who hears it, and no arrow.
     pub fn spoken(&self) -> String {
-        self.with_of(self.went(" to "))
-    }
-
-    fn with_of(&self, change: Option<String>) -> String {
-        match change {
-            Some(change) if !self.of.is_empty() => format!("{}: {change}", self.of),
-            change => change.unwrap_or_else(|| self.of.clone()),
-        }
+        let detail = self.detail();
+        detail.went().map_or_else(|| detail.to_string(), |(was, now, _)| format!("{was} to {now}"))
     }
 
     /// What to say of it once it was undone, or made again.
@@ -157,7 +171,7 @@ pub fn changes(s: &AppState) -> Vec<Entry> {
         let told = told(s, (&r).into());
         let undone = if r.undone == Some(true) { "undone" } else { "" };
         let entry = Entry::new(&*r.id, setting_of(&told))
-            .detail(joined(&[&told.detail(), undone]))
+            .detail(told.detail().and(undone))
             .value(Unit::Moment.format(r.at))
             .mark(Mark::Page(told.hub));
         let mut entry = Entry {
@@ -185,22 +199,11 @@ pub fn reset_plan(s: &AppState) -> Vec<Entry> {
                 .detail(joined(&[&raised(r.does.as_deref().unwrap_or_default()), password]))
                 .mark(Mark::Page(Hub::Changes));
         }
-        // It goes from what is now to what was.
-        let back = Change {
-            name: r.name.as_deref().unwrap_or_default(),
-            of: r.of_called.as_deref().or(r.of.as_deref()),
-            what: r.what.as_deref(),
-            was: r.now.as_deref(),
-            now: r.was.as_deref(),
-            was_called: r.now_called.as_deref(),
-            now_called: r.was_called.as_deref(),
-            settings: None,
-        };
-        let told = told(s, back);
+        let told = told(s, (&r).into());
         let entry = Entry::new(&*r.id, setting_of(&told)).mark(Mark::Page(told.hub));
         match r.why_not {
-            Some(why) => Entry { alert: true, ..entry.detail(joined(&[&told.detail(), &why])) },
-            None => entry.detail(joined(&[&told.detail(), password])),
+            Some(why) => Entry { alert: true, ..entry.detail(told.detail().and(why)) },
+            None => entry.detail(told.detail().and(password)),
         }
     })
 }

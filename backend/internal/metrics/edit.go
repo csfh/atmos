@@ -69,15 +69,10 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 		return withMember(text, all[at].value, depth+1, value, keys[1:])
 	}
 	if value == nil {
-		switch {
-		case at < 0 || len(keys) > 1:
+		if at < 0 || len(keys) > 1 {
 			return text, nil
-		case at+1 < len(all):
-			return text[:all[at].key] + text[all[at+1].key:], nil
-		case at > 0:
-			return text[:all[at-1].end] + text[all[at].end:], nil
 		}
-		return text[:start] + "{}" + text[end:], nil
+		return withoutMember(text, start, end, all, at), nil
 	}
 	for i := len(keys) - 1; i > 0; i-- {
 		value = map[string]any{keys[i]: value}
@@ -87,26 +82,20 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 	if len(all) == 0 {
 		lines = strings.Contains(strings.TrimSpace(text), "\n")
 	}
-	unit := "  "
-	if _, second, ok := strings.Cut(text, "\n"); ok {
-		if n := len(second) - len(strings.TrimLeft(second, " \t")); n > 0 {
-			unit = second[:n]
-		}
-	}
+	unit := indentOf(text)
 	outer := strings.Repeat(unit, depth)
 	inner := outer + unit
 	if !lines {
 		unit = ""
 	}
-	if at >= 0 {
-		code, err := jsonCode(value, inner, unit)
-		return text[:all[at].value] + code + text[all[at].end:], err
-	}
-	name, err := jsonCode(keys[0], "", "")
+	code, err := jsonCode(value, inner, unit)
 	if err != nil {
 		return "", err
 	}
-	code, err := jsonCode(value, inner, unit)
+	if at >= 0 {
+		return text[:all[at].value] + code + text[all[at].end:], nil
+	}
+	name, err := jsonCode(keys[0], "", "")
 	if err != nil {
 		return "", err
 	}
@@ -122,6 +111,26 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 		between = ",\n" + inner
 	}
 	return text[:last.end] + between + code + text[last.end:], nil
+}
+
+// withoutMember takes one out of the object that goes from start to end, with the comma that it needed.
+func withoutMember(text string, start, end int, all []member, at int) string {
+	switch {
+	case at+1 < len(all):
+		return text[:all[at].key] + text[all[at+1].key:]
+	case at > 0:
+		return text[:all[at-1].end] + text[all[at].end:]
+	}
+	return text[:start] + "{}" + text[end:]
+}
+
+// indentOf is how far the second line of a text is indented, or two spaces if it isn't.
+func indentOf(text string) string {
+	_, second, _ := strings.Cut(text, "\n")
+	if n := len(second) - len(strings.TrimLeft(second, " \t")); n > 0 {
+		return second[:n]
+	}
+	return "  "
 }
 
 func jsonCode(value any, prefix, indent string) (string, error) {

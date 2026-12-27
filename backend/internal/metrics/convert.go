@@ -122,9 +122,9 @@ func (c converter) run(ctx context.Context, h *Host) error {
 	if err != nil {
 		return err
 	}
-	due, done, ours := map[string]time.Time{}, map[string]made{}, map[string]bool{}
+	q := queue{c, map[string]time.Time{}, map[string]made{}, map[string]bool{}}
 	defer func() {
-		for from, m := range done {
+		for from, m := range q.done {
 			c.replace(from, m)
 		}
 	}()
@@ -133,42 +133,62 @@ func (c converter) run(ctx context.Context, h *Host) error {
 	for {
 		select {
 		case name, more := <-news:
-			if !more {
-				if ctx.Err() != nil {
-					return nil
-				}
+			if !more && ctx.Err() == nil {
 				return fmt.Errorf("%s can't be watched any more", c.folder)
 			}
-			// Omarchy finishes a recording in a second file, which then takes its place.
-			if strings.HasPrefix(name, c.prefix) && strings.HasSuffix(name, c.from) && !strings.HasSuffix(name, "-processed"+c.from) {
-				due[filepath.Join(c.folder, name)] = time.Now().Add(c.settle)
-			}
+			q.add(name)
 		case now := <-tick.C:
-			for from, at := range due {
-				if now.Before(at) {
-					continue
-				}
-				if _, err := os.Stat(strings.TrimSuffix(from, c.from) + "-processed" + c.from); err == nil {
-					due[from] = now.Add(c.settle)
-					continue
-				}
-				delete(due, from)
-				m, err := c.convert(h, from, ours)
-				if ctx.Err() != nil {
-					return nil
-				}
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "atmosd: %s: %v\n", from, err)
-					continue
-				}
-				done[from] = m
-			}
-			for from, m := range done {
-				if _, again := due[from]; !again && now.After(m.until) {
-					delete(done, from)
-					c.replace(from, m)
-				}
-			}
+			q.work(ctx, h, now)
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+	}
+}
+
+// queue is the files that are to be converted, by when that is due, and those that were.
+type queue struct {
+	converter
+	due  map[string]time.Time
+	done map[string]made
+	// ours are the files that this has made, which it may replace.
+	ours map[string]bool
+}
+
+// Omarchy finishes a recording in a second file, which then takes its place.
+const unfinishedCopy = "-processed"
+
+func (q queue) add(name string) {
+	if strings.HasPrefix(name, q.prefix) && strings.HasSuffix(name, q.from) && !strings.HasSuffix(name, unfinishedCopy+q.from) {
+		q.due[filepath.Join(q.folder, name)] = time.Now().Add(q.settle)
+	}
+}
+
+// work converts what is due by now, and removes the originals that have stayed for long enough.
+func (q queue) work(ctx context.Context, h *Host, now time.Time) {
+	for from, at := range q.due {
+		if now.Before(at) {
+			continue
+		}
+		if _, err := os.Stat(strings.TrimSuffix(from, q.from) + unfinishedCopy + q.from); err == nil {
+			q.due[from] = now.Add(q.settle)
+			continue
+		}
+		delete(q.due, from)
+		m, err := q.convert(h, from, q.ours)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "atmosd: %s: %v\n", from, err)
+			continue
+		}
+		q.done[from] = m
+	}
+	for from, m := range q.done {
+		if _, again := q.due[from]; !again && now.After(m.until) {
+			delete(q.done, from)
+			q.replace(from, m)
 		}
 	}
 }

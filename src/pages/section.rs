@@ -112,9 +112,4 @@ impl Item {
             _ => Vec::new(),
         }
     }
-
-    /// Drawn on the page itself, not as a row of a card.
-    pub fn free(&self) -> bool {
-        matches!(self, Item::Draw(..) | Item::Chart(..))
-    }
 }

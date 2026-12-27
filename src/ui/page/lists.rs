@@ -7,7 +7,7 @@ use rune::{El, Key, KeyEvent, Tx, el, row};
 
 use super::PAGE;
 use super::beside::Beside;
-use super::entry_rows::entry_rows;
+use super::entry::entry_rows;
 use super::heads::heads_row;
 use super::long_list::{heir, long_list};
 use super::rooms::{FIRST, is_moot, room_key};

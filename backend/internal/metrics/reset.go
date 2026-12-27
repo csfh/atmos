@@ -176,12 +176,38 @@ func (r reset) run(h *Host) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var missed []string
-	miss := func(what string, err error) {
-		if err != nil {
-			missed = append(missed, what+": "+Why(err))
-		}
+	var missed missed
+	back := r.putBack(h, &missed)
+	r.clearFiles(h, &missed)
+	if !r.clearRoot(h, &missed) {
+		r.rooted = nil
 	}
+	_ = h.Run("hyprctl", "reload")
+	h.Over(func(name, of string) bool {
+		inFile := strings.HasPrefix(name, "keys.") || strings.HasPrefix(name, "environment.") || strings.HasPrefix(name, "workspaces.")
+		return back[[2]string{name, of}] || inFile || r.covers(Left{Row: Row{"name": name}})
+	})
+	if len(missed) > 0 {
+		return "", errors.New("the rest is done, but this was not:\n" + strings.Join(missed, "\n"))
+	}
+	said := "Everything that Atmos changed is as it was before."
+	if folder != "" {
+		said += " A copy of the files is in " + strings.Replace(folder, h.Home(""), "~", 1) + "."
+	}
+	return said, nil
+}
+
+// missed is what couldn't be done, and why.
+type missed []string
+
+func (m *missed) note(what string, err error) {
+	if err != nil {
+		*m = append(*m, what+": "+Why(err))
+	}
+}
+
+// putBack gives settings and things the value that they had, and says of which it did.
+func (r reset) putBack(h *Host, missed *missed) map[[2]string]bool {
 	back := map[[2]string]bool{}
 	for _, left := range r.left {
 		name, of := thing(left)
@@ -189,48 +215,43 @@ func (r reset) run(h *Host) (string, error) {
 		if err == nil {
 			err = h.PutBack(left)
 		}
-		miss(strings.TrimSpace(name+" "+of), err)
+		missed.note(strings.TrimSpace(name+" "+of), err)
 		back[[2]string{name, of}] = err == nil
 	}
+	return back
+}
+
+// clearFiles takes away what is in the user's files.
+func (r reset) clearFiles(h *Host, missed *missed) {
 	if slices.ContainsFunc(r.files, func(f fileChange) bool { return strings.HasSuffix(f.path, "/"+reminder+".timer") }) {
 		_ = h.Run("systemctl", "--user", "disable", "--now", reminder+".timer")
 	}
 	// Putting things back has changed some of the files.
 	files, err := resetFiles(h.Fresh())
-	miss("the files", err)
+	missed.note("the files", err)
 	for _, f := range files {
-		miss(f.path, h.Edit(f.path, func(string) (string, error) { return f.text, nil }))
+		missed.note(f.path, h.Edit(f.path, func(string) (string, error) { return f.text, nil }))
 	}
 	for _, path := range r.locks {
-		miss(path, os.Remove(h.Path(path)))
+		missed.note(path, os.Remove(h.Path(path)))
 	}
 	for _, folder := range []string{profileFolder, ".config/atmos"} {
 		_ = os.Remove(h.Path(h.Home(folder))) // only when it is empty
 	}
-	if len(r.rooted) > 0 {
-		var paths []string
-		for _, f := range r.rooted {
-			paths = append(paths, f.path)
-		}
-		err := h.Admin("sh", "-c", undoAll(r.rooted))
-		miss(strings.Join(paths, " and "), err)
-		if err != nil {
-			r.rooted = nil
-		}
+}
+
+// clearRoot takes away what only the administrator can, and says whether it did.
+func (r reset) clearRoot(h *Host, missed *missed) bool {
+	if len(r.rooted) == 0 {
+		return true
 	}
-	_ = h.Run("hyprctl", "reload")
-	h.Over(func(name, of string) bool {
-		inFile := strings.HasPrefix(name, "keys.") || strings.HasPrefix(name, "environment.") || strings.HasPrefix(name, "workspaces.")
-		return back[[2]string{name, of}] || inFile || r.covers(Left{Row: Row{"name": name}})
-	})
-	said := "Everything that Atmos changed is as it was before."
-	if folder != "" {
-		said += " A copy of the files is in " + strings.Replace(folder, h.Home(""), "~", 1) + "."
+	var paths []string
+	for _, f := range r.rooted {
+		paths = append(paths, f.path)
 	}
-	if len(missed) > 0 {
-		return "", errors.New("the rest is done, but this was not:\n" + strings.Join(missed, "\n"))
-	}
-	return said, nil
+	err := h.Admin("sh", "-c", undoAll(r.rooted))
+	missed.note(strings.Join(paths, " and "), err)
+	return err == nil
 }
 
 // undoAll is one command, so that one password is enough. All of it is tried, whatever fails.

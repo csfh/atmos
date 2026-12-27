@@ -18,7 +18,7 @@ var (
 		oldEnvironment,
 	}
 	wholeFiles = []string{
-		".config/hypr/atmos_layout.lua", ownSettings, ".config/atmos/settings.json", ".config/atmos/window.json", ".config/atmos/channel",
+		".config/hypr/atmos_layout.lua", ownSettings, ".config/atmos/settings.json", windowFile, ".config/atmos/channel",
 		pipewireFile, desktopFile, omarchyState + "atmos-favorites.json", omarchyState + "atmos-presentation.json",
 		lensFile, // how each webcam was set, for when it is plugged in again
 	}
@@ -36,7 +36,6 @@ const (
 // resetFiles is what becomes of the user's files. hyprland.lua comes first: Hyprland reloads on every write, and must
 // not look for a file that has just gone.
 func resetFiles(h *Host) ([]fileChange, error) {
-	var all []fileChange
 	own := h.Home(hyprFile)
 	text, err := h.Text(own)
 	if err != nil {
@@ -47,19 +46,9 @@ func resetFiles(h *Host) ([]fileChange, error) {
 		return nil, err
 	}
 	goes := onlyTheWindow(rest)
-
-	main, err := h.Text(h.Home(hyprMain))
+	all, err := resetMain(h, goes)
 	if err != nil {
 		return nil, err
-	}
-	var kept strings.Builder
-	for line := range strings.Lines(main) {
-		if l := strings.TrimSpace(line); l != layoutRequire && (l != hyprRequire || !goes) {
-			kept.WriteString(line)
-		}
-	}
-	if kept.String() != main {
-		all = append(all, fileChange{h.Home(hyprMain), "stop loading the Atmos files", kept.String()})
 	}
 	switch {
 	case goes && h.Exists(own):
@@ -67,6 +56,32 @@ func resetFiles(h *Host) ([]fileChange, error) {
 	case !goes && names != nil:
 		all = append(all, takenOut(own, rest, names))
 	}
+	marked, err := resetMarked(h)
+	return slices.Concat(all, marked, resetWhole(h)), err
+}
+
+// resetMain takes the lines out of hyprland.lua that load the files of Atmos. That of its settings stays while the
+// file does.
+func resetMain(h *Host, settingsGo bool) ([]fileChange, error) {
+	file := h.Home(hyprMain)
+	text, err := h.Text(file)
+	if err != nil {
+		return nil, err
+	}
+	var kept strings.Builder
+	for line := range strings.Lines(text) {
+		if l := strings.TrimSpace(line); l != layoutRequire && (l != hyprRequire || !settingsGo) {
+			kept.WriteString(line)
+		}
+	}
+	if kept.String() == text {
+		return nil, nil
+	}
+	return []fileChange{{file, "stop loading the Atmos files", kept.String()}}, nil
+}
+
+// resetMarked takes what is marked out of the files that are the user's own.
+func resetMarked(h *Host) (all []fileChange, err error) {
 	for _, name := range markedFiles {
 		file := h.Home(".config/" + name)
 		text, err := h.Text(file)
@@ -84,22 +99,27 @@ func resetFiles(h *Host) ([]fileChange, error) {
 			all = append(all, takenOut(file, rest, names))
 		}
 	}
+	return all, nil
+}
 
-	whole := make([]string, len(wholeFiles))
+// resetWhole removes the files that only Atmos wrote.
+func resetWhole(h *Host) (all []fileChange) {
+	files := make([]string, len(wholeFiles))
 	for i, name := range wholeFiles {
-		whole[i] = h.Home(name)
+		files[i] = h.Home(name)
 	}
-	whole = append(whole, filesIn(h, profileFolder, func(string, string) bool { return true })...)
-	whole = append(whole, filesIn(h, ".config/autostart", func(_, text string) bool { return strings.Contains(text, madeByAtmos+"\n") })...)
-	whole = append(whole, filesIn(h, ".config/systemd/user", func(name, text string) bool {
-		return strings.TrimSuffix(name, filepath.Ext(name)) == reminder && strings.Contains(text, "# Written by Atmos.\n")
-	})...)
-	for _, file := range whole {
+	files = slices.Concat(files,
+		filesIn(h, profileFolder, func(string, string) bool { return true }),
+		filesIn(h, ".config/autostart", func(_, text string) bool { return strings.Contains(text, madeByAtmos+"\n") }),
+		filesIn(h, ".config/systemd/user", func(name, text string) bool {
+			return strings.TrimSuffix(name, filepath.Ext(name)) == reminder && strings.Contains(text, "# Written by Atmos.\n")
+		}))
+	for _, file := range files {
 		if info, err := os.Stat(h.Path(file)); err == nil && info.Mode().IsRegular() {
 			all = append(all, fileChange{path: file, does: "remove"})
 		}
 	}
-	return all, nil
+	return all
 }
 
 func takenOut(path, rest string, names []string) fileChange {

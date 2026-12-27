@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -453,13 +452,4 @@ func (s *Store) changesOf(m Metric, out *History) error {
 		out.Changes[key] = append(out.Changes[key], c)
 	}
 	return rows.Err()
-}
-
-// StateDir is where the history goes: $XDG_STATE_HOME/atmos.
-func StateDir() (string, error) {
-	if dir := os.Getenv("XDG_STATE_HOME"); strings.HasPrefix(dir, "/") {
-		return filepath.Join(dir, "atmos"), nil
-	}
-	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".local/state/atmos"), err
 }

@@ -114,21 +114,21 @@ func (k *kept) forget() {
 // file is the same: that is cheap to see, and starting it every other second isn't.
 func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
 	// Looked at first, or a change while it runs would go unnoticed.
-	sign, _ := h.signOf(file)
-	return h.CommandWhile(sign, name, args...)
+	return h.CommandWhile(h.signOf(file), name, args...)
 }
 
-// signOf is another one whenever something else is in a file, or in a folder whose files are only replaced.
-func (h *Host) signOf(file string) (string, bool) {
+// signOf is another one whenever something else is in a file, or in a folder whose files are only replaced. It is ""
+// for one that isn't there.
+func (h *Host) signOf(file string) string {
 	info, err := os.Stat(h.Path(file))
 	if err != nil {
-		return "", false
+		return ""
 	}
 	sign := fmt.Sprint(info.Size(), info.ModTime().UnixNano())
 	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
 		sign += fmt.Sprint(" ", stat.Dev, stat.Ino)
 	}
-	return sign, true
+	return sign
 }
 
 // SignOf is the sign for CommandWhile of a program that several files are behind. One that isn't there is
@@ -136,7 +136,7 @@ func (h *Host) signOf(file string) (string, bool) {
 func (h *Host) SignOf(files ...string) string {
 	signs := make([]string, len(files))
 	for i, file := range files {
-		signs[i], _ = h.signOf(file)
+		signs[i] = h.signOf(file)
 	}
 	return strings.Join(signs, "|")
 }

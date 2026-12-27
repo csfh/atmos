@@ -7,7 +7,7 @@ use rune::{El, col, el};
 
 use super::PAGE;
 use super::beside::Beside;
-use super::entry_rows::entry_rows;
+use super::entry::entry_rows;
 use super::lists::HEADING;
 use crate::pages::Entry;
 use crate::state::{AppState, page_key};

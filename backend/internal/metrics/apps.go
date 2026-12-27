@@ -367,77 +367,92 @@ var runners = []string{"sh", "bash", "zsh", "fish", "env", "python", "python3", 
 // it doesn't have.
 type look struct{ name, icon string }
 
+// looks is how all programs look that an app of the menu, or a hidden one, runs.
+type looks struct {
+	// opened is by the program that is run, and called by the names that it may have while it does.
+	opened, called map[string]look
+	// words is how many the command of the app has that opened is of. Others open it with more to do, such as a web
+	// app its browser.
+	words map[string]int
+	// hidden is what those run that no menu has, by what they are called.
+	hidden map[string]string
+	icons  *icons
+}
+
 // programLooks finds how a program looks by any of its names.
 func programLooks(h *Host) func(names ...string) look {
-	opened, called, shortest := map[string]look{}, map[string]look{}, map[string]int{}
-	hidden := map[string]string{} // what these open, by what they are called
+	all := looks{map[string]look{}, map[string]look{}, map[string]int{}, map[string]string{}, newIcons(h)}
 	for _, dir := range appDirs(h) {
 		files, _ := h.List(dir)
 		for _, file := range files {
-			id, ok := strings.CutSuffix(file, ".desktop")
-			if !ok {
-				continue
-			}
-			e, err := readEntry(h, path.Join(dir, file))
-			words := strings.Fields(e["Exec"])
-			if err != nil || e["Icon"] == "" || len(words) == 0 {
-				continue
-			}
-			// Nobody knows by its name what no menu has.
-			if e.yes("NoDisplay") {
-				e["Name"] = ""
-			}
-			// Others open it with more to do, such as a web app its browser.
-			program := strings.ToLower(path.Base(strings.Trim(words[0], `"`)))
-			does := slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") })
-			was := shortest[program]
-			better := was == 0 || len(words) < was || len(words) == was && opened[program].name == ""
-			if better && !slices.Contains(runners, program) {
-				app := look{e["Name"], e["Icon"]}
-				// Where nothing else opens a browser, a web app has its icon but not its name.
-				if does {
-					app.name = ""
-				}
-				opened[program], shortest[program] = app, len(words)
-			}
-			// What runs may be called otherwise: google-chrome-stable is chrome, of com.google.Chrome.
-			for _, name := range []string{id[strings.LastIndexByte(id, '.')+1:], e["StartupWMClass"]} {
-				if name = strings.ToLower(name); called[name] == (look{}) && !slices.Contains(runners, name) {
-					called[name] = look{e["Name"], e["Icon"]}
-					if e["Name"] == "" && !does {
-						hidden[name] = program
-					}
+			if id, ok := strings.CutSuffix(file, ".desktop"); ok {
+				if e, err := readEntry(h, path.Join(dir, file)); err == nil {
+					all.add(id, e)
 				}
 			}
 		}
 	}
 	// com.google.Chrome is not in the menu, but google-chrome is, and opens the same.
-	for name, program := range hidden {
-		if app := called[name]; app.name == "" {
-			called[name] = look{opened[program].name, app.icon}
+	for name, program := range all.hidden {
+		if app := all.called[name]; app.name == "" {
+			all.called[name] = look{all.opened[program].name, app.icon}
 		}
 	}
-	icons := newIcons(h)
-	return func(names ...string) look {
-		// Omarchy has an entry for each coding agent, by the agent's own name.
+	return all.of
+}
+
+func (l looks) add(id string, e entry) {
+	words := strings.Fields(e["Exec"])
+	if e["Icon"] == "" || len(words) == 0 {
+		return
+	}
+	app := look{e["Name"], e["Icon"]}
+	// Nobody knows by its name what no menu has.
+	if e.yes("NoDisplay") {
+		app.name = ""
+	}
+	program := strings.ToLower(path.Base(strings.Trim(words[0], `"`)))
+	does := slices.ContainsFunc(words[1:], func(word string) bool { return !strings.HasPrefix(word, "%") })
+	was := l.words[program]
+	better := was == 0 || len(words) < was || len(words) == was && l.opened[program].name == ""
+	if better && !slices.Contains(runners, program) {
+		l.opened[program], l.words[program] = app, len(words)
+		// Where nothing else opens a browser, a web app has its icon but not its name.
+		if does {
+			l.opened[program] = look{"", app.icon}
+		}
+	}
+	// What runs may be called otherwise: google-chrome-stable is chrome, of com.google.Chrome.
+	for _, name := range []string{id[strings.LastIndexByte(id, '.')+1:], e["StartupWMClass"]} {
+		if name = strings.ToLower(name); l.called[name] != (look{}) || slices.Contains(runners, name) {
+			continue
+		}
+		l.called[name] = app
+		if app.name == "" && !does {
+			l.hidden[name] = program
+		}
+	}
+}
+
+func (l looks) of(names ...string) look {
+	// Omarchy has an entry for each coding agent, by the agent's own name.
+	for _, name := range names {
+		if name != "" {
+			names = append(names, "omarchy-agent-"+name)
+		}
+	}
+	var found look
+	for _, by := range []map[string]look{l.opened, l.called} {
 		for _, name := range names {
-			if name != "" {
-				names = append(names, "omarchy-agent-"+name)
+			app, ok := by[strings.ToLower(name)]
+			if !ok || name == "" {
+				continue
 			}
-		}
-		var found look
-		for _, by := range []map[string]look{opened, called} {
-			for _, name := range names {
-				app, ok := by[strings.ToLower(name)]
-				if !ok || name == "" {
-					continue
-				}
-				if found.icon == "" {
-					found.icon = icons.of(app.icon)
-				}
-				found.name = cmp.Or(found.name, app.name)
+			if found.icon == "" {
+				found.icon = l.icons.of(app.icon)
 			}
+			found.name = cmp.Or(found.name, app.name)
 		}
-		return found
 	}
+	return found
 }

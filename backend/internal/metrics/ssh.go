@@ -52,6 +52,11 @@ func sshSignIn(h *Host) (string, error) {
 	if files := told["authorizedkeysfile"]; files != "" && files != ".ssh/authorized_keys" {
 		return "Key only", nil
 	}
+	return keysAdded(h)
+}
+
+// keysAdded is how many keys may sign in.
+func keysAdded(h *Host) (string, error) {
 	text, err := h.Text(h.Home(".ssh/authorized_keys"))
 	if err != nil {
 		return "", err
@@ -99,20 +104,8 @@ func (r sshRules) read(h *Host, file string, some bool, deep int) error {
 			some = !strings.EqualFold(value, "all")
 		case "include":
 			for _, pattern := range strings.Fields(value) {
-				if !filepath.IsAbs(pattern) {
-					pattern = filepath.Join("/etc/ssh", pattern)
-				}
-				dir, names := filepath.Split(pattern)
-				all, err := h.List(filepath.Clean(dir))
-				if err != nil {
+				if err := r.include(h, pattern, some, deep+1); err != nil {
 					return err
-				}
-				for _, name := range all {
-					if fits, _ := filepath.Match(names, name); fits && (name[0] != '.' || names[0] == '.') {
-						if err := r.read(h, filepath.Join(dir, name), some, deep+1); err != nil {
-							return err
-						}
-					}
 				}
 			}
 		case "challengeresponseauthentication": // its older name
@@ -172,4 +165,25 @@ func sshCommand(h *Host) (string, error) {
 		command += fmt.Sprintf("-p %.0f ", port)
 	}
 	return command + account[0] + "@" + address, nil
+}
+
+// include reads the files that a pattern stands for, in the order of their names.
+func (r sshRules) include(h *Host, pattern string, some bool, deep int) error {
+	if !filepath.IsAbs(pattern) {
+		pattern = filepath.Join("/etc/ssh", pattern)
+	}
+	dir, names := filepath.Split(pattern)
+	all, err := h.List(filepath.Clean(dir))
+	if err != nil {
+		return err
+	}
+	for _, name := range all {
+		if fits, _ := filepath.Match(names, name); !fits || name[0] == '.' && names[0] != '.' {
+			continue
+		}
+		if err := r.read(h, filepath.Join(dir, name), some, deep); err != nil {
+			return err
+		}
+	}
+	return nil
 }

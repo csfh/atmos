@@ -163,55 +163,12 @@ type surroundings interface {
 }
 
 func (a away) run(ctx context.Context, quiet <-chan bool, d surroundings) {
-	var (
-		since  time.Time // when somebody was last there, or zero while they are
-		asked  time.Time // when it was last asked whether something keeps it awake
-		doubt  time.Time // when input that may not have been any counts after all
-		dimmed bool
-	)
+	v := vigil{away: a, d: d}
+	defer v.back()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
-	back := func() {
-		since, doubt = time.Time{}, time.Time{}
-		if dimmed {
-			d.brighten()
-		}
-		dimmed = false
-	}
-	defer back()
 	for {
-		// The next thing to do, and when.
-		var act func()
-		var due time.Time
-		next := func(at time.Time, do func()) {
-			if act == nil || at.Before(due) {
-				act, due = do, at
-			}
-		}
-		unlessKept := func(do func()) func() {
-			return func() {
-				if asked = time.Now(); d.keptAwake() {
-					since = asked
-					return
-				}
-				do()
-			}
-		}
-		switch {
-		case !doubt.IsZero():
-			act, due = back, doubt
-		case !since.IsZero():
-			if a.dim > 0 && !dimmed {
-				next(since.Add(a.dim), unlessKept(func() { dimmed = true; d.darken() }))
-			}
-			if a.suspend > 0 {
-				// When it wakes up with nobody there, the time starts again.
-				next(since.Add(a.suspend), unlessKept(func() { d.sleep(); since = time.Now() }))
-			}
-			if act != nil {
-				next(asked.Add(askAgain), unlessKept(func() {}))
-			}
-		}
+		act, due := v.next()
 		timer.Reset(time.Hour)
 		if act != nil {
 			timer.Reset(time.Until(due))
@@ -224,20 +181,76 @@ func (a away) run(ctx context.Context, quiet <-chan bool, d surroundings) {
 				act()
 			}
 		case is := <-quiet:
-			switch {
-			case is:
-				if doubt = (time.Time{}); since.IsZero() {
-					since, asked = time.Now().Add(-quietFor), time.Now()
-				}
-			case since.IsZero():
-			// Starting the screensaver or locking can look like input. If it was only that, it is
-			// quiet again a moment later.
-			case time.Since(since) >= askAgain && d.selfMade():
-				doubt = time.Now().Add(quietFor + 2*time.Second)
-			default:
-				back()
-			}
+			v.heard(is)
 		}
+	}
+}
+
+// vigil is what has happened while it runs.
+type vigil struct {
+	away
+	d      surroundings
+	since  time.Time // when somebody was last there, or zero while they are
+	asked  time.Time // when it was last asked whether something keeps it awake
+	doubt  time.Time // when input that may not have been any counts after all
+	dimmed bool
+}
+
+// back is when somebody is there again.
+func (v *vigil) back() {
+	v.since, v.doubt = time.Time{}, time.Time{}
+	if v.dimmed {
+		v.d.brighten()
+	}
+	v.dimmed = false
+}
+
+// next is what to do if nothing happens until then, or nil.
+func (v *vigil) next() (act func(), due time.Time) {
+	switch {
+	case !v.doubt.IsZero():
+		return v.back, v.doubt
+	case v.since.IsZero():
+		return nil, time.Time{}
+	}
+	if v.dim > 0 && !v.dimmed {
+		act, due = v.unlessKept(func() { v.dimmed = true; v.d.darken() }), v.since.Add(v.dim)
+	}
+	if at := v.since.Add(v.suspend); v.suspend > 0 && (act == nil || at.Before(due)) {
+		// When it wakes up with nobody there, the time starts again.
+		act, due = v.unlessKept(func() { v.d.sleep(); v.since = time.Now() }), at
+	}
+	if at := v.asked.Add(askAgain); act != nil && at.Before(due) {
+		act, due = v.unlessKept(func() {}), at
+	}
+	return act, due
+}
+
+// unlessKept starts the time again instead if the computer is to stay on.
+func (v *vigil) unlessKept(do func()) func() {
+	return func() {
+		if v.asked = time.Now(); v.d.keptAwake() {
+			v.since = v.asked
+			return
+		}
+		do()
+	}
+}
+
+// heard is that it has been quiet for a while, or no longer is.
+func (v *vigil) heard(quiet bool) {
+	switch {
+	case quiet:
+		if v.doubt = (time.Time{}); v.since.IsZero() {
+			v.since, v.asked = time.Now().Add(-quietFor), time.Now()
+		}
+	case v.since.IsZero():
+	// Starting the screensaver or locking can look like input. If it was only that, it is
+	// quiet again a moment later.
+	case time.Since(v.since) >= askAgain && v.d.selfMade():
+		v.doubt = time.Now().Add(quietFor + 2*time.Second)
+	default:
+		v.back()
 	}
 }
 

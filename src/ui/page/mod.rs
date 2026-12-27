@@ -2,7 +2,7 @@
 
 mod beside;
 mod buttons;
-mod entry_rows;
+mod entry;
 mod heads;
 mod links;
 mod lists;

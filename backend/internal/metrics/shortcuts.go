@@ -102,26 +102,51 @@ func dispatched(name, arg string) string {
 	return strings.TrimSpace(strings.ToUpper(words[:1]) + words[1:] + " " + arg)
 }
 
-func shortcuts(h *Host) ([]Row, error) {
-	var all []struct {
-		Modmask     int
-		Key         string
-		Keycode     int
-		Mouse       bool
-		Submap      string
-		Release     bool
-		LongPress   bool
-		Description string
-		Dispatcher  string
-		Arg         string
+// binding is one of Hyprland's.
+type binding struct {
+	Modmask     int
+	Key         string
+	Keycode     int
+	Submap      string
+	Release     bool
+	LongPress   bool
+	Description string
+	Dispatcher  string
+	Arg         string
+}
+
+// keys is what to press for it: "Super + Shift + R".
+func (b binding) keys() string {
+	var keys []string
+	for _, held := range []struct {
+		bit  int
+		name string
+	}{{64, "Super"}, {4, "Ctrl"}, {8, "Alt"}, {1, "Shift"}} {
+		if b.Modmask&held.bit != 0 {
+			keys = append(keys, held.name)
+		}
 	}
+	key := b.Key
+	if key == "" && b.Keycode > 0 {
+		key = keycode(b.Keycode)
+	}
+	if name := keyNames[strings.ToLower(key)]; name != "" {
+		key = name
+	} else if len(key) > 1 && strings.ToUpper(key) == key || len(key) == 1 {
+		key = strings.ToUpper(key[:1]) + strings.ToLower(key[1:])
+	}
+	return strings.Join(append(keys, strings.TrimPrefix(key, "XF86")), " + ")
+}
+
+func shortcuts(h *Host) ([]Row, error) {
+	var all []binding
 	if err := h.Hyprland("binds", &all); err != nil {
 		return nil, err
 	}
 	// Hyprland does everything that is bound to the same keys, unless one waits for them to be held
 	// or let go.
 	type press struct {
-		text, submap    string
+		keys, submap    string
 		release, longer bool
 	}
 	together := map[press][]Row{}
@@ -134,51 +159,38 @@ func shortcuts(h *Host) ([]Row, error) {
 		if does == "" || strings.HasPrefix(b.Key, "switch:") {
 			continue
 		}
-		var keys []string
-		for _, m := range []struct {
-			bit  int
-			name string
-		}{{64, "Super"}, {4, "Ctrl"}, {8, "Alt"}, {1, "Shift"}} {
-			if b.Modmask&m.bit != 0 {
-				keys = append(keys, m.name)
-			}
-		}
-		key := b.Key
-		if key == "" && b.Keycode > 0 {
-			key = keycode(b.Keycode)
-		}
-		if name := keyNames[strings.ToLower(key)]; name != "" {
-			key = name
-		} else if len(key) > 1 && strings.ToUpper(key) == key || len(key) == 1 {
-			key = strings.ToUpper(key[:1]) + strings.ToLower(key[1:])
-		}
-		text := strings.Join(append(keys, strings.TrimPrefix(key, "XF86")), " + ")
-		id := strings.TrimSpace(text + " " + b.Submap)
+		keys := b.keys()
+		id := strings.TrimSpace(keys + " " + b.Submap)
 		if seen[id]++; seen[id] > 1 {
 			id += " " + strconv.Itoa(seen[id])
 		}
-		row := Row{"id": id, "keys": text, "does": does, "also": ""}
-		if own, err := ownShortcut(h, text); err == nil && own["name"] == does {
+		row := Row{"id": id, "keys": keys, "does": does, "also": ""}
+		if own, err := ownShortcut(h, keys); err == nil && own["name"] == does {
 			row["command"] = own["command"]
 		} else if about := group(does); about != "" {
 			row["group"] = about
 		}
 		rows = append(rows, row)
-		of := press{text, b.Submap, b.Release, b.LongPress}
+		of := press{keys, b.Submap, b.Release, b.LongPress}
 		together[of] = append(together[of], row)
 	}
 	for _, same := range together {
-		for i, row := range same {
-			var others []string
-			for j, other := range same {
-				if j != i {
-					others = append(others, other["does"].(string))
-				}
-			}
-			row["also"] = strings.Join(others, ", ")
-		}
+		tellOthers(same)
 	}
 	return rows, nil
+}
+
+// tellOthers says in each of these what the others do.
+func tellOthers(same []Row) {
+	for i, row := range same {
+		var others []string
+		for j, other := range same {
+			if j != i {
+				others = append(others, other["does"].(string))
+			}
+		}
+		row["also"] = strings.Join(others, ", ")
+	}
 }
 
 var keyNames = map[string]string{

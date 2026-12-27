@@ -9,7 +9,7 @@ use super::lists::entries;
 use super::rooms::room_key;
 use super::settings::{chosen_first, counted, reading, remark, setting, stopped_row};
 use crate::metrics::{Metric, Picture, State};
-use crate::pages::{self, Item, List, Section};
+use crate::pages::{self, Drawing, Item, List, Section};
 use crate::state::AppState;
 use crate::ui::kit::{
     self, Progress, Ui, Weight, block, makes_way, maybe_nothing, note_row, nothing, rows, rows_between, safe, sentence,
@@ -19,156 +19,203 @@ use crate::ui::{charts, drawings, icons};
 
 /// Nothing where its lists have nothing to show.
 pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El> {
-    let missing = missing(u, section);
-    let mut shown: Vec<El> = Vec::new();
-    // Rows gather in a card until something is drawn on the page itself.
-    let mut gathered: Vec<El> = Vec::new();
-    let mut charted: Vec<El> = Vec::new();
-    let mut aside = None;
-    let close = |shown: &mut Vec<El>, gathered: &mut Vec<El>| {
-        if !gathered.is_empty() {
-            let n = shown.len();
-            let lines = u.lines.take();
-            shown.push(rows_between(u.p, std::mem::take(gathered), &lines).key(format!("card-{n}")));
-        }
+    let mut body = Body {
+        u,
+        section,
+        missing: missing(u, section),
+        shown: Vec::new(),
+        gathered: Vec::new(),
+        charted: Vec::new(),
+        aside: None,
+        listed: false,
+        carded: false,
     };
-    let mut listed = false;
-    let mut carded = false;
     for item in section.items {
-        let below = listed;
-        listed |= matches!(item, Item::List(_));
-        if matches!(item, Item::Draw(pages::Drawing::Span, _)) {
-            aside = Some(drawings::span(u));
-            continue;
-        }
-        if matches!(item, Item::Draw(pages::Drawing::Themes, _)) {
-            aside = drawings::shades(u);
-        }
-        if matches!(item, Item::Draw(pages::Drawing::Wellness, _)) {
-            gathered.push(wellness_row(u));
-            continue;
-        }
-        if matches!(item, Item::Draw(pages::Drawing::Arrangement, _)) {
-            if let Some(arrangement) = drawings::arrangement(u) {
-                close(&mut shown, &mut gathered);
-                shown.push(arrangement);
-            }
-            continue;
-        }
-        let lost =
-            |(_, metrics, _): &&(String, Vec<Metric>, String)| matches!(item, Item::Set(m, ..) if metrics.contains(m));
-        if let Some((labels, metrics, reason)) = missing.iter().find(lost) {
-            // One line for all of them, where the first would be.
-            if matches!(item, Item::Set(m, ..) if metrics[0] == *m) {
-                // Who searched for one of them is led here.
-                let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.arrival.sought.as_deref() == Some(name));
-                let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
-                // The title says what all of a section would have been about.
-                let other = |item: &&Item| match item {
-                    Item::Note(_) => false,
-                    // Such as one that tests what isn't there, which says itself what it needs.
-                    Item::Run(run) => pages::action_waits_for(u.s, run.action).is_none(),
-                    _ => true,
-                };
-                let all = section.items.iter().filter(other).count();
-                let told = match metrics.len() == all {
-                    true => match pages::absent(reason) {
-                        failed if failed.contains(": ") => sentence(&failed),
-                        // As lists say that they are empty.
-                        none => none,
-                    },
-                    false => format!("{labels}: {reason}."),
-                };
-                let line = stopped_row(u, &key, labels, reason).unwrap_or_else(|| note_row(u.p, &key, &told));
-                gathered.push(if sought.is_some() { line.fill(u.p.selected) } else { line });
-            }
-            continue;
-        }
-        if matches!(item, Item::Run(run) if pages::is_needless(u.s, run.action))
-            || matches!(item, Item::Note(note) if pages::is_idle(u.s, note))
-        {
-            continue;
-        }
-        // Charts and displays have a card each, so what is said of all of them stands on the page itself.
-        if let Item::Note(note) = item
-            && (aside.is_some() || carded)
-        {
-            close(&mut shown, &mut gathered);
-            shown.push(note_row(u.p, &item.key(), note).px(space::S1).py(0.0));
-            continue;
-        }
-        if let Item::Chart(metric, label) = item {
-            close(&mut shown, &mut gathered);
-            charted.extend(charts::chart(u, *metric, label));
-            continue;
-        }
-        if !charted.is_empty() {
-            shown.push(charts::together(u, std::mem::take(&mut charted)));
-        }
-        if let Item::List(list) = item
-            && list.table() == Some(Metric::DisplaysConnected)
-        {
-            close(&mut shown, &mut gathered);
-            shown.extend(cards(u, item, list));
-            carded = true;
-            continue;
-        }
-        if let Item::List(list) = item
-            && let Some(nothing) = unfilled(u, item, list)
-        {
-            close(&mut shown, &mut gathered);
-            shown.push(nothing);
-            continue;
-        }
-        // Its rows are in the cards of the list then.
-        if matches!(item, Item::Set(metric, ..) if pages::is_apart(u.s, *metric)) {
-            continue;
-        }
-        if item.free() {
-            // The accents are a drawing that sits in a row.
-            if matches!(item, Item::Draw(pages::Drawing::Accents, _)) {
-                let sought = u.s.arrival.sought.as_deref() == Some(Metric::AppearanceAccent.name());
-                let row = drawings::accents(u);
-                gathered.push(if sought { row.fill(u.p.selected) } else { row });
-                continue;
-            }
-            close(&mut shown, &mut gathered);
-            if let Item::Draw(drawing, _) = item {
-                shown.push(drawings::draw(u, *drawing));
-            }
-        } else {
-            let mut rows = row_of(u, item);
-            if below && let [_] = rows[..] {
-                // The list above it may grow at any time, and has buttons of its own.
-                rows = rows
-                    .into_iter()
-                    .map(|row| {
-                        row.on_hover_change(|s: &mut AppState, inside, _| {
-                            s.still.over_row = inside.then_some(item);
-                            s.hold_rows();
-                        })
-                    })
-                    .collect();
-            }
-            gathered.extend(rows);
-        }
+        body.add(item);
     }
-    close(&mut shown, &mut gathered);
-    if !charted.is_empty() {
-        shown.push(charts::together(u, charted));
-    }
-    if shown.is_empty() {
+    body.close();
+    body.close_charts();
+    if body.shown.is_empty() {
         return None;
     }
-    let body = col().key("body").w_full().gap(space::S3).children(shown.into_iter().map(makes_way));
-    let body = body.on_hover_change(|s: &mut AppState, inside, _| {
+    let shown = col().key("body").w_full().gap(space::S3).children(body.shown.into_iter().map(makes_way));
+    let shown = shown.on_hover_change(|s: &mut AppState, inside, _| {
         s.still.over = inside.then_some(section);
         s.hold_rows();
     });
     let sought =
         |item: &Item| matches!(item, Item::List(_)) && u.s.arrival.sought.as_deref() == Some(item.key().as_str());
     let title = (section.title, section.items.iter().any(sought));
-    Some(makes_way(block(u.p, &format!("section-{i}"), title, aside, body)))
+    Some(makes_way(block(u.p, &format!("section-{i}"), title, body.aside, shown)))
+}
+
+/// Settings that this machine doesn't have: their names, which they are, and why.
+type Missing = (String, Vec<Metric>, String);
+
+/// What a section shows, as far as it is built.
+struct Body<'a> {
+    u: &'a Ui<'a>,
+    section: &'static Section,
+    missing: Vec<Missing>,
+    shown: Vec<El>,
+    /// Rows gather in a card until something is drawn on the page itself.
+    gathered: Vec<El>,
+    /// Charts, until something else follows.
+    charted: Vec<El>,
+    /// What stands beside the title.
+    aside: Option<El>,
+    /// There was a list, or one with a card for each of its rows.
+    listed: bool,
+    carded: bool,
+}
+
+impl Body<'_> {
+    /// Ends the card that rows have gathered in.
+    fn close(&mut self) {
+        if !self.gathered.is_empty() {
+            let lines = self.u.lines.take();
+            let card = rows_between(self.u.p, std::mem::take(&mut self.gathered), &lines);
+            self.shown.push(card.key(format!("card-{}", self.shown.len())));
+        }
+    }
+
+    fn close_charts(&mut self) {
+        if !self.charted.is_empty() {
+            self.shown.push(charts::together(self.u, std::mem::take(&mut self.charted)));
+        }
+    }
+
+    /// Shows something on the page itself.
+    fn alone(&mut self, e: impl IntoIterator<Item = El>) {
+        self.close();
+        self.shown.extend(e);
+    }
+
+    fn add(&mut self, item: &'static Item) {
+        let u = self.u;
+        let below = self.listed;
+        self.listed |= matches!(item, Item::List(_));
+        if let Item::Draw(drawing, _) = item
+            && self.draw_beside(*drawing)
+        {
+            return;
+        }
+        if self.is_missing(item) || is_left_out(u, item) {
+            return;
+        }
+        match item {
+            // Charts and displays have a card each, so what is said of all of them stands on the page itself.
+            Item::Note(note) if self.aside.is_some() || self.carded => {
+                self.alone([note_row(u.p, &item.key(), note).px(space::S1).py(0.0)]);
+                return;
+            }
+            Item::Chart(metric, label) => {
+                self.close();
+                self.charted.extend(charts::chart(u, *metric, label));
+                return;
+            }
+            _ => self.close_charts(),
+        }
+        match item {
+            Item::List(list) if list.table() == Some(Metric::DisplaysConnected) => {
+                self.alone(cards(u, item, list));
+                self.carded = true;
+            }
+            Item::List(list) if let Some(nothing) = unfilled(u, item, list) => self.alone([nothing]),
+            // Its rows are in the cards of the list then.
+            Item::Set(metric, ..) if pages::is_apart(u.s, *metric) => {}
+            // The accents are a drawing that sits in a row.
+            Item::Draw(Drawing::Accents, _) => {
+                let sought = u.s.arrival.sought.as_deref() == Some(Metric::AppearanceAccent.name());
+                let row = drawings::accents(u);
+                self.gathered.push(if sought { row.fill(u.p.selected) } else { row });
+            }
+            Item::Draw(drawing, _) => self.alone([drawings::draw(u, *drawing)]),
+            _ => self.gather(item, below),
+        }
+    }
+
+    /// Draws what has a place of its own, or may have nothing to show. Says whether that was all.
+    fn draw_beside(&mut self, drawing: Drawing) -> bool {
+        match drawing {
+            Drawing::Span => self.aside = Some(drawings::span(self.u)),
+            Drawing::Themes => {
+                self.aside = drawings::shades(self.u);
+                return false;
+            }
+            Drawing::Wellness => self.gathered.push(wellness_row(self.u)),
+            Drawing::Arrangement => {
+                if let Some(arrangement) = drawings::arrangement(self.u) {
+                    self.alone([arrangement]);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether this machine doesn't have a setting. One line says so for all of them, where the first would be.
+    fn is_missing(&mut self, item: &Item) -> bool {
+        let Item::Set(metric, ..) = item else { return false };
+        let Some(missing) = self.missing.iter().find(|(_, metrics, _)| metrics.contains(metric)) else { return false };
+        if missing.1[0] == *metric {
+            let line = missing_row(self.u, self.section, missing);
+            self.gathered.push(line);
+        }
+        true
+    }
+
+    /// Adds the rows of an item to the card. What is `below` a list notes that the pointer is on it: the list above
+    /// it may grow at any time, and has buttons of its own.
+    fn gather(&mut self, item: &'static Item, below: bool) {
+        let mut rows = row_of(self.u, item);
+        if below && rows.len() == 1 {
+            rows = rows
+                .into_iter()
+                .map(|row| {
+                    row.on_hover_change(|s: &mut AppState, inside, _| {
+                        s.still.over_row = inside.then_some(item);
+                        s.hold_rows();
+                    })
+                })
+                .collect();
+        }
+        self.gathered.extend(rows);
+    }
+}
+
+/// Whether there is nothing to do or to say for now.
+fn is_left_out(u: &Ui, item: &Item) -> bool {
+    match item {
+        Item::Run(run) => pages::is_needless(u.s, run.action),
+        Item::Note(note) => pages::is_idle(u.s, note),
+        _ => false,
+    }
+}
+
+/// The line that says what of a section this machine doesn't have.
+fn missing_row(u: &Ui, section: &Section, (labels, metrics, reason): &Missing) -> El {
+    // Who searched for one of them is led here.
+    let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.arrival.sought.as_deref() == Some(name));
+    let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
+    // The title says what all of a section would have been about.
+    let other = |item: &&Item| match item {
+        Item::Note(_) => false,
+        // Such as one that tests what isn't there, which says itself what it needs.
+        Item::Run(run) => pages::action_waits_for(u.s, run.action).is_none(),
+        _ => true,
+    };
+    let all = metrics.len() == section.items.iter().filter(other).count();
+    let line = stopped_row(u, &key, labels, reason).unwrap_or_else(|| {
+        let told = match pages::absent(reason) {
+            _ if !all => format!("{labels}: {reason}."),
+            failed if failed.contains(": ") => sentence(&failed),
+            // As lists say that they are empty.
+            none => none,
+        };
+        note_row(u.p, &key, &told)
+    });
+    if sought.is_some() { line.fill(u.p.selected) } else { line }
 }
 
 /// What a list that its page is there for shows without rows, or None if it has some.
@@ -213,8 +260,8 @@ fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
 
 /// Settings of a section that this machine doesn't have for one and the same reason: their
 /// labels, their metrics, and the reason.
-fn missing(u: &Ui, section: &Section) -> Vec<(String, Vec<Metric>, String)> {
-    let mut all: Vec<(String, Vec<Metric>, String)> = Vec::new();
+fn missing(u: &Ui, section: &Section) -> Vec<Missing> {
+    let mut all: Vec<Missing> = Vec::new();
     for item in section.items {
         let Item::Set(metric, label, _) = item else {
             continue;

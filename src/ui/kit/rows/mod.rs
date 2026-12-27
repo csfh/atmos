@@ -1,6 +1,7 @@
 //! The rows of a card: a name, what there is to say about it, and a control or a value.
 
 mod copying;
+mod heights;
 mod notes;
 mod progress;
 #[cfg(test)]
@@ -11,19 +12,21 @@ mod within;
 use rune::tok::space;
 use rune::{Curve, El, Transition, col, el, row, text};
 
-pub use copying::copy_hidden;
-pub use copying::{COPY_EDGE, copied_row, copy_button};
+pub use copying::{COPY_EDGE, copied_row, copy_button, copy_hidden};
+pub use heights::{LOW_ROW, TALL_ROW, explained_height};
 pub use notes::{NOTE_PAD, good_row, note_row};
 pub use progress::Progress;
 pub use values::{absent_row, list_row, typed_value, value_box, value_row, value_text, value_width, value_within};
-pub use within::{change_within, code_within, folder_within, parts_within, passage, path_within};
+pub use within::{change_within, code_within, folder_within, is_path, joined, parts_within, passage, path_within};
 
-use super::buttons::{switchable, toggle_switch};
 use super::tips::{told_beyond, told_whole};
-use super::words::{marked, one_line, prose, prose_within, together};
-use super::{ROW_PAD, Ui, name_beside, skeleton_line, working};
+use super::marks::marked;
+use super::switches::{switchable, toggle_switch};
+use super::words::{one_line, prose, prose_within, together};
+use super::{ROW_PAD, Ui, skeleton_line, working};
 use crate::state::AppState;
 use crate::theme::{Paint, radius, type_};
+use heights::{LABEL_GAP, LOW_PAD};
 use values::value_font;
 
 /// A label, a line under it, and a control at the trailing edge. The line is the hint, if there is
@@ -132,26 +135,6 @@ pub fn problem_row(
     let name = marked(p, label, query, 1).key("label").wrap_anywhere();
     led_row(p, key, icon, (name, NAME), (!reason.is_empty()).then_some(line), progress, control)
 }
-
-/// How high a row is, with and without a line under its name.
-pub const TALL_ROW: f32 = 56.0;
-pub const LOW_ROW: f32 = 44.0;
-
-/// How high a [`setting_row`] is that says all of this beside a control this wide, on a page this wide.
-pub fn explained_height(page: f32, label: &str, hint: &str, control: f32) -> f32 {
-    let room = name_beside(page, control).max(NAME);
-    let anywhere = rune::text::RichLayoutOptions::new().wrap_anywhere();
-    let high = |words: &str, font| rune::text::measure_with(&together(words), &[], font, Some(room), anywhere).1;
-    let name = high(label, type_::STRONG);
-    if hint.is_empty() {
-        return LOW_ROW.max(name + 2.0 * LOW_PAD);
-    }
-    TALL_ROW.max(name + LABEL_GAP + high(hint, type_::HINT) + 2.0 * space::S2)
-}
-
-/// Above and below a name alone, and between a name and the line under it.
-const LOW_PAD: f32 = 3.0;
-const LABEL_GAP: f32 = 2.0;
 
 /// What a name keeps of its row at least, unless it is shorter, however long the value beside it
 /// is. The value is cut off first.

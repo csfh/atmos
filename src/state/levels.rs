@@ -1,122 +1,18 @@
 //! Levels: sliders, and what they are being moved to.
 
-use std::rc::Rc;
+use atmos_metrics::view::{Pick, Slide};
 
-use rune::TextEdit;
+use super::{AppState, safe};
 
-use super::dialogs::{Dialog, Field, Overlay, Step, Target};
-use super::{AppState, safe, typed};
-use crate::metrics::{Action, Call, Metric, Value};
-use crate::pages;
-use crate::scale::Scale;
-
-/// What a slider moves: a level of the machine, or that of one of its displays or programs.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Lever {
-    /// What it is, and how far it goes.
-    pub metric: Metric,
-    /// The display, or the program for the volume. Nothing if it is that of the machine.
-    pub item: Rc<str>,
-    /// What is only known of a control that a device has. The metric is then the table with these.
-    pub own: Option<Rc<Own>>,
-}
-
-/// A slider for a control that a device has, such as the zoom of a webcam.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Own {
-    /// From the lowest to the highest value, and the step between two.
-    pub range: (f64, f64, f64),
-    /// What stands after its number: "%", or " W" with the space it needs.
-    pub unit: String,
-    /// What it is called where its row isn't seen: "Zoom of Logitech BRIO".
-    pub name: String,
-    pub set: Action,
-}
-
-impl Lever {
-    pub fn of(metric: Metric, item: &str) -> Lever {
-        Lever { metric, item: item.into(), own: None }
-    }
-
-    /// Where its values are along it.
-    pub fn scale(&self) -> Scale {
-        match &self.own {
-            Some(own) => Scale::even(own.range),
-            None => Scale::of(self.metric),
-        }
-    }
-
-    /// A value of it, as its page writes it.
-    pub fn write(&self, value: f64) -> String {
-        match &self.own {
-            // Adding zero turns -0 into 0.
-            Some(own) => format!("{}{}", (value * 1000.0).round() / 1000.0 + 0.0, own.unit),
-            None => pages::write(self.metric, &Value::Number(value)),
-        }
-    }
-
-    /// The key of its slider.
-    pub fn key(&self) -> String {
-        match &*self.item {
-            "" => format!("{}-slider", self.metric.name()),
-            item => safe(&format!("{} {item}-slider", self.metric.name())),
-        }
-    }
-
-    fn is_sound(&self) -> bool {
-        self.metric == Metric::AudioVolume
-    }
-
-    /// What sets it for one display or program, or for a control.
-    pub fn call(&self, to: f64) -> Call {
-        if let Some(own) = &self.own {
-            let to = ((to * 1000.0).round() / 1000.0 + 0.0).to_string();
-            return Call::new(own.set).with("id", &*self.item).with("to", to);
-        }
-        match self.is_sound() {
-            true => Call::new(Action::AudioSetProgramVolume).with("program", &*self.item).with("volume", to),
-            false => Call::new(Action::DisplaysSetBrightness).with("display", &*self.item).with("brightness", to),
-        }
-    }
-
-    /// The table that says where it is for one display or program. Then the column there that has what it is of,
-    /// and the one that has where it is.
-    pub fn told_in(&self) -> (Metric, &'static str, &'static str) {
-        match self.is_sound() {
-            _ if self.own.is_some() => (self.metric, "id", "value"),
-            true => (Metric::AudioPrograms, "name", "volume"),
-            false => (Metric::DisplaysLight, "name", "brightness"),
-        }
-    }
-
-    /// Where it is by the rows of that table.
-    pub fn found_in(&self, rows: &[serde_json::Value]) -> Option<f64> {
-        let (_, of, column) = self.told_in();
-        let value = &rows.iter().find(|row| row[of] == *self.item)?[column];
-        // Those of a device are written as text, as not all are numbers.
-        value.as_f64().or_else(|| value.as_str()?.parse().ok())
-    }
-
-    /// What it is called, of `name`.
-    pub fn called(&self, name: &str) -> String {
-        match &self.own {
-            Some(own) => own.name.clone(),
-            None if self.is_sound() => format!("Volume of {name}"),
-            None => format!("Brightness of {name}"),
-        }
-    }
-}
-
-impl From<Metric> for Lever {
-    fn from(metric: Metric) -> Lever {
-        Lever::of(metric, "")
-    }
+/// The key of a slider.
+pub fn slider_key(slide: &Slide) -> String {
+    safe(&format!("{}-slider", slide.does.key))
 }
 
 /// A slider that keys move, and where to.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Nudged {
-    pub lever: Lever,
+    pub slide: Slide,
     pub to: f64,
     /// Whether that is set already.
     pub set: bool,
@@ -127,7 +23,9 @@ pub struct Nudged {
 /// A setting whose choices are gone through, as with an arrow key that is held.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Picked {
-    pub metric: Metric,
+    /// The first of them, which is set already.
+    pub first: String,
+    pub pick: Pick,
     /// When that counts as done, on Rune's clock. The next frame sets that.
     pub until: Option<f64>,
 }
@@ -135,104 +33,62 @@ pub struct Picked {
 impl AppState {
     /// Chooses one of a few for a setting. As with [`AppState::nudge`] the first is set at once, and of
     /// those that follow it closely only the last.
-    pub fn pick(&mut self, metric: Metric, value: &str) {
-        if self.metrics.text(metric) == Some(value) {
+    pub fn pick(&mut self, pick: &Pick, value: &str) {
+        if self.feed.picked(pick) == value {
             return;
         }
-        let value = Value::Text(value.into());
-        if let Some(picked) = self.hand.picked.as_mut().filter(|picked| picked.metric == metric) {
+        let call = pick.call(value);
+        if let Some(picked) = self.hand.picked.as_mut().filter(|had| had.pick.does.key == pick.does.key) {
             picked.until = None;
-            self.metrics.foresee(metric, value);
+            self.feed.foresee(call);
             return;
         }
         self.settle_nudge();
-        self.metrics.set(metric, value);
-        self.hand.picked = Some(Picked { metric, until: None });
+        self.run(&call);
+        self.hand.picked = Some(Picked { first: value.into(), pick: pick.clone(), until: None });
     }
 
     /// Moves a slider by a key. The first step is set at once. Those that follow it closely, as from
     /// a key that is held down, are set together when they end: each can take the machine a moment.
-    pub fn nudge(&mut self, lever: &Lever, to: f64) {
+    pub fn nudge(&mut self, slide: &Slide, to: f64) {
         match &mut self.hand.nudged {
-            Some(nudged) if nudged.lever == *lever => {
+            Some(nudged) if nudged.slide.does.key == slide.does.key => {
                 (nudged.set, nudged.to, nudged.until) = (nudged.set && nudged.to == to, to, None);
             }
             _ => {
                 self.settle_nudge();
-                self.set_level(lever, to);
-                self.hand.nudged = Some(Nudged { lever: lever.clone(), to, set: true, until: None });
+                self.set_level(slide, to);
+                self.hand.nudged = Some(Nudged { slide: slide.clone(), to, set: true, until: None });
             }
         }
     }
 
-    /// Where a slider is when nobody moves it.
-    pub fn level(&self, lever: &Lever) -> Option<f64> {
-        if lever.item.is_empty() {
-            return self.metrics.number(lever.metric);
-        }
-        lever.found_in(&self.metrics.get(lever.told_in().0).rows)
-    }
-
-    pub fn set_level(&mut self, lever: &Lever, to: f64) {
-        if lever.item.is_empty() {
-            return self.metrics.set(lever.metric, Value::Number(to));
-        }
-        self.metrics.run(&lever.call(to));
-        // It shows there at once. atmosd reads it again when it is done, however that went.
-        self.metrics.suppose(lever.told_in(), &lever.item, to);
+    pub fn set_level(&mut self, slide: &Slide, to: f64) {
+        self.run(&slide.call(to));
     }
 
     /// Sets what the keys left to be set.
     pub fn settle_nudge(&mut self) {
-        if self.hand.picked.take().is_some()
-            && let Some((metric, value)) = self.metrics.take_foreseen()
-            && self.metrics.value(metric) != Some(&value)
+        if let Some(picked) = self.hand.picked.take()
+            && let Some(call) = self.feed.take_foreseen()
+            && call != picked.pick.call(&picked.first)
         {
-            self.metrics.set(metric, value);
+            self.run(&call);
         }
-        if let Some(Nudged { lever, to, set: false, .. }) = self.hand.nudged.take() {
-            self.set_level(&lever, to);
+        if let Some(Nudged { slide, to, set: false, .. }) = self.hand.nudged.take() {
+            self.set_level(&slide, to);
         }
     }
 
     /// Where a slider is while it is moved, before that is set.
-    pub fn moved(&self, lever: &Lever) -> Option<f64> {
-        let nudged = self.hand.nudged.as_ref().map(|n| (&n.lever, n.to));
+    pub fn moved(&self, slide: &Slide) -> Option<f64> {
+        self.moved_of(&slide.does.key)
+    }
+
+    /// The same for the slider of the setting with this name.
+    pub fn moved_of(&self, setting: &str) -> Option<f64> {
+        let nudged = self.hand.nudged.as_ref().map(|n| (&n.slide, n.to));
         let dragged = self.hand.drag.as_ref().map(|(of, to)| (of, *to));
-        dragged.or(nudged).filter(|(of, _)| *of == lever).map(|(_, to)| to)
+        dragged.or(nudged).filter(|(of, _)| of.does.key == setting).map(|(_, to)| to)
     }
-
-    /// Asks for the value of a slider, for one that is hard to hit or between its stops.
-    pub fn ask_value(&mut self, lever: &Lever, label: &str) {
-        self.settle_nudge();
-        self.note_focus(Some(&lever.key()));
-        let usual = usual(lever.metric).map_or(String::new(), |usual| format!(" The default is {usual}."));
-        self.ask(Dialog {
-            title: label.into(),
-            body: format!("{}.{usual}", typed::range(lever)),
-            fields: vec![Field::titled("value")],
-            button: "Set".into(),
-            danger: false,
-            target: match lever.item.is_empty() {
-                true => Target::Set(lever.metric),
-                false => Target::Level(lever.clone()),
-            },
-            step: Step::Asking,
-        });
-    }
-
-    /// Sets the level that is being typed to what it is unless somebody changes it.
-    pub fn accept_usual(&mut self) {
-        let Some(Overlay::Dialog(dialog)) = &self.overlay else { return };
-        let (Some(lever), [field]) = (dialog.target.lever(), &dialog.fields[..]) else { return };
-        let Some(usual) = usual(lever.metric) else { return };
-        let key = field.key();
-        *self.field(&key) = TextEdit::new(usual);
-        self.accept();
-    }
-}
-
-/// What a level is unless somebody changes it, where that is known, as its page writes it.
-pub fn usual(metric: Metric) -> Option<String> {
-    Some(pages::write(metric, &Value::Number(metric.usual()?)))
 }

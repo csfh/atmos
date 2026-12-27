@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use super::{WATCHDOG, installed};
+use super::unit::{WATCHDOG, installed};
 use crate::cli::folders;
 use crate::paths::{self, UNIT};
 

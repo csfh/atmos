@@ -3,6 +3,7 @@ package drawings
 import (
 	"github.com/csfh/atmos/backend/internal/arrange"
 	"github.com/csfh/atmos/backend/internal/machine"
+	"github.com/csfh/atmos/backend/internal/view"
 )
 
 // displays is the table of those that are connected.
@@ -15,6 +16,8 @@ type Ground struct {
 	Displays []Placed `json:"displays"`
 	// Reach is how far it is from the middle of them, across and down, to where any of them may go.
 	Reach arrange.Point `json:"reach"`
+	// Tells is the key of the change that moving one makes, of which the drawing says how it went.
+	Tells string `json:"tells"`
 }
 
 // Placed is a display and where it is.
@@ -30,7 +33,7 @@ func Arrangement(m machine.Machine) any {
 	if len(all) > 1 {
 		out.Displays = placed(m, all)
 	}
-	out.Reach = arrange.Reach(all)
+	out.Reach, out.Tells = arrange.Reach(all), view.Run("displays.arrange", nil).Key
 	return out
 }
 

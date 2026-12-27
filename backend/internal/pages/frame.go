@@ -19,6 +19,7 @@ var Around = []string{
 func Frame(m machine.Machine) view.Frame {
 	out := view.Frame{
 		Attention: map[string]view.Attention{}, Trials: trials(m), Favorites: starred(m), Look: look(m), Kept: kept(m),
+		Service: service(m),
 	}
 	for _, page := range All {
 		if count := Attention(m, page.Slug); count > 0 {
@@ -71,7 +72,7 @@ func look(m machine.Machine) view.Look {
 }
 
 func kept(m machine.Machine) view.Kept {
-	out := view.Kept{Compact: flag(m, "atmos.compact_sidebar"), Recording: flag(m, "history.collecting")}
+	out := view.Kept{Compact: flag(m, "atmos.compact_sidebar")}
 	out.Span, _ = m.Text("atmos.chart_span")
 	orders, _ := m.Text("atmos.list_orders")
 	for order := range strings.SplitSeq(orders, ", ") {

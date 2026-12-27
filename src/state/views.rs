@@ -1,52 +1,40 @@
-//! How the window shows the pages: the sidebar as a list or as icons, how far back the charts go, and the orders of
-//! the lists. These are settings of atmosd, so every window has them, and the next one, too. Without atmosd a window
-//! goes by its own.
+//! How the window shows the pages: the sidebar as a list or as icons, and the orders of the lists. These are settings
+//! of atmosd, so every window has them, and the next one, too. Without atmosd a window goes by its own.
 
-use super::{AppState, Span};
-use crate::metrics::{Feed, Metric, Value};
+use std::collections::BTreeMap;
+
+use atmos_metrics::view::{Call, Kept, Pick};
+
+use super::AppState;
+
+const COMPACT: &str = "atmos.compact_sidebar";
+const ORDERS: &str = "atmos.list_orders";
 
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Views {
     /// The sidebar only has icons, also where there is room for the names.
     pub folded: bool,
-    pub span: Span,
     /// The lists that aren't in their usual order, by table, and which of theirs they are in.
-    pub orders: Vec<(Metric, usize)>,
-}
-
-impl Views {
-    /// As atmosd has them. Those that aren't read are as in `had`.
-    fn read(metrics: &Feed, had: &Views) -> Views {
-        // A later Atmos may have others.
-        let order = |text: &str| {
-            let (table, order) = text.split_once(' ')?;
-            Some((Metric::from_name(table)?, order.parse().ok()?))
-        };
-        let orders = |text: &str| text.split(", ").filter_map(order).collect();
-        Views {
-            folded: metrics.flag(Metric::AtmosCompactSidebar).unwrap_or(had.folded),
-            span: metrics.text(Metric::AtmosChartSpan).and_then(Span::from_name).unwrap_or(had.span),
-            orders: metrics.text(Metric::AtmosListOrders).map_or_else(|| had.orders.clone(), orders),
-        }
-    }
+    pub orders: BTreeMap<String, i64>,
 }
 
 impl AppState {
     /// Follows what was set elsewhere, as in another window or by a command. Says whether anything is shown in
     /// another way now.
     pub fn follow_views(&mut self) -> bool {
-        let read = Views::read(&self.metrics, &self.views_read);
-        let had = std::mem::replace(&mut self.views_read, read);
-        let (read, before) = (&self.views_read, self.views.clone());
-        if read.folded != had.folded {
+        let Kept { compact, orders, .. } = self.feed.frame().kept.clone();
+        let read = Views { folded: compact.unwrap_or(self.views_read.folded), orders };
+        if read == self.views_read || self.feed.setting(ORDERS).is_some() {
+            return false;
+        }
+        let before = self.views.clone();
+        if read.folded != self.views_read.folded {
             self.views.folded = read.folded;
         }
-        if read.span != had.span {
-            self.views.span = read.span;
-        }
-        if read.orders != had.orders {
+        if read.orders != self.views_read.orders {
             self.views.orders.clone_from(&read.orders);
         }
+        self.views_read = read;
         if self.views.orders != before.orders {
             // The places that were kept are those of the order before.
             self.still.steady.clear();
@@ -61,36 +49,40 @@ impl AppState {
         }
         self.tips.on = None;
         self.views.folded = !self.views.folded;
-        self.metrics.set(Metric::AtmosCompactSidebar, Value::Flag(self.views.folded));
+        self.run(&Call::set(COMPACT, self.views.folded));
         true
     }
 
     /// Chooses how far back the charts go.
-    pub fn look_back(&mut self, span: Span) {
+    pub fn look_back(&mut self, span: &Pick, value: &str) {
         self.charts.hovered = None;
         self.charts.by_keys = false;
-        if self.views.span != span {
-            self.views.span = span;
-            self.metrics.set(Metric::AtmosChartSpan, Value::Text(span.name().into()));
+        if self.feed.picked(span) != value {
+            self.run(&span.call(value));
         }
     }
 
-    /// Which of its orders a list is in. The first is the usual one.
-    pub fn order_of(&self, table: Metric) -> usize {
-        self.views.orders.iter().find(|(of, _)| *of == table).map_or(0, |(_, order)| *order)
+    /// Which of its orders a list is in, by the key of its item. The first is the usual one.
+    pub fn order_of(&self, list: &str) -> usize {
+        self.views.orders.get(table(list)).map_or(0, |order| (*order).try_into().unwrap_or(0))
     }
 
     /// Puts a list in one of its orders.
-    pub fn turn(&mut self, table: Metric, order: usize) {
+    pub fn turn(&mut self, list: &str, order: usize) {
         let orders = &mut self.views.orders;
-        orders.retain(|(had, _)| *had != table);
+        orders.remove(table(list));
         if order > 0 {
-            orders.push((table, order));
+            orders.insert(table(list).into(), order as i64);
         }
-        let all: Vec<_> = orders.iter().map(|(table, order)| format!("{} {order}", table.name())).collect();
-        self.metrics.set(Metric::AtmosListOrders, Value::Text(all.join(", ")));
+        let all: Vec<_> = orders.iter().map(|(table, order)| format!("{table} {order}")).collect();
+        self.run(&Call::set(ORDERS, all.join(", ")));
         // The places that were kept are those of the order before.
         self.still.steady.clear();
         self.hold_rows();
     }
+}
+
+/// What a list is of, by its key.
+fn table(list: &str) -> &str {
+    list.strip_prefix("list ").unwrap_or(list)
 }

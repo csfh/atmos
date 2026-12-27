@@ -2,14 +2,12 @@
 
 use rune::El;
 
-use crate::metrics::{Action, Work};
-use crate::pages::trouble;
-use crate::phrases::{bare, sentence};
+use crate::feed::Work;
 use crate::theme::{Paint, type_};
 use crate::ui::kit::Ui;
 use crate::ui::kit::editing::copyable;
 use crate::ui::kit::surfaces::gives_way;
-use crate::ui::kit::words::prose_to_copy;
+use crate::ui::kit::words::{bare, prose_to_copy};
 
 /// How a change is going, and where a row is told. The default is for a row that only shows something.
 #[derive(Default)]
@@ -20,7 +18,7 @@ pub struct Progress<'a> {
     /// How it went, once the focus has moved on: see [`Focus::known`](crate::state::Focus::known).
     known: Option<&'a Work>,
     /// What to do meanwhile, if that is more than wait.
-    pub(super) says: Option<&'static str>,
+    pub(super) says: Option<&'a str>,
     /// What a control may take of a row on a narrow page.
     room: Option<f32>,
     /// How wide the line under the name is, where that is narrow.
@@ -40,12 +38,11 @@ impl<'a> Progress<'a> {
         let mut progress =
             Progress { changes: true, room: u.narrow().then(|| u.left_beside(0.0)), ..Progress::default() };
         for key in keys {
-            let (now, known) = (s.metrics.work(key.as_ref()), s.focus.known.get(key.as_ref()));
+            let key = key.as_ref();
+            let (now, known) = (s.feed.work(key), s.focus.known.get(key));
             progress.now = progress.now.filter(|now| **now == Work::Busy).or(now).or(progress.now);
             progress.known = known.or(progress.known);
-            if key.as_ref() == Action::AudioTestMicrophone.name() {
-                progress.says = s.listening.map(|(_, plays)| if plays { "Playing it back…" } else { "Speak now…" });
-            }
+            progress.says = progress.says.or_else(|| s.stage(key));
         }
         progress
     }
@@ -57,11 +54,7 @@ impl<'a> Progress<'a> {
     /// What a screen reader adds to the name of a row's control: how its last change went, or
     /// else the hint. Both stand beside the control, where the focus doesn't come.
     pub fn about(&self, hint: &str) -> String {
-        match (self.known.and_then(trouble), self.known) {
-            (Some(why), _) => bare(&sentence(&why)),
-            (None, Some(Work::Done(said))) if !said.is_empty() => bare(said),
-            _ => bare(hint),
-        }
+        bare(self.known.and_then(|known| known.trouble().or(known.said())).unwrap_or(hint))
     }
 
     /// What a control may take of the row, if why it failed is too much to say beside one: on a narrow
@@ -69,23 +62,24 @@ impl<'a> Progress<'a> {
     pub(super) fn below(&self) -> Option<f32> {
         // Two lines beside a slider.
         const BESIDE: f32 = 270.0;
-        let why = trouble(self.now?)?;
-        self.room.filter(|_| rune::text::advance(&bare(&sentence(&why)), type_::HINT) > BESIDE)
+        let why = self.now?.trouble()?;
+        self.room.filter(|_| rune::text::advance(&bare(why), type_::HINT) > BESIDE)
     }
 
     /// What to say in place of a row's hint.
     pub(super) fn line(&self, p: Paint, key: &str) -> Option<El> {
         let now = self.now?;
         let (said, color) = match now {
-            Work::Busy => (self.says?.to_string(), p.accent_text),
-            Work::Failed(..) => (sentence(&trouble(now)?), p.danger),
-            Work::Partly(..) => (sentence(&trouble(now)?), p.warn),
-            Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
-            Work::Done(_) | Work::Would(_) => return None,
+            Work::Busy => (self.says?, p.accent_text),
+            Work::Failed(why, _) => (why.as_str(), p.danger),
+            Work::Done(_) => match now.trouble() {
+                Some(why) => (why, p.warn),
+                None => (now.said()?, p.ok),
+            },
         };
-        let line = prose_to_copy(&said).font(type_::HINT).color(color).wrap_anywhere();
+        let line = prose_to_copy(said).font(type_::HINT).color(color).wrap_anywhere();
         // To look an error up, or send it to somebody.
-        let line = copyable(p, &format!("{key} outcome"), &bare(&said), line);
+        let line = copyable(p, &format!("{key} outcome"), &bare(said), line);
         Some(line.live_region(rune::LiveRegion::Polite).transition(gives_way()))
     }
 }

@@ -26,6 +26,10 @@ func (i Item) showReading(m machine.Machine, out *view.Item) {
 			}
 		}
 	}
+	if of.Name == "accounts.picture" {
+		file, _ := now.Values[""].(string)
+		out.Picture = &file
+	}
 	for _, b := range offered {
 		out.Buttons = append(out.Buttons, b.button())
 	}

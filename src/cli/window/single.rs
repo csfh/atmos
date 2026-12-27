@@ -2,30 +2,18 @@
 //! gets that one, on the page that was asked for.
 
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use serde_json::{Value as Json, json};
+use serde_json::json;
 
+use super::{Asked, Listener};
 use crate::cli::Atmosd;
-use crate::metrics::wire;
 use crate::paths;
 use crate::state::Goal;
 
 /// How long atmosd has to say something. A window doesn't wait for one that hangs.
-const PATIENCE: Duration = Duration::from_secs(1);
-
-/// How long until an atmosd that is gone is looked for again.
-const AGAIN: Duration = Duration::from_secs(2);
-
-/// What another start of Atmos asks the open window for.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Asked {
-    /// None leaves it as it is.
-    pub goal: Option<Goal>,
-    /// What lets the window come to the front, if whoever started Atmos gave it that.
-    pub token: String,
-}
+pub(super) const PATIENCE: Duration = Duration::from_secs(1);
 
 pub enum Start {
     /// The window that the next ones ask for.
@@ -60,84 +48,22 @@ pub fn start(args: &[String]) -> Start {
 /// Asks the atmosd at this socket, which knows of the open windows. Without one there is none to show.
 pub fn meet(socket: &Path, own: &str, asked: &Asked) -> Start {
     let mut atmosd = Atmosd::at(socket, PATIENCE);
-    if atmosd.as_mut().is_some_and(|atmosd| open(atmosd, own, Some(asked))) {
+    if atmosd.as_mut().is_some_and(|atmosd| take_place(atmosd, own, Some(asked))) {
         return Start::Shown;
     }
     Start::First(Listener { socket: socket.into(), own: own.into(), atmosd })
 }
 
 /// Takes the place of the open window, unless that comes for what is asked. Says whether it does.
-fn open(atmosd: &mut Atmosd, own: &str, asked: Option<&Asked>) -> bool {
+pub(super) fn take_place(atmosd: &mut Atmosd, own: &str, asked: Option<&Asked>) -> bool {
     let answer = atmosd.ask(json!({"op": "window.open", "key": own, "value": asked.map(Asked::write)}));
     answer.is_ok_and(|answer| answer["shown"] == true)
-}
-
-impl Asked {
-    fn write(&self) -> Json {
-        json!({"call": self.goal.as_ref().map(Goal::write), "token": self.token})
-    }
-
-    fn read(sent: &Json) -> Asked {
-        let text = |name: &str| sent[name].as_str().unwrap_or_default();
-        Asked { goal: Goal::read(text("call")), token: text("token").into() }
-    }
-}
-
-/// What the open window hears atmosd with when it is asked for.
-pub struct Listener {
-    socket: PathBuf,
-    own: String,
-    atmosd: Option<Atmosd>,
-}
-
-impl Listener {
-    /// Hands on what it is asked for, with what says that it was done.
-    pub fn serve(mut self, does: impl Fn(Asked, Box<dyn FnOnce() + Send>) + Send + 'static) {
-        std::thread::spawn(move || {
-            loop {
-                if let Some(atmosd) = &mut self.atmosd {
-                    hear(atmosd, &does);
-                }
-                std::thread::sleep(AGAIN);
-                self.atmosd = Atmosd::at(&self.socket, PATIENCE);
-                if let Some(atmosd) = &mut self.atmosd {
-                    open(atmosd, &self.own, None);
-                }
-            }
-        });
-    }
-}
-
-/// Listens until atmosd ends or hangs, which otherwise says every few seconds that it is well.
-fn hear(atmosd: &mut Atmosd, does: &impl Fn(Asked, Box<dyn FnOnce() + Send>)) {
-    while let Ok(sent) = atmosd.hear() {
-        if sent["event"] != "called" {
-            continue;
-        }
-        let (called, back) = (&sent["result"], atmosd.answers());
-        let came = json!({"id": 1, "op": "window.came", "key": called["call"]});
-        let done = move || {
-            if let Ok(back) = back {
-                let _ = wire::write(back, &came);
-            }
-        };
-        does(Asked::read(&called["wanted"]), Box::new(done));
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Hub;
     use crate::state::NEW;
-
-    #[test]
-    fn what_is_asked_arrives() {
-        for goal in [Some(Goal::Page(Hub::Sound)), None] {
-            let asked = Asked { goal, token: "a token".into() };
-            assert_eq!(Asked::read(&asked.write()), asked);
-        }
-    }
 
     #[test]
     fn flags_are_for_another_window() {

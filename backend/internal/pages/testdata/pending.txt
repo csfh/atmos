@@ -120,7 +120,7 @@
   hint: Asks apps to use their dark appearance. Changing the theme also sets this.
   is: reading
 - drawing draw accents
-  drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","reading":true,"colors":null}
+  drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","reading":true}
 # App icons
 - drawing draw icon-sets
   drawing: icon-sets {"setting":"appearance.icons","label":"App icons","reading":true,"below":"Original keeps the icons that apps come with. Your own sets are in `~/.config/omarchy/icons`.","choices":null}
@@ -520,10 +520,10 @@
 == displays
 # Connected displays
 - drawing draw arrangement
-  drawing: arrangement {"reading":true,"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":0,"y":0}}
+  drawing: arrangement {"reading":true,"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":0,"y":0},"tells":"displays.arrange"}
 - list list displays.connected
   is: reading
-  list: {"none":"No display was found"}
+  list: {"none":"No display was found","cards":true}
   rows: 0
 - note note Changes are undone by th
   label: Changes are undone by themselves unless you keep them, in case the screen goes dark.
@@ -747,7 +747,7 @@
 == home
 # This machine
 - drawing draw overview
-  drawing: overview [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage","samples":null},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"","value":{"reading":true}}]
+  drawing: overview [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage"},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"","value":{"reading":true}}]
 - drawing draw wellness
   drawing: wellness {"wrong":null,"says":"Checking for problems","more":"Disks, drives, services, and Hyprland's configuration"}
 # Quick settings
@@ -760,7 +760,7 @@
 - button hooks.add
   label: Add a script
   hint: Runs a Bash script when something happens.
-  pick: Choose an event = 
+  pick:  = Choose an event
     option: theme-set | When the theme changes |  -> hooks.add event=theme-set [hooks.add]
     option: font-set | When the font changes |  -> hooks.add event=font-set [hooks.add]
     option: post-boot | When the desktop starts |  -> hooks.add event=post-boot [hooks.add]
@@ -944,7 +944,7 @@
 == monitor
 # Current usage
 - drawing draw vitals
-  drawing: vitals [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage","samples":null}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0}},{"label":"","value":{"reading":true}}]
+  drawing: vitals [{"label":"Processor","value":{"reading":true},"recent":{"label":"Recent processor usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0}},{"label":"","value":{"reading":true}}]
 # Processor threads
 - drawing draw threads
   drawing: threads {"caption":{"reading":true},"threads":null}
@@ -997,12 +997,12 @@
   label: A program that keeps one processor thread fully busy shows 100%.
 - list list system.processes
   is: reading
-  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"},"restless":true}
   rows: 0
 # Temperature sensors
 - list list sensors.temperature
   is: reading
-  list: {"none":"No temperature sensors","find":"sensors","orders":["Sensor","Temperature"],"heads":{"rows":"Sensor","value":"Temperature","amount":"Limit"}}
+  list: {"none":"No temperature sensors","find":"sensors","orders":["Sensor","Temperature"],"heads":{"rows":"Sensor","value":"Temperature","amount":"Limit"},"restless":true}
   rows: 0
 # Fan speeds
 - list list sensors.fans
@@ -1341,7 +1341,7 @@
   label: A program that keeps one processor thread fully busy shows 100%.
 - list list system.processes
   is: reading
-  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"},"restless":true}
   rows: 0
 # Open ports
 - list list network.listening

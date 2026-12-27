@@ -28,9 +28,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		s.daemon.restart()
 	},
 
-	"metrics.list": func(s *session, _ context.Context, req protocol.Request) {
-		s.send(protocol.OK(req.ID, metric.Catalogue(s.daemon.Metrics)))
-	},
+	"metrics.list": (*session).catalogue,
 	"metrics.get": func(s *session, ctx context.Context, req protocol.Request) {
 		s.later(req, func() (any, error) {
 			ctx, cancel := context.WithTimeout(ctx, answerWithin)
@@ -76,6 +74,9 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 
 	"dialog.check": (*session).checkDialog,
 	"slider.read":  (*session).readSlider,
+
+	// A command of the terminal, as `atmos` passes it on.
+	"typed": (*session).typed,
 
 	"window.open": (*session).openWindow,
 	// The window that was called is there. Its key is the call.

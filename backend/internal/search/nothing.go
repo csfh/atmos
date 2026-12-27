@@ -23,7 +23,7 @@ func unused(keys string) string { return "No desktop shortcut uses " + keys }
 // inPackages is where to look for what can be installed. There are too many packages to read all of them for each search.
 func inPackages(query string) *view.Result {
 	place := view.Place{Page: "software", Key: "list software.packages", Find: strings.TrimSpace(query)}
-	return &view.Result{Label: "Search packages", Kind: "thing", Page: place.Page, Place: place, All: true}
+	return &view.Result{Label: "Search packages", Kind: "thing", Page: place.Page, At: pageLabel(place.Page), Place: place, All: true}
 }
 
 // noMatch says that a list or a menu has nothing like it.

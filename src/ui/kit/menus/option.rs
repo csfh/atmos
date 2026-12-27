@@ -1,22 +1,25 @@
 //! One option of a menu.
 
+use atmos_metrics::view::{Offered, Pick};
 use rune::tok::space;
 use rune::{El, Side, col, el, icon, row, text};
 
 use super::MENU_MAX;
-use crate::metrics::{Metric, Offered, Picture};
+use crate::feed::Picture;
 use crate::state::{AppState, safe};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 use crate::ui::kit::Ui;
+use crate::ui::kit::marks::marked;
 use crate::ui::kit::tips::{TIP_DELAY, cut_off, height, show_tip};
-use crate::ui::kit::words::marked;
 
-/// The height of an option in a menu, and how far a menu is from what opened it.
+/// The height of an option in a menu.
 const OPTION: f32 = 28.0;
 
 /// How high the options are where a second line tells more of them.
 const TALL_OPTION: f32 = 44.0;
+
+/// What an option has beside its name.
 pub(super) const BESIDE_NAME: f32 = 8.0 + space::S2 + space::S1 + space::S3 + 14.0;
 
 pub(super) fn option_key(value: &str) -> String {
@@ -32,22 +35,16 @@ pub(super) const OPTION_ICON: f32 = 16.0;
 
 /// Draws an app's icon in its place, if it has one.
 pub fn app_icon(s: &AppState, file: &str, place: El) -> Option<El> {
-    match s.metrics.picture(file) {
+    match s.feed.picture(file) {
         Picture::Coming => Some(place),
         Picture::Missing => None,
         Picture::There(image) => Some(place.pixels_fit(image.pixels(), rune::SurfaceFit::Fit)),
     }
 }
 
-/// Whether the options of a picker have icons. Those of apps always do, as what runs in a terminal often
-/// has none, and the pickers of one card should look the same.
-pub(super) fn has_icons(key: &str, options: &[Offered]) -> bool {
-    key.starts_with("defaults.") || options.iter().any(|o| !o.icon.is_empty())
-}
-
 /// The icon of an option. One that has none where others do gets a plain one, so that names line up.
-pub(super) fn option_icon(p: Paint, s: &AppState, key: &str, option: &Offered) -> El {
-    let plain = if key == Metric::DefaultsAgent.name() { &icons::AGENTIC } else { &icons::APPLICATIONS };
+pub(super) fn option_icon(p: Paint, s: &AppState, pick: &Pick, option: &Offered) -> El {
+    let plain = if pick.plain == "agent" { &icons::AGENTIC } else { &icons::APPLICATIONS };
     let place = || el().key("icon").size(OPTION_ICON, OPTION_ICON).a11y_hidden();
     let plain = || place().child(icon(plain, OPTION_ICON).key("glyph").color(p.t.text_secondary));
     app_icon(s, &option.icon, place()).unwrap_or_else(plain)
@@ -74,21 +71,32 @@ fn own_width(option: &Offered) -> f32 {
 /// The least room in which the other name says something, by which an option was found.
 const KNOWN_LEAST: f32 = 40.0;
 
+/// How an option of a menu is drawn that is searched, where names don't wrap.
+pub(super) struct Searched<'a> {
+    pub(super) query: &'a str,
+    /// The other name that it was found by.
+    pub(super) known: Option<&'a str>,
+    /// How high each of the options is, and how wide the menu.
+    pub(super) high: f32,
+    pub(super) wide: f32,
+}
+
 /// One option of a menu, `i` of `count`. `on` is the chosen one. Its name and check mark look as those of
 /// the button do, and stand right below them. A long name wraps, unless all options must be of the same height.
-/// `searched` is what a menu where names don't wrap is searched for, how high each of its options is, and how
-/// wide.
 pub(super) fn option_row(
     p: Paint,
     option: &Offered,
     picture: Option<El>,
     on: bool,
     (i, count): (usize, usize),
-    searched: Option<(&str, f32, f32)>,
+    searched: Option<Searched>,
 ) -> El {
     let wraps = searched.is_none();
-    let (query, high, wide) = searched.unwrap_or_else(|| ("", wrapped(&option.label, picture.is_some()), 0.0));
-    let known = (!query.is_empty()).then(|| crate::pages::known_as(option, query)).flatten();
+    let how = searched.unwrap_or_else(|| {
+        let high = wrapped(&option.label, picture.is_some());
+        Searched { query: "", known: None, high, wide: 0.0 }
+    });
+    let Searched { query, known, high, wide } = how;
     let beside = BESIDE_NAME + if picture.is_some() { OPTION_ICON + space::S2 } else { 0.0 };
     // In what its own names leave free, which are what is read first.
     let known_room = wide - beside - own_width(option) - space::S3 - 4.0;

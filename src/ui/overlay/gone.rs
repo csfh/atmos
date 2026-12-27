@@ -3,10 +3,10 @@
 use rune::tok::space;
 use rune::{El, col, icon, row, text};
 
-use crate::phrases::bare;
 use crate::state::{AppState, page_key};
 use crate::theme::{radius, type_};
-use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, button, prose, told_whole};
+use crate::ui::kit::{Pressed, ROW_PAD, Ui, Weight, bare, button, prose, told_whole};
+use crate::ui::page::PAGE;
 use crate::ui::{icons, service};
 
 /// Says that atmosd is gone, over every page: nothing on them can be relied on or changed.
@@ -19,13 +19,13 @@ pub fn gone(u: &Ui) -> El {
 
 fn alert(u: &Ui) -> Option<El> {
     let (s, p) = (u.s, u.p);
-    let reason = s.metrics.lost().filter(|_| s.alone())?;
-    let about =
-        format!("{} Until {}, values may be outdated and changes fail.", service::why_lost(reason), service::until(s));
+    let lost = s.feed.lost().filter(|_| s.alone())?;
+    let (why, until) = (service::why(lost), service::until(lost));
+    let about = format!("{why} Until {until}, values may be outdated and changes fail.");
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
     // One that hangs is still there. It is restarted by the system, and reopening Atmos wouldn't help.
-    let again = (!s.metrics.hangs())
+    let again = (!s.feed.hangs())
         .then(|| button(p, "gone-reopen", service::REOPEN, Weight::Plain, true).pressed_tx(AppState::reopen));
     let labels = col()
         .key("labels")
@@ -41,7 +41,7 @@ fn alert(u: &Ui) -> Option<El> {
         .key("gone")
         .focus_return(page_key(s.active_hub))
         .w_full()
-        .max_w(crate::ui::page::PAGE)
+        .max_w(PAGE)
         .px(ROW_PAD)
         .py(space::S3)
         .gap(space::S3)

@@ -1,30 +1,25 @@
-//! Draws a page from its data in [`crate::pages`].
+//! Draws a page as atmosd tells it.
 
-mod beside;
+mod actions;
+mod avatar;
 mod buttons;
+mod cards;
 mod entry;
-mod heads;
 mod links;
 mod lists;
-mod long_list;
-mod rooms;
 mod sections;
 mod settings;
-#[cfg(test)]
-mod tests;
 
 use std::time::Instant;
 
+use atmos_metrics::Hub;
 use rune::tok::space;
 use rune::{El, ScrollSpec, Transition, col, text};
 
-pub use links::{link_row, link_row_by, wellness_row};
-pub use lists::with_results;
-pub use rooms::lists;
-pub use settings::{remark, setting};
+pub use links::{link_row, page_row, wellness_row};
+pub use lists::{rooms, with_results};
+pub use settings::setting;
 
-use crate::hub::Hub;
-use crate::pages;
 use crate::state::page_key;
 use crate::theme::type_;
 use crate::ui::LANDING;
@@ -40,7 +35,7 @@ pub const WIDE: f32 = 1104.0;
 pub fn page(u: &Ui) -> El {
     let hub = u.s.active_hub;
     u.s.long.looked_at.replace(looked_at(u));
-    let sections = pages::of(hub).iter().enumerate().filter_map(|(i, s)| section(u, i, s));
+    let sections = u.s.feed.page().into_iter().flat_map(|page| &page.sections).filter_map(|of| section(u, of));
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
     let key = page_key(hub);
@@ -89,5 +84,5 @@ fn header(u: &Ui, hub: Hub) -> El {
         .gap(space::S1)
         .px(space::S1)
         .child(text(hub.label()).key("title").role("heading").level(1).font(type_::DISPLAY).color(p.t.text))
-        .child(text(together(hub.description())).key("subtitle").font(type_::BODY).color(p.t.text_secondary).wrap())
+        .child(text(together(hub.about())).key("subtitle").font(type_::BODY).color(p.t.text_secondary).wrap())
 }

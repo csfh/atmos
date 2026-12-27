@@ -1,10 +1,10 @@
 //! Choices side by side.
 
+use atmos_metrics::view::{Offered, Pick};
 use rune::tok::{motion, space};
 use rune::{Color, El, el, row, text};
 
 use super::{CONTROL, Ringed, Ui};
-use crate::metrics::{Metric, Offered};
 use crate::state::{AppState, safe};
 use crate::theme::{Paint, radius, type_};
 
@@ -100,13 +100,14 @@ pub fn segmented(
     control.child(row().key("segments").gap(pad).children(each))
 }
 
-/// Whether options are few and short enough to show side by side. What the machine offers comes and
+/// Whether the options of a pick are few and short enough to show side by side. What the machine offers comes and
 /// goes, and the control must not change with it: a second microphone doesn't turn a menu into
 /// buttons.
-pub fn side_by_side(u: &Ui, metric: Metric, options: &[Offered]) -> bool {
-    if metric.options().is_none() || u.narrow() {
+pub fn side_by_side(u: &Ui, pick: &Pick) -> bool {
+    if !pick.fixed || u.narrow() {
         return false;
     }
+    let options = &pick.options;
     let longest = options.iter().map(|o| o.label.chars().count()).max().unwrap_or(0);
     (2..=4).contains(&options.len()) && longest * options.len() <= 35
 }

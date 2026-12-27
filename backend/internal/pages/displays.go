@@ -11,7 +11,7 @@ var displaysPage = Page{
 		{"Connected displays", []Item{
 			// The list below reads what it shows.
 			draw(arrangement),
-			list(rows.Displays, "No display was found", "displays.connected", "displays.light"),
+			list(rows.Displays, "No display was found", "displays.connected", "displays.light").cards(),
 			run("displays.identify", "Identify displays", "Shows each display's name on it.", "Identify"),
 			note("Changes are undone by themselves unless you keep them, in case the screen goes dark."),
 		}},

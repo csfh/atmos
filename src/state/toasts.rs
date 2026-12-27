@@ -1,44 +1,42 @@
 //! Notifications about changes whose row is out of sight.
 
-use std::collections::BTreeMap;
+use atmos_metrics::Hub;
+use atmos_metrics::view::{Call, Place};
 
 use super::AppState;
-use crate::hub::Hub;
-use crate::metrics::{Done, Turn, Work, made_with};
-use crate::pages::{self, Item};
+use crate::feed::{Finished, Work};
 
 /// Tells how something went whose page isn't open any more. On its page a row says it.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Toast {
     /// The key of what it is about.
     pub key: String,
-    pub hub: Hub,
+    /// Where that is, and what it is called.
+    pub at: Place,
+    pub of: String,
     pub text: String,
     pub failed: bool,
+    /// What takes it back. It is offered where there is nothing else to see of it.
+    pub back: Option<Call>,
     /// When it goes away, on Rune's clock. A failure stays until it is closed. For all else the next frame
     /// sets it.
     pub until: Option<f64>,
 }
 
+impl Toast {
+    pub fn page(&self) -> Hub {
+        Hub::from_slug(&self.at.page).unwrap_or_default()
+    }
+}
+
 /// How long a toast stays, and how many there are at most.
 const TOAST: f64 = 8.0;
-
 const TOASTS: usize = 3;
-
-/// The key of the one that tells about a favorite.
-pub const STARRED: &str = "favorite";
-
-/// The key of the one that says why the last change couldn't be undone or made again.
-const LAST: &str = "last change";
 
 /// What is told of changes whose row is out of sight.
 #[derive(Default)]
 pub struct Toasts {
-    /// What was still under way when its page was left, by key, and that page.
-    pub left: BTreeMap<String, Hub>,
-    /// What the open page won't show once it is done, by key: its page, and what to say then.
-    pub telling: BTreeMap<String, (Hub, String)>,
-    /// How that went, the latest last.
+    /// The latest last.
     pub all: Vec<Toast>,
     /// The pointer is on the toasts, so they stay.
     pub held: bool,
@@ -49,80 +47,48 @@ pub struct Toasts {
 }
 
 impl AppState {
-    /// Whether a list of this page has a row that says how this went.
-    fn has_row(&self, key: &str) -> bool {
-        let lists = pages::of(self.active_hub).iter().flat_map(|section| section.items);
-        let mut lists = lists.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
-        lists.any(|list| list.entries(self).iter().any(|entry| entry.work_keys().any(|own| own == key)))
-    }
-
     /// Tells something, in place of what was told of the same before.
-    fn toast(&mut self, key: String, hub: Hub, text: String, failed: bool) {
-        self.toasts.all.retain(|toast| toast.key != key);
-        self.toasts.all.push(Toast { key, hub, text, failed, until: None });
-    }
-
-    /// Tells what was undone or made again by a key, which may be far from the open page.
-    fn tell_turned(&mut self, turn: Turn, answer: Result<Done, String>) {
-        let done = match answer {
-            Ok(done) => done,
-            Err(reason) => return self.toast(LAST.into(), Hub::Changes, reason, true),
-        };
-        let Some(change) = done.change else { return };
-        let told = pages::told(self, (&*change).into());
-        let key = made_with(&change);
-        // Of a setting, the title of the notification is its name.
-        let named = pages::place_of(told.hub, &key).is_some();
-        let said = told.turned(turn);
-        let said = if named { said } else { format!("{}: {said}", told.name()) };
-        // Not all that a profile changed may be possible any more.
-        let missed = pages::told_of_missed(&done.said, &done.missed);
-        self.toast(key, told.hub, if done.missed.is_empty() { said } else { missed }, !done.missed.is_empty());
-    }
-
-    /// Tells about what was left and has finished, and takes away the toasts whose time is up.
-    /// They wait for the pointer or the keyboard to leave them, and for whoever is in another window.
-    /// Says whether anything changed, and in how many seconds to look again.
-    pub fn tell(&mut self, clock: f64) -> (bool, Option<f64>) {
-        let had = self.toasts.all.clone();
-        let done: Vec<_> =
-            self.toasts.left.keys().filter(|key| self.metrics.work(key) != Some(&Work::Busy)).cloned().collect();
-        for key in done {
-            if self.toasts.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
-                // The row says why it failed. If it went well the row is about to go.
-                if matches!(self.metrics.work(&key), Some(Work::Failed(..) | Work::Partly(..)) | None) {
-                    self.toasts.left.remove(&key);
-                }
-                continue;
-            }
-            let Some(hub) = self.toasts.left.remove(&key) else { continue };
-            let work = self.metrics.work(&key);
-            let (text, failed) = match (work.and_then(pages::trouble), work) {
-                (Some(why), _) => (why, true),
-                (None, Some(Work::Done(said))) if !said.is_empty() => (said.clone(), false),
-                _ => continue,
-            };
-            self.toast(key, hub, text, failed);
-        }
-        let over = |key: &&String| self.metrics.work(key) != Some(&Work::Busy);
-        for key in self.toasts.telling.keys().filter(over).cloned().collect::<Vec<_>>() {
-            let Some((hub, said)) = self.toasts.telling.remove(&key) else { continue };
-            let (text, failed) = match self.metrics.work(&key) {
-                // Its row says so.
-                Some(Work::Failed(..)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
-                    continue;
-                }
-                Some(work) => pages::trouble(work).map_or((said, false), |why| (why, true)),
-                // It was called off.
-                None => continue,
-            };
-            self.toast(key, hub, text, failed);
-        }
-        for (turn, answer) in self.metrics.turned() {
-            self.tell_turned(turn, answer);
-        }
+    pub(super) fn toast(&mut self, toast: Toast) {
+        self.toasts.all.retain(|had| had.key != toast.key);
+        self.toasts.all.push(toast);
         let extra = self.toasts.all.len().saturating_sub(TOASTS);
         self.toasts.all.drain(..extra);
+    }
+
+    /// Tells how something went that no row of the open page tells of.
+    pub(super) fn tell_of(&mut self, over: &Finished) {
+        let (mut toast, elsewhere) = match &over.work {
+            Work::Failed(why, _) => (Toast::about(over, why, true), false),
+            Work::Done(outcome) => {
+                let elsewhere = outcome.says.is_empty();
+                let says = if elsewhere { &outcome.elsewhere } else { &outcome.says };
+                let mut toast = Toast::about(over, says, outcome.short);
+                if let Some(at) = &outcome.at {
+                    (toast.key, toast.at, toast.of) = (at.key.clone(), at.clone(), outcome.of.clone());
+                }
+                (toast, elsewhere)
+            }
+            Work::Busy => return,
+        };
+        // What was undone is told also where it is seen: it may be far down the page.
+        let undone = over.call.name.is_empty();
+        let seen = match elsewhere {
+            true => toast.page() == self.active_hub,
+            false => !undone && self.feed.page().is_some_and(|page| page.telling(&over.call.key).is_some()),
+        };
+        if toast.text.is_empty() || seen {
+            return;
+        }
+        if toast.at.page.is_empty() {
+            toast.at.page = self.active_hub.slug().into();
+        }
+        self.toast(toast);
+    }
+
+    /// Takes away the toasts whose time is up. They wait for the pointer or the keyboard to leave them, and for
+    /// whoever is in another window. Says whether anything changed, and in how many seconds to look again.
+    pub fn tell(&mut self, clock: f64) -> (bool, Option<f64>) {
+        let had = self.toasts.all.len();
         let new = |toast: &&mut Toast| !toast.failed && toast.until.is_none();
         self.toasts.all.iter_mut().filter(new).for_each(|toast| toast.until = Some(clock + TOAST));
         let wait = self.toasts.held || self.toasts.reached || self.away;
@@ -134,7 +100,28 @@ impl AppState {
         self.toasts.held &= !self.toasts.all.is_empty();
         self.toasts.reached &= !self.toasts.all.is_empty();
         let next = self.toasts.all.iter().filter_map(|toast| toast.until).reduce(f64::min).map(|until| until - clock);
-        let seen = |toasts: &[Toast]| toasts.iter().map(|t| (t.key.clone(), t.text.clone())).collect::<Vec<_>>();
-        (seen(&had) != seen(&self.toasts.all), next)
+        (had != self.toasts.all.len(), next)
+    }
+
+    /// Takes back what a toast tells of.
+    pub fn undo_told(&mut self, toast: &Toast) {
+        self.toasts.all.retain(|other| other.key != toast.key);
+        if let Some(back) = &toast.back {
+            self.run(back);
+        }
+    }
+
+    /// Opens the page a toast is about, at what it is about.
+    pub fn follow(&mut self, toast: &Toast) {
+        self.toasts.all.retain(|other| other.key != toast.key);
+        self.open(toast.page());
+        self.arrive_at(toast.at.clone());
+    }
+}
+
+impl Toast {
+    fn about(over: &Finished, text: &str, failed: bool) -> Toast {
+        let (key, at, of) = (over.call.key.clone(), over.at.clone(), over.of.clone());
+        Toast { key, at, of, text: text.into(), failed, back: None, until: None }
     }
 }

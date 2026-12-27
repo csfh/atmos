@@ -6,9 +6,9 @@ use rune::tok::{TextStyle, space};
 use rune::{Align, El, Side, Vec2, row, text};
 
 use super::Ui;
+use super::shortcuts::keys_of;
 use super::surfaces::pops;
 use super::words::balanced;
-use crate::pages::keys_of;
 use crate::state::AppState;
 use crate::theme::type_;
 

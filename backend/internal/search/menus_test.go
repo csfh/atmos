@@ -1,6 +1,7 @@
 package search
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -138,5 +139,16 @@ func TestAMenuTellsWhichOtherNameWasFound(t *testing.T) {
 		if ok != c.found || got != c.want {
 			t.Errorf("%s: %q %v, want %q %v", c.query, got, ok, c.want, c.found)
 		}
+	}
+}
+
+func TestAMenuThatIsSearchedSaysWhyItFoundAnOption(t *testing.T) {
+	all := []metric.Option{zone("Kolkata, India", "Mumbai, New Delhi"), zone("New York", "Eastern Time")}
+	got := InMenu(all, "mumbai")
+	if want := map[string]string{all[0].Value: "Mumbai"}; got.Says != "1 option" || !maps.Equal(got.Known, want) {
+		t.Errorf("%q, known as %v, want %v", got.Says, got.Known, want)
+	}
+	if got := InMenu(all, "york"); got.Known != nil {
+		t.Errorf("found by its own name, but known as %v", got.Known)
 	}
 }

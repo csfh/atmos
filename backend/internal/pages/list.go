@@ -54,6 +54,12 @@ func (i Item) orders(names ...string) Item { i.list.Orders = names; return i }
 // long is for one that has thousands, always in the order of their names.
 func (i Item) long() Item { i.list.Long = true; return i }
 
+// restless is for one whose rows change places every few seconds.
+func (i Item) restless() Item { i.list.Restless = true; return i }
+
+// cards is for one whose rows have settings of their own, each the same.
+func (i Item) cards() Item { i.list.Cards = true; return i }
+
 // switches says what the rows are, and what their switches do.
 func (i Item) switches(rows, what string) Item {
 	i.list.Heads = &view.Heads{Rows: rows, Switches: what}

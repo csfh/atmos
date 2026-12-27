@@ -214,6 +214,7 @@ pub struct Frame {
     pub favorites: Vec<String>,
     pub look: Look,
     pub kept: Kept,
+    pub service: Service,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -237,6 +238,7 @@ pub struct Ground {
     #[serde(deserialize_with = "or_none")]
     pub displays: Vec<Placed>,
     pub reach: Point,
+    pub tells: String,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -267,7 +269,9 @@ pub struct Item {
     pub soon: String,
     pub absent: bool,
     pub value: String,
+    pub meter: Option<Meter>,
     pub whole: bool,
+    pub picture: Option<String>,
     pub copies: String,
     pub copying: String,
     pub alert: bool,
@@ -298,7 +302,6 @@ pub struct Kept {
     pub span: String,
     #[serde(deserialize_with = "or_none")]
     pub orders: BTreeMap<String, i64>,
-    pub recording: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -336,6 +339,8 @@ pub struct Listed {
     pub orders: Vec<String>,
     pub heads: Option<Heads>,
     pub long: bool,
+    pub restless: bool,
+    pub cards: bool,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -398,6 +403,8 @@ pub struct Options {
     #[serde(deserialize_with = "or_none")]
     pub options: Vec<Offered>,
     pub says: String,
+    #[serde(deserialize_with = "or_none")]
+    pub known: BTreeMap<String, String>,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -443,6 +450,7 @@ pub struct Pick {
     pub other: BTreeMap<String, Call>,
     pub file: Option<File>,
     pub plain: String,
+    pub find: String,
     pub fixed: bool,
 }
 
@@ -452,6 +460,7 @@ pub struct Place {
     pub page: String,
     pub key: String,
     pub entry: String,
+    pub setting: String,
     pub find: String,
 }
 
@@ -496,7 +505,7 @@ pub struct Point {
 pub struct Recent {
     pub label: String,
     #[serde(deserialize_with = "or_none")]
-    pub samples: Vec<[f64; 2]>,
+    pub line: Vec<[f64; 2]>,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -507,6 +516,7 @@ pub struct Result {
     pub group: String,
     pub page: String,
     pub section: String,
+    pub at: String,
     pub place: Place,
     pub mark: Option<Mark>,
     pub keys: String,
@@ -562,6 +572,16 @@ pub struct Screen {
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct Service {
+    pub title: String,
+    pub about: String,
+    pub record: Option<Switch>,
+    pub hint: String,
+    pub log: Button,
+}
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Sign {
     pub of: String,
     pub kind: String,
@@ -593,6 +613,7 @@ pub struct Sought {
     pub rows: BTreeMap<String, Vec<String>>,
     pub count: i64,
     pub of: i64,
+    pub keys: bool,
     pub says: String,
 }
 
@@ -605,24 +626,15 @@ pub struct Stage {
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Swatch {
-    pub name: String,
-    pub value: String,
-    pub color: String,
-    pub on: bool,
-    pub does: Call,
-}
-
-#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Swatches {
     pub setting: String,
     pub label: String,
     pub hint: String,
     pub reading: bool,
     pub none: String,
+    pub pick: Option<Pick>,
     #[serde(deserialize_with = "or_none")]
-    pub colors: Vec<Swatch>,
+    pub colors: BTreeMap<String, String>,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]

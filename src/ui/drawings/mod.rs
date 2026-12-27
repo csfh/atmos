@@ -2,93 +2,66 @@
 
 mod accents;
 mod arrangement;
-mod choices;
+mod choice;
 mod desktop;
 mod favorites;
+mod gallery;
+mod ground;
 mod icon_sets;
+mod in_sight;
 mod machine;
 mod memory;
+mod miniature;
 mod quick;
+mod shades;
+mod span;
 mod themes;
 mod threads;
 mod vitals;
 mod wallpapers;
 
+use atmos_metrics::view::Said;
 use rune::tok::TextStyle;
-use rune::{Color, El, el, text};
+use rune::{Color, El, text};
 
-pub use accents::accents;
-pub use arrangement::arrangement;
-pub use themes::shades;
+pub use shades::shades;
 
-use crate::metrics::Metric;
-use crate::pages::{self, Drawing};
-use crate::state::{AppState, Span};
+use crate::feed::{Drawn, Item};
 use crate::theme::Paint;
-use crate::ui::kit::{Ui, segmented, skeleton_line};
-use crate::ui::page::{remark, wellness_row};
-use desktop::desktop;
-use favorites::favorites;
-use icon_sets::icon_sets;
-use machine::machine;
-use memory::memory;
-use quick::quick;
-use themes::themes;
-use threads::threads;
-use vitals::vitals;
-use wallpapers::wallpapers;
+use crate::ui::kit::{Ui, skeleton_line};
+use crate::ui::page::wellness_row;
 
-const UNKNOWN: &str = "—";
-
-pub fn draw(u: &Ui, drawing: Drawing) -> El {
-    match drawing {
-        Drawing::Vitals => vitals(u),
+/// None where there is nothing to see.
+pub fn draw(u: &Ui, item: &Item) -> Option<El> {
+    Some(match &item.drawn {
+        Drawn::Nothing | Drawn::Now(_) => return None,
+        Drawn::Vitals(all) => vitals::vitals(u, all),
         // A row of the page.
-        Drawing::Wellness => wellness_row(u),
-        Drawing::Quick => quick(u),
-        Drawing::Favorites => favorites(u),
-        Drawing::Threads => threads(u),
-        Drawing::Memory => memory(u),
-        Drawing::Span => span(u),
-        Drawing::Desktop => desktop(u),
-        Drawing::Themes => themes(u),
-        Drawing::Wallpapers => wallpapers(u),
-        Drawing::IconSets => icon_sets(u),
-        Drawing::Accents => accents(u),
-        Drawing::Machine => machine(u),
-        // It may not be there.
-        Drawing::Arrangement => arrangement(u).unwrap_or_else(|| el().key("one-display")),
-    }
+        Drawn::Wellness(of) => wellness_row(u, of),
+        Drawn::Quick(tiles) => quick::quick(u, tiles),
+        Drawn::Favorites => favorites::favorites(u),
+        Drawn::Threads(of) => threads::threads(u, of),
+        Drawn::Memory(of) => memory::memory(u, of),
+        Drawn::Desktop(of) => desktop::desktop(u, of),
+        Drawn::Themes(all) => themes::themes(u, &item.key, all),
+        Drawn::Wallpapers(all) => wallpapers::wallpapers(u, &item.key, all),
+        Drawn::IconSets(all) => icon_sets::icon_sets(u, &item.key, all),
+        Drawn::Accents(all) => accents::accents(u, all),
+        Drawn::Machine(of) => machine::machine(u, of),
+        Drawn::Arrangement(of) => return arrangement::arrangement(u, &item.key, of),
+        Drawn::Span(pick) => span::span(u, pick),
+    })
 }
 
-/// A metric as text, or a dash while there is none.
-fn shown(u: &Ui, metric: Metric) -> String {
-    u.s.metrics.value(metric).map_or(UNKNOWN.into(), |v| pages::write(metric, v))
-}
-
-/// A metric as text, or None while it is being read.
-fn read(u: &Ui, metric: Metric) -> Option<String> {
-    (!u.reading(metric)).then(|| shown(u, metric))
-}
-
-/// A line for a drawing: `text`, unless the metric has something to say about itself. None while
-/// it is being read.
-fn caption(u: &Ui, metric: Metric, text: String) -> Option<String> {
-    (!u.reading(metric)).then(|| remark(u.s.metrics.get(metric)).unwrap_or(text))
+/// What a reading says, or None while it is still to come.
+fn told(of: &Said) -> Option<&str> {
+    (!of.reading).then_some(&*of.says)
 }
 
 /// `said` in `font`, or a placeholder `w` wide in its place.
-fn line(p: Paint, key: &str, said: Option<String>, font: TextStyle, color: Color, w: f32) -> El {
+fn line(p: Paint, key: &str, said: Option<&str>, font: TextStyle, color: Color, w: f32) -> El {
     match said {
         None => skeleton_line(p, key, font, w),
         Some(said) => text(said).key(key).font(font).color(color),
     }
-}
-
-/// How far back the charts of a section go.
-pub fn span(u: &Ui) -> El {
-    const WIDTH: f32 = 179.0;
-    let options = Span::ALL.map(|span| crate::metrics::Offered::new(span.name(), span.label()));
-    let choose = |s: &mut AppState, name: &str| s.look_back(Span::from_name(name).unwrap_or_default());
-    segmented(u.p, "span", "Time range", &options, u.s.views.span.name(), WIDTH, choose)
 }

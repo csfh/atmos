@@ -134,7 +134,7 @@
   hint: Asks apps to use their dark appearance. Changing the theme also sets this.
   switch:  true -> appearance.dark [appearance.dark] / appearance.dark [appearance.dark]
 - drawing draw accents
-  drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","colors":[{"name":"Blue","value":"blue","color":"#3584e4","does":{"op":"metrics.set","name":"appearance.accent","value":"blue","key":"appearance.accent"}},{"name":"Teal","value":"teal","color":"#2190a4","on":true,"does":{"op":"metrics.set","name":"appearance.accent","value":"teal","key":"appearance.accent"}},{"name":"Green","value":"green","color":"#3a944a","does":{"op":"metrics.set","name":"appearance.accent","value":"green","key":"appearance.accent"}},{"name":"Yellow","value":"yellow","color":"#c88800","does":{"op":"metrics.set","name":"appearance.accent","value":"yellow","key":"appearance.accent"}},{"name":"Orange","value":"orange","color":"#ed5b00","does":{"op":"metrics.set","name":"appearance.accent","value":"orange","key":"appearance.accent"}},{"name":"Red","value":"red","color":"#e62d42","does":{"op":"metrics.set","name":"appearance.accent","value":"red","key":"appearance.accent"}},{"name":"Pink","value":"pink","color":"#d56199","does":{"op":"metrics.set","name":"appearance.accent","value":"pink","key":"appearance.accent"}},{"name":"Purple","value":"purple","color":"#9141ac","does":{"op":"metrics.set","name":"appearance.accent","value":"purple","key":"appearance.accent"}},{"name":"Slate","value":"slate","color":"#6f8396","does":{"op":"metrics.set","name":"appearance.accent","value":"slate","key":"appearance.accent"}}]}
+  drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","pick":{"label":"Accent color","now":"teal","options":[{"value":"blue","label":"Blue"},{"value":"teal","label":"Teal"},{"value":"green","label":"Green"},{"value":"yellow","label":"Yellow"},{"value":"orange","label":"Orange"},{"value":"red","label":"Red"},{"value":"pink","label":"Pink"},{"value":"purple","label":"Purple"},{"value":"slate","label":"Slate"}],"does":{"op":"metrics.set","name":"appearance.accent","key":"appearance.accent"},"into":"value","fixed":true},"colors":{"blue":"#3584e4","green":"#3a944a","orange":"#ed5b00","pink":"#d56199","purple":"#9141ac","red":"#e62d42","slate":"#6f8396","teal":"#2190a4","yellow":"#c88800"}}
 # App icons
 - drawing draw icon-sets
   drawing: icon-sets {"setting":"appearance.icons","label":"App icons","below":"Original keeps the icons that apps come with. Your own sets are in `~/.config/omarchy/icons`.","choices":[{"key":"icon-set-Arcade","name":"Arcade","value":"Arcade","on":true,"icons":["/usr/share/icons/hicolor/64x64/apps/foot.png"]},{"key":"icon-set-Papercraft","name":"Papercraft","value":"Papercraft","icons":["/usr/share/icons/hicolor/64x64/apps/foot.png"]}]}
@@ -394,6 +394,7 @@ mm [bar.clock_side]
   button: Capture -> capture.screenshot area=fullscreen [capture.screenshot fullscreen]
 - setting capture.screenshot_folder
   label: Save screenshots in
+  is: whole
   value: /home/user/Shots
   copies: Copy path /home/user/Shots
   button: Open -> capture.open_folder recordings=false [capture.open_folder false]
@@ -454,6 +455,7 @@ mm [bar.clock_side]
     option: large | Large |  -> capture.recording_webcam value=large [capture.recording_webcam]
 - setting capture.recording_folder
   label: Save recordings in
+  is: whole
   value: /home/user/Film
   copies: Copy path /home/user/Film
   button: Open -> capture.open_folder recordings=true [capture.open_folder true]
@@ -637,9 +639,9 @@ mm [bar.clock_side]
 == displays
 # Connected displays
 - drawing draw arrangement
-  drawing: arrangement {"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":2160,"y":1440}}
+  drawing: arrangement {"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":2160,"y":1440},"tells":"displays.arrange"}
 - list list displays.connected
-  list: {"none":"No display was found"}
+  list: {"none":"No display was found","cards":true}
   rows: 1
 - note note Changes are undone by th
   label: Changes are undone by themselves unless you keep them, in case the screen goes dark.
@@ -798,7 +800,7 @@ mm [bar.clock_side]
 # Desktop
 - setting graphics.desktop_card
   label: Card that draws the desktop
-  hint: Only one graphics card
+  hint: Only one graphics card.
   is: absent
 # Related
 - link open-film
@@ -887,7 +889,7 @@ mm [bar.clock_side]
 == home
 # This machine
 - drawing draw overview
-  drawing: overview [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage","samples":null},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true},"leads":{"page":"power"}}]
+  drawing: overview [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage"},"leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true},"leads":{"page":"power"}}]
 - drawing draw wellness
   drawing: wellness {"wrong":true,"says":"4 things need attention","more":"Disks: My stick, sda · Services: sys-bad, usr-bad"}
 # Quick settings
@@ -900,7 +902,7 @@ mm [bar.clock_side]
 - button hooks.add
   label: Add a script
   hint: Runs a Bash script when something happens.
-  pick: Choose an event = 
+  pick:  = Choose an event
     option: theme-set | When the theme changes |  -> hooks.add event=theme-set [hooks.add]
     option: font-set | When the font changes |  -> hooks.add event=font-set [hooks.add]
     option: post-boot | When the desktop starts |  -> hooks.add event=post-boot [hooks.add]
@@ -1105,7 +1107,7 @@ mm [bar.clock_side]
 == monitor
 # Current usage
 - drawing draw vitals
-  drawing: vitals [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage","samples":null}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true}}]
+  drawing: vitals [{"label":"Processor","value":{"says":"25%"},"captions":["Load 1.50 · 2 cores, 4 threads","Load 1.50 · 4 threads","Load 1.50"],"recent":{"label":"Recent processor usage"}},{"label":"Memory","value":{"says":"25%"},"captions":["3.8 GB of 15.3 GB","of 15.3 GB"],"meter":{"label":"Memory in use","level":0.25}},{"label":"Battery","value":{"says":"81%"},"captions":["2 h left","On battery"],"meter":{"label":"Battery charge","level":0.81,"charge":true,"draining":true}}]
 # Processor threads
 - drawing draw threads
   drawing: threads {"caption":{"says":"25% in use across 4 threads at 2.50 GHz"},"threads":[{"number":0,"name":"Thread 0","usage":0,"says":"0%"},{"number":1,"name":"Thread 1","usage":25,"says":"25%"},{"number":2,"name":"Thread 2","usage":55,"says":"55%"},{"number":10,"name":"Thread 10","usage":100,"says":"100%"}]}
@@ -1158,11 +1160,11 @@ mm [bar.clock_side]
 - note note A program that keeps one
   label: A program that keeps one processor thread fully busy shows 100%.
 - list list system.processes
-  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"},"restless":true}
   rows: 3
 # Temperature sensors
 - list list sensors.temperature
-  list: {"none":"No temperature sensors","find":"sensors","orders":["Sensor","Temperature"],"heads":{"rows":"Sensor","value":"Temperature","amount":"Limit"}}
+  list: {"none":"No temperature sensors","find":"sensors","orders":["Sensor","Temperature"],"heads":{"rows":"Sensor","value":"Temperature","amount":"Limit"},"restless":true}
   rows: 6
 # Fan speeds
 - list list sensors.fans
@@ -1175,7 +1177,7 @@ mm [bar.clock_side]
 # History recording
 - setting history.collecting
   label: Record history in the background
-  hint: History isn't available
+  hint: History isn't available.
   is: absent
 # Related
 - link open-sentinel
@@ -1523,7 +1525,7 @@ mm [bar.clock_side]
 - note note A program that keeps one
   label: A program that keeps one processor thread fully busy shows 100%.
 - list list system.processes
-  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"},"restless":true}
   rows: 3
 # Open ports
 - list list network.listening

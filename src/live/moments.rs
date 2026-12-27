@@ -6,13 +6,9 @@ use rune::Tx;
 
 use super::LEAVES;
 use crate::alarm::Alarm;
-use crate::metrics::{Action, Metric, Work};
-use crate::pages::{self, Item};
+use crate::feed::Work;
 use crate::state::{AppState, Overlay};
 use crate::ui::{crumbs, service};
-
-/// Seconds after which what says how long ago something was is written again.
-const AGES: f64 = 30.0;
 
 /// Has the dot at the top beat now and then while atmosd is there and somebody is in the window. In
 /// between nothing is drawn for it. Says whether it does now.
@@ -21,8 +17,7 @@ const AGES: f64 = 30.0;
 /// it does: so it is short, and not often.
 pub(super) fn beat(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const EVERY: f64 = 10.0;
-    let still = s.metrics.flag(Metric::AccessibilityReduceMotion) == Some(true);
-    if s.away || still || s.metrics.lost().is_some() || !s.metrics.heard() {
+    if s.away || s.feed.frame().look.still || s.feed.lost().is_some() || !s.feed.heard() {
         return false;
     }
     let left = s.beat_at + EVERY - clock;
@@ -36,22 +31,20 @@ pub(super) fn beat(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     true
 }
 
-/// Follows the test of the microphone, which first records and then plays, so that its row can say
-/// when to speak. Says whether that changed.
-pub(super) fn listening(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    // As long as atmosd records, and what starting that takes.
-    const SPEAKS: f64 = 3.1;
-    if s.metrics.work(Action::AudioTestMicrophone.name()) != Some(&Work::Busy) {
-        return s.listening.take().is_some();
+/// Goes on to what is to be done next while something is under way, as when to speak and when to listen. Says whether
+/// that changed.
+pub(super) fn staged(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    let Some(staged) = &mut s.staged else { return false };
+    if s.feed.work(&staged.key) != Some(&Work::Busy) {
+        s.staged = None;
+        return true;
     }
-    let new = s.listening.is_none();
-    let (since, plays) = s.listening.get_or_insert((clock, false));
-    let left = *since + SPEAKS - clock;
-    if left > 0.0 {
-        s.alarm.wake_after(tx, Duration::from_secs_f64(left));
-        return new;
+    let passed = clock - *staged.begun.get_or_insert(clock);
+    let begun = staged.stages.iter().filter(|stage| stage.after <= passed).count();
+    if let Some(next) = staged.stages.get(begun) {
+        s.alarm.wake_after(tx, Duration::from_secs_f64(next.after - passed));
     }
-    !std::mem::replace(plays, true)
+    std::mem::replace(&mut staged.at, begun.saturating_sub(1)) != staged.at
 }
 
 /// Brings up to date what the controls say about their last changes, a moment after the focus moved.
@@ -73,7 +66,7 @@ pub(super) fn known(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 /// know. Says whether what there is to tell has changed.
 pub(super) fn gone(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const PATIENCE: f64 = 2.0;
-    if s.metrics.lost().is_none() {
+    if s.feed.lost().is_none() {
         let told = s.gone.take().is_some_and(|(_, told)| told);
         if told {
             tx.motion(LEAVES);
@@ -144,22 +137,4 @@ fn is_over(alarm: &Alarm, what: &mut Option<(String, Option<f64>)>, seconds: f64
     }
     alarm.wake_after(tx, Duration::from_secs_f64(left));
     false
-}
-
-/// Whether a list that says how long ago something was, of changes or of crashes, is due to be written again.
-pub(super) fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    const TELL: [Metric; 2] = [Metric::AtmosChanges, Metric::DiagnosticsCrashes];
-    let tells = |item: &Item| matches!(item, Item::List(list) if list.table().is_some_and(|of| TELL.contains(&of)));
-    let mut items = pages::of(s.active_hub).iter().flat_map(|section| section.items);
-    if !items.any(tells) || TELL.iter().all(|&metric| s.metrics.get(metric).rows.is_empty()) {
-        return false;
-    }
-    let due = clock >= s.aged + AGES;
-    if due {
-        s.aged = clock;
-        // It is kept as it was made until something else is read.
-        s.page.made.borrow_mut().retain(|metric, _| !TELL.contains(metric));
-    }
-    s.alarm.wake_after(tx, Duration::from_secs_f64(s.aged + AGES - clock));
-    due
 }

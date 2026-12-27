@@ -1,5 +1,6 @@
 //! What stands in for something that is being read, or tells that something is being done.
 
+use atmos_metrics::view::{Item, Scale};
 use rune::tok::{TextStyle, space};
 use rune::{El, LoopSpec, col, el, icon, row, text};
 
@@ -7,8 +8,7 @@ use super::rows::{ICON, ICON_GAP, LOW_ROW, NOTE_PAD, Progress, TALL_ROW, setting
 use super::surfaces::rows;
 use super::{CONTROL, ROW_PAD, SWITCH, Ui};
 use crate::memory::Room;
-use crate::metrics::{Kind, Metric, Unit};
-use crate::state::safe;
+use crate::state::{SEARCHED, safe};
 use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
 
@@ -47,39 +47,40 @@ pub(super) const SECONDS: f32 = 84.0;
 pub(super) const SAID: f32 = 66.0;
 
 /// Room beside a slider for whatever it can say, so that nothing moves or is cut off on the way.
-pub fn said_width(metric: Metric) -> f32 {
-    let minutes = metric.unit() == Some(Unit::Seconds) && metric.range().is_none_or(|(_, most, _)| most > 60.0);
-    if minutes { SECONDS } else { SAID }
+pub fn said_width(scale: &Scale) -> f32 {
+    if scale.write.time && scale.max > 60.0 { SECONDS } else { SAID }
 }
 
 /// A setting that is being read, with a placeholder the size of the control it will have.
-pub fn skeleton_row(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
+pub fn skeleton_row(u: &Ui, of: &Item) -> El {
     let p = u.p;
-    let (w, h) = match metric.kind() {
-        Kind::Toggle if metric.writable() => (SWITCH.0, SWITCH.1),
+    let slider = |said: f32| (u.slider_width() + space::S3 + said, 8.0);
+    let (w, h) = match &*of.soon {
+        "switch" => SWITCH,
         // A hint beside it wraps as it will beside the control.
-        Kind::Choice if metric.writable() => (u.control_width(), CONTROL),
-        Kind::Level if metric.writable() => (u.slider_width() + space::S3 + said_width(metric), 8.0),
+        "pick" => (u.control_width(), CONTROL),
+        "slide" => slider(SAID),
+        "time" => slider(SECONDS),
         _ => (72.0, 12.0),
     };
-    let blank = skeleton(p, "reading", w, h);
-    let blank = if metric.kind() == Kind::Toggle { blank.radius(h / 2.0) } else { blank };
-    let progress = if metric.kind() == Kind::Toggle { Progress::default() } else { Progress::default().beside(u, w) };
-    setting_row(p, metric.name(), label, hint, &progress, blank)
+    let (blank, progress) = (skeleton(p, "reading", w, h), Progress::default());
+    let (blank, progress) =
+        if of.soon == "switch" { (blank.radius(h / 2.0), progress) } else { (blank, progress.beside(u, w)) };
+    setting_row(p, &of.key, &of.label, &of.hint, &progress, blank)
 }
 
-/// Rows of a list that is being read, in the room it took the last time, with or without `icons`. One that
-/// is searched when it is long has a field above them then.
-pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Option<Room>) -> Vec<El> {
+/// Rows of a list that is being read, in the room it took the last time. One that is searched when it is long has a
+/// field above them then.
+pub fn skeleton_items(p: Paint, key: &str, searched: bool, room: Option<Room>) -> Vec<El> {
     const WIDTHS: [f32; 3] = [128.0, 168.0, 104.0];
-    let room = room.unwrap_or(Room { rows: WIDTHS.len(), height: WIDTHS.len() as f32 * TALL_ROW, low: 0 });
+    let room = room.unwrap_or(Room { rows: WIDTHS.len(), height: WIDTHS.len() as f32 * TALL_ROW, ..Room::default() });
     if room.rows == 0 {
         // The line that says so.
         let note = skeleton_line(p, "note", type_::HINT, 168.0);
         return vec![row().key(safe(&format!("{key} reading"))).w_full().px(ROW_PAD).py(NOTE_PAD).child(note)];
     }
     // The field takes the first of the rows.
-    let field = searched && room.rows > crate::pages::SEARCHED + 1;
+    let field = searched && room.rows > SEARCHED + 1;
     const FIELD: f32 = CONTROL + 2.0 * space::S2;
     let room = if field { Room { rows: room.rows - 1, height: room.height - FIELD, ..room } } else { room };
     // Those with one line have their own height, and the others share the rest.
@@ -107,7 +108,7 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
             .h(height(i))
             .px(ROW_PAD)
             .center_y()
-            .children(icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)))
+            .children(room.icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)))
             .child(labels)
             .child(skeleton(p, "control", 56.0, 12.0).ml(space::S3))
     };
@@ -119,7 +120,7 @@ pub fn skeleton_items(p: Paint, key: &str, icons: bool, searched: bool, room: Op
 pub fn skeleton_cards(u: &Ui, key: &str, room: Option<Room>) -> Vec<El> {
     const LABELS: [f32; 5] = [80.0, 88.0, 48.0, 64.0, 72.0];
     let p = u.p;
-    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 4.0 * (LOW_ROW + 1.0), low: 0 });
+    let room = room.unwrap_or(Room { rows: 1, height: TALL_ROW + 4.0 * (LOW_ROW + 1.0), ..Room::default() });
     let settings = (room.height / room.rows.max(1) as f32 - TALL_ROW).max(0.0);
     let count = (settings / LOW_ROW).round() as usize;
     let line = |i: usize| {

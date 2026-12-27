@@ -3,30 +3,44 @@
 mod buttons;
 mod editing;
 mod fields;
+mod marks;
 mod menus;
+mod meters;
 mod moving;
-mod readings;
+mod pressing;
+mod rest;
 mod rows;
 mod segments;
 mod shortcuts;
 mod skeletons;
 mod sliders;
+mod sparkline;
+mod star;
 mod surfaces;
+mod switches;
+mod tiles;
 mod tips;
 mod words;
 
 pub use buttons::*;
 pub use editing::*;
 pub use fields::*;
+pub use marks::*;
 pub use menus::*;
+pub use meters::*;
 pub use moving::*;
-pub use readings::*;
+pub use pressing::*;
+pub use rest::*;
 pub use rows::*;
 pub use segments::*;
 pub use shortcuts::*;
 pub use skeletons::*;
 pub use sliders::*;
+pub use sparkline::*;
+pub use star::*;
 pub use surfaces::*;
+pub use switches::*;
+pub use tiles::*;
 pub use tips::*;
 pub use words::*;
 
@@ -36,7 +50,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use rune::tok::space;
 use rune::{Cx, El, el};
 
-use crate::metrics::{Metric, State};
 use crate::state::AppState;
 use crate::theme::{Paint, type_};
 
@@ -188,11 +201,10 @@ impl Ui<'_> {
         e.inert()
     }
 
-    /// Whether a metric's first value is on its way. Without atmosd none is, and nothing may
-    /// look as if it were.
-    pub fn reading(&self, metric: Metric) -> bool {
-        let metrics = &self.s.metrics;
-        metrics.get(metric).state == State::Pending && metrics.value(metric).is_none() && !self.s.alone()
+    /// Whether something is on its way that is still being read. Without atmosd nothing is, and nothing may look as if
+    /// it were.
+    pub fn awaits(&self, reading: bool) -> bool {
+        reading && !self.s.alone()
     }
 }
 

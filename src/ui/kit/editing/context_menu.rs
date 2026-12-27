@@ -1,11 +1,12 @@
 //! The menu of what was right-clicked.
 
+use atmos_metrics::view::Slide;
+use atmos_metrics::{Hub, Shortcut};
 use rune::tok::space;
 use rune::{Align, El, Side, Tx, Vec2, el};
 
 use super::{PAD, POINT, WIDTH, edge, item, parts, put};
-use crate::hub::Hub;
-use crate::state::{AppState, ContextMenu, Lever, Offer, Offering, can_be_favorite};
+use crate::state::{AppState, ContextMenu, Offer, Offering, slider_key};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
 use crate::ui::kit::menus::{opened_by_keys, trigger_fill};
@@ -54,23 +55,23 @@ pub fn copied_value(u: &Ui, key: &str, does: &str, value: &str, row: El) -> El {
 
 /// Lets a page be made a favorite from the sidebar, without opening it.
 pub fn starred_page(u: &Ui, key: &str, hub: Hub, row: El) -> El {
-    let shortcut = if hub == u.s.active_hub { "Ctrl+D" } else { "" };
+    let shortcut = if hub == u.s.active_hub { Shortcut::Favorite.keys() } else { "" };
     let star = (star_words(u, hub).into(), shortcut, Offer::Star(hub), !u.s.alone());
-    about(u, key, can_be_favorite(hub).then_some(star).into_iter().collect(), row)
+    about(u, key, hub.can_be_favorite().then_some(star).into_iter().collect(), row)
 }
 
 /// Lets the value of a slider be typed, and be what it is unless somebody changes it, where that is known.
-pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row: El) -> El {
+pub fn level_row(u: &Ui, key: &str, slide: &Slide, value: f64, row: El) -> El {
     if u.s.alone() {
         return row;
     }
-    let usual = lever.scale().usual.map(|usual| {
-        let does = format!("Reset to default ({})", lever.write(usual));
-        (does, "", Offer::Level(lever.clone(), usual), value != usual)
+    let usual = slide.scale.usual.map(|usual| {
+        let does = format!("Reset to default ({})", slide.scale.write.write(usual));
+        (does, "", Offer::Level(slide.clone(), usual), value != usual)
     });
-    let types = ("Type a value".into(), "Enter", Offer::Type(lever.clone(), label.into()), true);
+    let types = slide.asks.is_some().then(|| ("Type a value".into(), "Enter", Offer::Type(slide.clone()), true));
     // The keyboard goes to the slider, for the arrows to go on from there.
-    about_part(u, key, [types].into_iter().chain(usual).collect(), Some(lever.key()), row)
+    about_part(u, key, types.into_iter().chain(usual).collect(), Some(slider_key(slide)), row)
 }
 
 /// The button of a row that opens its menu, for what the row has no button of its own for. Its key is `own`, and
@@ -115,48 +116,55 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offering>, to: Option<String>, row:
     })
 }
 
+/// Does what a line of the menu offers.
+fn does(s: &mut AppState, offer: &Offer, tx: &mut Tx) {
+    match offer {
+        Offer::Press(button, own) => {
+            s.note_focus(Some(own));
+            s.press(button, own, tx);
+            s.form.asked_by = Some(own.clone());
+        }
+        Offer::Lead(to, own) => s.lead(to, own),
+        Offer::Copy(text) => tx.copy(text.clone()),
+        Offer::CopyHidden(text) => copy_hidden(text, tx),
+        Offer::Star(hub) => s.star_from_afar(*hub),
+        Offer::Move(hub, by) => s.move_favorite(*hub, *by),
+        Offer::MoveRow { list, row, to } => s.move_row(list, row, *to),
+        Offer::Level(slide, to) => {
+            s.settle_nudge();
+            s.set_level(slide, *to);
+        }
+        Offer::Type(slide) => s.ask_value(slide),
+    }
+}
+
+/// One line of the menu, the `i`th.
+fn line(u: &Ui, i: usize, (says, shortcut, offer, can): &Offering) -> El {
+    let danger = offer.is_dangerous();
+    let color = if danger { u.p.danger_menu } else { u.p.t.text };
+    let keys = shortcut.replace(' ', "");
+    let item = item(u, (says, &keys, &format!("offer-{i}")), color, *can, false);
+    if !can {
+        return item;
+    }
+    let offer = offer.clone();
+    let item = item.focusable(true).focus_highlight(if danger { u.p.danger_wash() } else { u.p.selected });
+    item.on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
+        s.menu.context = None;
+        does(s, &offer, tx);
+    })
+}
+
 /// The menu of what was right-clicked while it is open, and where it points to. It has the keyboard, or Return
 /// would press the button below it that had it before.
 pub fn context_menu(u: &Ui) -> Option<El> {
     let menu = u.s.menu.context.as_ref()?;
-    let one = |(i, (does, shortcut, offer, can)): (usize, &Offering)| {
-        let (key, offer) = (format!("offer-{i}"), offer.clone());
-        // In red, as the button of the question that it asks.
-        let danger = matches!(&offer, Offer::Press(act) if act.danger);
-        let color = if danger { u.p.danger_menu } else { u.p.t.text };
-        let item = item(u, (does, *shortcut, &key), color, *can, false);
-        if !can {
-            return item;
-        }
-        item.focusable(true).focus_highlight(if danger { u.p.danger_wash() } else { u.p.selected }).on_press_tx(
-            move |s: &mut AppState, tx: &mut Tx| {
-                s.menu.context = None;
-                match &offer {
-                    Offer::Press(act) => {
-                        (act.run)(s, tx);
-                        s.form.asked_by = Some(act.own.clone());
-                    }
-                    Offer::Copy(text) => tx.copy(text.clone()),
-                    Offer::CopyHidden(text) => copy_hidden(text, tx),
-                    Offer::Star(hub) => s.star_from_afar(*hub),
-                    Offer::Move(hub, by) => s.move_favorite(*hub, *by),
-                    Offer::MoveApp(id, to) => s.move_app(id, *to),
-                    Offer::Pin(call) => s.run(call),
-                    Offer::Level(lever, to) => {
-                        s.settle_nudge();
-                        s.set_level(lever, *to);
-                    }
-                    Offer::Type(lever, label) => s.ask_value(lever, label),
-                }
-            },
-        )
-    };
     let mut items = Vec::new();
     for (i, offered) in menu.offers.iter().enumerate() {
         if i > 0 && !offered.2.like(&menu.offers[i - 1].2) {
             items.push(edge(u.p).key(format!("edge-{i}")));
         }
-        items.push(one((i, offered)));
+        items.push(line(u, i, offered));
     }
     let needs = menu.offers.iter().map(|(does, shortcut, ..)| {
         let beside = if shortcut.is_empty() { 0.0 } else { space::S6 + rune::text::advance(shortcut, type_::HINT) };

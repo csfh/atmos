@@ -1,0 +1,79 @@
+//! Reaching atmosd, and what is known of it while it is gone.
+
+use std::path::PathBuf;
+
+use rune::Waker;
+use serde_json::json;
+
+use super::Feed;
+use crate::link::{self, Link, Lost};
+use crate::paths;
+
+impl Feed {
+    /// Lets this feed reach atmosd. `waker` is called when [`Feed::receive`] has news.
+    pub fn connect(&mut self, waker: Waker) {
+        self.connect_to(paths::socket(), waker);
+    }
+
+    /// `connect` with a socket of its own, for tests.
+    pub fn connect_to(&mut self, socket: Option<PathBuf>, waker: Waker) {
+        self.pictures.get_mut().wake = waker.clone();
+        self.link = Some(Link::start(socket, waker));
+    }
+
+    /// Has atmosd read again what is shown, for somebody who comes back to the window. It leaves
+    /// out what it read a moment ago and what takes a lot.
+    pub fn refresh(&mut self) {
+        // Without a connection everything is read once there is one.
+        self.send(&json!({"id": link::REFRESH, "op": "metrics.refresh"}));
+    }
+
+    /// Why there is no atmosd, once that is known.
+    pub fn lost(&self) -> Option<&Lost> {
+        self.lost.as_ref()
+    }
+
+    /// Whether atmosd has said anything yet since it was last gone.
+    pub fn heard(&self) -> bool {
+        self.heard
+    }
+
+    /// Has atmosd start again. One that hangs can't be asked to, and systemd does it.
+    pub fn restart(&mut self) {
+        self.send(&json!({"id": link::RESTART, "op": "daemon.restart"}));
+        self.restarting = true;
+    }
+
+    /// Whether there is an atmosd that doesn't answer.
+    pub fn hangs(&self) -> bool {
+        self.lost == Some(Lost::Hangs)
+    }
+
+    /// Whether another version was installed since this one was started, which only that one gets on with.
+    pub fn updated(&self) -> bool {
+        self.lost == Some(Lost::Updated)
+    }
+
+    /// Whether somebody had it start again, and it isn't back yet.
+    pub fn restarting(&self) -> bool {
+        self.restarting
+    }
+
+    /// Notes that atmosd is there.
+    pub(super) fn is_there(&mut self) {
+        self.lost = None;
+        self.restarting = false;
+    }
+
+    /// Notes that atmosd is gone, and why. As it ends it takes back what is on trial, so there is nothing left to
+    /// ask. If it has not ended, it says so again.
+    pub(super) fn lose(&mut self, why: Lost) {
+        if let Some(page) = self.pages.get_mut(&self.open) {
+            page.leave();
+        }
+        self.frame.trials.clear();
+        self.heard = false;
+        self.restarting = false;
+        self.lost = Some(why);
+    }
+}

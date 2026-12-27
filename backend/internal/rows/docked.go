@@ -24,7 +24,7 @@ func Docked(m machine.Machine) []view.Entry {
 	}
 	add := view.Entry{Key: "add", Title: "Add an app", Mark: view.OnPage("applications"), Picks: []view.Pick{{
 		Label: "App", Now: "Choose an app", Options: options, Does: view.Run("dock.pin", nil), Into: "id",
-		Plain: "app",
+		Plain: "app", Find: "apps",
 		Other: perValue(options, func(id string) view.Call { return view.Run("dock.pin", view.Args{"id": id}, id) }),
 	}}}
 	all := []view.Entry{add}

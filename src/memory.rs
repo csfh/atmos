@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::hub::Hub;
-use crate::metrics::{Absence, Metric};
+use atmos_metrics::Hub;
 
 /// The room a list takes: its rows, and how high they are together, without the lines between them.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -17,11 +16,14 @@ pub struct Room {
     /// there are bits.
     #[serde(default)]
     pub low: u32,
+    /// Whether its rows have icons.
+    #[serde(default)]
+    pub icons: bool,
 }
 
 impl Room {
     /// Of a list that isn't there at all. One without rows has a line that says so.
-    pub const NONE: Room = Room { rows: 0, height: 0.0, low: 1 };
+    pub const NONE: Room = Room { rows: 0, height: 0.0, low: 1, icons: false };
 }
 
 /// What the room of a list is remembered by. Pages show different rows of the same table.
@@ -40,8 +42,6 @@ pub struct Memory {
     pub rounding: Option<f64>,
     /// The room each list took when its page was last open, so it is kept while the list is read.
     pub lists: BTreeMap<String, Room>,
-    /// What this machine didn't have, by metric, and why.
-    pub missing: BTreeMap<String, Absence>,
     /// Whether atmosd doesn't know of the last of it.
     #[serde(skip)]
     changed: bool,
@@ -72,7 +72,6 @@ impl Memory {
         self.text_size = now.text_size.or(self.text_size);
         self.rounding = now.rounding.or(self.rounding);
         self.lists.extend(now.lists);
-        self.missing.extend(now.missing);
         self.changed = now.changed;
     }
 
@@ -94,17 +93,6 @@ impl Memory {
         self.changed |= self.rounding.replace(px) != Some(px);
     }
 
-    /// Remembers which of these the machine doesn't have.
-    pub fn remember_missing(&mut self, read: impl Iterator<Item = (Metric, Option<Absence>)>) {
-        for (metric, missing) in read {
-            let had = match &missing {
-                Some(why) => self.missing.insert(metric.name().into(), why.clone()),
-                None => self.missing.remove(metric.name()),
-            };
-            self.changed |= had != missing;
-        }
-    }
-
     pub fn remember_lists(&mut self, lists: impl IntoIterator<Item = (String, Room)>) {
         for (key, room) in lists {
             self.changed |= self.lists.insert(key, room) != Some(room);
@@ -118,19 +106,15 @@ mod tests {
 
     #[test]
     fn a_window_remembers_what_the_last_one_knew() {
-        let room = |rows| Room { rows, height: 40.5, low: u32::MAX };
+        let room = |rows| Room { rows, height: 40.5, low: u32::MAX, icons: true };
         let mut last = Memory::default();
         assert_eq!(last.news(), None);
         last.remember_text_size(14.0);
         last.remember_colors(vec![("accent".into(), "#ffffff".into())]);
         last.remember_lists([("a".into(), room(2)), ("b".into(), room(3))]);
-        last.remember_missing([(Metric::BatteryCharge, Some(Absence::of("battery")))].into_iter());
         let kept = last.news().unwrap();
         last.told();
         last.remember_text_size(14.0);
-        last.remember_missing(
-            [(Metric::BatteryCharge, Some(Absence::of("battery"))), (Metric::CpuUsage, None)].into_iter(),
-        );
         assert_eq!(last.news(), None, "nothing is new");
         assert_eq!(Memory::read(&kept), last);
         assert_eq!(Memory::read("of a later Atmos"), Memory::default());
@@ -140,7 +124,7 @@ mod tests {
         next.remember_text_size(9.0);
         next.remember_lists([("b".into(), room(5))]);
         next.recall(Memory::read(&kept));
-        assert_eq!((next.text_size, next.colors.len(), next.missing.len()), (Some(9.0), 1, 1));
+        assert_eq!((next.text_size, next.colors.len()), (Some(9.0), 1));
         assert_eq!((next.lists["a"], next.lists["b"]), (room(2), room(5)));
         assert!(next.news().is_some());
     }

@@ -13,7 +13,7 @@ var sentinelPage = Page{
 		}},
 		{"Busiest programs", []Item{
 			note(fullThread),
-			list(rows.Processes, "Nothing is running", "system.processes").find("programs").orders("Processor", "Memory").amounts("Program", "Processor", "Memory"),
+			list(rows.Processes, "Nothing is running", "system.processes").find("programs").orders("Processor", "Memory").amounts("Program", "Processor", "Memory").restless(),
 		}},
 		{"Open ports", []Item{
 			list(rows.Ports, "No open ports", "network.listening", "security.firewall"),

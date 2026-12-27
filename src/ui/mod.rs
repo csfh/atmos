@@ -1,6 +1,6 @@
 //! How the window looks and what it does with keys, in a file for each part of it.
 
-pub mod across;
+mod across;
 pub(crate) mod charts;
 pub mod crumbs;
 mod drawings;
@@ -11,14 +11,17 @@ pub mod kit;
 mod overlay;
 pub mod page;
 pub mod service;
+mod shortcut;
 mod sidebar;
 mod titlebar;
 mod window;
 
 pub use focus::{LANDING, first_control};
 pub use keys::on_key;
+pub use sidebar::enter;
 pub use window::{page_width, view};
 
+/// How wide the sidebar is, open and folded to icons.
 const SIDEBAR: f32 = 212.0;
 const RAIL: f32 = 56.0;
 

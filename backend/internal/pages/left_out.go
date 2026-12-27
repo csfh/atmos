@@ -38,6 +38,11 @@ func isApart(m machine.Machine, setting string) bool {
 	return on > 1
 }
 
+// Apart is where a setting is that is in a list instead: the key of that, and what it is called there.
+func Apart(m machine.Machine, setting string) (list, label string, ok bool) {
+	return listKey("displays.connected"), "Brightness", isApart(m, setting)
+}
+
 // needless is whether a button has no use on this machine: one display alone needs no telling apart.
 func needless(m machine.Machine, action string) bool {
 	switch action {

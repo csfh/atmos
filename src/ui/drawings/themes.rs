@@ -1,152 +1,63 @@
 //! The installed themes, each in its own colors.
 
-use rune::tok::space;
-use rune::{Color, El, col, el, row, text};
+use atmos_metrics::view::{Call, Choice, Gallery};
+use rune::{El, el};
 
-use super::choices::{beside_cards, blank_card, choice_card, choosing, no_picture, removing, returning};
-use crate::metrics::{Action, AppearanceThemesRow, Call, Metric, Value, Work};
-use crate::pages;
-use crate::phrases::sentence;
-use crate::state::AppState;
-use crate::theme::{Paint, Palette, radius, type_};
-use crate::ui::icons;
-use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, segmented, skeleton};
-use crate::ui::page::remark;
+use super::choice::choice_cards;
+use super::gallery::{cards, gallery, no_choices, unread};
+use super::miniature::miniature;
+use super::shades::is_dark;
+use crate::feed::Work;
+use crate::state::safe;
+use crate::theme::radius;
+use crate::ui::kit::{self, Rest, Ui};
 
-// Look
+/// How many show before "Show all": whole rows, whether there are three beside each other or two.
+pub(super) const FIRST: (usize, usize) = (9, 8);
 
-/// How many themes show before "Show all": whole rows, whether there are three beside each other or two.
-const THEMES: (usize, usize) = (9, 8);
-
-/// Whether all themes show, or only the light or the dark ones. Among a few, or where all are alike, there is
-/// nothing to choose.
-pub fn shades(u: &Ui) -> Option<El> {
-    const WIDTH: f32 = 163.0;
-    const SHADES: [(&str, Option<bool>); 3] = [("All", None), ("Light", Some(false)), ("Dark", Some(true))];
-    let s = u.s;
-    let useful = if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
-        // As the last time, so that the heading keeps its height.
-        s.memory.lists.get(Metric::AppearanceThemes.name()).is_none_or(|room| room.rows > THEMES.0)
-    } else {
-        let all = s.metrics.table::<AppearanceThemesRow>();
-        all.len() > THEMES.0 && all.iter().any(|t| t.dark) && all.iter().any(|t| !t.dark)
-    };
-    let now = SHADES.iter().find(|(_, dark)| *dark == s.look.dark_themes).map_or("", |(label, _)| label);
-    let options = SHADES.map(|(label, _)| crate::metrics::Offered::new(label, label));
-    let choose = |s: &mut AppState, label: &str| {
-        s.look.dark_themes = SHADES.iter().find(|(own, _)| *own == label).and_then(|(_, dark)| *dark);
-    };
-    useful.then(|| segmented(u.p, "shades", "Themes to show", &options, now, WIDTH, choose))
-}
-
-/// The installed themes as small windows painted in their own colors, the active one first.
-pub(super) fn themes(u: &Ui) -> El {
+/// The one in use comes first. Once another is picked, all stay where they are until the page is left.
+pub(super) fn themes(u: &Ui, key: &str, of: &Gallery) -> El {
     let (s, p) = (u.s, u.p);
-    let few = u.columns(THEMES.0, THEMES.1);
-    let mut all = s.metrics.table::<AppearanceThemesRow>();
-    let now = s.metrics.text(Metric::AppearanceTheme).unwrap_or_default().to_string();
-    if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
+    let first = u.columns(FIRST.0, FIRST.1);
+    if u.awaits(of.reading) {
+        // Omarchy comes with more than show at first.
+        let last = s.memory.room(s.active_hub, key).map_or(first + 1, |room| room.rows);
         let picture = || el().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL));
-        let blank = |i: usize| blank_card(p, format!("theme-{i}"), picture());
-        // As many as the last time. Omarchy comes with more than show at first.
-        let count = s.memory.lists.get(Metric::AppearanceThemes.name()).map_or(few + 1, |room| room.rows);
-        let blanks = grid("themes", u.columns(3, 2), (0..few.min(count.max(1))).map(blank));
-        let more = || row().key("more").w_full().justify_center().child(skeleton(p, "reading", 120.0, CONTROL));
-        return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > few).then(more));
+        return unread(u, key, of, (last, first), picture);
     }
-    if all.is_empty() || now.is_empty() {
-        let said =
-            remark(s.metrics.get(Metric::AppearanceThemes)).or_else(|| remark(s.metrics.get(Metric::AppearanceTheme)));
-        return rows(p, vec![note_row(p, "no-themes", &said.unwrap_or("No themes".into()))]);
+    if of.choices.is_empty() {
+        return no_choices(p, of);
     }
-    // One that was removed while it was in use still colors the desktop. Another can be picked.
-    let chosen = all.iter().position(|t| t.slug == now);
-    let first = s.look.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first));
-    let lead = first.or(chosen).unwrap_or(0);
-    let first = all.remove(lead);
-    let lead = first.slug.clone();
-    all.insert(0, first);
-    // Not where the choice is gone, as when the last light theme was removed.
-    let (kept, what) = match s.look.dark_themes.filter(|dark| all.iter().any(|t| t.dark == *dark)) {
-        Some(true) => (Some(true), "dark themes"),
-        Some(false) => (Some(false), "light themes"),
-        None => (None, "themes"),
-    };
-    all.retain(|t| kept.is_none_or(|dark| t.dark == dark));
-    let count = all.len();
-    let shown = if s.long.shown.contains_key("themes") { count } else { few.min(count) };
-    let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
-    all.truncate(shown);
-    // How a change went is told on the card that was picked, if it shows.
-    let told = all.iter().any(|t| choosing(u, Metric::AppearanceTheme, &t.slug).is_some());
-    let keys: Vec<_> = all.iter().map(|t| pages::theme_place(&t.slug)).collect();
-    let cards = all.into_iter().enumerate().map(|(i, theme)| {
-        let work = choosing(u, Metric::AppearanceTheme, &theme.slug);
-        returning(theme_card(u, &theme, &now, &lead, work), &keys, i)
+    let (all, what) = in_order(u, of);
+    let shown = if s.long.shown.contains_key(key) { &all[..] } else { &all[..first.min(all.len())] };
+    let grid = cards(u, key, of, choice_cards(u, of, shown, |theme| miniature(u, theme)));
+    let rest = (all.len() > first).then(|| {
+        // Without a next one all of them show.
+        let rest = all.get(shown.len()).map_or(Rest::Fewer, |next| Rest::More(safe(&next.key)));
+        kit::rest(p, key, all.len(), what, rest)
     });
-    let mut out = col().key("themes-block").w_full().gap(space::S3);
-    if !told && let Some(Work::Failed(reason, _)) = s.metrics.work(Metric::AppearanceTheme.name()) {
-        out = out.child(prose(p, &sentence(reason)).key("outcome").font(type_::HINT).color(p.danger).wrap_anywhere());
-    }
-    if chosen.is_none() {
-        let said = format!("The current theme, {now}, is no longer installed.");
-        out = out.child(beside_cards(p, "gone", text(said).key("gone-theme")));
-    }
-    // Arrow keys press the radios they come to. Applying a theme on the way to another is too
-    // much, so these are cells, which wait for Space.
-    out = out.child(grid("themes", u.columns(3, 2), cards).role("grid").label("Theme").focus_group());
-    // Without a next one all of them show.
-    out.children((count > few).then(|| {
-        let which = next.map_or(Rest::Fewer, Rest::More);
-        kit::rest(p, "themes", count, what, which)
-    }))
+    gallery(u, key, of, (grid, rest), untold(u, of, shown))
 }
 
-/// `lead` is the theme that comes first, and `work` how picking this one is going.
-fn theme_card(u: &Ui, theme: &AppearanceThemesRow, now: &str, lead: &str, work: Option<&Work>) -> El {
-    let p = u.p;
-    let q = Paint::new(Palette::of(theme), false, 1.0 / p.hair).round_as(p);
-    let line = |key: &'static str, w: f32, c: Color| el().key(key).size(w, 4.0).radius(2.0).fill(c);
-    let side = col()
-        .key("side")
-        .w(34.0)
-        .h_full()
-        .fill(q.sidebar)
-        .px(7.0)
-        .pt(10.0)
-        .gap(6.0)
-        .child(line("s1", 20.0, q.accent))
-        .child(line("s2", 16.0, q.t.control_off))
-        .child(line("s3", 18.0, q.t.control_off));
-    let main = col()
-        .key("main")
-        .grow(1.0)
-        .padding(10.0)
-        .gap(7.0)
-        .child(line("m1", 44.0, q.t.text))
-        .child(line("m2", 64.0, q.t.text_secondary))
-        .child(
-            el().key("mcard").w_full().grow(1.0).radius(p.corner(4.0)).fill(q.t.card).border(p.hair, q.t.card_border),
-        );
-    let preview =
-        row().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL)).border(p.hair, p.t.card_border);
-    let preview = if theme.background.is_some() && theme.foreground.is_some() {
-        preview.fill(q.t.bg).clip_rounded(p.corner(radius::CONTROL)).child(side).child(main)
-    } else {
-        // It doesn't say which colors it has, so none are made up.
-        preview.fill(p.t.control_track).center().child(no_picture(p, &icons::APPEARANCE))
+/// Those of the shade that was chosen, and what to call them.
+fn in_order<'a>(u: &Ui, of: &'a Gallery) -> (Vec<&'a Choice>, &'static str) {
+    let look = &u.s.look;
+    let mut all: Vec<_> = of.choices.iter().collect();
+    let is_lead = |theme: &&Choice| look.first_theme.as_ref().map_or(theme.on, |lead| theme.key == *lead);
+    if let Some(at) = all.iter().position(is_lead).or_else(|| all.iter().position(|theme| theme.on)) {
+        all[..=at].rotate_right(1);
+    }
+    // Not where the choice is gone, as when the last light theme was removed.
+    let Some(dark) = look.dark_themes.filter(|dark| all.iter().any(|theme| is_dark(theme) == *dark)) else {
+        return (all, "themes");
     };
-    let (slug, lead) = (theme.slug.clone(), lead.to_string());
-    let (key, on) = (pages::theme_place(&theme.slug), theme.slug == now);
-    let removal = Call::new(Action::AppearanceRemoveTheme).with("slug", theme.slug.as_str());
-    let work = removing(u, &removal, work);
-    // The one in use stays.
-    let remove = (theme.own && !on).then(|| ("The theme's folder is moved to the trash.".into(), removal));
-    let card = choice_card(u, &key, (&theme.name, remove), on, preview, work, move |s| {
-        if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
-            s.look.first_theme.get_or_insert(lead.clone());
-            s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
-        }
-    });
-    u.needs_service(&key, card)
+    all.retain(|theme| is_dark(theme) == dark);
+    (all, if dark { "dark themes" } else { "light themes" })
+}
+
+/// Why the last choice failed, if the card that was picked doesn't show to tell it.
+fn untold<'a>(u: &Ui<'a>, of: &Gallery, shown: &[&Choice]) -> Option<&'a str> {
+    let feed = &u.s.feed;
+    let is_told = shown.iter().any(|theme| feed.attempt(&Call::set(&of.setting, &*theme.value)).is_some());
+    feed.work(&of.setting).and_then(Work::trouble).filter(|_| !is_told)
 }

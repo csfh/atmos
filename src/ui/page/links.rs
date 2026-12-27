@@ -1,42 +1,45 @@
 //! Rows that open another page.
 
+use atmos_metrics::Hub;
+use atmos_metrics::view::{Item, Place, Wellness};
 use rune::tok::space;
 use rune::{El, col, icon, row, text};
 
-use crate::hub::Hub;
-use crate::pages;
 use crate::state::AppState;
 use crate::theme::{radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{Pressed, ROW_PAD, Ringed, TALL_ROW, Ui, badge, icon_badge, together};
 
-/// A row that opens another page.
-pub fn link_row(u: &Ui, hub: Hub) -> El {
-    link_row_by(u, hub, |icon| icon)
+/// The item of a page that opens another.
+pub fn link_row(u: &Ui, item: &Item) -> El {
+    let to = item.leads.clone().unwrap_or_default();
+    let glyph = Hub::from_slug(&to.page).map_or(&icons::HOME, icons::hub);
+    leading_row(u, &item.key, to, icon_badge(u.p, glyph, false), [&item.label, &item.hint])
 }
 
-/// One whose icon does something, too.
-pub fn link_row_by(u: &Ui, hub: Hub, does: impl FnOnce(El) -> El) -> El {
-    leading_row(u, hub, does(icon_badge(u.p, icons::hub(hub), false)), hub.label(), hub.description())
+/// A row that opens a page, whose icon does something, too.
+pub fn page_row(u: &Ui, key: &str, hub: Hub, does: impl FnOnce(El) -> El) -> El {
+    let to = Place::from(hub);
+    leading_row(u, key, to, does(icon_badge(u.p, icons::hub(hub), false)), [hub.label(), hub.about()])
 }
 
 /// Whether anything needs attention. It leads to where that is told.
-pub fn wellness_row(u: &Ui) -> El {
+pub fn wellness_row(u: &Ui, of: &Wellness) -> El {
     let p = u.p;
-    let (wrong, what, which) = pages::wellness(u.s);
-    let (glyph, color, fill) = match wrong {
+    let (glyph, color, fill) = match of.wrong {
         Some(true) => (&icons::ALERT, p.danger, p.danger.alpha(0.12)),
         Some(false) => (&icons::CHECK, p.ok, p.ok.alpha(0.12)),
         None => (icons::hub(Hub::Sentinel), p.t.text_secondary, p.t.control_track),
     };
-    leading_row(u, Hub::Sentinel, badge(p, glyph, color, fill), &what, &which)
+    let to = Place::from(Hub::Sentinel);
+    leading_row(u, "wellness", to, badge(p, glyph, color, fill), [&of.says, &of.more])
 }
 
-fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
+fn leading_row(u: &Ui, key: &str, to: Place, badge: El, [label, hint]: [&str; 2]) -> El {
     let p = u.p;
-    let key = pages::link_key(hub);
+    let own = key.to_string();
     row()
-        .key(key.clone())
+        .key(key)
         .w_full()
         .min_h(TALL_ROW)
         .px(ROW_PAD)
@@ -48,10 +51,10 @@ fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
         .label(label)
         .description(hint)
         .focusable(true)
-        .ringed(p, &key)
+        .ringed(p, key)
         .hover(p.t.hover)
         .press(p.t.press)
-        .pressed(move |s: &mut AppState| s.lead(&pages::Found::page(hub), &key))
+        .pressed(move |s: &mut AppState| s.lead(&to, &own))
         .child(badge)
         .child(
             col()

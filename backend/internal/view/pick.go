@@ -17,6 +17,8 @@ type Pick struct {
 	File *File `json:"file,omitempty"`
 	// Plain is what to draw for an option that has no icon, where the others have: "app" or "agent".
 	Plain string `json:"plain,omitempty"`
+	// Find is what a long one is searched for, such as "time zones".
+	Find string `json:"find,omitempty"`
 	// Fixed is one with the same options on every machine. What it offers doesn't come and go.
 	Fixed bool `json:"fixed,omitempty"`
 }
@@ -26,4 +28,6 @@ type Options struct {
 	Options []metric.Option `json:"options"`
 	// Says is how many there are, for who can't see it.
 	Says string `json:"says"`
+	// Known are the other names by which it found some of them, by their values.
+	Known map[string]string `json:"known,omitempty"`
 }

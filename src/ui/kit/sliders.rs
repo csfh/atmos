@@ -2,11 +2,12 @@
 
 use std::rc::Rc;
 
+use atmos_metrics::view::Slide;
 use rune::tok::motion;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, Tx, el};
 
 use super::{CLEAR, Ringed};
-use crate::state::{AppState, Lever};
+use crate::state::{AppState, slider_key};
 use crate::theme::Paint;
 
 const KNOB: f32 = 16.0;
@@ -35,31 +36,30 @@ pub fn slider_steps(ev: &KeyEvent) -> Option<f64> {
 /// Sets a level. Dragging shows where it would go and sets it once, on release: a change can
 /// take the machine a moment. `held` says that it is being dragged, and `rests` that it has no effect
 /// for now.
-pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &str, (held, rests): (bool, bool)) -> El {
-    let scale = Rc::new(lever.scale());
+pub fn slider(p: Paint, w: f32, slide: &Slide, value: f64, said: &str, (held, rests): (bool, bool)) -> El {
+    let slide = Rc::new(slide.clone());
     let travel = f64::from(w - KNOB);
     let half = f64::from(KNOB) / 2.0;
     let on_knob = move |x: f64, ratio: f64| (x - half - ratio * travel).abs() <= half + 2.0;
-    let (by_step, by_limit, asked) = (lever.clone(), lever.clone(), lever.clone());
+    let (by_step, by_limit, asked) = (slide.clone(), slide.clone(), slide.clone());
 
-    let about = label.to_string();
-    let (keys, ends) = (scale.clone(), scale.clone());
     let step = move |s: &mut AppState, steps: f64, tx: &mut Tx| {
         // The knob is where the key took it, also while the key is held.
         tx.instant();
-        let now = s.moved(&by_step).or(s.level(&by_step)).unwrap_or(value);
-        let next = keys.stepped(now, steps);
+        let now = s.moved(&by_step).or(s.feed.level(&by_step)).unwrap_or(value);
+        let next = by_step.scale.stepped(now, steps);
         if next != now {
             s.nudge(&by_step, next);
         }
     };
     let leap = step.clone();
-    slider_look(p, w, &lever, label, value, said, (held, rests))
+    slider_look(p, w, &slide, value, said, (held, rests))
         .focusable(true)
         .on_step(move |s: &mut AppState, steps, tx| step(s, f64::from(steps), tx))
         .on_step_limit(move |s: &mut AppState, most, tx| {
             tx.instant();
-            let now = s.moved(&by_limit).or(s.level(&by_limit)).unwrap_or(value);
+            let now = s.moved(&by_limit).or(s.feed.level(&by_limit)).unwrap_or(value);
+            let ends = &by_limit.scale;
             let end = ends.moved(now, if most { ends.max } else { ends.min });
             if end != now {
                 s.nudge(&by_limit, end);
@@ -77,7 +77,7 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
             }
             let types = ev.key == Key::Enter && ev.mods == Mods::default();
             if types {
-                s.ask_value(&asked, &about);
+                s.ask_value(&asked);
             }
             types
         })
@@ -85,24 +85,25 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
             s.settle_nudge();
             // Where the knob was before the drag: `value` follows the pointer by now.
-            let had = s.level(&lever).unwrap_or(value);
+            let had = s.feed.level(&slide).unwrap_or(value);
+            let scale = &slide.scale;
             let ratio = scale.place(had);
             let at = |x: f64| scale.caught((x - half) / travel, CATCH / travel);
             match d.phase {
                 Phase::Down => {
                     let start = if on_knob(f64::from(d.x), ratio) { had } else { at(f64::from(d.x)) };
-                    s.hand.drag = Some((lever.clone(), start));
+                    s.hand.drag = Some(((*slide).clone(), start));
                 }
                 Phase::Move => {
                     let start = f64::from(d.start_x);
                     let grab = if on_knob(start, ratio) { start - half - ratio * travel } else { 0.0 };
-                    s.hand.drag = Some((lever.clone(), scale.moved(had, at(f64::from(d.x) - grab))));
+                    s.hand.drag = Some(((*slide).clone(), scale.moved(had, at(f64::from(d.x) - grab))));
                     tx.instant();
                 }
                 Phase::Up => {
                     let dropped = s.hand.drag.take().filter(|_| !d.cancelled());
                     if let Some((_, v)) = dropped.filter(|(_, v)| *v != had) {
-                        s.set_level(&lever, v);
+                        s.set_level(&slide, v);
                     }
                 }
             }
@@ -110,21 +111,13 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
 }
 
 /// A slider that can't be moved, as what it sets has no effect for now.
-pub fn still_slider(p: Paint, w: f32, lever: &Lever, label: &str, value: f64, said: &str) -> El {
-    slider_look(p.unringed(), w, lever, label, value, said, (false, true)).disabled(true)
+pub fn still_slider(p: Paint, w: f32, slide: &Slide, value: f64, said: &str) -> El {
+    slider_look(p.unringed(), w, slide, value, said, (false, true)).disabled(true)
 }
 
 /// How a slider looks. `held` is while the pointer has it.
-fn slider_look(
-    p: Paint,
-    w: f32,
-    lever: &Lever,
-    label: &str,
-    value: f64,
-    said: &str,
-    (held, rests): (bool, bool),
-) -> El {
-    let scale = lever.scale();
+fn slider_look(p: Paint, w: f32, slide: &Slide, value: f64, said: &str, (held, rests): (bool, bool)) -> El {
+    let scale = &slide.scale;
     let (min, max) = (scale.min, scale.max);
     let (h, knob, bar) = (24.0, KNOB, 4.0);
     let travel = f64::from(w - knob);
@@ -144,10 +137,10 @@ fn slider_look(
     let face = p.knob_on;
     // Its edge is in the color of the fill, and as wide as it takes to tell the knob from the card.
     let line = if p.strong() || face != p.t.knob { 2.0 } else { p.hair };
-    let key = lever.key();
+    let key = slider_key(slide);
     el().key(key.clone())
         .role("slider")
-        .label(label)
+        .label(&*slide.name)
         .range_value(value, min, max)
         .range_step(scale.step)
         .a11y_value(said)

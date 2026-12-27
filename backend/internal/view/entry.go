@@ -76,6 +76,8 @@ type Place struct {
 	// Key is of the item on the page, and Entry of the row in it if it is a list.
 	Key   string `json:"key,omitempty"`
 	Entry string `json:"entry,omitempty"`
+	// Setting is one of several that each row has, by its label. Without the row it is that of the first that has it.
+	Setting string `json:"setting,omitempty"`
 	// Find is what to search for there.
 	Find string `json:"find,omitempty"`
 }

@@ -40,14 +40,11 @@ func follow(engine *metric.Engine, names []string, home string, tell func()) (*f
 	if err != nil {
 		return nil, err
 	}
-	// What was read long ago is better than nothing while it is read again.
-	f.mu.Lock()
 	for _, name := range names {
-		if last, ok := engine.Last(name); ok && f.read[name].State == metric.Pending {
-			f.read[name] = last
+		if last, ok := engine.Last(name); ok {
+			f.recall(last)
 		}
 	}
-	f.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	f.open, f.stop = ctx, func() { cancel(); unwatch() }
 	go f.run(ctx)
@@ -61,6 +58,16 @@ func (f *feed) note(r metric.Reading) {
 	select {
 	case f.changed <- struct{}{}:
 	default:
+	}
+}
+
+// recall has what was read long ago, which is better than nothing while it is read again. The engine isn't asked for it
+// in here: it may be waiting to note something.
+func (f *feed) recall(last metric.Reading) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.read[last.Name].State == metric.Pending {
+		f.read[last.Name] = last
 	}
 }
 

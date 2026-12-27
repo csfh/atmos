@@ -7,22 +7,18 @@ macro_rules! say {
 }
 
 pub mod alarm;
-pub mod arrange;
 pub mod cli;
-mod hub;
+pub mod feed;
+mod link;
 pub mod live;
 pub mod memory;
-pub mod metrics;
-pub mod pages;
 mod paths;
-mod phrases;
-pub mod scale;
 pub mod state;
 pub mod theme;
 pub mod ui;
 mod window;
 
-pub use hub::{Hub, NavGroup};
+pub use atmos_metrics::Hub;
 pub use paths::APP_ID;
 pub use state::AppState;
 pub use ui::view;

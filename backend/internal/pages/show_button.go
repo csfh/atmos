@@ -16,7 +16,7 @@ func (i Item) showButton(m machine.Machine, out *view.Item) {
 	button.Waits = actionWaits(m, b.action)
 	out.Hint = first(button.Waits, i.hint)
 	if b.menu != nil {
-		pick := &view.Pick{Label: b.says, Does: b.call(), Into: b.menu.argument, File: b.file}
+		pick := &view.Pick{Now: b.says, Does: b.call(), Into: b.menu.argument, File: b.file}
 		for _, value := range b.menu.values {
 			pick.Options = append(pick.Options, metric.Option{Value: value, Label: b.menu.called(value)})
 		}

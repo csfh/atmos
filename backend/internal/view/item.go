@@ -11,14 +11,19 @@ type Item struct {
 	// Reading is one that nothing is known of yet.
 	Reading bool `json:"reading,omitempty"`
 	// Soon is the control that a setting will have once it is read: "switch", "pick", "slide", or "time" for a slider
-	// that says up to hours. It is empty for one that only shows something.
+	// that says up to hours, or "folder" for one with its path below its name. It is empty for one that only shows
+	// something.
 	Soon string `json:"soon,omitempty"`
 	// Absent is one that can't be shown. Its value or its hint says why.
 	Absent bool `json:"absent,omitempty"`
 	// Value is what is read, in words. What a control sets says it itself.
 	Value string `json:"value,omitempty"`
-	// Whole is a value that can be long, and needs the whole width of its row.
+	// Meter shows how full that is.
+	Meter *Meter `json:"meter,omitempty"`
+	// Whole is a value that can be long, such as a path, and needs the whole width of its row.
 	Whole bool `json:"whole,omitempty"`
+	// Picture is the file of one that stands in place of the value, or empty while there is none.
+	Picture *string `json:"picture,omitempty"`
 	// Copies is what is of use elsewhere, and Copying what copying that is called.
 	Copies  string `json:"copies,omitempty"`
 	Copying string `json:"copying,omitempty"`

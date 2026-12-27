@@ -21,7 +21,8 @@ func (i Item) showText(m machine.Machine, of metric.Metric, value string, out *v
 		out.Copies, out.Copying = value, "Copy path"
 		change.File = &view.File{Kind: "folder", Title: i.label, From: value, Into: "value"}
 		if open := opens(of.Name); open != nil && words.Remark(m.Reading(of.Name)) == "" {
-			out.Buttons = append(out.Buttons, *open)
+			// Beside two buttons it would have no room.
+			out.Buttons, out.Whole = append(out.Buttons, *open), true
 		}
 	} else {
 		out.Copies, out.Copying = out.Value, "Copy value"

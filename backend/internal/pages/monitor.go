@@ -35,10 +35,10 @@ var monitorPage = Page{
 		}},
 		{"Busiest programs", []Item{
 			note(fullThread),
-			list(rows.Processes, "Nothing is running", "system.processes").find("programs").orders("Processor", "Memory").amounts("Program", "Processor", "Memory"),
+			list(rows.Processes, "Nothing is running", "system.processes").find("programs").orders("Processor", "Memory").amounts("Program", "Processor", "Memory").restless(),
 		}},
 		{"Temperature sensors", []Item{
-			list(rows.Temperatures, "No temperature sensors", "sensors.temperature", "sensors.limits").find("sensors").orders("Sensor", "Temperature").amounts("Sensor", "Temperature", "Limit"),
+			list(rows.Temperatures, "No temperature sensors", "sensors.temperature", "sensors.limits").find("sensors").orders("Sensor", "Temperature").amounts("Sensor", "Temperature", "Limit").restless(),
 		}},
 		{"Fan speeds", []Item{
 			list(rows.Fans, "No fans", "sensors.fans"),

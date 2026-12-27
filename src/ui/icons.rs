@@ -3,8 +3,7 @@
 
 use rune::text::Icon;
 
-use crate::hub::Hub;
-use crate::pages::Strength;
+use atmos_metrics::Hub;
 
 pub static HOME: Icon = Icon {
     name: "dashboard-line",
@@ -356,11 +355,11 @@ pub static WIFI_WEAK: Icon = Icon {
 };
 
 /// The waves of `NETWORK` that a network is strong enough for.
-pub fn wifi(strength: Strength) -> &'static Icon {
+pub fn wifi(strength: &str) -> &'static Icon {
     match strength {
-        Strength::Weak => &WIFI_WEAK,
-        Strength::Fair => &WIFI_FAIR,
-        Strength::Strong => &NETWORK,
+        "weak" => &WIFI_WEAK,
+        "fair" => &WIFI_FAIR,
+        _ => &NETWORK,
     }
 }
 

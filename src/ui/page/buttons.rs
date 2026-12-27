@@ -1,18 +1,24 @@
 //! The buttons of rows, and what pressing them does.
 
-use std::rc::Rc;
-
+use atmos_metrics::view::{Button, Entry, Switch};
 use rune::{El, Side, Tx};
 
-use crate::metrics::{Call, Work};
-use crate::pages::{self, Button, Does, Entry};
-use crate::state::{Act, AppState, Dialog, Step, Target, safe};
+use crate::state::{AppState, Offer, Offering, safe};
 use crate::ui::icons;
-use crate::ui::kit::{self, CONTROL, Pressed, TIP_DELAY, Ui, Weight, button, tipped};
+use crate::ui::kit::{CONTROL, Pressed, TIP_DELAY, Ui, Weight, button, icon_button, tipped};
+
+/// Whether what a button does is under way.
+fn is_busy(s: &AppState, b: &Button) -> bool {
+    b.does.as_ref().is_some_and(|does| s.feed.is_busy(&does.key))
+}
+
+/// Whether what a button does can be done now.
+fn can_press(s: &AppState, b: &Button) -> bool {
+    !b.copies.is_empty() || !s.alone() && b.waits.is_empty()
+}
 
 /// A button that does something at once, or asks first.
 pub(super) fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) -> El {
-    let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
     // Those of a page are mostly called by what they do: "Scan for networks" with "Scan" on its button. In a list
     // the name is that of a thing, and an app may be called Open Office.
     let ours = !matches!(weight, Weight::Quiet);
@@ -22,32 +28,22 @@ pub(super) fn press(u: &Ui, key: &str, about: &str, b: &Button, weight: Weight) 
     let spoken = if says_it(about) { about.to_string() } else { format!("{}: {about}", b.label) };
     let own = safe(key);
     let copied = u.s.copied.as_ref().is_some_and(|(of, _)| *of == own);
-    let (b, about) = (b.clone(), about.to_string());
-    let (label, spoken) = if copied { ("Copied".to_string(), "Copied".into()) } else { (b.label.clone(), spoken) };
-    let can = can_press(u.s, &b);
-    let needs = !matches!(b.does, Does::Copy(_));
-    if !can {
-        let button = button(u.p, &own, &label, weight, false).label(spoken);
+    let (label, spoken) = if copied { ("Copied", "Copied".into()) } else { (&*b.label, spoken) };
+    if !can_press(u.s, b) {
+        let button = button(u.p, &own, label, weight, false).label(spoken);
         return if u.s.alone() { u.served(&own, button) } else { button };
     }
-    let button = button(u.p, &own, &label, weight, !busy).focusable(true).label(spoken);
-    let button = if needs { u.served(&own, button) } else { button };
-    let does = pressing(own, about, b);
+    let busy = is_busy(u.s, b);
+    let button = button(u.p, &own, label, weight, !busy).focusable(true).label(spoken);
+    let button = if b.copies.is_empty() { u.served(&own, button) } else { button };
+    let b = b.clone();
     button.pressed_tx(move |s: &mut AppState, tx: &mut Tx| {
         // It keeps the focus, for when what it started is done.
         if !busy {
-            does(s, tx);
+            s.note_focus(Some(&own));
+            s.press(&b, &own, tx);
         }
     })
-}
-
-/// Whether what a button does can be done now.
-fn can_press(s: &AppState, b: &Button) -> bool {
-    match &b.does {
-        Does::Run(call) => !s.alone() && pages::action_waits_for(s, call.action).is_none(),
-        Does::Turn(..) | Does::Edit(_) => !s.alone(),
-        Does::Copy(_) => true,
-    }
 }
 
 /// The key of the button that opens the menu of a row.
@@ -55,113 +51,40 @@ pub(super) fn more_key(row: &str) -> String {
     safe(&format!("{row} more"))
 }
 
+/// The key of the button that leads to the page of what a row is about, and what it is called.
+pub(super) fn show_key(row: &str) -> String {
+    safe(&format!("{row} show"))
+}
+
+pub(super) const SHOW: &str = "Show";
+
 /// What the buttons of an entry do, for the menu of its row, in the order that they stand there, and then what only
 /// the menu has. What copies has its own line there.
-pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<Act> {
-    let buttons =
-        entry.buttons.iter().chain(&entry.asides).enumerate().filter(|(_, b)| !matches!(b.does, Does::Copy(_)));
-    let act = |(i, b): (usize, &Button)| {
-        let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
-        // What has no button of its own is done with that of the menu.
-        let own = if i < entry.buttons.len() { safe(&format!("{key} button {i}")) } else { more_key(key) };
-        let does = pressing(own.clone(), entry.name(), b.clone());
-        Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
+pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<Offering> {
+    let act = |b: &Button, own: String| {
+        (b.label.clone(), "", Offer::Press(b.clone(), own), can_press(u.s, b) && !is_busy(u.s, b))
     };
-    let show = shows(key, entry).map(|(own, does)| Act {
-        does: SHOW.into(),
-        can: true,
-        danger: false,
-        own,
-        run: Rc::new(move |s, _| does(s)),
-    });
-    let mut acts: Vec<_> = buttons.map(act).collect();
-    let shown = entry.buttons.iter().filter(|b| !matches!(b.does, Does::Copy(_))).count();
-    acts.splice(shown..shown, show);
-    acts
-}
-
-/// What happens when the button `own` is pressed, which belongs to `about`.
-fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mut Tx) {
-    move |s, tx| {
-        s.note_focus(Some(&own));
-        if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
-            return s.with_file(&about, asks, call.clone());
-        }
-        if let Does::Edit(metric) = b.does {
-            return match metric.is_folder() {
-                true => s.choose_folder(metric, &about),
-                false => s.ask_text(metric, &about),
-            };
-        }
-        if let Does::Copy(what) = b.does {
-            tx.copy(what);
-            s.copied = Some((own.clone(), None));
-            return;
-        }
-        if b.confirm.is_none() && b.fields.is_empty() {
-            return match &b.does {
-                Does::Run(call) => s.run(call),
-                Does::Turn(turn, change) => s.metrics.turn(*turn, change),
-                // These are done already.
-                Does::Edit(_) | Does::Copy(_) => {}
-            };
-        }
-        ask_first(s, &about, &b);
-    }
-}
-
-/// Opens the dialog of a button, which belongs to `about`.
-pub(super) fn ask_first(s: &mut AppState, about: &str, b: &Button) {
-    s.ask(Dialog {
-        title: match &b.title {
-            Some(title) => title.clone(),
-            None => {
-                let words = [b.label.as_str(), b.of, about].into_iter().filter(|part| !part.is_empty());
-                words.collect::<Vec<_>>().join(" ") + if b.confirm.is_some() { "?" } else { "" }
-            }
-        },
-        body: b.confirm.clone().unwrap_or_else(|| b.tells.clone()),
-        fields: b.fields.clone(),
-        button: b.label.clone(),
-        danger: b.danger,
-        target: match &b.does {
-            Does::Run(call) => Target::Run(call.clone()),
-            // These never ask here.
-            Does::Turn(..) | Does::Edit(_) | Does::Copy(_) => return,
-        },
-        step: Step::Asking,
-    });
+    let does = |(_, b): &(usize, &Button)| b.copies.is_empty();
+    let own = entry.buttons.iter().enumerate().filter(does);
+    let own = own.map(|(i, b)| act(b, safe(&format!("{key} button {i}"))));
+    let show = entry.leads.iter().map(|to| (SHOW.into(), "", Offer::Lead(to.clone(), show_key(key)), true));
+    // What has no button of its own is done with that of the menu.
+    let others = entry.asides.iter().map(|b| act(b, more_key(key)));
+    own.chain(show).chain(others).collect()
 }
 
 /// The button that mutes what a slider in the row `key` is for.
-pub(super) fn mute_button(u: &Ui, key: &str, name: &str, on: bool, flip: Call) -> El {
+pub(super) fn mute_button(u: &Ui, key: &str, name: &str, mute: &Switch) -> El {
     const MUTE: &str = "Mute";
     let own = format!("{key} mute");
+    let (on, _) = u.s.feed.flipped(mute);
     let glyph = if on { &icons::MUTED } else { &icons::SOUND };
-    let focus = own.clone();
-    let button = kit::icon_button(u.p, &own, glyph, &format!("{MUTE}: {name}"), CONTROL).role("switch").checked(on);
+    let (focus, mute) = (own.clone(), mute.clone());
+    let button = icon_button(u.p, &own, glyph, &format!("{MUTE}: {name}"), CONTROL).role("switch").checked(on);
     let button = button.pressed(move |s: &mut AppState| {
         s.note_focus(Some(&focus));
-        s.run(&flip);
+        s.flip(&mute);
     });
-    tipped(u, button, &own, if on { "Unmute" } else { MUTE }, (Side::Top, TIP_DELAY))
-}
-
-/// The button that leads to the page of what a row is about.
-pub(super) const SHOW: &str = "Show";
-
-/// The key of that button of an entry, if it has one, and what it does: it goes there, and searches the list there.
-pub(super) fn shows(key: &str, entry: &Entry) -> Option<(String, impl Fn(&mut AppState) + 'static)> {
-    let (home, sought) = entry.leads.clone()?;
-    let own = safe(&format!("{key} show"));
-    let does = {
-        let own = own.clone();
-        move |s: &mut AppState| {
-            s.lead(&home, &own);
-            if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
-                *s.field(list) = rune::TextEdit::new(&sought);
-            }
-        }
-    };
-    Some((own, does))
+    let button = tipped(u, button, &own, if on { "Unmute" } else { MUTE }, (Side::Top, TIP_DELAY));
+    u.served(&own, button)
 }

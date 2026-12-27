@@ -1,68 +1,15 @@
-//! Which page is open, how one gets there, and where it was left.
+//! Which page is open, and how one gets there and back.
 
 use std::collections::BTreeMap;
 
+use atmos_metrics::Hub;
+use atmos_metrics::view::Place;
 use rune::TextEdit;
 
-use super::Goal;
-use super::toasts::Toast;
-use super::{AppState, Charts, Hand, Long, Look, Overlay, Page, Still, safe};
-use crate::hub::Hub;
-use crate::metrics::{Call, Metric};
-use crate::pages::{self, Found};
+use super::{AppState, Arrival, Charts, Goal, Hand, Landing, Long, Look, Overlay, Page, Still};
 
 /// How many pages the way back remembers.
 const VISITS: usize = 50;
-
-/// Where the focus goes on a page that was opened from another, or from a search.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Landing {
-    /// Before all that is on the page, for Tab to go on from.
-    Start,
-    /// To the element with this key, once these have been read.
-    At(String, Vec<Metric>),
-}
-
-impl Landing {
-    pub fn on(found: &Found) -> Landing {
-        found.place().map_or(Landing::Start, |place| Landing::At(safe(&place), found.metrics()))
-    }
-}
-
-/// What a page that is still being read was scrolled to.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Followed {
-    pub key: String,
-    /// How many readings were still to come then.
-    pub waiting: usize,
-    /// Where that led, once it is drawn.
-    pub landed: Option<f32>,
-}
-
-/// Something new that a list of the page is about to have.
-#[derive(Clone, PartialEq, Debug)]
-pub struct Added {
-    /// The key of the list.
-    pub list: String,
-    pub name: String,
-    /// The key of its row, where that is known: several may have the same name.
-    pub key: Option<String>,
-    /// The keys of the rows that were there before, where neither its key nor its name is known.
-    pub had: Option<Vec<String>>,
-    /// What adds it, by the key of its progress.
-    pub by: String,
-    /// It doesn't replace one of the same name.
-    pub new: bool,
-    /// Until when to look for it, on Rune's clock. The next frame sets that.
-    pub until: Option<f64>,
-}
-
-impl Added {
-    /// What `by` adds to the list of a table, under this name.
-    pub fn to(table: Metric, name: String, by: &Call) -> Added {
-        Added { list: pages::list_key(table), name, key: None, had: None, by: by.key(), new: true, until: None }
-    }
-}
 
 /// A page as it was left.
 pub struct Visit {
@@ -73,43 +20,6 @@ pub struct Visit {
     searches: Vec<(String, String)>,
     /// The element that led away from it.
     by: Option<String>,
-}
-
-/// What has the focus without a key that Rune would show it for.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Ringed {
-    /// The control with this key.
-    Control(String),
-    /// The first control of the row with this key, which came only after Return was let go. It is known
-    /// once the row was drawn, for which so many frames are left.
-    In(String, u8),
-}
-
-/// What the open page was opened for, until the focus is there.
-#[derive(Default)]
-pub struct Arrival {
-    /// The setting that search opened the page for, by key. It is marked.
-    pub sought: Option<String>,
-    /// The key of a change whose row is to be found in a list of this page, once they are read.
-    pub change: Option<String>,
-    /// What a dialog of this page has just added.
-    pub added: Option<Added>,
-    /// What is said of that to whoever can't see its row being marked.
-    pub told: String,
-    /// Where the focus of what opened the page goes.
-    pub landing: Option<Landing>,
-    /// Return has just opened something from a search, and is still held.
-    pub pressed: bool,
-    /// It was let go before that had been read.
-    pub hasty: bool,
-    /// The row that has just got the focus this way, and until when Return presses nothing in it, on Rune's
-    /// clock. The next frame sets that. Pressed twice for the search, it would restart a service.
-    pub landed: Option<(String, Option<f64>)>,
-    /// What this led to. It shows its focus ring until the focus goes on.
-    pub ringed: Option<Ringed>,
-    pub followed: Option<Followed>,
-    /// Whether the focus is on its way from wherever it was to the page that was asked for.
-    pub fetching: bool,
 }
 
 /// The way back, and the one on from there.
@@ -157,14 +67,15 @@ impl AppState {
         true
     }
 
-    /// Opens what the element `by` on the page leads to. The focus goes along, and back to it.
-    pub fn lead(&mut self, found: &Found, by: &str) {
+    /// Opens a place that an element `by` this key on the page leads to. The focus goes along, and back to it.
+    pub fn lead(&mut self, place: &Place, by: &str) {
         let left = self.active_hub;
-        self.go(found);
-        if let Some(visit) = self.trail.behind.last_mut().filter(|visit| left != found.hub && visit.hub == left) {
+        let Some(hub) = Hub::from_slug(&place.page) else { return };
+        self.open(hub);
+        if let Some(visit) = self.trail.behind.last_mut().filter(|visit| left != hub && visit.hub == left) {
             visit.by = Some(by.into());
         }
-        self.arrival.landing = Some(Landing::on(found));
+        self.arrive_at(place.clone());
     }
 
     /// `open` for the next page or the one before, on the way to another.
@@ -173,8 +84,8 @@ impl AppState {
         self.trail.walking = true;
         // It goes on to one beside it.
         let at = Hub::ALL.iter().position(|&h| h == hub).unwrap_or(0);
-        self.near =
-            [at.checked_sub(1), Some(at + 1)].into_iter().flatten().filter_map(|i| Hub::ALL.get(i).copied()).collect();
+        let beside = [at.checked_sub(1), Some(at + 1)].into_iter().flatten();
+        self.feed.near(&beside.filter_map(|i| Hub::ALL.get(i).copied()).collect::<Vec<_>>());
     }
 
     fn visit(&self) -> Visit {
@@ -205,30 +116,24 @@ impl AppState {
         self.long.shown = visit.shown;
         self.form.fields.extend(visit.searches.into_iter().map(|(list, text)| (list, TextEdit::new(&text))));
         self.scroll.resume = Some(visit.scrolled);
-        self.arrival.landing = Some(visit.by.map_or(Landing::Start, |by| Landing::At(by, pages::metrics(visit.hub))));
+        self.arrival.landing = Some(visit.by.map_or(Landing::Start, Landing::At));
     }
 
     fn show(&mut self, hub: Hub) {
         self.scroll.resume = None;
         if self.active_hub != hub {
             self.settle_nudge();
-            let under_way: Vec<_> = self.metrics.busy().map(str::to_string).collect();
-            for key in under_way {
-                self.toasts.left.entry(key).or_insert(self.active_hub);
-            }
-            // The page tells by itself how these go.
-            self.toasts.left.retain(|_, of| *of != hub);
+            // The page tells by itself how these went.
             let (here, toasts) =
-                std::mem::take(&mut self.toasts.all).into_iter().partition::<Vec<_>, _>(|t| t.hub == hub);
+                std::mem::take(&mut self.toasts.all).into_iter().partition::<Vec<_>, _>(|toast| toast.page() == hub);
             self.toasts.all = toasts;
             self.active_hub = hub;
-            self.metrics.tidy(|key| here.iter().any(|toast| toast.key == key));
+            self.feed.tidy(|key| here.iter().any(|toast| toast.key == key));
             self.know();
             self.leave_page();
-            // What was read before is there as the page opens. With the next poll, it would first be drawn
-            // with placeholders.
-            self.metrics.watch(&self.followed_metrics());
-            self.metrics.open_charts(&pages::charts(hub, self.views.span));
+            self.feed.show(hub);
+            // What was read before is there as the page opens. A frame later, it would first be drawn with nothing.
+            self.feed.wait_for_page();
         }
         // Return may still be held, and the focus on its way.
         let Arrival { pressed, fetching, .. } = self.arrival;
@@ -246,7 +151,7 @@ impl AppState {
         self.look = Look::default();
         // The rest is about the window, or about what has just happened in it.
         self.hand = Hand { dropped: self.hand.dropped, ..Hand::default() };
-        self.charts = Charts { recent: std::mem::take(&mut self.charts.recent), ..Charts::default() };
+        self.charts = Charts::default();
         self.still.stirred.set(None);
         self.still = Still {
             rows: self.still.rows.take(),
@@ -257,33 +162,5 @@ impl AppState {
         self.form.fields.clear();
         self.focus.key = None;
         self.scroll.gliding = None;
-    }
-
-    /// Opens the page a toast is about, at what it is about.
-    pub fn follow(&mut self, toast: &Toast) {
-        self.open(toast.hub);
-        self.toasts.all.retain(|other| other.key != toast.key);
-        if let Some((_, row)) = pages::place_of(toast.hub, &toast.key) {
-            self.arrival.landing = Some(Landing::At(safe(&row), pages::metrics(toast.hub)));
-            self.scroll.to = Some(safe(&row));
-            self.arrival.sought = Some(row);
-        } else {
-            // The focus waits until the row is known.
-            self.arrival.landing = Some(Landing::At("sought".into(), Vec::new()));
-            self.arrival.change = Some(toast.key.clone());
-        }
-    }
-
-    /// Remembers the wallpaper in use while its page is open.
-    pub fn note_wallpaper(&mut self) {
-        if self.active_hub != Hub::Appearance {
-            return;
-        }
-        let Some(now) = self.metrics.text(Metric::AppearanceWallpaper) else { return };
-        if !self.look.used_wallpapers.iter().any(|used| used == now) {
-            let now = now.to_string();
-            self.look.used_wallpapers.insert(0, now);
-            self.look.used_wallpapers.truncate(pages::WALLPAPERS);
-        }
     }
 }

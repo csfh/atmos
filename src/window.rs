@@ -33,7 +33,7 @@ pub fn open(reached: impl FnOnce(AppHandle<AppState>)) -> Result<Option<Hub>, St
         families: theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
-            s.metrics.connect(waker);
+            s.feed.connect(waker);
             live::begin(s);
         }),
         poll: Some(live::poll),

@@ -4,7 +4,6 @@ use rune::text::RichLayoutOptions;
 use rune::tok::TextStyle;
 use rune::{El, el, text};
 
-use crate::phrases::bare;
 use crate::theme::{Paint, type_};
 
 /// Keeps the last two words of a sentence together, so that where it wraps, no word is left alone on
@@ -102,6 +101,12 @@ fn more_together(rest: &str, mut end: String) -> String {
     rest[..from].to_string() + &end
 }
 
+/// A text in which `backticks` set commands apart, for where there is only one kind of letters. One backtick that has
+/// no other half is meant to be there.
+pub fn bare(words: &str) -> String {
+    if words.matches('`').count().is_multiple_of(2) { words.replace('`', "") } else { words.into() }
+}
+
 /// The parts of a text in which `backticks` set something apart: every second one is that. One without its other half
 /// is only a backtick.
 fn set_apart(words: &str) -> Option<Vec<&str>> {
@@ -155,14 +160,6 @@ pub fn one_line(e: El, words: &str) -> El {
     if words.contains(char::is_whitespace) { e.truncate() } else { e.truncate_middle() }
 }
 
-/// A text in the results of a search, with what was typed standing out. A color leaves the text as
-/// wide as it was, unlike bold letters. `least` is how many letters mean something in the middle of
-/// a word.
-pub fn marked(p: Paint, words: &str, query: &str, least: usize) -> El {
-    let marks = crate::pages::marks(words, query, least).into_iter();
-    text(words).spans(marks.map(|(from, to)| rune::Span::new(from, to).color(p.accent_text)).collect::<Vec<_>>())
-}
-
 /// Told to whoever listens, as it changes, and not seen. Nothing is told while it is empty.
 pub fn heard(words: String) -> El {
     el().key("said").absolute(0.0, 0.0).size(1.0, 1.0).role("status").label(words)
@@ -170,12 +167,8 @@ pub fn heard(words: String) -> El {
 
 #[cfg(test)]
 mod tests {
-    use super::super::NAME;
     use super::super::tips::height;
     use super::*;
-
-    use crate::hub::Hub;
-    use crate::pages::{self, Item};
 
     /// The lines of what stands alone are about as long as each other, no more than they were, and no word parts.
     #[test]
@@ -213,39 +206,10 @@ mod tests {
             assert_eq!(said.rsplit(' ').next().unwrap().replace('\u{a0}', " "), end, "{words}");
         }
     }
+}
 
-    /// Nothing gets higher by it, however narrow it is.
-    #[test]
-    fn what_is_kept_together_takes_no_more_lines() {
-        let hints = Hub::ALL.iter().flat_map(|&hub| pages::of(hub)).flat_map(|section| section.items);
-        let hints = hints.filter_map(|item| match item {
-            Item::Set(_, _, hint) | Item::With(_, _, hint, _) => Some(*hint),
-            Item::Run(run) => Some(run.hint),
-            Item::Note(note) => Some(*note),
-            _ => None,
-        });
-        let hints: Vec<_> = hints.map(|hint| (hint, 120)).collect();
-        assert!(hints.len() > 100);
-        // What stands below the title of a page has all of its width.
-        let all = hints.into_iter().chain(Hub::ALL.iter().map(|hub| (hub.description(), 300)));
-        for (words, narrowest) in all {
-            for w in (narrowest..480).step_by(6) {
-                let high = |words: &str| height(words, type_::HINT, w as f32);
-                assert!(high(&together(words)) <= high(words), "{w}: {words}");
-            }
-        }
-    }
-
-    /// What is kept together in a hint fits beside a control in the narrowest window, or it would part anywhere,
-    /// such as within a number.
-    #[test]
-    fn what_is_kept_together_fits_beside_a_control() {
-        let hints = Hub::ALL.iter().flat_map(|&hub| pages::of(hub)).flat_map(|section| section.items);
-        for item in hints {
-            let Item::Set(_, _, hint) = item else { continue };
-            let piece = |words: &str| rune::text::measure(words, &[], type_::HINT, Some(0.0)).0;
-            let widest = together(hint).split(' ').map(piece).fold(0.0, f32::max);
-            assert!(widest <= NAME, "{widest}: {hint}");
-        }
-    }
+/// With a capital, to begin a sentence with.
+pub fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }

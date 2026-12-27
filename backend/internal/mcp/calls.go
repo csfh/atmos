@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -26,27 +25,19 @@ type given map[string]any
 
 func (g given) text(name string) string { v, _ := g[name].(string); return v }
 
-// list is what atmosd has by names that start so, without the columns of tables: a row shows them.
+// list is what atmosd has, without the columns of tables: a row shows them.
 func list(args given, ask Ask) (any, error) {
-	said, err := ask("metrics.list", map[string]any{})
+	said, err := ask("metrics.list", map[string]any{"key": args.text("about")})
 	if err != nil {
 		return nil, err
 	}
 	all, _ := said.(map[string]any)
-	out := map[string]any{}
-	for _, kind := range []string{"metrics", "actions"} {
-		found := []any{}
-		rows, _ := all[kind].([]any)
-		for _, row := range rows {
-			row, _ := row.(map[string]any)
-			if name, _ := row["name"].(string); strings.HasPrefix(name, args.text("starts_with")) {
-				delete(row, "columns")
-				found = append(found, row)
-			}
-		}
-		out[kind] = found
+	metrics, _ := all["metrics"].([]any)
+	for _, row := range metrics {
+		row, _ := row.(map[string]any)
+		delete(row, "columns")
 	}
-	return out, nil
+	return all, nil
 }
 
 // changes are the latest ones, as rows of atmos.changes.

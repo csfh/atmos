@@ -77,7 +77,7 @@ func resetPlan(m machine.Machine) []view.Entry {
 			})
 			continue
 		}
-		told := Tell(m, back(r))
+		told := Tell(m, Back(r))
 		detail, went := told.Went()
 		entry := view.Entry{Key: r.Text("id"), Title: told.Title(), Mark: view.OnPage(told.Page), Went: went}
 		if why := r.Text("why_not"); why != "" {
@@ -90,8 +90,8 @@ func resetPlan(m machine.Machine) []view.Entry {
 	return all
 }
 
-// back is a change the other way round: a reset goes from what is now to what was.
-func back(r metric.Row) metric.Row {
+// Back is a change the other way round: a reset goes from what is now to what was.
+func Back(r metric.Row) metric.Row {
 	out := r
 	for _, end := range []string{"", "_called"} {
 		out = out.With("was"+end, r["now"+end]).With("now"+end, r["was"+end])

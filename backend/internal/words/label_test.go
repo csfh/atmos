@@ -24,3 +24,11 @@ func TestNamesAndAbbreviationsKeepTheirCapitalsInASentence(t *testing.T) {
 		}
 	}
 }
+
+func TestAMenuIsNamedAfterWhatItOffers(t *testing.T) {
+	for label, all := range map[string]string{"Time zone": "time zones", "DNS server": "DNS servers", "Fonts": "fonts"} {
+		if got := Several(label); got != all {
+			t.Errorf("Several(%q) = %q, want %q", label, got, all)
+		}
+	}
+}

@@ -1,7 +1,7 @@
-//! Per-frame upkeep: atmosd is asked for what the open page shows, and what it sent is taken in.
+//! Per-frame upkeep: what atmosd has sent is taken in, and what takes a while goes on.
 
+mod measuring;
 mod moments;
-mod samples;
 mod scrolling;
 #[cfg(test)]
 mod tests;
@@ -11,13 +11,11 @@ use std::time::Duration;
 use rune::{Spring, Tx};
 
 use crate::memory::Memory;
-use crate::metrics::{AppearanceColorsRow, Metric, State};
-use crate::pages;
 use crate::state::{AppState, Pages};
-use crate::ui::{charts, page};
-use moments::{age, beat, calmed, copied, gone, known, listening, nudged, tips_cooled};
-use samples::sample;
-use scrolling::{carry, hold, land, resume, reveal, scroll_on, steady_page, waiting};
+use crate::ui::enter;
+use measuring::{measure, remember};
+use moments::{beat, calmed, copied, gone, known, nudged, staged, tips_cooled};
+use scrolling::{carry, hold, land, resume, reveal, scroll_on, steady_page};
 
 /// What arrives within these seconds after a page was opened is just there, and what a placeholder
 /// stood for always is. Fading it in would take longer than reading it did.
@@ -28,16 +26,16 @@ const LEAVES: Spring = Spring::new(0.2, 0.0);
 
 /// Has the window open like the last one, so that nothing moves right after.
 pub fn begin(s: &mut AppState) {
-    s.metrics.watch(&s.followed_metrics());
-    s.metrics.wait_for(&pages::OWN);
+    s.feed.show(s.active_hub);
+    s.feed.wait_to_open();
     recall(s);
     s.follow_views();
 }
 
 /// Takes in how the last window looked, once atmosd has said so.
 fn recall(s: &mut AppState) {
-    if let Some(last) = s.metrics.last_window() {
-        s.recall(Memory::read(&last));
+    if let Some(last) = s.feed.last_window() {
+        s.memory.recall(Memory::read(&last));
     }
 }
 
@@ -87,14 +85,11 @@ fn follow(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     called
 }
 
-/// Asks atmosd for what the open page needs, and takes in what it has sent. Says whether that is something new.
+/// Has atmosd look for what is typed, and takes in what it has sent. Says whether that is something new.
 fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    let near = std::mem::take(&mut s.near);
-    s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
-    s.metrics.watch(&s.followed_metrics());
-    s.metrics.follow_charts(&pages::charts(s.active_hub, s.views.span), clock);
-    let asked = s.metrics.trials().len();
-    let changed = s.metrics.receive();
+    s.follow_searches();
+    let asked = s.feed.frame().trials.len();
+    let changed = s.feed.receive();
     recall(s);
     if changed {
         let colors = Some(s.palette());
@@ -111,12 +106,11 @@ fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.look_again();
         s.hold_rows();
         steady_page(s, had, tx);
-        s.metrics.forget_turned();
         // On their way to other places, rows would lie over each other and over the one that leaves.
         let moved = s.rows_changed();
-        if s.metrics.awaited() || moved || clock - s.opened_at < AT_ONCE {
+        if s.feed.awaited() || moved || clock - s.opened_at < AT_ONCE {
             tx.instant();
-        } else if s.metrics.trials().len() < asked {
+        } else if s.feed.frame().trials.len() < asked {
             tx.motion(LEAVES);
         }
     }
@@ -124,7 +118,7 @@ fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.note_wallpaper();
     measure(s);
     if let Some(news) = s.memory.news()
-        && s.metrics.keep_window(&news)
+        && s.feed.keep_window(&news)
     {
         s.memory.told();
     }
@@ -133,10 +127,12 @@ fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 
 /// Brings the page and the focus to where they are going. Says whether that changed anything.
 fn go_on(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    // What is found from here on has to be drawn once before it can have the focus.
     let landed = land(s);
+    let entered = enter(s, tx);
+    let arrived = s.arrive();
     calmed(s, clock, tx);
-    let sought = s.seek();
-    if sought {
+    if arrived {
         // The focus goes on to the row with the next frame.
         s.alarm.wake_after(tx, Duration::ZERO);
     }
@@ -144,85 +140,32 @@ fn go_on(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     resume(s, tx);
     let carried = carry(s, clock, tx);
     // Each is settled, also when one before it was.
-    let settled =
-        s.settle_file() | s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
-    let added = s.show_added(clock);
-    if let Some(row) = &added {
-        tx.scroll_into_view(row.clone());
+    let settled = s.finish()
+        | s.settle_file()
+        | s.settle_check()
+        | s.settle_pick()
+        | s.settle_called_off()
+        | s.settle_display()
+        | s.feed.follow_pictures();
+    if let Some(row) = s.arrival.added.take() {
+        tx.scroll_into_view(row);
     }
-    landed | sought | carried | settled | added.is_some()
+    entered | arrived | landed | carried | settled
 }
 
-/// Brings up to date what is only said for a while, or says how long ago something was. Says whether anything is
-/// another way now.
+/// Brings up to date what is only said for a while. Says whether anything is another way now.
 fn tell(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let (told, next) = s.tell(clock);
     if let Some(seconds) = next {
         s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
     }
     s.drop_spent_tip();
-    let (settled, next) = s.metrics.settle_asked();
-    if let Some(left) = next {
-        s.alarm.wake_after(tx, left);
-    }
     // The bar that asks whether to keep a change counts down.
-    let counting = !s.metrics.trials().is_empty();
+    let counting = !s.feed.frame().trials.is_empty();
     if counting {
         s.alarm.wake_after(tx, Duration::from_millis(500));
     }
-    let timed = [age, copied, tips_cooled, gone, nudged, known, listening, beat];
-    let changed = timed.into_iter().fold(sample(s), |changed, of| of(s, clock, tx) | changed);
-    changed | told | settled | counting
-}
-
-/// Remembers the room that the lists of the page take, once for each time it is opened.
-fn measure(s: &mut AppState) {
-    let answered = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
-        let now = s.metrics.get(metric);
-        match now.state {
-            State::Ok => Some((metric, pages::lacks(s, metric))),
-            State::Unavailable => Some((metric, now.absence())),
-            _ => None,
-        }
-    });
-    let answered: Vec<_> = answered.collect();
-    s.memory.remember_missing(answered.into_iter());
-    // Some lists are made of several readings.
-    let whole = waiting(s, s.active_hub) == 0;
-    // One that couldn't be read will take another room the next time.
-    let is_read = |s: &AppState, table| {
-        !s.metrics.is_dated(table) && matches!(s.metrics.get(table).state, State::Ok | State::Unavailable)
-    };
-    let new: Vec<_> = page::lists(s.active_hub)
-        .filter(|_| whole)
-        .filter(|(key, table, _)| !s.page.measured.contains(key) && is_read(s, *table))
-        .map(|(key, _, room)| (key, room(s)))
-        .collect();
-    let legends: Vec<_> = pages::charts(s.active_hub, s.views.span)
-        .iter()
-        .filter_map(|chart| charts::legend(s, chart.metric))
-        .filter(|(key, room)| s.memory.lists.get(key) != Some(room))
-        .collect();
-    if !legends.is_empty() {
-        s.memory.remember_lists(legends);
-    }
-    if !new.is_empty() {
-        s.page.measured.extend(new.iter().map(|(key, _)| key.clone()));
-        s.memory.remember_lists(new);
-    }
-}
-
-/// Keeps what the next start needs: the size of the text, the corners, and the theme.
-fn remember(s: &mut AppState) {
-    if let Some(size) = s.metrics.number(Metric::AppearanceTextSize) {
-        s.memory.remember_text_size(size);
-    }
-    if let Some(px) = s.metrics.number(Metric::WindowsRounding) {
-        s.memory.remember_rounding(px);
-    }
-    let colors = s.metrics.table::<AppearanceColorsRow>();
-    if !colors.is_empty() {
-        let used = |name: &str| matches!(name, "background" | "foreground" | "accent");
-        s.memory.remember_colors(colors.into_iter().filter(|c| used(&c.name)).map(|c| (c.name, c.value)).collect());
-    }
+    let timed = [copied, tips_cooled, gone, nudged, known, staged, beat];
+    let changed = timed.into_iter().fold(false, |changed, of| of(s, clock, tx) | changed);
+    changed | told | counting
 }

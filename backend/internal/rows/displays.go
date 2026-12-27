@@ -63,7 +63,7 @@ func display(m machine.Machine, r metric.Row, light bool) view.Entry {
 		return options
 	}
 	entry.Picks = []view.Pick{
-		{Label: "Resolution", Now: r.Text("mode"), Options: list("resolutions"), Does: set("displays.set_mode"), Into: "mode"},
+		{Label: "Resolution", Now: r.Text("mode"), Options: list("resolutions"), Does: set("displays.set_mode"), Into: "mode", Find: "resolutions"},
 		{Label: "Refresh rate", Now: r.Text("mode"), Options: list("rates"), Does: set("displays.set_mode"), Into: "mode"},
 		{Label: "Scale", Now: strconv.FormatFloat(r.Number("scale"), 'f', -1, 64), Options: list("scales"), Does: set("displays.set_scale"), Into: "scale"},
 		{Label: "Rotation", Now: r.Text("rotation"), Options: list("rotations"), Does: set("displays.set_rotation"), Into: "rotation"},

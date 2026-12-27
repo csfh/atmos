@@ -1,18 +1,18 @@
 //! Rows that show a value.
 
+use atmos_metrics::view::Meter;
 use rune::tok::{TextStyle, space};
 use rune::{El, Side, el, row, text};
 
-use super::copying::{COPY_EDGE, copy_of};
+use super::copying::{COPY_EDGE, copy_button};
 use super::progress::Progress;
 use super::{NAME, row_with, words_row};
-use crate::metrics::Metric;
-use crate::phrases::sentence;
 use crate::theme::{radius, type_};
 use crate::ui::kit::editing::{copied_value, copyable};
-use crate::ui::kit::readings::charge_meter;
+use crate::ui::kit::marks::marked;
+use crate::ui::kit::meters::meter;
 use crate::ui::kit::tips::{TIP_DELAY, tipped, told_beyond};
-use crate::ui::kit::words::{marked, one_line, together};
+use crate::ui::kit::words::{one_line, together};
 use crate::ui::kit::{Ui, skeleton_line};
 
 /// Monospaced for addresses, paths and commands, also several of them. All else is in the letters of the page:
@@ -105,25 +105,25 @@ pub fn typed_value(u: &Ui, key: &str, value: &str) -> El {
 pub fn absent_row(u: &Ui, key: &str, label: &str, why: &str) -> El {
     // What the narrowest window has beside the room that a name keeps.
     const BESIDE: f32 = 190.0;
-    if rune::text::advance(why, type_::VALUE) <= BESIDE {
-        return value_row(u, key, label, "", why, false);
+    // A sentence below the name, and only words beside it.
+    let value = why.strip_suffix('.').unwrap_or(why);
+    if rune::text::advance(value, type_::VALUE) <= BESIDE {
+        return value_row(u, key, label, "", (value, false), None);
     }
     let p = u.p;
-    let why = sentence(why);
-    let line = text(together(&why)).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
-    let why = copyable(p, &format!("{key} why"), &why, line);
+    let line = text(together(why)).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
+    let why = copyable(p, &format!("{key} why"), why, line);
     let name = text(together(label)).key("label").wrap();
     row_with(p, key, (name, NAME), Some(why), &Progress::default(), el().key("none"))
 }
 
-pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: bool) -> El {
+/// A row with a value, and how full that is, if it is a level. A value that isn't `sure` is only words.
+pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, (value, sure): (&str, bool), of: Option<&Meter>) -> El {
     let words = copyable(u.p, &format!("{key} value"), value, value_text(u, key, (value, ""), sure, ""));
     let words = value_box(words).max_w(380.0);
-    let charge = u.s.metrics.number(Metric::BatteryCharge).filter(|_| key == Metric::BatteryCharge.name());
-    let words = match charge.zip(u.level_width(0.0)) {
-        // As the disks have theirs.
-        Some((charge, width)) => {
-            let bar = row().key("level-box").w(width).child(charge_meter(u, charge));
+    let words = match of.zip(u.level_width(0.0)) {
+        Some((of, width)) => {
+            let bar = row().key("level-box").w(width).child(meter(u, of));
             let control = row().key("control").gap(space::S2).center_y().shrink().min_w(0.0).instant_changes();
             control.child(words).child(bar)
         }
@@ -137,9 +137,10 @@ pub fn value_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, sure: 
 const BESIDE_LIST: f32 = 44.0;
 
 /// A row for several values, such as addresses, which are too long for the room beside the name.
-/// They are below it, where all can be read. None while they are being read, which takes the same room.
-pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El {
-    let (p, key) = (u.p, metric.name());
+/// They are below it, where all can be read. None while they are being read, which takes the same room. `copying` is
+/// what copying them is called, if they are of use elsewhere.
+pub fn list_row(u: &Ui, key: &str, label: &str, values: Option<&str>, copying: &str) -> El {
+    let p = u.p;
     let name = text(together(label)).key("label").wrap();
     let (below, button) = match values {
         Some(values) => {
@@ -148,12 +149,12 @@ pub fn list_row(u: &Ui, metric: Metric, label: &str, values: Option<&str>) -> El
             let fits = rune::text::advance(values, type_::CODE) <= u.name_beside(BESIDE_LIST);
             let font = if fits && value_font(values) == type_::CODE { type_::CODE } else { type_::HINT };
             let words = text(values).font(font).color(p.t.text_secondary).wrap_anywhere();
-            let words = copyable(p, &format!("{key} value"), values, words);
-            let copied = crate::pages::is_of_use_elsewhere(metric);
-            (words, if copied { copy_of(u, key, label, "", values).mr(COPY_EDGE) } else { el().key("none") })
+            let button = copy_button(u, key, [copying, &format!("{label} copied")], "", (values, false));
+            (copyable(p, &format!("{key} value"), values, words), Some(button.mr(COPY_EDGE)))
         }
-        None => (skeleton_line(p, "reading", type_::HINT, 168.0), el().key("none")),
+        None => (skeleton_line(p, "reading", type_::HINT, 168.0), None),
     };
+    let button = button.filter(|_| !copying.is_empty()).unwrap_or_else(|| el().key("none"));
     let row = row_with(p, key, (name, NAME), Some(below), &Progress::default(), button);
     copied_value(u, key, "Copy value", values.unwrap_or_default(), row)
 }

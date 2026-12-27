@@ -8,7 +8,7 @@ use rune::tok::space;
 use rune::{Align, Color, El, Side, Vec2, col, el, row, text};
 
 pub use context_menu::{about, context_menu, copied_value, copyable, level_row, more_button, starred_page};
-pub use offers::{app_offers, dock_offers, entry_offers, hiding, page_offers};
+pub use offers::{amid, copies, moves, page_offers};
 pub use text_field::Editing;
 
 use super::surfaces::{floating, pops, scrim};

@@ -39,6 +39,14 @@ func InMenu(all []metric.Option, query string) view.Options {
 	case 1:
 		out.Says = "1 option"
 	}
+	for _, option := range found {
+		if name, ok := KnownAs(option, query); ok {
+			if out.Known == nil {
+				out.Known = map[string]string{}
+			}
+			out.Known[option.Value] = name
+		}
+	}
 	return out
 }
 

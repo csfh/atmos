@@ -1,7 +1,11 @@
-//! A row that is dragged to another place.
+//! A row that is dragged to another place, and what else a hand is on.
 
-use super::{Arranged, Lever, Nudged, Picked};
-use crate::hub::Hub;
+use atmos_metrics::Hub;
+use atmos_metrics::view::Slide;
+
+use super::displays::{Arranged, Held};
+use super::levels::{Nudged, Picked};
+use super::moving::MovedRow;
 
 /// A row that is dragged to another place among others. All is in points of the page.
 #[derive(Clone, PartialEq, Debug)]
@@ -51,16 +55,16 @@ impl Carried {
 pub struct Hand {
     /// The favorite that was moved last, while the page is open.
     pub moved_favorite: Option<Hub>,
-    /// The app of the dock that was moved last, while the page is open, and where it is now.
-    pub moved_app: Option<(String, String)>,
+    /// The row of a list that was moved last, while the page is open.
+    pub moved_row: Option<MovedRow>,
     /// The row that is dragged.
     pub carried: Option<Carried>,
     /// It was let go in this frame, which is no press.
     pub dropped: bool,
     /// The slider being dragged and where it is. It is set on release.
-    pub drag: Option<(Lever, f64)>,
-    /// The display being dragged, and how far.
-    pub held: Option<(String, [f32; 2])>,
+    pub drag: Option<(Slide, f64)>,
+    /// The display that is dragged, or on its way to where it was dropped.
+    pub held: Option<Held>,
     pub arranged: Option<Arranged>,
     /// The slider that the keyboard moves.
     pub nudged: Option<Nudged>,

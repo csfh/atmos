@@ -1,63 +1,67 @@
-//! Which lines a chart has.
+//! Drawing the lines of a chart.
 
-use crate::metrics::{History, Metric};
-use crate::state::AppState;
-use crate::theme::LINES;
+use atmos_metrics::view::{Line, Plot, Sample};
+use rune::Color;
+use rune::shape::Shape;
 
-/// One line of a chart: what it is of, and its points as in [`History::points`].
-pub(super) type Line<'a> = (&'a str, &'a [[f64; 4]]);
+use super::straightened::straightened;
+use super::{HEIGHT, WIDTH, height_of};
 
-/// The lines that a metric's chart has, and which ones these are, if not all.
-pub(super) fn drawn<'a>(s: &AppState, metric: Metric, history: &'a History) -> (Vec<Line<'a>>, String) {
-    let now = s.metrics.get(metric);
-    highest(metric, history, |name| now.values.contains_key(name))
-}
-
-/// The lines with the highest peaks, as many as can be told apart, by name so that each keeps its
-/// color; and which ones these are, if not all. Where there are too many, what isn't measured any more, such
-/// as a sensor that was unplugged or has another name now, makes room for what is.
-pub(super) fn highest(metric: Metric, history: &History, measured: impl Fn(&str) -> bool) -> (Vec<Line<'_>>, String) {
-    let peak = |points: &[[f64; 4]]| points.iter().map(|q| q[3]).fold(f64::MIN, f64::max);
-    let mut lines: Vec<Line> = history
-        .points
-        .iter()
-        .filter(|(_, points)| !points.is_empty())
-        .map(|(name, points)| (name.as_str(), &points[..]))
-        .collect();
-    // A mainboard has more connectors than fans.
-    if metric == Metric::SensorsFans && lines.iter().any(|line| peak(line.1) > 0.0) {
-        lines.retain(|line| peak(line.1) > 0.0);
-    }
-    if lines.len() > LINES && lines.iter().any(|(name, _)| measured(name)) {
-        lines.retain(|(name, _)| measured(name));
-    }
-    let all = lines.len();
-    lines.sort_by(|a, b| peak(b.1).total_cmp(&peak(a.1)));
-    let mut which = if all > LINES { format!("The {LINES} highest of {all}") } else { String::new() };
-    if all > LINES && metric == Metric::SensorsTemperature {
-        // Those of one device go up and down together.
-        let names: Vec<&str> = lines.iter().map(|(name, _)| *name).collect();
-        let mut told = Vec::new();
-        lines.retain(|(name, _)| {
-            let device = device(name, &names);
-            let first = !told.contains(&device);
-            told.push(device);
-            first
-        });
-        which = match lines.len() {
-            devices if devices > LINES => format!("The {LINES} hottest of {devices} devices"),
-            _ => "The hottest sensor of each device".into(),
+/// The average as a line. A `lone` one also has the highest as a faint fill. The time axis is what was asked for, so a
+/// time without readings stays empty.
+pub(super) fn draw(mut shape: Shape, plot: &Plot, line: &Line, color: Color, lone: bool) -> Shape {
+    let span = (plot.to - plot.from).max(1) as f64;
+    let x = |at: i64| ((at - plot.from) as f64 / span).clamp(0.0, 1.0) as f32 * WIDTH;
+    let y = |v: f64| height_of(v, plot.top);
+    for run in line.points.chunk_by(|a, b| (b.at - a.at) * 2 <= plot.step * 3) {
+        let Some(last) = run.last() else { continue };
+        // Each point stands for the step that begins there.
+        let through = |of: fn(&Sample) -> f64| {
+            let mut line: Vec<[f32; 2]> = run.iter().map(|point| [x(point.at), y(of(point))]).collect();
+            line.push([x(last.at + plot.step), y(of(last))]);
+            straightened(&line)
         };
+        if lone {
+            for strip in strips(&through(|point| point.highest)) {
+                shape = shape.fill(strip, color.alpha(0.14));
+            }
+        }
+        shape = shape.stroke(through(|point| point.average), if lone { 1.5 } else { 2.0 }, color);
     }
-    lines.truncate(LINES);
-    lines.sort_by_key(|(name, _)| *name);
-    (lines, which)
+    shape
 }
 
-/// The device that a sensor is of: `AMD Radeon RX 6900 XT hot spot` is of the one that has the rest of its
-/// name. Those of a mainboard all say what they are near.
-fn device<'a>(sensor: &'a str, all: &[&'a str]) -> &'a str {
-    let of = |device: &str| sensor.strip_prefix(device).is_some_and(|rest| rest.starts_with(' '));
-    let named = all.iter().copied().filter(|device| of(device)).min_by_key(|device| device.len());
-    named.unwrap_or(if of("Mainboard") { "Mainboard" } else { sensor })
+/// The area below a line, in strips beside each other. Rune cuts an area into triangles again in every
+/// frame in which anything in the window moves, and that time grows much faster than the points do.
+fn strips(line: &[[f32; 2]]) -> impl Iterator<Item = Vec<[f32; 2]>> {
+    const SEGMENTS: usize = 8;
+    (0..line.len().saturating_sub(1)).step_by(SEGMENTS).map(|from| {
+        // The last point of one is the first of the next.
+        let mut strip = line[from..(from + SEGMENTS + 1).min(line.len())].to_vec();
+        strip.extend([[strip[strip.len() - 1][0], HEIGHT], [strip[0][0], HEIGHT]]);
+        strip
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// They meet without a gap, and none has more than a few points.
+    #[test]
+    fn the_strips_make_up_the_whole_area() {
+        for points in [2, 8, 9, 10, 17, 288] {
+            let line: Vec<[f32; 2]> = (0..points).map(|i| [i as f32, (i % 7) as f32]).collect();
+            let strips: Vec<_> = strips(&line).collect();
+            let tops: Vec<_> = strips.iter().map(|strip| &strip[..strip.len() - 2]).collect();
+            assert!(tops.iter().all(|top| (2..=9).contains(&top.len())), "{points}");
+            assert!(tops.windows(2).all(|two| two[0].last() == two[1].first()), "{points}");
+            let again: Vec<_> = tops.iter().flat_map(|top| &top[1..]).copied().collect();
+            assert_eq!((tops[0][0], &again[..]), (line[0], &line[1..]));
+            for (strip, top) in strips.iter().zip(&tops) {
+                assert_eq!(strip[top.len()..], [[top[top.len() - 1][0], HEIGHT], [top[0][0], HEIGHT]]);
+            }
+        }
+        assert_eq!(strips(&[[0.0, 0.0]]).count(), 0);
+    }
 }

@@ -1,21 +1,25 @@
 //! The favorite pages, and their order.
 
-use crate::hub::Hub;
-use crate::metrics::{AtmosChangesRow, Metric, Turn, Value};
-use crate::state::AppState;
-use crate::state::toasts::{STARRED, Toast};
+use atmos_metrics::Hub;
+use atmos_metrics::view::{Call, Place};
+use serde_json::Value as Json;
 
-/// The pages that list the favorites would only lead to themselves.
-pub fn can_be_favorite(hub: Hub) -> bool {
-    !matches!(hub, Hub::Home | Hub::Favorites)
-}
+use super::AppState;
+use super::toasts::Toast;
+use crate::feed::{Finished, Work};
+
+/// The setting with the favorites, by their names in the order to list them.
+const FAVORITES: &str = "atmos.favorites";
 
 impl AppState {
     /// The favorite pages, in their order.
     pub fn starred(&self) -> Vec<Hub> {
-        let slugs = self.metrics.text(Metric::AtmosFavorites).unwrap_or_default();
         // A later Atmos may have others.
-        slugs.split(' ').filter_map(Hub::from_slug).filter(|&hub| can_be_favorite(hub)).collect()
+        let known = |slug: &str| Hub::from_slug(slug).filter(|hub| hub.can_be_favorite());
+        match self.feed.setting(FAVORITES).and_then(Json::as_str) {
+            Some(asked) => asked.split(' ').filter_map(known).collect(),
+            None => self.feed.frame().favorites.iter().filter_map(|slug| known(slug)).collect(),
+        }
     }
 
     pub fn is_starred(&self, hub: Hub) -> bool {
@@ -24,7 +28,7 @@ impl AppState {
 
     fn star(&mut self, all: &[Hub]) {
         let slugs: Vec<_> = all.iter().map(|hub| hub.slug()).collect();
-        self.metrics.set(Metric::AtmosFavorites, Value::Text(slugs.join(" ")));
+        self.run(&Call::set(FAVORITES, slugs.join(" ")));
     }
 
     /// The favorites to list. On their own page, one that was just taken off stays until the page is
@@ -38,7 +42,8 @@ impl AppState {
     pub fn toggle_favorite(&mut self, hub: Hub) {
         self.tips.on = None;
         // What it says may not be so any more.
-        self.toasts.all.retain(|toast| toast.key != STARRED);
+        self.toasts.all.retain(|toast| toast.key != FAVORITES);
+        self.starring = None;
         if self.active_hub == Hub::Favorites {
             self.page.listed = self.favorites();
         }
@@ -83,7 +88,7 @@ impl AppState {
 
     /// Ctrl+D, as in browsers. False for a page that can't be a favorite.
     pub fn star_page(&mut self) -> bool {
-        let can = can_be_favorite(self.active_hub);
+        let can = self.active_hub.can_be_favorite();
         if can && !self.alone() {
             self.page.told_star = true;
             self.toggle_favorite(self.active_hub);
@@ -92,29 +97,31 @@ impl AppState {
     }
 
     /// From a menu. The star of the open page shows it, and those on the page of the favorites. Of any other
-    /// page nothing would.
+    /// page nothing would, so that is told once it is done.
     pub fn star_from_afar(&mut self, hub: Hub) {
         if hub == self.active_hub {
             self.star_page();
             return;
         }
         self.toggle_favorite(hub);
-        if self.active_hub == Hub::Favorites {
-            return;
-        }
-        let text = if self.is_starred(hub) { "Added to Favorites" } else { "Removed from Favorites" };
-        self.toasts.all.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
+        self.starring = Some(hub).filter(|_| self.active_hub != Hub::Favorites);
     }
 
-    /// Undoes what [`AppState::star_from_afar`] did last, which is the last change of the favorites. That may be
-    /// undone already.
-    pub fn unstar_from_afar(&mut self) {
-        self.toasts.all.retain(|toast| toast.key != STARRED);
-        let favorites = Metric::AtmosFavorites.name();
-        let mut changes = self.metrics.table::<AtmosChangesRow>().into_iter();
-        let last = changes.find(|change| change.name == favorites);
-        if let Some(last) = last.filter(|change| change.undo == Some(true)) {
-            self.metrics.turn(Turn::Undo, &last);
-        }
+    /// Tells of a page that was made a favorite from afar, with a way back. Which page it was is known. That it was
+    /// the wrong one may not have been. Says whether this was that.
+    pub(super) fn tell_starred(&mut self, over: &Finished) -> bool {
+        let (Work::Done(outcome), true) = (&over.work, over.call.key == FAVORITES) else { return false };
+        let Some(hub) = self.starring.take() else { return true };
+        let text = if self.is_starred(hub) { "Added to Favorites" } else { "Removed from Favorites" };
+        self.toast(Toast {
+            key: FAVORITES.into(),
+            at: Place::from(hub),
+            of: hub.label().into(),
+            text: text.into(),
+            failed: false,
+            back: outcome.back.clone(),
+            until: None,
+        });
+        true
     }
 }

@@ -2,10 +2,10 @@
 
 use std::hash::{Hash, Hasher};
 
+use atmos_metrics::view::Colors;
 use rune::color::hex;
 
 use super::color::{Lch, lch};
-use crate::metrics::AppearanceThemesRow;
 
 /// What a theme says about its look.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -31,10 +31,10 @@ impl Default for Palette {
 }
 
 impl Palette {
-    /// The one of an installed theme.
-    pub fn of(theme: &AppearanceThemesRow) -> Palette {
+    /// The one of a theme that atmosd tells of.
+    pub fn of(theme: &Colors) -> Palette {
         let colors = [("background", &theme.background), ("foreground", &theme.foreground), ("accent", &theme.accent)];
-        Palette::from(colors.iter().filter_map(|(name, value)| Some((*name, value.as_deref()?))))
+        Palette::from(colors.iter().map(|(name, value)| (*name, value.as_str())))
     }
 
     /// From the names and values of a `colors.toml`. What it leaves out stays as in the default,

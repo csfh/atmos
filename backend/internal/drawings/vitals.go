@@ -33,7 +33,7 @@ func processor(m machine.Machine) Vital {
 	}
 	return Vital{
 		Label: "Processor", Value: read(m, "cpu.usage"), Captions: captions(m, "cpu.usage", append(says, load)...),
-		Recent: &Recent{Label: "Recent processor usage", Samples: m.Recent["cpu.usage"]},
+		Recent: recently("Recent processor usage", m.Recent["cpu.usage"]),
 	}
 }
 
@@ -43,7 +43,7 @@ func memoryInUse(m machine.Machine) Vital {
 	return Vital{
 		Label: "Memory", Value: read(m, "memory.usage"),
 		Captions: captions(m, "memory.usage", shown(m, "memory.used")+" "+total, total),
-		Meter:    &Meter{Label: "Memory in use", Level: share(m, "memory.usage")},
+		Meter:    &view.Meter{Label: "Memory in use", Level: share(m, "memory.usage")},
 	}
 }
 
@@ -76,11 +76,16 @@ func third(m machine.Machine, home bool) Vital {
 func battery(m machine.Machine) Vital {
 	return Vital{
 		Label: "Battery", Value: read(m, "battery.charge"), Captions: captions(m, "battery.charge", charging(m)...),
-		Meter: &Meter{
-			Label: "Battery charge", Level: share(m, "battery.charge"), Charge: true,
-			Draining: m.Is("battery.state", "Discharging"),
-		},
+		Meter: Charge(m),
 		Leads: &view.Place{Page: "power"},
+	}
+}
+
+// Charge is how full the battery is.
+func Charge(m machine.Machine) *view.Meter {
+	return &view.Meter{
+		Label: "Battery charge", Level: share(m, "battery.charge"), Charge: true,
+		Draining: m.Is("battery.state", "Discharging"),
 	}
 }
 
@@ -125,7 +130,7 @@ func room(disk metric.Row) Vital {
 	return Vital{
 		Label: "Disk space", Value: Said{Says: words.Storage(disk.Number("free"))},
 		Captions: []string{"Free of " + words.Whole(words.Storage(size))},
-		Meter:    &Meter{Label: "Disk space in use", Level: disk.Number("used") / size},
+		Meter:    &view.Meter{Label: "Disk space in use", Level: disk.Number("used") / size},
 		Leads:    &view.Place{Page: "disks"},
 	}
 }

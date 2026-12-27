@@ -8,18 +8,11 @@ use rune::{El, Side, Tx, icon, row};
 use super::progress::Progress;
 use super::values::{value_box, value_text};
 use super::words_row;
-use crate::phrases::mid_sentence;
 use crate::state::AppState;
 use crate::ui::icons;
-use crate::ui::kit::buttons::Pressed;
 use crate::ui::kit::editing::{copied_value, copyable};
 use crate::ui::kit::tips::{TIP_DELAY, tipped};
-use crate::ui::kit::{Ringed, Ui};
-
-/// The button that copies the value of this row, for whoever hears it.
-pub(super) fn copy_of(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
-    copy_button(u, key, [&format!("Copy {}", mid_sentence(label)), &format!("{label} copied")], hint, (value, false))
-}
+use crate::ui::kit::{Pressed, Ringed, Ui};
 
 /// How long a password or key can be pasted after it was copied, as long as Omarchy keeps a code from a notification.
 const KEPT: Duration = Duration::from_secs(60);
@@ -70,10 +63,10 @@ pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, (v
 }
 
 /// `value_row` for what is of use elsewhere, with a button to copy it. The button comes first, so
-/// that the values of all rows end at the same edge.
-pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str) -> El {
+/// that the values of all rows end at the same edge. `copying` is what it is called.
+pub fn copied_row(u: &Ui, key: &str, label: &str, hint: &str, value: &str, copying: &str) -> El {
     let p = u.p;
-    let button = copy_of(u, key, label, hint, value);
+    let button = copy_button(u, key, [copying, &format!("{label} copied")], hint, (value, false));
     let words = copyable(p, &format!("{key} value"), value, value_text(u, key, (value, ""), true, ""));
     let words = value_box(words).max_w(350.0);
     let control = row().key("control").gap(space::S1).center_y().min_w(0.0).shrink().instant_changes();

@@ -249,17 +249,10 @@ func joinFound(lists ...[]found) []found {
 // result is a found thing as the window draws it: what it is called, what it is, and where it leads.
 func result(m machine.Machine, f found, query string) view.Result {
 	r := view.Result{Label: f.name(), Kind: f.kind(), Group: groupOf(f.kind()), Page: f.page, Section: f.section}
-	r.Place = view.Place{Page: f.page, Key: f.key}
-	if f.isThing {
-		r.Place.Entry = f.thing.row
-	}
-	if f.isPage() {
-		r.Place = view.Place{Page: f.page}
-	}
-	r.All = f.isAll()
+	r.At, r.Place, r.All = whereIs(f), leadsTo(m, f, query), f.isAll()
 	switch {
 	case f.isAll():
-		r.Place.Find = query
+		// It is of none in particular.
 	case f.isThing && f.thing.look == "app":
 		r.Mark = view.App(f.thing.of)
 	case f.isThing && f.thing.look == "theme":
@@ -275,6 +268,18 @@ func result(m machine.Machine, f found, query string) view.Result {
 	r.Missing = missingHere(m, f)
 	r.Buttons = buttonsOf(m, f)
 	return r
+}
+
+// whereIs is the page of a found thing and its section, as a page may be called the same as what is on it.
+func whereIs(f found) string {
+	page := pageLabel(f.page)
+	switch {
+	case f.section == "" || f.section == f.name() || f.section == page:
+		return page
+	case f.isService():
+		return f.section // they are in a group that is called like the page
+	}
+	return page + " / " + f.section
 }
 
 // groupOf is the heading that results of a kind are listed under.

@@ -3,11 +3,13 @@
 
 mod call;
 mod calls;
+mod entry;
 mod format;
 #[allow(clippy::too_many_lines, reason = "they have a line for each metric or action")]
 mod generated;
 mod history;
 mod hub;
+mod place;
 mod reading;
 mod scale;
 mod shortcut;

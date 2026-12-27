@@ -14,6 +14,7 @@ type Frame struct {
 	Favorites []string `json:"favorites"`
 	Look      Look     `json:"look"`
 	Kept      Kept     `json:"kept"`
+	Service   Service  `json:"service"`
 }
 
 // Attention is how many things on a page need some, and that in words.
@@ -51,13 +52,12 @@ type Look struct {
 	Contrast bool `json:"contrast,omitempty"`
 }
 
-// Kept is how a window was left, which the next one shows again, and whether history is recorded meanwhile.
+// Kept is how a window was left, which the next one shows again.
 type Kept struct {
 	// Compact is a sidebar with only icons.
 	Compact *bool `json:"compact,omitempty"`
 	// Span is how far back charts go.
 	Span string `json:"span,omitempty"`
 	// Orders are the lists that are sorted another way, each with the place of its order.
-	Orders    map[string]int `json:"orders,omitempty"`
-	Recording *bool          `json:"recording,omitempty"`
+	Orders map[string]int `json:"orders,omitempty"`
 }

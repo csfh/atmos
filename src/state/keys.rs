@@ -1,6 +1,6 @@
 //! The keys that elements go by, for what draws them and for what looks for them.
 
-use crate::hub::Hub;
+use atmos_metrics::Hub;
 
 /// The key of what scrolls on a page.
 pub fn page_key(hub: Hub) -> String {

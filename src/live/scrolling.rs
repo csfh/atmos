@@ -4,10 +4,7 @@ use std::time::Duration;
 
 use rune::Tx;
 
-use crate::hub::Hub;
-use crate::metrics::State;
-use crate::pages;
-use crate::state::{AppState, Followed, Landing, Overlay, Revealed, Ringed, page_key, safe};
+use crate::state::{AppState, Followed, Landing, Overlay, Revealed, Ringed, page_key, result_key, safe};
 use crate::ui::page::with_results;
 
 /// Leaves what has the pointer or the keyboard where it is on the screen as rows come and go above it: a button that was just pressed may have added one there, and the next one must not be
@@ -22,9 +19,9 @@ pub(super) fn steady_page(s: &AppState, had: Option<(String, usize)>, tx: &mut T
     }
 }
 
-/// How many readings of a page are still to come.
-pub(super) fn waiting(s: &AppState, hub: Hub) -> usize {
-    pages::metrics(hub).iter().filter(|m| s.metrics.awaits(**m)).count()
+/// How much of the open page is still to come.
+fn waiting(s: &AppState) -> usize {
+    s.feed.page().map_or(usize::MAX, |page| page.waiting())
 }
 
 /// Keeps the open page in view in the sidebar: when another is opened, and when the list of pages is
@@ -74,8 +71,7 @@ pub(super) fn reveal(s: &mut AppState, tx: &mut Tx) {
 pub(super) fn hold(s: &mut AppState, tx: &mut Tx) {
     // What was pressed with the right button isn't under them anymore.
     (s.menu.context, s.menu.editing) = (None, None);
-    let result =
-        s.searching().then(|| s.found()).and_then(|found| found.get(s.highlighted(&found)).map(pages::Found::row));
+    let result = s.found().get(s.highlighted()).map(result_key);
     if let Some(Overlay::Menu(key)) = &s.overlay {
         tx.scroll_into_view(format!("{key}-trigger"));
         tx.instant();
@@ -89,7 +85,7 @@ pub(super) fn hold(s: &mut AppState, tx: &mut Tx) {
 /// scrolled to again with each reading, until all are there.
 pub(super) fn scroll_on(s: &mut AppState, tx: &mut Tx) {
     let Some(key) = s.scroll.to.clone() else { return };
-    let waiting = waiting(s, s.active_hub);
+    let waiting = waiting(s);
     let [at, most] = s.scroll.at.get();
     if let Some(before) = s.arrival.followed.as_mut().filter(|before| before.key == key) {
         let landed = *before.landed.get_or_insert(at);
@@ -102,7 +98,8 @@ pub(super) fn scroll_on(s: &mut AppState, tx: &mut Tx) {
             return;
         }
     }
-    let is_row = |sought: &String| safe(sought) == key && pages::is_row(s.active_hub, sought);
+    // That of a list is its title.
+    let is_row = |sought: &String| safe(sought) == key && !s.lists().any(|list| list.key == *sought);
     if s.arrival.sought.as_ref().is_some_and(is_row) {
         // With what is around it, not at the edge of the window.
         tx.scroll_center(key.clone());
@@ -131,18 +128,18 @@ pub(super) fn land(s: &mut AppState) -> bool {
         *left -= 1;
         return true;
     }
-    let Some(Landing::At(row, of)) = s.arrival.landing.as_ref().filter(|_| s.arrival.change.is_none()) else {
-        return false;
+    let row = match &s.arrival.landing {
+        Some(Landing::Sought) if s.arrival.place.is_none() => s.arrival.sought.as_deref().map(safe),
+        Some(Landing::At(key)) if waiting(s) == 0 => Some(key.clone()),
+        _ => None,
     };
-    let read = of.iter().all(|m| s.metrics.get(*m).state != State::Pending);
-    if read {
-        if std::mem::take(&mut s.arrival.hasty) {
-            s.arrival.ringed = Some(Ringed::In(row.clone(), 2));
-        }
-        s.arrival.landed = Some((row.clone(), None));
-        s.arrival.landing = Some(Landing::Start);
+    let Some(row) = row else { return false };
+    if std::mem::take(&mut s.arrival.hasty) {
+        s.arrival.ringed = Some(Ringed::In(row.clone(), 2));
     }
-    read
+    s.arrival.landed = Some((row, None));
+    s.arrival.landing = Some(Landing::Start);
+    true
 }
 
 /// Scrolls a page that was gone back to where it was left. Until its readings are there it may be
@@ -150,7 +147,7 @@ pub(super) fn land(s: &mut AppState) -> bool {
 pub(super) fn resume(s: &mut AppState, tx: &mut Tx) {
     let Some(y) = s.scroll.resume else { return };
     let [at, most] = s.scroll.at.get();
-    let waiting = waiting(s, s.active_hub) > 0;
+    let waiting = waiting(s) > 0;
     // Whoever scrolls meanwhile knows better.
     let moved = at > 0.0 && (at - y.min(most)).abs() > 1.0;
     if !moved {

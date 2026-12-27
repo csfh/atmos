@@ -10,12 +10,6 @@ import (
 	"github.com/csfh/atmos/backend/internal/words"
 )
 
-// ofUseElsewhere are the values that are often needed in a terminal or in a report.
-var ofUseElsewhere = []string{
-	"network.address", "network.gateway", "network.dns_servers", "hardware.processor", "hardware.mainboard",
-	"hardware.bios", "drivers.mesa", "system.omarchy", "system.kernel", "accounts.user", "security.ssh_command",
-}
-
 // long is the one value that is a list, and needs the whole width of its row.
 const long = "network.dns_servers"
 
@@ -45,10 +39,8 @@ func (i Item) showSetting(m machine.Machine, out *view.Item) {
 	}
 	switch {
 	case of.Write == nil:
-		out.Value, out.Whole = said, out.Whole && old == ""
-		if slices.Contains(ofUseElsewhere, of.Name) && said != "" {
-			out.Copies, out.Copying = said, "Copy "+words.Within(i.label)
-		}
+		out.Whole = out.Whole && old == ""
+		i.showFact(m, of, said, out)
 	case of.Kind == metric.KindToggle:
 		out.Switch = &view.Switch{On: value == true, Turns: view.Set(of.Name, value != true), Back: view.Set(of.Name, value)}
 	case of.Kind == metric.KindLevel:
@@ -56,7 +48,7 @@ func (i Item) showSetting(m machine.Machine, out *view.Item) {
 		out.Slide, out.Waits = slideOf(m, of, i.label, value.(float64)), waits != "" && old == ""
 		out.Hint = first(old, waits, moot(m, of.Name), out.Hint)
 	case of.Kind == metric.KindChoice:
-		out.Pick = pickOf(of, now)
+		out.Pick = pickOf(of, i.label, now)
 		if other := setElsewhere(of, now); other != "" && old == "" {
 			out.Hint = other
 		}
@@ -85,7 +77,7 @@ func withoutValue(m machine.Machine, now metric.Reading, out *view.Item) {
 		return
 	}
 	// What it would do is of no use then, and would take the room of why it can't.
-	out.Hint = first(words.Remark(now), "The Atmos service sent no value")
+	out.Hint = words.Sentence(first(words.Remark(now), "The Atmos service sent no value"))
 }
 
 // setElsewhere is what to say of a choice that isn't one that is offered, such as another layout that Hyprland has.
@@ -97,7 +89,7 @@ func setElsewhere(of metric.Metric, now metric.Reading) string {
 	return "Set to “" + value + "” outside Atmos."
 }
 
-func pickOf(of metric.Metric, now metric.Reading) *view.Pick {
+func pickOf(of metric.Metric, label string, now metric.Reading) *view.Pick {
 	value, _ := now.Values[""].(string)
 	options := now.Options
 	for _, option := range of.Options {
@@ -105,7 +97,7 @@ func pickOf(of metric.Metric, now metric.Reading) *view.Pick {
 	}
 	return &view.Pick{
 		Now: value, Options: options, Does: view.Set(of.Name, nil), Into: "value", Plain: plain(of.Name, options),
-		Fixed: len(of.Options) > 0,
+		Fixed: len(of.Options) > 0, Find: words.Several(label),
 	}
 }
 
@@ -126,6 +118,8 @@ func soon(of metric.Metric) string {
 	switch {
 	case of.Write == nil:
 		return ""
+	case of.Folder:
+		return "folder"
 	case of.Kind == metric.KindToggle:
 		return "switch"
 	case of.Kind == metric.KindChoice:

@@ -1,25 +1,19 @@
-//! What is asked first: dialogs, their fields, and files to choose.
+//! What is asked first: dialogs, their fields, and files to choose. What a dialog asks, and what there is to say of
+//! what is typed in it, comes from atmosd.
 
-mod accept;
-mod field;
+mod accepting;
+mod fields;
 mod files;
-mod settle;
-#[cfg(test)]
-mod tests;
+mod settling;
 
 use std::collections::BTreeMap;
 
+use atmos_metrics::view::{self, Call, Checked, File, Slide};
 use rune::TextEdit;
 
-pub use field::Field;
-pub use files::{Asks, Chooses};
+pub use fields::field_key;
 
 use super::AppState;
-use super::levels::Lever;
-use crate::metrics::{Action, Call, Metric};
-use crate::pages;
-use crate::phrases::mid_sentence;
-use files::instead_of_picker;
 
 /// What lies over the page.
 #[derive(Clone, Debug)]
@@ -32,14 +26,13 @@ pub enum Overlay {
 /// Asks before something is done, for a confirmation or for what it needs to know.
 #[derive(Clone, Debug)]
 pub struct Dialog {
-    pub title: String,
-    pub body: String,
-    pub fields: Vec<Field>,
-    pub button: String,
-    /// It can't be undone.
-    pub danger: bool,
-    pub target: Target,
+    pub asks: view::Dialog,
+    pub does: Call,
+    /// The slider that a value is typed for.
+    pub slide: Option<Box<Slide>>,
     pub step: Step,
+    /// Accepted before atmosd has said what there is to say of the last letter.
+    accepted: bool,
 }
 
 /// How far a dialog with fields has come. It stays open until what it asked for has worked.
@@ -53,44 +46,7 @@ pub enum Step {
     Sent(String),
     /// Why atmosd didn't do it.
     /// With the name of the field that it is about, if it is about one.
-    Refused(String, Option<&'static str>),
-}
-
-#[derive(Clone, Debug)]
-pub enum Target {
-    /// Runs this with the fields as further arguments.
-    Run(Call),
-    /// Sets this to its only field.
-    Set(Metric),
-    /// The same for one display.
-    Level(Lever),
-}
-
-impl Target {
-    /// The slider that it is the value of.
-    pub fn lever(&self) -> Option<Lever> {
-        match self {
-            Target::Level(lever) => Some(lever.clone()),
-            Target::Set(metric) => metric.range().map(|_| Lever::from(*metric)),
-            Target::Run(_) => None,
-        }
-    }
-}
-
-/// How the title begins of a dialog that changes one thing.
-pub const CHANGE: &str = "Change ";
-
-impl Dialog {
-    /// What it changes, if its title says that.
-    pub fn changes(&self) -> Option<&str> {
-        self.title.strip_prefix(CHANGE)
-    }
-
-    /// Whether the keys asked for are those of a shortcut of the desktop.
-    pub(super) fn is_for_a_shortcut(&self) -> bool {
-        let shortcut = [Action::KeysAddShortcut, Action::KeysChangeShortcut];
-        matches!(&self.target, Target::Run(call) if shortcut.contains(&call.action))
-    }
+    Refused(String, Option<String>),
 }
 
 /// What is typed and chosen before something is done.
@@ -98,45 +54,69 @@ impl Dialog {
 pub struct Form {
     /// The button that the open dialog belongs to, if a menu led to it.
     pub asked_by: Option<String>,
-    /// What the desktop's dialog is open for. There is only one at a time.
-    pub choosing: Option<Chooses>,
-    /// The settings file that is looked at, to say what it would change before it does.
-    pub checking: Option<Call>,
+    /// What the desktop's dialog is open for: the file, and what is done with that. There is only one at a time.
+    pub choosing: Option<(File, Call)>,
     /// Text being typed, by field.
     pub fields: BTreeMap<String, TextEdit>,
     /// The fields of a dialog as they were sent, passwords too, until it has an answer.
     pub sent: Vec<(String, TextEdit)>,
-    /// The reminders that were there when another was asked for.
-    pub reminded: Vec<String>,
-    /// What is said of the thing that the open dialog would replace. It is looked up as its name is
-    /// typed, not later, when the list has the new one.
-    pub replaces: Option<String>,
+}
+
+impl Dialog {
+    /// Whether it waits for the change with this key, or has just heard why that failed.
+    pub fn awaits(&self, key: &str) -> bool {
+        matches!(&self.step, Step::Sent(sent) if sent == key)
+    }
+
+    pub fn is_sent(&self) -> bool {
+        matches!(self.step, Step::Sent(_))
+    }
 }
 
 impl AppState {
-    pub fn ask(&mut self, dialog: Dialog) {
-        for (i, field) in dialog.fields.iter().enumerate() {
-            let mut edit = TextEdit::new(self.now(&dialog.target, field));
-            // Typing replaces what is there, and an arrow key keeps it. Of a search path only a part is changed, and
-            // all of it would be gone with one key.
-            let kept = field.long && edit.text.chars().count() > Field::ONE_LINE;
-            edit.set_selection(if kept { edit.text.len() } else { 0 }, edit.text.len());
-            if field.secret {
-                edit = edit.secure();
-            }
-            edit.focused = i == 0;
-            self.form.fields.insert(field.key(), edit);
-        }
-        self.form.replaces = self.replaced(&dialog);
+    /// Asks this before `does` is done.
+    pub fn ask(&mut self, asks: &view::Dialog, does: &Call) {
+        self.open_dialog(Dialog {
+            asks: asks.clone(),
+            does: does.clone(),
+            slide: None,
+            step: Step::Asking,
+            accepted: false,
+        });
+    }
+
+    /// Asks for the value of a slider, for one that is hard to hit or between its stops.
+    pub fn ask_value(&mut self, slide: &Slide) {
+        let Some(asks) = &slide.asks else { return };
+        self.settle_nudge();
+        self.note_focus(Some(&super::slider_key(slide)));
+        self.open_dialog(Dialog {
+            asks: asks.clone(),
+            does: slide.does.clone(),
+            slide: Some(Box::new(slide.clone())),
+            step: Step::Asking,
+            accepted: false,
+        });
+    }
+
+    fn open_dialog(&mut self, dialog: Dialog) {
+        self.fill_fields(&dialog);
         self.form.asked_by = None;
         self.overlay = Some(Overlay::Dialog(dialog));
+        self.feed.uncheck();
+        self.check_dialog();
+    }
+
+    /// What there is to say of the open dialog, as of the last letter that atmosd has heard of.
+    pub fn checked(&self) -> Option<&Checked> {
+        self.feed.last_checked()
     }
 
     /// Whether a press outside a dialog would lose something: what was typed in it, or the question
     /// it asks. Those want an answer.
     pub fn wants_answer(&self, dialog: &Dialog) -> bool {
-        let typed = |field: &Field| self.typed(&field.key()) != self.now(&dialog.target, field);
-        dialog.fields.is_empty() || dialog.fields.iter().any(typed)
+        let typed = |field: &view::Field| self.typed(&field_key(&field.name)) != field.now;
+        dialog.asks.fields.is_empty() || dialog.asks.fields.iter().any(typed)
     }
 
     /// A press outside what lies over the page closes it, unless it wants an answer.
@@ -149,33 +129,10 @@ impl AppState {
     pub fn dismiss(&mut self) {
         self.form.sent.clear();
         if let Some(Overlay::Dialog(dialog)) = self.overlay.take() {
-            for field in &dialog.fields {
-                self.form.fields.remove(&field.key());
+            for field in &dialog.asks.fields {
+                self.form.fields.remove(&field_key(&field.name));
             }
-            // Under the name of something new no row looks for how it went, so a toast tells it.
-            if let (Step::Sent(key), Target::Run(call)) = (dialog.step, dialog.target)
-                && key != call.key()
-            {
-                self.toasts.left.insert(key, self.active_hub);
-            }
+            self.feed.uncheck();
         }
-    }
-
-    /// Asks for another text.
-    pub fn ask_text(&mut self, metric: Metric, label: &str) {
-        let (title, body) = match metric.is_folder() {
-            // Its label is a sentence already: "Save screenshots in".
-            true => (label.into(), instead_of_picker("the path of a folder, for example `~/Pictures`")),
-            false => (format!("{CHANGE}{}", mid_sentence(label)), pages::hint(metric).into()),
-        };
-        self.ask(Dialog {
-            title,
-            body,
-            fields: vec![Field { optional: pages::may_be_empty(metric), ..Field::titled("value") }],
-            button: "Change".into(),
-            danger: false,
-            target: Target::Set(metric),
-            step: Step::Asking,
-        });
     }
 }

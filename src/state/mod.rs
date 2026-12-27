@@ -1,52 +1,61 @@
 //! What the window remembers, and what pressing something does.
 
 mod appearance;
+mod arrival;
 mod carried;
-mod changes;
+mod charts;
 mod dialogs;
+mod displays;
 mod favorites;
 mod fields;
+mod finishing;
+mod focus;
 mod goal;
 mod keys;
 mod levels;
 mod lists;
 mod menus;
+mod moving;
+mod pressing;
 mod scroll;
 mod search;
 mod sidebar;
-mod span;
+mod still;
 mod tips;
 mod toasts;
-pub mod typed;
 mod views;
 mod visits;
 
-use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::Cell;
+use std::collections::BTreeSet;
 
-pub use appearance::Look;
+use atmos_metrics::Hub;
+
+pub use appearance::{Look, WALLPAPERS};
+pub use arrival::{Arrival, Followed, Landing, Ringed};
 pub use carried::*;
-pub use changes::*;
+pub use charts::Charts;
 pub use dialogs::*;
-pub use favorites::can_be_favorite;
+pub use displays::{Arranged, Held};
+pub use focus::Focus;
 pub use goal::{Goal, NEW};
 pub use keys::*;
-pub use levels::*;
-pub use lists::{Long, Still};
+pub use levels::{Nudged, Picked, slider_key};
+pub use lists::{Long, SEARCHED, is_searched};
 pub use menus::*;
+pub use moving::{MovedRow, moved_to};
+pub use pressing::Staged;
 pub use scroll::{Across, Scroll};
-pub use search::Search;
+pub use search::{Search, result_key};
 pub use sidebar::*;
-pub use span::*;
+pub use still::{Still, row_key, section_key, setting_key};
 pub use tips::Tips;
-pub use toasts::*;
+pub use toasts::{Toast, Toasts};
 pub use views::Views;
-pub use visits::*;
+pub use visits::{Trail, Visit};
 
-use crate::hub::Hub;
+use crate::feed::Feed;
 use crate::memory::Memory;
-use crate::metrics::{Feed, Metric, Offered, Work};
-use crate::pages;
 use crate::theme::Palette;
 
 /// All of it. What is only so while a page is open begins anew with the next one: see [`AppState::open`].
@@ -55,10 +64,8 @@ pub struct AppState {
     pub active_hub: Hub,
     /// What has the window look again after a while.
     pub alarm: crate::alarm::Alarm,
-    /// Pages that are likely to be opened next, which are read until they have been once.
-    pub near: Vec<Hub>,
-    /// Everything atmosd reports, and what it was asked to change.
-    pub metrics: Feed,
+    /// Everything atmosd has said, and what it was asked to do.
+    pub feed: Feed,
     /// How the window looked last, for the next one.
     pub memory: Memory,
     pub views: Views,
@@ -88,10 +95,12 @@ pub struct AppState {
     /// How often the dot at the top has beaten, and when it did last.
     pub beats: u32,
     pub beat_at: f64,
-    /// Since when the microphone is tested, and whether what was said is played by now.
-    pub listening: Option<(f64, bool)>,
+    /// Something under way that says what to do meanwhile.
+    pub staged: Option<Staged>,
     pub look: Look,
     pub toasts: Toasts,
+    /// The page that was just made a favorite, or no longer, from elsewhere.
+    pub starring: Option<Hub>,
     /// What another start of Atmos asked this window for.
     pub goal: Option<Goal>,
     /// The page that Atmos is started anew on, once this window has closed.
@@ -106,8 +115,6 @@ pub struct AppState {
     /// clock. The next frame sets that.
     pub copied: Option<(String, Option<f64>)>,
     pub charts: Charts,
-    /// When what says how long ago something was was last written, on Rune's clock.
-    pub aged: f64,
 }
 
 /// What is known of the open page, and has no other part to be in.
@@ -119,71 +126,16 @@ pub struct Page {
     pub told_star: bool,
     /// Its lists whose room is remembered, by key.
     pub measured: BTreeSet<String>,
-    /// See [`pages::List::entries`].
-    pub made: RefCell<BTreeMap<Metric, pages::Made>>,
-}
-
-/// Where the keyboard is.
-#[derive(Default)]
-pub struct Focus {
-    /// Where the focus last was that can be told, and what was built then. It is one step further
-    /// now at most, and what has it must stay built.
-    pub key: Option<String>,
-    /// How changes went, for the controls to say it as the focus comes back to them. A screen reader
-    /// reads out what changes about the focused control, and that a change is over is announced
-    /// already. So this is brought up to date only once the focus has moved.
-    pub known: BTreeMap<String, Work>,
-    /// The focus is moving, and when `known` is due for that.
-    pub moving: bool,
-    pub known_at: Option<f64>,
 }
 
 impl AppState {
     /// Whether atmosd is gone for longer than a restart takes.
     pub fn alone(&self) -> bool {
-        self.metrics.lost().is_some() && self.gone.is_some_and(|(_, told)| told)
-    }
-
-    /// Takes in how the last window looked.
-    pub fn recall(&mut self, memory: Memory) {
-        self.memory.recall(memory);
-        let missing = self.memory.missing.iter();
-        self.metrics.expect(missing.filter_map(|(name, why)| Some((Metric::from_name(name)?, why.clone()))));
+        self.feed.lost().is_some() && self.gone.is_some_and(|(_, told)| told)
     }
 
     /// Whether the menu with this name is open.
     pub fn shows_menu(&self, menu: &str) -> bool {
         matches!(&self.overlay, Some(Overlay::Menu(of)) if of == menu)
-    }
-
-    /// Remembers where the focus is, or where it is just leaving.
-    pub fn note_focus(&mut self, key: Option<&str>) {
-        self.focus.key = key.map(Into::into);
-        self.long.built = self.long.in_view.clone();
-    }
-
-    /// The metrics to follow: those of the open page, and what a search goes through from the moment
-    /// that somebody is about to type one.
-    pub fn followed_metrics(&self) -> Vec<Metric> {
-        let mut all = pages::metrics(self.active_hub);
-        all.extend(self.near.iter().flat_map(|&hub| pages::metrics(hub)));
-        if self.search.field.focused || self.searching() {
-            all.extend(pages::THINGS);
-        }
-        // Which keys are taken is told as they are typed.
-        if matches!(&self.overlay, Some(Overlay::Dialog(dialog)) if dialog.is_for_a_shortcut()) {
-            all.push(Metric::KeysShortcuts);
-        }
-        all.sort_unstable();
-        all.dedup();
-        all
-    }
-
-    /// What a choice offers, with a readable name for each.
-    pub fn options(&self, metric: Metric) -> Vec<Offered> {
-        match metric.options() {
-            Some(fixed) => fixed.iter().map(|value| Offered::new(*value, pages::option_label(metric, value))).collect(),
-            None => self.metrics.get(metric).options.clone(),
-        }
     }
 }

@@ -3,10 +3,10 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use atmos_metrics::view::Offered;
 use rune::{Key, KeyEvent, Tx};
 
-use super::option_key;
-use crate::metrics::Offered;
+use super::option::option_key;
 use crate::state::AppState;
 
 /// The letter that a key types, if it isn't part of a shortcut.

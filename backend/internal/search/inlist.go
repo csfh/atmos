@@ -29,6 +29,7 @@ func InList(page view.Page, list, query string) view.Sought {
 		out.Rows[of[at]] = append(out.Rows[of[at]], all[at].Key)
 	}
 	out.Count, out.Of, out.Says = len(found), len(all), counted(len(found))
+	out.Keys = onlyKeys(query)
 	if len(found) == 0 {
 		out.Says = noMatch(query)
 		// Who looks for keys mostly wants to know whether they are free.

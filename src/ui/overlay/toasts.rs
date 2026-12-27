@@ -3,14 +3,14 @@
 use rune::tok::space;
 use rune::{El, ScrollSpec, Spring, SpringPair, Transition, col, icon, row, text};
 
-use crate::pages;
-use crate::phrases::{bare, sentence};
-use crate::state::{AppState, STARRED, Toast, page_key, safe};
+use crate::state::{AppState, Toast, page_key, safe};
 use crate::theme::type_;
-use crate::ui::kit::{Pressed, Ui, Weight, button, floating, icon_button, prose, told_whole};
+use crate::ui::kit::{Pressed, Ui, Weight, bare, button, floating, icon_button, prose, told_whole};
 use crate::ui::{LANDING, icons};
 
-/// How things went that were left under way, in the corner of the page.
+/// How high the button is that closes a toast, and how wide.
+const CLOSE: f32 = 24.0;
+
 /// They are where they can be seen, also in a window with `hidden` of its width out of sight.
 pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
     /// The height of a toast but for its lines, that of a line, and the most lines.
@@ -42,60 +42,25 @@ pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
     })
 }
 
+fn key_of(toast: &Toast) -> String {
+    format!("toast {}", safe(&toast.key))
+}
+
 fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
-    const CLOSE: f32 = 24.0;
     let p = u.p;
-    let about = pages::place_of(toast.hub, &toast.key).map_or(toast.hub.label(), |(name, _)| name);
     let (glyph, color) = if toast.failed { (&icons::ALERT, p.danger) } else { (&icons::CHECK, p.ok) };
-    let (key, shown) = (toast.key.clone(), toast.clone());
-    // Which page it was is known. That it was the wrong one may not have been.
-    let undo = toast.key == STARRED;
-    let does = if undo { "Undo" } else { "Show" };
-    let here = toast.hub == u.s.active_hub && !undo;
-    let key_of = |toast: &Toast| format!("toast {}", safe(&toast.key));
-    let toast_key = key_of(toast);
-    // Closed, it leaves the focus to the next one or the page. "Show" leaves it to what it opens.
-    let all = &u.s.toasts.all;
-    let at = all.iter().position(|other| other.key == toast.key).unwrap_or(0);
-    let next = all.get(at + 1).or_else(|| all[..at].last());
-    let after = next.map_or_else(|| page_key(u.s.active_hub), key_of);
-    let said = if toast.failed { sentence(&toast.text) } else { toast.text.clone() };
-    let words = prose(p, &said).font(type_::HINT).color(p.t.text_secondary).wrap().max_lines(lines);
-    let said = bare(&said);
-    let words = told_whole(u, words, &format!("{toast_key} text"), &said, type_::HINT);
     // The buttons are on the line of the title. What it says has all of the width below them.
-    let show = if here { 0.0 } else { rune::text::advance(does, type_::LABEL).ceil() + 2.0 * space::S2 + space::S1 };
-    let taken = show + CLOSE + space::S2;
-    let labels = col()
-        .key("labels")
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        // Everything inside an announcement is announced too, each part by itself. So it is told
-        // here in one piece, and the buttons stay outside.
-        .role(if toast.failed { "alert" } else { "status" })
-        .label(format!("{about}: {said}"))
-        .child(text(about).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden())
-        .child(words.a11y_hidden());
-    let close = icon_button(p, "toast-close", &icons::CLOSE, &format!("Close: {about}"), CLOSE)
-        .focus_return(after.clone())
-        .pressed(move |s: &mut AppState| s.toasts.all.retain(|toast| toast.key != key));
-    let show = (!here).then(|| {
-        let button = button(p, if undo { "toast-undo" } else { "toast-show" }, does, Weight::Quiet, true);
-        let button = button.label(format!("{does}: {about}")).h(CLOSE);
-        match undo {
-            true => button.focus_return(after).pressed(move |s: &mut AppState| s.unstar_from_afar()),
-            false => button.pressed(move |s: &mut AppState| s.follow(&shown)),
-        }
-    });
+    let more = more(u, toast);
+    let shown = |(_, does): &(El, &str)| rune::text::advance(does, type_::LABEL).ceil() + 2.0 * space::S2 + space::S1;
+    let taken = more.as_ref().map_or(0.0, shown) + CLOSE + space::S2;
     // Level with the title, which is not as high as they are.
     let buttons = row().key("buttons").pin(None, Some(space::S2), Some(space::S2), None).gap(space::S1);
-    let buttons = buttons.children(show).child(close);
+    let buttons = buttons.children(more.map(|(button, _)| button)).child(close(u, toast));
     // Up from the edge it sits at, and out the same way.
     let springs = SpringPair::new(Spring::new(0.24, 0.0), Spring::new(0.16, 0.0));
     let rise = Transition::offset(0.0, space::S6).combined(Transition::opacity()).springs(springs);
     let card = row()
-        .key(toast_key)
+        .key(key_of(toast))
         .w(width)
         .padding(space::S3)
         .gap(space::S3)
@@ -105,7 +70,55 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
         .instant_changes()
         .focus_return(LANDING)
         .child(icon(glyph, 16.0).key("glyph").color(color).a11y_hidden())
-        .child(labels)
+        .child(labels(u, toast, taken, lines))
         .child(buttons);
     floating(p, card)
+}
+
+/// What it is about and what it says. The buttons have `taken` this much from the first line.
+fn labels(u: &Ui, toast: &Toast, taken: f32, lines: usize) -> El {
+    let (p, said) = (u.p, bare(&toast.text));
+    let words = prose(p, &toast.text).font(type_::HINT).color(p.t.text_secondary).wrap().max_lines(lines);
+    let words = told_whole(u, words, &format!("{} text", key_of(toast)), &said, type_::HINT);
+    col()
+        .key("labels")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        // Everything inside an announcement is announced too, each part by itself. So it is told
+        // here in one piece, and the buttons stay outside.
+        .role(if toast.failed { "alert" } else { "status" })
+        .label(format!("{}: {said}", toast.of))
+        .child(text(toast.of.as_str()).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden())
+        .child(words.a11y_hidden())
+}
+
+/// The button that takes it back, or shows what it is about on another page, and what it says.
+fn more(u: &Ui, toast: &Toast) -> Option<(El, &'static str)> {
+    let (own, undo) = (toast.clone(), toast.back.is_some());
+    let does = if undo { "Undo" } else { "Show" };
+    let quiet = |key| button(u.p, key, does, Weight::Quiet, true).label(format!("{does}: {}", toast.of)).h(CLOSE);
+    let button = match undo {
+        true => quiet("toast-undo").focus_return(after(u, toast)).pressed(move |s: &mut AppState| s.undo_told(&own)),
+        // It leaves the focus to what it opens.
+        false if toast.page() != u.s.active_hub => {
+            quiet("toast-show").pressed(move |s: &mut AppState| s.follow(&own))
+        }
+        false => return None,
+    };
+    Some((button, does))
+}
+
+fn close(u: &Ui, toast: &Toast) -> El {
+    let key = toast.key.clone();
+    icon_button(u.p, "toast-close", &icons::CLOSE, &format!("Close: {}", toast.of), CLOSE)
+        .focus_return(after(u, toast))
+        .pressed(move |s: &mut AppState| s.toasts.all.retain(|toast| toast.key != key))
+}
+
+/// What has the focus once a toast is closed: the next one, or the page.
+fn after(u: &Ui, toast: &Toast) -> String {
+    let all = &u.s.toasts.all;
+    let at = all.iter().position(|other| other.key == toast.key).unwrap_or(0);
+    all.get(at + 1).or_else(|| all[..at].last()).map_or_else(|| page_key(u.s.active_hub), key_of)
 }

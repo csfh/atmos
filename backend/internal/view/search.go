@@ -12,6 +12,8 @@ type Result struct {
 	// Page is the slug of the page it is on, and Section the title of the section it is in, if it has one.
 	Page    string `json:"page"`
 	Section string `json:"section,omitempty"`
+	// At is where that is, in words: "Sound / Volume".
+	At string `json:"at"`
 	// Place is where it leads: the page, the setting or row on it, and what to search for there.
 	Place Place `json:"place"`
 	// Mark is what it is known by beside its name: an app by its icon, a theme by its slug, or else the page it is on

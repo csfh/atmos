@@ -1,7 +1,7 @@
 package mcp
 
 const instructions = `Reads and changes the settings of this Omarchy desktop, as the Atmos window does.
-Call list to see the names, then read or set. What there can be several of, such as displays, webcams and USB devices, is in a table: read that, then use run with an action.
+Call list with what it is about to see the names, then read or set. What there can be several of, such as displays, webcams and USB devices, is in a table: read that, then use run with an action.
 Everything that is changed is in changes. undo takes the last change back, and redo makes it again.
 Some readings are private, such as environment variables, which may hold passwords: read them only if the task needs it. Ask the user before an action that isn't remembered, as nothing can undo it, and before any change to security, accounts or other agents.`
 
@@ -20,13 +20,27 @@ type tool struct {
 var tools = []tool{
 	{
 		name: "list", reads: true, call: list,
-		about: "List all settings and readings with their kind, limits and options, and whether set can change them, and all actions with what they take. Choices without options here have them in what read answers. An action that is remembered is in changes, and one with a table is for the rows of that.",
-		takes: map[string]any{"starts_with": about("string", "Only names that start so, such as windows.")},
+		about: "List all settings and readings with their kind, limits and options, what the window calls them, and whether set can change them, and all actions with what they take. Choices without options here have them in what read answers. An action that is remembered is in changes, and one with a table is for the rows of that.",
+		takes: map[string]any{"about": about("string", "Only what has a name that begins so, such as windows., or what a search finds for these words, such as night light.")},
 	},
 	{
 		name: "read", reads: true, call: asks("metrics.get", map[string]string{"names": "names"}),
 		about: "Read settings, readings and tables by name. One that is unavailable has the reason, and in mend the action that would help, if there is one.",
 		needs: []string{"names"}, takes: map[string]any{"names": map[string]any{"type": "array", "items": word}},
+	},
+	{
+		name: "pages", reads: true, call: asks("pages.list", nil),
+		about: "List the pages of the window, with what each is about.",
+	},
+	{
+		name: "page", reads: true, call: asks("pages.get", map[string]string{"key": "page"}),
+		about: "Read a page as the window shows it: its settings and lists in words, with what is wrong, why something can't be changed now, and what each button does.",
+		needs: []string{"page"}, takes: map[string]any{"page": about("string", "The slug of a page, such as sound.")},
+	},
+	{
+		name: "search", reads: true, call: asks("search", map[string]string{"key": "words"}),
+		about: "Search as the window does: for pages, settings, and the things of this machine, such as apps, services, devices and shortcuts. Each result has its place: the page, and the key of the setting or list there.",
+		needs: []string{"words"}, takes: map[string]any{"words": word},
 	},
 	{
 		name: "history", reads: true, call: history,
@@ -81,7 +95,11 @@ func about(kind, what string) map[string]any {
 
 // shown is the tool as the protocol has it.
 func (t tool) shown() map[string]any {
-	schema := map[string]any{"type": "object", "properties": t.takes}
+	takes := t.takes
+	if takes == nil {
+		takes = map[string]any{}
+	}
+	schema := map[string]any{"type": "object", "properties": takes}
 	if t.needs != nil {
 		schema["required"] = t.needs
 	}

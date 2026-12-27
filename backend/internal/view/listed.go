@@ -15,7 +15,12 @@ type Listed struct {
 	Holds  string   `json:"holds,omitempty"`
 	Orders []string `json:"orders,omitempty"`
 	Heads  *Heads   `json:"heads,omitempty"`
-	Long   bool     `json:"long,omitempty"`
+	// Long is one that has thousands, always in the order of their names.
+	Long bool `json:"long,omitempty"`
+	// Restless is one whose rows change places every few seconds.
+	Restless bool `json:"restless,omitempty"`
+	// Cards is one whose rows have settings of their own, each the same.
+	Cards bool `json:"cards,omitempty"`
 }
 
 // Heads are what the rows of a list are, and what is in the columns beside them.

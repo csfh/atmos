@@ -5,6 +5,11 @@ use rune::TextEdit;
 use super::AppState;
 
 impl AppState {
+    /// Whether the keyboard is in a text.
+    pub fn typing(&self) -> bool {
+        self.search.field.focused || self.form.fields.values().any(|edit| edit.focused)
+    }
+
     /// The text typed so far into the field with this key.
     pub fn typed(&self, key: &str) -> &str {
         self.form.fields.get(key).map_or("", |edit| edit.text.as_str())

@@ -2,6 +2,7 @@ package drawings
 
 import (
 	"github.com/csfh/atmos/backend/internal/machine"
+	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/view"
 	"github.com/csfh/atmos/backend/internal/words"
 )
@@ -13,17 +14,10 @@ type Swatches struct {
 	Hint    string `json:"hint"`
 	Reading bool   `json:"reading,omitempty"`
 	// None is why there is nothing to choose.
-	None   string   `json:"none,omitempty"`
-	Colors []Swatch `json:"colors"`
-}
-
-// Swatch is one of them.
-type Swatch struct {
-	Name  string    `json:"name"`
-	Value string    `json:"value"`
-	Color string    `json:"color"`
-	On    bool      `json:"on,omitempty"`
-	Does  view.Call `json:"does"`
+	None string     `json:"none,omitempty"`
+	Pick *view.Pick `json:"pick,omitempty"`
+	// Colors are those of its options, by their values.
+	Colors map[string]string `json:"colors,omitempty"`
 }
 
 // accents are those of GNOME, which apps draw in these.
@@ -52,11 +46,12 @@ func Accents(m machine.Machine) any {
 		out.None = words.Remark(m.Reading(setting))
 		return out
 	}
+	out.Pick = &view.Pick{Label: out.Label, Now: now, Does: view.Set(setting, nil), Into: "value", Fixed: true}
+	out.Colors = map[string]string{}
 	for _, accent := range accents {
 		value, color := accent[0], accent[1]
-		out.Colors = append(out.Colors, Swatch{
-			Name: words.Option(setting, value), Value: value, Color: color, On: value == now, Does: view.Set(setting, value),
-		})
+		out.Pick.Options = append(out.Pick.Options, metric.Option{Value: value, Label: words.Option(setting, value)})
+		out.Colors[value] = color
 	}
 	return out
 }

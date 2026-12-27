@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,6 +34,9 @@ func TestToolsAskAtmosd(t *testing.T) {
 		{"undo", `{"id":"4"}`, `changes.undo {"key":"4"}`, "fine"},
 		{"redo", `{"id":"4"}`, `changes.redo {"key":"4"}`, "fine"},
 		{"keep", `{}`, `changes.keep {}`, "fine"},
+		{"pages", `{}`, `pages.list {}`, "fine"},
+		{"page", `{"page":"sound"}`, `pages.get {"key":"sound"}`, "fine"},
+		{"search", `{"words":"night light"}`, `search {"key":"night light"}`, "fine"},
 		{"read", `{}`, "", "read needs names"},
 		{"set", `{"name":"windows.border"}`, "", "set needs value"},
 		{"run", `{}`, "", "run needs action"},
@@ -66,31 +68,31 @@ func overTheSocket(t *testing.T, v any) any {
 	return wire.Plain(out)
 }
 
-func TestTheListHasEverything(t *testing.T) {
-	ask := func(string, map[string]any) (any, error) {
-		return overTheSocket(t, metric.Catalogue(metric.All())), nil
+// The columns of a table are left out, and all else stays.
+func TestTheListIsShort(t *testing.T) {
+	var asked any
+	ask := func(_ string, with map[string]any) (any, error) {
+		asked = with["key"]
+		return overTheSocket(t, metric.Catalogue(metric.All(), metric.Actions())), nil
 	}
-	names := func(start, kind string) (all []string) {
-		out, err := call("list", given{"starts_with": start}, ask)
-		if err != nil {
-			t.Fatal(err)
+	out, err := call("list", given{"about": "dock"}, ask)
+	if err != nil || asked != "dock" {
+		t.Fatal(asked, err)
+	}
+	all := out.(map[string]any)
+	if len(all["metrics"].([]any)) != len(metric.All()) || len(all["actions"].([]any)) != len(metric.Actions()) {
+		t.Error("something is missing")
+	}
+	for _, row := range all["metrics"].([]any) {
+		if row.(map[string]any)["columns"] != nil {
+			t.Errorf("%v has its columns", row)
 		}
-		for _, row := range out.(map[string]any)[kind].([]any) {
-			all = append(all, row.(map[string]any)["name"].(string))
-		}
-		return all
 	}
-	for _, m := range metric.All() {
-		if !slices.Contains(names(m.Name, "metrics"), m.Name) {
-			t.Errorf("no %s", m.Name)
-		}
-	}
-	if some, all := names("dock.", "actions"), names("", "actions"); len(all) != len(metric.Actions()) || !slices.Equal(some, []string{"dock.move", "dock.pin", "dock.unpin"}) {
-		t.Errorf("%d actions, and of the dock %q", len(all), some)
-	}
-	tables := names("", "metrics")
+}
+
+func TestActionsAreForTablesThatThereAre(t *testing.T) {
 	for _, a := range metric.Actions() {
-		if a.Table != "" && !slices.Contains(tables, a.Table) {
+		if _, ok := metric.Named(a.Table); a.Table != "" && !ok {
 			t.Errorf("%s is for the rows of %s, which there is not", a.Name, a.Table)
 		}
 	}

@@ -1,18 +1,23 @@
 //! The sidebar with the pages, as a list or folded to icons.
 
+mod attention;
+mod enter;
+mod field;
+mod pages;
+mod rail;
+mod result;
+mod results;
+
 use rune::tok::space;
-use rune::{El, ScrollSpec, Side, col, icon, row, text};
+use rune::{El, ScrollSpec, Side, col, text};
 
 use super::kit::{self, Pressed, TIP_DELAY, Ui, tipped_with};
-use super::{BAR, RAIL, icons};
+use super::{RAIL, icons};
 use crate::state::{AppState, Pages};
 use crate::theme::{Paint, type_};
 
-mod field;
-mod hubs;
-mod results;
-
-pub(super) use hubs::trouble_count;
+pub(super) use attention::trouble_count;
+pub use enter::enter;
 
 /// The button that folds the sidebar to icons, and opens it again.
 pub(super) fn fold(u: &Ui) -> El {
@@ -26,41 +31,17 @@ pub(super) fn fold(u: &Ui) -> El {
             s.fold_sidebar();
             s.note_focus(Some(KEY));
         });
-    tipped_with(u, button, KEY, word, crate::pages::Shortcut::Sidebar.keys(), (Side::Bottom, TIP_DELAY))
+    tipped_with(u, button, KEY, word, atmos_metrics::Shortcut::Sidebar.keys(), (Side::Bottom, TIP_DELAY))
 }
 
 pub(super) fn sidebar(u: &Ui, width: f32) -> El {
-    let (s, p) = (u.s, u.p);
-    let (folded, room) = (width <= RAIL, width - results::BESIDE);
-    let list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
+    let (s, p, folded) = (u.s, u.p, width <= RAIL);
     let listed = !s.searching() || folded;
-    let list_at = u.cx.layout_with("nav-scroll", |[_, y, _, h]| (y, h));
-    s.sidebar.height.set(list_at.map(|(_, h)| h));
-    let open = u.cx.layout_with(&format!("nav-{}", s.active_hub.slug()), |[_, y, _, h]| (y, y + h));
-    s.sidebar.row.set(list_at.zip(open).map(|((top, _), (from, to))| (from - top, to - top)));
-    s.sidebar.shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
-    let list = if listed { hubs::all(u, list, (folded, room)) } else { results::all(u, list, width, room) };
-
-    let mut bar = col().key("sidebar").w(width).h_full().fill(p.sidebar);
-    if folded {
-        bar = bar.child(
-            row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(
-                tipped_with(
-                    u,
-                    hubs::rail_button(p, "search-open", "Search settings", false),
-                    "search-open",
-                    "Search settings",
-                    "/",
-                    (Side::Right, 0.0),
-                )
-                .pressed(AppState::open_search)
-                .child(icon(&icons::SEARCH, 18.0).key("icon").color(p.t.text_secondary).group_color(p.t.text)),
-            ),
-        );
-    } else {
-        bar = bar.child(field::search_field(u));
-    }
-    bar.child(
+    note(u, listed, folded);
+    let list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
+    let list = if listed { pages::all(u, list, folded) } else { results::all(u, list, width) };
+    let search = if folded { rail::search_button(u) } else { field::search_field(u) };
+    col().key("sidebar").w(width).h_full().fill(p.sidebar).child(search).child(
         col()
             .key("nav-scroll")
             .grow(1.0)
@@ -77,6 +58,17 @@ pub(super) fn sidebar(u: &Ui, width: f32) -> El {
     )
 }
 
+/// Notes where the open page is in the list, to keep it in sight.
+fn note(u: &Ui, listed: bool, folded: bool) {
+    let sidebar = &u.s.sidebar;
+    let list = u.cx.layout_with("nav-scroll", |[_, y, _, h]| (y, h));
+    sidebar.height.set(list.map(|(_, h)| h));
+    let open = u.cx.layout_with(&format!("nav-{}", u.s.active_hub.slug()), |[_, y, _, h]| (y, y + h));
+    sidebar.row.set(list.zip(open).map(|((top, _), (from, to))| (from - top, to - top)));
+    sidebar.shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
+}
+
+/// The heading of pages, or of results.
 fn group_label(p: Paint, name: &str) -> El {
     text(name).key("group-label").font(type_::CAPTION).color(p.text_tertiary).ml(space::S2).mb(space::S1)
 }

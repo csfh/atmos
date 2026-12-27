@@ -1,15 +1,16 @@
 package metric
 
-// Catalogue describes what a client that wasn't generated from the definitions can read, set and run.
-func Catalogue(all []Metric) map[string]any {
-	metrics, deeds := make([]any, len(all)), []any{}
-	for i, m := range all {
-		metrics[i] = m.describe()
+// Catalogue describes these for a client that wasn't generated from the definitions, by "metrics" and "actions".
+func Catalogue(metrics []Metric, actions []Action) map[string][]map[string]any {
+	// None are an empty list, and not a missing one.
+	out := map[string][]map[string]any{"metrics": {}, "actions": {}}
+	for _, m := range metrics {
+		out["metrics"] = append(out["metrics"], m.describe())
 	}
-	for _, a := range Actions() {
-		deeds = append(deeds, a.describe())
+	for _, a := range actions {
+		out["actions"] = append(out["actions"], a.describe())
 	}
-	return map[string]any{"metrics": metrics, "actions": deeds}
+	return out
 }
 
 func (m Metric) describe() map[string]any {

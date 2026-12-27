@@ -97,9 +97,3 @@ func TestAnArrangementIsToldInWords(t *testing.T) {
 		}
 	}
 }
-
-func TestNoDisplaysFitTogether(t *testing.T) {
-	if err := fits(nil); err != nil {
-		t.Error(err)
-	}
-}

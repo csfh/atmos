@@ -10,7 +10,8 @@ import (
 func (s *session) change(req protocol.Request, do func() (metric.Done, error)) {
 	s.daemon.changing.Go(func() {
 		done, err := do()
-		s.answer(req, done, err)
+		s.open.tell()
+		s.answer(req, s.tellOf(req, done), err)
 	})
 }
 

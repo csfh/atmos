@@ -1,0 +1,1736 @@
+== accessibility
+# Vision and motion
+- setting accessibility.reduce_motion
+  label: Reduce motion
+  hint: Turns off animations in apps that offer it. For the desktop, use Animations on the Windows page.
+  is: reading
+- setting accessibility.high_contrast
+  label: High contrast
+  hint: Stronger text, borders, and outlines in apps that offer it.
+  is: reading
+- setting accessibility.cursor_size
+  label: Cursor size
+  is: reading
+- setting accessibility.zoom
+  label: Zoom
+  hint: Enlarges the screen around the pointer.
+  is: reading
+# Related
+- link open-appearance
+  label: Appearance
+  hint: Theme, wallpaper, colors, app icons, and text.
+  leads: appearance |  |  | 
+- link open-windows
+  label: Windows
+  hint: Gaps, borders, corners, blur, and tiling.
+  leads: windows |  |  | 
+- link open-input
+  label: Input
+  hint: Mouse, touchpad, and keyboard.
+  leads: input |  |  | 
+== accounts
+# Your account
+- setting accounts.full_name
+  label: Full name
+  hint: Asks for your password.
+  is: reading
+- setting accounts.user
+  label: Username
+  is: reading
+- reading accounts.picture
+  label: Picture
+  hint: Shown on the login screen.
+  is: reading
+- button accounts.password
+  label: Password
+  hint: An encrypted system drive gets the same password. Opens in a terminal window, so Atmos never sees it.
+  button: Change -> accounts.password [accounts.password]
+# Git
+- setting accounts.git_name
+  label: Git name
+  hint: Shown on your commits.
+  is: reading
+- setting accounts.git_email
+  label: Git email
+  hint: Shown on your commits.
+  is: reading
+- note note The Compose sequences Sp
+  label: The Compose sequences Space n and Space e type what you set here.
+# Your groups
+- list list accounts.groups
+  is: reading
+  list: {"none":"No groups"}
+  rows: 0
+# Related
+- link open-security
+  label: Security
+  hint: Firewall, remote access, and sign-in methods.
+  leads: security |  |  | 
+== agentic
+# Coding agents
+- note note Connected agents can rea
+  label: Connected agents can read and change all that you can on these pages, also environment variables, reminders, accounts, and security. What needs your password still asks you, and the Changes page lists what they changed and can undo it. They connect through an MCP server, which `atmos mcp` starts.
+- list list agents.installed
+  is: reading
+  list: {"none":"No coding agents are installed","heads":{"rows":"Coding agent","switches":"Connected"}}
+  rows: 0
+# Related
+- link open-defaults
+  label: Defaults
+  hint: Your default browser, terminal, editor, and coding agent.
+  leads: defaults |  |  | 
+- link open-changes
+  label: Changes
+  hint: Everything changed in Atmos, and how to undo it.
+  leads: changes |  |  | 
+== appearance
+# Theme
+- drawing draw themes
+  drawing: themes {"setting":"appearance.theme","label":"Theme","reading":true,"choices":null}
+# More themes
+- button appearance.browse_themes
+  label: Browse themes
+  hint: Opens omarchy.org/themes in your browser.
+  button: Open -> appearance.browse_themes [appearance.browse_themes]
+- button appearance.add_theme
+  label: Add a theme
+  hint: Downloads a theme from its Git address, and applies it. Opens in a terminal window.
+  button: Add -> appearance.add_theme [appearance.add_theme]
+    asks: Add a theme | Downloads a theme from its Git address, and applies it.
+    field: address | Git address | github.com/name/theme long
+- button appearance.update_themes
+  label: Update added themes
+  hint: Gets their latest versions in a terminal window.
+  button: Update -> appearance.update_themes [appearance.update_themes]
+# Wallpaper
+- button appearance.add_wallpaper
+  label: Add a wallpaper
+  hint: Adds a picture or video to the current theme.
+  button: Choose -> appearance.add_wallpaper [appearance.add_wallpaper]
+    file: open [png jpg jpeg webp gif mp4 webm] 
+- setting appearance.wallpaper_intros
+  label: Play intro videos
+  hint: Some wallpapers have one. It plays when you log in or choose the wallpaper or its theme.
+  is: reading
+- drawing draw wallpapers
+  drawing: wallpapers {"setting":"appearance.wallpaper","label":"Wallpaper","reading":true,"below":"Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.","choices":null}
+# Colors
+- setting appearance.dark
+  label: Dark mode
+  hint: Asks apps to use their dark appearance. Changing the theme also sets this.
+  is: reading
+- drawing draw accents
+  drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","reading":true,"colors":null}
+# App icons
+- drawing draw icon-sets
+  drawing: icon-sets {"setting":"appearance.icons","label":"App icons","reading":true,"below":"Original keeps the icons that apps come with. Your own sets are in `~/.config/omarchy/icons`.","choices":null}
+# More icon sets
+- button appearance.add_icon_set
+  label: Add an icon set
+  hint: Downloads an icon set from its Git address, and applies it. Opens in a terminal window.
+  button: Add -> appearance.add_icon_set [appearance.add_icon_set]
+    asks: Add an icon set | Downloads an icon set from its Git address, and applies it.
+    field: address | Git address | github.com/name/icons long
+- button appearance.update_icon_sets
+  label: Update added icon sets
+  hint: Gets their latest versions in a terminal window.
+  button: Update -> appearance.update_icon_sets [appearance.update_icon_sets]
+# Fonts and text
+- setting appearance.font
+  label: Font
+  hint: Used in terminals, the bar, and menus.
+  is: reading
+- setting appearance.text_size
+  label: Text size
+  hint: Used in the bar, menus, terminals, and many apps.
+  is: reading
+# Boot and login
+- button system.boot_colors
+  label: Boot and login screens
+  hint: Applies the theme's colors to them. Asks for your password.
+  button: Apply colors -> system.boot_colors [system.boot_colors]
+# Related
+- link open-accessibility
+  label: Accessibility
+  hint: Motion, contrast, cursor size, and zoom.
+  leads: accessibility |  |  | 
+== applications
+# Startup apps
+- list list apps.startup
+  is: reading
+  list: {"none":"No apps start at login","heads":{"rows":"App","switches":"Starts at login"}}
+  rows: 0
+# Installed apps
+- button apps.add_web
+  label: Add a web app
+  hint: Opens a website in its own window, with the website's icon.
+  button: Add -> apps.add_web [apps.add_web]
+    asks: Add a web app | Opens a website in its own window, with the website's icon.
+    field: name | Name | Wikipedia
+    field: address | Website address | wikipedia.org
+- button apps.add_terminal
+  label: Add a terminal app
+  hint: Runs a command in a terminal window when you open it.
+  button: Add -> apps.add_terminal [apps.add_terminal]
+    asks: Add a terminal app | Runs a command in a terminal window when you open it.
+    field: name | Name | System monitor
+    field: command | Command | btop long
+- list list apps.installed
+  is: reading
+  list: {"none":"No apps","find":"apps","orders":["App","Starts at login"],"heads":{"rows":"App","switches":"Starts at login"}}
+  rows: 0
+== bar
+# Preview
+- drawing draw desktop
+  drawing: desktop {"reading":true,"label":"Preview of the bar, the dock, and the windows","settings":{}}
+# Position and size
+- setting bar.visible
+  label: Show the bar
+  is: reading
+- setting bar.position
+  label: Position
+  is: reading
+- setting bar.background
+  label: Background
+  hint: How much of the wallpaper shows through.
+  is: reading
+- setting bar.height
+  label: Height
+  hint: Used when the bar is at the top or bottom.
+  is: reading
+- setting bar.width
+  label: Width
+  hint: Used when the bar is on the left or right.
+  is: reading
+# Clock
+- setting bar.clock
+  label: Clock format
+  hint: Examples for a Sunday in May at 2:30 in the afternoon.
+  is: reading
+- setting bar.clock_side
+  label: Clock format on a side bar
+  hint: Used when the bar is on the left or right.
+  is: reading
+- setting bar.week_start
+  label: First day of the week
+  hint: In the clock's calendar. Automatic follows your date format.
+  is: reading
+# Weather
+- setting bar.weather_location
+  label: Weather location
+  hint: A city. Leave this empty to detect it from your internet connection.
+  is: reading
+- setting bar.weather_units
+  label: Weather units
+  hint: Automatic uses what is common in the country.
+  is: reading
+# Dock
+- setting dock.visibility
+  label: Show the dock
+  hint: A hidden dock appears when you point at its edge.
+  is: reading
+- setting dock.position
+  label: Dock position
+  is: reading
+- setting dock.background
+  label: Dock background
+  hint: Automatic is clear until a window opens, then glassy.
+  is: reading
+# Apps in the dock
+- list list dock.pinned
+  is: reading
+  list: {"none":"No apps in the dock"}
+  rows: 0
+# Widgets on the bar
+- button bar.add_plugin
+  label: Add a plugin
+  hint: Adds a widget by its Git address. Opens in a terminal window.
+  button: Add -> bar.add_plugin [bar.add_plugin]
+- button bar.update_plugins
+  label: Update added plugins
+  hint: Shows what changes before you confirm. Opens in a terminal window.
+  button: Update -> bar.update_plugins [bar.update_plugins]
+- note note Drag a widget along the 
+  label: Drag a widget along the bar to move it. Dragging it off the bar removes it and its settings.
+- list list bar.widgets
+  is: reading
+  list: {"none":"No widgets","find":"widgets","heads":{"rows":"Widget","switches":"On the bar"}}
+  rows: 0
+# Troubleshooting
+- button bar.restart
+  label: Restart the bar and dock
+  hint: Also restarts notifications and the wallpaper. Your programs keep running.
+  button: Restart -> bar.restart [bar.restart]
+== bluetooth
+# Bluetooth adapter
+- setting bluetooth.powered
+  label: Bluetooth
+  is: reading
+# Paired devices
+- list list bluetooth.devices
+  is: reading
+  list: {"none":"No paired devices"}
+  rows: 0
+# Nearby devices
+- button bluetooth.scan
+  label: Scan for devices
+  hint: Put the device in pairing mode first.
+  button: Scan -> bluetooth.scan [bluetooth.scan]
+- list list bluetooth.nearby
+  is: reading
+  list: {"none":"No new devices nearby"}
+  rows: 0
+# Related
+- link open-sound
+  label: Sound
+  hint: Volume, speakers, and microphones.
+  leads: sound |  |  | 
+- link open-network
+  label: Network
+  hint: Wi-Fi, addresses, DNS, and VPN.
+  leads: network |  |  | 
+== camera
+# Webcams
+- setting camera.connected
+  label: Connected webcam
+  is: reading
+# Picture
+- note note A webcam forgets its set
+  label: A webcam forgets its settings when it is unplugged. Atmos sets them again when it is back.
+- list list camera.controls
+  is: reading
+  list: {"none":"This webcam has no settings"}
+  rows: 0
+# Related
+- link open-capture
+  label: Capture
+  hint: Screenshots, screen recordings, and copying from the screen.
+  leads: capture |  |  | 
+== capture
+# Screenshots
+- button capture.screenshot smart
+  label: Capture part of the screen
+  hint: Drag to select an area, or click a window.
+  button: Capture -> capture.screenshot area=smart [capture.screenshot smart]
+- button capture.screenshot fullscreen
+  label: Capture the whole screen
+  hint: Captures the screen that this window is on.
+  button: Capture -> capture.screenshot area=fullscreen [capture.screenshot fullscreen]
+- setting capture.screenshot_folder
+  label: Save screenshots in
+  is: reading
+- setting capture.screenshot_format
+  label: Screenshot format
+  hint: Other formats keep the original PNG for a minute.
+  is: reading
+# Copy from the screen
+- button capture.text
+  label: Copy text
+  hint: Drag to select an area. The text in it is copied, also from pictures and videos.
+  button: Select -> capture.text [capture.text]
+- button capture.qr
+  label: Scan a QR code
+  hint: Drag to select the code. What it contains is copied, such as a web address.
+  button: Select -> capture.qr [capture.qr]
+- button capture.color
+  label: Pick a color
+  hint: Click anywhere on the screen. The code of that color is copied, such as #89b4fa.
+  button: Pick -> capture.color [capture.color]
+# Clipboard
+- button capture.show_clipboard
+  label: Clipboard history
+  hint: Shows what you copied last. The trash button in that window clears it.
+  button: Show -> capture.show_clipboard [capture.show_clipboard]
+# Screen recordings
+- button capture.record false
+  label: Record part of the screen
+  hint: Drag to select an area, or click a window.
+  button: Record -> capture.record fullscreen=false [capture.record false]
+- button capture.record true
+  label: Record the whole screen
+  hint: Records the screen that this window is on.
+  button: Record -> capture.record fullscreen=true [capture.record true]
+- reading capture.recording
+  label: Recording status
+  is: reading
+- setting capture.recording_sound
+  label: Recording sound
+  hint: Desktop is the sound that your programs play.
+  is: reading
+- setting capture.recording_webcam
+  label: Webcam picture
+  hint: Shown in the bottom right corner of recordings.
+  is: reading
+- setting capture.recording_folder
+  label: Save recordings in
+  is: reading
+- setting capture.recording_format
+  label: Recording format
+  hint: GIFs have no sound, so an MP4 is kept too.
+  is: reading
+# Webcam
+- setting capture.webcam_use
+  label: Programs using the webcam
+  is: reading
+# Screen sharing
+- setting capture.share_rate
+  label: Frame rate
+  hint: Fewer take less of your connection. A change ends what is being shared.
+  is: reading
+- setting capture.remember_share
+  label: Remember what an app may share
+  hint: It can share the same window again without asking. A change ends what is being shared.
+  is: reading
+# Related
+- link open-sound
+  label: Sound
+  hint: Volume, speakers, and microphones.
+  leads: sound |  |  | 
+- link open-camera
+  label: Camera
+  hint: Zoom, focus, exposure, and color of your webcams.
+  leads: camera |  |  | 
+== changes
+# Recent changes
+- list list atmos.changes
+  is: reading
+  list: {"none":"No changes yet","filled":"Settings you change appear here.","find":"changes"}
+  rows: 0
+# Reset
+- button atmos.reset
+  label: Undo all changes
+  hint: Does everything in this list. Your files are copied first.
+  button: Undo all -> atmos.reset [atmos.reset] danger
+    asks: Undo all changes? | Every setting goes back to what it was before Atmos changed it, and saved profiles are removed. History stays.
+- list list atmos.reset_plan
+  is: reading
+  list: {"none":"Nothing to undo","find":"what is undone","holds":"changes"}
+  rows: 0
+== defaults
+# Default apps
+- setting defaults.browser
+  label: Browser
+  is: reading
+- setting defaults.terminal
+  label: Terminal
+  is: reading
+- setting defaults.editor
+  label: Editor
+  is: reading
+- setting defaults.agent
+  label: Coding agent
+  is: reading
+- note note Only installed apps are 
+  label: Only installed apps are listed.
+# Related
+- link open-agentic
+  label: Agentic
+  hint: Choose which coding agents can read and change your settings.
+  leads: agentic |  |  | 
+- link open-applications
+  label: Applications
+  hint: Installed apps, and apps that start at login.
+  leads: applications |  |  | 
+== diagnostics
+# Problems
+- list list diagnostics.problems
+  is: reading
+  list: {"none":"Nothing is wrong","well":true}
+  rows: 0
+# Hardware check
+- note note Checks whether the parts
+  label: Checks whether the parts of this machine have working drivers. Parts that it doesn't have are left out.
+- list list diagnostics.hardware
+  is: reading
+  list: {"none":"Nothing to check","heads":{"rows":"Part","value":"Result"}}
+  rows: 0
+# Diagnostic report
+- button diagnostics.copy
+  label: Copy a report
+  hint: Lists your hardware and any problems, without your name or addresses.
+  button: Copy -> diagnostics.copy [diagnostics.copy]
+- button diagnostics.save
+  label: Save a report
+  hint: Saves the same report as a file.
+  button: Save as -> diagnostics.save [diagnostics.save]
+    file: save [] atmos-report.md
+# Crashed programs
+- note note Crashes in the last 30 d
+  label: Crashes in the last 30 days. Diagnose asks your coding agent for the cause. The switch is for crash notifications.
+- list list diagnostics.crashes
+  is: reading
+  list: {"none":"No programs crashed","find":"programs","orders":["Crashes","Program","Notify"],"heads":{"rows":"Program","value":"Crashes","switches":"Notify"}}
+  rows: 0
+# Related
+- link open-sentinel
+  label: Sentinel
+  hint: Heavy programs, open ports, and anything that needs attention.
+  leads: sentinel |  |  | 
+- link open-system
+  label: System
+  hint: Hostname, time, region, and updates.
+  leads: system |  |  | 
+- link open-tweaks
+  label: Tweaks
+  hint: Kernel and memory settings.
+  leads: tweaks |  |  | 
+== disks
+# Disk space
+- button disks.show_usage
+  label: Disk usage
+  hint: Shows which files and folders take up the most space. Opens in disktree.
+  button: Open -> disks.show_usage [disks.show_usage]
+- list list disks.mounted
+  is: reading
+  list: {"none":"No mounted disks"}
+  rows: 0
+- reading disks.trash
+  label: Trash
+  hint: Takes up space until you empty it.
+  is: reading
+- setting disks.log_size
+  label: System log limit
+  hint: The oldest messages are deleted beyond this. Asks for your password.
+  is: reading
+# Drives
+- list list disks.drives
+  is: reading
+  list: {"none":"No drives"}
+  rows: 0
+# Disk activity
+- setting disk.read
+  label: Read speed
+  is: reading
+- setting disk.written
+  label: Write speed
+  is: reading
+- button disks.speed_test
+  label: Drive speed test
+  hint: Tests the drive that holds your home folder. Takes about 20 seconds.
+  button: Start -> disks.speed_test [disks.speed_test]
+# Related
+- link open-monitor
+  label: Monitor
+  hint: Load, memory, traffic, and temperatures, live and over time.
+  leads: monitor |  |  | 
+- link open-hardware
+  label: Hardware
+  hint: Processor, memory, graphics, and other parts of this machine.
+  leads: hardware |  |  | 
+== displays
+# Connected displays
+- drawing draw arrangement
+  drawing: arrangement {"reading":true,"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":0,"y":0}}
+- list list displays.connected
+  is: reading
+  list: {"none":"No display was found"}
+  rows: 0
+- note note Changes are undone by th
+  label: Changes are undone by themselves unless you keep them, in case the screen goes dark.
+# Brightness and night light
+- setting displays.brightness
+  label: Brightness
+  is: reading
+- setting displays.night_light
+  label: Night light
+  hint: Warms the screen to ease your eyes in the evening.
+  is: reading
+- setting displays.night_light_schedule
+  label: Night light schedule
+  hint: Turns night light on and off at the same time every day.
+  is: reading
+- setting displays.night_light_temperature
+  label: Color temperature
+  hint: Lower values are warmer.
+  is: reading
+# Display hardware
+- note note The same settings as in 
+  label: The same settings as in the menu of the display, sent to it through the cable.
+- list list displays.controls
+  is: reading
+  list: {"none":"No display that takes settings from the machine"}
+  rows: 0
+# Related
+- link open-workspaces
+  label: Workspaces
+  hint: The windows on each workspace, and how to switch between them.
+  leads: workspaces |  |  | 
+- link open-film
+  label: Film
+  hint: HDR, color, and smooth motion, and how videos are played.
+  leads: film |  |  | 
+== drivers
+# Graphics drivers
+- list list hardware.graphics
+  is: reading
+  list: {"none":"No graphics card","heads":{"rows":"Graphics card","value":"Driver"}}
+  rows: 0
+- setting drivers.mesa
+  label: Mesa version
+  hint: Draws 3D graphics on AMD and Intel cards.
+  is: reading
+# Firmware updates
+- button drivers.update_firmware
+  label: Update firmware
+  hint: Checks for new firmware and installs it. Opens in a terminal window.
+  button: Update -> drivers.update_firmware [drivers.update_firmware]
+- list list drivers.firmware
+  is: reading
+  list: {"none":"No firmware updates available","heads":{"rows":"Device","value":"Version"}}
+  rows: 0
+# Related
+- link open-hardware
+  label: Hardware
+  hint: Processor, memory, graphics, and other parts of this machine.
+  leads: hardware |  |  | 
+- link open-graphics
+  label: Graphics
+  hint: Speed, power, fans, and memory of your graphics cards.
+  leads: graphics |  |  | 
+== environment
+# Environment variables
+- button environment.set
+  label: Add a variable
+  hint: Applies to programs you open from now on. Variables you set are listed first.
+  button: Add -> environment.set [environment.set]
+    asks: Add a variable | Applies to programs you open from now on.
+    field: name | Name | EDITOR
+    field: value | Value | nvim long named
+- list list environment.variables
+  is: reading
+  list: {"none":"No variables","find":"variables"}
+  rows: 0
+== favorites
+# Favorite pages
+- drawing draw favorites
+== film
+# Color and motion
+- note note A new color, depth, refr
+  label: A new color, depth, refresh rate, or profile is undone by itself unless you keep it, in case the screen goes dark.
+- list list film.displays
+  is: reading
+  list: {"none":"No display was found"}
+  rows: 0
+# Full-screen videos and games
+- setting film.auto_hdr
+  label: Automatic HDR
+  hint: Switches the display to HDR while something in HDR fills the screen.
+  is: reading
+- setting film.direct_scanout
+  label: Direct scanout
+  hint: Less delay in full screen. Asks you to confirm.
+  is: reading
+# Video player
+- setting film.decoding
+  label: Decode videos with
+  hint: For mpv. The graphics card uses less power.
+  is: reading
+- setting film.audio_languages
+  label: Audio languages
+  hint: For mpv. Language codes, such as en, da. Leave this empty for automatic.
+  is: reading
+- setting film.subtitle_languages
+  label: Subtitle languages
+  hint: For mpv. Language codes, such as en, da. Leave this empty for automatic.
+  is: reading
+# Related
+- link open-displays
+  label: Displays
+  hint: Resolution, scale, brightness, and night light.
+  leads: displays |  |  | 
+- link open-graphics
+  label: Graphics
+  hint: Speed, power, fans, and memory of your graphics cards.
+  leads: graphics |  |  | 
+== graphics
+# Graphics card settings
+- note note A change asks for your p
+  label: A change asks for your password, and stays after a restart.
+- list list graphics.controls
+  is: reading
+  list: {"none":"No graphics card with settings"}
+  rows: 0
+# Shared memory
+- setting graphics.memory_limit
+  label: Shared memory limit
+  hint: For built-in graphics. Asks for your password. Applies after a restart.
+  is: reading
+# Desktop
+- setting graphics.desktop_card
+  label: Card that draws the desktop
+  is: reading
+# Related
+- link open-film
+  label: Film
+  hint: HDR, color, and smooth motion, and how videos are played.
+  leads: film |  |  | 
+- link open-hardware
+  label: Hardware
+  hint: Processor, memory, graphics, and other parts of this machine.
+  leads: hardware |  |  | 
+- link open-drivers
+  label: Drivers
+  hint: Graphics drivers and firmware updates.
+  leads: drivers |  |  | 
+== hardware
+# 
+- drawing draw machine
+  drawing: machine {"model":{"reading":true},"system":{"reading":true}}
+# Main components
+- setting hardware.processor
+  label: Processor
+  is: reading
+- setting hardware.threads
+  label: Processor cores
+  is: reading
+- setting memory.total
+  label: Memory
+  hint: Without what the firmware and graphics reserve.
+  is: reading
+- setting hardware.mainboard
+  label: Mainboard
+  is: reading
+- setting hardware.bios
+  label: Firmware
+  is: reading
+- setting hardware.controller
+  label: Embedded controller
+  hint: Runs the keyboard, the battery, and the fans.
+  is: reading
+- setting hardware.npu
+  label: Neural processor
+  hint: Runs AI models with little power.
+  is: reading
+# Graphics cards
+- list list hardware.graphics
+  is: reading
+  list: {"none":"No graphics card"}
+  rows: 0
+# Memory modules
+- list list hardware.memory
+  is: reading
+  list: {"none":"No memory modules"}
+  rows: 0
+# USB devices
+- note note A change asks for your p
+  label: A change asks for your password.
+- list list hardware.usb
+  is: reading
+  list: {"none":"No USB devices with settings"}
+  rows: 0
+# Thunderbolt devices
+- list list hardware.thunderbolt
+  is: reading
+  list: {"none":"No Thunderbolt device"}
+  rows: 0
+# Related
+- link open-monitor
+  label: Monitor
+  hint: Load, memory, traffic, and temperatures, live and over time.
+  leads: monitor |  |  | 
+- link open-graphics
+  label: Graphics
+  hint: Speed, power, fans, and memory of your graphics cards.
+  leads: graphics |  |  | 
+- link open-drivers
+  label: Drivers
+  hint: Graphics drivers and firmware updates.
+  leads: drivers |  |  | 
+- link open-disks
+  label: Disks
+  hint: Disk space, drives, and drive health.
+  leads: disks |  |  | 
+- link open-system
+  label: System
+  hint: Hostname, time, region, and updates.
+  leads: system |  |  | 
+== home
+# This machine
+- drawing draw overview
+  drawing: overview [{"label":"Processor","value":{"reading":true},"recent":"cpu.usage","leads":{"page":"monitor","key":"chart cpu.usage"}},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0},"leads":{"page":"monitor","key":"chart memory.usage"}},{"label":"","value":{"reading":true}}]
+- drawing draw wellness
+  drawing: wellness {"wrong":null,"says":"Checking for problems","more":"Disks, drives, services, and Hyprland's configuration"}
+# Quick settings
+- drawing draw quick
+  drawing: quick [{"setting":"appearance.dark","label":"Dark mode","reading":true,"says":""},{"setting":"displays.night_light","label":"Night light","reading":true,"says":""},{"setting":"notifications.do_not_disturb","label":"Do Not Disturb","reading":true,"says":""},{"setting":"network.wifi","label":"Wi-Fi","reading":true,"says":""},{"setting":"bluetooth.powered","label":"Bluetooth","reading":true,"says":""},{"setting":"audio.muted","label":"Mute","reading":true,"says":""}]
+# Favorites
+- drawing draw favorites
+== hooks
+# Hook scripts
+- button hooks.add
+  label: Add a script
+  hint: Runs a Bash script when something happens.
+  pick: Choose an event = 
+    option: theme-set | When the theme changes |  -> hooks.add event=theme-set [hooks.add]
+    option: font-set | When the font changes |  -> hooks.add event=font-set [hooks.add]
+    option: post-boot | When the desktop starts |  -> hooks.add event=post-boot [hooks.add]
+    option: post-update | After an Omarchy update |  -> hooks.add event=post-update [hooks.add]
+    option: battery-low | When the battery is low |  -> hooks.add event=battery-low [hooks.add]
+    option: pre-refresh-pacman | When the package sources are reset |  -> hooks.add event=pre-refresh-pacman [hooks.add]
+- button hooks.open_folder
+  label: Scripts folder
+  hint: Each event has a folder in `~/.config/omarchy/hooks`.
+  button: Open -> hooks.open_folder [hooks.open_folder]
+- list list hooks.scripts
+  is: reading
+  list: {"none":"No scripts","find":"scripts","heads":{"rows":"Script","switches":"Runs"}}
+  rows: 0
+== idle
+# When the machine is idle
+- setting idle.stay_awake
+  label: Stay awake
+  hint: Prevents dimming, locking, and suspending while this is on.
+  is: reading
+- setting idle.dim
+  label: Dim the screen after
+  hint: The brightness is restored when you return.
+  is: reading
+- setting idle.screensaver_enabled
+  label: Screensaver
+  is: reading
+- setting idle.screensaver
+  label: Start the screensaver after
+  hint: Counted from your last use of the machine.
+  is: reading
+- setting idle.lock
+  label: Lock the screen after
+  hint: The screen is also locked before suspending.
+  is: reading
+- setting idle.suspend
+  label: Suspend after
+  hint: Waits while an app keeps the machine awake.
+  is: reading
+# Screensaver
+- button idle.show_screensaver
+  label: Start the screensaver now
+  hint: Fills every display, also while Screensaver is off.
+  button: Start -> idle.show_screensaver [idle.show_screensaver]
+- reading idle.screensaver_text
+  label: Screensaver text
+  hint: Opens in your editor.
+  is: reading
+- button idle.draw_screensaver
+  label: Make the text from a picture
+  hint: Takes a PNG or SVG. A custom text goes to the trash.
+  button: Choose -> idle.draw_screensaver [idle.draw_screensaver]
+    file: open [png svg] 
+# System menu
+- setting idle.suspend_in_menu
+  label: Show Suspend in the system menu
+  hint: Adds Suspend to Omarchy's system menu.
+  is: reading
+# Related
+- link open-power
+  label: Power
+  hint: Power profile, battery, and shutting down.
+  leads: power |  |  | 
+== input
+# Pointer
+- setting input.sensitivity
+  label: Pointer speed
+  hint: 0 is the default speed.
+  is: reading
+- setting input.acceleration
+  label: Pointer acceleration
+  hint: Flat ignores how fast you move the mouse.
+  is: reading
+- setting input.natural_scroll
+  label: Natural scrolling
+  hint: Content moves in the same direction as your fingers, like on a phone.
+  is: reading
+- setting input.scroll_factor
+  label: Scroll distance
+  is: reading
+- setting input.left_handed
+  label: Left-handed mouse
+  hint: Swaps the left and right mouse buttons. Asks you to confirm.
+  is: reading
+- setting input.scroll_method
+  label: Scroll with
+  hint: Automatic is the wheel of a mouse, and two fingers on a touchpad.
+  is: reading
+- setting input.scroll_button
+  label: Button to scroll with
+  hint: Hold it and move the pointer.
+  is: reading
+- setting input.middle_click_paste
+  label: Paste with the middle button
+  hint: Pastes the text that you selected last.
+  is: reading
+- setting input.focus
+  label: Active window
+  hint: Which window you type in.
+  is: reading
+- setting input.hide_pointer
+  label: Hide the pointer after
+  hint: When it hasn't moved for this long.
+  is: reading
+# Touchpad
+- setting input.touchpad_natural_scroll
+  label: Natural scrolling on the touchpad
+  is: reading
+- setting input.tap_to_click
+  label: Tap to click
+  hint: A light tap counts as a click.
+  is: reading
+- setting input.disable_while_typing
+  label: Disable touchpad while typing
+  is: reading
+- setting input.touchpad_scroll_factor
+  label: Scroll distance on the touchpad
+  is: reading
+# Keyboard
+- setting input.layout
+  label: Keyboard layout
+  hint: Asks you to confirm a new layout.
+  is: reading
+- setting input.caps_lock
+  label: Caps Lock key
+  hint: Compose turns the next keys you press into an accent or a symbol.
+  is: reading
+- setting input.repeat_delay
+  label: Repeat delay
+  hint: How long to hold a key before it repeats.
+  is: reading
+- setting input.repeat_rate
+  label: Repeat rate
+  hint: How often a held key repeats.
+  is: reading
+- setting input.numlock
+  label: Turn on Num Lock at startup
+  is: reading
+# Connected devices
+- list list input.devices
+  is: reading
+  list: {"none":"No devices"}
+  rows: 0
+# Compose sequences
+- button input.add_compose
+  label: Add a sequence
+  hint: Types a symbol or a line of text. Sequences you add are listed first.
+  button: Add -> input.add_compose [input.add_compose]
+    asks: Add a sequence | Types a symbol or a line of text.
+    field: keys | Keys | Space n
+    field: text | Text | name@example.com
+- note note Press the Compose key fi
+  label: Press the Compose key first, and then the keys shown, one after another.
+- list list input.compose
+  is: reading
+  list: {"none":"No sequences","find":"sequences"}
+  rows: 0
+# Related
+- link open-accessibility
+  label: Accessibility
+  hint: Motion, contrast, cursor size, and zoom.
+  leads: accessibility |  |  | 
+== keybindings
+# Desktop shortcuts
+- button keys.add_shortcut
+  label: Add a shortcut
+  hint: Runs a command. Shortcuts you add are listed first.
+  button: Add -> keys.add_shortcut [keys.add_shortcut]
+    asks: Add a shortcut | Runs a command.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | System monitor
+    field: command | Command | xdg-terminal-exec -e btop long
+- list list keys.shortcuts
+  is: reading
+  list: {"none":"No shortcuts","find":"all shortcuts","holds":"desktop shortcuts"}
+  rows: 0
+# Atmos shortcuts
+- own list own
+== monitor
+# Current usage
+- drawing draw vitals
+  drawing: vitals [{"label":"Processor","value":{"reading":true},"recent":"cpu.usage"},{"label":"Memory","value":{"reading":true},"meter":{"label":"Memory in use","level":0}},{"label":"","value":{"reading":true}}]
+# Processor threads
+- drawing draw threads
+  drawing: threads {"caption":{"reading":true},"threads":null}
+# Memory
+- drawing draw memory
+  drawing: memory {"used":0,"parts":[{"kind":"used","label":"In use","value":{"reading":true}},{"kind":"free","label":"Free","value":{"reading":true}},{"kind":"swap","label":"Swap in use","value":{"reading":true}}]}
+# Usage history
+- drawing draw span
+- note note Lines show the average. 
+  label: Lines show the average. The lighter area reaches up to the highest value.
+- chart chart cpu.usage
+  label: Processor usage
+- chart chart system.load
+  label: System load
+- chart chart memory.usage
+  label: Memory in use
+- chart chart network.received
+  label: Download speed
+- chart chart network.sent
+  label: Upload speed
+- chart chart disk.read
+  label: Disk read speed
+- chart chart disk.written
+  label: Disk write speed
+- chart chart gpu.usage
+  label: Graphics usage
+- chart chart gpu.power
+  label: Graphics power
+- chart chart sensors.temperature
+  label: Temperatures
+- chart chart sensors.fans
+  label: Fans
+- chart chart battery.charge
+  label: Battery level
+# Busiest programs
+- note note A program that keeps one
+  label: A program that keeps one processor thread fully busy shows 100%.
+- list list system.processes
+  is: reading
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  rows: 0
+# Temperature sensors
+- list list sensors.temperature
+  is: reading
+  list: {"none":"No temperature sensors","find":"sensors","orders":["Sensor","Temperature"],"heads":{"rows":"Sensor","value":"Temperature","amount":"Limit"}}
+  rows: 0
+# Fan speeds
+- list list sensors.fans
+  is: reading
+  list: {"none":"No fans"}
+  rows: 0
+# Graphics memory in use
+- list list gpu.memory_used
+  is: reading
+  list: {"none":"No graphics card reports this"}
+  rows: 0
+# History recording
+- setting history.collecting
+  label: Record history in the background
+  hint: Keeps recording while Atmos is closed. Turning this off leaves a gap in the charts.
+  is: reading
+# Related
+- link open-sentinel
+  label: Sentinel
+  hint: Heavy programs, open ports, and anything that needs attention.
+  leads: sentinel |  |  | 
+- link open-hardware
+  label: Hardware
+  hint: Processor, memory, graphics, and other parts of this machine.
+  leads: hardware |  |  | 
+- link open-disks
+  label: Disks
+  hint: Disk space, drives, and drive health.
+  leads: disks |  |  | 
+== network
+# Wi-Fi
+- setting network.wifi
+  label: Wi-Fi
+  is: reading
+- button network.wifi_scan
+  label: Scan for networks
+  hint: Refreshes the list of nearby networks.
+  button: Scan -> network.wifi_scan [network.wifi_scan]
+- list list network.wifi_networks
+  is: reading
+  list: {"none":"No networks nearby"}
+  rows: 0
+- button network.wifi_join
+  label: Connect to another network
+  hint: Use this for a network that hides its name.
+  button: Connect -> network.wifi_join [network.wifi_join]
+    asks: Connect to another network | Use this for a network that hides its name.
+    field: name | Name | 
+    field: password | Password |  secret optional
+# Network connection
+- setting network.connection
+  label: Connection type
+  is: reading
+- setting network.link
+  label: Cable speed
+  is: reading
+- setting network.address
+  label: IP address
+  is: reading
+- setting network.gateway
+  label: Router address
+  is: reading
+- setting network.received
+  label: Download speed
+  is: reading
+- setting network.sent
+  label: Upload speed
+  is: reading
+# DNS
+- setting network.dns
+  label: DNS provider
+  hint: Looks up website addresses. Asks for your password.
+  is: reading
+- setting network.dns_servers
+  label: DNS servers
+  is: reading whole
+- setting network.dns_over_tls
+  label: Encrypt DNS
+  hint: Hides which websites you look up. Asks for your password.
+  is: reading
+# Connection settings
+- list list network.controls
+  is: reading
+  list: {"none":"Not connected to a network"}
+  rows: 0
+# VPN
+- list list network.vpns
+  is: reading
+  list: {"none":"No VPN is set up","heads":{"rows":"Name","switches":"Connected"}}
+  rows: 0
+# Internet speed
+- button network.speed_test
+  label: Speed test
+  hint: Measures your download and upload speed.
+  button: Start -> network.speed_test [network.speed_test]
+# Network adapters
+- list list network.interfaces
+  is: reading
+  list: {"none":"No network adapters"}
+  rows: 0
+# Related
+- link open-bluetooth
+  label: Bluetooth
+  hint: Pair and connect Bluetooth devices.
+  leads: bluetooth |  |  | 
+- link open-security
+  label: Security
+  hint: Firewall, remote access, and sign-in methods.
+  leads: security |  |  | 
+== notifications
+# Notification banners
+- setting notifications.do_not_disturb
+  label: Do Not Disturb
+  hint: Hides notification banners until you turn this off.
+  is: reading
+- button notifications.show_recent
+  label: Show recent notifications
+  hint: Brings back up to 6 from the last 24 hours, including those hidden by Do Not Disturb.
+  button: Show -> notifications.show_recent [notifications.show_recent]
+- button notifications.test
+  label: Send a test banner
+  hint: Shows where notifications appear on the screen.
+  button: Send -> notifications.test [notifications.test]
+- button notifications.clear
+  label: Clear all banners
+  hint: Dismisses every notification on the screen.
+  button: Clear -> notifications.clear [notifications.clear]
+# Reminders
+- button notifications.add_reminder
+  label: Add a reminder
+  hint: Shows a banner, unless Do Not Disturb is on. Logging out or restarting cancels it.
+  button: Add -> notifications.add_reminder [notifications.add_reminder]
+    asks: Add a reminder | Shows a banner, unless Do Not Disturb is on.
+    field: time | Time | 30 min or 14:30
+    field: message | Message | Check the oven optional
+- list list notifications.reminders
+  is: reading
+  list: {"none":"No reminders"}
+  rows: 0
+== omafile
+# Settings file
+- button omafile.save
+  label: Save settings to a file
+  hint: Writes your settings as Markdown, which you can read, keep, and share.
+  button: Save as -> omafile.save [omafile.save]
+    file: save [] omafile.md
+- button omafile.use
+  label: Load settings from a file
+  hint: Shows what would change before replacing your settings.
+  button: Choose -> omafile.use [omafile.use]
+    file: open [md] 
+- note note The file contains no pas
+  label: The file contains no passwords, and can't change settings that need one.
+# Related
+- link open-profiles
+  label: Profiles
+  hint: Saved sets of settings you can switch between.
+  leads: profiles |  |  | 
+- link open-changes
+  label: Changes
+  hint: Everything changed in Atmos, and how to undo it.
+  leads: changes |  |  | 
+== power
+# Performance
+- setting power.profile
+  label: Power profile
+  hint: Balances speed and power use.
+  is: reading
+- setting power.boost
+  label: Processor boost
+  hint: Faster, but warmer and louder. Asks for your password.
+  is: reading
+# Battery
+- setting battery.charge
+  label: Battery level
+  is: reading
+- setting battery.state
+  label: Charging status
+  is: reading
+- setting battery.time_left
+  label: Time remaining
+  is: reading
+- setting battery.charge_limit
+  label: Limit charging
+  hint: Stops charging before the battery is full, which extends its life.
+  is: reading
+# Lock, suspend, and shut down
+- button power.lock
+  label: Lock
+  hint: Locks the screen. Your programs keep running.
+  button: Lock -> power.lock [power.lock]
+- button power.suspend
+  label: Suspend
+  hint: Puts the machine to sleep. Your programs stay open.
+  button: Suspend -> power.suspend [power.suspend]
+- button power.hibernate
+  label: Hibernate
+  hint: Turns the machine off. Your programs are open again when you start it.
+  button: Hibernate -> power.hibernate [power.hibernate]
+- button power.log_out
+  label: Log out
+  hint: Closes your programs. The machine stays on.
+  button: Log out -> power.log_out [power.log_out] danger
+    asks: Log out? | Your programs will be closed. Unsaved work may be lost.
+- button power.restart
+  label: Restart
+  hint: Closes your programs, and starts the machine again.
+  button: Restart -> power.restart [power.restart] danger
+    asks: Restart the machine? | Your programs will be closed. Unsaved work may be lost.
+- button power.firmware
+  label: Restart into firmware settings
+  hint: Opens the BIOS or UEFI settings when the machine starts again.
+  button: Restart -> power.firmware [power.firmware] danger
+    asks: Restart into firmware settings? | Your programs will be closed. Unsaved work may be lost.
+- button power.shut_down
+  label: Shut down
+  hint: Closes your programs, and turns the machine off.
+  button: Shut down -> power.shut_down [power.shut_down] danger
+    asks: Shut down the machine? | Your programs will be closed. Unsaved work may be lost.
+# Hibernation
+- reading power.hibernation_space
+  label: Reserved disk space
+  hint: Hibernating saves your memory here while the machine is off.
+  is: reading
+# Power button
+- setting power.light
+  label: Power light
+  hint: Asks for your password.
+  is: reading
+# Related
+- link open-idle
+  label: Idle
+  hint: Screen dimming, screensaver, locking, and suspending.
+  leads: idle |  |  | 
+== profiles
+# Saved profiles
+- button profiles.save
+  label: Save the current settings
+  hint: Creates a profile from your appearance, windows, bar, input, idle, and default app settings.
+  button: Save -> profiles.save [profiles.save]
+    asks: Save the current settings | Creates a profile from your appearance, windows, bar, input, idle, and default app settings.
+    field: name | Name | Work
+- list list profiles.saved
+  is: reading
+  list: {"none":"No profiles yet"}
+  rows: 0
+- note note Profiles don't include s
+  label: Profiles don't include settings that need your password, such as the firewall.
+# Related
+- link open-omafile
+  label: Omafile
+  hint: Save your settings to a file, or load them from one.
+  leads: omafile |  |  | 
+== security
+# Network access
+- setting security.firewall
+  label: Firewall
+  hint: Blocks incoming connections you haven't allowed. Asks for your password.
+  is: reading
+- button security.set_up_ssh
+  label: Set up SSH
+  hint: Adds a key for signing in, turns off passwords for SSH, and opens the firewall. Opens in a terminal window.
+  button: Set up -> security.set_up_ssh [security.set_up_ssh]
+- setting security.ssh_server
+  label: SSH server
+  hint: Lets other machines sign in to this one. Asks for your password.
+  is: reading
+- setting security.ssh_sign_in
+  label: SSH sign-in method
+  hint: Keys are safer than a password. Set up SSH allows only keys.
+  is: reading
+- setting security.ssh_command
+  label: SSH sign-in command
+  is: reading
+# Sign-in methods
+- reading security.fingerprint
+  label: Fingerprint
+  hint: Approves system changes and unlocks the screen instead of your password.
+  is: reading
+- reading security.key
+  label: Security key
+  hint: Approves system changes instead of your password, but doesn't unlock the screen.
+  is: reading
+# SSH keys
+- setting security.ssh_agent
+  label: SSH agent
+  hint: Can remember the passphrases of your keys. Works everywhere after you log in again.
+  is: reading
+# Administrator access
+- reading security.passwordless_sudo
+  label: Skip password prompts
+  hint: Lets every program you run make system changes for 15 minutes.
+  is: reading
+- reading security.passwordless_docker
+  label: Docker without a password
+  hint: Lets every program you run control the whole machine. Changes apply after a restart.
+  is: reading
+# Startup and encryption
+- setting security.secure_boot
+  label: Secure Boot
+  hint: Lets only signed systems start. You change it in the machine's firmware.
+  is: reading
+- setting security.firmware_level
+  label: Firmware protection
+  hint: How well the firmware protects this machine, as fwupd rates it.
+  is: reading
+- setting security.drive_encryption
+  label: System drive encryption
+  hint: Protects your files if the drive is stolen.
+  is: reading
+- reading security.passwordless_start
+  label: Start without a password
+  hint: Unlocks the system drive by itself. The screen isn't locked after sleep either.
+  is: reading
+# Related
+- link open-sentinel
+  label: Sentinel
+  hint: Heavy programs, open ports, and anything that needs attention.
+  leads: sentinel |  |  | 
+- link open-network
+  label: Network
+  hint: Wi-Fi, addresses, DNS, and VPN.
+  leads: network |  |  | 
+- link open-accounts
+  label: Accounts
+  hint: Your name, picture, password, and groups.
+  leads: accounts |  |  | 
+== sentinel
+# Needs attention
+- list list diagnostics.problems
+  is: reading
+  list: {"none":"Nothing is wrong","well":true}
+  rows: 0
+# Busiest programs
+- note note A program that keeps one
+  label: A program that keeps one processor thread fully busy shows 100%.
+- list list system.processes
+  is: reading
+  list: {"none":"Nothing is running","find":"programs","orders":["Processor","Memory"],"heads":{"rows":"Program","value":"Processor","amount":"Memory"}}
+  rows: 0
+# Open ports
+- list list network.listening
+  is: reading
+  list: {"none":"No open ports"}
+  rows: 0
+- note note These programs accept co
+  label: These programs accept connections. Other machines can reach the ones that are open to the network, unless the firewall blocks them.
+# Related
+- link open-monitor
+  label: Monitor
+  hint: Load, memory, traffic, and temperatures, live and over time.
+  leads: monitor |  |  | 
+- link open-security
+  label: Security
+  hint: Firewall, remote access, and sign-in methods.
+  leads: security |  |  | 
+- link open-diagnostics
+  label: Diagnostics
+  hint: Problems on this machine, and a report to share.
+  leads: diagnostics |  |  | 
+== services
+# Your services
+- note note Most services without a 
+  label: Most services without a switch start when something needs them.
+- list list services.user
+  is: reading
+  list: {"none":"No services","find":"your services","holds":"services","orders":["Status","Service","Starts at login"],"heads":{"rows":"Service","value":"Status","switches":"Starts at login"}}
+  rows: 0
+# System services
+- note note Changes ask for your pas
+  label: Changes ask for your password. Most services without a switch start when something needs them.
+- list list services.system
+  is: reading
+  list: {"none":"No services","find":"system services","orders":["Status","Service","Starts at boot"],"heads":{"rows":"Service","value":"Status","switches":"Starts at boot"}}
+  rows: 0
+== software
+# Updates
+- button software.check_updates
+  label: Check for updates
+  hint: The list is also refreshed every hour.
+  button: Check -> software.check_updates [software.check_updates]
+- button system.update
+  label: Update now
+  hint: Updates Omarchy and every package. Opens in a terminal window.
+  button: Update -> system.update [system.update]
+- list list software.updates
+  is: reading
+  list: {"none":"Everything is up to date","well":true,"find":"updates","heads":{"rows":"Package","value":"Version"}}
+  rows: 0
+# Installed packages
+- button software.add
+  label: Install a package
+  hint: Choose one in Omarchy's package search. Opens in a terminal window.
+  button: Browse -> software.add [software.add]
+- list list software.packages
+  is: reading
+  list: {"none":"No packages","find":"packages","orders":["Package","Size"],"heads":{"rows":"Package","value":"Version","amount":"Size"},"long":true}
+  rows: 0
+== sound
+# Output
+- setting audio.output
+  label: Output device
+  is: reading
+- setting audio.volume
+  label: Volume
+  is: reading
+- setting audio.muted
+  label: Mute
+  is: reading
+- button audio.test
+  label: Test the sound
+  hint: Plays a tone on the left, then one on the right.
+  button: Play -> audio.test [audio.test]
+# Program volume
+- list list audio.programs
+  is: reading
+  list: {"none":"No programs are playing sound"}
+  rows: 0
+# Microphone
+- setting audio.input
+  label: Input device
+  is: reading
+- setting audio.microphone_volume
+  label: Microphone volume
+  is: reading
+- setting audio.microphone_muted
+  label: Mute microphone
+  is: reading
+- setting audio.microphone_use
+  label: Programs using the microphone
+  is: reading
+- button audio.test_microphone
+  label: Test the microphone
+  hint: Records for 3 seconds, then plays it back.
+  button: Record -> audio.test_microphone [audio.test_microphone]
+# Headphones and headsets
+- setting audio.mono
+  label: Mono sound
+  hint: Plays both channels on both sides, for listening with one ear.
+  is: reading
+- setting audio.mute_when_unplugged
+  label: Mute when headphones are unplugged
+  hint: Keeps the speakers from playing on out loud.
+  is: reading
+- setting audio.mute_when_bluetooth_leaves
+  label: Mute when Bluetooth headphones disconnect
+  is: reading
+- setting audio.headset_microphone
+  label: Use the microphone of Bluetooth headsets
+  hint: Switches to it when an app records. Everything sounds worse meanwhile.
+  is: reading
+# Sound cards
+- list list audio.cards
+  is: reading
+  list: {"none":"No sound card"}
+  rows: 0
+# Quality and delay
+- setting audio.sample_rates
+  label: Sample rates
+  hint: With more than one, music plays at its own rate.
+  is: reading
+- setting audio.buffer
+  label: Buffer
+  hint: A small one has less delay, but the sound may crackle.
+  is: reading
+# Troubleshooting
+- button audio.restart
+  label: Restart audio
+  hint: Use this when sound stops working. Anything that is playing is interrupted.
+  button: Restart -> audio.restart [audio.restart]
+# Related
+- link open-capture
+  label: Capture
+  hint: Screenshots, screen recordings, and copying from the screen.
+  leads: capture |  |  | 
+- link open-bluetooth
+  label: Bluetooth
+  hint: Pair and connect Bluetooth devices.
+  leads: bluetooth |  |  | 
+== system
+# About this machine
+- setting system.hostname
+  label: Hostname
+  hint: The name of this machine on the network. Asks for your password.
+  is: reading
+- setting system.omarchy
+  label: Omarchy version
+  is: reading
+- setting system.kernel
+  label: Kernel version
+  is: reading
+- setting system.uptime
+  label: Uptime
+  is: reading
+# Time and region
+- setting system.timezone
+  label: Time zone
+  hint: Asks for your password.
+  is: reading
+- setting system.network_time
+  label: Set the time automatically
+  hint: Asks for your password.
+  is: reading
+- reading system.clock
+  label: Clock
+  hint: Compared with internet time.
+  is: reading
+- setting system.language
+  label: Language
+  hint: Used by newly opened apps, but not by Atmos.
+  is: reading
+- setting system.formats
+  label: Date and number format
+  hint: Also sets currency, units, and paper size for newly opened apps.
+  is: reading
+# Updates
+- button system.update
+  label: Update now
+  hint: Updates Omarchy and every package. Opens in a terminal window.
+  button: Update -> system.update [system.update]
+- setting system.automatic_updates
+  label: Update automatically
+  hint: Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once.
+  is: reading
+- setting system.update_reminder
+  label: Notify me about updates
+  hint: Checks for updates once a day.
+  is: reading
+- reading system.restart_needed
+  label: Restart needed
+  is: reading
+# Update channel
+- note note Which releases of Omarch
+  label: Which releases of Omarchy this machine gets.
+- list list system.channels
+  is: reading
+  list: {"none":"No update channels"}
+  rows: 0
+# Snapshots
+- button system.snapshot
+  label: Create a snapshot
+  hint: Saves the system as it is now, in case an update goes wrong. Opens in a terminal window.
+  button: Create -> system.snapshot [system.snapshot]
+- button system.restore_snapshot
+  label: Restore a snapshot
+  hint: Returns the system to a snapshot that you choose. Opens in a terminal window.
+  button: Restore -> system.restore_snapshot [system.restore_snapshot]
+- setting startup.snapshots
+  label: Keep this many snapshots
+  hint: The oldest are deleted when there are more. Asks for your password.
+  is: reading
+# Startup
+- setting startup.kernel
+  label: Kernel to start
+  hint: Asks for your password. Changes apply after a restart.
+  is: reading
+- setting startup.menu_time
+  label: Show the boot menu for
+  hint: To choose a kernel or a snapshot. Asks for your password.
+  is: reading
+# Related
+- link open-hardware
+  label: Hardware
+  hint: Processor, memory, graphics, and other parts of this machine.
+  leads: hardware |  |  | 
+- link open-software
+  label: Software
+  hint: Installed packages and updates.
+  leads: software |  |  | 
+- link open-diagnostics
+  label: Diagnostics
+  hint: Problems on this machine, and a report to share.
+  leads: diagnostics |  |  | 
+== tweaks
+# Memory and disk writes
+- note note Every setting on this pa
+  label: Every setting on this page asks for your password, except crash notifications.
+- setting tweaks.swappiness
+  label: Swappiness
+  hint: Lower values keep programs in memory instead of swap. Linux default: 60.
+  is: reading
+- setting memory.swap_compression
+  label: Swap compression
+  hint: Of the swap in memory. Changes apply after a restart.
+  is: reading
+- setting tweaks.cache_pressure
+  label: Cache pressure
+  hint: How readily the kernel clears cached file names. Linux default: 100.
+  is: reading
+- setting tweaks.dirty_background
+  label: Background write threshold
+  hint: Memory that unwritten data can fill before writing starts. Linux default: 10%.
+  is: reading
+- setting tweaks.dirty_ratio
+  label: Unwritten data limit
+  hint: Beyond this, programs wait until unwritten data is on the disk. Linux default: 20%.
+  is: reading
+# Files and crash reports
+- setting tweaks.file_watches
+  label: File watch limit
+  hint: How many files programs such as editors can watch. Arch Linux default: 524,288.
+  is: reading
+- setting tweaks.trim
+  label: Weekly TRIM
+  hint: Tells SSDs which space is free once a week, which keeps them fast.
+  is: reading
+- setting tweaks.crash_reports
+  label: Notify me about crashes
+  is: reading
+# Related
+- link open-diagnostics
+  label: Diagnostics
+  hint: Problems on this machine, and a report to share.
+  leads: diagnostics |  |  | 
+== windows
+# Preview
+- drawing draw windows
+  drawing: windows {"reading":true,"label":"Preview of the bar, window spacing, borders, and tiling","settings":{}}
+# Gaps, borders, and corners
+- setting windows.no_gaps
+  label: Remove gaps and borders
+  hint: Also makes corners sharp, like Omarchy's shortcut for window gaps.
+  is: reading
+- setting windows.gaps_in
+  label: Inner gaps
+  hint: Space between windows.
+  is: reading
+- setting windows.gaps_out
+  label: Outer gaps
+  hint: Space between windows and the screen edge.
+  is: reading
+- setting windows.border
+  label: Border
+  hint: Thickness of the window outline.
+  is: reading
+- setting windows.corners
+  label: Corners
+  is: reading
+# Layout and effects
+- setting windows.layout
+  label: Tiling layout
+  hint: Dwindle splits the space in half. Scrolling puts windows in a row.
+  is: reading
+- setting windows.single_square
+  label: Keep a single window square
+  hint: A window that is alone doesn't fill the width of a wide screen.
+  is: reading
+- setting windows.animations
+  label: Animations
+  hint: Animates windows, menus, and the bar. Turning this off can also turn off blur and shadows.
+  is: reading
+- setting windows.transparency
+  label: Window transparency
+  hint: Transparent is subtle. Glassy blurs what is behind.
+  is: reading
+- setting windows.blur
+  label: Blur
+  hint: Blurs what shows through windows.
+  is: reading
+- setting windows.blur_size
+  label: Blur strength
+  hint: How strongly the background is blurred.
+  is: reading
+- setting windows.blur_style
+  label: Blur style
+  hint: What the glass looks like.
+  is: reading
+- setting windows.shadow
+  label: Shadows
+  is: reading
+- setting windows.dim_inactive
+  label: Dim other windows
+  hint: Darkens every window except the active one.
+  is: reading
+- setting windows.inactive_opacity
+  label: Opacity of other windows
+  hint: 100% is fully opaque.
+  is: reading
+# Moving and resizing
+- setting windows.resize_on_border
+  label: Resize by the border
+  hint: Drag the edge of a window to resize it.
+  is: reading
+- setting windows.snap
+  label: Snap floating windows
+  hint: To each other and to the edges of the screen.
+  is: reading
+- setting windows.wobble
+  label: Wobbly windows
+  hint: Windows bend while you move them.
+  is: reading
+- setting windows.motion_blur
+  label: Motion blur
+  hint: Blurs windows while they move.
+  is: reading
+# Games
+- setting windows.tearing
+  label: Allow tearing
+  hint: Games that ask for it have less delay, but the picture can tear.
+  is: reading
+# Tiling layout for each workspace
+- note note Default is the tiling la
+  label: Default is the tiling layout chosen above.
+- list list workspaces.layouts
+  is: reading
+  list: {"none":"No workspaces"}
+  rows: 0
+# Related
+- link open-workspaces
+  label: Workspaces
+  hint: The windows on each workspace, and how to switch between them.
+  leads: workspaces |  |  | 
+- link open-accessibility
+  label: Accessibility
+  hint: Motion, contrast, cursor size, and zoom.
+  leads: accessibility |  |  | 
+== workspaces
+# All workspaces
+- note note A workspace that is kept
+  label: A workspace that is kept open stays there even when it is empty.
+- list list workspaces.rules
+  is: reading
+  list: {"none":"No workspaces","heads":{"rows":"Workspace","switches":"Keep open"}}
+  rows: 0
+# Switching workspaces
+- setting workspaces.swipe
+  label: Three-finger swipe
+  hint: Swipe with three fingers on the touchpad to switch workspaces.
+  is: reading
+- setting workspaces.back_and_forth
+  label: Return to the previous workspace
+  hint: Selecting the current workspace again takes you back to the previous one.
+  is: reading
+- setting workspaces.move_pointer
+  label: Move the pointer along
+  hint: To the window that was last active on the workspace.
+  is: reading
+# Related
+- link open-displays
+  label: Displays
+  hint: Resolution, scale, brightness, and night light.
+  leads: displays |  |  | 
+- link open-windows
+  label: Windows
+  hint: Gaps, borders, corners, blur, and tiling.
+  leads: windows |  |  | 

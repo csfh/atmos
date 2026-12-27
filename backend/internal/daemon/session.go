@@ -25,6 +25,7 @@ type session struct {
 	out    chan []byte
 	// unwatch releases what the client watches. Only the session's reader touches it.
 	unwatch func()
+	open    open
 	// asked is closed once all that the client has asked for and that can be undone is over. It is the reader's, too.
 	asked <-chan struct{}
 	// turned is closed once all is over that it had undone or made again.
@@ -83,7 +84,7 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	}()
 	defer func() { <-done; conn.Close() }()
 	defer stop()
-	defer func() { s.unwatch() }()
+	defer func() { s.unwatch(); s.open.close() }()
 	d.mu.Lock()
 	d.sessions[s] = struct{}{}
 	d.mu.Unlock()

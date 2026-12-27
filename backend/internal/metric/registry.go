@@ -49,3 +49,6 @@ func Fingerprint(all []Metric) string {
 
 // New is the metric of one definition, for a test that needs it without registering it.
 func New(d Definition) Metric { return d.metric() }
+
+// Named is the registered metric of this name, if there is one.
+func Named(name string) (Metric, bool) { m, ok := registered[name]; return m, ok }

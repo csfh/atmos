@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/pages"
 	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
@@ -47,6 +48,12 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		s.later(req, func() (any, error) { return s.daemon.history(req) })
 	},
 
+	"pages.list": func(s *session, _ context.Context, req protocol.Request) {
+		s.send(protocol.OK(req.ID, map[string]any{"groups": pages.Catalogue()}))
+	},
+	"pages.get":  (*session).showPage,
+	"pages.open": (*session).openPage,
+	"frame.open": (*session).openFrame,
 	"pictures.get": func(s *session, _ context.Context, req protocol.Request) {
 		s.later(req, func() (any, error) {
 			known, ok := req.Value.(map[string]any)

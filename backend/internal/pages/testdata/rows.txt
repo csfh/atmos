@@ -1,0 +1,70 @@
+== list atmos.changes
+== list atmos.reset_plan
+- agents.connect Claude Code
+  title: Agentic: Connected
+  apart: Claude Code: On → Off
+  detail: Claude Code: On → Off
+  went: Claude Code: On > Off
+  mark: page agentic
+- agents.connect Grok
+  title: Agentic: Connected
+  apart: Grok: On → Off
+  detail: Grok: On → Off
+  went: Grok: On > Off
+  mark: page agentic
+- agents.connect Muse Code
+  title: Agentic: Connected
+  apart: Muse Code: On → Off
+  detail: Muse Code: On → Off
+  went: Muse Code: On > Off
+  mark: page agentic
+- /home/user/.config/hypr/atmos.lua
+  title: /home/user/.config/hypr/atmos.lua
+  detail: Remove
+  mark: page changes
+- /home/user/.config/atmos/profiles/Day.json
+  title: /home/user/.config/atmos/profiles/Day.json
+  detail: Remove
+  mark: page changes
+- /home/user/.config/atmos/profiles/Night.json
+  title: /home/user/.config/atmos/profiles/Night.json
+  detail: Remove
+  mark: page changes
+- /home/user/.config/autostart/tray.desktop
+  title: /home/user/.config/autostart/tray.desktop
+  detail: Remove
+  mark: page changes
+== list diagnostics.problems
+- disk /run/media/user/My stick
+  title: Disks: My stick
+  detail: 99% full · 10 B free
+  is: alert
+  mark: page disks
+  leads: disks | list disks.mounted | /run/media/user/My stick | 
+  button: Ignore -> diagnostics.ignore name=disk /run/media/user/My stick on=true [diagnostics.ignore disk /run/media/user/My stick]
+  aside: Show disk usage -> disks.show_usage path=/run/media/user/My stick [disks.show_usage /run/media/user/My stick]
+- disk sda
+  title: Disks: sda
+  detail: Old is failing. Back up “My stick” soon.
+  is: alert
+  mark: page disks
+  leads: disks | list disks.drives | sda | 
+  button: Ignore -> diagnostics.ignore name=disk sda on=true [diagnostics.ignore disk sda]
+- services.system sys-bad.service
+  title: sys-bad
+  detail: This service failed
+  is: alert
+  mark: page services
+  leads: services | list services.system | sys-bad.service | sys-bad
+  button: Ignore -> diagnostics.ignore name=services.system sys-bad.service on=true [diagnostics.ignore services.system sys-bad.service]
+  aside: Log -> services.log name=sys-bad.service user=false [services.log sys-bad.service]
+  aside: Start -> services.start name=sys-bad.service user=false [services.start sys-bad.service]
+- services.user usr-bad.service
+  title: usr-bad
+  detail: This service failed
+  is: alert
+  mark: page services
+  leads: services | list services.user | usr-bad.service | usr-bad
+  button: Ignore -> diagnostics.ignore name=services.user usr-bad.service on=true [diagnostics.ignore services.user usr-bad.service]
+  aside: Log -> services.log name=usr-bad.service user=true [services.log usr-bad.service of the user]
+  aside: Start -> services.start name=usr-bad.service user=true [services.start usr-bad.service of the user]

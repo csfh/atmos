@@ -1,0 +1,1071 @@
+== list accounts.groups
+- user
+  title: user
+  detail: Your own group, for the files you create.
+- wheel
+  title: wheel
+  detail: Can make changes as an administrator.
+== list agents.installed
+- agy
+  title: Antigravity
+  mark: app 
+  switch: Connected false -> agents.connect id=agy on=true [agents.connect agy] / agents.connect id=agy on=false [agents.connect agy]
+- claude
+  title: Claude Code
+  mark: app /usr/share/icons/hicolor/64x64/apps/omarchy-agent-claude.png
+  switch: Connected true -> agents.connect id=claude on=false [agents.connect claude] / agents.connect id=claude on=true [agents.connect claude]
+- cursor-agent
+  title: Cursor CLI
+  mark: app 
+  switch: Connected false -> agents.connect id=cursor-agent on=true [agents.connect cursor-agent] / agents.connect id=cursor-agent on=false [agents.connect cursor-agent]
+- copilot
+  title: GitHub Copilot
+  mark: app 
+  switch: Connected false -> agents.connect id=copilot on=true [agents.connect copilot] / agents.connect id=copilot on=false [agents.connect copilot]
+- grok
+  title: Grok
+  mark: app 
+  switch: Connected true -> agents.connect id=grok on=false [agents.connect grok] / agents.connect id=grok on=true [agents.connect grok]
+- muse
+  title: Muse Code
+  mark: app 
+  switch: Connected true -> agents.connect id=muse on=false [agents.connect muse] / agents.connect id=muse on=true [agents.connect muse]
+- opencode
+  title: OpenCode
+  detail: Add atmos mcp to its MCP servers yourself.
+  code: atmos mcp
+  mark: app 
+  button: Copy command -> copy atmos mcp
+- pi
+  title: Pi
+  mark: app 
+  switch: Connected false -> agents.connect id=pi on=true [agents.connect pi] / agents.connect id=pi on=false [agents.connect pi]
+== list apps.installed
+- Docker
+  title: Docker
+  is: docks
+  mark: app 
+  switch: Starts at login false -> apps.set_startup id=Docker on=true [apps.set_startup Docker] / apps.set_startup id=Docker on=false [apps.set_startup Docker]
+  button: Open -> apps.open id=Docker [apps.open Docker]
+  aside: Add shortcut -> keys.add_shortcut command=uwsm-app -- gtk-launch -- Docker.desktop name=Docker [keys.add_shortcut Docker]
+    asks: Add a shortcut for Docker | Opens Docker when you press the keys.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | 
+    field: command | Command |  long
+  aside: Uninstall -> apps.uninstall id=Docker [apps.uninstall Docker] danger
+    asks: Uninstall Docker? | This removes the app's launcher. The program it opens stays installed.
+- firefox
+  title: Firefox
+  detail: Browse the web
+  is: docks
+  mark: app /usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png
+  switch: Starts at login false -> apps.set_startup id=firefox on=true [apps.set_startup firefox] / apps.set_startup id=firefox on=false [apps.set_startup firefox]
+  button: Open -> apps.open id=firefox [apps.open firefox]
+  aside: Add shortcut -> keys.add_shortcut command=uwsm-app -- gtk-launch -- firefox.desktop name=Firefox [keys.add_shortcut Firefox]
+    asks: Add a shortcut for Firefox | Opens Firefox when you press the keys.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | 
+    field: command | Command |  long
+  aside: Uninstall -> apps.uninstall id=firefox [apps.uninstall firefox] danger
+    asks: Uninstall Firefox? | Opens a terminal window that asks for your password. It shows what else is removed before you confirm.
+- Mail
+  title: Mail
+  is: docks
+  mark: app 
+  switch: Starts at login false -> apps.set_startup id=Mail on=true [apps.set_startup Mail] / apps.set_startup id=Mail on=false [apps.set_startup Mail]
+  button: Open -> apps.open id=Mail [apps.open Mail]
+  aside: Add shortcut -> keys.add_shortcut command=uwsm-app -- gtk-launch -- Mail.desktop name=Mail [keys.add_shortcut Mail]
+    asks: Add a shortcut for Mail | Opens Mail when you press the keys.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | 
+    field: command | Command |  long
+  aside: Uninstall -> apps.uninstall id=Mail [apps.uninstall Mail] danger
+    asks: Uninstall Mail? | This removes the web app from this machine. Your account and data on the website stay.
+- notes
+  title: Notes
+  is: docks
+  mark: app 
+  switch: Starts at login true -> apps.set_startup id=notes on=false [apps.set_startup notes] / apps.set_startup id=notes on=true [apps.set_startup notes]
+  button: Open -> apps.open id=notes [apps.open notes]
+  aside: Add shortcut -> keys.add_shortcut command=uwsm-app -- gtk-launch -- notes.desktop name=Notes [keys.add_shortcut Notes]
+    asks: Add a shortcut for Notes | Opens Notes when you press the keys.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | 
+    field: command | Command |  long
+  aside: Remove launcher -> apps.uninstall id=notes [apps.uninstall notes] danger
+    asks: Remove the launcher of Notes? | Moves the launcher to the trash, so that the app is no longer listed. Nothing else is removed.
+- org.x.Paint
+  title: Paint
+  is: docks
+  mark: app 
+  switch: Starts at login false -> apps.set_startup id=org.x.Paint on=true [apps.set_startup org.x.Paint] / apps.set_startup id=org.x.Paint on=false [apps.set_startup org.x.Paint]
+  button: Open -> apps.open id=org.x.Paint [apps.open org.x.Paint]
+  aside: Add shortcut -> keys.add_shortcut command=uwsm-app -- gtk-launch -- org.x.Paint.desktop name=Paint [keys.add_shortcut Paint]
+    asks: Add a shortcut for Paint | Opens Paint when you press the keys.
+    field: keys | Keys | Super + Shift + R
+    field: name | Name | 
+    field: command | Command |  long
+  aside: Uninstall -> apps.uninstall id=org.x.Paint [apps.uninstall org.x.Paint] danger
+    asks: Uninstall Paint? | Opens a terminal window that shows what is removed before you confirm. The app's own data stays in your home folder.
+== list apps.startup
+- keyring
+  title: Keyring
+  mark: app 
+  switch: Starts at login true -> apps.set_startup id=keyring on=false [apps.set_startup keyring] / apps.set_startup id=keyring on=true [apps.set_startup keyring]
+- notes
+  title: Notes
+  mark: app 
+  switch: Starts at login true -> apps.set_startup id=notes on=false [apps.set_startup notes] / apps.set_startup id=notes on=true [apps.set_startup notes]
+- tray
+  title: Tray
+  detail: Shows print jobs
+  mark: app 
+  switch: Starts at login false -> apps.set_startup id=tray on=true [apps.set_startup tray] / apps.set_startup id=tray on=false [apps.set_startup tray]
+== list audio.cards
+- alsa_card.usb-1 profile
+  title: Used for
+  apart: Seiren
+  is: explains
+  pick:  = output:analog
+    option: output:analog | Analog Stereo Output |  -> audio.set_card id=alsa_card.usb-1 profile to=output:analog [audio.set_card alsa_card.usb-1 profile]
+    option: pro-audio | Pro Audio |  -> audio.set_card id=alsa_card.usb-1 profile to=pro-audio [audio.set_card alsa_card.usb-1 profile]
+    option: off | Off |  -> audio.set_card id=alsa_card.usb-1 profile to=off [audio.set_card alsa_card.usb-1 profile]
+== list audio.programs
+- Firefox
+  title: Firefox
+  mark: app /usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png
+  slide:  | Volume of Firefox | Some(80)  | 0 100 1 -> audio.set_program_volume program=Firefox [audio.set_program_volume Firefox]
+  mute: false -> audio.mute_program on=true program=Firefox [audio.mute_program Firefox]
+- mpv
+  title: mpv
+  mark: app 
+  slide:  | Volume of mpv | Some(100)  | 0 100 1 -> audio.set_program_volume program=mpv [audio.set_program_volume mpv]
+  mute: true -> audio.mute_program on=false program=mpv [audio.mute_program mpv]
+== list bar.widgets
+- omarchy.clock
+  title: Clock
+  detail: Time and date, with a calendar
+  switch: On the bar true -> bar.set_widget id=omarchy.clock on=false [bar.set_widget omarchy.clock] / bar.set_widget id=omarchy.clock on=true [bar.set_widget omarchy.clock]
+- omarchy.media
+  title: Media
+  detail: What is playing, with playback controls
+  switch: On the bar false -> bar.set_widget id=omarchy.media on=true [bar.set_widget omarchy.media] / bar.set_widget id=omarchy.media on=false [bar.set_widget omarchy.media]
+- user.workspaces
+  title: My Workspaces
+  detail: Replaces the widget Workspaces
+  switch: On the bar false -> bar.set_widget id=user.workspaces on=true [bar.set_widget user.workspaces] / bar.set_widget id=user.workspaces on=false [bar.set_widget user.workspaces]
+  aside: Remove -> bar.remove_plugin id=user.workspaces [bar.remove_plugin user.workspaces] danger
+    asks: Remove the plugin My Workspaces? | Moves its plugin to the trash. Its place on the bar and its settings are forgotten.
+- omarchy.workspaces
+  title: Workspaces
+  detail: Workspaces by number
+  switch: On the bar false -> bar.set_widget id=omarchy.workspaces on=true [bar.set_widget omarchy.workspaces] / bar.set_widget id=omarchy.workspaces on=false [bar.set_widget omarchy.workspaces]
+== list bluetooth.devices
+- 00:00:00:00:00:02
+  title: Headset
+  detail: Connected · 80% battery
+  mark: device Headset
+  button: Disconnect -> bluetooth.disconnect address=00:00:00:00:00:02 [bluetooth.disconnect 00:00:00:00:00:02]
+  aside: Forget -> bluetooth.forget address=00:00:00:00:00:02 [bluetooth.forget 00:00:00:00:00:02] danger
+    asks: Forget Headset? | You will need to pair this device again to use it.
+- 00:00:00:00:00:01
+  title: Keyboard
+  detail: Not connected
+  mark: device Keyboard
+  button: Connect -> bluetooth.connect address=00:00:00:00:00:01 [bluetooth.connect 00:00:00:00:00:01]
+  aside: Forget -> bluetooth.forget address=00:00:00:00:00:01 [bluetooth.forget 00:00:00:00:00:01] danger
+    asks: Forget Keyboard? | You will need to pair this device again to use it.
+== list bluetooth.nearby
+- 00:00:00:00:00:04
+  title: Speaker
+  mark: device Speaker
+  button: Pair -> bluetooth.pair address=00:00:00:00:00:04 [bluetooth.pair 00:00:00:00:00:04]
+== list camera.controls
+- 0c45_Integrated_Camera_01 zoom_absolute
+  title: Zoom
+  apart: Integrated Camera
+  is: explains
+  slide:  | Zoom of Integrated Camera | Some(100)  | 100 500 1 -> camera.set id=0c45_Integrated_Camera_01 zoom_absolute [camera.set 0c45_Integrated_Camera_01 zoom_absolute]
+- 0c45_Integrated_Camera_01 pan_absolute
+  title: Pan
+  apart: Integrated Camera
+  detail: Moves the picture left or right. Most webcams have to be zoomed in first.
+  is: explains
+  slide:  | Pan of Integrated Camera | Some(3)  | -10 10 1 -> camera.set id=0c45_Integrated_Camera_01 pan_absolute [camera.set 0c45_Integrated_Camera_01 pan_absolute]
+- 0c45_Integrated_Camera_01 auto_exposure
+  title: Automatic exposure
+  apart: Integrated Camera
+  is: explains
+  switch:  true -> camera.set id=0c45_Integrated_Camera_01 auto_exposure to=off [camera.set 0c45_Integrated_Camera_01 auto_exposure] / camera.set id=0c45_Integrated_Camera_01 auto_exposure to=on [camera.set 0c45_Integrated_Camera_01 auto_exposure]
+- 0c45_Integrated_Camera_01 backlight_compensation
+  title: Backlight compensation
+  apart: Integrated Camera
+  detail: For a window or a lamp behind you.
+  is: explains
+  switch:  true -> camera.set id=0c45_Integrated_Camera_01 backlight_compensation to=off [camera.set 0c45_Integrated_Camera_01 backlight_compensation] / camera.set id=0c45_Integrated_Camera_01 backlight_compensation to=on [camera.set 0c45_Integrated_Camera_01 backlight_compensation]
+- 0c45_Integrated_Camera_01 white_balance_automatic
+  title: Automatic white balance
+  apart: Integrated Camera
+  is: explains
+  switch:  true -> camera.set id=0c45_Integrated_Camera_01 white_balance_automatic to=off [camera.set 0c45_Integrated_Camera_01 white_balance_automatic] / camera.set id=0c45_Integrated_Camera_01 white_balance_automatic to=on [camera.set 0c45_Integrated_Camera_01 white_balance_automatic]
+- 0c45_Integrated_Camera_01 white_balance_temperature
+  title: White balance
+  apart: Integrated Camera
+  detail: Turn off automatic white balance first.
+  value: 4000 K
+  is: explains
+- 0c45_Integrated_Camera_01 brightness
+  title: Brightness
+  apart: Integrated Camera
+  is: explains
+  slide:  | Brightness of Integrated Camera | Some(80)  | 0 255 1 -> camera.set id=0c45_Integrated_Camera_01 brightness [camera.set 0c45_Integrated_Camera_01 brightness]
+- 0c45_Integrated_Camera_01 power_line_frequency
+  title: Flicker from lamps
+  apart: Integrated Camera
+  detail: As your mains: 60 Hz in most of America, else mostly 50 Hz.
+  is: explains
+  pick:  = 2
+    option: 0 | Off |  -> camera.set id=0c45_Integrated_Camera_01 power_line_frequency to=0 [camera.set 0c45_Integrated_Camera_01 power_line_frequency]
+    option: 1 | 50 Hz |  -> camera.set id=0c45_Integrated_Camera_01 power_line_frequency to=1 [camera.set 0c45_Integrated_Camera_01 power_line_frequency]
+    option: 2 | 60 Hz |  -> camera.set id=0c45_Integrated_Camera_01 power_line_frequency to=2 [camera.set 0c45_Integrated_Camera_01 power_line_frequency]
+== list diagnostics.crashes
+- paint
+  title: paint
+  detail: Last crash 11 months ago · /opt/paint
+  value: 2 crashes
+  switch: Notify true -> diagnostics.notify_crashes name=paint on=false [diagnostics.notify_crashes paint] / diagnostics.notify_crashes name=paint on=true [diagnostics.notify_crashes paint]
+  button: Diagnose -> diagnostics.diagnose_crash name=paint [diagnostics.diagnose_crash paint]
+- tool
+  title: tool
+  detail: Last crash 11 months ago · ~/bin/tool
+  value: 1 crash
+  switch: Notify true -> diagnostics.notify_crashes name=tool on=false [diagnostics.notify_crashes tool] / diagnostics.notify_crashes name=tool on=true [diagnostics.notify_crashes tool]
+  button: Diagnose -> diagnostics.diagnose_crash name=tool [diagnostics.diagnose_crash tool]
+- noisy
+  title: noisy
+  value: No crashes
+  switch: Notify false -> diagnostics.notify_crashes name=noisy on=true [diagnostics.notify_crashes noisy] / diagnostics.notify_crashes name=noisy on=false [diagnostics.notify_crashes noisy]
+== list diagnostics.hardware
+- wifi
+  title: Wi-Fi
+  detail: Connected
+  value: Works
+- bluetooth
+  title: Bluetooth
+  detail: Turned off
+  value: Not checked
+- audio-output
+  title: Speakers
+  value: Works
+- audio-input
+  title: Microphone
+  detail: PipeWire has not opened the built-in microphone (HDA-Intel)
+  value: Problem found
+  is: alert
+- graphics
+  title: Graphics
+  detail: AMD Radeon Graphics
+  value: Works
+- battery
+  title: Battery
+  detail: 80%, discharging
+  value: Works
+== list disks.drives
+- nvme0n1
+  title: Fast One · nvme0n1
+  detail: NVMe SSD · 2 KB · Contains System, Startup files · 43 °C · 37 days of use
+  value: Good
+  mark: device NVMe SSD
+- sda
+  title: Old · sda
+  detail: Hard disk · 900 B · Contains “My stick” · 30 °C · 2 hours of use
+  value: Failing
+  is: alert
+  mark: device Hard disk
+- sdc
+  title: Ultra · sdc
+  detail: USB · 64 GB
+  value: Health unknown
+  mark: device USB
+  button: Eject -> disks.eject device=sdc [disks.eject sdc]
+== list disks.mounted
+- /
+  title: System
+  detail: / · Encrypted · /dev/mapper/root · btrfs
+  value: 600 B of 1 KB free
+  level: 0.380
+- /boot
+  title: Startup files
+  detail: /boot · Not encrypted · /dev/nvme0n1p1 · vfat
+  value: 400 B of 500 B free
+  level: 0.200
+  aside: Show disk usage -> disks.show_usage path=/boot [disks.show_usage /boot]
+- /run/media/user/My stick
+  title: My stick
+  detail: /run/media/user/My stick · Not encrypted · /dev/sda1 · exfat
+  value: 10 B of 900 B free
+  is: alert
+  level: 0.989
+  aside: Show disk usage -> disks.show_usage path=/run/media/user/My stick [disks.show_usage /run/media/user/My stick]
+== list displays.connected
+- eDP-1
+  title: Built-in display
+  detail: eDP-1
+  pick: Resolution = 2256x1504@60
+    option: 2256x1504@60 | 2256 × 1504 |  -> displays.set_mode display=eDP-1 mode=2256x1504@60 [displays.set_mode eDP-1]
+    option: 1920x1080@60 | 1920 × 1080 |  -> displays.set_mode display=eDP-1 mode=1920x1080@60 [displays.set_mode eDP-1]
+  pick: Refresh rate = 2256x1504@60
+    option: 2256x1504@60 | 60 Hz |  -> displays.set_mode display=eDP-1 mode=2256x1504@60 [displays.set_mode eDP-1]
+    option: 2256x1504@48 | 48 Hz |  -> displays.set_mode display=eDP-1 mode=2256x1504@48 [displays.set_mode eDP-1]
+  pick: Scale = 1.57
+    option: 1 | 1× (2256 × 1504) |  -> displays.set_scale display=eDP-1 scale=1 [displays.set_scale eDP-1]
+    option: 1.33 | 1.33× (like 1692 × 1128) |  -> displays.set_scale display=eDP-1 scale=1.33 [displays.set_scale eDP-1]
+    option: 1.57 | 1.57× (like 1440 × 960) |  -> displays.set_scale display=eDP-1 scale=1.57 [displays.set_scale eDP-1]
+    option: 1.6 | 1.6× (like 1410 × 940) |  -> displays.set_scale display=eDP-1 scale=1.6 [displays.set_scale eDP-1]
+    option: 2 | 2× (like 1128 × 752) |  -> displays.set_scale display=eDP-1 scale=2 [displays.set_scale eDP-1]
+    option: 2.67 | 2.67× (like 846 × 564) |  -> displays.set_scale display=eDP-1 scale=2.67 [displays.set_scale eDP-1]
+    option: 3.13 | 3.13× (like 720 × 480) |  -> displays.set_scale display=eDP-1 scale=3.13 [displays.set_scale eDP-1]
+  pick: Rotation = 0
+    option: 0 | None |  -> displays.set_rotation display=eDP-1 rotation=0 [displays.set_rotation eDP-1]
+    option: 90 | 90° |  -> displays.set_rotation display=eDP-1 rotation=90 [displays.set_rotation eDP-1]
+    option: 180 | 180° |  -> displays.set_rotation display=eDP-1 rotation=180 [displays.set_rotation eDP-1]
+    option: 270 | 270° |  -> displays.set_rotation display=eDP-1 rotation=270 [displays.set_rotation eDP-1]
+== list displays.controls
+- eDP-1 contrast
+  title: Contrast
+  apart: Built-in display
+  is: explains
+  slide:  | Contrast of Built-in display | Some(80)  | 0 100 1 -> displays.set_control id=eDP-1 contrast [displays.set_control eDP-1 contrast]
+- eDP-1 preset
+  title: Color preset
+  apart: Built-in display
+  detail: A lower temperature is warmer.
+  is: explains
+  pick:  = 05
+    option: 05 | 6500 K |  -> displays.set_control id=eDP-1 preset to=05 [displays.set_control eDP-1 preset]
+    option: 08 | 9300 K |  -> displays.set_control id=eDP-1 preset to=08 [displays.set_control eDP-1 preset]
+- eDP-1 speaker_volume
+  title: Speaker volume
+  apart: Built-in display
+  is: explains
+  slide:  | Speaker volume of Built-in display | Some(50)  | 0 100 1 -> displays.set_control id=eDP-1 speaker_volume [displays.set_control eDP-1 speaker_volume]
+- eDP-1 input
+  title: Input
+  apart: Built-in display
+  detail: If it stays dark, switch back with the display's buttons.
+  is: explains
+  pick:  = 0f
+    option: 0f | DisplayPort 1 |  -> displays.set_control id=eDP-1 input to=0f [displays.set_control eDP-1 input]
+    option: 11 | HDMI 1 |  -> displays.set_control id=eDP-1 input to=11 [displays.set_control eDP-1 input]
+    option: 15 | Input 15 |  -> displays.set_control id=eDP-1 input to=15 [displays.set_control eDP-1 input]
+== list dock.pinned
+- add
+  title: Add an app
+  mark: page applications
+  pick: App = Choose an app
+    option: Docker | Docker |  -> dock.pin id=Docker [dock.pin Docker]
+    option: firefox | Firefox |  -> dock.pin id=firefox [dock.pin firefox]
+    option: Mail | Mail |  -> dock.pin id=Mail [dock.pin Mail]
+    option: notes | Notes |  -> dock.pin id=notes [dock.pin notes]
+- org.x.Paint
+  title: Paint
+  is: moves
+  mark: app 
+  tells: dock.move org.x.Paint
+  button: Remove -> dock.unpin id=org.x.Paint [dock.unpin org.x.Paint]
+- gone
+  title: gone
+  detail: Not an installed app
+  is: moves
+  mark: app 
+  tells: dock.move gone
+  button: Remove -> dock.unpin id=gone [dock.unpin gone]
+== list drivers.firmware
+- d1
+  title: System Firmware
+  value: 3.5 → 3.7
+  newer: 7
+  is: version
+== list environment.variables
+# Added variables
+- OMARCHY_SCREENSHOT_DIR
+  title: OMARCHY_SCREENSHOT_DIR
+  detail: /home/user/Shots
+  copies: /home/user/Shots
+  button: Change -> environment.set name=OMARCHY_SCREENSHOT_DIR value=/home/user/Shots [environment.set OMARCHY_SCREENSHOT_DIR]
+    asks: Change the variable OMARCHY_SCREENSHOT_DIR | Applies to programs you open from now on.
+    field: value | Value |  long
+  aside: Remove -> environment.remove name=OMARCHY_SCREENSHOT_DIR [environment.remove OMARCHY_SCREENSHOT_DIR] danger
+    asks: Remove the variable OMARCHY_SCREENSHOT_DIR? | Programs you open can still have this variable until you log in again.
+# Variables from settings files
+- EDITOR
+  title: EDITOR
+  detail: nvim
+  value: ~/.config/uwsm/default
+  copies: nvim
+  button: Edit file -> environment.edit name=EDITOR [environment.edit EDITOR]
+# Other variables
+- GITHUB_TOKEN
+  title: GITHUB_TOKEN
+  detail: Hidden, may be a password or key
+  is: hidden
+== list film.displays
+- eDP-1 color
+  title: Color
+  apart: Built-in display
+  detail: Now sRGB. HDR is for brighter highlights and more colors.
+  is: explains
+  pick:  = default
+    option: default | As in your display settings |  -> film.set_display id=eDP-1 color to=default [film.set_display eDP-1 color]
+    option: srgb | sRGB |  -> film.set_display id=eDP-1 color to=srgb [film.set_display eDP-1 color]
+    option: dp3 | Display P3 |  -> film.set_display id=eDP-1 color to=dp3 [film.set_display eDP-1 color]
+    option: edid | From the display |  -> film.set_display id=eDP-1 color to=edid [film.set_display eDP-1 color]
+    option: wide | Wide (BT.2020) |  -> film.set_display id=eDP-1 color to=wide [film.set_display eDP-1 color]
+    option: hdr | HDR |  -> film.set_display id=eDP-1 color to=hdr [film.set_display eDP-1 color]
+    option: hdredid | HDR, from the display |  -> film.set_display id=eDP-1 color to=hdredid [film.set_display eDP-1 color]
+- eDP-1 sdr_brightness
+  title: Brightness of what isn't HDR
+  apart: Built-in display
+  detail: Choose HDR as the color first.
+  value: 100%
+  is: explains
+- eDP-1 sdr_saturation
+  title: Saturation of what isn't HDR
+  apart: Built-in display
+  detail: Choose HDR as the color first.
+  value: 100%
+  is: explains
+- eDP-1 depth
+  title: Color depth
+  apart: Built-in display
+  detail: Now 8 bits for each color. More has smoother gradients.
+  is: explains
+  pick:  = default
+    option: default | As in your display settings |  -> film.set_display id=eDP-1 depth to=default [film.set_display eDP-1 depth]
+    option: 8 | 8 bits |  -> film.set_display id=eDP-1 depth to=8 [film.set_display eDP-1 depth]
+    option: 10 | 10 bits |  -> film.set_display id=eDP-1 depth to=10 [film.set_display eDP-1 depth]
+- eDP-1 variable_rate
+  title: Variable refresh rate
+  apart: Built-in display
+  detail: The display waits for each frame. Smoother, but some flicker.
+  is: explains
+  pick:  = default
+    option: default | As in your display settings |  -> film.set_display id=eDP-1 variable_rate to=default [film.set_display eDP-1 variable_rate]
+    option: 0 | Off |  -> film.set_display id=eDP-1 variable_rate to=0 [film.set_display eDP-1 variable_rate]
+    option: 2 | In full screen |  -> film.set_display id=eDP-1 variable_rate to=2 [film.set_display eDP-1 variable_rate]
+    option: 3 | In full screen, for video and games |  -> film.set_display id=eDP-1 variable_rate to=3 [film.set_display eDP-1 variable_rate]
+    option: 1 | Always |  -> film.set_display id=eDP-1 variable_rate to=1 [film.set_display eDP-1 variable_rate]
+- eDP-1 profile
+  title: Color profile
+  apart: Built-in display
+  detail: An ICC file for this display. It replaces the color above.
+  is: explains
+  pick:  = default
+    option: default | None from Atmos |  -> film.set_display id=eDP-1 profile to=default [film.set_display eDP-1 profile]
+    option: /home/user/.local/share/icc/Desk.icc | Desk |  -> film.set_display id=eDP-1 profile to=/home/user/.local/share/icc/Desk.icc [film.set_display eDP-1 profile]
+== list gpu.memory_used
+- AMD Radeon RX 7600
+  title: AMD Radeon RX 7600
+  value: 1.0 GB of 8 GB
+  level: 0.125
+== list graphics.controls
+- 0000:01:00.0 speed
+  title: Speed
+  apart: AMD Radeon RX 7600
+  detail: Always fast uses more power, even when idle.
+  is: explains
+  pick:  = auto
+    option: auto | Automatic |  -> graphics.set id=0000:01:00.0 speed to=auto [graphics.set 0000:01:00.0 speed]
+    option: low | Always slow |  -> graphics.set id=0000:01:00.0 speed to=low [graphics.set 0000:01:00.0 speed]
+    option: high | Always fast |  -> graphics.set id=0000:01:00.0 speed to=high [graphics.set 0000:01:00.0 speed]
+- 0000:01:00.0 workload
+  title: Tuned for
+  apart: AMD Radeon RX 7600
+  detail: How soon the card speeds up and slows down.
+  is: explains
+  pick:  = 0
+    option: 0 | Default |  -> graphics.set id=0000:01:00.0 workload to=0 [graphics.set 0000:01:00.0 workload]
+    option: 1 | Games |  -> graphics.set id=0000:01:00.0 workload to=1 [graphics.set 0000:01:00.0 workload]
+    option: 2 | Power saving |  -> graphics.set id=0000:01:00.0 workload to=2 [graphics.set 0000:01:00.0 workload]
+- 0000:01:00.0 reserved_memory
+  title: Reserved memory
+  apart: AMD Radeon RX 7600
+  detail: Most games need little. Changes apply after a restart.
+  is: explains
+  pick:  = 0
+    option: 0 | 512 MB (minimum) |  -> graphics.set id=0000:01:00.0 reserved_memory to=0 [graphics.set 0000:01:00.0 reserved_memory]
+    option: 1 | 1 GB |  -> graphics.set id=0000:01:00.0 reserved_memory to=1 [graphics.set 0000:01:00.0 reserved_memory]
+    option: 2 | 64 GB (high) |  -> graphics.set id=0000:01:00.0 reserved_memory to=2 [graphics.set 0000:01:00.0 reserved_memory]
+- 0000:01:00.0 power_limit
+  title: Power limit
+  apart: AMD Radeon RX 7600
+  detail: Less is cooler and quieter, and costs some speed.
+  is: explains
+  slide:  | Power limit of AMD Radeon RX 7600 | Some(165)  | 100 165 1 -> graphics.set id=0000:01:00.0 power_limit [graphics.set 0000:01:00.0 power_limit]
+- 0000:01:00.0 automatic_fan
+  title: Automatic fan
+  apart: AMD Radeon RX 7600
+  detail: The fan follows the temperature.
+  is: explains
+  switch:  true -> graphics.set id=0000:01:00.0 automatic_fan to=off [graphics.set 0000:01:00.0 automatic_fan] / graphics.set id=0000:01:00.0 automatic_fan to=on [graphics.set 0000:01:00.0 automatic_fan]
+- 0000:01:00.0 fan_speed
+  title: Fan speed
+  apart: AMD Radeon RX 7600
+  detail: Turn off the automatic fan first.
+  value: 22%
+  is: explains
+== list hardware.graphics
+- 0000:01:00.0
+  title: AMD Radeon RX 7600
+  value: 8 GB memory
+- 0000:02:00.0
+  title: NVIDIA GeForce RTX 4060 Max-Q
+== list hardware.memory
+- Channel A, DIMM 0
+  title: Channel A, DIMM 0
+  detail: Crucial · DDR5 · 5200 MT/s
+  value: 16 GB
+== list hardware.thunderbolt
+- 52e58780-00e1 connects
+  title: Maker Ltd. DOCK
+  detail: Authorized at 40 Gb/s
+  is: explains
+  pick:  = iommu
+    option: none | Not allowed |  -> hardware.set_thunderbolt id=52e58780-00e1 connects to=none [hardware.set_thunderbolt 52e58780-00e1 connects]
+    option: manual | Only when you allow it each time |  -> hardware.set_thunderbolt id=52e58780-00e1 connects to=manual [hardware.set_thunderbolt 52e58780-00e1 connects]
+    option: auto | Whenever it is plugged in |  -> hardware.set_thunderbolt id=52e58780-00e1 connects to=auto [hardware.set_thunderbolt 52e58780-00e1 connects]
+    option: iommu | While memory is protected |  -> hardware.set_thunderbolt id=52e58780-00e1 connects to=iommu [hardware.set_thunderbolt 52e58780-00e1 connects]
+- 99e58780-00e1 connects
+  title: New Drive
+  detail: Connected
+  is: explains
+  pick:  = none
+    option: none | Not allowed |  -> hardware.set_thunderbolt id=99e58780-00e1 connects to=none [hardware.set_thunderbolt 99e58780-00e1 connects]
+    option: manual | Only when you allow it each time |  -> hardware.set_thunderbolt id=99e58780-00e1 connects to=manual [hardware.set_thunderbolt 99e58780-00e1 connects]
+    option: auto | Whenever it is plugged in |  -> hardware.set_thunderbolt id=99e58780-00e1 connects to=auto [hardware.set_thunderbolt 99e58780-00e1 connects]
+== list hardware.usb
+# Razer DeathAdder V3 Pro
+- 1532:00c3 wake
+  title: Wakes the machine
+  apart: Razer DeathAdder V3 Pro
+  is: explains
+  switch:  true -> hardware.set_usb id=1532:00c3 wake to=off [hardware.set_usb 1532:00c3 wake] / hardware.set_usb id=1532:00c3 wake to=on [hardware.set_usb 1532:00c3 wake]
+- 1532:00c3 saving
+  title: Power saving
+  apart: Razer DeathAdder V3 Pro
+  detail: It sleeps while it isn't used. Turn this off if it is slow to respond, or drops out.
+  is: explains
+  switch:  false -> hardware.set_usb id=1532:00c3 saving to=on [hardware.set_usb 1532:00c3 saving] / hardware.set_usb id=1532:00c3 saving to=off [hardware.set_usb 1532:00c3 saving]
+# Sonix Technology Integrated Camera
+- 0c45:6713 saving
+  title: Power saving
+  apart: Sonix Technology Integrated Camera
+  detail: It sleeps while it isn't used. Turn this off if it is slow to respond, or drops out.
+  is: explains
+  switch:  true -> hardware.set_usb id=0c45:6713 saving to=off [hardware.set_usb 0c45:6713 saving] / hardware.set_usb id=0c45:6713 saving to=on [hardware.set_usb 0c45:6713 saving]
+== list hooks.scripts
+- font-set.d/show
+  title: Show
+  detail: When the font changes
+  switch: Runs false -> hooks.set on=true path=font-set.d/show [hooks.set font-set.d/show] / hooks.set on=false path=font-set.d/show [hooks.set font-set.d/show]
+  button: Edit -> hooks.edit path=font-set.d/show [hooks.edit font-set.d/show]
+  aside: Remove -> hooks.remove path=font-set.d/show [hooks.remove font-set.d/show] danger
+    asks: Remove the script Show? | Moves the script to the trash.
+- theme-set
+  title: Theme set
+  detail: When the theme changes
+  switch: Runs true -> hooks.set on=false path=theme-set [hooks.set theme-set] / hooks.set on=true path=theme-set [hooks.set theme-set]
+  button: Edit -> hooks.edit path=theme-set [hooks.edit theme-set]
+  aside: Remove -> hooks.remove path=theme-set [hooks.remove theme-set] danger
+    asks: Remove the script Theme set? | Moves the script to the trash.
+== list input.compose
+# Added sequences
+- Space n
+  title: Ann
+  keys: Space + n
+  button: Change -> input.change_compose keys=Space n text=Ann was=Space n [input.change_compose Space n]
+    asks: Change the sequence for Ann | 
+    field: keys | Keys | 
+    field: text | Text | 
+  aside: Remove -> input.remove_compose keys=Space n [input.remove_compose Space n] danger
+    asks: Remove the sequence for Ann? | The keys then no longer type this.
+- Space e
+  title: ann@example.org
+  keys: Space + e
+  button: Change -> input.change_compose keys=Space e text=ann@example.org was=Space e [input.change_compose Space e]
+    asks: Change the sequence for ann@example.org | 
+    field: keys | Keys | 
+    field: text | Text | 
+  aside: Remove -> input.remove_compose keys=Space e [input.remove_compose Space e] danger
+    asks: Remove the sequence for ann@example.org? | The keys then no longer type this.
+# Other sequences
+- m s
+  title: 😄
+  detail: Grinning face with smiling eyes
+  keys: m + s
+- m 1
+  title: 💯
+  detail: Hundred points
+  keys: m + 1
+- Space Space
+  title: —
+  detail: Em dash
+  keys: Space + Space
+== list input.devices
+- at-translated-set-2-keyboard
+  title: At Translated Set 2 Keyboard
+  value: Keyboard
+  mark: device Keyboard
+- pixa3854:00-touchpad
+  title: Pixa3854:00 Touchpad
+  value: Touchpad
+  mark: device Touchpad
+== list keys.shortcuts
+# Workspaces
+- Super + 1
+  title: Go to workspace 1
+  keys: Super + 1
+# Apps
+- Super + Enter
+  title: Terminal
+  detail: Also: Second one
+  keys: Super + Enter
+# Other shortcuts
+- Super + Shift + Q
+  title: Close the window
+  keys: Super + Shift + Q
+# Special keys
+- AudioMute
+  title: Mute
+  keys: Mute
+== list network.controls
+# Desk: wired
+- aa-1 metered
+  title: Metered
+  apart: Desk: wired
+  detail: Programs may wait with downloads where data costs money.
+  is: explains
+  pick:  = unknown
+    option: unknown | Automatic |  -> network.set_control id=aa-1 metered to=unknown [network.set_control aa-1 metered]
+    option: yes | Yes |  -> network.set_control id=aa-1 metered to=yes [network.set_control aa-1 metered]
+    option: no | No |  -> network.set_control id=aa-1 metered to=no [network.set_control aa-1 metered]
+- aa-1 private_address
+  title: Private IPv6 address
+  apart: Desk: wired
+  detail: A new address now and then, so that websites can't follow you.
+  is: explains
+  pick:  = -1
+    option: -1 | Automatic |  -> network.set_control id=aa-1 private_address to=-1 [network.set_control aa-1 private_address]
+    option: 0 | Off |  -> network.set_control id=aa-1 private_address to=0 [network.set_control aa-1 private_address]
+    option: 2 | On |  -> network.set_control id=aa-1 private_address to=2 [network.set_control aa-1 private_address]
+- aa-1 wake
+  title: Wake over the network
+  apart: Desk: wired
+  detail: By another machine. Changes apply when you connect again.
+  is: explains
+  pick:  = default
+    option: default | Automatic |  -> network.set_control id=aa-1 wake to=default [network.set_control aa-1 wake]
+    option: magic | On |  -> network.set_control id=aa-1 wake to=magic [network.set_control aa-1 wake]
+    option: ignore | Leave as it is |  -> network.set_control id=aa-1 wake to=ignore [network.set_control aa-1 wake]
+# Cafe
+- bb-2 metered
+  title: Metered
+  apart: Cafe
+  detail: Programs may wait with downloads where data costs money.
+  is: explains
+  pick:  = yes
+    option: unknown | Automatic |  -> network.set_control id=bb-2 metered to=unknown [network.set_control bb-2 metered]
+    option: yes | Yes |  -> network.set_control id=bb-2 metered to=yes [network.set_control bb-2 metered]
+    option: no | No |  -> network.set_control id=bb-2 metered to=no [network.set_control bb-2 metered]
+- bb-2 private_address
+  title: Private IPv6 address
+  apart: Cafe
+  detail: A new address now and then, so that websites can't follow you.
+  is: explains
+  pick:  = 2
+    option: -1 | Automatic |  -> network.set_control id=bb-2 private_address to=-1 [network.set_control bb-2 private_address]
+    option: 0 | Off |  -> network.set_control id=bb-2 private_address to=0 [network.set_control bb-2 private_address]
+    option: 2 | On |  -> network.set_control id=bb-2 private_address to=2 [network.set_control bb-2 private_address]
+- bb-2 band
+  title: Wi-Fi band
+  apart: Cafe
+  detail: The network has to have it. Changes apply when you connect again.
+  is: explains
+  pick:  = any
+    option: any | Automatic |  -> network.set_control id=bb-2 band to=any [network.set_control bb-2 band]
+    option: bg | 2.4 GHz |  -> network.set_control id=bb-2 band to=bg [network.set_control bb-2 band]
+    option: a | 5 GHz |  -> network.set_control id=bb-2 band to=a [network.set_control bb-2 band]
+    option: 6GHz | 6 GHz |  -> network.set_control id=bb-2 band to=6GHz [network.set_control bb-2 band]
+== list network.interfaces
+- wlan0
+  title: Wi-Fi · wlan0
+  detail: Home: attic · 00:00:00:00:00:05
+  value: 192.0.2.7/24
+- docker0
+  title: Docker network · docker0
+  detail: 00:00:00:00:00:06
+  value: Connected
+== list network.listening
+- Docker container Everywhere
+  title: Docker container
+  detail: Open to the network · TCP
+  value: Port 8080
+  mark: reach open
+- my-mdns Everywhere
+  title: my-mdns
+  detail: Device discovery · Open to the network · UDP
+  value: Port 5353
+  mark: reach open
+- sshd Everywhere
+  title: sshd
+  detail: Open to the network · TCP
+  value: Port 22
+  mark: reach open
+- udp 68 192.0.2.7
+  title: A system program, usually DHCP
+  detail: Open at 192.0.2.7 · UDP
+  value: Port 68
+  mark: reach open
+- NetworkManager fe80::1
+  title: NetworkManager
+  detail: DHCP · Open at fe80::1 · UDP
+  value: Port 546
+  mark: reach open
+- Isolated Web Co This machine only
+  title: Isolated Web Co
+  detail: This machine only · TCP
+  value: Port 3001
+  mark: reach local
+- node This machine only
+  title: node
+  detail: This machine only · TCP
+  value: Port 3000
+  mark: reach local
+== list network.vpns
+- 0b
+  title: Lab
+  detail: WireGuard
+  switch: Connected true -> network.vpn id=0b on=false [network.vpn 0b] / network.vpn id=0b on=true [network.vpn 0b]
+- tailscale
+  title: Tailscale
+  switch: Connected true -> network.vpn id=tailscale on=false [network.vpn tailscale] / network.vpn id=tailscale on=true [network.vpn tailscale]
+- 0a
+  title: Work
+  detail: VPN
+  switch: Connected false -> network.vpn id=0a on=true [network.vpn 0a] / network.vpn id=0a on=false [network.vpn 0a]
+== list network.wifi_networks
+- Home: attic
+  title: Home: attic
+  detail: Connected · Fair · Secured
+  mark: wifi fair
+  button: Disconnect -> network.wifi_leave [network.wifi_leave]
+  aside: Show QR code -> network.wifi_share [network.wifi_share]
+  aside: Forget -> network.wifi_forget name=Home: attic [network.wifi_forget Home: attic] danger
+    asks: Forget Home: attic? | You will need the password to connect to this network again.
+- Neighbour
+  title: Neighbour
+  detail: Strong · Secured
+  mark: wifi strong
+  button: Connect -> network.wifi_join name=Neighbour [network.wifi_join Neighbour]
+    asks: Connect to Neighbour | Enter the password of this network.
+    field: password | Password |  secret
+- Cafe
+  title: Cafe
+  detail: Weak · Open to anyone
+  mark: wifi weak
+  button: Connect -> network.wifi_join name=Cafe [network.wifi_join Cafe]
+== list notifications.reminders
+- omarchy-reminder-5m-1798170000
+  title: Check the oven
+  detail: At 3:45 AM · in 5 min
+  button: Cancel -> notifications.cancel_reminder at=1798170300000.0 message=Check the oven unit=omarchy-reminder-5m-1798170000 [notifications.cancel_reminder omarchy-reminder-5m-1798170000]
+- omarchy-reminder-90m-1798170010
+  title: 90 minute reminder
+  detail: At 5:10 AM · in 1 h 20 min
+  button: Cancel -> notifications.cancel_reminder at=1798175410000.0 message=90 minute reminder unit=omarchy-reminder-90m-1798170010 [notifications.cancel_reminder omarchy-reminder-90m-1798170010]
+== list profiles.saved
+- Day
+  title: Day
+  detail: 2 settings
+  value: In use
+  aside: Remove -> profiles.remove name=Day [profiles.remove Day] danger
+    asks: Remove the profile Day? | The profile is deleted. Your settings stay as they are.
+- Night
+  title: Night
+  detail: Changes Border in Windows
+  button: Use -> profiles.use name=Night [profiles.use Night]
+  aside: Update -> profiles.update name=Night [profiles.update Night] danger
+    asks: Update the profile Night? | Replaces the settings in this profile with your current ones.
+  aside: Remove -> profiles.remove name=Night [profiles.remove Night] danger
+    asks: Remove the profile Night? | The profile is deleted. Your settings stay as they are.
+== list sensors.fans
+- Mainboard
+  title: Mainboard
+  value: 2100 RPM
+- Mainboard (2)
+  title: Mainboard (2)
+  value: Stopped
+== list sensors.temperature
+- AMD Radeon RX 7600
+  title: AMD Radeon RX 7600
+  value: 47 °C
+  amount: [100 °C]
+- AMD Radeon RX 7600 hot spot
+  title: AMD Radeon RX 7600 hot spot
+  value: 50 °C
+  amount: [110 °C]
+- Disk
+  title: Disk
+  value: 39 °C
+  amount: []
+- Mainboard near processor
+  title: Mainboard near processor
+  value: 45 °C
+  amount: []
+- Processor
+  title: Processor
+  value: 54 °C
+  amount: []
+- WD_BLACK SN850X 1000GB
+  title: WD_BLACK SN850X 1000GB
+  value: 41 °C
+  amount: [94 °C]
+== list services.system
+- sys-bad.service
+  title: sys-bad
+  apart: system service
+  detail: Broken
+  value: Failed
+  is: alert
+  tells: services.start sys-bad.service | services.stop sys-bad.service | services.restart sys-bad.service | services.enable sys-bad.service | services.disable sys-bad.service | services.log sys-bad.service
+  button: Log -> services.log name=sys-bad.service user=false [services.log sys-bad.service]
+  button: Start -> services.start name=sys-bad.service user=false [services.start sys-bad.service]
+- sys-ok.service
+  title: sys-ok
+  apart: system service
+  detail: Fine
+  value: Running
+  switch: Starts at boot true -> services.disable name=sys-ok.service user=false [services.disable sys-ok.service] / services.enable name=sys-ok.service user=false [services.enable sys-ok.service]
+  tells: services.start sys-ok.service | services.stop sys-ok.service | services.restart sys-ok.service | services.enable sys-ok.service | services.disable sys-ok.service | services.log sys-ok.service
+  button: Restart -> services.restart name=sys-ok.service user=false [services.restart sys-ok.service]
+  button: Stop -> services.stop name=sys-ok.service user=false [services.stop sys-ok.service] danger
+    asks: Stop the system service sys-ok? | Anything that depends on this service stops working until it is started again.
+- sys-off.service
+  title: sys-off
+  apart: system service
+  value: Not running
+  switch: Starts at boot false -> services.enable name=sys-off.service user=false [services.enable sys-off.service] / services.disable name=sys-off.service user=false [services.disable sys-off.service]
+  tells: services.start sys-off.service | services.stop sys-off.service | services.restart sys-off.service | services.enable sys-off.service | services.disable sys-off.service | services.log sys-off.service
+  button: Start -> services.start name=sys-off.service user=false [services.start sys-off.service]
+== list services.user
+- usr-bad.service
+  title: usr-bad
+  detail: Broken
+  value: Failed
+  is: alert
+  tells: services.start usr-bad.service of the user | services.stop usr-bad.service of the user | services.restart usr-bad.service of the user | services.enable usr-bad.service of the user | services.disable usr-bad.service of the user | services.log usr-bad.service of the user
+  button: Log -> services.log name=usr-bad.service user=true [services.log usr-bad.service of the user]
+  button: Start -> services.start name=usr-bad.service user=true [services.start usr-bad.service of the user]
+- usr-ok.service
+  title: usr-ok
+  detail: Fine
+  value: Running
+  switch: Starts at login true -> services.disable name=usr-ok.service user=true [services.disable usr-ok.service of the user] / services.enable name=usr-ok.service user=true [services.enable usr-ok.service of the user]
+  tells: services.start usr-ok.service of the user | services.stop usr-ok.service of the user | services.restart usr-ok.service of the user | services.enable usr-ok.service of the user | services.disable usr-ok.service of the user | services.log usr-ok.service of the user
+  button: Restart -> services.restart name=usr-ok.service user=true [services.restart usr-ok.service of the user]
+  button: Stop -> services.stop name=usr-ok.service user=true [services.stop usr-ok.service of the user] danger
+    asks: Stop your service usr-ok? | Anything that depends on this service stops working until it is started again.
+- usr-off.service
+  title: usr-off
+  value: Not running
+  switch: Starts at login false -> services.enable name=usr-off.service user=true [services.enable usr-off.service of the user] / services.disable name=usr-off.service user=true [services.disable usr-off.service of the user]
+  tells: services.start usr-off.service of the user | services.stop usr-off.service of the user | services.restart usr-off.service of the user | services.enable usr-off.service of the user | services.disable usr-off.service of the user | services.log usr-off.service of the user
+  button: Start -> services.start name=usr-off.service user=true [services.start usr-off.service of the user]
+== list software.packages
+- aether
+  title: aether
+  detail: Themes : and more
+  value: 5.1
+  amount: [24.6 KB]
+  is: version
+  button: Remove -> software.remove name=aether [software.remove aether] danger
+    asks: Remove the package aether? | Opens a terminal window that asks for your password and removes the package.
+- org.x.Paint
+  title: org.x.Paint
+  value: 2.0
+  amount: [475 MB]
+  is: version
+  button: Remove -> software.remove name=org.x.Paint [software.remove org.x.Paint] danger
+    asks: Remove the package org.x.Paint? | Opens a terminal window that asks for your password and removes the package.
+- zlib
+  title: zlib
+  detail: Compression library
+  value: 1.3
+  amount: [1.6 MB]
+  is: version
+  button: Remove -> software.remove name=zlib [software.remove zlib] danger
+    asks: Remove the package zlib? | Opens a terminal window that asks for your password and removes the package.
+== list software.updates
+- linux
+  title: linux
+  detail: The Linux kernel and modules
+  value: 7.3.10 → 7.3.11
+  newer: 11
+  is: version
+== list system.channels
+- stable
+  title: Stable
+  detail: Tested releases, for everyday use.
+  value: In use
+- rc
+  title: Release candidate
+  detail: The next release, while it is being tested.
+  button: Switch -> system.set_channel channel=rc [system.set_channel rc] danger
+    asks: Switch to the release candidate channel? | Moves Omarchy and every package to the versions of this channel. Opens a terminal window that asks for your password.
+- edge
+  title: Edge
+  detail: The newest changes, which can break things.
+  button: Switch -> system.set_channel channel=edge [system.set_channel edge] danger
+    asks: Switch to the edge channel? | Moves Omarchy and every package to the versions of this channel. Opens a terminal window that asks for your password.
+== list system.processes
+- 1
+  title: systemd
+  detail: System services · process 1 · root
+  value: 0.0%
+  amount: [1.5 GB]
+  mark: app 
+- 77
+  title: Web Content
+  detail: Process 77
+  value: 0.0%
+  amount: [409 MB]
+  mark: app 
+  button: End -> system.end_process pid=77 [system.end_process 77] danger
+    asks: End Web Content? | Process 77 is asked to close. Unsaved work may be lost.
+  button: Force quit -> system.kill_process pid=77 [system.kill_process 77] danger
+    asks: Force quit Web Content? | Process 77 is stopped at once. Unsaved work is lost.
+- 300
+  title: kworker/0:1
+  detail: Process 300 · root
+  value: 0.0%
+  amount: []
+  mark: app 
+== list workspaces.layouts
+- 1
+  title: Workspace 1
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=1 [workspaces.set_layout 1]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=1 [workspaces.set_layout 1]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=1 [workspaces.set_layout 1]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=1 [workspaces.set_layout 1]
+- 2
+  title: Workspace 2
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=2 [workspaces.set_layout 2]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=2 [workspaces.set_layout 2]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=2 [workspaces.set_layout 2]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=2 [workspaces.set_layout 2]
+- 3
+  title: Workspace 3
+  pick: Tiling layout = scrolling
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=3 [workspaces.set_layout 3]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=3 [workspaces.set_layout 3]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=3 [workspaces.set_layout 3]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=3 [workspaces.set_layout 3]
+- 4
+  title: Workspace 4
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=4 [workspaces.set_layout 4]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=4 [workspaces.set_layout 4]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=4 [workspaces.set_layout 4]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=4 [workspaces.set_layout 4]
+- 5
+  title: Workspace 5
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=5 [workspaces.set_layout 5]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=5 [workspaces.set_layout 5]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=5 [workspaces.set_layout 5]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=5 [workspaces.set_layout 5]
+- 6
+  title: Workspace 6
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=6 [workspaces.set_layout 6]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=6 [workspaces.set_layout 6]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=6 [workspaces.set_layout 6]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=6 [workspaces.set_layout 6]
+- 7
+  title: Workspace 7
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=7 [workspaces.set_layout 7]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=7 [workspaces.set_layout 7]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=7 [workspaces.set_layout 7]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=7 [workspaces.set_layout 7]
+- 8
+  title: Workspace 8
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=8 [workspaces.set_layout 8]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=8 [workspaces.set_layout 8]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=8 [workspaces.set_layout 8]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=8 [workspaces.set_layout 8]
+- 9
+  title: Workspace 9
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=9 [workspaces.set_layout 9]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=9 [workspaces.set_layout 9]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=9 [workspaces.set_layout 9]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=9 [workspaces.set_layout 9]
+- 10
+  title: Workspace 10
+  pick: Tiling layout = default
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=10 [workspaces.set_layout 10]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=10 [workspaces.set_layout 10]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=10 [workspaces.set_layout 10]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=10 [workspaces.set_layout 10]
+- 12
+  title: Workspace 12
+  pick: Tiling layout = floating
+    option: default | Default |  -> workspaces.set_layout layout=default workspace=12 [workspaces.set_layout 12]
+    option: dwindle | Dwindle |  -> workspaces.set_layout layout=dwindle workspace=12 [workspaces.set_layout 12]
+    option: scrolling | Scrolling |  -> workspaces.set_layout layout=scrolling workspace=12 [workspaces.set_layout 12]
+    option: floating | Floating |  -> workspaces.set_layout layout=floating workspace=12 [workspaces.set_layout 12]
+== list workspaces.rules
+- 1
+  title: Workspace 1
+  detail: 3 windows · Battle.net, Firefox, Star Racer
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=1 [workspaces.assign 1] / workspaces.assign display=eDP-1 persistent=false workspace=1 [workspaces.assign 1]
+- 2
+  title: Workspace 2
+  detail: 3 windows · Firefox, mail.example.com, org.example.Terminal
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=2 [workspaces.assign 2] / workspaces.assign display=eDP-1 persistent=false workspace=2 [workspaces.assign 2]
+- 3
+  title: Workspace 3
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=3 [workspaces.assign 3] / workspaces.assign display=eDP-1 persistent=false workspace=3 [workspaces.assign 3]
+- 4
+  title: Workspace 4
+  detail: No windows
+  switch: Keep open when empty true -> workspaces.release workspace=4 [workspaces.release 4] / workspaces.release workspace=4 [workspaces.release 4]
+- 5
+  title: Workspace 5
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=5 [workspaces.assign 5] / workspaces.assign display=eDP-1 persistent=false workspace=5 [workspaces.assign 5]
+- 6
+  title: Workspace 6
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=6 [workspaces.assign 6] / workspaces.assign display=eDP-1 persistent=false workspace=6 [workspaces.assign 6]
+- 7
+  title: Workspace 7
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=7 [workspaces.assign 7] / workspaces.assign display=eDP-1 persistent=false workspace=7 [workspaces.assign 7]
+- 8
+  title: Workspace 8
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=8 [workspaces.assign 8] / workspaces.assign display=eDP-1 persistent=false workspace=8 [workspaces.assign 8]
+- 9
+  title: Workspace 9
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=9 [workspaces.assign 9] / workspaces.assign display=eDP-1 persistent=false workspace=9 [workspaces.assign 9]
+- 10
+  title: Workspace 10
+  detail: No windows
+  switch: Keep open when empty false -> workspaces.assign display=eDP-1 persistent=true workspace=10 [workspaces.assign 10] / workspaces.assign display=eDP-1 persistent=false workspace=10 [workspaces.assign 10]

@@ -6,6 +6,7 @@
 //! light, where they come out too faint.)
 
 mod color;
+mod fonts;
 mod paint;
 mod palette;
 #[cfg(test)]
@@ -15,16 +16,9 @@ mod tones;
 use rune::tok::{Family, TextStyle};
 
 pub use color::{contrast, laid};
+pub use fonts::{FAMILIES, Font, Fonts};
 pub use paint::{LINES, Paint};
 pub use palette::Palette;
-
-/// The fonts for words and for code, most wanted first. A symbol in any text, such as ☕, has Rune
-/// load a font for formulas, and ask it before the ones for Arabic. It has some Arabic letters, but
-/// not joined up, so the ones for Arabic are named here, which puts them first.
-///
-/// Code is in the font that values have: Rune's own choice for it isn't monospaced.
-pub const FAMILIES: (&str, &str) =
-    ("Inter, Noto Sans Arabic, Noto Naskh Arabic", "ui-monospace, Inter, Noto Sans Arabic, Noto Naskh Arabic");
 
 pub mod type_ {
     use super::{Family, TextStyle};
@@ -41,8 +35,8 @@ pub mod type_ {
     /// What the machine reports: amounts, states and names.
     pub const VALUE: TextStyle = HINT.features(EVEN);
     pub const METRIC: TextStyle = DISPLAY.features(EVEN);
-    /// What is read letter by letter, in the system's own monospace face: addresses, paths, versions.
-    pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).family(Family::SystemMono).lh(16.0);
+    /// What is read letter by letter, in the font that is set for terminals: addresses, paths, versions.
+    pub const CODE: TextStyle = TextStyle::new(12.0, 400.0).family(Family::Mono).lh(16.0);
 }
 
 /// The corners where windows have [`WINDOWS`](radius::WINDOWS). See [`Paint::corner`].

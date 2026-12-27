@@ -5,6 +5,7 @@ mod charts;
 #[path = "../common/mod.rs"]
 mod common;
 mod fitting;
+mod fonts;
 mod leaving;
 mod pictures;
 mod readings;

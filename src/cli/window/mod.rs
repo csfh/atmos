@@ -3,16 +3,19 @@
 
 mod anew;
 mod asked;
+mod font;
 mod listener;
 pub mod single;
 mod unopened;
 
+use super::Atmosd;
 use crate::window;
 use anew::become_new;
 use single::Start;
 use unopened::unopened;
 
 pub use asked::Asked;
+pub use font::code_font;
 pub use listener::Listener;
 
 /// Opens the window for what is in `args`, unless there is one that can be shown instead, and returns once it was
@@ -26,7 +29,8 @@ pub fn open(args: &[String]) -> Result<(), String> {
     if let Err(why) = super::service::wake() {
         eprintln!("atmos: {why}");
     }
-    let anew = window::open(|window| {
+    let code = Atmosd::connect().and_then(|mut atmosd| code_font(&mut atmosd));
+    let anew = window::open(code, |window| {
         let Start::First(listener) = start else { return };
         listener.serve(move |asked, done| {
             window.update(move |s, _| {

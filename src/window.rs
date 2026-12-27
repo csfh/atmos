@@ -7,7 +7,8 @@ use rune::{App, AppHandle, AppSpec};
 
 use crate::alarm::Alarm;
 use crate::state::{AppState, Goal};
-use crate::{APP_ID, Hub, live, theme, ui};
+use crate::theme::{Font, Fonts};
+use crate::{APP_ID, Hub, live, ui};
 
 /// The page to open anew on. The window says so as it closes, and [`open`] hands it on.
 static ANEW: OnceLock<Hub> = OnceLock::new();
@@ -24,13 +25,15 @@ fn init() -> AppState {
     state
 }
 
-/// Opens the window for what this program was started for. `reached` gets what others reach it with. Once it is closed
-/// this returns the page that it is to be opened on anew, if somebody asked for that.
-pub fn open(reached: impl FnOnce(AppHandle<AppState>)) -> Result<Option<Hub>, String> {
+/// Opens the window for what this program was started for, with this font for code. `reached` gets what others reach it
+/// with. Once it is closed this returns the page that it is to be opened on anew, if somebody asked for that.
+pub fn open(code: Option<Font>, reached: impl FnOnce(AppHandle<AppState>)) -> Result<Option<Hub>, String> {
     rune::set_app_id(APP_ID);
+    let fonts = Fonts::with(code);
     let app = App::new(AppSpec {
         min_size: Some((560.0, 420.0)),
-        families: theme::FAMILIES,
+        fonts: fonts.files,
+        families: fonts.families,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
             s.feed.connect(waker);

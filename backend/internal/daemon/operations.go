@@ -69,6 +69,8 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		})
 	},
 
+	"fonts.code": (*session).codeFont,
+
 	"files.choose":  (*session).chooseFile,
 	"displays.move": (*session).moveDisplay,
 

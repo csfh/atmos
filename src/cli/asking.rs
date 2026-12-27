@@ -6,10 +6,12 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value as Json, json};
 
 use crate::paths;
-use atmos_protocol::wire;
+use atmos_protocol::wire::{self, Value};
 
 /// How long atmosd may say nothing. It tells every five seconds that it is well, also while an answer takes longer: as
 /// long as somebody needs to type a password.
@@ -22,6 +24,27 @@ pub struct Atmosd {
     told: VecDeque<Json>,
     /// What it said as the connection opened: its `version` and `dialect`.
     pub hello: Json,
+}
+
+/// What there is to know of anything it says, to find the answer to a request.
+#[derive(Deserialize)]
+#[serde(default)]
+struct Said {
+    id: Option<u32>,
+    ok: bool,
+    result: Value,
+    error: Option<Json>,
+}
+
+impl Default for Said {
+    fn default() -> Said {
+        Said { id: None, ok: false, result: Value::Null, error: None }
+    }
+}
+
+/// What it said, as it is wanted here.
+fn read_as<T: DeserializeOwned>(said: &Value) -> Result<T, String> {
+    said.deserialized().map_err(|e| format!("atmosd sent something unreadable: {e}"))
 }
 
 impl Atmosd {
@@ -46,10 +69,10 @@ impl Atmosd {
 
     /// The next thing that it tells.
     pub fn hear(&mut self) -> Result<Json, String> {
-        self.told.pop_front().map_or_else(|| self.read(), Ok)
+        self.told.pop_front().map_or_else(|| read_as(&self.read()?), Ok)
     }
 
-    fn read(&mut self) -> Result<Json, String> {
+    fn read(&mut self) -> Result<Value, String> {
         wire::read(&mut self.stream).map_err(|e| match e.kind() {
             ErrorKind::UnexpectedEof => "atmosd closed the connection".into(),
             ErrorKind::InvalidData => format!("atmosd sent something unreadable: {e}"),
@@ -62,19 +85,26 @@ impl Atmosd {
         self.stream.get_ref().try_clone()
     }
 
-    pub fn ask(&mut self, mut request: Json) -> Result<Json, String> {
+    pub fn ask(&mut self, request: Json) -> Result<Json, String> {
+        self.ask_for(request)
+    }
+
+    /// Asks for something that JSON has no form for, such as a file.
+    pub fn ask_for<T: DeserializeOwned>(&mut self, mut request: Json) -> Result<T, String> {
         request["id"] = json!(1);
         wire::write(self.stream.get_mut(), &request).map_err(|e| e.to_string())?;
         loop {
-            let mut answer = self.read()?;
-            if answer["id"] != 1 {
-                self.told.push_back(answer);
+            let message = self.read()?;
+            let said: Said = read_as(&message)?;
+            if said.id != Some(1) {
+                self.told.push_back(read_as(&message)?);
                 continue;
             }
-            if answer["ok"] == true {
-                return Ok(answer["result"].take());
+            if said.ok {
+                return read_as(&said.result);
             }
-            return Err(answer["error"]["message"].as_str().unwrap_or("atmosd refused").to_string());
+            let why = said.error.as_ref().and_then(|error| error["message"].as_str());
+            return Err(why.unwrap_or("atmosd refused").to_string());
         }
     }
 }

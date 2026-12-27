@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use rune::Waker;
 use serde_json::Value as Json;
 
-pub use messages::{Done, Fetched, Missed, Refusal};
-pub use requests::{JOBS, REFRESH, RESTART};
+pub use messages::{Chosen, Done, Fetched, Missed, Refusal};
+pub use requests::{JOBS, REFRESH, RESTART, choose};
 
 use super::{Chart, History, Metric, Reading};
 use connection::{UNSEEN, mismatch};
@@ -41,6 +41,8 @@ pub enum News {
     Pictures(BTreeMap<String, Fetched>),
     /// How the last window looked.
     LastWindow(String),
+    /// What came of the dialog for a file or a folder.
+    File(Chosen),
     /// How a change or an action went: what atmosd says about it, or why it failed.
     Answer(u32, Result<Done, Refusal>),
     /// Whoever asked for a change closed the prompt for the password.

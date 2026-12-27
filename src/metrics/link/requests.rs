@@ -28,6 +28,9 @@ pub(super) const KEEP_WINDOW: u32 = 6;
 /// Asks atmosd to restart.
 pub const RESTART: u32 = 7;
 
+/// Asks for a file or a folder, of which one is chosen at a time.
+pub(super) const FILE: u32 = 8;
+
 /// Changes and actions are numbered from here.
 pub const JOBS: u32 = 1_000_000;
 
@@ -59,6 +62,11 @@ pub(super) fn ask_last_window(stream: &UnixStream) -> std::io::Result<()> {
 
 pub(super) fn keep_window(stream: &UnixStream, text: &str) -> std::io::Result<()> {
     send(stream, &json!({"id": KEEP_WINDOW, "op": "window.keep", "value": text}))
+}
+
+/// What to ask atmosd for to have a file or a folder chosen.
+pub fn choose(dialog: &Json) -> Json {
+    json!({"id": FILE, "op": "files.choose", "value": dialog})
 }
 
 pub(super) fn send(stream: &UnixStream, body: &Json) -> std::io::Result<()> {

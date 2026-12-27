@@ -1,8 +1,8 @@
 //! What is added, changed and removed from a menu.
 
 use super::{can, right_click, window};
-use crate::{app, asked, key, machine, plain, press, reading, refusal, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{app, asked, choose, choose_path, key, machine, plain, press, reading, refusal, settle, texts, write};
+use atmos::metrics::{Chosen, Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -164,14 +164,10 @@ fn a_shortcut_is_added_changed_and_removed() {
 fn a_hook_is_added_by_its_event() {
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
-    for chosen in [None, Some("/home/user/bin/20-lamp.sh")] {
+    for chosen in [Chosen::Nothing, Chosen::Path("/home/user/bin/20-lamp.sh".into())] {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, "option-theme-set");
-        assert!(rt.state.metrics.unsent.is_empty(), "nothing yet, without a file");
-        let (_, options) = rt.file_dialog().expect("it asks for a file");
-        assert!(options.title == "Add a script" && options.filters.is_empty());
-        rt.resolve_file_dialog(chosen.map(Into::into)).unwrap();
-        settle(&mut rt);
+        assert_eq!(choose(&mut rt, chosen), json!({"kind": "open", "title": "Add a script", "endings": []}));
     }
     let value = json!({"event": "theme-set", "file": "/home/user/bin/20-lamp.sh"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.add", "value": value}));
@@ -182,8 +178,7 @@ fn a_hook_is_added_by_its_event() {
     // Why it wasn't added stands in the row.
     press(&mut rt, "hooks.add-trigger");
     press(&mut rt, "option-post-boot");
-    rt.resolve_file_dialog(Some("/home/user/lamp.py".into())).unwrap();
-    settle(&mut rt);
+    choose_path(&mut rt, "/home/user/lamp.py");
     asked(&mut rt);
     let why = "Omarchy runs scripts with Bash, and this one is for python3";
     rt.state.metrics.answer(1_000_002, Err(why.into()));

@@ -85,11 +85,11 @@ fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mu
     move |s, tx| {
         s.note_focus(Some(&own));
         if let (Does::Run(call), Some(asks)) = (&b.does, b.asks) {
-            return s.with_file(&about, asks, call.clone(), tx);
+            return s.with_file(&about, asks, call.clone());
         }
         if let Does::Edit(metric) = b.does {
             return match metric.is_folder() {
-                true => s.choose_folder(metric, &about, tx),
+                true => s.choose_folder(metric, &about),
                 false => s.ask_text(metric, &about),
             };
         }

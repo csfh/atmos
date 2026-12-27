@@ -84,9 +84,6 @@ fn follow(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             s.menu.editing = None;
         }
     }
-    if let Some((title, asks, call)) = s.form.wants_file.take() {
-        s.with_file(&title, asks, call, tx);
-    }
     called
 }
 
@@ -147,7 +144,8 @@ fn go_on(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     resume(s, tx);
     let carried = carry(s, clock, tx);
     // Each is settled, also when one before it was.
-    let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
+    let settled =
+        s.settle_file() | s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
     let added = s.show_added(clock);
     if let Some(row) = &added {
         tx.scroll_into_view(row.clone());

@@ -12,7 +12,7 @@ use crate::metrics::{Action, Metric};
 use atmos_metrics::{Call, State, Value};
 
 /// Why something wasn't even asked for. It is as true once atmosd is back.
-const UNSENT: &str = "the Atmos service was not connected";
+pub(super) const UNSENT: &str = "the Atmos service was not connected";
 
 /// How long after a change the rows that it is about are read again at most.
 const READ_AGAIN: Duration = Duration::from_secs(2);

@@ -3,7 +3,7 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
-use super::requests::{CHARTS, JOBS, KEEP_WINDOW, LAST_WINDOW, PAST, PICTURES};
+use super::requests::{CHARTS, FILE, JOBS, KEEP_WINDOW, LAST_WINDOW, PAST, PICTURES};
 use super::{News, mismatch};
 use crate::metrics::wire::Value;
 use crate::metrics::{AtmosChangesRow, CATALOGUE, Metric};
@@ -56,6 +56,17 @@ impl<T: Into<String>> From<T> for Done {
     fn from(said: T) -> Done {
         Done { said: said.into(), ..Done::default() }
     }
+}
+
+/// What came of a dialog for a file or a folder.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Chosen {
+    Path(String),
+    Nothing,
+    /// The desktop has no such dialog.
+    NoDialog,
+    /// Why there is no path.
+    Failed(String),
 }
 
 /// A picture as atmosd has it.
@@ -139,6 +150,12 @@ fn answered(sent: &Sent) -> Message {
         (Some(id), Some(refusal)) if id >= JOBS => Some(News::Answer(id, Err(refusal))),
         // Some answers are nothing at all.
         (Some(id), None) if id >= JOBS => Some(News::Answer(id, Ok(sent.all().unwrap_or_default()))),
+        (Some(FILE), None) => Some(News::File(sent.part("path").map_or_else(Chosen::Failed, Chosen::Path))),
+        (Some(FILE), Some(refusal)) => Some(News::File(match refusal.code.as_str() {
+            "dismissed" => Chosen::Nothing,
+            "unavailable" => Chosen::NoDialog,
+            _ => Chosen::Failed(refusal.reason),
+        })),
         // Without a history there is nothing to say of it.
         (Some(PAST), None) => sent.part("history").map(News::Past).ok(),
         (Some(PICTURES), None) => sent.part("pictures").map(News::Pictures).ok(),

@@ -1,6 +1,7 @@
 //! The window's side of the metrics: what was read, and the changes under way.
 
 mod charts;
+mod files;
 mod opening;
 mod pictures;
 mod readings;
@@ -19,7 +20,7 @@ pub use requests::Work;
 pub use turning::{Turn, Turned, made_with};
 
 use super::Metric;
-use super::link::{Link, News};
+use super::link::{Chosen, Link, News};
 use atmos_metrics::{Chart, History, Reading, Value};
 use pictures::Pictures;
 use requests::{Asked, Job};
@@ -49,6 +50,8 @@ pub struct Feed {
     pictures: RefCell<Pictures>,
     /// What [`Feed::last_window`] tells once.
     last_window: Option<String>,
+    /// What [`Feed::file`] tells once.
+    file: Option<Chosen>,
     /// When to ask for the charts again, on Rune's clock.
     charts_due: f64,
     jobs: BTreeMap<u32, Job>,
@@ -121,6 +124,7 @@ impl Feed {
             }
             News::Pictures(found) => return self.pictures.get_mut().take_in(found),
             News::Past(history) => self.past = Some(history),
+            News::File(chosen) => self.has_file(chosen),
             News::Answer(id, answer) => self.answer(id, answer),
             News::Dismissed(id) => self.dismissed(id),
             News::Connected => {
@@ -134,6 +138,8 @@ impl Feed {
             }
             News::Dropped => {
                 self.pictures.get_mut().unanswered();
+                // The dialog went with the connection.
+                self.has_file(Chosen::Nothing);
                 let unanswered: Vec<_> = self.jobs.keys().copied().collect();
                 let unknown = "the Atmos service stopped before it answered, so this may not have happened";
                 for &id in &unanswered {

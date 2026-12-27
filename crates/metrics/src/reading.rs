@@ -109,14 +109,6 @@ impl Reading {
         self.values.get("")
     }
 
-    /// The nearest folder that is there, of a text that says where one is and isn't: see [`Metric::is_folder`].
-    pub fn nearest(&self) -> Option<&str> {
-        match self.values.get("nearest") {
-            Some(Value::Text(folder)) => Some(folder),
-            _ => None,
-        }
-    }
-
     pub fn number(&self) -> Option<f64> {
         match self.value() {
             Some(Value::Number(v)) => Some(*v),

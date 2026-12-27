@@ -61,6 +61,8 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		})
 	},
 
+	"files.choose": (*session).chooseFile,
+
 	"window.open": (*session).openWindow,
 	// The window that was called is there. Its key is the call.
 	"window.came": func(s *session, _ context.Context, req protocol.Request) {

@@ -556,7 +556,7 @@ func TestATextSaysWhereThereIsNone(t *testing.T) {
 }
 
 // A dialog for another folder starts from one that is there.
-func TestAFolderThatIsGoneHasTheNearestOne(t *testing.T) {
+func TestAFolderThatIsGoneHasANearestOne(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(root+"/data/film", 0o755); err != nil {
 		t.Fatal(err)
@@ -564,17 +564,11 @@ func TestAFolderThatIsGoneHasTheNearestOne(t *testing.T) {
 	if err := os.WriteFile(root+"/data/a file", nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for says, want := range map[string]Values{
-		"/data/film":       {"": "/data/film"},
-		"/data/film/a/b":   {"": "/data/film/a/b", Nearest: "/data/film"},
-		"/data/a file":     {"": "/data/a file", Nearest: "/data"},
-		"/elsewhere/shots": {"": "/elsewhere/shots", Nearest: "/"},
-		"":                 {"": ""},
-		"shots":            {"": "shots"},
+	for folder, want := range map[string]string{
+		"/data/film": "/data/film", "/data/film/a/b": "/data/film", "/data/a file": "/data", "/elsewhere/shots": "/", "": "", "shots": "shots",
 	} {
-		m := New(Text{Name: "a.folder", Read: func(*Host) (string, error) { return says, nil }, Folder: true})
-		if s, err := m.Read.start()(NewHost(root, time.Now())); err != nil || !maps.Equal(s.values, want) {
-			t.Errorf("%q: %v %v", says, s.values, err)
+		if got := NewHost(root, time.Now()).Nearest(folder); got != want {
+			t.Errorf("%q: %q, not %q", folder, got, want)
 		}
 	}
 }

@@ -88,9 +88,9 @@ func (h *Host) Do(d Do) (string, error) {
 	return h.run(d)
 }
 
-// ErrDismissed is that somebody closed the prompt for their password. They know, so it is no failure to
-// tell them of.
-var ErrDismissed = errors.New("the password prompt was dismissed")
+// ErrDismissed is that somebody closed what asked them for something, such as their password or a file. They know, so
+// it is no failure to tell them of.
+var ErrDismissed = errors.New("it was called off")
 
 // ErrNotAllowed is that the password was wrong, or that there is no way to ask for it.
 var ErrNotAllowed error = notAllowed{}

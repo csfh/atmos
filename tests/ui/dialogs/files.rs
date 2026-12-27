@@ -1,25 +1,11 @@
 //! Dialogs about files and folders.
 
-use crate::{app, asked, key, machine, press, refusal, settle, single, texts, write};
-use atmos::metrics::{Done, Metric, Missed, State, Value};
+use crate::{app, asked, choose, choose_path, key, machine, press, refusal, settle, single, texts, write};
+use atmos::metrics::{Chosen, Done, Metric, Missed, State, Value};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
-
-/// The dialog starts from a folder that is there, which atmosd tells: some show an error for one that isn't.
-#[test]
-fn another_folder_is_looked_for_near_one_that_is_gone() {
-    let mut s = machine(Hub::Capture);
-    let mut now = single(State::Ok, Value::Text("/data/film/Shots".into()));
-    now.values.insert("nearest".into(), Value::Text("/data".into()));
-    s.metrics.put(Metric::CaptureScreenshotFolder, now);
-    let mut rt = app(s, (1040.0, 900.0));
-    assert!(texts(&rt).contains(&"/data/film/Shots".into()));
-    press(&mut rt, "capture.screenshot_folder button");
-    let (_, options) = rt.file_dialog().expect("it asks for a folder");
-    assert_eq!(options.directory, Some("/data".into()));
-}
 
 /// A folder is chosen in the desktop's own dialog, which starts where it is now. Only without one is
 /// it typed.
@@ -31,36 +17,47 @@ fn a_folder_is_chosen_not_typed() {
     s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(now.clone())));
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, change);
-    let (kind, options) = rt.file_dialog().expect("it asks for a folder");
-    assert_eq!((kind, options.directory.as_ref()), (rune::FileDialogKind::Folder, Some(&now.clone().into())));
     assert!(texts(&rt).iter().all(|t| t != "New value"));
-
     // Another press does nothing while it is open.
     press(&mut rt, change);
     assert!(rt.state.overlay.is_none());
     // Nor does the folder that it is already, or none.
-    for chosen in [Some(now.into()), None] {
-        rt.resolve_file_dialog(chosen).unwrap();
-        settle(&mut rt);
+    for chosen in [Chosen::Path(now.clone()), Chosen::Nothing] {
+        let dialog = choose(&mut rt, chosen);
+        assert_eq!(dialog, json!({"kind": "folder", "title": "Save screenshots in", "from": now}));
         assert!(rt.state.metrics.attempt(Metric::CaptureScreenshotFolder).is_none());
         press(&mut rt, change);
     }
-    rt.resolve_file_dialog(Some("/data/my shots".into())).unwrap();
-    settle(&mut rt);
+    choose_path(&mut rt, "/data/my shots");
     let want = json!({"op": "metrics.set", "key": "capture.screenshot_folder", "value": "/data/my shots"});
     assert_eq!(asked(&mut rt), want);
     rt.state.metrics.answer(1_000_001, Ok(Default::default()));
 
-    // The desktop refuses, as here a second one.
+    // The desktop has no dialog for files.
     press(&mut rt, change);
-    rt.state.form.choosing = false;
-    press(&mut rt, change);
+    choose(&mut rt, Chosen::NoDialog);
     assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.len() == 1));
     assert!(
         texts(&rt).iter().any(|t| t.ends_with("Enter the path of a folder, for example ~/Pictures.")),
         "{:?}",
         texts(&rt)
     );
+}
+
+/// What was chosen may not be something that Atmos can use. That is told where the button is, and nothing is typed.
+#[test]
+fn what_can_not_be_chosen_is_told() {
+    let why = "Choose a file on this machine.";
+    for (hub, button) in [(Hub::Capture, "capture.screenshot_folder button"), (Hub::Omafile, "omafile.save button")] {
+        let mut rt = app(machine(hub), (1040.0, 900.0));
+        press(&mut rt, button);
+        choose(&mut rt, Chosen::Failed("choose a file on this machine".into()));
+        assert!(texts(&rt).iter().any(|t| t == why), "{button}: {:?}", texts(&rt));
+        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+        // It can be tried again.
+        press(&mut rt, button);
+        choose(&mut rt, Chosen::Nothing);
+    }
 }
 
 /// Where a path has to be typed, the dialog says why, which files fit, and how a path is written.
@@ -76,10 +73,9 @@ fn a_typed_path_is_explained() {
         (Hub::Omafile, "omafile.save button", "Enter where to save the file."),
     ] {
         let mut rt = app(machine(hub), (560.0, 900.0));
-        // The desktop refuses, as here a second one.
+        // The desktop has no dialog for files.
         press(&mut rt, button);
-        rt.state.form.choosing = false;
-        press(&mut rt, button);
+        choose(&mut rt, Chosen::NoDialog);
         let said = texts(&rt).into_iter().find(|t| t.contains("didn't open")).unwrap_or_else(|| panic!("{button}"));
         assert!(said.ends_with(says), "{said}");
         // An example is on one line.
@@ -104,10 +100,9 @@ fn a_typed_settings_file_leaves_nothing_behind() {
     let mut rt = app(machine(Hub::Omafile), (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
-    // The desktop refuses, as here a second one.
+    // The desktop has no dialog for files.
     press(&mut rt, "omafile.use button");
-    rt.state.form.choosing = false;
-    press(&mut rt, "omafile.use button");
+    choose(&mut rt, Chosen::NoDialog);
     write(&mut rt, "/data/omafile.md");
     press(&mut rt, "dialog-accept");
     asked(&mut rt);
@@ -127,21 +122,20 @@ fn a_typed_settings_file_leaves_nothing_behind() {
 /// somebody agrees. So it is for a path that was typed.
 #[test]
 fn a_settings_file_tells_what_it_would_change() {
-    let choose = "omafile.use button";
+    let button = "omafile.use button";
     let sent = |check: bool| json!({"op": "actions.run", "key": "omafile.use", "value": {"file": "/data/omafile.md", "check": check}});
     let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
     for typed in [false, true] {
         let open = || {
             let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
             rt.poll = Some(atmos::live::poll);
-            press(&mut rt, choose);
+            press(&mut rt, button);
             if typed {
-                rt.state.form.choosing = false;
-                press(&mut rt, choose);
+                choose(&mut rt, Chosen::NoDialog);
                 rt.state.field("dialog-file").text = "/data/omafile.md".into();
                 press(&mut rt, "dialog-accept");
             } else {
-                rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
+                choose_path(&mut rt, "/data/omafile.md");
             }
             settle(&mut rt);
             assert_eq!(asked(&mut rt), sent(true));
@@ -223,8 +217,7 @@ fn settings_that_did_not_change_are_told() {
             rt.poll = Some(atmos::live::poll);
             press(&mut rt, button);
             if hub == Hub::Omafile {
-                rt.resolve_file_dialog(Some("/data/omafile.md".into())).unwrap();
-                settle(&mut rt);
+                choose_path(&mut rt, "/data/omafile.md");
                 asked(&mut rt);
                 rt.state.metrics.answer(1_000_001, Ok(would("windows.border")));
                 rt.invalidate();
@@ -267,8 +260,7 @@ fn what_became_of_a_chosen_file_is_told() {
             let mut rt = app(machine(hub), (1040.0, 4000.0));
             rt.poll = Some(atmos::live::poll);
             press(&mut rt, &format!("{action} button"));
-            rt.resolve_file_dialog(Some("/data/a.md".into())).unwrap();
-            settle(&mut rt);
+            choose_path(&mut rt, "/data/a.md");
             assert_eq!(asked(&mut rt)["key"], action);
             rt.state.metrics.answer(1_000_001, answer.map_err(Into::into));
             rt.invalidate();
@@ -290,10 +282,9 @@ fn a_wrong_path_is_marked() {
     ] {
         let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
         rt.poll = Some(atmos::live::poll);
-        // The desktop refuses, as here a second one.
+        // The desktop has no dialog for files.
         press(&mut rt, save);
-        rt.state.form.choosing = false;
-        press(&mut rt, save);
+        choose(&mut rt, Chosen::NoDialog);
         rt.state.field("dialog-file").text = "~/shut/a.md".into();
         press(&mut rt, "dialog-accept");
         rt.state.metrics.answer(1_000_001, Err(refusal(why, "file")));
@@ -310,18 +301,15 @@ fn a_report_is_saved_where_one_likes() {
     let save = "diagnostics.save button";
     let mut rt = app(machine(Hub::Diagnostics), (1040.0, 1600.0));
     press(&mut rt, save);
-    let (kind, options) = rt.file_dialog().expect("it asks where");
-    assert_eq!((kind, options.file_name.as_deref()), (rune::FileDialogKind::Save, Some("atmos-report.md")));
-    rt.resolve_file_dialog(Some("/data/for Ann.md".into())).unwrap();
-    settle(&mut rt);
+    let dialog = choose_path(&mut rt, "/data/for Ann.md");
+    assert_eq!(dialog, json!({"kind": "save", "title": "Save a report", "name": "atmos-report.md"}));
     let want = |file: &str| json!({"op": "actions.run", "key": "diagnostics.save", "value": {"file": file}});
     assert_eq!(asked(&mut rt), want("/data/for Ann.md"));
     rt.state.metrics.answer(1_000_001, Ok("Saved to /data/for Ann.md".into()));
 
-    // The desktop refuses, as here a second one.
+    // The desktop has no dialog for files.
     press(&mut rt, save);
-    rt.state.form.choosing = false;
-    press(&mut rt, save);
+    choose(&mut rt, Chosen::NoDialog);
     assert!(texts(&rt).contains(&"Path".into()), "{:?}", texts(&rt));
     assert_eq!(rt.state.field("dialog-file").text, "~/atmos-report.md");
     // The name that is there can be used as it is.

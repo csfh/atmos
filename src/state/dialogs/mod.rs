@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use rune::TextEdit;
 
 pub use field::Field;
-pub use files::Asks;
+pub use files::{Asks, Chooses};
 
 use super::AppState;
 use super::levels::Lever;
@@ -98,10 +98,8 @@ impl Dialog {
 pub struct Form {
     /// The button that the open dialog belongs to, if a menu led to it.
     pub asked_by: Option<String>,
-    /// The desktop's dialog for a file or a folder is open. There is only one at a time.
-    pub choosing: bool,
-    /// What needs a file before it is done, and what to call that, until the dialog for it opens.
-    pub wants_file: Option<(String, Asks, Call)>,
+    /// What the desktop's dialog is open for. There is only one at a time.
+    pub choosing: Option<Chooses>,
     /// The settings file that is looked at, to say what it would change before it does.
     pub checking: Option<Call>,
     /// Text being typed, by field.

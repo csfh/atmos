@@ -27,7 +27,7 @@ mod window;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use atmos::metrics::{Metric, Reading, Refusal, State, Value};
+use atmos::metrics::{Chosen, Metric, Reading, Refusal, State, Value};
 use atmos::{AppState, Hub, view};
 
 fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
@@ -143,6 +143,22 @@ fn asked(rt: &mut Runtime<AppState>) -> Json {
     assert!(rt.state.metrics.unsent.is_empty(), "more was asked for");
     last.as_object_mut().unwrap().remove("id");
     last
+}
+
+/// This comes of the dialog for a file or a folder that the last press asked atmosd for. Gives what dialog that was.
+fn choose(rt: &mut Runtime<AppState>, chosen: Chosen) -> Json {
+    let mut asked = asked(rt);
+    assert_eq!(asked["op"], "files.choose");
+    rt.state.metrics.has_file(chosen);
+    rt.state.settle_file();
+    rt.invalidate();
+    settle(rt);
+    asked["value"].take()
+}
+
+/// Somebody chooses this path.
+fn choose_path(rt: &mut Runtime<AppState>, path: &str) -> Json {
+    choose(rt, Chosen::Path(path.into()))
 }
 
 /// What atmosd says that it didn't do, and which of the things that it was given is wrong, or "" for none.

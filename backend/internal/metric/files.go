@@ -49,6 +49,14 @@ func (h *Host) IsFolder(path string) bool {
 	return err == nil && is.IsDir()
 }
 
+// Nearest is a folder, or the nearest one above it while that isn't there.
+func (h *Host) Nearest(folder string) string {
+	for filepath.IsAbs(folder) && folder != "/" && !h.IsFolder(folder) {
+		folder = filepath.Dir(folder)
+	}
+	return folder
+}
+
 // Text is a file's contents, or "" when there is no such file.
 func (h *Host) Text(path string) (string, error) {
 	b, err := h.File(path)

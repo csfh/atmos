@@ -84,10 +84,10 @@ const ELSEWHERE: [&str; 27] = [
 ];
 
 /// All that does so and isn't a command: where it stands, what it says, and what it is for.
-const KNOWN: [(&str, &str, &str); 13] = [
+const KNOWN: [(&str, &str, &str); 12] = [
     ("metrics/link/", "UnixStream", "This is the socket of atmosd."),
     ("start.rs", "cli::run(&args)", "A command opens no window."),
-    ("start.rs", "cli::service::wake()", "Without atmosd there is nothing to connect to."),
+    ("start.rs", "cli::service::wake()", "Before there is a window: without atmosd it has nothing to connect to."),
     ("start.rs", "cli::unopened(&error)", "Where no window opens, the terminal is told."),
     ("start.rs", "process::Command", "After an update the new program takes the place of the old one."),
     ("start.rs", "Command::new(program)", "The same."),
@@ -97,7 +97,6 @@ const KNOWN: [(&str, &str, &str); 13] = [
     ("single.rs", "use std::os::unix::fs::MetadataExt;", "Which program this is, so only the same shows its window."),
     ("single.rs", "std::fs::metadata(\"/proc/self/exe\")", "The same."),
     ("single.rs", "use crate::cli::Atmosd;", "Before there is a window, atmosd is asked for the open one."),
-    ("state/dialogs/files.rs", "tx.", "The desktop's own dialogs, which only choose a path for atmosd."),
 ];
 
 /// The window reads and changes nothing by itself. Only the socket of atmosd leads out of it, so what it can do

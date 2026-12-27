@@ -1,11 +1,9 @@
 package metric
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -14,38 +12,16 @@ import (
 
 	"github.com/godbus/dbus/v5"
 	"github.com/godbus/dbus/v5/prop"
+
+	"github.com/csfh/atmos/backend/internal/bustest"
 )
 
-// privateBus runs a bus of the test's own and points ConnectSystemBus at it.
+// privateBus has ConnectSystemBus connect to a bus of the test's own.
 func privateBus(t *testing.T) (address string, restart func()) {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "bus")
-	if err != nil {
-		t.Fatal(err)
-	}
-	address = "unix:path=" + dir + "/s"
-	var running *exec.Cmd
-	stop := func() {
-		_ = running.Process.Kill()
-		_ = running.Wait()
-	}
-	start := func() {
-		running = exec.Command("dbus-daemon", "--session", "--nofork", "--print-address", "--address="+address)
-		out, err := running.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := running.Start(); err != nil {
-			t.Skip("no dbus-daemon: ", err)
-		}
-		if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || !strings.HasPrefix(line, "unix:") {
-			t.Fatalf("dbus-daemon said %q, %v", line, err)
-		}
-	}
-	start()
-	t.Cleanup(func() { stop(); os.RemoveAll(dir) })
+	address, restart = bustest.Start(t)
 	t.Setenv("DBUS_SYSTEM_BUS_ADDRESS", address)
-	return address, func() { stop(); os.Remove(dir + "/s"); start() }
+	return address, restart
 }
 
 const tester = Service("org.example.Tester")

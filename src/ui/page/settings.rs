@@ -23,7 +23,7 @@ pub(super) fn chosen_first(u: &Ui, key: &str, run: &pages::Run, (arg, all, calle
     let does = move |s: &mut AppState, value: &str| {
         let call = call.clone().with(arg, value);
         match asks {
-            Some(asks) => s.form.wants_file = Some((title.into(), asks, call)),
+            Some(asks) => s.with_file(title, asks, call),
             None => s.run(&call),
         }
     };

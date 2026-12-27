@@ -1,6 +1,8 @@
 //! Dialogs that add something to a list.
 
-use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, refusal, settle, texts, write};
+use crate::{
+    announced, app, asked, choose_path, key, machine, plain, press, reading, rect_of, refusal, settle, texts, write,
+};
 use atmos::metrics::{Done, Metric, Reading, State};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
@@ -254,8 +256,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
     {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, &format!("option-{event}"));
-        rt.resolve_file_dialog(Some("/data/10-lamp.sh".into())).unwrap();
-        settle(&mut rt);
+        choose_path(&mut rt, "/data/10-lamp.sh");
         assert_eq!(rt.state.arrival.sought, None, "{event}: it isn't known yet");
         answers(&mut rt, n, answer);
         assert_eq!(rt.state.arrival.sought, None, "{event}");

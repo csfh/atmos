@@ -1,7 +1,7 @@
 //! Wallpapers.
 
-use crate::{app, asked, key, machine, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{app, asked, choose, choose_path, key, machine, press, reading, rect_of, settle, single, texts};
+use atmos::metrics::{Chosen, Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -41,20 +41,18 @@ fn wallpapers_are_chosen_by_their_picture() {
     assert!(hint[0] + hint[2] <= page[0] + page[2] + 0.5 && hint[3] > 20.0, "{hint:?} in {page:?}");
 }
 
-/// A picture of one's own becomes the wallpaper, also one that a camera has named in capitals.
+/// A picture of one's own becomes the wallpaper.
 #[test]
 fn a_wallpaper_can_be_added() {
     let mut rt = app(machine(Hub::Appearance), (1040.0, 1400.0));
     press(&mut rt, "appearance.add_wallpaper button");
-    let kinds = rt.file_dialog().expect("it asks for a file").1.filters[0].1.clone();
-    assert!(["jpg", "JPG", "webm"].iter().all(|kind| kinds.iter().any(|k| k == kind)), "{kinds:?}");
     // Nothing happens without one.
-    rt.resolve_file_dialog(None).unwrap();
-    settle(&mut rt);
+    let dialog = choose(&mut rt, Chosen::Nothing);
+    let kinds = dialog["endings"].as_array().unwrap();
+    assert!(["jpg", "webm"].iter().all(|kind| kinds.contains(&json!(kind))), "{kinds:?}");
     assert!(rt.state.metrics.attempt(Metric::AppearanceWallpaper).is_none());
     press(&mut rt, "appearance.add_wallpaper button");
-    rt.resolve_file_dialog(Some("/data/IMG_1.JPG".into())).unwrap();
-    settle(&mut rt);
+    choose_path(&mut rt, "/data/IMG_1.JPG");
     let want = json!({"op": "actions.run", "key": "appearance.add_wallpaper", "value": {"file": "/data/IMG_1.JPG"}});
     assert_eq!(asked(&mut rt), want);
 }

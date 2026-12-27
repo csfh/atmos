@@ -15,7 +15,7 @@ use crate::ui::kit::{no_match, safe, unused};
 /// What is searched for in the sidebar, and found.
 #[derive(Default)]
 pub struct Search {
-    /// The sidebar search field. `search_query` follows its text.
+    /// The search field of the sidebar. `query` follows its text.
     pub field: TextEdit,
     pub query: String,
     /// Search was opened from the icon rail, so the full sidebar stays until a hub is chosen or

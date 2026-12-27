@@ -144,18 +144,16 @@ impl AppState {
         self.metrics.lost().is_some() && self.gone.is_some_and(|(_, told)| told)
     }
 
-    /// The state of a window that opens like the last one.
-    pub fn remembering(memory: Memory) -> AppState {
-        let mut s = AppState::default();
-        s.recall(memory);
-        s
-    }
-
     /// Takes in how the last window looked.
     pub fn recall(&mut self, memory: Memory) {
         self.memory.recall(memory);
         let missing = self.memory.missing.iter();
         self.metrics.expect(missing.filter_map(|(name, why)| Some((Metric::from_name(name)?, why.clone()))));
+    }
+
+    /// Whether the menu with this name is open.
+    pub fn shows_menu(&self, menu: &str) -> bool {
+        matches!(&self.overlay, Some(Overlay::Menu(of)) if of == menu)
     }
 
     /// Remembers where the focus is, or where it is just leaving.

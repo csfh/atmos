@@ -1,14 +1,14 @@
 //! Where the open page is among the others, at the top of the window.
 
 use rune::tok::space;
-use rune::{Align, El, KeyEvent, Tx, col, icon, row, text};
+use rune::{Align, El, Tx, col, icon, row, text};
 
 use crate::hub::Hub;
 use crate::pages;
-use crate::state::{AppState, Overlay};
-use crate::theme::{radius, type_};
+use crate::state::AppState;
+use crate::theme::type_;
 use crate::ui::icons;
-use crate::ui::kit::{self, Ringed as _, Ui};
+use crate::ui::kit::{self, Ui};
 
 /// What the menu is called among those that can be open.
 pub const MENU: &str = "pages";
@@ -34,40 +34,18 @@ pub fn breadcrumb(u: &Ui) -> El {
 fn page(u: &Ui) -> El {
     let (s, p, hub) = (u.s, u.p, u.s.active_hub);
     let name = text(hub.label()).key("active-hub-label").font(type_::STRONG).color(p.t.text);
-    let open = matches!(&s.overlay, Some(Overlay::Menu(of)) if of == MENU);
-    if open {
+    if s.shows_menu(MENU) {
         menu(u);
     }
-    row()
-        .key(TRIGGER)
+    kit::menu_trigger(u, TRIGGER, MENU)
         .h(kit::CONTROL)
         .pl(ASIDE)
         .pr(2.0)
         .gap(2.0)
         .center_y()
-        .radius(p.corner(radius::CONTROL))
-        .role("button")
         .label(format!("{}, one of the pages under {}", hub.label(), hub.group().label()))
-        .expanded(open)
-        .focusable(true)
-        .ringed(p, TRIGGER)
-        .fill(kit::trigger_fill(p, None, open))
-        .hover(p.t.hover)
-        .press(p.t.press)
-        .on_press(open_menu)
-        .on_key(|s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            let opens = kit::opens_menu(ev);
-            if opens && !tx.key_repeat() {
-                open_menu(s);
-            }
-            opens
-        })
         .child(name)
         .child(icon(&icons::CHEVRON_DOWN, 12.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
-}
-
-fn open_menu(s: &mut AppState) {
-    s.overlay = Some(Overlay::Menu(MENU.into()));
 }
 
 fn menu(u: &Ui) {

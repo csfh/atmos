@@ -1,14 +1,14 @@
 //! How the service behind the pages is doing, at the top of the window, and what can be done with it.
 
 use rune::tok::space;
-use rune::{Align, El, KeyEvent, Transition, Tx, col, el, icon, row, text};
+use rune::{Align, El, Transition, col, el, icon, text};
 
 use crate::hub::Hub;
 use crate::metrics::{Metric, Work};
-use crate::state::{AppState, Overlay, Toast};
-use crate::theme::{radius, type_};
+use crate::state::{AppState, Toast};
+use crate::theme::type_;
 use crate::ui::icons;
-use crate::ui::kit::{self, Pressed as _, Ringed as _, Ui, sentence};
+use crate::ui::kit::{self, Pressed as _, Ui, sentence};
 
 /// What the menu is called among those that can be open.
 pub const MENU: &str = "service";
@@ -28,8 +28,7 @@ pub fn status(u: &Ui) -> El {
         None if !s.metrics.heard() => (p.text_tertiary, "Connecting…"),
         None => (p.ok_dot, "Live"),
     };
-    let open = matches!(&s.overlay, Some(Overlay::Menu(of)) if of == MENU);
-    if open {
+    if s.shows_menu(MENU) {
         menu(u);
     }
     let ring = (said == "Live" && s.beats > 0).then(|| {
@@ -41,29 +40,12 @@ pub fn status(u: &Ui) -> El {
             .transition(Transition::none())
             .sequence(rune::Sequence::new(SPREADS))
     });
-    row()
-        .key(TRIGGER)
+    kit::menu_trigger(u, TRIGGER, MENU)
         .h(28.0)
         .px(space::S2)
         .gap(6.0)
         .center_y()
-        .radius(p.corner(radius::CONTROL))
-        .role("button")
         .label(format!("Service: {said}"))
-        .expanded(open)
-        .focusable(true)
-        .ringed(p, TRIGGER)
-        .fill(kit::trigger_fill(p, None, open))
-        .hover(p.t.hover)
-        .press(p.t.press)
-        .on_press(open_menu)
-        .on_key(|s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            let opens = kit::opens_menu(ev);
-            if opens && !tx.key_repeat() {
-                open_menu(s);
-            }
-            opens
-        })
         .child(el().key("dot").size(6.0, 6.0).radius(3.0).fill(color).children(ring).a11y_hidden())
         .child(text(said).key("status").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden())
         .child(icon(&icons::CHEVRON_DOWN, 14.0).key("chevron").color(p.t.text_secondary).a11y_hidden())
@@ -86,10 +68,6 @@ pub fn why_lost(reason: &str) -> String {
 /// What brings the connection back, after "Until".
 pub fn until(s: &AppState) -> &'static str {
     if s.metrics.updated() { "you reopen it" } else { "the connection is back" }
-}
-
-fn open_menu(s: &mut AppState) {
-    s.overlay = Some(Overlay::Menu(MENU.into()));
 }
 
 fn menu(u: &Ui) {

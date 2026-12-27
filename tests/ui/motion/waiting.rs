@@ -1,6 +1,6 @@
 //! What stands in for what is still being read.
 
-use crate::{app, machine, reading, rect_of, settle, texts, unread};
+use crate::{app, machine, reading, rect_of, remembering, settle, texts, unread};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -17,7 +17,7 @@ fn what_is_missing_is_known_the_next_time() {
     let memory = rt.state.memory.clone();
     assert_eq!(memory.missing.get("battery.charge").map(String::as_str), Some("no battery"));
 
-    let next = AppState::remembering(memory);
+    let next = remembering(memory);
     let mut rt = app(AppState { active_hub: Hub::Power, ..next }, (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
@@ -52,7 +52,7 @@ fn a_missing_touchpad_is_known_the_next_time() {
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let was = rect_of(&rt, "/section-1");
-    let next = AppState { active_hub: Hub::Input, ..AppState::remembering(rt.state.memory.clone()) };
+    let next = AppState { active_hub: Hub::Input, ..remembering(rt.state.memory.clone()) };
     let mut rt = app(next, (1040.0, 1400.0));
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);

@@ -41,7 +41,7 @@ pub fn picker(
     let p = u.p;
     let key = safe(key);
     let trigger_key = format!("{key}-trigger");
-    let open = matches!(&u.s.overlay, Some(Overlay::Menu(of)) if *of == key);
+    let open = u.s.shows_menu(&key);
     let chosen = options.iter().find(|o| o.value == now);
     let shown = chosen.map_or(now, |o| o.label.as_str());
     let picture = chosen.filter(|_| has_icons(&key, options)).map(|o| option_icon(p, u.s, &key, o));
@@ -128,6 +128,30 @@ pub fn trigger_fill(p: Paint, fill: Option<Color>, open: bool) -> Color {
 /// Whether a key opens the menu of the button that it is pressed on. Space does too, as it presses it.
 pub fn opens_menu(ev: &KeyEvent) -> bool {
     matches!(ev.key, Key::Enter | Key::Up | Key::Down) && ev.mods == Mods::default()
+}
+
+/// A button without a border whose menu, called `menu`, does things or leads to pages.
+pub fn menu_trigger(u: &Ui, key: &'static str, menu: &'static str) -> El {
+    let (p, open) = (u.p, u.s.shows_menu(menu));
+    let opens = move |s: &mut AppState| s.overlay = Some(Overlay::Menu(menu.into()));
+    row()
+        .key(key)
+        .role("button")
+        .expanded(open)
+        .focusable(true)
+        .ringed(p, key)
+        .radius(p.corner(radius::CONTROL))
+        .fill(trigger_fill(p, None, open))
+        .hover(p.t.hover)
+        .press(p.t.press)
+        .on_press(opens)
+        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+            let by_key = opens_menu(ev);
+            if by_key && !tx.key_repeat() {
+                opens(s);
+            }
+            by_key
+        })
 }
 
 /// Opens a menu below the button `trigger`, from its left or its right edge. It is closed by all that closes others.

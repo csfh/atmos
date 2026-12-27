@@ -133,6 +133,27 @@ impl AppState {
             self.overlay = Some(Overlay::Dialog(dialog));
             return self.dismiss();
         }
+        match self.send(&dialog) {
+            Ok(key) => {
+                self.form.sent =
+                    dialog.fields.iter().map(|field| (field.key(), self.field(&field.key()).clone())).collect();
+                // A plain question is answered. What was typed may have to be typed differently.
+                if !dialog.fields.is_empty() {
+                    dialog.step = Step::Sent(key);
+                    self.overlay = Some(Overlay::Dialog(dialog));
+                }
+            }
+            Err((why, field)) => {
+                self.field(&dialog.fields[0].key()).focused = true;
+                dialog.step = Step::Refused(why, Some(field));
+                self.overlay = Some(Overlay::Dialog(dialog));
+            }
+        }
+    }
+
+    /// Asks for what the dialog is about, with what was typed. Returns the key that its work goes by, or what is wrong
+    /// with which field.
+    fn send(&mut self, dialog: &Dialog) -> Result<String, (String, &'static str)> {
         let mut given = Vec::new();
         for field in &dialog.fields {
             let text = self.typed(&field.key()).to_string();
@@ -144,17 +165,13 @@ impl AppState {
         }
         // When a reminder comes is typed like any other time.
         if let Some((name, text)) = given.iter_mut().find(|(name, _)| *name == "time") {
-            match scale::reminder(text) {
-                Ok(when) => *text = when,
-                Err(why) => {
-                    self.field(&dialog.fields[0].key()).focused = true;
-                    dialog.step = Step::Refused(why, Some(*name));
-                    self.overlay = Some(Overlay::Dialog(dialog));
-                    return;
-                }
-            }
+            *text = scale::reminder(text).map_err(|why| (why, *name))?;
         }
-        let key = match &dialog.target {
+        // One that has to have something wasn't accepted without.
+        let only =
+            |given: Vec<(&'static str, String)>| given.into_iter().next_back().map_or(String::new(), |(_, text)| text);
+        let wrong = |why| (why, dialog.fields[0].name);
+        Ok(match &dialog.target {
             Target::Run(call) => {
                 let call = given.into_iter().fold(call.clone(), |call, (name, text)| call.with(name, text));
                 // Saving never replaces a profile by itself, and here that was said.
@@ -172,45 +189,19 @@ impl AppState {
                 call.key()
             }
             Target::Level(lever) => {
-                let Some((_, text)) = given.pop() else { return };
-                match scale::typed(lever, &text) {
-                    Ok(to) => {
-                        let lever = lever.clone();
-                        self.set_level(&lever, to);
-                        lever.call(to).key()
-                    }
-                    Err(why) => {
-                        self.field(&dialog.fields[0].key()).focused = true;
-                        dialog.step = Step::Refused(why, Some(dialog.fields[0].name));
-                        self.overlay = Some(Overlay::Dialog(dialog));
-                        return;
-                    }
-                }
+                let to = scale::typed(lever, &only(given)).map_err(wrong)?;
+                self.set_level(lever, to);
+                lever.call(to).key()
             }
             Target::Set(metric) => {
-                // One that has to have something wasn't accepted without.
-                let text = given.pop().map(|(_, text)| text).unwrap_or_default();
+                let text = only(given);
                 let value = match metric.kind() {
-                    Kind::Level => scale::typed(&Lever::from(*metric), &text).map(Value::Number),
-                    _ => Ok(Value::Text(text)),
+                    Kind::Level => Value::Number(scale::typed(&Lever::from(*metric), &text).map_err(wrong)?),
+                    _ => Value::Text(text),
                 };
-                match value {
-                    Ok(value) => self.metrics.set(*metric, value),
-                    Err(why) => {
-                        self.field(&dialog.fields[0].key()).focused = true;
-                        dialog.step = Step::Refused(why, Some(dialog.fields[0].name));
-                        self.overlay = Some(Overlay::Dialog(dialog));
-                        return;
-                    }
-                }
+                self.metrics.set(*metric, value);
                 metric.name().to_string()
             }
-        };
-        self.form.sent = dialog.fields.iter().map(|field| (field.key(), self.field(&field.key()).clone())).collect();
-        // A plain question is answered. What was typed may have to be typed differently.
-        if !dialog.fields.is_empty() {
-            dialog.step = Step::Sent(key);
-            self.overlay = Some(Overlay::Dialog(dialog));
-        }
+        })
     }
 }

@@ -110,6 +110,18 @@ func appDirs(h *Host) []string {
 	return []string{h.Home(".local/share/applications"), h.Home(ownFlatpaks + "/applications"), flatpaks + "/applications", packagedApps}
 }
 
+// launchers are the names of the desktop entries in a folder, without their ending.
+func launchers(h *Host, dir string) ([]string, error) {
+	files, err := h.List(dir)
+	var ids []string
+	for _, file := range files {
+		if id, ok := strings.CutSuffix(file, ".desktop"); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids, err
+}
+
 func installedApps(h *Host) ([]Row, error) {
 	atLogin, err := startsAtLogin(h)
 	if err != nil {
@@ -119,16 +131,16 @@ func installedApps(h *Host) ([]Row, error) {
 	seen := map[string]bool{}
 	var rows []Row
 	for _, dir := range appDirs(h) {
-		names, err := h.List(dir)
+		ids, err := launchers(h, dir)
 		if err != nil {
 			return nil, err
 		}
-		for _, file := range names {
-			id, ok := strings.CutSuffix(file, ".desktop")
-			if !ok || seen[id] {
+		for _, id := range ids {
+			if seen[id] {
 				continue
 			}
 			seen[id] = true
+			file := id + ".desktop"
 			e, err := readEntry(h, path.Join(dir, file))
 			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
@@ -281,14 +293,13 @@ func startupApps(h *Host) ([]Row, error) {
 	icons := newIcons(h)
 	by := map[string]Row{}
 	for _, dir := range []string{"/etc/xdg/autostart", h.Home(".config/autostart")} {
-		names, err := h.List(dir)
+		ids, err := launchers(h, dir)
 		if err != nil {
 			return nil, err
 		}
-		for _, file := range names {
-			id, ok := strings.CutSuffix(file, ".desktop")
-			e, err := readEntry(h, path.Join(dir, file))
-			if !ok || err != nil || !forHyprland(e) {
+		for _, id := range ids {
+			e, err := readEntry(h, path.Join(dir, id+".desktop"))
+			if err != nil || !forHyprland(e) {
 				continue
 			}
 			// A user's file that only turns the system's off says nothing of its own.
@@ -383,12 +394,10 @@ type looks struct {
 func programLooks(h *Host) func(names ...string) look {
 	all := looks{map[string]look{}, map[string]look{}, map[string]int{}, map[string]string{}, newIcons(h)}
 	for _, dir := range appDirs(h) {
-		files, _ := h.List(dir)
-		for _, file := range files {
-			if id, ok := strings.CutSuffix(file, ".desktop"); ok {
-				if e, err := readEntry(h, path.Join(dir, file)); err == nil {
-					all.add(id, e)
-				}
+		ids, _ := launchers(h, dir)
+		for _, id := range ids {
+			if e, err := readEntry(h, path.Join(dir, id+".desktop")); err == nil {
+				all.add(id, e)
 			}
 		}
 	}

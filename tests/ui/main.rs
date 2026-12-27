@@ -199,9 +199,16 @@ fn frames(rt: &mut Runtime<AppState>) -> usize {
     (0..120).take_while(|_| rt.frame(1.0 / 60.0)).count()
 }
 
+/// A window that opens like the last one.
+fn remembering(memory: atmos::memory::Memory) -> AppState {
+    let mut s = AppState::default();
+    s.recall(memory);
+    s
+}
+
 /// The window as `machine` leaves it for the next start, with nothing read yet.
 fn unread(hub: Hub, memory: atmos::memory::Memory) -> AppState {
-    let mut s = AppState { active_hub: hub, ..AppState::remembering(memory) };
+    let mut s = AppState { active_hub: hub, ..remembering(memory) };
     text_size(&mut s, 12.0);
     s
 }

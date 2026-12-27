@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atmos::metrics::{
-    ABSENT, BluetoothDevicesRow, CATALOGUE, Chart, Feed, Metric, Picture, Reading, State, Value, Work, wire,
+    ABSENT, AtmosChangesRow, BluetoothDevicesRow, CATALOGUE, Chart, Feed, Metric, Picture, Reading, State, Value, Work,
+    wire,
 };
 use atmos::{AppState, Hub};
 use rune::{Env, Runtime};
@@ -653,7 +654,10 @@ fn a_window_opens_like_the_last_one() {
     assert_eq!(next.views, rt.state.views);
     assert!(next.views.folded && !next.memory.colors.is_empty());
     assert_eq!(next.memory.lists, rt.state.memory.lists);
-    assert!(next.metrics.table::<atmos::metrics::AtmosChangesRow>().is_empty(), "it is no change to undo");
+    // Both can be undone. What a window has seen is nothing that anybody changed.
+    let mut changed: Vec<_> = next.metrics.table::<AtmosChangesRow>().into_iter().map(|row| row.name).collect();
+    changed.sort();
+    assert_eq!(changed, ["atmos.chart_span", "atmos.compact_sidebar"]);
 
     drop(running);
     std::fs::remove_file(dir.socket()).unwrap();

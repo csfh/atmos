@@ -353,6 +353,34 @@ func TestSettingsArePutBack(t *testing.T) {
 	}
 }
 
+// Undoing a change of a setting gives it the value that was read before. Each takes that, also one that nobody could
+// choose, such as a volume of 125 %.
+func TestEverySettingCanBePutBack(t *testing.T) {
+	put := 0
+	for _, c := range tried(t) {
+		if c.Set == "" {
+			continue
+		}
+		h := metric.NewHost(machine(t, "before", "given"), time.Now())
+		was, err := h.Value(c.Set)
+		if err != nil || h.Change(c.Set, c.To) != nil {
+			continue // it isn't there, or that is no value for it
+		}
+		put++
+		before := h.Did()
+		if err := h.PutBack(metric.Left{Back: metric.Step{Name: c.Set, Value: was}}); err != nil {
+			t.Errorf("%s can't be %v again: %v", c.Set, was, err)
+		}
+		// Commands do nothing on a made-up machine.
+		if now, err := h.Value(c.Set); now != was && slices.Equal(h.Did(), before) {
+			t.Errorf("%s is %v, not %v: %v", c.Set, now, was, err)
+		}
+	}
+	if put < 150 {
+		t.Errorf("only %d were put back", put)
+	}
+}
+
 // The time zone is the one that is set now, not the one that atmosd was started in.
 func TestChangesAreDated(t *testing.T) {
 	root := t.TempDir()

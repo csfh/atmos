@@ -3,6 +3,7 @@ package metric
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Left is something that still is as Atmos left it, and was another way before.
@@ -55,7 +56,21 @@ func (h *Host) leftSo(m Metric, c *made) (still bool, why error) {
 }
 
 // PutBack does what has it as it was before Atmos. That is no change of its own.
-func (h *Host) PutBack(left Left) error { return h.step(left.Back) }
+func (h *Host) PutBack(left Left) error {
+	back := left.Back
+	if h.engine != nil {
+		_, err := h.engine.step(back)
+		return err
+	}
+	if m, ok := registered[back.Name]; ok {
+		if err := m.writes(back.Value); err != nil {
+			return err
+		}
+		return m.Write(NewHost(h.root, time.Now()), back.Value)
+	}
+	_, err := h.Act(back.Name, back.With)
+	return err
+}
 
 // Over marks changes as undone, by the setting or the action and by which of several things it changed.
 func (h *Host) Over(is func(name, of string) bool) {

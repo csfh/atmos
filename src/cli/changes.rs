@@ -15,9 +15,7 @@ pub(super) fn set(name: &str, value: &str) -> Result<(), String> {
         _ => value.into(),
     };
     let done = atmosd.change(json!({"op": "metrics.set", "key": name, "value": value}))?;
-    // How the window shows things isn't in the list of changes, also when it is another way now.
-    let listed = metric["remembered"] != false;
-    if listed && done.change.is_none() && done.said.is_empty() {
+    if done.change.is_none() && done.said.is_empty() {
         say!("{name} was that already.");
         return Ok(());
     }

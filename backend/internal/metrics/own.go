@@ -35,9 +35,9 @@ var (
 )
 
 func init() {
-	ownText := func(name string, shape *regexp.Regexp, what string, view View) {
+	ownText := func(name string, shape *regexp.Regexp, what string) {
 		Register(Text{
-			Name: name, On: Every(polled), Keep: NoHistory, View: view,
+			Name: name, On: Every(polled), Keep: NoHistory,
 			Read: func(h *Host) (string, error) { return own(h, name, "") },
 			Check: func(text string) error {
 				if !shape.MatchString(text) {
@@ -48,15 +48,15 @@ func init() {
 			Write: func(h *Host, text string) error { return setOwn(h, name, text, "") },
 		})
 	}
-	ownText(favorites, pageNames, "favorites are names of pages, such as sound, with a space between two", false)
-	ownText(listOrders, orders, "orders are lists with a number, such as software.packages 1, with a comma between two", true)
+	ownText(favorites, pageNames, "favorites are names of pages, such as sound, with a space between two")
+	ownText(listOrders, orders, "orders are lists with a number, such as software.packages 1, with a comma between two")
 	Register(Toggle{
-		Name: compactSidebar, On: Every(polled), Keep: NoHistory, View: true,
+		Name: compactSidebar, On: Every(polled), Keep: NoHistory,
 		Read:  func(h *Host) (bool, error) { return own(h, compactSidebar, false) },
 		Write: func(h *Host, on bool) error { return setOwn(h, compactSidebar, on, false) },
 	})
 	Register(Choice{
-		Name: chartSpan, Options: []string{"hour", usualSpan, "month"}, On: Every(polled), Keep: NoHistory, View: true,
+		Name: chartSpan, Options: []string{"hour", usualSpan, "month"}, On: Every(polled), Keep: NoHistory,
 		Read:  func(h *Host) (string, error) { return own(h, chartSpan, usualSpan) },
 		Write: func(h *Host, span string) error { return setOwn(h, chartSpan, span, usualSpan) },
 	})

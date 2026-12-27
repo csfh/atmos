@@ -167,5 +167,5 @@ func (m Metric) logged(text string) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s can't be %q", m.Name, text)
 	}
-	return m.accept(value)
+	return value, m.writes(value)
 }

@@ -82,6 +82,9 @@ fn changes_are_told_in_the_words_of_the_pages() {
         row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"),
         row(12, "gone.setting", "", "1", "2"),
         row(13, "atmos.favorites", "", "sound", "sound bar"),
+        row(14, "atmos.compact_sidebar", "", "false", "true"),
+        row(15, "atmos.chart_span", "", "day", "month"),
+        row(16, "atmos.list_orders", "", "gone.table 1", "system.processes 1, services.user 2"),
     ]);
     let all = changes(&s);
     let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), e.detail.as_str())).collect();
@@ -99,6 +102,9 @@ fn changes_are_told_in_the_words_of_the_pages() {
         ("Diagnostics: Problem ignored", "a: Off → On"),
         ("Changes: Gone setting", "1 → 2"),
         ("Favorites: Pages", "Sound → Sound, Bar"),
+        ("Home: Compact sidebar", "Off → On"),
+        ("Monitor: Time range", "Day → Month"),
+        ("Home: Sorted lists", "None → Monitor by memory, Services by starts at login"),
     ];
     assert_eq!(said, want);
     let page = |i: usize| all[i].mark.clone().unwrap();

@@ -35,24 +35,21 @@ func (h *Host) Takes(name string, value any) bool {
 
 // Change sets another metric. It is a part of what the action does that calls it, so it isn't a change of its own.
 func (h *Host) Change(name string, value any) error {
-	return h.step(Step{Name: name, Value: value})
-}
-
-func (h *Host) step(s Step) error {
+	all := registered
 	if h.engine != nil {
-		_, err := h.engine.step(s)
-		return err
+		all = h.engine.metrics
 	}
-	if _, ok := actions[s.Name]; ok {
-		_, err := h.Act(s.Name, s.With)
-		return err
-	}
-	m, ok := registered[s.Name]
+	m, ok := all[name]
 	if !ok {
-		return fmt.Errorf("unknown metric: %s", s.Name)
+		return fmt.Errorf("unknown metric: %s", name)
+	}
+	if h.engine != nil {
+		defer h.engine.busy.lock(name)()
+		_, err := h.engine.set(m, value)
+		return err
 	}
 	host := NewHost(h.root, time.Now())
-	value, err := m.wanted(host, s.Value)
+	value, err := m.wanted(host, value)
 	if err != nil {
 		return err
 	}

@@ -41,7 +41,6 @@ type Toggle struct {
 	Read  func(*Host) (bool, error)
 	Write func(*Host, bool) error
 	Trial Trial
-	View  View
 	Keep  Changes
 }
 
@@ -60,7 +59,6 @@ type Choice struct {
 	Read    func(*Host) (string, error)
 	Write   func(*Host, string) error
 	Trial   Trial
-	View    View
 	Keep    Changes
 }
 
@@ -103,17 +101,12 @@ type Text struct {
 	Check func(string) error
 	Form  func(*Host, string) string
 	Write func(*Host, string) error
-	View  View
 	Keep  Changes
 }
 
 // Trial marks a change that could leave the screen, the keyboard or the mouse unusable. It is taken back
 // after TrialTime unless somebody says to keep it.
 type Trial bool
-
-// View marks what is only about how the window shows things. A change of it isn't remembered: undoing the last
-// change would else fold the sidebar.
-type View bool
 
 // Fact is text that doesn't change while the machine runs, such as its model. It is read once
 // each time somebody starts watching, and has no history.
@@ -167,14 +160,14 @@ func (t Timeseries) metric() Metric {
 func (t Toggle) metric() Metric {
 	return Metric{
 		Name: t.Name, Kind: KindToggle, When: t.On, Read: single(t.Read), Write: writer(t.Write), Trial: t.Trial,
-		View: t.View, Keep: t.Keep.keep(),
+		Keep: t.Keep.keep(),
 	}
 }
 
 func (c Choice) metric() Metric {
 	return Metric{
 		Name: c.Name, Kind: KindChoice, Options: c.Options, Others: c.Others, Find: c.Find, Called: c.Called, When: c.On,
-		Read: choosing(c), Write: writer(c.Write), Trial: c.Trial, View: c.View, Keep: c.Keep.keep(),
+		Read: choosing(c), Write: writer(c.Write), Trial: c.Trial, Keep: c.Keep.keep(),
 	}
 }
 
@@ -191,7 +184,7 @@ func (l Level) metric() Metric {
 func (t Text) metric() Metric {
 	return Metric{
 		Name: t.Name, Kind: KindText, When: t.On, Read: single(t.Read), Write: writer(t.Write), Check: t.Check,
-		Form: t.Form, View: t.View, Keep: t.Keep.keep(),
+		Form: t.Form, Keep: t.Keep.keep(),
 	}
 }
 

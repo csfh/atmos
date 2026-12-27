@@ -195,6 +195,50 @@ func TestUndoPutsBackWhatWasThere(t *testing.T) {
 	}
 }
 
+// What somebody wrote by hand can be further than a slider goes, or nothing that could be typed. Undoing a change
+// brings it back all the same, also by itself.
+func TestWhatCouldNotBeSetIsPutBack(t *testing.T) {
+	far, plan, day := &box{value: 160.0}, &box{value: "my own"}, &box{value: "friday"}
+	all := []Definition{
+		far.level(true),
+		Text{
+			Name: "a.plan", On: Every(time.Hour), Keep: NoHistory,
+			Read: func(*Host) (string, error) { return plan.get().(string), nil },
+			Check: func(s string) error {
+				if strings.Contains(s, " ") {
+					return errors.New("one word only")
+				}
+				return nil
+			},
+			Write: func(_ *Host, s string) error { return plan.set(s) },
+		},
+		Choice{
+			Name: "a.day", Options: []string{"monday", "sunday"}, Others: true, On: Every(time.Hour), Keep: NoHistory,
+			Read:  func(*Host) (string, error) { return day.get().(string), nil },
+			Write: func(_ *Host, s string) error { return day.set(s) },
+		},
+	}
+	e := running(t, history(t, t.TempDir()), all...)
+	for _, c := range []struct {
+		name    string
+		of      *box
+		was, to any
+		why     string
+	}{{"a.plan", plan, "my own", "other", "one word only"}, {"a.day", day, "friday", "monday", "not one of the options"}} {
+		wants(t, put(e, c.name, c.was), c.why)
+		change(t, e, c.name, c.to)
+		if _, err := e.Undo(""); err != nil || c.of.get() != c.was {
+			t.Errorf("%s is %v after undoing: %v", c.name, c.of.get(), err)
+		}
+		if _, err := e.Redo(""); err != nil || c.of.get() != c.to {
+			t.Errorf("%s is %v after redoing: %v", c.name, c.of.get(), err)
+		}
+	}
+	wants(t, put(e, "a.level", 160.0), "from 0 to 100")
+	change(t, e, "a.level", 20.0)
+	eventually(t, "the trial ends where it began", func() bool { return far.get() == 160.0 })
+}
+
 // A slider that is dragged, or a switch that is flipped back.
 func TestChangesThatFollowAtOnceAreOne(t *testing.T) {
 	b := &box{value: 5.0}

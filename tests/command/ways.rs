@@ -144,7 +144,8 @@ fn outcomes(way: Way, which: usize, what: &Json) -> Vec<Outcome> {
     all
 }
 
-/// Whatever can be changed can be changed, undone and made again by each way, and that does the same.
+/// Whatever can be changed can be by each way, and the same comes of it: of the change, of undoing it, and of making it
+/// again. The made-up machine only goes along with some. That each setting can be put back is tested in the backend.
 #[test]
 fn every_change_can_be_made_by_every_way() {
     let changes: Vec<Json> = serde_json::from_slice(&fs::read(testdata("changes.json")).unwrap()).unwrap();

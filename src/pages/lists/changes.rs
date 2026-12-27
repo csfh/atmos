@@ -12,7 +12,7 @@ use crate::hub::Hub;
 use crate::metrics::{
     Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Metric, Turn, Unit, Value,
 };
-use crate::pages::{Button, Entry, Found, Mark, deed, display_name, home_of, logged, write};
+use crate::pages::{Button, Entry, Found, Item, Mark, deed, display_name, home_of, logged, of, write};
 use crate::phrases::raised;
 use crate::state::AppState;
 
@@ -89,10 +89,21 @@ impl Told {
     }
 }
 
+/// What is set of Atmos itself has no row on a page, but a place that it shows in.
+fn of_atmos(name: &str) -> Option<(Hub, &'static str)> {
+    match Metric::from_name(name)? {
+        Metric::AtmosFavorites => Some((Hub::Favorites, "Pages")),
+        Metric::AtmosChartSpan => Some((Hub::Monitor, "Time range")),
+        Metric::AtmosCompactSidebar => Some((Hub::Home, "Compact sidebar")),
+        Metric::AtmosListOrders => Some((Hub::Home, "Sorted lists")),
+        _ => None,
+    }
+}
+
 /// Where it was changed.
 fn home(name: &str) -> Option<Found> {
-    if name == Metric::AtmosFavorites.name() {
-        return Some(Found::page(Hub::Favorites));
+    if let Some((hub, _)) = of_atmos(name) {
+        return Some(Found::page(hub));
     }
     let of_action = || Action::from_name(name).and_then(deed).map(|(hub, _)| Found::page(hub));
     Metric::from_name(name).and_then(home_of).or_else(of_action)
@@ -112,8 +123,8 @@ pub fn told(s: &AppState, change: Change) -> Told {
         was: change.was_called.map(Into::into).or_else(|| change.was.map(show)),
         now: change.now_called.map(Into::into).or_else(|| change.now.map(show)),
     };
-    if change.name == Metric::AtmosFavorites.name() {
-        told.what = "Pages".into();
+    if let Some((_, what)) = of_atmos(change.name) {
+        told.what = what.into();
     }
     match Action::from_name(change.name) {
         Some(Action::DisplaysArrange) => {
@@ -256,8 +267,24 @@ pub(super) fn named(s: &AppState, metric: Metric, value: &Value) -> String {
             let pages: Vec<_> = slugs.split(' ').filter_map(Hub::from_slug).map(Hub::label).collect();
             if pages.is_empty() { "None".into() } else { pages.join(", ") }
         }
+        Value::Text(orders) if metric == Metric::AtmosListOrders => {
+            let sorted: Vec<_> = orders.split(", ").filter_map(sorted).collect();
+            if sorted.is_empty() { "None".into() } else { sorted.join(", ") }
+        }
         _ => write(metric, value),
     }
+}
+
+/// The list in `software.packages 1` and what it is sorted by, as its page has both.
+fn sorted(order: &str) -> Option<String> {
+    let (table, order) = order.split_once(' ')?;
+    let (table, order) = (Metric::from_name(table)?, order.parse::<usize>().ok()?);
+    Hub::ALL.iter().find_map(|hub| {
+        let items = of(*hub).iter().flat_map(|section| section.items);
+        let mut lists = items.filter_map(|item| if let Item::List(list) = item { Some(list) } else { None });
+        let by = lists.find(|list| list.table() == Some(table))?.orders.get(order)?;
+        Some(format!("{} by {}", hub.label(), by.to_lowercase()))
+    })
 }
 
 /// An arrangement in words: `Dell left of Built-in display`.

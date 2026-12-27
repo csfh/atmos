@@ -47,9 +47,6 @@ func (e *Engine) Set(name string, value any) (Done, error) {
 	}
 	defer e.busy.lock(name)()
 	did, err := e.set(m, value)
-	if m.View {
-		return Done{}, err
-	}
 	return Done{Change: e.note(did)}, err
 }
 
@@ -91,11 +88,14 @@ func (e *Engine) play(steps []Step) (string, error) {
 	return strings.Join(said, " "), nil
 }
 
-// step does one, without a note of it.
+// step does one, without a note of it. It leads to what was there before, so a setting isn't held to its limits.
 func (e *Engine) step(s Step) (string, error) {
 	if m, ok := e.metrics[s.Name]; ok {
+		if err := m.writes(s.Value); err != nil {
+			return "", err
+		}
 		defer e.busy.lock(m.Name)()
-		_, err := e.set(m, s.Value)
+		_, err := e.write(m, s.Value)
 		return "", err
 	}
 	a, ok := actions[s.Name]
@@ -145,14 +145,12 @@ func (e *Engine) run(a Action, args Args, restoring bool) (said string, err erro
 	return said, err
 }
 
-// values are how settings are now. One that was set elsewhere to what it can't be set to isn't among them.
+// values are how settings are now, but for those that can't be read.
 func (e *Engine) values(names []string) map[string]any {
 	now, h := map[string]any{}, e.host(time.Now())
 	for _, name := range names {
 		if s, err := e.readAs(h, e.metrics[name]); err == nil {
-			if v, err := e.metrics[name].accept(s.values[""]); err == nil && v == s.values[""] {
-				now[name] = v
-			}
+			now[name] = s.values[""]
 		}
 	}
 	return now
@@ -164,6 +162,11 @@ func (e *Engine) set(m Metric, value any) (*made, error) {
 	if err != nil {
 		return nil, err
 	}
+	return e.write(m, value)
+}
+
+// write is set for a value in the form that the machine has it in.
+func (e *Engine) write(m Metric, value any) (*made, error) {
 	before, unread := e.read(m)
 	if m.Find != nil && unread == nil && !offers(before.options, value) {
 		called, had := e.journal.had(m.Name, value)

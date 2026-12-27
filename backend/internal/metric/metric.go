@@ -37,7 +37,6 @@ type Metric struct {
 	// Write changes it, given a value that accept has passed. nil when it can only be read.
 	Write   func(*Host, any) error
 	Trial   Trial
-	View    View
 	Others  bool
 	Check   func(string) error // Text
 	Form    func(*Host, string) string
@@ -269,13 +268,22 @@ func (m Metric) verifyRows(rows []Row) error {
 	return nil
 }
 
-// accept checks a value that a client wants to set, and rounds a Level to its step.
-func (m Metric) accept(v any) (any, error) {
+// writes is whether a value is of the kind that it can be written. It needn't be one that can be chosen: what was
+// there before can be put back, whoever wrote it.
+func (m Metric) writes(v any) error {
 	if m.Write == nil {
-		return nil, fmt.Errorf("%s can't be changed", m.Name)
+		return fmt.Errorf("%s can't be changed", m.Name)
 	}
 	if err := m.holds().verify(v); err != nil {
-		return nil, fmt.Errorf("%v is %w", v, err)
+		return fmt.Errorf("%v is %w", v, err)
+	}
+	return nil
+}
+
+// accept checks a value that a client wants to set, and rounds a Level to its step.
+func (m Metric) accept(v any) (any, error) {
+	if err := m.writes(v); err != nil {
+		return nil, err
 	}
 	switch m.Kind {
 	case KindLevel:

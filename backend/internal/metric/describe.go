@@ -26,9 +26,6 @@ func (m Metric) describe() map[string]any {
 	if m.Trial {
 		out["trial"] = true
 	}
-	if m.View {
-		out["remembered"] = false
-	}
 	if m.Columns != nil {
 		out["columns"], out["key"] = describe(m.Columns), m.Key
 	}

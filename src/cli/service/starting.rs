@@ -7,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::{WATCHDOG, installed};
+use crate::cli::folders;
 use crate::paths::{self, UNIT};
 
 /// How long a started atmosd has to open its socket, in all ways together. There is no window before.
@@ -28,9 +29,9 @@ pub fn wake() -> Result<(), String> {
     if UnixStream::connect(&socket).is_ok() {
         return Ok(());
     }
-    let atmosd = paths::atmosd().and_then(|file| file.canonicalize().ok());
+    let atmosd = folders::atmosd().and_then(|file| file.canonicalize().ok());
     let atmosd = atmosd.ok_or("atmosd is missing. Reinstall Atmos, or run `just build` in its source")?;
-    start(&[Way::Service, Way::Unit, Way::Direct], &atmosd, &socket, paths::state().as_deref())
+    start(&[Way::Service, Way::Unit, Way::Direct], &atmosd, &socket, folders::state().as_deref())
 }
 
 /// Starts it in the first of these ways that works.

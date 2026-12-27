@@ -277,6 +277,7 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	s.send(protocol.Event{Event: "hello", Result: map[string]any{
 		"version":   protocol.Version,
 		"catalogue": metric.Fingerprint(d.Metrics),
+		"replaced":  peerReplaced(conn),
 	}})
 	in := bufio.NewReader(conn)
 	for {

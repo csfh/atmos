@@ -52,11 +52,13 @@ fn only_what_is_for_tests_is_left_out() {
     assert_eq!(program(text), "mod x {\nfn f() {}\n}\nfn h() {}");
 }
 
-/// What reaches something other than atmosd: programs, files, other connections, and what the commands do.
-const ELSEWHERE: [&str; 27] = [
-    "process::Command",
+/// What reaches something other than this program: other programs, files, connections, and what the commands do.
+const ELSEWHERE: [&str; 30] = [
+    "process::",
     "Command::",
     ".spawn()",
+    "current_exe",
+    "\"/proc",
     "fs::",
     "File::",
     "OpenOptions",
@@ -76,6 +78,7 @@ const ELSEWHERE: [&str; 27] = [
     "TcpStream",
     "TcpListener",
     "UdpSocket",
+    "ToSocketAddrs",
     "libc::",
     "zbus",
     "tx.open_",
@@ -83,37 +86,19 @@ const ELSEWHERE: [&str; 27] = [
     "cli::",
 ];
 
-/// All that does so and isn't a command: where it stands, what it says, and what it is for.
-const KNOWN: [(&str, &str, &str); 12] = [
-    ("metrics/link/", "UnixStream", "This is the socket of atmosd."),
-    ("start.rs", "cli::run(&args)", "A command opens no window."),
-    ("start.rs", "cli::service::wake()", "Before there is a window: without atmosd it has nothing to connect to."),
-    ("start.rs", "cli::unopened(&error)", "Where no window opens, the terminal is told."),
-    ("start.rs", "process::Command", "After an update the new program takes the place of the old one."),
-    ("start.rs", "Command::new(program)", "The same."),
-    ("start.rs", "current_exe().ok().filter(|program| program.is_file())", "The same."),
-    ("paths.rs", "place.is_file().then_some(place)", "The same: whether there was an update."),
-    ("paths.rs", ".find(|file| file.is_file())", "The atmosd that came with this program, for the commands."),
-    ("single.rs", "use std::os::unix::fs::MetadataExt;", "Which program this is, so only the same shows its window."),
-    ("single.rs", "std::fs::metadata(\"/proc/self/exe\")", "The same."),
-    ("single.rs", "use crate::cli::Atmosd;", "Before there is a window, atmosd is asked for the open one."),
-];
-
-/// The window reads and changes nothing by itself. Only the socket of atmosd leads out of it, so what it can do
-/// agents and the command line can do as well.
+/// The window reads and changes nothing by itself. Only the socket of atmosd leads out of it, so what it can do agents
+/// and the command line can do as well. The commands start atmosd before it opens, and talk to it themselves.
 #[test]
 fn the_window_only_talks_to_atmosd() {
-    let mut met = [false; KNOWN.len()];
-    // The commands install atmosd, start it, and talk to it themselves.
-    for (name, program) in programs().iter().filter(|(name, _)| !name.starts_with("cli/")) {
+    let mut connects = false;
+    for (name, program) in programs().iter().filter(|(name, _)| !name.starts_with("cli/") && name != "main.rs") {
         for line in program.lines().filter(|line| ELSEWHERE.iter().any(|way| line.contains(way))) {
-            let known = KNOWN.iter().position(|(file, says, _)| name.starts_with(file) && line.contains(says));
-            met[known.unwrap_or_else(|| panic!("{name} goes around atmosd: {line}"))] = true;
+            let socket = name.starts_with("metrics/link/") && line.contains("UnixStream");
+            assert!(socket, "{name} goes around atmosd: {line}");
+            connects = true;
         }
     }
-    for ((file, says, _), met) in KNOWN.iter().zip(met) {
-        assert!(met, "{file} no longer says {says}");
-    }
+    assert!(connects, "nothing was found of its connection, so this looks for the wrong thing");
 }
 
 /// Each part of the program builds only on those before it, so that each can be read without those after it. What a
@@ -127,9 +112,9 @@ fn no_part_names_one_that_builds_on_it() {
         &["pages", "state"],
         &["ui"],
         &["live"],
+        &["window"],
         &["cli"],
-        &["single"],
-        &["start", "main", "lib"],
+        &["main", "lib"],
     ];
     let place = |part: &str| ORDER.iter().position(|parts| parts.contains(&part));
     for (name, program) in programs() {

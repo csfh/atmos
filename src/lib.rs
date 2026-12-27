@@ -17,15 +17,13 @@ pub mod pages;
 mod paths;
 mod phrases;
 pub mod scale;
-pub mod single;
-mod start;
 pub mod state;
 pub mod theme;
 pub mod ui;
+mod window;
 
 pub use hub::{Hub, NavGroup};
 pub use paths::APP_ID;
-pub use start::start;
 pub use state::AppState;
 pub use ui::view;
 

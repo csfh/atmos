@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use crate::cli::Atmosd;
+use crate::cli::folders;
 use crate::cli::install::at;
 use crate::metrics::{CATALOGUE, Metric};
 use crate::paths::{self, UNIT};
@@ -28,7 +29,7 @@ const WRITTEN: &str = "# Written by `atmos service install`.";
 pub fn command(words: &[&str]) -> Option<fn() -> Result<(), String>> {
     Some(match words {
         ["install"] => || {
-            let own = paths::atmosd().and_then(|bin| bin.canonicalize().ok());
+            let own = folders::atmosd().and_then(|bin| bin.canonicalize().ok());
             install(&own.ok_or("atmosd is missing. It belongs next to atmos")?)
         },
         ["uninstall"] => || {
@@ -56,7 +57,7 @@ pub fn command(words: &[&str]) -> Option<fn() -> Result<(), String>> {
 
 /// Makes `atmosd` start at login, and now.
 pub fn install(atmosd: &Path) -> Result<(), String> {
-    let file = paths::service().ok_or("HOME is not set")?;
+    let file = folders::service().ok_or("HOME is not set")?;
     let unit = unit(atmosd)?;
     if file.exists() && installed().is_err() {
         return Err(format!("{} belongs to something else. Remove it first", file.display()));
@@ -76,7 +77,7 @@ pub fn install(atmosd: &Path) -> Result<(), String> {
 
 /// Stops and removes the service. False when there was none.
 pub fn uninstall() -> Result<bool, String> {
-    let Some(file) = paths::service().filter(|_| installed().is_ok()) else {
+    let Some(file) = folders::service().filter(|_| installed().is_ok()) else {
         return Ok(false);
     };
     if let Err(e) = systemctl(&["disable", UNIT]) {
@@ -91,7 +92,7 @@ pub fn uninstall() -> Result<bool, String> {
 
 /// The unit of the original Atmos has the same name, so the file has to be one of these.
 pub fn installed() -> Result<(), String> {
-    match paths::service() {
+    match folders::service() {
         Some(file) if fs::read_to_string(&file).is_ok_and(|text| text.starts_with(WRITTEN)) => Ok(()),
         _ => Err("the service is not installed. Run `atmos service install`".into()),
     }
@@ -216,7 +217,7 @@ pub fn systemctl(args: &[&str]) -> Result<(), String> {
 
 /// The unit file for `atmosd`.
 pub fn unit(atmosd: &Path) -> Result<String, String> {
-    let state = paths::state().ok_or("HOME is not set")?;
+    let state = folders::state().ok_or("HOME is not set")?;
     Ok(format!(
         "{WRITTEN}
 [Unit]

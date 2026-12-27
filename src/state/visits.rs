@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use rune::TextEdit;
 
+use super::Goal;
 use super::toasts::Toast;
 use super::{AppState, Charts, Hand, Long, Look, Overlay, Page, Still, safe};
 use crate::hub::Hub;
@@ -61,14 +62,6 @@ impl Added {
     pub fn to(table: Metric, name: String, by: &Call) -> Added {
         Added { list: pages::list_key(table), name, key: None, had: None, by: by.key(), new: true, until: None }
     }
-}
-
-/// What Atmos is started for.
-#[derive(Clone, PartialEq, Debug)]
-pub enum Goal {
-    Page(Hub),
-    /// The search, with these words in it.
-    Search(String),
 }
 
 /// A page as it was left.

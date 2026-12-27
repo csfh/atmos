@@ -381,7 +381,7 @@ fn a_window_can_have_atmosd_restart() {
 /// away.
 #[test]
 fn the_second_window_is_the_first() {
-    use atmos::single::{Asked, Start, meet};
+    use atmos::cli::window::single::{Asked, Start, meet};
     use atmos::state::Goal;
     let dir = Dir::new("windows");
     let asked = |hub: Hub| Asked { goal: Some(Goal::Page(hub)), token: "a token".into() };
@@ -412,8 +412,11 @@ fn the_second_window_is_the_first() {
 #[test]
 fn an_atmosd_that_does_not_fit_is_explained() {
     let refusal = json!({"ok": false, "error": {"message": "unknown metric: x"}});
+    let mut newer = hello("something else");
+    newer["result"]["replaced"] = json!(true);
     for (name, bytes, want) in [
         ("other", sent(&[hello("something else")]), "different build"),
+        ("newer", sent(&[newer]), "Atmos was updated while it was open"),
         ("older", b"{\"event\":\"hello\",\"result\":{}}\n".to_vec(), "different build"),
         ("refuses", sent(&[hello(CATALOGUE), refusal]), "unknown metric: x"),
         ("silent", sent(&[hello(CATALOGUE)]), "stopped answering"),

@@ -1,19 +1,24 @@
 //! `atmos` on the command line. Without a command it opens the window.
+//!
+//! All that reaches something other than atmosd is in here: installing and starting it, and what comes before and after
+//! the window.
 
 mod asking;
 mod changes;
+mod folders;
 mod history;
 mod install;
 mod listing;
 mod original;
 mod reset;
-pub(crate) mod service;
+mod service;
+pub mod window;
 
 pub use asking::Atmosd;
 
+use crate::Hub;
 use crate::hub::NavGroup;
 use crate::pages::{find, resembles};
-use crate::{Hub, paths};
 use asking::get;
 
 const HELP: &str = "\
@@ -68,8 +73,25 @@ fn commands() -> Vec<&'static str> {
     all
 }
 
-/// Runs the command in `args` and returns the exit code, or None when the window should open.
-pub fn run(args: &[String]) -> Option<i32> {
+/// Does what this program was started for, and returns its exit code.
+pub fn run() -> i32 {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    command(&args).unwrap_or_else(|| ended(window::open(&args)))
+}
+
+/// The exit code of what is done, which says why if it failed.
+fn ended(done: Result<(), String>) -> i32 {
+    match done {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("atmos: {reason}");
+            1
+        }
+    }
+}
+
+/// Runs the command in `args` and returns the exit code, or None when that is for the window.
+fn command(args: &[String]) -> Option<i32> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args[..] {
         [] => return None,
@@ -107,31 +129,7 @@ pub fn run(args: &[String]) -> Option<i32> {
             return Some(2);
         }
     };
-    Some(match done {
-        Ok(()) => 0,
-        Err(reason) => {
-            eprintln!("atmos: {reason}");
-            1
-        }
-    })
-}
-
-/// Why there is no window, for who asked for one in a terminal. Mostly that is over SSH.
-pub fn unopened(error: &str) -> String {
-    let set = |name| std::env::var_os(name).filter(|value| !value.is_empty());
-    let wayland = set("WAYLAND_DISPLAY").is_some_and(|name| {
-        // Its name may be a path, which then replaces the folder.
-        let folder = set("XDG_RUNTIME_DIR").unwrap_or_default();
-        std::os::unix::net::UnixStream::connect(std::path::Path::new(&folder).join(name)).is_ok()
-    });
-    if wayland || set("WAYLAND_SOCKET").is_some() || set("DISPLAY").is_some() {
-        // Before that it says where in the code it was noticed.
-        let why = error.rsplit(": ").next().unwrap_or(error);
-        return format!("the window can't be opened: {why}");
-    }
-    "the window can't be opened, as this terminal has no desktop to open it on.\n\n\
-     `atmos get` prints live readings, and `atmos help` lists what else works in a terminal."
-        .into()
+    Some(ended(done))
 }
 
 /// What each page is called here, those of a group on a line.
@@ -184,7 +182,7 @@ fn mcp() -> Result<(), String> {
     if Atmosd::connect().is_none() {
         service::ready()?;
     }
-    let atmosd = paths::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
+    let atmosd = folders::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
     Err(format!("{}: {}", atmosd.display(), std::process::Command::new(&atmosd).arg("mcp").exec()))
 }
 
@@ -201,7 +199,7 @@ mod tests {
             assert!(Hub::from_slug(command).is_none(), "{command}");
         }
         for hub in Hub::ALL {
-            assert_eq!(run(&[hub.slug().into()]), None, "{hub:?}");
+            assert_eq!(command(&[hub.slug().into()]), None, "{hub:?}");
         }
     }
 }

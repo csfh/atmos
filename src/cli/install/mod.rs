@@ -14,9 +14,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::{fs, io};
 
+use crate::cli::folders;
 use crate::cli::original::Aside;
 use crate::cli::service;
-use crate::paths;
 use launcher::desktop_entry;
 use places::Places;
 
@@ -46,7 +46,7 @@ pub fn install(name: &str) -> Result<(), String> {
         }
     }
     let window = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
-    let atmosd = crate::paths::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
+    let atmosd = folders::atmosd().ok_or("atmosd is missing. It belongs next to atmos")?;
     if !Command::new(&atmosd).arg("version").stdout(Stdio::null()).status().is_ok_and(|s| s.success()) {
         return Err(format!("{} doesn't run on this machine", atmosd.display()));
     }
@@ -131,7 +131,7 @@ pub fn uninstall() -> Result<(), String> {
     // Only when empty: anything else in there isn't ours.
     let _ = fs::remove_dir(&places.programs);
     let _ = places.programs.parent().map(fs::remove_dir);
-    let kept = paths::state().map(|dir| dir.display().to_string()).unwrap_or_default();
+    let kept = folders::state().map(|dir| dir.display().to_string()).unwrap_or_default();
     say!("Your settings are kept, and the history in {kept}.");
     Ok(())
 }

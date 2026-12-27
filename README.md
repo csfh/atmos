@@ -58,9 +58,8 @@ service in Go that runs as your user. It does all the reading and changing, and 
 `~/.cache/atmos/previews` and can be deleted at any time.
 
 The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
-uses nothing else to read or change anything, pictures included, and a test keeps it that way: the few things that
-`atmos` does itself, such as starting `atmosd` if it doesn't run, are listed there one by one. The commands and the MCP server use the same one, so they can read and change
-whatever the window can.
+reaches nothing else, neither files nor programs, pictures and file dialogs included. The commands and the MCP server
+use the same socket, so they can read and change whatever the window can.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
 by itself unless somebody keeps it. It keeps your favorites and how the window last looked, and has the open window
@@ -86,9 +85,10 @@ read and written, and how long it is kept. The Rust side of that list is generat
 | `backend/internal/metrics` | every metric and action, in a file per subject |
 | `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
 
-In the window each part builds only on those below it: `metrics`, then `pages` and `state`, then `ui`. Only
-`src/metrics` talks to `atmosd`, and the window uses no files or programs itself. To start anew after an update it closes, and the
-`atmos` that opened it does so. `tests/sources.rs` keeps both so.
+Each part builds only on those before it: `metrics`, then `pages` and `state`, then `ui`, and then `src/window.rs`, which
+opens it all. Only `src/metrics` talks to `atmosd`, and no part of the window uses a file or a program. What does is in
+`src/cli`: `atmos` starts `atmosd` before it opens the window, and becomes the new version after an update once the
+window has closed. `tests/sources.rs` keeps it so.
 
 To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, run
 `just build`, and put it on a page in `src/pages/hubs`.

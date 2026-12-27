@@ -9,14 +9,8 @@ use serde_json::{Value as Json, json};
 
 use crate::cli::Atmosd;
 use crate::metrics::wire;
+use crate::paths;
 use crate::state::Goal;
-use crate::{Hub, paths};
-
-/// Opens another window all the same.
-pub const NEW: &str = "--new-window";
-
-/// Opens the window at its search, for the words after it.
-pub const SEARCH: &str = "search";
 
 /// How long atmosd has to say something. A window doesn't wait for one that hangs.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -58,7 +52,7 @@ pub fn start(args: &[String]) -> Start {
     }
     let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
     match (paths::socket(), own()) {
-        (Some(socket), Some(own)) => meet(&socket, &own, &Asked { goal: goal(args), token }),
+        (Some(socket), Some(own)) => meet(&socket, &own, &Asked { goal: Goal::asked_for(args), token }),
         _ => Start::Beside,
     }
 }
@@ -78,16 +72,6 @@ fn open(atmosd: &mut Atmosd, own: &str, asked: Option<&Asked>) -> bool {
     answer.is_ok_and(|answer| answer["shown"] == true)
 }
 
-/// The page that is named in the arguments, or what is to be searched for.
-pub fn goal(args: &[String]) -> Option<Goal> {
-    let mut words = args.iter().map(String::as_str).filter(|arg| *arg != NEW);
-    match words.next()? {
-        // On one line, as it is handed on.
-        SEARCH => Some(Goal::Search(words.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" "))),
-        first => Hub::from_slug(first).or_else(|| words.find_map(Hub::from_slug)).map(Goal::Page),
-    }
-}
-
 impl Asked {
     fn write(&self) -> Json {
         json!({"call": self.goal.as_ref().map(Goal::write), "token": self.token})
@@ -96,22 +80,6 @@ impl Asked {
     fn read(sent: &Json) -> Asked {
         let text = |name: &str| sent[name].as_str().unwrap_or_default();
         Asked { goal: Goal::read(text("call")), token: text("token").into() }
-    }
-}
-
-impl Goal {
-    fn write(&self) -> String {
-        match self {
-            Goal::Page(hub) => hub.slug().into(),
-            Goal::Search(words) => format!("{SEARCH} {words}"),
-        }
-    }
-
-    fn read(line: &str) -> Option<Goal> {
-        match line.strip_prefix(SEARCH).and_then(|rest| rest.strip_prefix(' ')) {
-            Some(words) => Some(Goal::Search(words.into())),
-            None => Hub::from_slug(line).map(Goal::Page),
-        }
     }
 }
 
@@ -160,11 +128,12 @@ fn hear(atmosd: &mut Atmosd, does: &impl Fn(Asked, Box<dyn FnOnce() + Send>)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Hub;
+    use crate::state::NEW;
 
     #[test]
     fn what_is_asked_arrives() {
-        let search = |words: &str| Some(Goal::Search(words.into()));
-        for goal in [Some(Goal::Page(Hub::Sound)), None, search(""), search("night light")] {
+        for goal in [Some(Goal::Page(Hub::Sound)), None] {
             let asked = Asked { goal, token: "a token".into() };
             assert_eq!(Asked::read(&asked.write()), asked);
         }
@@ -172,14 +141,6 @@ mod tests {
 
     #[test]
     fn flags_are_for_another_window() {
-        let args = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
-        assert!(matches!(start(&args(&["sound", NEW])), Start::Beside));
-        for all in [&[NEW, "sound"], &["sound", NEW]] {
-            assert_eq!(goal(&args(all)), Some(Goal::Page(Hub::Sound)));
-        }
-        let search = |words: &str| Some(Goal::Search(words.into()));
-        assert_eq!(goal(&args(&["search", "sound", NEW])), search("sound"), "a page is searched for, too");
-        assert_eq!(goal(&args(&["search", " night\n light"])), search("night light"));
-        assert_eq!((goal(&args(&["search"])), goal(&[])), (search(""), None));
+        assert!(matches!(start(&["sound".into(), NEW.into()]), Start::Beside));
     }
 }

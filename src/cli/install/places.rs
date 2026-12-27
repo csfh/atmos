@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::cli::folders;
 use crate::cli::original;
-use crate::paths;
 
 pub(super) struct Places {
     pub(super) programs: PathBuf,
@@ -17,12 +17,12 @@ pub(super) struct Places {
 impl Places {
     pub(super) fn find() -> Result<Places, String> {
         let find = || {
-            let programs = paths::programs()?;
+            let programs = folders::programs()?;
             Some(Places {
                 atmos: programs.join("atmos"),
                 programs,
-                commands: paths::commands()?,
-                launchers: paths::launchers()?,
+                commands: folders::commands()?,
+                launchers: folders::launchers()?,
             })
         };
         find().ok_or("HOME is not set".into())

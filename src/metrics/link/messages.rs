@@ -126,7 +126,9 @@ impl<T: Into<String>> From<T> for Refusal {
 
 pub(super) fn understand(sent: &Sent) -> Message {
     match sent.event.as_deref() {
-        Some("hello") if sent.part::<String>("catalogue").as_deref() != Ok(CATALOGUE) => Message::Fault(mismatch()),
+        Some("hello") if sent.part::<String>("catalogue").as_deref() != Ok(CATALOGUE) => {
+            Message::Fault(mismatch(sent.part("replaced") == Ok(true)))
+        }
         Some("metric") => {
             let metric = sent.part::<String>("name").ok().and_then(|name| Metric::from_name(&name));
             match (metric, sent.all()) {

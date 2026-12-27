@@ -7,9 +7,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::folders;
 use crate::cli::install::at;
 use crate::cli::service::systemctl;
-use crate::paths;
 
 /// Its services, each before what it needs, which is the order to stop them in.
 const UNITS: [&str; 3] = ["ratmos-sampler.service", "ratmos.service", "ratmos.socket"];
@@ -42,7 +42,7 @@ impl Aside {
         if moved.exists() {
             return Err(format!("{} is in the way. Move it somewhere else first", moved.display()));
         }
-        let units = paths::service().and_then(|file| Some(file.parent()?.to_path_buf()));
+        let units = folders::service().and_then(|file| Some(file.parent()?.to_path_buf()));
         let units = units.into_iter().flat_map(|dir| UNITS.map(|name| dir.join(name)));
         let read = |file: PathBuf| fs::read_to_string(&file).ok().map(|text| (file, text));
         let aside = Aside {
@@ -116,13 +116,13 @@ impl Aside {
         }
         let _ = fs::remove_dir(&self.moved); // only when empty
         // The copy of its source that it was built from, and the branch that it followed.
-        if let Some(source) = paths::cache().map(|cache| cache.join("src"))
+        if let Some(source) = folders::cache().map(|cache| cache.join("src"))
             && source.join(".git").exists()
             && is_in(&source)
         {
             at(&source, fs::remove_dir_all(&source))?;
         }
-        let _ = paths::config().map(|config| fs::remove_file(config.join("atmos/channel")));
+        let _ = folders::config().map(|config| fs::remove_file(config.join("atmos/channel")));
         Ok(())
     }
 }

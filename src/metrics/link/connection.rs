@@ -54,9 +54,9 @@ impl End {
     }
 }
 
-/// Why an atmosd of another build is of no use here.
-pub(super) fn mismatch() -> String {
-    if crate::paths::replaced().is_some() { UPDATED } else { MISMATCH }.into()
+/// Why an atmosd of another build is of no use here. It may have said that the program of this window was `replaced`.
+pub(super) fn mismatch(replaced: bool) -> String {
+    if replaced { UPDATED } else { MISMATCH }.into()
 }
 
 impl Shared {
@@ -182,7 +182,7 @@ impl Shared {
                         // It hung up. This is reset if it left something unread.
                         ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => None,
                         ErrorKind::WouldBlock | ErrorKind::TimedOut => Some(HANGS.into()),
-                        ErrorKind::InvalidData => Some(mismatch()),
+                        ErrorKind::InvalidData => Some(mismatch(false)),
                         _ => Some(format!("the connection to the Atmos service was lost: {e}")),
                     };
                     return why.map_or(if heard { End::HungUp } else { End::Unheard }, End::For);

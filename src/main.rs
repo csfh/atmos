@@ -1,3 +1,3 @@
 fn main() {
-    atmos::start();
+    std::process::exit(atmos::cli::run());
 }

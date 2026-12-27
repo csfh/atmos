@@ -82,11 +82,11 @@ impl Beside<'_> {
         let copy = if entry.copies.is_empty() { 0.0 } else { MORE_ROOM };
         // The last of them goes beyond the edge, and what has a switch after it doesn't.
         let beyond = match () {
-            _ if !entry.copies.is_empty() => -COPY_EDGE,
-            _ if switch => 0.0,
-            _ if own > 0.0 && self.more => -MORE_EDGE,
-            _ if own > 0.0 || compared => self.reach,
-            _ => 0.0,
+            () if !entry.copies.is_empty() => -COPY_EDGE,
+            () if switch => 0.0,
+            () if own > 0.0 && self.more => -MORE_EDGE,
+            () if own > 0.0 || compared => self.reach,
+            () => 0.0,
         };
         // Each comes with the gap before it, and the first has none.
         (value + buttons + copy + if switch { SWITCH_ROOM } else { 0.0 } - space::S2 - beyond).max(0.0)

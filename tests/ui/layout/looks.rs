@@ -214,7 +214,7 @@ fn corners_follow_those_of_windows() {
         let all = rt.elements();
         all.iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).radius
     };
-    for &hub in Hub::ALL.iter() {
+    for &hub in Hub::ALL {
         for e in rounded(hub, 0.0).elements() {
             // A switch with the room around it, a knob, a dot, a level, a line, or a picture of somebody.
             let [_, _, w, h] = e.rect;

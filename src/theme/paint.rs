@@ -242,7 +242,7 @@ impl Paint {
             knob_on: if contrast(t.knob, accent) < if high { 3.0 } else { 2.0 } { on_accent } else { t.knob },
             ring: tones.readable(
                 &[(worst, if high { 4.5 } else { 3.0 }), (menu, PART), (question, PART), (strip, PART)],
-                ((tones.page.0 + accent_l) / 2.0, accent_c, accent_h),
+                (f32::midpoint(tones.page.0, accent_l), accent_c, accent_h),
             ),
             ok: status(tones.by(0.78, 0.52), 0.13, 148.0),
             ok_dot: dot(tones.by(0.78, 0.66), 0.18, 148.0),

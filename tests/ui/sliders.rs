@@ -47,7 +47,7 @@ fn a_slider_is_filled_from_zero() {
             let end = format!("{slider}{name}");
             rt.elements().iter().find(|e| e.path.ends_with(&end)).map(|e| (e.rect[0], e.rect[0] + e.rect[2]))
         };
-        let middle = |(from, to): (f32, f32)| (from + to) / 2.0;
+        let middle = |(from, to): (f32, f32)| f32::midpoint(from, to);
         (
             part(&rt, "fill").unwrap(),
             part(&rt, "track").unwrap(),
@@ -59,7 +59,7 @@ fn a_slider_is_filled_from_zero() {
     for value in [-0.5, 0.0, 0.5] {
         let (fill, track, zero, knob) = parts(Metric::InputSensitivity, Hub::Input, value);
         let zero = zero.expect("zero isn't marked");
-        assert!(near(zero, (track.0 + track.1) / 2.0));
+        assert!(near(zero, f32::midpoint(track.0, track.1)));
         assert!(near(fill.0, zero.min(knob)) && near(fill.1, zero.max(knob)), "{value}: {fill:?} {zero} {knob}");
     }
     let (fill, track, zero, knob) = parts(Metric::WindowsGapsIn, Hub::Windows, 5.0);

@@ -93,10 +93,10 @@ pub(super) fn told(change: Change) -> String {
     let told = pages::told(&AppState::default(), change);
     let mut line = change.name.to_string();
     if !told.of.is_empty() {
-        line += &format!(" {}", told.of);
+        line = format!("{line} {}", told.of);
     }
     if let Some(what) = change.what {
-        line += &format!(" ({})", mid_sentence(what));
+        line = format!("{line} ({})", mid_sentence(what));
     }
     let change = told.change();
     if change.is_empty() { line } else { format!("{line}: {change}") }

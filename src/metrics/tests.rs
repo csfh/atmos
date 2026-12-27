@@ -61,7 +61,7 @@ fn the_charts_go_over_to_another_time_span_together() {
         feed.link = Some(Link::told(vec![News::History(metric, history.map_err(String::from))]));
         let changed = feed.receive();
         let shown = [Metric::CpuUsage, Metric::SystemLoad]
-            .map(|metric| feed.history(metric).map(|found| found.map(|h| h.to / HOUR).unwrap_or(-1)));
+            .map(|metric| feed.history(metric).map(|found| found.map_or(-1, |h| h.to / HOUR)));
         (changed, shown)
     };
     // What isn't there yet is shown as it comes.

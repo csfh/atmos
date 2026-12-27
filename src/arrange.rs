@@ -120,7 +120,7 @@ fn closed(all: &[Screen]) -> Vec<Screen> {
 /// on every side of the others.
 pub fn reach(all: &[Screen]) -> [i32; 2] {
     let [left, top, right, bottom] = around(all);
-    let (x, y) = ((left + right) / 2, (top + bottom) / 2);
+    let (x, y) = (i32::midpoint(left, right), i32::midpoint(top, bottom));
     let mut far = [right - x, bottom - y];
     for one in all {
         let others: Vec<_> = all.iter().filter(|s| s.name != one.name).cloned().collect();

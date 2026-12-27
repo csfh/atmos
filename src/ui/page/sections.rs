@@ -273,7 +273,7 @@ fn missing(u: &Ui, section: &Section) -> Vec<Missing> {
         let Some(why) = pages::lacks(u.s, *metric).or_else(|| u.s.metrics.get(*metric).absence()) else { continue };
         match all.iter_mut().find(|(.., had)| *had == why) {
             Some((labels, metrics, _)) => {
-                *labels += &format!(", {}", mid_sentence(label));
+                *labels = format!("{labels}, {}", mid_sentence(label));
                 metrics.push(*metric);
             }
             None => all.push((label.to_string(), vec![*metric], why)),
@@ -290,9 +290,10 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
         Item::Set(metric, label, hint) => vec![setting(u, *metric, label, hint)],
         Item::With(metric, label, hint, runs) => vec![reading(u, *metric, label, hint, runs)],
         Item::Run(run) => {
-            let (button, hint) = pages::instead(u.s, run.action)
-                .map(|(button, hint)| (button, hint.into()))
-                .unwrap_or_else(|| (run.button(), pages::action_waits_for(u.s, run.action).unwrap_or(run.hint.into())));
+            let (button, hint) = pages::instead(u.s, run.action).map_or_else(
+                || (run.button(), pages::action_waits_for(u.s, run.action).unwrap_or(run.hint.into())),
+                |(button, hint)| (button, hint.into()),
+            );
             let progress = Progress::of(u, [button.key()]);
             let control = match run.each {
                 Some(each) => chosen_first(u, &item.key(), run, each),

@@ -267,10 +267,7 @@ fn printed(reading: &Json) -> Vec<String> {
         "" => format!("{name}\t{}", show(value)),
         of => format!("{name}\t{of}\t{}", show(value)),
     };
-    reading["rows"]
-        .as_array()
-        .map(rows)
-        .unwrap_or_else(|| reading["values"].as_object().unwrap().iter().map(value).collect())
+    reading["rows"].as_array().map_or_else(|| reading["values"].as_object().unwrap().iter().map(value).collect(), rows)
 }
 
 /// Whatever can be read can be read by each way, and it is the same.

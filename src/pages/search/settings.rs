@@ -151,11 +151,11 @@ fn closest(query: &[String]) -> Vec<Found> {
     for asked in query.iter().filter(telling) {
         let has = |words: &[String]| words.iter().any(|word| word.starts_with(asked.as_str()));
         let part = |place: &Place| match () {
-            _ if has(&place.label) => 1.0,
+            () if has(&place.label) => 1.0,
             // Of two that fit alike, the one that is called so.
-            _ if has(&place.also) => 0.95,
-            _ if has(&place.about) => 0.5,
-            _ => 0.0,
+            () if has(&place.also) => 0.95,
+            () if has(&place.about) => 0.5,
+            () => 0.0,
         };
         let parts: Vec<f64> = PLACES.iter().map(part).collect();
         // Not by as much as it is rarer, or a word in one description would beat two names.

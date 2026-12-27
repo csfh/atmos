@@ -178,7 +178,7 @@ fn evened(samples: &[(i64, f32)]) -> Vec<(i64, f32)> {
     let average = |of: &[(i64, f32)]| of.iter().map(|(_, v)| *v).sum::<f32>() / of.len() as f32;
     let steps = samples.chunk_by(|(a, _), (b, _)| a.div_euclid(RECENT_STEP) == b.div_euclid(RECENT_STEP));
     // The middle of what was read, not of the step, as it may have begun late.
-    let middle = |of: &[(i64, f32)]| (of[0].0 + of[of.len() - 1].0) / 2;
+    let middle = |of: &[(i64, f32)]| i64::midpoint(of[0].0, of[of.len() - 1].0);
     let mut points: Vec<_> = steps.map(|of| (middle(of), average(of))).collect();
     points.pop();
     let last = samples.partition_point(|(at, _)| newest - at >= RECENT_STEP);

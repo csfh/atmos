@@ -57,7 +57,8 @@ service in Go that runs as your user. It does all the reading and changing, and 
 
 The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
 knows nothing of the machine but what comes over it, pictures included, and the commands and the MCP server use the
-same socket. `atmosd` also remembers every change and how to undo it, so they all share one history.
+same socket. `atmosd` also remembers every change and how to undo it, so they all share one history, and keeps your
+favorites and how the window last looked.
 
 Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
 read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in

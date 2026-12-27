@@ -353,6 +353,9 @@ fn the_command_line_does_what_the_window_does() {
     assert_eq!(atmos("set idle.lock 900"), "idle.lock: 600 → 900\n");
     assert_ne!(lock(), was);
     assert_eq!(atmos("set idle.stay_awake on"), "idle.stay_awake was that already.\n");
+    // What the window looks like is changed, but not in the log below.
+    assert_eq!(atmos("set atmos.compact_sidebar on"), "Done.\n");
+    assert_eq!(atmos("get atmos.compact_sidebar"), "atmos.compact_sidebar\tOn\n");
     assert_eq!(atmos("set idle.dim 120"), "idle.dim: 0 → 120\n");
     for (line, why) in [
         ("set idle.lock soon", "a number, not soon"),

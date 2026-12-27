@@ -77,7 +77,15 @@ impl Target {
     }
 }
 
+/// How the title begins of a dialog that changes one thing.
+pub const CHANGE: &str = "Change ";
+
 impl Dialog {
+    /// What it changes, if its title says that.
+    pub fn changes(&self) -> Option<&str> {
+        self.title.strip_prefix(CHANGE)
+    }
+
     /// Whether the keys asked for are those of a shortcut of the desktop.
     pub(super) fn is_for_a_shortcut(&self) -> bool {
         let shortcut = [Action::KeysAddShortcut, Action::KeysChangeShortcut];
@@ -160,7 +168,7 @@ impl AppState {
         let (title, body) = match pages::is_folder(metric) {
             // Its label is a sentence already: "Save screenshots in".
             true => (label.into(), instead_of_picker("the path of a folder, for example `~/Pictures`")),
-            false => (format!("Change {}", mid_sentence(label)), pages::hint(metric).into()),
+            false => (format!("{CHANGE}{}", mid_sentence(label)), pages::hint(metric).into()),
         };
         self.ask(Dialog {
             title,

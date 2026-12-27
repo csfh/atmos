@@ -423,9 +423,9 @@ fn a_window_can_have_atmosd_restart() {
 #[test]
 fn the_second_window_is_the_first() {
     use atmos::single::{Asked, Start, meet};
-    use atmos::state::Call;
+    use atmos::state::Goal;
     let dir = Dir::new("windows");
-    let asked = |hub: Hub| Asked { call: Some(Call::Page(hub)), token: "a token".into() };
+    let asked = |hub: Hub| Asked { goal: Some(Goal::Page(hub)), token: "a token".into() };
     assert!(matches!(meet(&dir.socket(), "here", &asked(Hub::Home)), Start::First(_)), "without an atmosd");
     start(&dir, &atmosd());
     while UnixStream::connect(dir.socket()).is_err() {
@@ -435,7 +435,7 @@ fn the_second_window_is_the_first() {
     let (tell, told) = std::sync::mpsc::channel();
     listener.serve(move |asked, done| {
         // One that hangs says nothing.
-        if asked.call != Some(Call::Page(Hub::Power)) {
+        if asked.goal != Some(Goal::Page(Hub::Power)) {
             done();
         }
         tell.send(asked).unwrap();

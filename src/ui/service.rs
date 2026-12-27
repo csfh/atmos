@@ -32,7 +32,8 @@ pub fn status(u: &Ui) -> El {
     if s.shows_menu(MENU) {
         menu(u);
     }
-    let ring = (said == "Live" && s.beats > 0).then(|| {
+    let live = s.metrics.lost().is_none() && s.metrics.heard() && !s.metrics.restarting();
+    let ring = (live && s.beats > 0).then(|| {
         el().key(format!("ring-{}", s.beats))
             .size(6.0, 6.0)
             .absolute(0.0, 0.0)

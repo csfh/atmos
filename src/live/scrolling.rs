@@ -131,7 +131,7 @@ pub(super) fn land(s: &mut AppState) -> bool {
         *left -= 1;
         return true;
     }
-    let Some(Landing::At(row, of)) = s.arrival.landing.as_ref().filter(|_| s.arrival.seeking.is_none()) else {
+    let Some(Landing::At(row, of)) = s.arrival.landing.as_ref().filter(|_| s.arrival.change.is_none()) else {
         return false;
     };
     let read = of.iter().all(|m| s.metrics.get(*m).state != State::Pending);

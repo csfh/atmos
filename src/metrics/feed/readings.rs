@@ -28,6 +28,21 @@ impl Feed {
         }
     }
 
+    /// Whether what arrived last had been waited for, with placeholders where it is now.
+    pub fn awaited(&self) -> bool {
+        self.awaited
+    }
+
+    /// Shows a value that a setting is about to have, which isn't asked for yet.
+    pub fn foresee(&mut self, metric: Metric, value: Value) {
+        self.ahead = Some((metric, value));
+    }
+
+    /// What was foreseen last, to ask for it now.
+    pub fn take_foreseen(&mut self) -> Option<(Metric, Value)> {
+        self.ahead.take()
+    }
+
     /// The value to show: the one that is about to be set, or being set, or the one last read.
     pub fn value(&self, metric: Metric) -> Option<&Value> {
         let ahead = self.ahead.as_ref().filter(|(of, _)| *of == metric).map(|(_, value)| value);

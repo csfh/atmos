@@ -31,8 +31,8 @@ impl AppState {
     /// left, so that it can be put back.
     pub fn favorites(&self) -> Vec<Hub> {
         // One can be added from the sidebar meanwhile.
-        let new = self.starred().into_iter().filter(|hub| !self.listed.contains(hub));
-        self.listed.iter().copied().chain(new).collect()
+        let new = self.starred().into_iter().filter(|hub| !self.page.listed.contains(hub));
+        self.page.listed.iter().copied().chain(new).collect()
     }
 
     pub fn toggle_favorite(&mut self, hub: Hub) {
@@ -40,7 +40,7 @@ impl AppState {
         // What it says may not be so any more.
         self.toasts.all.retain(|toast| toast.key != STARRED);
         if self.active_hub == Hub::Favorites {
-            self.listed = self.favorites();
+            self.page.listed = self.favorites();
         }
         let mut all = self.starred();
         match all.iter().position(|&of| of == hub) {
@@ -48,7 +48,7 @@ impl AppState {
             None => all.push(hub),
         }
         // One that is still listed comes back to its place there.
-        all.sort_by_key(|of| self.listed.iter().position(|had| had == of).unwrap_or(usize::MAX));
+        all.sort_by_key(|of| self.page.listed.iter().position(|had| had == of).unwrap_or(usize::MAX));
         self.star(&all);
     }
 
@@ -76,8 +76,8 @@ impl AppState {
         // One that was taken off is only listed.
         let kept = self.starred();
         self.star(&all.iter().copied().filter(|hub| kept.contains(hub)).collect::<Vec<_>>());
-        if !self.listed.is_empty() {
-            self.listed = all;
+        if !self.page.listed.is_empty() {
+            self.page.listed = all;
         }
     }
 
@@ -85,7 +85,7 @@ impl AppState {
     pub fn star_page(&mut self) -> bool {
         let can = can_be_favorite(self.active_hub);
         if can && !self.alone() {
-            self.told_star = true;
+            self.page.told_star = true;
             self.toggle_favorite(self.active_hub);
         }
         can

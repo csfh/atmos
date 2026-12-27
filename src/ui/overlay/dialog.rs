@@ -94,13 +94,13 @@ fn asked(u: &Ui, dialog: &Dialog, f: &Field) -> El {
     let edit = s.form.fields.get(&key);
     let label = match f.label {
         // The value itself, and not what is done with it.
-        "" => dialog.title.strip_prefix("Change ").map_or_else(|| dialog.title.clone(), capital),
+        "" => dialog.changes().map_or_else(|| dialog.title.clone(), capital),
         label if f.optional => format!("{label} (optional)"),
         label => label.to_string(),
     };
     let wants = missing(match f.label {
         // Of what is typed for a slider the title says what it is of, and that isn't what is typed.
-        "" if dialog.title.starts_with("Change ") && dialog.target.lever().is_none() => &label,
+        "" if dialog.changes().is_some() && dialog.target.lever().is_none() => &label,
         "" => "Value",
         label => label,
     });

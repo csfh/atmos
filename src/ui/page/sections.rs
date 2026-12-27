@@ -100,7 +100,15 @@ impl Body<'_> {
         {
             return;
         }
-        if self.is_missing(item) || is_left_out(u, item) {
+        if let Some(missing) = self.missing_with(item) {
+            // One line says so for all of them, where the first would be.
+            if item.sets() == Some(missing.1[0]) {
+                let line = missing_row(u, self.section, missing);
+                self.gathered.push(line);
+            }
+            return;
+        }
+        if is_left_out(u, item) {
             return;
         }
         match item {
@@ -130,19 +138,20 @@ impl Body<'_> {
                 let row = drawings::accents(u);
                 self.gathered.push(if sought { row.fill(u.p.selected) } else { row });
             }
-            Item::Draw(drawing, _) => self.alone([drawings::draw(u, *drawing)]),
+            Item::Draw(drawing, _) => {
+                if *drawing == Drawing::Themes {
+                    self.aside = drawings::shades(u);
+                }
+                self.alone([drawings::draw(u, *drawing)]);
+            }
             _ => self.gather(item, below),
         }
     }
 
-    /// Draws what has a place of its own, or may have nothing to show. Says whether that was all.
+    /// Draws what has a place of its own, or may have nothing to show. False if it is drawn like all others.
     fn draw_beside(&mut self, drawing: Drawing) -> bool {
         match drawing {
             Drawing::Span => self.aside = Some(drawings::span(self.u)),
-            Drawing::Themes => {
-                self.aside = drawings::shades(self.u);
-                return false;
-            }
             Drawing::Wellness => self.gathered.push(wellness_row(self.u)),
             Drawing::Arrangement => {
                 if let Some(arrangement) = drawings::arrangement(self.u) {
@@ -154,15 +163,10 @@ impl Body<'_> {
         true
     }
 
-    /// Whether this machine doesn't have a setting. One line says so for all of them, where the first would be.
-    fn is_missing(&mut self, item: &Item) -> bool {
-        let Item::Set(metric, ..) = item else { return false };
-        let Some(missing) = self.missing.iter().find(|(_, metrics, _)| metrics.contains(metric)) else { return false };
-        if missing.1[0] == *metric {
-            let line = missing_row(self.u, self.section, missing);
-            self.gathered.push(line);
-        }
-        true
+    /// The settings that this machine doesn't have for the same reason as this one, if it lacks it.
+    fn missing_with(&self, item: &Item) -> Option<&Missing> {
+        let of = item.sets()?;
+        self.missing.iter().find(|(_, metrics, _)| metrics.contains(&of))
     }
 
     /// Adds the rows of an item to the card. What is `below` a list notes that the pointer is on it: the list above

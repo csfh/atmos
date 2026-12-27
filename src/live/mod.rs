@@ -56,7 +56,7 @@ fn follow(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.hand.dropped = false;
     // It was drawn once by now.
     let fetched = std::mem::take(&mut s.arrival.fetching);
-    let called = s.follow_call() | fetched;
+    let called = s.go_as_asked() | fetched;
     if called {
         tx.instant();
         s.alarm.wake_after(tx, Duration::ZERO);
@@ -117,7 +117,7 @@ fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         s.metrics.forget_turned();
         // On their way to other places, rows would lie over each other and over the one that leaves.
         let moved = s.rows_changed();
-        if s.metrics.awaited || moved || clock - s.opened_at < AT_ONCE {
+        if s.metrics.awaited() || moved || clock - s.opened_at < AT_ONCE {
             tx.instant();
         } else if s.metrics.trials().len() < asked {
             tx.motion(LEAVES);
@@ -196,7 +196,7 @@ fn measure(s: &mut AppState) {
     };
     let new: Vec<_> = page::lists(s.active_hub)
         .filter(|_| whole)
-        .filter(|(key, table, _)| !s.measured.contains(key) && read(s, *table))
+        .filter(|(key, table, _)| !s.page.measured.contains(key) && read(s, *table))
         .map(|(key, _, room)| (key, room(s)))
         .collect();
     let legends: Vec<_> = pages::charts(s.active_hub, s.views.span)
@@ -208,7 +208,7 @@ fn measure(s: &mut AppState) {
         s.memory.remember_lists(legends);
     }
     if !new.is_empty() {
-        s.measured.extend(new.iter().map(|(key, _)| key.clone()));
+        s.page.measured.extend(new.iter().map(|(key, _)| key.clone()));
         s.memory.remember_lists(new);
     }
 }

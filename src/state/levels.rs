@@ -142,7 +142,7 @@ impl AppState {
         let value = Value::Text(value.into());
         if let Some(picked) = self.hand.picked.as_mut().filter(|picked| picked.metric == metric) {
             picked.until = None;
-            self.metrics.ahead = Some((metric, value));
+            self.metrics.foresee(metric, value);
             return;
         }
         self.settle_nudge();
@@ -185,7 +185,7 @@ impl AppState {
     /// Sets what the keys left to be set.
     pub fn settle_nudge(&mut self) {
         if self.hand.picked.take().is_some()
-            && let Some((metric, value)) = self.metrics.ahead.take()
+            && let Some((metric, value)) = self.metrics.take_foreseen()
             && self.metrics.value(metric) != Some(&value)
         {
             self.metrics.set(metric, value);

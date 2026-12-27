@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use rune::TextEdit;
 
 use super::toasts::Toast;
-use super::{AppState, Overlay, safe};
+use super::{AppState, Charts, Hand, Long, Look, Overlay, Page, Still, safe};
 use crate::hub::Hub;
 use crate::metrics::Metric;
 use crate::pages::{self, Found};
@@ -58,7 +58,7 @@ pub struct Added {
 
 /// What Atmos is started for.
 #[derive(Clone, PartialEq, Debug)]
-pub enum Call {
+pub enum Goal {
     Page(Hub),
     /// The search, with these words in it.
     Search(String),
@@ -91,7 +91,7 @@ pub struct Arrival {
     /// The setting that search opened the page for, by key. It is marked.
     pub sought: Option<String>,
     /// The key of a change whose row is to be found in a list of this page, once they are read.
-    pub seeking: Option<String>,
+    pub change: Option<String>,
     /// What a dialog of this page has just added.
     pub added: Option<Added>,
     /// What is said of that to whoever can't see its row being marked.
@@ -138,21 +138,21 @@ impl AppState {
 
     /// Does what another start of Atmos asked for. A dialog comes first: what is typed in it would be lost.
     /// Says whether it did.
-    pub fn follow_call(&mut self) -> bool {
+    pub fn go_as_asked(&mut self) -> bool {
         if matches!(self.overlay, Some(Overlay::Dialog(_))) {
             return false;
         }
-        let Some(call) = self.called.take() else { return false };
+        let Some(goal) = self.goal.take() else { return false };
         self.clear_search();
         (self.menu.editing, self.menu.context, self.overlay) = (None, None, None);
-        match call {
-            Call::Page(hub) if hub == self.active_hub => {}
-            Call::Page(hub) => {
+        match goal {
+            Goal::Page(hub) if hub == self.active_hub => {}
+            Goal::Page(hub) => {
                 self.open(hub);
                 self.arrival.landing = Some(Landing::Start);
                 self.arrival.fetching = true;
             }
-            Call::Search(words) => self.look_for(&words),
+            Goal::Search(words) => self.look_for(&words),
         }
         true
     }
@@ -224,52 +224,39 @@ impl AppState {
             self.active_hub = hub;
             self.metrics.tidy(|key| here.iter().any(|toast| toast.key == key));
             self.know();
-            self.form.fields.clear();
-            self.long.shown.clear();
-            self.long.in_view.clear();
-            self.long.looked_at.take();
-            self.focus.key = None;
-            self.long.built.clear();
-            self.made.take();
-            (self.still.over, self.still.reached) = (None, None);
-            (self.still.over_row, self.still.above) = (None, None);
-            self.still.steady.clear();
-            self.still.looks = (0, 0);
-            self.still.stirred.set(None);
-            self.look.first_theme = None;
-            self.look.dark_themes = None;
-            self.look.used_wallpapers.clear();
-            self.listed.clear();
-            self.told_star = false;
-            self.hand.moved_favorite = None;
-            self.hand.moved_app = None;
-            self.hand.carried = None;
-            self.measured.clear();
-            self.scroll.gliding = None;
-            self.charts.hovered = None;
-            self.charts.by_keys = false;
-            self.charts.last = None;
-            self.hand.drag = None;
-            self.hand.held = None;
-            self.hand.arranged = None;
+            self.leave_page();
             // What was read before is there as the page opens. With the next poll, it would first be drawn
             // with placeholders.
             self.metrics.watch(&self.followed_metrics());
             self.metrics.open_charts(&pages::charts(hub, self.views.span));
         }
-        self.arrival.sought = None;
+        // Return may still be held, and the focus on its way.
+        let Arrival { pressed, fetching, .. } = self.arrival;
+        self.arrival = Arrival { pressed, fetching, ..Arrival::default() };
         self.scroll.to = None;
-        self.arrival.seeking = None;
-        self.arrival.added = None;
-        self.arrival.told.clear();
-        self.arrival.followed = None;
-        self.arrival.landing = None;
-        self.arrival.ringed = None;
-        self.arrival.hasty = false;
-        self.arrival.landed = None;
         self.overlay = None;
         self.form.sent.clear();
         self.tips.on = None;
+    }
+
+    /// Forgets what was only so while the page was open that is left now.
+    fn leave_page(&mut self) {
+        self.page = Page::default();
+        self.long = Long::default();
+        self.look = Look::default();
+        // The rest is about the window, or about what has just happened in it.
+        self.hand = Hand { dropped: self.hand.dropped, ..Hand::default() };
+        self.charts = Charts { recent: std::mem::take(&mut self.charts.recent), ..Charts::default() };
+        self.still.stirred.set(None);
+        self.still = Still {
+            rows: self.still.rows.take(),
+            pointer_at: self.still.pointer_at,
+            stirred: self.still.stirred.clone(),
+            ..Still::default()
+        };
+        self.form.fields.clear();
+        self.focus.key = None;
+        self.scroll.gliding = None;
     }
 
     /// Opens the page a toast is about, at what it is about.
@@ -283,7 +270,7 @@ impl AppState {
         } else {
             // The focus waits until the row is known.
             self.arrival.landing = Some(Landing::At("sought".into(), Vec::new()));
-            self.arrival.seeking = Some(toast.key.clone());
+            self.arrival.change = Some(toast.key.clone());
         }
     }
 

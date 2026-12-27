@@ -165,7 +165,7 @@ pub fn marked(p: Paint, words: &str, query: &str, least: usize) -> El {
 
 /// Where in `1.14.0 → 1.15.1` the new version is no longer as the old one: at its `15.1`. Numbers are
 /// compared as a whole. None if this isn't two versions, or nothing is new.
-pub fn news(versions: &str) -> Option<usize> {
+pub fn new_from(versions: &str) -> Option<usize> {
     let (was, now) = versions.split_once(" → ")?;
     let same: usize = was.chars().zip(now.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum();
     let ends = |rest: &str| !rest.starts_with(char::is_alphanumeric);
@@ -202,10 +202,10 @@ mod tests {
             ("r12.ab3f → r13.c01d", "r13.c01d"),
             ("1.0+é1 → 1.0+é2", "é2"),
         ] {
-            assert_eq!(news(versions).map(|from| &versions[from..]), Some(new), "{versions}");
+            assert_eq!(new_from(versions).map(|from| &versions[from..]), Some(new), "{versions}");
         }
         for same in ["3.35.11", "", "1.1 → 1.1", "1.1.2 → 1.1", "No updates"] {
-            assert_eq!(news(same), None, "{same}");
+            assert_eq!(new_from(same), None, "{same}");
         }
     }
     use crate::hub::Hub;

@@ -110,7 +110,7 @@ pub fn update() -> Result<(), String> {
     let mut script = Command::new("sh");
     script.args(["-c", include_str!("../../../install.sh")]);
     script.env("ATMOS_HAVE", env!("CARGO_PKG_VERSION")).env("ATMOS_NAME", name);
-    service::shown(&mut script, "nothing was updated")
+    service::run_visibly(&mut script, "nothing was updated")
 }
 
 pub fn uninstall() -> Result<(), String> {

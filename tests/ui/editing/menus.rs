@@ -80,7 +80,7 @@ fn a_page_can_be_starred_in_the_sidebar() {
         let (name, keys) = (rect_of(&rt, "/offer-0/name"), rect_of(&rt, "/offer-0/shortcut"));
         assert!(name[0] + name[2] + 8.0 <= keys[0] && keys[0] + keys[2] <= menu[0] + menu[2], "{menu:?} {keys:?}");
         press(&mut rt, "offer-0");
-        assert!(starred(&rt, Hub::Network) && told(&rt).is_empty() && rt.state.told_star, "it is heard");
+        assert!(starred(&rt, Hub::Network) && told(&rt).is_empty() && rt.state.page.told_star, "it is heard");
     }
     let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
     rt.wheel(100.0, 400.0, 4000.0);

@@ -28,7 +28,7 @@ pub fn page_width(hub: Hub, window: f32, folded: bool, hair: f32) -> f32 {
 
 /// How the window is laid out for its size.
 #[derive(Clone, Copy)]
-struct Room {
+struct Layout {
     /// As it was measured. None before the first frame.
     size: Option<(f32, f32)>,
     /// As large as asked for, as long as that leaves a page enough room.
@@ -44,8 +44,8 @@ struct Room {
     over: bool,
 }
 
-impl Room {
-    fn of(s: &AppState, cx: &Cx<AppState>) -> Room {
+impl Layout {
+    fn of(s: &AppState, cx: &Cx<AppState>) -> Layout {
         let size = cx.layout_with("atmos", |[_, _, w, h]| (w, h));
         let fits = size.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
         let zoom = s.zoom().min(fits);
@@ -53,14 +53,14 @@ impl Room {
         let folded = width < FOLD || s.views.folded;
         let searching = s.search.open || !s.search.query.is_empty();
         let hidden = size.map_or(0.0, |_| (LEAST.0 - width).max(0.0));
-        Room { size, zoom, width, hidden, folded, over: folded && searching }
+        Layout { size, zoom, width, hidden, folded, over: folded && searching }
     }
 }
 
 pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.reduced_motion(s.metrics.flag(Metric::AccessibilityReduceMotion) == Some(true));
     let high = s.metrics.flag(Metric::AccessibilityHighContrast) == Some(true);
-    let room = Room::of(s, cx);
+    let room = Layout::of(s, cx);
     let mut p = Paint::new(s.palette(), high, cx.env().scale * room.zoom).rounded(s.rounding());
     p.ringed = ringed(s, cx);
     s.sidebar.narrow.set(room.width < FOLD);
@@ -114,7 +114,7 @@ fn ringed(s: &AppState, cx: &Cx<AppState>) -> Option<u64> {
 }
 
 /// The sidebar and the open page.
-fn beside_each_other(u: &Ui, room: Room) -> El {
+fn beside_each_other(u: &Ui, room: Layout) -> El {
     let p = u.p;
     let width = if room.folded { RAIL } else { SIDEBAR };
     let beside = width + p.hair;
@@ -164,7 +164,7 @@ fn search_over(u: &Ui, width: f32) -> [El; 2] {
 }
 
 /// Lays it out in a window as much smaller as everything is then drawn larger, about the middle.
-fn zoomed(all: El, room: Room) -> El {
+fn zoomed(all: El, room: Layout) -> El {
     match room.size {
         Some((w, h)) if room.zoom != 1.0 => {
             let (inner_w, inner_h) = (w / room.zoom, h / room.zoom);

@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 
 use crate::cli::Atmosd;
 use crate::metrics::wire;
-use crate::state::Call;
+use crate::state::Goal;
 use crate::{Hub, paths};
 
 /// Opens another window all the same.
@@ -28,7 +28,7 @@ const AGAIN: Duration = Duration::from_secs(2);
 #[derive(Clone, PartialEq, Debug)]
 pub struct Asked {
     /// None leaves it as it is.
-    pub call: Option<Call>,
+    pub goal: Option<Goal>,
     /// What lets the window come to the front, if whoever started Atmos gave it that.
     pub token: String,
 }
@@ -58,7 +58,7 @@ pub fn start(args: &[String]) -> Start {
     }
     let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
     match (paths::socket(), own()) {
-        (Some(socket), Some(own)) => meet(&socket, &own, &Asked { call: call(args), token }),
+        (Some(socket), Some(own)) => meet(&socket, &own, &Asked { goal: goal(args), token }),
         _ => Start::Beside,
     }
 }
@@ -79,38 +79,38 @@ fn open(atmosd: &mut Atmosd, own: &str, asked: Option<&Asked>) -> bool {
 }
 
 /// The page that is named in the arguments, or what is to be searched for.
-pub fn call(args: &[String]) -> Option<Call> {
+pub fn goal(args: &[String]) -> Option<Goal> {
     let mut words = args.iter().map(String::as_str).filter(|arg| *arg != NEW);
     match words.next()? {
         // On one line, as it is handed on.
-        SEARCH => Some(Call::Search(words.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" "))),
-        first => Hub::from_slug(first).or_else(|| words.find_map(Hub::from_slug)).map(Call::Page),
+        SEARCH => Some(Goal::Search(words.flat_map(str::split_whitespace).collect::<Vec<_>>().join(" "))),
+        first => Hub::from_slug(first).or_else(|| words.find_map(Hub::from_slug)).map(Goal::Page),
     }
 }
 
 impl Asked {
     fn write(&self) -> Json {
-        json!({"call": self.call.as_ref().map(Call::write), "token": self.token})
+        json!({"call": self.goal.as_ref().map(Goal::write), "token": self.token})
     }
 
     fn read(sent: &Json) -> Asked {
         let text = |name: &str| sent[name].as_str().unwrap_or_default();
-        Asked { call: Call::read(text("call")), token: text("token").into() }
+        Asked { goal: Goal::read(text("call")), token: text("token").into() }
     }
 }
 
-impl Call {
+impl Goal {
     fn write(&self) -> String {
         match self {
-            Call::Page(hub) => hub.slug().into(),
-            Call::Search(words) => format!("{SEARCH} {words}"),
+            Goal::Page(hub) => hub.slug().into(),
+            Goal::Search(words) => format!("{SEARCH} {words}"),
         }
     }
 
-    fn read(line: &str) -> Option<Call> {
+    fn read(line: &str) -> Option<Goal> {
         match line.strip_prefix(SEARCH).and_then(|rest| rest.strip_prefix(' ')) {
-            Some(words) => Some(Call::Search(words.into())),
-            None => Hub::from_slug(line).map(Call::Page),
+            Some(words) => Some(Goal::Search(words.into())),
+            None => Hub::from_slug(line).map(Goal::Page),
         }
     }
 }
@@ -163,9 +163,9 @@ mod tests {
 
     #[test]
     fn what_is_asked_arrives() {
-        let search = |words: &str| Some(Call::Search(words.into()));
-        for call in [Some(Call::Page(Hub::Sound)), None, search(""), search("night light")] {
-            let asked = Asked { call, token: "a token".into() };
+        let search = |words: &str| Some(Goal::Search(words.into()));
+        for goal in [Some(Goal::Page(Hub::Sound)), None, search(""), search("night light")] {
+            let asked = Asked { goal, token: "a token".into() };
             assert_eq!(Asked::read(&asked.write()), asked);
         }
     }
@@ -175,11 +175,11 @@ mod tests {
         let args = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert!(matches!(start(&args(&["sound", NEW])), Start::Beside));
         for all in [&[NEW, "sound"], &["sound", NEW]] {
-            assert_eq!(call(&args(all)), Some(Call::Page(Hub::Sound)));
+            assert_eq!(goal(&args(all)), Some(Goal::Page(Hub::Sound)));
         }
-        let search = |words: &str| Some(Call::Search(words.into()));
-        assert_eq!(call(&args(&["search", "sound", NEW])), search("sound"), "a page is searched for, too");
-        assert_eq!(call(&args(&["search", " night\n light"])), search("night light"));
-        assert_eq!((call(&args(&["search"])), call(&[])), (search(""), None));
+        let search = |words: &str| Some(Goal::Search(words.into()));
+        assert_eq!(goal(&args(&["search", "sound", NEW])), search("sound"), "a page is searched for, too");
+        assert_eq!(goal(&args(&["search", " night\n light"])), search("night light"));
+        assert_eq!((goal(&args(&["search"])), goal(&[])), (search(""), None));
     }
 }

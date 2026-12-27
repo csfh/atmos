@@ -8,7 +8,7 @@ use rune::{App, AppSpec};
 
 use crate::alarm::Alarm;
 use crate::single::{self, Start};
-use crate::state::{AppState, Call};
+use crate::state::{AppState, Goal};
 use crate::{APP_ID, Hub, cli, live, paths, theme, ui};
 
 /// The page to start anew on. The window says so as it closes, and [`start`] does it.
@@ -18,9 +18,9 @@ static ANEW: OnceLock<Hub> = OnceLock::new();
 fn init() -> AppState {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut state = AppState::default();
-    match single::call(&args) {
-        Some(Call::Page(hub)) => state.active_hub = hub,
-        Some(Call::Search(words)) => state.look_for(&words),
+    match single::goal(&args) {
+        Some(Goal::Page(hub)) => state.active_hub = hub,
+        Some(Goal::Search(words)) => state.look_for(&words),
         None => {}
     }
     state
@@ -65,7 +65,7 @@ pub fn start() {
         let window = app.handle();
         listener.serve(move |asked, done| {
             window.update(move |s, _| {
-                s.called = asked.call;
+                s.goal = asked.goal;
                 done();
             });
             window.activate(asked.token);

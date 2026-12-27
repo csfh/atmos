@@ -75,6 +75,14 @@ pub(super) const fn with(
 }
 
 impl Item {
+    /// The setting that it is the row of.
+    pub fn sets(&self) -> Option<Metric> {
+        match self {
+            Item::Set(metric, ..) => Some(*metric),
+            _ => None,
+        }
+    }
+
     /// What tells it apart on its page, and names its element.
     pub fn key(&self) -> String {
         match self {

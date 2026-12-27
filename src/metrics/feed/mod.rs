@@ -60,9 +60,9 @@ pub struct Feed {
     /// What each setting was last asked to be, whatever came of it.
     tried: BTreeMap<Metric, Value>,
     /// What a setting is about to be, which isn't asked for yet.
-    pub ahead: Option<(Metric, Value)>,
+    ahead: Option<(Metric, Value)>,
     /// Whether what arrived last had been waited for, with placeholders where it is now.
-    pub awaited: bool,
+    awaited: bool,
     /// Whether [`Feed::put`] has put in a reading since.
     given: bool,
     /// Why atmosd isn't there.
@@ -79,56 +79,12 @@ impl Feed {
     /// taken again: most are the same as before, and drawing the page for them would be for nothing.
     pub fn receive(&mut self) -> bool {
         let news = self.link.as_ref().map(Link::take).unwrap_or_default();
-        let mut changed = std::mem::take(&mut self.given);
+        let (mut changed, mut drawn) = (std::mem::take(&mut self.given), false);
         self.awaited = false;
-        let mut drawn = false;
         for item in news {
             match item {
-                News::Reading(metric, reading) if self.holds(metric) => {
-                    self.held.insert(metric, reading);
-                }
-                News::Reading(metric, reading) => changed |= self.take_in(metric, reading),
-                News::History(metric, history) => {
-                    // An answer about another span is late.
-                    let asked = self.charts.iter().find(|c| c.metric == metric);
-                    let fits = history.as_ref().map_or(true, |h| asked.is_some_and(|c| h.fits(c)));
-                    if asked.is_some() && fits {
-                        self.coming.insert(metric, history);
-                    }
-                }
-                News::Past(history) => {
-                    self.past = Some(history);
-                    changed = true;
-                }
-                News::LastWindow(text) => self.last_window = Some(text),
                 News::Pictures(found) => drawn |= self.pictures.get_mut().take_in(found),
-                News::Answer(id, answer) => {
-                    self.answer(id, answer);
-                    changed = true;
-                }
-                News::Dismissed(id) => {
-                    self.dismissed(id);
-                    changed = true;
-                }
-                News::Connected => {
-                    self.found();
-                    self.restarting = false;
-                    changed = true;
-                }
-                News::Lost(reason) => {
-                    changed = true;
-                    self.outdate();
-                    self.restarting = false;
-                    self.lost = Some(reason);
-                }
-                News::Dropped => {
-                    changed |= !self.jobs.is_empty();
-                    self.pictures.get_mut().unanswered();
-                    let unknown = "the Atmos service stopped before it answered, so this may not have happened";
-                    for id in self.jobs.keys().copied().collect::<Vec<_>>() {
-                        self.answer(id, Err(unknown.into()));
-                    }
-                }
+                other => changed |= self.hear(other),
             }
         }
         if !self.restarts_audio() {
@@ -136,17 +92,71 @@ impl Feed {
                 changed |= self.take_in(metric, reading);
             }
         }
-        // The charts go over to another time span together. One by one, some would still show the old one.
-        let old = |c: &Chart| matches!(self.history.get(&c.metric), Some(Ok(history)) if !history.fits(c));
-        if !self.charts.iter().any(|c| old(c) && !self.coming.contains_key(&c.metric)) {
-            for (metric, history) in std::mem::take(&mut self.coming) {
-                self.awaited |= self.history.insert(metric, history).is_none();
-                changed = true;
-            }
-        }
+        changed |= self.show_charts();
         if changed {
             self.pictures.get_mut().outdate();
         }
         changed || drawn
+    }
+
+    /// Takes in one thing that atmosd or the connection says. True when it is something new.
+    fn hear(&mut self, news: News) -> bool {
+        match news {
+            News::Reading(metric, reading) if self.holds(metric) => {
+                self.held.insert(metric, reading);
+                return false;
+            }
+            News::Reading(metric, reading) => return self.take_in(metric, reading),
+            News::History(metric, history) => {
+                // An answer about another span is late.
+                let asked = self.charts.iter().find(|c| c.metric == metric);
+                let fits = history.as_ref().map_or(true, |h| asked.is_some_and(|c| h.fits(c)));
+                if asked.is_some() && fits {
+                    self.coming.insert(metric, history);
+                }
+                return false;
+            }
+            News::LastWindow(text) => {
+                self.last_window = Some(text);
+                return false;
+            }
+            News::Pictures(found) => return self.pictures.get_mut().take_in(found),
+            News::Past(history) => self.past = Some(history),
+            News::Answer(id, answer) => self.answer(id, answer),
+            News::Dismissed(id) => self.dismissed(id),
+            News::Connected => {
+                self.found();
+                self.restarting = false;
+            }
+            News::Lost(reason) => {
+                self.outdate();
+                self.restarting = false;
+                self.lost = Some(reason);
+            }
+            News::Dropped => {
+                self.pictures.get_mut().unanswered();
+                let unanswered: Vec<_> = self.jobs.keys().copied().collect();
+                let unknown = "the Atmos service stopped before it answered, so this may not have happened";
+                for &id in &unanswered {
+                    self.answer(id, Err(unknown.into()));
+                }
+                return !unanswered.is_empty();
+            }
+        }
+        true
+    }
+
+    /// Has the charts go over to another time span together. One by one, some would still show the old one.
+    fn show_charts(&mut self) -> bool {
+        let old = |c: &Chart| matches!(self.history.get(&c.metric), Some(Ok(history)) if !history.fits(c));
+        if self.charts.iter().any(|c| old(c) && !self.coming.contains_key(&c.metric)) {
+            return false;
+        }
+        let coming = std::mem::take(&mut self.coming);
+        let any = !coming.is_empty();
+        for (metric, history) in coming {
+            self.awaited |= self.history.insert(metric, history).is_none();
+        }
+        any
     }
 }

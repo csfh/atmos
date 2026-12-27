@@ -30,11 +30,11 @@ pub struct Search {
 impl AppState {
     /// Goes to the row that a toast is about once the lists of the page are read. Says whether they are.
     pub fn seek(&mut self) -> bool {
-        let Some(key) = self.arrival.seeking.take() else { return false };
+        let Some(key) = self.arrival.change.take() else { return false };
         let items = || pages::of(self.active_hub).iter().flat_map(|section| section.items);
         let lists = || items().filter_map(|item| if let Item::List(list) = item { Some((item, list)) } else { None });
         if lists().any(|(_, list)| list.metrics.iter().any(|m| self.metrics.awaits(*m))) {
-            self.arrival.seeking = Some(key);
+            self.arrival.change = Some(key);
             return false;
         }
         // The button may be gone by now, as that to restart what has failed is. Then it is any row of the
@@ -89,7 +89,7 @@ impl AppState {
         let Added { list, name, new, had, .. } = self.arrival.added.take()?;
         let name = if had.is_some() { entries[at].title.clone() } else { name };
         self.arrival.told = if new { format!("{name} was added to the list") } else { String::new() };
-        self.told_star = false;
+        self.page.told_star = false;
         // What is searched for there might hide it, and so might the button for more.
         self.form.fields.remove(&list);
         if entries.len() > pages::SEARCHED {

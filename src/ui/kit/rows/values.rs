@@ -12,7 +12,7 @@ use crate::theme::{radius, type_};
 use crate::ui::kit::editing::{copied_value, copyable};
 use crate::ui::kit::readings::charge_meter;
 use crate::ui::kit::tips::{TIP_DELAY, tipped, told_beyond};
-use crate::ui::kit::words::{marked, news, one_line, together};
+use crate::ui::kit::words::{marked, new_from, one_line, together};
 use crate::ui::kit::{Ui, skeleton_line};
 
 /// Monospaced for addresses, paths and commands, also several of them. All else is in the letters of the page:
@@ -54,7 +54,7 @@ pub fn value_within(u: &Ui, key: &str, (whole, value, exact): (&str, &str, &str)
     let p = u.p;
     let font = if sure { value_font(whole) } else { type_::HINT };
     // How much of a version an update changes, as package managers show it.
-    let words = match news(value).filter(|_| !sure && query.trim().is_empty()) {
+    let words = match new_from(value).filter(|_| !sure && query.trim().is_empty()) {
         Some(from) => text(value).spans(vec![rune::Span::new(from, value.len()).color(p.t.text)]),
         None => marked(p, value, query, 1),
     };

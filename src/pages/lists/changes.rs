@@ -238,7 +238,7 @@ pub fn reset_plan(s: &AppState) -> Vec<Entry> {
     })
 }
 
-/// A width alone could be anything's.
+/// What was changed, with the page that has it: a width alone could be anything's.
 fn setting_of(told: &Told) -> String {
     format!("{}: {}", told.hub.label(), told.what)
 }

@@ -47,7 +47,7 @@ use crate::metrics::{Feed, Metric, Offered, Work};
 use crate::pages;
 use crate::theme::Palette;
 
-/// All of it. What belongs together is in a part of its own.
+/// All of it. What is only so while a page is open begins anew with the next one: see [`AppState::open`].
 #[derive(Default)]
 pub struct AppState {
     pub active_hub: Hub,
@@ -76,20 +76,13 @@ pub struct AppState {
     pub titled: Option<Hub>,
     /// When that was, on Rune's clock.
     pub opened_at: f64,
-    /// The favorites as their page listed them before one was taken off, while it is open.
-    pub listed: Vec<Hub>,
-    /// Whether the open page was made a favorite, or no longer, from the keyboard.
-    pub told_star: bool,
+    pub page: Page,
     pub hand: Hand,
     pub arrival: Arrival,
-    /// The lists of the open page whose room is remembered, by key.
-    pub measured: BTreeSet<String>,
     pub trail: Trail,
     pub overlay: Option<Overlay>,
     pub long: Long,
     pub focus: Focus,
-    /// See [`pages::List::entries`].
-    pub made: RefCell<BTreeMap<Metric, pages::Made>>,
     /// How often the dot at the top has beaten, and when it did last.
     pub beats: u32,
     pub beat_at: f64,
@@ -98,7 +91,7 @@ pub struct AppState {
     pub look: Look,
     pub toasts: Toasts,
     /// What another start of Atmos asked this window for.
-    pub called: Option<Call>,
+    pub goal: Option<Goal>,
     /// The page that Atmos is started anew on, once this window has closed.
     pub anew: Option<Hub>,
     /// Another window is in use.
@@ -113,6 +106,19 @@ pub struct AppState {
     pub charts: Charts,
     /// When what says how long ago something was was last written, on Rune's clock.
     pub aged: f64,
+}
+
+/// What is known of the open page, and has no other part to be in.
+#[derive(Default)]
+pub struct Page {
+    /// The favorites as their page listed them before one was taken off.
+    pub listed: Vec<Hub>,
+    /// Whether it was made a favorite, or no longer, from the keyboard.
+    pub told_star: bool,
+    /// Its lists whose room is remembered, by key.
+    pub measured: BTreeSet<String>,
+    /// See [`pages::List::entries`].
+    pub made: RefCell<BTreeMap<Metric, pages::Made>>,
 }
 
 /// Where the keyboard is.

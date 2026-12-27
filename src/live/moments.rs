@@ -158,7 +158,7 @@ pub(super) fn age(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     if due {
         s.aged = clock;
         // It is kept as it was made until something else is read.
-        s.made.borrow_mut().retain(|metric, _| !TELL.contains(metric));
+        s.page.made.borrow_mut().retain(|metric, _| !TELL.contains(metric));
     }
     s.alarm.wake_after(tx, Duration::from_secs_f64(s.aged + AGES - clock));
     due

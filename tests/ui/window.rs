@@ -2,7 +2,7 @@
 
 use super::{app, asked, key, machine, press, put_changes, reading, rect_of, settle, single, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
-use atmos::state::{Call, Span};
+use atmos::state::{Goal, Span};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::json;
@@ -323,29 +323,29 @@ fn another_start_turns_the_window_to_its_page() {
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let call = |rt: &mut Runtime<AppState>, hub| {
-        rt.state.called = hub;
+        rt.state.goal = hub;
         rt.invalidate();
         settle(rt);
     };
     press(&mut rt, "environment.set button");
     write(&mut rt, "EDITOR");
-    call(&mut rt, Some(Call::Page(Hub::Sound)));
+    call(&mut rt, Some(Goal::Page(Hub::Sound)));
     assert_eq!((rt.state.active_hub, rt.state.typed("dialog-name")), (Hub::Environment, "EDITOR"));
     press(&mut rt, "dialog-cancel");
     settle(&mut rt);
-    assert_eq!((rt.state.active_hub, rt.state.called.is_none()), (Hub::Sound, true));
+    assert_eq!((rt.state.active_hub, rt.state.goal.is_none()), (Hub::Sound, true));
 
     // Tab goes on from the start of that page, wherever the keyboard was.
     let on = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
     for from in ["", "live", "page-menu"] {
-        call(&mut rt, Some(Call::Page(Hub::Accounts)));
+        call(&mut rt, Some(Goal::Page(Hub::Accounts)));
         if !from.is_empty() {
             press(&mut rt, from);
             key(&mut rt, Key::Escape);
             settle(&mut rt);
             assert_eq!(on(&rt).as_deref(), Some(from));
         }
-        call(&mut rt, Some(Call::Page(Hub::Sound)));
+        call(&mut rt, Some(Goal::Page(Hub::Sound)));
         key(&mut rt, Key::Tab);
         settle(&mut rt);
         assert_eq!(on(&rt).as_deref(), Some("audio.output-trigger"), "from {from:?}");
@@ -355,14 +355,14 @@ fn another_start_turns_the_window_to_its_page() {
     // Over a search, too, and the way back leads to where the window was.
     key(&mut rt, Key::Text("/".into()));
     write(&mut rt, "night light");
-    call(&mut rt, Some(Call::Page(Hub::Power)));
+    call(&mut rt, Some(Goal::Page(Hub::Power)));
     assert_eq!((rt.state.active_hub, rt.state.search.query.as_str()), (Hub::Power, ""));
     rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Sound);
 
     // Without a page, or on the one that is open, it stays as it is.
-    for asked in [None, Some(Call::Page(Hub::Sound))] {
+    for asked in [None, Some(Goal::Page(Hub::Sound))] {
         call(&mut rt, asked.clone());
         assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Sound, 1), "{asked:?}");
     }
@@ -372,7 +372,7 @@ fn another_start_turns_the_window_to_its_page() {
         [("night", " light", Some("Night light")), ("", "volume", Some("Volume")), ("", "", None)]
     {
         press(&mut rt, "page-menu");
-        call(&mut rt, Some(Call::Search(words.into())));
+        call(&mut rt, Some(Goal::Search(words.into())));
         assert!(rt.state.overlay.is_none() && rt.state.search.open, "{words}");
         if !typed.is_empty() {
             write(&mut rt, typed);

@@ -174,7 +174,7 @@ impl List {
             return make();
         };
         let of = || self.metrics.iter().map(|&metric| s.metrics.held(metric));
-        if let Some((from, all, was)) = s.made.borrow().get(&table)
+        if let Some((from, all, was)) = s.page.made.borrow().get(&table)
             && from
                 .iter()
                 .map(Option::as_ref)
@@ -185,7 +185,7 @@ impl List {
             return all.clone();
         }
         let all = make();
-        let mut made = s.made.borrow_mut();
+        let mut made = s.page.made.borrow_mut();
         // Those of a page that isn't open any more take room for nothing.
         made.retain(|&table, _| s.metrics.held(table).is_some());
         made.insert(table, (of().map(Option::<&_>::cloned).collect(), all.clone(), order));

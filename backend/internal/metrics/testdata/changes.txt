@@ -1967,13 +1967,13 @@ $ pw-play --raw --format s16 --rate 48000 --channels 2 -
 
 ## audio.set_program_volume [program:Firefox volume:30]
 changes: Firefox: 80% → 30%
-undo: audio.set_program_volume [muted:false program:Firefox volume:80]
+undo: audio.set_program_volume [each:{"71":{"volume":80,"muted":false},"72":{"volume":40,"muted":false}} program:Firefox volume:80]
 $ pactl set-sink-input-volume 71 30%
 $ pactl set-sink-input-volume 72 30%
 
 ## audio.set_program_volume [program:mpv volume:50]
 changes: mpv: 100% → 50%
-undo: audio.set_program_volume [muted:true program:mpv volume:100]
+undo: audio.set_program_volume [each:{"80":{"volume":100,"muted":true}} program:mpv volume:100]
 $ pactl set-sink-input-volume 80 50%
 $ pactl set-sink-input-mute 80 0
 
@@ -1985,13 +1985,13 @@ refused: volume must be from 0% to 100%
 
 ## audio.mute_program [on:true program:Firefox]
 changes: Firefox: Off → On
-undo: audio.mute_program [on:false program:Firefox]
+undo: audio.mute_program [each:{"71":{"volume":80,"muted":false},"72":{"volume":40,"muted":false}} on:false program:Firefox]
 $ pactl set-sink-input-mute 71 1
 $ pactl set-sink-input-mute 72 1
 
 ## audio.mute_program [on:false program:mpv]
 changes: mpv: On → Off
-undo: audio.mute_program [on:true program:mpv]
+undo: audio.mute_program [each:{"80":{"volume":100,"muted":true}} on:true program:mpv]
 $ pactl set-sink-input-mute 80 0
 
 ## audio.mute_program [on:true program:Gone]

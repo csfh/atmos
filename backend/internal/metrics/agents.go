@@ -50,6 +50,7 @@ var links = []link{
 		adding(server, "--"), removing(server)},
 	{agent("crush"), "", nil, nil},
 	{agent("cursor-agent"), ".cursor/mcp.json", nil, nil},
+	// Omarchy can't open this one.
 	{known{"gemini", "Gemini", "gemini"}, ".gemini/settings.json",
 		adding("--scope", "user", server), removing("--scope", "user", server)},
 	{agent("copilot"), ".copilot/mcp-config.json",

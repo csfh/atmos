@@ -480,6 +480,37 @@ fn an_atmosd_that_does_not_fit_is_explained() {
     }
 }
 
+/// One that is about to end may still take a call. The window waits for the next one, and says nothing of it.
+#[test]
+fn an_atmosd_that_hangs_up_at_once_is_called_again() {
+    let dir = Dir::new("hangs-up");
+    let server = UnixListener::bind(dir.socket()).unwrap();
+    let (mut feed, _) = feed(&dir, None);
+    feed.watch(&[Metric::CpuUsage]);
+    drop(server.accept().unwrap());
+    let (mut client, _) = server.accept().unwrap();
+    feed.receive();
+    assert_eq!((feed.lost(), feed.heard()), (None, false));
+    client.write_all(&hello()).unwrap();
+    let reading = json!({"name": "cpu.usage", "state": "ok", "at": 1000, "values": {"": 5.0}});
+    wire::write(&client, &json!({"event": "metric", "result": reading})).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !feed.heard() {
+        assert!(Instant::now() < deadline, "not connected: {:?}", feed.lost());
+        std::thread::sleep(Duration::from_millis(1));
+        feed.receive();
+    }
+    assert_eq!(feed.lost(), None);
+
+    // One that was heard and then hangs up did stop.
+    drop(client);
+    while feed.lost().is_none() {
+        assert!(Instant::now() < deadline, "it isn't missed");
+        std::thread::sleep(Duration::from_millis(1));
+        feed.receive();
+    }
+}
+
 /// The page is only drawn again for a reading that says something new.
 #[test]
 fn a_reading_that_repeats_the_last_is_no_news() {

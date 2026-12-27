@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -32,41 +33,43 @@ func init() {
 		Within:  previewing + previewWithin,
 	})
 	Offer(Action{
-		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent), FlagColumn("muted").Optional()}, Table: "audio.programs",
+		Name:  "audio.set_program_volume",
+		Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent), TextColumn("each").Optional()}, Table: "audio.programs",
 		Changes: func(h *Host, a Args) (Effect, error) {
-			all, err := playingPrograms(h)
-			if err != nil {
-				return Effect{}, err
-			}
-			// All that it plays is set to the same, and goes back to what the list says of the program.
-			now := rowOf(all, "name", a.Text("program"))
-			was := math.Round(now.Number("volume"))
+			playing, err := playedBy(h, a.Text("program"))
+			was := math.Round(soundOf(playing).Volume)
 			return Effect{
 				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", a.Number("volume")),
-				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100)).With("muted", now.Flag("muted"))),
-			}, nil
-		},
-		Run: setProgramVolume,
-	})
-	Offer(Action{
-		Name: "audio.mute_program", Takes: []Column{TextColumn("program"), FlagColumn("on")}, Table: "audio.programs",
-		Changes: func(h *Host, a Args) (Effect, error) {
-			playing, err := playedBy(h, a.Text("program"))
-			loud := slices.ContainsFunc(playing, func(s soundStream) bool { return !s.Mute })
-			return turned("audio.mute_program", a.Text("program"), !loud, true, a), err
+				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100)).With("each", soundOfEach(playing))),
+			}, err
 		},
 		Run: func(h *Host, a Args) (string, error) {
-			playing, err := playedBy(h, a.Text("program"))
-			if err != nil {
-				return "", err
+			to := math.Round(a.Number("volume"))
+			if to < 0 || to > 100 {
+				return "", errors.New("volume must be from 0% to 100%")
 			}
-			to := either(a.Flag("on"), "1", "0")
-			for _, s := range playing {
-				if err := h.Run("pactl", "set-sink-input-mute", strconv.Itoa(s.Index), to); err != nil {
-					return "", err
+			return "", setSound(h, a, func(now sound, was *sound) sound {
+				if was != nil {
+					return sound{was.Volume, was.Muted || now.Muted} // one that was muted since stays so
 				}
-			}
-			return "", nil
+				return sound{to, now.Muted && to == 0} // whoever turns it up wants to hear it
+			})
+		},
+	})
+	Offer(Action{
+		Name:  "audio.mute_program",
+		Takes: []Column{TextColumn("program"), FlagColumn("on"), TextColumn("each").Optional()}, Table: "audio.programs",
+		Changes: func(h *Host, a Args) (Effect, error) {
+			playing, err := playedBy(h, a.Text("program"))
+			return turned("audio.mute_program", a.Text("program"), soundOf(playing).Muted, true, a.With("each", soundOfEach(playing))), err
+		},
+		Run: func(h *Host, a Args) (string, error) {
+			return "", setSound(h, a, func(now sound, was *sound) sound {
+				if was != nil {
+					return sound{now.Volume, was.Muted}
+				}
+				return sound{now.Volume, a.Flag("on")}
+			})
 		},
 	})
 }
@@ -81,56 +84,83 @@ func playingPrograms(h *Host) ([]Row, error) {
 	if len(playing) == 0 {
 		return rows, nil
 	}
-	icons := map[string]string{}
-	// One is as loud as the loudest that it plays, of what can be heard if there is any.
-	heard, silent := map[string]float64{}, map[string]float64{}
+	icons, streams := map[string]string{}, map[string][]soundStream{}
 	looks, drawn := programLooks(h), newIcons(h)
 	for _, s := range playing {
 		name := s.program()
-		of := heard
-		if s.Mute {
-			of = silent
-		}
-		of[name] = max(of[name], s.percent())
+		streams[name] = append(streams[name], s)
 		if icons[name] == "" {
 			says := s.Properties["application.icon_name"]
 			app := looks(s.Properties["application.process.binary"], says, name)
 			icons[name] = cmp.Or(app.icon, drawn.of(cmp.Or(says, launcherIcon(h, s.Properties["application.process.id"]))))
 		}
 	}
-	for name, icon := range icons {
-		volume, on := heard[name]
-		if !on {
-			volume = silent[name]
-		}
-		rows = append(rows, Row{"name": name, "volume": volume, "muted": !on, "icon": icon})
+	for name, all := range streams {
+		is := soundOf(all)
+		rows = append(rows, Row{"name": name, "volume": is.Volume, "muted": is.Muted, "icon": icons[name]})
 	}
 	sortRows(rows, "name")
 	return rows, nil
 }
 
-func setProgramVolume(h *Host, a Args) (string, error) {
-	to := math.Round(a.Number("volume"))
-	if to < 0 || to > 100 {
-		return "", errors.New("volume must be from 0% to 100%")
+// sound is how loud something plays, or would if it weren't muted.
+type sound struct {
+	Volume float64 `json:"volume"`
+	Muted  bool    `json:"muted"`
+}
+
+// soundOf is how a program sounds: like the loudest that it plays, of what can be heard if there is any.
+func soundOf(playing []soundStream) sound {
+	is := sound{Muted: true}
+	for _, s := range playing {
+		switch {
+		case is.Muted && !s.Mute:
+			is = s.sound()
+		case is.Muted == s.Mute:
+			is.Volume = max(is.Volume, s.sound().Volume)
+		}
 	}
+	return is
+}
+
+// soundOfEach is how all that a program plays sounds, by its number. An action sets it all to the same, and gets this
+// as "each" when it is undone.
+func soundOfEach(playing []soundStream) string {
+	each := map[int]sound{}
+	for _, s := range playing {
+		each[s.Index] = s.sound()
+	}
+	text, _ := json.Marshal(each) // numbers and flags always can be
+	return string(text)
+}
+
+// setSound changes how all that a program plays sounds. was is what "each" says of it, or nil.
+func setSound(h *Host, a Args, to func(now sound, was *sound) sound) error {
 	playing, err := playedBy(h, a.Text("program"))
 	if err != nil {
-		return "", err
+		return err
+	}
+	each := map[int]*sound{}
+	if text := a.Text("each"); text != "" {
+		if err := json.Unmarshal([]byte(text), &each); err != nil {
+			return About("each", err)
+		}
 	}
 	for _, s := range playing {
-		id := strconv.Itoa(s.Index)
-		if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
-			return "", err
+		now, id := s.sound(), strconv.Itoa(s.Index)
+		want := to(now, each[s.Index])
+		if want.Volume != now.Volume {
+			if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", want.Volume)); err != nil {
+				return err
+			}
 		}
-		// Whoever turns it up wants to hear it, unless they say that it is muted.
-		if mute := a.Flag("muted") || s.Mute && to == 0; mute != s.Mute {
-			if err := h.Run("pactl", "set-sink-input-mute", id, either(mute, "1", "0")); err != nil {
-				return "", err
+		if want.Muted != now.Muted {
+			if err := h.Run("pactl", "set-sink-input-mute", id, either(want.Muted, "1", "0")); err != nil {
+				return err
 			}
 		}
 	}
-	return "", nil
+	return nil
 }
 
 // playedBy is all that a program plays, which is something.
@@ -206,14 +236,14 @@ func (s soundStream) program() string {
 	return ""
 }
 
-// percent is how loud it is on its loudest side, or would be if it weren't muted.
-func (s soundStream) percent() float64 {
-	var loudest float64
+// sound is that of its loudest side.
+func (s soundStream) sound() sound {
+	is := sound{Muted: s.Mute}
 	for _, side := range s.Volume {
 		v, _ := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(side.Percent, "%")), 64)
-		loudest = max(loudest, v)
+		is.Volume = max(is.Volume, v)
 	}
-	return loudest
+	return is
 }
 
 // soundStreams leaves out what is over before anyone could turn it down, such as the sound of a notification or

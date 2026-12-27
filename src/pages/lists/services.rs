@@ -122,7 +122,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     // As for the apps, and apart from "Start", which is for now.
     let what = if user { "Starts at login" } else { "Starts at boot" };
     let flip = call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable });
-    // Asked whatever the row says now: the switch may be on before its row is.
+    // This is asked also where the row still says that it is off: the switch may just have been turned on.
     let asks = disabling.map(|asked| Button {
         title: Some(format!("Turn off “{what}” for {title}?")),
         ..Button::run("Turn off", call(Action::ServicesDisable)).confirm(asked)
@@ -131,7 +131,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
 }
 
 pub fn user_services(s: &AppState) -> Vec<Entry> {
-    // The two tables have the same columns.
+    // The two tables have the same columns, so one type is for both.
     in_order(true, s.metrics.table_of(Metric::ServicesUser))
 }
 

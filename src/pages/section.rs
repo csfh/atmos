@@ -61,14 +61,18 @@ impl Drawing {
     }
 }
 
+/// What the keys of lists and of charts begin with.
+const LIST: &str = "list ";
+const CHART: &str = "chart ";
+
 /// The key of the list that shows this table, on every page that has it.
 pub fn list_key(table: Metric) -> String {
-    format!("list {}", table.name())
+    format!("{LIST}{}", table.name())
 }
 
 /// The key of the chart of this metric.
 pub fn chart_key(metric: Metric) -> String {
-    format!("chart {}", metric.name())
+    format!("{CHART}{}", metric.name())
 }
 
 /// The key of the row that leads to this page.
@@ -81,7 +85,7 @@ pub(super) const OWN_LIST: &str = "list own";
 
 /// What a key is about, without the word that a list or a chart has in front.
 pub(super) fn bare(key: &str) -> &str {
-    ["list ", "chart "].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key)
+    [LIST, CHART].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key)
 }
 
 pub(super) const fn set(metric: Metric, label: &'static str, hint: &'static str) -> Item {

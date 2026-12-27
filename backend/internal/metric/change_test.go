@@ -599,7 +599,8 @@ func TestACodeTellsWhoseFaultItIs(t *testing.T) {
 	// What was asked for was right, and the machine is what is in the way.
 	full := About("file", &fs.PathError{Op: "write", Path: "/a", Err: syscall.ENOSPC})
 	locked := About("file", &fs.PathError{Op: "open", Path: "/a", Err: syscall.EACCES})
-	if Code(full) != "failed" || Code(locked) != "denied" {
-		t.Error(Code(full), Code(locked))
+	gone := About("file", &fs.PathError{Op: "open", Path: "/a", Err: syscall.ENOENT})
+	if Code(full) != "failed" || Code(locked) != "denied" || Code(gone) != "bad_request" {
+		t.Error(Code(full), Code(locked), Code(gone))
 	}
 }

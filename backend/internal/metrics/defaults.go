@@ -79,7 +79,7 @@ var (
 	}
 )
 
-// agent is the one with this name.
+// agent is the one with this name, for those that are named in the source: it has to be there.
 func agent(name string) known {
 	at := slices.IndexFunc(agents, func(a known) bool { return a.value == name })
 	return agents[at]

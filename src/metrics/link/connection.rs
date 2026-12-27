@@ -37,11 +37,10 @@ pub(super) const UNSEEN: Duration = Duration::from_secs(10);
 const MISMATCH: &str =
     "the Atmos service is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
 
-const STOPPED: &str = "the Atmos service stopped";
-
 /// Why a connection ended, where it wasn't this side that ended it.
 enum End {
-    /// It hung up before it said anything, as one does that is about to end and still took the call.
+    HungUp,
+    /// It did before it said anything, as one that is about to end and still took the call.
     Unheard,
     For(String),
 }
@@ -49,7 +48,7 @@ enum End {
 impl End {
     fn reason(self) -> String {
         match self {
-            End::Unheard => STOPPED.into(),
+            End::HungUp | End::Unheard => "the Atmos service stopped".into(),
             End::For(reason) => reason,
         }
     }
@@ -165,33 +164,32 @@ impl Shared {
 
     /// Reads messages until the connection ends, and says why it did.
     fn read(&self, mut stream: BufReader<UnixStream>) -> End {
-        let mut heard = false;
         loop {
             // atmosd greets at once, and then sends every reading, failed ones too, and a pulse. So silence
             // means it hangs.
-            let beat = {
+            let (heard, beat) = {
                 let mut inner = self.lock();
                 inner.rest();
-                if inner.rests { None } else { inner.want.iter().filter_map(|m| m.every()).min() }
+                let beat = if inner.rests { None } else { inner.want.iter().filter_map(|m| m.every()).min() };
+                (inner.heard, beat)
             };
             let quiet = if heard { beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3)) } else { PULSE };
             let _ = stream.get_ref().set_read_timeout(Some(quiet));
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
                 Err(e) => {
-                    return End::For(match e.kind() {
-                        // Reset, if it left something unread.
-                        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset if !heard => return End::Unheard,
-                        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => STOPPED.into(),
-                        ErrorKind::WouldBlock | ErrorKind::TimedOut => HANGS.into(),
-                        ErrorKind::InvalidData => mismatch(),
-                        _ => format!("the connection to the Atmos service was lost: {e}"),
-                    });
+                    let why = match e.kind() {
+                        // It hung up. This is reset if it left something unread.
+                        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => None,
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut => Some(HANGS.into()),
+                        ErrorKind::InvalidData => Some(mismatch()),
+                        _ => Some(format!("the connection to the Atmos service was lost: {e}")),
+                    };
+                    return why.map_or(if heard { End::HungUp } else { End::Unheard }, End::For);
                 }
             };
             let message = understand(&sent);
             if !heard && !matches!(message, Message::Fault(_)) {
-                heard = true;
                 self.lock().heard = true;
                 self.post(News::Connected);
             }

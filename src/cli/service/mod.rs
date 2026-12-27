@@ -1,4 +1,6 @@
 //! `atmos service`: atmosd as a systemd user service that starts at login.
+//!
+//! All else goes through atmosd. This and `atmos install` don't, as they put it there, start it and stop it.
 
 mod starting;
 

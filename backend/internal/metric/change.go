@@ -360,15 +360,18 @@ func (h *Host) WouldChange(names []string) { h.would = names }
 // Told is what was noted so.
 func (h *Host) Told() (missed []Missed, would []string) { return h.missed, h.would }
 
+// inTheWay is what is wrong with the machine, whatever an error is about.
+var inTheWay = []error{fs.ErrPermission, syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EIO}
+
 // Code sorts an error for a client the way a reading's State does, and tells what was called off, and what was asked for
 // in a way that can't work.
 func Code(err error) string {
 	var bad misasked
-	var refused syscall.Errno // by the system, whatever it was about
+	hindered := slices.ContainsFunc(inTheWay, func(why error) bool { return errors.Is(err, why) })
 	switch {
 	case errors.Is(err, ErrDismissed):
 		return "dismissed"
-	case errors.As(err, &bad), Subject(err) != "" && !errors.As(err, &refused):
+	case errors.As(err, &bad), Subject(err) != "" && !hindered:
 		return "bad_request"
 	}
 	return string(stateOf(err))

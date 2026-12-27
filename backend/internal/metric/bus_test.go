@@ -122,7 +122,7 @@ func TestAServiceIsFollowedThroughItsLife(t *testing.T) {
 	for r := until(t, readings, Stale); !strings.Contains(r.Reason, "not running"); {
 		r = until(t, readings, Stale)
 	}
-	s = serve(t, address, "fast")
+	serve(t, address, "fast")
 	is("fast")
 
 	// The bus itself goes away and comes back.

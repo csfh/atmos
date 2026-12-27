@@ -168,7 +168,8 @@ func (e *Engine) Save() error {
 	return err
 }
 
-// Answers returns once the engine can be asked for something, which one that hangs never can.
+// Answers returns once the engine can be asked for something, which one that hangs never can: whatever is asked of it
+// takes one of these locks, and each is only held for a moment.
 func (e *Engine) Answers() {
 	for _, l := range []sync.Locker{&e.mu, &e.journal.mu} {
 		func() {

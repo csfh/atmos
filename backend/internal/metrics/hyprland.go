@@ -159,7 +159,7 @@ func luaText(s string) string {
 
 // configure makes code the line for a setting, and "" removes it. Hyprland reloads by itself. If
 // it doesn't end up as applied says, the line goes back to what it was: Hyprland says nothing
-// useful about a line that it refuses.
+// useful about a line that it refuses. applied is nil for what it doesn't tell, such as an environment variable.
 func configure(h *Host, setting, code string, applied func(*Host) bool) error {
 	was, err := setHyprLine(h, setting, code)
 	if err != nil {
@@ -168,22 +168,14 @@ func configure(h *Host, setting, code string, applied func(*Host) bool) error {
 	if err := loadHyprFile(h); err != nil {
 		return err
 	}
-	if h.Pretending() {
+	if applied == nil || h.Await(500*time.Millisecond, applied) {
 		return nil
 	}
-	began := time.Now()
-	asked := false
-	for time.Since(began) < 3*time.Second {
-		time.Sleep(30 * time.Millisecond)
-		if applied(h.Fresh()) {
-			return nil
-		}
-		// Somebody may have turned automatic reloading off.
-		if !asked && time.Since(began) > 500*time.Millisecond {
-			asked = true
-			var said string
-			_ = h.Fresh().Hyprland("reload", &said)
-		}
+	// Somebody may have turned automatic reloading off.
+	var said string
+	_ = h.Fresh().Hyprland("reload", &said)
+	if h.Await(2500*time.Millisecond, applied) {
+		return nil
 	}
 	if _, err := setHyprLine(h, setting, was); err != nil {
 		return fmt.Errorf("Hyprland didn't accept the change, and restoring the old value failed: %w", err)

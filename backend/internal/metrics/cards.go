@@ -322,17 +322,20 @@ func setDesktopCard(h *Host, to string) error {
 	})
 }
 
+// reservedMemory is kept by the firmware of a card, where no file of Atmos has it.
+const reservedMemory = "reserved_memory"
+
 // tuned is a card that has settings, and what udev and the list of changes know it by.
 type tuned struct {
 	card
-	address, vendor, device string
+	at, vendor, device string
 }
 
 func (c card) controls(h *Host) (out []control) {
-	t := tuned{card: c, address: c.address(h)}
+	t := tuned{card: c, at: c.address(h)}
 	t.vendor, _ = trimmed(h, c.dir+"/vendor")
 	t.device, _ = trimmed(h, c.dir+"/device")
-	if t.address == "" || t.vendor == "" || t.device == "" {
+	if t.at == "" || t.vendor == "" || t.device == "" {
 		return nil
 	}
 	out = slices.Concat(t.speed(h), t.workload(h), c.memory(h))
@@ -341,7 +344,7 @@ func (c card) controls(h *Host) (out []control) {
 		out = slices.Concat(out, t.powerLimit(h, sensors), t.fan(h, sensors))
 	}
 	for i := range out {
-		out[i].device, out[i].title = t.address, c.name
+		out[i].device, out[i].title = t.at, c.name
 	}
 	return out
 }
@@ -475,7 +478,7 @@ func (c card) memory(h *Host) []control {
 		return nil
 	}
 	return []control{{
-		name: "reserved_memory", label: "Reserved memory", now: now, options: all,
+		name: reservedMemory, label: "Reserved memory", now: now, options: all,
 		about: "Most games need little. Changes apply after a restart.",
 		write: func(h *Host, to string) error {
 			return h.Admin("sh", "-c", `printf %s "$2" > "$1"`, "sh", c.dir+"/uma/carveout", to)

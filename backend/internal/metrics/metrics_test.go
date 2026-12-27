@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/csfh/atmos/backend/internal/metric"
-	"github.com/csfh/atmos/backend/internal/rustgen"
 )
 
 var update = flag.Bool("update", false, "write what the metrics give to expected.json, to be looked through")
@@ -88,15 +87,5 @@ func TestEveryMetricReadsItsFixture(t *testing.T) {
 	}
 	for name := range expected {
 		t.Errorf("expected.json has %s, which is not registered", name)
-	}
-}
-
-func TestTheRustSideIsUpToDate(t *testing.T) {
-	got, err := os.ReadFile("../../" + rustgen.Path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != rustgen.Source(metric.All(), metric.Actions()) {
-		t.Error("crates/metrics/src/generated.rs is out of date: run `just build`")
 	}
 }

@@ -76,10 +76,8 @@ impl AppState {
         let said = told.turned(turn);
         let said = if named { said } else { format!("{}: {said}", told.name()) };
         // Not all that a profile changed may be possible any more.
-        match pages::told_of_missed(&done.said) {
-            Some(missed) => self.toast(key, told.hub, missed, true),
-            None => self.toast(key, told.hub, said, false),
-        }
+        let missed = pages::told_of_missed(&done.said, &done.missed);
+        self.toast(key, told.hub, if done.missed.is_empty() { said } else { missed }, !done.missed.is_empty());
     }
 
     /// Tells about what was left and has finished, and takes away the toasts whose time is up.
@@ -92,7 +90,7 @@ impl AppState {
         for key in done {
             if self.toasts.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
                 // The row says why it failed. If it went well the row is about to go.
-                if matches!(self.metrics.work(&key), Some(Work::Failed(..) | Work::Partly(_)) | None) {
+                if matches!(self.metrics.work(&key), Some(Work::Failed(..) | Work::Partly(..)) | None) {
                     self.toasts.left.remove(&key);
                 }
                 continue;

@@ -1,8 +1,10 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +18,12 @@ const (
 	upower        = Service("org.freedesktop.UPower")
 	battery       = "/org/freedesktop/UPower/devices/DisplayDevice"
 	device        = "org.freedesktop.UPower.Device."
+)
+
+const (
+	boostFile = "/sys/devices/system/cpu/cpufreq/boost"
+	boostRule = "/etc/tmpfiles.d/zz-atmos.conf"
+	lights    = "/sys/class/leds/"
 )
 
 func init() {
@@ -90,6 +98,26 @@ func init() {
 	Offer(Action{Name: "power.remove_hibernation", Run: func(h *Host, _ Args) (string, error) {
 		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-hibernation-remove")
 	}})
+	Register(Toggle{
+		Name: "power.boost", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			v, err := firstNumber(h, boostFile)
+			return v != 0, err
+		},
+		Write: func(h *Host, on bool) error {
+			// On is how it starts by itself.
+			keep := "rm -f " + boostRule
+			if !on {
+				keep = "printf '# Written by Atmos.\\nw " + boostFile + " - - - - 0\\n' > " + boostRule
+			}
+			return h.Admin("sh", "-c", "echo "+either(on, "1", "0")+" > "+boostFile+" && "+keep)
+		},
+	})
+	Register(Choice{
+		Name: "power.light", On: Every(5 * time.Second), Keep: NoHistory, Others: true,
+		Find: always(automatic, "Automatic", "100", "Bright", "20", "Dim", "0", "Off"),
+		Read: powerLight, Write: setPowerLight,
+	})
 }
 
 // available is what is said of what this machine can do. What it can't has a reason.
@@ -158,3 +186,59 @@ func batteryNumber(h *Host, field string) (float64, error) {
 }
 
 var errOneLine = errors.New("enter a single line of text")
+
+// powerLamp is the light in the power button of machines with the controller of a Chromebook, as a Framework has.
+func powerLamp(h *Host) (string, error) {
+	names, _ := h.List(lights)
+	for _, name := range names {
+		if strings.HasPrefix(name, "chromeos:") && strings.HasSuffix(name, ":power") {
+			return name, nil
+		}
+	}
+	return "", Absent("no power light that Linux can set")
+}
+
+const lampTrigger = "chromeos-auto"
+
+func powerLight(h *Host) (string, error) {
+	name, err := powerLamp(h)
+	if err != nil {
+		return "", err
+	}
+	triggers, err := h.File(lights + name + "/trigger")
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(string(triggers), "["+lampTrigger+"]") {
+		return automatic, nil
+	}
+	now, err := firstNumber(h, lights+name+"/brightness")
+	most, _ := firstNumber(h, lights+name+"/max_brightness")
+	if err != nil || most <= 0 {
+		return "", cmp.Or(err, errors.New("the light doesn't say how bright it is"))
+	}
+	return luaValue(math.Round(now / most * 100)), nil
+}
+
+func setPowerLight(h *Host, to string) error {
+	name, err := powerLamp(h)
+	if err != nil {
+		return err
+	}
+	match := []string{"SUBSYSTEM", "leds", "KERNEL", name}
+	folder := lights + name + "/"
+	if to == automatic {
+		return lasting(h, "power.light", automatic, automatic, "", onDevice{folder + "trigger", lampTrigger})
+	}
+	percent, err := strconv.ParseFloat(to, 64)
+	if err != nil {
+		return err
+	}
+	most, err := firstNumber(h, folder+"max_brightness")
+	if err != nil {
+		return err
+	}
+	raw := luaValue(math.Round(percent * most / 100))
+	return lasting(h, "power.light", automatic, to, rule(match, onDevice{"trigger", "none"}, onDevice{"brightness", raw}),
+		onDevice{folder + "trigger", "none"}, onDevice{folder + "brightness", raw})
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +82,31 @@ func TestArrange(t *testing.T) {
 		if ran := did == "omarchy-hyprland-monitor-layout "+to; ran != (want == "") {
 			t.Errorf("%s ran %q", to, did)
 		}
+	}
+}
+
+// A scale tells how much fits on the display as it stands. One that was set by hand may leave a part of a point.
+func TestScalesTellHowMuchFits(t *testing.T) {
+	for _, c := range []struct {
+		m    monitor
+		want []string
+	}{
+		{monitor{Width: 3840, Height: 2160, Scale: 2}, []string{
+			"1=3840x2160", "1.25=3072x1728", "1.5=2560x1440", "1.6=2400x1350", "2=1920x1080", "2.5=1536x864", "3=1280x720", "4=960x540",
+		}},
+		{monitor{Width: 1920, Height: 1080, Scale: 1.5, Transform: 1}, []string{
+			"1=1080x1920", "1.25=864x1536", "1.5=720x1280", "1.6=675x1200", "2=540x960", "2.5=432x768", "3=360x640",
+		}},
+		{monitor{Width: 1000, Height: 700, Scale: 1.1}, []string{"1=1000x700", "1.1", "1.25=800x560"}},
+	} {
+		if got := c.m.fitting(); !slices.Equal(got, c.want) {
+			t.Errorf("%v: %q", c.m, got)
+		}
+	}
+}
+
+func TestNoDisplaysFitTogether(t *testing.T) {
+	if err := fits(nil); err != nil {
+		t.Error(err)
 	}
 }

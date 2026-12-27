@@ -198,18 +198,15 @@ func (all controls) set(h *Host, id, value string) error {
 	if err != nil || c.is(to) && !c.silent {
 		return err
 	}
-	if err := c.write(h, to); err != nil || c.silent || h.Pretending() {
+	if err := c.write(h, to); err != nil || c.silent {
 		return err
 	}
 	// What sets it doesn't say whether the device took it.
-	for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(150 * time.Millisecond) {
-		if now, err := all.find(h.Fresh(), id); err == nil && now.is(to) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the device didn't accept %s", c.shown(to))
-		}
+	took := func(h *Host) bool { now, err := all.find(h, id); return err == nil && now.is(to) }
+	if !h.Await(4*time.Second, took) {
+		return fmt.Errorf("the device didn't accept %s", c.shown(to))
 	}
+	return nil
 }
 
 // lowered is a label inside of a sentence. A name such as Wi-Fi or DNS stays as it is.

@@ -1,7 +1,7 @@
 //! Dialogs about files and folders.
 
 use crate::{app, asked, key, machine, press, refusal, settle, single, texts, write};
-use atmos::metrics::{Metric, State, Value};
+use atmos::metrics::{Done, Metric, Missed, State, Value};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -191,8 +191,14 @@ fn a_settings_file_tells_what_it_would_change() {
 /// well. Whoever has gone to another page is told there, for as long as it takes to see it.
 #[test]
 fn settings_that_did_not_change_are_told() {
-    let said = "2 settings changed. Couldn't change windows.gaps_out, windows.border: the change had no effect. \
-                Couldn't change security.firewall, \"Hello, you\": not allowed in settings files and profiles.";
+    let missed = |names: [&str; 2], reason: &str| Missed { names: names.map(Into::into).into(), reason: reason.into() };
+    let done = Done {
+        missed: vec![
+            missed(["windows.gaps_out", "windows.border"], "the change had no effect"),
+            missed(["security.firewall", "Hello, you"], "not allowed in settings files and profiles"),
+        ],
+        ..Done::from("2 settings changed.")
+    };
     let told = "2 settings changed. Couldn't change Outer gaps and Border in Windows: the change had no effect.";
     for (hub, button) in [(Hub::Omafile, "omafile.use button"), (Hub::Profiles, "list profiles.saved Night button 0")] {
         for leaves in [false, true] {
@@ -213,7 +219,7 @@ fn settings_that_did_not_change_are_told() {
                 rt.state.open(Hub::Home);
             }
             let id = if hub == Hub::Omafile { 1_000_002 } else { 1_000_001 };
-            rt.state.metrics.answer(id, Ok(said.into()));
+            rt.state.metrics.answer(id, Ok(done.clone()));
             rt.invalidate();
             settle(&mut rt);
             let line = rt

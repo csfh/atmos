@@ -123,7 +123,7 @@ func (b *bus) open() (*dbus.Conn, error) {
 	defer cancel()
 	conn, err := dial(ctx)
 	if err != nil {
-		return nil, errors.New("the system bus did not answer")
+		return nil, fmt.Errorf("the system bus did not answer: %v", err) // not %w: a missing socket is no missing setting
 	}
 	b.conn, b.followed, b.owners = conn, map[Service]bool{}, map[string]Service{}
 	signals := make(chan *dbus.Signal, 256)

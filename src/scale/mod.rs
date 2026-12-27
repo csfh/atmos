@@ -12,22 +12,12 @@ const TIMES: [f64; 17] = [
     7200.0,
 ];
 
-/// See [`Scale::usual`]. Those of the kernel are Linux's own, and of the files that can be watched Arch's.
-pub const USUAL: [(Metric, f64); 6] = [
-    (Metric::InputSensitivity, 0.0),
-    (Metric::TweaksSwappiness, 60.0),
-    (Metric::TweaksCachePressure, 100.0),
-    (Metric::TweaksDirtyBackground, 10.0),
-    (Metric::TweaksDirtyRatio, 20.0),
-    (Metric::TweaksFileWatches, 524_288.0),
-];
-
 #[derive(Clone, PartialEq, Debug)]
 pub struct Scale {
     pub min: f64,
     pub max: f64,
     pub step: f64,
-    /// What it is unless somebody changes it, where the page says that. The slider shows where it is.
+    /// What it is unless somebody changes it, where that is known. The slider shows where it is.
     pub usual: Option<f64>,
     /// The only values to choose from, spread evenly, for what isn't even itself.
     stops: Vec<f64>,
@@ -36,8 +26,8 @@ pub struct Scale {
 impl Scale {
     pub fn of(metric: Metric) -> Scale {
         let (min, max, step) = metric.range().unwrap_or((0.0, 1.0, 1.0));
-        let usual = USUAL.iter().find(|(of, _)| *of == metric).map(|(_, usual)| *usual);
-        Scale { usual, ..Scale::new(min, max, step, metric.unit() == Some(Unit::Seconds) && max >= 3600.0) }
+        let times = metric.unit() == Some(Unit::Seconds) && max >= 3600.0;
+        Scale { usual: metric.usual(), ..Scale::new(min, max, step, times) }
     }
 
     /// That of a control of a device: its lowest and highest value, and the step between two.

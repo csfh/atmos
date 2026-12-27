@@ -1,7 +1,7 @@
 //! Undoing what was done to a row of a list: from the log, by the keys, and what is said of it.
 
 use crate::{app, asked, done, machine, press, put_changes, settle, texts};
-use atmos::metrics::Turn;
+use atmos::metrics::{Done, Missed, Turn};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::{Value as Json, json};
@@ -46,14 +46,14 @@ fn the_log_undoes_and_redoes() {
 /// What a key has undone may be far from the open page. It is told in the words of its own.
 #[test]
 fn what_was_undone_is_told() {
-    let told = |turn: Turn, said: &str, mut change: Json| {
+    let told = |turn: Turn, done: &dyn Fn(Json) -> Done, mut change: Json| {
         change["id"] = json!("1");
         change["next"] = json!(if turn == Turn::Undo { "undo" } else { "redo" });
         let mut s = machine(Hub::Power);
         put_changes(&mut s, [change.clone()]);
         assert!(s.go_over(turn));
         change["at"] = json!(1.0);
-        s.metrics.answer(1_000_001, Ok(done(said, change)));
+        s.metrics.answer(1_000_001, Ok(done(change)));
         s.tell(1.0);
         let toast = s.toasts.all.last().unwrap_or_else(|| panic!("nothing is said")).clone();
         (toast.hub, toast.text, toast.failed)
@@ -84,14 +84,15 @@ fn what_was_undone_is_told() {
         (Turn::Undo, of("displays.set_brightness", "Dell", "62%", "80%"), Hub::Displays, "Dell: Back to 62%"),
     ];
     for (turn, change, hub, words) in cases {
-        let (page, text, failed) = told(turn, "", change.clone());
+        let (page, text, failed) = told(turn, &|change| done("", change), change.clone());
         assert!(page == hub && text.ends_with(words) && !failed, "{change}: {page:?} {text}");
     }
     // What of a profile couldn't be put back is told.
     let profile =
         json!({"name": "profiles.use", "of": "Night", "item": "Night", "settings": "windows.border bar.size"});
-    let said = "1 setting changed. Couldn't change windows.border: the change had no effect.";
-    let (_, text, failed) = told(Turn::Undo, said, profile);
+    let missed = Missed { names: vec!["windows.border".into()], reason: "the change had no effect".into() };
+    let partly = |change| Done { missed: vec![missed.clone()], ..done("1 setting changed.", change) };
+    let (_, text, failed) = told(Turn::Undo, &partly, profile);
     assert_eq!(text, "1 setting changed. Couldn't change Border in Windows: the change had no effect.");
     assert!(failed);
 }

@@ -122,6 +122,11 @@ func planReset(h *Host) (reset, error) {
 	return plan, nil
 }
 
+// isLine is whether what this action changes is a line in a file that a reset clears, and so is gone with that.
+func isLine(action string) bool {
+	return slices.ContainsFunc([]string{"keys.", "environment.", "workspaces."}, func(of string) bool { return strings.HasPrefix(action, of) })
+}
+
 // covers is whether it goes with a file. What the firmware of a graphics card keeps is in none.
 func (r reset) covers(left Left) bool {
 	name, _ := thing(left)
@@ -129,7 +134,7 @@ func (r reset) covers(left Left) bool {
 		return true
 	}
 	id, _ := left.Back.With["id"].(string)
-	return !strings.HasSuffix(id, " reserved_memory") &&
+	return !strings.HasSuffix(id, " "+reservedMemory) &&
 		slices.ContainsFunc(r.rooted, func(f rootFile) bool { return slices.Contains(f.holds, name) })
 }
 
@@ -184,8 +189,7 @@ func (r reset) run(h *Host) (string, error) {
 	}
 	_ = h.Run("hyprctl", "reload")
 	h.Over(func(name, of string) bool {
-		inFile := strings.HasPrefix(name, "keys.") || strings.HasPrefix(name, "environment.") || strings.HasPrefix(name, "workspaces.")
-		return back[[2]string{name, of}] || inFile || r.covers(Left{Row: Row{"name": name}})
+		return back[[2]string{name, of}] || isLine(name) || r.covers(Left{Row: Row{"name": name}})
 	})
 	if len(missed) > 0 {
 		return "", errors.New("the rest is done, but this was not:\n" + strings.Join(missed, "\n"))

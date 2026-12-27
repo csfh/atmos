@@ -16,19 +16,22 @@ func (e *Engine) Undo(id string) (Done, error) { return e.turn(id, false) }
 // Redo makes a change again that was undone, or for "" the last one that was.
 func (e *Engine) Redo(id string) (Done, error) { return e.turn(id, true) }
 
+// turning is the lock of whatever undoes a change, makes it again or keeps it: each takes a while, and only one of
+// them can happen to a change.
+const turning = "the journal"
+
 func (e *Engine) turn(id string, forth bool) (Done, error) {
-	defer e.busy.lock("the journal")()
-	return e.turned(id, forth)
+	defer e.busy.lock(turning)()
+	return e.turnLocked(id, forth)
 }
 
-// turned is turn for who has the lock of the journal.
-func (e *Engine) turned(id string, forth bool) (Done, error) {
+func (e *Engine) turnLocked(id string, forth bool) (Done, error) {
 	j := &e.journal
 	c, steps, err := j.find(id, forth)
 	if err != nil {
 		return Done{}, err
 	}
-	said, err := e.play(steps)
+	done, err := e.play(steps)
 	if err != nil {
 		return Done{}, err
 	}
@@ -43,7 +46,8 @@ func (e *Engine) turned(id string, forth bool) (Done, error) {
 		e.try(c)
 	}
 	j.store.remember(c)
-	return Done{said, j.told(c)}, nil
+	done.Change = j.told(c)
+	return done, nil
 }
 
 // try begins the trial of a change that needs one. The caller holds the lock of the journal.
@@ -67,7 +71,7 @@ func (c *made) stop() {
 
 // expire takes back a change that nobody kept in time, unless it was made once more meanwhile.
 func (e *Engine) expire(id string, until int64) {
-	defer e.busy.lock("the journal")()
+	defer e.busy.lock(turning)()
 	e.journal.mu.Lock()
 	c, err := e.journal.byID(id)
 	over := err == nil && c.Until == until
@@ -75,15 +79,20 @@ func (e *Engine) expire(id string, until int64) {
 	if !over {
 		return
 	}
-	if _, err := e.turned(id, false); err != nil {
+	if _, err := e.turnLocked(id, false); err != nil {
 		// Such as of a display that is unplugged. There is nobody to ask any more.
 		fmt.Fprintf(os.Stderr, "atmosd: %s stays, as it couldn't be undone: %v\n", c.Name, err)
-		_, _ = e.Keep(id)
+		_, _ = e.keepLocked(id)
 	}
 }
 
 // Keep ends the trial of a change, or for "" of the one that has the least time left: it stays.
 func (e *Engine) Keep(id string) (Done, error) {
+	defer e.busy.lock(turning)()
+	return e.keepLocked(id)
+}
+
+func (e *Engine) keepLocked(id string) (Done, error) {
 	j := &e.journal
 	j.mu.Lock()
 	defer j.mu.Unlock()

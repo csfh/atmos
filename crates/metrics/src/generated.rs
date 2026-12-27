@@ -9,8 +9,11 @@ use super::Row;
 /// Which definitions this was generated from. atmosd says its own when a window connects.
 pub const CATALOGUE: &str = "a57cce144993";
 
-/// How atmosd begins each sentence about settings that it couldn't change.
-pub const COULD_NOT: &str = "Couldn't change ";
+/// What the name of a variable has in it whose value atmosd never tells.
+pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
+
+/// What the name of one ends with.
+pub const SECRET_LAST: &[&str] = &["_key", "_pass", "_pwd", "_pat", "_auth"];
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -1845,6 +1848,19 @@ impl Metric {
             Metric::WindowsGapsOut => Some((0.0, 60.0, 1.0)),
             Metric::WindowsInactiveOpacity => Some((0.5, 1.0, 0.05)),
             Metric::WindowsRounding => Some((0.0, 100.0, 1.0)),
+            _ => None,
+        }
+    }
+
+    /// What a level is unless somebody changes it, where that is the same on every machine.
+    pub fn usual(self) -> Option<f64> {
+        match self {
+            Metric::InputSensitivity => Some(0.0),
+            Metric::TweaksCachePressure => Some(100.0),
+            Metric::TweaksDirtyBackground => Some(10.0),
+            Metric::TweaksDirtyRatio => Some(20.0),
+            Metric::TweaksFileWatches => Some(524288.0),
+            Metric::TweaksSwappiness => Some(60.0),
             _ => None,
         }
     }

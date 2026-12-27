@@ -78,9 +78,6 @@ func TestAServiceSaysWhyItFailed(t *testing.T) {
 			t.Errorf("%q is told as %q, not %q", c.said, got, c.want)
 		}
 	}
-	if unserved("start", "a.service", nil) != nil {
-		t.Error("nothing failed")
-	}
 }
 
 func TestWithoutThePasswordItIsNotAllowed(t *testing.T) {

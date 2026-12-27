@@ -52,26 +52,17 @@ atmosd, which reads the machine and records history in the background:
   atmos service logs       show its log
 ";
 
-/// The first words that are no page.
-const COMMANDS: [&str; 17] = [
-    "get",
-    "help",
-    "install",
-    "keep",
-    "list",
-    "log",
-    "mcp",
-    "redo",
-    "reset",
-    "run",
-    "search",
-    "service",
-    "set",
-    "undo",
-    "uninstall",
-    "update",
-    "version",
-];
+/// The first words that are no page: all that the help has a line for.
+fn commands() -> Vec<&'static str> {
+    let named = |line: &'static str| {
+        let word = line.strip_prefix("  atmos ")?.split(' ').next()?;
+        word.starts_with(char::is_alphabetic).then_some(word)
+    };
+    let mut all: Vec<_> = HELP.lines().filter_map(named).chain(["help"]).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
 
 /// Runs the command in `args` and returns the exit code, or None when the window should open.
 pub fn run(args: &[String]) -> Option<i32> {
@@ -93,7 +84,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["reset"] => reset::run(false),
         ["reset", "--yes"] => reset::run(true),
         ["mcp"] => mcp(),
-        ["service", ref command @ ..] if let Some(done) = service::run(command) => done,
+        ["service", ref words @ ..] if let Some(command) = service::command(words) => command(),
         ["list"] => listing::list(""),
         ["list", prefix] => listing::list(prefix),
         ["get", ref names @ ..] => get(names),
@@ -157,7 +148,7 @@ fn instead(args: &[&str]) -> String {
         rest.is_some_and(|rest| !rest.starts_with(char::is_alphabetic))
     };
     let first = args.first().copied().unwrap_or_default();
-    let (known, asked) = (COMMANDS.contains(&first), args.join(" "));
+    let (known, asked) = (commands().contains(&first), args.join(" "));
     // A page can be about these, too.
     let other = match first {
         "upgrade" => "update",
@@ -165,7 +156,7 @@ fn instead(args: &[&str]) -> String {
         _ => "",
     };
     let meant = |command: &&str| [first, other].contains(command) || !known && resembles(command, first);
-    let commands: Vec<&str> = COMMANDS.into_iter().filter(meant).collect();
+    let commands: Vec<&str> = commands().into_iter().filter(meant).collect();
     let used = HELP.lines().filter(|line| commands.iter().any(|command| uses(line, command)));
     let mut lines: Vec<String> = used.map(Into::into).collect();
     if lines.is_empty() || !other.is_empty() {
@@ -199,12 +190,10 @@ mod tests {
     /// `atmos sound` opens the window there, and so does the slug of every other page.
     #[test]
     fn no_command_takes_the_name_of_a_page() {
-        for command in COMMANDS {
+        let commands = commands();
+        assert!(["get", "mcp", "service", "version"].iter().all(|command| commands.contains(command)), "{commands:?}");
+        for command in commands {
             assert!(Hub::from_slug(command).is_none(), "{command}");
-            assert!(
-                HELP.contains(&format!("\n  atmos {command}")) || command == "help",
-                "{command} is not in the help"
-            );
         }
         for hub in Hub::ALL {
             assert_eq!(run(&[hub.slug().into()]), None, "{hub:?}");

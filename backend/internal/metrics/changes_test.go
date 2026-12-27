@@ -117,6 +117,9 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		if said != "" {
 			out.WriteString("says: " + show.Replace(said) + "\n")
 		}
+		for _, missed := range h.Missed() {
+			out.WriteString("missed: " + strings.Join(missed.Names, ", ") + ": " + missed.Reason + "\n")
+		}
 		for _, line := range h.Did() {
 			if strings.HasPrefix(line, "  <") {
 				out.WriteString(line + "\n")

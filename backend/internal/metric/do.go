@@ -416,8 +416,8 @@ func (h *Host) Hyprland(request string, into any) error {
 	return nil
 }
 
-// asking holds as many as may ask Hyprland at once. Only ten can wait for it, those of all programs together, and
-// a page of settings asks for more than that.
+// asking holds as many as may ask Hyprland at once. A page of settings asks for more than the ten that can wait for
+// it, and other programs need some of those places.
 var asking = make(chan struct{}, 4)
 
 func askHyprland(request string) ([]byte, error) {

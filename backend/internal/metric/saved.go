@@ -6,11 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
 
-// remember has a change on disk as it is now. Failing to is no reason to fail the change.
+// unsaved tells that the list of changes on disk isn't as it should be. That is no reason to fail a change.
+func unsaved(err error) {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "atmosd: the list of changes:", err)
+	}
+}
+
+// remember has a change on disk as it is now.
 func (s *Store) remember(c *made) {
 	if s.missing() != nil {
 		return
@@ -21,11 +29,13 @@ func (s *Store) remember(c *made) {
 	}
 	text, err := json.Marshal(saved)
 	if err != nil {
+		unsaved(err)
 		return
 	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	_, _ = s.db.Exec(`insert or replace into journal values(?, ?)`, c.id, string(text))
+	_, err = s.db.Exec(`insert or replace into journal values(?, ?)`, c.id, string(text))
+	unsaved(err)
 }
 
 func (s *Store) forget(id int64) {
@@ -34,7 +44,8 @@ func (s *Store) forget(id int64) {
 	}
 	s.writing.Lock()
 	defer s.writing.Unlock()
-	_, _ = s.db.Exec(`delete from journal where id = ?`, id)
+	_, err := s.db.Exec(`delete from journal where id = ?`, id)
+	unsaved(err)
 }
 
 // journal is what is on disk, in the order in which it was made.
@@ -46,6 +57,7 @@ func (s *Store) journal() []*made {
 	defer s.writing.Unlock()
 	rows, err := s.db.Query(`select id, change from journal order by id`)
 	if err != nil {
+		unsaved(err)
 		return nil
 	}
 	defer rows.Close()
@@ -54,11 +66,18 @@ func (s *Store) journal() []*made {
 		var id int64
 		var text string
 		c := &made{}
-		if rows.Scan(&id, &text) == nil && json.Unmarshal([]byte(text), c) == nil {
-			c.id = id
-			all = append(all, c)
+		err := rows.Scan(&id, &text)
+		if err == nil {
+			err = json.Unmarshal([]byte(text), c)
 		}
+		if err != nil {
+			unsaved(err)
+			continue
+		}
+		c.id = id
+		all = append(all, c)
 	}
+	unsaved(rows.Err())
 	return all
 }
 

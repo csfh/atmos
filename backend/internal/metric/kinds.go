@@ -77,7 +77,8 @@ type Option struct {
 // Level is a number that is set, within a range, such as the volume. A reading outside the range
 // is still reported: the range is what a slider offers, not what the machine can do. Step is how
 // finely it is set, 1 when left out. Also has values that the slider doesn't offer, but that can be
-// set all the same: a machine may come with one, and a change from it can be taken back.
+// set all the same: a machine may come with one, and a change from it can be taken back. Usual is what it is unless
+// somebody changes it, where that is the same on every machine.
 type Level struct {
 	Name  string
 	Unit  Unit
@@ -85,6 +86,7 @@ type Level struct {
 	Max   float64
 	Step  float64
 	Also  []float64
+	Usual *float64
 	On    Source
 	Read  func(*Host) (float64, error)
 	Write func(*Host, float64) error
@@ -176,7 +178,7 @@ func (l Level) metric() Metric {
 		l.Step = 1
 	}
 	return Metric{
-		Name: l.Name, Kind: KindLevel, Unit: l.Unit, Min: l.Min, Max: l.Max, Step: l.Step, Also: l.Also, When: l.On,
+		Name: l.Name, Kind: KindLevel, Unit: l.Unit, Min: l.Min, Max: l.Max, Step: l.Step, Also: l.Also, Usual: l.Usual, When: l.On,
 		Read: single(l.Read), Write: writer(l.Write), Trial: l.Trial, Keep: l.Keep.keep(),
 	}
 }

@@ -178,9 +178,11 @@ var presets = map[string]string{
 	"dcip3": "DCI-P3", "dp3": "Display P3", "adobe": "Adobe RGB",
 }
 
+func showing(h *Host) (all []shows, err error) { return all, h.Hyprland(allMonitors, &all) }
+
 func filmControls(h *Host) ([]control, error) {
-	var all []shows
-	if err := h.Hyprland("monitors all", &all); err != nil {
+	all, err := showing(h)
+	if err != nil {
 		return nil, err
 	}
 	var out []control
@@ -321,7 +323,7 @@ func displayRule(h *Host, output, field string) string {
 func (m shows) rule(h *Host, field, to string, is func(shows, string) bool) error {
 	setting := displaySetting(m.Name, field)
 	if to == byDefault {
-		return configure(h, setting, "", func(*Host) bool { return true })
+		return configure(h, setting, "", nil)
 	}
 	value := to
 	switch field {
@@ -336,10 +338,7 @@ func (m shows) rule(h *Host, field, to string, is func(shows, string) bool) erro
 		to = value
 	}
 	applied := func(h *Host) bool {
-		var all []shows
-		if h.Hyprland("monitors all", &all) != nil {
-			return false
-		}
+		all, _ := showing(h)
 		i := slices.IndexFunc(all, func(s shows) bool { return s.Name == m.Name })
 		if i < 0 || all[i].Disabled {
 			return false

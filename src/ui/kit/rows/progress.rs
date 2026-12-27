@@ -79,7 +79,7 @@ impl<'a> Progress<'a> {
         let (said, color) = match now {
             Work::Busy => (self.says?.to_string(), p.accent_text),
             Work::Failed(..) => (sentence(&trouble(now)?), p.danger),
-            Work::Partly(_) => (sentence(&trouble(now)?), p.warn),
+            Work::Partly(..) => (sentence(&trouble(now)?), p.warn),
             Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
             Work::Done(_) => return None,
         };

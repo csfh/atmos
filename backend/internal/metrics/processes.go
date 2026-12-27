@@ -4,13 +4,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -197,7 +195,8 @@ func launcherIcon(h *Host, pid string) string {
 		if !ok {
 			continue
 		}
-		if !strings.HasSuffix(file, ".desktop") || !slices.Contains(appDirs(h), path.Dir(file)) {
+		listed := func(folder appFolder) bool { return folder.path == path.Dir(file) }
+		if !strings.HasSuffix(file, ".desktop") || !slices.ContainsFunc(appFolders(h), listed) {
 			return ""
 		}
 		e, _ := readEntry(h, file)
@@ -250,241 +249,6 @@ func partsOf(h *Host, first string) []string {
 	}
 	slices.Sort(parts)
 	return parts
-}
-
-// A workload is how busy the processes of a machine were when they were last looked at, by its root. How
-// much of the processor one uses is what it was busy since.
-type workload struct {
-	mu  sync.Mutex
-	was map[string]workloadAt
-	// about is what services say of themselves, by the file of each.
-	about map[string]string
-}
-
-type workloadAt struct {
-	at  time.Time
-	all map[string]process
-}
-
-const (
-	// A look that is older than this says nothing about now, as nobody has watched since.
-	workloadKept = 10 * time.Second
-	// The kernel counts in hundredths of a second, so there have to be some.
-	workloadApart = 250 * time.Millisecond
-)
-
-// programs lists the 40 programs that use the processor most, and then by memory, with the 20 that
-// use the most memory if they aren't among those.
-func (w *workload) programs(h *Host) ([]Row, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	h, was, now := w.look(h)
-	if len(now.all) == 0 {
-		return nil, fmt.Errorf("/proc has no processes")
-	}
-	rows, shared := usage(h, was, now)
-	underWine(h, now.all)
-	rows = together(h, rows, now.all, shared)
-	slices.SortStableFunc(rows, func(a, b Row) int {
-		return cmp.Or(cmp.Compare(b["cpu"].(float64), a["cpu"].(float64)), cmp.Compare(b["memory"].(float64), a["memory"].(float64)))
-	})
-	rows = busiest(rows, 40, 20)
-	w.describe(h, rows)
-	tellApart(h, rows)
-	return rows, nil
-}
-
-// look looks at all processes, and says how they were the last time. Without one that is recent it looks twice. The
-// host is one that hasn't read anything before that.
-func (w *workload) look(h *Host) (fresh *Host, was, now workloadAt) {
-	look := func() workloadAt {
-		at := h.Now
-		if !h.Pretending() {
-			at = time.Now()
-		}
-		return workloadAt{at, allProcesses(h)}
-	}
-	was, now = w.was[h.Path("/")], look()
-	if now.at.Sub(was.at) > workloadKept {
-		was = now
-	}
-	if early := workloadApart - now.at.Sub(was.at); early > 0 && !h.Pretending() {
-		time.Sleep(early)
-		h = h.Fresh()
-		now = look()
-	}
-	if w.was == nil {
-		w.was = map[string]workloadAt{}
-	}
-	w.was[h.Path("/")] = workloadAt{now.at, maps.Clone(now.all)}
-	return h, was, now
-}
-
-// usage has a row for each process, by its number, and how much of its memory each shares with others.
-func usage(h *Host, was, now workloadAt) (rows []Row, shared map[string]float64) {
-	seconds := now.at.Sub(was.at).Seconds()
-	shared = map[string]float64{}
-	for pid, p := range now.all {
-		cpu, resident := 0.0, 0.0
-		if seconds > 0 {
-			busy := p.busy
-			// The number may have been of another one, that has ended.
-			if before := was.all[pid]; before.began == p.began {
-				busy -= before.busy
-			}
-			cpu = max(0, busy/seconds)
-		}
-		if p.resident {
-			resident, shared[pid] = memoryOf(h, pid)
-		}
-		rows = append(rows, Row{"pid": pid, "name": p.name, "cpu": cpu, "memory": resident, "parts": 1.0})
-	}
-	// Those that do nothing keep their places.
-	slices.SortFunc(rows, func(a, b Row) int {
-		one, other := a["pid"].(string), b["pid"].(string)
-		return cmp.Or(len(one)-len(other), strings.Compare(one, other))
-	})
-	return rows, shared
-}
-
-// describe says of each program whose it is, how people know it, and what it is there for if they don't.
-func (w *workload) describe(h *Host, rows []Row) {
-	account, _ := passwd(h)
-	looks := programLooks(h)
-	var drawn *icons
-	for _, row := range rows {
-		pid := row["pid"].(string)
-		user, name := owner(h, pid), programName(h, pid, row["name"].(string))
-		app := looks(name, fileName(h, pid))
-		if icon := launcherIcon(h, pid); app.icon == "" && icon != "" {
-			if drawn == nil {
-				drawn = newIcons(h)
-			}
-			app.icon = drawn.of(icon)
-		}
-		row["user"], row["own"], row["name"] = user, len(account) > 0 && account[0] == user, name
-		row["app"], row["icon"] = app.name, app.icon
-		if app.name != "" {
-			continue
-		}
-		if about := w.serviceAbout(h, pid); about != "" {
-			row["about"] = about
-		} else if script := scriptOf(h, pid, name); script != "" {
-			row["about"] = "runs " + script
-		}
-	}
-}
-
-// serviceAbout is what the service says of itself that a program runs in, or "" for one that runs in none. It is
-// read once: hardly any changes while it runs.
-func (w *workload) serviceAbout(h *Host, pid string) string {
-	// 0::/user.slice/user-1000.slice/user@1000.service/app.slice/some.service
-	group, err := h.File("/proc/" + pid + "/cgroup")
-	at := strings.TrimSpace(string(group))
-	unit := at[strings.LastIndex(at, "/")+1:]
-	if err != nil || !unitName.MatchString(unit) {
-		return ""
-	}
-	dirs := []string{"/etc/systemd/system/", "/run/systemd/system/", "/usr/lib/systemd/system/"}
-	if strings.Contains(at, "/user@") {
-		dirs = []string{h.Home(".config/systemd/user") + "/", "/etc/systemd/user/", "/run/systemd/user/", "/usr/lib/systemd/user/"}
-	}
-	key := h.Path(dirs[0] + unit)
-	if about, known := w.about[key]; known {
-		return about
-	}
-	// Several can be started from one file, such as getty@tty1.
-	file := unit
-	if name, _, ok := strings.Cut(unit, "@"); ok {
-		file = name + "@.service"
-	}
-	about := ""
-	for _, dir := range dirs {
-		text, _ := h.Text(dir + file)
-		if _, after, ok := strings.Cut("\n"+text, "\nDescription="); ok {
-			about, _, _ = strings.Cut(after, "\n")
-			break
-		}
-	}
-	// What systemd is to fill in says little without that.
-	if about = strings.TrimSpace(about); strings.Contains(about, "%") {
-		about = ""
-	}
-	if w.about == nil {
-		w.about = map[string]string{}
-	}
-	w.about[key] = about
-	return about
-}
-
-// tellApart gives programs of one name the folder that each works in, if that isn't the same one: their numbers
-// say nothing of which is which.
-func tellApart(h *Host, rows []Row) {
-	alike := map[string][]Row{}
-	for _, row := range rows {
-		if row["own"] == true { // the kernel doesn't tell it of others
-			name := cmp.Or(row["app"].(string), row["name"].(string))
-			alike[name] = append(alike[name], row)
-		}
-	}
-	for _, those := range alike {
-		if len(those) < 2 {
-			continue
-		}
-		folders, several := make([]string, len(those)), false
-		for i, row := range those {
-			folder, _ := os.Readlink(h.Path("/proc/" + row["pid"].(string) + "/cwd"))
-			folder = strings.TrimSuffix(folder, " (deleted)")
-			if rest, ok := strings.CutPrefix(folder+"/", h.Home("")+"/"); ok {
-				folder = strings.TrimSuffix("~/"+rest, "/")
-			}
-			folders[i] = folder
-			several = several || folder != folders[0]
-		}
-		for i, row := range those {
-			if several && folders[i] != "" {
-				row["folder"] = folders[i]
-			}
-		}
-	}
-}
-
-// together makes one row of the processes of each program. What a process shares with others is most
-// likely shared with the first, and counts once.
-func together(h *Host, rows []Row, all map[string]process, shared map[string]float64) []Row {
-	byPid := map[string]Row{}
-	for _, row := range rows {
-		byPid[row["pid"].(string)] = row
-	}
-	return slices.DeleteFunc(rows, func(row Row) bool {
-		pid := row["pid"].(string)
-		first := byPid[firstOf(h, all, pid)]
-		if first == nil || first["pid"] == pid {
-			return false
-		}
-		first["cpu"] = first["cpu"].(float64) + row["cpu"].(float64)
-		first["memory"] = first["memory"].(float64) + max(0, row["memory"].(float64)-shared[pid])
-		first["parts"] = first["parts"].(float64) + 1
-		return true
-	})
-}
-
-// busiest is the first rows of all, and of the others those that are among the heaviest, in the same
-// order.
-func busiest(all []Row, first, heaviest int) []Row {
-	if len(all) <= first {
-		return all
-	}
-	heavy := slices.Clone(all)
-	slices.SortStableFunc(heavy, func(a, b Row) int { return cmp.Compare(b["memory"].(float64), a["memory"].(float64)) })
-	least := heavy[min(heaviest, len(heavy))-1]["memory"].(float64)
-	out := slices.Clone(all[:first])
-	for _, row := range all[first:] {
-		if row["memory"].(float64) >= least {
-			out = append(out, row)
-		}
-	}
-	return out
 }
 
 // programName is the whole name of a program. The kernel keeps no more than 15 bytes of it, so the

@@ -56,8 +56,8 @@ func unusedAppName(h *Host, name string) error {
 		}
 	}
 	// One that isn't listed, as it is hidden or its program is gone, has its file all the same.
-	for _, dir := range appDirs(h) {
-		if h.Exists(path.Join(dir, name+".desktop")) {
+	for _, folder := range appFolders(h) {
+		if h.Exists(path.Join(folder.path, name+".desktop")) {
 			return fmt.Errorf("there is already an app called %s", name)
 		}
 	}

@@ -8,13 +8,15 @@ import (
 	"strings"
 
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/metrics"
 )
 
 // Path is where the file goes, from the backend directory.
 const Path = "../crates/metrics/src/generated.rs"
 
 // Source is the file: every metric and action as the window knows them.
-func Source(all []metric.Metric, actions []metric.Action) string {
+func Source() string {
+	all, actions := metric.All(), metric.Actions()
 	var f file
 	f.put("// Generated from backend/internal/metrics by `just build`. Do not edit.")
 	f.put("")
@@ -27,8 +29,11 @@ func Source(all []metric.Metric, actions []metric.Action) string {
 	f.put("/// Which definitions this was generated from. atmosd says its own when a window connects.")
 	f.put("pub const CATALOGUE: &str = %q;", metric.Fingerprint(all))
 	f.put("")
-	f.put("/// How atmosd begins each sentence about settings that it couldn't change.")
-	f.put("pub const COULD_NOT: &str = %q;", metric.CouldNot)
+	f.put("/// What the name of a variable has in it whose value atmosd never tells.")
+	f.put("pub const SECRET_WITHIN: &[&str] = &[%s];", quoted(metrics.SecretWithin))
+	f.put("")
+	f.put("/// What the name of one ends with.")
+	f.put("pub const SECRET_LAST: &[&str] = &[%s];", quoted(metrics.SecretLast))
 	f.metrics(all)
 	f.kinds()
 	f.units()
@@ -111,6 +116,12 @@ func (f *file) aboutMetrics(all []metric.Metric) {
 			return ""
 		}
 		return fmt.Sprintf("(%s, %s, %s)", float(m.Min), float(m.Max), float(m.Step))
+	})
+	f.some(all, "What a level is unless somebody changes it, where that is the same on every machine.", "usual", "f64", func(m metric.Metric) string {
+		if m.Usual == nil {
+			return ""
+		}
+		return float(*m.Usual)
 	})
 	f.some(all, "What a choice offers when that is always the same. Others come with the reading.", "options", "&'static [&'static str]", func(m metric.Metric) string {
 		if m.Options == nil {

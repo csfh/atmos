@@ -169,7 +169,7 @@ fn put_changes(s: &mut AppState, rows: impl IntoIterator<Item = Json>) {
 /// What atmosd answers once a change was made, undone or made again.
 fn done(said: &str, mut change: Json) -> atmos::metrics::Done {
     change.as_object_mut().unwrap().entry("at").or_insert(json!(1.0));
-    atmos::metrics::Done { said: said.into(), change: serde_json::from_value(change).unwrap() }
+    atmos::metrics::Done { change: serde_json::from_value(change).unwrap(), ..said.into() }
 }
 
 /// Puts a change of the keyboard layout on trial. Its id is 1.

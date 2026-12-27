@@ -2073,7 +2073,8 @@ says: windows.border
 
 ## omafile.use [check:false file:/data/omafile.md]
 changes: omafile.md
-says: 1 setting changed. Couldn't change security.firewall: not allowed in settings files and profiles.
+says: 1 setting changed.
+missed: security.firewall: not allowed in settings files and profiles
 /home/user/.config/hypr/atmos.lua
   +hl.config({ general = { border_size = 7 } }) -- without Atmos: 2 -- atmos:general.border_size
   +pcall(dofile, os.getenv("HOME") .. "/.local/state/omarchy/toggles/hypr/window-no-gaps.lua") -- atmos:general.no_gaps

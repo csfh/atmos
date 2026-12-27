@@ -101,7 +101,7 @@ func init() {
 	Offer(Action{Name: "notifications.show_recent", Run: func(h *Host, _ Args) (string, error) {
 		return "", h.Run("omarchy-shell", "notifications", "showHistory")
 	}})
-	// Only the shell can clear it, which has all of it in memory and writes that over what is in its file.
+	// It can only be cleared there: the shell has all of it in memory, and writes that over what is in its file.
 	Offer(Action{Name: "capture.show_clipboard", Run: func(h *Host, _ Args) (string, error) {
 		return "", summon(h, "omarchy.clipboard", "clipboard")
 	}})

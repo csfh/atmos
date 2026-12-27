@@ -98,17 +98,22 @@ func desktopID(id string) error {
 	return nil
 }
 
-// appFolders in the order in which a file of the same name wins.
-func appFolders(h *Host) map[string]string {
-	return map[string]string{
-		h.Home(".local/share/applications"): "You", h.Home(ownFlatpaks + "/applications"): "Flatpak", flatpaks + "/applications": "Flatpak", packagedApps: "Package",
+// appFolder is a folder with desktop entries, and whom those are from.
+type appFolder struct{ path, from string }
+
+// appFolders are all of them. An entry in an earlier one goes before its namesakes.
+func appFolders(h *Host) []appFolder {
+	return []appFolder{
+		{h.Home(".local/share/applications"), "You"}, {h.Home(ownFlatpaks + "/applications"), "Flatpak"},
+		{flatpaks + "/applications", "Flatpak"}, {packagedApps, "Package"},
 	}
 }
 
-// appDirs are the folders with desktop entries. An entry in an earlier one goes before its namesakes.
-func appDirs(h *Host) []string {
-	return []string{h.Home(".local/share/applications"), h.Home(ownFlatpaks + "/applications"), flatpaks + "/applications", packagedApps}
-}
+// A login starts what has a desktop entry in one of these. The user's goes before the system's.
+const (
+	ownAutostart    = ".config/autostart"
+	systemAutostart = "/etc/xdg/autostart"
+)
 
 // launchers are the names of the desktop entries in a folder, without their ending.
 func launchers(h *Host, dir string) ([]string, error) {
@@ -127,11 +132,11 @@ func installedApps(h *Host) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	folders, icons := appFolders(h), newIcons(h)
+	icons := newIcons(h)
 	seen := map[string]bool{}
 	var rows []Row
-	for _, dir := range appDirs(h) {
-		ids, err := launchers(h, dir)
+	for _, folder := range appFolders(h) {
+		ids, err := launchers(h, folder.path)
 		if err != nil {
 			return nil, err
 		}
@@ -141,12 +146,12 @@ func installedApps(h *Host) ([]Row, error) {
 			}
 			seen[id] = true
 			file := id + ".desktop"
-			e, err := readEntry(h, path.Join(dir, file))
+			e, err := readEntry(h, path.Join(folder.path, file))
 			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
 			}
-			row := Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folders[dir], "icon": icons.of(e["Icon"]), "at_login": atLogin(file)}
-			if way := e.uninstalls(h, dir, id); way != "" {
+			row := Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folder.from, "icon": icons.of(e["Icon"]), "at_login": atLogin(file)}
+			if way := e.uninstalls(h, folder.path, id); way != "" {
 				row["uninstalls"] = way
 			}
 			rows = append(rows, row)
@@ -233,7 +238,7 @@ func uninstall(h *Host, a Args) (string, error) {
 	switch way := all[at]["uninstalls"]; way {
 	case appOfWeb, appOfTerminal, appOfLauncher:
 		// The login would go on to open it.
-		mine, err := h.Text(h.Home(".config/autostart/" + id + ".desktop"))
+		mine, err := h.Text(h.Home(path.Join(ownAutostart, id+".desktop")))
 		if err != nil {
 			return "", err
 		}
@@ -268,7 +273,7 @@ func uninstall(h *Host, a Args) (string, error) {
 
 // startsAtLogin tells whether a login starts what has this file. See startupApps.
 func startsAtLogin(h *Host) (func(file string) bool, error) {
-	dirs := []string{h.Home(".config/autostart"), "/etc/xdg/autostart"}
+	dirs := []string{h.Home(ownAutostart), systemAutostart}
 	var files [2][]string
 	for i, dir := range dirs {
 		var err error
@@ -292,7 +297,7 @@ func startsAtLogin(h *Host) (func(file string) bool, error) {
 func startupApps(h *Host) ([]Row, error) {
 	icons := newIcons(h)
 	by := map[string]Row{}
-	for _, dir := range []string{"/etc/xdg/autostart", h.Home(".config/autostart")} {
+	for _, dir := range []string{systemAutostart, h.Home(ownAutostart)} {
 		ids, err := launchers(h, dir)
 		if err != nil {
 			return nil, err
@@ -341,8 +346,8 @@ func setStartup(h *Host, a Args) (string, error) {
 	if err := desktopID(id); err != nil {
 		return "", err
 	}
-	mine := h.Home(".config/autostart/" + id + ".desktop")
-	system := "/etc/xdg/autostart/" + id + ".desktop"
+	file := id + ".desktop"
+	mine, system := h.Home(path.Join(ownAutostart, file)), path.Join(systemAutostart, file)
 	return "", h.Edit(mine, func(text string) (string, error) {
 		switch {
 		case on && h.Exists(system) && strings.Contains(text, madeByAtmos):
@@ -352,8 +357,8 @@ func setStartup(h *Host, a Args) (string, error) {
 		case on && h.Exists(system):
 			return "", nil
 		case on:
-			for _, dir := range []string{h.Home(".local/share/applications"), "/var/lib/flatpak/exports/share/applications", "/usr/share/applications"} {
-				if app, err := h.File(path.Join(dir, id+".desktop")); err == nil {
+			for _, folder := range appFolders(h) {
+				if app, err := h.File(path.Join(folder.path, file)); err == nil {
 					return strings.Replace(string(app), "[Desktop Entry]\n", "[Desktop Entry]\n"+madeByAtmos+"\n", 1), nil
 				}
 			}
@@ -393,10 +398,10 @@ type looks struct {
 // programLooks finds how a program looks by any of its names.
 func programLooks(h *Host) func(names ...string) look {
 	all := looks{map[string]look{}, map[string]look{}, map[string]int{}, map[string]string{}, newIcons(h)}
-	for _, dir := range appDirs(h) {
-		ids, _ := launchers(h, dir)
+	for _, folder := range appFolders(h) {
+		ids, _ := launchers(h, folder.path)
 		for _, id := range ids {
-			if e, err := readEntry(h, path.Join(dir, id+".desktop")); err == nil {
+			if e, err := readEntry(h, path.Join(folder.path, id+".desktop")); err == nil {
 				all.add(id, e)
 			}
 		}
@@ -444,17 +449,16 @@ func (l looks) add(id string, e entry) {
 }
 
 func (l looks) of(names ...string) look {
+	names = slices.DeleteFunc(names, func(name string) bool { return name == "" })
 	// Omarchy has an entry for each coding agent, by the agent's own name.
-	for _, name := range names {
-		if name != "" {
-			names = append(names, "omarchy-agent-"+name)
-		}
+	for _, name := range slices.Clone(names) {
+		names = append(names, "omarchy-agent-"+name)
 	}
 	var found look
 	for _, by := range []map[string]look{l.opened, l.called} {
 		for _, name := range names {
 			app, ok := by[strings.ToLower(name)]
-			if !ok || name == "" {
+			if !ok {
 				continue
 			}
 			if found.icon == "" {

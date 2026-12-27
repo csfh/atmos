@@ -29,6 +29,8 @@ type Host struct {
 	engine *Engine
 	// restoring is that an action undoes a change, or makes one again.
 	restoring bool
+	// missed is what an action couldn't change: see Miss.
+	missed misses
 	// until ends the commands of a duty with it. nil is never.
 	until context.Context
 
@@ -114,29 +116,23 @@ func (k *kept) forget() {
 // file is the same: that is cheap to see, and starting it every other second isn't.
 func (h *Host) CommandOf(file, name string, args ...string) (string, error) {
 	// Looked at first, or a change while it runs would go unnoticed.
-	return h.CommandWhile(h.signOf(file), name, args...)
+	return h.CommandWhile(h.SignOf(file), name, args...)
 }
 
-// signOf is another one whenever something else is in a file, or in a folder whose files are only replaced. It is ""
-// for one that isn't there.
-func (h *Host) signOf(file string) string {
-	info, err := os.Stat(h.Path(file))
-	if err != nil {
-		return ""
-	}
-	sign := fmt.Sprint(info.Size(), info.ModTime().UnixNano())
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		sign += fmt.Sprint(" ", stat.Dev, stat.Ino)
-	}
-	return sign
-}
-
-// SignOf is the sign for CommandWhile of a program that several files are behind. One that isn't there is
-// also a sign, as long as it isn't.
+// SignOf is the sign for CommandWhile of a program that these files are behind. It is another one whenever something
+// else is in one of them, or in a folder whose files are only replaced. Of several, one that isn't there is a sign
+// as well, and of a single one there is none.
 func (h *Host) SignOf(files ...string) string {
 	signs := make([]string, len(files))
 	for i, file := range files {
-		signs[i] = h.signOf(file)
+		info, err := os.Stat(h.Path(file))
+		if err != nil {
+			continue
+		}
+		signs[i] = fmt.Sprint(info.Size(), info.ModTime().UnixNano())
+		if stat, ok := info.Sys().(*syscall.Stat_t); ok {
+			signs[i] += fmt.Sprint(" ", stat.Dev, stat.Ino)
+		}
 	}
 	return strings.Join(signs, "|")
 }
@@ -224,6 +220,24 @@ func (h *Host) Fresh() *Host {
 		Now: time.Now(), root: h.root, bus: h.bus, engine: h.engine, restoring: h.restoring, until: h.until,
 		answers: map[string]*answer{},
 	}
+}
+
+// Await is Until for something that the machine says. Many programs don't tell whether what they were asked for has
+// worked. A made-up machine does nothing by itself, so there it always has.
+func (h *Host) Await(within time.Duration, so func(*Host) bool) bool {
+	return h.Pretending() || Until(within, func() bool { return so(h.Fresh()) })
+}
+
+// Until looks again and again until something is so, for as long as that may take, and says whether it is.
+func Until(within time.Duration, so func() bool) bool {
+	deadline := time.Now().Add(within)
+	for pause := 10 * time.Millisecond; !so(); pause = min(2*pause, 150*time.Millisecond) {
+		if time.Now().Add(pause).After(deadline) {
+			return false
+		}
+		time.Sleep(pause)
+	}
+	return true
 }
 
 // Lasting is the same machine for what a duty still has to do when it ends.

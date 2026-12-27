@@ -234,5 +234,5 @@ impl AppState {
 
 /// What a level is unless somebody changes it, where that is known, as its page writes it.
 pub fn usual(metric: Metric) -> Option<String> {
-    Some(pages::write(metric, &Value::Number(Scale::of(metric).usual?)))
+    Some(pages::write(metric, &Value::Number(metric.usual()?)))
 }

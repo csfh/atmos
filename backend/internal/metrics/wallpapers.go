@@ -149,10 +149,8 @@ func removeWallpaper(h *Host, file string) error {
 		if err := slowly(h, "omarchy-theme-bg-set", all[other].Value); err != nil {
 			return err
 		}
-		for start := time.Now(); shown(); time.Sleep(50 * time.Millisecond) {
-			if time.Since(start) > switching {
-				return errors.New("the wallpaper is still in use, so it wasn't removed")
-			}
+		if !Until(switching, func() bool { return !shown() }) {
+			return errors.New("the wallpaper is still in use, so it wasn't removed")
 		}
 	}
 	return slowly(h, "gio", "trash", file)

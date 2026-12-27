@@ -49,6 +49,17 @@ fn the_command_line_does_what_the_window_does() {
     }
 }
 
+/// What of a file couldn't be used is told beside what could.
+#[test]
+fn what_could_not_be_changed_is_told() {
+    let home = Home::new("missed");
+    let (_running, _) = MadeUp::obliging(&home);
+    let said = home.atmos(&["run", "omafile.use", "file=/data/omafile.md", "check=off"]);
+    let lines: Vec<_> = said.lines().collect();
+    let missed = "Couldn't change security.firewall: not allowed in settings files and profiles.";
+    assert_eq!(lines[..2], ["1 setting changed.", missed], "{said}");
+}
+
 /// What was changed is undone and made again, or kept, from the command line and by an agent.
 #[test]
 fn the_command_line_undoes_what_was_changed() {

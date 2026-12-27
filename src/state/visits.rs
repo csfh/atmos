@@ -7,7 +7,7 @@ use rune::TextEdit;
 use super::toasts::Toast;
 use super::{AppState, Charts, Hand, Long, Look, Overlay, Page, Still, safe};
 use crate::hub::Hub;
-use crate::metrics::Metric;
+use crate::metrics::{Call, Metric};
 use crate::pages::{self, Found};
 
 /// How many pages the way back remembers.
@@ -54,6 +54,14 @@ pub struct Added {
     pub new: bool,
     /// Until when to look for it, on Rune's clock. The next frame sets that.
     pub until: Option<f64>,
+}
+
+impl Added {
+    /// What `by` adds to the list of a table, under this name.
+    pub fn to(table: Metric, name: String, by: &Call) -> Added {
+        let list = format!("list {}", table.name());
+        Added { list, name, key: None, had: None, by: by.key(), new: true, until: None }
+    }
 }
 
 /// What Atmos is started for.

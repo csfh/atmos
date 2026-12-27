@@ -35,6 +35,8 @@ func (k *keyed) lock(name string) (unlock func()) {
 type Done struct {
 	// Said is for the user, or "" when it speaks for itself.
 	Said string `json:"said,omitempty"`
+	// Missed is what couldn't be changed, where other settings were.
+	Missed misses `json:"missed,omitempty"`
 	// Change is its row in the list of changes. There is none when nothing is another way than before.
 	Change Row `json:"change,omitempty"`
 }
@@ -61,88 +63,93 @@ func (e *Engine) Do(name string, given map[string]any) (Done, error) {
 		return Done{}, err
 	}
 	defer e.busy.lock(a.queue())()
-	said, did, err := e.do(a, args)
-	return Done{Said: said, Change: e.note(did)}, err
+	done, did, err := e.do(a, args)
+	done.Change = e.note(did)
+	return done, err
 }
 
-// play does steps that were done before. It fails when none of them can be, and else says which couldn't.
-func (e *Engine) play(steps []Step) (string, error) {
+// play does steps that were done before. It fails when none of them can be, and else tells which couldn't.
+func (e *Engine) play(steps []Step) (Done, error) {
+	var done Done
 	var said []string
-	var missed Missed
 	var last error
+	failed := 0
 	for _, s := range steps {
-		says, err := e.step(s)
+		did, err := e.step(s)
 		if err != nil {
-			missed.Add(s.Name, err)
+			done.Missed.add(s.Name, err)
 			last = err
-		} else if says != "" {
-			said = append(said, says)
+			failed++
+			continue
+		}
+		done.Missed = append(done.Missed, did.Missed...)
+		if did.Said != "" {
+			said = append(said, did.Said)
 		}
 	}
-	if len(missed.reasons) > 0 {
-		if missed.count == len(steps) {
-			return "", last
-		}
-		said = append(said, missed.String())
+	if failed > 0 && failed == len(steps) {
+		return Done{}, last
 	}
-	return strings.Join(said, " "), nil
+	done.Said = strings.Join(said, " ")
+	return done, nil
 }
 
 // step does one, without a note of it. It leads to what was there before, so a setting isn't held to its limits.
-func (e *Engine) step(s Step) (string, error) {
+func (e *Engine) step(s Step) (Done, error) {
 	if m, ok := e.metrics[s.Name]; ok {
 		if err := m.writes(s.Value); err != nil {
-			return "", err
+			return Done{}, err
 		}
 		defer e.busy.lock(m.Name)()
 		_, err := e.write(m, s.Value)
-		return "", err
+		return Done{}, err
 	}
 	a, ok := actions[s.Name]
 	if !ok {
-		return "", fmt.Errorf("this version of Atmos has no %s", s.Name)
+		return Done{}, fmt.Errorf("this version of Atmos has no %s", s.Name)
 	}
 	args, err := a.accept(s.With)
 	if err != nil {
-		return "", err
+		return Done{}, err
 	}
 	defer e.busy.lock(a.queue())()
 	return e.run(a, args, true)
 }
 
 // do runs an action, and returns what it changed.
-func (e *Engine) do(a Action, args Args) (string, *made, error) {
+func (e *Engine) do(a Action, args Args) (Done, *made, error) {
 	if a.Changes == nil {
-		said, err := e.run(a, args, false)
-		return said, nil, err
+		done, err := e.run(a, args, false)
+		return done, nil, err
 	}
 	var does Effect
 	err := protect(func() (err error) { does, err = a.Changes(e.host(time.Now()), args); return err })
 	if err != nil {
-		return "", nil, err
+		return Done{}, nil, err
 	}
 	before := e.values(does.Settings)
-	said, err := e.run(a, args, false)
+	done, err := e.run(a, args, false)
 	if err != nil {
 		if does.Trial && does.Undo != nil && does.Undo.Name == a.Name { // it may have got halfway
 			if _, back := e.run(a, does.Undo.With, true); back != nil {
 				err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
 			}
 		}
-		return "", nil, err
+		return Done{}, nil, err
 	}
 	if does.Settings != nil {
-		return said, e.madeOf(a, does, before, e.values(does.Settings)), nil
+		return done, e.madeOf(a, does, before, e.values(does.Settings)), nil
 	}
-	return said, does.made(a, args), nil
+	return done, does.made(a, args), nil
 }
 
-func (e *Engine) run(a Action, args Args, restoring bool) (said string, err error) {
-	defer e.refresh()
+func (e *Engine) run(a Action, args Args, restoring bool) (done Done, err error) {
+	defer e.readAgain()
 	h := e.host(time.Now())
 	h.restoring = restoring
-	err = protect(func() (err error) { said, err = a.Run(h, args); return err })
-	return said, err
+	err = protect(func() (err error) { done.Said, err = a.Run(h, args); return err })
+	done.Missed = h.Missed()
+	return done, err
 }
 
 // values are how settings are now, but for those that can't be read.
@@ -186,7 +193,7 @@ func (e *Engine) write(m Metric, value any) (*made, error) {
 		return nil, nil
 	}
 	if err := protect(func() error { return m.Write(e.host(time.Now()), value) }); err != nil {
-		e.refresh()
+		e.readAgain()
 		return nil, err
 	}
 	after, err := e.settle(m, value)
@@ -200,16 +207,16 @@ func (e *Engine) write(m Metric, value any) (*made, error) {
 			err = errors.New("the change had no effect")
 		default:
 			// Such as the nearest that the device can do.
-			e.refresh()
+			e.readAgain()
 			return m.made(was, now, options), err
 		}
 	}
 	if err != nil {
-		e.refresh()
+		e.readAgain()
 		return nil, err
 	}
 	e.publish(m, after)
-	e.refresh()
+	e.readAgain()
 	return m.made(was, value, options), nil
 }
 
@@ -279,8 +286,8 @@ func (e *Engine) publish(m Metric, s sample) {
 	}
 }
 
-// refresh reads everything that is watched again, since one change can show in several places.
-func (e *Engine) refresh() {
+// readAgain has everything read again that is watched, since one change can show in several places.
+func (e *Engine) readAgain() {
 	now := time.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -307,38 +314,30 @@ func (e *Engine) Refresh() {
 	e.wake()
 }
 
-// Missed says which settings of many couldn't be changed, by the reason.
+// Missed are settings that couldn't be changed among others that could, all for the same reason.
 type Missed struct {
-	reasons []string
-	names   map[string][]string
-	count   int
+	Names  []string `json:"names"`
+	Reason string   `json:"reason"`
 }
 
-// Add notes one that couldn't be changed.
-func (m *Missed) Add(name string, err error) {
+type misses []Missed
+
+func (m *misses) add(name string, err error) {
 	reason := strings.TrimRight(Why(err), ".")
-	if m.names == nil {
-		m.names = map[string][]string{}
+	i := slices.IndexFunc(*m, func(one Missed) bool { return one.Reason == reason })
+	if i < 0 {
+		i = len(*m)
+		*m = append(*m, Missed{Reason: reason})
 	}
-	if _, had := m.names[reason]; !had {
-		m.reasons = append(m.reasons, reason)
-	}
-	m.names[reason] = append(m.names[reason], name)
-	m.count++
+	(*m)[i].Names = append((*m)[i].Names, name)
 }
 
-// CouldNot begins each sentence of what was missed. The window looks for it, and puts the names that the settings have
-// on its pages in place of these.
-const CouldNot = "Couldn't change "
+// Miss is for an action that changes several settings, and couldn't change this one. It is told beside what the
+// action says.
+func (h *Host) Miss(name string, err error) { h.missed.add(name, err) }
 
-// String is a sentence for each reason.
-func (m Missed) String() string {
-	said := make([]string, len(m.reasons))
-	for i, reason := range m.reasons {
-		said[i] = CouldNot + strings.Join(m.names[reason], ", ") + ": " + reason + "."
-	}
-	return strings.Join(said, " ")
-}
+// Missed is what was noted so.
+func (h *Host) Missed() []Missed { return h.missed }
 
 // Code sorts an error for a client the way a reading's State does, and tells what was called off.
 func Code(err error) string {

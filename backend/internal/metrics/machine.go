@@ -3,11 +3,8 @@ package metrics
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"io/fs"
-	"math"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,36 +13,9 @@ import (
 )
 
 const (
-	boostFile  = "/sys/devices/system/cpu/cpufreq/boost"
-	boostRule  = "/etc/tmpfiles.d/zz-atmos.conf"
 	limineFile = "/boot/limine.conf"
 	snapperOf  = "/etc/snapper/configs/root"
-	shareFile  = ".config/hypr/xdph.conf"
-	lights     = "/sys/class/leds/"
 )
-
-func init() {
-	Register(Toggle{
-		Name: "power.boost", On: Every(5 * time.Second), Keep: NoHistory,
-		Read: func(h *Host) (bool, error) {
-			v, err := firstNumber(h, boostFile)
-			return v != 0, err
-		},
-		Write: func(h *Host, on bool) error {
-			// On is how it starts by itself.
-			keep := "rm -f " + boostRule
-			if !on {
-				keep = "printf '# Written by Atmos.\\nw " + boostFile + " - - - - 0\\n' > " + boostRule
-			}
-			return h.Admin("sh", "-c", "echo "+either(on, "1", "0")+" > "+boostFile+" && "+keep)
-		},
-	})
-	Register(Choice{
-		Name: "power.light", On: Every(5 * time.Second), Keep: NoHistory, Others: true,
-		Find: always(automatic, "Automatic", "100", "Bright", "20", "Dim", "0", "Off"),
-		Read: powerLight, Write: setPowerLight,
-	})
-}
 
 func init() {
 	Register(Choice{
@@ -120,95 +90,6 @@ func init() {
 }
 
 func init() {
-	Register(Choice{
-		Name: "disks.log_size", On: Every(time.Minute), Keep: NoHistory, Others: true,
-		Find: func(h *Host) ([]Option, error) {
-			all := options("50M", "50 MB", "100M", "100 MB", "250M", "250 MB", "500M", "500 MB", "1G", "1 GB", "4G", "4 GB")
-			now, err := logSize.read(h)
-			if now == "" {
-				return append(options(byDefault, "Automatic"), all...), err
-			}
-			return withOption(all, now, now+"B"), err
-		},
-		Read: func(h *Host) (string, error) {
-			now, err := logSize.read(h)
-			return cmp.Or(now, byDefault), err
-		},
-		Write: func(h *Host, to string) error {
-			if to == byDefault {
-				to = ""
-			}
-			return logSize.write(h, to)
-		},
-	})
-	// It counts from the next start, as swap would have to be emptied first.
-	Register(Choice{
-		Name: "memory.swap_compression", On: Every(time.Minute), Keep: NoHistory,
-		Find: func(h *Host) ([]Option, error) {
-			text, err := h.Text("/sys/block/zram0/comp_algorithm")
-			var all []Option
-			for name := range strings.FieldsSeq(strings.Trim(text, "\n")) {
-				name = strings.Trim(name, "[]")
-				if about := compressions[name]; about != "" { // the others are slower and no smaller
-					all = append(all, Option{Value: name, Label: about})
-				}
-			}
-			return all, err
-		},
-		Read: func(h *Host) (string, error) {
-			text, err := h.Text("/sys/block/zram0/comp_algorithm")
-			if err != nil || text == "" {
-				return "", Absent("no compressed swap")
-			}
-			now, err := swapFormat.read(h)
-			if now, _, _ = strings.Cut(now, "("); err != nil || strings.TrimSpace(now) != "" {
-				now, _, _ = strings.Cut(strings.TrimSpace(now), " ")
-				return now, err
-			}
-			_, running, _ := strings.Cut(text, "[")
-			running, _, _ = strings.Cut(running, "]")
-			return running, nil
-		},
-		Write: swapFormat.write,
-	})
-}
-
-func init() {
-	Register(Choice{
-		Name: "capture.share_rate", On: Files(polled, shareFile), Keep: NoHistory, Others: true,
-		Find: func(h *Host) ([]Option, error) {
-			all := options(byDefault, "As fast as it goes", "15", "15 per second", "30", "30 per second", "60", "60 per second")
-			now, err := shareOption(h, "max_fps")
-			return withOption(all, cmp.Or(now, byDefault), now+" per second"), err
-		},
-		Read: func(h *Host) (string, error) {
-			now, err := shareOption(h, "max_fps")
-			return cmp.Or(now, byDefault), err
-		},
-		Write: func(h *Host, to string) error {
-			if to == byDefault {
-				return setShareOption(h, "max_fps", "")
-			}
-			if err := oneWord(to); err != nil {
-				return err
-			}
-			return setShareOption(h, "max_fps", to)
-		},
-	})
-	Register(Toggle{
-		Name: "capture.remember_share", On: Files(polled, shareFile), Keep: NoHistory,
-		Read: func(h *Host) (bool, error) {
-			now, err := shareOption(h, "allow_token_by_default")
-			return now == "true" || now == "1", err
-		},
-		Write: func(h *Host, on bool) error {
-			return setShareOption(h, "allow_token_by_default", strconv.FormatBool(on))
-		},
-	})
-
-}
-
-func init() {
 	Register(Fact{Name: "hardware.npu", Read: func(h *Host) (string, error) {
 		const folder = "/sys/class/accel/accel0/device/"
 		name, _ := trimmed(h, folder+"vbnv")
@@ -246,126 +127,10 @@ var (
 	menuTime      = regexp.MustCompile(`(?m)^timeout:\s*(\d+|no)\s*$`)
 	snapshotLimit = regexp.MustCompile(`(?m)^NUMBER_LIMIT="?(\d+)"?\s*$`)
 	firmwareLevel = regexp.MustCompile(`HSI:(\d)`)
-	compressions  = map[string]string{
-		"lzo-rle": "LZO-RLE, balanced", "lz4": "LZ4, fastest", "zstd": "Zstandard, smallest",
-	}
 )
 
 func kernelName(name string) string {
 	return cmp.Or(map[string]string{
 		"linux": "Arch", "linux-omarchy": "Omarchy", "linux-lts": "Long-term support", "linux-zen": "Zen", "linux-hardened": "Hardened",
 	}[name], name)
-}
-
-// powerLamp is the light in the power button of machines with the controller of a Chromebook, as a Framework has.
-func powerLamp(h *Host) (string, error) {
-	names, _ := h.List(lights)
-	for _, name := range names {
-		if strings.HasPrefix(name, "chromeos:") && strings.HasSuffix(name, ":power") {
-			return name, nil
-		}
-	}
-	return "", Absent("no power light that Linux can set")
-}
-
-const lampTrigger = "chromeos-auto"
-
-func powerLight(h *Host) (string, error) {
-	name, err := powerLamp(h)
-	if err != nil {
-		return "", err
-	}
-	triggers, err := h.File(lights + name + "/trigger")
-	if err != nil {
-		return "", err
-	}
-	if strings.Contains(string(triggers), "["+lampTrigger+"]") {
-		return automatic, nil
-	}
-	now, err := firstNumber(h, lights+name+"/brightness")
-	most, _ := firstNumber(h, lights+name+"/max_brightness")
-	if err != nil || most <= 0 {
-		return "", cmp.Or(err, errors.New("the light doesn't say how bright it is"))
-	}
-	return luaValue(math.Round(now / most * 100)), nil
-}
-
-func setPowerLight(h *Host, to string) error {
-	name, err := powerLamp(h)
-	if err != nil {
-		return err
-	}
-	match := []string{"SUBSYSTEM", "leds", "KERNEL", name}
-	folder := lights + name + "/"
-	if to == automatic {
-		return lasting(h, "power.light", automatic, automatic, "", onDevice{folder + "trigger", lampTrigger})
-	}
-	percent, err := strconv.ParseFloat(to, 64)
-	if err != nil {
-		return err
-	}
-	most, err := firstNumber(h, folder+"max_brightness")
-	if err != nil {
-		return err
-	}
-	raw := luaValue(math.Round(percent * most / 100))
-	return lasting(h, "power.light", automatic, to, rule(match, onDevice{"trigger", "none"}, onDevice{"brightness", raw}),
-		onDevice{folder + "trigger", "none"}, onDevice{folder + "brightness", raw})
-}
-
-// shareLines finds the part of the portal's file that is about sharing the screen: from the line after its brace to
-// the one that closes it.
-func shareLines(text string) (lines []string, from, to int) {
-	if text = strings.TrimRight(text, "\n"); text != "" {
-		lines = strings.Split(text, "\n")
-	}
-	from = slices.IndexFunc(lines, func(l string) bool {
-		return strings.HasPrefix(strings.TrimSpace(l), "screencopy") && strings.Contains(l, "{")
-	}) + 1
-	if from == 0 {
-		return lines, 0, 0
-	}
-	to = slices.IndexFunc(lines[from:], func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "}") })
-	if to < 0 {
-		return lines, from, len(lines)
-	}
-	return lines, from, from + to
-}
-
-func shareOption(h *Host, option string) (string, error) {
-	text, err := h.Text(h.Home(shareFile))
-	lines, from, to := shareLines(text)
-	found := ""
-	for _, l := range lines[from:to] {
-		l, _, _ = strings.Cut(l, "#")
-		if key, value, ok := strings.Cut(l, "="); ok && strings.TrimSpace(key) == option {
-			found = strings.TrimSpace(value)
-		}
-	}
-	return found, err
-}
-
-// setShareOption writes it down and starts the portal again, which only then reads it.
-func setShareOption(h *Host, option, value string) error {
-	err := h.Edit(h.Home(shareFile), func(text string) (string, error) {
-		lines, from, to := shareLines(text)
-		if from == 0 {
-			lines = append(lines, "screencopy {", "}")
-			from, to = len(lines)-1, len(lines)-1
-		}
-		var part []string
-		for _, l := range lines[from:to] {
-			if key, _, ok := strings.Cut(l, "="); !ok || strings.TrimSpace(key) != option {
-				part = append(part, l)
-			}
-		}
-		if value != "" {
-			part = append(part, fmt.Sprintf("    %s = %s", option, value))
-		}
-		return strings.Join(slices.Concat(lines[:from], part, lines[to:]), "\n") + "\n", nil
-	})
-	if err != nil {
-		return err
-	}
-	return h.Run("systemctl", "--user", "try-restart", "xdg-desktop-portal-hyprland.service")
 }

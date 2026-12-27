@@ -103,7 +103,7 @@ impl Feed {
         self.work.retain(|key, work| {
             let of_a_change = Turn::ALL.iter().any(|turn| key.starts_with(turn.op()));
             let waits = open.iter().any(|id| key.ends_with(&format!(" {id}")));
-            !of_a_change || waits || !matches!(work, Work::Done(_) | Work::Partly(_))
+            !of_a_change || waits || !matches!(work, Work::Done(_) | Work::Partly(..))
         });
     }
 }

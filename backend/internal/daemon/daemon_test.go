@@ -403,7 +403,8 @@ func TestAChangeIsAnsweredAndTakenBackWhenItStops(t *testing.T) {
 	}
 }
 
-// Undone at once, it is the change that was asked for just before, and not the one before that.
+// Undone at once, it is the change that was asked for just before, and not the one before that. What is set after that
+// is set once it is undone, and stays.
 func TestUndoingWaitsForTheChangeBefore(t *testing.T) {
 	level := 1.0
 	var mu sync.Mutex
@@ -431,6 +432,17 @@ func TestUndoingWaitsForTheChangeBefore(t *testing.T) {
 			t.Errorf("answer %v is %v", id, got)
 		}
 	}
+	c.ask(t, `{"id":4,"op":"changes.undo"}`)
+	c.ask(t, `{"id":5,"op":"metrics.set","key":"a.level","value":9}`)
+	for id := 4.0; id <= 5; id++ {
+		if got := c.next(t); got["id"] != id || id == 5 && change(got)["was"] != "1" {
+			t.Errorf("answer %v is %v", id, got)
+		}
+	}
+	if mu.Lock(); level != 9 {
+		t.Errorf("it is %v", level)
+	}
+	mu.Unlock()
 }
 
 func TestARefusedChangeSaysWhy(t *testing.T) {

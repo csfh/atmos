@@ -1,7 +1,7 @@
 package metrics
 
 import (
-	_ "embed"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	_ "embed"
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
@@ -25,10 +26,10 @@ type monitor struct {
 	MirrorOf                       string
 }
 
-func monitors(h *Host) ([]monitor, error) {
-	var all []monitor
-	return all, h.Hyprland("monitors all", &all)
-}
+// allMonitors is what Hyprland is asked for those that are turned off as well.
+const allMonitors = "monitors all"
+
+func monitors(h *Host) (all []monitor, err error) { return all, h.Hyprland(allMonitors, &all) }
 
 //go:embed identify.qml
 var identifyQML string
@@ -88,7 +89,7 @@ func init() {
 		size, rate, _ := strings.Cut(mode, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
 	})
-	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scales, func(scale string) string { return scale + "×" })
+	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" })
 	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string { return turn + "°" })
 	Offer(Action{Name: "displays.identify", Run: identify})
 }
@@ -131,15 +132,15 @@ func init() {
 			if _, err := connected(h, name); err != nil {
 				return "", err
 			}
+			near := func(h *Host) bool { now, err := brightness(h, name); return err == nil && now >= to-2 && now <= to+2 }
 			// The command does nothing, and doesn't say so, while another one of it runs.
 			for range 3 {
-				if err := setBrightness(h, name, to); err != nil || h.Pretending() {
+				if err := setBrightness(h, name, to); err != nil {
 					return "", err
 				}
-				if now, err := brightness(h.Fresh(), name); err == nil && now >= to-2 && now <= to+2 {
+				if h.Await(200*time.Millisecond, near) {
 					return "", nil
 				}
-				time.Sleep(200 * time.Millisecond)
 			}
 			return "", fmt.Errorf("the display didn't accept %d%%", to)
 		},
@@ -171,17 +172,15 @@ func init() {
 // leave nothing to click on, so what these do goes back by itself.
 func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string) {
 	change := func(h *Host, a Args, to string) error {
-		if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil || h.Pretending() {
+		if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil {
 			return err
 		}
 		// The command doesn't say whether the display took it.
-		for range 30 {
-			if m, err := connected(h.Fresh(), a.Text("display")); err == nil && now(m) == to {
-				return nil
-			}
-			time.Sleep(100 * time.Millisecond)
+		took := func(h *Host) bool { m, err := connected(h, a.Text("display")); return err == nil && now(m) == to }
+		if !h.Await(3*time.Second, took) {
+			return fmt.Errorf("the display didn't accept %s", words(to))
 		}
-		return fmt.Errorf("the display didn't accept %s", words(to))
+		return nil
 	}
 	Offer(Action{
 		Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected",
@@ -287,18 +286,18 @@ func place(h *Host, to string) error {
 	if err := fits(next); err != nil && !h.Restoring() {
 		return err
 	}
-	if err := h.Run("omarchy-hyprland-monitor-layout", spots(next)...); err != nil || h.Pretending() {
+	if err := h.Run("omarchy-hyprland-monitor-layout", spots(next)...); err != nil {
 		return err
 	}
 	// The command doesn't say whether Hyprland took it.
-	for range 30 {
-		there, err := layout(h.Fresh())
-		if err == nil && !slices.ContainsFunc(next, func(s screen) bool { return !slices.Contains(there, s) }) {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
+	moved := func(h *Host) bool {
+		there, err := layout(h)
+		return err == nil && !slices.ContainsFunc(next, func(s screen) bool { return !slices.Contains(there, s) })
 	}
-	return errors.New("the displays did not move")
+	if !h.Await(3*time.Second, moved) {
+		return errors.New("the displays did not move")
+	}
+	return nil
 }
 
 var errMoved = errors.New("the connected displays have changed")
@@ -329,7 +328,7 @@ func standing(now []screen, spots []string) ([]screen, error) {
 // fits says why displays can't be like this. The pointer goes from one to the next where they touch.
 func fits(all []screen) error {
 	between := func(a, a2, b, b2 int) int { return min(a2, b2) - max(a, b) }
-	reached := all[:1:1]
+	reached := slices.Clip(all[:min(1, len(all))])
 	for i := 0; i < len(reached); i++ {
 		for _, s := range all {
 			r := reached[i]
@@ -418,40 +417,63 @@ func (m monitor) modes() []string {
 		var aw, ah, ar, bw, bh, br float64
 		fmt.Sscanf(a, "%fx%f@%f", &aw, &ah, &ar)
 		fmt.Sscanf(b, "%fx%f@%f", &bw, &bh, &br)
-		if d := bw*bh - aw*ah; d != 0 {
-			return int(math.Copysign(1, d))
-		}
-		return int(math.Copysign(1, br-ar))
+		return cmp.Or(cmp.Compare(bw*bh, aw*ah), cmp.Compare(br, ar))
 	})
 	return out
 }
 
 func (m monitor) scale() string { return luaValue(round(m.Scale, 2)) }
 
-// scales lists the usual scales, each moved to the next one that gives the screen whole pixels,
-// which is what Omarchy's command does with it too.
-func (m monitor) scales() []string {
-	now := m.scale()
-	found := []float64{round(m.Scale, 2)}
-	sides := gcd(int(m.Width)*120, int(m.Height)*120)
+// scaleSteps is how many steps there are between two whole scales. Hyprland has no others.
+const scaleSteps = 120
+
+func scaleOf(steps int) string { return luaValue(round(float64(steps)/scaleSteps, 2)) }
+
+// scales lists the usual scales in those steps, each moved to the next one that gives the screen whole pixels,
+// which is what Omarchy's command does with it too. The one in use is always there.
+func (m monitor) scales() []int {
+	now := int(math.Round(m.Scale * scaleSteps))
+	found := []int{now}
+	sides := gcd(int(m.Width)*scaleSteps, int(m.Height)*scaleSteps)
 	for _, s := range []float64{1, 1.25, 1.5, 1.6, 2, 2.5, 3, 4} {
-		k := int(math.Round(s * 120))
+		k := int(math.Round(s * scaleSteps))
 		for k < sides && sides%k != 0 {
 			k++
 		}
-		if v := round(float64(k)/120, 2); k <= sides && v <= 4 && m.Width/v >= 640 && !slices.Contains(found, v) {
-			found = append(found, v)
+		same := func(had int) bool { return scaleOf(had) == scaleOf(k) }
+		if k <= sides && k <= 4*scaleSteps && m.Width*scaleSteps/float64(k) >= 640 && !slices.ContainsFunc(found, same) {
+			found = append(found, k)
 		}
 	}
 	slices.Sort(found)
-	out := make([]string, len(found))
-	for i, v := range found {
-		out[i] = luaValue(v)
+	return found
+}
+
+// scaleNames are the scales by the names that they are chosen by.
+func (m monitor) scaleNames() []string {
+	var names []string
+	for _, k := range m.scales() {
+		names = append(names, scaleOf(k))
 	}
-	if !slices.Contains(out, now) {
-		out = append(out, now)
+	return names
+}
+
+// fitting has for each scale how much then fits on the display, in whole points as it stands: "1.25=1536x864". One
+// that was set elsewhere may leave a part of a point, and is by itself.
+func (m monitor) fitting() []string {
+	w, h := int(m.Width)*scaleSteps, int(m.Height)*scaleSteps
+	if m.Transform%2 == 1 {
+		w, h = h, w
 	}
-	return out
+	var all []string
+	for _, k := range m.scales() {
+		name := scaleOf(k)
+		if k > 0 && w%k == 0 && h%k == 0 {
+			name = fmt.Sprintf("%s=%dx%d", name, w/k, h/k)
+		}
+		all = append(all, name)
+	}
+	return all
 }
 
 func gcd(a, b int) int {
@@ -471,7 +493,7 @@ func displays(h *Host) ([]Row, error) {
 		w, high := m.size()
 		rows = append(rows, Row{
 			"name": m.Name, "title": m.title(), "on": !m.Disabled, "mode": m.mode(), "modes": strings.Join(m.modes(), " "),
-			"scale": round(m.Scale, 2), "scales": strings.Join(m.scales(), " "), "rotation": m.rotation(), "focused": m.Focused,
+			"scale": round(m.Scale, 2), "scales": strings.Join(m.fitting(), " "), "rotation": m.rotation(), "focused": m.Focused,
 			"x": m.X, "y": m.Y, "width": float64(w), "height": float64(high),
 		})
 	}

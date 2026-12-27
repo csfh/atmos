@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -24,28 +23,21 @@ func init() {
 			Read:    func(h *Host) ([]Row, error) { return services(h, user) },
 		})
 	}
-	for _, verb := range []string{"start", "stop", "restart", "enable", "disable"} {
-		changes, did := serves(verb), "" // its row shows it
-		if verb == "restart" {           // it runs as before, so nothing else would tell
-			changes, did = nil, "The service restarted."
+	for _, v := range []serviceVerb{
+		{name: "start", back: "stop", column: "running", to: true},
+		{name: "stop", back: "start", column: "running"},
+		{name: "restart"},
+		{name: "enable", back: "disable", column: "at_start", to: true},
+		{name: "disable", back: "enable", column: "at_start"},
+	} {
+		action := Action{Name: "services." + v.name, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Run: v.run}
+		if v.back != "" {
+			action.Changes = v.changes
 		}
-		queue := ""
-		if verb == "enable" || verb == "disable" { // a switch may be flipped back before it is done
-			queue = "services.at_start"
+		if v.column == "at_start" { // a switch may be flipped back before it is done
+			action.Queue = "services.at_start"
 		}
-		Offer(Action{Name: "services." + verb, Queue: queue, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Changes: changes, Run: func(h *Host, a Args) (string, error) {
-			name, err := unitGiven(a)
-			if err != nil {
-				return "", err
-			}
-			if a.Flag("user") {
-				if name == "atmosd.service" && (verb == "stop" || verb == "restart") {
-					return "", errors.New("Atmos needs this service to make changes. Use `atmos service " + verb + "` in a terminal")
-				}
-				return did, unserved(verb, name, h.Run("systemctl", "--user", verb, name))
-			}
-			return did, unserved(verb, name, asking(h, "systemctl", verb, name))
-		}})
+		Offer(action)
 	}
 	// What a service said last is mostly why it failed.
 	Offer(Action{Name: "services.log", Takes: []Column{TextColumn("name"), FlagColumn("user")}, Run: func(h *Host, a Args) (string, error) {
@@ -66,20 +58,44 @@ func unitGiven(a Args) (string, error) {
 	return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
 }
 
-// serves is what a verb of systemctl changes: whether a service runs, or whether it starts with the machine.
-func serves(verb string) func(*Host, Args) (Effect, error) {
-	back := map[string]string{"start": "stop", "stop": "start", "enable": "disable", "disable": "enable"}[verb]
-	column := map[string]string{"start": "running", "stop": "running"}[verb]
-	column = cmp.Or(column, "at_start")
-	return func(h *Host, a Args) (Effect, error) {
-		all, _ := services(h, a.Flag("user"))
-		if is, known := rowOf(all, "name", a.Text("name"))[column].(bool); known && is == (verb == "start" || verb == "enable") {
-			return Effect{}, nil // it is so already
-		}
-		// One of the same name may run for the machine and for the user. No name has a space or a bracket.
-		whose := either(a.Flag("user"), " (user)", " (system)")
-		return Effect{Of: a.Text("name") + whose, Undo: Back("services."+back, a)}, nil
+// serviceVerb is what systemctl can do with a service. back is the verb that undoes it, and column the one of the
+// table that is another way after it.
+type serviceVerb struct {
+	name, back, column string
+	to                 bool
+}
+
+func (v serviceVerb) run(h *Host, a Args) (string, error) {
+	name, err := unitGiven(a)
+	if err != nil {
+		return "", err
 	}
+	user := a.Flag("user")
+	if user && name == "atmosd.service" && (v.name == "stop" || v.name == "restart") {
+		return "", errors.New("Atmos needs this service to make changes. Use `atmos service " + v.name + "` in a terminal")
+	}
+	if user {
+		err = h.Run("systemctl", "--user", v.name, name)
+	} else {
+		err = asking(h, "systemctl", v.name, name)
+	}
+	if err != nil {
+		return "", unserved(v.name, name, err)
+	}
+	if v.back == "" { // it runs as before, so nothing else would tell
+		return "The service restarted.", nil
+	}
+	return "", nil
+}
+
+func (v serviceVerb) changes(h *Host, a Args) (Effect, error) {
+	all, _ := services(h, a.Flag("user"))
+	if rowOf(all, "name", a.Text("name"))[v.column] == v.to {
+		return Effect{}, nil // it is so already
+	}
+	// One of the same name may run for the machine and for the user. No name has a space or a bracket.
+	whose := either(a.Flag("user"), " (user)", " (system)")
+	return Effect{Of: a.Text("name") + whose, Undo: Back("services."+v.back, a)}, nil
 }
 
 var unitName = regexp.MustCompile(`^[\w@][\w@:.\\-]*\.service$`)
@@ -93,9 +109,6 @@ var loginTaken = regexp.MustCompile(`/display-manager\.service' already exists a
 // unserved is what systemctl said of a service, in words for people. They name it, as they are also
 // read where it isn't in sight.
 func unserved(verb, name string, err error) error {
-	if err == nil {
-		return nil
-	}
 	if other := loginTaken.FindStringSubmatch(err.Error()); other != nil {
 		return fmt.Errorf("only one login screen can start at boot, which is %s now", other[1])
 	}

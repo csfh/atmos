@@ -120,8 +120,11 @@ pub(super) fn asked(done: &Done) {
     if !done.said.is_empty() {
         say!("{}", done.said);
     }
+    for missed in &done.missed {
+        say!("{}", missed.told(&missed.called(|metric| metric.name().into()).join(", ")));
+    }
     let Some(change) = &done.change else {
-        if done.said.is_empty() {
+        if done.said.is_empty() && done.missed.is_empty() {
             say!("Done.");
         }
         return;

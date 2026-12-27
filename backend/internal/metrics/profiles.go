@@ -9,7 +9,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -227,14 +226,13 @@ func differing(h *Host, wanted, now map[string]any) []string {
 	return differs
 }
 
-// put changes what differs, and says what it could not change.
+// put changes what differs, and tells what it couldn't change.
 func put(h *Host, text string) (string, error) {
 	wanted, err := readSettings(text)
 	if err != nil {
 		return "", err
 	}
 	changed := 0
-	var missed Missed
 	for _, name := range carried {
 		want, ok := wanted[name]
 		if !ok {
@@ -244,7 +242,7 @@ func put(h *Host, text string) (string, error) {
 			continue
 		}
 		if err := h.Change(name, want); err != nil {
-			missed.Add(name, err)
+			h.Miss(name, err)
 			continue
 		}
 		changed++
@@ -253,20 +251,15 @@ func put(h *Host, text string) (string, error) {
 		if slices.Contains(carried, name) {
 			continue
 		}
-		// It may be anything that somebody has written.
-		if strings.Trim(name, "abcdefghijklmnopqrstuvwxyz._") != "" {
-			name = strconv.Quote(name)
-		}
-		missed.Add(name, errors.New("not allowed in settings files and profiles"))
+		h.Miss(name, errors.New("not allowed in settings files and profiles"))
 	}
-	said := fmt.Sprintf("%d settings changed.", changed)
 	switch changed {
 	case 0:
-		said = "No settings changed."
+		return "No settings changed.", nil
 	case 1:
-		said = "1 setting changed."
+		return "1 setting changed.", nil
 	}
-	return strings.TrimSpace(said + " " + missed.String()), nil
+	return fmt.Sprintf("%d settings changed.", changed), nil
 }
 
 // profiles lists them, with the settings that each would change, in the order in which it does.

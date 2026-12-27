@@ -22,24 +22,32 @@ const WATCHDOG: &str = "WatchdogSec=30";
 /// How the unit file begins.
 const WRITTEN: &str = "# Written by `atmos service install`.";
 
-pub fn run(args: &[&str]) -> Option<Result<(), String>> {
-    Some(match args {
-        ["install"] => paths::atmosd()
-            .and_then(|bin| bin.canonicalize().ok())
-            .ok_or("atmosd is missing. It belongs next to atmos".into())
-            .and_then(|bin| install(&bin)),
-        ["uninstall"] => uninstall().map(|done| {
-            if !done {
+/// What `atmos service` does with these words. None is for those that mean nothing.
+pub fn command(words: &[&str]) -> Option<fn() -> Result<(), String>> {
+    Some(match words {
+        ["install"] => || {
+            let own = paths::atmosd().and_then(|bin| bin.canonicalize().ok());
+            install(&own.ok_or("atmosd is missing. It belongs next to atmos")?)
+        },
+        ["uninstall"] => || {
+            if !uninstall()? {
                 say!("The service is not installed.");
             }
-        }),
-        ["start"] => start(),
-        ["stop"] => stop(),
-        ["restart"] => installed().and_then(|()| end()).and_then(|()| begin()).map(|()| say!("atmosd is running.")),
-        [] | ["status"] => status(),
-        ["pause"] => collect(false),
-        ["resume"] => collect(true),
-        ["logs"] => logs(),
+            Ok(())
+        },
+        ["start"] => start,
+        ["stop"] => stop,
+        ["restart"] => || {
+            installed()?;
+            end()?;
+            begin()?;
+            say!("atmosd is running.");
+            Ok(())
+        },
+        [] | ["status"] => status,
+        ["pause"] => || collect(false),
+        ["resume"] => || collect(true),
+        ["logs"] => logs,
         _ => return None,
     })
 }

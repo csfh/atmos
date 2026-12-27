@@ -7,9 +7,9 @@ use serde_json::{Value as Json, json};
 
 use super::Feed;
 use super::turning::Turn;
-use crate::metrics::link::{self, Done, Refusal};
+use crate::metrics::link::{self, Done, Missed, Refusal};
 use crate::metrics::{Action, Metric};
-use atmos_metrics::{COULD_NOT, Call, State, Value};
+use atmos_metrics::{Call, State, Value};
 
 /// Why something wasn't even asked for. It is as true once atmosd is back.
 const UNSENT: &str = "the Atmos service was not connected";
@@ -23,8 +23,8 @@ pub enum Work {
     Busy,
     /// What atmosd had to say, which may be nothing.
     Done(String),
-    /// Some of it was done, and some wasn't: what atmosd says of both.
-    Partly(String),
+    /// Some of it was done, of which atmosd says something, and some wasn't.
+    Partly(String, Vec<Missed>),
     /// Why, and which of the things that were given is wrong, if one is.
     Failed(String, Option<String>),
 }
@@ -186,7 +186,6 @@ impl Feed {
         if let Some(turn) = job.turns {
             self.turned.push((turn, answer.clone().map_err(|refusal| refusal.reason)));
         }
-        let answer = answer.map(|done| done.said);
         // A later change of the same thing is what counts.
         let latest = !self.jobs.values().any(|other| other.key == job.key);
         if let (Some((metric, value)), Ok(_)) = (job.sets, &answer)
@@ -200,7 +199,7 @@ impl Feed {
         }
         // A VPN says something only if it isn't connected yet: it goes on in a terminal window.
         let goes_on = job.key.split(' ').next() == Some(Action::NetworkVpn.name());
-        let goes_on = goes_on && answer.as_ref().is_ok_and(|said| !said.is_empty());
+        let goes_on = goes_on && answer.as_ref().is_ok_and(|done| !done.said.is_empty());
         if latest && goes_on {
             self.asked.retain(|asked| asked.call.key() != job.key);
         }
@@ -211,8 +210,8 @@ impl Feed {
             self.work.insert(
                 job.key,
                 match answer {
-                    Ok(said) if said.contains(COULD_NOT) => Work::Partly(said),
-                    Ok(said) => Work::Done(said),
+                    Ok(done) if !done.missed.is_empty() => Work::Partly(done.said, done.missed),
+                    Ok(done) => Work::Done(done.said),
                     Err(refusal) => Work::Failed(refusal.reason, refusal.about),
                 },
             );

@@ -76,7 +76,7 @@ impl AppState {
                 }
                 self.form.sent.clear();
             }
-            Some(Work::Done(_) | Work::Partly(_)) => {
+            Some(Work::Done(_) | Work::Partly(..)) => {
                 let added = self.adds(dialog);
                 self.dismiss();
                 self.arrival.added = added;
@@ -110,7 +110,6 @@ impl AppState {
             Action::InputAddCompose => Some(pages::sequence(typed).join(" ")),
             _ => pages::combination(typed),
         });
-        let (list, by) = (format!("list {}", table.name()), call.key());
-        Some(Added { list, name, key, had, by, new: self.form.replaces.is_none(), until: None })
+        Some(Added { key, had, new: self.form.replaces.is_none(), ..Added::to(table, name, call) })
     }
 }

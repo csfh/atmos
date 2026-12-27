@@ -116,7 +116,7 @@ func TestScreensGoBackToWhatTheyWere(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	put("hyprland.json", `{"monitors": [{"name": "DP-1"}, {"name": "DP-2"}, {"name": "HDMI-A-1"}]}`)
+	put("hyprland.json", `{"monitors all": [{"name": "DP-1"}, {"name": "DP-2"}, {"name": "HDMI-A-1"}]}`)
 	const ask = "commands/omarchy-brightness-display --monitor "
 	put(ask+"DP-1", "80\n")
 	put(ask+"DP-2", "5\n") // darker than that already; the third doesn't say

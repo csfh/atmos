@@ -34,6 +34,7 @@ type Metric struct {
 	Max     float64
 	Step    float64
 	Also    []float64
+	Usual   *float64
 	// Write changes it, given a value that accept has passed. nil when it can only be read.
 	Write   func(*Host, any) error
 	Trial   Trial

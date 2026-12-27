@@ -24,13 +24,34 @@ pub(super) enum Message {
 pub struct Done {
     /// Mostly nothing.
     pub said: String,
+    /// What of several settings it couldn't change.
+    pub missed: Vec<Missed>,
     /// The change as it is in the list now, if it was one.
     pub change: Option<Box<AtmosChangesRow>>,
 }
 
+/// Settings that couldn't be changed, all for the same reason.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+pub struct Missed {
+    pub names: Vec<String>,
+    pub reason: String,
+}
+
+impl Missed {
+    /// What each is called. A name that no setting has may be anything that somebody has written in a file.
+    pub fn called(&self, called: impl Fn(Metric) -> String) -> Vec<String> {
+        self.names.iter().map(|name| Metric::from_name(name).map_or_else(|| format!("{name:?}"), &called)).collect()
+    }
+
+    /// The sentence that tells of them, with these names for them.
+    pub fn told(&self, names: &str) -> String {
+        format!("Couldn't change {names}: {}.", self.reason)
+    }
+}
+
 impl<T: Into<String>> From<T> for Done {
     fn from(said: T) -> Done {
-        Done { said: said.into(), change: None }
+        Done { said: said.into(), ..Done::default() }
     }
 }
 

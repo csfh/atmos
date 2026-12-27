@@ -423,7 +423,7 @@ fn a_fixed_size_is_not_no_share() {
 #[test]
 fn a_slider_marks_and_catches_what_is_usual() {
     use atmos::pages;
-    use atmos::scale::{Scale, USUAL};
+    use atmos::scale::Scale;
     // Where each slider is, with what its page says about it.
     let mut named = Vec::new();
     for &hub in Hub::ALL {
@@ -437,8 +437,8 @@ fn a_slider_marks_and_catches_what_is_usual() {
             }
         }
     }
-    let known: Vec<_> = USUAL.iter().map(|(metric, _)| *metric).collect();
-    assert_eq!(named.len(), known.len(), "{named:?}");
+    let known = Metric::ALL.iter().filter(|metric| metric.usual().is_some()).count();
+    assert_eq!(named.len(), known, "{named:?}");
     for (hub, metric, hint) in named {
         let usual = Scale::of(metric).usual.unwrap_or_else(|| panic!("{hint}"));
         let said = pages::write(metric, &Value::Number(usual)).replace('\u{a0}', " ").replace("0.00", "0");

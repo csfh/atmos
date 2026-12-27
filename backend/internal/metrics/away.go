@@ -239,17 +239,18 @@ func (v *vigil) unlessKept(do func()) func() {
 
 // heard is that it has been quiet for a while, or no longer is.
 func (v *vigil) heard(quiet bool) {
+	known := !v.since.IsZero()
 	switch {
 	case quiet:
-		if v.doubt = (time.Time{}); v.since.IsZero() {
+		v.doubt = time.Time{}
+		if !known {
 			v.since, v.asked = time.Now().Add(-quietFor), time.Now()
 		}
-	case v.since.IsZero():
-	// Starting the screensaver or locking can look like input. If it was only that, it is
-	// quiet again a moment later.
-	case time.Since(v.since) >= askAgain && v.d.selfMade():
+	case known && time.Since(v.since) >= askAgain && v.d.selfMade():
+		// Starting the screensaver or locking can look like input. If it was only that, it is
+		// quiet again a moment later.
 		v.doubt = time.Now().Add(quietFor + 2*time.Second)
-	default:
+	case known:
 		v.back()
 	}
 }
@@ -305,11 +306,8 @@ func (d *desk) sleep() {
 
 func (d *desk) darken() {
 	h := d.h.Fresh()
-	var screens []struct {
-		Name     string `json:"name"`
-		Disabled bool   `json:"disabled"`
-	}
-	if err := h.Hyprland("monitors", &screens); err != nil {
+	screens, err := monitors(h)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "atmosd: dim:", err)
 		return
 	}

@@ -315,11 +315,25 @@ func TestManySettingsAreUndoneTogether(t *testing.T) {
 	}
 	// What can't be is said, and the rest goes back.
 	wall.stuck = true
-	if done, err := e.Undo(""); err != nil || !strings.Contains(done.Said, "Couldn't change a.wall: ") || theme.get() != 5.0 {
+	if done, err := e.Undo(""); err != nil || !slices.Equal(done.Missed[0].Names, []string{"a.wall"}) || theme.get() != 5.0 {
 		t.Error(done, theme.get(), err)
 	}
 	if done, err := e.Do("b.use", nil); err != nil || done.Change["settings"] != "a.theme" {
 		t.Error(done, err)
+	}
+}
+
+// Whoever says to keep it when its time is over hears that it is too late, and not that it stays.
+func TestWhatIsBeingUndoneCannotBeKept(t *testing.T) {
+	b := &box{value: 20.0, late: 100 * time.Millisecond}
+	e := running(t, nil, b.level(true))
+	change(t, e, "a.level", 40.0)
+	eventually(t, "it goes back", func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.wrote == 2 })
+	if done, err := e.Keep(""); err == nil {
+		t.Errorf("it says that it stays: %v", done)
+	}
+	if b.get() != 20.0 {
+		t.Errorf("it is %v", b.get())
 	}
 }
 

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::overview::setting;
 use super::{entries, joined};
 use crate::metrics::{
-    Action, COULD_NOT, Call, DisplaysConnectedRow, Metric, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
+    Action, Call, DisplaysConnectedRow, Metric, Missed, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
     Work, WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
 use crate::pages::{Button, Entry, Pick, Slide};
@@ -42,7 +42,7 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
         entry
             .pick(pick("Resolution", r.mode.clone(), sizes(&r.mode, &r.modes), set_mode))
             .pick(pick("Refresh rate", r.mode.clone(), rates(&r.mode, &r.modes), set_mode))
-            .pick(pick("Scale", format!("{}", r.scale), scales(&r), |display, scale| {
+            .pick(pick("Scale", format!("{}", r.scale), scales(&r.scales), |display, scale| {
                 Call::new(Action::DisplaysSetScale).with("display", display).with("scale", scale)
             }))
             .pick(pick(
@@ -89,27 +89,15 @@ fn rates(now: &str, modes: &str) -> Vec<Offered> {
 }
 
 /// The scales of a display, each with how much fits on it: as much as on one with so many pixels at 1×.
-fn scales(r: &DisplaysConnectedRow) -> Vec<Offered> {
-    let name = |scale: &str| match room(&r.mode, scale) {
-        Some((w, h)) => {
-            let (w, h) = if matches!(r.rotation.as_str(), "90" | "270") { (h, w) } else { (w, h) };
-            format!("{scale}× ({}{w} × {h})", if scale == "1" { "" } else { "like " })
+fn scales(all: &str) -> Vec<Offered> {
+    let offered = |one: &str| match one.split_once('=') {
+        Some((scale, size)) => {
+            let like = if scale == "1" { "" } else { "like " };
+            Offered::new(scale, format!("{scale}× ({like}{})", size_name(size)))
         }
-        None => format!("{scale}×"),
+        None => Offered::new(one, format!("{one}×")),
     };
-    r.scales.split(' ').map(|scale| Offered::new(scale, name(scale))).collect()
-}
-
-/// How large a mode is at a scale, in whole points. Hyprland takes scales in steps of 1/120 that leave no part
-/// of one, and what they are called has only two digits of them.
-fn room(mode: &str, scale: &str) -> Option<(u32, u32)> {
-    let (w, h) = halves(mode).0.split_once('x')?;
-    let [w, h] = [w, h].map(|side| side.parse::<u32>().ok().map(|side| side * 120));
-    let ((w, h), scale) = (w.zip(h)?, scale.parse::<f64>().ok()?);
-    let near = (scale * 120.0).round() as u32;
-    let steps = [near, near.saturating_sub(1), near + 1];
-    let step = steps.into_iter().find(|&step| step > 0 && w.is_multiple_of(step) && h.is_multiple_of(step))?;
-    Some((w / step, h / step))
+    all.split(' ').map(offered).collect()
 }
 
 /// What to call a display. Two of one model are told apart by where they are plugged in.
@@ -221,27 +209,18 @@ pub fn file_would_change(differs: &str) -> String {
     }
 }
 
-/// What atmosd says of settings of which it couldn't change some, with the names that they have on the pages. Of
-/// anything else that it says this is nothing.
-pub fn told_of_missed(said: &str) -> Option<String> {
-    let mut parts = said.split(COULD_NOT);
-    let mut told = parts.next()?.to_string();
-    let mut any = false;
-    for part in parts {
-        any = true;
-        let (names, reason) = part.split_once(": ")?;
-        let known = |name: &str| if name.starts_with('"') { name.to_string() } else { setting(name) };
-        let names: Vec<_> = names.split(", ").map(known).collect();
-        told += &format!("{COULD_NOT}{}: {reason}", which(&names));
-    }
-    any.then_some(told)
+/// What atmosd says of a change, and what of it couldn't be done, with the names that settings have on the pages.
+pub fn told_of_missed(said: &str, missed: &[Missed]) -> String {
+    let missed = missed.iter().map(|one| one.told(&which(&one.called(|metric| setting(metric.name())))));
+    let all: Vec<_> = std::iter::once(said.to_string()).filter(|said| !said.is_empty()).chain(missed).collect();
+    all.join(" ")
 }
 
 /// What went wrong with a change, if anything did: why it failed, or what of it couldn't be done.
 pub fn trouble(work: &Work) -> Option<String> {
     match work {
         Work::Failed(reason, _) => Some(reason.clone()),
-        Work::Partly(said) => told_of_missed(said).or_else(|| Some(said.clone())),
+        Work::Partly(said, missed) => Some(told_of_missed(said, missed)),
         Work::Busy | Work::Done(_) => None,
     }
 }

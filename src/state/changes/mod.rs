@@ -37,15 +37,9 @@ impl AppState {
             Action::HooksAdd => {
                 let (event, file) = (given("event").unwrap_or_default(), given("file").unwrap_or_default());
                 let name = file.rsplit('/').next().unwrap_or(file);
-                self.arrival.added = Some(Added {
-                    list: format!("list {}", Metric::HooksScripts.name()),
-                    name: pages::hook_title(name),
-                    key: Some(format!("{event}.d/{name}")),
-                    had: None,
-                    by: call.key(),
-                    new: true,
-                    until: None,
-                });
+                let key = Some(format!("{event}.d/{name}"));
+                self.arrival.added =
+                    Some(Added { key, ..Added::to(Metric::HooksScripts, pages::hook_title(name), call) });
             }
             _ => {}
         }

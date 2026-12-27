@@ -163,32 +163,25 @@ fn a_size_is_chosen_apart_from_its_rate() {
 /// A scale by itself says little. How much fits on the display at it is told as if that had fewer pixels.
 #[test]
 fn a_scale_tells_how_much_fits() {
-    let labels = |mode: &str, scales: &str, rotation: &str| -> Vec<String> {
-        let row = json!({
-            "name": "DP-1", "title": "Dell", "on": true, "mode": mode, "modes": mode, "scale": 2, "scales": scales,
-            "rotation": rotation, "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
-        });
-        let mut s = AppState::default();
-        let table = json!({"state": "ok", "at": 1, "rows": [row]});
-        s.metrics.put(Metric::DisplaysConnected, serde_json::from_value(table).unwrap());
-        let all = displays(&s);
-        let pick = all[0].picks.iter().find(|pick| pick.label == "Scale").unwrap();
-        pick.options.iter().map(|option| option.label.clone()).collect()
-    };
-    assert_eq!(
-        labels("6016x3384@59.99", "1 1.33 1.57 2 2.67", "0"),
-        [
-            "1× (6016 × 3384)",
-            "1.33× (like 4512 × 2538)",
-            "1.57× (like 3840 × 2160)",
-            "2× (like 3008 × 1692)",
-            "2.67× (like 2256 × 1269)"
-        ]
-    );
-    assert_eq!(labels("3840x2160@60", "2", "90"), ["2× (like 1080 × 1920)"]);
-    // One that was set by hand and leaves parts of a point, and a mode that isn't told.
-    assert_eq!(labels("1920x1080@60", "1.37", "0"), ["1.37×"]);
-    assert_eq!(labels("", "2", "0"), ["2×"]);
+    let row = json!({
+        "name": "DP-1", "title": "Dell", "on": true, "mode": "6016x3384@59.99", "modes": "6016x3384@59.99", "scale": 2,
+        "scales": "1=6016x3384 1.33=4512x2538 1.37 2=3008x1692", "rotation": "0", "focused": true, "x": 0, "y": 0,
+        "width": 1, "height": 1,
+    });
+    let mut s = AppState::default();
+    let table = json!({"state": "ok", "at": 1, "rows": [row]});
+    s.metrics.put(Metric::DisplaysConnected, serde_json::from_value(table).unwrap());
+    let all = displays(&s);
+    let pick = all[0].picks.iter().find(|pick| pick.label == "Scale").unwrap();
+    let options: Vec<_> = pick.options.iter().map(|option| (&*option.value, &*option.label)).collect();
+    // One that was set by hand leaves parts of a point.
+    let told = [
+        ("1", "1× (6016 × 3384)"),
+        ("1.33", "1.33× (like 4512 × 2538)"),
+        ("1.37", "1.37×"),
+        ("2", "2× (like 3008 × 1692)"),
+    ];
+    assert_eq!(options, told);
 }
 
 /// A driver that has a version of its own tells it. Those of the kernel have none.

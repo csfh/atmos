@@ -25,7 +25,7 @@ func init() {
 		if hyprLine(h, "env."+a.Text("name")) == "" {
 			return "", errors.New("this variable wasn't set in Atmos")
 		}
-		return "The variable is removed the next time you log in.", configure(h, "env."+a.Text("name"), "", func(*Host) bool { return true })
+		return "The variable is removed the next time you log in.", configure(h, "env."+a.Text("name"), "", nil)
 	}})
 	Offer(Action{Name: "environment.edit", Takes: []Column{TextColumn("name")}, Run: func(h *Host, a Args) (string, error) {
 		rows, err := environment(h)
@@ -78,7 +78,7 @@ func setEnvironment(h *Host, name, value string) error {
 	case strings.ContainsAny(value, "\n\r\x00"):
 		return About("value", errOneLine)
 	}
-	return configure(h, "env."+name, "hl.env("+luaText(name)+", "+luaText(value)+")", func(*Host) bool { return true })
+	return configure(h, "env."+name, "hl.env("+luaText(name)+", "+luaText(value)+")", nil)
 }
 
 func environment(h *Host) ([]Row, error) {
@@ -180,13 +180,21 @@ func setIn(h *Host) func(name, value string) string {
 	}
 }
 
-// Whose value is never shown: a window can be seen, shared and photographed.
+// SecretWithin and SecretLast are in the names of variables, or end them, whose value is never shown: a window can be
+// seen, shared and photographed. The window hides what is typed for one of them.
 var (
-	secretName = regexp.MustCompile(`(?i)(token|secret|passw|passphrase|api_?key|access_?key|credential|private|_(key|pass|pwd|pat|auth)$)`)
-	// An address with a password in it, as databases and proxies have.
-	secretValue = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
+	SecretWithin = []string{
+		"token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private",
+	}
+	SecretLast = []string{"_key", "_pass", "_pwd", "_pat", "_auth"}
 )
 
+// secretValue is an address with a password in it, as databases and proxies have.
+var secretValue = regexp.MustCompile(`://[^/\s:@]*:[^/\s@]+@`)
+
 func isSecret(name, value string) bool {
-	return value != "" && (secretName.MatchString(name) || secretValue.MatchString(value))
+	name = strings.ToLower(name)
+	named := slices.ContainsFunc(SecretWithin, func(part string) bool { return strings.Contains(name, part) }) ||
+		slices.ContainsFunc(SecretLast, func(end string) bool { return strings.HasSuffix(name, end) })
+	return value != "" && (named || secretValue.MatchString(value))
 }

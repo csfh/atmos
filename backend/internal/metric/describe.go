@@ -22,6 +22,9 @@ func (m Metric) describe() map[string]any {
 	}
 	if m.Kind == KindLevel {
 		out["min"], out["max"], out["step"] = m.Min, m.Max, m.Step
+		if m.Usual != nil {
+			out["usual"] = *m.Usual
+		}
 	}
 	if m.Trial {
 		out["trial"] = true

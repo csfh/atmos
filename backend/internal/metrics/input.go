@@ -12,7 +12,9 @@ import (
 )
 
 func init() {
-	Register(hyprLevel("input.sensitivity", "input.sensitivity", Factor, -1, 1, 0.05))
+	sensitivity := hyprLevel("input.sensitivity", "input.sensitivity", Factor, -1, 1, 0.05)
+	sensitivity.Usual = new(0.0)
+	Register(sensitivity)
 	Register(Choice{
 		Name: "input.acceleration", Options: []string{"default", "flat", "adaptive"}, On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
@@ -132,7 +134,7 @@ func init() {
 				return err
 			}
 			code := fmt.Sprintf(`hl.env("XCURSOR_SIZE", %q) hl.env("HYPRCURSOR_SIZE", %q)`, luaValue(size), luaValue(size))
-			if err := configure(h, "cursor.size", code, func(*Host) bool { return true }); err != nil {
+			if err := configure(h, "cursor.size", code, nil); err != nil {
 				return err
 			}
 			return h.Run("hyprctl", "setcursor", theme, luaValue(size))

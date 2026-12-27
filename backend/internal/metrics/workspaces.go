@@ -40,7 +40,7 @@ func init() {
 			if hyprLine(h, setting) == "" {
 				return "", Absent("Atmos has no rule for that workspace")
 			}
-			return "", configure(h, setting, "", func(*Host) bool { return true })
+			return "", configure(h, setting, "", nil)
 		},
 	})
 	Register(Toggle{
@@ -51,7 +51,7 @@ func init() {
 			if on {
 				code = `hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })`
 			}
-			return configure(h, "workspaces.swipe", code, func(*Host) bool { return true })
+			return configure(h, "workspaces.swipe", code, nil)
 		},
 	})
 	Register(hyprToggle("workspaces.back_and_forth", "binds.workspace_back_and_forth"))

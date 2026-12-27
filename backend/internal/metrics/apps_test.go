@@ -79,6 +79,25 @@ func TestAFlatpakAppIsUninstalledFromWhereItIs(t *testing.T) {
 }
 
 // A web app that is gone isn't opened by the next login either.
+// So is one that starts with the login: it is found wherever it is listed.
+func TestAFlatpakAppOfTheUserStartsAtLogin(t *testing.T) {
+	root := machine(t, "before")
+	h := metric.NewHost(root, time.Now())
+	folder := filepath.Join(root, h.Home(ownFlatpaks+"/applications"))
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(folder+"/org.x.Game.desktop", []byte("[Desktop Entry]\nType=Application\nName=Game\nExec=game\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Act("apps.set_startup", args{"id": "org.x.Game", "on": true}); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := h.Fresh().Text(h.Home(ownAutostart + "/org.x.Game.desktop")); err != nil || !strings.Contains(text, "Name=Game") {
+		t.Errorf("%q, %v", text, err)
+	}
+}
+
 func TestAnUninstalledWebAppDoesNotStartAtLogin(t *testing.T) {
 	root := machine(t, "before")
 	do := func(run func(*metric.Host, metric.Args) (string, error), args metric.Args) {

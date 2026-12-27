@@ -3,7 +3,7 @@
 use rune::TextEdit;
 
 use super::{Dialog, Overlay, Step, Target};
-use crate::metrics::Kind;
+use crate::metrics::{Kind, SECRET_LAST, SECRET_WITHIN};
 use crate::state::typed;
 use crate::state::{AppState, Lever};
 
@@ -68,23 +68,10 @@ impl Field {
     }
 }
 
-/// Whether a variable of this name may hold a password or key. atmosd hides the value of one by the same names.
+/// Whether a variable of this name may hold a password or key. atmosd never tells the value of one.
 pub(super) fn may_be_secret(name: &str) -> bool {
-    const WITHIN: [&str; 10] = [
-        "token",
-        "secret",
-        "passw",
-        "passphrase",
-        "apikey",
-        "api_key",
-        "accesskey",
-        "access_key",
-        "credential",
-        "private",
-    ];
-    const LAST: [&str; 5] = ["_key", "_pass", "_pwd", "_pat", "_auth"];
     let name = name.to_ascii_lowercase();
-    WITHIN.iter().any(|part| name.contains(part)) || LAST.iter().any(|end| name.ends_with(end))
+    SECRET_WITHIN.iter().any(|part| name.contains(part)) || SECRET_LAST.iter().any(|end| name.ends_with(end))
 }
 
 impl AppState {

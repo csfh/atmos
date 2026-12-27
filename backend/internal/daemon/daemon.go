@@ -175,7 +175,8 @@ func (d *Daemon) keepHistory(ctx context.Context) {
 	}
 }
 
-// watchOver ends a daemon that nobody could reach or that should be a newer one.
+// watchOver ends a daemon that nobody could reach or that should be a newer one. As long as it is neither, clients
+// hear that it is there, and so does systemd once the engine answers: one that hangs is started again.
 func (d *Daemon) watchOver(ctx context.Context, stop context.CancelCauseFunc, ln *net.UnixListener, socket string) {
 	program, _ := os.Stat(d.Program)
 	own, _ := os.Lstat(socket)
@@ -241,6 +242,8 @@ type session struct {
 	unwatch func()
 	// asked is closed once all that the client has asked for and that can be undone is over. It is the reader's, too.
 	asked <-chan struct{}
+	// turned is closed once all is over that it had undone or made again.
+	turned <-chan struct{}
 }
 
 func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
@@ -248,7 +251,7 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	s := &session{daemon: d, conn: conn, out: make(chan []byte, backlog), unwatch: func() {}}
 	none := make(chan struct{})
 	close(none)
-	s.asked = none
+	s.asked, s.turned = none, none
 	context.AfterFunc(ctx, func() { conn.Close() })
 	done := make(chan struct{})
 	go func() {

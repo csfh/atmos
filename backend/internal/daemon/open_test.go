@@ -103,3 +103,12 @@ func TestAnOpenPageHasItsCharts(t *testing.T) {
 	c.ask(t, `{"op":"metrics.set","key":"atmos.chart_span","value":"hour"}`)
 	charts("An hour ago")
 }
+
+// openPage opens a page and waits until a list of it is read.
+func (c *client) openPage(t *testing.T, page, list string) {
+	t.Helper()
+	c.ask(t, `{"op":"pages.open","key":"`+page+`"}`)
+	for is := map[string]any(nil); is == nil || is["reading"] != nil; {
+		is = item(c.event(t, "page"), list)
+	}
+}

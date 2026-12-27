@@ -10,6 +10,7 @@ mod history;
 mod hub;
 mod reading;
 mod scale;
+mod shortcut;
 mod telling;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ pub use call::{Call, Step};
 pub use generated::*;
 pub use history::{Chart, History};
 pub use hub::Hub;
+pub use shortcut::Shortcut;
 pub use reading::{Absence, Offered, Reading, State};
 pub use unit::{since, size, span, storage, whole};
 pub use value::Value;

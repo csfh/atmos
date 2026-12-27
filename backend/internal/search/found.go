@@ -21,11 +21,11 @@ type found struct {
 	thing   thing
 }
 
-// thing is something of this machine that has a name, such as a device or an app. Its place is the key of its row, on
-// the page of the list that it is in.
+// thing is something of this machine that has a name, such as a device or an app. Its row is the key of that, in
+// the list that it is in.
 type thing struct {
-	place string
-	name  string
+	row  string
+	name string
 	// look is what it is known by beside its name: "page", "app", "theme", "keys" or "all". Of is the file of an app's
 	// icon, the slug of a theme, or the keys of a shortcut in words.
 	look   string

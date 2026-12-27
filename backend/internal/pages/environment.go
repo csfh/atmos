@@ -10,7 +10,7 @@ var environmentPage = Page{
 	Sections: []Section{
 		{"Environment variables", []Item{
 			run("environment.set", "Add a variable", "Applies to programs you open from now on. Variables you set are listed first.", "Add").fields(field("name", "Name").example("EDITOR"), field("value", "Value").long().named().example("nvim")),
-			list(rows.Variables, "No variables", "environment.variables").find("variables").kept(),
+			list(rows.Variables, "No variables", "environment.variables").find("variables"),
 		}},
 	},
 }

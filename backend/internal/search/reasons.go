@@ -2,7 +2,6 @@ package search
 
 import (
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,7 +19,7 @@ func toldBy(page, query string) *view.Why {
 	query = telling(query)
 	var unsaid []string
 	for word := range strings.FieldsSeq(query) {
-		if len(marks(pageLabel(page), word, 3)) == 0 {
+		if !says(pageLabel(page), word, 3) {
 			unsaid = append(unsaid, word)
 		}
 	}
@@ -30,7 +29,7 @@ func toldBy(page, query string) *view.Why {
 	whole := pageAbout(page)
 	listed := strings.Split(strings.TrimSuffix(whole, "."), ", ")
 	has := func(part string) bool {
-		return slices.ContainsFunc(unsaid, func(word string) bool { return len(marks(part, word, 5)) > 0 })
+		return slices.ContainsFunc(unsaid, func(word string) bool { return says(part, word, 5) })
 	}
 	why := &view.Why{Sentence: whole}
 	for _, part := range listed {
@@ -73,7 +72,7 @@ func foundIn(f found, query string) *view.Why {
 	if !f.hasKey || f.isThing {
 		return nil
 	}
-	has := func(text, word string) bool { return len(marks(text, word, 5)) > 0 }
+	has := func(text, word string) bool { return says(text, word, 5) }
 	query = telling(query)
 	around := []string{f.name(), f.section, pageLabel(f.page)}
 	for word := range strings.FieldsSeq(query) {
@@ -95,69 +94,32 @@ func foundIn(f found, query string) *view.Why {
 func sentenceWith(sentence, word string) *view.Why {
 	sentence = strings.TrimSuffix(strings.TrimSpace(sentence), ".")
 	for part := range strings.SplitSeq(sentence, " ") {
-		if len(marks(part, word, 5)) > 0 {
+		if says(part, word, 5) {
 			return &view.Why{Sentence: sentence, Asked: word}
 		}
 	}
 	return nil
 }
 
-// marks are where the words of a query are in a name, as byte ranges from first to last: where a word starts with one,
-// or else in the middle of a word, if they have `least` letters. "wifi" is in "Wi-Fi" too.
-func marks(name, query string, least int) [][2]int {
+// says is whether a text says a word: it has one that starts so, or else has it in the middle of one, if it has `least`
+// letters. "wifi" is in "Wi-Fi" too.
+func says(text, word string, least int) bool {
 	// Of the same length, which ToLower may not be.
-	name = asciiLower(name)
-	find := func(asked string) ([2]int, bool) {
-		var all []int
-		for at := 0; ; {
-			i := strings.Index(name[at:], asked)
-			if i < 0 {
-				break
-			}
-			all = append(all, at+i)
-			at += i + len(asked)
+	text, word = asciiLower(text), strings.ToLower(word)
+	for at := 0; ; {
+		i := strings.Index(text[at:], word)
+		if i < 0 {
+			return runTogether(text, word)
 		}
-		startsWord := func(at int) bool {
-			before, _ := utf8.DecodeLastRuneInString(name[:at])
-			return at == 0 || !(unicode.IsLetter(before) || unicode.IsNumber(before))
+		at += i
+		if len(word) >= least || !endsInLetter(text[:at]) {
+			return true
 		}
-		for _, at := range all {
-			if startsWord(at) {
-				return [2]int{at, at + len(asked)}, true
-			}
-		}
-		if len(all) > 0 && len(asked) >= least {
-			return [2]int{all[0], all[0] + len(asked)}, true
-		}
-		return runTogether(name, asked)
+		at += len(word)
 	}
-	var found [][2]int
-	for asked := range strings.FieldsSeq(strings.ToLower(query)) {
-		if mark, ok := find(asked); ok {
-			found = append(found, mark)
-		}
-	}
-	sort.Slice(found, func(i, j int) bool {
-		if found[i][0] != found[j][0] {
-			return found[i][0] < found[j][0]
-		}
-		return found[i][1] < found[j][1]
-	})
-	return mergeMarks(found)
 }
 
-// mergeMarks joins the marks that meet or overlap.
-func mergeMarks(sorted [][2]int) [][2]int {
-	var out [][2]int
-	for _, mark := range sorted {
-		if n := len(out); n > 0 && mark[0] <= out[n-1][1] {
-			out[n-1][1] = max(out[n-1][1], mark[1])
-			continue
-		}
-		out = append(out, mark)
-	}
-	return out
-}
+func isLetter(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }
 
 // asciiLower is a text with its capital letters made small, and nothing else changed.
 func asciiLower(text string) string {
@@ -170,40 +132,35 @@ func asciiLower(text string) string {
 	return string(b)
 }
 
-// runTogether is where a name has asked from the start of a word on, but for the spaces and signs in between.
-func runTogether(name, asked string) ([2]int, bool) {
+// runTogether is whether a text has asked from the start of a word on, but for the spaces and signs in between.
+func runTogether(text, asked string) bool {
 	// Less than this is no word that goes on in the next.
 	if utf8.RuneCountInString(asked) < 3 {
-		return [2]int{}, false
+		return false
 	}
-	isLetter := func(c rune) bool { return unicode.IsLetter(c) || unicode.IsNumber(c) }
-	for from, c := range name {
-		if !isLetter(c) || from > 0 && lastRuneIsLetter(name[:from], isLetter) {
-			continue
-		}
-		end, ok := matchRun(name[from:], asked, isLetter)
-		if ok {
-			return [2]int{from, from + end}, true
+	for from, c := range text {
+		if isLetter(c) && !endsInLetter(text[:from]) && matchRun(text[from:], asked) {
+			return true
 		}
 	}
-	return [2]int{}, false
+	return false
 }
 
-// matchRun is where the letters of a name, skipping what is not a letter, spell asked, and where that ends.
-func matchRun(name, asked string, isLetter func(rune) bool) (int, bool) {
-	end, at := 0, 0
+// matchRun is whether the letters of a text, skipping what is not a letter, spell asked.
+func matchRun(text, asked string) bool {
+	at := 0
 	for _, want := range asked {
-		c, next, ok := nextLetter(name, at, isLetter)
+		c, next, ok := nextLetter(text, at)
 		if !ok || c != want {
-			return 0, false
+			return false
 		}
-		at, end = next, next
+		at = next
 	}
-	return end, true
+	return true
 }
 
 // nextLetter is the first letter of a name from this place on, and where it ends.
-func nextLetter(name string, at int, isLetter func(rune) bool) (rune, int, bool) {
+func nextLetter(name string, at int) (rune, int, bool) {
 	for at < len(name) {
 		c, size := utf8.DecodeRuneInString(name[at:])
 		at += size
@@ -214,8 +171,8 @@ func nextLetter(name string, at int, isLetter func(rune) bool) (rune, int, bool)
 	return 0, at, false
 }
 
-// lastRuneIsLetter is whether a text ends with a letter.
-func lastRuneIsLetter(text string, isLetter func(rune) bool) bool {
+// endsInLetter is whether a text does.
+func endsInLetter(text string) bool {
 	c, _ := utf8.DecodeLastRuneInString(text)
 	return isLetter(c)
 }

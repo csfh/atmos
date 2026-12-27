@@ -73,12 +73,3 @@ func rowsWhole(ranked []rowRank) []int {
 	}
 	return out
 }
-
-// pickRows are the rows at these indexes, in the order of the indexes.
-func pickRows(all []view.Entry, indexes []int) []view.Entry {
-	out := make([]view.Entry, 0, len(indexes))
-	for _, i := range indexes {
-		out = append(out, all[i])
-	}
-	return out
-}

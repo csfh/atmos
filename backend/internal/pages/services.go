@@ -11,11 +11,11 @@ var servicesPage = Page{
 		{"Your services", []Item{
 			// Most have none, and nothing else would say why.
 			note("Most services without a switch start when something needs them."),
-			list(rows.UserServices, "No services", "services.user").find("your services").holds("services").orders("Status", "Service", "Starts at login").valuesAndSwitches("Service", "Status", "Starts at login").kept(),
+			list(rows.UserServices, "No services", "services.user").find("your services").holds("services").orders("Status", "Service", "Starts at login").valuesAndSwitches("Service", "Status", "Starts at login"),
 		}},
 		{"System services", []Item{
 			note("Changes ask for your password. Most services without a switch start when something needs them."),
-			list(rows.SystemServices, "No services", "services.system").find("system services").orders("Status", "Service", "Starts at boot").valuesAndSwitches("Service", "Status", "Starts at boot").kept(),
+			list(rows.SystemServices, "No services", "services.system").find("system services").orders("Status", "Service", "Starts at boot").valuesAndSwitches("Service", "Status", "Starts at boot"),
 		}},
 	},
 }

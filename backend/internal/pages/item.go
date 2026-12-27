@@ -46,9 +46,6 @@ func draw(what drawing, metrics ...string) Item {
 	return Item{kind: view.Drawing, drawing: what, metrics: metrics}
 }
 
-// own is the list of the shortcuts that a window has itself, which nobody but it knows.
-func own() Item { return Item{kind: view.Own} }
-
 // metric is what a setting or a chart is of, or the table of a list. It is empty for all else.
 func (i Item) metric() string {
 	if len(i.metrics) == 0 || i.kind == view.Drawing {

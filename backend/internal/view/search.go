@@ -7,6 +7,8 @@ type Result struct {
 	Label string `json:"label"`
 	// Kind is "page", "setting", "thing", "service" or "shortcut".
 	Kind string `json:"kind"`
+	// Group is the heading that it is listed under, with the others of its kind.
+	Group string `json:"group"`
 	// Page is the slug of the page it is on, and Section the title of the section it is in, if it has one.
 	Page    string `json:"page"`
 	Section string `json:"section,omitempty"`
@@ -15,9 +17,7 @@ type Result struct {
 	// Mark is what it is known by beside its name: an app by its icon, a theme by its slug, or else the page it is on
 	// by none, which is the icon of the page.
 	Mark *Mark `json:"mark,omitempty"`
-	// Marks are the byte ranges of Label that the search was for, so that they can stand out.
-	Marks [][2]int `json:"marks,omitempty"`
-	// Keys is what a shortcut does, in words: "Super + Q or Super + Shift + Q".
+	// Keys are those of a shortcut, in words: "Super + Q or Super + Shift + Q".
 	Keys string `json:"keys,omitempty"`
 	// Colors are those of a theme, so that its result is drawn in them as its card is.
 	Colors *Colors `json:"colors,omitempty"`

@@ -77,8 +77,7 @@ func pageNamed(slug string) (pages.Page, error) {
 	return page, nil
 }
 
-// openPage sends the client all of a page, and then what is new about it, in place of the one that it had open. Names
-// are pages that may be next.
+// openPage sends the client all of a page, and then what is new about it, in place of the one that it had open.
 func (s *session) openPage(_ context.Context, req protocol.Request) {
 	page, err := pageNamed(req.Key)
 	if err != nil {
@@ -88,12 +87,12 @@ func (s *session) openPage(_ context.Context, req protocol.Request) {
 	next, err := live.Open(s.daemon.engine, s.daemon.Store, page, s.daemon.home(), live.To{
 		Page:   func(u view.Update) { s.send(protocol.Event{Event: "page", Result: u}) },
 		Charts: func(all []view.Plot) { s.send(protocol.Event{Event: "charts", Result: all}) },
+		Sought: func(f view.Sought) { s.send(protocol.Event{Event: "sought", Result: f}) },
 	})
 	if err != nil {
 		s.refuse(req, err)
 		return
 	}
-	s.readAhead(req.Names)
 	// The next one is open before this is closed, so that what is on both is still known.
 	if had := s.open.page.Swap(next); had != nil {
 		had.Close()
@@ -109,9 +108,9 @@ func (s *session) closeAll(_ context.Context, req protocol.Request) {
 }
 
 // readAhead reads the pages with these names, one of which is likely to be opened next.
-func (s *session) readAhead(names []string) {
+func (s *session) readAhead(_ context.Context, req protocol.Request) {
 	var next []pages.Page
-	for _, name := range names {
+	for _, name := range req.Names {
 		if page, ok := pages.Named(name); ok {
 			next = append(next, page)
 		}
@@ -119,6 +118,7 @@ func (s *session) readAhead(names []string) {
 	if len(next) > 0 {
 		go live.Ahead(s.daemon.engine, next)
 	}
+	s.send(protocol.OK(req.ID, nil))
 }
 
 // openFrame sends the client what is around its pages, and again whenever that changes.

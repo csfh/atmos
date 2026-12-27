@@ -8,11 +8,11 @@ import (
 	"github.com/csfh/atmos/backend/internal/view"
 )
 
-// sought are the rows of one or of several lists that have every word of a query, as the search of a list finds them.
+// sought are the rows that have every word of a query, by their places among all of one or of several lists.
 // Shortcuts are found by their keys, the ones with just these first: when the keys are whole, or the query is only keys,
 // nothing else is. If none has every word, those that do but for a typo, and if none of those, those whose title is
 // nearly called that.
-func sought(all []view.Entry, query string) []view.Entry {
+func sought(all []view.Entry, query string) []int {
 	chord, isChord := chordOfRows(all, query)
 	var begun []rowRank
 	if isChord {
@@ -20,7 +20,7 @@ func sought(all []view.Entry, query string) []view.Entry {
 	}
 	whole := rowsWhole(begun)
 	if len(whole) > 0 || len(begun) == 0 && isChord && (chord.IsSure() || onlyKeys(query)) {
-		return pickRows(all, whole)
+		return whole
 	}
 	// What is half typed may become a key or a word.
 	found := make([]int, 0, len(begun))
@@ -33,11 +33,11 @@ func sought(all []view.Entry, query string) []view.Entry {
 		}
 	}
 	if len(found) > 0 || query == "" {
-		return pickRows(all, found)
+		return found
 	}
 	if single, ok := entering.SingleKey(query); ok {
 		if byKey := rowsByKeys(all, single); len(byKey) > 0 {
-			return pickRows(all, indexesOf(byKey))
+			return indexesOf(byKey)
 		}
 	}
 	return nearRows(all, query)
@@ -53,19 +53,19 @@ func indexesOf(ranked []rowRank) []int {
 }
 
 // nearRows are the rows that nearly have the query, as a typo would have it, or else those whose title resembles it.
-func nearRows(all []view.Entry, query string) []view.Entry {
-	var near []view.Entry
-	for _, row := range all {
+func nearRows(all []view.Entry, query string) []int {
+	var near []int
+	for i, row := range all {
 		if nearly(soughtText(row), query) {
-			near = append(near, row)
+			near = append(near, i)
 		}
 	}
 	if len(near) > 0 {
 		return near
 	}
-	for _, row := range all {
+	for i, row := range all {
 		if resembles(row.Title, query) {
-			near = append(near, row)
+			near = append(near, i)
 		}
 	}
 	return near

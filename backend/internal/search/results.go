@@ -1,12 +1,14 @@
 package search
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/csfh/atmos/backend/internal/machine"
+	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/pages"
 	"github.com/csfh/atmos/backend/internal/view"
 	"github.com/csfh/atmos/backend/internal/words"
@@ -16,13 +18,34 @@ import (
 // the things of this machine that have its name. It is every page and setting, and every thing, that a client needs to
 // draw a result without knowing anything of its own. Needs says what to read before it is asked.
 func Find(m machine.Machine, query string) view.Found {
-	found := results(m, query)
-	out := view.Found{Query: query, Results: make([]view.Result, 0, len(found))}
-	for _, f := range found {
-		out.Results = append(out.Results, result(m, f, query))
+	out := view.Found{Query: query, Results: []view.Result{}}
+	if strings.TrimSpace(query) == "" {
+		return out
 	}
-	if len(found) == 0 && strings.TrimSpace(query) != "" {
+	settings, count := 0, 0
+	for _, f := range results(m, query) {
+		out.Results = append(out.Results, result(m, f, query))
+		if f.kind() == "setting" {
+			settings++
+		}
+		if !f.isAll() {
+			count++
+		}
+	}
+	if !onlyKeys(query) {
+		out.Asked = telling(query)
+	}
+	switch {
+	case len(out.Results) == 0:
 		out.None, out.Free = nothingFound(m, query)
+		out.Says = out.None
+		// What there is on this machine is mostly there in a moment.
+		out.Reading = slices.ContainsFunc(Metrics, func(name string) bool { return m.State(name) == metric.Pending })
+	case settings == most:
+		out.Says = fmt.Sprintf("The %d best matches", count)
+		out.More = fmt.Sprintf("These are the %d best matches. Type more to narrow them down.", most)
+	default:
+		out.Says = counted(count)
 	}
 	return out
 }
@@ -147,7 +170,7 @@ func missingHere(m machine.Machine, f found) string {
 func putMissingLast(m machine.Machine, list []found, query string) []found {
 	asked := strings.Fields(telling(query))
 	called := func(f found) bool {
-		return allWords(asked, func(w string) bool { return len(marks(f.name(), w, math.MaxInt)) > 0 })
+		return allWords(asked, func(w string) bool { return says(f.name(), w, math.MaxInt) })
 	}
 	isSetting := func(f found) bool { return f.hasKey && !f.isThing }
 	var missing, there []found
@@ -222,10 +245,10 @@ func joinFound(lists ...[]found) []found {
 
 // result is a found thing as the window draws it: what it is called, what it is, and where it leads.
 func result(m machine.Machine, f found, query string) view.Result {
-	r := view.Result{Label: f.name(), Kind: f.kind(), Page: f.page, Section: f.section}
+	r := view.Result{Label: f.name(), Kind: f.kind(), Group: groupOf(f.kind()), Page: f.page, Section: f.section}
 	r.Place = view.Place{Page: f.page, Key: f.key}
 	if f.isThing {
-		r.Place.Entry = f.thing.place
+		r.Place.Entry = f.thing.row
 	}
 	if f.isPage() {
 		r.Place = view.Place{Page: f.page}
@@ -242,14 +265,41 @@ func result(m machine.Machine, f found, query string) view.Result {
 		r.Mark = view.OnPage(f.page)
 	}
 	if f.isThing && f.thing.look == "keys" {
-		r.Keys = f.thing.of
+		r.Keys = keysSaid(f)
 	}
 	r.Colors = themeColors(f)
-	r.Marks = markedName(f, query)
 	r.Why = whyFound(f, query)
 	r.Missing = missingHere(m, f)
 	r.Buttons = buttonsOf(m, f)
 	return r
+}
+
+// groupOf is the heading that results of a kind are listed under.
+func groupOf(kind string) string {
+	return map[string]string{
+		"page": "Pages", "setting": "Settings", "thing": "On this machine", "shortcut": "Keyboard shortcuts", "service": "Services",
+	}[kind]
+}
+
+// counted is how much was found.
+func counted(count int) string {
+	if count == 1 {
+		return "1 result"
+	}
+	return fmt.Sprintf("%d results", count)
+}
+
+// keysSaid are the keys of a shortcut, as they are said beside its name.
+func keysSaid(f found) string {
+	keys := f.thing.of
+	// By itself it could be anything: that of "Volume up" is called the same.
+	if !strings.Contains(keys, " + ") && !strings.Contains(keys, " or ") {
+		keys += " key"
+	}
+	if home, ok := inWindow(); ok && home.key == f.key {
+		keys += " in Atmos"
+	}
+	return keys
 }
 
 // themeColors are the colors of a theme that a result is drawn in, as its card is. Nothing else has them.
@@ -259,18 +309,6 @@ func themeColors(f found) *view.Colors {
 	}
 	colors := f.thing.colors
 	return &colors
-}
-
-// markedName is where what was typed is in the name of a found thing, page or setting, as byte ranges.
-func markedName(f found, query string) [][2]int {
-	if f.isAll() {
-		return nil
-	}
-	whole := strings.Contains(strings.ToLower(f.name()), strings.ToLower(strings.TrimSpace(query)))
-	if whole {
-		return marks(f.name(), query, 3)
-	}
-	return marks(f.name(), telling(query), 3)
 }
 
 // whyFound is why a page or a setting was found when its name doesn't say so. Things are found by their names.

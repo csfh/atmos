@@ -1099,7 +1099,9 @@ mm [bar.clock_side]
   list: {"none":"No shortcuts","find":"all shortcuts","holds":"desktop shortcuts"}
   rows: 4
 # Atmos shortcuts
-- own list own
+- list list window
+  list: {"along":"list keys.shortcuts"}
+  rows: 17
 == monitor
 # Current usage
 - drawing draw vitals

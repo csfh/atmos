@@ -20,6 +20,7 @@ var sent = []reflect.Type{
 	reflect.TypeFor[view.Frame](),
 	reflect.TypeFor[view.Outcome](),
 	reflect.TypeFor[view.Found](),
+	reflect.TypeFor[view.Sought](),
 	reflect.TypeFor[view.Plot](),
 	reflect.TypeFor[entering.Result](),
 	reflect.TypeFor[drawings.Busy](),
@@ -39,7 +40,7 @@ var sent = []reflect.Type{
 var kinds = map[reflect.Type][]string{
 	reflect.TypeFor[view.Kind](): {
 		string(view.Setting), string(view.Reading), string(view.Press), string(view.List), string(view.Link),
-		string(view.Note), string(view.Chart), string(view.Drawing), string(view.Own),
+		string(view.Note), string(view.Chart), string(view.Drawing),
 	},
 }
 
@@ -62,7 +63,7 @@ func viewSource() string {
 	f.put("")
 	f.put("use std::collections::BTreeMap;")
 	f.put("")
-	f.put("use serde::Deserialize;")
+	f.put("use serde::{Deserialize, Serialize};")
 	f.put("use serde_json::Value as Json;")
 	f.put("")
 	f.put("use super::or_none;")
@@ -79,7 +80,7 @@ func viewSource() string {
 // words writes a type that is one of a few words.
 func (f *file) words(t reflect.Type, words []string) {
 	f.put("")
-	f.put("#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]")
+	f.put("#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]")
 	f.put("#[serde(rename_all = \"lowercase\")]")
 	f.put("pub enum %s {", nameOf(t))
 	f.put("    #[default]")
@@ -92,7 +93,7 @@ func (f *file) words(t reflect.Type, words []string) {
 // shape writes a type with fields.
 func (f *file) shape(t reflect.Type) {
 	f.put("")
-	f.put("#[derive(Clone, PartialEq, Debug, Default, Deserialize)]")
+	f.put("#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]")
 	f.put("#[serde(default)]")
 	f.put("pub struct %s {", nameOf(t))
 	for _, field := range fields(t) {

@@ -11,5 +11,6 @@ type File struct {
 var Files = []File{
 	{"../crates/metrics/src/generated.rs", metricsSource},
 	{"../crates/metrics/src/hub.rs", hubsSource},
+	{"../crates/metrics/src/shortcut.rs", shortcutsSource},
 	{"../crates/metrics/src/view.rs", viewSource},
 }

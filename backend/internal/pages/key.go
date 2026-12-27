@@ -4,9 +4,6 @@ import (
 	"github.com/csfh/atmos/backend/internal/view"
 )
 
-// ownList is the key of the list of the window's own shortcuts, which no table has.
-const ownList = "list own"
-
 // listKey is the key of the list that shows this table, on every page that has it.
 func listKey(table string) string { return "list " + table }
 
@@ -19,9 +16,7 @@ func (i Item) key() string {
 	case view.Press:
 		return i.run.call().Key
 	case view.List:
-		return listKey(i.metrics[0])
-	case view.Own:
-		return ownList
+		return listKey(i.list.table(i.metrics))
 	case view.Link:
 		return "open-" + i.page
 	case view.Note:

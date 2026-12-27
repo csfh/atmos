@@ -52,8 +52,11 @@ type named struct {
 // names are all the things of this machine that have a name, from the rows of their tables as they are now.
 func names(m machine.Machine) []named {
 	var out []named
-	for _, table := range Metrics {
+	for _, table := range append(slices.Clone(Metrics), "") {
 		home, ok := homeOf(table)
+		if table == "" {
+			home, ok = inWindow()
+		}
 		if !ok {
 			continue
 		}
@@ -66,6 +69,13 @@ func names(m machine.Machine) []named {
 	return out
 }
 
+// inWindow is where the shortcuts are that work in the window, which no table has.
+func inWindow() (found, bool) {
+	return findItem([]string{"keybindings"}, func(it pages.Item) bool {
+		return it.Kind() == view.List && len(it.Metrics()) == 0
+	})
+}
+
 // namedThings are what a table has names for, as things. Its home is the page and list that has its rows.
 func namedThings(m machine.Machine, table string, home found) []thing {
 	if table == "appearance.themes" {
@@ -76,7 +86,7 @@ func namedThings(m machine.Machine, table string, home found) []thing {
 				Dark: row.Flag("dark"), Accent: row.Text("accent"),
 				Background: row.Text("background"), Foreground: row.Text("foreground"),
 			}
-			out = append(out, thing{place: "theme-" + slug, name: row.Text("name"), look: "theme", of: slug, colors: colors})
+			out = append(out, thing{row: "theme-" + slug, name: row.Text("name"), look: "theme", of: slug, colors: colors})
 		}
 		return out
 	}
@@ -94,7 +104,7 @@ func namedThings(m machine.Machine, table string, home found) []thing {
 // thingOf is a row of a list as a thing: by its app's icon when it has one, by its keys on the shortcuts page, and
 // otherwise by the page.
 func thingOf(home found, entry view.Entry) thing {
-	t := thing{place: home.key + " " + entry.Key, name: entry.Title, look: "page"}
+	t := thing{row: entry.Key, name: entry.Title, look: "page"}
 	switch {
 	case entry.Mark != nil && entry.Mark.Kind == "app" && entry.Mark.Of != "":
 		t.look, t.of = "app", entry.Mark.Of
@@ -136,6 +146,11 @@ func homeOf(metric string) (found, bool) {
 
 // findHome is the first item of the pages in this order that shows the metric, and that the test takes.
 func findHome(order []string, metric string, test func(pages.Item) bool) (found, bool) {
+	return findItem(order, func(it pages.Item) bool { return slices.Contains(it.Metrics(), metric) && test(it) })
+}
+
+// findItem is the first item of the pages in this order that the test takes.
+func findItem(order []string, test func(pages.Item) bool) (found, bool) {
 	for _, slug := range order {
 		for _, p := range pages.All {
 			if p.Slug != slug {
@@ -143,7 +158,7 @@ func findHome(order []string, metric string, test func(pages.Item) bool) (found,
 			}
 			for _, section := range p.Sections {
 				for _, it := range section.Items {
-					if slices.Contains(it.Metrics(), metric) && test(it) {
+					if test(it) {
 						return found{page: slug, key: placeKey(it), hasKey: true, label: p.Label, section: section.Title}, true
 					}
 				}
@@ -415,6 +430,6 @@ func showAll(m machine.Machine, query string, best []found, last found, left int
 	}
 	f := last
 	f.isThing = true
-	f.thing = thing{place: last.key + " show all", name: "Show all " + strconv.Itoa(count), look: "all"}
+	f.thing = thing{row: "show all", name: "Show all " + strconv.Itoa(count), look: "all"}
 	return f, true
 }

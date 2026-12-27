@@ -11,7 +11,10 @@ import (
 // only once the shortcuts were read, as that is what tells. Otherwise nothing matches the query.
 func nothingFound(m machine.Machine, query string) (none string, free bool) {
 	if keys, ok := entering.OnlyKeys(query); ok && m.Read("keys.shortcuts") {
-		return "No desktop shortcut uses " + keys, true
+		return unused(keys), true
 	}
 	return "Nothing matches “" + strings.TrimSpace(query) + "”", false
 }
+
+// unused says that keys are free.
+func unused(keys string) string { return "No desktop shortcut uses " + keys }

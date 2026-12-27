@@ -19,7 +19,9 @@ type Page struct {
 
 	telling sync.Mutex // for what was sent, so that one update is after the other
 	sent    view.Page
-	recent  []*recent
+	// sought is what is searched for in its lists, by their keys, with what was found last.
+	sought map[string]view.Sought
+	recent []*recent
 	// charts is nil for a page that has none.
 	charts *history
 }
@@ -28,11 +30,12 @@ type Page struct {
 type To struct {
 	Page   func(view.Update)
 	Charts func([]view.Plot)
+	Sought func(view.Sought)
 }
 
 // Open sends all of a page, and then what is new about it until it is closed. Paths on it are written from this home.
 func Open(engine *metric.Engine, store *metric.Store, page pages.Page, home string, to To) (*Page, error) {
-	p := &Page{page: page, to: to}
+	p := &Page{page: page, to: to, sought: map[string]view.Sought{}}
 	for _, name := range page.Recent() {
 		p.recent = append(p.recent, &recent{name: name, store: store})
 	}
@@ -80,5 +83,8 @@ func (p *Page) Tell() {
 	if update, any := now.Since(p.sent); any {
 		p.sent = now
 		p.to.Page(update)
+		for list, had := range p.sought {
+			p.seek(list, had.Query)
+		}
 	}
 }

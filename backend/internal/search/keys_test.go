@@ -35,10 +35,10 @@ func shortcutRows() []view.Entry {
 }
 
 // rowTitles are the titles of rows, in their order.
-func rowTitles(rows []view.Entry) []string {
+func rowTitles(rows []view.Entry, at []int) []string {
 	out := []string{}
-	for _, row := range rows {
-		out = append(out, row.Title)
+	for _, i := range at {
+		out = append(out, rows[i].Title)
 	}
 	return out
 }
@@ -46,7 +46,7 @@ func rowTitles(rows []view.Entry) []string {
 // TestAShortcutIsFoundByItsKeys is the search of the list of shortcuts by the keys that were typed.
 func TestAShortcutIsFoundByItsKeys(t *testing.T) {
 	rows := shortcutRows()
-	found := func(query string) []string { return rowTitles(sought(rows, query)) }
+	found := func(query string) []string { return rowTitles(rows, sought(rows, query)) }
 	full := []string{"Full screen", "Tiled full screen"}
 	for _, query := range []string{"super f", "super+f", "super + f", "win-f", "f super", "meta f"} {
 		if got := found(query); !slices.Equal(got, full) {

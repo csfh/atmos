@@ -19,7 +19,9 @@ func (i Item) showList(m machine.Machine, out *view.Item) {
 		out.Reading = true
 		return
 	}
-	out.Remark = words.ListRemark(m.Reading(i.metric()))
+	if table := i.metric(); table != "" {
+		out.Remark = words.ListRemark(m.Reading(table))
+	}
 	out.Rows = i.list.rows(m)
 	rows.Finish(out.Rows)
 	for _, e := range out.Rows {

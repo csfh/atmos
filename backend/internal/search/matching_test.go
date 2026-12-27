@@ -7,33 +7,28 @@ import (
 	"github.com/csfh/atmos/backend/internal/view"
 )
 
-func TestWhatWasTypedIsMarked(t *testing.T) {
+func TestATextSaysAWord(t *testing.T) {
 	for _, c := range []struct {
-		name, query string
-		want        [][2]int
+		text, word string
+		want       bool
 	}{
-		{"Night light", "LIGHT", [][2]int{{6, 11}}},
-		{"Night light", "li ni", [][2]int{{0, 2}, {6, 8}}},
-		// The start of a word before the middle of one.
-		{"Keypad pad", "pad", [][2]int{{7, 10}}},
-		{"Bluetooth", "tooth", [][2]int{{4, 9}}},
-		{"Bluetooth", "blue bluet", [][2]int{{0, 5}}},
-		{"Displays", "s", nil},
-		{"Processor", "cpu", nil},
-		{"Processor", " ", nil},
-		{"Größe", "öß", [][2]int{{2, 6}}},
-		{"1.2-1 · 23 KB", "1.2-1", [][2]int{{0, 5}}},
-		{"Wi-Fi", "wi-fi", [][2]int{{0, 5}}},
-		{"Wi-Fi", "wifi", [][2]int{{0, 5}}},
-		{"Known Wi-Fi", "wif", [][2]int{{6, 10}}},
-		{"Audio Mute", "audiomute", [][2]int{{0, 10}}},
-		{"Größe 2", "größe2", [][2]int{{0, 9}}},
-		{"Bluetooth", "to", nil},
-		// A part of a word that isn't there is no reason to be found.
-		{"package-177", "1.2-1 age", [][2]int{{4, 7}}},
+		{"Night light", "LIGHT", true},
+		{"Bluetooth", "tooth", true},
+		{"Bluetooth", "to", false},
+		{"Displays", "s", false},
+		{"Settings of sound", "s", true},
+		{"Processor", "cpu", false},
+		{"Größe", "öß", true},
+		{"1.2-1 · 23 KB", "1.2-1", true},
+		{"Wi-Fi", "wi-fi", true},
+		{"Wi-Fi", "wifi", true},
+		{"Known Wi-Fi", "wif", true},
+		{"Audio Mute", "audiomute", true},
+		{"Größe 2", "größe2", true},
+		{"package-177", "age", true},
 	} {
-		if got := marks(c.name, c.query, 3); !slices.Equal(got, c.want) {
-			t.Errorf("%s in %s: marked %v, want %v", c.query, c.name, got, c.want)
+		if got := says(c.text, c.word, 3); got != c.want {
+			t.Errorf("%s says %s: %v", c.text, c.word, got)
 		}
 	}
 }
@@ -55,13 +50,6 @@ func TestWhatOnlyAsksIsNotMarked(t *testing.T) {
 	// Nor is a result explained by it.
 	if got := toldBy("bar", "where is the clock?"); got == nil || got.Part != "Its clock" {
 		t.Errorf("told by the bar is %v, want its clock", got)
-	}
-	marked := func(name, query string) [][2]int { return marks(name, telling(query), 3) }
-	if got := marked("Restart the bar and dock", "how do i change my wallpaper"); len(got) != 0 {
-		t.Errorf("restart is marked %v", got)
-	}
-	if got := marked("Add a wallpaper", "how do i change my wallpaper"); !slices.Equal(got, [][2]int{{6, 15}}) {
-		t.Errorf("add a wallpaper is marked %v", got)
 	}
 }
 
@@ -139,11 +127,7 @@ func TestAListFindsWhatIsNearlyCalledThat(t *testing.T) {
 		{Title: "Files", Detail: view.Details("Shows folders")},
 	}
 	titles := func(query string) []string {
-		var out []string
-		for _, row := range sought(rows, query) {
-			out = append(out, row.Title)
-		}
-		return out
+		return rowTitles(rows, sought(rows, query))
 	}
 	for _, c := range []struct {
 		query string

@@ -3,10 +3,8 @@ package daemon
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"github.com/csfh/atmos/backend/internal/live"
-	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
 	"github.com/csfh/atmos/backend/internal/search"
@@ -54,72 +52,69 @@ func (s *session) closeSearch(_ context.Context, req protocol.Request) {
 	s.send(protocol.OK(req.ID, nil))
 }
 
-// menuAsk is what search.options is asked: the query, and for a menu of a list row, which pick of the row. A plain text
-// is only the query.
-type menuAsk struct {
-	query, pick string
+// seekInList searches a list of the page that is open, and again whenever its rows are others. The key is that of the
+// list, and the value what is typed. Without that the search is over.
+func (s *session) seekInList(_ context.Context, req protocol.Request) {
+	query, ok := req.Value.(string)
+	page := s.open.page.Load()
+	if !ok && req.Value != nil || page == nil {
+		s.refuse(req, metric.Misasked(errors.New("a list is searched for a text while its page is open")))
+		return
+	}
+	page.Seek(req.Key, query)
+	s.send(protocol.OK(req.ID, nil))
 }
 
-// askOfMenu reads the value of search.options: nothing, a text, or an object with "query" and "pick".
-func askOfMenu(value any) (menuAsk, error) {
+// menuAsk is what search.options is asked: the query, and for the menu of a row, which row of the list it is and what
+// the menu is called. A plain text is only the query.
+type menuAsk struct {
+	query, entry, pick string
+}
+
+// askOfMenu reads the value of search.options: nothing, a text, or an object with "query", "entry" and "pick".
+func askOfMenu(value any) (ask menuAsk, err error) {
 	switch v := value.(type) {
 	case nil:
-		return menuAsk{}, nil
+		return ask, nil
 	case string:
 		return menuAsk{query: v}, nil
 	case map[string]any:
-		query, qok := v["query"].(string)
-		pick, pok := v["pick"].(string)
-		if (v["query"] != nil && !qok) || (v["pick"] != nil && !pok) {
-			return menuAsk{}, errors.New("the query and the pick are texts")
+		for name, into := range map[string]*string{"query": &ask.query, "entry": &ask.entry, "pick": &ask.pick} {
+			text, ok := v[name].(string)
+			if v[name] != nil && !ok {
+				return ask, errors.New("the " + name + " is a text")
+			}
+			*into = text
 		}
-		return menuAsk{query, pick}, nil
+		return ask, nil
 	}
-	return menuAsk{}, errors.New("search.options takes the query as a text, or an object with query and pick")
+	return ask, errors.New("search.options takes the query as a text, or an object with query, entry and pick")
 }
 
-// searchOptions answers with the options of a menu that a query finds. The key is a choice setting, whose menu is the
-// setting's own, or the place of a row of a list, whose menu is a pick of that row, named by "pick". Without a query,
-// all of them.
+// searchOptions answers with the options of a menu that a query finds, or all of them without one. The key is that of an
+// item on the page that is open, or a setting that has choices.
 func (s *session) searchOptions(ctx context.Context, req protocol.Request) {
 	ask, err := askOfMenu(req.Value)
 	if err != nil {
 		s.refuse(req, metric.Misasked(err))
 		return
 	}
-	_, setting := metric.Named(req.Key)
-	row := strings.HasPrefix(req.Key, "list ")
-	if !setting && !row {
+	found := func(all []metric.Option) any { return map[string]any{"options": search.Options(all, ask.query)} }
+	if options, ok := search.MenuOn(s.open.shown(), req.Key, ask.entry, ask.pick); ok {
+		s.send(protocol.OK(req.ID, found(options)))
+		return
+	}
+	if _, setting := metric.Named(req.Key); !setting {
 		s.refuse(req, metric.Misasked(errors.New("there is no menu "+req.Key)))
 		return
 	}
 	s.later(req, func() (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, answerWithin)
 		defer cancel()
-		now, err := s.readMachine(ctx, menuNeeds(req.Key, setting))
+		now, err := s.readMachine(ctx, []string{req.Key})
 		if err != nil {
 			return nil, err
 		}
-		options, ok := menuOf(now, req.Key, ask.pick, setting)
-		if !ok {
-			return nil, metric.Misasked(errors.New("there is no menu " + req.Key + " " + ask.pick))
-		}
-		return map[string]any{"options": search.Options(options, ask.query)}, nil
+		return found(search.Menu(now, req.Key)), nil
 	})
-}
-
-// menuNeeds are the metrics a menu is made of: the setting's own, or all that a row of a list can be made of.
-func menuNeeds(key string, setting bool) []string {
-	if setting {
-		return []string{key}
-	}
-	return search.Needs()
-}
-
-// menuOf are the options of the menu at a key: a setting's, or a row's pick.
-func menuOf(now machine.Machine, key, pick string, setting bool) ([]metric.Option, bool) {
-	if setting {
-		return search.Menu(now, key), true
-	}
-	return search.RowMenu(now, key, pick)
 }

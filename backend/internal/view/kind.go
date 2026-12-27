@@ -12,6 +12,4 @@ const (
 	Note    Kind = "note"
 	Chart   Kind = "chart"
 	Drawing Kind = "drawing"
-	// Own is the list of the shortcuts that a window has itself.
-	Own Kind = "own"
 )

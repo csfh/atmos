@@ -1,6 +1,8 @@
 package daemon
 
-import "testing"
+import (
+	"testing"
+)
 
 // results is the list of what a search answered, each as a map.
 func results(t *testing.T, c *client, query string) []map[string]any {
@@ -85,13 +87,14 @@ func TestSearchOfAThemeGivesItsColours(t *testing.T) {
 
 func TestSearchOfARowMenuFindsWhatThePickOffers(t *testing.T) {
 	c := madeUp(t)
-	reply := c.reply(t, `{"op":"search.options","key":"list dock.pinned add","value":{"query":"fire"}}`)
+	c.openPage(t, "bar", "list dock.pinned")
+	reply := c.reply(t, `{"id":5,"op":"search.options","key":"list dock.pinned","value":{"query":"fire","entry":"add"}}`)
 	result, _ := reply["result"].(map[string]any)
 	options, _ := result["options"].([]any)
 	if len(options) != 1 || options[0].(map[string]any)["value"] != "firefox" {
 		t.Errorf("fire in the dock menu finds %v", options)
 	}
-	if reply := c.reply(t, `{"op":"search.options","key":"list nope x","value":null}`); reply["ok"] != false {
+	if reply := c.reply(t, `{"id":6,"op":"search.options","key":"list nope x","value":null}`); reply["ok"] != false {
 		t.Errorf("a menu of no row is answered: %v", reply)
 	}
 }
@@ -112,4 +115,18 @@ func TestAnOpenSearchFollowsWhatIsTyped(t *testing.T) {
 		}
 	}
 	t.Error("the app that is searched for was never found")
+}
+
+func TestTheSearchOfAListFollowsWhatIsTyped(t *testing.T) {
+	c := madeUp(t)
+	c.openPage(t, "keybindings", "list keys.shortcuts")
+	for query, want := range map[string][2]int{"super q": {1, 0}, "undo": {0, 1}} {
+		c.ask(t, `{"op":"pages.search","key":"list keys.shortcuts","value":"`+query+`"}`)
+		found := c.event(t, "sought")
+		rows := found["rows"].(map[string]any)
+		had := [2]int{len(rows["list keys.shortcuts"].([]any)), len(rows["list window"].([]any))}
+		if found["query"] != query || had != want || found["says"] != "1 result" {
+			t.Errorf("%s finds %v", query, found)
+		}
+	}
 }

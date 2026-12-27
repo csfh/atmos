@@ -5,19 +5,19 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::or_none;
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Attention {
     pub count: i64,
     pub says: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Busy {
     pub caption: Said,
@@ -26,7 +26,7 @@ pub struct Busy {
     pub threads: Vec<Thread>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Button {
     pub label: String,
@@ -40,7 +40,7 @@ pub struct Button {
     pub meanwhile: Vec<Stage>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Call {
     pub op: String,
@@ -49,7 +49,7 @@ pub struct Call {
     pub key: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Checked {
     #[serde(deserialize_with = "or_none")]
@@ -64,7 +64,7 @@ pub struct Checked {
     pub call: Option<Call>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Choice {
     pub key: String,
@@ -79,7 +79,7 @@ pub struct Choice {
     pub waits: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Colors {
     pub dark: bool,
@@ -88,7 +88,7 @@ pub struct Colors {
     pub accent: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Device {
     pub form: String,
@@ -96,7 +96,7 @@ pub struct Device {
     pub system: Said,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Dialog {
     pub title: String,
@@ -107,7 +107,7 @@ pub struct Dialog {
     pub danger: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Entry {
     pub key: String,
@@ -149,7 +149,7 @@ pub struct Entry {
     pub tells: Vec<String>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Field {
     pub name: String,
@@ -162,7 +162,7 @@ pub struct Field {
     pub named: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct File {
     pub kind: String,
@@ -174,7 +174,7 @@ pub struct File {
     pub into: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Format {
     pub time: bool,
@@ -186,9 +186,13 @@ pub struct Format {
     pub zero: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Found {
+    pub asked: String,
+    pub says: String,
+    pub more: String,
+    pub reading: bool,
     pub query: String,
     #[serde(deserialize_with = "or_none")]
     pub results: Vec<Result>,
@@ -196,7 +200,7 @@ pub struct Found {
     pub free: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Frame {
     #[serde(deserialize_with = "or_none")]
@@ -211,7 +215,7 @@ pub struct Frame {
     pub kept: Kept,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Gallery {
     pub setting: String,
@@ -224,7 +228,7 @@ pub struct Gallery {
     pub choices: Vec<Choice>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ground {
     pub reading: bool,
@@ -234,7 +238,7 @@ pub struct Ground {
     pub reach: Point,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Heads {
     pub rows: String,
@@ -243,7 +247,7 @@ pub struct Heads {
     pub switches: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct InMemory {
     pub used: f64,
@@ -251,7 +255,7 @@ pub struct InMemory {
     pub parts: Vec<Part>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Item {
     pub kind: Kind,
@@ -285,7 +289,7 @@ pub struct Item {
     pub metric: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Kept {
     pub compact: Option<bool>,
@@ -295,7 +299,7 @@ pub struct Kept {
     pub recording: Option<bool>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     #[default]
@@ -307,10 +311,9 @@ pub enum Kind {
     Note,
     Chart,
     Drawing,
-    Own,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Line {
     pub name: String,
@@ -318,13 +321,14 @@ pub struct Line {
     pub points: Vec<Sample>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Listed {
     pub none: String,
     pub filled: String,
     pub well: bool,
     pub find: String,
+    pub along: String,
     pub holds: String,
     #[serde(deserialize_with = "or_none")]
     pub orders: Vec<String>,
@@ -332,7 +336,7 @@ pub struct Listed {
     pub long: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
     #[serde(deserialize_with = "or_none")]
@@ -343,14 +347,14 @@ pub struct Look {
     pub contrast: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Mark {
     pub kind: String,
     pub of: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Meter {
     pub label: String,
@@ -359,7 +363,7 @@ pub struct Meter {
     pub draining: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Moved {
     #[serde(deserialize_with = "or_none")]
@@ -367,7 +371,7 @@ pub struct Moved {
     pub does: Option<Call>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Note {
     pub text: String,
@@ -375,7 +379,7 @@ pub struct Note {
     pub lacks: bool,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Offered {
     pub value: String,
@@ -386,7 +390,7 @@ pub struct Offered {
     pub about: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Outcome {
     pub says: String,
@@ -400,7 +404,7 @@ pub struct Outcome {
     pub next: Option<Button>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Outline {
     pub title: String,
@@ -408,7 +412,7 @@ pub struct Outline {
     pub keys: Vec<String>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Part {
     pub kind: String,
@@ -416,7 +420,7 @@ pub struct Part {
     pub value: Said,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Pick {
     pub label: String,
@@ -430,7 +434,7 @@ pub struct Pick {
     pub file: Option<File>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Place {
     pub page: String,
@@ -439,7 +443,7 @@ pub struct Place {
     pub find: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Placed {
     pub name: String,
@@ -450,7 +454,7 @@ pub struct Placed {
     pub called: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Plot {
     pub metric: String,
@@ -468,14 +472,14 @@ pub struct Plot {
     pub lines: Vec<Line>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Point {
     pub x: i64,
     pub y: i64,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Recent {
     pub label: String,
@@ -483,17 +487,16 @@ pub struct Recent {
     pub samples: Vec<[f64; 2]>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Result {
     pub label: String,
     pub kind: String,
+    pub group: String,
     pub page: String,
     pub section: String,
     pub place: Place,
     pub mark: Option<Mark>,
-    #[serde(deserialize_with = "or_none")]
-    pub marks: Vec<[i64; 2]>,
     pub keys: String,
     pub colors: Option<Colors>,
     pub all: bool,
@@ -503,14 +506,14 @@ pub struct Result {
     pub buttons: Vec<Button>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Said {
     pub reading: bool,
     pub says: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sample {
     pub at: i64,
@@ -520,7 +523,7 @@ pub struct Sample {
     pub peak: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Scale {
     pub min: f64,
@@ -532,7 +535,7 @@ pub struct Scale {
     pub write: Format,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Screen {
     pub reading: bool,
@@ -545,14 +548,14 @@ pub struct Screen {
     pub dock: Vec<String>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sign {
     pub of: String,
     pub kind: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Slide {
     pub label: String,
@@ -569,14 +572,26 @@ pub struct Slide {
     pub asks: Option<Dialog>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sought {
+    pub list: String,
+    pub query: String,
+    #[serde(deserialize_with = "or_none")]
+    pub rows: BTreeMap<String, Vec<String>>,
+    pub count: i64,
+    pub of: i64,
+    pub says: String,
+}
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stage {
     pub after: f64,
     pub says: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Swatch {
     pub name: String,
@@ -586,7 +601,7 @@ pub struct Swatch {
     pub does: Call,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Swatches {
     pub setting: String,
@@ -598,7 +613,7 @@ pub struct Swatches {
     pub colors: Vec<Swatch>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Switch {
     pub label: String,
@@ -609,7 +624,7 @@ pub struct Switch {
     pub waits: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Thread {
     pub number: i64,
@@ -618,7 +633,7 @@ pub struct Thread {
     pub says: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tile {
     pub setting: String,
@@ -629,7 +644,7 @@ pub struct Tile {
     pub switch: Option<Switch>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Trial {
     pub id: String,
@@ -643,7 +658,7 @@ pub struct Trial {
     pub undo: Call,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Update {
     pub page: String,
@@ -653,7 +668,7 @@ pub struct Update {
     pub items: Vec<Item>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Vital {
     pub label: String,
@@ -665,7 +680,7 @@ pub struct Vital {
     pub leads: Option<Place>,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Wellness {
     pub wrong: Option<bool>,
@@ -673,14 +688,14 @@ pub struct Wellness {
     pub more: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Went {
     pub was: String,
     pub now: String,
 }
 
-#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Why {
     pub sentence: String,

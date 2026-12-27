@@ -9,7 +9,9 @@ type Listed struct {
 	// Well is one that is good news when it is empty.
 	Well bool `json:"well,omitempty"`
 	// Find is what can be searched for in it.
-	Find   string   `json:"find,omitempty"`
+	Find string `json:"find,omitempty"`
+	// Along is the key of the list whose search looks through this one, too.
+	Along  string   `json:"along,omitempty"`
 	Holds  string   `json:"holds,omitempty"`
 	Orders []string `json:"orders,omitempty"`
 	Heads  *Heads   `json:"heads,omitempty"`

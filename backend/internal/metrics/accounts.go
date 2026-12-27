@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -75,10 +76,9 @@ func init() {
 			if a.Text("file") != "" {
 				does.Of = pictureName(a.Text("file"))
 			}
-			if file, _, err := formerPicture(h); err == nil {
-				does.Undo = Back("accounts.set_picture", Args{"file": file})
-			}
-			return does, nil
+			file, _, err := formerPicture(h)
+			does.Undo = Back("accounts.set_picture", Args{"file": file})
+			return does, err
 		},
 		Run: func(h *Host, a Args) (string, error) { return "", setPicture(h, a.Text("file")) },
 	})
@@ -148,27 +148,40 @@ func chosenPicture(h *Host, file string) ([]byte, error) {
 const (
 	accountPicture = ".face"
 	// formerPictures has those that the account had before, by what is in them.
-	formerPictures = ".local/state/atmos/pictures/"
+	formerPictures = ".local/state/atmos/pictures"
 )
 
-// formerPicture is the one that the account has now, and where it is kept once there is another. Without one that is "".
+// formerPicture is the one that the account has now, whatever that is, and where it is kept once there is another.
+// Without one that is "".
 func formerPicture(h *Host) (file string, data []byte, err error) {
-	if now := h.Home(accountPicture); h.Exists(now) {
-		data, err = chosenPicture(h, now)
-		file = h.Home(fmt.Sprintf("%s%x", formerPictures, sha256.Sum256(data)))
+	now := h.Home(accountPicture)
+	if !h.Exists(now) {
+		return "", nil, nil
 	}
-	return file, data, err
+	if data, err = h.File(now); err != nil {
+		return "", nil, err
+	}
+	return h.Home(fmt.Sprintf("%s/%x", formerPictures, sha256.Sum256(data))), data, nil
 }
 
 func setPicture(h *Host, file string) error {
 	var data []byte
-	if file != "" {
-		var err error
-		if data, err = chosenPicture(h, file); err != nil {
-			return About("file", err)
-		}
+	var err error
+	switch {
+	case file == "":
+	case path.Dir(file) == h.Home(formerPictures): // it was good enough before
+		data, err = h.File(file)
+	default:
+		data, err = chosenPicture(h, file)
 	}
-	if kept, former, err := formerPicture(h); err == nil && kept != "" {
+	if err != nil {
+		return About("file", err)
+	}
+	kept, former, err := formerPicture(h)
+	if err != nil {
+		return err
+	}
+	if kept != "" {
 		if err := h.Edit(kept, func(string) (string, error) { return string(former), nil }); err != nil {
 			return err
 		}

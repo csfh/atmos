@@ -29,9 +29,10 @@ func init() {
 		Changes: flips("agents.connect", "id", "connected", agentList), Run: connectAgent})
 }
 
-// server is what Atmos is called among the servers of an agent, and serve the command that they run to reach it.
+// server is what Atmos is called among the servers of an agent.
 const server = "atmos"
 
+// serve is the command that an agent runs to reach it.
 var serve = []string{"atmos", "mcp"}
 
 // adding are the arguments for an agent's own command that adds Atmos to its servers.

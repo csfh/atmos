@@ -52,7 +52,8 @@ func init() {
 		if err != nil {
 			return Effect{}, err
 		}
-		return Effect{Of: hook.Text("name"), OfCalled: hook.Text("title"), Undo: restored(hookFile(h, hook))}, nil
+		file := hookFile(h, hook.Text("path"), hook.Flag("on"))
+		return Effect{Of: hook.Text("name"), OfCalled: hook.Text("title"), Undo: restored(file)}, nil
 	}, Run: func(h *Host, a Args) (string, error) {
 		file, err := hookGiven(h, a)
 		if err != nil {
@@ -126,11 +127,11 @@ func hookTitle(file string) string {
 // hookGiven is the file of the hook that an action is about.
 func hookGiven(h *Host, a Args) (string, error) {
 	hook, err := findHook(h, a.Text("path"))
-	return hookFile(h, hook), err
+	return hookFile(h, hook.Text("path"), hook.Flag("on")), err
 }
 
-func hookFile(h *Host, hook Row) string {
-	return h.Home(hookFolder+"/"+hook.Text("path")) + either(hook.Flag("on"), "", asleep)
+func hookFile(h *Host, at string, on bool) string {
+	return h.Home(hookFolder+"/"+at) + either(on, "", asleep)
 }
 
 // findHook is the row of one, by its path or by that of its file.
@@ -198,9 +199,7 @@ func setHook(h *Host, a Args) (string, error) {
 	if err != nil || hook.Flag("on") == a.Flag("on") {
 		return "", err
 	}
-	from := hookFile(h, hook)
-	hook["on"] = a.Flag("on")
-	to := hookFile(h, hook)
+	from, to := hookFile(h, hook.Text("path"), hook.Flag("on")), hookFile(h, hook.Text("path"), a.Flag("on"))
 	if h.Exists(to) {
 		return "", fmt.Errorf("a script called %s already exists", path.Base(to))
 	}

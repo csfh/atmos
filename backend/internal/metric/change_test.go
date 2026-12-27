@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -585,12 +587,19 @@ func TestRunSaysWhyItFailed(t *testing.T) {
 	}
 }
 
-func TestCodeTellsWhatWasCalledOff(t *testing.T) {
+func TestACodeTellsWhoseFaultItIs(t *testing.T) {
 	for want, err := range map[string]error{
 		"dismissed": fmt.Errorf("sh: %w", ErrDismissed), "denied": ErrNotAllowed, "failed": errors.New("no"),
+		"bad_request": About("file", errors.New("not a picture")),
 	} {
 		if got := Code(err); got != want {
 			t.Errorf("%v is %q, not %q", err, got, want)
 		}
+	}
+	// What was asked for was right, and the machine is what is in the way.
+	full := About("file", &fs.PathError{Op: "write", Path: "/a", Err: syscall.ENOSPC})
+	locked := About("file", &fs.PathError{Op: "open", Path: "/a", Err: syscall.EACCES})
+	if Code(full) != "failed" || Code(locked) != "denied" {
+		t.Error(Code(full), Code(locked))
 	}
 }

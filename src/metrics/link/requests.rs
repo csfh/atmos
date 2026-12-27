@@ -25,6 +25,7 @@ pub(super) const PICTURES: u32 = 4;
 pub(super) const LAST_WINDOW: u32 = 5;
 pub(super) const KEEP_WINDOW: u32 = 6;
 
+/// Asks atmosd to restart.
 pub const RESTART: u32 = 7;
 
 /// Changes and actions are numbered from here.

@@ -64,19 +64,22 @@ pub fn write(metric: Metric, value: &Value) -> String {
         (Metric::SecurityFingerprint | Metric::SecurityKey, Value::Text(text)) if text == "Set up" => "Ready".into(),
         (Metric::AccountsPicture, Value::Text(path)) => crate::paths::short(path),
         (_, Value::Text(path)) if is_folder(metric) => crate::paths::short(path),
-        (Metric::SystemChannel, Value::Text(name)) => channel(name),
+        (Metric::SystemChannel, Value::Text(name)) => channel(name).0,
         (_, Value::Text(text)) if metric.options().is_some() => option_label(metric, text),
         _ => metric.format(value),
     }
 }
 
-/// What a channel of Omarchy's releases is called.
-pub fn channel(id: &str) -> String {
-    match id {
-        "rc" => "Release candidate".into(),
-        "dev" => "Development".into(),
-        other => titled(other),
-    }
+/// What a channel of Omarchy's releases is called, and what is in it.
+pub fn channel(id: &str) -> (String, &'static str) {
+    let (name, about) = match id {
+        "stable" => ("Stable", "Tested releases, for everyday use."),
+        "rc" => ("Release candidate", "The next release, while it is being tested."),
+        "edge" => ("Edge", "The newest changes, which can break things."),
+        "dev" => ("Development", "Omarchy's source code, for those who work on it."),
+        other => return (titled(other), ""),
+    };
+    (name.into(), about)
 }
 
 /// What is read, with how long it has been so where that is known: "Recording · 2:14".

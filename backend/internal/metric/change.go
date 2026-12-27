@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -151,20 +152,18 @@ func (e *Engine) do(a Action, args Args) (Done, error) {
 	defer e.busy.lock(does.Settings...)()
 	before := e.values(does.Settings)
 	done, err := e.run(a, args, false)
-	if err != nil {
-		if does.Trial && does.Undo != nil && does.Undo.Name == a.Name { // it may have got halfway
-			if _, back := e.run(a, does.Undo.With, true); back != nil {
-				err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
-			}
+	switch {
+	case does.Settings != nil:
+		// They tell themselves what was changed, which can be something even if it failed.
+		done.Change = e.note(e.madeOf(a, does, before, e.values(does.Settings)))
+	case err == nil:
+		done.Change = e.note(does.made(a, args))
+	case does.Trial && does.Undo != nil && does.Undo.Name == a.Name: // it may have got halfway
+		if _, back := e.run(a, does.Undo.With, true); back != nil {
+			err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
 		}
-		return Done{}, err
 	}
-	did := does.made(a, args)
-	if does.Settings != nil {
-		did = e.madeOf(a, does, before, e.values(does.Settings))
-	}
-	done.Change = e.note(did)
-	return done, nil
+	return done, err
 }
 
 func (e *Engine) run(a Action, args Args, restoring bool) (done Done, err error) {
@@ -227,7 +226,7 @@ func (e *Engine) write(m Metric, value any) (*made, error) {
 	case err == nil:
 		e.publish(m, after)
 	case !errors.Is(err, errOther):
-		// It was written, so there has to be a way back, whatever came of it.
+		// It was written, so there has to be a way back to what it was, if that is known.
 	case unread != nil:
 		return nil, errors.New("the new value didn't take effect")
 	case m.same(now, was):
@@ -365,10 +364,11 @@ func (h *Host) Told() (missed []Missed, would []string) { return h.missed, h.wou
 // in a way that can't work.
 func Code(err error) string {
 	var bad misasked
+	var refused syscall.Errno // by the system, whatever it was about
 	switch {
 	case errors.Is(err, ErrDismissed):
 		return "dismissed"
-	case errors.As(err, &bad), Subject(err) != "":
+	case errors.As(err, &bad), Subject(err) != "" && !errors.As(err, &refused):
 		return "bad_request"
 	}
 	return string(stateOf(err))

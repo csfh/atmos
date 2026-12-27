@@ -32,14 +32,12 @@ func init() {
 	})
 }
 
-// What the trash writes of each thing in it.
-var (
-	thrownFrom = regexp.MustCompile(`(?m)^Path=(.+)$`)
-	thrownAt   = regexp.MustCompile(`(?m)^DeletionDate=(.+)$`)
-)
+// thrownFrom is where something in the trash was, which is written beside it. On another drive than that of the home
+// folder it is told from the top of the drive.
+var thrownFrom = regexp.MustCompile(`(?m)^Path=(.+)$`)
 
-func noted(shape *regexp.Regexp, text string) string {
-	if found := shape.FindStringSubmatch(text); found != nil {
+func noted(text string) string {
+	if found := thrownFrom.FindStringSubmatch(text); found != nil {
 		return found[1]
 	}
 	return ""
@@ -52,25 +50,26 @@ func restored(file string) *Step { return Back("disks.restore", Args{"file": fil
 
 // restore puts back what was thrown away from there last.
 func restore(h *Host, file string) error {
-	var from, info, last string
-	for _, dir := range trashes(h) {
-		names, _ := h.List(dir + "/info") // most drives have no trash
+	var from, info string
+	var last time.Time
+	for _, bin := range trashes(h) {
+		names, _ := h.List(bin.folder + "/info") // most drives have no trash
 		for _, name := range names {
-			text, err := h.Text(dir + "/info/" + name)
+			note := bin.folder + "/info/" + name
+			text, err := h.Text(note)
 			if err != nil {
-				return err
+				continue // it is about something else, or can't be helped
 			}
-			at, err := url.PathUnescape(noted(thrownFrom, text))
-			if !path.IsAbs(at) { // on another drive it is told from the top of that
-				at = path.Join(path.Dir(strings.TrimSuffix(dir, "/"+strconv.Itoa(os.Getuid()))), at)
+			at, err := url.PathUnescape(noted(text))
+			if !path.IsAbs(at) {
+				at = path.Join(bin.top, at)
 			}
-			// Within a second it is the file of the later one that tells.
-			when := noted(thrownAt, text)
-			if of, err := os.Stat(h.Path(dir + "/info/" + name)); err == nil {
-				when += of.ModTime().UTC().Format(" 2006-01-02T15:04:05.000000000")
+			if err != nil || at != file {
+				continue
 			}
-			if err == nil && at == file && when >= last {
-				from, info, last = dir+"/files/"+strings.TrimSuffix(name, ".trashinfo"), dir+"/info/"+name, when
+			// It is written as the file is thrown away.
+			if of, err := os.Stat(h.Path(note)); err == nil && of.ModTime().After(last) {
+				from, info, last = bin.folder+"/files/"+strings.TrimSuffix(name, ".trashinfo"), note, of.ModTime()
 			}
 		}
 	}
@@ -89,15 +88,17 @@ func restore(h *Host, file string) error {
 	return os.Remove(h.Path(info))
 }
 
-// trashes are the folders with what the user has thrown away: the one at home, and one on each other drive that
-// something was deleted on.
-func trashes(h *Host) []string {
-	all := []string{h.Home(".local/share/Trash")}
+// trashFolder is one with what the user has thrown away, and the top of the drive that it was on.
+type trashFolder struct{ folder, top string }
+
+// trashes are the one at home, and one on each other drive that something was deleted on.
+func trashes(h *Host) []trashFolder {
+	all := []trashFolder{{h.Home(".local/share/Trash"), "/"}}
 	disks, _ := mounts(h) // without them it is the one at home
 	id := strconv.Itoa(os.Getuid())
 	for _, disk := range disks {
-		at := strings.TrimSuffix(disk.Text("path"), "/")
-		all = append(all, at+"/.Trash-"+id, at+"/.Trash/"+id)
+		top := strings.TrimSuffix(disk.Text("path"), "/")
+		all = append(all, trashFolder{top + "/.Trash-" + id, top + "/"}, trashFolder{top + "/.Trash/" + id, top + "/"})
 	}
 	return all
 }
@@ -106,10 +107,10 @@ func trashes(h *Host) []string {
 func trash(h *Host) (string, error) {
 	args := []string{"-sB1", "--"}
 	var signs []string
-	for _, dir := range trashes(h) {
+	for _, bin := range trashes(h) {
 		// It stays there with nothing in it. What can't be looked at isn't the user's.
-		if files, err := h.List(dir + "/files"); err == nil && len(files) > 0 {
-			args, signs = append(args, dir), append(signs, dir+"/files")
+		if files, err := h.List(bin.folder + "/files"); err == nil && len(files) > 0 {
+			args, signs = append(args, bin.folder), append(signs, bin.folder+"/files")
 		}
 	}
 	if len(signs) == 0 {

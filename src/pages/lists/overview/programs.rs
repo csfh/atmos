@@ -82,7 +82,7 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         if !r.own || r.name == "atmosd" {
             return entry;
         }
-        let (asked, stopped) = match r.ending.clone() {
+        let (asked, stopped) = match r.ending {
             Some(ending) => (ending.clone(), ending),
             None => (format!("{asked}. Unsaved work may be lost."), format!("{stopped}. Unsaved work is lost.")),
         };

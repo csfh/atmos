@@ -71,6 +71,19 @@ pub fn chart_key(metric: Metric) -> String {
     format!("chart {}", metric.name())
 }
 
+/// The key of the row that leads to this page.
+pub fn link_key(hub: Hub) -> String {
+    format!("open-{}", hub.slug())
+}
+
+/// The key of the list of the window's own shortcuts, which no table has.
+pub(super) const OWN_LIST: &str = "list own";
+
+/// What a key is about, without the word that a list or a chart has in front.
+pub(super) fn bare(key: &str) -> &str {
+    ["list ", "chart "].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key)
+}
+
 pub(super) const fn set(metric: Metric, label: &'static str, hint: &'static str) -> Item {
     Item::Set(metric, label, hint)
 }
@@ -98,8 +111,8 @@ impl Item {
         match self {
             Item::Set(metric, ..) | Item::With(metric, ..) => metric.name().into(),
             Item::Run(run) => run.call().key(),
-            Item::List(list) => list.table().map_or("list own".into(), list_key),
-            Item::Link(hub) => format!("open-{}", hub.slug()),
+            Item::List(list) => list.table().map_or_else(|| OWN_LIST.into(), list_key),
+            Item::Link(hub) => link_key(*hub),
             Item::Note(text) => format!("note {}", text.chars().take(24).collect::<String>()),
             Item::Chart(metric, _) => chart_key(*metric),
             Item::Draw(drawing, _) => format!("draw {drawing:?}"),

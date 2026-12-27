@@ -1,5 +1,6 @@
 //! Where something is: a page, a row on it, or a thing in a list.
 
+use super::section::{OWN_LIST, bare};
 use super::{Item, List, Section, metrics, of};
 use crate::hub::Hub;
 use crate::metrics::Metric;
@@ -146,8 +147,7 @@ impl Found {
     /// and that of a row within a list says last which.
     pub fn about(&self) -> Option<&str> {
         let key = self.key.as_deref()?;
-        let named = ["list ", "chart "].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key);
-        let own = named.split(' ').next()?;
+        let own = bare(key).split(' ').next()?;
         // What is chosen in a drawing has a place with a name of its own.
         let drawn = of(self.hub).iter().flat_map(|section| section.items).find_map(|item| match item {
             Item::Draw(drawing, _) => drawing.chooses().filter(|(.., place)| *place == own),
@@ -168,7 +168,7 @@ impl Found {
 
     /// The shortcuts that work in this window.
     pub fn own_shortcuts() -> Found {
-        Found { label: "Atmos shortcuts", ..Found::on(Hub::Keybindings, "list own".into()) }
+        Found { label: "Atmos shortcuts", ..Found::on(Hub::Keybindings, OWN_LIST.into()) }
     }
 
     /// Whether it is a service by its name, not the page or a setting.

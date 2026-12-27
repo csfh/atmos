@@ -32,17 +32,18 @@ func init() {
 		Within:  previewing + previewWithin,
 	})
 	Offer(Action{
-		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)}, Table: "audio.programs",
+		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent), FlagColumn("muted").Optional()}, Table: "audio.programs",
 		Changes: func(h *Host, a Args) (Effect, error) {
 			all, err := playingPrograms(h)
 			if err != nil {
 				return Effect{}, err
 			}
 			// All that it plays is set to the same, and goes back to what the list says of the program.
-			was := math.Round(rowOf(all, "name", a.Text("program")).Number("volume"))
+			now := rowOf(all, "name", a.Text("program"))
+			was := math.Round(now.Number("volume"))
 			return Effect{
 				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", a.Number("volume")),
-				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100))),
+				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100)).With("muted", now.Flag("muted"))),
 			}, nil
 		},
 		Run: setProgramVolume,
@@ -122,9 +123,9 @@ func setProgramVolume(h *Host, a Args) (string, error) {
 		if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
 			return "", err
 		}
-		// Whoever turns it up wants to hear it.
-		if s.Mute && to > 0 {
-			if err := h.Run("pactl", "set-sink-input-mute", id, "0"); err != nil {
+		// Whoever turns it up wants to hear it, unless they say that it is muted.
+		if mute := a.Flag("muted") || s.Mute && to == 0; mute != s.Mute {
+			if err := h.Run("pactl", "set-sink-input-mute", id, either(mute, "1", "0")); err != nil {
 				return "", err
 			}
 		}

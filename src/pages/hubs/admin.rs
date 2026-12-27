@@ -4,6 +4,7 @@ use super::CLOSES;
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric as M};
 use crate::pages::Columns::{Both, Value};
+use crate::pages::attention::NO_RESTART;
 use crate::pages::buttons::run;
 use crate::pages::section::{set, with};
 use crate::pages::tables::list;
@@ -36,7 +37,7 @@ page! { SYSTEM
         set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once."),
         set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[
-            (While::Not("No"), run(Action::PowerRestart, "Restart now", "", "Restart")
+            (While::Not(NO_RESTART), run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
     ]

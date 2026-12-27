@@ -167,7 +167,12 @@ impl Feed {
 
     /// The rows of a table, in atmosd's order. Whether they are current is in [`Feed::get`].
     pub fn table<R: Row>(&self) -> Vec<R> {
-        self.get(R::METRIC).rows.iter().filter_map(|row| R::deserialize(row).ok()).collect()
+        self.table_of(R::METRIC)
+    }
+
+    /// Those of another table that has the same columns.
+    pub fn table_of<R: Row>(&self, metric: Metric) -> Vec<R> {
+        self.get(metric).rows.iter().filter_map(|row| R::deserialize(row).ok()).collect()
     }
 
     /// Puts a reading in place, for tests.

@@ -324,12 +324,13 @@ func TestManySettingsAreUndoneTogether(t *testing.T) {
 		level("a.wall", wall, func(v float64) error { return wall.set(v) }),
 		level("a.other", other, func(v float64) error { return other.set(v) }),
 	)
+	var after error
 	Offer(Action{
 		Name: "b.use",
 		Changes: func(*Host, Args) (Effect, error) {
 			return Effect{Of: "Evening", Settings: []string{"a.theme", "a.wall", "a.other"}}, nil
 		},
-		Run: func(h *Host, _ Args) (string, error) { return "", h.Change("a.theme", 10.0) },
+		Run: func(h *Host, _ Args) (string, error) { return "", errors.Join(h.Change("a.theme", 10.0), after) },
 	})
 	defer delete(actions, "b.use")
 	done, err := e.Do("b.use", nil)
@@ -349,6 +350,17 @@ func TestManySettingsAreUndoneTogether(t *testing.T) {
 	}
 	if done, err := e.Do("b.use", nil); err != nil || fmt.Sprint(done.Change["settings"]) != "[a.theme]" {
 		t.Error(done, err)
+	}
+	// What was changed before it failed can be undone as well.
+	if _, err := e.Undo(""); err != nil {
+		t.Fatal(err)
+	}
+	after = errors.New("no more")
+	if _, err := e.Do("b.use", nil); err == nil || theme.get() != 10.0 {
+		t.Fatal(theme.get(), err)
+	}
+	if _, err := e.Undo(""); err != nil || theme.get() != 5.0 {
+		t.Error(theme.get(), err)
 	}
 }
 

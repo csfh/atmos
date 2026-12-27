@@ -297,17 +297,17 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 // write sends what is queued until ctx ends, and then what was queued by then.
 func (s *session) write(ctx context.Context) {
 	for {
-		var message []byte
 		select {
-		case message = <-s.out:
-		default:
-			select {
-			case message = <-s.out:
-			case <-ctx.Done():
+		case message := <-s.out:
+			if _, err := s.conn.Write(message); err != nil {
 				return
 			}
-		}
-		if _, err := s.conn.Write(message); err != nil {
+		case <-ctx.Done():
+			for len(s.out) > 0 {
+				if _, err := s.conn.Write(<-s.out); err != nil {
+					return
+				}
+			}
 			return
 		}
 	}

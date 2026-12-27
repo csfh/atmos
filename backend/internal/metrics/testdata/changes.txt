@@ -1967,13 +1967,13 @@ $ pw-play --raw --format s16 --rate 48000 --channels 2 -
 
 ## audio.set_program_volume [program:Firefox volume:30]
 changes: Firefox: 80% → 30%
-undo: audio.set_program_volume [program:Firefox volume:80]
+undo: audio.set_program_volume [muted:false program:Firefox volume:80]
 $ pactl set-sink-input-volume 71 30%
 $ pactl set-sink-input-volume 72 30%
 
 ## audio.set_program_volume [program:mpv volume:50]
 changes: mpv: 100% → 50%
-undo: audio.set_program_volume [program:mpv volume:100]
+undo: audio.set_program_volume [muted:true program:mpv volume:100]
 $ pactl set-sink-input-volume 80 50%
 $ pactl set-sink-input-mute 80 0
 

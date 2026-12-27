@@ -98,7 +98,7 @@ impl Hash for Paint {
     }
 }
 
-/// How strong the color of danger is behind words in it.
+/// How strong the color of danger or of a warning is behind words in it.
 const DANGER_WASH: f32 = 0.10;
 const WARN_WASH: f32 = 0.12;
 

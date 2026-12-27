@@ -39,6 +39,22 @@ const MISMATCH: &str =
 
 const STOPPED: &str = "the Atmos service stopped";
 
+/// Why a connection ended, where it wasn't this side that ended it.
+enum End {
+    /// It hung up before it said anything, as one does that is about to end and still took the call.
+    Unheard,
+    For(String),
+}
+
+impl End {
+    fn reason(self) -> String {
+        match self {
+            End::Unheard => STOPPED.into(),
+            End::For(reason) => reason,
+        }
+    }
+}
+
 /// Why an atmosd of another build is of no use here.
 pub(super) fn mismatch() -> String {
     if crate::paths::replaced().is_some() { UPDATED } else { MISMATCH }.into()
@@ -56,7 +72,7 @@ impl Shared {
     }
 
     pub(super) fn run(&self) {
-        // One that was just started, as with this window, needs a moment.
+        // One that was just started, as with this window, needs a moment. This is what is left of that.
         let mut patience = STARTUP;
         loop {
             let waited = self.changed.wait_while(self.lock(), |i| !i.closed && i.want.is_empty());
@@ -66,20 +82,19 @@ impl Shared {
             let begun = Instant::now();
             let opened = self.open(patience);
             let answered = opened.is_ok();
-            let ended = opened.and_then(|stream| self.follow(stream));
+            let ended = opened.map_err(End::For).and_then(|stream| self.follow(stream));
             self.post(News::Dropped);
-            let Err(reason) = ended else {
+            let Err(end) = ended else {
                 patience = STARTUP;
                 continue; // hung up on purpose, or it starts again
             };
-            // One that is about to end may still take a call, and then hangs up without a word.
             patience = patience.saturating_sub(begun.elapsed());
-            if reason == STOPPED && !patience.is_zero() && !self.lock().heard {
-                std::thread::sleep(AGAIN);
+            if matches!(end, End::Unheard) && !patience.is_zero() {
+                std::thread::sleep(AGAIN); // the next one is on its way
                 continue;
             }
             patience = Duration::ZERO;
-            self.post(News::Lost(reason));
+            self.post(News::Lost(end.reason()));
             self.rest(if begun.elapsed() > RETRY { SOON } else { RETRY }, answered);
         }
     }
@@ -120,10 +135,11 @@ impl Shared {
     }
 
     /// Passes readings on until the connection ends. Ok when this side ended it.
-    fn follow(&self, stream: UnixStream) -> Result<(), String> {
-        let reader = stream.try_clone().map_err(|e| e.to_string())?;
+    fn follow(&self, stream: UnixStream) -> Result<(), End> {
+        let failed = |e: std::io::Error| End::For(e.to_string());
+        let reader = stream.try_clone().map_err(failed)?;
         // The window writes from its own thread, so it must never wait on a stuck atmosd.
-        stream.set_write_timeout(Some(Duration::from_millis(50))).map_err(|e| e.to_string())?;
+        stream.set_write_timeout(Some(Duration::from_millis(50))).map_err(failed)?;
         {
             let mut inner = self.lock();
             if !inner.wanted() {
@@ -140,15 +156,15 @@ impl Shared {
             inner.heard = false;
             inner.rests = false;
         }
-        let reason = self.read(BufReader::new(reader));
+        let end = self.read(BufReader::new(reader));
         match self.lock().stream.take() {
-            Some(_) => Err(reason),
+            Some(_) => Err(end),
             None => Ok(()),
         }
     }
 
     /// Reads messages until the connection ends, and says why it did.
-    fn read(&self, mut stream: BufReader<UnixStream>) -> String {
+    fn read(&self, mut stream: BufReader<UnixStream>) -> End {
         let mut heard = false;
         loop {
             // atmosd greets at once, and then sends every reading, failed ones too, and a pulse. So silence
@@ -162,13 +178,16 @@ impl Shared {
             let _ = stream.get_ref().set_read_timeout(Some(quiet));
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
-                Err(e) => match e.kind() {
-                    // Reset, if it left something unread.
-                    ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => return STOPPED.into(),
-                    ErrorKind::WouldBlock | ErrorKind::TimedOut => return HANGS.into(),
-                    ErrorKind::InvalidData => return mismatch(),
-                    _ => return format!("the connection to the Atmos service was lost: {e}"),
-                },
+                Err(e) => {
+                    return End::For(match e.kind() {
+                        // Reset, if it left something unread.
+                        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset if !heard => return End::Unheard,
+                        ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => STOPPED.into(),
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut => HANGS.into(),
+                        ErrorKind::InvalidData => mismatch(),
+                        _ => format!("the connection to the Atmos service was lost: {e}"),
+                    });
+                }
             };
             let message = understand(&sent);
             if !heard && !matches!(message, Message::Fault(_)) {
@@ -185,7 +204,7 @@ impl Shared {
                 }
                 Message::Restarting => drop(self.lock().stream.take()),
                 Message::Other => {}
-                Message::Fault(reason) => return reason,
+                Message::Fault(reason) => return End::For(reason),
             }
         }
     }

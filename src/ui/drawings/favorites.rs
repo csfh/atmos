@@ -4,7 +4,7 @@ use rune::tok::space;
 use rune::{El, row};
 
 use crate::hub::Hub;
-use crate::pages::Found;
+use crate::pages::{Found, link_key};
 use crate::state::AppState;
 use crate::ui::icons;
 use crate::ui::kit::{
@@ -28,7 +28,7 @@ pub(super) fn favorites(u: &Ui) -> El {
             }
             moving.handle(u, at, icon).on_press(move |s: &mut AppState| {
                 if !s.hand.dropped {
-                    s.lead(&Found::page(hub), &format!("open-{}", hub.slug()));
+                    s.lead(&Found::page(hub), &link_key(hub));
                 }
             })
         };

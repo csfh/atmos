@@ -34,7 +34,7 @@ pub fn wellness_row(u: &Ui) -> El {
 
 fn leading_row(u: &Ui, hub: Hub, badge: El, label: &str, hint: &str) -> El {
     let p = u.p;
-    let key = format!("open-{}", hub.slug());
+    let key = pages::link_key(hub);
     row()
         .key(key.clone())
         .w_full()

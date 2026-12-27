@@ -179,13 +179,7 @@ pub(super) fn version(version: &str) -> &str {
 /// Where Omarchy's releases come from. The one in use has no button.
 pub fn channels(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SystemChannelsRow| {
-        let name = crate::pages::words::channel(&r.id);
-        let about = match r.id.as_str() {
-            "stable" => "Tested releases, for everyday use.",
-            "rc" => "The next release, while it is being tested.",
-            "edge" => "The newest changes, which can break things.",
-            _ => "Omarchy's source code, for those who work on it.",
-        };
+        let (name, about) = crate::pages::channel(&r.id);
         let entry = Entry::new(r.id.clone(), &*name).detail(about);
         if r.on {
             return entry.value("In use");

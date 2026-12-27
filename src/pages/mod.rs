@@ -30,7 +30,7 @@ pub use search::{
     MOST, Names, THINGS, any_called, find, finding, fitting, found_in, is_app_before, is_named, known_as, marks,
     nearly, options, resembles, telling, things, things_like, things_to_do, told_by, without_asides,
 };
-pub use section::{Drawing, Item, Section, chart_key, list_key};
+pub use section::{Drawing, Item, Section, chart_key, link_key, list_key};
 pub use tables::{Columns, Heads, List, Made, SEARCHED};
 pub use words::*;
 

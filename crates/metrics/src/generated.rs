@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e2ef75b0b50d";
+pub const CATALOGUE: &str = "2a1498fbaa3a";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -2397,7 +2397,7 @@ impl Action {
             Action::AppsUninstall => &[("id", "text", true)],
             Action::AudioMuteProgram => &[("program", "text", true), ("on", "flag", true)],
             Action::AudioSetCard => &[("id", "text", true), ("to", "text", true)],
-            Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true)],
+            Action::AudioSetProgramVolume => &[("program", "text", true), ("volume", "number", true), ("muted", "flag", false)],
             Action::BarRemovePlugin => &[("id", "text", true)],
             Action::BarSetWidget => &[("id", "text", true), ("on", "flag", true)],
             Action::BluetoothConnect => &[("address", "text", true)],

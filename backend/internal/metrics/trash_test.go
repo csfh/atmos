@@ -47,6 +47,10 @@ func TestWhatWasThrownAwayComesBack(t *testing.T) {
 	put(bin+"info/notes.txt.trashinfo", "[Trash Info]\nPath="+at+"\nDeletionDate=2026-12-20T18:02:11\n")
 	put(bin+"files/notes.2.txt", "newer")
 	put(bin+"info/notes.2.txt.trashinfo", "[Trash Info]\nPath="+at+"\nDeletionDate=2026-12-21T07:00:00\n")
+	// A note that can't be read is about something else.
+	if err := os.Mkdir(root+bin+"info/broken.trashinfo", 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := restore(h, at); err != nil {
 		t.Fatal(err)
 	}

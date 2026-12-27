@@ -1,7 +1,7 @@
 //! The services of systemd.
 
 use super::{described, joined};
-use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
+use crate::metrics::{Action, Call, Metric, ServicesSystemRow};
 use crate::pages::{Button, Detail, Entry};
 use crate::phrases::raised;
 use crate::state::AppState;
@@ -122,7 +122,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     // As for the apps, and apart from "Start", which is for now.
     let what = if user { "Starts at login" } else { "Starts at boot" };
     let flip = call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable });
-    // The switch may be on before its row says so.
+    // Asked whatever the row says now: the switch may be on before its row is.
     let asks = disabling.map(|asked| Button {
         title: Some(format!("Turn off “{what}” for {title}?")),
         ..Button::run("Turn off", call(Action::ServicesDisable)).confirm(asked)
@@ -132,35 +132,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
 
 pub fn user_services(s: &AppState) -> Vec<Entry> {
     // The two tables have the same columns.
-    let same = |r: ServicesUserRow| {
-        let ServicesUserRow {
-            name,
-            title,
-            about,
-            state,
-            running,
-            failed,
-            at_start,
-            can_enable,
-            stopping,
-            starting,
-            disabling,
-        } = r;
-        ServicesSystemRow {
-            name,
-            title,
-            about,
-            state,
-            running,
-            failed,
-            at_start,
-            can_enable,
-            stopping,
-            starting,
-            disabling,
-        }
-    };
-    in_order(true, s.metrics.table().into_iter().map(same).collect())
+    in_order(true, s.metrics.table_of(Metric::ServicesUser))
 }
 
 pub fn system_services(s: &AppState) -> Vec<Entry> {

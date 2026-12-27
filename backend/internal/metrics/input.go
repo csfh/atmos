@@ -76,7 +76,7 @@ func init() {
 			// The other options, such as a key that switches layouts, stay.
 			var options []string
 			for option := range strings.SplitSeq(a.text(), ",") {
-				if !isCapsLock(option) {
+				if option != "" && !isCapsLock(option) {
 					options = append(options, option)
 				}
 			}
@@ -156,6 +156,7 @@ var capsLock = map[string]string{
 	"omarchy": "omarchy:shift_caps_compose", "caps": "", "escape": "caps:escape", "ctrl": "ctrl:nocaps",
 }
 
+// isCapsLock is whether an option says what that key does, also one that Atmos doesn't offer.
 func isCapsLock(option string) bool {
 	return strings.HasPrefix(option, "caps:") || option == "compose:caps" || slices.Contains(slices.Collect(maps.Values(capsLock)), option)
 }

@@ -292,7 +292,7 @@ func drives(h *Host) ([]Row, error) {
 		}
 		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": healthUnknown, "ejects": d.ejects(), "holds": heldBy(d.Name, disks)}
 		maps.Copy(row, health[d.Name])
-		row["alert"] = row["health"] == healthFailing || row["health"] == healthHot
+		row["alert"] = driveProblem(row) != ""
 		rows = append(rows, row)
 	}
 	sortRows(rows, "device")

@@ -1,11 +1,9 @@
 package metrics
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -74,11 +72,6 @@ func bluetoothName(h *Host, a Args) string {
 	known, _ := bluetoothDevices(h)
 	near, _ := bluetoothNearby(h)
 	return called(append(known, near...), "address", a.Text("address"))
-}
-
-// called is the name of the row with this key, or the key when there is none.
-func called(rows []Row, column, key string) string {
-	return cmp.Or(rowOf(rows, column, key).Text("name"), key)
 }
 
 // bluetoothDid checks what the command does not say: it ends well either way.
@@ -154,19 +147,6 @@ var bluetoothKinds = map[string]string{
 func bluetoothKind(device map[string]any) string {
 	icon, _ := device["Icon"].(string)
 	return bluetoothKinds[icon]
-}
-
-// sortRows orders rows by text columns.
-func sortRows(rows []Row, columns ...string) {
-	slices.SortFunc(rows, func(a, b Row) int {
-		for _, column := range columns {
-			x, y := a.Text(column), b.Text(column)
-			if c := cmp.Or(cmp.Compare(strings.ToLower(x), strings.ToLower(y)), cmp.Compare(x, y)); c != 0 {
-				return c
-			}
-		}
-		return 0
-	})
 }
 
 // bluetoothPowered is whether any adapter is on.

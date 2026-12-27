@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,13 +18,7 @@ var programSound = Told(polled, func(line string) bool {
 	return strings.Contains(line, " on sink-input #") || strings.Contains(line, " on server #")
 }, "pactl", "subscribe")
 
-// recordings is when programs start or stop to record.
-var recordings = Told(polled, func(line string) bool {
-	return strings.Contains(line, " on source-output #") || strings.Contains(line, " on server #")
-}, "pactl", "subscribe")
-
 func init() {
-	Register(Text{Name: "audio.microphone_use", On: recordings, Keep: NoHistory, Read: usesMicrophone})
 	Register(Table{
 		Name: "audio.programs", On: programSound, Key: "name",
 		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent), FlagColumn("muted"), TextColumn("icon")},
@@ -177,105 +170,4 @@ func setSound(h *Host, a Args, to func(now sound, was *sound) sound) error {
 		}
 	}
 	return nil
-}
-
-// playedBy is all that a program plays, which is something.
-func playedBy(h *Host, program string) ([]soundStream, error) {
-	playing, err := soundStreams(h)
-	if err != nil {
-		return nil, err
-	}
-	playing = slices.DeleteFunc(playing, func(s soundStream) bool { return s.program() != program })
-	if len(playing) == 0 {
-		return nil, fmt.Errorf("%s isn't playing sound any more", program)
-	}
-	return playing, nil
-}
-
-// usesMicrophone names the programs that record from a microphone.
-func usesMicrophone(h *Host) (string, error) {
-	var sources []audioNode
-	if err := askJSON(h, &sources, "pactl", "-f", "json", "list", "sources"); err != nil {
-		return "", err
-	}
-	// What records the speakers hears nobody.
-	microphones := map[int]bool{}
-	for _, source := range sources {
-		if source.MonitorOf == "" {
-			microphones[source.Index] = true
-		}
-	}
-	if len(microphones) == 0 {
-		return "", noSound[microphone]
-	}
-	var streams []soundStream
-	if err := askJSON(h, &streams, "pactl", "-f", "json", "list", "source-outputs"); err != nil {
-		return "", err
-	}
-	var names []string
-	for _, s := range streams {
-		name := s.program()
-		// Atmos records with one of these itself, for a test, and a mixer only measures how loud it is.
-		ours := name == "pw-record" || name == "pw-cat"
-		if name != "" && !ours && !s.Corked && microphones[s.Source] && s.Properties["media.name"] != "Peak detect" {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return cmp.Or(strings.Join(slices.Compact(names), ", "), "None"), nil
-}
-
-// soundStream is one thing that a program plays or records. A browser has one for each tab with sound.
-type soundStream struct {
-	Index  int  `json:"index"`
-	Source int  `json:"source"`
-	Corked bool `json:"corked"`
-	Mute   bool `json:"mute"`
-	Volume map[string]struct {
-		Percent string `json:"value_percent"`
-	} `json:"volume"`
-	Properties map[string]string `json:"properties"`
-}
-
-// throughALSA is how a program is called that knows neither PipeWire nor PulseAudio.
-var throughALSA = regexp.MustCompile(`^(?:ALSA plug-in|PipeWire ALSA) \[(.+)\]$`)
-
-func (s soundStream) program() string {
-	for _, from := range []string{"application.name", "node.name", "application.process.binary", "media.name"} {
-		if name := strings.TrimSpace(s.Properties[from]); name != "" {
-			if inner := throughALSA.FindStringSubmatch(name); inner != nil {
-				return inner[1]
-			}
-			return name
-		}
-	}
-	return ""
-}
-
-// sound is that of its loudest side.
-func (s soundStream) sound() sound {
-	is := sound{Muted: s.Mute}
-	for _, side := range s.Volume {
-		v, _ := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(side.Percent, "%")), 64)
-		is.Volume = max(is.Volume, v)
-	}
-	return is
-}
-
-// soundStreams leaves out what is over before anyone could turn it down, such as the sound of a notification or
-// the one that tests the speakers, and what only holds a place, as the one that reads text aloud does all day.
-func soundStreams(h *Host) ([]soundStream, error) {
-	var all, out []soundStream
-	if err := askJSON(h, &all, "pactl", "-f", "json", "list", "sink-inputs"); err != nil {
-		return nil, err
-	}
-	for _, s := range all {
-		switch name := s.program(); {
-		case name == "", name == "pw-play", name == "pw-cat", strings.HasPrefix(name, "speech-dispatcher"),
-			strings.EqualFold(s.Properties["media.role"], "event"):
-		default:
-			out = append(out, s)
-		}
-	}
-	return out, nil
 }

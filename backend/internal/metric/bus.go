@@ -5,102 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
-	"reflect"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/godbus/dbus/v5"
 )
-
-// Objects is what a service exports: values by object path, interface and property. Numbers of
-// every D-Bus type are float64.
-type Objects map[string]map[string]map[string]any
-
-// Objects returns everything a service with an ObjectManager exports.
-func (h *Host) Objects(s Service) (Objects, error) { return h.ObjectsAt(s, "/") }
-
-// ObjectsAt is Objects for a service whose manager is not at the root.
-func (h *Host) ObjectsAt(s Service, manager string) (Objects, error) {
-	return ask(h, "objects "+string(s), func() (Objects, error) {
-		if h.root != "" {
-			return h.fixture(s)
-		}
-		var found map[dbus.ObjectPath]map[string]map[string]dbus.Variant
-		if err := h.bus.call(s, manager, "org.freedesktop.DBus.ObjectManager.GetManagedObjects", &found); err != nil {
-			return nil, err
-		}
-		out := Objects{}
-		for path, interfaces := range found {
-			out[string(path)] = map[string]map[string]any{}
-			for name, properties := range interfaces {
-				plain := map[string]any{}
-				for key, v := range properties {
-					plain[key] = plainValue(v.Value())
-				}
-				out[string(path)][name] = plain
-			}
-		}
-		return out, nil
-	})
-}
-
-// Property returns one property, named with its interface: org.bluez.Adapter1.Powered.
-func Property[T float64 | bool | string](h *Host, s Service, path, name string) (T, error) {
-	return ask(h, "property "+string(s)+path+" "+name, func() (T, error) {
-		var zero T
-		i := strings.LastIndexByte(name, '.')
-		if i < 0 {
-			return zero, fmt.Errorf("%s has no interface", name)
-		}
-		var v any
-		if h.root != "" {
-			objects, err := h.fixture(s)
-			if err != nil {
-				return zero, err
-			}
-			v = objects[path][name[:i]][name[i+1:]]
-		} else {
-			var found dbus.Variant
-			if err := h.bus.call(s, path, "org.freedesktop.DBus.Properties.Get", &found, name[:i], name[i+1:]); err != nil {
-				return zero, err
-			}
-			v = plainValue(found.Value())
-		}
-		out, ok := v.(T)
-		if !ok {
-			return zero, fmt.Errorf("%s is %T, not %T", name, v, zero)
-		}
-		return out, nil
-	})
-}
-
-// plainValue is v as it would be out of JSON, which is what fixtures are.
-func plainValue(v any) any {
-	if words, ok := v.([]string); ok {
-		all := make([]any, len(words))
-		for i, word := range words {
-			all[i] = word
-		}
-		return all
-	}
-	r := reflect.ValueOf(v)
-	switch {
-	case !r.IsValid():
-		return nil
-	case r.CanInt():
-		return float64(r.Int())
-	case r.CanUint():
-		return float64(r.Uint())
-	case r.CanFloat():
-		return r.Float()
-	case r.Kind() == reflect.String:
-		return r.String()
-	}
-	return v
-}
 
 // bus is the connection to the system bus. It is opened on first use, and again after a loss.
 type bus struct {
@@ -244,46 +153,3 @@ func (b *bus) call(s Service, path, method string, into any, args ...any) error 
 	}
 	return fmt.Errorf("%s: %w", s.called(), err)
 }
-
-// services are what people know those of the system as, whose names on the bus are addresses, and their units.
-var services = map[Service]struct{ called, unit string }{
-	"org.bluez":                            {"the Bluetooth service", "bluetooth.service"},
-	"org.freedesktop.NetworkManager":       {"NetworkManager", "NetworkManager.service"},
-	"org.freedesktop.UDisks2":              {"the disk service", "udisks2.service"},
-	"org.freedesktop.UPower":               {"the battery service", "upower.service"},
-	"org.freedesktop.UPower.PowerProfiles": {"the power profile service", "power-profiles-daemon.service"},
-}
-
-// unitFolders are where the units of the system are.
-var unitFolders = []string{"/etc/systemd/system", "/usr/lib/systemd/system"}
-
-func (s Service) called() string {
-	if known, ok := services[s]; ok {
-		return known.called
-	}
-	return string(s)
-}
-
-// gone is why nobody answers for a service.
-func (s Service) gone() error {
-	known, ok := services[s]
-	there := func(folder string) bool {
-		_, err := os.Stat(filepath.Join(folder, known.unit))
-		return err == nil
-	}
-	if ok && !slices.ContainsFunc(unitFolders, there) {
-		return Mendable(known.called, known.called+" is not installed", nil)
-	}
-	return s.stopped()
-}
-
-// stopped is that a service isn't running, and what starts it, if its unit is known.
-func (s Service) stopped() error {
-	why := s.called() + " is not running"
-	if known, ok := services[s]; ok {
-		return Mendable(known.called, why, Back("services.start", Args{"name": known.unit, "user": false}))
-	}
-	return Absent(why)
-}
-
-func (s Service) silent() error { return errors.New(s.called() + " did not answer") }

@@ -1,11 +1,13 @@
 package metrics
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path"
 	"slices"
+	"strings"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -63,4 +65,35 @@ func removePlugin(h *Host, a Args) (string, error) {
 		editGone(h, func(gone map[string]placed) { delete(gone, id) }),
 		h.Run("omarchy-shell", "shell", "rescanPlugins"),
 	)
+}
+
+type plugin struct {
+	ID, Name, Description string
+	SourceDir             string
+	BarWidgetPath         string
+	BarWidget             struct{ Description string }
+	clonedFrom            string
+}
+
+// barPlugins returns the plugins that have a widget for the bar.
+func barPlugins(h *Host) ([]plugin, error) {
+	if !h.Has(pluginCatalog) {
+		return nil, Absent("this version of Omarchy doesn't have widgets to choose from")
+	}
+	var all []plugin
+	if err := askJSON(h, &all, pluginCatalog); err != nil {
+		return nil, err
+	}
+	// Blank space can be there many times, and one switch says nothing about which.
+	all = slices.DeleteFunc(all, func(p plugin) bool { return p.BarWidgetPath == "" || p.ID == "omarchy.spacer" })
+	for i, p := range all {
+		if strings.HasPrefix(p.ID, "omarchy.") {
+			continue
+		}
+		var manifest struct{ Omarchy struct{ ClonedFrom string } }
+		text, _ := h.Text(p.SourceDir + "/manifest.json")
+		_ = json.Unmarshal([]byte(text), &manifest)
+		all[i].clonedFrom = manifest.Omarchy.ClonedFrom
+	}
+	return all, nil
 }

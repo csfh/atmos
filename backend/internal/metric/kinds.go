@@ -2,7 +2,6 @@ package metric
 
 import (
 	"cmp"
-	"maps"
 	"time"
 )
 
@@ -140,43 +139,6 @@ type Table struct {
 	// has it read again before its time.
 	Follows string
 }
-
-// Row is one item of a Table by column name.
-type Row map[string]any
-
-// Text, Number and Flag are what is in a column, or empty where nothing is.
-func (r Row) Text(column string) string    { v, _ := r[column].(string); return v }
-func (r Row) Number(column string) float64 { v, _ := r[column].(float64); return v }
-func (r Row) Flag(column string) bool      { v, _ := r[column].(bool); return v }
-
-// With is a copy with something else in one column.
-func (r Row) With(column string, value any) Row {
-	out := maps.Clone(r)
-	out[column] = value
-	return out
-}
-
-// Column is made with NumberColumn, FlagColumn, TextColumn, ListColumn or OptionsColumn.
-type Column struct {
-	Name         string
-	MayBeMissing bool
-	unit         Unit
-	holds        holds
-}
-
-// These are the columns of a Table, by what they hold: a float64, a bool, a string, a []string and an []Option. An
-// Action takes only the first three.
-func NumberColumn(name string, unit Unit) Column { return Column{Name: name, unit: unit} }
-func FlagColumn(name string) Column              { return Column{Name: name, holds: flag} }
-func TextColumn(name string) Column              { return Column{Name: name, holds: text} }
-func ListColumn(name string) Column              { return Column{Name: name, holds: list} }
-func OptionsColumn(name string) Column           { return Column{Name: name, holds: options} }
-
-// Optional marks a column that some rows leave out.
-func (c Column) Optional() Column { c.MayBeMissing = true; return c }
-
-// Holds is "number", "flag", "text", "list" or "options".
-func (c Column) Holds() string { return c.holds.String() }
 
 func (t Timeseries) metric() Metric {
 	return Metric{Name: t.Name, Kind: KindTimeseries, Unit: t.Unit, When: Every(t.Every), Read: t.Read, Keep: t.Keep}

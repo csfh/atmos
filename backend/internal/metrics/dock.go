@@ -79,6 +79,20 @@ func init() {
 		}
 		return "", h.Run(dock, "unpin", a.Text("id"))
 	}})
+	for name, options := range map[string][]string{
+		"position": {"top", "bottom", "left", "right"}, "visibility": {"always", "first-app", "hidden", "off"}, "background": {"auto", "none", "glassy"},
+	} {
+		Register(Choice{
+			Name: "dock." + name, Options: options, On: configFile, Keep: NoHistory,
+			Read: func(h *Host) (string, error) {
+				if !h.Has(dock) {
+					return "", Absent(noDock)
+				}
+				return lineOf(h, shellConfig, dock, name)
+			},
+			Write: func(h *Host, value string) error { return h.Run(dock, name, value) },
+		})
+	}
 }
 
 // docks is what becomes of an app in the dock. Undoing that has it in its place again, or not there.
@@ -158,3 +172,5 @@ func pinned(h *Host) ([]string, error) {
 	}
 	return nil, nil
 }
+
+const dock = "omarchy-dock"

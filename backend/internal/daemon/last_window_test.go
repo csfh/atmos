@@ -31,5 +31,3 @@ func TestTheNextWindowOpensLikeTheLast(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
-
-func quoted(text string) string { return `"` + strings.ReplaceAll(text, `"`, `\"`) + `"` }

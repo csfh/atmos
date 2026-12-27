@@ -3,14 +3,6 @@ package metrics
 import . "github.com/csfh/atmos/backend/internal/metric"
 
 func init() {
-	Register(gapLevel("windows.gaps_in", gapOptions[0], 40))
-	Register(gapLevel("windows.gaps_out", gapOptions[1], 60))
-	Register(gapLevel("windows.border", gapOptions[2], 10))
-	Register(Toggle{
-		Name: "windows.no_gaps", On: Files(polled, omarchyState+"toggles/hypr/"), Keep: NoHistory,
-		Read:  func(h *Host) (bool, error) { return h.Exists(h.Home(noGapsFile)), nil },
-		Write: removeGaps,
-	})
 	Register(hyprToggle("windows.blur", "decoration.blur.enabled"))
 	Register(hyprLevel("windows.blur_size", "decoration.blur.size", Pixels, 1, 20, 1))
 	Register(hyprToggle("windows.shadow", "decoration.shadow.enabled"))

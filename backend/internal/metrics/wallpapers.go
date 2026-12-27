@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"bytes"
 	"errors"
 	"io"
 	"io/fs"
@@ -21,6 +20,49 @@ var pictures = []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm
 const introSwitch = "omarchy-theme-bg-intro"
 
 var errNoWallpaper = Absent("the current wallpaper is missing")
+
+func init() {
+	Register(Choice{
+		Name: "appearance.wallpaper", On: Every(polled), Keep: NoHistory,
+		Find: wallpapers, Called: pictureName,
+		Read:  wallpaper,
+		Write: func(h *Host, file string) error { return slowly(h, "omarchy-theme-bg-set", file) },
+	})
+	// Omarchy plays a video that a wallpaper has of its own, until it stops at the picture.
+	Register(Toggle{
+		Name: "appearance.wallpaper_intros", On: switchFiles, Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			if !h.Has(introSwitch) {
+				return false, Absent("this version of Omarchy doesn't have this setting")
+			}
+			return !h.Exists(h.Home(omarchyState + "toggles/background-intros-off")), nil
+		},
+		Write: func(h *Host, on bool) error {
+			return h.Run(introSwitch, either(on, "enable", "disable"))
+		},
+	})
+	Offer(Action{
+		Name: "appearance.add_wallpaper", Takes: []Column{TextColumn("file")},
+		// Its file stays in the list, for whoever wants it again.
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: pictureName(a.Text("file")), Settings: []string{"appearance.wallpaper"}}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", addWallpaper(h, a.Text("file")) },
+	})
+	Offer(Action{
+		Name: "appearance.remove_wallpaper", Takes: []Column{TextColumn("file")},
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: pictureName(a.Text("file")), Undo: restored(a.Text("file"))}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
+	})
+	// The same ones to look at.
+	Register(Table{
+		Name: "appearance.wallpapers", On: Every(polled), Key: "file",
+		Columns: []Column{TextColumn("file"), TextColumn("name"), TextColumn("preview"), FlagColumn("own")},
+		Read:    wallpaperPreviews, Within: previewing + previewWithin,
+	})
+}
 
 // wallpaper is the picture in use, by the path that wallpapers gives it.
 func wallpaper(h *Host) (string, error) {
@@ -68,19 +110,6 @@ func wallpapers(h *Host) ([]Option, error) {
 		options = append(options, Option{Value: now, Label: pictureName(now)})
 	}
 	return options, nil
-}
-
-// isPicture is whether a file that begins like this is a PNG, JPEG, WebP or GIF.
-func isPicture(start []byte) bool {
-	// Sound can be in the same container.
-	webp := len(start) >= 12 && string(start[:4]) == "RIFF" && string(start[8:12]) == "WEBP"
-	kinds := []string{"\x89PNG", "\xff\xd8\xff", "GIF8"}
-	return webp || slices.ContainsFunc(kinds, func(k string) bool { return bytes.HasPrefix(start, []byte(k)) })
-}
-
-// isVideo is whether it is a WebM, or an MP4, which names its kind after four bytes.
-func isVideo(start []byte) bool {
-	return bytes.HasPrefix(start, []byte("\x1a\x45\xdf\xa3")) || len(start) >= 8 && string(start[4:8]) == "ftyp"
 }
 
 // addWallpaper copies a picture or a video to the user's own for this theme, and shows it.

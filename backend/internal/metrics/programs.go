@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -237,33 +236,4 @@ func (w *workload) serviceAbout(h *Host, pid string) string {
 	}
 	w.about[key] = about
 	return about
-}
-
-// tellApart gives programs of one name the folder that each works in, if that isn't the same one: their numbers
-// say nothing of which is which.
-func tellApart(h *Host, all []*program) {
-	alike := map[string][]*program{}
-	for _, p := range all {
-		if p.own { // the kernel doesn't tell it of others
-			name := cmp.Or(p.app, p.name)
-			alike[name] = append(alike[name], p)
-		}
-	}
-	for _, those := range alike {
-		if len(those) < 2 {
-			continue
-		}
-		for _, p := range those {
-			folder, _ := os.Readlink(h.Path("/proc/" + p.pid + "/cwd"))
-			p.folder = strings.TrimSuffix(folder, " (deleted)")
-			if rest, ok := strings.CutPrefix(p.folder+"/", h.Home("")+"/"); ok {
-				p.folder = strings.TrimSuffix("~/"+rest, "/")
-			}
-		}
-		if !slices.ContainsFunc(those, func(p *program) bool { return p.folder != those[0].folder }) {
-			for _, p := range those {
-				p.folder = ""
-			}
-		}
-	}
 }

@@ -1,39 +1,9 @@
 package daemon
 
 import (
-	"errors"
 	"testing"
 	"time"
 )
-
-// event reads on until there is one of this name.
-func (c *client) event(t *testing.T, name string) map[string]any {
-	t.Helper()
-	// atmosd goes on to say that it is alive, so there is always something to read.
-	for begun := time.Now(); time.Since(begun) < 10*time.Second; {
-		if m := c.next(t); m["event"] == name {
-			result, _ := m["result"].(map[string]any)
-			return result
-		}
-	}
-	t.Fatalf("never heard of %q", name)
-	return nil
-}
-
-// shown reads on until it is said whether the open window came.
-func (c *client) shown(t *testing.T) bool {
-	t.Helper()
-	for {
-		if m := c.next(t); m["event"] == nil {
-			result, _ := m["result"].(map[string]any)
-			shown, ok := result["shown"].(bool)
-			if !ok {
-				t.Fatalf("%v", m)
-			}
-			return shown
-		}
-	}
-}
 
 func TestOneWindowIsEnough(t *testing.T) {
 	socket, _, _ := start(t, &Daemon{}, 0)
@@ -106,15 +76,5 @@ func TestAWindowThatOpensMeanwhileKeepsItsPlace(t *testing.T) {
 	opens.ask(t, `{"id":2,"op":"window.came","key":"`+call["call"].(string)+`"}`)
 	if !asks.shown(t) {
 		t.Error("another window opened next to it")
-	}
-}
-
-func TestAClientCanHaveItRestart(t *testing.T) {
-	socket, _, ended := start(t, &Daemon{}, 0)
-	c := dial(t, socket)
-	c.ask(t, `{"id":1,"op":"daemon.restart"}`)
-	c.event(t, "restarting")
-	if err := ends(t, ended); !errors.Is(err, ErrRestart) {
-		t.Errorf("it ended with %v", err)
 	}
 }

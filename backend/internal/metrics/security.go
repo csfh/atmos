@@ -36,8 +36,8 @@ func init() {
 			if !h.Has("docker") {
 				return false, Absent("Docker is not installed")
 			}
-			groups, err := groups(h)
-			return slices.Contains(groups, "docker"), err
+			of, err := groups(h)
+			return slices.Contains(of, "docker"), err
 		},
 	})
 	for name, command := range map[string]string{

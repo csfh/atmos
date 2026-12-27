@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -180,7 +181,7 @@ func wifiNetworks(h *Host) ([]Row, error) {
 			}
 			return r.Number("signal")
 		}
-		return int(rank(b) - rank(a))
+		return cmp.Compare(rank(b), rank(a))
 	})
 	return rows, nil
 }

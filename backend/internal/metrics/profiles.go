@@ -166,7 +166,7 @@ func omafile(h *Host, typed string) (string, error) {
 
 func profileFile(h *Host, name string) (string, error) {
 	if !profileName.MatchString(name) {
-		return "", About("name", errors.New("a name can have up to 40 letters, digits, spaces, and dashes"))
+		return "", About("name", errors.New("a name can have up to 40 letters, digits, spaces, dashes, and underscores"))
 	}
 	return h.Home(profileFolder + "/" + name + ".json"), nil
 }

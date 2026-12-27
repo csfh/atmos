@@ -32,7 +32,7 @@ func init() {
 			Name: name, Unit: s.unit, Min: s.low, Max: s.high, Step: s.step, Also: s.also, Usual: &s.usual, On: Every(5 * time.Second), Keep: NoHistory,
 			Read: func(h *Host) (float64, error) { return firstNumber(h, "/proc/sys/"+s.file) },
 			Write: func(h *Host, v float64) error {
-				if v < s.low && v == 0 {
+				if v == 0 && s.low > 0 { // not a level: this takes the setting away
 					return unsetKernel(h, s.file)
 				}
 				return setKernel(h, s.file, decimal(v))

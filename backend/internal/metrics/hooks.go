@@ -178,11 +178,11 @@ func chosenScript(h *Host, event, file string) (string, error) {
 		return "", err
 	case len(text) > 1<<20 || bytes.ContainsRune(text, 0):
 		return "", errors.New("this file isn't a script")
-	// The name isn't looked at: an example would be off, and what begins with a dot would never run.
+	// Omarchy leaves these out: its examples, and what is hidden.
 	case strings.HasPrefix(name, ".") || strings.HasSuffix(name, asleep):
 		return "", fmt.Errorf("a script called %s wouldn't run, so give it another name", name)
 	default:
-		// Omarchy runs all of them so, whatever they say.
+		// Whatever its first line asks for, Omarchy runs it with Bash.
 		if of := interpreter.FindSubmatch(text); of != nil && string(of[1]) != "bash" && string(of[1]) != "sh" {
 			return "", fmt.Errorf("Omarchy runs scripts with Bash, and this one is for %s", of[1])
 		}

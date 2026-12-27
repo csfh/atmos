@@ -217,7 +217,8 @@ func (h *Host) fixture(s Service) (Objects, error) {
 		return nil, err
 	}
 	var out Objects
-	return out, json.Unmarshal(data, &out)
+	err = json.Unmarshal(data, &out)
+	return out, err
 }
 
 // Absent is the error for something this machine doesn't have. It is reported as unavailable,

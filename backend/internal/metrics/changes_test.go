@@ -362,10 +362,10 @@ func TestSettingsArePutBack(t *testing.T) {
 	if done, err := e.Undo(done.Change["id"].(string)); err != nil || done.Said != "" {
 		t.Fatalf("%v, %v", done, err)
 	}
-	if now := now(); !maps.Equal(now, was) {
+	if is := now(); !maps.Equal(is, was) {
 		for name := range was {
-			if now[name] != was[name] {
-				t.Errorf("%s is %v, not %v", name, now[name], was[name])
+			if is[name] != was[name] {
+				t.Errorf("%s is %v, not %v", name, is[name], was[name])
 			}
 		}
 	}

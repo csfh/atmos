@@ -162,7 +162,10 @@ var presets = map[string]string{
 	"dcip3": "DCI-P3", "dp3": "Display P3", "adobe": "Adobe RGB",
 }
 
-func showing(h *Host) (all []shows, err error) { return all, h.Hyprland(allMonitors, &all) }
+func showing(h *Host) (all []shows, err error) {
+	err = h.Hyprland(allMonitors, &all)
+	return all, err
+}
 
 func filmControls(h *Host) ([]control, error) {
 	all, err := showing(h)

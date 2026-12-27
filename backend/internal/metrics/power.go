@@ -183,8 +183,6 @@ func batteryNumber(h *Host, field string) (float64, error) {
 	return Property[float64](h, upower, battery, device+field)
 }
 
-var errOneLine = errors.New("enter a single line of text")
-
 // powerLamp is the light in the power button of machines with the controller of a Chromebook, as a Framework has.
 func powerLamp(h *Host) (string, error) {
 	names, _ := h.List(lights)

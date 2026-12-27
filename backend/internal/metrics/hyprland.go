@@ -141,8 +141,6 @@ func (a hyprAnswer) like(value any) any {
 	return a.text()
 }
 
-func abs(v float64) float64 { return max(v, -v) }
-
 func luaValue(v any) string {
 	switch v := v.(type) {
 	case string:

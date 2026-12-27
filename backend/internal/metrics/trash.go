@@ -85,7 +85,8 @@ func restore(h *Host, file string) error {
 	if err := h.Rename(from, file); err != nil {
 		return err
 	}
-	return os.Remove(h.Path(info))
+	_ = os.Remove(h.Path(info)) // without the file it says nothing any more
+	return nil
 }
 
 // trashFolder is one with what the user has thrown away, and the top of the drive that it was on.

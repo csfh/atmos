@@ -210,14 +210,14 @@ func launcherIcon(h *Host, pid string) string {
 // underWine puts the parts of Windows programs under the process that they belong to. Wine starts all of
 // them alike, each as a job of its own. Where a program was opened twice, nothing tells whose they are.
 func underWine(h *Host, all map[string]process) {
-	type program struct{ file, parent string }
-	first, parts := map[program][]string{}, map[string]program{}
+	type opened struct{ file, parent string }
+	first, parts := map[opened][]string{}, map[string]opened{}
 	for pid, p := range all {
 		if p.job == "0" {
 			continue
 		}
 		file, part := windowsProgram(h, pid)
-		of := program{file, p.parent}
+		of := opened{file, p.parent}
 		switch {
 		case file == "":
 		case part:

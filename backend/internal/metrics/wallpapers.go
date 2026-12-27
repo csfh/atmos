@@ -72,8 +72,10 @@ func wallpapers(h *Host) ([]Option, error) {
 
 // isPicture is whether a file that begins like this is a PNG, JPEG, WebP or GIF.
 func isPicture(start []byte) bool {
-	kinds := []string{"\x89PNG", "\xff\xd8\xff", "RIFF", "GIF8"}
-	return slices.ContainsFunc(kinds, func(k string) bool { return bytes.HasPrefix(start, []byte(k)) })
+	// Sound can be in the same container.
+	webp := len(start) >= 12 && string(start[:4]) == "RIFF" && string(start[8:12]) == "WEBP"
+	kinds := []string{"\x89PNG", "\xff\xd8\xff", "GIF8"}
+	return webp || slices.ContainsFunc(kinds, func(k string) bool { return bytes.HasPrefix(start, []byte(k)) })
 }
 
 // isVideo is whether it is a WebM, or an MP4, which names its kind after four bytes.

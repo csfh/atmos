@@ -304,8 +304,8 @@ func startsAtLogin(h *Host) (func(file string) bool, error) {
 	}, nil
 }
 
-// startupApps lists what a login starts from autostart folders. A user's file of the same name
-// replaces the system's, and Hidden=true turns it off.
+// startupApps lists what a login starts from autostart folders. A user's file goes before the system's of the same
+// name, and Hidden=true turns it off.
 func startupApps(h *Host) ([]Row, error) {
 	icons := newIcons(h)
 	by := map[string]Row{}
@@ -352,7 +352,7 @@ func forHyprland(e entry) bool {
 }
 
 const (
-	entryStart  = "[Desktop Entry]\n"
+	entryHead   = "[Desktop Entry]\n"
 	madeByAtmos = "X-Atmos=true"
 )
 
@@ -382,7 +382,7 @@ func startingEntry(h *Host, id, text string, system bool) (string, error) {
 	}
 	for _, folder := range appFolders(h) {
 		if app, err := h.File(path.Join(folder.path, id+".desktop")); err == nil {
-			return strings.Replace(string(app), entryStart, entryStart+madeByAtmos+"\n", 1), nil
+			return headed(string(app), madeByAtmos), nil
 		}
 	}
 	return "", fmt.Errorf("there is no app called %s", id)
@@ -394,12 +394,25 @@ func idleEntry(text string, system bool) string {
 	case !system && (text == "" || strings.Contains(text, madeByAtmos)):
 		return ""
 	case text != "":
-		return strings.Replace(withoutHidden(text), entryStart, entryStart+"Hidden=true\n", 1)
+		return headed(withoutHidden(text), "Hidden=true")
 	}
-	return entryStart + madeByAtmos + "\nHidden=true\n"
+	return entryHead + madeByAtmos + "\nHidden=true\n"
 }
 
-var hiddenLine = regexp.MustCompile(`(?m)^Hidden=.*\n?`)
+// These find what readEntry does, which goes by neither the space around it nor the ends of the lines.
+var (
+	headLine   = regexp.MustCompile(`(?m)^[^\S\n]*\[Desktop Entry\][^\S\n]*\n`)
+	hiddenLine = regexp.MustCompile(`(?m)^[^\S\n]*Hidden[^\S\n]*=.*\n?`)
+)
+
+// headed puts a line at the start of an entry.
+func headed(text, line string) string {
+	at := headLine.FindStringIndex(text)
+	if at == nil {
+		return text
+	}
+	return text[:at[1]] + line + "\n" + text[at[1]:]
+}
 
 func withoutHidden(text string) string { return hiddenLine.ReplaceAllString(text, "") }
 

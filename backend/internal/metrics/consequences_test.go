@@ -48,11 +48,3 @@ func TestAPartOfTheDesktopSaysWhatItIsFor(t *testing.T) {
 		t.Errorf("%v", other)
 	}
 }
-
-func TestAShellTakesItForOneWord(t *testing.T) {
-	for text, want := range map[string]string{"org.x.Paint.desktop": "org.x.Paint.desktop", "my app": "'my app'", "it's": `'it'\''s'`, "$(x)": "'$(x)'"} {
-		if got := shellWord(text); got != want {
-			t.Errorf("%q becomes %q", text, got)
-		}
-	}
-}

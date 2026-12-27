@@ -14,7 +14,7 @@ func themes(h *Host) ([]Option, error) {
 	out, err := h.Command("omarchy-theme-list", "--folders")
 	var options []Option
 	for slug := range strings.FieldsSeq(out) {
-		own := h.Home(".config/omarchy/themes/" + slug)
+		own := h.Home(ownThemes + slug)
 		_, err := os.Readlink(h.Path(own))
 		if isLink := err == nil; isLink && !h.Exists(own) && !h.Exists(omarchyShare+"themes/"+slug) {
 			continue
@@ -59,7 +59,7 @@ func themePalettes(h *Host) ([]Row, error) {
 	var rows []Row
 	for _, theme := range all {
 		row := Row{"slug": theme.Value, "name": theme.Label, "dark": true, "own": addedThemes.has(h, theme.Value)}
-		for _, dir := range []string{h.Home(".config/omarchy/themes/"), omarchyShare + "themes/"} {
+		for _, dir := range []string{h.Home(ownThemes), omarchyShare + "themes/"} {
 			text, err := h.File(path.Join(dir, theme.Value, "colors.toml"))
 			if err != nil {
 				continue

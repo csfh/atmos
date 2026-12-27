@@ -126,7 +126,7 @@ func recordingWebcam(h *Host) (string, error) {
 
 func hasWebcam(h *Host) bool { return len(webcams(h)) > 0 }
 
-// openFolder shows a folder in the user's file manager. Those of captures are made with the first one.
+// openFolder shows a folder in the user's file manager. The one for captures isn't there before the first capture.
 func openFolder(h *Host, dir string) error {
 	if !h.IsFolder(dir) {
 		return errors.New("this folder doesn't exist yet")
@@ -194,8 +194,8 @@ func userFolder(h *Host, usual string) (string, error) {
 	return h.Home(titled(strings.ToLower(usual))), err
 }
 
-// captureFolders goes along with a capture started from here: what is already running, atmosd
-// too, doesn't have a variable that was set since.
+// captureFolders are the variables for a capture that is started from here. What already runs, atmosd too, doesn't have
+// those that were set since.
 func captureFolders(h *Host) []string {
 	var out []string
 	for _, variable := range []string{"OMARCHY_SCREENSHOT_DIR", "OMARCHY_SCREENRECORD_DIR"} {

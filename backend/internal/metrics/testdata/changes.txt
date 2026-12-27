@@ -2693,7 +2693,7 @@ refused: /etc/passwd is not an Omafile
 about: file
 
 ## profiles.save [name:../x]
-refused: a name can have up to 40 letters, digits, spaces, and dashes
+refused: a name can have up to 40 letters, digits, spaces, dashes, and underscores
 about: name
 
 ## profiles.save [name:Day]

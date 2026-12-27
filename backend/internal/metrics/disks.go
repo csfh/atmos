@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -212,8 +213,8 @@ func (b block) mounted() []string {
 // only because the desktop opened it as it was plugged in.
 func (b block) ejects() bool {
 	at := b.mounted()
-	system := func(at string) bool { return !strings.HasPrefix(at, "/run/media/") }
-	return (b.Tran == "usb" || b.RM || b.Hotplug) && len(at) > 0 && !slices.ContainsFunc(at, system)
+	byHand := func(at string) bool { return !strings.HasPrefix(at, "/run/media/") }
+	return (b.Tran == "usb" || b.RM || b.Hotplug) && len(at) > 0 && !slices.ContainsFunc(at, byHand)
 }
 
 // release closes everything on a drive, the innermost first.
@@ -369,7 +370,7 @@ func ataRow(said map[string]any) Row {
 		row["health"] = healthFailing
 	}
 	if v, ok := said["SmartPowerOnSeconds"].(float64); ok && v > 0 {
-		row["hours"] = math0(v / 3600)
+		row["hours"] = math.Round(v / 3600)
 	}
 	return withTemperature(row, said)
 }
@@ -429,5 +430,3 @@ func lifetimeWritten(h *Host, drive string) (float64, bool) {
 	}
 	return said.Data[0].Total.Data, true
 }
-
-func math0(v float64) float64 { return round(v, 0) }

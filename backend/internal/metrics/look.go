@@ -128,7 +128,7 @@ func init() {
 	Register(Level{
 		Name: "appearance.text_size", Unit: Pixels, Min: 9, Max: 20, On: styleFiles, Keep: NoHistory,
 		Read: func(h *Host) (float64, error) {
-			text, err := h.Text(h.Home(".config/omarchy/shell.toml"))
+			text, err := h.Text(h.Home(shellStyle))
 			if size, ok := tomlValue(text, "font", "base-size"); err == nil && ok {
 				return strconv.ParseFloat(size, 64)
 			}

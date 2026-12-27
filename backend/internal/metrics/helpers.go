@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +26,16 @@ func trimmed(h *Host, path string) (string, error) {
 	text, err := h.File(path)
 	return strings.TrimSpace(string(text)), err
 }
+
+func abs(v float64) float64 { return max(v, -v) }
+
+func round(v float64, places int) float64 {
+	p := math.Pow10(places)
+	return math.Round(v*p) / p
+}
+
+// decimal is a number as people and programs write it, with no more digits than it has.
+func decimal(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func firstNumber(h *Host, path string) (float64, error) {
 	text, err := trimmed(h, path)
@@ -166,6 +178,8 @@ func onOff(on bool) string { return either(on, "on", "off") }
 func inTerminal(h *Host, command string) error {
 	return h.Launch("omarchy-launch-floating-terminal-with-presentation", command)
 }
+
+var errOneLine = errors.New("enter a single line of text")
 
 func oneLine(s string) error {
 	if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\n\r\x00") {

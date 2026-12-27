@@ -29,7 +29,7 @@ func init() {
 				if text == "" {
 					return h.Run("git", "config", "--global", "--unset-all", key)
 				}
-				// It also has the Compose key type it.
+				// Omarchy's own command also adds a sequence of the Compose key that types it.
 				return h.Run("omarchy-setup-git", option, text)
 			},
 		})

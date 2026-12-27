@@ -29,7 +29,10 @@ type monitor struct {
 // allMonitors is what Hyprland is asked for those that are turned off as well.
 const allMonitors = "monitors all"
 
-func monitors(h *Host) (all []monitor, err error) { return all, h.Hyprland(allMonitors, &all) }
+func monitors(h *Host) (all []monitor, err error) {
+	err = h.Hyprland(allMonitors, &all)
+	return all, err
+}
 
 //go:embed identify.qml
 var identifyQML string
@@ -411,14 +414,6 @@ func fits(all []screen) error {
 	}
 	return nil
 }
-
-func round(v float64, places int) float64 {
-	p := math.Pow10(places)
-	return math.Round(v*p) / p
-}
-
-// decimal is a number as people and programs write it, with no more digits than it has.
-func decimal(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func (m monitor) rotation() string {
 	return rotations[m.Transform&3]

@@ -180,18 +180,18 @@ func (r reset) run(h *Host) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var missed missed
-	back := r.putBack(h, &missed)
-	r.clearFiles(h, &missed)
-	if !r.clearRoot(h, &missed) {
-		r.rooted = nil
+	var failed missed
+	back := r.putBack(h, &failed)
+	r.clearFiles(h, &failed)
+	if !r.clearRoot(h, &failed) {
+		r.rooted = nil // which covers then doesn't
 	}
 	_ = h.Run("hyprctl", "reload")
 	h.Over(func(name, of string) bool {
 		return back[[2]string{name, of}] || isLine(name) || r.covers(Left{Row: Row{"name": name}})
 	})
-	if len(missed) > 0 {
-		return "", errors.New("the rest is done, but this was not:\n" + strings.Join(missed, "\n"))
+	if len(failed) > 0 {
+		return "", errors.New("the rest is done, but this was not:\n" + strings.Join(failed, "\n"))
 	}
 	said := "Everything that Atmos changed is as it was before."
 	if folder != "" {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -22,8 +23,8 @@ func init() {
 			TextColumn("table").Optional(), TextColumn("row").Optional(),
 			// Of a service, what else happens as it is started.
 			TextColumn("starting").Optional(),
-			// It is only a metric that can't be read, which its title is. It is gone once nobody asks for that, and isn't
-			// counted.
+			// It is only a metric that can't be read, which the title names. It is told while somebody watches that, and
+			// isn't counted.
 			FlagColumn("unread").Optional(),
 			// What to do about it.
 			TextColumn("advice").Optional(),
@@ -95,7 +96,7 @@ func diskProblems(h *Host) []Row {
 	}
 	for _, m := range disks {
 		if m.Flag("full") {
-			path, used := m.Text("path"), math0(100*m.Number("used")/m.Number("size"))
+			path, used := m.Text("path"), math.Round(100*m.Number("used")/m.Number("size"))
 			row := Row{
 				"name": "disk " + path, "title": m["title"], "table": "disks.mounted", "row": path,
 				"reason": fmt.Sprintf("%.0f%% full", used), "used": used, "free": m["free"],

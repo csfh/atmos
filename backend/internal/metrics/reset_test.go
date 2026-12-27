@@ -166,7 +166,7 @@ func TestResetTakesBackOnlyWhatIsAtmoss(t *testing.T) {
 	}
 
 	// What this Atmos writes.
-	put(".config/hypr/hyprland.lua", "require(\"mine\")\nrequire(\"hypr.atmos\")\n")
+	put(".config/hypr/hyprland.lua", "require(\"mine\")\n\nrequire(\"hypr.atmos\")\n")
 	put(".config/hypr/atmos.lua", hyprHeader+"hl.config({ general = { gaps_in = 5 } }) -- atmos:general.gaps_in\n")
 	put(".config/atmos/window.json", "{}")
 	put(".config/atmos/atmosd.json", "{}")

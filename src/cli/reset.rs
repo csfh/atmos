@@ -5,7 +5,7 @@ use std::io::{IsTerminal, Write};
 use serde_json::json;
 
 use super::Atmosd;
-use super::changes::{asked, told};
+use super::changes::{asked, shown, told};
 use crate::metrics::{Action, AtmosResetPlanRow, Metric};
 
 pub fn run(sure: bool) -> Result<(), String> {
@@ -32,9 +32,10 @@ fn line(step: &AtmosResetPlanRow) -> String {
         let password = if step.password == Some(true) { ", which asks for your password" } else { "" };
         return format!("{} {file}{password}", step.does.as_deref().unwrap_or("change"));
     }
-    let what = told(step.name.as_deref().unwrap_or_default(), step.of.as_deref());
+    let name = step.name.as_deref().unwrap_or_default();
+    let what = told(name, step.of.as_deref());
     let back = match (&step.now, &step.was) {
-        (Some(now), Some(was)) => format!("set {what} back from {now} to {was}"),
+        (Some(now), Some(was)) => format!("set {what} back from {} to {}", shown(name, now), shown(name, was)),
         _ => format!("undo {what}"),
     };
     match &step.why_not {

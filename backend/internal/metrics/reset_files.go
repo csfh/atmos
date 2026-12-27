@@ -74,10 +74,15 @@ func resetMain(h *Host, settingsGo bool) ([]fileChange, error) {
 			kept.WriteString(line)
 		}
 	}
-	if kept.String() == text {
+	rest := kept.String()
+	if rest == text {
 		return nil, nil
 	}
-	return []fileChange{{file, "stop loading the Atmos files", kept.String()}}, nil
+	// Atmos leaves a line free above its own, which is the last.
+	if strings.HasSuffix(rest, "\n\n") {
+		rest = strings.TrimRight(rest, "\n") + "\n"
+	}
+	return []fileChange{{file, "stop loading the Atmos files", rest}}, nil
 }
 
 // resetMarked takes what is marked out of the files that are the user's own.

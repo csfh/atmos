@@ -3,7 +3,7 @@
 use serde_json::{Map, Value as Json, json};
 
 use super::Atmosd;
-use crate::metrics::{AtmosChangesRow, Done, Metric};
+use crate::metrics::{AtmosChangesRow, Done, Kind, Metric};
 
 /// `atmos set idle.lock 600`
 pub(super) fn set(name: &str, value: &str) -> Result<(), String> {
@@ -91,15 +91,24 @@ pub(super) fn told(name: &str, of: Option<&str>) -> String {
     of.map_or_else(|| name.into(), |of| format!("{name} {of}"))
 }
 
+/// What a setting was or is, in the words of `atmos get`.
+pub(super) fn shown<'a>(name: &str, value: &'a str) -> &'a str {
+    let toggle = Metric::from_name(name).is_some_and(|metric| metric.kind() == Kind::Toggle);
+    match value {
+        "" => "nothing",
+        "true" if toggle => "On",
+        "false" if toggle => "Off",
+        _ => value,
+    }
+}
+
 /// What a change was, such as `idle.lock: 600 → 900, undone`.
 fn line(change: &AtmosChangesRow) -> String {
     let mut line = told(&change.name, change.of.as_deref());
+    let show = |value| shown(&change.name, value);
     match (&change.was, &change.now) {
-        (Some(was), Some(now)) => {
-            let show = |value: &str| if value.is_empty() { "nothing".into() } else { value.to_string() };
-            line += &format!(": {} → {}", show(was), show(now));
-        }
-        (None, Some(now)) => line += &format!(": {now}"),
+        (Some(was), Some(now)) => line += &format!(": {} → {}", show(was), show(now)),
+        (None, Some(now)) => line += &format!(": {}", show(now)),
         _ => {}
     }
     if change.undone == Some(true) {
@@ -150,6 +159,8 @@ mod tests {
         let told = |row| line(&serde_json::from_value(row).unwrap());
         let lock = json!({"id": "3", "at": 1.0, "name": "idle.lock", "was": "600", "now": "900", "undone": true});
         assert_eq!(told(lock), "idle.lock: 600 → 900, undone");
+        let awake = json!({"id": "4", "at": 1.0, "name": "idle.stay_awake", "was": "false", "now": "true"});
+        assert_eq!(told(awake), "idle.stay_awake: Off → On");
         let shortcut = json!({"id": "4", "at": 1.0, "name": "keys.add_shortcut", "of": "Paint"});
         assert_eq!(told(shortcut), "keys.add_shortcut Paint");
     }

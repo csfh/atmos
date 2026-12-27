@@ -56,7 +56,7 @@ type Done struct {
 func (e *Engine) Set(name string, value any) (Done, error) {
 	m, ok := e.metrics[name]
 	if !ok {
-		return Done{}, fmt.Errorf("unknown metric: %s", name)
+		return Done{}, unknownMetric(name)
 	}
 	defer e.busy.lock(name)()
 	did, err := e.set(m, value)
@@ -67,16 +67,14 @@ func (e *Engine) Set(name string, value any) (Done, error) {
 func (e *Engine) Do(name string, given map[string]any) (Done, error) {
 	a, ok := actions[name]
 	if !ok {
-		return Done{}, fmt.Errorf("unknown action: %s", name)
+		return Done{}, unknownAction(name)
 	}
 	args, err := a.accept(given)
 	if err != nil {
 		return Done{}, err
 	}
 	defer e.busy.lock(a.queue())()
-	done, did, err := e.do(a, args)
-	done.Change = e.note(did)
-	return done, err
+	return e.do(a, args)
 }
 
 // play does steps that were done before. It fails when none of them can be, and else tells which couldn't. The caller
@@ -139,17 +137,18 @@ func (e *Engine) step(s Step) (Done, error) {
 	return e.run(a, args, true)
 }
 
-// do runs an action, and returns what it changed.
-func (e *Engine) do(a Action, args Args) (Done, *made, error) {
+// do runs an action, and remembers what it changed.
+func (e *Engine) do(a Action, args Args) (Done, error) {
 	if a.Changes == nil {
-		done, err := e.run(a, args, false)
-		return done, nil, err
+		return e.run(a, args, false)
 	}
 	var does Effect
 	err := protect(func() (err error) { does, err = a.Changes(e.host(time.Now()), args); return err })
 	if err != nil {
-		return Done{}, nil, err
+		return Done{}, err
 	}
+	// Each of them is a setting that somebody may be changing just now.
+	defer e.busy.lock(does.Settings...)()
 	before := e.values(does.Settings)
 	done, err := e.run(a, args, false)
 	if err != nil {
@@ -158,12 +157,14 @@ func (e *Engine) do(a Action, args Args) (Done, *made, error) {
 				err = fmt.Errorf("%w. Undoing that failed as well: %s", err, Why(back))
 			}
 		}
-		return Done{}, nil, err
+		return Done{}, err
 	}
+	did := does.made(a, args)
 	if does.Settings != nil {
-		return done, e.madeOf(a, does, before, e.values(does.Settings)), nil
+		did = e.madeOf(a, does, before, e.values(does.Settings))
 	}
-	return done, does.made(a, args), nil
+	done.Change = e.note(did)
+	return done, nil
 }
 
 func (e *Engine) run(a Action, args Args, restoring bool) (done Done, err error) {
@@ -219,28 +220,23 @@ func (e *Engine) write(m Metric, value any) (*made, error) {
 		e.readAgain()
 		return nil, err
 	}
+	defer e.readAgain()
 	after, err := e.settle(m, value)
-	options := slices.Concat(before.options, after.options)
-	if errors.Is(err, errOther) {
-		now := after.values[""]
-		switch {
-		case unread != nil:
-			err = errors.New("the new value didn't take effect")
-		case m.same(now, was):
-			err = errors.New("the change had no effect")
-		default:
-			// Such as the nearest that the device can do.
-			e.readAgain()
-			return m.made(was, now, options), err
-		}
+	options, now := slices.Concat(before.options, after.options), after.values[""]
+	switch {
+	case err == nil:
+		e.publish(m, after)
+	case !errors.Is(err, errOther):
+		// It was written, so there has to be a way back, whatever came of it.
+	case unread != nil:
+		return nil, errors.New("the new value didn't take effect")
+	case m.same(now, was):
+		return nil, errors.New("the change had no effect")
+	default:
+		// Such as the nearest that the device can do.
+		value = now
 	}
-	if err != nil {
-		e.readAgain()
-		return nil, err
-	}
-	e.publish(m, after)
-	e.readAgain()
-	return m.made(was, value, options), nil
+	return m.made(was, value, options), err
 }
 
 func offers(options []Option, value any) bool {
@@ -365,10 +361,15 @@ func (h *Host) WouldChange(names []string) { h.would = names }
 // Told is what was noted so.
 func (h *Host) Told() (missed []Missed, would []string) { return h.missed, h.would }
 
-// Code sorts an error for a client the way a reading's State does, and tells what was called off.
+// Code sorts an error for a client the way a reading's State does, and tells what was called off, and what was asked for
+// in a way that can't work.
 func Code(err error) string {
-	if errors.Is(err, ErrDismissed) {
+	var bad misasked
+	switch {
+	case errors.Is(err, ErrDismissed):
 		return "dismissed"
+	case errors.As(err, &bad), Subject(err) != "":
+		return "bad_request"
 	}
 	return string(stateOf(err))
 }

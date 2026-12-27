@@ -24,11 +24,11 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	},
 	"daemon.stop": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, nil))
-		time.AfterFunc(written, func() { s.daemon.stop(nil) })
+		s.daemon.stop(nil)
 	},
 	"daemon.restart": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, nil))
-		go s.daemon.restart()
+		s.daemon.restart()
 	},
 
 	"metrics.list": func(s *session, _ context.Context, req protocol.Request) {
@@ -39,7 +39,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 			ctx, cancel := context.WithTimeout(ctx, answerWithin)
 			defer cancel()
 			readings, err := s.daemon.engine.Get(ctx, req.Names)
-			return map[string]any{"readings": readings}, misasked(err)
+			return map[string]any{"readings": readings}, err
 		})
 	},
 	"metrics.watch": (*session).watch,
@@ -55,7 +55,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 		s.later(req, func() (any, error) {
 			known, ok := req.Value.(map[string]any)
 			if !ok {
-				return nil, misasked(errors.New("pictures.get takes the version that is known of each file, or an empty one"))
+				return nil, metric.Misasked(errors.New("pictures.get takes the version that is known of each file, or an empty one"))
 			}
 			return map[string]any{"pictures": pictures(s.daemon.Root, known)}, nil
 		})
@@ -64,7 +64,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	"window.open": (*session).openWindow,
 	// The window that was called is there. Its key is the call.
 	"window.came": func(s *session, _ context.Context, req protocol.Request) {
-		s.answer(req, nil, misasked(s.daemon.windows.came(req.Key)))
+		s.answer(req, nil, metric.Misasked(s.daemon.windows.came(req.Key)))
 	},
 	"window.last": func(s *session, _ context.Context, req protocol.Request) {
 		s.send(protocol.OK(req.ID, map[string]any{"window": s.daemon.lastWindow()}))
@@ -72,7 +72,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	"window.keep": func(s *session, _ context.Context, req protocol.Request) {
 		text, ok := req.Value.(string)
 		if !ok {
-			s.refuse(req, misasked(errors.New("window.keep takes a text")))
+			s.refuse(req, metric.Misasked(errors.New("window.keep takes a text")))
 			return
 		}
 		s.answer(req, nil, s.daemon.keepWindow(text))
@@ -84,7 +84,7 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 	"actions.run": func(s *session, _ context.Context, req protocol.Request) {
 		args, ok := req.Value.(map[string]any)
 		if !ok && req.Value != nil {
-			s.refuse(req, misasked(errors.New("actions.run takes its arguments by name")))
+			s.refuse(req, metric.Misasked(errors.New("actions.run takes its arguments by name")))
 			return
 		}
 		run := func() (metric.Done, error) { return s.daemon.engine.Do(req.Key, args) }
@@ -106,28 +106,14 @@ var operations = map[string]func(*session, context.Context, protocol.Request){
 func (s *session) handle(ctx context.Context, req protocol.Request) {
 	do, ok := operations[req.Op]
 	if !ok {
-		s.refuse(req, misasked(errors.New("atmosd has no such operation: "+req.Op)))
+		s.refuse(req, metric.Misasked(errors.New("atmosd has no such operation: "+req.Op)))
 		return
 	}
 	do(s, ctx, req)
 }
 
-// misasked is what is wrong with a request, and not with the machine.
-func misasked(err error) error {
-	if err == nil {
-		return nil
-	}
-	return badRequest{err}
-}
-
-type badRequest struct{ error }
-
 func (s *session) refuse(req protocol.Request, err error) {
-	code, bad := metric.Code(err), badRequest{}
-	if errors.As(err, &bad) {
-		code = "bad_request"
-	}
-	answer := protocol.Err(req.ID, code, metric.Why(err))
+	answer := protocol.Err(req.ID, metric.Code(err), metric.Why(err))
 	answer.Error.About = metric.Subject(err)
 	s.send(answer)
 }
@@ -148,8 +134,8 @@ func (s *session) later(req protocol.Request, read func() (any, error)) {
 	}()
 }
 
-// change answers once a change to the machine has worked or failed. It goes on when the client
-// leaves meanwhile, and Run waits for it, so nothing is left half done.
+// change answers once a change to the machine has worked or failed. It goes on when the client leaves meanwhile, and
+// Run waits for it, so nothing is left half done. What was changed although it failed is in the list of changes.
 func (s *session) change(req protocol.Request, do func() (metric.Done, error)) {
 	s.daemon.changing.Go(func() {
 		done, err := do()
@@ -188,7 +174,7 @@ func (s *session) watch(_ context.Context, req protocol.Request) {
 		s.send(protocol.Event{Event: "metric", Result: r})
 	})
 	if err != nil {
-		s.refuse(req, misasked(err))
+		s.refuse(req, err)
 		return
 	}
 	s.unwatch()
@@ -198,7 +184,7 @@ func (s *session) watch(_ context.Context, req protocol.Request) {
 
 func (d *Daemon) history(req protocol.Request) (any, error) {
 	if len(req.Names) != 1 {
-		return nil, misasked(errors.New("metrics.history takes one name"))
+		return nil, metric.Misasked(errors.New("metrics.history takes one name"))
 	}
 	to := time.Now()
 	if req.Until != 0 {

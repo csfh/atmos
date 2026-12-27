@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
@@ -88,7 +89,7 @@ func (w *windows) forget(s *session) {
 
 func (s *session) openWindow(_ context.Context, req protocol.Request) {
 	if req.Key == "" {
-		s.refuse(req, misasked(errors.New("window.open takes as its key which windows it goes with")))
+		s.refuse(req, metric.Misasked(errors.New("window.open takes as its key which windows it goes with")))
 		return
 	}
 	s.later(req, func() (any, error) {

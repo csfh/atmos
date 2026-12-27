@@ -186,7 +186,12 @@ func (h *Host) Did() []string {
 
 func (h *Host) run(d Do) (string, error) {
 	until := h.until
-	if until == nil {
+	switch {
+	case until != nil:
+	case h.engine != nil && d.Name == "pkexec":
+		// Once the password was given it belongs to the administrator, and isn't ended by this.
+		until = h.engine.prompts
+	default:
 		until = context.Background()
 	}
 	ctx, cancel := context.WithTimeout(until, d.Within)
@@ -233,6 +238,12 @@ func (h *Host) run(d Do) (string, error) {
 
 // refusal is the error of a program that ran to its end, which for some is how they say no.
 type refusal struct{ error }
+
+// Refused is whether an error is such a no, and not that the program couldn't be asked.
+func Refused(err error) bool {
+	var no refusal
+	return errors.As(err, &no)
+}
 
 // refused is why a program failed: the last of what it printed, where problems belong or else anywhere.
 func refused(exit *exec.ExitError, name, problem, out string) error {

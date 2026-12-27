@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "fd6193cbaef9";
+pub const CATALOGUE: &str = "d37d6e4169fc";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];

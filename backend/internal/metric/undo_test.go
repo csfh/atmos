@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -434,6 +435,56 @@ func TestATrialEndsWhereItBeganUnlessItIsKept(t *testing.T) {
 	change(t, e, "a.level", 60.0, 80.0, 20.0)
 	if on := marked(t, e, "until", nil); len(on) != len(told(t, e)) {
 		t.Errorf("still on trial: %q", told(t, e))
+	}
+}
+
+// What was written has a way back, also when nobody can say what came of it.
+func TestAChangeThatCantBeCheckedIsOnTrialAllTheSame(t *testing.T) {
+	b := &box{value: 20.0}
+	level := b.level(true).(Level)
+	var blind atomic.Bool
+	read := level.Read
+	level.Read = func(h *Host) (float64, error) {
+		if blind.Load() && b.get() == 40.0 {
+			return 0, errors.New("nothing to see")
+		}
+		return read(h)
+	}
+	e := running(t, nil, level)
+	blind.Store(true)
+	done, err := e.Set("a.level", 40.0)
+	wants(t, err, "checking the new value failed")
+	if done.Change["until"] == nil || b.get() != 40.0 {
+		t.Errorf("%v at %v", done.Change, b.get())
+	}
+	eventually(t, "taken back", func() bool { return b.get() == 20.0 })
+}
+
+// While an action changes several settings nobody else does, or what it leaves to undo would be of both.
+func TestAnActionHoldsTheSettingsThatItChanges(t *testing.T) {
+	b := &box{value: 20.0}
+	e := running(t, nil, b.level(false))
+	begun, set := make(chan struct{}), make(chan error, 1)
+	Offer(Action{
+		Name:    "a.profile",
+		Changes: func(*Host, Args) (Effect, error) { return Effect{Of: "Night", Settings: []string{"a.level"}}, nil },
+		Run: func(h *Host, _ Args) (string, error) {
+			close(begun)
+			time.Sleep(50 * time.Millisecond)
+			return "", h.Change("a.level", 40.0)
+		},
+	})
+	t.Cleanup(func() { delete(actions, "a.profile") })
+	go func() { <-begun; set <- put(e, "a.level", 60.0) }()
+	done, err := e.Do("a.profile", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-set; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Undo(done.Change.Text("id")); err != nil || b.get() != 20.0 {
+		t.Errorf("undoing the profile leads to %v: %v", b.get(), err)
 	}
 }
 

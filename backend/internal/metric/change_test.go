@@ -63,7 +63,7 @@ func running(t *testing.T, store *Store, all ...Definition) *Engine {
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); e.Run(ctx) }()
-	t.Cleanup(func() { stop(); <-done })
+	t.Cleanup(func() { stop(); <-done; e.EndTrials() })
 	return e
 }
 
@@ -114,6 +114,39 @@ func wants(t *testing.T, err error, part string) {
 	t.Helper()
 	if err == nil || !strings.Contains(err.Error(), part) {
 		t.Errorf("want an error with %q, got %v", part, err)
+	}
+}
+
+// A range needn't end on a step. What is rounded up stays within it.
+func TestALevelIsRoundedWithinItsRange(t *testing.T) {
+	m := Level{Name: "a.limit", Unit: Count, Min: 1, Max: 12, Step: 5, On: Every(time.Hour), Keep: NoHistory}.metric()
+	m.Write = func(*Host, any) error { return nil }
+	for given, want := range map[float64]float64{1: 1, 3: 1, 4: 6, 9: 11, 12: 11} {
+		if got, err := m.accept(given); got != want || err != nil {
+			t.Errorf("%v became %v: %v", given, got, err)
+		}
+	}
+	m.Max = 9
+	if got, err := m.accept(9.0); got != 9.0 || err != nil {
+		t.Errorf("the highest became %v: %v", got, err)
+	}
+}
+
+// atmosd ends with the session, and a prompt that nobody sees any more must not hold it up.
+func TestAPromptEndsWithAtmosd(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "pkexec"), []byte("#!/bin/sh\nexec /usr/bin/sleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	e := NewEngine(nil, t.TempDir(), nil)
+	ctx, stop := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, stop)
+	go e.Run(ctx)
+	began := time.Now()
+	_, err := e.host(began).run(Do{Name: "pkexec", Args: []string{"/usr/bin/true"}, Within: time.Minute})
+	if !errors.Is(err, context.Canceled) || time.Since(began) > 10*time.Second {
+		t.Errorf("after %v: %v", time.Since(began), err)
 	}
 }
 

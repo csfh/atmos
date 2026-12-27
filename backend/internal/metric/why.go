@@ -2,6 +2,7 @@ package metric
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -36,6 +37,23 @@ func Subject(err error) string {
 	errors.As(err, &of)
 	return of.what
 }
+
+// misasked is what is wrong with what was asked for, and not with the machine.
+type misasked struct{ error }
+
+func (m misasked) Unwrap() error { return m.error }
+
+// Misasked marks an error as one of whoever asked. One that is About something needs no mark. No error stays none.
+func Misasked(err error) error {
+	if err == nil {
+		return nil
+	}
+	return misasked{err}
+}
+
+func unknownMetric(name string) error { return Misasked(fmt.Errorf("unknown metric: %s", name)) }
+
+func unknownAction(name string) error { return Misasked(fmt.Errorf("unknown action: %s", name)) }
 
 // Why is an error as people are told it. What the system says of a file, such as "stat /home/me/a.jpg:
 // no such file or directory", becomes "~/a.jpg doesn't exist". The rest of the error stays.

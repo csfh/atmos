@@ -295,8 +295,9 @@ func (m Metric) accept(v any) (any, error) {
 		if n < m.Min || n > m.Max {
 			return nil, fmt.Errorf("the value must be from %v to %v", m.Min, m.Max)
 		}
-		// Through text, so that 0.1 steps don't gather noise.
-		n, _ = strconv.ParseFloat(strconv.FormatFloat(m.Min+math.Round((n-m.Min)/m.Step)*m.Step, 'f', 6, 64), 64)
+		// Not every range ends on a step. Through text, so that 0.1 steps don't gather noise.
+		n = min(m.Min+math.Round((n-m.Min)/m.Step)*m.Step, m.Max)
+		n, _ = strconv.ParseFloat(strconv.FormatFloat(n, 'f', 6, 64), 64)
 		return n, nil
 	case KindChoice:
 		if m.Options != nil && !slices.Contains(m.Options, v.(string)) {
@@ -382,7 +383,10 @@ func Fingerprint(all []Metric) string {
 	h := sha256.New()
 	fmt.Fprintln(h, "wire 4")
 	for _, m := range all {
-		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil)
+		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil, m.Trial, m.Keep.Span())
+		if m.Usual != nil {
+			fmt.Fprintln(h, *m.Usual)
+		}
 	}
 	for _, a := range Actions() {
 		fmt.Fprintln(h, a.Name, a.Takes)

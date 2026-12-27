@@ -25,7 +25,7 @@ func (k Keep) ThenAverage(bucket, keep time.Duration) Keep {
 	return k
 }
 
-// Changes is the pruning strategy of a Toggle, Choice or Level: how many past changes to keep.
+// Changes is the pruning strategy of a Toggle, Choice, Level or Text: how many past changes to keep.
 // Zero is refused, so leaving it out is an error; write NoHistory to keep none.
 type Changes int
 

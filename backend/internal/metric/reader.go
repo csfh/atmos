@@ -32,8 +32,8 @@ const (
 
 // Reader wraps a Timeseries' callback. Make one with One, Each, Rate or Share.
 //
-// The callback only reads. What Rate and Share remember between readings is made afresh by
-// start, each time a metric begins to be read, so a value never spans a time nobody looked.
+// The callback only reads. What Rate and Share remember between readings is made afresh by start, each time a metric
+// begins to be read, so a value never spans a time nobody looked. It does span a reading that failed.
 type Reader struct {
 	way   way
 	start func() sampler

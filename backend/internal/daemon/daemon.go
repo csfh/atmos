@@ -38,7 +38,7 @@ const (
 	// has been replaced or its socket is gone.
 	pulse = 5 * time.Second
 	// written is how long the last messages have to reach the clients before atmosd ends.
-	written = 50 * time.Millisecond
+	written = time.Second
 	// saveEvery and pruneEvery trade what a crash loses against writing to disk.
 	saveEvery  = 5 * time.Minute
 	pruneEvery = time.Hour
@@ -210,7 +210,6 @@ func (d *Daemon) watchOver(ctx context.Context, stop context.CancelCauseFunc, ln
 // restart ends Run, for its caller to begin anew. Clients know that atmosd will be right back.
 func (d *Daemon) restart() {
 	d.broadcast("restarting")
-	time.Sleep(written)
 	d.stop(ErrRestart)
 }
 
@@ -252,23 +251,17 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	none := make(chan struct{})
 	close(none)
 	s.asked, s.turned = none, none
-	context.AfterFunc(ctx, func() { conn.Close() })
+	context.AfterFunc(ctx, func() {
+		_ = conn.SetReadDeadline(time.Now())
+		_ = conn.SetWriteDeadline(time.Now().Add(written))
+	})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for {
-			select {
-			case message := <-s.out:
-				if _, err := conn.Write(message); err != nil {
-					stop()
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
+		defer stop()
+		s.write(ctx)
 	}()
-	defer func() { <-done }()
+	defer func() { <-done; conn.Close() }()
 	defer stop()
 	defer func() { s.unwatch() }()
 	d.mu.Lock()
@@ -298,6 +291,25 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 		}
 		req.Value = wire.Plain(req.Value)
 		s.handle(ctx, req)
+	}
+}
+
+// write sends what is queued until ctx ends, and then what was queued by then.
+func (s *session) write(ctx context.Context) {
+	for {
+		var message []byte
+		select {
+		case message = <-s.out:
+		default:
+			select {
+			case message = <-s.out:
+			case <-ctx.Done():
+				return
+			}
+		}
+		if _, err := s.conn.Write(message); err != nil {
+			return
+		}
 	}
 }
 

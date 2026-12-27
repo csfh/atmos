@@ -1,15 +1,20 @@
 package metric
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
+
+// metrics are those of the engine, or all of them without one.
+func (h *Host) metrics() map[string]Metric {
+	if h.engine != nil {
+		return h.engine.metrics
+	}
+	return registered
+}
 
 // Value reads another metric in the same round: its value, or a table's rows.
 func (h *Host) Value(name string) (any, error) {
-	m, ok := registered[name]
+	m, ok := h.metrics()[name]
 	if !ok {
-		return nil, fmt.Errorf("unknown metric: %s", name)
+		return nil, unknownMetric(name)
 	}
 	var s sample
 	err := protect(func() (err error) {
@@ -29,24 +34,18 @@ func (h *Host) Value(name string) (any, error) {
 
 // Takes is whether another metric can be set to a value.
 func (h *Host) Takes(name string, value any) bool {
-	_, err := registered[name].accept(value)
+	_, err := h.metrics()[name].accept(value)
 	return err == nil
 }
 
 // Change sets another metric. It is a part of what the action does that calls it, so it isn't a change of its own. Such an
-// action tells its Settings, so that each of them is undone by itself. Undoing holds what it changes, and if it ran the
-// action again that would wait for it forever.
+// action tells its Settings: they are held for it while it runs, and each of them is undone by itself.
 func (h *Host) Change(name string, value any) error {
-	all := registered
-	if h.engine != nil {
-		all = h.engine.metrics
-	}
-	m, ok := all[name]
+	m, ok := h.metrics()[name]
 	if !ok {
-		return fmt.Errorf("unknown metric: %s", name)
+		return unknownMetric(name)
 	}
 	if h.engine != nil {
-		defer h.engine.busy.lock(name)()
 		_, err := h.engine.set(m, value)
 		return err
 	}
@@ -62,7 +61,7 @@ func (h *Host) Change(name string, value any) error {
 func (h *Host) Act(name string, given Args) (string, error) {
 	a, ok := actions[name]
 	if !ok {
-		return "", fmt.Errorf("unknown action: %s", name)
+		return "", unknownAction(name)
 	}
 	args, err := a.accept(given)
 	if err != nil {

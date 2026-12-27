@@ -91,7 +91,7 @@ func (e *Engine) expire(id string, until int64) {
 	defer e.busy.lock(turning)()
 	e.journal.mu.Lock()
 	c, err := e.journal.byID(id)
-	over := err == nil && c.Until == until
+	over := err == nil && c.Until == until && c.timer != nil
 	e.journal.mu.Unlock()
 	if !over {
 		return
@@ -145,11 +145,16 @@ func (j *journal) trials() []*made {
 
 // EndTrials takes back what nobody can keep any more, as atmosd ends.
 func (e *Engine) EndTrials() {
+	defer e.busy.lock(turning)() // one whose time was just over goes back first
 	e.journal.mu.Lock()
 	all := e.journal.trials()
+	for _, c := range all {
+		c.timer.Stop()
+		c.timer = nil
+	}
 	e.journal.mu.Unlock()
 	for _, c := range slices.Backward(all) {
-		if _, err := e.Undo(strconv.FormatInt(c.id, 10)); err != nil {
+		if _, err := e.turnLocked(strconv.FormatInt(c.id, 10), false); err != nil {
 			// It is still on trial when atmosd starts again.
 			fmt.Fprintf(os.Stderr, "atmosd: %s couldn't be undone: %v\n", c.Name, err)
 		}

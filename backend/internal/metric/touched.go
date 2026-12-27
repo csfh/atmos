@@ -47,7 +47,7 @@ func (w watched) add(fd int, file string) {
 	}
 	at := filepath.Clean(file)
 	// Up to a folder that is there.
-	for level := 1; at != "/"; level++ {
+	for level := 1; at != "/" && at != "."; level++ {
 		folder := filepath.Dir(at)
 		if there := in(folder, filepath.Base(at)); there && level > 1 {
 			return

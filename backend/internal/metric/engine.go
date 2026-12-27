@@ -84,6 +84,9 @@ type Engine struct {
 	trust   time.Duration
 	bus     *bus
 	store   *Store
+	// prompts ends those that ask for a password.
+	prompts    context.Context
+	endPrompts func()
 
 	// switching orders Collect calls, which write to disk and so can't hold mu.
 	switching sync.Mutex
@@ -130,6 +133,7 @@ func NewEngine(all []Metric, root string, store *Store) *Engine {
 		store: store, slots: map[string]*slot{}, ears: map[*teller]*ear{},
 	}
 	e.settleFor, e.trialFor = settleWithin, TrialTime
+	e.prompts, e.endPrompts = context.WithCancel(context.Background())
 	e.bus = newBus(func(s Service) { e.changed(s) })
 	for _, m := range all {
 		e.metrics[m.Name] = m
@@ -203,7 +207,7 @@ func (e *Engine) watch(names []string, w *watcher) (cancel func(), err error) {
 	defer e.mu.Unlock()
 	for _, name := range names {
 		if _, ok := e.metrics[name]; !ok {
-			return nil, fmt.Errorf("unknown metric: %s", name)
+			return nil, unknownMetric(name)
 		}
 	}
 	now := time.Now()
@@ -316,10 +320,11 @@ func (e *Engine) Get(ctx context.Context, names []string) ([]Reading, error) {
 	}
 }
 
-// Run reads what is watched until ctx ends.
+// Run reads what is watched until ctx ends. Then nobody is asked for a password any more, and what waits for one fails.
 func (e *Engine) Run(ctx context.Context) {
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
+	defer e.endPrompts()
 	defer e.deafen()
 	for {
 		timer.Reset(e.round())

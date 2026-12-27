@@ -73,7 +73,18 @@ func ask[T any](h *Host, question string, find func() (T, error)) (T, error) {
 
 // File returns the contents of an absolute path. Callbacks share it, so they must not change it.
 func (h *Host) File(path string) ([]byte, error) {
-	return ask(h, "file "+path, func() ([]byte, error) { return os.ReadFile(filepath.Join("/", h.root, path)) })
+	return ask(h, "file "+path, func() ([]byte, error) { return readFile(filepath.Join("/", h.root, path)) })
+}
+
+// readFile is os.ReadFile for a path that somebody may have typed: a device or a pipe may never end, or never begin.
+func readFile(path string) ([]byte, error) {
+	switch info, err := os.Stat(path); {
+	case err != nil:
+		return nil, err
+	case !info.Mode().IsRegular() && !info.IsDir():
+		return nil, &fs.PathError{Op: "read", Path: path, Err: errors.New("it isn't a file")}
+	}
+	return os.ReadFile(path)
 }
 
 // Command returns what a program prints.
@@ -150,10 +161,7 @@ func (h *Host) CommandWhile(sign, name string, args ...string) (string, error) {
 // AgreesWhile is whether a program that answers with its exit status says yes. A no is kept like a yes, while
 // the sign is the same. That it couldn't be asked is no answer, and isn't.
 func (h *Host) AgreesWhile(sign, name string, args ...string) bool {
-	answered := func(err error) bool {
-		var no refusal
-		return err == nil || errors.As(err, &no)
-	}
+	answered := func(err error) bool { return err == nil || Refused(err) }
 	_, err := h.while(sign, answered, name, args...)
 	return err == nil
 }

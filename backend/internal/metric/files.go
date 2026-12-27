@@ -105,7 +105,7 @@ func sameFile(a, b string) (bool, error) {
 	return sums[0] == sums[1], nil
 }
 
-// Rename moves a file within its directory.
+// Rename moves a file to another place on the same drive.
 func (h *Host) Rename(from, to string) error { return os.Rename(h.Path(from), h.Path(to)) }
 
 var editing keyed
@@ -119,7 +119,7 @@ func (h *Host) Edit(path string, change func(text string) (string, error)) error
 		file = target
 	}
 	defer editing.lock(file)()
-	data, err := os.ReadFile(file)
+	data, err := readFile(file)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}

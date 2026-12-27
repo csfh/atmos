@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -287,8 +288,8 @@ func (s *Store) Flush() error {
 }
 
 func (s *Store) write(queue []entry) error {
-	return s.transaction(func(tx *sql.Tx) error {
-		fresh := map[series]int64{}
+	fresh := map[series]int64{}
+	err := s.transaction(func(tx *sql.Tx) error {
 		for _, e := range queue {
 			id, known := s.ids[e.series]
 			if !known {
@@ -311,6 +312,10 @@ func (s *Store) write(queue []entry) error {
 		}
 		return nil
 	})
+	if err == nil {
+		maps.Copy(s.ids, fresh)
+	}
+	return err
 }
 
 func (s *Store) transaction(work func(*sql.Tx) error) error {
@@ -393,7 +398,7 @@ func (s *Store) History(name string, from, to time.Time, points int) (History, e
 	m, known := s.metrics[name]
 	switch {
 	case !known:
-		return out, fmt.Errorf("unknown metric: %s", name)
+		return out, unknownMetric(name)
 	case !m.Keep.recorded():
 		return out, Absent(name + " keeps no history")
 	case out.To <= out.From || points < 1:

@@ -57,14 +57,25 @@ service in Go that runs as your user. It does all the reading and changing, and 
 `~/.local/state/atmos`, which the Monitor page can pause. Small previews of your wallpapers and app icons are in
 `~/.cache/atmos/previews` and can be deleted at any time.
 
-The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The code
-of the window reaches nothing else, neither files nor programs, pictures and file dialogs included. The commands and
-the MCP server use the same socket, so they can read and change whatever the window can.
+The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The commands
+and the MCP server use the same socket, so they can read and change whatever the window can.
 
-[Rune](https://github.com/anomalyco/rune), which draws the window, opens a few things by itself that every window needs:
-the display, the graphics driver, the keyboard, the font files (it asks `fc-list` where they are), and the service that
-screen readers use. No setting comes that way: the font for code is handed over by `atmosd` too. Rune does look up whether
-the desktop reduces motion, and has no switch for that, but the window goes by what `atmosd` says instead.
+One rule says what goes over it: **what Atmos shows or sets of your system goes through `atmosd`. What the window needs
+only to be a good window, it may read directly.** The same thing can be both, and then each use keeps to its own way:
+
+| | Through `atmosd` | Directly |
+| --- | --- | --- |
+| Reduce motion | the switch: what it shows, and what it sets | whether the window itself may animate |
+| Fonts | the font that is set, and those to choose from | the font files that text is drawn with |
+| Displays | the scale, resolution and place of each | the size and scale that the window is drawn at |
+| Keyboard | the layout, repeat rate and keybindings | the keys that are pressed in the window |
+| Clipboard, clock, graphics driver, screen readers | | copying a value, counting down, drawing, being read aloud |
+
+What is read directly is never shown as the value of a setting, and nothing of the system is set that way. The other
+way round is fine: whether to animate, the colors and the text size come from `atmosd` anyway, which tells the window as
+they change. [Rune](https://github.com/anomalyco/rune), which draws the window, does the direct reading, so the code of the
+window opens no files and starts no programs. The commands do both, but only to install, start and update Atmos itself.
+`tests/sources.rs` checks this.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
 by itself unless somebody keeps it. It keeps your favorites and how the window last looked, and has the open window

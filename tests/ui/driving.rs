@@ -4,28 +4,15 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use atmos::feed::{Chosen, Lost, News};
-use atmos::theme::FAMILIES;
 use atmos::{AppState, view};
 
 use crate::standin::{Atmosd, Done, Refused};
-
-thread_local! {
-    /// The fonts of the window, for this test only: others run at the same time, and Rune measures for all of them with
-    /// those of the last. Without an atmosd that hands one over, the font for code is the one that Rune finds.
-    static FONTS: String = {
-        let code = format!("ui-monospace, {}", FAMILIES.1);
-        std::mem::forget(rune::text::with_families(FAMILIES.0, &code));
-        code
-    };
-}
 
 /// A window as the running one is, once nothing moves in it any more.
 pub fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
     // The pointer comes from the corner to where a test first moves it.
     state.still.pointer_at.get_or_insert((0.0, 0.0));
-    let code = FONTS.with(String::clone);
     let mut rt = Runtime::new(state, view, size, Env::new(true, 1.0));
-    rt.set_font_families(FAMILIES.0, &code);
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);

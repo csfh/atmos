@@ -8,7 +8,6 @@ mod standin;
 use std::time::Instant;
 
 use atmos::feed::Feed;
-use atmos::theme::FAMILIES;
 use atmos::{AppState, Hub, view};
 use rune::{Env, Runtime};
 use standin::Standin;
@@ -66,7 +65,6 @@ fn open(hub: Hub, feed: Feed) -> (Runtime<AppState>, f64) {
     state.still.pointer_at = Some((0.0, 0.0));
     timed(|| {
         let mut rt = Runtime::new(state, view, SIZE, Env::new(true, 1.0));
-        rt.set_font_families(FAMILIES.0, &format!("ui-monospace, {}", FAMILIES.1));
         rt.frame(FRAME);
         rt
     })

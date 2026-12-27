@@ -54,7 +54,7 @@ fn only_what_is_for_tests_is_left_out() {
 }
 
 /// What reaches something other than this program: other programs, files, connections, and what the commands do.
-const ELSEWHERE: [&str; 32] = [
+const ELSEWHERE: [&str; 30] = [
     "process::",
     "Command::",
     ".spawn()",
@@ -85,13 +85,12 @@ const ELSEWHERE: [&str; 32] = [
     "tx.open_",
     "tx.save_",
     "cli::",
-    // The font for code, which is a setting, as Rune would look it up by itself.
-    "SystemMono",
-    "ui-monospace",
 ];
 
-/// The window reads and changes nothing by itself. Only the socket of atmosd leads out of it, so what it can do agents
-/// and the command line can do as well. The commands start atmosd before it opens, and talk to it themselves.
+/// What Atmos shows or sets of the system goes through atmosd, so what the window can do agents and the command line can
+/// do as well. What it needs only to be a good window, such as font files and the clipboard, it may read directly, and
+/// Rune does that. So nothing but the socket leads out of its own code. The commands start atmosd before it opens, and
+/// talk to it themselves.
 #[test]
 fn the_window_only_talks_to_atmosd() {
     let mut connects = false;
@@ -103,6 +102,30 @@ fn the_window_only_talks_to_atmosd() {
         }
     }
     assert!(connects, "nothing was found of its connection, so this looks for the wrong thing");
+}
+
+/// The programs that the commands start, and where. They install, start and update Atmos itself, and close the original.
+const OWN: [(&str, &str); 5] = [
+    ("systemctl", "cli/service/"),
+    ("systemd-run", "cli/service/"),
+    ("journalctl", "cli/service/"),
+    ("sh", "cli/install/updating.rs"),
+    ("quickshell", "cli/original.rs"),
+];
+
+/// The commands set nothing of the system by themselves either: any other program that is started, such as gsettings, is
+/// for atmosd to start.
+#[test]
+fn the_commands_only_start_what_atmos_itself_needs() {
+    let mut started = Vec::new();
+    for (name, program) in programs() {
+        // One that isn't named is a program of Atmos, by its path.
+        for named in program.split("Command::new(\"").skip(1).filter_map(|rest| rest.split('"').next()) {
+            let own = OWN.iter().find(|(own, place)| *own == named && name.starts_with(place));
+            started.push(own.unwrap_or_else(|| panic!("{name} goes around atmosd: it starts {named}")).0);
+        }
+    }
+    assert!(OWN.iter().all(|(own, _)| started.contains(own)), "one of these is no longer started: {started:?}");
 }
 
 /// What there is to set, and all there is to say of it, comes from atmosd. The window only knows how some of it is

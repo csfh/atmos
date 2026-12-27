@@ -1,6 +1,6 @@
 //! Searching from the keyboard, and in a narrow window.
 
-use crate::{app, key, machine, press, rect_of, settle, write};
+use crate::{app, focused, key, machine, press, rect_of, settle, write};
 use atmos::metrics::{Action, Call, Metric};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -78,7 +78,7 @@ fn search_results_are_chosen_from_the_keyboard() {
 fn a_page_opens_from_the_sidebar_search_unfolded() {
     let mut rt = app(AppState::default(), (600.0, 720.0));
     press(&mut rt, "search-open");
-    let [x, y, w, h] = rt.elements().into_iter().find(|e| e.path.ends_with("nav-windows")).unwrap().rect;
+    let [x, y, w, h] = rect_of(&rt, "nav-windows");
     assert!(w > 150.0, "the sidebar did not unfold: {w}");
     let (x, y) = (x + w * 0.75, y + h / 2.0);
     rt.pointer_down(x, y);
@@ -117,7 +117,7 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
 
     // A press beside it only closes it.
     let mut rt = open();
-    let [x, y, w, h] = rt.elements().into_iter().find(|e| e.path.ends_with("quick audio.muted")).unwrap().rect;
+    let [x, y, w, h] = rect_of(&rt, "quick audio.muted");
     rt.pointer_down(x + w - 8.0, y + h / 2.0);
     rt.frame(1.0 / 60.0);
     rt.pointer_up(x + w - 8.0, y + h / 2.0);
@@ -193,7 +193,7 @@ fn pressing_return_twice_presses_nothing_on_the_page() {
     };
     key(&mut rt, Key::Enter);
     (0..12).for_each(|_| _ = rt.frame(1.0 / 60.0));
-    let focus = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path);
+    let focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path);
     let on = focus(&rt).unwrap();
     assert!(on.ends_with("usr-ok.service button 0"), "{on}");
     key(&mut rt, Key::Enter);

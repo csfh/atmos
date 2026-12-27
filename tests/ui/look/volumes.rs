@@ -6,7 +6,7 @@ use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-/// A program can be muted without losing how loud it was. That shows at once, and can be taken back.
+/// A program can be muted without losing how loud it was.
 #[test]
 fn a_program_can_be_muted() {
     let of = |rt: &Runtime<AppState>, key: &str| {

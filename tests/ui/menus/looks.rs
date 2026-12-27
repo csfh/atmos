@@ -142,7 +142,7 @@ fn choices_side_by_side_do_not_touch() {
 #[test]
 fn the_pickers_of_workspaces_line_up() {
     for width in [560.0, 1040.0] {
-        let rt = app(with_another_display(), (width, 2000.0));
+        let rt = app(with_another_display(Hub::Workspaces), (width, 2000.0));
         let all = rt.elements();
         let ends = |what: &str| {
             let of = all
@@ -212,27 +212,27 @@ fn the_last_wallpaper_stays_in_sight() {
     }
     let mut rt = app(machine(Hub::Appearance), (1040.0, 2000.0));
     rt.poll = Some(atmos::live::poll);
-    let now = |rt: &mut Runtime<AppState>, count, now| {
-        put(&mut rt.state, count, now);
+    let order = |rt: &mut Runtime<AppState>, count, used| {
+        put(&mut rt.state, count, used);
         rt.invalidate();
         settle(rt);
         let shown = texts(rt).into_iter().filter_map(|t| t.strip_prefix("Number ")?.parse().ok());
         shown.collect::<Vec<usize>>()
     };
-    assert_eq!(now(&mut rt, 9, 8), [8, 0, 1, 2, 3, 4]);
+    assert_eq!(order(&mut rt, 9, 8), [8, 0, 1, 2, 3, 4]);
     for chosen in [2, 4, 0, 8] {
-        assert_eq!(now(&mut rt, 9, chosen), [8, 0, 1, 2, 3, 4], "{chosen}");
+        assert_eq!(order(&mut rt, 9, chosen), [8, 0, 1, 2, 3, 4], "{chosen}");
     }
     // One that is added comes first, and the one from before is still there, also when it was the
     // last that had room.
-    assert_eq!(now(&mut rt, 9, 4), [8, 0, 1, 2, 3, 4]);
-    let added = now(&mut rt, 10, 9);
+    assert_eq!(order(&mut rt, 9, 4), [8, 0, 1, 2, 3, 4]);
+    let added = order(&mut rt, 10, 9);
     assert!(added[0] == 9 && added.len() == 6 && [4, 8].iter().all(|used| added.contains(used)), "{added:?}");
-    assert_eq!(now(&mut rt, 10, 4), added);
-    assert_eq!(now(&mut rt, 10, 8), added);
+    assert_eq!(order(&mut rt, 10, 4), added);
+    assert_eq!(order(&mut rt, 10, 8), added);
     // However many there were, the one in use shows.
     for used in 0..10 {
-        let shown = now(&mut rt, 10, used);
+        let shown = order(&mut rt, 10, used);
         assert!(shown.len() == 6 && shown.contains(&used), "{used}: {shown:?}");
     }
     // Next time only the one in use comes first.
@@ -242,7 +242,7 @@ fn the_last_wallpaper_stays_in_sight() {
     rt.state.open(Hub::Appearance);
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(now(&mut rt, 10, 9), [9, 0, 1, 2, 3, 4]);
+    assert_eq!(order(&mut rt, 10, 9), [9, 0, 1, 2, 3, 4]);
 }
 
 /// Names in a short menu wrap, and one without spaces doesn't lie over the next.
@@ -297,7 +297,7 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
                 all.map(|e| [e.rect[0], e.rect[0] + e.rect[2]].map(f32::round)).collect::<Vec<_>>()
             };
             // There is nothing to choose for workspaces with a single display.
-            let s = if hub == Hub::Workspaces { with_another_display() } else { machine(hub) };
+            let s = if hub == Hub::Workspaces { with_another_display(hub) } else { machine(hub) };
             let rt = app(s, size);
             let pickers = edges(&rt, "-trigger");
             assert!(!pickers.is_empty(), "{hub:?}");
@@ -390,11 +390,11 @@ fn the_button_of_an_open_menu_stays_lit() {
 fn an_option_tells_more_below_its_name() {
     use atmos::metrics::Offered;
     let mut s = machine(Hub::System);
-    let mut now = s.metrics.get(Metric::SystemFormats).clone();
+    let mut formats = s.metrics.get(Metric::SystemFormats).clone();
     let about = |i: usize| if i == 0 { String::new() } else { format!("{i}/11/2026 14:30") };
     let option = |i: usize| Offered { about: about(i), ..Offered::new(format!("o{i}"), format!("Format {i}")) };
-    now.options = (0..30).map(option).collect();
-    s.metrics.put(Metric::SystemFormats, now);
+    formats.options = (0..30).map(option).collect();
+    s.metrics.put(Metric::SystemFormats, formats);
     let mut rt = app(s, (1040.0, 1600.0));
     press(&mut rt, "system.formats-trigger");
     settle(&mut rt);

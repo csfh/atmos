@@ -1,6 +1,6 @@
 //! Themes, accents and icon sets.
 
-use crate::{app, asked, machine, plain, press, reading, rect_of, settle, single, texts, unread};
+use crate::{app, asked, machine, plain, press, reading, rect_of, says, settle, single, texts, unread};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -179,7 +179,6 @@ fn light_and_dark_themes_can_be_looked_at_apart() {
             rt.elements().into_iter().filter(|e| e.path.contains("/themes/theme-") && e.path.ends_with("/preview"));
         all.map(|e| e.path.rsplit('/').nth(2).unwrap().to_string()).collect()
     };
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     assert!(cards(&rt).len() == 9 && says(&rt, "Show all 30 themes"));
 
     press(&mut rt, "shades-Light");

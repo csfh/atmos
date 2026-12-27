@@ -1,6 +1,8 @@
 //! The search of a list.
 
-use crate::{announced, app, key, machine, plain, press, reading, rect_of, settle, texts, write};
+use crate::{
+    active_service, announced, app, key, live, machine, plain, press, reading, rect_of, says, settle, texts, write,
+};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -16,7 +18,7 @@ fn a_list_shows_what_was_found() {
     let variables = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
-    let texts = |rt: &Runtime<AppState>| ["label", "hint"].map(|of| rect_of(rt, &format!("NAME_3 {of}")));
+    let rects = |rt: &Runtime<AppState>| ["label", "hint"].map(|of| rect_of(rt, &format!("NAME_3 {of}")));
     // Which letters of a text have another color than most of them.
     let marked = |rt: &Runtime<AppState>, [x, y, w, h]: [f32; 4]| {
         let within = |r: &[f32; 4]| r[0] >= x - 2.0 && r[0] < x + w && r[1] >= y - 4.0 && r[1] + r[3] <= y + h + 4.0;
@@ -27,18 +29,18 @@ fn a_list_shows_what_was_found() {
         letters.iter().map(|letter| 2 * count(letter.1) <= letters.len()).collect::<Vec<_>>()
     };
     let none = |marks: Vec<bool>| marks.len() > 4 && !marks.contains(&true);
-    let before = texts(&rt);
+    let before = rects(&rt);
     assert!(before.iter().all(|&rect| none(marked(&rt, rect))));
 
     press(&mut rt, "list environment.variables");
     write(&mut rt, "am");
     settle(&mut rt);
-    assert_eq!(texts(&rt).map(|rect| rect[2]), before.map(|rect| rect[2]));
-    assert_eq!(marked(&rt, texts(&rt)[0]), [false, true, true, false, false, false]);
+    assert_eq!(rects(&rt).map(|rect| rect[2]), before.map(|rect| rect[2]));
+    assert_eq!(marked(&rt, rects(&rt)[0]), [false, true, true, false, false, false]);
     key(&mut rt, Key::Escape);
     write(&mut rt, "ove");
     settle(&mut rt);
-    let [name, line] = texts(&rt);
+    let [name, line] = rects(&rt);
     assert_eq!([name[2], line[2]], [before[0][2], before[1][2]]);
     assert!(none(marked(&rt, name)));
     let marks = marked(&rt, line);
@@ -75,7 +77,7 @@ fn a_list_shows_the_passage_that_was_found() {
         assert!(about.contains(shown.trim_matches('…')), "{query}: {shown}");
         assert!(rune::text::advance(&shown, atmos::theme::type_::HINT) <= room, "{query}: {shown}");
     }
-    // A name that is itself cut off in its middle shows nothing for sure.
+    // A name that is cut off in its middle may not show it, so the line below does.
     let name = "a-package-with-a-rather-long-name-of-which-program-is-a-part-and-much-more";
     let row = |i: i32| json!({"name": format!("{name}-{i}"), "version": "1.0", "size": 9e6, "source": "extra", "about": about});
     let table = json!({"state": "ok", "at": 1, "rows": (0..12).map(row).collect::<Vec<_>>()});
@@ -119,9 +121,9 @@ fn a_short_list_marks_nothing() {
         let within = |r: &[f32; 4]| r[0] >= x - 2.0 && r[0] < x + w && r[1] >= y - 4.0 && r[1] + r[3] <= y + h + 4.0;
         rt.instances.iter().filter(|i| within(&i.rect)).map(|i| i.fill).collect::<Vec<_>>()
     };
-    let plain = colors("");
-    assert!(plain.len() > 4);
-    assert_eq!(colors("usr-bad"), plain);
+    let unmarked = colors("");
+    assert!(unmarked.len() > 4);
+    assert_eq!(colors("usr-bad"), unmarked);
 }
 
 /// The keys of a shortcut and the value of a row show it too, as they are searched like the rest.
@@ -150,14 +152,14 @@ fn a_list_shows_what_was_found_on_its_right() {
     assert!(told(&rt), "nobody would think of it");
     let few = show(Hub::Keybindings, Metric::KeysShortcuts, (0..5).map(row).collect());
     assert!(!told(&few), "there is no search");
-    let plain = caps(&rt, "row-7");
-    assert_eq!(plain.each_ref().map(Vec::len), [5, 2]);
+    let unmarked = caps(&rt, "row-7");
+    assert_eq!(unmarked.each_ref().map(Vec::len), [5, 2]);
     press(&mut rt, "list keys.shortcuts");
     write(&mut rt, "super+f7");
     settle(&mut rt);
     assert!(texts(&rt).contains(&"1 of 29".into()));
     let found = caps(&rt, "row-7");
-    assert!(found.iter().zip(&plain).all(|(now, was)| now.iter().zip(was).all(|(now, was)| now != was)));
+    assert!(found.iter().zip(&unmarked).all(|(now, was)| now.iter().zip(was).all(|(now, was)| now != was)));
     // Keys that nothing has are free, which is what most want to know.
     for (query, says) in
         [("win+shift f7", "No desktop shortcut uses Super + Shift + F7"), ("nope", "Nothing matches “nope”")]
@@ -172,19 +174,17 @@ fn a_list_shows_what_was_found_on_its_right() {
     let row = |i| json!({"name": format!("package-{i}"), "version": format!("1:1.2.{i}-1"), "about": "", "size": 24000, "source": "Package"});
     let mut rt = show(Hub::Software, Metric::SoftwarePackages, (0..12).map(row).collect());
     let value = "package-7 value";
-    let plain = letters(&rt, value);
+    let unmarked = letters(&rt, value);
     press(&mut rt, "list software.packages");
     write(&mut rt, "1.2.7");
     settle(&mut rt);
-    let changed: Vec<_> = letters(&rt, value).iter().zip(&plain).map(|(now, was)| now != was).collect();
+    let changed: Vec<_> = letters(&rt, value).iter().zip(&unmarked).map(|(now, was)| now != was).collect();
     assert!(changed[..5] == [true; 5] && !changed[5..].contains(&true), "{changed:?}");
 }
 
-/// Every search can be taken back with its cross, and goes on in the same field. A list says how much
-/// it found, and what it was that nothing matched.
+/// Every search can be taken back with its cross, and goes on in the same field.
 #[test]
 fn a_search_can_be_taken_back() {
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
     let mut s = machine(Hub::Environment);
     let rows: Vec<_> =
         (0..12).map(|i| json!({"name": format!("VAR_{i}"), "value": "x", "mine": false, "secret": false})).collect();
@@ -246,20 +246,18 @@ fn ctrl_f_searches_the_list_of_the_page() {
         settle(rt);
     };
     let services = |count: usize| {
-        let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "title": format!("unit-{i:02}"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        let row = |i: usize| active_service(&format!("unit-{i:02}"));
         Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) }
     };
     let (user, system) = ("list services.user", "list services.system");
-    let focused = |rt: &Runtime<AppState>| {
+    let on_focus = |rt: &Runtime<AppState>| {
         let fields = rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone());
         (fields.collect::<Vec<_>>(), rt.state.search.field.focused)
     };
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, services(20));
     s.metrics.put(Metric::ServicesSystem, services(20));
-    let mut rt = app(s, (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(s, (1040.0, 700.0));
     // It says so itself, until it is typed in.
     let told = |rt: &Runtime<AppState>| {
         let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
@@ -267,26 +265,26 @@ fn ctrl_f_searches_the_list_of_the_page() {
     };
     assert_eq!(told(&rt), [true], "only the first");
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![user.into()], false));
+    assert_eq!(on_focus(&rt), (vec![user.into()], false));
     assert_eq!(rt.state.scroll.at.get()[0], 0.0, "what is in sight stays where it is");
     assert!(told(&rt).is_empty());
     write(&mut rt, "unit-1");
     assert_eq!(rt.state.typed(user), "unit-1");
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![system.into()], false));
+    assert_eq!(on_focus(&rt), (vec![system.into()], false));
     let field = rect_of(&rt, "/list services.system");
     assert!(field[1] > 48.0 && field[1] + field[3] < 700.0, "it is in sight: {field:?}");
     // So is some of what it finds.
     let fourth = rect_of(&rt, "/list services.system unit-03.service");
     assert!(fourth[1] + fourth[3] < 700.0, "{fourth:?}");
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![], true));
+    assert_eq!(on_focus(&rt), (vec![], true));
     key(&mut rt, Key::Escape);
     settle(&mut rt);
 
     // The page isn't at its start any more.
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![system.into()], false));
+    assert_eq!(on_focus(&rt), (vec![system.into()], false));
     key(&mut rt, Key::Escape);
     settle(&mut rt);
     key(&mut rt, Key::Home);
@@ -303,9 +301,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, services(20));
     s.metrics.put(Metric::ServicesSystem, services(20));
-    let mut rt = app(s, (560.0, 300.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(s, (560.0, 300.0));
     find(&mut rt);
     find(&mut rt);
     let field = rect_of(&rt, "/list services.system");
@@ -318,12 +314,12 @@ fn ctrl_f_searches_the_list_of_the_page() {
     let mut rt = app(s, (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![system.into()], false));
+    assert_eq!(on_focus(&rt), (vec![system.into()], false));
 
     let mut rt = app(machine(Hub::Sound), (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![], true));
+    assert_eq!(on_focus(&rt), (vec![], true));
 
     // A dialog keeps the keyboard.
     let mut rt = app(machine(Hub::Services), (1040.0, 700.0));
@@ -336,7 +332,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     settle(&mut rt);
     assert!(rt.state.overlay.is_some());
     find(&mut rt);
-    assert_eq!(focused(&rt), (vec![], false));
+    assert_eq!(on_focus(&rt), (vec![], false));
 }
 
 /// Whoever has scrolled to another list searches that one, and isn't taken back to the first.
@@ -345,13 +341,11 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
     let (user, system) = ("list services.user", "list services.system");
     let mut s = machine(Hub::Services);
     for (table, count) in [(Metric::ServicesUser, 20), (Metric::ServicesSystem, 200)] {
-        let row = |i: usize| json!({"name": format!("unit-{i:03}.service"), "title": format!("unit-{i:03}"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        let row = |i: usize| active_service(&format!("unit-{i:03}"));
         s.metrics.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
         s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
     }
-    let mut rt = app(s, (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(s, (1040.0, 700.0));
     let hint = |rt: &Runtime<AppState>| {
         let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
         caps.map(|path| if path.contains(user) { user } else { system }).collect::<Vec<_>>()
@@ -371,7 +365,7 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
     settle(&mut rt);
     rt.key(KeyEvent { key: Key::Command('f'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
     settle(&mut rt);
-    let focused = rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.as_str());
-    assert_eq!(focused.collect::<Vec<_>>(), [system]);
+    let on_focus = rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.as_str());
+    assert_eq!(on_focus.collect::<Vec<_>>(), [system]);
     assert!(rt.state.scroll.at.get()[0] > 600.0, "it went back to the start");
 }

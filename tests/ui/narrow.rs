@@ -2,7 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::{app, key, machine, on_trial, press, rect_of, settle};
+use super::{app, focused, key, machine, on_trial, press, rect_of, settle};
 use atmos::state::Toast;
 use atmos::{AppState, Hub};
 
@@ -108,7 +108,7 @@ fn the_keyboard_scrolls_to_where_it_is() {
         key(&mut rt, Key::Tab);
         rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
         settle(&mut rt);
-        let on = rt.elements().into_iter().find(|e| e.focused);
+        let on = focused(&rt);
         let Some(on) = on.filter(|on| on.rect[2] < NARROW) else { continue };
         reached += 1;
         let [x, _, w, _] = on.rect;

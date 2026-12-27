@@ -3,7 +3,7 @@
 use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
 
-use crate::{app, asked, key, machine, press, reading, settle, texts, write};
+use crate::{app, asked, key, live, machine, plain, press, reading, settle, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 
@@ -40,11 +40,9 @@ fn a_device_is_set_by_its_controls() {
         ),
     ];
     s.metrics.put(Metric::CameraControls, Reading { rows, ..reading(State::Ok, []) });
-    let mut rt = app(s, (1040.0, 1200.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(s, (1040.0, 1200.0));
     rt.state.metrics.unsent.clear();
-    let done = |rt: &mut Runtime<AppState>, id: u32| {
+    let answered = |rt: &mut Runtime<AppState>, id: u32| {
         rt.state.metrics.answer(id, Ok(Default::default()));
         rt.invalidate();
         settle(rt);
@@ -61,10 +59,10 @@ fn a_device_is_set_by_its_controls() {
     assert!(texts(&rt).iter().any(|text| text == "250%"), "it shows what was asked for");
 
     // A switch.
-    done(&mut rt, 1_000_001);
+    answered(&mut rt, 1_000_001);
     press(&mut rt, &format!("{row} Light"));
     assert_eq!(asked(&mut rt), sent("a Light", "off"));
-    done(&mut rt, 1_000_002);
+    answered(&mut rt, 1_000_002);
 
     // A menu.
     press(&mut rt, &format!("{row} Mains-trigger"));
@@ -72,7 +70,7 @@ fn a_device_is_set_by_its_controls() {
     assert_eq!(asked(&mut rt), sent("a Mains", "2"));
 
     // What has to be done first is said, and there is nothing to press.
-    assert!(texts(&rt).iter().any(|text| text.replace('\u{a0}', " ") == "Turn off automatic focus first."));
+    assert!(texts(&rt).iter().any(|text| plain(text) == "Turn off automatic focus first."));
     assert!(rt.find(&format!("{row} Focus type")).is_none());
 }
 

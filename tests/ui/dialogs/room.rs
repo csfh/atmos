@@ -1,6 +1,6 @@
 //! Dialogs in little room.
 
-use crate::{SMALL, app, key, long_reason, machine, rect_of, settle, text_size};
+use crate::{SMALL, app, focused, key, long_reason, machine, rect_of, settle, text_size};
 use atmos::metrics::Metric;
 use atmos::state::{Dialog, Step, Target};
 use atmos::{AppState, Hub};
@@ -80,7 +80,7 @@ fn a_long_dialog_has_a_scroll_bar() {
     });
     let mut rt = app(s, (560.0, 420.0));
     settle(&mut rt);
-    let typing = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).map(|e| e.path.clone());
+    let typing = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.clone());
     let before = typing(&rt);
     assert!(before.is_some(), "no field has the focus");
     let (body, field) = (rect_of(&rt, "/dialog/body-area/body"), rect_of(&rt, "/dialog-name"));

@@ -1,10 +1,10 @@
 //! Making a change, and how it went.
 
 use crate::{
-    announced, app, asked, key, machine, plain, press, put_changes, reading, rect_of, settle, single, spoken, texts,
-    write,
+    announced, answer, app, asked, focused, key, machine, plain, press, press_at, put_changes, reading, rect_of,
+    settle, single, spoken, texts, with_another_display, write,
 };
-use atmos::metrics::{Done, Metric, Reading, State, Turn, Value};
+use atmos::metrics::{Metric, Reading, State, Turn, Value};
 use atmos::state::Toast;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -72,7 +72,7 @@ fn a_service_says_why_it_failed() {
         rt.invalidate();
         settle(rt);
     };
-    let says =
+    let explained =
         |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "A did not start: its program ended with an error.");
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, table("running"));
@@ -82,15 +82,15 @@ fn a_service_says_why_it_failed() {
     assert_eq!(asked(&mut rt)["key"], "services.restart");
     rt.state.metrics.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
     put(&mut rt, "running");
-    assert!(says(&rt));
+    assert!(explained(&rt));
     put(&mut rt, "failed");
-    assert!(says(&rt), "why it failed is gone with the button");
+    assert!(explained(&rt), "why it failed is gone with the button");
     press(&mut rt, "list services.user a.service button 1");
     assert_eq!(asked(&mut rt)["key"], "services.start");
-    assert!(!says(&rt), "it is no news any more");
+    assert!(!explained(&rt), "it is no news any more");
     rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     put(&mut rt, "running");
-    assert!(!says(&rt), "it came back");
+    assert!(!explained(&rt), "it came back");
 }
 
 /// A dialog that changes something starts from what is there, which typing replaces, and leaves it
@@ -131,8 +131,8 @@ fn a_name_for_git_is_set() {
     s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
     let mut rt = app(s, (1040.0, 1400.0));
     rt.poll = Some(atmos::live::poll);
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
-    assert_eq!(says(&rt, "Not set"), 1, "{:?}", texts(&rt));
+    let count = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
+    assert_eq!(count(&rt, "Not set"), 1, "{:?}", texts(&rt));
     press(&mut rt, "accounts.git_name button");
     assert_eq!(rt.state.typed("dialog-value"), "");
     write(&mut rt, "Ann");
@@ -143,7 +143,7 @@ fn a_name_for_git_is_set() {
     rt.state.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text("Ann".into())));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!((says(&rt, "Not set"), says(&rt, "Ann")), (0, 1), "{:?}", texts(&rt));
+    assert_eq!((count(&rt, "Not set"), count(&rt, "Ann")), (0, 1), "{:?}", texts(&rt));
 }
 
 /// The weather goes by a place that one types, or by none, which is told as what it means.
@@ -289,7 +289,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     let mut rt = app(machine(Hub::Workspaces), (1040.0, 6000.0));
     let hint = "Swipe with three fingers on the touchpad to switch workspaces.";
     assert_eq!(about(&rt, "workspaces.swipe"), hint);
-    let inside = node(&rt, "workspaces.swipe")["children"].to_string().replace('\u{a0}', " ");
+    let inside = plain(&node(&rt, "workspaces.swipe")["children"].to_string());
     assert!(!inside.contains(hint) && !inside.contains("Swipe on"), "{inside}");
 
     // It is announced as it fails. The switch, which has the focus, would be read out as well if
@@ -304,7 +304,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     assert_eq!(about(&rt, "workspaces.swipe"), hint);
     // Whoever comes back to it is told.
     key(&mut rt, Key::Tab);
-    assert_eq!(about(&rt, "workspaces.swipe"), hint, "it changes in the moment the focus leaves");
+    assert_eq!(about(&rt, "workspaces.swipe"), hint, "it changes only after a moment");
     (0..30).for_each(|_| _ = rt.frame(1.0 / 60.0));
     assert_eq!(about(&rt, "workspaces.swipe"), "Hyprland refused it.");
 
@@ -313,7 +313,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     press(&mut rt, "list network.wifi_networks Home: attic › Forget");
     let body =
         rt.elements().into_iter().find(|e| e.path.ends_with("/body/held/about/text")).and_then(|e| e.text).unwrap();
-    assert_eq!(about(&rt, "dialog"), body.replace('\u{a0}', " "));
+    assert_eq!(about(&rt, "dialog"), plain(&body));
 }
 
 /// Why a change failed goes below the row where there is no room beside the control, which stays
@@ -348,20 +348,20 @@ fn a_failed_change_has_room_to_say_why() {
 
     // The slider that was just moved can be moved again right away.
     let mut rt = app(machine(Hub::Input), (480.0, 4000.0));
-    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path);
+    let focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path);
     for _ in 0..80 {
         key(&mut rt, Key::Tab);
         settle(&mut rt);
-        if focused(&rt).is_some_and(|path| path.contains("/input.sensitivity/")) {
+        if focus(&rt).is_some_and(|path| path.contains("/input.sensitivity/")) {
             break;
         }
     }
-    let on = focused(&rt).filter(|path| path.contains("/input.sensitivity/")).expect("the slider has the focus");
+    let on = focus(&rt).filter(|path| path.contains("/input.sensitivity/")).expect("the slider has the focus");
     rt.state.metrics.fail("input.sensitivity", why.into());
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.elements().iter().any(|e| e.path.ends_with("/input.sensitivity outcome")));
-    assert_eq!(focused(&rt), Some(on));
+    assert_eq!(focus(&rt), Some(on));
 }
 
 /// Without its login screen the machine starts with a text login, where there is no Atmos to turn it on again.
@@ -428,22 +428,15 @@ fn a_switch_of_a_row_moves_at_once() {
         let switch = all.iter().find(|e| e.role == "switch" && e.path.contains(&own) && e.focusable);
         let switch = switch.unwrap_or_else(|| panic!("no switch in {list}")).clone();
         let on = |rt: &Runtime<AppState>| {
-            let all = crate::spoken(rt);
+            let all = spoken(rt);
             let (node, _) = all.iter().find(|(node, _)| node["name"] == switch.label.as_deref().unwrap()).unwrap();
             node["states"].to_string().contains("\"checked")
         };
         let flip = |rt: &mut Runtime<AppState>| {
             let [x, y, w, h] = switch.rect;
             rt.pointer_move(x + w - 20.0, y + h / 2.0);
-            rt.pointer_down(x + w - 20.0, y + h / 2.0);
-            rt.pointer_up(x + w - 20.0, y + h / 2.0);
-            settle(rt);
+            press_at(rt, x + w - 20.0, y + h / 2.0);
             asked(rt)
-        };
-        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
-            rt.state.metrics.answer(id, answer.map_err(Into::into));
-            rt.invalidate();
-            settle(rt);
         };
         let was = on(&rt);
         let there = flip(&mut rt);
@@ -468,7 +461,7 @@ fn a_switch_of_a_row_moves_at_once() {
     std::thread::sleep(std::time::Duration::from_millis(2100));
     for (list, mut rt, was, name) in waits {
         settle(&mut rt);
-        let all = crate::spoken(&rt);
+        let all = spoken(&rt);
         let (node, _) = all.iter().find(|(node, _)| node["name"] == *name).unwrap();
         assert_eq!(node["states"].to_string().contains("\"checked"), was, "{list}");
     }
@@ -487,12 +480,9 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
     ];
     let mut waits = Vec::new();
     for (hub, picker) in pickers {
-        let mut s = machine(hub);
+        let mut s = with_another_display(hub);
         let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
-        let mut second = both.rows[0].clone();
-        second["name"] = json!("DP-9");
-        (second["title"], second["called"]) = (json!("Other"), json!("Other"));
-        both.rows.push(second);
+        (both.rows[1]["title"], both.rows[1]["called"]) = (json!("Other"), json!("Other"));
         s.metrics.put(Metric::DisplaysConnected, both);
         let mut rt = app(s, (1040.0, 3000.0));
         rt.poll = Some(atmos::live::poll);
@@ -512,11 +502,6 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
             let (key, name) = names.into_iter().find(|(_, name)| *name != was).unwrap();
             press(rt, &key);
             (was, name, asked(rt))
-        };
-        let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
-            rt.state.metrics.answer(id, answer.map_err(Into::into));
-            rt.invalidate();
-            settle(rt);
         };
         let (was, chosen, _) = other(&mut rt);
         assert_eq!(shown(&rt), chosen, "{picker} waits");

@@ -40,12 +40,12 @@ fn an_agent_without_a_switch_says_what_to_do() {
     let switches: Vec<_> = all.iter().filter(|e| e.path.ends_with(" switch")).map(|e| e.path.as_str()).collect();
     assert!(switches.iter().any(|path| path.contains("pi")), "{switches:?}");
     assert!(!switches.iter().any(|path| path.contains("opencode")), "{switches:?}");
-    let says = "Add atmos mcp to its MCP servers yourself.";
-    assert!(texts(&rt).iter().any(|t| t == says), "{:?}", texts(&rt));
+    let advice = "Add atmos mcp to its MCP servers yourself.";
+    assert!(texts(&rt).iter().any(|t| t == advice), "{:?}", texts(&rt));
     // The command is in a box, as in the note below, and is read out as it was written.
-    let line = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| plain(t) == says)).unwrap();
-    assert_ne!(line.text.as_deref(), Some(says), "it has no room for a box");
-    assert!(rt.accessibility_json().to_string().contains(says));
+    let line = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| plain(t) == advice)).unwrap();
+    assert_ne!(line.text.as_deref(), Some(advice), "it has no room for a box");
+    assert!(rt.accessibility_json().to_string().contains(advice));
     // The command is a press away, with a space that a terminal knows.
     let copy = "list agents.installed opencode button 0";
     let place = rect_of(&rt, &format!("/{copy}"));

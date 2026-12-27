@@ -3,7 +3,10 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, put_changes, rect_of, settle, write};
+use super::{
+    app, asked, focused, focused_key, key, live, machine, package_row, press, put_changes, rect_of, settle, write,
+};
+use crate::tab_until;
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 
@@ -18,9 +21,9 @@ fn the_focus_ring_is_the_themes() {
         let mut seen = std::collections::BTreeSet::new();
         for _ in 0..400 {
             key(&mut rt, Key::Tab);
-            let focused = rt.elements().into_iter().find(|e| e.focused).map(|e| e.path).unwrap_or_default();
-            assert!(rt.instances.iter().all(|i| i.border != stray), "{hub:?}: {focused}");
-            if !seen.insert(focused) {
+            let on_focus = focused(&rt).map(|e| e.path).unwrap_or_default();
+            assert!(rt.instances.iter().all(|i| i.border != stray), "{hub:?}: {on_focus}");
+            if !seen.insert(on_focus) {
                 break; // once around
             }
         }
@@ -110,9 +113,7 @@ fn an_opened_page_scrolls_with_the_keys() {
         rt.state.scroll.at.get()
     };
     let open = |hub| {
-        let mut rt = app(machine(hub), (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(hub), (1040.0, 700.0));
         settle(&mut rt);
         rt
     };
@@ -148,9 +149,7 @@ fn an_opened_page_scrolls_with_the_keys() {
 /// one, and a menu keeps them.
 #[test]
 fn arrows_read_the_page() {
-    let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Network), (1040.0, 700.0));
     settle(&mut rt);
     let go = |rt: &mut Runtime<AppState>, to: Key| {
         key(rt, to);
@@ -179,16 +178,15 @@ fn arrows_read_the_page() {
 
     let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
-    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
     for _ in 0..90 {
-        if focused(&rt).is_none_or(|key| !key.ends_with(" button")) {
+        if focused_key(&rt).is_none_or(|key| !key.ends_with(" button")) {
             key(&mut rt, Key::Tab);
         }
     }
     settle(&mut rt);
-    let (on, from) = (focused(&rt).unwrap(), rt.state.scroll.at.get()[0]);
+    let (on, from) = (focused_key(&rt).unwrap(), rt.state.scroll.at.get()[0]);
     assert!(on.ends_with(" button"), "{on}");
-    assert_eq!((go(&mut rt, Key::Down), focused(&rt)), (at(from + 60.0), Some(on)));
+    assert_eq!((go(&mut rt, Key::Down), focused_key(&rt)), (at(from + 60.0), Some(on)));
     press(&mut rt, "nav-network");
     assert_eq!(go(&mut rt, Key::Down).0, Hub::ALL[Hub::ALL.iter().position(|&hub| hub == Hub::Network).unwrap() + 1]);
 }
@@ -196,18 +194,13 @@ fn arrows_read_the_page() {
 /// Enter presses what has the focus, as Space does, but for what is only disabled for now.
 #[test]
 fn enter_presses_what_has_the_focus() {
-    let focused = |rt: &Runtime<AppState>| {
-        let on = rt.elements().into_iter().find(|e| e.focused);
+    let on_focus = |rt: &Runtime<AppState>| {
+        let on = focused(rt);
         on.map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap_or_default()
     };
     let reach = |rt: &mut Runtime<AppState>, to: &str| {
-        for _ in 0..90 {
-            if focused(rt) == to {
-                return;
-            }
-            key(rt, Key::Tab);
-        }
-        panic!("Tab doesn't reach {to}");
+        tab_until(rt, |rt| on_focus(rt) == to);
+        assert!(on_focus(rt) == to, "Tab doesn't reach {to}");
     };
     let mut rt = app(machine(Hub::System), (1040.0, 1200.0));
     reach(&mut rt, "favorite");
@@ -236,7 +229,7 @@ fn enter_presses_what_has_the_focus() {
                 }
                 settle(&mut rt);
                 assert!(rt.state.overlay.is_none());
-                assert_eq!(focused(&rt), opener);
+                assert_eq!(on_focus(&rt), opener);
             }
         }
     }
@@ -245,9 +238,7 @@ fn enter_presses_what_has_the_focus() {
     let button = "list software.packages package-3 button 0";
     let packages = || {
         let mut s = machine(Hub::Software);
-        let row =
-            |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
-        let rows: Vec<_> = (0..9).map(row).collect();
+        let rows: Vec<_> = (0..9).map(package_row).collect();
         let packages = json!({"state": "ok", "at": 1, "rows": rows});
         s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
         app(s, (1040.0, 1200.0))
@@ -264,7 +255,7 @@ fn enter_presses_what_has_the_focus() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(asked(&mut rt)["key"], "software.remove");
-    assert_eq!(focused(&rt), button);
+    assert_eq!(on_focus(&rt), button);
     for by in [Key::Enter, Key::Text(" ".into())] {
         key(&mut rt, by);
         settle(&mut rt);
@@ -275,21 +266,17 @@ fn enter_presses_what_has_the_focus() {
 /// The keyboard goes along with a link, and comes back to it. Nothing that can't be seen is ever in the way.
 #[test]
 fn links_take_the_focus_along() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string())
-    };
+    let on_focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.rsplit('/').next().unwrap().to_string());
     let tab = |rt: &mut Runtime<AppState>| {
         key(rt, Key::Tab);
         rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
         settle(rt);
-        focused(rt)
+        on_focus(rt)
     };
     let links = [(Hub::Disks, "open-monitor", "span-day"), (Hub::Accounts, "open-security", "security.firewall")];
     for (from, link, first) in links {
         for width in [1040.0, 600.0] {
-            let mut rt = app(machine(from), (width, 700.0));
-            rt.on_key = Some(atmos::ui::on_key);
-            rt.poll = Some(atmos::live::poll);
+            let mut rt = live(machine(from), (width, 700.0));
             let known = machine(from);
             let steps = (0..80).position(|_| tab(&mut rt).as_deref() == Some(link));
             assert!(steps.is_some(), "Tab doesn't come to {link}");
@@ -297,7 +284,7 @@ fn links_take_the_focus_along() {
             settle(&mut rt);
             let there = rt.state.active_hub;
             assert_ne!(there, from);
-            assert_eq!(focused(&rt).as_deref(), Some("landing"));
+            assert_eq!(on_focus(&rt).as_deref(), Some("landing"));
             let all = machine(there);
             for metric in atmos::pages::metrics(there) {
                 rt.state.metrics.put(metric, all.metrics.get(metric).clone());
@@ -311,7 +298,7 @@ fn links_take_the_focus_along() {
             }
             rt.invalidate();
             settle(&mut rt);
-            assert_eq!((rt.state.active_hub, focused(&rt).as_deref()), (from, Some(link)));
+            assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (from, Some(link)));
 
             // Tab goes on from the start of the page, and never comes to it again.
             key(&mut rt, Key::Enter);
@@ -332,16 +319,14 @@ fn links_take_the_focus_along() {
 /// So does "Show", in a list and on a notice, and the keys that move a page still do so after it.
 #[test]
 fn what_is_shown_has_the_focus() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string())
-    };
+    let on_focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.rsplit('/').next().unwrap().to_string());
     let tab_to = |rt: &mut Runtime<AppState>, end: &str, shift: bool| {
         for _ in 0..120 {
             rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } });
             rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
             settle(rt);
-            if focused(rt).is_some_and(|key| key.ends_with(end)) {
-                return focused(rt).unwrap();
+            if on_focus(rt).is_some_and(|key| key.ends_with(end)) {
+                return on_focus(rt).unwrap();
             }
         }
         panic!("Tab doesn't come to {end}");
@@ -354,12 +339,7 @@ fn what_is_shown_has_the_focus() {
         rt.invalidate();
         settle(rt);
     };
-    let start = |hub: Hub, height: f32| {
-        let mut rt = app(machine(hub), (1040.0, height));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
-        rt
-    };
+    let start = |hub: Hub, height: f32| live(machine(hub), (1040.0, height));
 
     let mut rt = start(Hub::Sentinel, 700.0);
     let show = tab_to(&mut rt, " show", false);
@@ -369,11 +349,11 @@ fn what_is_shown_has_the_focus() {
     assert_ne!(rt.state.active_hub, Hub::Sentinel);
     // All there is to press in the list of disks.
     let more = "list disks.mounted ∕run∕media∕user∕My stick more";
-    assert_eq!((rt.state.active_hub, focused(&rt).as_deref()), (Hub::Disks, Some(more)));
+    assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (Hub::Disks, Some(more)));
     rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
     settle(&mut rt);
     fill(&mut rt);
-    assert_eq!((rt.state.active_hub, focused(&rt)), (Hub::Sentinel, Some(show)));
+    assert_eq!((rt.state.active_hub, on_focus(&rt)), (Hub::Sentinel, Some(show)));
 
     let mut rt = start(Hub::Network, 2600.0);
     press(&mut rt, "network.speed_test button");
@@ -386,7 +366,7 @@ fn what_is_shown_has_the_focus() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     fill(&mut rt);
-    assert_eq!((rt.state.active_hub, focused(&rt).as_deref()), (Hub::Network, Some("network.speed_test button")));
+    assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (Hub::Network, Some("network.speed_test button")));
 
     let mut rt = start(Hub::Accounts, 500.0);
     tab_to(&mut rt, "open-security", false);
@@ -410,7 +390,7 @@ fn the_next_tooltip_comes_at_once() {
     rt.poll = Some(atmos::live::poll);
     let tip =
         |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
-    let frames = |rt: &mut Runtime<AppState>, seconds: f32| {
+    let wait = |rt: &mut Runtime<AppState>, seconds: f32| {
         (0..(seconds * 60.0).round() as usize).for_each(|_| _ = rt.frame(1.0 / 60.0));
     };
     let point = |rt: &mut Runtime<AppState>, key: Option<&str>| {
@@ -418,39 +398,39 @@ fn the_next_tooltip_comes_at_once() {
         rt.pointer_move(x, y);
     };
     point(&mut rt, Some("accent-blue"));
-    frames(&mut rt, 0.2);
+    wait(&mut rt, 0.2);
     assert_eq!(tip(&rt), None, "it doesn't wait");
-    frames(&mut rt, 0.4);
+    wait(&mut rt, 0.4);
     assert_eq!(tip(&rt).as_deref(), Some("Blue"));
 
     // Across the gap between them.
     point(&mut rt, None);
-    frames(&mut rt, 0.1);
+    wait(&mut rt, 0.1);
     assert_eq!(rt.state.tips.on, None);
     point(&mut rt, Some("accent-teal"));
-    frames(&mut rt, 0.1);
+    wait(&mut rt, 0.1);
     assert_eq!(tip(&rt).as_deref(), Some("Teal"));
     // It stays while the pointer does, and no longer, however long that is.
     for rests in [0.1, 0.3, 0.4, 0.5, 0.7, 1.0] {
         point(&mut rt, Some("accent-red"));
-        frames(&mut rt, 0.6);
+        wait(&mut rt, 0.6);
         point(&mut rt, None);
-        frames(&mut rt, 0.1);
+        wait(&mut rt, 0.1);
         point(&mut rt, Some("accent-teal"));
-        frames(&mut rt, rests);
+        wait(&mut rt, rests);
         assert_eq!(rt.state.tips.on.as_deref(), Some("accent-teal"), "{rests}");
         point(&mut rt, None);
-        frames(&mut rt, 0.5);
+        wait(&mut rt, 0.5);
         assert_eq!((tip(&rt), &rt.state.tips.on), (None, &None), "after {rests}");
     }
 
     // After a while the next one waits again.
     point(&mut rt, None);
-    frames(&mut rt, 0.5);
+    wait(&mut rt, 0.5);
     point(&mut rt, Some("accent-green"));
-    frames(&mut rt, 0.2);
+    wait(&mut rt, 0.2);
     assert_eq!(tip(&rt), None);
-    frames(&mut rt, 0.4);
+    wait(&mut rt, 0.4);
     assert_eq!(tip(&rt).as_deref(), Some("Green"));
 }
 
@@ -458,15 +438,14 @@ fn the_next_tooltip_comes_at_once() {
 /// from there, and passes it by from then on.
 #[test]
 fn a_button_that_is_spent_keeps_the_focus() {
-    let focused =
-        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+    let on_focus = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
     // All that Tab comes to until it is back at the first.
     let round = |rt: &mut Runtime<AppState>| {
         let mut all: Vec<String> = Vec::new();
         loop {
             key(rt, Key::Tab);
             settle(rt);
-            let on = focused(rt);
+            let on = on_focus(rt);
             if all.contains(&on) {
                 return all;
             }
@@ -484,9 +463,7 @@ fn a_button_that_is_spent_keeps_the_focus() {
         (["back", "forward"], Key::Enter),
         (["back", "forward"], Key::Text(" ".into())),
     ] {
-        let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(Hub::Input), (1040.0, 900.0));
         // atmosd lists what is left to do.
         let lists = |rt: &mut Runtime<AppState>, next: &str| {
             let row = json!({"id": "1", "name": "input.natural_scroll", "was": "true", "now": "false", next: true, "next": next});
@@ -502,13 +479,13 @@ fn a_button_that_is_spent_keeps_the_focus() {
         }
         for button in buttons {
             for _ in 0..80 {
-                if focused(&rt) == button {
+                if on_focus(&rt) == button {
                     break;
                 }
                 key(&mut rt, Key::Tab);
                 settle(&mut rt);
             }
-            assert!(focused(&rt) == button && !off(&rt, button), "{button}");
+            assert!(on_focus(&rt) == button && !off(&rt, button), "{button}");
             key(&mut rt, by.clone());
             settle(&mut rt);
             match button {
@@ -516,7 +493,7 @@ fn a_button_that_is_spent_keeps_the_focus() {
                 "make-again" => lists(&mut rt, "undo"),
                 _ => {}
             }
-            assert_eq!(focused(&rt), button, "{by:?}");
+            assert_eq!(on_focus(&rt), button, "{by:?}");
             assert!(off(&rt, button), "{button}");
             // Once more does nothing.
             let (hub, asked) = (rt.state.active_hub, rt.state.metrics.unsent.len());
@@ -525,7 +502,7 @@ fn a_button_that_is_spent_keeps_the_focus() {
             assert_eq!((rt.state.active_hub, rt.state.metrics.unsent.len()), (hub, asked));
             key(&mut rt, Key::Tab);
             settle(&mut rt);
-            assert!(!["", "search", button].contains(&focused(&rt).as_str()), "{button}: {}", focused(&rt));
+            assert!(!["", "search", button].contains(&on_focus(&rt).as_str()), "{button}: {}", on_focus(&rt));
             round(&mut rt);
             assert!(!round(&mut rt).iter().any(|on| on == button), "{button} is in the way");
         }
@@ -607,9 +584,7 @@ fn the_ring_goes_into_a_dialog_and_comes_back() {
         (Hub::Environment, "add a variable", "environment.set button", None),
         (Hub::Input, "keyboard layout", "input.layout-trigger", None),
     ] {
-        let mut rt = app(machine(hub), (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(hub), (1040.0, 700.0));
         key(&mut rt, Key::Text("/".into()));
         settle(&mut rt);
         write(&mut rt, asked);
@@ -638,9 +613,7 @@ fn no_row_is_passed_by_a_page_key() {
     for (height, focused) in [(420.0, false), (700.0, false), (700.0, true)] {
         let mut s = machine(Hub::Applications);
         s.metrics.put(Metric::AppsInstalled, serde_json::from_value(table.clone()).unwrap());
-        let mut rt = app(s, (1040.0, height));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (1040.0, height));
         settle(&mut rt);
         if focused {
             press(&mut rt, "list apps.installed order-App");

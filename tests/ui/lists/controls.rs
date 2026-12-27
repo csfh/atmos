@@ -1,6 +1,6 @@
 //! The controls of a row.
 
-use crate::{app, asked, key, machine, press, reading, rect_of, settle, spoken, texts, write};
+use crate::{app, asked, key, live, machine, press, reading, rect_of, settle, single, spoken, texts, unread, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Landing, Ringed};
 use atmos::{AppState, Hub};
@@ -62,9 +62,7 @@ fn a_row_with_only_a_switch_is_one() {
 #[test]
 fn the_first_control_of_a_row_is_known() {
     use atmos::pages::{Found, Item};
-    let mut rt = app(crate::unread(Hub::Home, AppState::default().memory), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(unread(Hub::Home, AppState::default().memory), (1040.0, 700.0));
     key(&mut rt, Key::Text("/".into()));
     settle(&mut rt);
     write(&mut rt, "inner gaps");
@@ -130,8 +128,7 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
     for (high, width) in [(false, 1040.0), (true, 1040.0), (false, 560.0), (true, 560.0)] {
         let shown = |hub| {
             let mut s = machine(hub);
-            s.metrics
-                .put(Metric::AccessibilityHighContrast, crate::single(State::Ok, atmos::metrics::Value::Flag(high)));
+            s.metrics.put(Metric::AccessibilityHighContrast, single(State::Ok, atmos::metrics::Value::Flag(high)));
             app(s, (width, 2000.0))
         };
         let mut rt = shown(Hub::Bluetooth);
@@ -218,7 +215,7 @@ fn a_program_that_crashes_is_silenced() {
         for width in [560.0, 1040.0] {
             let mut s = machine(Hub::Diagnostics);
             s.metrics.put(Metric::DiagnosticsCrashes, table());
-            s.metrics.put(Metric::TweaksCrashReports, crate::single(State::Ok, atmos::metrics::Value::Flag(all)));
+            s.metrics.put(Metric::TweaksCrashReports, single(State::Ok, atmos::metrics::Value::Flag(all)));
             let mut rt = app(s, (width, 3000.0));
             for says in ["1250 crashes", "1 crash", "No crashes", "Last crash 3 h ago · ~/bin/paint", "/usr/bin/tool"]
             {

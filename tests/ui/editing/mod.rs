@@ -5,7 +5,7 @@ mod done;
 mod fields;
 mod menus;
 
-use crate::{app, machine, plain, settle};
+use crate::{live, machine, plain, settle};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use rune::clipboard::{MemoryClipboard, memory};
@@ -19,9 +19,7 @@ fn right_click(rt: &mut Runtime<AppState>, key: &str) {
 
 /// A window with a clipboard of its own.
 fn window(hub: Hub, size: (f32, f32)) -> (Runtime<AppState>, MemoryClipboard) {
-    let mut rt = app(machine(hub), size);
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(hub), size);
     let clipboard = memory();
     rt.use_clipboard(&clipboard);
     (rt, clipboard)

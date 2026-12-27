@@ -3,7 +3,10 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-use super::{app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts, write};
+use super::{
+    app, asked, key, live, machine, plain, press, reading, rect_of, says, settle, single, spoken, text_size, texts,
+    write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -70,9 +73,7 @@ fn keys_move_a_slider_and_set_it_once_they_rest() {
     let metric = Metric::WindowsGapsIn;
     let (min, max, step) = metric.range().unwrap();
     let open = || {
-        let mut rt = app(machine(Hub::Windows), (1040.0, 1600.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(Hub::Windows), (1040.0, 1600.0));
         rt.state.metrics.put(metric, reading(State::Ok, [(String::new(), min + 2.0 * step)]));
         rt.invalidate();
         for _ in 0..90 {
@@ -320,7 +321,6 @@ fn a_value_can_be_typed() {
     s.metrics.put(Metric::IdleLock, single(State::Ok, Value::Number(300.0)));
     let mut rt = app(s, (1040.0, 1200.0));
     rt.state.metrics.unsent.clear();
-    let says = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|t| t == words);
 
     press(&mut rt, "idle.lock type");
     assert!(
@@ -373,8 +373,8 @@ fn a_typed_value_can_be_the_default() {
     };
     for (window, size) in [((1040.0, 1200.0), 12.0), ((560.0, 1200.0), 12.0), ((560.0, 1200.0), 20.0)] {
         let mut rt = open(Hub::Tweaks, Metric::TweaksFileWatches, 65_536.0, size, window);
-        let says = "Type a value from 65,536 to 2,097,152. The default is 524,288.";
-        assert!(texts(&rt).iter().any(|t| t.replace('\u{a0}', " ") == says), "{:?}", texts(&rt));
+        let range = "Type a value from 65,536 to 2,097,152. The default is 524,288.";
+        assert!(texts(&rt).iter().any(|t| plain(t) == range), "{:?}", texts(&rt));
         let (dialog, reset) = (rect_of(&rt, "/dialog"), rect_of(&rt, "/dialog-reset"));
         let (cancel, set) = (rect_of(&rt, "/dialog-cancel"), rect_of(&rt, "/dialog-accept"));
         let title = rect_of(&rt, "/about/title");
@@ -430,7 +430,7 @@ fn a_slider_marks_and_catches_what_is_usual() {
         for section in pages::of(hub) {
             for item in section.items {
                 let pages::Item::Set(metric, _, hint) = item else { continue };
-                let hint = hint.replace('\u{a0}', " ");
+                let hint = plain(hint);
                 if metric.range().is_some() && hint.contains("default") {
                     named.push((hub, *metric, hint));
                 }
@@ -441,7 +441,7 @@ fn a_slider_marks_and_catches_what_is_usual() {
     assert_eq!(named.len(), known, "{named:?}");
     for (hub, metric, hint) in named {
         let usual = Scale::of(metric).usual.unwrap_or_else(|| panic!("{hint}"));
-        let said = pages::write(metric, &Value::Number(usual)).replace('\u{a0}', " ").replace("0.00", "0");
+        let said = plain(&pages::write(metric, &Value::Number(usual))).replace("0.00", "0");
         assert!(
             hint.contains(&format!("default: {said}.")) || hint.starts_with(&format!("{said} is")),
             "{hint} {said}"

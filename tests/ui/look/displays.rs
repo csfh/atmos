@@ -1,6 +1,6 @@
 //! Displays and their arrangement.
 
-use crate::{app, asked, key, machine, press, reading, rect_of, settle, texts, write};
+use crate::{app, asked, focused, focused_key, key, machine, press, reading, rect_of, settle, tab_until, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::Lever;
 use atmos::{AppState, Hub};
@@ -160,13 +160,8 @@ fn displays_are_arranged_with_the_arrow_keys() {
     s.metrics.put(Metric::DisplaysConnected, both);
     let mut rt = app(s, (1040.0, 1200.0));
     rt.on_key = Some(atmos::ui::on_key);
-    let on = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.ends_with("display DP-1"));
-    for _ in 0..90 {
-        if !on(&rt) {
-            key(&mut rt, Key::Tab);
-        }
-    }
-    assert!(on(&rt));
+    tab_until(&mut rt, |rt| focused(rt).is_some_and(|e| e.path.ends_with("display DP-1")));
+    assert!(focused(&rt).is_some_and(|e| e.path.ends_with("display DP-1")));
     rt.state.metrics.unsent.clear();
     key(&mut rt, Key::Right);
     settle(&mut rt);
@@ -175,7 +170,7 @@ fn displays_are_arranged_with_the_arrow_keys() {
     settle(&mut rt);
     let said = asked(&mut rt)["value"]["layout"].as_str().unwrap().to_string();
     assert!(said.starts_with("eDP-1=") && said.contains(" DP-1="), "{said}");
-    assert!(on(&rt), "it lost the focus");
+    assert!(focused(&rt).is_some_and(|e| e.path.ends_with("display DP-1")), "it lost the focus");
 }
 
 /// Each display has a card of its own, in the order of the drawing, and all is as high while it is
@@ -374,7 +369,7 @@ fn displays_are_reached_from_left_to_right() {
     for _ in 0..8 {
         key(&mut rt, Key::Tab);
         settle(&mut rt);
-        let on = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+        let on = focused_key(&rt).unwrap_or_default();
         order.extend(on.strip_prefix("display ").map(String::from));
     }
     assert_eq!(order, ["LEFT", "RIGHT"]);

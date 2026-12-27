@@ -1,6 +1,8 @@
 //! Home.
 
-use crate::{app, asked, key, machine, press, problem, reading, rect_of, settle, single, spoken, texts};
+use crate::{
+    app, asked, focused_key, key, live, machine, plain, press, problem, reading, rect_of, settle, single, spoken, texts,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -33,7 +35,7 @@ fn good_news_has_a_check() {
     assert!(!marked(Hub::Software, Metric::SoftwarePackages, "ok"));
 }
 
-/// The load is written alike on Home and on Monitor, and is as wide with every reading.
+/// The load is written alike on Home and on Monitor, to two decimal places.
 #[test]
 fn the_load_is_written_alike() {
     for (load, said) in [(1.5, "1.50"), (2.0, "2.00"), (0.126, "0.13")] {
@@ -64,7 +66,7 @@ fn home_says_what_is_connected() {
             let node = all.iter().map(|(node, _)| node).find(|n| n["key"] == key).unwrap();
             node["description"].as_str().unwrap_or("").to_string()
         };
-        let says = |key: &str| {
+        let tile = |key: &str| {
             let all = rt.elements();
             let state = all.iter().find(|e| e.path.contains(key) && e.path.contains("/labels/") && e.text.is_some());
             assert_eq!(rect_of(&rt, key)[3], rect_of(&rt, "quick audio.muted")[3], "{key} has another height");
@@ -72,7 +74,7 @@ fn home_says_what_is_connected() {
             let words = all.iter().filter(|e| e.path.contains(key) && e.path.contains("/labels/"));
             (words.filter_map(|e| e.text.clone()).next_back().unwrap(), told(key))
         };
-        [says("quick network.wifi"), says("quick bluetooth.powered")]
+        [tile("quick network.wifi"), tile("quick bluetooth.powered")]
     };
     let attic = || single(State::Ok, Value::Text("Attic".into()));
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
@@ -99,7 +101,7 @@ fn home_has_the_battery_if_there_is_one() {
         let all = rt.elements();
         let tile: Vec<_> = all.iter().filter(|e| e.path.contains("/vital-third/")).collect();
         let level = tile.iter().find(|e| e.path.ends_with("/meter/level")).map(|e| e.fill);
-        (tile.iter().filter_map(|e| e.text.clone()).collect::<Vec<_>>().join("|").replace('\u{a0}', " "), level)
+        (plain(&tile.iter().filter_map(|e| e.text.clone()).collect::<Vec<_>>().join("|")), level)
     };
     let at = |percent: f64| single(State::Ok, Value::Number(percent));
     let (said, fine) = tile(at(81.0), "Discharging", Some(7200.0));
@@ -130,7 +132,7 @@ fn home_has_the_disk_if_there_is_no_battery() {
         let all = rt.elements();
         let words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
         let place = all.iter().find(|e| e.path.ends_with("/vital-third")).unwrap().rect;
-        (words.collect::<Vec<_>>().join("|").replace('\u{a0}', " "), place)
+        (plain(&words.collect::<Vec<_>>().join("|")), place)
     };
     let disks = |rows: Vec<serde_json::Value>| Reading { rows, ..reading(State::Ok, []) };
     let text = |why: &str| single(State::Ok, Value::Text(why.into()));
@@ -202,7 +204,7 @@ fn home_tells_what_needs_attention() {
     settle(&mut rt);
     assert_eq!(told(&rt), is("Couldn't check for problems", "Not connected"));
     assert_eq!(told(&of(&[])), is("Nothing needs attention", watched));
-    // That a setting can't be read is told where it is.
+    // A setting that can't be read is not counted as something that needs attention.
     assert_eq!(told(&of(&["audio.volume"])), is("Nothing needs attention", watched));
     assert_eq!(told(&of(&units[..1])), is("1 thing needs attention", "a: This service failed"));
     assert_eq!(told(&of(&units[..3])), is("3 things need attention", "Services: a, b, c"));
@@ -252,9 +254,7 @@ fn the_numbers_on_home_lead_to_more() {
         (without_battery(), "vital-third", Hub::Disks, "/list disks.mounted ∕"),
         (due(), "vital-third", Hub::System, "/system.uptime"),
     ] {
-        let mut rt = app(state, (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(state, (1040.0, 700.0));
         settle(&mut rt);
         // With the keyboard, as it is that which needs the focus back.
         for _ in 0..60 {
@@ -271,7 +271,7 @@ fn the_numbers_on_home_lead_to_more() {
         rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
         settle(&mut rt);
         assert_eq!(rt.state.active_hub, Hub::Home);
-        let on = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+        let on = focused_key(&rt);
         assert_eq!(on.as_deref(), Some(tile));
     }
     let mut rt = app(on_home(), (1040.0, 700.0));

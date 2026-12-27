@@ -300,13 +300,13 @@ fn there_is_no_swiping_without_a_touchpad() {
         app(s, (1040.0, 2000.0))
     };
     let (with, without) = (open("Touchpad"), open("Mouse"));
-    let says = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "No touchpad");
+    let shown = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "No touchpad");
     let switch = |rt: &Runtime<AppState>| {
         let of = |e: &rune::ElementInfo| e.role == "switch" && e.path.contains("/workspaces.swipe");
         rt.elements().iter().any(of)
     };
-    assert_eq!((says(&with), switch(&with)), (false, true));
-    assert_eq!((says(&without), switch(&without)), (true, false));
+    assert_eq!((shown(&with), switch(&with)), (false, true));
+    assert_eq!((shown(&without), switch(&without)), (true, false));
     assert_eq!(rect_of(&with, "/workspaces.swipe"), rect_of(&without, "/workspaces.swipe"));
 }
 
@@ -427,12 +427,12 @@ fn a_missing_setting_leaves_out_its_hint() {
     ];
     for (hub, metric, why) in cases {
         let mut s = machine(hub);
-        // One that has a line to itself is a sentence.
+        // atmosd sends it without a capital and a full stop. What has a line to itself is a sentence.
         let reason = why.replacen(|c: char| c.is_uppercase(), &why[..1].to_lowercase(), 1);
         let reason = reason.trim_end_matches('.').to_string();
         s.metrics.put(metric, Reading { reason: Some(reason), ..reading(State::Unavailable, []) });
         let all = app(s, (480.0, 2000.0)).elements();
-        let line = all.iter().find(|e| e.text.as_ref().is_some_and(|t| t.replace('\u{a0}', " ") == why)).unwrap();
+        let line = all.iter().find(|e| e.text.as_ref().is_some_and(|t| plain(t) == why)).unwrap();
         let below = line.path.ends_with(" why");
         let font = if below { atmos::theme::type_::HINT } else { atmos::theme::type_::VALUE };
         let whole = line.rect[2] >= rune::text::advance(why, font) - 0.5 || below && line.rect[3] > 30.0;
@@ -532,12 +532,12 @@ fn the_screensaver_text_is_edited_in_its_row() {
         s.metrics.put(Metric::IdleScreensaverText, reading);
         app(s, (width, 1600.0))
     };
-    let says = |words: &str| single(State::Ok, Value::Text(words.into()));
+    let of_words = |words: &str| single(State::Ok, Value::Text(words.into()));
     let row = "/idle.screensaver_text";
     for width in [560.0, 1040.0] {
         let pending = open(Reading::default(), width);
         for (words, buttons) in [("Omarchy logo", &["Edit"][..]), ("Custom", &["Edit", "Restore"])] {
-            let rt = open(says(words), width);
+            let rt = open(of_words(words), width);
             assert_eq!(rect_of(&rt, row), rect_of(&pending, row), "{words} {width}");
             let of_row = |e: &rune::ElementInfo| e.path.contains(&format!("{row}/")) && e.role == "button";
             let mut found: Vec<_> = rt.elements().into_iter().filter(of_row).map(|e| (e.rect[0], e.path)).collect();
@@ -549,7 +549,7 @@ fn the_screensaver_text_is_edited_in_its_row() {
             }
         }
     }
-    let mut rt = open(says("Custom"), 1040.0);
+    let mut rt = open(of_words("Custom"), 1040.0);
     rt.state.metrics.unsent.clear();
     let edit = rt.elements().into_iter().find(|e| e.path.contains(row) && e.role == "button").unwrap();
     let [x, y, w, h] = edit.rect;

@@ -1,7 +1,7 @@
 //! Choosing from the keyboard.
 
 use super::choices;
-use crate::{app, asked, key, machine, press, settle, single};
+use crate::{app, asked, focused, focused_key, key, live, machine, press, settle, single};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -13,8 +13,7 @@ use serde_json::json;
 #[test]
 fn choices_are_entered_at_the_chosen_one() {
     let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
-    let focused =
-        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).map(|e| e.path).unwrap_or_default();
+    let focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path).unwrap_or_default();
     press(&mut rt, "accent-green");
     rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     asked(&mut rt);
@@ -22,11 +21,11 @@ fn choices_are_entered_at_the_chosen_one() {
     let mut stops = Vec::new();
     for _ in 0..80 {
         key(&mut rt, Key::Tab);
-        let at = focused(&rt);
+        let at = focus(&rt);
         stops.push(at.rsplit('/').next().unwrap_or_default().to_string());
         if at.ends_with("/theme-tokyo-night") {
             key(&mut rt, Key::Right);
-            assert!(focused(&rt).ends_with("/theme-catppuccin-latte"));
+            assert!(focus(&rt).ends_with("/theme-catppuccin-latte"));
             assert!(rt.state.metrics.unsent.iter().all(|sent| sent["key"] != "appearance.theme"), "it was applied");
             key(&mut rt, Key::Left);
         }
@@ -109,9 +108,7 @@ fn the_first_arrow_moves_in_a_menu() {
         let of = all.iter().filter(|e| e.role == "option" && e.fill.a > 0.0);
         of.map(|e| e.path.rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>()
     };
-    let at = |rt: &Runtime<AppState>| {
-        rt.elements().iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap()
-    };
+    let at = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.rsplit('/').next().unwrap().to_string()).unwrap();
     for (arrow, to) in [(Key::Down, "1.6"), (Key::Up, "1.33"), (Key::Text("2".into()), "2")] {
         let mut rt = open();
         assert_eq!((at(&rt), lit(&rt)), ("option-1.57".into(), vec!["option-1.57".to_string()]));
@@ -141,8 +138,7 @@ fn the_first_arrow_moves_in_a_menu() {
 /// The arrows open a menu from its button, as Enter and Space do, and in it letters lead to a line.
 #[test]
 fn a_menu_opens_with_the_arrows() {
-    let focused =
-        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+    let focus = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
     for opener in [Key::Up, Key::Down, Key::Enter, Key::Text(" ".into())] {
         for (hub, button, menu) in
             [(Hub::Home, "live", "service"), (Hub::Input, "input.caps_lock-trigger", "input.caps_lock")]
@@ -150,19 +146,19 @@ fn a_menu_opens_with_the_arrows() {
             let mut rt = app(machine(hub), (1040.0, 900.0));
             rt.on_key = Some(atmos::ui::on_key);
             for _ in 0..60 {
-                if focused(&rt) == button {
+                if focus(&rt) == button {
                     break;
                 }
                 key(&mut rt, Key::Tab);
             }
-            assert_eq!(focused(&rt), button);
+            assert_eq!(focus(&rt), button);
             key(&mut rt, opener.clone());
             settle(&mut rt);
             assert!(matches!(&rt.state.overlay, Some(Overlay::Menu(of)) if of == menu), "{button} with {opener:?}");
             assert!(rt.state.metrics.unsent.is_empty(), "{button} with {opener:?} chose something");
             key(&mut rt, Key::Escape);
             settle(&mut rt);
-            assert_eq!(focused(&rt), button);
+            assert_eq!(focus(&rt), button);
         }
     }
 
@@ -174,7 +170,7 @@ fn a_menu_opens_with_the_arrows() {
     {
         key(&mut rt, typed);
         settle(&mut rt);
-        assert_eq!(focused(&rt), line);
+        assert_eq!(focus(&rt), line);
     }
 }
 
@@ -193,9 +189,7 @@ fn choices_that_are_gone_through_are_one_change() {
     ] {
         let start = first.rsplit('-').next().unwrap();
         let open = || {
-            let mut rt = app(machine(hub), (1040.0, 1600.0));
-            rt.on_key = Some(atmos::ui::on_key);
-            rt.poll = Some(atmos::live::poll);
+            let mut rt = live(machine(hub), (1040.0, 1600.0));
             rt.state.metrics.put(metric, single(State::Ok, Value::Text(start.into())));
             rt.invalidate();
             settle(&mut rt);

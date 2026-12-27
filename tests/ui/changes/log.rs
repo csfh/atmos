@@ -173,17 +173,17 @@ fn a_long_change_tells_both_ends() {
 #[test]
 fn the_apps_of_the_dock_are_logged_by_name() {
     let mut s = machine(Hub::Changes);
-    let app = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
+    let chrome = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics
-        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [app]})).unwrap());
+        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [chrome]})).unwrap());
     s.metrics.put(Metric::DockApps, single(State::Ok, Value::Text(String::new())));
     let row = json!({"id": "1", "name": "dock.apps", "at": 1_700_000_000, "was": "google-chrome, gone", "now": ""});
     s.metrics
         .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
-    let rt = crate::app(s, (1040.0, 800.0));
-    let texts: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
+    let rt = app(s, (1040.0, 800.0));
+    let told: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
     for said in ["Bar: Apps in the dock", "Google Chrome, gone → No apps"] {
-        assert!(texts.iter().any(|text| text == said), "{said}: {texts:?}");
+        assert!(told.iter().any(|text| text == said), "{said}: {told:?}");
     }
 }
 
@@ -192,10 +192,10 @@ fn the_apps_of_the_dock_are_logged_by_name() {
 #[test]
 fn the_log_has_headings_by_age() {
     const HOUR: f64 = 3_600_000.0;
-    let now = now();
+    let at = now();
     let shown = |hours: &[f64], query: &str| {
         let mut s = machine(Hub::Changes);
-        let row = |(i, hours): (usize, &f64)| json!({"id": i.to_string(), "at": now - hours * HOUR, "name": "audio.test", "now": format!("Number {i}")});
+        let row = |(i, hours): (usize, &f64)| json!({"id": i.to_string(), "at": at - hours * HOUR, "name": "audio.test", "now": format!("Number {i}")});
         let rows = hours.iter().enumerate().map(row).collect();
         s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
         *s.field("list atmos.changes") = rune::TextEdit::new(query);

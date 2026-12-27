@@ -1,6 +1,6 @@
 //! Searching for what is not there.
 
-use crate::{announced, app, key, machine, press, reading, rect_of, settle, single, spoken, texts, write};
+use crate::{announced, app, key, live, machine, press, reading, rect_of, settle, single, spoken, texts, write};
 use atmos::metrics::{Absence, Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -216,9 +216,7 @@ fn a_search_without_results_goes_on_in_the_packages() {
         let mut s = machine(Hub::Sound);
         let table = if read { packages.clone() } else { Reading::default() };
         s.metrics.put(Metric::SoftwarePackages, table);
-        let mut rt = app(s, (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (1040.0, 700.0));
         press(&mut rt, "search");
         write(&mut rt, "xqzutil");
         assert!(texts(&rt).contains(&"No results".into()));

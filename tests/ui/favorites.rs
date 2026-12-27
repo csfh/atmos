@@ -1,6 +1,6 @@
 //! The favorites: the page that lists them, and their star.
 
-use super::{announced, app, key, machine, press, rect_of, settle, text_size, texts};
+use super::{announced, app, focused_key, key, live, machine, press, rect_of, settle, tab_until, text_size, texts};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
@@ -108,9 +108,7 @@ fn favorites_have_an_order() {
     for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 560.0)] {
         let mut s = machine(hub);
         [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
-        let mut rt = app(s, (width, 1200.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (width, 1200.0));
         settle(&mut rt);
         let kept = |rt: &Runtime<AppState>| {
             let mut seen = ["sound", "bar", "input"].map(|of| (rect_of(rt, &format!("/open-{of}"))[1], of));
@@ -141,12 +139,7 @@ fn favorites_have_an_order() {
         assert_eq!(kept(&rt), (["input", "sound", "bar"], vec!["input", "sound", "bar"]));
         assert_eq!(rt.state.active_hub, hub);
 
-        for _ in 0..90 {
-            if rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("open-sound")) {
-                break;
-            }
-            key(&mut rt, Key::Tab);
-        }
+        tab_until(&mut rt, |rt| focused_key(rt).as_deref() == Some("open-sound"));
         // Once more than there is room for.
         for _ in 0..2 {
             rt.key(KeyEvent { key: Key::Down, mods: Mods { alt: true, ..Mods::default() } });
@@ -183,9 +176,7 @@ fn a_favorite_is_dragged_to_its_place() {
     for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 1040.0), (Hub::Favorites, 560.0)] {
         let mut s = machine(hub);
         [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
-        let mut rt = app(s, (width, 1200.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (width, 1200.0));
         settle(&mut rt);
         let saved = |rt: &Runtime<AppState>| rt.state.starred().into_iter().map(Hub::slug).collect::<Vec<_>>();
         let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/open-{of}"))[1];
@@ -234,9 +225,7 @@ fn a_dragged_favorite_scrolls_the_page() {
     for (hub, size) in [(Hub::Favorites, (1040.0, 700.0)), (Hub::Home, (1040.0, 700.0)), (Hub::Home, (560.0, 420.0))] {
         let mut s = machine(hub);
         all.iter().for_each(|&hub| s.toggle_favorite(hub));
-        let mut rt = app(s, size);
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, size);
         settle(&mut rt);
         let middle = |rt: &Runtime<AppState>, of: &str| {
             let [_, y, _, h] = rect_of(rt, &format!("/open-{of}"));

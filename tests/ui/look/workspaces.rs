@@ -1,6 +1,6 @@
 //! Workspaces and profiles.
 
-use crate::{app, asked, machine, plain, press, settle, single, texts};
+use crate::{app, asked, machine, plain, press, says, settle, single, texts};
 use atmos::metrics::{Done, Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -77,24 +77,23 @@ fn a_workspace_moves_with_all_it_has() {
         asked(rt)
     };
     let mut answered = 0;
-    let mut answer = |rt: &mut Runtime<AppState>, how: Result<Done, String>| {
+    let mut reply = |rt: &mut Runtime<AppState>, how: Result<Done, String>| {
         answered += 1;
         rt.state.metrics.answer(1_000_000 + answered, how.map_err(Into::into));
         rt.state.tell(1.0);
         rt.invalidate();
         settle(rt);
     };
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
 
     assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
-    answer(&mut rt, Ok(Default::default()));
+    reply(&mut rt, Ok(Default::default()));
 
     assert_eq!(choose(&mut rt, "-"), release);
-    answer(&mut rt, Err("Hyprland is busy".into()));
+    reply(&mut rt, Err("Hyprland is busy".into()));
     assert!(says(&rt, "Hyprland is busy."), "{:?}", texts(&rt));
     // It is no news once something else was chosen.
     assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
-    answer(&mut rt, Ok(Default::default()));
+    reply(&mut rt, Ok(Default::default()));
     assert!(!says(&rt, "Hyprland is busy."));
 
     // The switch is flipped for the display that was chosen just now, though the row says another still.
@@ -112,8 +111,8 @@ fn a_layout_set_elsewhere_can_be_changed() {
         let mut s = machine(Hub::Windows);
         s.metrics.put(Metric::WindowsLayout, single(State::Ok, Value::Text("master".into())));
         let mut rt = app(s, (width, 2000.0));
-        let says = "Set to “master” outside Atmos.";
-        assert!(texts(&rt).contains(&says.into()), "{width}: {:?}", texts(&rt));
+        let other = "Set to “master” outside Atmos.";
+        assert!(texts(&rt).contains(&other.into()), "{width}: {:?}", texts(&rt));
         if width > 600.0 {
             press(&mut rt, "windows.layout-dwindle");
             assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.layout", "value": "dwindle"}));

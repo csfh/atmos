@@ -1,6 +1,6 @@
 //! The order of the rows, and that they keep it while they are used.
 
-use crate::{app, frames, key, machine, press, reading, rect_of, settle, spoken, texts};
+use crate::{app, focused, frames, key, machine, plain, press, reading, rect_of, settle, spoken, texts};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -96,7 +96,7 @@ fn rows_change_places_at_once() {
         for _ in 0..10 {
             rt.frame(1.0 / 60.0);
             let [_, y, _, h] = rect_of(rt, "list system.processes rows");
-            let card = rt.elements().into_iter().find(|e| e.path.ends_with("section-1/body/card-0")).unwrap().rect;
+            let card = rect_of(rt, "section-1/body/card-0");
             assert!(y + h <= card[1] + card[3], "{} is below the card", y + h);
         }
         rect_of(rt, "list system.processes rows")[3]
@@ -159,8 +159,7 @@ fn programs_find_their_order_at_the_second_reading() {
     }
 }
 
-/// A pointer that only happens to be where a page opens holds no rows, and neither do programs stay in an old order
-/// under one that rests. As it moves, they stay.
+/// A pointer that rests where a page opens doesn't keep programs in their order. As it moves, they stay.
 #[test]
 fn a_resting_pointer_holds_no_order() {
     let reading = |at: u64, busy: [f64; 2]| {
@@ -219,7 +218,7 @@ fn rows_stay_in_place_under_the_keyboard() {
         let rows: Vec<_> = rows.into_iter().map(row).collect();
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
     };
-    let focus = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).map(|e| e.path.clone());
+    let focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.clone());
     let has =
         |rt: &Runtime<AppState>, row: &str| rt.elements().iter().any(|e| e.path.ends_with(&format!(" {row} label")));
     let mut s = machine(Hub::Monitor);
@@ -540,7 +539,7 @@ fn crashed_programs_are_sorted_by_their_columns() {
     }
     // The name of a column ends where its values do.
     let right = |rt: &Runtime<AppState>, what: &str| {
-        let words = rt.elements().into_iter().filter(|e| e.text.as_deref().is_some_and(|t| crate::plain(t) == what));
+        let words = rt.elements().into_iter().filter(|e| e.text.as_deref().is_some_and(|t| plain(t) == what));
         words.map(|e| e.rect[0] + e.rect[2]).fold(0.0, f32::max)
     };
     let (head, value) = (right(&rt, "Crashes"), right(&rt, "11 crashes"));

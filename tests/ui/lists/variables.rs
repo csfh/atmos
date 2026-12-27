@@ -1,6 +1,6 @@
 //! The list of the environment variables.
 
-use crate::{app, asked, key, machine, press, reading, rect_of, settle, spoken, texts, write};
+use crate::{app, asked, key, machine, plain, press, reading, rect_of, settle, spoken, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -38,7 +38,7 @@ fn variables_have_a_heading_for_where_they_come_from() {
         *s.field("list environment.variables") = rune::TextEdit::new(query);
         let rt = app(s, (560.0, 1200.0));
         let list = rt.elements().into_iter().filter(|e| e.path.contains("list environment.variables "));
-        list.filter_map(|e| e.text).map(|text| crate::plain(&text)).collect::<Vec<_>>()
+        list.filter_map(|e| e.text).map(|text| plain(&text)).collect::<Vec<_>>()
     };
     let headings = ["Added variables", "Variables from settings files", "Other variables"];
     let told = shown(&rows, "");
@@ -94,7 +94,7 @@ fn a_long_variable_is_copied_whole() {
     assert!(said.ends_with("…”.") && said.chars().count() < 150, "{said}");
 }
 
-/// A tooltip of two lines has them about equally long, and is no wider than they need.
+/// A tooltip of two lines is no wider than they need.
 #[test]
 fn a_tooltip_is_as_wide_as_its_lines() {
     let about = "Reads the sensors of this machine for other programs";
@@ -102,7 +102,7 @@ fn a_tooltip_is_as_wide_as_its_lines() {
     let row = json!({"name": "reader.service", "title": "reader", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let mut rt = app(s, (560.0, 900.0));
-    let line = rt.elements().into_iter().find(|e| e.path.ends_with("reader.service hint")).unwrap().rect;
+    let line = rect_of(&rt, "reader.service hint");
     rt.pointer_move(line[0] + 20.0, line[1] + line[3] / 2.0);
     settle(&mut rt);
     let (tip, words) = (rect_of(&rt, "/tip"), rect_of(&rt, "/tip/what"));
@@ -181,7 +181,7 @@ fn a_secret_variable_is_not_shown() {
     };
     let sent = |rt: &mut Runtime<AppState>, value: &str| {
         let value = json!({"name": "API_KEY", "value": value});
-        assert_eq!(crate::asked(rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
+        assert_eq!(asked(rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
     };
     let hidden = "Hidden, may be a password or key";
     assert_eq!(texts(&rt).iter().filter(|text| *text == hidden).count(), 2);

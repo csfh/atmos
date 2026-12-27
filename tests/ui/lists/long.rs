@@ -1,6 +1,8 @@
 //! Long lists, which are only built where they are looked at.
 
-use crate::{app, key, machine, press, rect_of, settle, text_size, texts};
+use crate::{
+    app, focused, focused_key, key, live, machine, package_row, press, rect_of, settle, show_all, text_size, texts,
+};
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub, view};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
@@ -82,13 +84,13 @@ fn a_long_list_is_built_where_it_is_looked_at() {
 /// Whoever scrolls a long list on and then goes on with the keyboard goes on where they were.
 #[test]
 fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
-    let focused = |rt: &Runtime<AppState>| {
-        let e = rt.elements().into_iter().find(|e| e.focused)?;
+    let focus_row = |rt: &Runtime<AppState>| {
+        let e = focused(rt)?;
         let row = e.path.split("rows/list software.packages ").nth(1)?.split('/').next()?.to_string();
         Some((row, e.rect[1]))
     };
     let on = |rt: &Runtime<AppState>, row: &str| {
-        let (now, y) = focused(rt).unwrap_or_else(|| panic!("the focus is not in the list, but was on {row}"));
+        let (now, y) = focus_row(rt).unwrap_or_else(|| panic!("the focus is not in the list, but was on {row}"));
         assert_eq!(now, row);
         y
     };
@@ -98,17 +100,15 @@ fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
     };
     for size in [12.0, 15.0] {
         let mut s = machine(Hub::Software);
-        let rows: Vec<_> = (0..1500)
-            .map(|i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"}))
-            .collect();
+        let rows: Vec<_> = (0..1500).map(package_row).collect();
         let packages = json!({"state": "ok", "at": 1, "rows": rows});
         s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
-        s.long.shown.insert("list software.packages".into(), usize::MAX);
+        show_all(&mut s, "list software.packages");
         text_size(&mut s, size);
         let mut rt = app(s, (1040.0, 720.0));
         rt.on_key = Some(atmos::ui::on_key);
         let mut tabs = 0;
-        while focused(&rt).is_none() {
+        while focus_row(&rt).is_none() {
             key(&mut rt, Key::Tab);
             settle(&mut rt);
             tabs += 1;
@@ -119,7 +119,7 @@ fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
             on(&rt, &format!("package-{row}"));
             rt.wheel(700.0, 400.0, by);
             settle(&mut rt);
-            assert!(on(&rt, &format!("package-{row}")) < 0.0, "still in view");
+            assert!(on(&rt, &format!("package-{row}")) < 0.0, "package-{row} did not scroll off the top");
             assert!(texts(&rt).iter().filter(|t| t.starts_with("package-")).count() < 80);
             key(&mut rt, Key::Tab);
             settle(&mut rt);
@@ -168,11 +168,11 @@ fn passing_over_rows_draws_nothing_again() {
     let reading = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(reading).unwrap());
     let mut rt = Runtime::new(s, counted, (1040.0, 720.0), Env::new(true, 1.0));
-    // A debug build looks now and then whether what follows the pointer by itself is right.
+    // A debug build also draws now and then to check what follows the pointer by itself, which would count here.
     rt.check_live_only(false);
     settle(&mut rt);
 
-    let first = rt.elements().into_iter().find(|e| e.path.ends_with("package-1 hint")).unwrap().rect;
+    let first = rect_of(&rt, "package-1 hint");
     let (x, y) = (first[0] + 20.0, first[1] + 5.0);
     // The page notes which of its sections the pointer comes to.
     rt.pointer_move(x, y);
@@ -237,44 +237,43 @@ fn a_row_below_a_list_stays() {
 }
 
 fn packages(s: &mut AppState) {
-    let row = |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
-    let rows: Vec<_> = (0..90).map(row).collect();
+    let rows: Vec<_> = (0..90).map(package_row).collect();
     let packages = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
 }
 
+/// Twenty more rows for a table, each like its first one but for what is changed.
+fn more_like_first(s: &mut AppState, metric: Metric, change: impl Fn(&mut Json, usize)) {
+    let mut reading = s.metrics.get(metric).clone();
+    let more: Vec<_> = (0..20)
+        .map(|i| {
+            let mut row = reading.rows[0].clone();
+            change(&mut row, i);
+            row
+        })
+        .collect();
+    reading.rows.extend(more);
+    s.metrics.put(metric, reading);
+}
+
 fn themes(s: &mut AppState) {
-    let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
-    let more = (0..20).map(|i| {
-        let mut theme = themes.rows[0].clone();
+    more_like_first(s, Metric::AppearanceThemes, |theme, i| {
         theme["slug"] = json!(format!("theme-{i}"));
         theme["name"] = json!(format!("Theme {i}"));
-        theme
     });
-    let more: Vec<_> = more.collect();
-    themes.rows.extend(more);
-    s.metrics.put(Metric::AppearanceThemes, themes);
 }
 
 fn wallpapers(s: &mut AppState) {
-    let mut all = s.metrics.get(Metric::AppearanceWallpapers).clone();
-    let more = (0..20).map(|i| {
-        let mut one = all.rows[0].clone();
+    more_like_first(s, Metric::AppearanceWallpapers, |one, i| {
         one["file"] = json!(format!("/walls/{i}.png"));
         one["name"] = json!(format!("Wall {i}"));
-        one
     });
-    let more: Vec<_> = more.collect();
-    all.rows.extend(more);
-    s.metrics.put(Metric::AppearanceWallpapers, all);
 }
 
 /// "Show all" goes once it is pressed. The keyboard goes on with the first of what it brings, rather than
 /// at the top of the window.
 #[test]
 fn show_all_leads_on_to_what_it_shows() {
-    let focused =
-        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
     type Fill = fn(&mut AppState);
     let cases: [(Hub, &str, Fill); 3] = [
         (Hub::Software, "list software.packages more", packages),
@@ -285,21 +284,19 @@ fn show_all_leads_on_to_what_it_shows() {
         for by in [Key::Enter, Key::Text(" ".into())] {
             let mut s = machine(hub);
             fill(&mut s);
-            let mut rt = app(s, (1040.0, 700.0));
-            rt.on_key = Some(atmos::ui::on_key);
-            rt.poll = Some(atmos::live::poll);
+            let mut rt = live(s, (1040.0, 700.0));
             for _ in 0..60 {
-                if focused(&rt) == more {
+                if focused_key(&rt).unwrap_or_default() == more {
                     break;
                 }
                 key(&mut rt, Key::Tab);
                 settle(&mut rt);
             }
-            assert_eq!(focused(&rt), more);
+            assert_eq!(focused_key(&rt).unwrap_or_default(), more);
             let had: Vec<_> = rt.elements().into_iter().map(|e| e.path).collect();
             key(&mut rt, by.clone());
             settle(&mut rt);
-            let on = rt.elements().into_iter().find(|e| e.focused).unwrap_or_else(|| panic!("{more}: nothing has it"));
+            let on = focused(&rt).unwrap_or_else(|| panic!("{more}: nothing has it"));
             assert!(!had.contains(&on.path), "{more}: {} was there", on.path);
             // It is in the window.
             assert!(on.rect[1] >= 0.0 && on.rect[1] + on.rect[3] <= 700.0, "{more}: {on:?}");
@@ -321,7 +318,7 @@ fn show_all_leads_on_to_what_it_shows() {
             assert!((60.0..690.0).contains(&y), "{fewer} is at {y}");
             if by_key {
                 for _ in 0..200 {
-                    if focused(&rt) == fewer {
+                    if focused_key(&rt).unwrap_or_default() == fewer {
                         break;
                     }
                     key(&mut rt, Key::Tab);
@@ -346,7 +343,7 @@ fn show_all_leads_on_to_what_it_shows() {
             let [scrolled, _] = rt.state.scroll.at.get();
             let went = at(&rt, more) - y;
             assert!(went.abs() < 2.0 || scrolled == 0.0 && went < 0.0, "{more} went from {y} by {went}");
-            assert_eq!(focused(&rt), more);
+            assert_eq!(focused_key(&rt).unwrap_or_default(), more);
             press(&mut rt, more);
             settle(&mut rt);
             assert!(rt.find(more).is_none() && rt.elements().iter().any(|e| e.key.as_deref() == Some(&fewer)));

@@ -1,6 +1,6 @@
 //! Pages in windows of all sizes, with all sizes of text.
 
-use crate::{app, key, machine, plain, press, rect_of, settle, text_size, texts, write};
+use crate::{app, key, live, machine, plain, press, rect_of, settle, text_size, texts, write};
 use atmos::metrics::{Metric, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -273,9 +273,7 @@ fn the_width_of_the_page_is_known() {
 /// In a narrow window it is folded anyway, and nothing offers what couldn't be done.
 #[test]
 fn the_sidebar_can_be_folded() {
-    let mut rt = app(machine(Hub::Network), (1040.0, 720.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Network), (1040.0, 720.0));
     settle(&mut rt);
     let wide = |rt: &Runtime<AppState>| rect_of(rt, "/window-row/sidebar")[2];
     let button = |rt: &Runtime<AppState>| {

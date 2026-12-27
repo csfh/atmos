@@ -4,8 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle, spoken,
-    text_size, texts,
+    SMALL, announced, app, focused_key, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle,
+    spoken, text_size, texts,
 };
 use atmos::metrics::{Metric, Reading, State};
 use atmos::state::Toast;
@@ -25,8 +25,8 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         }
         rt
     };
-    let answer = |rt: &mut Runtime<AppState>, answer: Result<&str, &str>| {
-        rt.state.metrics.answer(SPEED, answer.map(Into::into).map_err(Into::into));
+    let reply = |rt: &mut Runtime<AppState>, reply: Result<&str, &str>| {
+        rt.state.metrics.answer(SPEED, reply.map(Into::into).map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };
@@ -35,18 +35,18 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     let good = Ok("512 Mbit/s down, 40 Mbit/s up");
 
     let mut rt = start(false);
-    answer(&mut rt, good);
+    reply(&mut rt, good);
     assert!(told(&rt) && rt.state.toasts.all.is_empty(), "its row tells it");
 
     let mut rt = start(true);
-    answer(&mut rt, good);
+    reply(&mut rt, good);
     assert!(told(&rt) && texts(&rt).contains(&"Speed test".into()));
     wait(&mut rt, 9);
     assert!(!told(&rt), "it stays");
 
     // It stays under the pointer, and a while longer.
     let mut rt = start(true);
-    answer(&mut rt, good);
+    reply(&mut rt, good);
     let (x, y) = rt.find("toasts").unwrap();
     rt.pointer_move(x, y);
     wait(&mut rt, 12);
@@ -66,7 +66,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     let on_it = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.contains("/toast-"));
     for by_pointer in [true, false] {
         let mut rt = start(true);
-        answer(&mut rt, good);
+        reply(&mut rt, good);
         (0..80).for_each(|_| {
             if !on_it(&rt) {
                 tab(&mut rt);
@@ -95,7 +95,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     let mut rt = start(true);
     rt.window_focus(true);
     rt.window_focus(false);
-    answer(&mut rt, good);
+    reply(&mut rt, good);
     wait(&mut rt, 30);
     assert!(told(&rt), "nobody saw it");
     rt.window_focus(true);
@@ -107,7 +107,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     // A failure stays until it is closed, and leads to where it happened.
     for close in [true, false] {
         let mut rt = start(true);
-        answer(&mut rt, Err("no connection"));
+        reply(&mut rt, Err("no connection"));
         wait(&mut rt, 20);
         assert_eq!(rt.state.toasts.all.len(), 1);
         press(&mut rt, if close { "toast-close" } else { "toast-show" });
@@ -119,7 +119,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     // Somebody who came back in time reads it on the page.
     let mut rt = start(true);
     press(&mut rt, "nav-network");
-    answer(&mut rt, good);
+    reply(&mut rt, good);
     assert!(told(&rt) && rt.state.toasts.all.is_empty());
 }
 
@@ -136,7 +136,7 @@ fn a_toast_leads_to_its_row() {
         let rows: Vec<_> = (0..150).map(|i| row(i, if i == 97 { state } else { "running" })).collect();
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
     };
-    for now in ["running", "failed"] {
+    for state in ["running", "failed"] {
         let mut s = machine(Hub::Services);
         s.metrics.put(Metric::ServicesUser, table("running"));
         let mut rt = app(s, (1040.0, 800.0));
@@ -150,19 +150,19 @@ fn a_toast_leads_to_its_row() {
         press(&mut rt, "toast-show");
         assert_eq!(rt.state.active_hub, Hub::Services);
         assert_eq!(rt.state.arrival.sought, None, "it isn't read yet");
-        rt.state.metrics.put(Metric::ServicesUser, table(now));
+        rt.state.metrics.put(Metric::ServicesUser, table(state));
         rt.state.metrics.put(Metric::ServicesSystem, table("running"));
         settle(&mut rt);
         assert_eq!(rt.state.arrival.sought.as_deref(), Some("list services.user unit097.service"));
         let [_, y, _, h] = rect_of(&rt, "/list services.user unit097.service");
-        assert!(y > 50.0 && y + h < 770.0, "{now}: it is out of sight at {y}");
+        assert!(y > 50.0 && y + h < 770.0, "{state}: it is out of sight at {y}");
         // It says why once more, and the system's of the same name doesn't.
         let said = texts(&rt).iter().filter(|t| *t == "A did not start: its program ended with an error.").count();
-        assert_eq!(said, 1, "{now}");
+        assert_eq!(said, 1, "{state}");
         // Tab goes on from there.
         key(&mut rt, Key::Tab);
-        let at = rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default();
-        assert!(at.contains("unit097"), "{now}: the keyboard is at {at}");
+        let at = focused_key(&rt).unwrap_or_default();
+        assert!(at.contains("unit097"), "{state}: the keyboard is at {at}");
     }
 }
 
@@ -179,11 +179,11 @@ fn a_toast_uses_all_of_its_width() {
             toast("input.touchpad_natural_scroll", Hub::Input, "Omarchy was busy with another theme".into()),
         ];
         let mut rt = app(s, (width, 720.0));
-        for key in ["network.dns", "input.touchpad_natural_scroll"] {
-            let of = |end: &str| rect_of(&rt, &format!("/toast {key}{end}"));
+        for name in ["network.dns", "input.touchpad_natural_scroll"] {
+            let of = |end: &str| rect_of(&rt, &format!("/toast {name}{end}"));
             let (card, about, words, buttons) =
-                (of(""), of("/labels/about"), of(&format!("/labels/toast {key} text")), of("/buttons"));
-            let case = format!("{key}, {width}, {size}: {card:?} {about:?} {words:?} {buttons:?}");
+                (of(""), of("/labels/about"), of(&format!("/labels/toast {name} text")), of("/buttons"));
+            let case = format!("{name}, {width}, {size}: {card:?} {about:?} {words:?} {buttons:?}");
             assert!(about[0] + about[2] <= buttons[0], "{case}");
             assert!(words[1] >= buttons[1] + buttons[3] - 2.0, "{case}");
             assert!((words[0] + words[2] - buttons[0] - buttons[2]).abs() < 5.0 * size as f32 / 12.0, "{case}");
@@ -214,9 +214,9 @@ fn long_toasts_leave_room_for_each_other() {
         toast("software.add", Hub::Software),
     ];
     let mut rt = app(s, (560.0, 420.0));
-    let [_, y, _, h] = rt.elements().into_iter().find(|e| e.path.ends_with("/toasts")).unwrap().rect;
+    let [_, y, _, h] = rect_of(&rt, "/toasts");
     assert!(y >= 0.0 && y + h <= 420.0, "from {y}, {h} high");
-    let on = rt.elements().into_iter().find(|e| e.path.ends_with("/toast software.add text")).unwrap().rect;
+    let on = rect_of(&rt, "/toast software.add text");
     rt.pointer_move(on[0] + 5.0, on[1] + 5.0);
     settle(&mut rt);
     let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text).unwrap();

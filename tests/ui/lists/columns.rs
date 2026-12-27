@@ -1,6 +1,6 @@
 //! The columns of a list, and the names above them.
 
-use crate::{app, machine, press, reading, settle, spoken, texts};
+use crate::{app, machine, press, reading, settle, spoken, texts, with_another_display};
 use atmos::metrics::{Metric, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -167,7 +167,7 @@ fn switches_have_their_name_above_them() {
     for (hub, table, name) in cases {
         for width in [480.0, 560.0, 1040.0] {
             // Beside a picker, a switch is its own.
-            let s = if hub == Hub::Workspaces { crate::with_another_display() } else { machine(hub) };
+            let s = if hub == Hub::Workspaces { with_another_display(Hub::Workspaces) } else { machine(hub) };
             let mut rt = app(s, (width, 6000.0));
             rt.poll = Some(atmos::live::poll);
             settle(&mut rt);

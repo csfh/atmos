@@ -1,6 +1,6 @@
 //! What a row tells, and what of it is heard.
 
-use crate::{app, machine, press, reading, settle, spoken, texts};
+use crate::{app, machine, plain, press, reading, says, settle, spoken, texts};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -57,14 +57,13 @@ fn a_program_that_runs_twice_is_told_apart() {
     press(&mut rt, "list system.processes 80 button 1");
     settle(&mut rt);
     let question = "Process 80 and 7 others are stopped at once. Unsaved work is lost.";
-    assert!(texts(&rt).iter().any(|text| text.replace('\u{a0}', " ") == question), "{:?}", texts(&rt));
+    assert!(texts(&rt).iter().any(|text| plain(text) == question), "{:?}", texts(&rt));
 }
 
 /// Which apps are on a workspace is told beside how many windows it has. Where that isn't known, only the number.
 #[test]
 fn a_workspace_tells_its_apps() {
     let mut rt = app(machine(Hub::Workspaces), (1040.0, 1200.0));
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|text| text == what);
     // Games by their titles.
     assert!(says(&rt, "3 windows · Battle.net, Firefox, Star Racer"), "{:?}", texts(&rt));
     assert!(says(&rt, "3 windows · Firefox, mail.example.com, org.example.Terminal"));

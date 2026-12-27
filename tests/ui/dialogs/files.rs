@@ -1,6 +1,8 @@
 //! Dialogs about files and folders.
 
-use crate::{app, asked, choose, choose_path, key, machine, press, refusal, settle, single, texts, write};
+use crate::{
+    app, asked, choose, choose_path, focused, key, live, machine, plain, press, refusal, settle, single, texts, write,
+};
 use atmos::metrics::{Chosen, Done, Metric, Missed, State, Value};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
@@ -97,9 +99,7 @@ fn would(names: &str) -> Done {
 /// Nothing stays of the path that was typed for a settings file, or it would keep the keyboard, and Ctrl+Z.
 #[test]
 fn a_typed_settings_file_leaves_nothing_behind() {
-    let mut rt = app(machine(Hub::Omafile), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Omafile), (1040.0, 900.0));
     // The desktop has no dialog for files.
     press(&mut rt, "omafile.use button");
     choose(&mut rt, Chosen::NoDialog);
@@ -118,13 +118,13 @@ fn a_typed_settings_file_leaves_nothing_behind() {
     assert!(rt.state.overlay.is_none() && rt.state.form.fields.is_empty(), "{:?}", rt.state.form.fields.keys());
 }
 
-/// A settings file can change dozens of settings at once, so first it is told which, and nothing is changed before
-/// somebody agrees. So it is for a path that was typed.
+/// A settings file can change dozens of settings at once, so it is first only checked, and nothing changes before
+/// somebody agrees.
 #[test]
 fn a_settings_file_tells_what_it_would_change() {
     let button = "omafile.use button";
     let sent = |check: bool| json!({"op": "actions.run", "key": "omafile.use", "value": {"file": "/data/omafile.md", "check": check}});
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
+    let mentions = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
     for typed in [false, true] {
         let open = || {
             let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
@@ -151,9 +151,13 @@ fn a_settings_file_tells_what_it_would_change() {
             rt
         };
         let mut rt = answered("appearance.theme windows.border");
-        assert!(says(&rt, "Load the settings from omafile.md?"), "{:?}", texts(&rt));
-        assert!(says(&rt, "This changes 2 settings: Theme in Appearance and Border in Windows."), "{:?}", texts(&rt));
-        let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.label);
+        assert!(mentions(&rt, "Load the settings from omafile.md?"), "{:?}", texts(&rt));
+        assert!(
+            mentions(&rt, "This changes 2 settings: Theme in Appearance and Border in Windows."),
+            "{:?}",
+            texts(&rt)
+        );
+        let focused = focused(&rt).and_then(|e| e.label);
         assert_eq!(focused.as_deref(), Some("Cancel"), "typed: {typed}");
         assert!(
             rt.state.metrics.unsent.is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
@@ -163,11 +167,11 @@ fn a_settings_file_tells_what_it_would_change() {
         rt.state.metrics.answer(1_000_002, Ok("2 settings changed.".into()));
         rt.invalidate();
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && says(&rt, "2 settings changed."), "{:?}", texts(&rt));
+        assert!(rt.state.overlay.is_none() && mentions(&rt, "2 settings changed."), "{:?}", texts(&rt));
 
         // Whoever doesn't agree has nothing changed.
         let mut rt = answered("windows.border");
-        assert!(says(&rt, "This changes 1 setting: Border in Windows."));
+        assert!(mentions(&rt, "This changes 1 setting: Border in Windows."));
         key(&mut rt, Key::Escape);
         settle(&mut rt);
         assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
@@ -175,12 +179,12 @@ fn a_settings_file_tells_what_it_would_change() {
         // Of many it tells the pages.
         let many =
             "appearance.theme appearance.font windows.gaps_in windows.gaps_out windows.border bar.position idle.lock";
-        assert!(says(&answered(many), "This changes 7 settings in Appearance, Windows, Bar, and Idle."));
+        assert!(mentions(&answered(many), "This changes 7 settings in Appearance, Windows, Bar, and Idle."));
 
         // Nothing to do is no question.
         let rt = answered("");
         assert!(
-            rt.state.overlay.is_none() && says(&rt, "Nothing in this file would change your settings."),
+            rt.state.overlay.is_none() && mentions(&rt, "Nothing in this file would change your settings."),
             "{:?}",
             texts(&rt)
         );
@@ -190,7 +194,7 @@ fn a_settings_file_tells_what_it_would_change() {
         rt.invalidate();
         settle(&mut rt);
         assert!(
-            says(&rt, "/data/omafile.md is not an Omafile") && rt.state.form.checking.is_none(),
+            mentions(&rt, "/data/omafile.md is not an Omafile") && rt.state.form.checking.is_none(),
             "{:?}",
             texts(&rt)
         );
@@ -232,12 +236,10 @@ fn settings_that_did_not_change_are_told() {
             rt.state.metrics.answer(id, Ok(done.clone()));
             rt.invalidate();
             settle(&mut rt);
-            let line = rt
-                .elements()
-                .into_iter()
-                .find(|e| e.text.as_deref().is_some_and(|t| crate::plain(t).starts_with(told)));
+            let line =
+                rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| plain(t).starts_with(told)));
             let line = line.unwrap_or_else(|| panic!("{hub:?} {leaves}: {:?}", texts(&rt)));
-            assert!(crate::plain(line.text.as_deref().unwrap()).contains("Firewall in Security"), "{:?}", line.text);
+            assert!(plain(line.text.as_deref().unwrap()).contains("Firewall in Security"), "{:?}", line.text);
             assert_eq!(rt.state.toasts.all.len(), usize::from(leaves));
             assert!(rt.state.toasts.all.iter().all(|toast| toast.failed && toast.until.is_none()));
         }

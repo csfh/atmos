@@ -4,8 +4,8 @@ use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
 
 use super::{
-    SMALL, app, asked, key, long_reason, machine, placeholders, press, reading, rect_of, settle, single, text_size,
-    texts,
+    SMALL, app, asked, focused_key, key, long_reason, machine, placeholders, press, reading, rect_of, says, settle,
+    single, text_size, texts,
 };
 use atmos::metrics::{Metric, State, Value, Work};
 use atmos::{AppState, Hub};
@@ -152,8 +152,8 @@ fn a_service_that_hangs_is_waited_for() {
     rt.state.metrics.lose(Some("the Atmos service stopped answering"));
     rt.invalidate();
     (0..2).for_each(|_| settle(&mut rt));
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
-    assert!(says(&rt, "It stopped answering. If that lasts, it is restarted.") && !says(&rt, "Reopen Atmos"));
+    let mentions = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t.contains(what));
+    assert!(mentions(&rt, "It stopped answering. If that lasts, it is restarted.") && !mentions(&rt, "Reopen Atmos"));
     press(&mut rt, "live");
     press(&mut rt, "service-restart");
     assert!(rt.state.metrics.unsent.is_empty(), "it can't be asked");
@@ -168,7 +168,6 @@ fn a_window_from_before_an_update_can_be_reopened() {
         rt.state.metrics.lose(Some("Atmos was updated while it was open"));
         rt.invalidate();
         (0..2).for_each(|_| settle(&mut rt));
-        let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
         assert!(says(&rt, "Reopen Atmos"), "{:?}", texts(&rt));
         if from == "service-reopen" {
             press(&mut rt, "live");
@@ -226,12 +225,12 @@ fn without_atmosd_nothing_pretends_to_load() {
         assert_eq!(placeholders(&rt), 0, "{hub:?}");
         assert!(rt.elements().iter().all(|e| e.loop_phase.is_none()), "{hub:?} keeps moving");
         // Nor sound as if one only had to wait.
-        let says = match hub {
+        let reason = match hub {
             Hub::Home | Hub::Monitor | Hub::Displays => "Couldn't be read",
             Hub::Software | Hub::Services => "This list couldn't be read.",
             _ => continue,
         };
-        assert!(texts(&rt).iter().any(|t| t == says), "{hub:?}: {:?}", texts(&rt));
+        assert!(texts(&rt).iter().any(|t| t == reason), "{hub:?}: {:?}", texts(&rt));
     }
 }
 
@@ -392,7 +391,6 @@ fn a_control_that_is_off_fades_as_a_whole() {
 /// What can't be used any more has the keyboard focus again once atmosd is back. What still works keeps it.
 #[test]
 fn the_focus_waits_for_atmosd() {
-    let focus = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
     let lose = |rt: &mut Runtime<AppState>, reason: Option<&str>| {
         rt.state.metrics.lose(reason);
         rt.state.gone = reason.map(|_| (0.0, true));
@@ -406,16 +404,16 @@ fn the_focus_waits_for_atmosd() {
         rt.on_key = Some(atmos::ui::on_key);
         for _ in 0..40 {
             key(&mut rt, Key::Tab);
-            let had = focus(&rt).unwrap();
+            let had = focused_key(&rt).unwrap();
             lose(&mut rt, stopped);
-            let now = focus(&rt).unwrap_or_default();
+            let now = focused_key(&rt).unwrap_or_default();
             if now != had {
                 assert!(now.ends_with(" waits"), "{hub:?}: {had} loses it to {now:?}");
                 went.push(had.clone());
             }
             lose(&mut rt, None);
-            if focus(&rt).as_ref() != Some(&had) {
-                gone.push((hub, had, focus(&rt)));
+            if focused_key(&rt).as_ref() != Some(&had) {
+                gone.push((hub, had, focused_key(&rt)));
             }
         }
     }
@@ -431,14 +429,14 @@ fn the_focus_waits_for_atmosd() {
     lose(&mut rt, stopped);
     for _ in 0..60 {
         key(&mut rt, Key::Tab);
-        assert!(!focus(&rt).unwrap().ends_with(" waits"));
+        assert!(!focused_key(&rt).unwrap().ends_with(" waits"));
     }
-    while !focus(&rt).unwrap().starts_with("nav-") {
+    while !focused_key(&rt).unwrap().starts_with("nav-") {
         key(&mut rt, Key::Tab);
     }
-    let there = focus(&rt);
+    let there = focused_key(&rt);
     lose(&mut rt, None);
-    assert_eq!(focus(&rt), there);
+    assert_eq!(focused_key(&rt), there);
 }
 
 /// Nothing can be chosen from the menu of a setting without atmosd, so it closes. That of the service, which
@@ -463,8 +461,8 @@ fn a_menu_closes_when_nothing_in_it_works() {
     lose(&mut rt, Some("the Atmos service stopped"));
     assert!(!open(&rt, menu));
     lose(&mut rt, None);
-    let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-    assert_eq!(focused.as_deref(), Some(trigger));
+    let on_focus = focused_key(&rt);
+    assert_eq!(on_focus.as_deref(), Some(trigger));
 
     press(&mut rt, "live");
     lose(&mut rt, Some("the Atmos service stopped"));

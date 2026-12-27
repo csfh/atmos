@@ -1,6 +1,6 @@
 //! The fields of a dialog, and what is wrong with what was typed.
 
-use crate::{app, asked, key, machine, press, rect_of, refusal, settle, spoken, texts, write};
+use crate::{app, asked, focused_key, key, machine, press, rect_of, refusal, settle, spoken, texts, write};
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -33,16 +33,15 @@ fn a_refusal_goes_once_it_is_corrected() {
     rt.state.metrics.answer(1_000_001, Err(refusal("the password is incorrect", "password")));
     rt.invalidate();
     settle(&mut rt);
-    let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect.".into());
-    let typed_in = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
-    assert!(says(&rt));
+    let told = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect.".into());
+    assert!(told(&rt));
     let (why, field) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-password-field"));
     assert!(why[1] > field[1] && why[1] < field[1] + field[3], "{why:?} is not at {field:?}");
-    assert_eq!(typed_in(&rt).as_deref(), Some("dialog-password"));
+    assert_eq!(focused_key(&rt).as_deref(), Some("dialog-password"));
     assert!(!read_only(&rt) && rt.state.form.sent.is_empty());
     key(&mut rt, Key::Backspace);
     settle(&mut rt);
-    assert!(!says(&rt), "it still says what was wrong with something else");
+    assert!(!told(&rt), "it still says what was wrong with something else");
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wron"));
 }
 

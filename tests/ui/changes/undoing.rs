@@ -1,6 +1,8 @@
 //! Undoing the last change, and doing it again. atmosd knows which that is, and does it.
 
-use crate::{app, asked, done, key, machine, now, on_trial, press, put_changes, rect_of, settle, texts};
+use crate::{
+    app, asked, disconnect, done, key, machine, now, on_trial, press, put_changes, rect_of, says, settle, texts,
+};
 use atmos::metrics::{Action, Call, Metric, Turn, Value};
 use atmos::state::Lever;
 use atmos::{AppState, Hub};
@@ -79,8 +81,8 @@ fn a_change_can_be_undone_with_the_mouse() {
         ],
     );
     let rt = app(s, (1040.0, 900.0));
-    let says = label(&rt, "take-back").unwrap();
-    assert!(says.ends_with(" · Theme set"), "{says}");
+    let of = label(&rt, "take-back").unwrap();
+    assert!(of.ends_with(" · Theme set"), "{of}");
 }
 
 /// Ctrl+Z undoes the last change, with Shift the other way, and what atmosd has done is told.
@@ -102,7 +104,6 @@ fn the_keys_undo_and_redo() {
         rt.invalidate();
         settle(rt);
     };
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     put_changes(&mut rt.state, [volume("undo")]);
     ctrl(&mut rt, REDO);
     assert!(rt.state.metrics.unsent.is_empty(), "nothing was undone yet");
@@ -150,10 +151,7 @@ fn nothing_is_undone_without_atmosd() {
     put_changes(&mut s, [firewall("undo")]);
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
-    rt.state.metrics.lose(Some("the Atmos service stopped"));
-    rt.state.gone = Some((0.0, true));
-    rt.invalidate();
-    settle(&mut rt);
+    disconnect(&mut rt);
     ctrl(&mut rt, UNDO);
     assert!(rt.state.metrics.unsent.is_empty() && !rt.state.go_over(Turn::Undo));
 }

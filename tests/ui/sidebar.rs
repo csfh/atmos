@@ -1,6 +1,6 @@
 //! The sidebar.
 
-use super::{app, key, machine, press, problem, reading, rect_of, settle, spoken, text_size, write};
+use super::{app, focused_key, key, live, machine, press, problem, reading, rect_of, settle, spoken, text_size, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -64,12 +64,8 @@ fn an_icon_tells_its_name() {
 #[test]
 fn the_sidebar_is_one_stop() {
     for width in [560.0, 1040.0] {
-        let mut rt = app(machine(Hub::Sound), (width, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
-        let on = |rt: &Runtime<AppState>| {
-            rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default()
-        };
+        let mut rt = live(machine(Hub::Sound), (width, 720.0));
+        let on = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
         let mut go = |key: Key, alt: bool, shift: bool| {
             rt.key(KeyEvent { key, mods: Mods { alt, shift, ..Mods::default() } });
             settle(&mut rt);
@@ -143,9 +139,7 @@ fn the_sidebar_says_what_it_is() {
 #[test]
 fn the_sidebar_scrolls_no_further_than_it_must() {
     for (hub, moves) in [(Hub::Home, false), (Hub::Sound, false), (Hub::Security, true)] {
-        let mut rt = app(machine(hub), (1040.0, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(hub), (1040.0, 720.0));
         rt.invalidate();
         for when in ["at the start", "after a search"] {
             (0..2).for_each(|_| settle(&mut rt));
@@ -182,9 +176,7 @@ fn the_open_page_is_in_view_in_the_sidebar() {
         assert!(item[1] >= from && item[1] + item[3] <= to, "{when}: {item:?} in {list:?}");
     };
     for width in [560.0, 1040.0] {
-        let mut rt = app(machine(hub), (width, 500.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(hub), (width, 500.0));
         rt.invalidate();
         seen(&mut rt, &format!("{width}: at the start"));
         key(&mut rt, Key::Text("/".into()));

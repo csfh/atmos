@@ -1,6 +1,6 @@
 //! Undoing what was done to a row of a list: from the log, by the keys, and what is said of it.
 
-use crate::{app, asked, done, machine, press, put_changes, settle, texts};
+use crate::{app, asked, done, machine, press, put_changes, says, settle, texts};
 use atmos::metrics::{Done, Missed, Turn};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -20,7 +20,6 @@ fn the_log_undoes_and_redoes() {
         rt.invalidate();
         settle(rt);
     };
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     // A later change of the same thing has to go first, which atmosd knows.
     assert!(rt.find("list atmos.changes 1 button 0").is_none());
     press(&mut rt, "list atmos.changes 2 button 0");

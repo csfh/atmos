@@ -2,7 +2,8 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::{app, key, machine, plain, press, reading, rect_of, settle, single, text_size, texts};
+use super::{app, focused, key, machine, plain, press, reading, rect_of, settle, single, text_size, texts};
+use crate::ending;
 use atmos::metrics::{History, Metric, Reading, State, Value};
 use atmos::state::Span;
 use atmos::{AppState, Hub};
@@ -21,7 +22,7 @@ fn threads_are_drawn_in_number_order() {
     assert_eq!(bars.iter().map(|b| b.0).collect::<Vec<_>>(), (0..32).collect::<Vec<_>>());
 }
 
-/// The bar of a thread tells which one it is and how busy, as of now, from one to the next.
+/// Every thread has a bar that tells which one it is and how busy it is.
 #[test]
 fn a_thread_tells_how_busy_it_is() {
     for (width, count) in [(1040.0, 32), (560.0, 64), (1500.0, 4)] {
@@ -102,30 +103,29 @@ fn charts_say_what_they_show() {
     let mut s = machine(Hub::Monitor);
     s.metrics.put_history(Metric::CpuUsage, Ok(history));
     let mut rt = app(s, (1040.0, 6000.0));
-    let find = |rt: &Runtime<AppState>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end));
-    let [x, y, w, h] = find(&rt, "chart cpu.usage").unwrap().rect;
-    let now = find(&rt, "chart cpu.usage card/head/value").unwrap().text;
+    let [x, y, w, h] = ending(&rt, "chart cpu.usage").unwrap().rect;
+    let now = ending(&rt, "chart cpu.usage card/head/value").unwrap().text;
     assert_eq!(now.as_deref(), Some("25%"));
     rt.pointer_move(x + 1.0, y + h / 2.0);
     settle(&mut rt);
     // The area over the line is told as well.
     let row =
-        |i: usize| ["name", "value"].map(|of| find(&rt, &format!("chart-tip/at-{i}/{of}")).unwrap().text.unwrap());
+        |i: usize| ["name", "value"].map(|of| ending(&rt, &format!("chart-tip/at-{i}/{of}")).unwrap().text.unwrap());
     assert_eq!([row(0), row(1)], [["Average", "20%"], ["Highest", "60%"]].map(|row| row.map(String::from)));
-    assert_eq!(find(&rt, "chart cpu.usage card/head/value").unwrap().text, now);
+    assert_eq!(ending(&rt, "chart cpu.usage card/head/value").unwrap().text, now);
     assert!(texts(&rt).contains(&"100%".into()));
-    let tip = find(&rt, "chart-tip").unwrap().rect;
+    let tip = ending(&rt, "chart-tip").unwrap().rect;
     assert!(tip[0] > x && tip[0] < x + 40.0, "{tip:?} is not beside the pointer");
     // At the other end it goes to the other side, and in a gap nothing is made up.
     rt.pointer_move(x + w - 1.0, y + h / 2.0);
     settle(&mut rt);
-    let tip = find(&rt, "chart-tip").unwrap().rect;
+    let tip = ending(&rt, "chart-tip").unwrap().rect;
     assert!(tip[0] + tip[2] <= 1040.0, "{tip:?} is cut off");
     rt.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert_eq!(find(&rt, "chart-tip/nothing").unwrap().text.as_deref(), Some("Nothing recorded"));
-    assert!(find(&rt, "chart-tip/at-0/value").is_none(), "a row for what there is nothing of");
-    assert!(find(&rt, "chart cpu.usage/dot-0").is_none());
+    assert_eq!(ending(&rt, "chart-tip/nothing").unwrap().text.as_deref(), Some("Nothing recorded"));
+    assert!(ending(&rt, "chart-tip/at-0/value").is_none(), "a row for what there is nothing of");
+    assert!(ending(&rt, "chart cpu.usage/dot-0").is_none());
     rt.pointer_move(x + w / 2.0, y - 100.0);
     settle(&mut rt);
     assert!(rt.state.charts.hovered.is_none());
@@ -208,7 +208,7 @@ fn a_chart_is_read_from_the_keyboard() {
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     let on = |rt: &Runtime<AppState>| {
-        let path = rt.elements().into_iter().find(|e| e.focused)?.path;
+        let path = focused(rt)?.path;
         Some(path.rsplit('/').next()?.to_string())
     };
     let tip = |rt: &Runtime<AppState>| {
@@ -284,9 +284,8 @@ fn a_blank_chart_says_why() {
         let mut s = machine(Hub::Monitor);
         s.metrics.put_history(Metric::CpuUsage, history);
         let mut rt = app(s, (1040.0, 6000.0));
-        let find = |rt: &Runtime<AppState>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end));
-        let plot = find(&rt, "/chart cpu.usage").unwrap().rect;
-        let said = find(&rt, "/chart cpu.usage blank").unwrap();
+        let plot = ending(&rt, "/chart cpu.usage").unwrap().rect;
+        let said = ending(&rt, "/chart cpu.usage blank").unwrap();
         assert_eq!(said.text.as_deref(), Some(want));
         let middle = |r: [f32; 4]| (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
         let (a, b) = (middle(plot), middle(said.rect));
@@ -294,7 +293,7 @@ fn a_blank_chart_says_why() {
         // There is nothing to point at.
         rt.pointer_move(a.0, a.1);
         settle(&mut rt);
-        assert!(rt.state.charts.hovered.is_none() && find(&rt, "chart-tip").is_none());
+        assert!(rt.state.charts.hovered.is_none() && ending(&rt, "chart-tip").is_none());
     }
 }
 
@@ -307,17 +306,16 @@ fn a_chart_keeps_its_height_when_it_is_read() {
         let now = names.iter().map(|name| (name.to_string(), 40.0));
         s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now));
         let mut rt = app(s, (width, 6000.0));
-        let find = |rt: &Runtime<AppState>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end));
         let of = [(Metric::CpuUsage, vec![""]), (Metric::SensorsTemperature, names.to_vec())];
         let heights = |rt: &Runtime<AppState>| {
-            of.each_ref().map(|(m, _)| find(rt, &format!("/chart {} card", m.name())).unwrap().rect[3])
+            of.each_ref().map(|(m, _)| ending(rt, &format!("/chart {} card", m.name())).unwrap().rect[3])
         };
         let before = heights(&rt);
         for (metric, _) in &of {
-            let plot = find(&rt, &format!("/chart {}", metric.name())).unwrap();
+            let plot = ending(&rt, &format!("/chart {}", metric.name())).unwrap();
             assert_eq!(plot.fill.a, 0.0, "two layers");
-            assert!(find(&rt, &format!("/chart {}/reading", metric.name())).unwrap().fill.a > 0.0);
-            let told = find(&rt, &format!("/chart {} card", metric.name())).unwrap().label.unwrap();
+            assert!(ending(&rt, &format!("/chart {}/reading", metric.name())).unwrap().fill.a > 0.0);
+            let told = ending(&rt, &format!("/chart {} card", metric.name())).unwrap().label.unwrap();
             assert!(told.ends_with("Reading"), "{told}");
         }
         for (metric, names) in &of {
@@ -370,7 +368,7 @@ fn charts_are_in_pairs_where_there_is_room() {
         settle(&mut rt);
         let mut visited = std::collections::BTreeSet::new();
         for _ in &cards {
-            visited.extend(rt.elements().into_iter().find(|e| e.focused).map(|e| e.path));
+            visited.extend(focused(&rt).map(|e| e.path));
             key(&mut rt, Key::Down);
             settle(&mut rt);
         }
@@ -443,7 +441,7 @@ fn the_memory_bar_and_its_key_agree() {
     let rt = app(s, (1040.0, 1200.0));
     let all = rt.elements();
     let at = |end: &str| all.iter().find(|e| e.path.ends_with(&format!("/memory-card/{end}")));
-    let text = |end: &str| at(end).and_then(|e| e.text.clone()).unwrap().replace('\u{a0}', " ");
+    let text = |end: &str| plain(&at(end).and_then(|e| e.text.clone()).unwrap());
     assert_eq!((text("legend/used/value"), text("legend/free/value")), ("6.0 GB".into(), "10.0 GB".into()));
     assert_eq!(at("legend/used/dot").unwrap().fill, at("bar/used").unwrap().fill);
     assert_eq!(at("legend/free/dot").unwrap().fill, at("bar").unwrap().fill);

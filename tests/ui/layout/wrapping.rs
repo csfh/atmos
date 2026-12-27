@@ -210,8 +210,8 @@ fn a_short_name_leaves_room_for_its_value() {
     assert!((labels[2] - 180.0).abs() < 1.0, "{labels:?}");
 }
 
-/// Letters of an Arabic word are joined, also once a text with a symbol has been drawn, which has
-/// Rune load a font that has the letters one by one. Those are wider.
+/// Letters of an Arabic word stay joined, also after a text with a symbol has been drawn. That makes Rune load a
+/// font that has the letters one by one, which are wider.
 #[test]
 fn a_symbol_leaves_arabic_joined() {
     let (sans, mono) = atmos::theme::FAMILIES;
@@ -227,8 +227,8 @@ fn a_symbol_leaves_arabic_joined() {
     }
 }
 
-/// What is said below a name stays short beside its control, also in the smallest window: a tall pillar of a few
-/// words a line is hard to read. Only the default of a kernel setting has a line of its own.
+/// A hint below a name takes two lines at most, and three for the default of a kernel setting, also in the smallest
+/// window.
 #[test]
 fn hints_take_two_lines_at_most() {
     const LINE: f32 = 16.0;

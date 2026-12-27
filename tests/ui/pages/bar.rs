@@ -1,12 +1,19 @@
 //! The bar and the dock.
 
-use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Done, Metric, Reading, State, Value};
+use crate::{
+    announced, answer, app, asked, key, machine, plain, press, press_at, reading, rect_of, settle, single, table, texts,
+};
+use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-/// Where the dock is and what it looks like doesn't matter while it is never shown. Both can still be set.
+/// What is in the dock, by the ids of the apps.
+fn pinned(ids: &[&str]) -> Reading {
+    table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()))
+}
+
+/// Where the dock is and what it looks like doesn't matter while it is never shown.
 #[test]
 fn a_dock_that_is_never_shown_says_so() {
     let said = |shown: &str| {
@@ -14,8 +21,8 @@ fn a_dock_that_is_never_shown_says_so() {
         s.metrics.put(Metric::DockVisibility, single(State::Ok, Value::Text(shown.into())));
         let rt = app(s, (1040.0, 2000.0));
         let all = rt.elements();
-        let says = |e: &&rune::ElementInfo| e.text.as_deref().is_some_and(|t| plain(t).contains("dock is never shown"));
-        all.iter().filter(says).count()
+        let told = |e: &&rune::ElementInfo| e.text.as_deref().is_some_and(|t| plain(t).contains("dock is never shown"));
+        all.iter().filter(told).count()
     };
     assert_eq!(["always", "first-app", "hidden", "off"].map(said), [0, 0, 0, 2]);
 }
@@ -29,10 +36,10 @@ fn a_hidden_bar_says_so() {
         s.metrics.put(Metric::BarVisible, single(State::Ok, Value::Flag(visible)));
         s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
         let rt = app(s, (1040.0, 2000.0));
-        let says = |e: &rune::ElementInfo| {
+        let told = |e: &rune::ElementInfo| {
             e.text.as_deref().is_some_and(|t| plain(t) == "Not visible while the bar is hidden.")
         };
-        let at: Vec<_> = rt.elements().into_iter().filter(says).map(|e| e.path).collect();
+        let at: Vec<_> = rt.elements().into_iter().filter(told).map(|e| e.path).collect();
         let of = |metric: &&str| at.iter().any(|path| path.contains(&format!("/{metric}/")));
         let all = ["bar.position", "bar.background", "bar.height", "bar.width", "bar.clock", "bar.clock_side"];
         all.into_iter().filter(of).collect::<Vec<_>>()
@@ -67,12 +74,10 @@ fn the_clock_of_the_other_kind_of_bar_says_so() {
 #[test]
 fn apps_of_the_dock_are_chosen() {
     let mut s = machine(Hub::Bar);
-    let table =
-        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
-    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
+    let installed = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics.put(
         Metric::AppsInstalled,
-        table(json!([app("firefox", "Firefox"), app("folio", "Folio"), app("foot", "Foot")])),
+        table(json!([installed("firefox", "Firefox"), installed("folio", "Folio"), installed("foot", "Foot")])),
     );
     s.metrics.put(Metric::DockPinned, table(json!([{"id": "folio"}, {"id": "gone"}, {"id": "foot"}])));
     let mut rt = self::app(s, (1040.0, 2400.0));
@@ -97,7 +102,7 @@ fn apps_of_the_dock_are_chosen() {
     press(&mut rt, "list dock.pinned add App-trigger");
     assert!(rt.find("option-firefox").is_some() && rt.find("option-folio").is_none());
     // More than a few have a search, and icons all the same.
-    let many: Vec<_> = (0..30).map(|i| app(&format!("app{i}"), &format!("App {i}"))).collect();
+    let many: Vec<_> = (0..30).map(|i| installed(&format!("app{i}"), &format!("App {i}"))).collect();
     let icon = json!({"id": "firefox", "name": "Firefox", "comment": "", "source": "", "icon": "/none.png", "at_login": false, "command": ""});
     rt.state.metrics.put(Metric::AppsInstalled, table(json!([vec![icon], many].concat())));
     rt.invalidate();
@@ -112,14 +117,11 @@ fn apps_of_the_dock_are_chosen() {
 #[test]
 fn apps_of_the_dock_are_moved() {
     let mut s = machine(Hub::Bar);
-    let table =
-        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let ids = ["folio", "foot", "maps", "notes"];
-    let app = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
+    let installed = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     // One is not there any more, which its row says in a second line.
-    let there = ids.iter().filter(|id| **id != "maps").map(app);
+    let there = ids.iter().filter(|id| **id != "maps").map(installed);
     s.metrics.put(Metric::AppsInstalled, table(json!(there.collect::<Vec<_>>())));
-    let pinned = |ids: &[&str]| table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
     s.metrics.put(Metric::DockPinned, pinned(&ids));
     let mut rt = self::app(s, (1040.0, 2400.0));
     rt.on_key = Some(atmos::ui::on_key);
@@ -129,11 +131,6 @@ fn apps_of_the_dock_are_moved() {
         let mut all = ids;
         all.sort_by(|a, b| y(rt, a).total_cmp(&y(rt, b)));
         all
-    };
-    let done = |rt: &mut Runtime<AppState>, n: u32, how: Result<Done, String>| {
-        rt.state.metrics.answer(1_000_000 + n, how.map_err(Into::into));
-        rt.invalidate();
-        settle(rt);
     };
     assert_eq!(order(&rt), ids);
     let first = y(&rt, "folio");
@@ -175,13 +172,11 @@ fn apps_of_the_dock_are_moved() {
         rt.elements().into_iter().find(|e| e.text.as_deref().map(plain).as_deref() == Some("Move down")).unwrap();
     let [x, top, w, h] = down.rect;
     rt.pointer_move(x + w / 2.0, top + h / 2.0);
-    rt.pointer_down(x + w / 2.0, top + h / 2.0);
-    rt.pointer_up(x + w / 2.0, top + h / 2.0);
-    settle(&mut rt);
+    press_at(&mut rt, x + w / 2.0, top + h / 2.0);
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
     assert_eq!(asked(&mut rt), moved("foot", 1));
-    done(&mut rt, 1, Ok(Default::default()));
-    done(&mut rt, 2, Ok(Default::default()));
+    answer(&mut rt, 1_000_001, Ok(Default::default()));
+    answer(&mut rt, 1_000_002, Ok(Default::default()));
     rt.state.metrics.put(Metric::DockPinned, pinned(&["maps", "foot", "folio", "notes"]));
     rt.invalidate();
     settle(&mut rt);
@@ -190,9 +185,7 @@ fn apps_of_the_dock_are_moved() {
     // The last one goes no further, and one that is only pressed stays.
     let [x, top, w, h] = rect_of(&rt, "/list dock.pinned maps/icon");
     rt.pointer_move(x + w / 2.0, top + h / 2.0);
-    rt.pointer_down(x + w / 2.0, top + h / 2.0);
-    rt.pointer_up(x + w / 2.0, top + h / 2.0);
-    settle(&mut rt);
+    press_at(&mut rt, x + w / 2.0, top + h / 2.0);
     let alt = Mods { alt: true, ..Mods::default() };
     let held = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.contains("dock.pinned notes"));
     for _ in 0..200 {
@@ -212,7 +205,7 @@ fn apps_of_the_dock_are_moved() {
     assert_eq!(asked(&mut rt), moved("notes", 2));
 
     // It didn't work: it is where it was, and says why.
-    done(&mut rt, 3, Err("Omarchy didn't answer".into()));
+    answer(&mut rt, 1_000_003, Err("Omarchy didn't answer".into()));
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
     assert!(texts(&rt).iter().any(|text| plain(text).contains("Omarchy didn't answer")));
 }
@@ -221,10 +214,7 @@ fn apps_of_the_dock_are_moved() {
 /// next time the page keeps the room for what there is.
 #[test]
 fn the_dock_offers_only_what_can_be_done() {
-    let table =
-        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let none = Reading { reason: Some("there is no dock".into()), ..reading(State::Unavailable, []) };
-    let pinned = |ids: &[&str]| table(json!(ids.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
     for (now, moves, adds) in [
         (pinned(&[]), false, true),
         (pinned(&["a"]), false, true),
@@ -250,8 +240,6 @@ fn the_dock_offers_only_what_can_be_done() {
 /// is told, as nothing on that page shows it.
 #[test]
 fn an_app_is_added_to_the_dock_from_its_menu() {
-    let table =
-        |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let mut s = machine(Hub::Applications);
     let firefox = json!({"id": "firefox", "name": "Firefox", "comment": "Browse the web", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics.put(Metric::AppsInstalled, table(json!([firefox])));

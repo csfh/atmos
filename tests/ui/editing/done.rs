@@ -11,9 +11,9 @@ use serde_json::json;
 #[test]
 fn an_app_gets_a_shortcut_from_its_menu() {
     let commands = [("firefox", "Firefox", "open firefox"), ("Jo's Games", "Games", "open 'Jo'")];
-    let app = |(id, name, command): (&str, &str, &str)| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": command});
+    let installed = |(id, name, command): (&str, &str, &str)| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": command});
     let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
-    let rows = commands.map(app).to_vec();
+    let rows = commands.map(installed).to_vec();
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     rt.invalidate();
     settle(&mut rt);
@@ -49,7 +49,7 @@ fn an_app_gets_a_shortcut_from_its_menu() {
 /// An app is uninstalled from the menu of its row, after a question that says how that goes.
 #[test]
 fn an_app_can_be_uninstalled() {
-    let app = |id: &str, way: Option<&str>| {
+    let installed = |id: &str, way: Option<&str>| {
         let mut row =
             json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         if let Some(way) = way {
@@ -59,12 +59,12 @@ fn an_app_can_be_uninstalled() {
     };
     let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
     let rows = vec![
-        app("firefox", Some("package")),
-        app("Mail", Some("web app")),
-        app("Docker", Some("terminal app")),
-        app("org.x.Paint", Some("Flatpak app")),
-        app("battlenet", Some("launcher")),
-        app("notes", None),
+        installed("firefox", Some("package")),
+        installed("Mail", Some("web app")),
+        installed("Docker", Some("terminal app")),
+        installed("org.x.Paint", Some("Flatpak app")),
+        installed("battlenet", Some("launcher")),
+        installed("notes", None),
     ];
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     rt.invalidate();
@@ -93,10 +93,10 @@ fn an_app_can_be_uninstalled() {
         assert!((0..at).all(|i| color(i) == color(0)) && color(at) != color(0), "only that is in red: {does:?}");
         press(&mut rt, &format!("offer-{at}"));
         assert!(rt.state.metrics.unsent.is_empty());
-        let says = texts(&rt);
+        let told = texts(&rt);
         let title = if id == "battlenet" { "Remove the launcher of battlenet?" } else { &format!("Uninstall {id}?") };
-        assert!(says.iter().any(|said| said == title), "{says:?}");
-        assert!(says.iter().any(|t| plain(t).contains(asks.unwrap())), "{says:?}");
+        assert!(told.iter().any(|said| said == title), "{told:?}");
+        assert!(told.iter().any(|t| plain(t).contains(asks.unwrap())), "{told:?}");
         press(&mut rt, "dialog-accept");
         assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": id}}));
     }
@@ -119,13 +119,13 @@ fn a_shortcut_is_added_changed_and_removed() {
 
     press(&mut rt, "list keys.shortcuts Super + Y button 0");
     // Its own keys are no trouble. Others that do something are, before anything is asked for.
-    let says = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Super + W is in use already: Close window.");
+    let warned = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Super + W is in use already: Close window.");
     assert!(!texts(&rt).iter().any(|t| t.contains("in use already")), "{:?}", texts(&rt));
     write(&mut rt, "win+w");
-    assert!(says(&rt), "{:?}", texts(&rt));
+    assert!(warned(&rt), "{:?}", texts(&rt));
     key(&mut rt, Key::Backspace);
     write(&mut rt, "y");
-    assert!(!says(&rt));
+    assert!(!warned(&rt));
     press(&mut rt, "dialog-command");
     write(&mut rt, "!");
     press(&mut rt, "dialog-accept");

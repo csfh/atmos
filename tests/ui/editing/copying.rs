@@ -118,26 +118,26 @@ fn an_entry_of_a_list_can_be_copied() {
     rt.state.metrics.put(Metric::SoftwarePackages, read);
     rt.invalidate();
     settle(&mut rt);
-    let key = format!("list software.packages {long}");
+    let row_key = format!("list software.packages {long}");
     let fill = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.path.ends_with(&format!("/{key}"))).expect("no row").fill
+        rt.elements().into_iter().find(|e| e.path.ends_with(&format!("/{row_key}"))).expect("no row").fill
     };
-    let plain = fill(&rt);
-    right_click(&mut rt, &key);
+    let filled = fill(&rt);
+    right_click(&mut rt, &row_key);
     assert_eq!(can(&rt), ["Copy name", "Copy details", "Remove"]);
     press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), long);
     rt.pointer_move(5.0, 5.0);
     settle(&mut rt);
-    assert_eq!(fill(&rt), plain);
+    assert_eq!(fill(&rt), filled);
 
-    right_click(&mut rt, &key);
+    right_click(&mut rt, &row_key);
     rt.pointer_move(5.0, 5.0);
     settle(&mut rt);
-    assert_ne!(fill(&rt), plain, "nothing shows which one it is about");
-    crate::key(&mut rt, Key::Down);
-    crate::key(&mut rt, Key::Down);
-    crate::key(&mut rt, Key::Enter);
+    assert_ne!(fill(&rt), filled, "nothing shows which one it is about");
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Down);
+    key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(held(&clipboard), "What it is for");
 

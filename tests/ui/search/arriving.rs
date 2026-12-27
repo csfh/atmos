@@ -1,6 +1,8 @@
 //! Where a result leads.
 
-use crate::{app, key, machine, press, reading, rect_of, settle, texts, unread, write};
+use crate::{
+    app, focused, key, live, machine, package_row, press, reading, rect_of, says, settle, texts, unread, write,
+};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::pages::Found;
 use atmos::state::{Landing, Ringed};
@@ -25,13 +27,11 @@ fn what_search_finds_is_on_its_page() {
 #[test]
 fn going_back_leads_to_the_search_in_a_list() {
     let list = "list software.packages";
-    let row = |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
-    let rows: Vec<_> = (0..300).map(row).collect();
+    let rows: Vec<_> = (0..300).map(package_row).collect();
     let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     let mut s = machine(Hub::Software);
     s.metrics.put(Metric::SoftwarePackages, packages.clone());
     let mut rt = app(s, (1040.0, 1000.0));
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
 
     press(&mut rt, list);
     write(&mut rt, "package-29");
@@ -101,9 +101,7 @@ fn a_page_stays_at_what_it_was_opened_for() {
 /// What search opened can be changed right away with the keyboard, also when it has yet to be read.
 #[test]
 fn what_search_opens_has_the_focus() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).map(|e| e.path.rsplit('/').next().unwrap().to_string())
-    };
+    let on_focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.rsplit('/').next().unwrap().to_string());
     let opens = [
         ("inner gaps", Hub::Windows, "windows.gaps_in-slider"),
         ("sys-ok", Hub::Services, "list services.system sys-ok.service button 0"),
@@ -114,9 +112,7 @@ fn what_search_opens_has_the_focus() {
     for (asked, hub, control) in opens {
         for (width, read) in [(1040.0, true), (600.0, true), (1040.0, false), (600.0, false)] {
             // On the page itself, all of it is known already.
-            let mut rt = app(machine(if read { hub } else { Hub::Home }), (width, 700.0));
-            rt.on_key = Some(atmos::ui::on_key);
-            rt.poll = Some(atmos::live::poll);
+            let mut rt = live(machine(if read { hub } else { Hub::Home }), (width, 700.0));
             let known = machine(hub);
             let put = |rt: &mut Runtime<AppState>, metrics: &[Metric]| {
                 for metric in metrics {
@@ -137,7 +133,7 @@ fn what_search_opens_has_the_focus() {
                 // Nothing else on the page has to be there.
                 put(&mut rt, &found.metrics());
             }
-            assert_eq!(focused(&rt).as_deref(), Some(control), "{asked} at {width}, read before: {read}");
+            assert_eq!(on_focus(&rt).as_deref(), Some(control), "{asked} at {width}, read before: {read}");
             assert_eq!((&rt.state.arrival.landing, rt.state.search.field.focused), (&Some(Landing::Start), false));
             // Its ring shows once Return is let go, as Rune doesn't show it by itself.
             assert_eq!(rt.state.arrival.ringed, None);
@@ -148,7 +144,7 @@ fn what_search_opens_has_the_focus() {
             if read {
                 key(&mut rt, Key::Tab);
                 rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
-                assert_ne!(focused(&rt).as_deref(), Some(control));
+                assert_ne!(on_focus(&rt).as_deref(), Some(control));
             } else {
                 rt.pointer_move(300.0, 300.0);
             }
@@ -166,10 +162,10 @@ fn what_search_opens_has_the_focus() {
         write(&mut rt, "bluetooth");
         key(&mut rt, leaves);
         settle(&mut rt);
-        assert_eq!((focused(&rt).as_deref(), rt.state.search.field.focused), (there, false));
+        assert_eq!((on_focus(&rt).as_deref(), rt.state.search.field.focused), (there, false));
         key(&mut rt, Key::Tab);
         settle(&mut rt);
-        assert_eq!(focused(&rt).as_deref(), Some(next));
+        assert_eq!(on_focus(&rt).as_deref(), Some(next));
     }
 }
 
@@ -177,7 +173,7 @@ fn what_search_opens_has_the_focus() {
 #[test]
 fn what_search_opens_is_marked() {
     use atmos::pages::{Drawing, Item};
-    let mut plain = Vec::new();
+    let mut unmarked = Vec::new();
     for hub in Hub::ALL {
         let mut rt = app(machine(*hub), (1040.0, 700.0));
         let rows = atmos::pages::of(*hub).iter().flat_map(|section| section.items).filter_map(|item| match item {
@@ -186,25 +182,25 @@ fn what_search_opens_is_marked() {
             Item::Draw(Drawing::Accents, _) => Some(Metric::AppearanceAccent.name().into()),
             _ => None,
         });
-        for key in rows {
-            let end = format!("/{}", key.replace('/', "∕"));
+        for name in rows {
+            let end = format!("/{}", name.replace('/', "∕"));
             let filled = |rt: &Runtime<AppState>| {
                 rt.elements().into_iter().find(|e| e.path.ends_with(&end)).map(|e| format!("{:?}", e.fill))
             };
             // What this machine lacks has no row.
             let Some(before) = filled(&rt) else { continue };
-            rt.state.arrival.sought = Some(key.clone());
+            rt.state.arrival.sought = Some(name.clone());
             rt.invalidate();
             settle(&mut rt);
             if filled(&rt).is_none_or(|now| now == before) {
-                plain.push(key);
+                unmarked.push(name);
             }
             rt.state.arrival.sought = None;
             rt.invalidate();
             settle(&mut rt);
         }
     }
-    assert!(plain.is_empty(), "{plain:?}");
+    assert!(unmarked.is_empty(), "{unmarked:?}");
 }
 
 /// What was looked for is marked, and nothing else: the row of what is wrong, or the title of a list
@@ -237,8 +233,8 @@ fn only_what_was_looked_for_is_marked() {
     rt.poll = Some(atmos::live::poll);
     rt.on_key = Some(atmos::ui::on_key);
     let words = |rt: &Runtime<AppState>| rect_of(rt, "/section-1/heading");
-    let mut plain = app(machine(Hub::Disks), (1040.0, 900.0));
-    settle(&mut plain);
+    let mut unsought = app(machine(Hub::Disks), (1040.0, 900.0));
+    settle(&mut unsought);
     rt.state.open_search();
     rt.invalidate();
     settle(&mut rt);
@@ -247,11 +243,11 @@ fn only_what_was_looked_for_is_marked() {
     answer(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Disks);
     assert_eq!(marked(&rt), ([false, false, false], true, false));
-    let (was, now) = (words(&plain), words(&rt));
+    let (was, now) = (words(&unsought), words(&rt));
     assert!((was[0] - 6.0 - now[0]).abs() < 0.6 && now[2] < 80.0, "{was:?} {now:?}");
     // The card below stays where it was.
     let card = |rt: &Runtime<AppState>| rect_of(rt, "/section-1/body");
-    assert_eq!(card(&plain), card(&rt));
+    assert_eq!(card(&unsought), card(&rt));
 }
 
 /// Where a list has more than the sidebar tells, a last row leads to all of them, and says how many. The

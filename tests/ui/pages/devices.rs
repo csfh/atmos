@@ -74,9 +74,9 @@ fn a_stick_is_ejected() {
         assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "disks.eject", "value": {"device": "sdc"}}));
         rt
     };
-    let answer = |rt: &mut Runtime<AppState>, answer: Result<Done, String>| {
+    let reply = |rt: &mut Runtime<AppState>, reply: Result<Done, String>| {
         let id = 1_000_000;
-        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, answer.clone().map_err(Into::into)));
+        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, reply.clone().map_err(Into::into)));
         rt.invalidate();
         settle(rt);
     };
@@ -91,13 +91,13 @@ fn a_stick_is_ejected() {
 
     let good = "You can take out Ultra now.";
     let mut rt = start();
-    answer(&mut rt, Ok(good.into()));
+    reply(&mut rt, Ok(good.into()));
     without(&mut rt);
     assert!(toast(&rt) && texts(&rt).contains(&good.into()), "{:?}", texts(&rt));
     assert!(rt.find("toast-show").is_none(), "this is its page");
 
     let mut rt = start();
-    answer(&mut rt, Err("a program still uses it".into()));
+    reply(&mut rt, Err("a program still uses it".into()));
     assert!(texts(&rt).iter().any(|t| t.contains("still uses it")) && !toast(&rt), "{:?}", texts(&rt));
     without(&mut rt);
     assert!(!toast(&rt), "it was taken out all the same");

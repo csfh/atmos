@@ -1,7 +1,8 @@
 //! What stays where it is while the window is used.
 
 use crate::{
-    app, asked, frames, key, machine, placeholders, press, put_changes, reading, rect_of, settle, texts, unread,
+    app, asked, frames, key, live, machine, placeholders, plain, press, put_changes, reading, rect_of, settle, single,
+    texts, unread,
 };
 use atmos::metrics::{History, Metric, Reading, State, Unit, Value};
 use atmos::{AppState, Hub};
@@ -82,9 +83,7 @@ fn a_page_at_rest_draws_nothing() {
             let history = History { from: 0, to: 86_400_000, step_ms, points: Default::default() };
             s.metrics.put_history(chart.metric, Ok(history));
         }
-        let mut rt = app(s, (1040.0, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (1040.0, 720.0));
         settle(&mut rt);
         (0..5).for_each(|_| settle(&mut rt));
         // It beats twice in that time.
@@ -123,7 +122,7 @@ fn another_width_of_a_value_is_drawn_once() {
             let Some(&Value::Number(now)) = rt.state.metrics.value(metric) else { continue };
             for to in [now * 13.0 + 3.0, now] {
                 let before = texts(&rt);
-                rt.state.metrics.put(metric, crate::single(State::Ok, Value::Number(to)));
+                rt.state.metrics.put(metric, single(State::Ok, Value::Number(to)));
                 rt.invalidate();
                 let drawn = frames(&mut rt);
                 seen += usize::from(texts(&rt) != before);
@@ -252,9 +251,7 @@ fn a_page_stays_where_it_is_pressed() {
         s.metrics.put(Metric::AppsStartup, starts(&["Mail", "Tray"]));
         let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         s.metrics.put(Metric::AppsInstalled, table((0..60).map(row).collect()));
-        let mut rt = app(s, (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(s, (1040.0, 700.0));
         settle(&mut rt);
         if scrolled {
             rt.wheel(700.0, 400.0, -130.0);
@@ -464,7 +461,7 @@ fn lines_that_come_and_go_are_not_moved_over() {
     s.metrics.put(Metric::NetworkWifiNetworks, reading(State::Ok, []));
     let mut rt = app(s, (1040.0, 2000.0));
     let find = |rt: &Runtime<AppState>, words: &str| {
-        let is = |text: &str| text.replace('\u{a0}', " ") == words;
+        let is = |text: &str| plain(text) == words;
         let line = rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(is));
         line.map(|e| (e.rect[1], e.rect[1] + e.rect[3], e.opacity))
     };

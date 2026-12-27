@@ -1,6 +1,9 @@
 //! Dialogs that ask before something is done.
 
-use crate::{app, asked, key, machine, plain, press, reading, rect_of, refusal, settle, single, texts, write};
+use crate::{
+    app, asked, focused, focused_key, key, machine, plain, press, press_at, reading, rect_of, refusal, says, settle,
+    single, texts, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -71,7 +74,6 @@ fn what_is_missing_is_called_by_its_name() {
 
 #[test]
 fn a_dialog_asks_for_what_is_missing() {
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).contains(&what.into());
     let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     press(&mut rt, "profiles.save button");
@@ -226,8 +228,8 @@ fn dialogs_say_what_they_are_for() {
             .into_iter()
             .filter(|e| e.path.contains("/dialog/body-area/body/held/"))
             .filter_map(|e| e.text);
-        let words = words.collect::<Vec<_>>().join("|").replace('\u{a0}', " ");
-        let field = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.label).unwrap_or_default();
+        let words = plain(&words.collect::<Vec<_>>().join("|"));
+        let field = focused(&rt).and_then(|e| e.label).unwrap_or_default();
         (words, field)
     };
     let name = said(Hub::Accounts, "accounts.full_name button");
@@ -249,9 +251,7 @@ fn dialogs_say_what_they_are_for() {
     let joins =
         |e: &&rune::ElementInfo| e.path.contains("list network.wifi_networks") && e.text.as_deref() == Some("Connect");
     let [x, y, w, h] = rt.elements().iter().find(joins).unwrap().rect;
-    rt.pointer_down(x + w / 2.0, y + h / 2.0);
-    rt.pointer_up(x + w / 2.0, y + h / 2.0);
-    settle(&mut rt);
+    press_at(&mut rt, x + w / 2.0, y + h / 2.0);
     assert!(
         matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Connect to ") && dialog.body == "Enter the password of this network.")
     );
@@ -290,7 +290,7 @@ fn a_confirmation_is_announced_as_an_alert() {
         let panel = find(&tree, "dialog").unwrap();
         assert_eq!((panel["role"].as_str(), panel["name"].as_str()), (Some(role), Some(&*asks.title)), "{panel}");
         assert_eq!(panel["description"].as_str().unwrap_or_default(), asks.body);
-        let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap();
+        let focused = focused_key(&rt).unwrap();
         assert_eq!(focused.clone(), first);
     }
 }

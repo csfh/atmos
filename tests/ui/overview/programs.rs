@@ -88,6 +88,14 @@ fn ending_the_desktop_says_so() {
 fn busy_programs_have_their_icons() {
     let folder = std::env::temp_dir().join(format!("atmos-picture-busy-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
+    // The folder goes when the test does, also when it fails.
+    struct Gone(std::path::PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _gone = Gone(folder.clone());
     let file = folder.join("icon.png");
     std::fs::write(&file, RED).unwrap();
     let mut s = machine(Hub::Sentinel);
@@ -102,7 +110,6 @@ fn busy_programs_have_their_icons() {
     let (icons, glyphs) = (ends("/icon"), ends("/icon/glyph"));
     assert_eq!((icons.len(), glyphs.len()), (3, 2), "{:?}", icons.iter().map(|e| &e.path).collect::<Vec<_>>());
     assert!(icons.iter().all(|e| e.rect[0] == icons[0].rect[0] && e.rect[2] == icons[0].rect[2]));
-    std::fs::remove_dir_all(folder).unwrap();
 }
 
 /// All lists of programs on a page have an icon, one below the other, so that their names line up.

@@ -4,8 +4,8 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, asked, key, long_reason, machine, now, on_trial, press, put_changes, rect_of, settle,
-    text_size, texts,
+    SMALL, announced, app, asked, focused, focused_key, key, long_reason, machine, now, on_trial, press, put_changes,
+    rect_of, settle, text_size, texts,
 };
 use atmos::metrics::{Metric, Work};
 use atmos::state::Toast;
@@ -26,9 +26,7 @@ fn a_trial_asks_whether_to_keep_it() {
 /// to the switch.
 #[test]
 fn swapped_mouse_buttons_are_on_trial() {
-    let on = |rt: &Runtime<AppState>| {
-        rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap_or_default()
-    };
+    let on = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
     let mut s = machine(Hub::Input);
     put_changes(&mut s, [json!({"id": "1", "name": "input.left_handed", "until": now() + 20_000.0})]);
     let mut rt = app(s, (1040.0, 900.0));
@@ -219,8 +217,9 @@ fn keys_answer_what_is_on_trial() {
         rt.invalidate();
         settle(&mut rt);
         // The bar says so once, for the one that is meant.
-        let says = |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Ctrl Enter" || *t == "Ctrl Z").count();
-        assert_eq!(says(&rt), 2);
+        let ctrl_keys =
+            |rt: &Runtime<AppState>| texts(rt).iter().filter(|t| *t == "Ctrl Enter" || *t == "Ctrl Z").count();
+        assert_eq!(ctrl_keys(&rt), 2);
         let buttons =
             |rt: &Runtime<AppState>| ["undo", "keep"].map(|does| rect_of(rt, &format!("/trial-2/trial-{does}")));
         let were = buttons(&rt);
@@ -237,13 +236,13 @@ fn keys_answer_what_is_on_trial() {
         trials(&mut rt.state, &[second]);
         rt.invalidate();
         settle(&mut rt);
-        assert_eq!((says(&rt), buttons(&rt)), (2, were), "they move from under the pointer");
+        assert_eq!((ctrl_keys(&rt), buttons(&rt)), (2, were), "they move from under the pointer");
         ctrl(&mut rt, key_.clone());
         assert_eq!(asked(&mut rt), json!({"op": op, "key": "2"}));
         // A small window has no room to say it.
         rt.set_viewport((560.0, 900.0), 1.0);
         settle(&mut rt);
-        assert_eq!(says(&rt), 0);
+        assert_eq!(ctrl_keys(&rt), 0);
     }
 }
 
@@ -252,7 +251,7 @@ fn keys_answer_what_is_on_trial() {
 #[test]
 fn the_keyboard_goes_on_when_a_bar_goes() {
     let end = |path: &str| path.rsplit('/').next().unwrap().to_string();
-    let at = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).map(|e| e.path.clone());
+    let at = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.clone());
     let tab_to = |rt: &mut Runtime<AppState>, key_: &str| {
         for _ in 0..200 {
             key(rt, Key::Tab);

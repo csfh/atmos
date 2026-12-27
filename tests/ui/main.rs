@@ -24,7 +24,7 @@ mod toasts;
 mod trials;
 mod window;
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
 use atmos::metrics::{Chosen, Metric, Reading, Refusal, State, Value};
@@ -38,15 +38,23 @@ fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
     rt
 }
 
+/// A window that takes keys and polls atmosd, as the running one does.
+fn live(s: AppState, size: (f32, f32)) -> Runtime<AppState> {
+    let mut rt = app(s, size);
+    rt.on_key = Some(atmos::ui::on_key);
+    rt.poll = Some(atmos::live::poll);
+    rt
+}
+
 fn settle(rt: &mut Runtime<AppState>) {
     for _ in 0..90 {
         rt.frame(1.0 / 60.0);
     }
 }
 
-/// The page with the workspaces, on a machine with two displays.
-fn with_another_display() -> AppState {
-    let mut s = machine(Hub::Workspaces);
+/// A machine with two displays, on the page of `hub`.
+fn with_another_display(hub: Hub) -> AppState {
+    let mut s = machine(hub);
     let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
     let mut second = both.rows[0].clone();
     second["name"] = json!("DP-9");
@@ -64,6 +72,11 @@ fn press(rt: &mut Runtime<AppState>, key: &str) {
         return press(rt, &offer.unwrap_or_else(|| panic!("no {key}")));
     }
     let (x, y) = rt.find(key).unwrap_or_else(|| panic!("no {key}"));
+    press_at(rt, x, y);
+}
+
+/// Presses with the pointer at this place, and lets the window settle.
+fn press_at(rt: &mut Runtime<AppState>, x: f32, y: f32) {
     rt.pointer_down(x, y);
     rt.frame(1.0 / 60.0);
     rt.pointer_up(x, y);
@@ -107,6 +120,11 @@ fn reading(state: State, values: impl IntoIterator<Item = (String, f64)>) -> Rea
     let reason = (state != State::Ok).then(|| "it broke".to_string());
     let values = values.into_iter().map(|(key, v)| (key, Value::Number(v))).collect();
     Reading { state, reason, at: 1, values, ..Reading::default() }
+}
+
+/// A table with these rows, as atmosd sends it.
+fn table(rows: Json) -> Reading {
+    Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) }
 }
 
 fn single(state: State, value: Value) -> Reading {
@@ -183,7 +201,67 @@ fn rect_of(rt: &Runtime<AppState>, end: &str) -> [f32; 4] {
     rt.elements().into_iter().find(|e| e.path.ends_with(end)).unwrap_or_else(|| panic!("no {end}")).rect
 }
 
-/// Windows as low and as narrow as they get, with the largest text.
+/// The first element whose path ends with `end`, if there is one.
+fn ending(rt: &Runtime<AppState>, end: &str) -> Option<ElementInfo> {
+    rt.elements().into_iter().find(|e| e.path.ends_with(end))
+}
+
+/// The element that has the keyboard, if one does.
+fn focused(rt: &Runtime<AppState>) -> Option<ElementInfo> {
+    rt.elements().into_iter().find(|e| e.focused)
+}
+
+/// Whether the window says this text, as a whole.
+fn says(rt: &Runtime<AppState>, text: &str) -> bool {
+    texts(rt).iter().any(|t| t == text)
+}
+
+/// The key of the element that has the keyboard, if it has one.
+fn focused_key(rt: &Runtime<AppState>) -> Option<String> {
+    focused(rt).and_then(|e| e.key)
+}
+
+/// Goes on with Tab until this is so. It gives up after more tabs than any page needs, which the test then sees.
+fn tab_until(rt: &mut Runtime<AppState>, done: impl Fn(&Runtime<AppState>) -> bool) {
+    for _ in 0..900 {
+        if done(rt) {
+            break;
+        }
+        key(rt, Key::Tab);
+    }
+}
+
+/// The window loses atmosd, and says so.
+fn disconnect(rt: &mut Runtime<AppState>) {
+    rt.state.metrics.lose(Some("the Atmos service stopped"));
+    rt.state.gone = Some((0.0, true));
+    rt.invalidate();
+    settle(rt);
+}
+
+/// Answers the request with this id, and lets the window show what came of it.
+fn answer(rt: &mut Runtime<AppState>, id: u32, how: Result<atmos::metrics::Done, String>) {
+    rt.state.metrics.answer(id, how.map_err(Into::into));
+    rt.invalidate();
+    settle(rt);
+}
+
+/// A package from Arch, as the software list has it.
+fn package_row(i: usize) -> Json {
+    json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"})
+}
+
+/// A service that runs, under a unit name without its ".service".
+fn active_service(unit: &str) -> Json {
+    json!({"name": format!("{unit}.service"), "title": unit, "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true})
+}
+
+/// Has a long list show all of its rows.
+fn show_all(s: &mut AppState, list: &str) {
+    s.long.shown.insert(list.into(), usize::MAX);
+}
+
+/// Windows as low and as narrow as they get.
 const SMALL: [(f32, f32); 5] = [(560.0, 420.0), (700.0, 420.0), (1040.0, 420.0), (560.0, 300.0), (1040.0, 300.0)];
 
 fn long_reason() -> String {

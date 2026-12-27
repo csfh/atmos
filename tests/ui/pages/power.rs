@@ -45,7 +45,7 @@ fn the_power_buttons_say_what_becomes_of_programs() {
     }
 }
 
-/// Whatever a restart is needed for, there is room to tell it, with a button to do it. The rest of the row is as it was.
+/// Whatever a restart is needed for, there is room to tell it, with a button to do it.
 #[test]
 fn a_needed_restart_has_a_button() {
     for width in [480.0, 1040.0] {
@@ -79,10 +79,10 @@ fn a_laptop_remembers_two_power_profiles() {
         if missing {
             s.memory.missing.insert(Metric::BatteryCharge.name().into(), Absence::of("battery"));
         }
-        let texts = texts(&app(s, (1040.0, 2000.0)));
-        let says = |words: &str| texts.iter().any(|t| plain(t) == words);
-        let two = says("Remembered separately for battery and wall power.");
-        assert_ne!(two, says("Balances speed and power use."), "{texts:?}");
+        let said = texts(&app(s, (1040.0, 2000.0)));
+        let told = |words: &str| said.iter().any(|t| plain(t) == words);
+        let two = told("Remembered separately for battery and wall power.");
+        assert_ne!(two, told("Balances speed and power use."), "{said:?}");
         two
     };
     assert!(said(State::Ok, false) && said(State::Stale, false));
@@ -104,7 +104,7 @@ fn a_machine_that_cannot_hibernate_says_why() {
     press(&mut rt, "power.firmware button");
     assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
 
-    for (reason, says) in [
+    for (reason, told) in [
         ("the kernel doesn't allow hibernation", "The kernel doesn't allow hibernation."),
         ("this machine can't sleep", "This machine can't sleep."),
         ("Omarchy has turned sleep off on this machine", "Omarchy has turned sleep off on this machine."),
@@ -118,20 +118,15 @@ fn a_machine_that_cannot_hibernate_says_why() {
         }
         s.metrics.put(Metric::PowerFirmwareSettings, none("no UEFI firmware"));
         let mut rt = app(s, (1040.0, 1200.0));
-        let texts: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
-        for says in [says, "Needs a machine with UEFI firmware."] {
-            assert!(texts.iter().any(|text| text == says), "{says}: {texts:?}");
+        let said: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
+        for line in [told, "Needs a machine with UEFI firmware."] {
+            assert!(said.iter().any(|text| text == line), "{line}: {said:?}");
         }
-        let told = texts.iter().filter(|text| *text == says).count();
-        assert_eq!(told, if sleeps { 1 } else { 2 }, "Suspend says it too, unless only hibernating needs more");
+        let count = said.iter().filter(|text| *text == told).count();
+        assert_eq!(count, if sleeps { 1 } else { 2 }, "Suspend says it too, unless only hibernating needs more");
         let suspend = (!sleeps).then_some("power.suspend button");
         for button in ["power.hibernate button", "power.firmware button"].into_iter().chain(suspend) {
-            if let Some((x, y)) = rt.find(button) {
-                rt.pointer_move(x, y);
-                rt.pointer_down(x, y);
-                rt.pointer_up(x, y);
-                settle(&mut rt);
-            }
+            press(&mut rt, button);
         }
         assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_none());
     }

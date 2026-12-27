@@ -1,6 +1,6 @@
 //! Sound and recordings.
 
-use crate::{app, asked, machine, plain, press, rect_of, settle, single, texts};
+use crate::{app, asked, machine, plain, press, rect_of, says, settle, single, texts};
 use atmos::metrics::{Absence, Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -19,8 +19,8 @@ fn the_sound_of_recordings_is_chosen() {
     rt.frame(1.0 / 60.0);
     rt.pointer_up(x, y);
     settle(&mut rt);
-    let asked = asked(&mut rt);
-    assert_eq!((&asked["key"], &asked["value"]), (&json!("capture.recording_sound"), &json!("both")));
+    let request = asked(&mut rt);
+    assert_eq!((&request["key"], &request["value"]), (&json!("capture.recording_sound"), &json!("both")));
 }
 
 /// A recording that is to have the microphone says when that won't be heard, in the room of what it says else.
@@ -215,7 +215,6 @@ fn the_microphone_test_says_when_to_speak() {
     }
     let mut rt = app(s, (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     let row = |rt: &Runtime<AppState>| rect_of(rt, "/audio.test_microphone");
     let before = row(&rt);
     // `press` lets a second and a half pass.

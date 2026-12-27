@@ -1,6 +1,6 @@
 //! What stands in for what is still being read.
 
-use crate::{app, machine, reading, rect_of, remembering, settle, texts, unread};
+use crate::{app, machine, reading, rect_of, remembering, settle, single, texts, unread};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -25,7 +25,7 @@ fn what_is_missing_is_known_the_next_time() {
     assert!(said.iter().any(|t| t == "No battery"), "{:?}", &said[40..]);
     assert!(!rt.state.metrics.heard(), "nothing was read yet");
     rt.update(|s, _| {
-        s.metrics.put(Metric::BatteryCharge, crate::single(State::Ok, atmos::metrics::Value::Number(50.0)));
+        s.metrics.put(Metric::BatteryCharge, single(State::Ok, atmos::metrics::Value::Number(50.0)));
     });
     settle(&mut rt);
     assert!(!rt.state.memory.missing.contains_key("battery.charge"));

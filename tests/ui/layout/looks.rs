@@ -1,7 +1,7 @@
 //! What things look like, and that they can be seen and pressed.
 
 use super::is_one_switch;
-use crate::{app, machine, on_trial, press, reading, rect_of, settle};
+use crate::{app, machine, on_trial, press, reading, rect_of, settle, spoken};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -255,7 +255,7 @@ fn all_that_is_pressed_is_large_enough_and_has_its_own_name() {
                 assert!(w >= LEAST && h >= LEAST, "{hub:?} at {width}: {:?} is {w} by {h}", e.key);
             }
             let mut names = std::collections::BTreeSet::new();
-            for (node, _) in crate::spoken(&rt) {
+            for (node, _) in spoken(&rt) {
                 let role = node["role"].as_str().unwrap_or_default().to_lowercase();
                 if roles.contains(&role.as_str()) {
                     let name = node["name"].as_str().unwrap_or_default().to_string();

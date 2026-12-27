@@ -1,14 +1,15 @@
 //! That everything is told, and each thing by a name of its own.
 
 use super::is_one_switch;
-use crate::{app, key, machine, press, rect_of, settle, single, spoken, text_size, texts};
+use crate::{
+    app, asked, focused, key, machine, plain, press, rect_of, settle, single, spoken, tab_until, text_size, texts,
+};
 use atmos::metrics::{Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
-/// An address or a version is one press away from the clipboard, and any value or error can be
-/// selected.
+/// An address is copied with one press of its button, and the button then says so.
 #[test]
 fn what_is_needed_elsewhere_can_be_copied() {
     let taken = |rt: &mut Runtime<AppState>| rt.copy_request.take().map(|copy| copy.content().text().to_string());
@@ -31,13 +32,8 @@ fn what_is_needed_elsewhere_can_be_copied() {
     (0..180).for_each(|_| _ = rt.frame(1.0 / 60.0));
     assert!(icon(&rt, "icon"), "it says so for good");
     // From the keyboard, too.
-    let on = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.path.ends_with(button));
-    for _ in 0..90 {
-        if !on(&rt) {
-            key(&mut rt, Key::Tab);
-        }
-    }
-    assert!(on(&rt));
+    tab_until(&mut rt, |rt| focused(rt).is_some_and(|e| e.path.ends_with(button)));
+    assert!(focused(&rt).is_some_and(|e| e.path.ends_with(button)));
     key(&mut rt, Key::Enter);
     assert_eq!(taken(&mut rt).as_deref(), Some("192.0.2.7"));
 
@@ -98,10 +94,10 @@ fn a_link_is_told_whole() {
             let row = rect_of(&rt, &format!("/open-{}", to.slug()));
             let all = rt.elements();
             let hint = all.iter().find(|e| e.path.ends_with(&format!("/open-{}/labels/hint", to.slug()))).unwrap();
-            assert_eq!(hint.text.clone().map(|text| text.replace('\u{a0}', " ")).as_deref(), Some(to.description()));
+            assert_eq!(hint.text.as_deref().map(plain).as_deref(), Some(to.description()));
             let case = format!("{hub:?} at {window:?}, {size}: {:?} in {row:?}", hint.rect);
             assert!(hint.rect[1] >= row[1] && hint.rect[1] + hint.rect[3] <= row[1] + row[3] - 4.0, "{case}");
-            // One line where there is room for it.
+            // One line where there is room for it, and always on the disks page.
             assert_eq!(hint.rect[3] < 20.0, window.0 > 1000.0 || hub == Hub::Disks, "{case}");
         }
     }
@@ -115,7 +111,7 @@ fn both_switches_of_an_app_are_one() {
     for list in ["apps.installed", "apps.startup"] {
         let mut rt = app(machine(Hub::Applications), (1040.0, 3000.0));
         let on = |rt: &Runtime<AppState>| {
-            let all = crate::spoken(rt).into_iter().filter(|(node, _)| node["name"] == "Starts at login: Notes");
+            let all = spoken(rt).into_iter().filter(|(node, _)| node["name"] == "Starts at login: Notes");
             all.map(|(node, _)| node["states"].to_string().contains("\"checked")).collect::<Vec<_>>()
         };
         let before = on(&rt);
@@ -123,7 +119,7 @@ fn both_switches_of_an_app_are_one() {
         press(&mut rt, &format!("list {list} notes switch"));
         let after = on(&rt);
         assert_eq!(after, [false, false], "{list}");
-        requests.push(crate::asked(&mut rt));
+        requests.push(asked(&mut rt));
     }
     assert_eq!(requests[0], requests[1]);
     assert_eq!(requests[0]["value"], json!({"id": "notes", "on": false}));
@@ -241,7 +237,7 @@ fn services_of_one_name_are_told_apart() {
     }
     let mut rt = app(s, (1040.0, 8000.0));
     let mut names = std::collections::BTreeSet::new();
-    let said = crate::spoken(&rt).into_iter().filter(|(node, _)| node["role"] == "button");
+    let said = spoken(&rt).into_iter().filter(|(node, _)| node["role"] == "button");
     for (node, _) in said {
         let name = node["name"].as_str().unwrap_or_default().to_string();
         assert!(names.insert(name.clone()), "“{name}” is there twice");

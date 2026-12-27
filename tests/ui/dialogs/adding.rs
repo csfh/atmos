@@ -1,9 +1,10 @@
 //! Dialogs that add something to a list.
 
 use crate::{
-    announced, app, asked, choose_path, key, machine, plain, press, reading, rect_of, refusal, settle, texts, write,
+    announced, answer, app, asked, choose_path, key, live, machine, plain, press, reading, rect_of, refusal, says,
+    settle, texts, write,
 };
-use atmos::metrics::{Done, Metric, Reading, State};
+use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -14,7 +15,6 @@ use serde_json::{Value as Json, json};
 fn adding_a_variable_says_what_it_replaces() {
     let mut rt = app(machine(Hub::Environment), (1040.0, 720.0));
     press(&mut rt, "environment.set button");
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     let replaces = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("This replaces the current value"));
     write(&mut rt, "EDITO");
     assert!(!replaces(&rt) && !says(&rt, "Replace"));
@@ -44,34 +44,59 @@ fn adding_a_variable_says_what_it_replaces() {
     assert!(rt.find("dialog-accept").is_some() && !replaces(&rt) && !says(&rt, "Replace"));
 }
 
-/// A web app needs a name and an address, and what is wrong with one of them is said below it.
+/// An app is added by its address or by its command, and what is wrong with either is said below its field.
 #[test]
-fn a_web_app_is_added_by_its_address() {
-    let mut rt = app(machine(Hub::Applications), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
-    press(&mut rt, "apps.add_web button");
-    write(&mut rt, "Calendar");
-    key(&mut rt, Key::Enter);
-    let focused = |rt: &Runtime<AppState>, name: &str| rt.state.form.fields[&format!("dialog-{name}")].focused;
-    assert!(rt.state.metrics.unsent.is_empty() && focused(&rt, "address"));
-    write(&mut rt, "ftp://example.com");
-    key(&mut rt, Key::Enter);
-    let value = json!({"name": "Calendar", "address": "ftp://example.com"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.add_web", "value": value}));
-    let answers = [
-        ("the website address has to start with https:// or http://", "address"),
-        ("there is already an app called Calendar", "name"),
-        ("the name can't contain /", "name"),
+fn an_app_is_added_by_its_address_or_command() {
+    type Refusals = &'static [(&'static str, &'static str)];
+    let cases: [(&str, &str, &str, &str, Refusals); 2] = [
+        (
+            "apps.add_web",
+            "address",
+            "Calendar",
+            "ftp://example.com",
+            &[
+                ("the website address has to start with https:// or http://", "address"),
+                ("there is already an app called Calendar", "name"),
+                ("the name can't contain /", "name"),
+            ],
+        ),
+        (
+            "apps.add_terminal",
+            "command",
+            "Containers",
+            "lazydoker",
+            &[("the command starts with lazydoker, which isn't an installed program", "command")],
+        ),
     ];
-    for (n, (why, about)) in (1..).zip(answers) {
-        rt.state.metrics.answer(1_000_000 + n, Err(refusal(why, about)));
-        rt.state.tell(1.0);
+    for (action, field, name, typed, refusals) in cases {
+        let mut rt = live(machine(Hub::Applications), (1040.0, 720.0));
+        press(&mut rt, &format!("{action} button"));
+        write(&mut rt, name);
+        key(&mut rt, Key::Enter);
+        let on_focus = |rt: &Runtime<AppState>, name: &str| rt.state.form.fields[&format!("dialog-{name}")].focused;
+        assert!(rt.state.metrics.unsent.is_empty() && on_focus(&rt, field), "{action}");
+        write(&mut rt, typed);
+        key(&mut rt, Key::Enter);
+        let value = json!({"name": name, (field): typed});
+        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": action, "value": value}));
+        for (n, (why, about)) in (1..).zip(refusals) {
+            rt.state.metrics.answer(1_000_000 + n, Err(refusal(why, about)));
+            rt.state.tell(1.0);
+            rt.invalidate();
+            settle(&mut rt);
+            assert!(on_focus(&rt, about), "{why}: {:?}", texts(&rt));
+            assert!(
+                texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())),
+                "{:?}",
+                texts(&rt)
+            );
+            press(&mut rt, "dialog-accept");
+            asked(&mut rt);
+        }
+        rt.state.metrics.answer(1_000_000 + refusals.len() as u32 + 1, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
-        assert!(focused(&rt, about), "{why}: {:?}", texts(&rt));
-        assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())), "{:?}", texts(&rt));
-        press(&mut rt, "dialog-accept");
-        asked(&mut rt);
+        assert!(rt.state.overlay.is_none(), "{action}");
     }
 }
 
@@ -94,7 +119,7 @@ fn a_reminder_needs_only_its_time() {
         rt.invalidate();
         settle(&mut rt);
         assert!(rt.state.form.fields["dialog-time"].focused, "{:?}", texts(&rt));
-        assert!(texts(&rt).iter().any(|t| plain(t).contains(&why[1..])), "{:?}", texts(&rt));
+        assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())), "{:?}", texts(&rt));
         let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("{:?}", texts(&rt)) };
         assert!(matches!(&dialog.step, Step::Refused(_, Some("time"))), "{why}");
     }
@@ -137,38 +162,10 @@ fn a_new_reminder_is_marked_in_the_list() {
     }
 }
 
-/// A terminal app needs a name and a command, and goes the way of a web app: it is shown, and can be taken back.
-#[test]
-fn a_terminal_app_is_added_by_its_command() {
-    let mut rt = app(machine(Hub::Applications), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
-    press(&mut rt, "apps.add_terminal button");
-    write(&mut rt, "Containers");
-    key(&mut rt, Key::Enter);
-    write(&mut rt, "lazydoker");
-    key(&mut rt, Key::Enter);
-    let value = json!({"name": "Containers", "command": "lazydoker"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.add_terminal", "value": value}));
-    let why = "the command starts with lazydoker, which isn't an installed program";
-    rt.state.metrics.answer(1_000_001, Err(refusal(why, "command")));
-    rt.state.tell(1.0);
-    rt.invalidate();
-    settle(&mut rt);
-    assert!(rt.state.form.fields["dialog-command"].focused, "{:?}", texts(&rt));
-    assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(why)), "{:?}", texts(&rt));
-    press(&mut rt, "dialog-accept");
-    asked(&mut rt);
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
-    rt.invalidate();
-    settle(&mut rt);
-    assert!(rt.state.overlay.is_none());
-}
-
 /// Saving under the name of a profile that is there updates that one, and says so first.
 #[test]
 fn saving_a_profile_again_replaces_it() {
     let mut rt = app(machine(Hub::Profiles), (1040.0, 720.0));
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     let sent = |action: &str, name: &str| json!({"op": "actions.run", "key": action, "value": {"name": name}});
     press(&mut rt, "profiles.save button");
     write(&mut rt, "Days");
@@ -240,25 +237,19 @@ fn what_was_added_is_told_from_others_of_its_name() {
         settle(rt);
         rt.state.arrival.sought.clone()
     };
-    let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<Done, String>| {
-        asked(rt);
-        rt.state.metrics.answer(1_000_000 + n, answer.map_err(Into::into));
-        rt.invalidate();
-        settle(rt);
-    };
 
     let hook = |path: &str| json!({"path": path, "name": "10-lamp.sh", "title": "Lamp", "event": path.split('.').next(), "on": true});
     let mut rows = vec![hook("font-set.d/10-lamp.sh")];
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     shows(&mut rt, Metric::HooksScripts, &rows);
-    for (n, event, answer) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(Default::default()))]
-    {
+    for (n, event, how) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(Default::default()))] {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, &format!("option-{event}"));
         choose_path(&mut rt, "/data/10-lamp.sh");
         assert_eq!(rt.state.arrival.sought, None, "{event}: it isn't known yet");
-        answers(&mut rt, n, answer);
+        asked(&mut rt);
+        answer(&mut rt, 1_000_000 + n, how);
         assert_eq!(rt.state.arrival.sought, None, "{event}");
     }
     rows.push(hook("theme-set.d/10-lamp.sh"));
@@ -297,7 +288,8 @@ fn what_was_added_is_told_from_others_of_its_name() {
             write(&mut rt, text);
         }
         press(&mut rt, "dialog-accept");
-        answers(&mut rt, 1, Ok(Default::default()));
+        asked(&mut rt);
+        answer(&mut rt, 1_000_001, Ok(Default::default()));
         assert_eq!(rt.state.arrival.sought, None, "{hub:?}: only the other is there");
         assert_eq!(shows(&mut rt, metric, &rows).as_deref(), Some(row));
     }

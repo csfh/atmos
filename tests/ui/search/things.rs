@@ -1,6 +1,6 @@
 //! Finding what there is on this machine.
 
-use crate::{app, key, machine, press, reading, rect_of, settle, single, texts, write};
+use crate::{app, key, live, machine, press, reading, rect_of, says, settle, single, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::pages::Found;
 use atmos::{AppState, Hub};
@@ -38,9 +38,9 @@ fn search_finds_things_by_name() {
     let [_, y, _, h] = rect_of(&rt, "/list services.user unit-77.service");
     assert!(y > 0.0 && y + h < 700.0, "it is in sight");
 
-    // What has all the words comes before settings that have some.
+    // What has all the words comes before settings that only have some.
     rt.state.clear_search();
-    assert_eq!(atmos::pages::find("sky input").len().min(1), 1);
+    assert!(!atmos::pages::find("sky input").is_empty());
     assert!(search(&mut rt, "sky input").is_empty() && !rt.state.found().is_empty());
     rt.state.clear_search();
     let apps = vec![
@@ -58,8 +58,8 @@ fn search_finds_things_by_name() {
     // A coding agent is an app that opens, and is connected on a page of its own. A VPN has the name it was given.
     let agent = json!({"id": "agy", "name": "Antigravity", "icon": "", "connected": false, "can_connect": true});
     rt.state.metrics.put(Metric::AgentsInstalled, Reading { rows: vec![agent], ..reading(State::Ok, []) });
-    let app = json!({"id": "agy", "name": "Antigravity", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
-    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
+    let agy = json!({"id": "agy", "name": "Antigravity", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
+    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![agy], ..reading(State::Ok, []) });
     let vpn = json!({"id": "0a", "name": "Harbour Office", "kind": "VPN", "on": false});
     rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
     rt.state.clear_search();
@@ -78,7 +78,7 @@ fn search_finds_things_by_name() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(search(&mut rt, "blue"), [(Hub::Bluetooth, "Blue Sky".into())]);
-    assert_eq!(rt.state.found()[0], atmos::pages::Found::page(Hub::Bluetooth));
+    assert_eq!(rt.state.found()[0], Found::page(Hub::Bluetooth));
 }
 
 /// The lists that search goes through are only read while somebody searches.
@@ -272,7 +272,7 @@ fn services_come_last() {
         let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
         assert!(tops.is_sorted(), "{query}: {tops:?}");
         if query == "volume" {
-            let names: Vec<_> = found.iter().filter(|f| f.thing.is_some()).map(atmos::pages::Found::name).collect();
+            let names: Vec<_> = found.iter().filter(|f| f.thing.is_some()).map(Found::name).collect();
             assert_eq!(names[..3], ["Loud Volume", "Turn the volume up", "volume-monitor-0"]);
         }
         rt.state.clear_search();
@@ -285,9 +285,7 @@ fn services_come_last() {
 /// while the others have yet to be read. Search finds them by what they do and by their keys.
 #[test]
 fn the_shortcuts_of_the_window_are_found() {
-    let mut rt = app(machine(Hub::Home), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Home), (1040.0, 700.0));
     rt.key(KeyEvent { key: Key::Command('/'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
     settle(&mut rt);
     let row = |i: usize| json!({"id": format!("k{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": []});
@@ -311,7 +309,6 @@ fn the_shortcuts_of_the_window_are_found() {
 
     // The search on the page looks through both.
     let mut rt = app(rt.state, (1040.0, 1600.0));
-    let says = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|t| t == what);
     press(&mut rt, "list keys.shortcuts");
     write(&mut rt, "undo");
     settle(&mut rt);

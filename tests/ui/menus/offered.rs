@@ -9,13 +9,13 @@ use serde_json::json;
 /// A workspace can be kept open once it has a display. Until then its switch does nothing, and says why.
 #[test]
 fn a_switch_says_what_it_needs_first() {
-    let mut rt = app(with_another_display(), (1040.0, 2000.0));
+    let mut rt = app(with_another_display(Hub::Workspaces), (1040.0, 2000.0));
     // Also where nobody points at the switch, and only where it is so.
-    let says = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|text| text.starts_with(words));
+    let begins = |rt: &Runtime<AppState>, words: &str| texts(rt).iter().any(|text| text.starts_with(words));
     let one = app(machine(Hub::Workspaces), (1040.0, 2000.0));
     let (several, single) = ("Choose a display for a workspace", "A workspace that is kept open");
-    assert!(says(&rt, several) && !says(&rt, single), "{:?}", texts(&rt));
-    assert!(says(&one, single) && !says(&one, several), "{:?}", texts(&one));
+    assert!(begins(&rt, several) && !begins(&rt, single), "{:?}", texts(&rt));
+    assert!(begins(&one, single) && !begins(&one, several), "{:?}", texts(&one));
     let all = rt.elements();
     let locked = all.iter().find(|e| e.key.as_deref().is_some_and(|k| k.ends_with(" locked"))).unwrap();
     let (key, [x, y, w, h]) = (locked.key.clone().unwrap(), locked.rect);

@@ -1,7 +1,10 @@
 //! The menus of rows, cards, sliders and pages.
 
 use super::{can, held, offered, right_click, window};
-use crate::{app, asked, key, machine, plain, press, put_changes, reading, rect_of, settle, single, texts, write};
+use crate::{
+    app, asked, disconnect, focused_key, key, machine, plain, press, put_changes, reading, rect_of, settle, single,
+    tab_until, texts, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -19,14 +22,9 @@ fn the_menu_of_an_entry_has_the_keyboard() {
     rt.state.metrics.put(Metric::ServicesUser, read);
     rt.invalidate();
     settle(&mut rt);
-    let on =
-        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
+    let on = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
     let button = "list services.user web button 1";
-    for _ in 0..90 {
-        if on(&rt) != button {
-            crate::key(&mut rt, Key::Tab);
-        }
-    }
+    tab_until(&mut rt, |rt| focused_key(rt).as_deref() == Some(button));
     assert_eq!(on(&rt), button);
     for by_mouse in [false, true] {
         clipboard.set_text("");
@@ -39,10 +37,10 @@ fn the_menu_of_an_entry_has_the_keyboard() {
         assert_eq!(can(&rt), ["Restart", "Copy name", "Copy details", "Stop"]);
         // Opened by a key, it has its first line lit already.
         if by_mouse {
-            crate::key(&mut rt, Key::Down);
+            key(&mut rt, Key::Down);
         }
-        crate::key(&mut rt, Key::Down);
-        crate::key(&mut rt, Key::Enter);
+        key(&mut rt, Key::Down);
+        key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!(held(&clipboard), "web", "by mouse: {by_mouse}");
         assert!(rt.state.overlay.is_none(), "it pressed the button below");
@@ -151,11 +149,7 @@ fn the_keys_for_a_right_click_open_its_menu() {
     for (hub, key, first) in rows {
         for pressed in [&shifted, &KeyEvent { key: Key::ContextMenu, mods: Mods::default() }] {
             let (mut rt, _) = window(hub, (1040.0, 1400.0));
-            for _ in 0..90 {
-                if !rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some(key)) {
-                    crate::key(&mut rt, Key::Tab);
-                }
-            }
+            tab_until(&mut rt, |rt| focused_key(rt).as_deref() == Some(key));
             rt.key(pressed.clone());
             settle(&mut rt);
             assert!(can(&rt).first().is_some_and(|name| name.starts_with(first)), "{key}: {:?}", can(&rt));
@@ -178,9 +172,9 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         // Has atmosd do what it was asked for, and says what that was.
         let done = |rt: &mut Runtime<AppState>| {
             let id = rt.state.metrics.unsent.last().unwrap()["id"].as_u64().unwrap();
-            let asked = asked(rt);
-            assert_eq!((&asked["op"], &asked["key"]), (&json!("metrics.set"), &json!("tweaks.swappiness")));
-            let to = asked["value"].as_f64().unwrap();
+            let request = asked(rt);
+            assert_eq!((&request["op"], &request["key"]), (&json!("metrics.set"), &json!("tweaks.swappiness")));
+            let to = request["value"].as_f64().unwrap();
             rt.state.metrics.answer(id as u32, Ok(Default::default()));
             set(rt, to);
             to
@@ -217,10 +211,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         settle(&mut rt);
 
         // Not while nothing can be set.
-        rt.state.metrics.lose(Some("the Atmos service stopped"));
-        rt.state.gone = Some((0.0, true));
-        rt.invalidate();
-        settle(&mut rt);
+        disconnect(&mut rt);
         right_click(&mut rt, "tweaks.swappiness");
         assert!(rt.state.menu.context.is_none());
     }
@@ -307,8 +298,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
         assert!(rt.state.menu.context.is_none());
 
         // By keyboard, also from a question that is answered with no.
-        let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
-        assert_eq!(focused(&rt).as_deref(), Some(more));
+        assert_eq!(focused_key(&rt).as_deref(), Some(more));
         key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!(offered(&rt), all);
@@ -316,22 +306,26 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
         press(&mut rt, &format!("offer-{at}"));
         assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))) && rt.state.menu.context.is_none());
         press(&mut rt, "dialog-cancel");
-        assert_eq!(focused(&rt).as_deref(), Some(more));
+        assert_eq!(focused_key(&rt).as_deref(), Some(more));
     }
-    // Where the buttons of a row are all there is, there is no other.
-    let (rt, _) = window(Hub::Software, (1040.0, 900.0));
-    assert!(!rt.elements().iter().any(|e| e.key.as_deref().is_some_and(|key| key.ends_with(" more"))));
+    // A package whose buttons all fit has no menu button of its own.
+    let (mut rt, _) = window(Hub::Software, (1040.0, 900.0));
+    let row = json!({"name": "package-0", "version": "1", "about": "What it is for", "size": 1, "source": "Package"});
+    rt.state.metrics.put(Metric::SoftwarePackages, Reading { rows: vec![row], ..reading(State::Ok, []) });
+    rt.invalidate();
+    settle(&mut rt);
+    assert!(rt.find("list software.packages package-0 button 0").is_some());
+    assert!(!rt.elements().iter().any(|e| e.path.ends_with("package-0 more")));
 }
 
 /// What can be moved by its icon can be moved with that button as well, which keeps the keyboard as it goes along.
 #[test]
 fn what_can_be_dragged_has_a_button_for_its_menu() {
-    let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
     let choose = |rt: &mut Runtime<AppState>, more: &str, does: &str| {
         press(rt, more);
         let at = offered(rt).iter().position(|(offer, can)| offer == does && *can);
         press(rt, &format!("offer-{}", at.unwrap_or_else(|| panic!("no {does}: {:?}", offered(rt)))));
-        assert_eq!(focused(rt).as_deref(), Some(more));
+        assert_eq!(focused_key(rt).as_deref(), Some(more));
     };
     let (mut rt, _) = window(Hub::Favorites, (560.0, 900.0));
     for hub in [Hub::Sound, Hub::Power] {
@@ -388,6 +382,9 @@ fn what_fills_a_disk_can_be_shown() {
             does
         };
         assert_eq!([offers("/"), offers("/boot"), offers("/data")], [first, false, can.is_some()]);
+        if home {
+            assert!(offers("/home"), "/home has no button for its menu");
+        }
         if can.is_some() {
             right_click(&mut rt, "list disks.mounted ∕data");
             press(&mut rt, "offer-0");

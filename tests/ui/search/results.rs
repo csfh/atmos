@@ -55,7 +55,7 @@ fn where_a_result_is_can_be_read() {
             }
         }
     }
-    assert_eq!(short, 1, "every one fits");
+    assert_eq!(short, 1, "the line for Windows was not found");
 }
 
 /// The name of a setting is there in full, on two lines if it takes them.
@@ -196,8 +196,8 @@ fn a_setting_found_says_why() {
     }
 }
 
-/// Over a narrow page the search takes no room from it, so it is wider than the sidebar and says in full why
-/// something was found. The page is still to be seen beside it.
+/// Over a narrow page the search takes no room from it, so it can be wide enough to say in full why something was
+/// found.
 #[test]
 fn a_search_over_the_page_says_more() {
     let why = |width: f32| {
@@ -225,8 +225,8 @@ fn a_search_over_the_page_says_more() {
 fn names_are_found_as_they_are_now() {
     let mut s = machine(Hub::Home);
     let install = |s: &mut AppState, names: &[&str]| {
-        let app = |name| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
-        let rows = names.iter().map(app).collect();
+        let installed = |name| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
+        let rows = names.iter().map(installed).collect();
         s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     };
     let found = |s: &mut AppState, query: &str| {

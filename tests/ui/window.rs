@@ -1,6 +1,9 @@
 //! The window itself: the sidebar, the bar at the top, favorites, and the way back.
 
-use super::{app, asked, key, machine, press, put_changes, reading, rect_of, settle, single, texts, write};
+use super::{
+    app, asked, disconnect, focused, focused_key, key, live, machine, package_row, press, put_changes, reading,
+    rect_of, settle, show_all, single, tab_until, texts, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Goal, Span};
 use atmos::{AppState, Hub};
@@ -32,9 +35,7 @@ fn coming_back_to_the_window_reads_again() {
 /// The window is called after the page that is open, however it was come to.
 #[test]
 fn the_window_is_called_after_its_page() {
-    let mut rt = app(machine(Hub::Sound), (1040.0, 720.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Sound), (1040.0, 720.0));
     let title = |rt: &mut Runtime<AppState>| {
         settle(rt);
         rt.accessibility_json().to_string()
@@ -55,15 +56,11 @@ fn going_back_leads_to_where_one_was() {
     };
     let at = |rt: &Runtime<AppState>| rt.state.scroll.at.get()[0];
     let mut s = machine(Hub::Software);
-    let rows: Vec<_> = (0..300)
-        .map(|i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"}))
-        .collect();
+    let rows: Vec<_> = (0..300).map(package_row).collect();
     let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::SoftwarePackages, packages.clone());
-    s.long.shown.insert("list software.packages".into(), usize::MAX);
-    let mut rt = app(s, (1040.0, 720.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    show_all(&mut s, "list software.packages");
+    let mut rt = live(s, (1040.0, 720.0));
     settle(&mut rt);
     assert!(rt.find("back").is_some(), "it keeps its place");
     alt(&mut rt, Key::Left);
@@ -122,11 +119,7 @@ fn going_back_leads_to_where_one_was() {
 
     for (to, hub) in [("forward", Hub::Sound), ("back", Hub::Software)] {
         // Past every package.
-        for _ in 0..900 {
-            if !rt.elements().iter().any(|e| e.focused && e.path.ends_with(&format!("/{to}"))) {
-                key(&mut rt, Key::Tab);
-            }
-        }
+        tab_until(&mut rt, |rt| focused(rt).is_some_and(|e| e.path.ends_with(&format!("/{to}"))));
         key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!(rt.state.active_hub, hub, "Enter on {to}");
@@ -194,9 +187,7 @@ fn the_bar_at_the_top_stays_as_pages_change() {
 #[test]
 fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
     let open = |hub: Hub| {
-        let mut rt = app(machine(hub), (1040.0, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(hub), (1040.0, 900.0));
         rt.invalidate();
         settle(&mut rt);
         rt
@@ -324,9 +315,7 @@ fn the_open_page_goes_to_its_top() {
 /// lost for it: the page waits until that is closed.
 #[test]
 fn another_start_turns_the_window_to_its_page() {
-    let mut rt = app(machine(Hub::Environment), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
+    let mut rt = live(machine(Hub::Environment), (1040.0, 900.0));
     settle(&mut rt);
     let call = |rt: &mut Runtime<AppState>, hub| {
         rt.state.goal = hub;
@@ -342,19 +331,18 @@ fn another_start_turns_the_window_to_its_page() {
     assert_eq!((rt.state.active_hub, rt.state.goal.is_none()), (Hub::Sound, true));
 
     // Tab goes on from the start of that page, wherever the keyboard was.
-    let on = |rt: &Runtime<AppState>| rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
     for from in ["", "live", "page-menu"] {
         call(&mut rt, Some(Goal::Page(Hub::Accounts)));
         if !from.is_empty() {
             press(&mut rt, from);
             key(&mut rt, Key::Escape);
             settle(&mut rt);
-            assert_eq!(on(&rt).as_deref(), Some(from));
+            assert_eq!(focused_key(&rt).as_deref(), Some(from));
         }
         call(&mut rt, Some(Goal::Page(Hub::Sound)));
         key(&mut rt, Key::Tab);
         settle(&mut rt);
-        assert_eq!(on(&rt).as_deref(), Some("audio.output-trigger"), "from {from:?}");
+        assert_eq!(focused_key(&rt).as_deref(), Some("audio.output-trigger"), "from {from:?}");
     }
     rt.state.trail.behind.truncate(1);
 
@@ -368,9 +356,9 @@ fn another_start_turns_the_window_to_its_page() {
     assert_eq!(rt.state.active_hub, Hub::Sound);
 
     // Without a page, or on the one that is open, it stays as it is.
-    for asked in [None, Some(Goal::Page(Hub::Sound))] {
-        call(&mut rt, asked.clone());
-        assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Sound, 1), "{asked:?}");
+    for goal in [None, Some(Goal::Page(Hub::Sound))] {
+        call(&mut rt, goal.clone());
+        assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Sound, 1), "{goal:?}");
     }
 
     // A search starts over what was typed before, with the keyboard after its words. The page stays.
@@ -400,9 +388,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
     };
     let is_open = |rt: &Runtime<AppState>| shown(rt, "/pages-menu") > 0;
     for width in [560.0, 1040.0] {
-        let mut rt = app(machine(Hub::Sound), (width, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = live(machine(Hub::Sound), (width, 720.0));
         settle(&mut rt);
         let title = rect_of(&rt, "/active-hub-label");
         press(&mut rt, "page-menu");
@@ -419,10 +405,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Disks, 1));
 
         // The keyboard is on the open page, and goes on from there.
-        rt.state.metrics.lose(Some("the Atmos service stopped"));
-        rt.state.gone = Some((0.0, true));
-        rt.invalidate();
-        settle(&mut rt);
+        disconnect(&mut rt);
         press(&mut rt, "page-menu");
         settle(&mut rt);
         key(&mut rt, Key::Escape);
@@ -436,7 +419,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!((rt.state.active_hub, is_open(&rt)), (Hub::Network, false));
-        let on = rt.elements().iter().find(|e| e.focused).and_then(|e| e.key.clone());
+        let on = focused_key(&rt);
         assert_eq!(on.as_deref(), Some("page-menu"));
     }
 

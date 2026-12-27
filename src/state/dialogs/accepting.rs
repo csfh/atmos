@@ -1,6 +1,6 @@
 //! Doing what a dialog is about, once atmosd has said that it can be.
 
-use atmos_metrics::view::{Checked, Field};
+use atmos_protocol::view::{Checked, Field};
 
 use super::{Dialog, Overlay, Step, field_key};
 use crate::state::AppState;
@@ -64,7 +64,8 @@ impl AppState {
     /// Has the open dialog say why it can't be. Whoever is in a field already, as in the password that was wrong,
     /// stays there, unless it is about another.
     pub(super) fn refuse(&mut self, why: String, about: Option<&str>) {
-        let Some(Overlay::Dialog(Dialog { asks, step, .. })) = &mut self.overlay else { return };
+        let Some(Overlay::Dialog(dialog)) = &mut self.overlay else { return };
+        let Dialog { asks, step, .. } = &mut **dialog;
         let keys: Vec<_> = asks.fields.iter().map(|field| field_key(&field.name)).collect();
         let about = asks.fields.iter().find(|field| about == Some(field.name.as_str())).map(|field| field.name.clone());
         *step = Step::Refused(why, about.clone());

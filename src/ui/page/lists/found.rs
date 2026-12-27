@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use atmos_metrics::view::{Entry, Sought};
+use atmos_protocol::view::{Entry, Sought};
 
 use crate::feed::Item;
 use crate::state::{AppState, is_searched};

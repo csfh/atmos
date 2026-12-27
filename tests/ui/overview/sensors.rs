@@ -1,7 +1,6 @@
 //! Temperatures, fans and the memory of graphics cards.
 
-use crate::{app, machine, press, reading, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, machine, press, reading, rect_of, settle, sort, texts, write};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -11,7 +10,7 @@ use serde_json::json;
 fn a_fan_that_rests_says_so() {
     let mut s = machine(Hub::Monitor);
     let fans = [("Rear".to_string(), 0.0), ("Front".to_string(), 900.0)];
-    s.metrics.put(Metric::SensorsFans, reading(State::Ok, fans));
+    s.feed.put("sensors.fans", reading(State::Ok, fans));
     let all = texts(&app(s, (1040.0, 5000.0)));
     let after = |name: &str| all[all.iter().rposition(|t| t == name).unwrap() + 1..][0].clone();
     assert_eq!((after("Rear"), after("Front")), ("Stopped".into(), "900 RPM".into()));
@@ -23,10 +22,10 @@ fn a_fan_that_rests_says_so() {
 fn each_kind_of_sensor_has_a_section() {
     let mut s = machine(Hub::Monitor);
     let one = |v: f64| reading(State::Ok, [("Card".to_string(), v)]);
-    s.metrics.put(Metric::SensorsTemperature, one(47.0));
-    s.metrics.put(Metric::SensorsLimits, reading(State::Unavailable, []));
-    s.metrics.put(Metric::SensorsFans, reading(State::Ok, []));
-    s.metrics.put(Metric::GpuMemoryUsed, one(1_073_741_824.0));
+    s.feed.put("sensors.temperature", one(47.0));
+    s.feed.put("sensors.limits", reading(State::Unavailable, []));
+    s.feed.put("sensors.fans", reading(State::Ok, []));
+    s.feed.put("gpu.memory_used", one(1_073_741_824.0));
     let all = texts(&app(s, (1040.0, 5000.0)));
     let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
     let want = ["Temperature sensors", "Sensor", "Temperature", "Card", "47 °C", "Fan speeds", "No fans"];
@@ -40,9 +39,9 @@ fn each_kind_of_sensor_has_a_section() {
 fn temperatures_are_told_with_their_limits() {
     let mut s = machine(Hub::Monitor);
     let now = [("Card".to_string(), 53.2), ("Drive".to_string(), 94.0), ("Wi-Fi".to_string(), 40.0)];
-    s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now));
+    s.feed.put("sensors.temperature", reading(State::Ok, now));
     let limits = [("Card".to_string(), 110.0), ("Drive".to_string(), 93.85)];
-    s.metrics.put(Metric::SensorsLimits, reading(State::Ok, limits));
+    s.feed.put("sensors.limits", reading(State::Ok, limits));
     let rt = app(s, (560.0, 5000.0));
     let all = texts(&rt);
     let from = all.iter().position(|t| t == "Temperature sensors").unwrap();
@@ -72,8 +71,8 @@ fn the_hottest_sensor_can_be_first() {
     let sensors = |count: usize| {
         let mut s = machine(Hub::Monitor);
         let now = (0..count).map(|i| (format!("Sensor {i:02}"), 40.0 + ((i * 7) % 12) as f64 + 0.1 * i as f64));
-        s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now.collect::<Vec<_>>()));
-        s.metrics.put(Metric::SensorsLimits, reading(State::Ok, [("Sensor 00".to_string(), 110.0)]));
+        s.feed.put("sensors.temperature", reading(State::Ok, now.collect::<Vec<_>>()));
+        s.feed.put("sensors.limits", reading(State::Ok, [("Sensor 00".to_string(), 110.0)]));
         app(s, (1040.0, 5000.0))
     };
     let names = |rt: &Runtime<AppState>| {
@@ -85,12 +84,12 @@ fn the_hottest_sensor_can_be_first() {
     let mut rt = sensors(12);
     let by_name = names(&rt);
     assert!(by_name.is_sorted() && by_name.len() == 12, "{by_name:?}");
-    press(&mut rt, &format!("{list} order-Temperature"));
+    sort(&mut rt, list, "Temperature");
     settle(&mut rt);
     let hottest = names(&rt);
     // The numbers are those of i * 7 modulo 12.
     assert_eq!((hottest[0].as_str(), hottest[11].as_str()), ("05", "00"), "{hottest:?}");
-    press(&mut rt, &format!("{list} order-Sensor"));
+    sort(&mut rt, list, "Sensor");
     settle(&mut rt);
     assert_eq!(names(&rt), by_name);
     press(&mut rt, list);
@@ -109,8 +108,8 @@ fn graphics_memory_is_told_of_all_there_is() {
     let rows = vec![card("Large", Some(16.0 * GB)), card("Odd", Some(GB)), card("Silent", None)];
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Monitor);
-        s.metrics.put(Metric::GpuMemoryUsed, reading(State::Ok, used.clone()));
-        s.metrics.put(Metric::HardwareGraphics, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        s.feed.put("gpu.memory_used", reading(State::Ok, used.clone()));
+        s.feed.put("hardware.graphics", Reading { rows: rows.clone(), ..reading(State::Ok, []) });
         let rt = app(s, (width, 5000.0));
         let all = texts(&rt);
         let from = all.iter().position(|t| t == "Graphics memory in use").unwrap();

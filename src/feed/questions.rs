@@ -1,7 +1,7 @@
 //! What atmosd is asked while somebody types or drags. Of the answers to the same question only the last one counts.
 
-use atmos_metrics::view::{Call, Checked, Dialog, Moved, Options, Place, Scale};
-use atmos_metrics::wire::Value;
+use atmos_protocol::view::{Call, Checked, Dialog, Moved, Options, Place, Slide};
+use atmos_protocol::wire::Value;
 use serde::de::DeserializeOwned;
 use serde_json::{Value as Json, json};
 
@@ -69,9 +69,7 @@ impl Feed {
     /// Takes in the answer to one. True if it was still waited for.
     pub(super) fn told(&mut self, id: u32, answer: &Result<Value, String>) -> bool {
         let all = &mut self.questions;
-        all.dialog.hear(id, answer)
-            || all.options.hear(id, answer)
-            || all.moving.hear(id, answer)
+        all.dialog.hear(id, answer) || all.options.hear(id, answer) || all.moving.hear(id, answer)
     }
 
     /// Nobody answers any more what was asked.
@@ -80,13 +78,9 @@ impl Feed {
         (all.dialog.waits, all.options.waits, all.moving.waits) = (false, false, false);
     }
 
-    /// Asks what there is to say of what is typed in a dialog, by the names of its fields. For the value of a slider
-    /// it goes `into` an argument, and has a scale.
-    pub fn check(&mut self, dialog: &Dialog, does: &Call, slider: Option<(&str, &Scale)>, typed: &Json) {
-        let mut value = json!({"dialog": dialog, "does": does, "typed": typed});
-        if let Some((into, scale)) = slider {
-            (value["into"], value["scale"]) = (json!(into), json!(scale));
-        }
+    /// Asks what there is to say of what is typed in a dialog, by the names of its fields, or for a slider.
+    pub fn check(&mut self, dialog: &Dialog, does: &Call, slide: Option<&Slide>, typed: &Json) {
+        let value = json!({"dialog": dialog, "does": does, "slide": slide, "typed": typed});
         let (id, sent) = self.question(json!({"op": "dialog.check", "value": value}));
         self.questions.dialog.asked(id, sent);
     }

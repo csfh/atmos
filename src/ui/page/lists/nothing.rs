@@ -16,6 +16,6 @@ pub(in crate::ui::page) fn unfilled(u: &Ui, item: &Item) -> Option<El> {
         let had = u.s.memory.room(hub, &item.key)?;
         return (had.rows == 0).then(|| maybe_nothing(u.p, &key));
     }
-    let empty = !item.reading && item.rows.is_empty() && item.remark.is_empty();
+    let empty = !item.reading && item.rows.is_empty() && item.remark.is_none();
     empty.then(|| nothing(u.p, &key, icons::hub(hub), &list.none, &list.filled))
 }

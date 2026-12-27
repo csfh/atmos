@@ -61,13 +61,3 @@ pub fn shortcuts(p: Paint, all: &[String], query: &str) -> El {
     }
     line
 }
-
-/// Whether these shortcuts leave their row enough room for its whole name, also in the narrowest window.
-pub fn fits_beside(name: &str, all: &[String]) -> bool {
-    /// How wide what is in a row is there, but for the gap between the name and the keys.
-    const ROOM: f32 = 396.0;
-    let cap = |key: &String| (rune::text::advance(key, type_::CAPTION).ceil() + 2.0 * CAP_PAD).max(CAP) + space::S1;
-    let caps: f32 = all.iter().flat_map(|shortcut| keys_of(shortcut)).map(|key| cap(&key)).sum();
-    let or = rune::text::advance("or", type_::HINT).ceil() + 2.0 * space::S2;
-    rune::text::advance(name, type_::STRONG).ceil() + caps + or * all.len().saturating_sub(1) as f32 <= ROOM
-}

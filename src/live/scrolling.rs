@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use rune::Tx;
 
+use crate::feed::Page;
 use crate::state::{AppState, Followed, Landing, Overlay, Revealed, Ringed, page_key, result_key, safe};
 use crate::ui::page::with_results;
 
@@ -21,7 +22,7 @@ pub(super) fn steady_page(s: &AppState, had: Option<(String, usize)>, tx: &mut T
 
 /// How much of the open page is still to come.
 fn waiting(s: &AppState) -> usize {
-    s.feed.page().map_or(usize::MAX, |page| page.waiting())
+    s.feed.page().map_or(usize::MAX, Page::waiting)
 }
 
 /// Keeps the open page in view in the sidebar: when another is opened, and when the list of pages is
@@ -128,8 +129,10 @@ pub(super) fn land(s: &mut AppState) -> bool {
         *left -= 1;
         return true;
     }
+    // A setting that is still being read has nothing to press yet.
+    let is_read = |key: &&str| s.feed.page().and_then(|page| page.item(key)).is_none_or(|item| !item.reading);
     let row = match &s.arrival.landing {
-        Some(Landing::Sought) if s.arrival.place.is_none() => s.arrival.sought.as_deref().map(safe),
+        Some(Landing::Sought) if s.arrival.place.is_none() => s.arrival.sought.as_deref().filter(is_read).map(safe),
         Some(Landing::At(key)) if waiting(s) == 0 => Some(key.clone()),
         _ => None,
     };

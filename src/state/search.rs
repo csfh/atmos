@@ -1,7 +1,7 @@
 //! The search in the sidebar. atmosd finds what there is.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Place, Result as Found};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Place, Result as Found};
 use rune::TextEdit;
 
 use super::{AppState, safe};
@@ -25,7 +25,7 @@ pub struct Search {
 pub fn result_key(found: &Found) -> String {
     match &found.place {
         Place { page, key, .. } if key.is_empty() => format!("nav-{page}"),
-        Place { page, key, entry, .. } => safe(&format!("nav-{page} {key} {entry}")),
+        Place { page, key, entry, .. } => safe(format!("nav-{page} {key} {entry}").trim_end()),
     }
 }
 
@@ -35,7 +35,8 @@ impl AppState {
     pub fn follow_searches(&mut self) {
         let searches = self.search.field.focused || self.searching();
         self.feed.search(searches.then_some(self.search.query.trim()));
-        let lists: Vec<_> = self.long_lists().map(|key| (key.to_string(), self.typed(key).trim().to_string())).collect();
+        let lists: Vec<_> =
+            self.long_lists().map(|key| (key.to_string(), self.typed(key).trim().to_string())).collect();
         for (list, query) in lists {
             self.feed.seek(&list, &query);
         }

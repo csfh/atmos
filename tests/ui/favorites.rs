@@ -1,15 +1,15 @@
 //! The favorites: the page that lists them, and their star.
 
-use super::{announced, app, focused_key, key, live, machine, press, rect_of, settle, tab_until, text_size, texts};
+use super::{announced, app, focused_key, key, machine, press, rect_of, settle, tab_until, text_size, texts, unknown};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 
 #[test]
 fn favorites_are_pinned_with_the_star() {
-    let mut rt = app(AppState { active_hub: Hub::Sound, ..AppState::default() }, (1040.0, 900.0));
+    let mut rt = app(unknown(Hub::Sound), (1040.0, 900.0));
     press(&mut rt, "favorite");
     press(&mut rt, "nav-favorites");
-    press(&mut rt, "open-sound");
+    press(&mut rt, "favorite-sound");
     assert_eq!(rt.state.active_hub, Hub::Sound);
 }
 
@@ -17,7 +17,6 @@ fn favorites_are_pinned_with_the_star() {
 #[test]
 fn a_page_is_made_a_favorite_from_the_keyboard() {
     let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let starred = |rt: &mut Runtime<AppState>| {
         rt.key(KeyEvent { key: Key::Command('d'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
         settle(rt);
@@ -63,7 +62,7 @@ fn a_page_without_favorites_says_how_to_get_some() {
         press(&mut rt, "nav-favorites");
         // It can't be one itself, nor can Home, which lists them too.
         assert!(rt.find("favorite").is_none(), "{window:?}");
-        assert!(rt.find("nothing-yet").is_none() && rt.find("open-monitor").is_some(), "{window:?}");
+        assert!(rt.find("nothing-yet").is_none() && rt.find("favorite-monitor").is_some(), "{window:?}");
     }
 }
 
@@ -79,11 +78,11 @@ fn a_favorite_is_taken_off_in_the_list() {
     let label = |rt: &Runtime<AppState>| {
         rt.elements().into_iter().find(|e| e.path.ends_with("/star-sound")).and_then(|e| e.label).unwrap()
     };
-    let places = |rt: &Runtime<AppState>| ["sound", "bar", "input"].map(|of| rect_of(rt, &format!("/open-{of}")));
+    let places = |rt: &Runtime<AppState>| ["sound", "bar", "input"].map(|of| rect_of(rt, &format!("/favorite-{of}")));
     let before = places(&rt);
     // The star is beside the link, not on it.
-    let star = rect_of(&rt, "/star-sound");
-    assert!(before[0][0] + before[0][2] <= star[0] + 0.5);
+    let (link, star) = (rect_of(&rt, "/favorite-sound link"), rect_of(&rt, "/star-sound"));
+    assert!(link[0] + link[2] <= star[0] + 0.5);
 
     assert_eq!(label(&rt), "Remove from Favorites: Sound");
     press(&mut rt, "star-sound");
@@ -93,12 +92,12 @@ fn a_favorite_is_taken_off_in_the_list() {
     assert_eq!(kept(&rt), [Hub::Sound, Hub::Bar, Hub::Input]);
 
     press(&mut rt, "star-sound");
-    press(&mut rt, "open-bar");
+    press(&mut rt, "favorite-bar");
     assert_eq!(rt.state.active_hub, Hub::Bar);
     rt.state.open(Hub::Favorites);
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.find("open-sound").is_none() && rt.find("open-input").is_some());
+    assert!(rt.find("favorite-sound").is_none() && rt.find("favorite-input").is_some());
 }
 
 /// Favorites are put in order in the menu of each, or with Alt and an arrow, on their page and on Home. The
@@ -108,16 +107,16 @@ fn favorites_have_an_order() {
     for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 560.0)] {
         let mut s = machine(hub);
         [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
-        let mut rt = live(s, (width, 1200.0));
+        let mut rt = app(s, (width, 1200.0));
         settle(&mut rt);
         let kept = |rt: &Runtime<AppState>| {
-            let mut seen = ["sound", "bar", "input"].map(|of| (rect_of(rt, &format!("/open-{of}"))[1], of));
+            let mut seen = ["sound", "bar", "input"].map(|of| (rect_of(rt, &format!("/favorite-{of}"))[1], of));
             seen.sort_by(|a, b| a.0.total_cmp(&b.0));
             let saved: Vec<_> = rt.state.starred().into_iter().map(Hub::slug).collect();
             (seen.map(|(_, of)| of), saved)
         };
         let choose = |rt: &mut Runtime<AppState>, of: &str, does: &str| {
-            let (x, y) = rt.find(&format!("open-{of}")).unwrap();
+            let (x, y) = rt.find(&format!("favorite-{of}")).unwrap();
             rt.secondary_down(x, y);
             rt.secondary_up(x, y);
             settle(rt);
@@ -139,14 +138,14 @@ fn favorites_have_an_order() {
         assert_eq!(kept(&rt), (["input", "sound", "bar"], vec!["input", "sound", "bar"]));
         assert_eq!(rt.state.active_hub, hub);
 
-        tab_until(&mut rt, |rt| focused_key(rt).as_deref() == Some("open-sound"));
+        tab_until(&mut rt, |rt| focused_key(rt).as_deref() == Some("favorite-sound link"));
         // Once more than there is room for.
         for _ in 0..2 {
             rt.key(KeyEvent { key: Key::Down, mods: Mods { alt: true, ..Mods::default() } });
             settle(&mut rt);
         }
         assert_eq!(kept(&rt), (["input", "bar", "sound"], vec!["input", "bar", "sound"]));
-        assert!(rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("open-sound")), "{hub:?}");
+        assert!(rt.elements().iter().any(|e| e.focused && e.key.as_deref() == Some("favorite-sound link")), "{hub:?}");
         assert!(rt.accessibility_json().to_string().contains("Sound, 3 of 3"));
 
         if hub == Hub::Favorites {
@@ -164,7 +163,7 @@ fn favorites_have_an_order() {
             settle(&mut rt);
             press(&mut rt, "offer-0");
             settle(&mut rt);
-            assert!(rect_of(&rt, "/open-monitor")[1] > rect_of(&rt, "/open-bar")[1]);
+            assert!(rect_of(&rt, "/favorite-monitor")[1] > rect_of(&rt, "/favorite-bar")[1]);
         }
     }
 }
@@ -176,10 +175,10 @@ fn a_favorite_is_dragged_to_its_place() {
     for (hub, width) in [(Hub::Favorites, 1040.0), (Hub::Home, 1040.0), (Hub::Favorites, 560.0)] {
         let mut s = machine(hub);
         [Hub::Sound, Hub::Bar, Hub::Input].into_iter().for_each(|hub| s.toggle_favorite(hub));
-        let mut rt = live(s, (width, 1200.0));
+        let mut rt = app(s, (width, 1200.0));
         settle(&mut rt);
         let saved = |rt: &Runtime<AppState>| rt.state.starred().into_iter().map(Hub::slug).collect::<Vec<_>>();
-        let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/open-{of}"))[1];
+        let y = |rt: &Runtime<AppState>, of: &str| rect_of(rt, &format!("/favorite-{of}"))[1];
         let places = ["sound", "bar", "input"].map(|of| y(&rt, of));
         let (x, from) = rt.find("handle-sound").unwrap();
         let drag = |rt: &mut Runtime<AppState>, by: f32| {
@@ -221,14 +220,14 @@ fn a_favorite_is_dragged_to_its_place() {
 /// under the pointer. That ends with the last place, and with letting go. The wheel scrolls under it, too.
 #[test]
 fn a_dragged_favorite_scrolls_the_page() {
-    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::state::can_be_favorite(hub)).collect();
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| hub.can_be_favorite()).collect();
     for (hub, size) in [(Hub::Favorites, (1040.0, 700.0)), (Hub::Home, (1040.0, 700.0)), (Hub::Home, (560.0, 420.0))] {
         let mut s = machine(hub);
         all.iter().for_each(|&hub| s.toggle_favorite(hub));
-        let mut rt = live(s, size);
+        let mut rt = app(s, size);
         settle(&mut rt);
         let middle = |rt: &Runtime<AppState>, of: &str| {
-            let [_, y, _, h] = rect_of(rt, &format!("/open-{of}"));
+            let [_, y, _, h] = rect_of(rt, &format!("/favorite-{of}"));
             y + h / 2.0
         };
         let frames = |rt: &mut Runtime<AppState>, count: usize| (0..count).for_each(|_| _ = rt.frame(1.0 / 60.0));
@@ -265,7 +264,7 @@ fn a_dragged_favorite_scrolls_the_page() {
         let end = scrolled(&rt);
         frames(&mut rt, 30);
         assert_eq!(scrolled(&rt), end, "{hub:?}");
-        assert!(rect_of(&rt, &format!("/open-{}", taken.slug()))[1] + 56.0 <= size.1, "{hub:?}: it can be seen");
+        assert!(rect_of(&rt, &format!("/favorite-{}", taken.slug()))[1] + 56.0 <= size.1, "{hub:?}: it can be seen");
         rt.pointer_up(x, size.1 - 6.0);
         settle(&mut rt);
         assert_eq!((place(&rt, taken), rt.state.active_hub), (last, hub));
@@ -312,12 +311,11 @@ fn a_dragged_favorite_scrolls_the_page() {
 fn a_finger_scrolls_over_the_favorites() {
     use rune::TouchPhase::{Ended, Moved, Started};
     let mut s = machine(Hub::Favorites);
-    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| atmos::state::can_be_favorite(hub)).collect();
+    let all: Vec<_> = Hub::ALL.iter().copied().filter(|&hub| hub.can_be_favorite()).collect();
     all.iter().for_each(|&hub| s.toggle_favorite(hub));
     let mut rt = app(s, (1040.0, 700.0));
-    rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
-    for (on, moves) in [("open", false), ("handle", true)] {
+    for (on, moves) in [("favorite", false), ("handle", true)] {
         let (x, y) = rt.find(&format!("{on}-{}", all[5].slug())).unwrap();
         rt.touch(1, Started, x, y, 0.0);
         for step in 1..=10 {

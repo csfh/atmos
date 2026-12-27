@@ -70,32 +70,56 @@ by itself unless somebody keeps it. It keeps your favorites and how the window l
 come to the front instead of a second one. `atmos` sees to it that `atmosd` runs before it opens the window, and
 systemd starts it again if it ends or hangs.
 
-Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is
-read and written, and how long it is kept. The Rust side of that list is generated. Pages are data too, in
-`src/pages/hubs`.
+Everything Atmos knows is a *metric*, registered once in `backend/internal/metrics` with its name, how it is read and
+written, and how long it is kept. What the pages hold is in `backend/internal/pages`. `atmosd` makes each page from
+both: every label, hint, value in words, reason why something can't be changed, and what a press asks for. It also
+searches, checks what is typed in a dialog, and puts the charts together.
+
+The window only presents that. It knows how a switch, a list or a chart is drawn, and what is open, focused, typed and
+dragged, but not which settings there are. When you change something, it passes that on, and draws what `atmosd` says
+came of it. It has words of its own only for when `atmosd` is gone.
 
 ### Where things are
 
-| | |
+Each file has one concern, on both sides.
+
+| The service | |
 |---|---|
-| `src/pages` | what each page holds: settings, lists, names and search |
-| `src/ui` | how it is drawn. `src/ui/kit` has a file per kind of control |
-| `src/state` | what the window has open and is doing, in a part per subject, and what pressing something does |
-| `crates/metrics` | what `atmosd` reports, as data. Mostly generated from `backend/internal/metrics` |
-| `src/metrics` | the readings the window has, and its connection to `atmosd` |
-| `src/cli` | the commands of `atmos` |
-| `tests/ui` | tests that drive the window, by topic |
-| `tests/command` | tests that run the `atmos` command, and make every change and read everything by socket, MCP and command |
 | `backend/internal/metrics` | every metric and action, in a file per subject |
-| `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
+| `backend/internal/metric` | the engine behind them: reading, history, changes, undo and trials |
+| `backend/internal/pages` | what each page holds, in a file per page, and how it is made |
+| `backend/internal/rows` | the rows of the lists, in a file per list |
+| `backend/internal/drawings`, `charts` | what is shown in drawings, such as the arrangement of displays, and in charts |
+| `backend/internal/words` | how values, times and reasons are written |
+| `backend/internal/search`, `entering` | the search, and what is typed in dialogs |
+| `backend/internal/live` | telling an open window what is new |
+| `backend/internal/daemon` | the operations of the socket |
+| `backend/internal/mcp`, `terminal` | the MCP server, and what the commands print |
 
-Each part builds only on those before it: `metrics`, then `pages` and `state`, then `ui`, and then `src/window.rs`, which
-opens it all. Only `src/metrics` talks to `atmosd`, and no part of the window uses a file or a program. What does is in
+| The window | |
+|---|---|
+| `src/link` | the connection to `atmosd` |
+| `src/feed` | what the window has of it: the open page, and what was asked for |
+| `src/state` | what is open and going on in the window, in a file per subject |
+| `src/ui` | how it is drawn. `src/ui/kit` has a file per kind of control |
+| `src/live` | what goes on between two frames |
+| `src/cli` | the commands of `atmos` |
+
+| What they share | |
+|---|---|
+| `crates/protocol` | what the two say to each other, in Rust. Mostly generated from `backend/internal/view` |
+| `backend/cmd/standin` | stands in for `atmosd` in the tests of the window, on a machine that the test describes |
+| `tests/ui` | tests that drive the window, by topic |
+| `tests/feed` | tests of the window's connection with the real `atmosd` |
+| `tests/command` | tests that run the `atmos` command, and make every change and read everything by socket, MCP and command |
+
+Each part of the window builds only on those before it: `link`, `feed`, `state`, `ui`, `live`, and then `window.rs`, which
+opens it all. Only `src/link` talks to `atmosd`, and no part of the window uses a file or a program. What does is in
 `src/cli`: `atmos` starts `atmosd` before it opens the window, and becomes the new version after an update once the
-window has closed. `tests/sources.rs` keeps it so.
+window has closed. `tests/sources.rs` keeps it so, and that the window names no settings.
 
-To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, run
-`just build`, and put it on a page in `src/pages/hubs`.
+To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, put
+it on a page in `backend/internal/pages`, and run `just build`. The window needs no change.
 
 ## Build
 

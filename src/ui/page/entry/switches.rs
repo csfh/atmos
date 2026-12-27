@@ -1,6 +1,6 @@
 //! The switch of an entry.
 
-use atmos_metrics::view::Switch;
+use atmos_protocol::view::Switch;
 use rune::tok::space;
 use rune::{El, Side, row};
 
@@ -54,7 +54,8 @@ impl Line<'_> {
 
     /// A switch that can't be used before something else was done.
     pub(super) fn locked(&self) -> Option<El> {
-        let Switch { label, waits: first, .. } = self.entry.switch.as_ref().filter(|switch| !switch.waits.is_empty())?;
+        let Switch { label, waits: first, .. } =
+            self.entry.switch.as_ref().filter(|switch| !switch.waits.is_empty())?;
         let holder = self.holder(&safe(&format!("{} switch", self.key)), false);
         let holder = holder.role("switch").checked(false).disabled(true);
         let holder = holder.label(called(label, &self.name)).description(first.as_str());

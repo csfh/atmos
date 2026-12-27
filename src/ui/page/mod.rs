@@ -12,7 +12,7 @@ mod settings;
 
 use std::time::Instant;
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::tok::space;
 use rune::{El, ScrollSpec, Transition, col, text};
 

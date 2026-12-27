@@ -1,7 +1,6 @@
 //! Text that is cut off.
 
-use crate::{app, machine, plain, settle, single, text_size, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{Atmosd, Reading, State, app, machine, plain, settle, text_size, texts, value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -24,11 +23,11 @@ fn what_is_cut_off_is_told_in_full() {
     for size in [12.0, 16.0] {
         let mut s = machine(Hub::Accounts);
         text_size(&mut s, size);
-        s.metrics.put(Metric::AccountsFullName, single(State::Ok, Value::Text(long.into())));
+        s.feed.put("accounts.full_name", value(long));
         let mut rt = app(s, (1040.0, 900.0));
-        let name = format!("/{} value", Metric::AccountsFullName.name());
+        let name = format!("/{} value", "accounts.full_name");
         assert_eq!(told(&mut rt, &name).as_deref(), Some(long), "{size}");
-        let user = format!("/{} value", Metric::AccountsUser.name());
+        let user = format!("/{} value", "accounts.user");
         assert_eq!(told(&mut rt, &user), None, "{size}: it is there in full");
     }
     // Rows of a list have the same parts, and each tells its own.
@@ -36,7 +35,7 @@ fn what_is_cut_off_is_told_in_full() {
     let row = |name: &str| json!({"name": name, "version": "1", "about": format!("{name}: {long}"), "size": 1.0, "source": "x"});
     let rows = [row("one"), row("two")];
     let rows = serde_json::from_value(json!(rows)).unwrap();
-    s.metrics.put(Metric::SoftwarePackages, Reading { state: State::Ok, at: 1, rows, ..Reading::default() });
+    s.feed.put("software.packages", Reading { state: State::Ok, at: 1, rows, ..Reading::default() });
     let mut rt = app(s, (1040.0, 900.0));
     for name in ["one", "two"] {
         let hint = format!("/list software.packages {name} hint");
@@ -84,7 +83,7 @@ fn a_path_at_the_end_of_a_line_gives_way_from_its_beginning() {
         let mut s = machine(Hub::Diagnostics);
         let row = json!({"name": "tool", "path": path, "times": 3.0, "notify": true, "last": 1.0});
         let table = json!({"state": "ok", "at": 1, "rows": [row]});
-        s.metrics.put(Metric::DiagnosticsCrashes, serde_json::from_value(table).unwrap());
+        s.feed.put("diagnostics.crashes", serde_json::from_value(table).unwrap());
         let mut rt = app(s, (width, 3000.0));
         let hint = |rt: &Runtime<AppState>| {
             rt.elements().into_iter().find(|e| e.path.ends_with("diagnostics.crashes tool hint")).unwrap()
@@ -115,7 +114,7 @@ fn a_command_after_a_description_is_whole_or_gone() {
         let mut s = machine(Hub::Applications);
         let row = json!({"id": "tray", "name": "Tray", "command": command, "icon": "", "on": true, "comment": "Shows print jobs and what became of them"});
         let table = json!({"state": "ok", "at": 1, "rows": [row]});
-        s.metrics.put(Metric::AppsStartup, serde_json::from_value(table).unwrap());
+        s.feed.put("apps.startup", serde_json::from_value(table).unwrap());
         let mut rt = app(s, (width as f32, 900.0));
         let hint = |rt: &Runtime<AppState>| {
             rt.elements().into_iter().find(|e| e.path.ends_with("apps.startup tray hint")).unwrap()
@@ -149,7 +148,7 @@ fn a_sentence_at_the_end_of_a_line_is_cut_at_a_word() {
         let row =
             json!({"name": "linux", "version": "7.3.10-4", "available": "7.3.10-6", "restart": true, "about": about});
         let table = json!({"state": "ok", "at": 1, "rows": [row]});
-        s.metrics.put(Metric::SoftwareUpdates, serde_json::from_value(table).unwrap());
+        s.feed.put("software.updates", serde_json::from_value(table).unwrap());
         let rt = app(s, (width, 2000.0));
         let hint = rt.elements().into_iter().find(|e| e.path.ends_with("software.updates linux hint")).unwrap();
         (plain(&hint.text.unwrap()), hint.rect[2])
@@ -177,15 +176,15 @@ fn a_sentence_under_a_name_is_cut_at_a_word() {
     let cases = [
         (
             Hub::Software,
-            Metric::SoftwareUpdates,
+            "software.updates",
             json!({"name": "a", "version": "5.1-1", "available": "5.1-2", "about": about}),
         ),
         (
             Hub::Software,
-            Metric::SoftwarePackages,
+            "software.packages",
             json!({"name": "a", "version": "5.1-1", "size": 9e6, "source": "extra", "about": about}),
         ),
-        (Hub::Services, Metric::ServicesUser, service),
+        (Hub::Services, "services.user", service),
     ];
     let wide = |words: &str| rune::text::advance(words, atmos::theme::type_::HINT);
     for (hub, metric, row) in cases {
@@ -193,8 +192,8 @@ fn a_sentence_under_a_name_is_cut_at_a_word() {
         for width in (560..1100).step_by(20).map(|width| width as f32) {
             let mut s = machine(hub);
             let table = json!({"state": "ok", "at": 1, "rows": [row]});
-            s.metrics.put(metric, serde_json::from_value(table).unwrap());
-            let (all, end) = (app(s, (width, 2000.0)).elements(), format!("/list {} a", metric.name()));
+            s.feed.put(metric, serde_json::from_value(table).unwrap());
+            let (all, end) = (app(s, (width, 2000.0)).elements(), format!("/list {metric} a"));
             let hint =
                 all.iter().find(|e| e.path.ends_with(&format!("{end} hint"))).unwrap_or_else(|| panic!("no {end}"));
             let room = all.iter().find(|e| e.path.ends_with(&format!("{end}/labels"))).unwrap().rect[2];
@@ -213,16 +212,16 @@ fn a_sentence_under_a_name_is_cut_at_a_word() {
         }
         assert!(cut > 3, "{metric:?} {cut}");
     }
-    let within = |words: &str, room: f32| atmos::ui::kit::code_within(&words.into(), "", room).into_owned();
+    let within = |words: &str, room: f32| atmos::ui::kit::code_within(&[words.into()], "", room);
     let metadata = "Virtual filesystem metadata service";
     assert_eq!(within(metadata, wide(metadata) - 20.0), "Virtual filesystem metadata…");
     // Next to nothing would be left of these.
     assert_eq!(within(metadata, wide("Virtual…")), metadata);
     assert_eq!(within("Hyprland configuration", 60.0), "Hyprland configuration");
     let command = "/usr/bin/some-program --with one --and another --that never --seems to --come to an --end";
-    assert_eq!(atmos::ui::kit::code_within(&command.into(), command, 200.0), command);
+    assert_eq!(atmos::ui::kit::code_within(&[command.into()], command, 200.0), command);
     let folder = "/a folder/with some spaces/in its/rather long name";
-    assert_eq!(atmos::ui::kit::code_within(&folder.into(), "", 100.0), folder);
+    assert_eq!(atmos::ui::kit::code_within(&[folder.into()], "", 100.0), folder);
 }
 
 /// The path of a file is shortened by the folders that it is in, whole ones, in a value as under a name. Its
@@ -235,7 +234,7 @@ fn a_path_is_shortened_by_whole_folders() {
     for width in (560..1000).step_by(20).map(|width| width as f32) {
         let mut s = machine(Hub::Environment);
         let table = json!({"state": "ok", "at": 1, "rows": [row]});
-        s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+        s.feed.put("environment.variables", serde_json::from_value(table).unwrap());
         let rt = app(s, (width, 1200.0));
         let all = rt.elements();
         for (i, (end, whole)) in [("value", file), ("hint", value)].into_iter().enumerate() {
@@ -253,7 +252,7 @@ fn a_path_is_shortened_by_whole_folders() {
         }
     }
     assert!(cut[0] > 0 && cut[1] > 0, "{cut:?}");
-    let within = |path: &str| atmos::ui::kit::path_within(path, 100.0, atmos::theme::type_::CODE).into_owned();
+    let within = |path: &str| atmos::ui::kit::path_within(path, 100.0, atmos::theme::type_::CODE);
     for path in [
         "/usr/bin:/usr/local/bin:/opt/bin",
         "/usr/bin/player --with one",
@@ -269,7 +268,7 @@ fn a_path_is_shortened_by_whole_folders() {
 fn a_long_name_is_shown_as_far_as_it_goes() {
     let font = atmos::theme::type_::HINT;
     let within = |words: &str, as_wide_as: &str| {
-        atmos::ui::kit::parts_within(&words.into(), rune::text::advance(as_wide_as, font)).into_owned()
+        atmos::ui::kit::parts_within(&[words.into()], rune::text::advance(as_wide_as, font))
     };
     let wait = "Wait for WAYLAND_DISPLAY and other variables";
     assert_eq!(within(wait, "Wait for WAYLAND_DIS…"), "Wait for WAYLAND_DIS…");
@@ -291,7 +290,7 @@ fn a_long_name_is_shown_as_far_as_it_goes() {
     let hook = |event: &str| json!({"path": format!("{event}.d/a"), "name": event, "title": event, "event": event, "on": true});
     let rows = [hook("waki-webapp-install"), hook("waki-webapp-remove")];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());
+    s.feed.put("hooks.scripts", serde_json::from_value(table).unwrap());
     let all: Vec<_> = texts(&app(s, (560.0, 1200.0))).iter().map(|t| plain(t)).collect();
     for event in ["“waki-webapp-install”", "“waki-webapp-remove”"] {
         assert!(all.iter().any(|t| t == &format!("When a program runs {event}")), "{all:?}");

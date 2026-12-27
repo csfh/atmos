@@ -1,15 +1,17 @@
 //! A page that is opened is there at once.
 
-use crate::{app, frames, machine, placeholders, settle, texts, unread};
-use atmos::metrics::{History, Metric};
+use crate::{
+    Atmosd, DAY, Reading, State, app, frames, machine, placeholders, point, recorded, settle, table, texts, unknown,
+    unread,
+};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
+use serde_json::json;
 
 /// Whoever walks through the pages with the keys sees one at a time, at once.
 #[test]
 fn pages_change_at_once() {
     let mut rt = app(machine(Hub::Displays), (1040.0, 720.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let seen = |rt: &Runtime<AppState>| -> Vec<(String, f32)> {
         let page = |k: &str| k.starts_with("page-scroll-");
         let all = rt.elements().into_iter().filter(|e| e.key.as_deref().is_some_and(page));
@@ -43,16 +45,13 @@ fn a_page_opened_again_is_there_at_once() {
         rt.elements().iter().filter(|e| !e.exiting && e.label.as_deref() == Some("Reading")).count()
     };
     let mut rt = app(machine(Hub::Windows), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let there = texts(&rt);
     rt.update(|s, _| s.open(Hub::Favorites));
     settle(&mut rt);
-    assert!(!rt.state.metrics.followed(Metric::WindowsGapsIn), "it is still read");
     rt.update(|s, _| s.open(Hub::Windows));
     rt.frame(1.0 / 60.0);
     assert_eq!(blanks(&rt), 0);
-    assert!(rt.state.metrics.is_dated(Metric::WindowsGapsIn));
     settle(&mut rt);
     assert_eq!(texts(&rt), there);
 }
@@ -60,13 +59,11 @@ fn a_page_opened_again_is_there_at_once() {
 /// However it is opened: a press and a shortcut draw the page before the next reading is taken in.
 #[test]
 fn a_page_opened_by_a_press_or_a_key_is_there_at_once() {
-    let points = (0..12).map(|i| [f64::from(i) * 300_000.0, 20.0, 10.0, 60.0]).collect();
-    let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: [(String::new(), points)].into() };
+    let points = (0..12).map(|i| point(i, 20.0, 10.0, 60.0)).collect();
+    let history = recorded(DAY, [("", points)]);
     let mut s = machine(Hub::Monitor);
-    s.metrics.put_history(Metric::CpuUsage, Ok(history));
+    s.feed.put_history("cpu.usage", Ok(history));
     let mut rt = app(s, (1040.0, 1000.0));
-    rt.poll = Some(atmos::live::poll);
-    rt.on_key = Some(atmos::ui::on_key);
     settle(&mut rt);
     let page = |rt: &Runtime<AppState>| {
         let all = rt.elements().into_iter().filter(|e| e.path.contains("page-scroll") && !e.exiting);
@@ -92,9 +89,8 @@ fn a_page_opened_by_a_press_or_a_key_is_there_at_once() {
 #[test]
 fn a_page_is_read_ahead() {
     let mut rt = app(unread(Hub::Home, AppState::default().memory), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
-    let follows = |rt: &Runtime<AppState>| rt.state.metrics.followed(Metric::WindowsGapsIn);
+    let follows = |rt: &Runtime<AppState>| rt.state.feed.standin().near.contains(&"windows".into());
     assert!(!follows(&rt));
     let (x, y) = rt.find("nav-windows").unwrap();
     rt.pointer_move(x, y);
@@ -107,7 +103,6 @@ fn a_page_is_read_ahead() {
 fn a_page_does_not_fade_in() {
     for press_ in [true, false] {
         let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         if press_ {
             let (x, y) = rt.find("nav-displays").unwrap();
@@ -128,5 +123,44 @@ fn a_page_does_not_fade_in() {
         let now = slash(&rt);
         settle(&mut rt);
         assert!((slash(&rt) - now).abs() < 0.6, "{press_}: {now} is not {}", slash(&rt));
+    }
+}
+
+/// What had a placeholder is there as soon as it is read, and so is a row that wasn't there before.
+#[test]
+fn what_is_read_does_not_fade_in() {
+    let display = |name: &str, title: &str| {
+        json!({
+            "name": name, "title": title, "called": title, "on": true, "mode": "1x1@60", "modes": [], "resolutions": [],
+            "rates": [], "scale": 1, "scales": [], "rotation": "0", "rotations": [], "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
+        })
+    };
+    let (first, second) = (display("eDP-1", "Built-in display"), display("DP-1", "Dell"));
+    for frames in [1, 8, 30] {
+        let wait = |rt: &mut Runtime<AppState>, frames: usize| (0..frames).for_each(|_| _ = rt.frame(1.0 / 60.0));
+        let mut rt = app(unknown(Hub::Displays), (1040.0, 900.0));
+        // An app that has been open for a while opens the page.
+        rt.state.open(Hub::Sound);
+        rt.invalidate();
+        wait(&mut rt, 60);
+        rt.state.open(Hub::Displays);
+        rt.invalidate();
+        wait(&mut rt, frames);
+        let seen = |rt: &Runtime<AppState>, title: &str| {
+            let all = rt.elements();
+            let of = all.iter().filter(|e| e.text.as_deref() == Some(title) && e.path.ends_with(" label"));
+            of.map(|e| e.opacity).next().unwrap_or_else(|| panic!("no {title}"))
+        };
+        // The list is made of this, too, and waits for both.
+        rt.state.feed.put("displays.light", Reading { state: State::Ok, ..Reading::default() });
+        rt.state.feed.put("displays.connected", table(json!([first])));
+        wait(&mut rt, 2);
+        assert!(seen(&rt, "Built-in display") > 0.99, "after {frames} frames");
+        wait(&mut rt, 30);
+        rt.state.feed.put("displays.connected", table(json!([first, second])));
+        wait(&mut rt, 2);
+        assert!(seen(&rt, "Built-in display") > 0.99);
+        // Rows make room for a new one at once, so it is there at once too.
+        assert!(seen(&rt, "Dell") > 0.99, "after {frames} frames");
     }
 }

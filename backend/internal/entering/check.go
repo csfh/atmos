@@ -3,15 +3,15 @@ package entering
 import (
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/view"
+	"github.com/csfh/atmos/backend/internal/words"
 )
 
-// Ask is a dialog as a client has it, with what is typed in its fields by name. Into is the argument that a typed
-// number goes in, "value" for a setting; where it is empty what is typed is text. Scale is the slider that is typed for.
+// Ask is a dialog as a client has it, with what is typed in its fields by name. Slide is the slider that a number is
+// typed for, or nil where what is typed is text.
 type Ask struct {
 	Dialog view.Dialog       `json:"dialog"`
 	Does   view.Call         `json:"does"`
-	Into   string            `json:"into,omitempty"`
-	Scale  *view.Scale       `json:"scale,omitempty"`
+	Slide  *view.Slide       `json:"slide,omitempty"`
 	Typed  map[string]string `json:"typed"`
 }
 
@@ -23,7 +23,7 @@ type Result struct {
 	// Hidden are the fields whose value is not shown while it is typed, as the name beside them is a secret.
 	Hidden map[string]bool `json:"hidden,omitempty"`
 	Button string          `json:"button"`
-	// Value is the number that is typed for a slider.
+	// Value is the number that is typed for a slider, also where the slider doesn't go that far.
 	Value *float64 `json:"value,omitempty"`
 	// Same is that all is as it was before, so that there is nothing to do.
 	Same bool       `json:"same,omitempty"`
@@ -44,7 +44,7 @@ func Check(m machine.Machine, ask Ask) Result {
 	out := Result{Fields: map[string]Note{}, Written: map[string]string{}, Hidden: hidden(ask), Button: ask.Dialog.Button}
 	for _, f := range ask.Dialog.Fields {
 		if lacks(f, ask.Typed) {
-			out.Fields[f.Name] = Note{Text: wanted(ask, f), Error: true, Lacks: true}
+			out.Fields[f.Name] = Note{Text: words.Sentence(wanted(ask, f)), Error: true, Lacks: true}
 		}
 	}
 	replaced := replacing(m, ask)

@@ -1,8 +1,7 @@
 //! The menu of a text field.
 
 use super::{can, held, offered, right_click, window};
-use crate::{key, press, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Offered};
+use crate::{Atmosd, an_option, key, press, rect_of, settle, texts, write};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -118,11 +117,10 @@ fn every_field_has_the_menu() {
     let row = |i| json!({"id": format!("row-{i}"), "does": format!("Something {i}"), "keys": "Super + F", "also": []});
     let rows: Vec<_> = (0..40).map(row).collect();
     let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
-    rt.state.metrics.put(Metric::KeysShortcuts, read);
-    let mut zones = rt.state.metrics.get(Metric::SystemTimezone).clone();
-    zones.options = (0..40).map(|i| Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    rt.state.metrics.put(Metric::SystemTimezone, zones);
-    rt.invalidate();
+    rt.state.feed.put("keys.shortcuts", read);
+    let mut zones = rt.state.feed.reading("system.timezone").clone();
+    zones.options = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    rt.state.feed.put("system.timezone", zones);
     settle(&mut rt);
     clipboard.set_text("something 27");
     right_click(&mut rt, "list keys.shortcuts");

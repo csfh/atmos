@@ -1,35 +1,8 @@
 //! What stands in for what is still being read.
 
-use crate::{app, machine, reading, rect_of, remembering, settle, single, texts, unread};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, State, app, machine, reading, rect_of, unknown, unread};
 use atmos::{AppState, Hub};
 use rune::Runtime;
-
-/// What the machine didn't have the last time gets no room in the next window, and one that has come since
-/// is remembered no more.
-#[test]
-fn what_is_missing_is_known_the_next_time() {
-    let mut rt = app(machine(Hub::Power), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
-    let none = Reading { state: State::Unavailable, reason: Some("no battery".into()), ..Reading::default() };
-    rt.update(|s, _| s.metrics.put(Metric::BatteryCharge, none));
-    settle(&mut rt);
-    let memory = rt.state.memory.clone();
-    assert_eq!(memory.missing.get("battery.charge").map(|why| why.reason.as_str()), Some("no battery"));
-
-    let next = remembering(memory);
-    let mut rt = app(AppState { active_hub: Hub::Power, ..next }, (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
-    settle(&mut rt);
-    let said = texts(&rt);
-    assert!(said.iter().any(|t| t == "No battery"), "{:?}", &said[40..]);
-    assert!(!rt.state.metrics.heard(), "nothing was read yet");
-    rt.update(|s, _| {
-        s.metrics.put(Metric::BatteryCharge, single(State::Ok, atmos::metrics::Value::Number(50.0)));
-    });
-    settle(&mut rt);
-    assert!(!rt.state.memory.missing.contains_key("battery.charge"));
-}
 
 /// The preview of the desktop isn't drawn before it is known how windows are laid out.
 #[test]
@@ -43,22 +16,6 @@ fn the_preview_waits_for_what_it_shows() {
     }
 }
 
-/// Without a touchpad its settings are one line, also while the page is read the next time.
-#[test]
-fn a_missing_touchpad_is_known_the_next_time() {
-    let mut s = machine(Hub::Input);
-    s.metrics.put(Metric::InputDevices, reading(State::Ok, []));
-    let mut rt = app(s, (1040.0, 1400.0));
-    rt.poll = Some(atmos::live::poll);
-    settle(&mut rt);
-    let was = rect_of(&rt, "/section-1");
-    let next = AppState { active_hub: Hub::Input, ..remembering(rt.state.memory.clone()) };
-    let mut rt = app(next, (1040.0, 1400.0));
-    rt.poll = Some(atmos::live::poll);
-    settle(&mut rt);
-    assert_eq!(rect_of(&rt, "/section-1"), was);
-}
-
 /// What stands for a list that is being read stays in its card, and apart from each other.
 #[test]
 fn lists_being_read_stay_in_their_cards() {
@@ -66,8 +23,8 @@ fn lists_being_read_stay_in_their_cards() {
     for &hub in Hub::ALL {
         for width in [420.0, 480.0, 1040.0] {
             let mut s = machine(hub);
-            for &metric in Metric::ALL {
-                s.metrics.put(metric, reading(State::Pending, []));
+            for metric in s.feed.metrics(Some(hub)) {
+                s.feed.put(&metric.name, reading(State::Pending, []));
             }
             let all = app(s, (width, 1400.0)).elements();
             // The cards of the displays are laid out in their own way.
@@ -93,7 +50,7 @@ fn lists_being_read_stay_in_their_cards() {
 #[test]
 fn placeholders_do_not_flash() {
     for &hub in Hub::ALL {
-        let mut s = AppState { active_hub: hub, ..AppState::default() };
+        let mut s = unknown(hub);
         s.memory.lists.insert("displays list displays.connected".into(), Default::default());
         let rt = app(s, (1040.0, 3000.0));
         let all = rt.elements();
@@ -109,7 +66,7 @@ fn placeholders_do_not_flash() {
 #[test]
 fn placeholders_are_seen_at_once() {
     for still in [false, true] {
-        let mut rt = app(AppState { active_hub: Hub::Hardware, ..AppState::default() }, (1040.0, 900.0));
+        let mut rt = app(unknown(Hub::Hardware), (1040.0, 900.0));
         rt.reduced_motion = still;
         rt.state.active_hub = Hub::Sound;
         rt.invalidate();
@@ -144,9 +101,9 @@ fn cards_of_displays_keep_their_shape() {
 #[test]
 fn placeholders_have_the_lines_of_their_rows() {
     for low in [0b10, 0b01] {
-        let mut s = AppState { active_hub: Hub::Services, ..AppState::default() };
-        let key = atmos::ui::page::lists(Hub::Services).next().unwrap().0;
-        s.memory.lists.insert(key, atmos::memory::Room { rows: 2, height: 100.0, low });
+        let mut s = unknown(Hub::Services);
+        let key = atmos::memory::room_key(Hub::Services, "list services.user");
+        s.memory.lists.insert(key, atmos::memory::Room { rows: 2, height: 100.0, low, icons: false });
         let all = app(s, (1040.0, 1400.0)).elements();
         for i in 0..2 {
             let row = all.iter().find(|e| e.path.ends_with(&format!(" reading {i}"))).unwrap();

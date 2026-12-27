@@ -1,8 +1,7 @@
 //! Searching a menu.
 
 use super::choices;
-use crate::{app, asked, key, machine, press, rect_of, settle, spoken, text_size, texts, write};
-use atmos::metrics::{Metric, Value};
+use crate::{Atmosd, an_option, app, asked, key, machine, press, rect_of, settle, spoken, text_size, texts, write};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -11,10 +10,10 @@ use serde_json::json;
 #[test]
 fn a_menu_opens_is_searched_and_chooses() {
     let mut s = machine(Hub::System);
-    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    zones.values = [(String::new(), Value::Text("Zone/3".into()))].into();
-    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut zones = s.feed.reading("system.timezone").clone();
+    zones.options = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    zones.values = [(String::new(), json!("Zone/3"))].into();
+    s.feed.put("system.timezone", zones);
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "system.timezone-trigger");
     assert!(matches!(&rt.state.overlay, Some(Overlay::Menu(key)) if key == "system.timezone"));
@@ -22,21 +21,21 @@ fn a_menu_opens_is_searched_and_chooses() {
     assert!(rt.find("option-Zone∕3").is_none());
     press(&mut rt, "option-Zone∕27");
     assert!(rt.state.overlay.is_none());
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "system.timezone", "value": "Zone/27"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "system.timezone", "value": "Zone/27"}));
 
     press(&mut rt, "system.timezone-trigger");
     key(&mut rt, Key::Escape);
     settle(&mut rt);
-    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty());
 }
 
 /// So do the options of a menu that is searched.
 #[test]
 fn a_menu_shows_what_was_found() {
     let mut s = machine(Hub::System);
-    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut zones = s.feed.reading("system.timezone").clone();
+    zones.options = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    s.feed.put("system.timezone", zones);
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "system.timezone-trigger");
     settle(&mut rt);
@@ -64,11 +63,10 @@ fn a_menu_shows_what_was_found() {
 fn a_searched_menu_is_worked_from_the_keyboard() {
     let open = || {
         let mut s = machine(Hub::System);
-        let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-        zones.options =
-            (0..400).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-        zones.values = [(String::new(), Value::Text("Zone/303".into()))].into();
-        s.metrics.put(Metric::SystemTimezone, zones);
+        let mut zones = s.feed.reading("system.timezone").clone();
+        zones.options = (0..400).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+        zones.values = [(String::new(), json!("Zone/303"))].into();
+        s.feed.put("system.timezone", zones);
         let mut rt = app(s, (1040.0, 1200.0));
         press(&mut rt, "system.timezone-trigger");
         rt
@@ -89,7 +87,7 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     assert!((8..100).contains(&built), "{built} options are built");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "Enter changed the time zone");
+    assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty(), "Enter changed the time zone");
 
     // How far down it is shows at its edge, where the list is dragged. The keyboard stays in the search.
     let mut rt = open();
@@ -115,7 +113,7 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     settle(&mut rt);
     assert!(in_view(&rt, "option-Zone∕329") && typing(&rt));
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt), chosen("Zone/329"));
+    assert_eq!(asked(&rt), chosen("Zone/329"));
 
     // Options that scroll by under a pointer at rest don't take the highlight.
     let mut rt = open();
@@ -136,7 +134,7 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     assert!(in_view(&rt, "option-Zone∕279"));
     (0..40).for_each(|_| key(&mut rt, Key::Up));
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt), chosen("Zone/27"));
+    assert_eq!(asked(&rt), chosen("Zone/27"));
 
     // The pointer moves the same highlight, and the keyboard stays in the field.
     let mut rt = open();
@@ -147,7 +145,7 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     assert!(typing(&rt), "the pointer took the keyboard from the field");
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt), chosen("Zone/306"));
+    assert_eq!(asked(&rt), chosen("Zone/306"));
 }
 
 /// The keys for the ends lead to the first and the last option of a searched menu, and words are
@@ -168,24 +166,24 @@ fn a_searched_menu_has_ends_and_finds_words() {
         let ([_, top, _, tall], [_, y, _, h]) = (rect_of(&rt, "/listbox"), rect_of(&rt, &format!("/option-{want}")));
         assert!(y >= top && y + h <= top + tall, "{want} is out of view");
         key(&mut rt, Key::Enter);
-        assert_eq!(asked(&mut rt)["value"], want);
+        assert_eq!(asked(&rt)["value"], want);
     }
     let mut rt = open();
     write(&mut rt, "copen  eur");
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt)["value"], "Europe/Copenhagen");
+    assert_eq!(asked(&rt)["value"], "Europe/Copenhagen");
     // With a slip of the finger, too.
     let mut rt = open();
     write(&mut rt, "copenahgen");
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt)["value"], "Europe/Copenhagen");
+    assert_eq!(asked(&rt)["value"], "Europe/Copenhagen");
     // Nothing found: it says so, and Enter chooses nothing.
     let mut rt = open();
     write(&mut rt, "mars");
     assert!(texts(&rt).contains(&"Nothing matches “mars”".into()));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.overlay.is_some() && rt.state.feed.requests().is_empty());
 }
 
 /// A letter opens the menu that has the focus where it leads. What follows goes on with the word, and
@@ -201,7 +199,6 @@ fn a_menu_opens_where_typing_leads() {
     };
     let on_trigger = |names: &[String], now: &str| {
         let mut rt = app(choices(names, now), (1040.0, 1200.0));
-        rt.on_key = Some(atmos::ui::on_key);
         while at(&rt) != trigger {
             key(&mut rt, Key::Tab);
         }
@@ -220,10 +217,10 @@ fn a_menu_opens_where_typing_leads() {
         settle(&mut rt);
         assert_eq!(at(&rt), format!("option-{to}"), "{typed}");
         assert_eq!(lit(&rt), [format!("option-{to}")], "{typed}");
-        assert!(rt.state.metrics.unsent.is_empty(), "{typed} chose it");
+        assert!(rt.state.feed.requests().is_empty(), "{typed} chose it");
         key(&mut rt, Key::Enter);
         settle(&mut rt);
-        assert_eq!(asked(&mut rt)["value"], to);
+        assert_eq!(asked(&rt)["value"], to);
         assert_eq!(at(&rt), trigger, "{typed}: the focus is lost");
     }
     // The arrows go on from there.
@@ -251,7 +248,7 @@ fn a_menu_opens_where_typing_leads() {
     settle(&mut rt);
     assert_eq!(rt.state.typed("menu-find"), "ha");
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt)["value"], "Harbour");
+    assert_eq!(asked(&rt)["value"], "Harbour");
 }
 
 /// Letters also lead to a word further on in a name, however the menu was opened. A space among them is a part of
@@ -275,7 +272,6 @@ fn typing_finds_a_word_within_a_name() {
             ("goo", "Google Chrome"),
         ] {
             let mut rt = app(choices(&names, "Brave"), (1040.0, 1200.0));
-            rt.on_key = Some(atmos::ui::on_key);
             if by_mouse {
                 press(&mut rt, "system.timezone-trigger");
             } else {
@@ -288,9 +284,9 @@ fn typing_finds_a_word_within_a_name() {
             }
             settle(&mut rt);
             assert_eq!(at(&rt), format!("option-{to}"), "{typed}, by mouse: {by_mouse}");
-            assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some(), "{typed} chose it");
+            assert!(rt.state.feed.requests().is_empty() && rt.state.overlay.is_some(), "{typed} chose it");
             key(&mut rt, Key::Enter);
-            assert_eq!(asked(&mut rt)["value"], to);
+            assert_eq!(asked(&rt)["value"], to);
         }
     }
     // Nothing has a word like that.
@@ -308,20 +304,19 @@ fn typing_finds_a_word_within_a_name() {
 /// A menu that is searched says what is searched, after its setting.
 #[test]
 fn the_search_of_a_menu_says_what_it_finds() {
-    use atmos::metrics::Offered;
     for (hub, metric, said) in [
-        (Hub::System, Metric::SystemTimezone, "Search time zones"),
-        (Hub::System, Metric::SystemLanguage, "Search languages"),
-        (Hub::System, Metric::SystemFormats, "Search date and number formats"),
-        (Hub::Appearance, Metric::AppearanceFont, "Search fonts"),
-        (Hub::Input, Metric::InputLayout, "Search keyboard layouts"),
+        (Hub::System, "system.timezone", "Search time zones"),
+        (Hub::System, "system.language", "Search languages"),
+        (Hub::System, "system.formats", "Search date and number formats"),
+        (Hub::Appearance, "appearance.font", "Search fonts"),
+        (Hub::Input, "input.layout", "Search keyboard layouts"),
     ] {
         let mut s = machine(hub);
-        let mut now = s.metrics.get(metric).clone();
-        now.options = (0..30).map(|i| Offered::new(format!("o{i}"), format!("{i}"))).collect();
-        s.metrics.put(metric, now);
+        let mut now = s.feed.reading(metric).clone();
+        now.options = (0..30).map(|i| an_option(format!("o{i}"), format!("{i}"))).collect();
+        s.feed.put(metric, now);
         let mut rt = app(s, (560.0, 2400.0));
-        press(&mut rt, &format!("{}-trigger", metric.name()));
+        press(&mut rt, &format!("{metric}-trigger"));
         settle(&mut rt);
         assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == said), "no {said}");
         // On one line, also where the options are narrow.
@@ -330,7 +325,7 @@ fn the_search_of_a_menu_says_what_it_finds() {
         assert!(needs <= room, "{said} has {room} of {needs}");
         // On a wide page none is wider than its button for that.
         let rt = app(rt.state, (1040.0, 2400.0));
-        let [button, menu] = ["trigger", "menu"].map(|of| rect_of(&rt, &format!("/{}-{of}", metric.name())));
+        let [button, menu] = ["trigger", "menu"].map(|of| rect_of(&rt, &format!("/{metric}-{of}")));
         assert_eq!((menu[0], menu[2]), (button[0], button[2]), "{said}");
     }
 }
@@ -370,18 +365,15 @@ fn the_search_of_a_menu_lines_up_with_its_options() {
 /// An option that is found by another name than its own has that beside it, in the room that its own leaves.
 #[test]
 fn a_menu_tells_by_which_name_an_option_was_found() {
-    use atmos::metrics::Offered;
     let mut s = machine(Hub::System);
-    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-    let mut all: Vec<_> = (0..40).map(|i| Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    let zone = |name: &str, also: &str| Offered {
-        also: also.split(", ").map(Into::into).collect(),
-        ..Offered::new(name, name)
-    };
+    let mut zones = s.feed.reading("system.timezone").clone();
+    let mut all: Vec<_> = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    let zone =
+        |name: &str, also: &str| json!({"value": name, "label": name, "also": also.split(", ").collect::<Vec<_>>()});
     all.push(zone("Kolkata, India", "Asia/Kolkata, Mumbai, Delhi"));
     all.push(zone("A zone with a name as long as the menu that it is in, so that nothing else fits", "Mumbai"));
     zones.options = all;
-    s.metrics.put(Metric::SystemTimezone, zones);
+    s.feed.put("system.timezone", zones);
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "system.timezone-trigger");
     write(&mut rt, "mumb");

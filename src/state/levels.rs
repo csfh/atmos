@@ -1,6 +1,6 @@
 //! Levels: sliders, and what they are being moved to.
 
-use atmos_metrics::view::{Pick, Slide};
+use atmos_protocol::view::{Pick, Slide};
 
 use super::{AppState, safe};
 

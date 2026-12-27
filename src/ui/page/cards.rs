@@ -5,10 +5,10 @@ use std::rc::Rc;
 use rune::El;
 
 use super::entry::{Beside, entry_rows};
-use super::lists::{Shown, entries};
+use super::lists::{Shown, entries, remark_row};
 use crate::feed::Item;
 use crate::state::safe;
-use crate::ui::kit::{Ui, note_row, rows, skeleton_cards};
+use crate::ui::kit::{Ui, rows, skeleton_cards};
 
 pub(super) fn cards(u: &Ui, item: &Rc<Item>) -> Vec<El> {
     let had = u.s.memory.room(u.s.active_hub, &item.key);
@@ -20,7 +20,7 @@ pub(super) fn cards(u: &Ui, item: &Rc<Item>) -> Vec<El> {
         let all = entries(u, item).into_iter().enumerate();
         return all.map(|(i, row)| rows(u.p, vec![row]).key(format!("unread-{i}"))).collect();
     }
-    let remark = (!item.remark.is_empty()).then(|| note_row(u.p, &safe(&item.key), &item.remark));
+    let remark = remark_row(u, item);
     let beside = Beside::of(u.p, &item.rows);
     let all: Vec<_> = item.rows.iter().map(Shown::row).collect();
     let card = |i: usize| {

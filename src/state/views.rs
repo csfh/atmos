@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use atmos_metrics::view::{Call, Kept, Pick};
+use atmos_protocol::view::{Call, Kept, Pick};
 
 use super::AppState;
 
@@ -33,12 +33,10 @@ impl AppState {
         }
         if read.orders != self.views_read.orders {
             self.views.orders.clone_from(&read.orders);
-        }
-        self.views_read = read;
-        if self.views.orders != before.orders {
             // The places that were kept are those of the order before.
             self.still.steady.clear();
         }
+        self.views_read = read;
         self.views != before
     }
 
@@ -67,7 +65,7 @@ impl AppState {
         self.views.orders.get(table(list)).map_or(0, |order| (*order).try_into().unwrap_or(0))
     }
 
-    /// Puts a list in one of its orders.
+    /// Has a list be put in one of its orders.
     pub fn turn(&mut self, list: &str, order: usize) {
         let orders = &mut self.views.orders;
         orders.remove(table(list));
@@ -76,9 +74,6 @@ impl AppState {
         }
         let all: Vec<_> = orders.iter().map(|(table, order)| format!("{table} {order}")).collect();
         self.run(&Call::set(ORDERS, all.join(", ")));
-        // The places that were kept are those of the order before.
-        self.still.steady.clear();
-        self.hold_rows();
     }
 }
 

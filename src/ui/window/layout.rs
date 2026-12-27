@@ -1,6 +1,6 @@
 //! How the window is laid out for its size.
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::tok::space;
 use rune::{Curve, Cx, El};
 

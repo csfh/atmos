@@ -12,6 +12,8 @@ impl AppState {
         }
         match &over.work {
             Work::Failed(why, about) => {
+                // Its row on the page would say so as well.
+                self.feed.forget(&over.call.key);
                 self.refuse(why.clone(), about.as_deref());
                 true
             }

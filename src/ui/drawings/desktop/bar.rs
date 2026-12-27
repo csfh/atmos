@@ -1,6 +1,6 @@
 //! The bar of the small desktop.
 
-use atmos_metrics::view::Sign;
+use atmos_protocol::view::Sign;
 use rune::tok::space;
 use rune::{Color, El, col, el, row};
 
@@ -33,7 +33,9 @@ fn on_it(look: &Look, clear: bool) -> Vec<El> {
     let Some([begin, middle, end]) = &look.of.bar else { return workspaces(look, clear) };
     let part = |key: &'static str, signs: &[Sign]| {
         let part = if upright { col().w_full().items_center() } else { row().h_full().center_y() };
-        part.key(key).gap(space::S1).children(signs.iter().flat_map(|sign| marks(look, sign, clear)).collect::<Vec<_>>())
+        part.key(key)
+            .gap(space::S1)
+            .children(signs.iter().flat_map(|sign| marks(look, sign, clear)).collect::<Vec<_>>())
     };
     // The others share what is left alike, so that the middle one is in the middle.
     let side = |part: El| if upright { part.h(0.0).grow(1.0) } else { part.w(0.0).grow(1.0) };

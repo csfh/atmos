@@ -8,6 +8,7 @@ mod long;
 mod looked;
 mod nothing;
 mod reading;
+mod remark;
 mod rooms;
 mod search;
 
@@ -24,6 +25,7 @@ pub(super) use gathered::Shown;
 pub(super) use heir::heir;
 pub(super) use looked::looked_at;
 pub(super) use nothing::unfilled;
+pub(super) use remark::remark_row;
 
 use super::entry::{Beside, entry_rows};
 use crate::feed::Item;
@@ -48,8 +50,8 @@ pub(super) fn entries(u: &Ui, item: &Rc<Item>) -> Vec<El> {
     }
     let all = s.steadied(item);
     let mut out = Vec::new();
-    if !item.remark.is_empty() {
-        out.push(note_row(p, &safe(key), &item.remark));
+    if let Some(remark) = remark_row(u, item) {
+        out.push(remark);
     } else if all.is_empty() {
         let row = if list.well { good_row } else { note_row };
         out.push(row(p, &safe(key), &list.none));

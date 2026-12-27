@@ -68,7 +68,7 @@ var also = []struct{ key, also string }{
 	{"list hardware.graphics", "gpu card nvidia amd intel"},
 	{"list accounts.groups", "membership member permissions rights access"},
 	// Look
-	{"wallpapers", "background picture image remove delete"},
+	{"draw wallpapers", "background picture image remove delete"},
 	{"appearance.add_icon_set", "install download git icons"},
 	{"appearance.browse_themes", "website find more"},
 	{"appearance.add_theme", "install download git themes"},
@@ -87,7 +87,7 @@ var also = []struct{ key, also string }{
 	{"list displays.connected Refresh rate", "screen monitor hz hertz frequency 60hz 120hz 144hz 165hz 240hz flicker flickering stutter stuttering fps tearing choppy"},
 	{"list displays.connected Scale", "screen monitor scaling hidpi dpi fractional zoom tiny small bigger everything blurry"},
 	{"list displays.connected Rotation", "screen monitor rotate orientation portrait landscape turn upside down"},
-	{"icon-sets", "icon theme"},
+	{"draw icon-sets", "icon theme"},
 	{"bar.background", "transparent transparency opacity"},
 	{"windows.corners", "rounded radius"},
 	{"windows.layout", "layout floating split snap"},
@@ -100,8 +100,8 @@ var also = []struct{ key, also string }{
 	{"windows.inactive_opacity", "transparency transparent"},
 	{"notifications.do_not_disturb", "dnd silence mute focus no not showing missing popups"},
 	{"notifications.show_recent", "history missed old past earlier"},
-	{"appearance.accent", "color colour highlight gtk"},
-	{"themes", "palette colour light dark themes color scheme remove delete"},
+	{"draw accents", "color colour highlight gtk"},
+	{"draw themes", "palette colour light dark themes color scheme remove delete"},
 	// Input
 	{"input.sensitivity", "mouse pointer cursor fast slow sensitivity sensitive faster slower"},
 	{"input.left_handed", "right click"},

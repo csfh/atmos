@@ -1,7 +1,9 @@
 //! Power, hibernation and restarts.
 
-use crate::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts};
-use atmos::metrics::{Absence, Metric, Reading, State, Value};
+use crate::{
+    Atmosd, Reading, State, app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts, value,
+    without,
+};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -12,21 +14,22 @@ use serde_json::json;
 fn a_needed_restart_is_one_press_and_an_answer_away() {
     let mut s = machine(Hub::System);
     let mut rt = app(s, (1040.0, 2000.0));
-    let has = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/power.restart button"));
+    let has =
+        |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/system.restart_needed button 0"));
     assert!(has(&rt));
-    press(&mut rt, "power.restart button");
+    press(&mut rt, "system.restart_needed button 0");
     settle(&mut rt);
     match &rt.state.overlay {
         Some(Overlay::Dialog(dialog)) => {
-            assert_eq!((dialog.title.as_str(), dialog.button.as_str()), ("Restart the machine?", "Restart"));
-            assert!(dialog.danger && dialog.body.contains("saved"), "{}", dialog.body);
+            assert_eq!((dialog.asks.title.as_str(), dialog.asks.button.as_str()), ("Restart the machine?", "Restart"));
+            assert!(dialog.asks.danger && dialog.asks.body.contains("saved"), "{}", dialog.asks.body);
         }
         other => panic!("{other:?}"),
     }
-    assert!(rt.state.metrics.work("power.restart").is_none(), "it asks first");
+    assert!(rt.state.feed.work("power.restart").is_none(), "it asks first");
 
     s = machine(Hub::System);
-    s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
+    s.feed.put("system.restart_needed", value("No"));
     assert!(!has(&app(s, (1040.0, 2000.0))));
 }
 
@@ -51,10 +54,11 @@ fn a_needed_restart_has_a_button() {
     for width in [480.0, 1040.0] {
         let open = |why: &str| {
             let mut s = machine(Hub::System);
-            s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text(why.into())));
+            s.feed.put("system.restart_needed", value(why));
             app(s, (width, 2000.0))
         };
-        let button = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/power.restart button"));
+        let button =
+            |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.ends_with("/system.restart_needed button 0"));
         assert!(!button(&open("No")));
         for said in ["Kernel updated", "Hyprland updated", "Omarchy asks for it"] {
             let rt = open(said);
@@ -67,42 +71,35 @@ fn a_needed_restart_has_a_button() {
     }
 }
 
-/// With a battery there are two power profiles, and Omarchy changes from one to the other. Until the battery is
-/// read, it is as it was the last time.
+/// With a battery there are two power profiles, and Omarchy changes from one to the other.
 #[test]
-fn a_laptop_remembers_two_power_profiles() {
-    let said = |state: State, missing: bool| {
+fn a_laptop_has_two_power_profiles() {
+    let said = |battery: Reading| {
         let mut s = machine(Hub::Power);
-        let known = single(state, Value::Number(80.0));
-        s.metrics.put(Metric::BatteryCharge, known);
-        s.memory.missing.clear();
-        if missing {
-            s.memory.missing.insert(Metric::BatteryCharge.name().into(), Absence::of("battery"));
-        }
+        s.feed.put("battery.charge", battery);
         let said = texts(&app(s, (1040.0, 2000.0)));
         let told = |words: &str| said.iter().any(|t| plain(t) == words);
         let two = told("Remembered separately for battery and wall power.");
         assert_ne!(two, told("Balances speed and power use."), "{said:?}");
         two
     };
-    assert!(said(State::Ok, false) && said(State::Stale, false));
-    assert!(!said(State::Unavailable, false) && !said(State::Pending, true));
+    assert!(said(value(80.0)) && said(single(State::Stale, 80.0)) && !said(without("battery")));
 }
 
 /// What a machine can't do is told in the row of its button, which can't be pressed then.
 #[test]
 fn a_machine_that_cannot_hibernate_says_why() {
     let mut s = machine(Hub::Power);
-    for metric in [Metric::PowerHibernation, Metric::PowerFirmwareSettings] {
-        s.metrics.put(metric, single(State::Ok, Value::Text("Available".into())));
+    for metric in ["power.hibernation", "power.firmware_settings"] {
+        s.feed.put(metric, value("Available"));
     }
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "power.hibernate button");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "power.hibernate", "value": {}}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "power.hibernate"}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     // That one closes everything, and asks first.
     press(&mut rt, "power.firmware button");
-    assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
+    assert!(rt.state.feed.requests().is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
 
     for (reason, told) in [
         ("the kernel doesn't allow hibernation", "The kernel doesn't allow hibernation."),
@@ -111,12 +108,12 @@ fn a_machine_that_cannot_hibernate_says_why() {
     ] {
         let mut s = machine(Hub::Power);
         let none = |reason: &str| Reading { reason: Some(reason.into()), ..reading(State::Unavailable, []) };
-        s.metrics.put(Metric::PowerHibernation, none(reason));
+        s.feed.put("power.hibernation", none(reason));
         let sleeps = reason.ends_with("hibernation");
         if !sleeps {
-            s.metrics.put(Metric::IdleSuspend, none(reason));
+            s.feed.put("idle.suspend", none(reason));
         }
-        s.metrics.put(Metric::PowerFirmwareSettings, none("no UEFI firmware"));
+        s.feed.put("power.firmware_settings", none("no UEFI firmware"));
         let mut rt = app(s, (1040.0, 1200.0));
         let said: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
         for line in [told, "Needs a machine with UEFI firmware."] {
@@ -128,7 +125,7 @@ fn a_machine_that_cannot_hibernate_says_why() {
         for button in ["power.hibernate button", "power.firmware button"].into_iter().chain(suspend) {
             press(&mut rt, button);
         }
-        assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_none());
+        assert!(rt.state.feed.requests().is_empty() && rt.state.overlay.is_none());
     }
 
     // Where it only has to be set up, that is what its button does.
@@ -139,12 +136,12 @@ fn a_machine_that_cannot_hibernate_says_why() {
             "state": "unavailable", "reason": "hibernation is not set up", "lacks": "hibernation",
             "mend": {"name": "power.set_up_hibernation"},
         });
-        s.metrics.put(Metric::PowerHibernation, serde_json::from_value(none).unwrap());
+        s.feed.put("power.hibernation", serde_json::from_value(none).unwrap());
         let mut rt = app(s, (width, 1200.0));
         assert!(texts(&rt).contains(&"Set up".into()));
         assert_eq!(rect_of(&rt, "/power.shut_down")[1], high, "what is below it moved at {width}");
         press(&mut rt, "power.hibernate button");
-        assert_eq!(asked(&mut rt)["key"], "power.set_up_hibernation");
+        assert_eq!(asked(&rt)["key"], "power.set_up_hibernation");
     }
 }
 
@@ -154,15 +151,15 @@ fn a_machine_that_cannot_hibernate_says_why() {
 fn the_space_of_hibernation_can_be_had_back() {
     for (takes, button) in [("134 GB", true), ("Not in use", true), ("None", false)] {
         let mut s = machine(Hub::Power);
-        s.metrics.put(Metric::PowerHibernationSpace, single(State::Ok, Value::Text(takes.into())));
+        s.feed.put("power.hibernation_space", value(takes));
         let mut rt = app(s, (560.0, 1400.0));
         assert!(texts(&rt).contains(&takes.into()), "{takes}: {:?}", texts(&rt));
-        assert_eq!(rt.find("power.remove_hibernation button").is_some(), button, "{takes}");
+        assert_eq!(rt.find("power.hibernation_space button 0").is_some(), button, "{takes}");
         if button {
-            press(&mut rt, "power.remove_hibernation button");
-            assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
+            press(&mut rt, "power.hibernation_space button 0");
+            assert!(rt.state.feed.requests().is_empty(), "it asks first");
             press(&mut rt, "dialog-accept");
-            assert_eq!(asked(&mut rt)["key"], "power.remove_hibernation");
+            assert_eq!(asked(&rt)["key"], "power.remove_hibernation");
         }
     }
 }

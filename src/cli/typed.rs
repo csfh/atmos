@@ -2,7 +2,7 @@
 
 use std::io::{IsTerminal, Write};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use super::Atmosd;
@@ -23,7 +23,7 @@ struct Printed {
 /// Passes on a command. What asks first goes ahead at once if somebody was `sure` already.
 pub(super) fn pass_on(words: &[&str], sure: bool) -> Result<(), String> {
     let mut atmosd = Atmosd::running()?;
-    let told = ask(&mut atmosd, json!(words))?;
+    let told = ask(&mut atmosd, words)?;
     if told.then.is_empty() {
         return Ok(());
     }
@@ -31,11 +31,11 @@ pub(super) fn pass_on(words: &[&str], sure: bool) -> Result<(), String> {
         say!("Nothing was changed.");
         return Ok(());
     }
-    ask(&mut atmosd, json!(told.then)).map(drop)
+    ask(&mut atmosd, &told.then).map(drop)
 }
 
 /// Prints what atmosd answers to these words.
-fn ask(atmosd: &mut Atmosd, words: serde_json::Value) -> Result<Printed, String> {
+fn ask(atmosd: &mut Atmosd, words: &[impl Serialize]) -> Result<Printed, String> {
     let answer = atmosd.ask(json!({"op": "typed", "names": words}))?;
     let printed: Printed = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     for line in printed.lines.iter().flatten() {

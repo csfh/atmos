@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use atmos_metrics::view::Kind;
+use atmos_protocol::view::Kind;
 
 use super::{AppState, safe};
 use crate::feed::Item;
@@ -27,7 +27,7 @@ pub struct Long {
 impl AppState {
     /// The lists of the open page.
     pub fn lists(&self) -> impl Iterator<Item = &Rc<Item>> {
-        self.feed.page().into_iter().flat_map(|page| page.items()).filter(|item| item.kind == Kind::List)
+        self.feed.items().filter(|item| item.kind == Kind::List)
     }
 
     /// Those that are long enough to be searched, by key.

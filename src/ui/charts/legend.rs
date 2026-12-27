@@ -1,6 +1,6 @@
 //! The names of the lines of a chart, with their values for now.
 
-use atmos_metrics::view::Kind;
+use atmos_protocol::view::Kind;
 use rune::tok::space;
 use rune::{El, col, el, row, text};
 
@@ -14,13 +14,16 @@ use crate::ui::kit::skeleton_line;
 /// Room for `AMD Radeon RX 6900 XT hot spot 48 °C` and its dot.
 const COLUMN: f32 = 250.0;
 
+/// No chart has more lines than this.
+const MOST: usize = 4;
+
 impl Chart<'_> {
-    /// None where there is only one line. While they are read there is room for as many as the last time.
+    /// None where there is only one line. While they are read there is room for as many as there will be.
     pub(super) fn legend(&self) -> Option<El> {
         let columns = self.columns();
         let legend = col().key("legend").w_full().gap(space::S1);
         if self.is_reading() {
-            let names = self.u.s.memory.room(self.u.s.active_hub, &self.item.key).map_or(0, |room| room.rows);
+            let names = self.expected();
             let line = |i| skeleton_line(self.u.p, &format!("line-{i}"), type_::HINT, 200.0);
             return (names > 0).then(|| legend.a11y_hidden().children((0..names.div_ceil(columns)).map(line)));
         }
@@ -35,6 +38,12 @@ impl Chart<'_> {
         let rows = (0..names.len() / columns)
             .map(|i| row().key(format!("row-{i}")).w_full().gap(space::S3).children(names.by_ref().take(columns)));
         Some(legend.children(rows.collect::<Vec<_>>()))
+    }
+
+    /// How many names there will be: as many as the last time, or else as many as have a value now.
+    fn expected(&self) -> usize {
+        let last = self.u.s.memory.room(self.u.s.active_hub, &self.item.key).map(|room| room.rows);
+        last.unwrap_or(if self.now.len() > 1 { self.now.len().min(MOST) } else { 0 })
     }
 
     /// Names start below each other, in two columns where the longest fit into them.
@@ -61,7 +70,7 @@ impl Chart<'_> {
 /// The room of the legends on the open page, in names, and what they are remembered by. A chart that isn't read yet has
 /// none.
 pub fn legends(s: &AppState) -> Vec<(String, Room)> {
-    let charts = s.feed.page().into_iter().flat_map(|page| page.items()).filter(|item| item.kind == Kind::Chart);
+    let charts = s.feed.items().filter(|item| item.kind == Kind::Chart);
     let legend = |lines: usize| Room { rows: if lines > 1 { lines } else { 0 }, ..Room::default() };
     let room = charts.filter_map(|item| {
         let plot = s.feed.chart(&item.metric)?;

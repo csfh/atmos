@@ -1,14 +1,14 @@
 //! Notifications.
 
+use atmos::feed::Lost;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, focused_key, key, long_reason, machine, on_trial, plain, press, reading, rect_of, settle,
-    spoken, text_size, texts,
+    Atmosd, Reading, SMALL, State, announced, app, call, failure, focused_key, key, long_reason, machine, on_trial,
+    plain, press, reading, rect_of, settle, spoken, text_size, texts,
 };
-use atmos::metrics::{Metric, Reading, State};
-use atmos::state::Toast;
+
 use atmos::{AppState, Hub};
 
 /// What finishes on its page is told there. What finishes after its page was left is told in a
@@ -18,7 +18,6 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     const SPEED: u32 = 1_000_001;
     let start = |leave: bool| {
         let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
-        rt.poll = Some(atmos::live::poll);
         press(&mut rt, "network.speed_test button");
         if leave {
             press(&mut rt, "nav-sound");
@@ -26,7 +25,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         rt
     };
     let reply = |rt: &mut Runtime<AppState>, reply: Result<&str, &str>| {
-        rt.state.metrics.answer(SPEED, reply.map(Into::into).map_err(Into::into));
+        rt.state.feed.answer(SPEED, reply.map(Into::into).map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };
@@ -138,20 +137,20 @@ fn a_toast_leads_to_its_row() {
     };
     for state in ["running", "failed"] {
         let mut s = machine(Hub::Services);
-        s.metrics.put(Metric::ServicesUser, table("running"));
+        s.feed.put("services.user", table("running"));
         let mut rt = app(s, (1040.0, 800.0));
-        rt.poll = Some(atmos::live::poll);
-        let restart = atmos::metrics::Call::new(atmos::metrics::Action::ServicesRestart);
-        rt.state.run(&restart.with("name", "unit097.service").with("user", true));
+        rt.state.run(&call(
+            "services.restart",
+            "unit097.service of the user",
+            json!({"name": "unit097.service", "user": true}),
+        ));
         rt.state.open(Hub::Sound);
-        rt.state.metrics.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
         settle(&mut rt);
         press(&mut rt, "toast-show");
         assert_eq!(rt.state.active_hub, Hub::Services);
-        assert_eq!(rt.state.arrival.sought, None, "it isn't read yet");
-        rt.state.metrics.put(Metric::ServicesUser, table(state));
-        rt.state.metrics.put(Metric::ServicesSystem, table("running"));
+        rt.state.feed.put("services.user", table(state));
+        rt.state.feed.put("services.system", table("running"));
         settle(&mut rt);
         assert_eq!(rt.state.arrival.sought.as_deref(), Some("list services.user unit097.service"));
         let [_, y, _, h] = rect_of(&rt, "/list services.user unit097.service");
@@ -173,10 +172,9 @@ fn a_toast_uses_all_of_its_width() {
     for (width, size) in [(1040.0, 12.0), (560.0, 12.0), (560.0, 16.0)] {
         let mut s = machine(Hub::Home);
         text_size(&mut s, size);
-        let toast = |key: &str, hub, text: String| Toast { key: key.into(), hub, text, failed: true, until: None };
         s.toasts.all = vec![
-            toast("network.dns", Hub::Network, long_reason()),
-            toast("input.touchpad_natural_scroll", Hub::Input, "Omarchy was busy with another theme".into()),
+            failure("network.dns", Hub::Network, &long_reason()),
+            failure("input.touchpad_natural_scroll", Hub::Input, "Omarchy was busy with another theme"),
         ];
         let mut rt = app(s, (width, 720.0));
         for name in ["network.dns", "input.touchpad_natural_scroll"] {
@@ -205,9 +203,9 @@ fn a_toast_uses_all_of_its_width() {
 #[test]
 fn long_toasts_leave_room_for_each_other() {
     let reason =
-        format!("couldn't write /home/user/{}report.txt: no space left on device", "a-long-folder/".repeat(12));
+        format!("Couldn't write /home/user/{}report.txt: no space left on device.", "a-long-folder/".repeat(12));
     let mut s = machine(Hub::Home);
-    let toast = |key: &str, hub| Toast { key: key.into(), hub, text: reason.clone(), failed: true, until: None };
+    let toast = |key: &str, hub| failure(key, hub, &reason);
     s.toasts.all = vec![
         toast("diagnostics.save", Hub::Diagnostics),
         toast("network.speed_test", Hub::Network),
@@ -237,7 +235,7 @@ fn toasts_stay_on_the_page_in_a_small_window() {
             if trial {
                 on_trial(&mut s);
             }
-            let toast = |key: &str, hub| Toast { key: key.into(), hub, text: long_reason(), failed: true, until: None };
+            let toast = |key: &str, hub| failure(key, hub, &long_reason());
             s.toasts.all = vec![
                 toast("diagnostics.save", Hub::Diagnostics),
                 toast("network.speed_test", Hub::Network),
@@ -275,11 +273,9 @@ fn toasts_stay_on_the_page_in_a_small_window() {
 #[test]
 fn an_announcement_is_told_once() {
     let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "network.speed_test button");
     press(&mut rt, "nav-sound");
-    rt.state.metrics.answer(1_000_001, Err("no connection".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("no connection".into()));
     settle(&mut rt);
     assert_eq!(announced(&rt), ["Speed test: No connection."]);
     let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
@@ -288,24 +284,24 @@ fn an_announcement_is_told_once() {
     }
 
     let mut rt = app(machine(Hub::Sound), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
-    rt.state.metrics.lose(Some("run `just build` and see"));
+    rt.state.feed.lose(Lost::Stopped);
     rt.invalidate();
     (0..240).for_each(|_| _ = rt.frame(1.0 / 60.0));
     let told = announced(&rt);
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].starts_with("Not connected to the Atmos service. Run just build and see. Until"));
+    assert!(told[0].starts_with("Not connected to the Atmos service. It stopped. Until"));
 }
 
 /// What looks the same afterwards says in its row that it was done. Once the row is gone, no toast says so.
 #[test]
 fn a_button_that_changes_nothing_in_sight_says_that_it_did() {
-    use atmos::metrics::{Action, Call};
     let mut rt = app(machine(Hub::Services), (1040.0, 1400.0));
-    rt.poll = Some(atmos::live::poll);
-    rt.state.run(&Call::new(Action::ServicesRestart).with("name", "usr-ok.service").with("user", true));
-    rt.state.metrics.answer(1_000_001, Ok("The service restarted.".into()));
-    rt.invalidate();
+    rt.state.run(&call(
+        "services.restart",
+        "usr-ok.service of the user",
+        json!({"name": "usr-ok.service", "user": true}),
+    ));
+    rt.state.feed.answer(1_000_001, Ok("The service restarted.".into()));
     settle(&mut rt);
     let told =
         rt.elements().into_iter().find(|e| e.text.as_deref() == Some("The service restarted.")).expect("it is silent");
@@ -313,15 +309,12 @@ fn a_button_that_changes_nothing_in_sight_says_that_it_did() {
     assert!(rt.state.toasts.all.is_empty());
 
     let mut rt = app(machine(Hub::Sentinel), (1040.0, 1400.0));
-    rt.poll = Some(atmos::live::poll);
     let said = "The program was asked to close.";
-    rt.state.run(&Call::new(Action::SystemEndProcess).with("pid", "77"));
-    rt.state.metrics.answer(1_000_001, Ok(said.into()));
-    rt.invalidate();
+    rt.state.run(&call("system.end_process", "77", json!({"pid": "77"})));
+    rt.state.feed.answer(1_000_001, Ok(said.into()));
     settle(&mut rt);
     assert!(texts(&rt).contains(&said.into()));
-    rt.state.metrics.put(Metric::SystemProcesses, reading(State::Ok, []));
-    rt.invalidate();
+    rt.state.feed.put("system.processes", reading(State::Ok, []));
     settle(&mut rt);
     assert!(!texts(&rt).contains(&said.into()) && rt.state.toasts.all.is_empty());
 }

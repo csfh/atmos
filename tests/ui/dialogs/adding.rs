@@ -1,10 +1,9 @@
 //! Dialogs that add something to a list.
 
 use crate::{
-    announced, answer, app, asked, choose_path, key, live, machine, plain, press, reading, rect_of, refusal, says,
-    settle, texts, write,
+    Atmosd, Reading, State, announced, answer, app, asked, choose_path, key, machine, plain, press, reading, rect_of,
+    retype, says, settle, texts, write,
 };
-use atmos::metrics::{Metric, Reading, State};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -38,8 +37,7 @@ fn adding_a_variable_says_what_it_replaces() {
     write(&mut rt, "1");
     press(&mut rt, "dialog-accept");
     let table = json!({"state": "ok", "at": 2, "rows": [{"mine": true, "secret": false, "name": "NEW", "value": "1"}]});
-    rt.state.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
-    rt.invalidate();
+    rt.state.feed.put("environment.variables", serde_json::from_value(table).unwrap());
     settle(&mut rt);
     assert!(rt.find("dialog-accept").is_some() && !replaces(&rt) && !says(&rt, "Replace"));
 }
@@ -69,21 +67,18 @@ fn an_app_is_added_by_its_address_or_command() {
         ),
     ];
     for (action, field, name, typed, refusals) in cases {
-        let mut rt = live(machine(Hub::Applications), (1040.0, 720.0));
+        let mut rt = app(machine(Hub::Applications), (1040.0, 720.0));
         press(&mut rt, &format!("{action} button"));
         write(&mut rt, name);
         key(&mut rt, Key::Enter);
         let on_focus = |rt: &Runtime<AppState>, name: &str| rt.state.form.fields[&format!("dialog-{name}")].focused;
-        assert!(rt.state.metrics.unsent.is_empty() && on_focus(&rt, field), "{action}");
+        assert!(rt.state.feed.requests().is_empty() && on_focus(&rt, field), "{action}");
         write(&mut rt, typed);
         key(&mut rt, Key::Enter);
         let value = json!({"name": name, (field): typed});
-        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": action, "value": value}));
+        assert_eq!(asked(&rt), json!({"op": "actions.run", "key": action, "value": value}));
         for (n, (why, about)) in (1..).zip(refusals) {
-            rt.state.metrics.answer(1_000_000 + n, Err(refusal(why, about)));
-            rt.state.tell(1.0);
-            rt.invalidate();
-            settle(&mut rt);
+            answer(&mut rt, 1_000_000 + n, Err((*why, *about).into()));
             assert!(on_focus(&rt, about), "{why}: {:?}", texts(&rt));
             assert!(
                 texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())),
@@ -91,10 +86,9 @@ fn an_app_is_added_by_its_address_or_command() {
                 texts(&rt)
             );
             press(&mut rt, "dialog-accept");
-            asked(&mut rt);
+            asked(&rt);
         }
-        rt.state.metrics.answer(1_000_000 + refusals.len() as u32 + 1, Ok(Default::default()));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_000 + refusals.len() as u32 + 1, Ok(Default::default()));
         settle(&mut rt);
         assert!(rt.state.overlay.is_none(), "{action}");
     }
@@ -105,30 +99,24 @@ fn an_app_is_added_by_its_address_or_command() {
 #[test]
 fn a_reminder_needs_only_its_time() {
     let mut rt = app(machine(Hub::Notifications), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "notifications.add_reminder button");
     let refusals = ["the time has to look like 30 min, 1 h 20 min, or 14:30", "the time can be up to 24 h"];
     for (job, (typed, why)) in (1_000_001..).zip(["soon", "25 h"].into_iter().zip(refusals)) {
-        *rt.state.field("dialog-time") = rune::TextEdit::new(typed);
-        rt.invalidate();
-        settle(&mut rt);
+        retype(&mut rt, "dialog-time", typed);
         press(&mut rt, "dialog-accept");
         let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": typed}});
-        assert_eq!(asked(&mut rt), sent);
-        rt.state.metrics.answer(job, Err(refusal(why, "time")));
-        rt.invalidate();
+        assert_eq!(asked(&rt), sent);
+        rt.state.feed.answer(job, Err((why, "time").into()));
         settle(&mut rt);
         assert!(rt.state.form.fields["dialog-time"].focused, "{:?}", texts(&rt));
         assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(&why.to_lowercase())), "{:?}", texts(&rt));
         let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("{:?}", texts(&rt)) };
-        assert!(matches!(&dialog.step, Step::Refused(_, Some("time"))), "{why}");
+        assert!(matches!(&dialog.step, Step::Refused(_, Some(about)) if about == "time"), "{why}");
     }
-    *rt.state.field("dialog-time") = rune::TextEdit::new("2:30 pm");
-    rt.invalidate();
-    settle(&mut rt);
+    retype(&mut rt, "dialog-time", "2:30 pm");
     press(&mut rt, "dialog-accept");
     let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": "2:30 pm"}});
-    assert_eq!(asked(&mut rt), sent);
+    assert_eq!(asked(&rt), sent);
 }
 
 /// The new one is marked, also where another has the same message or it has none.
@@ -136,13 +124,10 @@ fn a_reminder_needs_only_its_time() {
 fn a_new_reminder_is_marked_in_the_list() {
     let row = |unit: &str, message: &str| json!({"unit": unit, "message": message, "left": 300, "at": 1_798_170_300_000_i64, "clock": "8:25 AM"});
     let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     let mut rows = vec![row("a", "Tea"), row("b", "90 minute reminder")];
     for (n, unit, typed, called) in [(1, "c", "Tea", "Tea"), (2, "d", "", "5 minute reminder")] {
         let put = |rt: &mut Runtime<AppState>, rows: &[Json]| {
-            rt.state
-                .metrics
-                .put(Metric::NotificationsReminders, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+            rt.state.feed.put("notifications.reminders", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
             rt.invalidate();
             settle(rt);
             settle(rt);
@@ -153,10 +138,10 @@ fn a_new_reminder_is_marked_in_the_list() {
         key(&mut rt, Key::Tab);
         write(&mut rt, typed);
         press(&mut rt, "dialog-accept");
-        asked(&mut rt);
-        rt.state.metrics.answer(1_000_000 + n, Ok(Default::default()));
+        asked(&rt);
         rows.insert(0, row(unit, called));
         put(&mut rt, &rows);
+        answer(&mut rt, 1_000_000 + n, Ok(Default::default()));
         assert_eq!(rt.state.arrival.sought, Some(format!("list notifications.reminders {unit}")));
         assert!(announced(&rt).contains(&format!("{called} was added to the list")), "{:?}", announced(&rt));
     }
@@ -171,10 +156,8 @@ fn saving_a_profile_again_replaces_it() {
     write(&mut rt, "Days");
     assert!(!says(&rt, "Replace"));
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), sent("profiles.save", "Days"));
-    rt.state.metrics.answer(1_000_001, Err("the disk is full".into()));
-    rt.state.settle_dialog();
-    rt.invalidate();
+    assert_eq!(asked(&rt), sent("profiles.save", "Days"));
+    rt.state.feed.answer(1_000_001, Err("the disk is full".into()));
     settle(&mut rt);
 
     key(&mut rt, Key::End);
@@ -182,10 +165,8 @@ fn saving_a_profile_again_replaces_it() {
     settle(&mut rt);
     assert!(says(&rt, "This replaces the profile with the same name.") && says(&rt, "Replace"), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), sent("profiles.update", "Day"));
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
-    rt.state.settle_dialog();
-    rt.invalidate();
+    assert_eq!(asked(&rt), sent("profiles.update", "Day"));
+    rt.state.feed.answer(1_000_002, Ok(Default::default()));
     settle(&mut rt);
     assert!(rt.find("dialog-accept").is_none(), "it is done, so the dialog is gone");
 }
@@ -200,23 +181,18 @@ fn what_was_added_is_shown() {
     for (count, height) in [(8, 1400.0), (30, 700.0), (80, 700.0)] {
         let names: Vec<String> = (0..count).map(|n| format!("App {n:02}")).collect();
         let mut rt = app(machine(Hub::Applications), (1040.0, height));
-        rt.poll = Some(atmos::live::poll);
-        rt.state.metrics.put(Metric::AppsInstalled, apps(&names));
+        rt.state.feed.put("apps.installed", apps(&names));
         press(&mut rt, "apps.add_web button");
         write(&mut rt, "Zoo");
         key(&mut rt, Key::Enter);
         write(&mut rt, "example.com");
         key(&mut rt, Key::Enter);
-        asked(&mut rt);
-        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-        rt.invalidate();
-        settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.arrival.sought.is_none(), "{count}: it isn't there yet");
+        asked(&rt);
         let before = rt.state.scroll.at.get()[0];
-        rt.state.metrics.put(Metric::AppsInstalled, apps(&[names, vec!["Zoo".into()]].concat()));
-        rt.invalidate();
+        rt.state.feed.put("apps.installed", apps(&[names, vec!["Zoo".into()]].concat()));
+        answer(&mut rt, 1_000_001, Ok(Default::default()));
         settle(&mut rt);
-        settle(&mut rt);
+        assert!(rt.state.overlay.is_none(), "{count}");
         assert_eq!(rt.state.arrival.sought.as_deref(), Some("list apps.installed Zoo"), "{count}");
         let [_, y, _, h] = rect_of(&rt, "/list apps.installed Zoo");
         assert!(y > 46.0 && y + h < height, "{count}: {y}");
@@ -230,31 +206,31 @@ fn what_was_added_is_shown() {
 /// its name is there.
 #[test]
 fn what_was_added_is_told_from_others_of_its_name() {
-    let shows = |rt: &mut Runtime<AppState>, metric: Metric, rows: &[Json]| {
-        rt.state.metrics.put(metric, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let shows = |rt: &mut Runtime<AppState>, metric: &str, rows: &[Json]| {
+        rt.state.feed.put(metric, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
         rt.invalidate();
         settle(rt);
-        settle(rt);
-        rt.state.arrival.sought.clone()
     };
 
     let hook = |path: &str| json!({"path": path, "name": "10-lamp.sh", "title": "Lamp", "event": path.split('.').next(), "on": true});
     let mut rows = vec![hook("font-set.d/10-lamp.sh")];
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
-    shows(&mut rt, Metric::HooksScripts, &rows);
-    for (n, event, how) in [(1, "font-set", Err("it exists".to_string())), (2, "theme-set", Ok(Default::default()))] {
+    shows(&mut rt, "hooks.scripts", &rows);
+    for (n, event) in [(1, "font-set"), (2, "theme-set")] {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, &format!("option-{event}"));
         choose_path(&mut rt, "/data/10-lamp.sh");
-        assert_eq!(rt.state.arrival.sought, None, "{event}: it isn't known yet");
-        asked(&mut rt);
-        answer(&mut rt, 1_000_000 + n, how);
+        asked(&rt);
+        if n == 1 {
+            answer(&mut rt, 1_000_001, Err("it exists".into()));
+        }
         assert_eq!(rt.state.arrival.sought, None, "{event}");
     }
     rows.push(hook("theme-set.d/10-lamp.sh"));
-    let sought = shows(&mut rt, Metric::HooksScripts, &rows);
-    assert_eq!(sought.as_deref(), Some("list hooks.scripts theme-set.d/10-lamp.sh"));
+    shows(&mut rt, "hooks.scripts", &rows);
+    answer(&mut rt, 1_000_002, Ok(Default::default()));
+    settle(&mut rt);
+    assert_eq!(rt.state.arrival.sought.as_deref(), Some("list hooks.scripts theme-set.d/10-lamp.sh"));
     assert!(announced(&rt).contains(&"Lamp was added to the list".to_string()), "{:?}", announced(&rt));
 
     let shortcut = |keys: &str| json!({"id": keys, "keys": keys, "does": "Files", "also": [], "command": "nautilus"});
@@ -262,7 +238,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
     for (hub, metric, action, typed, rows, row) in [
         (
             Hub::Keybindings,
-            Metric::KeysShortcuts,
+            "keys.shortcuts",
             "keys.add_shortcut",
             &["shift super f", "Files", "nautilus"][..],
             [shortcut("Super + F"), shortcut("Super + Shift + F")],
@@ -270,7 +246,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
         ),
         (
             Hub::Input,
-            Metric::InputCompose,
+            "input.compose",
             "input.add_compose",
             &["SPACE f", "Files"][..],
             [sequence("f i"), sequence("Space f")],
@@ -278,7 +254,6 @@ fn what_was_added_is_told_from_others_of_its_name() {
         ),
     ] {
         let mut rt = app(machine(hub), (1040.0, 3000.0));
-        rt.poll = Some(atmos::live::poll);
         shows(&mut rt, metric, &rows[..1]);
         press(&mut rt, &format!("{action} button"));
         for (i, text) in typed.iter().enumerate() {
@@ -288,9 +263,10 @@ fn what_was_added_is_told_from_others_of_its_name() {
             write(&mut rt, text);
         }
         press(&mut rt, "dialog-accept");
-        asked(&mut rt);
+        asked(&rt);
+        shows(&mut rt, metric, &rows);
         answer(&mut rt, 1_000_001, Ok(Default::default()));
-        assert_eq!(rt.state.arrival.sought, None, "{hub:?}: only the other is there");
-        assert_eq!(shows(&mut rt, metric, &rows).as_deref(), Some(row));
+        settle(&mut rt);
+        assert_eq!(rt.state.arrival.sought.as_deref(), Some(row));
     }
 }

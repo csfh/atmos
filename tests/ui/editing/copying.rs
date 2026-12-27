@@ -1,8 +1,7 @@
 //! Copying what is shown.
 
 use super::{can, held, offered, right_click, window};
-use crate::{key, plain, press, reading, rect_of, settle, single};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{Atmosd, Reading, State, key, press, reading, rect_of, says, settle, value};
 use atmos::{AppState, Hub};
 use rune::clipboard::MemoryClipboard;
 use rune::{Key, Runtime};
@@ -23,8 +22,7 @@ fn a_menu_says_what_it_copies() {
         ("GITHUB_TOKEN", "Copy name", "GITHUB_TOKEN"),
     ] {
         let (mut rt, clipboard) = window(Hub::Environment, (1040.0, 900.0));
-        rt.state.metrics.put(Metric::EnvironmentVariables, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
-        rt.invalidate();
+        rt.state.feed.put("environment.variables", Reading { rows: rows.clone(), ..reading(State::Ok, []) });
         settle(&mut rt);
         right_click(&mut rt, &format!("list environment.variables {name}"));
         let all = can(&rt);
@@ -58,11 +56,10 @@ fn is_left(rt: &mut Runtime<AppState>, clipboard: &MemoryClipboard) -> bool {
 #[test]
 fn a_text_can_be_copied_with_the_mouse() {
     let (mut rt, clipboard) = window(Hub::Network, (1040.0, 2400.0));
-    let address = Metric::NetworkAddress;
-    rt.state.metrics.put(address, single(State::Ok, Value::Text("two words".into())));
+    let address = "network.address";
+    rt.state.feed.put(address, value("two words"));
     // In a row that holds what was tried, its words kept on one line with other spaces.
-    rt.state.metrics.fail(Metric::NetworkDns.name(), "the change of this was not allowed by it".into());
-    rt.invalidate();
+    rt.state.feed.fail("network.dns", "The change of this was not allowed by it.".into());
     settle(&mut rt);
     right_click(&mut rt, "network.address value");
     assert_eq!(can(&rt), ["Copy"]);
@@ -87,7 +84,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     settle(&mut rt);
     assert_eq!((held(&clipboard).as_str(), rt.state.menu.context.is_none()), ("two", true));
 
-    right_click(&mut rt, &format!("{} outcome", Metric::NetworkDns.name()));
+    right_click(&mut rt, &format!("{} outcome", "network.dns"));
     press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), "The change of this was not allowed by it.");
 
@@ -115,8 +112,7 @@ fn an_entry_of_a_list_can_be_copied() {
         |name: &str, about: &str| json!({"name": name, "version": "1", "about": about, "size": 1.0, "source": "x"});
     let rows = [row(long, "What it is for"), row("silent", "")];
     let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
-    rt.state.metrics.put(Metric::SoftwarePackages, read);
-    rt.invalidate();
+    rt.state.feed.put("software.packages", read);
     settle(&mut rt);
     let row_key = format!("list software.packages {long}");
     let fill = |rt: &Runtime<AppState>| {
@@ -150,8 +146,7 @@ fn an_entry_of_a_list_can_be_copied() {
 fn the_path_of_a_crashed_program_is_copied_alone() {
     let (mut rt, clipboard) = window(Hub::Diagnostics, (1040.0, 3000.0));
     let rows = vec![json!({"name": "paint", "path": "/opt/my paint", "times": 2.0, "notify": true, "last": 1000.0})];
-    rt.state.metrics.put(Metric::DiagnosticsCrashes, Reading { rows, ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("diagnostics.crashes", Reading { rows, ..reading(State::Ok, []) });
     settle(&mut rt);
     right_click(&mut rt, "list diagnostics.crashes paint");
     let at = can(&rt).iter().position(|does| does == "Copy path").unwrap();
@@ -170,21 +165,18 @@ fn the_value_of_a_row_can_be_copied_from_all_of_it() {
     ];
     for (hub, key, does) in rows {
         let (mut rt, clipboard) = window(hub, (1040.0, 2000.0));
-        let metric = Metric::from_name(key).unwrap();
-        let value = rt.state.metrics.value(metric).cloned().unwrap();
+        let value = rt.state.feed.reading(key).value().clone();
         right_click(&mut rt, key);
         assert_eq!(can(&rt), [does], "{key}");
         press(&mut rt, "offer-0");
-        let said = plain(&atmos::pages::write(metric, &value));
-        let path = rt.state.metrics.text(metric).unwrap_or_default();
-        assert!([said.as_str(), path].contains(&held(&clipboard).as_str()), "{key}: {}", held(&clipboard));
+        // A number is copied as it is written there.
+        let held = held(&clipboard);
+        assert!(value.as_str().map_or_else(|| says(&rt, &held), |text| text == held), "{key}: {held}");
         assert!(rt.state.overlay.is_none() && rt.state.menu.context.is_none());
 
         // With nothing to copy there is no menu.
-        rt.state
-            .metrics
-            .put(metric, serde_json::from_value(json!({"state": "unavailable", "reason": "none"})).unwrap());
-        rt.invalidate();
+        let reason = Some("none".into());
+        rt.state.feed.put(key, Reading { reason, ..reading(State::Unavailable, []) });
         settle(&mut rt);
         if rt.find(key).is_some() {
             right_click(&mut rt, key);
@@ -199,8 +191,7 @@ fn the_command_to_sign_in_is_copied_whole() {
     let command = "ssh -p 22022 somebody.with.a.long.name@192.168.100.215";
     for size in [(1040.0, 900.0), (480.0, 900.0)] {
         let (mut rt, clipboard) = window(Hub::Security, size);
-        rt.state.metrics.put(Metric::SecuritySshCommand, single(State::Ok, Value::Text(command.into())));
-        rt.invalidate();
+        rt.state.feed.put("security.ssh_command", value(command));
         settle(&mut rt);
         assert_eq!(rect_of(&rt, "/security.ssh_command")[3], 44.0);
         let button = rt.elements().into_iter().find(|e| e.key.as_deref() == Some("security.ssh_command copy"));

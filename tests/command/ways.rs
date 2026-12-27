@@ -9,8 +9,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use atmos::cli::Atmosd;
-use atmos::metrics::{Metric, Value};
-use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -252,22 +250,29 @@ fn undated(text: &str) -> String {
     }
 }
 
-/// A reading in the lines of `atmos get`: a value with its unit, or a row as it is.
-fn printed(reading: &Json) -> Vec<String> {
-    let name = reading["name"].as_str().unwrap();
+/// Whether `atmos get` has all of a reading: a line for each value or row of it, or why there is none.
+fn is_printed(reading: &Json, printed: &str) -> bool {
+    let name = format!("{}\t", typed(&reading["name"]));
+    let mut lines: Vec<&str> = printed.lines().filter_map(|line| line.strip_prefix(&name)).collect();
     if reading["state"] != "ok" {
-        return vec![format!("{name}\t{}: {}", typed(&reading["state"]), typed(&reading["reason"]))];
+        return lines == [format!("{}: {}", typed(&reading["state"]), typed(&reading["reason"]))];
     }
-    let rows = |rows: &Vec<Json>| match rows.as_slice() {
-        [] => vec![format!("{name}\tnone")],
-        rows => rows.iter().map(|row| format!("{name}\t{row}")).collect(),
-    };
-    let show = |value: &Json| Metric::from_name(name).unwrap().format(&Value::deserialize(value).unwrap());
-    let value = |(of, value): (&String, &Json)| match of.as_str() {
-        "" => format!("{name}\t{}", show(value)),
-        of => format!("{name}\t{of}\t{}", show(value)),
-    };
-    reading["rows"].as_array().map_or_else(|| reading["values"].as_object().unwrap().iter().map(value).collect(), rows)
+    if let Some(rows) = reading["rows"].as_array() {
+        let row = |line: &str| serde_json::from_str(line).map(timeless).unwrap_or_default();
+        let same = |(line, had): (&&str, &Json)| row(line) == timeless(had.clone());
+        return if rows.is_empty() {
+            lines == ["none"]
+        } else {
+            lines.len() == rows.len() && lines.iter().zip(rows).all(same)
+        };
+    }
+    // They are in another order.
+    let values = reading["values"].as_object().unwrap();
+    for of in values.keys().filter(|of| !of.is_empty()) {
+        let Some(at) = lines.iter().position(|line| line.starts_with(&format!("{of}\t"))) else { return false };
+        lines.remove(at);
+    }
+    lines.len() == usize::from(values.contains_key(""))
 }
 
 /// Whatever can be read can be read by each way, and it is the same.
@@ -275,7 +280,8 @@ fn printed(reading: &Json) -> Vec<String> {
 fn everything_can_be_read_by_every_way() {
     let home = Home::new("reads");
     let _running = made_up(&home);
-    let names: Vec<&str> = Metric::ALL.iter().map(|metric| metric.name()).collect();
+    let all = socket(&home).ask(json!({"op": "metrics.list"})).unwrap();
+    let names: Vec<&str> = all["metrics"].as_array().unwrap().iter().map(|one| one["name"].as_str().unwrap()).collect();
     let mut read = socket(&home).ask(json!({"op": "metrics.get", "names": names})).unwrap();
     let agents = call(&home, "read", &json!({"names": names})).unwrap();
     for (window, agent) in read["readings"].as_array().unwrap().iter().zip(agents["readings"].as_array().unwrap()) {
@@ -286,11 +292,7 @@ fn everything_can_be_read_by_every_way() {
     let there = readings.iter().filter(|one| one["state"] == "ok").count();
     assert!(there + 10 > names.len(), "only {there} of {} have a value", names.len());
 
-    // Those of one reading are in another order. A text may have several lines.
-    let printed: Vec<String> = readings.iter().flat_map(printed).collect();
-    let expected: BTreeSet<&str> = printed.iter().flat_map(|text| text.lines()).collect();
-    let out = home.atmos(&["get"]);
-    let got: BTreeSet<&str> = out.lines().collect();
-    let differ: Vec<_> = got.symmetric_difference(&expected).collect();
-    assert!(differ.is_empty(), "{differ:?}");
+    let printed = home.atmos(&["get"]);
+    let missing: Vec<_> = readings.iter().filter(|reading| !is_printed(reading, &printed)).collect();
+    assert!(missing.is_empty(), "{missing:?}");
 }

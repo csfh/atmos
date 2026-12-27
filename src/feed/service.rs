@@ -6,7 +6,7 @@ use rune::Waker;
 use serde_json::json;
 
 use super::Feed;
-use crate::link::{self, Link, Lost};
+use crate::link::{self, Link, Lost, Peer};
 use crate::paths;
 
 impl Feed {
@@ -18,7 +18,17 @@ impl Feed {
     /// `connect` with a socket of its own, for tests.
     pub fn connect_to(&mut self, socket: Option<PathBuf>, waker: Waker) {
         self.pictures.get_mut().wake = waker.clone();
-        self.link = Some(Link::start(socket, waker));
+        self.reach(Link::start(socket, waker));
+    }
+
+    /// Has this at the other end.
+    pub fn reach(&mut self, peer: impl Peer) {
+        self.peer = Some(Box::new(peer));
+    }
+
+    /// Who is at the other end, if anybody is.
+    pub fn peer(&self) -> Option<&dyn Peer> {
+        self.peer.as_deref()
     }
 
     /// Has atmosd read again what is shown, for somebody who comes back to the window. It leaves

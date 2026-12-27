@@ -1,7 +1,6 @@
 package metric
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"sort"
 )
@@ -28,23 +27,6 @@ func All() []Metric {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
-}
-
-// Fingerprint identifies what the window was generated from, so it can tell when the atmosd it
-// reached was built from other definitions.
-func Fingerprint(all []Metric) string {
-	h := sha256.New()
-	fmt.Fprintln(h, "wire 4")
-	for _, m := range all {
-		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil, m.Trial, m.Keep.Span(), m.Without, m.Folder)
-		if m.Usual != nil {
-			fmt.Fprintln(h, *m.Usual)
-		}
-	}
-	for _, a := range Actions() {
-		fmt.Fprintln(h, a.Name, a.Takes)
-	}
-	return fmt.Sprintf("%x", h.Sum(nil)[:6])
 }
 
 // New is the metric of one definition, for a test that needs it without registering it.

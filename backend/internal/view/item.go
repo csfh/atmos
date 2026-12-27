@@ -42,10 +42,9 @@ type Item struct {
 	// For are the keys of the items that this one stands for: several that a machine lacks have a single line.
 	For []string `json:"for,omitempty"`
 	// List and Rows are those of a list.
-	List *Listed `json:"list,omitempty"`
-	Rows []Entry `json:"rows,omitempty"`
-	// Remark is what there is to say of a list besides its rows, such as why it couldn't be read.
-	Remark string `json:"remark,omitempty"`
+	List   *Listed `json:"list,omitempty"`
+	Rows   []Entry `json:"rows,omitempty"`
+	Remark *Remark `json:"remark,omitempty"`
 	// Drawing is what is drawn, and Of what is shown in it.
 	Drawing string `json:"drawing,omitempty"`
 	Of      any    `json:"of,omitempty"`

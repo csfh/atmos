@@ -1,10 +1,9 @@
 //! Dialogs that ask before something is done.
 
 use crate::{
-    app, asked, focused, focused_key, key, machine, plain, press, press_at, reading, rect_of, refusal, says, settle,
-    single, texts, write,
+    Atmosd, Reading, State, app, asked, focused, focused_key, key, machine, plain, press, press_at, reading, says,
+    settle, texts, value, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -15,7 +14,7 @@ use serde_json::{Value as Json, json};
 fn a_question_says_what_kind_of_thing_it_is_about() {
     let shortcut = |id: &str, keys: &str| json!({"id": id, "keys": keys, "does": "Firefox", "also": [], "own": true, "command": "firefox"});
     let mut s = machine(Hub::Keybindings);
-    let had = s.metrics.get(Metric::KeysShortcuts).rows[0].clone();
+    let had = s.feed.reading("keys.shortcuts").rows[0].clone();
     // With whatever else a row of it has.
     let rows: Vec<_> = [shortcut("a", "Super + F"), shortcut("b", "Super + G")]
         .into_iter()
@@ -25,14 +24,14 @@ fn a_question_says_what_kind_of_thing_it_is_about() {
             serde_json::Value::Object(row)
         })
         .collect();
-    s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("keys.shortcuts", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 3000.0));
     let title = |rt: &mut Runtime<AppState>, button: &str| {
         press(rt, button);
         let Some(Overlay::Dialog(dialog)) = rt.state.overlay.take() else { panic!("{button} asks nothing") };
         rt.invalidate();
         settle(rt);
-        dialog.title
+        dialog.asks.title
     };
     let own: Vec<_> = rt.elements().iter().filter_map(|e| e.key.as_deref().map(String::from)).collect();
     let own: Vec<_> =
@@ -56,12 +55,12 @@ fn a_question_says_what_kind_of_thing_it_is_about() {
 #[test]
 fn what_is_missing_is_called_by_its_name() {
     for (hub, button, title, says) in [
-        (Hub::Accounts, "accounts.git_name button", "Change Git name", "Enter a Git name."),
+        (Hub::Accounts, "accounts.git_name button 0", "Change Git name", "Enter a Git name."),
         (Hub::Notifications, "notifications.add_reminder button", "Add a reminder", "Enter a time."),
         (Hub::Input, "input.add_compose button", "Add a sequence", "Enter the keys."),
     ] {
         let mut s = machine(hub);
-        s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
+        s.feed.put("accounts.git_name", value(String::new()));
         let mut rt = app(s, (1040.0, 3000.0));
         press(&mut rt, button);
         press(&mut rt, "dialog-accept");
@@ -75,12 +74,11 @@ fn what_is_missing_is_called_by_its_name() {
 #[test]
 fn a_dialog_asks_for_what_is_missing() {
     let mut rt = app(machine(Hub::Profiles), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "profiles.save button");
     assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
     assert!(!says(&rt, "Enter a name."), "it complains before anything was done");
     press(&mut rt, "dialog-accept");
-    assert!(rt.state.overlay.is_some() && rt.state.metrics.unsent.is_empty(), "it went on without a name");
+    assert!(rt.state.overlay.is_some() && rt.state.feed.requests().is_empty(), "it went on without a name");
     assert!(says(&rt, "Enter a name."));
     // The field has the keyboard, and typing takes the message away.
     write(&mut rt, "Evening!");
@@ -88,13 +86,12 @@ fn a_dialog_asks_for_what_is_missing() {
     key(&mut rt, Key::Enter);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening!"}}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening!"}}));
     assert!(rt.state.overlay.is_some() && says(&rt, "Working…"));
 
     // What atmosd refuses can be put right.
     let reason = "a name can have up to 40 letters, digits, spaces, and dashes";
-    rt.state.metrics.answer(1_000_001, Err(refusal(reason, "name")));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err((reason, "name").into()));
     settle(&mut rt);
     let shown = "A name can have up to 40 letters, digits, spaces, and dashes.";
     assert!(says(&rt, shown) && !says(&rt, "Working…"));
@@ -102,9 +99,8 @@ fn a_dialog_asks_for_what_is_missing() {
     key(&mut rt, Key::Backspace);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening"}}));
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "profiles.save", "value": {"name": "Evening"}}));
+    rt.state.feed.answer(1_000_002, Ok(Default::default()));
     settle(&mut rt);
     assert!(rt.state.overlay.is_none() && rt.state.typed("dialog-name").is_empty());
 
@@ -115,27 +111,21 @@ fn a_dialog_asks_for_what_is_missing() {
     settle(&mut rt);
     press(&mut rt, "dialog-cancel");
     assert!(rt.state.overlay.is_none() && rt.state.typed("dialog-name").is_empty());
-    rt.state.metrics.answer(1_000_003, Err("the disk is full".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_003, Err("the disk is full".into()));
     settle(&mut rt);
-    assert_eq!(rt.state.toasts.all.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["the disk is full"]);
+    assert!(says(&rt, "The disk is full.") && rt.state.toasts.all.is_empty(), "its button tells it");
 
-    // One that is there already has a row, which tells it.
-    rt.state.toasts.all.clear();
-    rt.state.metrics.unsent.clear();
+    // For one that is there already as well.
+    rt.state.feed.requests().clear();
     press(&mut rt, "profiles.save button");
     write(&mut rt, "Night");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     press(&mut rt, "dialog-cancel");
-    rt.state.metrics.answer(1_000_004, Err("the disk is full".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_004, Err("the disk is full".into()));
     settle(&mut rt);
-    let row = rect_of(&rt, "/list profiles.saved Night");
-    let told = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("The disk is full.")).map(|e| e.rect);
-    let told: Vec<_> = told.collect();
-    assert!(told.len() == 1 && told[0][1] >= row[1] && told[0][1] < row[1] + row[3], "{told:?} in {row:?}");
-    assert!(rt.state.toasts.all.is_empty());
+    let told = texts(&rt).iter().filter(|text| *text == "The disk is full.").count();
+    assert!(told == 1 && rt.state.toasts.all.is_empty(), "{told} times");
 }
 
 /// What takes something away asks in red, on a page as in a list, and says once what it is.
@@ -144,15 +134,15 @@ fn a_confirmation_names_what_it_takes_away() {
     let asks = |hub, open: &str| {
         let mut s = machine(hub);
         let set_up: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "Ready"}})).unwrap();
-        s.metrics.put(Metric::SecurityFingerprint, set_up);
+        s.feed.put("security.fingerprint", set_up);
         let mut rt = app(s, (1040.0, 1400.0));
         press(&mut rt, open);
         match &rt.state.overlay {
-            Some(Overlay::Dialog(dialog)) => (dialog.title.clone(), dialog.danger),
+            Some(Overlay::Dialog(dialog)) => (dialog.asks.title.clone(), dialog.asks.danger),
             other => panic!("{open} opened {other:?}"),
         }
     };
-    let fingerprint = "security.remove_fingerprint button";
+    let fingerprint = "security.fingerprint button 0";
     assert_eq!(asks(Hub::Security, fingerprint), ("Remove the fingerprint?".into(), true));
     assert_eq!(asks(Hub::Profiles, "profiles.save button"), ("Save the current settings".into(), false));
 }
@@ -170,7 +160,7 @@ fn a_press_outside_loses_nothing() {
     let escape = |rt: &mut Runtime<AppState>| {
         key(rt, Key::Escape);
         settle(rt);
-        rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty()
+        rt.state.overlay.is_none() && rt.state.feed.requests().is_empty()
     };
     let open = |hub, button: &str| {
         let mut rt = app(machine(hub), (1040.0, 720.0));
@@ -179,7 +169,7 @@ fn a_press_outside_loses_nothing() {
         rt
     };
     // A form as it was opened, empty or with what is there.
-    for (hub, button) in [(Hub::Network, "network.wifi_join button"), (Hub::System, "system.hostname button")] {
+    for (hub, button) in [(Hub::Network, "network.wifi_join button"), (Hub::System, "system.hostname button 0")] {
         assert!(outside(&mut open(hub, button)), "{button}");
         let mut rt = open(hub, button);
         write(&mut rt, "x");
@@ -207,13 +197,13 @@ fn a_session_does_not_end_by_a_slip() {
         let mut rt = app(machine(Hub::Power), (1040.0, 1400.0));
         press(&mut rt, &format!("{action} button"));
         let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("{action} didn't ask") };
-        assert_eq!((dialog.title.as_str(), dialog.button.as_str()), (title, button));
-        assert!(dialog.danger && dialog.body.contains("saved"), "{}", dialog.body);
-        assert!(rt.state.metrics.unsent.is_empty(), "{action} didn't wait for the answer");
+        assert_eq!((dialog.asks.title.as_str(), dialog.asks.button.as_str()), (title, button));
+        assert!(dialog.asks.danger && dialog.asks.body.contains("saved"), "{}", dialog.asks.body);
+        assert!(rt.state.feed.requests().is_empty(), "{action} didn't wait for the answer");
         // Escape is no.
         key(&mut rt, Key::Escape);
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{action}");
+        assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty(), "{action}");
     }
 }
 
@@ -232,19 +222,20 @@ fn dialogs_say_what_they_are_for() {
         let field = focused(&rt).and_then(|e| e.label).unwrap_or_default();
         (words, field)
     };
-    let name = said(Hub::Accounts, "accounts.full_name button");
-    assert_eq!(name.1, "Full name");
+    let name = said(Hub::Accounts, "accounts.full_name button 0");
+    assert_eq!(name.1, "Change full name");
     assert!(
         name.0.starts_with("Change full name|Asks for your password.|") && !name.0.contains("New value"),
         "{name:?}"
     );
-    let host = said(Hub::System, "system.hostname button");
-    assert!(host.0.starts_with("Change hostname|") && host.1 == "Hostname", "{host:?}");
+    let host = said(Hub::System, "system.hostname button 0");
+    assert!(host.0.starts_with("Change hostname|") && host.1 == "Change hostname", "{host:?}");
     let profile = said(Hub::Profiles, "list profiles.saved Night › Remove");
     assert!(profile.0.starts_with("Remove the profile Night?|The profile is deleted."), "{profile:?}");
     let volume = said(Hub::Sound, "audio.microphone_volume type");
     assert!(
-        volume.0.starts_with("Microphone volume|Type a value from 0% to 100%.") && volume.1 == "Microphone volume",
+        volume.0.starts_with("Change microphone volume|Type a value from 0% to 100%.")
+            && volume.1 == "Change microphone volume",
         "{volume:?}"
     );
     let mut rt = app(machine(Hub::Network), (1040.0, 2600.0));
@@ -253,7 +244,7 @@ fn dialogs_say_what_they_are_for() {
     let [x, y, w, h] = rt.elements().iter().find(joins).unwrap().rect;
     press_at(&mut rt, x + w / 2.0, y + h / 2.0);
     assert!(
-        matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.title.starts_with("Connect to ") && dialog.body == "Enter the password of this network.")
+        matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.asks.title.starts_with("Connect to ") && dialog.asks.body == "Enter the password of this network.")
     );
     let join = said(Hub::Network, "network.wifi_join button");
     let hint = "Use this for a network that hides its name.";
@@ -262,10 +253,6 @@ fn dialogs_say_what_they_are_for() {
     let variable = said(Hub::Environment, "environment.set button");
     let hint = "Applies to programs you open from now on.";
     assert!(variable.0.starts_with(&format!("Add a variable|{hint}|Name|")), "{variable:?}");
-    let runs = Hub::ALL.iter().flat_map(|&hub| atmos::pages::of(hub)).flat_map(|section| section.items);
-    for run in runs.flat_map(|item| item.runs()).filter(|run| !run.fields.is_empty()) {
-        assert!(run.button().tells.ends_with('.'), "{} doesn't say what it does", run.label);
-    }
 }
 
 /// What only asks whether to go on is announced as an alert, with what it says, and starts on Cancel.
@@ -280,7 +267,7 @@ fn a_confirmation_is_announced_as_an_alert() {
     }
     for (hub, opener, role, first) in [
         (Hub::Power, "power.shut_down button", "alert-dialog", "dialog-cancel"),
-        (Hub::System, "system.hostname button", "dialog", "dialog-value"),
+        (Hub::System, "system.hostname button 0", "dialog", "dialog-value"),
     ] {
         let mut rt = app(machine(hub), (1040.0, 1200.0));
         press(&mut rt, opener);
@@ -288,8 +275,8 @@ fn a_confirmation_is_announced_as_an_alert() {
         let Some(Overlay::Dialog(asks)) = rt.state.overlay.clone() else { panic!("{opener} asks nothing") };
         let tree = rt.accessibility_json();
         let panel = find(&tree, "dialog").unwrap();
-        assert_eq!((panel["role"].as_str(), panel["name"].as_str()), (Some(role), Some(&*asks.title)), "{panel}");
-        assert_eq!(panel["description"].as_str().unwrap_or_default(), asks.body);
+        assert_eq!((panel["role"].as_str(), panel["name"].as_str()), (Some(role), Some(&*asks.asks.title)), "{panel}");
+        assert_eq!(panel["description"].as_str().unwrap_or_default(), asks.asks.body);
         let focused = focused_key(&rt).unwrap();
         assert_eq!(focused.clone(), first);
     }

@@ -1,6 +1,6 @@
 //! The sets of app icons, each with a few of its icons.
 
-use atmos_metrics::view::{Choice, Gallery};
+use atmos_protocol::view::{Choice, Gallery};
 use rune::tok::space;
 use rune::{El, el, row};
 

@@ -1,6 +1,6 @@
 //! One option of a menu.
 
-use atmos_metrics::view::{Offered, Pick};
+use atmos_protocol::view::{Offered, Pick};
 use rune::tok::space;
 use rune::{El, Side, col, el, icon, row, text};
 

@@ -6,20 +6,17 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::Entry;
+use atmos_protocol::Hub;
+use atmos_protocol::view::Entry;
 
 use super::{AppState, safe};
 use crate::feed::{Item, Section};
 
-/// The list of the programs, which change places every few seconds.
-const PROGRAMS: &str = "list system.processes";
-
-/// The lists of a page as they were read, and which rows they had.
+/// The lists of a page as they were read, and what tells the rows that each had.
 pub struct Rows {
     hub: Hub,
     read: Vec<Rc<Item>>,
-    hash: u64,
+    hashes: BTreeMap<String, u64>,
 }
 
 /// What keeps the rows of lists in their places while somebody is about to use one.
@@ -38,8 +35,8 @@ pub struct Still {
     pub steady: BTreeMap<String, Vec<String>>,
     /// The rows of the open page as of the last reading: see [`AppState::rows_changed`].
     pub rows: Option<Rows>,
-    /// How often programs were read since the page was opened, and as what last.
-    pub looks: (usize, Option<Rc<Item>>),
+    /// How often each restless list was read since the page was opened, and as what last.
+    pub looks: BTreeMap<String, (usize, Option<Rc<Item>>)>,
     /// Where the pointer was seen last, and when it moved or the page was scrolled since that was opened. One that
     /// only happens to rest where a page opens aims at nothing.
     pub pointer_at: Option<(f32, f32)>,
@@ -95,31 +92,32 @@ impl AppState {
         moved
     }
 
-    /// Lets programs under the pointer change places once, at their second reading. The first only says
-    /// what they did for a quarter of a second, which is no order to keep. They do as well while the pointer
+    /// Lets the rows of a restless list under the pointer change places once, at their second reading. The first only says
+    /// what programs did for a quarter of a second, which is no order to keep. They do as well while the pointer
     /// rests: whoever left it there wants to see which are the busiest, and none is ended without being asked
     /// about. The keyboard keeps its row.
     pub fn look_again(&mut self) {
         const RESTS: Duration = Duration::from_secs(10);
-        let Some(now) = self.feed.page().and_then(|page| page.item(PROGRAMS)).filter(|item| !item.reading) else {
-            return;
-        };
-        let (times, last) = &self.still.looks;
-        if last.as_ref().is_some_and(|last| Rc::ptr_eq(last, now)) {
-            return;
-        }
-        let times = *times;
-        self.still.looks = (times + 1, Some(now.clone()));
         let rests = self.still.stirred.get().is_some_and(|at| at.elapsed() >= RESTS);
-        if (times == 1 || rests) && self.still.reached.as_deref().or(self.menu_section()).is_none() {
-            self.still.steady.remove(PROGRAMS);
+        let kept = self.still.reached.as_deref().or(self.menu_section()).is_some();
+        let lists: Vec<_> = self.lists().filter(|item| is_restless(item) && !item.reading).cloned().collect();
+        for list in lists {
+            let (times, last) = self.still.looks.entry(list.key.clone()).or_default();
+            if last.as_ref().is_some_and(|last| Rc::ptr_eq(last, &list)) {
+                continue;
+            }
+            *times += 1;
+            if (*times == 2 || rests) && !kept {
+                self.still.steady.remove(&list.key);
+            }
+            *last = Some(list);
         }
     }
 
-    /// Whether rows of the open page came, went or changed places since this was last asked. Programs do all
-    /// the time, and [`crate::ui::page`] sees to them.
+    /// Whether rows of the open page came, went or changed places since this was last asked, not counting a list that
+    /// came or went as a whole. Those of a restless one do all the time, and [`crate::ui::page`] sees to them.
     pub fn rows_changed(&mut self) -> bool {
-        let read: Vec<_> = self.lists().filter(|item| item.key != PROGRAMS).cloned().collect();
+        let read: Vec<_> = self.lists().filter(|item| !is_restless(item)).cloned().collect();
         let had = self.still.rows.take().filter(|had| had.hub == self.active_hub);
         // Most of what is read is something else, and going over hundreds of rows takes a while.
         let same =
@@ -128,14 +126,16 @@ impl AppState {
             self.still.rows = had;
             return false;
         }
-        let mut rows = DefaultHasher::new();
-        for item in &read {
-            item.key.hash(&mut rows);
+        let hash = |item: &Rc<Item>| {
+            let mut rows = DefaultHasher::new();
             self.steadied(item).iter().for_each(|entry| entry.key.hash(&mut rows));
-        }
-        let hash = rows.finish();
-        self.still.rows = Some(Rows { hub: self.active_hub, read, hash });
-        had.is_some_and(|had| had.hash != hash)
+            (item.key.clone(), rows.finish())
+        };
+        let hashes: BTreeMap<_, _> = read.iter().map(hash).collect();
+        let changed =
+            had.is_some_and(|had| had.hashes.iter().any(|(list, had)| hashes.get(list).is_some_and(|now| now != had)));
+        self.still.rows = Some(Rows { hub: self.active_hub, read, hashes });
+        changed
     }
 
     /// The key of what is to stay in its place, and how many rows the lists above it have: the row with
@@ -179,6 +179,11 @@ impl AppState {
         }
         in_places(self.still.steady.get(&item.key), &item.rows)
     }
+}
+
+/// Whether the rows of a list change places every few seconds.
+fn is_restless(item: &Item) -> bool {
+    item.list.as_ref().is_some_and(|list| list.restless)
 }
 
 /// Whether the rows of a list go to other places by themselves. Those of a very long one don't.

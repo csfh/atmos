@@ -1,11 +1,11 @@
 //! What a page was opened for: the setting or the row that a search, a link or a notification leads to, and what was
 //! just added to a list.
 
-use atmos_metrics::view::{Kind, Place};
+use atmos_protocol::view::{Kind, Place};
 use rune::TextEdit;
 
 use super::lists::is_searched;
-use super::{AppState, row_key, safe, setting_key};
+use super::{AppState, row_key, safe, section_key, setting_key};
 
 /// Where the focus goes on a page that was opened from another, or from a search.
 #[derive(Clone, PartialEq, Debug)]
@@ -97,14 +97,22 @@ impl AppState {
             self.arrival.landing = self.arrival.landing.take().map(|_| Landing::Start);
             return true;
         };
-        if let Some(row) = &row {
-            // In a list that has a search, it is searched for.
-            let find = if place.find.is_empty() { row.title.trim() } else { &place.find };
+        // A list that has no search is found by its title.
+        let titled = item.kind == Kind::List && row.is_none() && !is_searched(&item);
+        let section = page.sections.iter().find(|section| section.items.iter().any(|one| one.key == item.key));
+        let title = section.filter(|_| titled).map(|section| section_key(&section.title));
+        if item.kind == Kind::List {
+            // A row of a list that has a search is searched for.
+            let find =
+                if place.find.is_empty() { row.as_ref().map_or("", |row| row.title.trim()) } else { &place.find };
             self.uncover(&item.key, if is_searched(&item) { find } else { "" });
+        }
+        if row.is_some() {
+            self.show_all(&item.key);
         }
         if item.kind == Kind::Drawing {
             self.look.dark_themes = None;
-            self.long.shown.insert(item.key.clone(), usize::MAX);
+            self.show_all(&item.key);
         }
         let key = match row {
             Some(row) if !place.setting.is_empty() => setting_key(&item.key, &row, &place.setting),
@@ -112,7 +120,7 @@ impl AppState {
             None if !place.entry.is_empty() => place.entry,
             None => item.key.clone(),
         };
-        self.scroll.to = Some(safe(&key));
+        self.scroll.to = Some(title.unwrap_or_else(|| safe(&key)));
         self.arrival.sought = Some(key);
         true
     }
@@ -128,23 +136,26 @@ impl AppState {
         self.page.told_star = false;
         // What is searched for there might hide it, and so might the button for more.
         self.uncover(&item.key, "");
+        self.show_all(&item.key);
         // Of a very long list only the rows near the window are built, and there is no scrolling to others.
         self.long.built.insert(item.key.clone(), at.saturating_sub(5)..at + 6);
         self.arrival.added = Some(safe(&row));
         self.arrival.sought = Some(row);
     }
 
-    /// Has a list of the open page show all of its rows, or what is found for this.
+    /// Has a list of the open page show what is found for this, and nothing else that was typed for it.
     fn uncover(&mut self, list: &str, find: &str) {
         let along = self.feed.page().and_then(|page| page.item(list)?.list.as_ref()).map(|list| list.along.clone());
-        // What was typed there might hide it, too.
         for list in along.iter().map(String::as_str).chain([list]).filter(|list| !list.is_empty()) {
             self.form.fields.remove(list);
         }
         if !find.is_empty() {
             *self.field(list) = TextEdit::new(find);
         }
-        // It may be among those that only show when all do.
-        self.long.shown.insert(list.into(), usize::MAX);
+    }
+
+    /// Has a list or a gallery of the open page show all that it has.
+    fn show_all(&mut self, of: &str) {
+        self.long.shown.insert(of.into(), usize::MAX);
     }
 }

@@ -1,6 +1,6 @@
 //! The rows of a list that can change places.
 
-use atmos_metrics::view::Entry;
+use atmos_protocol::view::Entry;
 use rune::El;
 
 use crate::state::{AppState, row_key, safe};

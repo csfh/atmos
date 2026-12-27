@@ -1,6 +1,6 @@
 //! The fields of a dialog, and typing in them.
 
-use atmos_metrics::view::Field;
+use atmos_protocol::view::Field;
 use rune::TextEdit;
 use serde_json::{Map, Value as Json};
 
@@ -45,8 +45,7 @@ impl AppState {
         }
         let typed = |field: &Field| (field.name.clone(), Json::from(self.typed(&field_key(&field.name))));
         let typed: Map<_, _> = dialog.asks.fields.iter().map(typed).collect();
-        let slider = dialog.slide.as_ref().map(|slide| (slide.into.as_str(), &slide.scale));
-        self.feed.check(&dialog.asks, &dialog.does, slider, &typed.into());
+        self.feed.check(&dialog.asks, &dialog.does, dialog.slide.as_deref(), &typed.into());
     }
 
     /// Something is typed in the open dialog, so it takes back why it was refused. While what it
@@ -101,8 +100,9 @@ impl AppState {
 
     /// Sets the level that is being typed to what it is unless somebody changes it.
     pub fn accept_usual(&mut self) {
-        let Some(Overlay::Dialog(Dialog { asks, slide: Some(slide), .. })) = &self.overlay else { return };
-        let (Some(usual), [field]) = (slide.scale.usual, &asks.fields[..]) else { return };
+        let Some(Overlay::Dialog(dialog)) = &self.overlay else { return };
+        let (Some(slide), [field]) = (&dialog.slide, &dialog.asks.fields[..]) else { return };
+        let Some(usual) = slide.scale.usual else { return };
         let (key, says) = (field_key(&field.name), slide.says(Some(usual)));
         self.type_over(&key, &says);
         self.check_dialog();

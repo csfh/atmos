@@ -8,7 +8,7 @@ type Switch struct {
 	// Turns is what to ask atmosd for to have it the other way, and Back what undoes that.
 	Turns Call `json:"turns"`
 	Back  Call `json:"back"`
-	// Asks is asked first, where flipping it does more than anybody would think.
+	// Asks is asked before it is turned off, where that does more than anybody would think.
 	Asks *Dialog `json:"asks,omitempty"`
 	// Waits is what to do first. Until then it can't be flipped.
 	Waits string `json:"waits,omitempty"`

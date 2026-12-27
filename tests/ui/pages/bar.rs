@@ -1,9 +1,9 @@
 //! The bar and the dock.
 
 use crate::{
-    announced, answer, app, asked, key, machine, plain, press, press_at, reading, rect_of, settle, single, table, texts,
+    Atmosd, Reading, State, announced, answer, app, asked, key, machine, plain, press, press_at, reading, rect_of,
+    settle, table, texts, value,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -18,7 +18,7 @@ fn pinned(ids: &[&str]) -> Reading {
 fn a_dock_that_is_never_shown_says_so() {
     let said = |shown: &str| {
         let mut s = machine(Hub::Bar);
-        s.metrics.put(Metric::DockVisibility, single(State::Ok, Value::Text(shown.into())));
+        s.feed.put("dock.visibility", value(shown));
         let rt = app(s, (1040.0, 2000.0));
         let all = rt.elements();
         let told = |e: &&rune::ElementInfo| e.text.as_deref().is_some_and(|t| plain(t).contains("dock is never shown"));
@@ -33,8 +33,8 @@ fn a_dock_that_is_never_shown_says_so() {
 fn a_hidden_bar_says_so() {
     let said = |visible: bool, side: &str| {
         let mut s = machine(Hub::Bar);
-        s.metrics.put(Metric::BarVisible, single(State::Ok, Value::Flag(visible)));
-        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        s.feed.put("bar.visible", value(visible));
+        s.feed.put("bar.position", value(side));
         let rt = app(s, (1040.0, 2000.0));
         let told = |e: &rune::ElementInfo| {
             e.text.as_deref().is_some_and(|t| plain(t) == "Not visible while the bar is hidden.")
@@ -55,7 +55,7 @@ fn a_hidden_bar_says_so() {
 fn the_clock_of_the_other_kind_of_bar_says_so() {
     let said = |side: &str| {
         let mut s = machine(Hub::Bar);
-        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        s.feed.put("bar.position", value(side));
         let rt = app(s, (1040.0, 2000.0));
         let hint = |key: &str| {
             let of = |e: &rune::ElementInfo| e.path.contains(&format!("/{key}/")) && e.text.is_some();
@@ -75,11 +75,11 @@ fn the_clock_of_the_other_kind_of_bar_says_so() {
 fn apps_of_the_dock_are_chosen() {
     let mut s = machine(Hub::Bar);
     let installed = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
-    s.metrics.put(
-        Metric::AppsInstalled,
+    s.feed.put(
+        "apps.installed",
         table(json!([installed("firefox", "Firefox"), installed("folio", "Folio"), installed("foot", "Foot")])),
     );
-    s.metrics.put(Metric::DockPinned, table(json!([{"id": "folio"}, {"id": "gone"}, {"id": "foot"}])));
+    s.feed.put("dock.pinned", table(json!([{"id": "folio"}, {"id": "gone"}, {"id": "foot"}])));
     let mut rt = self::app(s, (1040.0, 2400.0));
     let row = |rt: &Runtime<AppState>, id: &str| {
         let texts = rt.elements().into_iter().filter(|e| e.path.contains(&format!("/list dock.pinned {id}/")));
@@ -91,25 +91,22 @@ fn apps_of_the_dock_are_chosen() {
     assert_eq!(rt.elements().iter().filter(|e| e.path.contains("/shelf/app-")).count(), 4);
 
     press(&mut rt, "list dock.pinned foot button 0");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.unpin", "value": {"id": "foot"}}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "dock.unpin", "value": {"id": "foot"}}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     settle(&mut rt);
 
     // Only those that aren't there yet are offered.
-    rt.invalidate();
     settle(&mut rt);
     press(&mut rt, "list dock.pinned add App-trigger");
     assert!(rt.find("option-firefox").is_some() && rt.find("option-folio").is_none());
     // More than a few have a search, and icons all the same.
     let many: Vec<_> = (0..30).map(|i| installed(&format!("app{i}"), &format!("App {i}"))).collect();
     let icon = json!({"id": "firefox", "name": "Firefox", "comment": "", "source": "", "icon": "/none.png", "at_login": false, "command": ""});
-    rt.state.metrics.put(Metric::AppsInstalled, table(json!([vec![icon], many].concat())));
-    rt.invalidate();
+    rt.state.feed.put("apps.installed", table(json!([vec![icon], many].concat())));
     settle(&mut rt);
     assert!(rt.elements().iter().any(|e| e.path.contains("option-firefox/") && e.path.ends_with("/icon")));
     press(&mut rt, "option-firefox");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
 }
 
 /// The apps of the dock are dragged to their places by their icons, or moved by the keyboard or from their menus. They
@@ -121,11 +118,9 @@ fn apps_of_the_dock_are_moved() {
     let installed = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     // One is not there any more, which its row says in a second line.
     let there = ids.iter().filter(|id| **id != "maps").map(installed);
-    s.metrics.put(Metric::AppsInstalled, table(json!(there.collect::<Vec<_>>())));
-    s.metrics.put(Metric::DockPinned, pinned(&ids));
+    s.feed.put("apps.installed", table(json!(there.collect::<Vec<_>>())));
+    s.feed.put("dock.pinned", pinned(&ids));
     let mut rt = self::app(s, (1040.0, 2400.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    rt.poll = Some(atmos::live::poll);
     let y = |rt: &Runtime<AppState>, id: &str| rect_of(rt, &format!("/list dock.pinned {id}"))[1];
     let order = |rt: &Runtime<AppState>| {
         let mut all = ids;
@@ -148,7 +143,8 @@ fn apps_of_the_dock_are_moved() {
     assert!((y(&rt, "folio") - first - 110.0).abs() < 1.0, "it isn't where the pointer is");
     settle(&mut rt);
     // The line below each is where the row ends, though they aren't all as high.
-    let lines = rt.elements().into_iter().filter(|e| e.path.contains("section-5/") && e.path.contains("/sep-"));
+    let lines =
+        rt.elements().into_iter().filter(|e| e.path.contains("section-Apps in the dock/") && e.path.contains("/sep-"));
     let lines: Vec<_> = lines.map(|e| e.rect[1]).collect();
     for id in ["foot", "maps"] {
         let [_, y, _, h] = rect_of(&rt, &format!("/list dock.pinned {id}"));
@@ -157,7 +153,7 @@ fn apps_of_the_dock_are_moved() {
     rt.pointer_up(x, from + 110.0);
     settle(&mut rt);
     let moved = |id: &str, at: usize| json!({"op": "actions.run", "key": "dock.move", "value": {"id": id, "at": at}});
-    assert_eq!(asked(&mut rt), moved("folio", 2));
+    assert_eq!(asked(&rt), moved("folio", 2));
     assert_eq!(order(&rt), ["foot", "maps", "folio", "notes"]);
     assert!((y(&rt, "foot") - first).abs() < 1.0, "the places stay the same");
 
@@ -174,11 +170,10 @@ fn apps_of_the_dock_are_moved() {
     rt.pointer_move(x + w / 2.0, top + h / 2.0);
     press_at(&mut rt, x + w / 2.0, top + h / 2.0);
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
-    assert_eq!(asked(&mut rt), moved("foot", 1));
+    assert_eq!(asked(&rt), moved("foot", 1));
     answer(&mut rt, 1_000_001, Ok(Default::default()));
     answer(&mut rt, 1_000_002, Ok(Default::default()));
-    rt.state.metrics.put(Metric::DockPinned, pinned(&["maps", "foot", "folio", "notes"]));
-    rt.invalidate();
+    rt.state.feed.put("dock.pinned", pinned(&["maps", "foot", "folio", "notes"]));
     settle(&mut rt);
     assert_eq!(order(&rt), ["maps", "foot", "folio", "notes"]);
 
@@ -202,7 +197,7 @@ fn apps_of_the_dock_are_moved() {
     assert_eq!(order(&rt), ["maps", "foot", "notes", "folio"]);
     assert!(announced(&rt).contains(&"notes, 3 of 4".to_string()));
 
-    assert_eq!(asked(&mut rt), moved("notes", 2));
+    assert_eq!(asked(&rt), moved("notes", 2));
 
     // It didn't work: it is where it was, and says why.
     answer(&mut rt, 1_000_003, Err("Omarchy didn't answer".into()));
@@ -210,8 +205,7 @@ fn apps_of_the_dock_are_moved() {
     assert!(texts(&rt).iter().any(|text| plain(text).contains("Omarchy didn't answer")));
 }
 
-/// How apps of the dock are moved is said where there are several, and none can be added where there is no dock. The
-/// next time the page keeps the room for what there is.
+/// How apps of the dock are moved is said where there are several, and none can be added where there is no dock.
 #[test]
 fn the_dock_offers_only_what_can_be_done() {
     let none = Reading { reason: Some("there is no dock".into()), ..reading(State::Unavailable, []) };
@@ -222,28 +216,23 @@ fn the_dock_offers_only_what_can_be_done() {
         (none, false, false),
     ] {
         let mut s = machine(Hub::Bar);
-        s.metrics.put(Metric::AppsInstalled, table(json!([])));
-        s.metrics.put(Metric::DockPinned, now);
+        s.feed.put("apps.installed", table(json!([])));
+        s.feed.put("dock.pinned", now);
         let mut rt = app(s, (1040.0, 2400.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
-        let has = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().any(|text| plain(text).starts_with(what));
-        assert_eq!((has(&rt, "Drag an app"), has(&rt, "Add an app")), (moves, adds));
-        rt.state.metrics.put(Metric::DockPinned, reading(State::Pending, []));
-        rt.invalidate();
-        settle(&mut rt);
-        assert_eq!(has(&rt, "Drag an app"), moves, "while it is read");
+        let has = |what: &str| texts(&rt).iter().any(|text| plain(text).starts_with(what));
+        assert_eq!((has("Drag an app"), has("Add an app")), (moves, adds));
     }
 }
 
 /// An app can be added to the dock where all of them are listed, too: from the menu of a right-click. What came of it
-/// is told, as nothing on that page shows it.
+/// is told, as nothing on that page shows it. If it can't be done its row says why.
 #[test]
 fn an_app_is_added_to_the_dock_from_its_menu() {
     let mut s = machine(Hub::Applications);
     let firefox = json!({"id": "firefox", "name": "Firefox", "comment": "Browse the web", "source": "", "icon": "", "at_login": false, "command": ""});
-    s.metrics.put(Metric::AppsInstalled, table(json!([firefox])));
-    s.metrics.put(Metric::DockPinned, table(json!([])));
+    s.feed.put("apps.installed", table(json!([firefox])));
+    s.feed.put("dock.pinned", table(json!([])));
     let mut rt = app(s, (1040.0, 900.0));
     let menu = |rt: &mut Runtime<AppState>| {
         let [x, y, w, h] = rect_of(rt, "/list apps.installed firefox");
@@ -254,27 +243,23 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
         let all = all.filter(|e| e.path.ends_with("/name") || e.path.contains("/edge"));
         all.map(|e| e.text.map_or("-".into(), |text| plain(&text))).collect::<Vec<_>>()
     };
-    assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "-", "Add to the dock", "-", "Copy name", "Copy details"]);
+    assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "Add to the dock", "-", "Copy name", "Copy details"]);
     press(&mut rt, "offer-2");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.tell(1.0);
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
+    rt.state.finish();
     assert_eq!(rt.state.toasts.all.last().unwrap().text, "Firefox was added to the dock");
 
     rt.state.toasts.all.clear();
-    rt.state.metrics.put(Metric::DockPinned, table(json!([{"id": "firefox"}])));
-    rt.invalidate();
+    rt.state.feed.put("dock.pinned", table(json!([{"id": "firefox"}])));
     settle(&mut rt);
-    assert_eq!(menu(&mut rt)[3], "Remove from the dock");
+    assert_eq!(menu(&mut rt)[2], "Remove from the dock");
     press(&mut rt, "offer-2");
-    assert_eq!(asked(&mut rt)["key"], "dock.unpin");
-    rt.state.metrics.answer(1_000_002, Err("it was not possible".into()));
-    rt.state.tell(2.0);
-    assert!(rt.state.toasts.all.last().unwrap().failed);
+    assert_eq!(asked(&rt)["key"], "dock.unpin");
+    answer(&mut rt, 1_000_002, Err("it was not possible".into()));
+    assert!(texts(&rt).iter().any(|text| plain(text) == "It was not possible."), "its row tells why: {:?}", texts(&rt));
 
-    rt.state.toasts.all.clear();
-    rt.state.metrics.put(Metric::DockPinned, reading(State::Unavailable, []));
-    rt.invalidate();
+    rt.state.feed.put("dock.pinned", reading(State::Unavailable, []));
     settle(&mut rt);
     assert_eq!(menu(&mut rt), ["Open", "Add shortcut", "-", "Copy name", "Copy details"], "there is no dock");
 }

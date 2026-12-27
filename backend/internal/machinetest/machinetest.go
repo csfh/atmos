@@ -21,7 +21,12 @@ const Home = "/home/me"
 // MadeUp is the made-up machine, with every reading that atmosd has of it.
 func MadeUp() machine.Machine {
 	_, here, _, _ := runtime.Caller(0)
-	text, err := os.ReadFile(filepath.Join(filepath.Dir(here), "../metrics/testdata/expected.json"))
+	return From(filepath.Join(filepath.Dir(here), "../metrics/testdata/expected.json"))
+}
+
+// From is the machine with the readings in this file.
+func From(file string) machine.Machine {
+	text, err := os.ReadFile(file)
 	if err != nil {
 		panic(err)
 	}

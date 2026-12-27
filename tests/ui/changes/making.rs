@@ -1,12 +1,12 @@
 //! Making a change, and how it went.
 
 use crate::{
-    announced, answer, app, asked, focused, key, machine, plain, press, press_at, put_changes, reading, rect_of,
-    settle, single, spoken, texts, with_another_display, write,
+    Atmosd, Reading, State, announced, answer, app, asked, failure, focused, key, machine, plain, press, press_at,
+    put_changes, reading, rect_of, retype, settle, showing, spoken, texts, value, with_another_display, write,
 };
-use atmos::metrics::{Metric, Reading, State, Turn, Value};
-use atmos::state::Toast;
+use atmos::feed::News;
 use atmos::{AppState, Hub};
+use atmos_protocol::view::Call;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
@@ -20,18 +20,14 @@ fn code_in_a_failure_is_set_apart() {
         rt.elements().into_iter().find(|e| e.path.contains(key) && e.text.as_deref().is_some_and(|t| plain(t) == told))
     };
     let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
-    rt.state.metrics.set(Metric::BarVisible, Value::Flag(false));
-    rt.state.metrics.answer(1_000_001, Err(WHY.into()));
-    rt.state.know();
-    rt.invalidate();
-    settle(&mut rt);
+    rt.state.feed.run(&Call::set("bar.visible", false));
+    answer(&mut rt, 1_000_001, Err(WHY.into()));
     assert_eq!(shown(&rt, "bar.visible").and_then(|e| e.text).as_deref(), Some(told));
     let read_out = rt.accessibility_json().to_string();
     assert!(read_out.contains(told) && !read_out.contains('`'), "{read_out}");
 
     let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
-    rt.state.toasts.all =
-        vec![Toast { key: "services.stop".into(), hub: Hub::Services, text: WHY.into(), failed: true, until: None }];
+    rt.state.toasts.all = vec![failure("services.stop", Hub::Services, &format!("{WHY}."))];
     rt.invalidate();
     settle(&mut rt);
     assert!(shown(&rt, "/toasts").is_some(), "{:?}", texts(&rt));
@@ -41,20 +37,19 @@ fn code_in_a_failure_is_set_apart() {
 #[test]
 fn a_switch_asks_and_tells_how_it_went() {
     let mut rt = app(machine(Hub::Windows), (1040.0, 1600.0));
-    let was = rt.state.metrics.flag(Metric::WindowsBlur).unwrap();
+    let was = showing(&rt.state, "windows.blur").as_bool().unwrap();
     press(&mut rt, "windows.blur");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.blur", "value": !was}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "windows.blur", "value": !was}));
     // It shows the new value at once, and says that it is waiting.
-    assert_eq!(rt.state.metrics.flag(Metric::WindowsBlur), Some(!was));
+    assert_eq!(showing(&rt.state, "windows.blur").as_bool(), Some(!was));
     assert!(texts(&rt).contains(&"Working…".into()));
 
-    rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("Hyprland refused it".into()));
     settle(&mut rt);
-    assert_eq!(rt.state.metrics.flag(Metric::WindowsBlur), Some(was));
+    assert_eq!(showing(&rt.state, "windows.blur").as_bool(), Some(was));
     assert!(texts(&rt).contains(&"Hyprland refused it.".into()));
     press(&mut rt, "nav-home");
-    assert_eq!(rt.state.metrics.work("windows.blur"), None);
+    assert_eq!(rt.state.feed.work("windows.blur"), None);
 }
 
 /// Why something failed stays in its row when the button that was pressed goes with it, until something
@@ -68,27 +63,27 @@ fn a_service_says_why_it_failed() {
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
     };
     let put = |rt: &mut Runtime<AppState>, state: &str| {
-        rt.state.metrics.put(Metric::ServicesUser, table(state));
+        rt.state.feed.put("services.user", table(state));
         rt.invalidate();
         settle(rt);
     };
     let explained =
         |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "A did not start: its program ended with an error.");
     let mut s = machine(Hub::Services);
-    s.metrics.put(Metric::ServicesUser, table("running"));
+    s.feed.put("services.user", table("running"));
     let mut rt = app(s, (1040.0, 1200.0));
     // The first button of its row: Restart, and Log and Start once it has failed.
     press(&mut rt, "list services.user a.service button 0");
-    assert_eq!(asked(&mut rt)["key"], "services.restart");
-    rt.state.metrics.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
+    assert_eq!(asked(&rt)["key"], "services.restart");
+    rt.state.feed.answer(1_000_001, Err("a did not start: its program ended with an error".into()));
     put(&mut rt, "running");
     assert!(explained(&rt));
     put(&mut rt, "failed");
     assert!(explained(&rt), "why it failed is gone with the button");
     press(&mut rt, "list services.user a.service button 1");
-    assert_eq!(asked(&mut rt)["key"], "services.start");
+    assert_eq!(asked(&rt)["key"], "services.start");
     assert!(!explained(&rt), "it is no news any more");
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
+    rt.state.feed.answer(1_000_002, Ok(Default::default()));
     put(&mut rt, "running");
     assert!(!explained(&rt), "it came back");
 }
@@ -100,8 +95,8 @@ fn a_change_starts_from_what_is_there() {
     let change = "list environment.variables OMARCHY_SCREENSHOT_DIR button 0";
     let variable = |value: &str| json!({"name": "OMARCHY_SCREENSHOT_DIR", "value": value});
     for (hub, button, had, sent) in [
-        (Hub::System, "system.hostname button", "laptop", json!("desk")),
-        (Hub::Accounts, "accounts.full_name button", "Some Body", json!("desk")),
+        (Hub::System, "system.hostname button 0", "laptop", json!("desk")),
+        (Hub::Accounts, "accounts.full_name button 0", "Some Body", json!("desk")),
         (Hub::Environment, change, "/home/user/Shots", variable("desk")),
     ] {
         let mut rt = app(machine(hub), (1040.0, 2400.0));
@@ -109,14 +104,14 @@ fn a_change_starts_from_what_is_there() {
         assert_eq!(rt.state.typed("dialog-value"), had);
         key(&mut rt, Key::Enter);
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{button}: nothing was changed");
+        assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty(), "{button}: nothing was changed");
 
         press(&mut rt, button);
         write(&mut rt, "desk");
         assert_eq!(rt.state.typed("dialog-value"), "desk");
         key(&mut rt, Key::Enter);
         settle(&mut rt);
-        assert_eq!(asked(&mut rt)["value"], sent, "{button}");
+        assert_eq!(asked(&rt)["value"], sent, "{button}");
     }
     // Something new starts empty.
     let mut rt = app(machine(Hub::Environment), (1040.0, 2400.0));
@@ -128,20 +123,18 @@ fn a_change_starts_from_what_is_there() {
 #[test]
 fn a_name_for_git_is_set() {
     let mut s = machine(Hub::Accounts);
-    s.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text(String::new())));
+    s.feed.put("accounts.git_name", value(String::new()));
     let mut rt = app(s, (1040.0, 1400.0));
-    rt.poll = Some(atmos::live::poll);
     let count = |rt: &Runtime<AppState>, what: &str| texts(rt).iter().filter(|t| *t == what).count();
     assert_eq!(count(&rt, "Not set"), 1, "{:?}", texts(&rt));
-    press(&mut rt, "accounts.git_name button");
+    press(&mut rt, "accounts.git_name button 0");
     assert_eq!(rt.state.typed("dialog-value"), "");
     write(&mut rt, "Ann");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt)["value"], json!("Ann"));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.metrics.put(Metric::AccountsGitName, single(State::Ok, Value::Text("Ann".into())));
-    rt.invalidate();
+    assert_eq!(asked(&rt)["value"], json!("Ann"));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
+    rt.state.feed.put("accounts.git_name", value("Ann"));
     settle(&mut rt);
     assert_eq!((count(&rt, "Not set"), count(&rt, "Ann")), (0, 1), "{:?}", texts(&rt));
 }
@@ -150,36 +143,31 @@ fn a_name_for_git_is_set() {
 #[test]
 fn the_place_of_the_weather_may_be_left_empty() {
     let mut s = machine(Hub::Bar);
-    s.metrics.put(Metric::BarWeatherLocation, single(State::Ok, Value::Text("Aarhus".into())));
+    s.feed.put("bar.weather_location", value("Aarhus"));
     let mut rt = app(s, (1040.0, 3000.0));
-    rt.poll = Some(atmos::live::poll);
     assert!(texts(&rt).contains(&"Aarhus".into()));
-    press(&mut rt, "bar.weather_location button");
+    press(&mut rt, "bar.weather_location button 0");
     assert_eq!(rt.state.typed("dialog-value"), "Aarhus");
-    rt.state.field("dialog-value").text.clear();
-    rt.invalidate();
-    settle(&mut rt);
+    retype(&mut rt, "dialog-value", "");
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "bar.weather_location", "value": ""}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.metrics.put(Metric::BarWeatherLocation, single(State::Ok, Value::Text(String::new())));
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "bar.weather_location", "value": ""}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
+    rt.state.feed.put("bar.weather_location", value(String::new()));
     settle(&mut rt);
     assert!(rt.state.overlay.is_none());
     assert!(!texts(&rt).contains(&"Aarhus".into()));
     // Another text still has to be something.
-    rt.state.ask_text(Metric::AccountsGitName, "Git name");
-    rt.invalidate();
-    settle(&mut rt);
+    let mut rt = app(machine(Hub::Accounts), (1040.0, 3000.0));
+    press(&mut rt, "accounts.git_name button 0");
+    retype(&mut rt, "dialog-value", "");
     press(&mut rt, "dialog-accept");
-    assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some());
+    assert!(rt.state.feed.requests().is_empty() && rt.state.overlay.is_some());
 }
 
 /// The tip of the button goes when that has nothing left to do, and doesn't come back by itself.
 #[test]
 fn a_button_that_is_done_keeps_no_tip() {
     let mut rt = app(machine(Hub::Security), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     let row = |id: u32, name: &str, next: &str| json!({"id": id.to_string(), "name": name, "was": "true", "now": "false", next: true, "next": next});
     let lists = |rt: &mut Runtime<AppState>, rows: Vec<Json>| {
         put_changes(&mut rt.state, rows);
@@ -195,11 +183,11 @@ fn a_button_that_is_done_keeps_no_tip() {
     }
     assert!(tip(&rt, "Undo: SSH server"), "{:?}", texts(&rt));
     press(&mut rt, "take-back");
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     lists(&mut rt, vec![row(2, "security.ssh_server", "redo"), row(1, "security.firewall", "undo")]);
     assert!(tip(&rt, "Undo: Firewall"), "it doesn't say what is next");
     press(&mut rt, "take-back");
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
+    rt.state.feed.answer(1_000_002, Ok(Default::default()));
     lists(&mut rt, vec![row(1, "security.firewall", "redo")]);
     assert_eq!(rt.state.tips.on, None);
     let (x, y) = rt.find("make-again").unwrap();
@@ -214,29 +202,26 @@ fn a_button_that_is_done_keeps_no_tip() {
 #[test]
 fn what_is_called_off_did_not_fail() {
     let called_off = |rt: &mut Runtime<AppState>, id: u32| {
-        rt.state.metrics.dismissed(1_000_000 + id);
-        rt.state.tell(1.0);
+        rt.state.feed.hear(News::Dismissed(1_000_000 + id));
         rt.invalidate();
         settle(rt);
     };
     let undo = |rt: &mut Runtime<AppState>| {
-        rt.state.metrics.unsent.clear();
+        rt.state.feed.requests().clear();
         let mods = Mods { ctrl: true, cmd: true, ..Mods::default() };
         rt.key(KeyEvent { key: Key::Command('z'), mods });
         settle(rt);
-        rt.state.metrics.unsent.len()
+        rt.state.feed.requests().len()
     };
     // A switch.
     let mut rt = app(machine(Hub::Security), (1040.0, 1200.0));
-    rt.on_key = Some(atmos::ui::on_key);
-    let was = rt.state.metrics.flag(Metric::SecurityFirewall).unwrap();
+    let was = showing(&rt.state, "security.firewall").as_bool().unwrap();
     let before = texts(&rt);
-    rt.state.metrics.set(Metric::SecurityFirewall, Value::Flag(!was));
-    rt.invalidate();
+    rt.state.feed.run(&Call::set("security.firewall", !was));
     settle(&mut rt);
-    assert_eq!(rt.state.metrics.flag(Metric::SecurityFirewall), Some(!was));
+    assert_eq!(showing(&rt.state, "security.firewall").as_bool(), Some(!was));
     called_off(&mut rt, 1);
-    assert_eq!(rt.state.metrics.flag(Metric::SecurityFirewall), Some(was));
+    assert_eq!(showing(&rt.state, "security.firewall").as_bool(), Some(was));
     assert_eq!(texts(&rt), before);
     assert_eq!(undo(&mut rt), 0, "there is nothing to take back");
 
@@ -254,18 +239,17 @@ fn what_is_called_off_did_not_fail() {
 
     // A dialog.
     let mut rt = app(machine(Hub::Accounts), (1040.0, 1200.0));
-    rt.poll = Some(atmos::live::poll);
-    press(&mut rt, "accounts.full_name button");
+    press(&mut rt, "accounts.full_name button 0");
     write(&mut rt, "desk");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    asked(&mut rt);
+    asked(&rt);
     called_off(&mut rt, 1);
     assert_eq!(rt.state.typed("dialog-value"), "desk");
     assert!(rt.state.overlay.is_some(), "what was typed is lost");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt)["value"], json!("desk"), "it can't be sent again");
+    assert_eq!(asked(&rt)["value"], json!("desk"), "it can't be sent again");
 }
 
 /// The focus goes from control to control, past the hints and errors written beside them.
@@ -280,7 +264,7 @@ fn a_control_says_its_hint_and_how_its_change_went() {
     assert_eq!(about(&rt, "network.speed_test button"), "Measures your download and upload speed.");
     assert_eq!(about(&rt, "network.dns-trigger"), "Looks up website addresses. Asks for your password.");
     assert_eq!(about(&rt, "list network.wifi_networks Cafe button 0"), "Weak · Open to anyone");
-    assert_eq!(about(&rt, "open-security"), Hub::Security.description());
+    assert_eq!(about(&rt, "open-security"), "Firewall, remote access, and sign-in methods.");
     let rt = app(machine(Hub::Appearance), (1040.0, 6000.0));
     assert_eq!(about(&rt, "appearance.text_size-slider"), "Used in the bar, menus, terminals, and many apps.");
     assert_eq!(about(&rt, "swatches"), "Used by GTK apps, but not by Atmos.");
@@ -294,11 +278,8 @@ fn a_control_says_its_hint_and_how_its_change_went() {
 
     // It is announced as it fails. The switch, which has the focus, would be read out as well if
     // its description changed with that.
-    rt.poll = Some(atmos::live::poll);
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "workspaces.swipe");
-    rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("Hyprland refused it".into()));
     settle(&mut rt);
     assert_eq!(announced(&rt), ["Hyprland refused it."]);
     assert_eq!(about(&rt, "workspaces.swipe"), hint);
@@ -321,17 +302,17 @@ fn a_control_says_its_hint_and_how_its_change_went() {
 #[test]
 fn a_failed_change_has_room_to_say_why() {
     let why = "hyprctl: the setting could not be written to ~/.config/hypr/atmos.lua: permission denied";
-    let mut seen = 0;
+    let (mut seen, all) = (0, machine(Hub::Home).feed.metrics(None));
     for hub in [Hub::Input, Hub::Displays, Hub::Power, Hub::Sound, Hub::Windows, Hub::System, Hub::Bar, Hub::Idle] {
         let before = app(machine(hub), (480.0, 4000.0)).elements();
-        for metric in Metric::ALL.iter().filter(|m| m.writable()) {
-            let end = format!("/{}", metric.name());
+        for metric in all.iter().filter(|m| m.writable).map(|m| &*m.name) {
+            let end = format!("/{metric}");
             let Some(row) = before.iter().find(|e| e.path.ends_with(&end)) else { continue };
             seen += 1;
             let mut s = machine(hub);
-            s.metrics.fail(metric.name(), why.into());
+            s.feed.fail(metric, why.into());
             let after = app(s, (480.0, 4000.0)).elements();
-            let Some(line) = after.iter().find(|e| e.path == format!("{}/{} outcome", row.path, metric.name())) else {
+            let Some(line) = after.iter().find(|e| e.path == format!("{}/{} outcome", row.path, metric)) else {
                 panic!("{end} doesn't say why below the row");
             };
             assert!(line.rect[2] > 300.0 && line.rect[3] < 40.0, "{end}: {:?}", line.rect);
@@ -357,7 +338,7 @@ fn a_failed_change_has_room_to_say_why() {
         }
     }
     let on = focus(&rt).filter(|path| path.contains("/input.sensitivity/")).expect("the slider has the focus");
-    rt.state.metrics.fail("input.sensitivity", why.into());
+    rt.state.feed.fail("input.sensitivity", why.into());
     rt.invalidate();
     settle(&mut rt);
     assert!(rt.elements().iter().any(|e| e.path.ends_with("/input.sensitivity outcome")));
@@ -375,37 +356,33 @@ fn turning_off_the_login_screen_asks_first() {
     const SWITCH: &str = "list services.system greetd.service switch";
     let asks = |rt: &Runtime<AppState>| texts(rt).contains(&"Turn off “Starts at boot” for greetd?".into());
     let mut s = machine(Hub::Services);
-    s.metrics.put(Metric::ServicesSystem, table(true));
+    s.feed.put("services.system", table(true));
     let mut rt = app(s, (1040.0, 1200.0));
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, SWITCH);
     assert!(asks(&rt), "{:?}", texts(&rt));
-    assert!(rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.feed.requests().is_empty());
     press(&mut rt, "dialog-cancel");
-    assert!(!asks(&rt) && rt.state.metrics.unsent.is_empty());
+    assert!(!asks(&rt) && rt.state.feed.requests().is_empty());
 
     press(&mut rt, SWITCH);
     press(&mut rt, "dialog-accept");
-    let sent = asked(&mut rt);
+    let sent = asked(&rt);
     assert_eq!((&sent["key"], &sent["value"]["name"]), (&json!("services.disable"), &json!("greetd.service")));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.metrics.put(Metric::ServicesSystem, table(false));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
+    rt.state.feed.put("services.system", table(false));
     settle(&mut rt);
     press(&mut rt, SWITCH);
-    assert_eq!(asked(&mut rt)["key"], "services.enable", "turning it on is no trouble");
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
-    settle(&mut rt);
+    assert_eq!(asked(&rt)["key"], "services.enable", "turning it on is no trouble");
 
-    // It is on now, although its row hasn't been read again. That asks just the same.
+    // It is about to be on. Turning it off again asks just the same.
     press(&mut rt, SWITCH);
-    assert!(asks(&rt) && rt.state.metrics.unsent.is_empty());
+    assert!(asks(&rt) && rt.state.feed.requests().is_empty());
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt)["key"], "services.disable");
+    assert_eq!(asked(&rt)["key"], "services.disable");
 }
 
 /// The switch of a row moves as it is flipped, not only once that is done, and can be flipped back meanwhile. It
-/// goes back if it couldn't be done, and otherwise stays until the row is read again.
+/// goes back if it couldn't be done. Once it is done the row counts, which atmosd reads again before it says so.
 #[test]
 fn a_switch_of_a_row_moves_at_once() {
     let lists = [
@@ -418,10 +395,8 @@ fn a_switch_of_a_row_moves_at_once() {
         (Hub::Services, "services.system"),
         (Hub::Workspaces, "workspaces.rules"),
     ];
-    let mut waits = Vec::new();
     for (hub, list) in lists {
         let mut rt = app(machine(hub), (1040.0, 6000.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         let own = format!("/list {list} ");
         let all = rt.elements();
@@ -454,38 +429,26 @@ fn a_switch_of_a_row_moves_at_once() {
 
         assert_eq!(flip(&mut rt), there, "{list}");
         answer(&mut rt, 1_000_004, Ok(Default::default()));
-        assert_eq!(on(&rt), !was, "{list} goes back before its row is read again");
-        waits.push((list, rt, was, switch.label.clone().unwrap()));
-    }
-    // What is read counts in the end, whatever was said.
-    std::thread::sleep(std::time::Duration::from_millis(2100));
-    for (list, mut rt, was, name) in waits {
-        settle(&mut rt);
-        let all = spoken(&rt);
-        let (node, _) = all.iter().find(|(node, _)| node["name"] == *name).unwrap();
-        assert_eq!(node["states"].to_string().contains("\"checked"), was, "{list}");
+        assert_eq!(on(&rt), was, "{list} says something else than its row");
     }
 }
 
 /// So does a picker of a row show at once what was chosen, and can be used again meanwhile.
 #[test]
 fn a_picker_of_a_row_shows_its_choice_at_once() {
-    let scale = "list displays.connected eDP-1 Scale";
     let pickers = [
         (Hub::Displays, "list displays.connected eDP-1 Resolution"),
         (Hub::Displays, "list displays.connected eDP-1 Refresh rate"),
-        (Hub::Displays, scale),
+        (Hub::Displays, "list displays.connected eDP-1 Scale"),
         (Hub::Displays, "list displays.connected eDP-1 Rotation"),
         (Hub::Workspaces, "list workspaces.rules 4 Display"),
     ];
-    let mut waits = Vec::new();
     for (hub, picker) in pickers {
         let mut s = with_another_display(hub);
-        let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
+        let mut both = s.feed.reading("displays.connected").clone();
         (both.rows[1]["title"], both.rows[1]["called"]) = (json!("Other"), json!("Other"));
-        s.metrics.put(Metric::DisplaysConnected, both);
+        s.feed.put("displays.connected", both);
         let mut rt = app(s, (1040.0, 3000.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         let trigger = format!("{picker}-trigger");
         let shown = |rt: &Runtime<AppState>| {
@@ -512,27 +475,9 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
         let (before, again, _) = other(&mut rt);
         assert_eq!((&before, shown(&rt)), (&chosen, again.clone()), "{picker} can't be used again");
         answer(&mut rt, 1_000_002, Ok(Default::default()));
+        assert_eq!(shown(&rt), again, "{picker} forgets what was asked for last");
         answer(&mut rt, 1_000_003, Ok(Default::default()));
-        assert_eq!(shown(&rt), again, "{picker} goes back before its row is read again");
-        if picker == scale {
-            // What isn't kept is gone at once.
-            let (_, chosen, _) = other(&mut rt);
-            answer(&mut rt, 1_000_004, Ok(Default::default()));
-            assert_eq!(shown(&rt), chosen);
-            let change = json!({"id": "1", "at": 1.0, "name": "displays.set_scale", "item": "eDP-1"});
-            rt.state.metrics.turn(Turn::Undo, &serde_json::from_value(change).unwrap());
-            rt.invalidate();
-            settle(&mut rt);
-            assert_eq!(shown(&rt), was);
-        }
-        waits.push((picker, rt, trigger, was));
-    }
-    std::thread::sleep(std::time::Duration::from_millis(2100));
-    for (picker, mut rt, trigger, was) in waits {
-        settle(&mut rt);
-        let own = format!("/{trigger}/");
-        let shown = rt.elements().into_iter().find(|e| e.path.contains(&own) && e.text.is_some()).and_then(|e| e.text);
-        assert_eq!(shown.unwrap(), was, "{picker}");
+        assert_eq!(shown(&rt), was, "{picker} says something else than its row");
     }
 }
 
@@ -555,8 +500,7 @@ fn a_circle_turns_while_something_is_done() {
     // Only the words are read out.
     assert!(!rt.accessibility_json().to_string().contains("circle"));
 
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     settle(&mut rt);
     assert!(circle(&rt).is_none());
 }
@@ -567,14 +511,13 @@ fn a_vpn_that_goes_on_in_a_terminal_is_not_connected_yet() {
     for (said, on) in [("Continue in the terminal window that opens.", false), ("", true)] {
         let mut rt = app(machine(Hub::Network), (560.0, 2800.0));
         let vpn = json!({"id": "0a", "name": "Work", "kind": "VPN", "on": false});
-        rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
-        rt.invalidate();
+        rt.state.feed.put("network.vpns", Reading { rows: vec![vpn], ..reading(State::Ok, []) });
         settle(&mut rt);
         let high = rect_of(&rt, "/list network.vpns 0a")[3];
         press(&mut rt, "list network.vpns 0a switch");
-        rt.state.metrics.answer(1_000_001, Ok(said.into()));
-        rt.invalidate();
-        settle(&mut rt);
+        let vpn = json!({"id": "0a", "name": "Work", "kind": "VPN", "on": on});
+        rt.state.feed.put("network.vpns", Reading { rows: vec![vpn], ..reading(State::Ok, []) });
+        answer(&mut rt, 1_000_001, Ok(said.into()));
         let of =
             |node: &Json| node["role"] == "switch" && node["name"].as_str().is_some_and(|name| name.contains("Work"));
         let all = spoken(&rt);
@@ -592,8 +535,7 @@ fn a_vpn_says_what_it_needs() {
     let vpn = |id: &str, name: &str, kind: &str, needs: Json| json!({"id": id, "name": name, "kind": kind, "on": false, "needs": needs});
     let rows =
         vec![vpn("tailscale", "Tailscale", "Tailscale", json!("Not signed in")), vpn("0a", "Work", "VPN", Json::Null)];
-    rt.state.metrics.put(Metric::NetworkVpns, Reading { rows, ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("network.vpns", Reading { rows, ..reading(State::Ok, []) });
     settle(&mut rt);
     let details = |of: &str| {
         let row = format!("/list network.vpns {of}/");

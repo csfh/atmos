@@ -1,6 +1,6 @@
 //! What a chart has at one place.
 
-use atmos_metrics::view::{Plot, Sample};
+use atmos_protocol::view::{Plot, Sample};
 
 use super::ago::ago;
 
@@ -55,7 +55,7 @@ impl<'a> Pointed<'a> {
 
 #[cfg(test)]
 mod tests {
-    use atmos_metrics::view::Line;
+    use atmos_protocol::view::Line;
 
     use super::*;
 

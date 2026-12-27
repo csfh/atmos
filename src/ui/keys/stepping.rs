@@ -1,6 +1,6 @@
 //! Goes from page to page, and from result to result of a search.
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::Tx;
 
 use crate::state::{AppState, page_key, result_key};

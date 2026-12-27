@@ -20,7 +20,7 @@ func TestAFieldThatIsLeftEmptyIsAskedFor(t *testing.T) {
 		Typed:  map[string]string{"name": " ", "value": "x"},
 	}
 	out := Check(m, ask)
-	if note := out.Fields["name"]; note.Text != "Enter a name" || !note.Error || !note.Lacks {
+	if note := out.Fields["name"]; note.Text != "Enter a name." || !note.Error || !note.Lacks {
 		t.Errorf("name says %+v", note)
 	}
 	if out.Call != nil {
@@ -116,12 +116,10 @@ func TestAShortcutIsWrittenAsInTheList(t *testing.T) {
 // A value of a slider is checked as the slider reads it, and written as the page would.
 func TestAValueOfASliderIsChecked(t *testing.T) {
 	m := machinetest.MadeUp()
-	scale := scaleOf(t, "idle.lock")
 	ask := Ask{
 		Dialog: dialog("Idle lock", view.Field{Name: "value"}),
 		Does:   view.Set("idle.lock", nil),
-		Into:   "value",
-		Scale:  &scale,
+		Slide:  &view.Slide{Scale: scaleOf(t, "idle.lock"), Into: "value"},
 		Typed:  map[string]string{"value": "7 min"},
 	}
 	out := Check(m, ask)
@@ -130,11 +128,11 @@ func TestAValueOfASliderIsChecked(t *testing.T) {
 	}
 	ask.Typed["value"] = "soon"
 	out = Check(m, ask)
-	if note := out.Fields["value"]; note.Text != "Type a time, such as 7 min or 1 h 20 min" || !note.Error || out.Call != nil {
+	if note := out.Fields["value"]; note.Text != "Type a time, such as 7 min or 1 h 20 min." || !note.Error || out.Call != nil {
 		t.Errorf("a wrong value says %+v, with call %v", note, out.Call)
 	}
 	ask.Typed["value"] = ""
-	if note := Check(m, ask).Fields["value"]; note.Text != "Enter a value" || !note.Lacks {
+	if note := Check(m, ask).Fields["value"]; note.Text != "Enter a value." || !note.Lacks {
 		t.Errorf("an empty value says %+v", note)
 	}
 }
@@ -147,7 +145,7 @@ func TestTextAndOptionalFields(t *testing.T) {
 		Does:   view.Set("accounts.git_name", nil),
 		Typed:  map[string]string{"value": ""},
 	}
-	if got := Check(m, ask).Fields["value"].Text; got != "Enter a Git name" {
+	if got := Check(m, ask).Fields["value"].Text; got != "Enter a Git name." {
 		t.Errorf("an empty name says %q", got)
 	}
 	ask = Ask{
@@ -197,6 +195,20 @@ func TestOnlyKeysThatAreTakenArePreviewed(t *testing.T) {
 	}
 }
 
+// A control of a device takes its number as text, typed as much as moved.
+func TestANumberIsSentAsItsSliderSendsIt(t *testing.T) {
+	ask := Ask{
+		Dialog: dialog("Zoom", view.Field{Name: "to"}),
+		Does:   view.Run("camera.set", view.Args{"id": "a zoom"}, "a zoom"),
+		Slide:  &view.Slide{Scale: view.Scale{Min: 100, Max: 500, Step: 10}, Into: "to", AsText: true},
+		Typed:  map[string]string{"to": "250"},
+	}
+	out := Check(machinetest.MadeUp(), ask)
+	if out.Call == nil || argText(*out.Call, "to") != "250" || argText(*out.Call, "id") != "a zoom" {
+		t.Errorf("it asks for %+v", out.Call)
+	}
+}
+
 func TestADialogThatIsLeftAsItWasHasNothingToDo(t *testing.T) {
 	m := machinetest.MadeUp()
 	name := Ask{
@@ -212,9 +224,16 @@ func TestADialogThatIsLeftAsItWasHasNothingToDo(t *testing.T) {
 	}
 	volume := 65.0
 	slide := view.Slide{Name: "Volume", Value: &volume, Scale: scaleOf(t, "audio.volume"), Does: view.Set("audio.volume", nil), Into: "value"}.Typed()
-	ask := Ask{Dialog: *slide.Asks, Does: slide.Does, Into: slide.Into, Scale: &slide.Scale, Typed: map[string]string{"value": "65"}}
+	ask := Ask{Dialog: *slide.Asks, Does: slide.Does, Slide: slide, Typed: map[string]string{"value": "65"}}
 	if out := Check(m, ask); !out.Same || *out.Value != 65 {
 		t.Errorf("65%% typed as 65 is %+v", out)
+	}
+	file := Ask{
+		Dialog: view.File{Kind: "save", Title: "Save a report", Name: "report.md", Into: "file"}.ByPath(),
+		Does:   view.Run("diagnostics.save", nil, "diagnostics.save"), Typed: map[string]string{"file": "~/report.md"},
+	}
+	if out := Check(m, file); out.Same || out.Call == nil {
+		t.Errorf("a new file with the name that is suggested is %+v", out)
 	}
 	empty := Ask{Dialog: dialog("Add", view.Field{Name: "name", Optional: true}), Does: view.Run("a.b", nil), Typed: map[string]string{}}
 	if Check(m, empty).Same {

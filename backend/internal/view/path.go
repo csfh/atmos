@@ -14,9 +14,13 @@ func (f File) ByPath() Dialog {
 	case "save":
 		what, path, button = "where to save the file", "~/"+f.Name, "Save"
 	}
+	field := Field{Name: f.Into, Now: path, Suggested: f.Kind == "save"}
+	if f.Kind != "folder" {
+		field.Label = "Path"
+	}
 	return Dialog{
 		Title: f.Title, Body: "The desktop's file picker didn't open. Enter " + what + ".", Button: button,
-		Fields: []Field{{Name: f.Into, Label: map[bool]string{true: "Path"}[f.Kind != "folder"], Now: path}},
+		Fields: []Field{field},
 	}
 }
 

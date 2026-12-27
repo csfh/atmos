@@ -1,7 +1,7 @@
 //! What the results say.
 
-use crate::{app, key, machine, press, reading, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use super::found;
+use crate::{Atmosd, Reading, State, app, key, machine, press, reading, rect_of, settle, texts, unknown, write};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -9,7 +9,7 @@ use serde_json::json;
 #[test]
 fn search_opens_pages_and_settings() {
     for width in [1040.0, 600.0] {
-        let mut rt = app(AppState::default(), (width, 720.0));
+        let mut rt = app(unknown(Hub::Home), (width, 720.0));
         press(&mut rt, if width < 760.0 { "search-open" } else { "search" });
         assert!(rt.state.search.field.focused, "at {width}");
         write(&mut rt, "blueto");
@@ -21,10 +21,10 @@ fn search_opens_pages_and_settings() {
         assert!(rt.state.search.query.is_empty());
     }
 
-    let mut rt = app(AppState::default(), (1040.0, 720.0));
+    let mut rt = app(unknown(Hub::Home), (1040.0, 720.0));
     press(&mut rt, "search");
     write(&mut rt, "caps lock");
-    press(&mut rt, "found-input-input.caps_lock");
+    press(&mut rt, "nav-input input.caps_lock");
     assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
     assert_eq!(rt.state.scroll.to.as_deref(), Some("input.caps_lock"));
     assert!(rt.find("input.caps_lock").is_some());
@@ -35,7 +35,7 @@ fn search_opens_pages_and_settings() {
 fn where_a_result_is_can_be_read() {
     let mut short = 0;
     for query in ["wi", "s", "layout", "display", "battery"] {
-        let mut rt = app(AppState::default(), (1040.0, 900.0));
+        let mut rt = app(unknown(Hub::Home), (1040.0, 900.0));
         press(&mut rt, "search");
         write(&mut rt, query);
         settle(&mut rt);
@@ -65,7 +65,7 @@ fn long_names_are_found_in_full() {
         let all = rt.elements().into_iter();
         all.filter(|e| e.path.ends_with(" label")).find(|e| e.text.as_deref() == Some(name)).expect(name).rect
     };
-    let mut rt = app(AppState::default(), (1040.0, 900.0));
+    let mut rt = app(unknown(Hub::Home), (1040.0, 900.0));
     press(&mut rt, "search");
     write(&mut rt, "opacity");
     settle(&mut rt);
@@ -83,7 +83,7 @@ fn long_names_are_found_in_full() {
 #[test]
 fn search_results_say_what_they_are() {
     let search = |query: &str| {
-        let mut rt = app(AppState::default(), (1040.0, 720.0));
+        let mut rt = app(unknown(Hub::Home), (1040.0, 720.0));
         press(&mut rt, "search");
         write(&mut rt, query);
         settle(&mut rt);
@@ -116,9 +116,8 @@ fn a_shortcut_found_shows_all_its_keys() {
     let rows = vec![row(long, "Clipboard menu"), row("AudioRaiseVolume", "Clipboard louder")];
     for window in [(1040.0, 900.0), (560.0, 480.0)] {
         let mut s = machine(Hub::Home);
-        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        s.feed.put("keys.shortcuts", Reading { rows: rows.clone(), ..reading(State::Ok, []) });
         let mut rt = app(s, window);
-        rt.on_key = Some(atmos::ui::on_key);
         key(&mut rt, Key::Text("/".into()));
         settle(&mut rt);
         write(&mut rt, "clipboard");
@@ -138,7 +137,6 @@ fn a_shortcut_found_shows_all_its_keys() {
 #[test]
 fn a_page_found_says_why() {
     let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     for (query, page, why) in [
         ("blu", "windows", Some("Blur")),
         ("blu", "bluetooth", None),
@@ -171,7 +169,6 @@ fn a_page_found_says_why() {
 #[test]
 fn a_setting_found_says_why() {
     let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     for (query, key, why) in [
         ("evening", "displays.night_light", "…your eyes in the evening"),
         ("programs", "tweaks.swappiness", "…values keep programs in…"),
@@ -202,7 +199,6 @@ fn a_setting_found_says_why() {
 fn a_search_over_the_page_says_more() {
     let why = |width: f32| {
         let mut rt = app(machine(Hub::Home), (width, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
         key(&mut rt, Key::Text("/".into()));
         settle(&mut rt);
         write(&mut rt, "wall");
@@ -227,13 +223,10 @@ fn names_are_found_as_they_are_now() {
     let install = |s: &mut AppState, names: &[&str]| {
         let installed = |name| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         let rows = names.iter().map(installed).collect();
-        s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("apps.installed", Reading { rows, ..reading(State::Ok, []) });
     };
-    let found = |s: &mut AppState, query: &str| {
-        s.search.query = query.into();
-        s.found().iter().map(|f| f.name().to_string()).collect::<Vec<_>>()
-    };
-    s.metrics.put(Metric::AudioPrograms, reading(State::Ok, []));
+    let found = |s: &mut AppState, query: &str| found(s, query).into_iter().map(|f| f.label).collect::<Vec<_>>();
+    s.feed.put("audio.programs", reading(State::Ok, []));
     install(&mut s, &["Firefox", "Spotify"]);
     for query in ["firefox", "fierfox", "frefox", "ifrefox"] {
         assert_eq!(found(&mut s, query), ["Firefox"], "{query}");
@@ -245,6 +238,6 @@ fn names_are_found_as_they_are_now() {
     assert_eq!(found(&mut s, "firefox"), ["Firefox"]);
     // What isn't there is nothing else.
     for query in ["hotspot", "printer", "kubernetes"] {
-        assert!(found(&mut s, query).is_empty(), "{query}: {:?}", s.found().len());
+        assert!(found(&mut s, query).is_empty(), "{query}: {}", s.found().len());
     }
 }

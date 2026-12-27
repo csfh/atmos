@@ -1,6 +1,6 @@
 //! Choices side by side.
 
-use atmos_metrics::view::{Offered, Pick};
+use atmos_protocol::view::{Offered, Pick};
 use rune::tok::{motion, space};
 use rune::{Color, El, el, row, text};
 

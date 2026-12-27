@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 
 /// The room a list takes: its rows, and how high they are together, without the lines between them.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]

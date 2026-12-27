@@ -1,6 +1,6 @@
 //! Drawing the lines of a chart.
 
-use atmos_metrics::view::{Line, Plot, Sample};
+use atmos_protocol::view::{Line, Plot, Sample};
 use rune::Color;
 use rune::shape::Shape;
 

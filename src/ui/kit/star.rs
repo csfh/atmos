@@ -1,6 +1,6 @@
 //! The star that makes a page a favorite.
 
-use atmos_metrics::{Hub, Shortcut};
+use atmos_protocol::{Hub, Shortcut};
 use rune::{El, Side, icon, row};
 
 use super::tips::{TIP_DELAY, tipped, tipped_with};

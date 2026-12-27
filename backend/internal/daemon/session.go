@@ -6,7 +6,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
 	"github.com/csfh/atmos/backend/internal/wire"
 )
@@ -96,9 +95,9 @@ func (d *Daemon) serve(ctx context.Context, conn net.Conn) {
 	}()
 
 	s.send(protocol.Event{Event: "hello", Result: map[string]any{
-		"version":   protocol.Version,
-		"catalogue": metric.Fingerprint(d.Metrics),
-		"replaced":  peerReplaced(conn),
+		"version":  protocol.Version,
+		"dialect":  protocol.Dialect,
+		"replaced": peerReplaced(conn),
 	}})
 	in := bufio.NewReader(conn)
 	for {

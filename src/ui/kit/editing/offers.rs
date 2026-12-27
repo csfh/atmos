@@ -1,7 +1,7 @@
 //! What the menu of something offers to do with it.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::Button;
+use atmos_protocol::Hub;
+use atmos_protocol::view::Button;
 
 use crate::state::{Offer, Offering};
 use crate::ui::kit::{Ui, star_words};

@@ -8,6 +8,8 @@ type Field struct {
 	Label string `json:"label,omitempty"`
 	// Now is what is there before anything is typed.
 	Now string `json:"now,omitempty"`
+	// Suggested is that Now is only an idea, as a name for a new file. Accepting it as it is does something.
+	Suggested bool `json:"suggested,omitempty"`
 	// Example shows while it is empty, where its label doesn't say enough.
 	Example string `json:"example,omitempty"`
 	Secret  bool   `json:"secret,omitempty"`

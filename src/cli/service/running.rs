@@ -9,7 +9,7 @@ use super::systemctl::systemctl;
 use super::unit::installed;
 use crate::cli::Atmosd;
 use crate::paths::{self, UNIT};
-use atmos_metrics::CATALOGUE;
+use atmos_protocol::DIALECT;
 
 /// Makes sure that the service runs, without a word.
 pub fn ready() -> Result<(), String> {
@@ -52,7 +52,7 @@ pub(super) fn begin() -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         match Atmosd::connect() {
-            Some(atmosd) if atmosd.hello["catalogue"] == CATALOGUE => return Ok(()),
+            Some(atmosd) if atmosd.hello["dialect"] == DIALECT => return Ok(()),
             Some(_) => return Err("it is from a different build. Run `atmos install`".into()),
             None if Instant::now() > deadline => {
                 return Err(format!("it did not answer. See `journalctl --user -u {UNIT}`"));

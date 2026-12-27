@@ -1,7 +1,7 @@
 //! A result of the search in the sidebar.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Colors, Result, Why};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Colors, Result, Why};
 use rune::tok::{TextStyle, space};
 use rune::{El, col, el, icon, row};
 

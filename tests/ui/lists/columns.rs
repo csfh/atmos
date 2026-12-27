@@ -1,8 +1,8 @@
 //! The columns of a list, and the names above them.
 
-use crate::{app, machine, press, reading, settle, spoken, texts, with_another_display};
-use atmos::metrics::{Metric, State};
+use crate::{Atmosd, State, app, machine, press, reading, settle, spoken, texts, with_another_display};
 use atmos::{AppState, Hub};
+use atmos_protocol::view::Entry;
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
@@ -60,7 +60,7 @@ fn versions_in_a_list_look_alike() {
         .collect();
     let mut s = machine(Hub::Software);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    s.feed.put("software.packages", serde_json::from_value(table).unwrap());
     let rt = app(s, (1040.0, 1200.0));
     for version in versions {
         let all = rt.elements();
@@ -84,7 +84,7 @@ fn numbers_of_a_list_line_up() {
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     for width in [560.0, 760.0, 1040.0] {
         let mut s = machine(Hub::Sentinel);
-        s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table.clone()).unwrap());
+        s.feed.put("system.processes", serde_json::from_value(table.clone()).unwrap());
         let rt = app(s, (width, 3000.0));
         let all = rt.elements();
         let ends = |text: &str| {
@@ -133,7 +133,7 @@ fn the_states_of_services_stand_below_each_other() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Services);
         let table = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::ServicesUser, serde_json::from_value(table).unwrap());
+        s.feed.put("services.user", serde_json::from_value(table).unwrap());
         let mut rt = app(s, (width, 1200.0));
         if rt.elements().iter().any(|e| e.path.ends_with("list services.user more")) {
             press(&mut rt, "list services.user more");
@@ -160,23 +160,22 @@ fn the_states_of_services_stand_below_each_other() {
 #[test]
 fn switches_have_their_name_above_them() {
     let cases = [
-        (Hub::Workspaces, Metric::WorkspacesRules, "Keep open"),
-        (Hub::Services, Metric::ServicesUser, "Starts at login"),
-        (Hub::Services, Metric::ServicesSystem, "Starts at boot"),
+        (Hub::Workspaces, "workspaces.rules", "Keep open"),
+        (Hub::Services, "services.user", "Starts at login"),
+        (Hub::Services, "services.system", "Starts at boot"),
     ];
     for (hub, table, name) in cases {
         for width in [480.0, 560.0, 1040.0] {
             // Beside a picker, a switch is its own.
             let s = if hub == Hub::Workspaces { with_another_display(Hub::Workspaces) } else { machine(hub) };
             let mut rt = app(s, (width, 6000.0));
-            rt.poll = Some(atmos::live::poll);
             settle(&mut rt);
             let head = |rt: &Runtime<AppState>| {
                 let found = rt.elements().into_iter().find(|e| e.text.as_deref() == Some(name));
                 found.unwrap_or_else(|| panic!("no {name}")).rect
             };
             let read = head(&rt);
-            let list = format!("list {}", table.name());
+            let list = format!("list {table}");
             let all = rt.elements();
             let switch = all.iter().find(|e| {
                 let key = e.key.as_deref().unwrap_or_default();
@@ -188,8 +187,7 @@ fn switches_have_their_name_above_them() {
             let ends = |[x, _, w, _]: [f32; 4]| x + w;
             assert!((ends(read) - ends(switch.rect)).abs() < 4.0 && read[1] < switch.rect[1], "{read:?}");
             // As it is while the list is being read again, in the room that it had.
-            rt.state.metrics.put(table, reading(State::Pending, []));
-            rt.invalidate();
+            rt.state.feed.put(table, reading(State::Pending, []));
             settle(&mut rt);
             assert_eq!(head(&rt), read, "{name}, {width}");
         }
@@ -201,15 +199,15 @@ fn switches_have_their_name_above_them() {
 #[test]
 fn numbers_have_their_name_above_them() {
     let cases = [
-        (Hub::Sentinel, Metric::SystemProcesses, ["Program", "Processor", "Memory"]),
-        (Hub::Monitor, Metric::SystemProcesses, ["Program", "Processor", "Memory"]),
-        (Hub::Software, Metric::SoftwarePackages, ["Package", "Version", "Size"]),
+        (Hub::Sentinel, "system.processes", ["Program", "Processor", "Memory"]),
+        (Hub::Monitor, "system.processes", ["Program", "Processor", "Memory"]),
+        (Hub::Software, "software.packages", ["Package", "Version", "Size"]),
     ];
     for (hub, table, names) in cases {
         for width in [560.0, 1040.0] {
             let rt = app(machine(hub), (width, 6000.0));
             let all = rt.elements();
-            let list = format!("list {}", table.name());
+            let list = format!("list {table}");
             let ends = |[x, _, w, _]: [f32; 4]| x + w;
             let heads = format!("/{list} heads/");
             let head = |name: &str| {
@@ -242,21 +240,17 @@ fn no_list_has_switches_without_a_name() {
     for &hub in Hub::ALL {
         let s = machine(hub);
         let rt = app(machine(hub), (1040.0, 9000.0));
-        for item in atmos::pages::of(hub) {
-            for item in item.items {
-                let atmos::pages::Item::List(list) = item else { continue };
-                let entries = list.entries(&s);
-                let switched = |entry: &atmos::pages::Entry| Some((entry.title.clone(), entry.switch.as_ref()?.0));
-                let Some((title, what)) = entries.iter().find_map(switched) else { continue };
-                // Without a name of its own it is called as its row.
-                let what = if what.is_empty() { title } else { what.to_string() };
-                let all = texts(&rt);
-                assert!(
-                    all.iter().any(|text| !text.is_empty() && what.starts_with(text.as_str())),
-                    "{hub:?} doesn't say “{what}”"
-                );
-                named += 1;
-            }
+        for item in s.feed.page().unwrap().items() {
+            let switched = |entry: &Entry| Some((entry.title.clone(), entry.switch.as_ref()?.label.clone()));
+            let Some((title, what)) = item.rows.iter().find_map(switched) else { continue };
+            // Without a name of its own it is called as its row.
+            let what = if what.is_empty() { title } else { what };
+            let all = texts(&rt);
+            assert!(
+                all.iter().any(|text| !text.is_empty() && what.starts_with(text.as_str())),
+                "{hub:?} doesn't say “{what}”"
+            );
+            named += 1;
         }
     }
     assert!(named >= 6, "{named}");
@@ -266,24 +260,24 @@ fn no_list_has_switches_without_a_name() {
 #[test]
 fn values_have_their_name_above_them() {
     let cases = [
-        (Hub::Software, Metric::SoftwareUpdates, "Version"),
-        (Hub::Drivers, Metric::HardwareGraphics, "Driver"),
-        (Hub::Drivers, Metric::DriversFirmware, "Version"),
+        (Hub::Software, "software.updates", "Version"),
+        (Hub::Drivers, "hardware.graphics", "Driver"),
+        (Hub::Drivers, "drivers.firmware", "Version"),
     ];
     for (hub, table, name) in cases {
-        let heads = format!("/list {} heads/", table.name());
+        let heads = format!("/list {table} heads/");
         for width in [560.0, 1040.0] {
             let rt = app(machine(hub), (width, 2000.0));
             let all = rt.elements();
             let end = |[x, _, w, _]: [f32; 4]| x + w;
             let head = all.iter().find(|e| e.path.contains(&heads) && e.text.as_deref() == Some(name));
             let head = end(head.unwrap_or_else(|| panic!("no {name} over {table:?}")).rect);
-            let rows = all.iter().filter(|e| e.path.contains(&format!("/list {} ", table.name())));
+            let rows = all.iter().filter(|e| e.path.contains(&format!("/list {table} ")));
             let values: Vec<_> = rows.filter(|e| e.path.ends_with("/value-box")).map(|e| end(e.rect)).collect();
             assert!(!values.is_empty() && values.iter().all(|value| (value - head).abs() < 1.5), "{table:?} {width}");
         }
         let mut s = machine(hub);
-        s.metrics.put(table, reading(State::Ok, []));
+        s.feed.put(table, reading(State::Ok, []));
         assert!(!app(s, (1040.0, 2000.0)).elements().iter().any(|e| e.path.contains(&heads)), "{table:?}");
     }
 }
@@ -325,8 +319,7 @@ fn the_numbers_of_shortcuts_say_what_they_count() {
     let row = |i: usize| json!({"id": format!("row-{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": []});
     let rows: Vec<_> = (0..60).map(row).collect();
     let mut s = machine(Hub::Keybindings);
-    s.metrics
-        .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    s.feed.put("keys.shortcuts", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let rt = app(s, (1040.0, 1400.0));
     let all = texts(&rt);
     assert!(all.contains(&"Show all 60 desktop shortcuts".into()), "{all:?}");

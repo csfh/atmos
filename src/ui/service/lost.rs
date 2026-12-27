@@ -15,9 +15,7 @@ pub fn why(lost: &Lost) -> String {
         Lost::Hangs => "It stopped answering. If that lasts, it is restarted.",
         Lost::Stopped => "It stopped.",
         Lost::Updated => "Atmos was updated while it was open.",
-        Lost::Mismatched => {
-            "It is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`."
-        }
+        Lost::Mismatched => "It is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`.",
         Lost::Failed(why) => return format!("The connection failed: {}.", why.trim_end_matches('.')),
     };
     said.into()

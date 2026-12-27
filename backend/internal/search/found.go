@@ -81,7 +81,7 @@ func item(page, key string) (pages.Item, bool) {
 		}
 		for _, section := range p.Sections {
 			for _, it := range section.Items {
-				if placeKey(it) == key {
+				if it.Key() == key {
 					return it, true
 				}
 			}

@@ -1,14 +1,12 @@
 //! The row of something to do.
 
-use atmos_metrics::view::{Item, Place};
+use atmos_protocol::view::{Item, Place};
 use rune::tok::space;
 use rune::{El, row};
 
 use super::buttons::press;
 use crate::state::{AppState, safe};
-use crate::ui::kit::{
-    Pressed, Progress, Ui, Weight, button, picker, setting_row, skeleton, value_box, value_text,
-};
+use crate::ui::kit::{Pressed, Progress, Ui, Weight, button, picker, setting_row, skeleton, value_box, value_text};
 
 pub(super) fn action(u: &Ui, item: &Item) -> El {
     let (key, progress) = (&*item.key, Progress::of(u, item.keys()));

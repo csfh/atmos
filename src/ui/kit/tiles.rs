@@ -1,6 +1,6 @@
 //! Tiles.
 
-use atmos_metrics::view::Place;
+use atmos_protocol::view::Place;
 use rune::tok::space;
 use rune::{El, Icon, col, el, icon, row, text};
 

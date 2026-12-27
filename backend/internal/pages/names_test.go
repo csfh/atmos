@@ -33,6 +33,17 @@ func TestPagesOnlyNameWhatThereIs(t *testing.T) {
 	}
 }
 
+// A rule for a setting that there isn't would never apply.
+func TestSettingsOnlyWaitForWhatThereIs(t *testing.T) {
+	for setting, waits := range toggles {
+		for _, name := range []string{setting, waits.other} {
+			if _, ok := metric.Named(name); !ok {
+				t.Errorf("there is no setting %s", name)
+			}
+		}
+	}
+}
+
 // Each page is made of all that it follows and nothing else, or a part of it would never change.
 func TestPagesFollowAllThatTheyShow(t *testing.T) {
 	for _, page := range All {

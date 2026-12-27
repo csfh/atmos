@@ -1,6 +1,6 @@
 //! How far back the charts go.
 
-use atmos_metrics::view::Pick;
+use atmos_protocol::view::Pick;
 use rune::El;
 
 use crate::state::AppState;

@@ -18,7 +18,7 @@ pub mod theme;
 pub mod ui;
 mod window;
 
-pub use atmos_metrics::Hub;
+pub use atmos_protocol::Hub;
 pub use paths::APP_ID;
 pub use state::AppState;
 pub use ui::view;

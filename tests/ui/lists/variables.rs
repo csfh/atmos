@@ -1,7 +1,9 @@
 //! The list of the environment variables.
 
-use crate::{app, asked, key, machine, plain, press, reading, rect_of, settle, spoken, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{
+    Atmosd, Reading, State, app, asked, key, machine, plain, press, reading, rect_of, rows_of, settle, spoken, texts,
+    write,
+};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -13,8 +15,8 @@ fn internal_variables_come_last() {
     let rows =
         vec![row("_", false), row("__MISE_EXE", false), row("EDITOR", false), row("PATH", false), row("_MINE", true)];
     let mut s = machine(Hub::Environment);
-    s.metrics.put(Metric::EnvironmentVariables, Reading { rows, ..reading(State::Ok, []) });
-    let entries = atmos::pages::list_of(Hub::Environment, "list environment.variables").unwrap().entries(&s);
+    s.feed.put("environment.variables", Reading { rows, ..reading(State::Ok, []) });
+    let entries = rows_of(&s, "list environment.variables");
     let names: Vec<_> = entries.iter().map(|e| e.title.as_str()).collect();
     assert_eq!(names, ["_MINE", "EDITOR", "PATH", "_", "__MISE_EXE"]);
 }
@@ -34,7 +36,7 @@ fn variables_have_a_heading_for_where_they_come_from() {
     rows.extend((1..=8).map(|n| row(&format!("XKB_{n}"), false, None)));
     let shown = |rows: &[serde_json::Value], query: &str| {
         let mut s = machine(Hub::Environment);
-        s.metrics.put(Metric::EnvironmentVariables, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        s.feed.put("environment.variables", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
         *s.field("list environment.variables") = rune::TextEdit::new(query);
         let rt = app(s, (560.0, 1200.0));
         let list = rt.elements().into_iter().filter(|e| e.path.contains("list environment.variables "));
@@ -63,7 +65,7 @@ fn a_long_variable_is_copied_whole() {
         {"mine": false, "secret": false, "name": "PATH", "value": long},
     ]);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+    s.feed.put("environment.variables", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (560.0, 900.0));
     let (copy, named) = ("list environment.variables PATH copy", |rt: &Runtime<AppState>, name: &str| {
         spoken(rt).iter().any(|(node, _)| node["role"] == "button" && node["name"] == name)
@@ -100,7 +102,7 @@ fn a_tooltip_is_as_wide_as_its_lines() {
     let about = "Reads the sensors of this machine for other programs";
     let mut s = machine(Hub::Services);
     let row = json!({"name": "reader.service", "title": "reader", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
-    s.metrics.put(Metric::ServicesUser, Reading { rows: vec![row], ..reading(State::Ok, []) });
+    s.feed.put("services.user", Reading { rows: vec![row], ..reading(State::Ok, []) });
     let mut rt = app(s, (560.0, 900.0));
     let line = rect_of(&rt, "reader.service hint");
     rt.pointer_move(line[0] + 20.0, line[1] + line[3] / 2.0);
@@ -122,7 +124,7 @@ fn a_variable_says_which_file_sets_it() {
     for size in [(1040.0, 900.0), (560.0, 900.0)] {
         let mut s = machine(Hub::Environment);
         let table = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+        s.feed.put("environment.variables", serde_json::from_value(table).unwrap());
         let mut rt = app(s, size);
         let [a, editor, mine] =
             ["A", "EDITOR", "MINE"].map(|name| rect_of(&rt, &format!("/list environment.variables {name}")));
@@ -132,7 +134,7 @@ fn a_variable_says_which_file_sets_it() {
         let shown = texts(&rt).into_iter().find(|t| t.ends_with("/50-drm-devices.conf")).unwrap();
         assert!(shown.starts_with("…/") && file.ends_with(shown.trim_start_matches('…')), "{size:?}: {shown}");
         press(&mut rt, "list environment.variables EDITOR button 0");
-        let call = asked(&mut rt).to_string();
+        let call = asked(&rt).to_string();
         assert!(call.contains("environment.edit") && call.contains("EDITOR"), "{call}");
     }
 }
@@ -146,7 +148,7 @@ fn variables_are_in_code_letters() {
         let row = json!({"name": "NARROW", "value": value, "mine": true, "secret": false});
         let mut s = machine(Hub::Environment);
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
-        s.metrics.put(Metric::EnvironmentVariables, table);
+        s.feed.put("environment.variables", table);
         let mut rt = app(s, (560.0, 900.0));
         let [x, y, _, h] = rect_of(&rt, "/list environment.variables NARROW hint");
         rt.pointer_move(x + 20.0, y + h / 2.0);
@@ -173,7 +175,7 @@ fn a_secret_variable_is_not_shown() {
     ]);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     let mut s = machine(Hub::Environment);
-    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(table).unwrap());
+    s.feed.put("environment.variables", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
     let hides = |rt: &Runtime<AppState>| {
         let said = rt.accessibility_json().to_string() + &texts(rt).join("\n");
@@ -218,9 +220,7 @@ fn a_secret_variable_is_not_shown() {
     write(&mut rt, "swordfish ");
     press(&mut rt, "dialog-accept");
     sent(&mut rt, "swordfish");
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.settle_dialog();
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     settle(&mut rt);
     hides(&rt);
 }

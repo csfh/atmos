@@ -1,6 +1,6 @@
 //! What all galleries have: something to choose by its looks.
 
-use atmos_metrics::view::Gallery;
+use atmos_protocol::view::Gallery;
 use rune::text::Icon;
 use rune::tok::space;
 use rune::{El, col, icon, row};
@@ -35,13 +35,7 @@ pub(super) fn no_choices(p: Paint, of: &Gallery) -> El {
 
 /// The cards, with why the last choice `failed` and what else is said about it over them, and under them the button for
 /// more and what is said about all of them.
-pub(super) fn gallery(
-    u: &Ui,
-    key: &str,
-    of: &Gallery,
-    (cards, rest): (El, Option<El>),
-    failed: Option<&str>,
-) -> El {
+pub(super) fn gallery(u: &Ui, key: &str, of: &Gallery, (cards, rest): (El, Option<El>), failed: Option<&str>) -> El {
     let beside = |key: &str, words: &str| {
         // In line with the names of the cards.
         let words = prose(u.p, words).key("words").font(type_::HINT).color(u.p.t.text_secondary);
@@ -59,4 +53,3 @@ pub(super) fn gallery(
 pub(super) fn cards(u: &Ui, key: &str, of: &Gallery, cards: impl IntoIterator<Item = El>) -> El {
     grid(key, u.columns(3, 2), cards).role("grid").label(&*of.label).focus_group()
 }
-

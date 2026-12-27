@@ -1,7 +1,7 @@
 //! The favorite pages, and their order.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Call, Place};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Call, Place};
 use serde_json::Value as Json;
 
 use super::AppState;

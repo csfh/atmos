@@ -1,6 +1,6 @@
 //! Which of many wallpapers show at first.
 
-use atmos_metrics::view::Choice;
+use atmos_protocol::view::Choice;
 
 use crate::state::WALLPAPERS;
 

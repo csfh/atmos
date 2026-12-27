@@ -3,8 +3,6 @@
 mod measuring;
 mod moments;
 mod scrolling;
-#[cfg(test)]
-mod tests;
 
 use std::time::Duration;
 

@@ -2,23 +2,21 @@
 
 use super::choices;
 use crate::{
-    RED, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, text_size, texts,
-    with_another_display, write,
+    Atmosd, RED, Reading, State, an_option, app, asked, key, machine, press, reading, rect_of, settle, spoken,
+    text_size, texts, unknown, value, with_another_display, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 /// With no room below, a menu opens above and stays there while its options are searched.
 #[test]
 fn a_menu_keeps_its_side() {
     let state = || {
         let mut s = machine(Hub::System);
-        let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-        zones.options =
-            (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-        s.metrics.put(Metric::SystemTimezone, zones);
+        let mut zones = s.feed.reading("system.timezone").clone();
+        zones.options = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+        s.feed.put("system.timezone", zones);
         s
     };
     let place = |rt: &Runtime<AppState>, end: &str| {
@@ -102,7 +100,7 @@ fn long_options_can_be_read_whole() {
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
         settle(&mut rt);
-        assert_eq!((tip(&rt), asked(&mut rt)["value"].as_str()), (None, Some(LONG)));
+        assert_eq!((tip(&rt), asked(&rt)["value"].as_str()), (None, Some(LONG)));
     }
 }
 
@@ -110,9 +108,10 @@ fn long_options_can_be_read_whole() {
 #[test]
 fn choices_side_by_side_do_not_touch() {
     let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
-    let of = |rt: &Runtime<AppState>, value: &str| rect_of(rt, &format!("/bar.position-{value}"));
-    let (all, options) = (rect_of(&rt, "/bar.position-options"), rt.state.options(Metric::BarPosition));
-    let names: Vec<_> = options.iter().map(|o| o.value.clone()).collect();
+    let of = |rt: &Runtime<AppState>, side: &str| rect_of(rt, &format!("/bar.position-{side}"));
+    let all = rect_of(&rt, "/bar.position-options");
+    let pick = rt.state.feed.page().unwrap().item("bar.position").unwrap().pick.clone().unwrap();
+    let names: Vec<_> = pick.options.into_iter().map(|option| option.value).collect();
     let rects: Vec<_> = names.iter().map(|name| of(&rt, name)).collect();
     assert!(rects.len() > 1);
     assert_eq!(rects[0][0] - all[0], 2.0);
@@ -122,11 +121,7 @@ fn choices_side_by_side_do_not_touch() {
     let last = rects.last().unwrap();
     assert_eq!(all[0] + all[2] - last[0] - last[2], 2.0);
     for (name, rect) in names.iter().zip(&rects) {
-        rt.state.metrics.put(
-            Metric::BarPosition,
-            Reading { options: options.clone(), ..single(State::Ok, Value::Text(name.clone())) },
-        );
-        rt.invalidate();
+        rt.state.feed.put("bar.position", value(name.clone()));
         settle(&mut rt);
         let thumb = rt
             .elements()
@@ -168,9 +163,10 @@ fn a_menu_of_apps_has_their_icons() {
     let file = folder.join("icon.png");
     std::fs::write(&file, RED).unwrap();
     let mut s = machine(Hub::Defaults);
-    let mut browser = s.metrics.get(Metric::DefaultsBrowser).clone();
-    browser.options.iter_mut().filter(|o| !o.icon.is_empty()).for_each(|o| o.icon = file.to_str().unwrap().into());
-    s.metrics.put(Metric::DefaultsBrowser, browser);
+    let mut browser = s.feed.reading("defaults.browser").clone();
+    let has_one = |option: &&mut Json| option["icon"].as_str().is_some_and(|icon| !icon.is_empty());
+    browser.options.iter_mut().filter(has_one).for_each(|option| option["icon"] = json!(file));
+    s.feed.put("defaults.browser", browser);
     let mut rt = app(s, (1040.0, 900.0));
     let under = |rt: &Runtime<AppState>, place: &str| {
         rt.elements().iter().filter(|e| e.path.contains(place) && e.path.ends_with("/icon")).count()
@@ -207,11 +203,10 @@ fn the_last_wallpaper_stays_in_sight() {
     fn put(s: &mut AppState, count: usize, now: usize) {
         let row = |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": i > 7});
         let rows = (0..count).map(row).collect();
-        s.metrics.put(Metric::AppearanceWallpapers, Reading { rows, ..reading(State::Ok, []) });
-        s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(format!("/w/{now}.jpg"))));
+        s.feed.put("appearance.wallpapers", Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("appearance.wallpaper", value(format!("/w/{now}.jpg")));
     }
     let mut rt = app(machine(Hub::Appearance), (1040.0, 2000.0));
-    rt.poll = Some(atmos::live::poll);
     let order = |rt: &mut Runtime<AppState>, count, used| {
         put(&mut rt.state, count, used);
         rt.invalidate();
@@ -332,7 +327,7 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             e.unwrap_or_else(|| panic!("{key}: {within} {end}")).rect
         };
         let trigger = format!("/{key}-trigger");
-        let value = rt.state.metrics.text(Metric::ALL.iter().copied().find(|m| m.name() == key).unwrap()).unwrap();
+        let value = rt.state.feed.reading(key).value().as_str().unwrap().to_string();
         let option = format!("/option-{value}");
         let ([x, _, _, h], [a, _, _, b]) = (at(&trigger, " now"), at(&option, " name"));
         assert_eq!((x, h), (a, b), "{key}");
@@ -358,7 +353,7 @@ fn pickers_line_up_with_each_other_and_with_sliders() {
             assert!(room >= 16.0, "{name}: {room}");
         }
     }
-    let rt = app(AppState { active_hub: Hub::System, ..AppState::default() }, (1040.0, 1400.0));
+    let rt = app(unknown(Hub::System), (1040.0, 1400.0));
     let width = |rt: &Runtime<AppState>, end: &str| {
         rt.elements().into_iter().find(|e| e.path.contains("system.timezone") && e.path.ends_with(end)).unwrap().rect[2]
     };
@@ -388,13 +383,12 @@ fn the_button_of_an_open_menu_stays_lit() {
 /// that has nothing more to tell, or those further down would not be where they are looked for.
 #[test]
 fn an_option_tells_more_below_its_name() {
-    use atmos::metrics::Offered;
     let mut s = machine(Hub::System);
-    let mut formats = s.metrics.get(Metric::SystemFormats).clone();
+    let mut formats = s.feed.reading("system.formats").clone();
     let about = |i: usize| if i == 0 { String::new() } else { format!("{i}/11/2026 14:30") };
-    let option = |i: usize| Offered { about: about(i), ..Offered::new(format!("o{i}"), format!("Format {i}")) };
+    let option = |i: usize| json!({"value": format!("o{i}"), "label": format!("Format {i}"), "about": about(i)});
     formats.options = (0..30).map(option).collect();
-    s.metrics.put(Metric::SystemFormats, formats);
+    s.feed.put("system.formats", formats);
     let mut rt = app(s, (1040.0, 1600.0));
     press(&mut rt, "system.formats-trigger");
     settle(&mut rt);

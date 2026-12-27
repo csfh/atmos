@@ -1,6 +1,6 @@
 //! The favorite pages.
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::tok::space;
 use rune::{El, row};
 

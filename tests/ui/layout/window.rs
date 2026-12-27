@@ -1,7 +1,6 @@
 //! Pages in windows of all sizes, with all sizes of text.
 
-use crate::{app, key, live, machine, plain, press, rect_of, settle, text_size, texts, write};
-use atmos::metrics::{Metric, Value};
+use crate::{Atmosd, app, key, machine, plain, press, rect_of, settle, showing, text_size, texts, unknown, write};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -11,7 +10,7 @@ fn every_page_fits_its_window() {
     for &hub in Hub::ALL {
         for width in [560.0, 760.0, 1040.0, 1600.0] {
             for known in [true, false] {
-                let state = if known { machine(hub) } else { AppState { active_hub: hub, ..AppState::default() } };
+                let state = if known { machine(hub) } else { unknown(hub) };
                 let rt = app(state, (width, 720.0));
                 for e in rt.elements() {
                     let [x, _, w, _] = e.rect;
@@ -35,25 +34,26 @@ fn rows_hold_whatever_things_are_called() {
     for &hub in Hub::ALL {
         for width in [560.0, 1040.0] {
             let mut s = machine(hub);
-            for metric in atmos::pages::metrics(hub) {
-                let mut now = s.metrics.get(metric).clone();
-                let named = matches!(now.values.get(""), Some(Value::Text(_))) && !metric.writable();
+            for metric in s.feed.metrics(Some(hub)) {
+                let (metric, writable) = (&*metric.name, metric.writable);
+                let mut now = s.feed.reading(metric);
+                let named = now.value().is_string() && !writable;
                 // A size is written by atmosd, whatever the machine.
-                if named && metric != Metric::MemoryTotal {
-                    now.values.insert(String::new(), Value::Text(long.clone()));
+                if named && metric != "memory.total" {
+                    now.values.insert(String::new(), json!(long.clone()));
                 }
                 // The columns are what the page reads by name, so what isn't free stays.
                 let mut rows = serde_json::to_value(&now.rows).unwrap();
                 for (i, row) in rows.as_array_mut().into_iter().flatten().enumerate() {
                     for (column, cell) in row.as_object_mut().unwrap() {
-                        let kind = metric == Metric::DiagnosticsProblems && column == "name";
+                        let kind = metric == "diagnostics.problems" && column == "name";
                         if cell.is_string() && free.contains(&column.as_str()) && !kind {
                             *cell = json!(names[i % names.len()]);
                         }
                     }
                 }
                 now.rows = serde_json::from_value(rows).unwrap();
-                s.metrics.put(metric, now);
+                s.feed.put(metric, now);
             }
             let rt = app(s, (width, 6000.0));
             let all = rt.elements();
@@ -150,7 +150,7 @@ fn everything_grows_with_the_text_size() {
         rt.frame(1.0 / 60.0);
         rt.pointer_up(x + w * 0.75, y + h / 2.0);
         settle(&mut rt);
-        let volume = rt.state.metrics.number(Metric::AudioMicrophoneVolume).unwrap();
+        let volume = showing(&rt.state, "audio.microphone_volume").as_f64().unwrap();
         assert!((74.0..=79.0).contains(&volume), "{size}: {volume}%");
 
         // A dialog is in the middle.
@@ -180,12 +180,10 @@ fn everything_grows_with_the_text_size() {
 #[test]
 fn every_page_follows_the_text_size() {
     for hub in Hub::ALL {
-        let mut rt = app(AppState { active_hub: *hub, ..AppState::default() }, (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
+        let mut rt = app(unknown(*hub), (1040.0, 900.0));
         settle(&mut rt);
         assert_eq!(rt.state.zoom(), 1.0);
         text_size(&mut rt.state, 15.0);
-        rt.invalidate();
         settle(&mut rt);
         assert_eq!(rt.state.zoom(), 1.25, "{hub:?}");
     }
@@ -235,7 +233,6 @@ fn a_window_that_changes_its_size_lands_at_once() {
     let mut wrong = Vec::new();
     for hub in [Hub::Home, Hub::Windows, Hub::Appearance, Hub::Services] {
         let mut rt = app(machine(hub), (1040.0, 720.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         for width in [620.0, 1040.0, 800.0, 560.0, 1300.0] {
             rt.set_viewport((width, 720.0), 1.0);
@@ -273,7 +270,7 @@ fn the_width_of_the_page_is_known() {
 /// In a narrow window it is folded anyway, and nothing offers what couldn't be done.
 #[test]
 fn the_sidebar_can_be_folded() {
-    let mut rt = live(machine(Hub::Network), (1040.0, 720.0));
+    let mut rt = app(machine(Hub::Network), (1040.0, 720.0));
     settle(&mut rt);
     let wide = |rt: &Runtime<AppState>| rect_of(rt, "/window-row/sidebar")[2];
     let button = |rt: &Runtime<AppState>| {

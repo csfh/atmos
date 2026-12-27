@@ -86,6 +86,7 @@
 == appearance
 # Theme
 - drawing draw themes
+  is: reading
   drawing: themes {"setting":"appearance.theme","label":"Theme","reading":true,"choices":null}
 # More themes
 - button appearance.browse_themes
@@ -113,6 +114,7 @@
   hint: Some wallpapers have one. It plays when you log in or choose the wallpaper or its theme.
   is: reading
 - drawing draw wallpapers
+  is: reading
   drawing: wallpapers {"setting":"appearance.wallpaper","label":"Wallpaper","reading":true,"below":"Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.","choices":null}
 # Colors
 - setting appearance.dark
@@ -120,9 +122,11 @@
   hint: Asks apps to use their dark appearance. Changing the theme also sets this.
   is: reading
 - drawing draw accents
+  is: reading
   drawing: accents {"setting":"appearance.accent","label":"Accent color","hint":"Used by GTK apps, but not by Atmos.","reading":true}
 # App icons
 - drawing draw icon-sets
+  is: reading
   drawing: icon-sets {"setting":"appearance.icons","label":"App icons","reading":true,"below":"Original keeps the icons that apps come with. Your own sets are in `~/.config/omarchy/icons`.","choices":null}
 # More icon sets
 - button appearance.add_icon_set
@@ -182,6 +186,7 @@
 == bar
 # Preview
 - drawing draw desktop
+  is: reading
   drawing: desktop {"reading":true,"label":"Preview of the bar, the dock, and the windows","settings":{}}
 # Position and size
 - setting bar.visible
@@ -237,6 +242,8 @@
   hint: Automatic is clear until a window opens, then glassy.
   is: reading
 # Apps in the dock
+- note note Drag an app by its icon 
+  label: Drag an app by its icon to move it.
 - list list dock.pinned
   is: reading
   list: {"none":"No apps in the dock"}
@@ -520,6 +527,7 @@
 == displays
 # Connected displays
 - drawing draw arrangement
+  is: reading
   drawing: arrangement {"reading":true,"hint":"Drag the displays to match how they stand on your desk.","displays":null,"reach":{"x":0,"y":0},"tells":"displays.arrange"}
 - list list displays.connected
   is: reading
@@ -933,6 +941,8 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | System monitor
     field: command | Command | xdg-terminal-exec -e btop long
+- note note To see what a key combin
+  label: To see what a key combination does, search for its keys, such as Super + W.
 - list list keys.shortcuts
   is: reading
   list: {"none":"No shortcuts","find":"all shortcuts","holds":"desktop shortcuts"}
@@ -1621,6 +1631,7 @@
 == windows
 # Preview
 - drawing draw windows
+  is: reading
   drawing: windows {"reading":true,"label":"Preview of the bar, window spacing, borders, and tiling","settings":{}}
 # Gaps, borders, and corners
 - setting windows.no_gaps

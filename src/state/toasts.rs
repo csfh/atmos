@@ -1,7 +1,7 @@
 //! Notifications about changes whose row is out of sight.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Call, Place};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Call, Place};
 
 use super::AppState;
 use crate::feed::{Finished, Work};
@@ -111,10 +111,10 @@ impl AppState {
         }
     }
 
-    /// Opens the page a toast is about, at what it is about.
+    /// Opens the page a toast is about, at what it is about. That takes the toast over, and tells the same.
     pub fn follow(&mut self, toast: &Toast) {
-        self.toasts.all.retain(|other| other.key != toast.key);
         self.open(toast.page());
+        self.toasts.all.retain(|other| other.key != toast.key);
         self.arrive_at(toast.at.clone());
     }
 }

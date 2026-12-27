@@ -8,7 +8,7 @@ mod settling;
 
 use std::collections::BTreeMap;
 
-use atmos_metrics::view::{self, Call, Checked, File, Slide};
+use atmos_protocol::view::{self, Call, Checked, File, Slide};
 use rune::TextEdit;
 
 pub use fields::field_key;
@@ -20,7 +20,7 @@ use super::AppState;
 pub enum Overlay {
     /// The options of the picker with this key.
     Menu(String),
-    Dialog(Dialog),
+    Dialog(Box<Dialog>),
 }
 
 /// Asks before something is done, for a confirmation or for what it needs to know.
@@ -102,7 +102,7 @@ impl AppState {
     fn open_dialog(&mut self, dialog: Dialog) {
         self.fill_fields(&dialog);
         self.form.asked_by = None;
-        self.overlay = Some(Overlay::Dialog(dialog));
+        self.overlay = Some(Overlay::Dialog(dialog.into()));
         self.feed.uncheck();
         self.check_dialog();
     }

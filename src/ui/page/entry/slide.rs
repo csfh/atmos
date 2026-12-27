@@ -1,6 +1,6 @@
 //! The slider that an entry has.
 
-use atmos_metrics::view::Slide;
+use atmos_protocol::view::Slide;
 use rune::tok::space;
 use rune::{El, row};
 

@@ -1,6 +1,6 @@
 //! The marks on a plot, where the pointer or the keyboard is.
 
-use atmos_metrics::view::Plot;
+use atmos_protocol::view::Plot;
 use rune::{Align, Color, El, Side, Vec2, col, el, row, text};
 
 use super::card::Chart;

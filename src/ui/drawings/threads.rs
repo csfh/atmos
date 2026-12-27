@@ -1,9 +1,9 @@
 //! How busy each processor thread is.
 
-use atmos_metrics::view::{Busy, Thread};
+use atmos_protocol::view::{Busy, Thread};
 use rune::{El, Side, col, el, row};
 
-use super::{line, told};
+use super::{UNREAD, line, told};
 use crate::theme::{radius, type_};
 use crate::ui::kit::{LIVE, Ui, card, placeholder, tipped};
 
@@ -11,7 +11,7 @@ use crate::ui::kit::{LIVE, Ui, card, placeholder, tipped};
 const THREAD: f32 = 48.0;
 
 pub(super) fn threads(u: &Ui, of: &Busy) -> El {
-    let (p, said) = (u.p, told(&of.caption));
+    let (p, said) = (u.p, told(u, &of.caption, UNREAD));
     let bars = match said {
         None => placeholder(p, el().key("threads").w_full().h(THREAD).radius(p.corner(radius::CONTROL))),
         Some(_) => bars(u, of),

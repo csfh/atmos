@@ -1,6 +1,6 @@
 //! Displays that somebody moves among the others. Where they may stand is for atmosd to say.
 
-use atmos_metrics::view::{Call, Placed};
+use atmos_protocol::view::{Call, Placed};
 use serde_json::json;
 
 use super::AppState;

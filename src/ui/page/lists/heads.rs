@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use atmos_metrics::view::Heads;
+use atmos_protocol::view::Heads;
 use rune::tok::space;
 use rune::{El, Shadow, icon, row, text};
 

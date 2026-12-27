@@ -3,7 +3,7 @@
 mod after;
 mod choices;
 
-use atmos_metrics::view::Trial;
+use atmos_protocol::view::Trial;
 use rune::tok::space;
 use rune::{El, Transition, col, row, text};
 
@@ -96,7 +96,7 @@ fn labels(u: &Ui, trial: &Trial, now_ms: f64, failed: Option<&str>) -> El {
 fn told(trial: &Trial, failed: Option<&str>) -> String {
     let mut told = trial.asks.clone();
     if !trial.heard.is_empty() {
-        told += &format!(" {}.", trial.heard);
+        told = format!("{told} {}.", trial.heard);
     }
     told += " It is undone automatically unless you keep it.";
     match failed {

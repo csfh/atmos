@@ -25,11 +25,11 @@ func wanted(ask Ask, f view.Field) string {
 }
 
 // same is whether every field says what it did before, maybe written another way, as without its unit. One that was empty
-// is for something new.
+// or only had a suggestion is for something new.
 func same(ask Ask, written map[string]string) bool {
 	for _, f := range ask.Dialog.Fields {
 		now := strings.TrimSpace(f.Now)
-		if now == "" || strings.TrimSpace(ask.Typed[f.Name]) != now && written[f.Name] != now {
+		if now == "" || f.Suggested || strings.TrimSpace(ask.Typed[f.Name]) != now && written[f.Name] != now {
 			return false
 		}
 	}
@@ -57,4 +57,4 @@ func anyError(out Result) bool {
 }
 
 // isSlider is whether what is typed is a number for a slider, and not text.
-func isSlider(ask Ask) bool { return ask.Into != "" && ask.Scale != nil && len(ask.Dialog.Fields) > 0 }
+func isSlider(ask Ask) bool { return ask.Slide != nil && len(ask.Dialog.Fields) > 0 }

@@ -1,6 +1,6 @@
 //! The accent colors that apps can have.
 
-use atmos_metrics::view::{Offered, Pick, Swatches};
+use atmos_protocol::view::{Offered, Pick, Swatches};
 use rune::color::hex;
 use rune::tok::motion;
 use rune::{El, Side, Spring, el, row};
@@ -19,8 +19,8 @@ const INSET: f32 = (RING - DOT) / 2.0;
 const AROUND: f32 = GAP / 2.0;
 
 /// Each in its color, with a ring that glides to the chosen one.
-pub(super) fn accents(u: &Ui, of: &Swatches) -> El {
-    let (p, key, label) = (u.p, &*of.setting, &*of.label);
+pub(super) fn accents(u: &Ui, key: &str, of: &Swatches) -> El {
+    let (p, label) = (u.p, &*of.label);
     if u.awaits(of.reading) {
         return setting_row(p, key, label, &of.hint, &Progress::default(), skeleton(p, "reading", 254.0, DOT));
     }
@@ -35,7 +35,7 @@ pub(super) fn accents(u: &Ui, of: &Swatches) -> El {
         let filled = of.colors.get(&color.value).map_or("", String::as_str);
         swatch(u, pick, color, filled, color.value == now)
     }));
-    let progress = Progress::of(u, [key]);
+    let progress = Progress::of(u, [&*of.setting]);
     let dots = u.needs_service(key, dots.description(progress.about(&of.hint)));
     setting_row(p, key, label, &of.hint, &progress, dots)
 }

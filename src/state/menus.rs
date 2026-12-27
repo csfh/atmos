@@ -2,8 +2,8 @@
 
 use std::time::Instant;
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Button, Offered, Options, Pick, Place, Slide};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Button, Offered, Options, Pick, Place, Slide};
 use rune::TextEdit;
 
 use super::{AppState, Overlay};
@@ -91,7 +91,11 @@ pub enum Offer {
     /// Moves a favorite up (-1) or down (1).
     Move(Hub, isize),
     /// Has a row of a list go to this place in it.
-    MoveRow { list: String, row: String, to: usize },
+    MoveRow {
+        list: String,
+        row: String,
+        to: usize,
+    },
     /// Sets a slider.
     Level(Slide, f64),
     /// Asks for the value of a slider.

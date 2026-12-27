@@ -1,7 +1,7 @@
 //! A row that is dragged to another place, and what else a hand is on.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::Slide;
+use atmos_protocol::Hub;
+use atmos_protocol::view::Slide;
 
 use super::displays::{Arranged, Held};
 use super::levels::{Nudged, Picked};

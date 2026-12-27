@@ -4,6 +4,7 @@
 mod connection;
 mod lost;
 mod messages;
+mod peer;
 mod requests;
 #[cfg(test)]
 mod tests;
@@ -18,12 +19,13 @@ use rune::Waker;
 use serde_json::Value as Json;
 
 pub use lost::Lost;
-pub use messages::{Chosen, Done, Fetched, Refusal};
+pub use messages::{Chosen, Done, Fetched, Refusal, heard};
+pub use peer::Peer;
 pub use requests::{JOBS, QUESTIONS, REFRESH, RESTART, choose, near};
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Found, Frame, Plot, Sought, Update};
-use atmos_metrics::wire::Value;
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Found, Frame, Plot, Sought, Update};
+use atmos_protocol::wire::Value;
 use connection::UNSEEN;
 use requests::{ask_pictures, close, keep_window, open, search, seek, send, show};
 
@@ -33,9 +35,9 @@ pub enum News {
     /// Its charts, all of them.
     Charts(Vec<Plot>),
     /// What is around the pages.
-    Frame(Frame),
+    Frame(Box<Frame>),
     /// What the open search finds.
-    Found(Found),
+    Found(Box<Found>),
     /// What the search of a list of the open page finds.
     Sought(Sought),
     /// The pictures that were asked for with [`Link::pictures`], but for those that would have been too much.
@@ -103,16 +105,10 @@ impl Link {
         std::thread::Builder::new().name("atmosd".into()).spawn(move || own.run()).expect("start the atmosd thread");
         Link(shared)
     }
+}
 
-    /// One that nobody is at the other end of, with this to take.
-    #[cfg(test)]
-    pub fn told(news: Vec<News>) -> Link {
-        let inner = Mutex::new(Inner { news, ..Inner::default() });
-        Link(Arc::new(Shared { socket: None, waker: Arc::new(|| ()), inner, changed: Condvar::new() }))
-    }
-
-    /// Has atmosd tell what is on this page, in `News::Page`.
-    pub fn show(&self, page: Hub) {
+impl Peer for Link {
+    fn show(&self, page: Hub) {
         let mut inner = self.0.lock();
         let search = inner.shown.take().and_then(|had| had.search);
         let shown = Shown { page, sought: BTreeMap::new(), search };
@@ -127,8 +123,7 @@ impl Link {
         self.0.changed.notify_all();
     }
 
-    /// Has atmosd tell what a search finds, in `News::Found`, or no longer.
-    pub fn search(&self, query: Option<&str>) {
+    fn search(&self, query: Option<&str>) {
         let mut inner = self.0.lock();
         let Some(shown) = &mut inner.shown else { return };
         shown.search = query.map(Into::into);
@@ -138,8 +133,7 @@ impl Link {
         inner.news.retain(|news| !matches!(news, News::Found(_)));
     }
 
-    /// Has atmosd tell what the search of a list finds, in `News::Sought`, or no longer if nothing is typed.
-    pub fn seek(&self, list: &str, query: &str) {
+    fn seek(&self, list: &str, query: &str) {
         let mut inner = self.0.lock();
         let Some(shown) = &mut inner.shown else { return };
         match query {
@@ -151,35 +145,28 @@ impl Link {
         }
     }
 
-    /// Asks for pictures by their files, each with the version that is here. The answer is `News::Pictures`. False
-    /// when there is nobody to ask.
-    pub fn pictures(&self, files: &BTreeMap<String, String>) -> bool {
+    fn pictures(&self, files: &BTreeMap<String, String>) -> bool {
         let inner = self.0.lock();
         inner.heard && inner.stream.as_ref().is_some_and(|stream| ask_pictures(stream, files).is_ok())
     }
 
-    /// Has atmosd keep how this window looks, unless it hasn't said yet how the last one did.
-    pub fn keep_window(&self, text: &str) -> bool {
+    fn keep_window(&self, text: &str) -> bool {
         let inner = self.0.lock();
         inner.recalled && inner.stream.as_ref().is_some_and(|stream| keep_window(stream, text).is_ok())
     }
 
-    /// Waits until there is something to [`Link::take`], and says whether there is.
-    pub fn wait(&self, patience: Duration) -> bool {
+    fn wait(&self, patience: Duration) -> bool {
         let waited = self.0.changed.wait_timeout_while(self.0.lock(), patience, |inner| inner.news.is_empty());
         !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
     }
 
-    /// Sends a request with an id from [`QUESTIONS`] or from [`JOBS`] on. The answer is `News::Told` or
-    /// `News::Answer`. False when there is nobody to send it to.
-    pub fn send(&self, body: &Json) -> bool {
+    fn send(&self, body: &Json) -> bool {
         let inner = self.0.lock();
         // One that hangs would do it whenever it goes on, long after it is said to have failed.
         inner.heard && inner.stream.as_ref().is_some_and(|stream| send(stream, body).is_ok())
     }
 
-    /// What there is to tell. Whoever takes it is about to show it.
-    pub fn take(&self) -> Vec<News> {
+    fn take(&self) -> Vec<News> {
         let mut inner = self.0.lock();
         inner.waits = None;
         if std::mem::take(&mut inner.rests)
@@ -210,12 +197,14 @@ impl Inner {
     /// Queues news in place of any it outdates. Only of a page each says something else, and there are no more of
     /// these once the window isn't seen.
     fn push(&mut self, news: News) {
-        self.news.retain(|old| match (old, &news) {
-            (News::Frame(_), News::Frame(_))
-            | (News::Charts(_), News::Charts(_))
-            | (News::Found(_), News::Found(_)) => false,
-            (News::Lost(_) | News::Connected, News::Lost(_) | News::Connected) => false,
-            _ => true,
+        self.news.retain(|old| {
+            !matches!(
+                (old, &news),
+                (News::Frame(_), News::Frame(_))
+                    | (News::Charts(_), News::Charts(_))
+                    | (News::Found(_), News::Found(_))
+                    | (News::Lost(_) | News::Connected, News::Lost(_) | News::Connected)
+            )
         });
         self.news.push(news);
         self.waits.get_or_insert_with(Instant::now);

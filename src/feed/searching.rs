@@ -1,7 +1,7 @@
 //! The search in the sidebar, and those of the lists of a page. atmosd looks for what is typed, and says so again
 //! when it finds something else.
 
-use atmos_metrics::view::{Found, Sought};
+use atmos_protocol::view::{Found, Sought};
 
 use super::Feed;
 
@@ -15,8 +15,8 @@ impl Feed {
         if query.is_none() {
             self.found = Found::default();
         }
-        if let Some(link) = &self.link {
-            link.search(query);
+        if let Some(peer) = &self.peer {
+            peer.search(query);
         }
     }
 
@@ -36,8 +36,8 @@ impl Feed {
         } else {
             self.seeking.insert(list.into(), query.into());
         }
-        if let Some(link) = &self.link {
-            link.seek(list, query);
+        if let Some(peer) = &self.peer {
+            peer.seek(list, query);
         }
     }
 

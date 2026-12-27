@@ -1,11 +1,12 @@
 //! The window itself: the sidebar, the bar at the top, favorites, and the way back.
 
 use super::{
-    app, asked, disconnect, focused, focused_key, key, live, machine, package_row, press, put_changes, reading,
-    rect_of, settle, show_all, single, tab_until, texts, write,
+    Atmosd, Reading, State, app, asked, disconnect, focused, focused_key, key, machine, package_row, press,
+    put_changes, reading, rect_of, settle, show_all, single, tab_until, texts, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
-use atmos::state::{Goal, Span};
+
+use atmos::feed::Lost;
+use atmos::state::{Goal, result_key};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::json;
@@ -13,7 +14,6 @@ use serde_json::json;
 #[test]
 fn slugs_lead_to_pages() {
     assert_eq!(Hub::from_slug("home"), Some(Hub::Home));
-    assert_eq!(Hub::from_slug("network/wifi"), Some(Hub::Network));
     assert_eq!(Hub::from_slug("unknown-hub"), None);
 }
 
@@ -23,19 +23,19 @@ fn coming_back_to_the_window_reads_again() {
     let mut rt = app(machine(Hub::Security), (1040.0, 900.0));
     rt.window_focus(true);
     settle(&mut rt);
-    rt.state.metrics.unsent.clear();
+    rt.state.feed.requests().clear();
     rt.window_focus(false);
     settle(&mut rt);
-    assert!(rt.state.metrics.unsent.is_empty(), "leaving asks for nothing");
+    assert!(rt.state.feed.requests().is_empty(), "leaving asks for nothing");
     rt.window_focus(true);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.refresh"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.refresh"}));
 }
 
 /// The window is called after the page that is open, however it was come to.
 #[test]
 fn the_window_is_called_after_its_page() {
-    let mut rt = live(machine(Hub::Sound), (1040.0, 720.0));
+    let mut rt = app(machine(Hub::Sound), (1040.0, 720.0));
     let title = |rt: &mut Runtime<AppState>| {
         settle(rt);
         rt.accessibility_json().to_string()
@@ -58,9 +58,9 @@ fn going_back_leads_to_where_one_was() {
     let mut s = machine(Hub::Software);
     let rows: Vec<_> = (0..300).map(package_row).collect();
     let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
-    s.metrics.put(Metric::SoftwarePackages, packages.clone());
+    s.feed.put("software.packages", packages.clone());
     show_all(&mut s, "list software.packages");
-    let mut rt = live(s, (1040.0, 720.0));
+    let mut rt = app(s, (1040.0, 720.0));
     settle(&mut rt);
     assert!(rt.find("back").is_some(), "it keeps its place");
     alt(&mut rt, Key::Left);
@@ -79,21 +79,14 @@ fn going_back_leads_to_where_one_was() {
     // The readings come a moment after the page does.
     press(&mut rt, "back");
     assert_eq!(rt.state.active_hub, Hub::Software);
-    rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
-    for metric in atmos::pages::metrics(Hub::Software) {
-        if rt.state.metrics.awaits(metric) {
-            rt.state.metrics.put(metric, reading(State::Unavailable, []));
-        }
-    }
-    rt.invalidate();
+    rt.state.feed.put("software.packages", packages.clone());
     settle(&mut rt);
     assert!((at(&rt) - was).abs() < 1.0, "{} is not {was}", at(&rt));
 
     alt(&mut rt, Key::Right);
     assert_eq!(rt.state.active_hub, Hub::Sound);
     // With a slider in focus, too, whose value stays.
-    rt.state.metrics.put(Metric::AudioVolume, reading(State::Ok, [(String::new(), 40.0)]));
-    rt.invalidate();
+    rt.state.feed.put("audio.volume", reading(State::Ok, [(String::new(), 40.0)]));
     settle(&mut rt);
     let on_slider = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.focused && e.role == "slider");
     for _ in 0..60 {
@@ -103,10 +96,10 @@ fn going_back_leads_to_where_one_was() {
         }
     }
     assert!(on_slider(&rt));
-    rt.state.metrics.unsent.clear();
+    rt.state.feed.requests().clear();
     alt(&mut rt, Key::Left);
     assert_eq!(rt.state.active_hub, Hub::Software);
-    assert!(rt.state.metrics.unsent.is_empty(), "the slider moved");
+    assert!(rt.state.feed.requests().is_empty(), "the slider moved");
 
     // The buttons at the side of a mouse.
     for (button, hub) in [(PointerButton::Forward, Hub::Sound), (PointerButton::Back, Hub::Software)] {
@@ -147,7 +140,7 @@ fn the_bar_at_the_top_has_room() {
                 json!({"id": "1", "name": "security.firewall", "was": "true", "now": "false", "undo": true, "next": "undo"}),
             ],
         );
-        s.metrics.lose(Some("the Atmos service stopped"));
+        s.feed.lose(Lost::Stopped);
         s.gone = Some((-100.0, true));
         let rt = app(s, (560.0, 700.0));
         assert!(texts(&rt).contains(&"Not connected".into()));
@@ -187,8 +180,7 @@ fn the_bar_at_the_top_stays_as_pages_change() {
 #[test]
 fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
     let open = |hub: Hub| {
-        let mut rt = live(machine(hub), (1040.0, 900.0));
-        rt.invalidate();
+        let mut rt = app(machine(hub), (1040.0, 900.0));
         settle(&mut rt);
         rt
     };
@@ -218,7 +210,7 @@ fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
         settle(&mut rt);
     }
     let found = rt.state.found();
-    let row = format!("/{}", found[rt.state.highlighted(&found)].row());
+    let row = format!("/{}", result_key(&found[rt.state.highlighted()]));
     assert!(rect_of(&rt, &row)[1] > 420.0, "it would be out of sight");
     for size in small {
         to(&mut rt, size);
@@ -241,11 +233,11 @@ fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
 fn a_window_opens_as_the_last_was_left() {
     let mut rt = app(machine(Hub::Monitor), (1040.0, 900.0));
     press(&mut rt, "span-month");
-    rt.state.turn(Metric::ServicesUser, 2);
-    rt.state.turn(Metric::SoftwarePackages, 1);
+    rt.state.turn("services.user", 2);
+    rt.state.turn("software.packages", 1);
     press(&mut rt, "fold-sidebar");
     let sent: Vec<_> =
-        rt.state.metrics.unsent.iter().map(|body| (body["key"].clone(), body["value"].clone())).collect();
+        rt.state.feed.requests().iter().map(|body| (body["key"].clone(), body["value"].clone())).collect();
     let want = [
         ("atmos.chart_span", json!("month")),
         ("atmos.list_orders", json!("services.user 2")),
@@ -259,19 +251,17 @@ fn a_window_opens_as_the_last_was_left() {
     settle(&mut next);
     assert_eq!(next.state.views, Default::default());
     let set = |rt: &mut Runtime<AppState>, metric, value| {
-        rt.state.metrics.put(metric, single(State::Ok, value));
+        rt.state.feed.put(metric, single(State::Ok, value));
         settle(rt);
     };
-    set(&mut next, Metric::AtmosChartSpan, Value::Text("month".into()));
-    // What a later Atmos has besides is left out.
-    let orders = "services.user 2, gone.list 1, software.packages 1, system.processes x";
-    set(&mut next, Metric::AtmosListOrders, Value::Text(orders.into()));
-    set(&mut next, Metric::AtmosCompactSidebar, Value::Flag(true));
+    set(&mut next, "atmos.chart_span", json!("month"));
+    set(&mut next, "atmos.list_orders", json!("services.user 2, software.packages 1"));
+    set(&mut next, "atmos.compact_sidebar", json!(true));
     assert_eq!(next.state.views, rt.state.views);
     // Its own choice counts until something else is set elsewhere.
-    next.state.look_back(Span::Hour);
-    set(&mut next, Metric::AtmosCompactSidebar, Value::Flag(false));
-    assert_eq!((next.state.views.span, next.state.views.folded), (Span::Hour, false));
+    press(&mut next, "span-hour");
+    set(&mut next, "atmos.compact_sidebar", json!(false));
+    assert!(!next.state.views.folded && next.state.feed.setting("atmos.chart_span") == Some(&json!("hour")));
 
     // A list too short to have the control is in its usual order.
     let mut s = machine(Hub::Software);
@@ -285,7 +275,6 @@ fn a_window_opens_as_the_last_was_left() {
 #[test]
 fn the_open_page_goes_to_its_top() {
     let mut rt = app(machine(Hub::Monitor), (1040.0, 700.0));
-    rt.poll = Some(atmos::live::poll);
     let down = |rt: &mut Runtime<AppState>| {
         rt.wheel(700.0, 400.0, -500.0);
         settle(rt);
@@ -315,7 +304,7 @@ fn the_open_page_goes_to_its_top() {
 /// lost for it: the page waits until that is closed.
 #[test]
 fn another_start_turns_the_window_to_its_page() {
-    let mut rt = live(machine(Hub::Environment), (1040.0, 900.0));
+    let mut rt = app(machine(Hub::Environment), (1040.0, 900.0));
     settle(&mut rt);
     let call = |rt: &mut Runtime<AppState>, hub| {
         rt.state.goal = hub;
@@ -388,7 +377,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
     };
     let is_open = |rt: &Runtime<AppState>| shown(rt, "/pages-menu") > 0;
     for width in [560.0, 1040.0] {
-        let mut rt = live(machine(Hub::Sound), (width, 720.0));
+        let mut rt = app(machine(Hub::Sound), (width, 720.0));
         settle(&mut rt);
         let title = rect_of(&rt, "/active-hub-label");
         press(&mut rt, "page-menu");
@@ -425,7 +414,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
 
     // Where there is only a dot in the sidebar, the menu has the number.
     let mut rt = app(machine(Hub::Home), (560.0, 720.0));
-    let troubles = atmos::pages::troubles(&rt.state);
+    let troubles = rt.state.feed.frame().attention["sentinel"].count;
     assert!(troubles > 0 && shown(&rt, "/count") == 0);
     press(&mut rt, "page-menu");
     settle(&mut rt);

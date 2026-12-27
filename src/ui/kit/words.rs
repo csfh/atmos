@@ -165,10 +165,18 @@ pub fn heard(words: String) -> El {
     el().key("said").absolute(0.0, 0.0).size(1.0, 1.0).role("status").label(words)
 }
 
+/// With a capital, to begin a sentence with.
+pub fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::NAME;
     use super::super::tips::height;
     use super::*;
+    use atmos_protocol::Hub;
 
     /// The lines of what stands alone are about as long as each other, no more than they were, and no word parts.
     #[test]
@@ -206,10 +214,42 @@ mod tests {
             assert_eq!(said.rsplit(' ').next().unwrap().replace('\u{a0}', " "), end, "{words}");
         }
     }
-}
 
-/// With a capital, to begin a sentence with.
-pub fn capital(words: &str) -> String {
-    let mut letters = words.chars();
-    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+    /// The hints that stand beside a control, on all pages, as atmosd's own tests have recorded them.
+    fn hints() -> Vec<&'static str> {
+        let pages = include_str!("../../../backend/internal/pages/testdata/pages.txt");
+        let (mut all, mut beside) = (Vec::new(), false);
+        for line in pages.lines() {
+            if let Some(item) = line.strip_prefix("- ") {
+                beside = item.starts_with("setting ") || item.starts_with("button ");
+            }
+            all.extend(line.strip_prefix("  hint: ").filter(|_| beside));
+        }
+        assert!(all.len() > 100, "{}", all.len());
+        all
+    }
+
+    /// Nothing gets higher by it, however narrow it is.
+    #[test]
+    fn what_is_kept_together_takes_no_more_lines() {
+        // What stands below the title of a page has all of its width.
+        let abouts = Hub::ALL.iter().map(|hub| (hub.about(), 300));
+        for (words, narrowest) in hints().into_iter().map(|hint| (hint, 120)).chain(abouts) {
+            for w in (narrowest..480).step_by(6) {
+                let high = |words: &str| height(words, type_::HINT, w as f32);
+                assert!(high(&together(words)) <= high(words), "{w}: {words}");
+            }
+        }
+    }
+
+    /// What is kept together in a hint fits beside a control in the narrowest window, or it would part anywhere,
+    /// such as within a number.
+    #[test]
+    fn what_is_kept_together_fits_beside_a_control() {
+        for hint in hints() {
+            let piece = |words: &str| rune::text::measure(words, &[], type_::HINT, Some(0.0)).0;
+            let widest = together(hint).split(' ').map(piece).fold(0.0, f32::max);
+            assert!(widest <= NAME, "{widest}: {hint}");
+        }
+    }
 }

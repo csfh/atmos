@@ -2,6 +2,7 @@ package pages
 
 import (
 	"github.com/csfh/atmos/backend/internal/charts"
+	"github.com/csfh/atmos/backend/internal/drawings"
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/view"
 )
@@ -53,6 +54,7 @@ func (i Item) show(m machine.Machine) view.Item {
 		out.Drawing = string(i.drawing)
 		if of := draws[i.drawing]; of != nil {
 			out.Of = of(m)
+			out.Reading = drawings.Waits(out.Of)
 		}
 	}
 	return out

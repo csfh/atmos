@@ -32,6 +32,9 @@ func (p Page) Metrics() []string {
 				all = append(all, "input.devices")
 			}
 		}
+		if item.list != nil && len(item.list.Orders) > 0 {
+			all = append(all, turnedLists)
+		}
 		for _, b := range item.buttons() {
 			if b.count != nil {
 				all = append(all, b.count.table)

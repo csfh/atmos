@@ -1,7 +1,7 @@
 //! The menu of what was right-clicked.
 
-use atmos_metrics::view::Slide;
-use atmos_metrics::{Hub, Shortcut};
+use atmos_protocol::view::Slide;
+use atmos_protocol::{Hub, Shortcut};
 use rune::tok::space;
 use rune::{Align, El, Side, Tx, Vec2, el};
 

@@ -60,7 +60,7 @@ func (i Item) showSetting(m machine.Machine, out *view.Item) {
 // withoutValue is a setting that has none for now.
 func withoutValue(m machine.Machine, now metric.Reading, out *view.Item) {
 	// It has a temperature only while it is on, and is as high without one, so that nothing moves.
-	if now.Name == "displays.night_light.temperature" && now.State == metric.Unavailable {
+	if now.Name == "displays.night_light_temperature" && now.State == metric.Unavailable {
 		if waits := waitsFor(m, now.Name); waits != "" {
 			out.Value, out.Hint, out.Absent = "Off", waits, true
 			return

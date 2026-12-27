@@ -1,6 +1,6 @@
 //! That something on a page needs attention, beside its name.
 
-use atmos_metrics::view::Attention;
+use atmos_protocol::view::Attention;
 use rune::{El, el, row, text};
 
 use crate::theme::{Paint, type_};

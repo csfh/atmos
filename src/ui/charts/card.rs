@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use atmos_metrics::view::{Line, Plot};
+use atmos_protocol::view::{Line, Plot};
 use rune::tok::space;
 use rune::{Align, Color, El, KeyEvent, PointerEvent, Tx, col, el, row, text};
 
@@ -34,7 +34,7 @@ pub(super) struct Chart<'a> {
     pub(super) item: &'a Item,
     pub(super) key: String,
     /// What its lines are at now, by their names.
-    now: &'a BTreeMap<String, String>,
+    pub(super) now: &'a BTreeMap<String, String>,
     /// None while it is still to come.
     pub(super) plot: Option<&'a Plot>,
 }

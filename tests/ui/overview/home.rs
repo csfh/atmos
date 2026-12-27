@@ -1,9 +1,11 @@
 //! Home.
 
 use crate::{
-    app, asked, focused_key, key, live, machine, plain, press, problem, reading, rect_of, settle, single, spoken, texts,
+    Atmosd, Reading, State, app, asked, focused_key, key, machine, plain, press, problem, reading, rect_of, settle,
+    spoken, texts, value,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
+
+use atmos::feed::Lost;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -11,28 +13,28 @@ use serde_json::json;
 #[test]
 fn home_flips_its_tiles() {
     let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-    let was = rt.state.metrics.flag(Metric::AudioMuted).unwrap();
+    let was = rt.state.feed.reading("audio.muted").value().as_bool().unwrap();
     press(&mut rt, "quick audio.muted");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "audio.muted", "value": !was}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "audio.muted", "value": !was}));
 }
 
 /// That nothing is wrong looks like good news, but only if it is known, and only where it is some.
 #[test]
 fn good_news_has_a_check() {
-    let marked = |hub, metric: Metric, state: &str| {
+    let marked = |hub, metric: &str, state: &str| {
         let mut s = machine(hub);
         let now = json!({"state": state, "at": 1, "rows": [], "reason": if state == "ok" { None } else { Some("no answer") }});
-        s.metrics.put(metric, serde_json::from_value(now).unwrap());
-        let row = format!("/list {}/check", metric.name());
+        s.feed.put(metric, serde_json::from_value(now).unwrap());
+        let row = format!("/list {metric}/check");
         app(s, (1040.0, 3000.0)).elements().iter().any(|e| e.path.ends_with(&row))
     };
     for hub in [Hub::Sentinel, Hub::Diagnostics] {
-        assert!(marked(hub, Metric::DiagnosticsProblems, "ok"), "{hub:?}");
-        assert!(!marked(hub, Metric::DiagnosticsProblems, "failed"), "{hub:?}");
-        assert!(!marked(hub, Metric::DiagnosticsProblems, "stale"), "{hub:?}");
+        assert!(marked(hub, "diagnostics.problems", "ok"), "{hub:?}");
+        assert!(!marked(hub, "diagnostics.problems", "failed"), "{hub:?}");
+        assert!(!marked(hub, "diagnostics.problems", "stale"), "{hub:?}");
     }
-    assert!(marked(Hub::Software, Metric::SoftwareUpdates, "ok"));
-    assert!(!marked(Hub::Software, Metric::SoftwarePackages, "ok"));
+    assert!(marked(Hub::Software, "software.updates", "ok"));
+    assert!(!marked(Hub::Software, "software.packages", "ok"));
 }
 
 /// The load is written alike on Home and on Monitor, to two decimal places.
@@ -41,7 +43,7 @@ fn the_load_is_written_alike() {
     for (load, said) in [(1.5, "1.50"), (2.0, "2.00"), (0.126, "0.13")] {
         for hub in [Hub::Home, Hub::Monitor] {
             let mut s = machine(hub);
-            s.metrics.put(Metric::SystemLoad, single(State::Ok, Value::Number(load)));
+            s.feed.put("system.load", value(load));
             let rt = app(s, (1040.0, 4000.0));
             let there = texts(&rt).iter().any(|t| t.split([' ', ',']).any(|word| word == said));
             assert!(there, "{said} on {}: {:?}", hub.slug(), texts(&rt));
@@ -55,11 +57,11 @@ fn home_says_what_is_connected() {
     let device = |name: &str, on: bool| json!({"address": name, "name": name, "kind": "", "connected": on});
     let home = |on: bool, wifi: Reading, devices: Vec<serde_json::Value>| {
         let mut s = machine(Hub::Home);
-        for metric in [Metric::NetworkWifi, Metric::BluetoothPowered] {
-            s.metrics.put(metric, single(State::Ok, Value::Flag(on)));
+        for metric in ["network.wifi", "bluetooth.powered"] {
+            s.feed.put(metric, value(on));
         }
-        s.metrics.put(Metric::NetworkWifiName, wifi);
-        s.metrics.put(Metric::BluetoothDevices, Reading { rows: devices, ..reading(State::Ok, []) });
+        s.feed.put("network.wifi_name", wifi);
+        s.feed.put("bluetooth.devices", Reading { rows: devices, ..reading(State::Ok, []) });
         let rt = app(s, (1040.0, 900.0));
         let told = |key: &str| {
             let all = spoken(&rt);
@@ -76,7 +78,7 @@ fn home_says_what_is_connected() {
         };
         [tile("quick network.wifi"), tile("quick bluetooth.powered")]
     };
-    let attic = || single(State::Ok, Value::Text("Attic".into()));
+    let attic = || value("Attic");
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     let one = vec![device("Headset", true), device("Mouse", false)];
     assert_eq!(home(true, attic(), one.clone()), [pair("Attic", "Attic"), pair("Headset", "Headset")]);
@@ -92,18 +94,18 @@ fn home_says_what_is_connected() {
 fn home_has_the_battery_if_there_is_one() {
     let tile = |charge: Reading, state: &str, time: Option<f64>| {
         let mut s = machine(Hub::Home);
-        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
-        s.metrics.put(Metric::BatteryCharge, charge);
-        s.metrics.put(Metric::BatteryState, single(State::Ok, Value::Text(state.into())));
+        s.feed.put("system.restart_needed", value("No"));
+        s.feed.put("battery.charge", charge);
+        s.feed.put("battery.state", value(state));
         let none = || reading(State::Unavailable, []);
-        s.metrics.put(Metric::BatteryTimeLeft, time.map_or_else(none, |t| single(State::Ok, Value::Number(t))));
+        s.feed.put("battery.time_left", time.map_or_else(none, value));
         let rt = app(s, (1040.0, 900.0));
         let all = rt.elements();
         let tile: Vec<_> = all.iter().filter(|e| e.path.contains("/vital-third/")).collect();
         let level = tile.iter().find(|e| e.path.ends_with("/meter/level")).map(|e| e.fill);
         (plain(&tile.iter().filter_map(|e| e.text.clone()).collect::<Vec<_>>().join("|")), level)
     };
-    let at = |percent: f64| single(State::Ok, Value::Number(percent));
+    let at = |percent: f64| value(percent);
     let (said, fine) = tile(at(81.0), "Discharging", Some(7200.0));
     assert_eq!(said, "Battery|81%|2 h left");
     assert_eq!(tile(at(81.0), "Discharging", None).0, "Battery|81%|On battery");
@@ -125,9 +127,9 @@ fn home_has_the_disk_if_there_is_no_battery() {
     let row = |path: &str, free: f64| json!({"path": path, "title": "System", "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free, "full": false});
     let tile = |disks: Reading, restart: Reading| {
         let mut s = machine(Hub::Home);
-        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
-        s.metrics.put(Metric::DisksMounted, disks);
-        s.metrics.put(Metric::SystemRestartNeeded, restart);
+        s.feed.put("battery.charge", reading(State::Unavailable, []));
+        s.feed.put("disks.mounted", disks);
+        s.feed.put("system.restart_needed", restart);
         let rt = app(s, (560.0, 900.0));
         let all = rt.elements();
         let words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
@@ -135,7 +137,7 @@ fn home_has_the_disk_if_there_is_no_battery() {
         (plain(&words.collect::<Vec<_>>().join("|")), place)
     };
     let disks = |rows: Vec<serde_json::Value>| Reading { rows, ..reading(State::Ok, []) };
-    let text = |why: &str| single(State::Ok, Value::Text(why.into()));
+    let text = |why: &str| value(why);
     let pending = || reading(State::Pending, []);
     let system = || disks(vec![row("/", 585e9), row("/mnt/data", 3e11)]);
     let (said, place) = tile(system(), text("No"));
@@ -153,11 +155,11 @@ fn home_has_the_disk_if_there_is_no_battery() {
 /// How long a machine has been on matters most when it should have been restarted.
 #[test]
 fn the_uptime_says_whether_a_restart_is_needed() {
-    let text = |why: &str| single(State::Ok, Value::Text(why.into()));
+    let text = |why: &str| value(why);
     let tile = |restart: Reading| {
         let mut s = machine(Hub::Monitor);
-        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
-        s.metrics.put(Metric::SystemRestartNeeded, restart);
+        s.feed.put("battery.charge", reading(State::Unavailable, []));
+        s.feed.put("system.restart_needed", restart);
         let rt = app(s, (1040.0, 900.0));
         let all = rt.elements();
         let mut words = all.iter().filter(|e| e.path.contains("/vital-third/")).filter_map(|e| e.text.clone());
@@ -178,7 +180,7 @@ fn the_uptime_says_whether_a_restart_is_needed() {
 fn home_tells_what_needs_attention() {
     let open = |problems: Reading| {
         let mut s = machine(Hub::Home);
-        s.metrics.put(Metric::DiagnosticsProblems, problems);
+        s.feed.put("diagnostics.problems", problems);
         app(s, (1040.0, 900.0))
     };
     let of = |all: &[&str]| {
@@ -186,7 +188,7 @@ fn home_tells_what_needs_attention() {
         open(Reading { rows, ..reading(State::Ok, []) })
     };
     let told = |rt: &Runtime<AppState>| {
-        assert_eq!(rect_of(rt, "open-sentinel")[3], 56.0);
+        assert_eq!(rect_of(rt, "wellness")[3], 56.0);
         let all = texts(rt);
         let at = all.iter().position(|t| t.contains("attention") || t.contains("roblems")).unwrap();
         (all[at].clone(), all[at + 1].clone())
@@ -198,7 +200,7 @@ fn home_tells_what_needs_attention() {
     assert_eq!(told(&open(Reading::default())), is("Checking for problems", watched));
     // Nobody looks while atmosd is gone.
     let mut rt = open(Reading::default());
-    rt.state.metrics.lose(Some("the Atmos service was not found"));
+    rt.state.feed.lose(Lost::Stopped);
     rt.state.gone = Some((0.0, true));
     rt.invalidate();
     settle(&mut rt);
@@ -216,17 +218,16 @@ fn home_tells_what_needs_attention() {
     assert_eq!(told(&of(&["Hyprland input.lua:12"])).1, "Hyprland: input.lua, line 12: This service failed");
     let long = problem("Hyprland 1", &"invalid value for a very long option ".repeat(30));
     let rt = open(Reading { rows: vec![long], ..reading(State::Ok, []) });
-    let tall = rect_of(&rt, "open-sentinel")[3];
+    let tall = rect_of(&rt, "wellness")[3];
     assert!(tall > 56.0 && tall < 100.0, "it is {tall} high");
     let mut rt = of(&units);
     assert_eq!(told(&rt), is("4 things need attention", "Services: a, b, and 2 more"));
-    press(&mut rt, "open-sentinel");
+    press(&mut rt, "wellness");
     assert_eq!(rt.state.active_hub, Hub::Sentinel);
     let mut rt = of(&units[..1]);
-    let mut known = rt.state.metrics.get(Metric::DiagnosticsProblems).clone();
+    let mut known = rt.state.feed.reading("diagnostics.problems").clone();
     known.rows[0]["ignored"] = json!(true);
-    rt.state.metrics.put(Metric::DiagnosticsProblems, known);
-    rt.invalidate();
+    rt.state.feed.put("diagnostics.problems", known);
     settle(&mut rt);
     assert_eq!(told(&rt), is("Nothing needs attention", "1 ignored"));
 }
@@ -237,24 +238,24 @@ fn home_tells_what_needs_attention() {
 fn the_numbers_on_home_lead_to_more() {
     let without_battery = || {
         let mut s = machine(Hub::Home);
-        s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
-        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("No".into())));
+        s.feed.put("battery.charge", reading(State::Unavailable, []));
+        s.feed.put("system.restart_needed", value("No"));
         s
     };
     let due = || {
         let mut s = without_battery();
-        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("Kernel updated".into())));
+        s.feed.put("system.restart_needed", value("Kernel updated"));
         s
     };
     let on_home = || machine(Hub::Home);
     for (state, tile, hub, sight) in [
-        (on_home(), "vital-cpu", Hub::Monitor, "/chart cpu.usage"),
-        (on_home(), "vital-memory", Hub::Monitor, "/chart memory.usage"),
+        (on_home(), "vital-first", Hub::Monitor, "/chart cpu.usage"),
+        (on_home(), "vital-second", Hub::Monitor, "/chart memory.usage"),
         (on_home(), "vital-third", Hub::Power, "/battery.charge"),
         (without_battery(), "vital-third", Hub::Disks, "/list disks.mounted ∕"),
         (due(), "vital-third", Hub::System, "/system.uptime"),
     ] {
-        let mut rt = live(state, (1040.0, 700.0));
+        let mut rt = app(state, (1040.0, 700.0));
         settle(&mut rt);
         // With the keyboard, as it is that which needs the focus back.
         for _ in 0..60 {
@@ -275,7 +276,7 @@ fn the_numbers_on_home_lead_to_more() {
         assert_eq!(on.as_deref(), Some(tile));
     }
     let mut rt = app(on_home(), (1040.0, 700.0));
-    press(&mut rt, "vital-cpu");
+    press(&mut rt, "vital-first");
     assert_eq!(rt.state.active_hub, Hub::Monitor);
     // As one button that says all of it.
     let said = spoken(&app(machine(Hub::Home), (1040.0, 900.0)));

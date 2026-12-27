@@ -175,3 +175,21 @@ func commonPrefix(a, b []rune) int {
 func hasRunes(text, prefix []rune) bool {
 	return len(prefix) <= len(text) && slices.Equal(text[:len(prefix)], prefix)
 }
+
+// startsWith is whether the word begins with the asked one.
+func startsWith(asked, word string) bool { return strings.HasPrefix(word, asked) }
+
+// allWords is whether the test says yes of every word, which is so of none at all.
+func allWords(words []string, test func(string) bool) bool {
+	for _, word := range words {
+		if !test(word) {
+			return false
+		}
+	}
+	return true
+}
+
+// anyWord is whether the test says yes of one word at least.
+func anyWord(words []string, test func(string) bool) bool {
+	return slices.ContainsFunc(words, test)
+}

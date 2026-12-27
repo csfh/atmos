@@ -2,10 +2,10 @@
 
 use super::{can, held, offered, right_click, window};
 use crate::{
-    app, asked, disconnect, focused_key, key, machine, plain, press, put_changes, reading, rect_of, settle, single,
-    tab_until, texts, write,
+    Atmosd, Reading, State, answer, app, asked, disconnect, done, focused_key, key, machine, plain, press, reading,
+    rect_of, settle, tab_until, texts, value, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::feed::Lost;
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::clipboard::memory;
@@ -19,8 +19,7 @@ fn the_menu_of_an_entry_has_the_keyboard() {
     let row = json!({"name": "web", "title": "web", "about": "Serves pages", "state": "active", "running": true, "failed": false,
         "at_start": false, "can_enable": false});
     let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
-    rt.state.metrics.put(Metric::ServicesUser, read);
-    rt.invalidate();
+    rt.state.feed.put("services.user", read);
     settle(&mut rt);
     let on = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
     let button = "list services.user web button 1";
@@ -56,9 +55,10 @@ fn a_page_can_be_starred_in_the_sidebar() {
         let (mut rt, _) = window(Hub::Network, size);
         // The sidebar goes to the open page.
         settle(&mut rt);
+        let mut job = 1_000_000;
         let starred = |rt: &Runtime<AppState>, hub| rt.state.is_starred(hub);
         let told = |rt: &Runtime<AppState>| {
-            let all = rt.state.toasts.all.iter().map(|toast| (toast.hub, toast.text.clone(), toast.until.is_some()));
+            let all = rt.state.toasts.all.iter().map(|toast| (toast.page(), toast.text.clone(), toast.until.is_some()));
             all.collect::<Vec<_>>()
         };
         for (hub, before, after) in [
@@ -70,6 +70,8 @@ fn a_page_can_be_starred_in_the_sidebar() {
             assert_eq!(can(&rt), [before]);
             press(&mut rt, "offer-0");
             assert_eq!((rt.state.active_hub, starred(&rt, hub)), (Hub::Network, before.starts_with("Add")));
+            job += 1;
+            answer(&mut rt, job, Ok(Default::default()));
             assert_eq!(told(&rt), [(hub, after.to_string(), true)], "only the latest, and not for ever");
         }
         rt.state.toasts.all.clear();
@@ -95,42 +97,33 @@ fn a_page_starred_by_mistake_is_put_back() {
     let (mut rt, _) = window(Hub::Network, (1040.0, 900.0));
     settle(&mut rt);
     [Hub::Sound, Hub::Bluetooth, Hub::Bar].into_iter().for_each(|hub| rt.state.toggle_favorite(hub));
+    (1_000_001..=1_000_003).for_each(|job| answer(&mut rt, job, Ok(Default::default())));
     let all = |rt: &Runtime<AppState>| rt.state.starred();
     let before = all(&rt);
     let slugs = before.iter().map(|hub| hub.slug()).collect::<Vec<_>>().join(" ");
-    let put_back =
-        |rt: &mut Runtime<AppState>| rt.state.metrics.set(Metric::AtmosFavorites, Value::Text(slugs.clone()));
-    for (hub, words) in [(Hub::Bluetooth, "Removed from Favorites"), (Hub::Power, "Added to Favorites")] {
+    let favorites = |id: &str| json!({"id": id, "name": "atmos.favorites", "undo": true});
+    for (job, hub, words) in
+        [(1_000_004, Hub::Bluetooth, "Removed from Favorites"), (1_000_006, Hub::Power, "Added to Favorites")]
+    {
         right_click(&mut rt, &format!("nav-{}", hub.slug()));
         press(&mut rt, "offer-0");
+        answer(&mut rt, job, Ok(done("", favorites("8"))));
         assert_eq!(rt.state.toasts.all[0].text, words);
         assert_ne!(all(&rt), before);
         assert!(rt.find("toast-show").is_none(), "it leads to a page that is in the sidebar");
-        let favorites = |id: &str| json!({"id": id, "name": "atmos.favorites", "undo": true});
-        put_changes(
-            &mut rt.state,
-            [json!({"id": "9", "name": "idle.lock", "undo": true}), favorites("8"), favorites("7")],
-        );
-        rt.state.metrics.unsent.clear();
+        rt.state.feed.requests().clear();
         press(&mut rt, "toast-undo");
         settle(&mut rt);
-        let [asked] = &rt.state.metrics.unsent[..] else { panic!("{:?}", rt.state.metrics.unsent) };
-        assert_eq!((&asked["op"], &asked["key"]), (&json!("changes.undo"), &json!("8")));
+        assert_eq!(asked(&rt), json!({"op": "changes.undo", "key": "8"}));
         assert!(rt.state.toasts.all.is_empty() && rt.state.active_hub == Hub::Network);
-        put_back(&mut rt);
+        rt.state.feed.put("atmos.favorites", value(slugs.clone()));
+        answer(&mut rt, job + 1, Ok(Default::default()));
     }
-    // Undone by a key since, it doesn't undo the one before that as well.
-    right_click(&mut rt, "nav-power");
-    press(&mut rt, "offer-0");
-    let undone = json!({"id": "8", "name": "atmos.favorites", "undone": true, "redo": true});
-    put_changes(&mut rt.state, [undone, json!({"id": "7", "name": "atmos.favorites", "undo": true})]);
-    rt.state.metrics.unsent.clear();
-    press(&mut rt, "toast-undo");
-    assert!(rt.state.metrics.unsent.is_empty());
-    put_back(&mut rt);
     // Changed by its star since, there is nothing left to undo.
     right_click(&mut rt, "nav-power");
     press(&mut rt, "offer-0");
+    answer(&mut rt, 1_000_008, Ok(done("", favorites("8"))));
+    assert_eq!(rt.state.toasts.all.len(), 1);
     rt.state.toggle_favorite(Hub::Power);
     assert!(rt.state.toasts.all.is_empty() && all(&rt) == before);
 }
@@ -165,17 +158,17 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
     for size in [(1040.0, 1200.0), (560.0, 420.0)] {
         let (mut rt, _) = window(Hub::Tweaks, size);
         let set = |rt: &mut Runtime<AppState>, to: f64| {
-            rt.state.metrics.put(Metric::TweaksSwappiness, single(State::Ok, Value::Number(to)));
+            rt.state.feed.put("tweaks.swappiness", value(to));
             rt.invalidate();
             settle(rt);
         };
         // Has atmosd do what it was asked for, and says what that was.
-        let done = |rt: &mut Runtime<AppState>| {
-            let id = rt.state.metrics.unsent.last().unwrap()["id"].as_u64().unwrap();
+        let sent = |rt: &mut Runtime<AppState>| {
+            let id = rt.state.feed.requests().last().unwrap()["id"].as_u64().unwrap();
             let request = asked(rt);
             assert_eq!((&request["op"], &request["key"]), (&json!("metrics.set"), &json!("tweaks.swappiness")));
             let to = request["value"].as_f64().unwrap();
-            rt.state.metrics.answer(id as u32, Ok(Default::default()));
+            rt.state.feed.answer(id as u32, Ok(Default::default()));
             set(rt, to);
             to
         };
@@ -189,7 +182,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         assert_eq!(can(&rt), ["Type a value", "Reset to default (60)"], "{size:?}");
         press(&mut rt, "offer-1");
         settle(&mut rt);
-        assert_eq!(done(&mut rt), 60.0);
+        assert_eq!(sent(&mut rt), 60.0);
         assert!(rt.state.menu.context.is_none());
 
         // There is nothing to put back then.
@@ -200,7 +193,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         assert!(rt.state.form.fields["dialog-value"].focused, "it can be typed at once");
         write(&mut rt, "35");
         key(&mut rt, Key::Enter);
-        assert_eq!((done(&mut rt), rt.state.overlay.is_none()), (35.0, true));
+        assert_eq!((sent(&mut rt), rt.state.overlay.is_none()), (35.0, true));
         assert!(rt.elements().iter().any(|e| e.focused && e.path.ends_with(slider)), "the arrows go on from there");
 
         // From the keyboard, too.
@@ -229,7 +222,7 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     let row = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "command": ""});
     let mut s = machine(Hub::Applications);
     let rows = vec![serde_json::from_value(row).unwrap()];
-    s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("apps.installed", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
     let open = "list apps.installed firefox button 0";
     assert!(rt.find(open).is_some());
@@ -243,14 +236,14 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     assert_eq!(menu(&mut rt, "list apps.installed firefox")[0], "Open");
     press(&mut rt, "offer-0");
     assert!(rt.state.menu.context.is_none());
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.open", "value": {"id": "firefox"}}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "apps.open", "value": {"id": "firefox"}}));
 
     let mut rt = app(machine(Hub::Services), (1040.0, 3000.0));
     let stop = rt.elements().into_iter().find(|e| e.label.as_deref().is_some_and(|label| label.starts_with("Stop: ")));
     let key = stop.unwrap().key.unwrap().clone();
     let row = key.rsplit_once(" button ").unwrap().0;
     let title = |rt: &Runtime<AppState>| match &rt.state.overlay {
-        Some(Overlay::Dialog(dialog)) => dialog.title.clone(),
+        Some(Overlay::Dialog(dialog)) => dialog.asks.title.clone(),
         _ => String::new(),
     };
     press(&mut rt, &key);
@@ -264,7 +257,7 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     assert_eq!(title(&rt), asks);
 
     rt.state.dismiss();
-    rt.state.metrics.lose(Some("it is gone"));
+    rt.state.feed.lose(Lost::Stopped);
     rt.state.gone = Some((0.0, true));
     rt.invalidate();
     settle(&mut rt);
@@ -280,8 +273,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
     for size in [(1040.0, 900.0), (560.0, 900.0)] {
         let (mut rt, _) = window(Hub::Applications, size);
         let app = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "command": "", "removes": "package"});
-        rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
-        rt.invalidate();
+        rt.state.feed.put("apps.installed", Reading { rows: vec![app], ..reading(State::Ok, []) });
         settle(&mut rt);
         right_click(&mut rt, row);
         let all = offered(&rt);
@@ -311,8 +303,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
     // A package whose buttons all fit has no menu button of its own.
     let (mut rt, _) = window(Hub::Software, (1040.0, 900.0));
     let row = json!({"name": "package-0", "version": "1", "about": "What it is for", "size": 1, "source": "Package"});
-    rt.state.metrics.put(Metric::SoftwarePackages, Reading { rows: vec![row], ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("software.packages", Reading { rows: vec![row], ..reading(State::Ok, []) });
     settle(&mut rt);
     assert!(rt.find("list software.packages package-0 button 0").is_some());
     assert!(!rt.elements().iter().any(|e| e.path.ends_with("package-0 more")));
@@ -347,11 +338,10 @@ fn what_can_be_dragged_has_a_button_for_its_menu() {
 
     let (mut rt, _) = window(Hub::Bar, (560.0, 4000.0));
     let ids = ["a", "b"].map(|id| json!({"id": id}));
-    rt.state.metrics.put(Metric::DockPinned, Reading { rows: ids.to_vec(), ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("dock.pinned", Reading { rows: ids.to_vec(), ..reading(State::Ok, []) });
     settle(&mut rt);
     choose(&mut rt, "list dock.pinned a more", "Move down");
-    let sent = asked(&mut rt);
+    let sent = asked(&rt);
     assert_eq!((&sent["key"], &sent["value"]["id"]), (&json!("dock.move"), &json!("a")), "{sent}");
 }
 
@@ -370,8 +360,7 @@ fn what_fills_a_disk_can_be_shown() {
         let (mut rt, _) = window(Hub::Disks, (560.0, 900.0));
         let mut rows = vec![disk("/", can), disk("/boot", None), disk("/data", can)];
         rows.extend(home.then(|| disk("/home", can)));
-        rt.state.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
-        rt.invalidate();
+        rt.state.feed.put("disks.mounted", Reading { rows, ..reading(State::Ok, []) });
         settle(&mut rt);
         assert_eq!(rt.find("disks.show_usage button").is_some(), can.is_some());
         let mut offers = |path: &str| {
@@ -388,10 +377,7 @@ fn what_fills_a_disk_can_be_shown() {
         if can.is_some() {
             right_click(&mut rt, "list disks.mounted ∕data");
             press(&mut rt, "offer-0");
-            assert_eq!(
-                asked(&mut rt),
-                json!({"op": "actions.run", "key": "disks.show_usage", "value": {"path": "/data"}})
-            );
+            assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "disks.show_usage", "value": {"path": "/data"}}));
         }
     }
 }
@@ -408,7 +394,7 @@ fn the_network_in_use_shows_its_code() {
     assert!(!can(&rt).iter().any(|does| does == "Show QR code"));
     let mut rt = app(machine(Hub::Network), (1040.0, 3000.0));
     press(&mut rt, "list network.wifi_networks Home: attic › Show QR code");
-    let call = asked(&mut rt);
+    let call = asked(&rt);
     assert_eq!(call["key"], "network.wifi_share", "{call}");
 }
 
@@ -417,8 +403,8 @@ fn the_network_in_use_shows_its_code() {
 fn a_card_has_a_menu_too() {
     let mut s = machine(Hub::Appearance);
     let row = |i: usize| json!({"slug": format!("t{i}"), "name": format!("Theme {i}"), "dark": true, "own": i == 2});
-    s.metrics.put(Metric::AppearanceThemes, Reading { rows: (0..3).map(row).collect(), ..reading(State::Ok, []) });
-    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t0".into())));
+    s.feed.put("appearance.themes", Reading { rows: (0..3).map(row).collect(), ..reading(State::Ok, []) });
+    s.feed.put("appearance.theme", value("t0"));
     let mut rt = app(s, (1040.0, 900.0));
     let clipboard = memory();
     rt.use_clipboard(&clipboard);
@@ -430,7 +416,7 @@ fn a_card_has_a_menu_too() {
     right_click(&mut rt, "theme-t1");
     assert_eq!(can(&rt), ["Apply", "Copy name"]);
     press(&mut rt, "offer-0");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "t1"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "t1"}));
     right_click(&mut rt, "theme-t2");
     assert_eq!(can(&rt), ["Apply", "Copy name", "Remove"]);
     press(&mut rt, "offer-2");

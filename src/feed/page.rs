@@ -5,7 +5,7 @@ use std::ops::Deref;
 use std::rc::Rc;
 
 use super::Drawn;
-use atmos_metrics::view::{self, Entry, Kind, Outline, Place, Update};
+use atmos_protocol::view::{self, Entry, Kind, Outline, Place, Update};
 
 #[derive(Default)]
 pub struct Page {
@@ -134,13 +134,13 @@ impl Page {
         // more than that.
         let all_anew = std::mem::take(&mut self.dated);
         let mut had: BTreeMap<String, Rc<Item>> = self.items().map(|item| (item.key.clone(), item.clone())).collect();
-        let mut awaited = all_anew;
+        let mut awaited = all_anew || had.is_empty();
         for item in update.items {
             let before = had.get(&item.key);
             if all_anew && item.reading && before.is_some_and(|before| !before.reading) {
                 continue;
             }
-            awaited |= before.is_none_or(|before| before.reading) && !item.reading;
+            awaited |= before.is_some_and(|before| before.reading) && !item.reading;
             had.insert(item.key.clone(), Rc::new(item.into()));
         }
         let outline = if update.sections.is_empty() { self.outline() } else { update.sections };
@@ -158,5 +158,60 @@ impl Page {
     fn outline(&self) -> Vec<Outline> {
         let keys = |section: &Section| section.items.iter().map(|item| item.key.clone()).collect();
         self.sections.iter().map(|section| Outline { title: section.title.clone(), keys: keys(section) }).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(key: &str, value: &str) -> view::Item {
+        view::Item { key: key.into(), value: value.into(), reading: value.is_empty(), ..view::Item::default() }
+    }
+
+    fn told(items: Vec<view::Item>) -> Update {
+        let keys = items.iter().map(|item| item.key.clone()).collect();
+        Update { sections: vec![Outline { title: "A".into(), keys }], items, ..Update::default() }
+    }
+
+    fn values(page: &Page) -> Vec<&str> {
+        page.items().map(|item| item.value.as_str()).collect()
+    }
+
+    /// atmosd first says of everything that it is still reading it. After it was started again a page would be empty for
+    /// that long.
+    #[test]
+    fn what_was_read_stays_until_it_is_read_again() {
+        let mut page = Page::default();
+        assert!(page.take_in(told(vec![item("a", ""), item("b", "")])), "a page is waited for");
+        assert!(page.take_in(Update { items: vec![item("a", "1")], ..Update::default() }));
+        assert!(!page.take_in(Update { items: vec![item("a", "2")], ..Update::default() }), "it was there already");
+        page.leave();
+        assert_eq!(page.waiting(), 2);
+        page.take_in(told(vec![item("a", ""), item("b", "")]));
+        assert_eq!(values(&page), ["2", ""]);
+        page.take_in(Update { items: vec![item("a", "3"), item("b", "4")], ..Update::default() });
+        assert_eq!((values(&page), page.waiting()), (vec!["3", "4"], 0));
+    }
+
+    #[test]
+    fn a_place_is_found_by_what_it_is_about() {
+        let call = |key: &str| Some(view::Call { key: key.into(), ..view::Call::default() });
+        let button = view::Button { does: call("services.restart a.service"), ..view::Button::default() };
+        let row = Entry { key: "a.service".into(), title: "A".into(), buttons: vec![button], ..Entry::default() };
+        let list = view::Item { kind: Kind::List, rows: vec![row], ..item("list services.user", "-") };
+        let mut page = Page::default();
+        page.take_in(told(vec![list, item("audio.volume", "5")]));
+        let found = |key: &str, entry: &str| {
+            let place = Place { key: key.into(), entry: entry.into(), ..Place::default() };
+            page.at(&place).map(|spot| (spot.item.key.as_str(), spot.row.map(|row| row.title.as_str())))
+        };
+        assert_eq!(found("audio.volume", ""), Some(("audio.volume", None)));
+        assert_eq!(found("list services.user", "a.service"), Some(("list services.user", Some("A"))));
+        assert_eq!(found("list services.user", "gone.service"), None);
+        assert_eq!(found("services.restart a.service", ""), Some(("list services.user", Some("A"))));
+        // It has another button by now.
+        assert_eq!(found("services.stop a.service", ""), Some(("list services.user", Some("A"))));
+        assert_eq!(found("bluetooth.connect a.service", ""), None, "that is about something else");
     }
 }

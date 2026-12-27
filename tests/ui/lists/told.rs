@@ -1,7 +1,6 @@
 //! What a row tells, and what of it is heard.
 
-use crate::{app, machine, plain, press, reading, says, settle, spoken, texts};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, machine, plain, press, reading, says, settle, spoken, texts};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -17,7 +16,7 @@ fn a_disk_is_told_in_whole_parts() {
         let rows = vec![
             json!({"path": "/run/media/user/My stick", "title": "My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "full": false, "encrypted": false}),
         ];
-        s.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("disks.mounted", Reading { rows, ..reading(State::Ok, []) });
         let mut rt = app(s, (width, 900.0));
         let line = rt.elements().into_iter().find(|e| e.path.ends_with("My stick hint")).expect("no line");
         let words = line.text.clone().unwrap();
@@ -45,7 +44,7 @@ fn a_program_that_runs_twice_is_told_apart() {
     let mut s = machine(Hub::Monitor);
     let rows = [process("70", "game", 8), process("80", "game", 8), process("90", "game", 2), process("95", "bar", 8)];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
+    s.feed.put("system.processes", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 6000.0));
     let all = texts(&rt);
     for told in ["Process 70 and 7 others", "Process 80 and 7 others", "Process 90 and 1 other", "8 processes"] {
@@ -70,8 +69,7 @@ fn a_workspace_tells_its_apps() {
     assert!(says(&rt, "No windows"));
     let on = |name: &str, windows: u32, apps: &str| json!({"name": name, "display": "eDP-1", "windows": windows, "apps": apps});
     let rows = vec![on("1", 2, ""), on("2", 1, "Firefox")];
-    rt.state.metrics.put(Metric::WorkspacesOpen, Reading { rows, ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("workspaces.open", Reading { rows, ..reading(State::Ok, []) });
     settle(&mut rt);
     assert!(says(&rt, "2 windows") && says(&rt, "1 window · Firefox"));
 }
@@ -114,8 +112,7 @@ fn nothing_is_heard_twice() {
     }
     let mut s = machine(Hub::Applications);
     let office = json!({"id": "office", "name": "Open Office", "comment": "", "source": "You", "icon": "", "at_login": false, "command": ""});
-    s.metrics
-        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [office]})).unwrap());
+    s.feed.put("apps.installed", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [office]})).unwrap());
     assert!(names(&app(s, (1040.0, 3000.0))).contains(&"Open: Open Office".into()));
     let names = names(&app(machine(Hub::Diagnostics), (1040.0, 6000.0)));
     assert!(names.iter().any(|name| name == "2 crashes") && !names.iter().any(|name| name.starts_with("Crashes: ")));

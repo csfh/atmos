@@ -25,13 +25,15 @@ func Remark(now metric.Reading) string {
 }
 
 // ListRemark is what a reading says about itself in place of a list, or above one that is old. No label in front of it
-// says what it is about.
-func ListRemark(now metric.Reading) string {
+// says what it is about. Brief is the same without the reason, or empty where that is all there is to say.
+func ListRemark(now metric.Reading) (says, brief string) {
 	switch now.State {
 	case metric.Failed:
-		return Sentence("This list couldn't be read: " + Why(now))
+		brief = "This list couldn't be read"
 	case metric.Stale:
-		return Sentence("This list may be out of date: " + Why(now))
+		brief = "This list may be out of date"
+	default:
+		return Remark(now), ""
 	}
-	return Remark(now)
+	return Sentence(brief + ": " + Why(now)), Sentence(brief)
 }

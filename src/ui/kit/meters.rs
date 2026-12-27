@@ -1,6 +1,6 @@
 //! Meters: how full something is.
 
-use atmos_metrics::view::Meter;
+use atmos_protocol::view::Meter;
 use rune::{Color, El, Spring, el};
 
 use super::Ui;

@@ -1,6 +1,6 @@
 //! The menu of atmosd. What it says while atmosd is there comes from that.
 
-use atmos_metrics::view::{Service, Switch};
+use atmos_protocol::view::{Service, Switch};
 use rune::tok::space;
 use rune::{Align, El, col, el, text};
 
@@ -48,9 +48,7 @@ fn edge(u: &Ui, key: &str) -> El {
 fn head(u: &Ui, service: &Service) -> El {
     let p = u.p;
     let (title, about) = match u.s.feed.lost() {
-        _ if u.s.feed.restarting() => {
-            ("The Atmos service is restarting", "It will be back in a moment.".to_string())
-        }
+        _ if u.s.feed.restarting() => ("The Atmos service is restarting", "It will be back in a moment.".to_string()),
         Some(lost) => (LOST, without(lost)),
         None => (service.title.as_str(), service.about.clone()),
     };

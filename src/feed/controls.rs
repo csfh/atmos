@@ -1,7 +1,7 @@
 //! What a control shows from when it is used until atmosd has done what it asks for: what it is to be then.
 
 use super::Feed;
-use atmos_metrics::view::{Call, Entry, Pick, Slide, Switch};
+use atmos_protocol::view::{Call, Entry, Pick, Slide, Switch};
 use serde_json::Value as Json;
 
 impl Feed {

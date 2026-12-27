@@ -1,8 +1,9 @@
 //! What things look like, and that they can be seen and pressed.
 
 use super::is_one_switch;
-use crate::{app, machine, on_trial, press, reading, rect_of, settle, spoken};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, machine, on_trial, press, reading, rect_of, settle, spoken};
+
+use atmos::feed::Lost;
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -148,7 +149,7 @@ fn every_text_can_be_read_on_what_is_under_it() {
             let mut s = machine(hub);
             let names = ["background", "foreground", "accent"];
             let rows = names.iter().zip(colors).map(|(name, value)| json!({"name": name, "value": value})).collect();
-            s.metrics.put(Metric::AppearanceColors, Reading { rows, ..reading(State::Ok, []) });
+            s.feed.put("appearance.colors", Reading { rows, ..reading(State::Ok, []) });
             s
         };
         let mut look = |rt: &Runtime<AppState>, place: String| {
@@ -184,7 +185,7 @@ fn every_text_can_be_read_on_what_is_under_it() {
         on_trial(&mut s);
         look(&app(s, (1040.0, 900.0)), "bar".into());
         let mut s = themed(Hub::Sound);
-        s.metrics.lose(Some("the Atmos service stopped"));
+        s.feed.lose(Lost::Stopped);
         s.gone = Some((0.0, true));
         look(&app(s, (1040.0, 900.0)), "strip".into());
         let mut s = themed(Hub::Sound);
@@ -194,7 +195,7 @@ fn every_text_can_be_read_on_what_is_under_it() {
         press(&mut rt, "list displays.connected eDP-1 Scale-trigger");
         look(&rt, "menu".into());
         let mut rt = app(themed(Hub::System), (1040.0, 2400.0));
-        press(&mut rt, "system.hostname button");
+        press(&mut rt, "system.hostname button 0");
         look(&rt, "dialog".into());
     }
     let poor: Vec<_> = poor.iter().map(|(what, where_)| format!("{what}: {}", where_.join(", "))).collect();
@@ -207,7 +208,7 @@ fn every_text_can_be_read_on_what_is_under_it() {
 fn corners_follow_those_of_windows() {
     let rounded = |hub: Hub, px: f64| {
         let mut s = machine(hub);
-        s.metrics.put(Metric::WindowsRounding, reading(State::Ok, [(String::new(), px)]));
+        s.feed.put("windows.rounding", reading(State::Ok, [(String::new(), px)]));
         app(s, (1040.0, 2400.0))
     };
     let of = |rt: &Runtime<AppState>, end: &str| {
@@ -276,7 +277,7 @@ fn nothing_lies_over_the_round_corners_of_a_card() {
     let mut cards = 0;
     for &hub in Hub::ALL {
         let mut s = machine(hub);
-        s.metrics.put(Metric::WindowsRounding, reading(State::Ok, [(String::new(), 40.0)]));
+        s.feed.put("windows.rounding", reading(State::Ok, [(String::new(), 40.0)]));
         let rt = app(s, (1040.0, 6000.0));
         let all = rt.elements();
         for card in all.iter().filter(|e| e.path.split('/').next_back().is_some_and(|key| key.starts_with("card-"))) {

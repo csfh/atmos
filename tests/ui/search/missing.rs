@@ -1,7 +1,10 @@
 //! Searching for what is not there.
 
-use crate::{announced, app, key, live, machine, press, reading, rect_of, settle, single, spoken, texts, write};
-use atmos::metrics::{Absence, Metric, Reading, State, Value};
+use super::found;
+use crate::{
+    Atmosd, Reading, State, an_option, announced, app, key, machine, press, reading, rect_of, settle, spoken, texts,
+    value, without, write,
+};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -16,9 +19,9 @@ fn a_search_says_what_it_leaves() {
         assert_eq!(all, 1, "{what}");
     };
     let mut s = machine(Hub::System);
-    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-    zones.options = (0..40).map(|i| atmos::metrics::Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut zones = s.feed.reading("system.timezone").clone();
+    zones.options = (0..40).map(|i| an_option(format!("Zone/{i}"), format!("Zone {i}"))).collect();
+    s.feed.put("system.timezone", zones);
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "system.timezone-trigger");
     assert!(announced(&rt).is_empty(), "{:?}", announced(&rt));
@@ -40,14 +43,15 @@ fn a_search_says_what_it_leaves() {
 /// A search for a setting that this machine doesn't have leads to the line that says so.
 #[test]
 fn a_search_leads_to_what_is_missing() {
+    // It stands for all that a touchpad has.
+    const LINE: &str = "/missing input.touchpad_natural_scroll";
     let list = |rt: &mut Runtime<AppState>| {
         let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});
-        rt.state.metrics.put(Metric::InputDevices, serde_json::from_value(mouse).unwrap());
+        rt.state.feed.put("input.devices", serde_json::from_value(mouse).unwrap());
         rt.invalidate();
         (0..5).for_each(|_| settle(rt));
     };
     let mut rt = app(machine(Hub::Home), (1040.0, 420.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "search");
     write(&mut rt, "tap to click");
     key(&mut rt, Key::Enter);
@@ -56,17 +60,18 @@ fn a_search_leads_to_what_is_missing() {
     list(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Input);
     let all = rt.elements();
-    let line = all.iter().find(|e| e.path.ends_with("/input.tap_to_click")).unwrap();
+    let line = all.iter().find(|e| e.path.ends_with(LINE)).unwrap();
     assert!(line.fill.a > 0.0, "it isn't marked");
     assert!(line.rect[1] > 60.0 && line.rect[1] + line.rect[3] < 420.0, "out of view at {:?}", line.rect);
     assert!(texts(&rt).contains(&"No touchpad".into()));
     // By itself it isn't marked.
     rt.state.open(Hub::Home);
     rt.state.open(Hub::Input);
+    rt.invalidate();
     settle(&mut rt);
     list(&mut rt);
     assert!(texts(&rt).contains(&"No touchpad".into()));
-    assert!(!rt.elements().iter().any(|e| e.path.ends_with("/input.tap_to_click")));
+    assert!(!rt.elements().iter().any(|e| e.path.ends_with(LINE) && e.fill.a > 0.0));
 }
 
 /// What this machine doesn't have comes after what fits as well, but before what only has to do with it.
@@ -74,14 +79,13 @@ fn a_search_leads_to_what_is_missing() {
 fn what_is_missing_is_found_last() {
     let mut s = machine(Hub::Home);
     let names = |s: &mut AppState, query: &str| -> Vec<String> {
-        s.search.query = query.into();
-        s.found().iter().filter(|f| f.key.is_some() && f.thing.is_none()).map(|f| f.name().to_string()).collect()
+        let all = found(s, query).into_iter();
+        all.filter(|f| f.kind == "setting").map(|f| f.label).collect()
     };
     let before = names(&mut s, "time");
     let place = |all: &[String], name: &str| all.iter().position(|n| n == name).unwrap();
     assert!(place(&before, "Time remaining") < place(&before, "Set the time automatically"), "{before:?}");
-    s.metrics
-        .put(Metric::BatteryTimeLeft, Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) });
+    s.feed.put("battery.time_left", Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) });
     let after = names(&mut s, "time");
     let at = |name: &str| place(&after, name);
     assert!(
@@ -99,15 +103,10 @@ fn what_is_missing_is_found_last() {
 #[test]
 fn a_search_tells_what_is_missing() {
     let mut s = machine(Hub::Home);
-    // Their pages weren't open yet.
-    s.metrics.put(Metric::BatteryChargeLimit, Reading::default());
-    s.metrics.put(Metric::AudioVolume, Reading::default());
-    s.memory.missing.insert("battery.charge_limit".into(), Absence::of("battery"));
-    s.memory
-        .missing
-        .insert("audio.volume".into(), Absence { reason: "pactl is not installed".into(), ..Absence::default() });
+    s.feed.put("battery.charge_limit", without("battery"));
+    let reason = Some("pactl is not installed".into());
+    s.feed.put("audio.volume", Reading { reason, ..reading(State::Unavailable, []) });
     let mut rt = app(s, (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let below = |rt: &mut Runtime<AppState>, query: &str, key: &str| {
         press(rt, "search");
         write(rt, query);
@@ -127,31 +126,20 @@ fn a_search_tells_what_is_missing() {
     assert!(below(&mut rt, "loud", "audio.volume").0.starts_with("Not available"));
     // A chart and a setting are both called so.
     let levels = |rt: &mut Runtime<AppState>| {
-        rt.state.search.query = "battery level".into();
-        rt.state.found().iter().filter(|found| found.name() == "Battery level").count()
+        found(&mut rt.state, "battery level").iter().filter(|found| found.label == "Battery level").count()
     };
     assert_eq!(levels(&mut rt), 2);
-    rt.state.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
+    rt.state.feed.put("battery.charge", without("battery"));
     assert_eq!(levels(&mut rt), 1);
-    // The page with the limit was never open, but another told of the battery.
-    let none = Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) };
-    rt.state.metrics.put(Metric::BatteryCharge, none);
+    // Without a touchpad there is no swiping on it.
     rt.state.search.query.clear();
-    rt.state.memory.missing.remove("battery.charge_limit");
-    assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit").0, "No battery");
-    // Without a touchpad there is no swiping on it, on whichever page that was told.
-    rt.state.search.query.clear();
-    rt.state.metrics.put(Metric::InputDevices, Reading::default());
-    rt.state.memory.missing.insert("input.tap_to_click".into(), Absence::of("touchpad"));
-    assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
     // The search reads the devices, and not that setting.
     let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});
-    rt.state.metrics.put(Metric::InputDevices, serde_json::from_value(mouse).unwrap());
-    rt.state.metrics.put(Metric::WorkspacesSwipe, Reading::default());
-    rt.state.memory.missing.clear();
+    rt.state.feed.put("input.devices", serde_json::from_value(mouse).unwrap());
+    rt.state.feed.put("workspaces.swipe", Reading::default());
     assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
     // It is there after all.
-    rt.state.metrics.put(Metric::BatteryChargeLimit, single(State::Ok, Value::Flag(true)));
+    rt.state.feed.put("battery.charge_limit", value(true));
     rt.invalidate();
     assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit"), ("Power / Battery".into(), plain));
 }
@@ -165,7 +153,6 @@ fn a_search_is_no_dead_end() {
     let rows: Vec<_> = (0..40).map(row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     let mut rt = app(s, (1040.0, 500.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "search");
     write(&mut rt, "aword".repeat(9).as_str());
     settle(&mut rt);
@@ -181,7 +168,7 @@ fn a_search_is_no_dead_end() {
     press(&mut rt, "search-again");
     assert!(rt.state.search.query.is_empty() && rt.state.search.field.focused);
 
-    rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
+    rt.state.feed.put("keys.shortcuts", serde_json::from_value(table).unwrap());
     write(&mut rt, "lanter");
     settle(&mut rt);
     let all = texts(&rt);
@@ -191,7 +178,7 @@ fn a_search_is_no_dead_end() {
     // Many are alike. They don't fill the results.
     press(&mut rt, "clear");
     write(&mut rt, "thing");
-    assert_eq!(rt.state.found().iter().filter(|f| f.is_shortcut() && !f.is_all()).count(), 4);
+    assert_eq!(rt.state.found().iter().filter(|f| f.kind == "shortcut" && !f.all).count(), 4);
     press(&mut rt, "clear");
     // With a typo in it, too.
     write(&mut rt, "lantrn");
@@ -215,16 +202,15 @@ fn a_search_without_results_goes_on_in_the_packages() {
     for read in [true, false] {
         let mut s = machine(Hub::Sound);
         let table = if read { packages.clone() } else { Reading::default() };
-        s.metrics.put(Metric::SoftwarePackages, table);
-        let mut rt = live(s, (1040.0, 700.0));
+        s.feed.put("software.packages", table);
+        let mut rt = app(s, (1040.0, 700.0));
         press(&mut rt, "search");
         write(&mut rt, "xqzutil");
         assert!(texts(&rt).contains(&"No results".into()));
         press(&mut rt, "search-packages");
         assert_eq!(rt.state.active_hub, Hub::Software);
         assert!(!rt.state.searching() && !rt.state.search.field.focused);
-        rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
-        rt.invalidate();
+        rt.state.feed.put("software.packages", packages.clone());
         settle(&mut rt);
         assert_eq!(rt.state.typed(list), "xqzutil");
         assert!(texts(&rt).contains(&"1 of 21".into()), "{read}");

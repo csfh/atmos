@@ -1,6 +1,6 @@
 //! Which of the themes show: all, or only the light or the dark ones.
 
-use atmos_metrics::view::{Choice, Gallery, Offered};
+use atmos_protocol::view::{Choice, Gallery, Offered};
 use rune::El;
 
 use super::themes::FIRST;

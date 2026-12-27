@@ -1,6 +1,6 @@
 //! A small line of how something went lately.
 
-use atmos_metrics::view::Recent;
+use atmos_protocol::view::Recent;
 use rune::{El, el};
 
 use crate::theme::Paint;

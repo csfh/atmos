@@ -1,6 +1,6 @@
 //! What a chart tells beside the pointer: all of its values at that time.
 
-use atmos_metrics::view::Plot;
+use atmos_protocol::view::Plot;
 use rune::tok::space;
 use rune::{El, col, el, row, text};
 
@@ -13,7 +13,8 @@ use crate::ui::kit::floating;
 impl Chart<'_> {
     pub(super) fn told(&self, plot: &Plot, at: &Pointed) -> El {
         let p = self.u.p;
-        let secondary = |key: &'static str, words: &str| text(words).key(key).font(type_::HINT).color(p.t.text_secondary);
+        let secondary =
+            |key: &'static str, words: &str| text(words).key(key).font(type_::HINT).color(p.t.text_secondary);
         let named = plot.lines.iter().zip(&at.values).enumerate().map(|(i, (line, value))| {
             // The name of a lone one is right above it.
             let name = if self.is_single() { "Average" } else { &line.name };

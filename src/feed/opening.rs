@@ -24,12 +24,10 @@ impl Feed {
         let until = Instant::now() + patience;
         while !there(self) && self.lost.is_none() {
             let left = until.saturating_duration_since(Instant::now());
-            if !self.link.as_ref().is_some_and(|link| link.wait(left)) {
+            if !self.peer.as_ref().is_some_and(|peer| peer.wait(left)) {
                 return;
             }
-            // It isn't drawn yet, so whoever looks for news next has to be told of it.
-            let news = self.receive();
-            self.given |= news;
+            self.catch_up();
         }
     }
 
@@ -41,6 +39,6 @@ impl Feed {
     /// Has atmosd keep how this one looks. False while that can't be, as when it isn't known how the last one did,
     /// which would be lost.
     pub fn keep_window(&mut self, text: &str) -> bool {
-        self.link.as_ref().is_some_and(|link| link.keep_window(text))
+        self.peer.as_ref().is_some_and(|peer| peer.keep_window(text))
     }
 }

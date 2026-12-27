@@ -318,7 +318,7 @@ dependencies = [
 name = "atmos"
 version = "0.5.0"
 dependencies = [
- "atmos-metrics",
+ "atmos-protocol",
  "image",
  "mimalloc",
  "rune",
@@ -328,7 +328,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atmos-metrics"
+name = "atmos-protocol"
 version = "0.0.0"
 dependencies = [
  "ciborium",

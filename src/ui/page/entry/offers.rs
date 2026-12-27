@@ -1,6 +1,6 @@
 //! What the menu of a row offers: what its buttons do, moving it, and copying what it says.
 
-use atmos_metrics::view::Entry;
+use atmos_protocol::view::Entry;
 
 use super::Line;
 use crate::state::{Offer, Offering};

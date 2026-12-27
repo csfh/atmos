@@ -1,6 +1,6 @@
 //! Which of the window's shortcuts a key is for. What is told of them is what they go by.
 
-use atmos_metrics::Shortcut;
+use atmos_protocol::Shortcut;
 use rune::{Key, KeyEvent};
 
 /// The one that these keys are for. With Ctrl, Shift and Z both Undo and Redo fit, and it is the one that takes

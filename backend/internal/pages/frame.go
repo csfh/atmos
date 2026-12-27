@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/csfh/atmos/backend/internal/machine"
@@ -72,18 +71,8 @@ func look(m machine.Machine) view.Look {
 }
 
 func kept(m machine.Machine) view.Kept {
-	out := view.Kept{Compact: flag(m, "atmos.compact_sidebar")}
+	out := view.Kept{Compact: flag(m, "atmos.compact_sidebar"), Orders: turned(m)}
 	out.Span, _ = m.Text("atmos.chart_span")
-	orders, _ := m.Text("atmos.list_orders")
-	for order := range strings.SplitSeq(orders, ", ") {
-		table, at, _ := strings.Cut(order, " ")
-		if by, err := strconv.Atoi(at); err == nil {
-			if out.Orders == nil {
-				out.Orders = map[string]int{}
-			}
-			out.Orders[table] = by
-		}
-	}
 	return out
 }
 

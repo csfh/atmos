@@ -37,7 +37,7 @@ impl Running {
     /// The one of a made-up machine, once it answers.
     pub fn on(root: &Path, socket: &Path, state: &Path, flags: &[&str]) -> Running {
         let mut command = Command::new(atmosd());
-        command.args(flags).arg("--root").arg(root).arg("--socket").arg(socket).arg("--state").arg(state);
+        command.args(flags).arg("--root").arg(root).arg("--state").arg(state).arg("--socket").arg(socket);
         let running = Running(command.arg("daemon").spawn().unwrap());
         until_it_answers(socket);
         running

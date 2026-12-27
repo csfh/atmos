@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::messages::{Message, understand};
 use super::requests::{ask_last_window, show};
 use super::{Inner, Lost, News, Shared};
-use atmos_metrics::wire;
+use atmos_protocol::wire;
 
 /// How long an atmosd that is about to be there has to open its socket.
 const STARTUP: Duration = Duration::from_secs(2);

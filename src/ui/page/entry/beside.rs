@@ -1,12 +1,10 @@
 //! How the controls beside the names in a list line up.
 
-use atmos_metrics::view::{Entry, Listed};
+use atmos_protocol::view::{Entry, Listed};
 use rune::tok::space;
 
 use crate::theme::{Paint, type_};
-use crate::ui::kit::{
-    CONTROL, COPY_EDGE, ICON, ICON_GAP, NAME, SWITCH, Ui, joined, marks, path_within, value_width,
-};
+use crate::ui::kit::{CONTROL, COPY_EDGE, ICON, ICON_GAP, NAME, SWITCH, Ui, joined, marks, path_within, value_width};
 use crate::ui::page::buttons::SHOW;
 use crate::ui::page::lists::Search;
 

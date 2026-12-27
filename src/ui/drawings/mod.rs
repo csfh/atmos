@@ -20,7 +20,7 @@ mod threads;
 mod vitals;
 mod wallpapers;
 
-use atmos_metrics::view::Said;
+use atmos_protocol::view::Said;
 use rune::tok::TextStyle;
 use rune::{Color, El, text};
 
@@ -46,16 +46,20 @@ pub fn draw(u: &Ui, item: &Item) -> Option<El> {
         Drawn::Themes(all) => themes::themes(u, &item.key, all),
         Drawn::Wallpapers(all) => wallpapers::wallpapers(u, &item.key, all),
         Drawn::IconSets(all) => icon_sets::icon_sets(u, &item.key, all),
-        Drawn::Accents(all) => accents::accents(u, all),
+        Drawn::Accents(all) => accents::accents(u, &item.key, all),
         Drawn::Machine(of) => machine::machine(u, of),
         Drawn::Arrangement(of) => return arrangement::arrangement(u, &item.key, of),
         Drawn::Span(pick) => span::span(u, pick),
     })
 }
 
-/// What a reading says, or None while it is still to come.
-fn told(of: &Said) -> Option<&str> {
-    (!of.reading).then_some(&*of.says)
+/// In place of a number that isn't known, and of words.
+const UNKNOWN: &str = "–";
+const UNREAD: &str = "Couldn't be read";
+
+/// What a reading says, or None while it is still to come. If it doesn't, for lack of an atmosd, it is `without`.
+fn told<'a>(u: &Ui, of: &'a Said, without: &'a str) -> Option<&'a str> {
+    if of.reading { u.s.alone().then_some(without) } else { Some(&of.says) }
 }
 
 /// `said` in `font`, or a placeholder `w` wide in its place.

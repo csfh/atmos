@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use atmos_metrics::view::{Button, Call, Choice, Gallery};
+use atmos_protocol::view::{Button, Call, Choice, Gallery};
 use rune::tok::space;
 use rune::{Color, El, Side, Transition, col, row, text};
 

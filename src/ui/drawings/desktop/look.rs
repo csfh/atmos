@@ -1,6 +1,6 @@
 //! What the settings say of how the desktop looks.
 
-use atmos_metrics::view::Screen;
+use atmos_protocol::view::Screen;
 use serde_json::Value as Json;
 
 use super::SCALE;

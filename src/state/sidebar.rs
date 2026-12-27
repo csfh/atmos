@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 
 /// How the sidebar lists the pages.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

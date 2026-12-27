@@ -1,6 +1,6 @@
 //! How long before now a time on a chart was.
 
-use atmos_metrics::view::Plot;
+use atmos_protocol::view::Plot;
 
 use crate::theme::type_;
 

@@ -1,6 +1,6 @@
 //! The sidebar folded to icons.
 
-use atmos_metrics::Shortcut;
+use atmos_protocol::Shortcut;
 use rune::tok::space;
 use rune::{El, Side, icon, row};
 

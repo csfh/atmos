@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use atmos_metrics::view::Kind;
+use atmos_protocol::view::Kind;
 use rune::tok::space;
 use rune::{El, col};
 

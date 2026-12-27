@@ -5,7 +5,7 @@ mod dock;
 mod look;
 mod tiles;
 
-use atmos_metrics::view::Screen;
+use atmos_protocol::view::Screen;
 use rune::tok::motion;
 use rune::{El, Transition, col, el, oklch, row};
 

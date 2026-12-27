@@ -36,10 +36,6 @@ func (p Page) shows(metric string, own bool) (key, title string, ok bool) {
 			if !slices.Contains(item.metrics, metric) || own && !item.isOf(metric) {
 				continue
 			}
-			// What is drawn has places of its own.
-			if chosen, ok := chooses[item.drawing]; ok {
-				return chosen.place, section.Title, true
-			}
 			return item.key(), section.Title, true
 		}
 	}

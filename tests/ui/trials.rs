@@ -4,11 +4,10 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    SMALL, announced, app, asked, focused, focused_key, key, long_reason, machine, now, on_trial, press, put_changes,
-    rect_of, settle, text_size, texts,
+    Atmosd, SMALL, announced, app, asked, failure, focused, focused_key, key, long_reason, machine, now, on_trial,
+    press, put_changes, rect_of, settle, text_size, texts,
 };
-use atmos::metrics::{Metric, Work};
-use atmos::state::Toast;
+use atmos::feed::{Lost, Work};
 use atmos::{AppState, Hub};
 
 /// A change on trial can be kept or taken back from any page.
@@ -19,7 +18,7 @@ fn a_trial_asks_whether_to_keep_it() {
     let mut rt = app(s, (1040.0, 900.0));
     assert!(texts(&rt).iter().any(|t| t == "It is undone in 10 seconds." || t == "It is undone in 9 seconds."));
     press(&mut rt, "trial-keep");
-    assert_eq!(asked(&mut rt), json!({"op": "changes.keep", "key": "1"}));
+    assert_eq!(asked(&rt), json!({"op": "changes.keep", "key": "1"}));
 }
 
 /// Whoever swaps the buttons of the mouse is asked, in words of its own, and gets the keyboard back
@@ -30,7 +29,6 @@ fn swapped_mouse_buttons_are_on_trial() {
     let mut s = machine(Hub::Input);
     put_changes(&mut s, [json!({"id": "1", "name": "input.left_handed", "until": now() + 20_000.0})]);
     let mut rt = app(s, (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     assert!(rt.find("input.left_handed").is_some());
     assert!(texts(&rt).iter().any(|t| t == "Keep the mouse buttons like this?"), "{:?}", texts(&rt));
     while on(&rt) != "trial-undo" {
@@ -38,9 +36,8 @@ fn swapped_mouse_buttons_are_on_trial() {
         rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
     }
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt), json!({"op": "changes.undo", "key": "1"}));
+    assert_eq!(asked(&rt), json!({"op": "changes.undo", "key": "1"}));
     put_changes(&mut rt.state, []);
-    rt.invalidate();
     settle(&mut rt);
     assert_eq!(on(&rt), "input.left_handed");
 }
@@ -51,7 +48,6 @@ fn swapped_mouse_buttons_are_on_trial() {
 fn a_trial_is_told_once_and_answered_once() {
     let ends_in = |s: &mut AppState, id: &str, ms: f64| {
         put_changes(s, [json!({"id": id, "name": "input.layout", "until": now() + ms})]);
-        s.metrics.forget_turned();
     };
     let mut s = machine(Hub::Home);
     ends_in(&mut s, "1", 19_500.0);
@@ -59,24 +55,21 @@ fn a_trial_is_told_once_and_answered_once() {
     let told = announced(&rt);
     assert_eq!(told, ["Keep the new keyboard layout? It is undone automatically unless you keep it."]);
     ends_in(&mut rt.state, "1", 500.0);
-    rt.invalidate();
     settle(&mut rt);
     assert!(texts(&rt).contains(&"It is undone in 1 second.".into()));
     assert_eq!(announced(&rt), told);
 
     press(&mut rt, "trial-keep");
-    assert_eq!(asked(&mut rt)["op"], "changes.keep");
-    assert_eq!(rt.state.metrics.turning("1"), Some(&Work::Busy));
+    assert_eq!(asked(&rt)["op"], "changes.keep");
+    assert_eq!(rt.state.feed.turning(&rt.state.feed.frame().trials[0]), Some(&Work::Busy));
     press(&mut rt, "trial-keep");
     press(&mut rt, "trial-undo");
-    assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
+    assert!(rt.state.feed.requests().is_empty(), "it is asked twice");
 
-    rt.state.metrics.fail("changes.keep 1", "this change isn't on trial any more".into());
-    rt.invalidate();
+    rt.state.feed.fail("changes.keep 1", "This change isn't on trial any more.".into());
     settle(&mut rt);
     assert_eq!(announced(&rt), [format!("This change isn't on trial any more. {}", told[0])]);
     ends_in(&mut rt.state, "2", 19_500.0);
-    rt.invalidate();
     settle(&mut rt);
     assert_eq!(announced(&rt), told, "an old answer is told of a new trial");
 }
@@ -93,7 +86,7 @@ fn a_failed_trial_leaves_room_for_the_page() {
                 s.open_search();
             }
             on_trial(&mut s);
-            s.metrics.fail("changes.undo 1", long_reason());
+            s.feed.fail("changes.undo 1", long_reason());
             let mut rt = app(s, window);
             settle(&mut rt);
             let (page, bar) = (rect_of(&rt, "/page-area"), rect_of(&rt, "/trial-1"));
@@ -102,7 +95,7 @@ fn a_failed_trial_leaves_room_for_the_page() {
             rt.pointer_move(why[0] + 5.0, why[1] + 5.0);
             settle(&mut rt);
             let tip = rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
-            assert!(tip.is_some_and(|tip| tip.ends_with("left on device.")), "{window:?}");
+            assert!(tip.is_some_and(|tip| tip.ends_with("left on device")), "{window:?}");
         }
     }
 }
@@ -187,7 +180,7 @@ fn a_trial_says_which_display_it_is() {
         let (words, keep) = (rect_of(&rt, "trial-2/labels"), rect_of(&rt, "trial-2/trial-keep"));
         assert!(words[0] + words[2] <= keep[0] && keep[0] + keep[2] <= window.0, "{words:?} {keep:?}");
         press(&mut rt, "trial-keep");
-        assert_eq!(asked(&mut rt), json!({"op": "changes.keep", "key": "1"}));
+        assert_eq!(asked(&rt), json!({"op": "changes.keep", "key": "1"}));
     }
 }
 
@@ -201,7 +194,6 @@ fn keys_answer_what_is_on_trial() {
             json!({"id": id, "name": "displays.set_scale", "of": display, "item": display, "until": until})
         };
         put_changes(s, all.iter().enumerate().map(row));
-        s.metrics.forget_turned();
     };
     let ctrl = |rt: &mut Runtime<AppState>, key: Key| {
         rt.key(KeyEvent { key, mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
@@ -209,12 +201,10 @@ fn keys_answer_what_is_on_trial() {
     };
     for (key_, op) in [(Key::Enter, "changes.keep"), (Key::Command('z'), "changes.undo")] {
         let mut rt = app(machine(Hub::Displays), (1040.0, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
         ctrl(&mut rt, key_.clone());
-        assert!(rt.state.metrics.unsent.is_empty(), "nothing is on trial");
+        assert!(rt.state.feed.requests().is_empty(), "nothing is on trial");
 
         trials(&mut rt.state, &[first, second]);
-        rt.invalidate();
         settle(&mut rt);
         // The bar says so once, for the one that is meant.
         let ctrl_keys =
@@ -226,19 +216,18 @@ fn keys_answer_what_is_on_trial() {
         // Not while a menu covers it. Closing that leaves the focus on what opened it.
         press(&mut rt, "list displays.connected eDP-1 Scale-trigger");
         ctrl(&mut rt, key_.clone());
-        assert!(rt.state.metrics.unsent.is_empty() && rt.state.overlay.is_some());
+        assert!(rt.state.feed.requests().is_empty() && rt.state.overlay.is_some());
         key(&mut rt, Key::Escape);
         ctrl(&mut rt, key_.clone());
-        assert_eq!(asked(&mut rt), json!({"op": op, "key": "1"}));
+        assert_eq!(asked(&rt), json!({"op": op, "key": "1"}));
         ctrl(&mut rt, key_.clone());
-        assert!(rt.state.metrics.unsent.is_empty(), "it is asked twice");
-        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+        assert!(rt.state.feed.requests().is_empty(), "it is asked twice");
+        rt.state.feed.answer(1_000_001, Ok(Default::default()));
         trials(&mut rt.state, &[second]);
-        rt.invalidate();
         settle(&mut rt);
         assert_eq!((ctrl_keys(&rt), buttons(&rt)), (2, were), "they move from under the pointer");
         ctrl(&mut rt, key_.clone());
-        assert_eq!(asked(&mut rt), json!({"op": op, "key": "2"}));
+        assert_eq!(asked(&rt), json!({"op": op, "key": "2"}));
         // A small window has no room to say it.
         rt.set_viewport((560.0, 900.0), 1.0);
         settle(&mut rt);
@@ -275,7 +264,6 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
             row
         };
         put_changes(s, names.iter().enumerate().map(row));
-        s.metrics.forget_turned();
     };
     let (scale, turn) = ("displays.set_scale", "displays.set_rotation");
     for (hub, trials, then) in [
@@ -287,14 +275,12 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
         let mut s = machine(hub);
         put(&mut s, trials);
         let mut rt = app(s, (1040.0, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
         tab_to(&mut rt, "trial-keep");
         for i in 0..trials.len() {
             key(&mut rt, Key::Text(" ".into()));
-            assert_eq!(asked(&mut rt)["key"], json!(trials[i]));
-            rt.state.metrics.answer(1_000_001 + i as u32, Ok(Default::default()));
+            assert_eq!(asked(&rt)["key"], json!(trials[i]));
+            rt.state.feed.answer(1_000_001 + i as u32, Ok(Default::default()));
             put(&mut rt.state, &trials[i + 1..]);
-            rt.invalidate();
             settle(&mut rt);
             match trials.get(i + 1) {
                 Some(next) => {
@@ -314,22 +300,21 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     let mut rt = app(s, (1040.0, 900.0));
     tab_to(&mut rt, "trial-undo");
     put(&mut rt.state, &[]);
-    rt.invalidate();
     settle(&mut rt);
     assert!(on_page(&rt), "{:?}", at(&rt));
     let mut s = machine(Hub::Windows);
-    s.metrics.lose(Some("the Atmos service stopped"));
+    s.feed.lose(Lost::Stopped);
     s.gone = Some((0.0, true));
     let mut rt = app(s, (1040.0, 900.0));
     tab_to(&mut rt, "gone-reopen");
-    rt.state.metrics.lose(None);
+    rt.state.feed.find();
     rt.state.gone = None;
     rt.invalidate();
     settle(&mut rt);
     assert!(on_page(&rt), "{:?}", at(&rt));
 
     // And a message in the corner: to the next one, and then to the page.
-    let toast = |key: &str| Toast { key: key.into(), hub: Hub::Sound, text: "No".into(), failed: true, until: None };
+    let toast = |key: &str| failure(key, Hub::Sound, "No");
     let mut s = machine(Hub::Windows);
     s.toasts.all = vec![toast("audio.volume"), toast("audio.mute")];
     let mut rt = app(s, (1040.0, 900.0));
@@ -384,23 +369,20 @@ fn the_question_is_in_line_with_the_page() {
 fn nothing_is_asked_while_atmosd_is_gone() {
     let mut s = machine(Hub::Input);
     on_trial(&mut s);
-    let asks = s.metrics.get(Metric::AtmosChanges).clone();
+    let asks = s.feed.reading("atmos.changes").clone();
     let mut rt = app(s, (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let shown = |rt: &Runtime<AppState>| rt.find("trial-keep").is_some();
     assert!(shown(&rt));
 
-    rt.state.metrics.lose(Some("the Atmos service stopped"));
-    rt.invalidate();
+    rt.state.feed.lose(Lost::Stopped);
     settle(&mut rt);
     assert!(!shown(&rt), "it asks what nobody can answer");
     rt.key(KeyEvent { key: Key::Enter, mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
-    assert!(rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.feed.requests().is_empty());
 
     // One that was only out of reach still has it on trial.
-    rt.state.metrics.lose(None);
-    rt.state.metrics.put(Metric::AtmosChanges, asks);
-    rt.invalidate();
+    rt.state.feed.find();
+    rt.state.feed.put("atmos.changes", asks);
     settle(&mut rt);
     assert!(shown(&rt));
 }

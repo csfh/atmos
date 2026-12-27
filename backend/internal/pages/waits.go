@@ -20,7 +20,7 @@ var toggles = map[string]struct {
 	"windows.wobble":                   {"windows.animations", false, "Turn on Animations to change this."},
 	"windows.motion_blur":              {"windows.animations", false, "Turn on Animations to change this."},
 	"idle.screensaver":                 {"idle.screensaver_enabled", false, "Turn on Screensaver to change this."},
-	"displays.night_light.temperature": {"displays.night_light", false, "Turn on Night light to change this."},
+	"displays.night_light_temperature": {"displays.night_light", false, "Turn on Night light to change this."},
 	"windows.gaps_in":                  {"windows.no_gaps", true, "Turn off Remove gaps and borders to change this."},
 	"windows.gaps_out":                 {"windows.no_gaps", true, "Turn off Remove gaps and borders to change this."},
 	"windows.border":                   {"windows.no_gaps", true, "Turn off Remove gaps and borders to change this."},

@@ -35,7 +35,9 @@ func describeItem(item view.Item) string {
 	}))
 	say("value", item.Value)
 	say("copies", strings.TrimSpace(item.Copying+" "+item.Copies))
-	say("remark", item.Remark)
+	if item.Remark != nil {
+		say("remark", item.Remark.Says)
+	}
 	say("count", item.Count)
 	say("for", strings.Join(item.For, " "))
 	like := view.Entry{Switch: item.Switch, Slide: item.Slide, Buttons: item.Buttons, Leads: item.Leads}

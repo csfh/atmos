@@ -1,6 +1,6 @@
 //! A setting with a few choices beside each other, or many in a menu.
 
-use atmos_metrics::view::{Item, Pick, Place};
+use atmos_protocol::view::{Item, Pick, Place};
 use rune::El;
 
 use crate::state::AppState;

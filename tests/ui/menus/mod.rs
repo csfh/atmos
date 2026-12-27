@@ -5,16 +5,16 @@ mod looks;
 mod offered;
 mod searched;
 
-use crate::machine;
-use atmos::metrics::{Metric, Value};
+use crate::{Atmosd, an_option, machine};
 use atmos::{AppState, Hub};
+use serde_json::json;
 
 /// A state whose time zone has these options, the chosen one among them.
 fn choices(labels: &[String], now: &str) -> AppState {
     let mut s = machine(Hub::System);
-    let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
-    zones.options = labels.iter().map(|l| atmos::metrics::Offered::new(l.as_str(), l.as_str())).collect();
-    zones.values = [(String::new(), Value::Text(now.into()))].into();
-    s.metrics.put(Metric::SystemTimezone, zones);
+    let mut zones = s.feed.reading("system.timezone").clone();
+    zones.options = labels.iter().map(|l| an_option(l.as_str(), l.as_str())).collect();
+    zones.values = [(String::new(), json!(now))].into();
+    s.feed.put("system.timezone", zones);
     s
 }

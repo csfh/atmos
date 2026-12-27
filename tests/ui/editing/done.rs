@@ -1,8 +1,10 @@
 //! What is added, changed and removed from a menu.
 
 use super::{can, right_click, window};
-use crate::{app, asked, choose, choose_path, key, machine, plain, press, reading, refusal, settle, texts, write};
-use atmos::metrics::{Chosen, Metric, Reading, State};
+use crate::{
+    Atmosd, Reading, State, app, asked, choose, choose_path, key, machine, plain, press, reading, settle, texts, write,
+};
+use atmos::feed::Chosen;
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -14,35 +16,31 @@ fn an_app_gets_a_shortcut_from_its_menu() {
     let installed = |(id, name, command): (&str, &str, &str)| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": command});
     let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
     let rows = commands.map(installed).to_vec();
-    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("apps.installed", Reading { rows, ..reading(State::Ok, []) });
     settle(&mut rt);
     for (n, (id, name, command)) in commands.into_iter().enumerate() {
-        assert!(!rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
         right_click(&mut rt, &format!("list apps.installed {id}"));
         let at = can(&rt).iter().position(|does| does == "Add shortcut").expect("no such item");
         press(&mut rt, &format!("offer-{at}"));
         assert!(texts(&rt).contains(&format!("Add a shortcut for {name}")), "{:?}", texts(&rt));
-        assert!(rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
         let taken = json!({"id": "Super + W", "keys": "Super + W", "does": "Close window", "also": []});
-        rt.state.metrics.put(Metric::KeysShortcuts, Reading { rows: vec![taken], ..reading(State::Ok, []) });
+        rt.state.feed.put("keys.shortcuts", Reading { rows: vec![taken], ..reading(State::Ok, []) });
         write(&mut rt, "super w");
         assert!(texts(&rt).iter().any(|t| t.contains("is in use already")), "{:?}", texts(&rt));
         key(&mut rt, Key::Backspace);
         write(&mut rt, "g");
         press(&mut rt, "dialog-accept");
         // Beside it, the window may ask to follow other readings.
-        let mut all = std::mem::take(&mut rt.state.metrics.unsent);
+        let mut all = std::mem::take(&mut *rt.state.feed.requests());
         all.retain(|sent| sent["op"] == "actions.run");
         assert_eq!(all.len(), 1, "{all:?}");
         assert_eq!(all[0]["value"], json!({"keys": "super g", "name": name, "command": command}));
-        rt.state.metrics.answer(1_000_001 + n as u32, Ok(Default::default()));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001 + n as u32, Ok(Default::default()));
         settle(&mut rt);
         assert!(rt.state.overlay.is_none());
         let said = format!("Super + G was added as a shortcut for {name}");
         assert!(texts(&rt).contains(&said), "{:?}", texts(&rt));
-        rt.state.metrics.unsent.clear();
+        rt.state.feed.requests().clear();
     }
 }
 
@@ -66,8 +64,7 @@ fn an_app_can_be_uninstalled() {
         installed("battlenet", Some("launcher")),
         installed("notes", None),
     ];
-    rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
-    rt.invalidate();
+    rt.state.feed.put("apps.installed", Reading { rows, ..reading(State::Ok, []) });
     settle(&mut rt);
     for (id, asks) in [
         ("firefox", Some("terminal window")),
@@ -92,13 +89,13 @@ fn an_app_can_be_uninstalled() {
         };
         assert!((0..at).all(|i| color(i) == color(0)) && color(at) != color(0), "only that is in red: {does:?}");
         press(&mut rt, &format!("offer-{at}"));
-        assert!(rt.state.metrics.unsent.is_empty());
+        assert!(rt.state.feed.requests().is_empty());
         let told = texts(&rt);
         let title = if id == "battlenet" { "Remove the launcher of battlenet?" } else { &format!("Uninstall {id}?") };
         assert!(told.iter().any(|said| said == title), "{told:?}");
         assert!(told.iter().any(|t| plain(t).contains(asks.unwrap())), "{told:?}");
         press(&mut rt, "dialog-accept");
-        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": id}}));
+        assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "apps.uninstall", "value": {"id": id}}));
     }
 }
 
@@ -110,9 +107,8 @@ fn a_shortcut_is_added_changed_and_removed() {
     let mut own = row("Super + Y", "Notes");
     own["command"] = json!("foot nvim notes.md");
     let rows = json!({"state": "ok", "rows": [row("Super + W", "Close window"), own]});
-    s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(rows).unwrap());
+    s.feed.put("keys.shortcuts", serde_json::from_value(rows).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     let top = |key: &str| rt.find(key).unwrap().1;
     assert!(top("list keys.shortcuts Super + Y") < top("list keys.shortcuts Super + W"));
     assert!(rt.find("list keys.shortcuts Super + W button 0").is_none());
@@ -130,17 +126,15 @@ fn a_shortcut_is_added_changed_and_removed() {
     write(&mut rt, "!");
     press(&mut rt, "dialog-accept");
     let value = json!({"was": "Super + Y", "keys": "win+y", "name": "Notes", "command": "foot nvim notes.md!"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.change_shortcut", "value": value}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.state.tell(1.0);
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "keys.change_shortcut", "value": value}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     settle(&mut rt);
     assert!(rt.state.overlay.is_none());
 
     press(&mut rt, "list keys.shortcuts Super + Y › Remove");
     press(&mut rt, "dialog-accept");
     let sent = json!({"op": "actions.run", "key": "keys.remove_shortcut", "value": {"keys": "Super + Y"}});
-    assert_eq!(asked(&mut rt), sent);
+    assert_eq!(asked(&rt), sent);
 
     press(&mut rt, "keys.add_shortcut button");
     for (name, text) in [("keys", "super w"), ("name", "Files"), ("command", "nautilus")] {
@@ -149,10 +143,8 @@ fn a_shortcut_is_added_changed_and_removed() {
     }
     press(&mut rt, "dialog-accept");
     let value = json!({"keys": "super w", "name": "Files", "command": "nautilus"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.add_shortcut", "value": value}));
-    rt.state.metrics.answer(1_000_003, Err(refusal("the keys Super + W are in use already: Close window", "keys")));
-    rt.state.tell(1.0);
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "keys.add_shortcut", "value": value}));
+    rt.state.feed.answer(1_000_003, Err(("the keys Super + W are in use already: Close window", "keys").into()));
     settle(&mut rt);
     assert!(rt.state.form.fields["dialog-keys"].focused);
     let told = |text: &String| text.contains("in use already: Close window");
@@ -163,26 +155,23 @@ fn a_shortcut_is_added_changed_and_removed() {
 #[test]
 fn a_hook_is_added_by_its_event() {
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
     for chosen in [Chosen::Nothing, Chosen::Path("/home/user/bin/20-lamp.sh".into())] {
         press(&mut rt, "hooks.add-trigger");
         press(&mut rt, "option-theme-set");
-        assert_eq!(choose(&mut rt, chosen), json!({"kind": "open", "title": "Add a script", "endings": []}));
+        assert_eq!(choose(&mut rt, chosen), json!({"kind": "open", "title": "Add a script"}));
     }
     let value = json!({"event": "theme-set", "file": "/home/user/bin/20-lamp.sh"});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.add", "value": value}));
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    rt.invalidate();
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "hooks.add", "value": value}));
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
     settle(&mut rt);
 
     // Why it wasn't added stands in the row.
     press(&mut rt, "hooks.add-trigger");
     press(&mut rt, "option-post-boot");
     choose_path(&mut rt, "/home/user/lamp.py");
-    asked(&mut rt);
+    asked(&rt);
     let why = "Omarchy runs scripts with Bash, and this one is for python3";
-    rt.state.metrics.answer(1_000_002, Err(why.into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_002, Err(why.into()));
     settle(&mut rt);
     assert!(texts(&rt).iter().any(|t| t.contains(why)), "{:?}", texts(&rt));
 }
@@ -194,16 +183,16 @@ fn a_hook_is_removed_from_its_menu() {
     let row =
         |path: &str, on: bool| json!({"path": path, "name": "show", "title": "Show", "event": "font-set", "on": on});
     let rows = vec![row("font-set.d/show", false), row("theme-set", true)];
-    s.metrics.put(Metric::HooksScripts, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("hooks.scripts", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
     for (key, path) in [("font-set.d∕show", "font-set.d/show"), ("theme-set", "theme-set")] {
         right_click(&mut rt, &format!("list hooks.scripts {key}"));
         let at = can(&rt).len() - 1;
         assert_eq!(can(&rt)[at], "Remove");
         press(&mut rt, &format!("offer-{at}"));
-        assert!(rt.state.metrics.unsent.is_empty());
+        assert!(rt.state.feed.requests().is_empty());
         press(&mut rt, "dialog-accept");
-        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "hooks.remove", "value": {"path": path}}));
+        assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "hooks.remove", "value": {"path": path}}));
     }
 }
 
@@ -213,7 +202,7 @@ fn an_added_widget_is_removed_from_its_menu() {
     let mut s = machine(Hub::Bar);
     let row = |id: &str, own: bool| json!({"id": id, "name": id, "about": "", "replaces": "", "on": true, "section": "left", "at": 0, "own": own});
     let rows = json!({"state": "ok", "rows": [row("omarchy.clock", false), row("me.desks", true)]});
-    s.metrics.put(Metric::BarWidgets, serde_json::from_value(rows).unwrap());
+    s.feed.put("bar.widgets", serde_json::from_value(rows).unwrap());
     let mut rt = app(s, (1040.0, 3000.0));
     right_click(&mut rt, "list bar.widgets omarchy.clock");
     assert!(!can(&rt).iter().any(|item| item == "Remove"), "{:?}", can(&rt));
@@ -222,7 +211,7 @@ fn an_added_widget_is_removed_from_its_menu() {
     let last = can(&rt).len() - 1;
     assert_eq!(can(&rt)[last], "Remove");
     press(&mut rt, &format!("offer-{last}"));
-    assert!(rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.feed.requests().is_empty());
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "bar.remove_plugin", "value": {"id": "me.desks"}}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "bar.remove_plugin", "value": {"id": "me.desks"}}));
 }

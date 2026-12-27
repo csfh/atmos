@@ -7,7 +7,7 @@ description = "Atmos preferences window for Omarchy, built with Rune and a Go ba
 license = "MIT"
 
 [workspace]
-members = ["crates/metrics"]
+members = ["crates/protocol"]
 
 # Checked by `just test`, along with what clippy looks at anyway.
 [workspace.lints.clippy]
@@ -52,7 +52,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-atmos-metrics = { path = "crates/metrics" }
+atmos-protocol = { path = "crates/protocol" }
 # Never called here. Rune reads pictures with it, and only PNG and JPEG on its own.
 image = { version = "0.25", default-features = false, features = ["webp"] }
 # A page is thousands of small pieces of memory. With this it is drawn about a sixth faster than with the one of glibc.

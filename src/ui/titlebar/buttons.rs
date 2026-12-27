@@ -3,7 +3,7 @@
 
 use std::f32::consts::PI;
 
-use atmos_metrics::Shortcut;
+use atmos_protocol::Shortcut;
 use rune::{Color, El, Icon, Side, icon, row};
 
 use crate::feed::Turn;

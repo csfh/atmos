@@ -1,6 +1,6 @@
 //! A theme as a small window that is painted in its colors.
 
-use atmos_metrics::view::Choice;
+use atmos_protocol::view::Choice;
 use rune::{Color, El, col, el, row};
 
 use super::gallery::no_picture;

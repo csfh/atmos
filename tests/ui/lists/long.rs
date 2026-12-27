@@ -1,9 +1,9 @@
 //! Long lists, which are only built where they are looked at.
 
 use crate::{
-    app, focused, focused_key, key, live, machine, package_row, press, rect_of, settle, show_all, text_size, texts,
+    Atmosd, app, focused, focused_key, grant, key, machine, package_row, press, rect_of, settle, show_all, text_size,
+    texts,
 };
-use atmos::metrics::Metric;
 use atmos::{AppState, Hub, view};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
@@ -22,7 +22,7 @@ fn a_long_list_is_built_where_it_is_looked_at() {
         })
         .collect();
     let packages = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+    s.feed.put("software.packages", serde_json::from_value(packages).unwrap());
     let mut rt = app(s, (1040.0, 720.0));
     let find =
         |rt: &Runtime<AppState>, end: &str| rt.elements().into_iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
@@ -102,11 +102,10 @@ fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
         let mut s = machine(Hub::Software);
         let rows: Vec<_> = (0..1500).map(package_row).collect();
         let packages = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+        s.feed.put("software.packages", serde_json::from_value(packages).unwrap());
         show_all(&mut s, "list software.packages");
         text_size(&mut s, size);
         let mut rt = app(s, (1040.0, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
         let mut tabs = 0;
         while focus_row(&rt).is_none() {
             key(&mut rt, Key::Tab);
@@ -166,7 +165,7 @@ fn passing_over_rows_draws_nothing_again() {
         |i: usize| json!({"name": format!("package-{i}"), "version": "1", "about": long, "size": 1, "source": "a"});
     let rows: Vec<Json> = (0..200).map(row).collect();
     let reading = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(reading).unwrap());
+    s.feed.put("software.packages", serde_json::from_value(reading).unwrap());
     let mut rt = Runtime::new(s, counted, (1040.0, 720.0), Env::new(true, 1.0));
     // A debug build also draws now and then to check what follows the pointer by itself, which would count here.
     rt.check_live_only(false);
@@ -205,12 +204,12 @@ fn passing_over_rows_draws_nothing_again() {
 /// What stands below a list of its own section stays under the pointer too, as others come into reach.
 #[test]
 fn a_row_below_a_list_stays() {
-    let (table, button) = (Metric::NetworkWifiNetworks, "network.wifi_join button");
+    let (table, button) = ("network.wifi_networks", "network.wifi_join button");
     // The list in full, its beginning out of sight, and nearly all of it.
     for scrolled in [0.0, -100.0, -200.0, -300.0] {
         for more in [1, 3] {
             let s = machine(Hub::Network);
-            let mut reading = s.metrics.get(table).clone();
+            let mut reading = s.feed.reading(table).clone();
             let one = reading.rows[0].clone();
             for i in 0..more {
                 let mut row = one.clone();
@@ -218,7 +217,6 @@ fn a_row_below_a_list_stays() {
                 reading.rows.push(row);
             }
             let mut rt = app(s, (1040.0, 760.0));
-            rt.poll = Some(atmos::live::poll);
             settle(&mut rt);
             rt.wheel(700.0, 400.0, scrolled);
             settle(&mut rt);
@@ -226,7 +224,7 @@ fn a_row_below_a_list_stays() {
             rt.pointer_move(x, y);
             settle(&mut rt);
             assert!(rt.state.still.over_row.is_some(), "{button} is out of sight at {y}");
-            rt.state.metrics.put(table, reading);
+            rt.state.feed.put(table, reading);
             for _ in 0..60 {
                 rt.frame(1.0 / 60.0);
                 let now = rt.find(button).unwrap().1;
@@ -239,12 +237,12 @@ fn a_row_below_a_list_stays() {
 fn packages(s: &mut AppState) {
     let rows: Vec<_> = (0..90).map(package_row).collect();
     let packages = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+    s.feed.put("software.packages", serde_json::from_value(packages).unwrap());
 }
 
 /// Twenty more rows for a table, each like its first one but for what is changed.
-fn more_like_first(s: &mut AppState, metric: Metric, change: impl Fn(&mut Json, usize)) {
-    let mut reading = s.metrics.get(metric).clone();
+fn more_like_first(s: &mut AppState, metric: &str, change: impl Fn(&mut Json, usize)) {
+    let mut reading = s.feed.reading(metric).clone();
     let more: Vec<_> = (0..20)
         .map(|i| {
             let mut row = reading.rows[0].clone();
@@ -253,18 +251,18 @@ fn more_like_first(s: &mut AppState, metric: Metric, change: impl Fn(&mut Json, 
         })
         .collect();
     reading.rows.extend(more);
-    s.metrics.put(metric, reading);
+    s.feed.put(metric, reading);
 }
 
 fn themes(s: &mut AppState) {
-    more_like_first(s, Metric::AppearanceThemes, |theme, i| {
+    more_like_first(s, "appearance.themes", |theme, i| {
         theme["slug"] = json!(format!("theme-{i}"));
         theme["name"] = json!(format!("Theme {i}"));
     });
 }
 
 fn wallpapers(s: &mut AppState) {
-    more_like_first(s, Metric::AppearanceWallpapers, |one, i| {
+    more_like_first(s, "appearance.wallpapers", |one, i| {
         one["file"] = json!(format!("/walls/{i}.png"));
         one["name"] = json!(format!("Wall {i}"));
     });
@@ -277,14 +275,14 @@ fn show_all_leads_on_to_what_it_shows() {
     type Fill = fn(&mut AppState);
     let cases: [(Hub, &str, Fill); 3] = [
         (Hub::Software, "list software.packages more", packages),
-        (Hub::Appearance, "themes more", themes),
-        (Hub::Appearance, "wallpapers more", wallpapers),
+        (Hub::Appearance, "draw themes more", themes),
+        (Hub::Appearance, "draw wallpapers more", wallpapers),
     ];
     for (hub, more, fill) in cases {
         for by in [Key::Enter, Key::Text(" ".into())] {
             let mut s = machine(hub);
             fill(&mut s);
-            let mut rt = live(s, (1040.0, 700.0));
+            let mut rt = app(s, (1040.0, 700.0));
             for _ in 0..60 {
                 if focused_key(&rt).unwrap_or_default() == more {
                     break;
@@ -358,7 +356,7 @@ fn the_headings_of_a_list_stay_in_view() {
     let mut s = machine(Hub::Applications);
     let rows: Vec<_> = (0..20).map(app_row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::AppsInstalled, serde_json::from_value(table).unwrap());
+    s.feed.put("apps.installed", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 700.0));
     let heads = "list apps.installed heads";
     let row = |rt: &Runtime<AppState>, i: usize| rect_of(rt, &format!("app{i:02} label"));
@@ -381,7 +379,7 @@ fn the_headings_of_a_list_stay_in_view() {
     // Sorted by the other column, the first of the new order is right below it, and it is where it was.
     rt.pointer_down(x, y);
     rt.pointer_up(x, y);
-    settle(&mut rt);
+    grant(&mut rt);
     let after = rect_of(&rt, heads);
     assert!((after[1] - top).abs() < 1.0, "from {top} to {}", after[1]);
     let first = row(&rt, 19)[1];

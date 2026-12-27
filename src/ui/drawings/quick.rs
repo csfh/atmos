@@ -1,6 +1,6 @@
 //! The switches that are needed most often, each as large as a tile.
 
-use atmos_metrics::view::Tile;
+use atmos_protocol::view::Tile;
 use rune::{El, Icon};
 
 use crate::state::AppState;

@@ -1,15 +1,13 @@
 //! What stands beside the name of an entry, in one line.
 
-use atmos_metrics::view::Meter;
+use atmos_protocol::view::Meter;
 use rune::tok::space;
 use rune::{El, el, row};
 
 use super::Line;
 use super::beside::{MORE_EDGE, SWITCH_ROOM};
 use crate::state::{AppState, Offering, safe};
-use crate::ui::kit::{
-    CONTROL, COPY_EDGE, Pressed, Weight, button, copy_button, meter, more_button, shortcuts,
-};
+use crate::ui::kit::{CONTROL, COPY_EDGE, Pressed, Weight, button, copy_button, meter, more_button, shortcuts};
 use crate::ui::page::buttons::{SHOW, more_key, press, show_key};
 
 impl Line<'_> {

@@ -1,8 +1,7 @@
 //! The drawings of the desktop, the bar and the dock.
 
-use crate::{BLUE, app, machine, reading, settle, single};
+use crate::{Atmosd, BLUE, Reading, State, app, machine, reading, settle, value};
 use atmos::Hub;
-use atmos::metrics::{Metric, Reading, State, Value};
 use serde_json::json;
 
 /// The preview of the desktop has the wallpaper in use behind the bar and the windows, or colors
@@ -14,11 +13,10 @@ fn the_desktop_is_drawn_on_its_wallpaper() {
         let drawn = |preview: &str, used: &str| {
             let mut s = machine(hub);
             let rows = vec![json!({"file": "/w/sea.webp", "name": "Sea", "preview": preview, "own": false})];
-            s.metrics.put(Metric::AppearanceWallpapers, Reading { rows, ..reading(State::Ok, []) });
-            s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(used.into())));
+            s.feed.put("appearance.wallpapers", Reading { rows, ..reading(State::Ok, []) });
+            s.feed.put("appearance.wallpaper", value(used));
             let mut rt = app(s, (1040.0, 1000.0));
-            rt.poll = Some(atmos::live::poll);
-            rt.state.metrics.put_picture(SMALL, Some(BLUE));
+            rt.state.feed.put_picture(SMALL, Some(BLUE));
             for _ in 0..40 {
                 settle(&mut rt);
                 let all = rt.elements();
@@ -54,8 +52,8 @@ fn the_widgets_are_drawn_on_the_bar() {
     ];
     let drawn = |hub: Hub, state: State, side: &str| {
         let mut s = machine(hub);
-        s.metrics.put(Metric::BarWidgets, Reading { rows: rows.clone(), ..reading(state, []) });
-        s.metrics.put(Metric::BarPosition, single(State::Ok, Value::Text(side.into())));
+        s.feed.put("bar.widgets", Reading { rows: rows.clone(), ..reading(state, []) });
+        s.feed.put("bar.position", value(side));
         let rt = app(s, (1040.0, 1000.0));
         let all = rt.elements();
         let bar = all.iter().find(|e| e.path.ends_with("/screen/bar")).unwrap();
@@ -86,10 +84,9 @@ fn the_widgets_are_drawn_on_the_bar() {
 fn the_dock_is_drawn_where_it_comes_out() {
     let drawn = |hub: Hub, shown: &str, dock: &str, bar: &str| {
         let mut s = machine(hub);
-        let text = |value: &str| single(State::Ok, Value::Text(value.into()));
-        s.metrics.put(Metric::DockVisibility, text(shown));
-        s.metrics.put(Metric::DockPosition, text(dock));
-        s.metrics.put(Metric::BarPosition, text(bar));
+        s.feed.put("dock.visibility", value(shown));
+        s.feed.put("dock.position", value(dock));
+        s.feed.put("bar.position", value(bar));
         let rt = app(s, (1040.0, 1000.0));
         let all = rt.elements();
         let of = |end: &str| all.iter().find(|e| e.path.ends_with(end)).map(|e| e.rect);
@@ -126,7 +123,7 @@ fn the_dock_is_drawn_where_it_comes_out() {
 fn the_preview_shows_how_transparent_windows_are() {
     let solid = |transparency: &str| {
         let mut s = machine(Hub::Windows);
-        s.metrics.put(Metric::WindowsTransparency, single(State::Ok, Value::Text(transparency.into())));
+        s.feed.put("windows.transparency", value(transparency));
         let rt = app(s, (1040.0, 900.0));
         rt.elements().into_iter().find(|e| e.path.ends_with("/screen/tiles/left/w1")).unwrap().fill.a
     };

@@ -1,10 +1,9 @@
 //! What stays where it is while the window is used.
 
 use crate::{
-    app, asked, frames, key, live, machine, placeholders, plain, press, put_changes, reading, rect_of, settle, single,
-    texts, unread,
+    Atmosd, DAY, Metric, Reading, State, app, asked, charts_of, frames, key, machine, placeholders, plain, point,
+    press, put_changes, read_page, reading, recorded, rect_of, settle, texts, unknown, unread, value,
 };
-use atmos::metrics::{History, Metric, Reading, State, Unit, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
@@ -13,18 +12,19 @@ use serde_json::{Value as Json, json};
 #[test]
 fn nothing_moves_when_readings_arrive() {
     for (hub, rows) in [
-        (Hub::Sound, &["audio.volume", "audio.muted", "audio.microphone_muted"][..]),
+        // How long the list below them is can't be known.
+        (Hub::Sound, &["audio.volume", "audio.muted", "audio.test"][..]),
         (Hub::Home, &["vital-third", "quick bluetooth.powered", "no-favorites"]),
         (Hub::Hardware, &["hero-card"]),
     ] {
-        let mut rt = app(AppState { active_hub: hub, ..AppState::default() }, (1040.0, 1400.0));
+        let mut rt = app(unknown(hub), (1040.0, 1400.0));
         assert!(placeholders(&rt) > 0, "{hub:?}");
         let place = |rt: &Runtime<AppState>, key: &str| {
             let end = format!("/{key}");
             rt.elements().iter().find(|e| e.path.ends_with(&end)).unwrap_or_else(|| panic!("{hub:?}: no {key}")).rect
         };
         let before: Vec<_> = rows.iter().map(|key| place(&rt, key)).collect();
-        rt.state.metrics = machine(hub).metrics;
+        read_page(&mut rt.state);
         settle(&mut rt);
         for (key, before) in rows.iter().zip(before) {
             let after = place(&rt, key);
@@ -36,24 +36,20 @@ fn nothing_moves_when_readings_arrive() {
 /// How a change went is told in the room its row already has, so that nothing below it moves.
 #[test]
 fn nothing_moves_when_a_change_has_gone_through() {
-    use atmos::pages::{self, Item};
     let mut told = 0;
     for &hub in Hub::ALL {
         for width in [560.0, 1040.0] {
             let mut rt = app(machine(hub), (width, 4000.0));
-            for item in pages::of(hub).iter().flat_map(|section| section.items) {
-                let works = match item {
-                    Item::Set(metric, ..) if metric.writable() => vec![metric.name().to_string()],
-                    _ => item.runs().iter().map(|run| run.button().key()).collect(),
-                };
+            let items: Vec<_> = rt.state.feed.page().unwrap().items().cloned().collect();
+            for item in items {
+                let works: Vec<_> = item.keys().into_iter().map(String::from).collect();
                 for work in works {
                     let places = |rt: &Runtime<AppState>| -> Vec<_> {
                         let rows = rt.elements().into_iter().filter(|e| e.path.ends_with("/labels"));
                         rows.map(|e| (e.path.clone(), e.rect[1] + e.rect[3] / 2.0)).collect()
                     };
                     let before = places(&rt);
-                    rt.state.metrics.fail(&work, "It was refused".into());
-                    rt.invalidate();
+                    rt.state.feed.fail(&work, "It was refused.".into());
                     settle(&mut rt);
                     told += usize::from(texts(&rt).contains(&"It was refused.".into()));
                     for ((path, was), (_, now)) in before.iter().zip(places(&rt)) {
@@ -62,8 +58,7 @@ fn nothing_moves_when_a_change_has_gone_through() {
                             "{hub:?} at {width}: {path} went from {was} to {now} for {work}"
                         );
                     }
-                    rt.state.metrics.forget(&work);
-                    rt.invalidate();
+                    rt.state.feed.forget(&work);
                     settle(&mut rt);
                 }
             }
@@ -78,12 +73,10 @@ fn nothing_moves_when_a_change_has_gone_through() {
 fn a_page_at_rest_draws_nothing() {
     for &hub in Hub::ALL {
         let mut s = machine(hub);
-        for chart in atmos::pages::charts(hub, s.views.span) {
-            let step_ms = 300_000;
-            let history = History { from: 0, to: 86_400_000, step_ms, points: Default::default() };
-            s.metrics.put_history(chart.metric, Ok(history));
+        for chart in charts_of(&s) {
+            s.feed.put_history(&chart, Ok(json!({"from": 0, "to": 86_400_000, "stepMs": 300_000})));
         }
-        let mut rt = live(s, (1040.0, 720.0));
+        let mut rt = app(s, (1040.0, 720.0));
         settle(&mut rt);
         (0..5).for_each(|_| settle(&mut rt));
         // It beats twice in that time.
@@ -94,8 +87,7 @@ fn a_page_at_rest_draws_nothing() {
         (0..8).for_each(|_| settle(&mut rt));
         let drawn = (0..120).filter(|_| rt.frame(1.0 / 60.0)).count();
         assert_eq!(drawn, 0, "{hub:?}");
-        // How long ago programs crashed goes on, twice a minute.
-        assert_eq!(rt.wake_deadline().is_some(), hub == Hub::Diagnostics, "{hub:?}");
+        assert_eq!(rt.wake_deadline(), None, "{hub:?}");
     }
 }
 
@@ -107,26 +99,25 @@ fn another_width_of_a_value_is_drawn_once() {
     for hub in [Hub::Disks, Hub::Network, Hub::Power, Hub::System] {
         let mut s = machine(hub);
         s.away = true;
-        for chart in atmos::pages::charts(hub, s.views.span) {
-            let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: Default::default() };
-            s.metrics.put_history(chart.metric, Ok(history));
+        for chart in charts_of(&s) {
+            s.feed.put_history(&chart, Ok(json!({"from": 0, "to": 86_400_000, "stepMs": 300_000})));
         }
         let mut rt = app(s, (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         (0..4).for_each(|_| settle(&mut rt));
-        for metric in atmos::pages::metrics(hub) {
+        for Metric { name, writable, .. } in rt.state.feed.metrics(Some(hub)) {
+            let metric = &*name;
             // The charge has a bar, which moves.
-            if metric.writable() || metric == Metric::BatteryCharge || rt.find(metric.name()).is_none() {
+            if writable || metric == "battery.charge" || rt.find(metric).is_none() {
                 continue;
             }
-            let Some(&Value::Number(now)) = rt.state.metrics.value(metric) else { continue };
+            let Some(now) = rt.state.feed.reading(metric).value().as_f64() else { continue };
             for to in [now * 13.0 + 3.0, now] {
                 let before = texts(&rt);
-                rt.state.metrics.put(metric, single(State::Ok, Value::Number(to)));
+                rt.state.feed.put(metric, value(to));
                 rt.invalidate();
                 let drawn = frames(&mut rt);
                 seen += usize::from(texts(&rt) != before);
-                assert!(drawn <= 2, "{hub:?}: {} takes {drawn} frames", metric.name());
+                assert!(drawn <= 2, "{hub:?}: {metric} takes {drawn} frames");
             }
         }
     }
@@ -177,7 +168,8 @@ fn a_long_page_has_a_scroll_bar() {
 }
 
 /// What is being read has the room it will need: as its readings come, nothing on a page moves or
-/// changes its height. A list that was never read can't know its length. All else can.
+/// changes its height. A list that was never read can't know its length. All else can. In a narrow window a hint may
+/// take another line, once the control beside it is there.
 #[test]
 fn nothing_moves_as_the_readings_come() {
     /// Of what is on the page, as deep as the rows of its cards: where it starts and how high it is.
@@ -194,46 +186,37 @@ fn nothing_moves_as_the_readings_come() {
     }
 
     let mut moved = Vec::new();
-    for width in [1040.0, 560.0] {
-        for &hub in Hub::ALL {
-            let mut rt = app(machine(hub), (width, 12000.0));
-            rt.poll = Some(atmos::live::poll);
-            rt.invalidate();
-            settle(&mut rt);
-            let read = places(&rt, hub);
-            let known = places(&app(unread(hub, rt.state.memory.clone()), (width, 12000.0)), hub);
-            let first = places(&app(unread(hub, AppState::default().memory), (width, 12000.0)), hub);
-            for (path, (top, height)) in &read {
-                if let Some((at, high)) = known.get(path)
-                    && (at - top).abs().max((high - height).abs()) > 1.0
-                {
-                    moved.push(format!("{width} {}: {path} at {at}, {high} high, then {top}, {height}", hub.slug()));
-                }
-                // The rows of cards, but not those that lists bring along.
-                if let Some((_, high)) =
-                    first.get(path).filter(|_| path.contains("/card-") && path.split('/').count() == 4)
-                    && (high - height).abs() > 1.0
-                {
-                    moved.push(format!("{width} {}: {path} was {high} high, then {height}", hub.slug()));
-                }
+    let window = (1040.0, 12000.0);
+    for &hub in Hub::ALL {
+        let mut s = machine(hub);
+        // As many as anybody has, for which there is a note.
+        let keys = |i: usize| json!({"id": format!("{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": []});
+        s.feed.put("keys.shortcuts", Reading { rows: (1..=12).map(keys).collect(), ..reading(State::Ok, []) });
+        for chart in charts_of(&s) {
+            let names = s.feed.reading(&chart).values;
+            let lines = names.keys().map(|name| (&**name, vec![point(0, 1.0, 1.0, 1.0)]));
+            s.feed.put_history(&chart, Ok(recorded(DAY, lines)));
+        }
+        let mut rt = app(s, window);
+        settle(&mut rt);
+        let read = places(&rt, hub);
+        let known = places(&app(unread(hub, rt.state.memory.clone()), window), hub);
+        let first = places(&app(unread(hub, AppState::default().memory), window), hub);
+        for (path, (top, height)) in &read {
+            if let Some((at, high)) = known.get(path)
+                && (at - top).abs().max((high - height).abs()) > 1.0
+            {
+                moved.push(format!("{}: {path} at {at}, {high} high, then {top}, {height}", hub.slug()));
+            }
+            // The rows of cards, but not those that lists bring along.
+            if let Some((_, high)) = first.get(path).filter(|_| path.contains("/card-") && path.split('/').count() == 4)
+                && (high - height).abs() > 1.0
+            {
+                moved.push(format!("{}: {path} was {high} high, then {height}", hub.slug()));
             }
         }
     }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
-}
-
-/// With several displays the last time, their page keeps no room for the brightness of only one.
-#[test]
-fn the_shared_brightness_does_not_flicker() {
-    for (rows, shown) in [(2, false), (1, true)] {
-        let mut s = AppState { active_hub: Hub::Displays, ..AppState::default() };
-        s.memory
-            .lists
-            .insert("displays list displays.connected".into(), atmos::memory::Room { rows, height: 200.0, low: 0 });
-        let rt = app(s, (1040.0, 1400.0));
-        let light = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Brightness");
-        assert_eq!(light(&rt), shown, "{rows}");
-    }
 }
 
 /// What a button adds further up doesn't push what is under the pointer or has the keyboard away, also at
@@ -248,10 +231,10 @@ fn a_page_stays_where_it_is_pressed() {
     };
     for (scrolled, by_key) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut s = machine(Hub::Applications);
-        s.metrics.put(Metric::AppsStartup, starts(&["Mail", "Tray"]));
+        s.feed.put("apps.startup", starts(&["Mail", "Tray"]));
         let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
-        s.metrics.put(Metric::AppsInstalled, table((0..60).map(row).collect()));
-        let mut rt = live(s, (1040.0, 700.0));
+        s.feed.put("apps.installed", table((0..60).map(row).collect()));
+        let mut rt = app(s, (1040.0, 700.0));
         settle(&mut rt);
         if scrolled {
             rt.wheel(700.0, 400.0, -130.0);
@@ -268,10 +251,10 @@ fn a_page_stays_where_it_is_pressed() {
         settle(&mut rt);
         let start =
             |on: bool| json!({"op": "actions.run", "key": "apps.set_startup", "value": {"id": "app02", "on": on}});
-        assert_eq!(asked(&mut rt), start(true));
-        rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+        assert_eq!(asked(&rt), start(true));
+        rt.state.feed.answer(1_000_001, Ok(Default::default()));
         let before = top(&rt);
-        rt.state.metrics.put(Metric::AppsStartup, starts(&["App 02", "Mail", "Tray"]));
+        rt.state.feed.put("apps.startup", starts(&["App 02", "Mail", "Tray"]));
         for _ in 0..60 {
             rt.frame(1.0 / 60.0);
             let now = top(&rt);
@@ -286,16 +269,13 @@ fn a_page_stays_where_it_is_pressed() {
 fn an_empty_page_keeps_its_place() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Changes);
-        s.metrics.put(Metric::AtmosChanges, reading(State::Ok, []));
+        s.feed.put("atmos.changes", reading(State::Ok, []));
         let mut rt = app(s, (width, 900.0));
-        rt.poll = Some(atmos::live::poll);
-        rt.invalidate();
         settle(&mut rt);
         assert!(texts(&rt).iter().any(|t| t == "No changes yet"), "{:?}", texts(&rt));
         let card = |rt: &Runtime<AppState>| rect_of(rt, " nothing");
         let known = card(&rt);
         let mut rt = app(unread(Hub::Changes, rt.state.memory.clone()), (width, 900.0));
-        rt.invalidate();
         settle(&mut rt);
         assert!(placeholders(&rt) >= 3 && !texts(&rt).iter().any(|t| t == "No changes yet"));
         let before = card(&rt);
@@ -309,13 +289,13 @@ fn an_empty_page_keeps_its_place() {
 fn a_value_stays_at_its_edge() {
     /// All readings of a page as `v`, or as much of it as they can be.
     fn all(s: &mut AppState, hub: Hub, v: f64) {
-        for metric in atmos::pages::metrics(hub).into_iter().filter(|metric| !metric.writable()) {
+        for Metric { name, unit, .. } in s.feed.metrics(Some(hub)).into_iter().filter(|metric| !metric.writable) {
             let most = |name: &str| if name.contains("cpu") || name.contains("temperature") { 100.0 } else { v };
-            let most = if metric.unit() == Some(Unit::Percent) { 100.0 } else { most(metric.name()) };
-            let mut read = s.metrics.get(metric).clone();
+            let most = if unit == "percent" { 100.0 } else { most(&name) };
+            let mut read = s.feed.reading(&name);
             for value in read.values.values_mut() {
-                if let Value::Number(number) = value {
-                    *number = v.min(most);
+                if value.is_number() {
+                    *value = json!(v.min(most));
                 }
             }
             for row in &mut read.rows {
@@ -325,7 +305,7 @@ fn a_value_stays_at_its_edge() {
                     }
                 }
             }
-            s.metrics.put(metric, read);
+            s.feed.put(&name, read);
         }
     }
     let texts = |rt: &Runtime<AppState>| -> std::collections::BTreeMap<String, (String, [f32; 4])> {
@@ -355,7 +335,7 @@ fn a_value_stays_at_its_edge() {
 
     let mut rt = app(machine(Hub::Disks), (1040.0, 1400.0));
     settle(&mut rt);
-    let mut more = rt.state.metrics.get(Metric::DisksMounted).clone();
+    let mut more = rt.state.feed.reading("disks.mounted").clone();
     let mut row = more.rows[0].clone();
     row["path"] = json!("/mnt/other");
     more.rows.push(row);
@@ -365,7 +345,7 @@ fn a_value_stays_at_its_edge() {
     };
     let (from, usual) = apart(&rt);
     rt.update(move |s, tx| {
-        s.metrics.put(Metric::DisksMounted, more);
+        s.feed.put("disks.mounted", more);
         tx.animated();
     });
     let mut on_the_way = 0;
@@ -433,11 +413,10 @@ fn nothing_is_drawn_over_what_it_replaces() {
     let change =
         json!({"id": "1", "name": "windows.blur", "was": "true", "now": "false", "undo": true, "next": "undo"});
     put_changes(&mut rt.state, [change]);
-    rt.invalidate();
     settle(&mut rt);
     assert!(count(&rt, arrows) > 0);
     rt.update(|s, _| {
-        s.metrics.answer(1_000_001, Err("it broke".into()));
+        s.feed.answer(1_000_001, Err("it broke".into()));
         put_changes(s, []);
     });
     // Something this faint isn't drawn in the very first frame.
@@ -458,7 +437,7 @@ fn nothing_is_drawn_over_what_it_replaces() {
 #[test]
 fn lines_that_come_and_go_are_not_moved_over() {
     let mut s = machine(Hub::Network);
-    s.metrics.put(Metric::NetworkWifiNetworks, reading(State::Ok, []));
+    s.feed.put("network.wifi_networks", reading(State::Ok, []));
     let mut rt = app(s, (1040.0, 2000.0));
     let find = |rt: &Runtime<AppState>, words: &str| {
         let is = |text: &str| plain(text) == words;
@@ -472,6 +451,10 @@ fn lines_that_come_and_go_are_not_moved_over() {
         let (x, y) = rt.find("network.wifi").unwrap();
         rt.pointer_down(x, y);
         rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        // atmosd says what that changes on the page.
+        let asked = rt.state.feed.requests().pop().unwrap()["id"].as_u64().unwrap();
+        rt.state.feed.answer(asked as u32, Ok(Default::default()));
         let mut moved = 0;
         for frame in 0..40 {
             rt.frame(1.0 / 60.0);

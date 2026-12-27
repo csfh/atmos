@@ -29,25 +29,21 @@ const (
 )
 
 // choice is what is chosen in a drawing.
-type choice struct {
-	metric, label string
-	// place is the key of where that is.
-	place string
-}
+type choice struct{ metric, label string }
 
 var chooses = map[drawing]choice{
-	themes:     {"appearance.theme", "Theme", "themes"},
-	wallpapers: {"appearance.wallpaper", "Wallpaper", "wallpapers"},
-	iconSets:   {"appearance.icons", "App icons", "icon-sets"},
-	accents:    {"appearance.accent", "Accent color", "appearance.accent"},
+	themes:     {"appearance.theme", "Theme"},
+	wallpapers: {"appearance.wallpaper", "Wallpaper"},
+	iconSets:   {"appearance.icons", "App icons"},
+	accents:    {"appearance.accent", "Accent color"},
 }
 
-// Chooses is the metric that is chosen in a drawing, what that is called and the key of where it is. It is not ok for
-// a drawing that chooses nothing.
-func (i Item) Chooses() (metric, label, place string, ok bool) {
+// Chooses is the metric that is chosen in a drawing, and what that is called. It is not ok for a drawing that chooses
+// nothing.
+func (i Item) Chooses() (metric, label string, ok bool) {
 	if i.kind != view.Drawing {
-		return "", "", "", false
+		return "", "", false
 	}
 	c, ok := chooses[i.drawing]
-	return c.metric, c.label, c.place, ok
+	return c.metric, c.label, ok
 }

@@ -5,7 +5,7 @@ mod levels;
 mod texts;
 mod values;
 
-use atmos_metrics::view::Item;
+use atmos_protocol::view::Item;
 use rune::{El, el};
 
 use crate::state::AppState;

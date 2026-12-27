@@ -1,6 +1,6 @@
 //! A field of a dialog with its name, and with what there is to say of what is typed in it.
 
-use atmos_metrics::view::Field;
+use atmos_protocol::view::Field;
 use rune::tok::space;
 use rune::{Color, El, KeyEvent, LiveRegion, TextEdit, Tx, col, text};
 
@@ -80,7 +80,7 @@ fn filled(u: &Ui, dialog: &Dialog, of: &Field, trouble: Option<&str>) -> El {
         input = input.invalid(true).description(why.to_string());
     }
     let filled = if of.long { grown(u, &key, input) } else { boxed(p, s, &key, input) };
-    let filled = filled.gap(space::S1).children(of.secret.then(|| reveal(p, s, &key, &of.label)));
+    let filled = filled.gap(space::S1).children(s.is_hidden(of).then(|| reveal(p, s, &key, &of.label)));
     editing.menu(u, s.form.fields.get(&key), filled)
 }
 

@@ -12,7 +12,7 @@ mod under;
 mod values;
 mod words;
 
-use atmos_metrics::view::Entry;
+use atmos_protocol::view::Entry;
 use rune::tok::space;
 use rune::{El, row, text};
 
@@ -93,7 +93,8 @@ impl Line<'_> {
         let slide = self.entry.slide.as_ref().filter(|slide| slide.label.is_empty())?;
         let icon = self.entry.mark.as_ref().map(|of| mark(self.u, of));
         let explained = self.entry.explains.then_some(&*self.detail);
-        let row = slide_row(self.u, &safe(&self.key), slide, (self.title, icon), (&self.about, explained), &self.progress);
+        let row =
+            slide_row(self.u, &safe(&self.key), slide, (self.title, icon), (&self.about, explained), &self.progress);
         Some(self.sought(&self.key, row))
     }
 

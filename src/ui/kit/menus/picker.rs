@@ -1,16 +1,16 @@
 //! A button that shows what is chosen, and the menu of all there is to choose from.
 
-use atmos_metrics::view::{Offered, Pick, Place};
+use atmos_protocol::view::{Offered, Pick, Place};
 use rune::tok::space;
 use rune::{Align, Color, El, KeyEvent, ScrollSpec, Side, Tx, Vec2, col, icon, row, text};
 
+use super::MENU_GAP;
 use super::option::{high_as, option_icon, option_key, tell_option, wrapped};
 use super::placing::menu_side;
 use super::search::{FIND, search_menu};
 use super::short::short_menu;
 use super::trigger::{opens_menu, trigger_fill};
 use super::typing::{begins, letter, named_values};
-use super::MENU_GAP;
 use crate::state::{AppState, MANY, safe};
 use crate::theme::{radius, type_};
 use crate::ui::icons;

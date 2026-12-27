@@ -1,10 +1,10 @@
 //! What this machine is.
 
-use atmos_metrics::view::Device;
+use atmos_protocol::view::Device;
 use rune::tok::space;
 use rune::{El, col, icon, row};
 
-use super::{line, told};
+use super::{UNREAD, line, told};
 use crate::theme::{radius, type_};
 use crate::ui::icons;
 use crate::ui::kit::{Ui, card, told_whole};
@@ -23,11 +23,11 @@ pub(super) fn machine(u: &Ui, of: &Device) -> El {
         .a11y_hidden()
         .children(drawn);
     // What is in brackets goes on the second line as a whole.
-    let model = told(&of.model).map(|name| match name.split_once(" (") {
+    let model = told(u, &of.model, UNREAD).map(|name| match name.split_once(" (") {
         Some((name, more)) => format!("{name} ({}", more.replace(' ', "\u{a0}")),
         None => name.to_string(),
     });
-    let system = match told(&of.system) {
+    let system = match told(u, &of.system, "") {
         None => Some(line(p, "system", None, type_::BODY, p.t.text_secondary, 240.0)),
         Some("") => None,
         Some(whole) => {

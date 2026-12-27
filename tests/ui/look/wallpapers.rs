@@ -1,7 +1,10 @@
 //! Wallpapers.
 
-use crate::{app, asked, choose, choose_path, key, machine, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Chosen, Metric, Reading, State, Value};
+use crate::{
+    Atmosd, Reading, State, app, asked, choose, choose_path, key, machine, press, reading, rect_of, settle, texts,
+    value,
+};
+use atmos::feed::Chosen;
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -13,22 +16,21 @@ fn wallpapers_are_chosen_by_their_picture() {
     let row =
         |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": false});
     let mut s = machine(Hub::Appearance);
-    s.metrics.put(Metric::AppearanceWallpapers, Reading { rows: (0..10).map(row).collect(), ..reading(State::Ok, []) });
-    s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text("/w/8.jpg".into())));
+    s.feed.put("appearance.wallpapers", Reading { rows: (0..10).map(row).collect(), ..reading(State::Ok, []) });
+    s.feed.put("appearance.wallpaper", value("/w/8.jpg"));
     let mut rt = app(s, (1040.0, 2000.0));
     let names = |rt: &Runtime<AppState>| texts(rt).into_iter().filter(|t| t.starts_with("Number")).collect::<Vec<_>>();
     assert_eq!(names(&rt), ["Number 8", "Number 0", "Number 1", "Number 2", "Number 3", "Number 4"]);
-    press(&mut rt, "wallpapers more");
+    press(&mut rt, "draw wallpapers more");
     settle(&mut rt);
     assert_eq!(names(&rt), (0..10).map(|i| format!("Number {i}")).collect::<Vec<_>>());
 
     let card = |rt: &Runtime<AppState>| rect_of(rt, "/wallpaper-∕w∕2.jpg");
     let before = card(&rt);
     press(&mut rt, "wallpaper-∕w∕2.jpg");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": "/w/2.jpg"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": "/w/2.jpg"}));
     assert!(texts(&rt).contains(&"Applying…".into()));
-    rt.state.metrics.answer(1_000_001, Err("File does not exist: /w/2.jpg".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("File does not exist: /w/2.jpg".into()));
     settle(&mut rt);
     let told: Vec<_> =
         rt.elements().into_iter().filter(|e| e.text.as_deref().is_some_and(|t| t.contains("not exist"))).collect();
@@ -37,7 +39,7 @@ fn wallpapers_are_chosen_by_their_picture() {
 
     // Where to put one's own is told in full in the narrowest window.
     let rt = app(machine(Hub::Appearance), (480.0, 2000.0));
-    let (hint, page) = (rect_of(&rt, "/where/hint"), rect_of(&rt, "/wallpapers-block"));
+    let (hint, page) = (rect_of(&rt, "/below/words"), rect_of(&rt, "/draw wallpapers-block"));
     assert!(hint[0] + hint[2] <= page[0] + page[2] + 0.5 && hint[3] > 20.0, "{hint:?} in {page:?}");
 }
 
@@ -50,11 +52,11 @@ fn a_wallpaper_can_be_added() {
     let dialog = choose(&mut rt, Chosen::Nothing);
     let kinds = dialog["endings"].as_array().unwrap();
     assert!(["jpg", "webm"].iter().all(|kind| kinds.contains(&json!(kind))), "{kinds:?}");
-    assert!(rt.state.metrics.attempt(Metric::AppearanceWallpaper).is_none());
+    assert!(rt.state.feed.requests().is_empty());
     press(&mut rt, "appearance.add_wallpaper button");
     choose_path(&mut rt, "/data/IMG_1.JPG");
     let want = json!({"op": "actions.run", "key": "appearance.add_wallpaper", "value": {"file": "/data/IMG_1.JPG"}});
-    assert_eq!(asked(&mut rt), want);
+    assert_eq!(asked(&rt), want);
 }
 
 /// What was added can be removed, which asks first. What came with the theme can't.
@@ -63,8 +65,8 @@ fn an_added_wallpaper_can_be_removed() {
     let row =
         |i: usize| json!({"file": format!("/w/{i}.jpg"), "name": format!("Number {i}"), "preview": "", "own": i > 1});
     let mut s = machine(Hub::Appearance);
-    s.metrics.put(Metric::AppearanceWallpapers, Reading { rows: (0..4).map(row).collect(), ..reading(State::Ok, []) });
-    s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text("/w/3.jpg".into())));
+    s.feed.put("appearance.wallpapers", Reading { rows: (0..4).map(row).collect(), ..reading(State::Ok, []) });
+    s.feed.put("appearance.wallpaper", value("/w/3.jpg"));
     let mut rt = app(s, (1040.0, 1400.0));
     let of = |i: usize| format!("wallpaper-∕w∕{i}.jpg remove");
     assert_eq!((0..4).map(|i| rt.find(&of(i)).is_some()).collect::<Vec<_>>(), [false, false, true, true]);
@@ -85,11 +87,10 @@ fn an_added_wallpaper_can_be_removed() {
     assert!(texts(&rt).contains(&"The file is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_wallpaper", "value": {"file": "/w/2.jpg"}});
-    assert_eq!(asked(&mut rt), want);
+    assert_eq!(asked(&rt), want);
     assert!(texts(&rt).contains(&"Removing…".into()));
     assert_eq!(height(&rt, 2), first);
-    rt.state.metrics.answer(1_000_001, Err("the wallpaper is still in use, so it wasn't removed".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("the wallpaper is still in use, so it wasn't removed".into()));
     settle(&mut rt);
     assert!(texts(&rt).iter().any(|t| t.contains("still in use")));
     assert_eq!(height(&rt, 2), first);
@@ -100,10 +101,10 @@ fn an_added_wallpaper_can_be_removed() {
 fn a_wallpaper_that_is_gone_leaves_the_others() {
     let mut s = machine(Hub::Appearance);
     let gone = Reading { reason: Some("the current wallpaper is missing".into()), ..reading(State::Unavailable, []) };
-    s.metrics.put(Metric::AppearanceWallpaper, gone);
-    let first = s.metrics.get(Metric::AppearanceWallpapers).rows[0]["file"].as_str().unwrap().to_string();
+    s.feed.put("appearance.wallpaper", gone);
+    let first = s.feed.reading("appearance.wallpapers").rows[0]["file"].as_str().unwrap().to_string();
     let mut rt = app(s, (560.0, 1600.0));
     assert!(texts(&rt).contains(&"The current wallpaper is missing.".into()), "{:?}", texts(&rt));
     press(&mut rt, &format!("wallpaper-{}", first.replace('/', "∕")));
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": first}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.wallpaper", "value": first}));
 }

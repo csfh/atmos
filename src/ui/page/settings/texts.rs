@@ -1,14 +1,12 @@
 //! A value with the buttons that change it, as far as there are any now.
 
-use atmos_metrics::view::Item;
+use atmos_protocol::view::Item;
 use rune::tok::space;
 use rune::{El, row};
 
 use super::super::avatar::avatar;
 use super::super::buttons::press;
-use crate::ui::kit::{
-    Progress, Ui, Weight, copied_value, folder_row, setting_row, value_box, value_text, words_row,
-};
+use crate::ui::kit::{Progress, Ui, Weight, copied_value, folder_row, setting_row, value_box, value_text, words_row};
 
 pub(super) fn with_buttons(u: &Ui, item: &Item) -> El {
     let (p, key, label) = (u.p, &*item.key, &*item.label);

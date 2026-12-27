@@ -1,6 +1,6 @@
 //! The wallpapers of the theme, in small.
 
-use atmos_metrics::view::{Choice, Gallery};
+use atmos_protocol::view::{Choice, Gallery};
 use rune::{El, el};
 
 use super::choice::choice_cards;

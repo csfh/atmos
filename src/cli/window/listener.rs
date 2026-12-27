@@ -8,7 +8,7 @@ use serde_json::json;
 use super::Asked;
 use super::single::{PATIENCE, take_place};
 use crate::cli::Atmosd;
-use atmos_metrics::wire;
+use atmos_protocol::wire;
 
 /// How long until an atmosd that is gone is looked for again.
 const AGAIN: Duration = Duration::from_secs(2);

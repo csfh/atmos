@@ -1,6 +1,6 @@
 //! Where the open page is among the others, at the top of the window.
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::tok::space;
 use rune::{Align, El, Tx, col, icon, row, text};
 

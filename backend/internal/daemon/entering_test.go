@@ -32,7 +32,7 @@ func TestADialogSaysWhatIsTypedInIt(t *testing.T) {
 		return got["result"].(map[string]any)
 	}
 	empty := check(`{"name":"","value":"x"}`)
-	if note := empty["fields"].(map[string]any)["name"].(map[string]any); note["text"] != "Enter a name" || note["error"] != true || empty["call"] != nil {
+	if note := empty["fields"].(map[string]any)["name"].(map[string]any); note["text"] != "Enter a name." || note["error"] != true || empty["call"] != nil {
 		t.Errorf("an empty name gave %v", empty)
 	}
 	there := check(`{"name":"EDITOR","value":"helix"}`)

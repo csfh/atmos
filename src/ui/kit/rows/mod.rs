@@ -19,9 +19,9 @@ pub use progress::Progress;
 pub use values::{absent_row, list_row, typed_value, value_box, value_row, value_text, value_width, value_within};
 pub use within::{change_within, code_within, folder_within, is_path, joined, parts_within, passage, path_within};
 
-use super::tips::{told_beyond, told_whole};
 use super::marks::marked;
 use super::switches::{switchable, toggle_switch};
+use super::tips::{told_beyond, told_whole};
 use super::words::{one_line, prose, prose_within, together};
 use super::{ROW_PAD, Ui, skeleton_line, working};
 use crate::state::AppState;

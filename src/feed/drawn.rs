@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use atmos_metrics::view::{Busy, Device, Gallery, Ground, InMemory, Pick, Screen, Swatches, Tile, Vital, Wellness};
+use atmos_protocol::view::{Busy, Device, Gallery, Ground, InMemory, Pick, Screen, Swatches, Tile, Vital, Wellness};
 use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 

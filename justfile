@@ -17,12 +17,17 @@ in_builder := 'docker run --rm ${ATMOS_CPUS:+--cpuset-cpus="$ATMOS_CPUS"} --user
 build: backend
     cargo build
 
-# Write the Rust side of the metric definitions, then build bin/atmosd.
+# Write what the window has to know of atmosd in Rust, then build bin/atmosd.
 backend:
-    cd backend && go run ./cmd/metricgen
+    cd backend && go run ./cmd/rustgen
     # Swapped in whole: a running atmosd notices the new one and becomes it.
     cd backend && CGO_ENABLED=0 go build {{goflags}} -o ../bin/atmosd.new ./cmd/atmosd
     mv -f bin/atmosd.new bin/atmosd
+
+# Build what stands in for atmosd where the window is tested or timed: it says what atmosd would of a machine that the
+# test describes.
+standin:
+    cd backend && CGO_ENABLED=0 go build -trimpath -o ../bin/standin ./cmd/standin
 
 # Open the window.
 run *args: backend
@@ -36,7 +41,7 @@ install *args: backend
 
 # Record which code draws the pages, for `just install` to make fast. It takes a minute or two and needs Docker, for a
 # tool of Rust's. Once is enough: pages are drawn a seventh faster from then on, also after changes.
-tune:
+tune: standin
     docker build -t {{builder}} packaging
     rm -rf target/tune/raw && mkdir -p target/tune/raw
     CARGO_TARGET_DIR=target/tune RUSTFLAGS="{{native}} -C profile-generate=$PWD/target/tune/raw" cargo bench --bench frames
@@ -45,8 +50,8 @@ tune:
     rm -rf target/tune/raw target/tune/*.profdata
     mv target/tune/merged target/tune/$(sha256sum target/tune/merged | cut -c1-12).profdata
 
-# Everything that must pass. The Rust tests talk to bin/atmosd, so it is built first.
-test: backend _checks
+# Everything that must pass. The Rust tests talk to bin/atmosd and to bin/standin, so those are built first.
+test: backend standin _checks
 
 [parallel]
 _checks: _go _rust
@@ -78,7 +83,7 @@ _lint_rust:
     cargo clippy --workspace --all-targets -- -D warnings
 
 # How long each page takes to draw. `just bench sound` measures only that one.
-bench *page:
+bench *page: standin
     RUSTFLAGS="{{own}}" cargo bench --bench frames -- {{page}}
 
 # Build the archives of a release into dist/, for x86_64 and ARM. Needs Docker.
@@ -91,7 +96,7 @@ package:
     cd dist && sha256sum *.tar.gz > SHA256SUMS
 
 # Record which code draws the pages, for the compiler to make fast. A window drawn with it takes a seventh less.
-_record:
+_record: standin
     rm -rf target/release-record/raw && mkdir -p target/release-cargo target/release-record/raw
     {{in_builder}} -e CARGO_TARGET_DIR=/atmos/target/release-record \
         -e RUSTFLAGS="{{level}} -C profile-generate=/atmos/target/release-record/raw" \

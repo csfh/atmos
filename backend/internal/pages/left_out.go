@@ -64,9 +64,9 @@ func oneDisplay(m machine.Machine) bool { return len(m.Rows("displays.connected"
 func idle(m machine.Machine, note string) bool {
 	switch note {
 	case moveApps:
-		return len(m.Rows("dock.pinned")) < 2
+		return m.State("dock.pinned") != metric.Pending && len(m.Rows("dock.pinned")) < 2
 	case byKeys:
-		return len(rows.Shortcuts(m)) <= view.Searched
+		return m.State("keys.shortcuts") != metric.Pending && len(rows.Shortcuts(m)) <= view.Searched
 	case composeFirst:
 		return !composes(m)
 	case noCompose:

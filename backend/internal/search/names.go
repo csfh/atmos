@@ -51,7 +51,7 @@ func pick(metrics []metric.Metric, fits func(name, table string) bool) (all Name
 // that it is one, and that of a row within a list says last which.
 func (f found) about() string {
 	if it, ok := item(f.page, f.key); ok {
-		if metric, _, _, chosen := it.Chooses(); chosen {
+		if metric, _, chosen := it.Chooses(); chosen {
 			return metric
 		}
 	}

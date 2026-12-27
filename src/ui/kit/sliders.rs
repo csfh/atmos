@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use atmos_metrics::view::Slide;
+use atmos_protocol::view::Slide;
 use rune::tok::motion;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, Tx, el};
 

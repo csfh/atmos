@@ -2,9 +2,9 @@
 
 use super::is_one_switch;
 use crate::{
-    app, asked, focused, key, machine, plain, press, rect_of, settle, single, spoken, tab_until, text_size, texts,
+    Atmosd, app, asked, focused, key, machine, plain, press, rect_of, settle, spoken, tab_until, text_size, texts,
+    value,
 };
-use atmos::metrics::{Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -14,9 +14,8 @@ use serde_json::json;
 fn what_is_needed_elsewhere_can_be_copied() {
     let taken = |rt: &mut Runtime<AppState>| rt.copy_request.take().map(|copy| copy.content().text().to_string());
     let mut s = machine(Hub::Network);
-    s.metrics.put(Metric::NetworkAddress, single(State::Ok, Value::Text("192.0.2.7".into())));
+    s.feed.put("network.address", value("192.0.2.7"));
     let mut rt = app(s, (1040.0, 2000.0));
-    rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let button = "network.address copy";
     let icon =
@@ -87,14 +86,17 @@ fn the_load_is_told_whole() {
 #[test]
 fn a_link_is_told_whole() {
     for (window, size) in [((560.0, 1600.0), 12.0), ((560.0, 1600.0), 20.0), ((1040.0, 1600.0), 12.0)] {
-        for (hub, to) in [(Hub::Security, Hub::Sentinel), (Hub::Disks, Hub::Monitor)] {
+        for (hub, to, says) in [
+            (Hub::Security, Hub::Sentinel, "Heavy programs, open ports, and anything that needs attention."),
+            (Hub::Disks, Hub::Monitor, "Load, memory, traffic, and temperatures, live and over time."),
+        ] {
             let mut s = machine(hub);
             text_size(&mut s, size);
             let rt = app(s, window);
             let row = rect_of(&rt, &format!("/open-{}", to.slug()));
             let all = rt.elements();
             let hint = all.iter().find(|e| e.path.ends_with(&format!("/open-{}/labels/hint", to.slug()))).unwrap();
-            assert_eq!(hint.text.as_deref().map(plain).as_deref(), Some(to.description()));
+            assert_eq!(hint.text.as_deref().map(plain).as_deref(), Some(says));
             let case = format!("{hub:?} at {window:?}, {size}: {:?} in {row:?}", hint.rect);
             assert!(hint.rect[1] >= row[1] && hint.rect[1] + hint.rect[3] <= row[1] + row[3] - 4.0, "{case}");
             // One line where there is room for it, and always on the disks page.
@@ -119,7 +121,7 @@ fn both_switches_of_an_app_are_one() {
         press(&mut rt, &format!("list {list} notes switch"));
         let after = on(&rt);
         assert_eq!(after, [false, false], "{list}");
-        requests.push(asked(&mut rt));
+        requests.push(asked(&rt));
     }
     assert_eq!(requests[0], requests[1]);
     assert_eq!(requests[0]["value"], json!({"id": "notes", "on": false}));
@@ -154,20 +156,19 @@ fn no_two_controls_of_a_page_have_one_name() {
 #[test]
 fn every_dns_server_is_told() {
     let four = "1.1.1.1, 1.0.0.1, 2606:4700:4700::1111, 2606:4700:4700::1001";
-    let metric = Metric::NetworkDnsServers;
+    let metric = "network.dns_servers";
     for width in [1040.0, 560.0] {
         let mut rt = app(machine(Hub::Network), (width, 2400.0));
         let height = |rt: &Runtime<AppState>| {
-            rt.elements().iter().find(|e| e.path.ends_with(&format!("/{}", metric.name()))).unwrap().rect[3]
+            rt.elements().iter().find(|e| e.path.ends_with(&format!("/{metric}"))).unwrap().rect[3]
         };
         let before = height(&rt);
         for servers in ["192.168.1.1", four] {
-            rt.state.metrics.put(metric, single(State::Ok, Value::Text(servers.into())));
-            rt.invalidate();
+            rt.state.feed.put(metric, value(servers));
             settle(&mut rt);
             assert!((height(&rt) - before).abs() < 0.6, "{width}, {servers}: {before} to {}", height(&rt));
             let all = rt.elements();
-            let end = format!("/{} value", metric.name());
+            let end = format!("/{metric} value");
             let value = all.iter().find(|e| e.path.ends_with(&end)).unwrap();
             assert_eq!(value.text.as_deref(), Some(servers));
             // In code letters, as the other addresses of the page, unless they take a second line.
@@ -194,10 +195,10 @@ fn every_dns_server_is_told() {
 fn every_group_is_told() {
     for width in [1040.0, 560.0] {
         let mut s = machine(Hub::Accounts);
-        s.metrics.put(Metric::AccountsUser, single(State::Ok, Value::Text("someone".into())));
+        s.feed.put("accounts.user", value("someone"));
         let groups = ["someone", "wheel", "docker", "club"].map(|name| json!({"name": name}));
         let groups = json!({"state": "ok", "at": 1, "rows": groups});
-        s.metrics.put(Metric::AccountsGroups, serde_json::from_value(groups).unwrap());
+        s.feed.put("accounts.groups", serde_json::from_value(groups).unwrap());
         let all = texts(&app(s, (width, 1200.0)));
         let from = all.iter().position(|t| t == "Your groups").unwrap();
         let want = [
@@ -219,21 +220,21 @@ fn every_group_is_told() {
 #[test]
 fn services_of_one_name_are_told_apart() {
     let mut s = machine(Hub::Services);
-    for (table, count) in [(Metric::ServicesUser, 30), (Metric::ServicesSystem, 40)] {
-        let mut read = s.metrics.get(table).clone();
+    for (table, count) in [("services.user", 30), ("services.system", 40)] {
+        let mut read = s.feed.reading(table).clone();
         let row = read.rows[0].clone();
         read.rows = (0..count)
             .map(|i| {
                 let mut row = row.clone();
-                let title = if i == 0 { "dbus-broker".into() } else { format!("{}-{i}", table.name()) };
+                let title = if i == 0 { "dbus-broker".into() } else { format!("{table}-{i}") };
                 (row["name"], row["title"]) = (json!(format!("{title}.service")), json!(title));
                 (row["running"], row["failed"], row["state"]) = (json!(true), json!(false), json!("running"));
                 row["stopping"] = json!("Programs stop.");
                 row
             })
             .collect();
-        s.metrics.put(table, read);
-        s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
+        s.feed.put(table, read);
+        s.long.shown.insert(format!("list {table}"), usize::MAX);
     }
     let mut rt = app(s, (1040.0, 8000.0));
     let mut names = std::collections::BTreeSet::new();

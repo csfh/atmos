@@ -1,33 +1,29 @@
 //! Dialogs in little room.
 
-use crate::{SMALL, app, focused, key, long_reason, machine, rect_of, settle, text_size};
-use atmos::metrics::Metric;
-use atmos::state::{Dialog, Step, Target};
+use crate::{SMALL, app, dialog_with, focused, key, long_reason, machine, rect_of, settle, text_size};
+use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
+use atmos_protocol::view::Call;
 use rune::{Key, Runtime};
 
 /// The buttons of a dialog are there however much it has to say, and why it was refused is in view.
 #[test]
 fn a_dialog_fits_a_small_window() {
-    use atmos::state::{Dialog, Field, Step, Target};
     for window in SMALL {
         for fields in 1..=2 {
             let mut s = machine(Hub::System);
             text_size(&mut s, 20.0);
-            s.ask(Dialog {
-                title: "Add a variable to the environment of every program".into(),
-                body: "What is running already doesn't see it until it is started again.".into(),
-                fields: [Field::new("name", "Name"), Field::new("value", "Value")][..fields].to_vec(),
-                button: "Add".into(),
-                danger: false,
-                target: Target::Set(Metric::SystemHostname),
-                step: Step::Sent("system.hostname".into()),
-            });
-            s.metrics.fail("system.hostname", long_reason());
+            let asks = dialog_with(
+                "Add a variable to the environment of every program",
+                "What is running already doesn't see it until it is started again.",
+                &[("name", "Name"), ("value", "Value")][..fields],
+                "Add",
+            );
+            s.ask(&asks, &Call::set("system.hostname", ""));
+            let Some(Overlay::Dialog(open)) = &mut s.overlay else { panic!("no dialog") };
+            open.step = Step::Refused(long_reason(), None);
+            s.scroll.to = Some("problem".into());
             let mut rt = app(s, window);
-            rt.poll = Some(atmos::live::poll);
-            rt.invalidate();
-            settle(&mut rt);
             let case = format!("{window:?} with {fields} fields");
             let inside =
                 |[_, y, _, h]: [f32; 4], [_, top, _, tall]: [f32; 4]| y >= top - 0.5 && y + h <= top + tall + 0.5;
@@ -66,18 +62,11 @@ fn a_dialog_fits_a_small_window() {
 /// whoever types goes on typing.
 #[test]
 fn a_long_dialog_has_a_scroll_bar() {
-    use atmos::state::{Dialog, Field, Step, Target};
     let mut s = machine(Hub::System);
     text_size(&mut s, 20.0);
-    s.ask(Dialog {
-        title: "Add a variable".into(),
-        body: [long_reason(), long_reason()].join(" "),
-        fields: vec![Field::new("name", "Name"), Field::new("value", "Value")],
-        button: "Add".into(),
-        danger: false,
-        target: Target::Set(Metric::SystemHostname),
-        step: Step::Asking,
-    });
+    let body = [long_reason(), long_reason()].join(" ");
+    let asks = dialog_with("Add a variable", &body, &[("name", "Name"), ("value", "Value")], "Add");
+    s.ask(&asks, &Call::set("system.hostname", ""));
     let mut rt = app(s, (560.0, 420.0));
     settle(&mut rt);
     let typing = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path.clone());
@@ -109,10 +98,9 @@ fn a_long_dialog_has_a_scroll_bar() {
         thumb.unwrap().fill.a > 0.0
     };
     assert!(seen(&rt));
-    let Some(atmos::state::Overlay::Dialog(dialog)) = &mut rt.state.overlay else { panic!("the dialog closed") };
-    dialog.body = "Short.".into();
+    let Some(Overlay::Dialog(dialog)) = &mut rt.state.overlay else { panic!("the dialog closed") };
+    dialog.asks.body = "Short.".into();
     text_size(&mut rt.state, 13.0);
-    rt.invalidate();
     settle(&mut rt);
     assert!(!seen(&rt), "a dialog that fits has a scroll bar");
 }
@@ -122,15 +110,8 @@ fn a_long_dialog_has_a_scroll_bar() {
 fn a_long_word_breaks_in_a_dialog() {
     let word = "A".repeat(120);
     let mut s = machine(Hub::Home);
-    s.ask(Dialog {
-        title: format!("Forget {word}?"),
-        body: format!("What needs {word} stops."),
-        fields: Vec::new(),
-        button: "Forget".into(),
-        danger: true,
-        target: Target::Set(Metric::SystemHostname),
-        step: Step::Asking,
-    });
+    let asks = dialog_with(&format!("Forget {word}?"), &format!("What needs {word} stops."), &[], "Forget");
+    s.ask(&asks, &Call::set("system.hostname", ""));
     let rt = app(s, (560.0, 700.0));
     let dialog = rect_of(&rt, "/dialog");
     for (end, font) in [("title", atmos::theme::type_::HEADING), ("text", atmos::theme::type_::BODY)] {

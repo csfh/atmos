@@ -1,7 +1,8 @@
 //! Themes, accents and icon sets.
 
-use crate::{app, asked, machine, plain, press, reading, rect_of, says, settle, single, texts, unread};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{
+    Atmosd, Reading, State, app, asked, machine, plain, press, reading, rect_of, says, settle, texts, unread, value,
+};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -10,9 +11,9 @@ use serde_json::json;
 fn themes_and_accents_are_chosen_by_their_picture() {
     let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
     press(&mut rt, "theme-catppuccin-latte");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "catppuccin-latte"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "catppuccin-latte"}));
     press(&mut rt, "accent-green");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.accent", "value": "green"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.accent", "value": "green"}));
 }
 
 /// The card that was picked stays under the pointer, says how it is going, and grows no taller.
@@ -33,8 +34,7 @@ fn a_theme_card_tells_how_picking_it_went() {
     still(&rt, before, "being applied");
 
     let reason = "omarchy-theme-set: the theme could not be read, because its folder is gone";
-    rt.state.metrics.answer(1_000_001, Err(reason.into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err(reason.into()));
     settle(&mut rt);
     let told: Vec<_> = rt
         .elements()
@@ -47,8 +47,7 @@ fn a_theme_card_tells_how_picking_it_went() {
 
     // Once it is applied, the next visit has it first.
     press(&mut rt, "theme-catppuccin-latte");
-    rt.state.metrics.answer(1_000_002, Ok(Default::default()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_002, Ok(Default::default()));
     settle(&mut rt);
     assert!(!texts(&rt).contains(&reason.into()));
     still(&rt, before, "applied");
@@ -63,8 +62,8 @@ fn a_theme_card_tells_how_picking_it_went() {
 fn an_added_theme_can_be_removed() {
     let mut s = machine(Hub::Appearance);
     let row = |i: usize| json!({"slug": format!("t{i}"), "name": format!("Theme {i}"), "dark": true, "own": i > 0});
-    s.metrics.put(Metric::AppearanceThemes, Reading { rows: (0..4).map(row).collect(), ..reading(State::Ok, []) });
-    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t1".into())));
+    s.feed.put("appearance.themes", Reading { rows: (0..4).map(row).collect(), ..reading(State::Ok, []) });
+    s.feed.put("appearance.theme", value("t1"));
     let mut rt = app(s, (1040.0, 1400.0));
     let there = (0..4).map(|i| rt.find(&format!("theme-t{i} remove")).is_some()).collect::<Vec<_>>();
     assert_eq!(there, [false, false, true, true]);
@@ -77,10 +76,9 @@ fn an_added_theme_can_be_removed() {
     assert!(texts(&rt).contains(&"The theme's folder is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_theme", "value": {"slug": "t2"}});
-    assert_eq!(asked(&mut rt), want);
+    assert_eq!(asked(&rt), want);
     assert!(texts(&rt).contains(&"Removing…".into()));
-    rt.state.metrics.answer(1_000_001, Err("this theme is in use".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Err("this theme is in use".into()));
     settle(&mut rt);
     assert!(texts(&rt).contains(&"This theme is in use.".into()), "{:?}", texts(&rt));
     assert_eq!(height(&rt, 2), first);
@@ -90,20 +88,20 @@ fn an_added_theme_can_be_removed() {
 #[test]
 fn a_theme_that_is_gone_leaves_the_others() {
     let mut s = machine(Hub::Appearance);
-    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("old-one".into())));
+    s.feed.put("appearance.theme", value("old-one"));
     let mut rt = app(s, (560.0, 1600.0));
     assert!(texts(&rt).contains(&"The current theme, old-one, is no longer installed.".into()), "{:?}", texts(&rt));
     press(&mut rt, "theme-catppuccin-latte");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "catppuccin-latte"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.theme", "value": "catppuccin-latte"}));
 }
 
 /// A theme that doesn't say which colors it has isn't shown in others.
 #[test]
 fn a_theme_without_colors_shows_none() {
     let mut s = machine(Hub::Appearance);
-    let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
+    let mut themes = s.feed.reading("appearance.themes").clone();
     themes.rows.push(json!({"slug": "plain", "name": "Plain", "dark": true, "own": false}));
-    s.metrics.put(Metric::AppearanceThemes, themes);
+    s.feed.put("appearance.themes", themes);
     let rt = app(s, (1040.0, 1600.0));
     let has = |end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
     assert!(has("theme-plain/picture/preview/nothing") && !has("theme-plain/picture/preview/main"));
@@ -116,7 +114,7 @@ fn no_place_stays_empty_among_the_first_themes() {
     for (width, first) in [(1040.0, 9), (560.0, 8)] {
         let previews = |s: AppState| {
             let all = app(s, (width, 1600.0)).elements();
-            all.iter().filter(|e| e.path.contains("/themes/theme-") && e.path.ends_with("/preview")).count()
+            all.iter().filter(|e| e.path.contains("/draw themes/") && e.path.ends_with("/preview")).count()
         };
         assert_eq!(previews(unread(Hub::Appearance, Default::default())), first, "{width}, being read");
 
@@ -124,8 +122,8 @@ fn no_place_stays_empty_among_the_first_themes() {
         let theme =
             |i: usize| json!({"slug": format!("t{i:02}"), "name": format!("Theme {i}"), "dark": true, "own": false});
         let table = json!({"state": "ok", "at": 1, "rows": (0..20).map(theme).collect::<Vec<_>>()});
-        s.metrics.put(Metric::AppearanceThemes, serde_json::from_value(table).unwrap());
-        s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t00".into())));
+        s.feed.put("appearance.themes", serde_json::from_value(table).unwrap());
+        s.feed.put("appearance.theme", value("t00"));
         assert_eq!(previews(s), first, "{width}");
     }
 }
@@ -141,14 +139,13 @@ fn another_theme_is_there_at_once() {
     };
     for hub in [Hub::Home, Hub::Windows, Hub::Monitor, Hub::Appearance] {
         let mut rt = app(machine(hub), (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         settle(&mut rt);
         for (background, foreground, accent) in [("#eff1f5", "#4c4f69", "#1e66f5"), ("#1a1b26", "#c0caf5", "#7aa2f7")] {
             let before = colors(&rt);
             rt.update(|s, _| {
                 let rows = [("background", background), ("foreground", foreground), ("accent", accent)];
                 let rows = rows.map(|(name, value)| json!({"name": name, "value": value})).into();
-                s.metrics.put(Metric::AppearanceColors, Reading { rows, ..reading(State::Ok, []) });
+                s.feed.put("appearance.colors", Reading { rows, ..reading(State::Ok, []) });
             });
             (0..2).for_each(|_| _ = rt.frame(1.0 / 60.0));
             let at_once = colors(&rt);
@@ -171,12 +168,14 @@ fn light_and_dark_themes_can_be_looked_at_apart() {
         let rows: Vec<_> = (0..n).map(theme).collect();
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
     };
-    s.metrics.put(Metric::AppearanceThemes, table(30));
-    s.metrics.put(Metric::AppearanceTheme, single(State::Ok, Value::Text("t07".into())));
+    s.feed.put("appearance.themes", table(30));
+    s.feed.put("appearance.theme", value("t07"));
     let mut rt = app(s, (1040.0, 1600.0));
     let cards = |rt: &Runtime<AppState>| -> Vec<String> {
-        let all =
-            rt.elements().into_iter().filter(|e| e.path.contains("/themes/theme-") && e.path.ends_with("/preview"));
+        let all = rt
+            .elements()
+            .into_iter()
+            .filter(|e| e.path.contains("/draw themes/theme-") && e.path.ends_with("/preview"));
         all.map(|e| e.path.rsplit('/').nth(2).unwrap().to_string()).collect()
     };
     assert!(cards(&rt).len() == 9 && says(&rt, "Show all 30 themes"));
@@ -194,15 +193,16 @@ fn light_and_dark_themes_can_be_looked_at_apart() {
     assert!(says(&rt, "Show all 25 dark themes"));
 
     rt.state.search.query = "theme 5".into();
-    let found = rt.state.found().into_iter().find(|f| f.place().as_deref() == Some("theme-t05")).unwrap();
+    rt.state.follow_searches();
+    rt.state.feed.catch_up();
+    let found = rt.state.found().iter().find(|f| f.place.entry == "theme-t05").unwrap().clone();
     rt.state.go(&found);
     rt.invalidate();
     settle(&mut rt);
     assert!(cards(&rt).contains(&"theme-t05".into()));
 
     // Among a few there is nothing to choose.
-    rt.state.metrics.put(Metric::AppearanceThemes, table(8));
-    rt.invalidate();
+    rt.state.feed.put("appearance.themes", table(8));
     settle(&mut rt);
     assert!(!rt.elements().iter().any(|e| e.path.contains("shades")));
 }
@@ -218,9 +218,8 @@ fn icon_sets_are_chosen_by_their_looks() {
     let picture = picture.to_str().unwrap();
     let row = json!({"name": "Arcade", "examples": [picture, picture], "own": false});
     let row = serde_json::from_value(row).unwrap();
-    s.metrics.put(Metric::AppearanceIconSets, Reading { rows: vec![row], ..reading(State::Ok, []) });
-    let now = s.metrics.text(Metric::AppearanceIcons).unwrap().to_string();
-    assert_eq!(now, "Arcade");
+    s.feed.put("appearance.icon_sets", Reading { rows: vec![row], ..reading(State::Ok, []) });
+    assert_eq!(s.feed.reading("appearance.icons").value(), "Arcade");
     let mut rt = app(s, (1040.0, 2400.0));
     let within = |rt: &Runtime<AppState>, end: &str| rt.elements().iter().any(|e| e.path.ends_with(end));
     assert!(within(&rt, "icon-set-Arcade/picture/examples/example-1"));
@@ -233,7 +232,7 @@ fn icon_sets_are_chosen_by_their_looks() {
     // The one in use has nothing to do.
     press(&mut rt, "icon-set-Arcade");
     press(&mut rt, "icon-set-Papercraft");
-    assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "appearance.icons", "value": "Papercraft"}));
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "appearance.icons", "value": "Papercraft"}));
     assert!(within(&rt, "icon-set-Papercraft/caption/busy"));
 }
 
@@ -246,14 +245,13 @@ fn an_added_icon_set_can_be_removed() {
         Reading { rows: rows.to_vec(), ..reading(State::Ok, []) }
     };
     let mut s = machine(Hub::Appearance);
-    s.metrics.put(Metric::AppearanceIconSets, sets([false, false]));
+    s.feed.put("appearance.icon_sets", sets([false, false]));
     let mut rt = app(s, (1040.0, 2400.0));
     assert!(texts(&rt).contains(&"No icon sets were added.".into()), "{:?}", texts(&rt));
     assert!(rt.find("icon-set-Papercraft remove").is_none());
     let height = |rt: &Runtime<AppState>| rect_of(rt, "/icon-set-Papercraft")[3];
     let was = height(&rt);
-    rt.state.metrics.put(Metric::AppearanceIconSets, sets([true, true]));
-    rt.invalidate();
+    rt.state.feed.put("appearance.icon_sets", sets([true, true]));
     settle(&mut rt);
     assert!(!texts(&rt).contains(&"No icon sets were added.".into()));
     assert_eq!(height(&rt), was);
@@ -262,5 +260,5 @@ fn an_added_icon_set_can_be_removed() {
     assert!(texts(&rt).contains(&"The icon set's folder is moved to the trash.".into()));
     press(&mut rt, "dialog-accept");
     let want = json!({"op": "actions.run", "key": "appearance.remove_icon_set", "value": {"name": "Papercraft"}});
-    assert_eq!(asked(&mut rt), want);
+    assert_eq!(asked(&rt), want);
 }

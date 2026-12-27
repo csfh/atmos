@@ -1,7 +1,7 @@
 //! Undoing the last change and making it again, and keeping one that is on trial. atmosd remembers them. This only asks
 //! for it.
 
-use atmos_metrics::view::{Call, Trial};
+use atmos_protocol::view::{Call, Trial};
 
 use super::Feed;
 use super::requests::Work;

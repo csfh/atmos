@@ -1,10 +1,12 @@
 //! The sidebar.
 
-use super::{app, focused_key, key, live, machine, press, problem, reading, rect_of, settle, spoken, text_size, write};
-use atmos::metrics::{Metric, Reading, State, Value};
+use super::{
+    Atmosd, Reading, State, app, focused_key, key, machine, press, problem, reading, rect_of, settle, spoken,
+    text_size, write,
+};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 #[test]
 fn every_page_opens_from_the_sidebar() {
@@ -45,7 +47,6 @@ fn an_icon_tells_its_name() {
     }
     // With its name in sight an item needs none, and one that can be guessed takes a moment.
     let mut rt = app(machine(Hub::Sound), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let item = rect(&rt, "/nav-displays").unwrap();
     rt.pointer_move(item[0] + 10.0, item[1] + 10.0);
     settle(&mut rt);
@@ -64,7 +65,7 @@ fn an_icon_tells_its_name() {
 #[test]
 fn the_sidebar_is_one_stop() {
     for width in [560.0, 1040.0] {
-        let mut rt = live(machine(Hub::Sound), (width, 720.0));
+        let mut rt = app(machine(Hub::Sound), (width, 720.0));
         let on = |rt: &Runtime<AppState>| focused_key(rt).unwrap_or_default();
         let mut go = |key: Key, alt: bool, shift: bool| {
             rt.key(KeyEvent { key, mods: Mods { alt, shift, ..Mods::default() } });
@@ -101,7 +102,6 @@ fn the_pages_go_round() {
         };
         for (next, before) in keys {
             let mut rt = app(machine(last), (1040.0, 720.0));
-            rt.on_key = Some(atmos::ui::on_key);
             if in_sidebar {
                 (0..2).for_each(|_| key(&mut rt, Key::Tab));
                 assert!(rt.elements().iter().any(|e| e.focused && e.path.ends_with(&format!("/nav-{}", last.slug()))));
@@ -139,7 +139,7 @@ fn the_sidebar_says_what_it_is() {
 #[test]
 fn the_sidebar_scrolls_no_further_than_it_must() {
     for (hub, moves) in [(Hub::Home, false), (Hub::Sound, false), (Hub::Security, true)] {
-        let mut rt = live(machine(hub), (1040.0, 720.0));
+        let mut rt = app(machine(hub), (1040.0, 720.0));
         rt.invalidate();
         for when in ["at the start", "after a search"] {
             (0..2).for_each(|_| settle(&mut rt));
@@ -176,7 +176,7 @@ fn the_open_page_is_in_view_in_the_sidebar() {
         assert!(item[1] >= from && item[1] + item[3] <= to, "{when}: {item:?} in {list:?}");
     };
     for width in [560.0, 1040.0] {
-        let mut rt = live(machine(hub), (width, 500.0));
+        let mut rt = app(machine(hub), (width, 500.0));
         rt.invalidate();
         seen(&mut rt, &format!("{width}: at the start"));
         key(&mut rt, Key::Text("/".into()));
@@ -199,7 +199,6 @@ fn the_open_page_is_in_view_in_the_sidebar() {
 fn the_open_page_stays_in_view_when_the_window_gets_lower() {
     let open = |hub: Hub| {
         let mut rt = app(machine(hub), (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         rt.invalidate();
         (0..3).for_each(|_| settle(&mut rt));
         rt
@@ -249,7 +248,7 @@ fn the_sidebar_counts_what_needs_attention() {
     let open = |names: &[&str], width: f32| {
         let mut s = machine(Hub::Sound);
         let rows = names.iter().map(|name| problem(name, "it broke")).collect();
-        s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("diagnostics.problems", Reading { rows, ..reading(State::Ok, []) });
         app(s, (width, 900.0))
     };
     let badge = |rt: &Runtime<AppState>| {
@@ -312,30 +311,28 @@ fn the_sidebar_stays_as_it_is_from_page_to_page() {
 /// has just been opened.
 #[test]
 fn the_pages_are_never_out_of_date() {
-    fn single(s: &mut AppState, metric: Metric, value: Value) {
-        s.metrics
-            .put(metric, Reading { state: State::Ok, values: [(String::new(), value)].into(), ..Reading::default() });
+    fn single(s: &mut AppState, metric: &str, value: Json) {
+        s.feed.put(metric, Reading { state: State::Ok, values: [(String::new(), value)].into(), ..Reading::default() });
     }
     type Change = fn(&mut AppState);
     let changes: [(&str, Change); 9] = [
         ("another page", |s| s.open(Hub::Sound)),
         ("a favorite", |s| s.toggle_favorite(Hub::Sound)),
         ("a problem less", |s| {
-            let mut problems = s.metrics.get(Metric::DiagnosticsProblems).clone();
+            let mut problems = s.feed.reading("diagnostics.problems").clone();
             problems.rows.pop();
-            s.metrics.put(Metric::DiagnosticsProblems, problems);
+            s.feed.put("diagnostics.problems", problems);
         }),
         ("no problems", |s| {
-            s.metrics.put(Metric::DiagnosticsProblems, Reading { state: State::Ok, ..Reading::default() });
+            s.feed.put("diagnostics.problems", Reading { state: State::Ok, ..Reading::default() });
         }),
         ("another theme", |s| {
             let colors = [("background", "#fafafa"), ("foreground", "#202020"), ("accent", "#c02040")];
             let rows = colors.map(|(name, value)| json!({"name": name, "value": value}));
-            s.metrics
-                .put(Metric::AppearanceColors, Reading { state: State::Ok, rows: rows.into(), ..Reading::default() });
+            s.feed.put("appearance.colors", Reading { state: State::Ok, rows: rows.into(), ..Reading::default() });
         }),
-        ("high contrast", |s| single(s, Metric::AccessibilityHighContrast, Value::Flag(true))),
-        ("square corners", |s| single(s, Metric::WindowsRounding, Value::Number(0.0))),
+        ("high contrast", |s| single(s, "accessibility.high_contrast", json!(true))),
+        ("square corners", |s| single(s, "windows.rounding", json!(0.0))),
         ("larger text", |s| text_size(s, 14.0)),
         ("folded", |s| _ = s.fold_sidebar()),
     ];

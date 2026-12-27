@@ -1,6 +1,6 @@
 //! A setting with a slider.
 
-use atmos_metrics::view::{Item, Slide};
+use atmos_protocol::view::{Item, Slide};
 use rune::tok::space;
 use rune::{El, row};
 

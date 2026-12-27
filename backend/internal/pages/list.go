@@ -87,6 +87,14 @@ func (i Item) valuesAndSwitches(rows, value, what string) Item {
 // Searchable is whether a list has a search field of its own, once it is long.
 func (i Item) Searchable() bool { return i.list != nil && i.list.Find != "" }
 
+// Along is the key of the list whose search looks through this one, too, or nothing.
+func (i Item) Along() string {
+	if i.list == nil {
+		return ""
+	}
+	return i.list.Along
+}
+
 // Entries are the rows of a list as they are now, or none for an item that is not a list.
 func (i Item) Entries(m machine.Machine) []view.Entry {
 	if i.list == nil {

@@ -102,7 +102,7 @@ func TestAQuestionLeadsToItsAnswer(t *testing.T) {
 		expectFirst(t, c.query, c.page, c.label)
 	}
 	list := lookFor("dark themes")
-	if !slices.ContainsFunc(list, func(f found) bool { return f.hasKey && f.key == "themes" }) {
+	if !slices.ContainsFunc(list, func(f found) bool { return f.hasKey && f.key == "draw themes" }) {
 		t.Errorf("dark themes does not find the themes: %v", list)
 	}
 }

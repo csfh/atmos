@@ -1,14 +1,16 @@
 //! Colour, type and shape tokens.
 //!
 //! The window wears the active Omarchy theme: neutrals are OKLCH ladders seeded from the background
-//! and foreground in its `colors.toml`, and controls take its accent. Overlays are authored for sRGB blending, which is how Rune windows blend by
-//! default. (`rune::tok::theme` is authored for linear light, where they come out too faint.)
+//! and foreground in its `colors.toml`, and controls take its accent. Overlays are authored for sRGB
+//! blending, which is how Rune windows blend by default. (`rune::tok::theme` is authored for linear
+//! light, where they come out too faint.)
 
 mod color;
 mod paint;
 mod palette;
 #[cfg(test)]
 mod tests;
+mod tones;
 
 use rune::tok::{Family, TextStyle};
 

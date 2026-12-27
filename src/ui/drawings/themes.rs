@@ -1,6 +1,6 @@
 //! The installed themes, each in its own colors.
 
-use atmos_metrics::view::{Call, Choice, Gallery};
+use atmos_protocol::view::{Call, Choice, Gallery};
 use rune::{El, el};
 
 use super::choice::choice_cards;

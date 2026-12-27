@@ -1,6 +1,6 @@
 //! The menus of an entry.
 
-use atmos_metrics::view::{Pick, Place};
+use atmos_protocol::view::{Pick, Place};
 use rune::El;
 
 use super::Line;

@@ -1,7 +1,7 @@
 //! Rows that open another page.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Item, Place, Wellness};
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Item, Place, Wellness};
 use rune::tok::space;
 use rune::{El, col, icon, row, text};
 
@@ -31,8 +31,10 @@ pub fn wellness_row(u: &Ui, of: &Wellness) -> El {
         Some(false) => (&icons::CHECK, p.ok, p.ok.alpha(0.12)),
         None => (icons::hub(Hub::Sentinel), p.t.text_secondary, p.t.control_track),
     };
-    let to = Place::from(Hub::Sentinel);
-    leading_row(u, "wellness", to, badge(p, glyph, color, fill), [&of.says, &of.more])
+    // Nobody looks while atmosd is gone.
+    let unknown = u.s.alone() && of.wrong.is_none();
+    let words = if unknown { ["Couldn't check for problems", "Not connected"] } else { [&*of.says, &of.more] };
+    leading_row(u, "wellness", Place::from(Hub::Sentinel), badge(p, glyph, color, fill), words)
 }
 
 fn leading_row(u: &Ui, key: &str, to: Place, badge: El, [label, hint]: [&str; 2]) -> El {

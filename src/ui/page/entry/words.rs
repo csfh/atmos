@@ -37,7 +37,10 @@ impl Line<'_> {
         if !entry.exact.is_empty() {
             let room = u.name_beside(marked + value + (beside.buttons - space::S2).max(0.0));
             let went = entry.went.as_ref();
-            return (went.map_or_else(|| parts_within(parts, room), |went| change_within(parts, went, room)), Some(room));
+            return (
+                went.map_or_else(|| parts_within(parts, room), |went| change_within(parts, went, room)),
+                Some(room),
+            );
         }
         if entry.placed {
             // Its share changes all the time, and the folder isn't to change with that.

@@ -1,6 +1,6 @@
 //! Rows that show a value.
 
-use atmos_metrics::view::Meter;
+use atmos_protocol::view::Meter;
 use rune::tok::{TextStyle, space};
 use rune::{El, Side, el, row, text};
 

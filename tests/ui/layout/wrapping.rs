@@ -1,7 +1,6 @@
 //! Text that takes several lines, and names beside values.
 
-use crate::{app, long_reason, machine, plain, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{Atmosd, Reading, app, long_reason, machine, plain, rect_of, settle, texts, value};
 use atmos::{AppState, Hub};
 use rune::{Env, Runtime};
 use serde_json::json;
@@ -75,7 +74,7 @@ fn no_word_is_left_alone() {
 fn the_captions_of_the_vitals_are_whole() {
     let captions = |hub, width| {
         let rt = app(machine(hub), (width, 1000.0));
-        ["vital-cpu", "vital-memory", "vital-third"].map(|tile| {
+        ["vital-first", "vital-second", "vital-third"].map(|tile| {
             let all = rt.elements();
             let caption = all.iter().find(|e| e.path.ends_with(&format!("{tile} caption"))).unwrap();
             let words = caption.text.clone().unwrap();
@@ -102,7 +101,7 @@ fn the_name_of_the_machine_is_whole() {
     for width in [560.0, 1040.0] {
         let named = |name: &str| {
             let mut s = machine(Hub::Hardware);
-            s.metrics.put(Metric::HardwareModel, single(State::Ok, Value::Text(name.into())));
+            s.feed.put("hardware.model", value(name));
             app(s, (width, 1200.0))
         };
         let long = "Framework Desktop (AMD Ryzen AI Max 300 Series)";
@@ -116,7 +115,7 @@ fn the_name_of_the_machine_is_whole() {
         let card = rect_of(&rt, "/hero-card");
         assert_eq!(card, rect_of(&named("ThinkPad"), "/hero-card"), "at {width}");
         let mut s = machine(Hub::Hardware);
-        s.metrics.put(Metric::HardwareModel, Reading::default());
+        s.feed.put("hardware.model", Reading::default());
         assert_eq!(card, rect_of(&app(s, (width, 1200.0)), "/hero-card"), "while it is being read, at {width}");
     }
 }
@@ -127,18 +126,17 @@ fn a_long_value_leaves_a_name_on_one_line() {
     for width in [560.0, 700.0, 1040.0] {
         let mut s = machine(Hub::Capture);
         let folder = "/home/someone/Pictures/Of everything/That was on the screen/Screenshots".to_string();
-        s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(folder)));
+        s.feed.put("capture.screenshot_folder", value(folder));
         let mut rt = app(s, (width, 1200.0));
         let same = |rt: &Runtime<AppState>| {
             let [x, _, wide, high] = rect_of(rt, "capture.screenshot_folder/labels/title/label");
             assert_eq!(high, rect_of(rt, "capture.screenshot_format/labels/title/label")[3], "at {width}");
-            let button = rect_of(rt, "capture.screenshot_folder button");
+            let button = rect_of(rt, "capture.screenshot_folder button 0");
             assert!(button[0] > x + wide, "the button is below the name at {width}");
         };
         same(&rt);
         // Also when it says below that a change failed.
-        rt.state.metrics.fail("capture.screenshot_folder", long_reason());
-        rt.invalidate();
+        rt.state.feed.fail("capture.screenshot_folder", long_reason());
         settle(&mut rt);
         same(&rt);
     }
@@ -172,10 +170,10 @@ fn values_stay_in_their_rows() {
     let disk = json!({"path": "/", "title": "System", "device": "/dev/mapper/root", "kind": "btrfs", "used": 442.7e9, "free": 556.4e9, "full": false, "size": 999.1e9});
     for (width, bar) in [(480.0, 48.0), (560.0, 48.0), (1040.0, 120.0)] {
         let mut s = machine(Hub::Disks);
-        let mut now = serde_json::to_value(&s.metrics.get(Metric::DisksMounted).rows).unwrap();
+        let mut now = serde_json::to_value(&s.feed.reading("disks.mounted").rows).unwrap();
         now[0].as_object_mut().unwrap().extend(disk.as_object().unwrap().clone());
         let rows = json!({"state": "ok", "at": 1, "rows": now});
-        s.metrics.put(Metric::DisksMounted, serde_json::from_value(rows).unwrap());
+        s.feed.put("disks.mounted", serde_json::from_value(rows).unwrap());
         let rt = app(s, (width, 1000.0));
         let all = rt.elements();
         let value = all.iter().find(|e| e.text.as_deref().is_some_and(|t| t.ends_with("GB free"))).unwrap();
@@ -204,7 +202,7 @@ fn a_short_name_leaves_room_for_its_value() {
         "running": true, "failed": false, "at_start": true, "can_enable": true});
     let mut s = machine(Hub::Services);
     let rows = json!({"state": "ok", "at": 1, "rows": [long]});
-    s.metrics.put(Metric::ServicesUser, serde_json::from_value(rows).unwrap());
+    s.feed.put("services.user", serde_json::from_value(rows).unwrap());
     let rt = app(s, (480.0, 1000.0));
     let labels = rect_of(&rt, "a-service-with-a-rather-long-name.service/labels");
     assert!((labels[2] - 180.0).abs() < 1.0, "{labels:?}");

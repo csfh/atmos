@@ -3,8 +3,7 @@
 use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
 
-use crate::{app, asked, key, live, machine, plain, press, reading, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, asked, key, machine, plain, press, reading, settle, texts, write};
 use atmos::{AppState, Hub};
 
 fn control(device: &str, name: &str, more: &Json) -> Json {
@@ -39,14 +38,14 @@ fn a_device_is_set_by_its_controls() {
             &json!({"kind": "level", "value": "7", "low": 0, "high": 9, "step": 1, "locked": "Turn off automatic focus first"}),
         ),
     ];
-    s.metrics.put(Metric::CameraControls, Reading { rows, ..reading(State::Ok, []) });
-    let mut rt = live(s, (1040.0, 1200.0));
-    rt.state.metrics.unsent.clear();
+    s.feed.put("camera.controls", Reading { rows, ..reading(State::Ok, []) });
+    let mut rt = app(s, (1040.0, 1200.0));
+    rt.state.feed.requests().clear();
     let answered = |rt: &mut Runtime<AppState>, id: u32| {
-        rt.state.metrics.answer(id, Ok(Default::default()));
+        rt.state.feed.answer(id, Ok(Default::default()));
         rt.invalidate();
         settle(rt);
-        rt.state.metrics.unsent.clear();
+        rt.state.feed.requests().clear();
     };
 
     // A slider, by its number.
@@ -55,19 +54,19 @@ fn a_device_is_set_by_its_controls() {
     write(&mut rt, "250");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), sent("a Zoom", "250"));
+    assert_eq!(asked(&rt), sent("a Zoom", "250"));
     assert!(texts(&rt).iter().any(|text| text == "250%"), "it shows what was asked for");
 
     // A switch.
     answered(&mut rt, 1_000_001);
     press(&mut rt, &format!("{row} Light"));
-    assert_eq!(asked(&mut rt), sent("a Light", "off"));
+    assert_eq!(asked(&rt), sent("a Light", "off"));
     answered(&mut rt, 1_000_002);
 
     // A menu.
     press(&mut rt, &format!("{row} Mains-trigger"));
     press(&mut rt, "option-2");
-    assert_eq!(asked(&mut rt), sent("a Mains", "2"));
+    assert_eq!(asked(&rt), sent("a Mains", "2"));
 
     // What has to be done first is said, and there is nothing to press.
     assert!(texts(&rt).iter().any(|text| plain(text) == "Turn off automatic focus first."));
@@ -83,7 +82,7 @@ fn each_of_several_devices_has_a_heading() {
         let zoom = |device: &str| control(device, "Dark", &json!({"kind": "switch", "value": "off"}));
         let mut rows = vec![light("a"), zoom("a")];
         rows.extend(several.then(|| [light("b"), zoom("b")]).into_iter().flatten());
-        s.metrics.put(Metric::CameraControls, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("camera.controls", Reading { rows, ..reading(State::Ok, []) });
         let all = texts(&app(s, (1040.0, 1200.0)));
         let headed = |device: &str| all.iter().any(|text| *text == format!("Cam {device}"));
         assert_eq!((headed("a"), headed("b")), (several, several), "{all:?}");
@@ -98,7 +97,7 @@ fn a_change_to_a_device_is_undone_by_atmosd() {
         json!({"id": "8", "at": 2000, "name": "camera.set", "of": "Logitech BRIO, zoom", "of_called": "Logitech BRIO", "what": "Zoom", "was": "100%", "now": "150%", "undo": true}),
         json!({"id": "7", "at": 1000, "name": "camera.set", "of": "Logitech BRIO, pan", "of_called": "Logitech BRIO", "what": "Pan", "was": "0°", "now": "3°"}),
     ];
-    s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("atmos.changes", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
     let all = texts(&rt);
     assert!(all.iter().any(|text| text == "Camera: Zoom"), "{all:?}");
@@ -112,5 +111,5 @@ fn a_change_to_a_device_is_undone_by_atmosd() {
     let undo = buttons(&rt);
     assert_eq!(undo.len(), 1, "{undo:?}");
     press(&mut rt, &undo[0]);
-    assert_eq!(asked(&mut rt), json!({"op": "changes.undo", "key": "8"}));
+    assert_eq!(asked(&rt), json!({"op": "changes.undo", "key": "8"}));
 }

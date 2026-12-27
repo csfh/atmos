@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
 func TestTwoWindowsShareOneSetOfReadings(t *testing.T) {
 	socket, reads, _ := start(t, &Daemon{}, 0)
 	a, b := dial(t, socket), dial(t, socket)
 	hello := a.next(t)
-	if hello["event"] != "hello" || hello["result"].(map[string]any)["catalogue"] == "" {
+	if hello["event"] != "hello" || hello["result"].(map[string]any)["dialect"] != protocol.Dialect {
 		t.Fatalf("greeted with %v", hello)
 	}
 	watch := `{"id":1,"op":"metrics.watch","names":["a.b"]}`

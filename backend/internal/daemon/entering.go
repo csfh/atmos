@@ -19,10 +19,6 @@ func (s *session) checkDialog(ctx context.Context, req protocol.Request) {
 		s.refuse(req, metric.Misasked(errors.New("dialog.check takes the dialog, the call that it is for, and what is typed")))
 		return
 	}
-	if ask.Into != "" && ask.Scale == nil {
-		s.refuse(req, metric.Misasked(errors.New("dialog.check takes the scale of the slider that is typed for")))
-		return
-	}
 	s.later(req, func() (any, error) {
 		ctx, cancel := context.WithTimeout(ctx, answerWithin)
 		defer cancel()

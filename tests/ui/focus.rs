@@ -4,10 +4,9 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
 use super::{
-    app, asked, focused, focused_key, key, live, machine, package_row, press, put_changes, rect_of, settle, write,
+    Atmosd, app, asked, focused, focused_key, key, machine, package_row, press, put_changes, rect_of, settle, write,
 };
 use crate::tab_until;
-use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 
 /// Every control has the theme's focus ring. One that was forgotten falls back to Rune's own, in
@@ -64,7 +63,6 @@ fn the_focus_brings_the_tooltip() {
     s.open(Hub::Sound);
     // Narrow enough for the sidebar to be icons.
     let mut rt = app(s, (700.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let mut seen = std::collections::BTreeMap::new();
     for _ in 0..60 {
         tab(&mut rt);
@@ -113,7 +111,7 @@ fn an_opened_page_scrolls_with_the_keys() {
         rt.state.scroll.at.get()
     };
     let open = |hub| {
-        let mut rt = live(machine(hub), (1040.0, 700.0));
+        let mut rt = app(machine(hub), (1040.0, 700.0));
         settle(&mut rt);
         rt
     };
@@ -149,7 +147,7 @@ fn an_opened_page_scrolls_with_the_keys() {
 /// one, and a menu keeps them.
 #[test]
 fn arrows_read_the_page() {
-    let mut rt = live(machine(Hub::Network), (1040.0, 700.0));
+    let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
     settle(&mut rt);
     let go = |rt: &mut Runtime<AppState>, to: Key| {
         key(rt, to);
@@ -177,7 +175,6 @@ fn arrows_read_the_page() {
     assert_eq!(go(&mut rt, Key::Up), at(end - 60.0));
 
     let mut rt = app(machine(Hub::Network), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     for _ in 0..90 {
         if focused_key(&rt).is_none_or(|key| !key.ends_with(" button")) {
             key(&mut rt, Key::Tab);
@@ -206,13 +203,13 @@ fn enter_presses_what_has_the_focus() {
     reach(&mut rt, "favorite");
     key(&mut rt, Key::Enter);
     assert!(rt.state.is_starred(Hub::System));
-    assert_eq!(asked(&mut rt)["key"], "atmos.favorites");
+    assert_eq!(asked(&rt)["key"], "atmos.favorites");
     reach(&mut rt, "system.automatic_updates");
     key(&mut rt, Key::Enter);
-    assert_eq!(asked(&mut rt)["key"], "system.automatic_updates");
+    assert_eq!(asked(&rt)["key"], "system.automatic_updates");
 
     // Closing a menu or a dialog gives the focus back to what opened it.
-    for (hub, opener) in [(Hub::Input, "input.caps_lock-trigger"), (Hub::System, "system.hostname button")] {
+    for (hub, opener) in [(Hub::Input, "input.caps_lock-trigger"), (Hub::System, "system.hostname button 0")] {
         for by in [Key::Enter, Key::Text(" ".into())] {
             for outside in [false, true] {
                 let mut rt = app(machine(hub), (1040.0, 1200.0));
@@ -240,7 +237,7 @@ fn enter_presses_what_has_the_focus() {
         let mut s = machine(Hub::Software);
         let rows: Vec<_> = (0..9).map(package_row).collect();
         let packages = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+        s.feed.put("software.packages", serde_json::from_value(packages).unwrap());
         app(s, (1040.0, 1200.0))
     };
     let mut rt = packages();
@@ -248,13 +245,13 @@ fn enter_presses_what_has_the_focus() {
     reach(&mut rt, "dialog-cancel");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty());
     // The button waits for what it started, and still has the focus.
     press(&mut rt, button);
     reach(&mut rt, "dialog-accept");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(asked(&mut rt)["key"], "software.remove");
+    assert_eq!(asked(&rt)["key"], "software.remove");
     assert_eq!(on_focus(&rt), button);
     for by in [Key::Enter, Key::Text(" ".into())] {
         key(&mut rt, by);
@@ -276,8 +273,7 @@ fn links_take_the_focus_along() {
     let links = [(Hub::Disks, "open-monitor", "span-day"), (Hub::Accounts, "open-security", "security.firewall")];
     for (from, link, first) in links {
         for width in [1040.0, 600.0] {
-            let mut rt = live(machine(from), (width, 700.0));
-            let known = machine(from);
+            let mut rt = app(machine(from), (width, 700.0));
             let steps = (0..80).position(|_| tab(&mut rt).as_deref() == Some(link));
             assert!(steps.is_some(), "Tab doesn't come to {link}");
             key(&mut rt, Key::Enter);
@@ -285,28 +281,12 @@ fn links_take_the_focus_along() {
             let there = rt.state.active_hub;
             assert_ne!(there, from);
             assert_eq!(on_focus(&rt).as_deref(), Some("landing"));
-            let all = machine(there);
-            for metric in atmos::pages::metrics(there) {
-                rt.state.metrics.put(metric, all.metrics.get(metric).clone());
-            }
-            rt.invalidate();
-            settle(&mut rt);
             rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
-            settle(&mut rt);
-            for metric in atmos::pages::metrics(from) {
-                rt.state.metrics.put(metric, known.metrics.get(metric).clone());
-            }
-            rt.invalidate();
             settle(&mut rt);
             assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (from, Some(link)));
 
             // Tab goes on from the start of the page, and never comes to it again.
             key(&mut rt, Key::Enter);
-            settle(&mut rt);
-            for metric in atmos::pages::metrics(there) {
-                rt.state.metrics.put(metric, all.metrics.get(metric).clone());
-            }
-            rt.invalidate();
             settle(&mut rt);
             assert_eq!(tab(&mut rt).as_deref(), Some(first));
             for _ in 0..60 {
@@ -331,48 +311,35 @@ fn what_is_shown_has_the_focus() {
         }
         panic!("Tab doesn't come to {end}");
     };
-    let fill = |rt: &mut Runtime<AppState>| {
-        let known = machine(rt.state.active_hub);
-        for metric in atmos::pages::metrics(rt.state.active_hub) {
-            rt.state.metrics.put(metric, known.metrics.get(metric).clone());
-        }
-        rt.invalidate();
-        settle(rt);
-    };
-    let start = |hub: Hub, height: f32| live(machine(hub), (1040.0, height));
+    let start = |hub: Hub, height: f32| app(machine(hub), (1040.0, height));
 
     let mut rt = start(Hub::Sentinel, 700.0);
     let show = tab_to(&mut rt, " show", false);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    fill(&mut rt);
     assert_ne!(rt.state.active_hub, Hub::Sentinel);
     // All there is to press in the list of disks.
     let more = "list disks.mounted ∕run∕media∕user∕My stick more";
     assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (Hub::Disks, Some(more)));
     rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
     settle(&mut rt);
-    fill(&mut rt);
     assert_eq!((rt.state.active_hub, on_focus(&rt)), (Hub::Sentinel, Some(show)));
 
     let mut rt = start(Hub::Network, 2600.0);
     press(&mut rt, "network.speed_test button");
     press(&mut rt, "nav-sound");
-    rt.state.metrics.answer(1_000_001, Ok("512 Mbit/s down".into()));
-    rt.invalidate();
+    rt.state.feed.answer(1_000_001, Ok("512 Mbit/s down".into()));
     settle(&mut rt);
     // Notices are last, and don't stay long.
     tab_to(&mut rt, "toast-show", true);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    fill(&mut rt);
     assert_eq!((rt.state.active_hub, on_focus(&rt).as_deref()), (Hub::Network, Some("network.speed_test button")));
 
     let mut rt = start(Hub::Accounts, 500.0);
     tab_to(&mut rt, "open-security", false);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    fill(&mut rt);
     key(&mut rt, Key::End);
     settle(&mut rt);
     assert!(rt.state.scroll.at.get()[0] > 0.0, "End goes to the end of the page");
@@ -387,7 +354,6 @@ fn what_is_shown_has_the_focus() {
 #[test]
 fn the_next_tooltip_comes_at_once() {
     let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
-    rt.poll = Some(atmos::live::poll);
     let tip =
         |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.path.contains("/tip/")).and_then(|e| e.text);
     let wait = |rt: &mut Runtime<AppState>, seconds: f32| {
@@ -463,7 +429,7 @@ fn a_button_that_is_spent_keeps_the_focus() {
         (["back", "forward"], Key::Enter),
         (["back", "forward"], Key::Text(" ".into())),
     ] {
-        let mut rt = live(machine(Hub::Input), (1040.0, 900.0));
+        let mut rt = app(machine(Hub::Input), (1040.0, 900.0));
         // atmosd lists what is left to do.
         let lists = |rt: &mut Runtime<AppState>, next: &str| {
             let row = json!({"id": "1", "name": "input.natural_scroll", "was": "true", "now": "false", next: true, "next": next});
@@ -496,10 +462,10 @@ fn a_button_that_is_spent_keeps_the_focus() {
             assert_eq!(on_focus(&rt), button, "{by:?}");
             assert!(off(&rt, button), "{button}");
             // Once more does nothing.
-            let (hub, asked) = (rt.state.active_hub, rt.state.metrics.unsent.len());
+            let (hub, asked) = (rt.state.active_hub, rt.state.feed.requests().len());
             key(&mut rt, by.clone());
             settle(&mut rt);
-            assert_eq!((rt.state.active_hub, rt.state.metrics.unsent.len()), (hub, asked));
+            assert_eq!((rt.state.active_hub, rt.state.feed.requests().len()), (hub, asked));
             key(&mut rt, Key::Tab);
             settle(&mut rt);
             assert!(!["", "search", button].contains(&on_focus(&rt).as_str()), "{button}: {}", on_focus(&rt));
@@ -580,11 +546,11 @@ fn the_ring_goes_into_a_dialog_and_comes_back() {
         all.into_iter().map(on).collect::<Vec<_>>()
     };
     for (hub, asked, control, within) in [
-        (Hub::Security, "skip password prompts", "security.passwordless_minutes button", Some("dialog-cancel")),
+        (Hub::Security, "skip password prompts", "security.passwordless_sudo button 0", Some("dialog-cancel")),
         (Hub::Environment, "add a variable", "environment.set button", None),
         (Hub::Input, "keyboard layout", "input.layout-trigger", None),
     ] {
-        let mut rt = live(machine(hub), (1040.0, 700.0));
+        let mut rt = app(machine(hub), (1040.0, 700.0));
         key(&mut rt, Key::Text("/".into()));
         settle(&mut rt);
         write(&mut rt, asked);
@@ -612,8 +578,8 @@ fn no_row_is_passed_by_a_page_key() {
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     for (height, focused) in [(420.0, false), (700.0, false), (700.0, true)] {
         let mut s = machine(Hub::Applications);
-        s.metrics.put(Metric::AppsInstalled, serde_json::from_value(table.clone()).unwrap());
-        let mut rt = live(s, (1040.0, height));
+        s.feed.put("apps.installed", serde_json::from_value(table.clone()).unwrap());
+        let mut rt = app(s, (1040.0, height));
         settle(&mut rt);
         if focused {
             press(&mut rt, "list apps.installed order-App");

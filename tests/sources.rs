@@ -1,4 +1,5 @@
-//! What the sources keep to: the window reaches nothing but atmosd, and no part of it names one that builds on it.
+//! What the sources keep to: the window reaches nothing but atmosd, knows nothing of the settings that it shows, and no
+//! part of it names one that builds on it.
 
 use std::path::{Path, PathBuf};
 
@@ -93,7 +94,7 @@ fn the_window_only_talks_to_atmosd() {
     let mut connects = false;
     for (name, program) in programs().iter().filter(|(name, _)| !name.starts_with("cli/") && name != "main.rs") {
         for line in program.lines().filter(|line| ELSEWHERE.iter().any(|way| line.contains(way))) {
-            let socket = name.starts_with("metrics/link/") && line.contains("UnixStream");
+            let socket = name.starts_with("link/") && line.contains("UnixStream");
             assert!(socket, "{name} goes around atmosd: {line}");
             connects = true;
         }
@@ -101,15 +102,33 @@ fn the_window_only_talks_to_atmosd() {
     assert!(connects, "nothing was found of its connection, so this looks for the wrong thing");
 }
 
-/// Each part of the program builds only on those before it, so that each can be read without those after it. What a
-/// page holds and what the window remembers go together.
+/// What there is to set, and all there is to say of it, comes from atmosd. The window only knows how some of it is
+/// drawn, and the settings that are about itself.
+#[test]
+fn the_window_knows_no_settings() {
+    let known = concat!(env!("CARGO_MANIFEST_DIR"), "/backend/internal/metrics/testdata/expected.json");
+    let known: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(known).unwrap()).unwrap();
+    let names: Vec<String> = known.as_object().unwrap().keys().map(|name| format!("\"{name}\"")).collect();
+    assert!(names.len() > 100, "{names:?}");
+    let mut drawn = 0;
+    for (file, program) in programs().iter().filter(|(file, _)| !file.starts_with("cli/")) {
+        for name in names.iter().filter(|name| program.contains(*name)) {
+            let own = file.starts_with("state/") && name.starts_with("\"atmos.");
+            assert!(own || file.starts_with("ui/drawings/"), "{file} knows of {name}");
+            drawn += usize::from(!own);
+        }
+    }
+    assert!(drawn > 0, "nothing was found where some are, so this looks for the wrong thing");
+}
+
+/// Each part of the program builds only on those before it, so that each can be read without those after it.
 #[test]
 fn no_part_names_one_that_builds_on_it() {
     const ORDER: [&[&str]; 9] = [
-        &["hub", "paths", "alarm"],
-        &["phrases", "metrics"],
-        &["theme", "memory", "scale", "arrange"],
-        &["pages", "state"],
+        &["paths", "alarm"],
+        &["link"],
+        &["feed", "theme", "memory"],
+        &["state"],
         &["ui"],
         &["live"],
         &["window"],
@@ -127,10 +146,8 @@ fn no_part_names_one_that_builds_on_it() {
                 None => named.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap(),
             };
             for other in names.split(',').filter_map(|name| name.trim().split("::").next()) {
-                let together = ["pages", "state"];
-                let fine = other == part || together.contains(&other) && together.contains(&part);
                 let above = place(other).is_some_and(|other| other >= own);
-                assert!(fine || !above, "{name} names {other}, which builds on it or stands beside it");
+                assert!(other == part || !above, "{name} names {other}, which builds on it or stands beside it");
             }
         }
     }

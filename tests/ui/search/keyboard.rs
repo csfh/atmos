@@ -1,7 +1,8 @@
 //! Searching from the keyboard, and in a narrow window.
 
-use crate::{app, focused, key, machine, press, rect_of, settle, write};
-use atmos::metrics::{Action, Call, Metric};
+use super::page_of;
+use crate::{Atmosd, app, call, focused, key, machine, press, rect_of, settle, unknown, write};
+use atmos::state::result_key;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -11,13 +12,13 @@ use serde_json::json;
 #[test]
 fn search_results_are_chosen_from_the_keyboard() {
     let search = |query: &str| {
-        let mut rt = app(AppState::default(), (1040.0, 480.0));
+        let mut rt = app(unknown(Hub::Home), (1040.0, 480.0));
         press(&mut rt, "search");
         write(&mut rt, query);
         rt
     };
-    let row = |rt: &Runtime<AppState>, i: usize| rt.state.found()[i].row();
-    let highlighted = |rt: &Runtime<AppState>| rt.state.highlighted(&rt.state.found());
+    let row = |rt: &Runtime<AppState>, i: usize| result_key(&rt.state.found()[i]);
+    let highlighted = |rt: &Runtime<AppState>| rt.state.highlighted();
 
     let mut rt = search("s");
     let last = rt.state.found().len() - 1;
@@ -52,13 +53,13 @@ fn search_results_are_chosen_from_the_keyboard() {
     rt.pointer_move(x, y);
     settle(&mut rt);
     assert_eq!(highlighted(&rt), 2);
-    let chosen = rt.state.found()[2].hub;
+    let chosen = page_of(&rt.state.found()[2]);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!((rt.state.active_hub, rt.state.searching(), rt.state.search.field.focused), (chosen, false, false));
 
     let mut rt = search("caps lock");
-    let at = rt.state.found().iter().position(|f| f.key.as_deref() == Some("input.caps_lock")).unwrap();
+    let at = rt.state.found().iter().position(|f| f.place.key == "input.caps_lock").unwrap();
     (0..at).for_each(|_| key(&mut rt, Key::Down));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
@@ -76,7 +77,7 @@ fn search_results_are_chosen_from_the_keyboard() {
 /// before the release lands.
 #[test]
 fn a_page_opens_from_the_sidebar_search_unfolded() {
-    let mut rt = app(AppState::default(), (600.0, 720.0));
+    let mut rt = app(unknown(Hub::Home), (600.0, 720.0));
     press(&mut rt, "search-open");
     let [x, y, w, h] = rect_of(&rt, "nav-windows");
     assert!(w > 150.0, "the sidebar did not unfold: {w}");
@@ -101,7 +102,6 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
     };
     let open = || {
         let mut rt = app(machine(Hub::Home), (600.0, 720.0));
-        rt.on_key = Some(atmos::ui::on_key);
         let before = places(&rt);
         press(&mut rt, "search-open");
         write(&mut rt, "volume");
@@ -122,7 +122,7 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
     rt.frame(1.0 / 60.0);
     rt.pointer_up(x + w - 8.0, y + h / 2.0);
     settle(&mut rt);
-    assert!(bar(&rt)[2] < 100.0 && rt.state.metrics.unsent.is_empty());
+    assert!(bar(&rt)[2] < 100.0 && rt.state.feed.requests().is_empty());
 
     // So does Tab, when it reaches the page.
     let mut rt = open();
@@ -140,7 +140,6 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
 fn a_space_is_no_search() {
     let has = |rt: &Runtime<AppState>, key: &str| rt.elements().iter().any(|e| e.key.as_deref() == Some(key));
     let mut rt = app(machine(Hub::Services), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let nav = |rt: &Runtime<AppState>| rect_of(rt, "/nav-services")[1];
     let was = nav(&rt);
     key(&mut rt, Key::Text("/".into()));
@@ -169,7 +168,7 @@ fn a_space_is_no_search() {
     let mut s = machine(Hub::Services);
     let row = |i: usize| json!({"name": format!("unit{i:02}.service"), "title": format!("unit{i:02}"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     let table = json!({"state": "ok", "at": 1, "rows": (0..40).map(row).collect::<Vec<_>>()});
-    s.metrics.put(Metric::ServicesUser, serde_json::from_value(table).unwrap());
+    s.feed.put("services.user", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 1200.0));
     press(&mut rt, "list services.user");
     write(&mut rt, " ");
@@ -183,13 +182,12 @@ fn a_space_is_no_search() {
 #[test]
 fn pressing_return_twice_presses_nothing_on_the_page() {
     let mut rt = app(machine(Hub::Services), (1040.0, 900.0));
-    rt.poll = Some(atmos::live::poll);
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "search");
     write(&mut rt, "usr-ok");
     let work = |rt: &Runtime<AppState>| {
-        let restart = Call::new(Action::ServicesRestart).with("name", "usr-ok.service").with("user", true);
-        rt.state.metrics.work(&restart.key()).is_some()
+        let restart =
+            call("services.restart", "usr-ok.service of the user", json!({"name": "usr-ok.service", "user": true}));
+        rt.state.feed.work(&restart.key).is_some()
     };
     key(&mut rt, Key::Enter);
     (0..12).for_each(|_| _ = rt.frame(1.0 / 60.0));

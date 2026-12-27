@@ -6,7 +6,7 @@ use std::os::unix::net::UnixStream;
 use serde_json::{Value as Json, json};
 
 use super::Shown;
-use atmos_metrics::{Hub, wire};
+use atmos_protocol::{Hub, wire};
 
 /// The ids of requests, which their answers carry. Nobody waits for the answer to one without its own.
 const SHOWN: u32 = 1;

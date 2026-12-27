@@ -1,6 +1,6 @@
 //! The pages in the sidebar, as a list or folded to icons.
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 use rune::tok::space;
 use rune::{El, Key, KeyEvent, Mods, Side, Tx, col, icon, memo, text};
 
@@ -57,7 +57,8 @@ fn icon_of(u: &Ui, hub: Hub) -> El {
 fn line(u: &Ui, hub: Hub) -> El {
     let p = u.p;
     let name = text(hub.label()).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
-    let line = page_button(u, hub, 16.0, u.s.active_hub == hub).h(29.0).justify_start().px(space::S2).gap(10.0).child(name);
+    let line =
+        page_button(u, hub, 16.0, u.s.active_hub == hub).h(29.0).justify_start().px(space::S2).gap(10.0).child(name);
     // Nor does the number say it.
     match u.s.feed.frame().attention.get(hub.slug()) {
         Some(of) => {

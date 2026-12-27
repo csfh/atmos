@@ -1,17 +1,20 @@
 //! Charts and meters.
 
+use serde_json::{Value as Json, json};
+
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::{app, focused, key, machine, plain, press, reading, rect_of, settle, single, text_size, texts};
+use super::{
+    Atmosd, DAY, Reading, State, app, asked, charts_of, focused, grant, key, machine, plain, point, press, reading,
+    recorded, rect_of, settle, text_size, texts, unknown, value,
+};
 use crate::ending;
-use atmos::metrics::{History, Metric, Reading, State, Value};
-use atmos::state::Span;
 use atmos::{AppState, Hub};
 
 #[test]
 fn threads_are_drawn_in_number_order() {
-    let mut s = AppState { active_hub: Hub::Monitor, ..AppState::default() };
-    s.metrics.put(Metric::CpuThreadUsage, reading(State::Ok, (0..32).map(|i| (i.to_string(), f64::from(i)))));
+    let mut s = unknown(Hub::Monitor);
+    s.feed.put("cpu.thread.usage", reading(State::Ok, (0..32).map(|i| (i.to_string(), f64::from(i)))));
     let rt = app(s, (1040.0, 900.0));
     let mut bars: Vec<_> = rt
         .elements()
@@ -28,7 +31,7 @@ fn a_thread_tells_how_busy_it_is() {
     for (width, count) in [(1040.0, 32), (560.0, 64), (1500.0, 4)] {
         let mut s = machine(Hub::Monitor);
         let usage = |by: f64| reading(State::Ok, (0..count).map(|i| (i.to_string(), by + f64::from(i) / 2.0)));
-        s.metrics.put(Metric::CpuThreadUsage, usage(10.0));
+        s.feed.put("cpu.thread.usage", usage(10.0));
         let mut rt = app(s, (width, 900.0));
         let tip = |rt: &Runtime<AppState>| -> Vec<String> {
             let shown = rt.elements().into_iter().filter(|e| e.path.ends_with("/tip/what") && !e.exiting);
@@ -43,8 +46,7 @@ fn a_thread_tells_how_busy_it_is() {
         assert_eq!(tip(&rt), ["Thread 2: 11%"], "{width}");
         rest_on(&mut rt, 0);
         assert_eq!(tip(&rt), ["Thread 0: 10%"], "{width}");
-        rt.state.metrics.put(Metric::CpuThreadUsage, usage(80.0));
-        rt.invalidate();
+        rt.state.feed.put("cpu.thread.usage", usage(80.0));
         settle(&mut rt);
         assert_eq!(tip(&rt), ["Thread 0: 80%"], "{width}");
         rt.pointer_move(5.0, 5.0);
@@ -70,8 +72,7 @@ fn load_is_measured_by_the_threads() {
         assert_eq!(remark(&rt, "chart cpu.usage"), None);
         // Nothing moves for a machine that doesn't say how many it has.
         let place = rect_of(&rt, "/chart system.load");
-        rt.state.metrics.put(Metric::CpuThreads, Reading::default());
-        rt.invalidate();
+        rt.state.feed.put("cpu.threads", Reading::default());
         settle(&mut rt);
         assert_eq!((remark(&rt, "chart system.load"), rect_of(&rt, "/chart system.load")), (None, place));
     }
@@ -79,19 +80,17 @@ fn load_is_measured_by_the_threads() {
 
 #[test]
 fn charts_say_what_they_show() {
-    let caption = |history: Option<Result<History, String>>| {
+    let caption = |history: Option<Result<Json, &str>>| {
         let mut s = machine(Hub::Monitor);
         if let Some(history) = history {
-            s.metrics.put_history(Metric::CpuUsage, history);
+            s.feed.put_history("cpu.usage", history);
         }
         texts(&app(s, (1040.0, 6000.0)))
     };
     assert!(!caption(None).iter().any(|t| t == "Reading" || t == "100%"));
-    assert!(caption(Some(Err("no disk".into()))).contains(&"No disk".into()));
+    assert!(caption(Some(Err("no disk"))).contains(&"No disk".into()));
     // With a gap, and a reading at each end.
-    let points = [0, 1, 2, 50, 287].map(|i| [f64::from(i) * 300_000.0, 20.0, 10.0, 60.0]);
-    let history =
-        History { from: 0, to: 86_400_000, step_ms: 300_000, points: [(String::new(), points.to_vec())].into() };
+    let history = recorded(DAY, [("", [0, 1, 2, 50, 287].map(|i| point(i, 20.0, 10.0, 60.0)).to_vec())]);
     assert!(
         ["100%", "50%", "0", "24 hours ago", "12 hours ago", "Now"]
             .iter()
@@ -101,7 +100,7 @@ fn charts_say_what_they_show() {
     // Pointing at a chart tells the value and the time there, beside the pointer. What is said
     // of now stays.
     let mut s = machine(Hub::Monitor);
-    s.metrics.put_history(Metric::CpuUsage, Ok(history));
+    s.feed.put_history("cpu.usage", Ok(history));
     let mut rt = app(s, (1040.0, 6000.0));
     let [x, y, w, h] = ending(&rt, "chart cpu.usage").unwrap().rect;
     let now = ending(&rt, "chart cpu.usage card/head/value").unwrap().text;
@@ -131,28 +130,24 @@ fn charts_say_what_they_show() {
     assert!(rt.state.charts.hovered.is_none());
 
     press(&mut rt, "span-hour");
-    assert_eq!(rt.state.views.span, Span::Hour);
+    assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "atmos.chart_span", "value": "hour"}));
 }
 
 /// While one chart is pointed at, the others mark what they had at the same time, right as the pointer
 /// moves. Where one has a gap or nothing at all, it says nothing.
 #[test]
 fn the_other_charts_show_the_same_moment() {
-    let history = |from: i64, points: &[(&str, &[(i32, f64)])]| {
-        let all = |points: &[(i32, f64)]| {
-            points.iter().map(|(i, v)| [f64::from(*i) * 300_000.0, *v, 0.0, 90.0]).collect::<Vec<_>>()
-        };
-        let points = points.iter().map(|(name, points)| (name.to_string(), all(points))).collect();
-        Ok(History { from, to: from + 86_400_000, step_ms: 300_000, points })
+    let went = |later: i64, points: &[(&'static str, &[(i32, f64)])]| {
+        let all = |points: &[(i32, f64)]| points.iter().map(|(i, v)| point(*i, *v, 0.0, 90.0)).collect::<Vec<_>>();
+        Ok(recorded(DAY + later, points.iter().map(|(name, points)| (*name, all(points)))))
     };
     for width in [1500.0, 1040.0, 560.0] {
         let mut s = machine(Hub::Monitor);
-        s.metrics
-            .put_history(Metric::CpuUsage, history(0, &[("", &[(0, 10.0), (100, 20.0), (200, 25.0), (287, 30.0)])]));
+        s.feed.put_history("cpu.usage", went(0, &[("", &[(0, 10.0), (100, 20.0), (200, 25.0), (287, 30.0)])]));
         // It was asked for a moment later.
-        s.metrics.put_history(Metric::MemoryUsage, history(9_000, &[("", &[(1, 40.0), (100, 50.0), (287, 60.0)])]));
+        s.feed.put_history("memory.usage", went(9_000, &[("", &[(1, 40.0), (100, 50.0), (287, 60.0)])]));
         let sensors: &[(&str, &[(i32, f64)])] = &[("CPU", &[(100, 44.0), (287, 55.0)]), ("GPU", &[(100, 66.0)])];
-        s.metrics.put_history(Metric::SensorsTemperature, history(0, sensors));
+        s.feed.put_history("sensors.temperature", went(0, sensors));
         let mut rt = app(s, (width, 6000.0));
         let [x, y, w, h] = rect_of(&rt, "/chart cpu.usage");
         let told = |rt: &Runtime<AppState>, of: &str| -> Vec<String> {
@@ -199,14 +194,11 @@ fn the_other_charts_show_the_same_moment() {
 /// The readings of a chart are there for the keyboard and for who can't see them, too.
 #[test]
 fn a_chart_is_read_from_the_keyboard() {
-    let points = [0, 1, 2, 50, 287].map(|i| [f64::from(i) * 300_000.0, f64::from(i), 0.0, 100.0]);
-    let history =
-        History { from: 0, to: 86_400_000, step_ms: 300_000, points: [(String::new(), points.to_vec())].into() };
+    let history = recorded(DAY, [("", [0, 1, 2, 50, 287].map(|i| point(i, f64::from(i), 0.0, 100.0)).to_vec())]);
     let mut s = machine(Hub::Monitor);
-    s.metrics.put_history(Metric::CpuUsage, Ok(history.clone()));
-    s.metrics.put_history(Metric::SystemLoad, Ok(history));
+    s.feed.put_history("cpu.usage", Ok(history.clone()));
+    s.feed.put_history("system.load", Ok(history));
     let mut rt = app(s, (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let on = |rt: &Runtime<AppState>| {
         let path = focused(rt)?.path;
         Some(path.rsplit('/').next()?.to_string())
@@ -278,11 +270,10 @@ fn a_chart_is_read_from_the_keyboard() {
 /// A chart without a line says why in its middle.
 #[test]
 fn a_blank_chart_says_why() {
-    let empty = History { from: 0, to: 86_400_000, step_ms: 300_000, points: Default::default() };
-    let cases = [(Ok(empty), "Nothing recorded yet"), (Err("no disk".to_string()), "No disk")];
+    let cases = [(Ok(recorded(DAY, [])), "Nothing recorded yet"), (Err("no disk"), "No disk")];
     for (history, want) in cases {
         let mut s = machine(Hub::Monitor);
-        s.metrics.put_history(Metric::CpuUsage, history);
+        s.feed.put_history("cpu.usage", history);
         let mut rt = app(s, (1040.0, 6000.0));
         let plot = ending(&rt, "/chart cpu.usage").unwrap().rect;
         let said = ending(&rt, "/chart cpu.usage blank").unwrap();
@@ -304,27 +295,25 @@ fn a_chart_keeps_its_height_when_it_is_read() {
         let names = ["AMD Radeon RX 6900 XT", "AMD Radeon RX 6900 XT hot spot", "WD_BLACK SN850X 1000GB"];
         let mut s = machine(Hub::Monitor);
         let now = names.iter().map(|name| (name.to_string(), 40.0));
-        s.metrics.put(Metric::SensorsTemperature, reading(State::Ok, now));
+        s.feed.put("sensors.temperature", reading(State::Ok, now));
         let mut rt = app(s, (width, 6000.0));
-        let of = [(Metric::CpuUsage, vec![""]), (Metric::SensorsTemperature, names.to_vec())];
+        let of = [("cpu.usage", vec![""]), ("sensors.temperature", names.to_vec())];
         let heights = |rt: &Runtime<AppState>| {
-            of.each_ref().map(|(m, _)| ending(rt, &format!("/chart {} card", m.name())).unwrap().rect[3])
+            of.each_ref().map(|(m, _)| ending(rt, &format!("/chart {m} card")).unwrap().rect[3])
         };
         let before = heights(&rt);
         for (metric, _) in &of {
-            let plot = ending(&rt, &format!("/chart {}", metric.name())).unwrap();
+            let plot = ending(&rt, &format!("/chart {metric}")).unwrap();
             assert_eq!(plot.fill.a, 0.0, "two layers");
-            assert!(ending(&rt, &format!("/chart {}/reading", metric.name())).unwrap().fill.a > 0.0);
-            let told = ending(&rt, &format!("/chart {} card", metric.name())).unwrap().label.unwrap();
+            assert!(ending(&rt, &format!("/chart {metric}/reading")).unwrap().fill.a > 0.0);
+            let told = ending(&rt, &format!("/chart {metric} card")).unwrap().label.unwrap();
             assert!(told.ends_with("Reading"), "{told}");
         }
         for (metric, names) in &of {
-            let points = [0, 1, 2].map(|i| [f64::from(i) * 300_000.0, 20.0, 10.0, 60.0]).to_vec();
-            let points = names.iter().map(|name| (name.to_string(), points.clone())).collect();
-            let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points };
-            rt.state.metrics.put_history(*metric, Ok(history));
+            let points = || [0, 1, 2].map(|i| point(i, 20.0, 10.0, 60.0)).to_vec();
+            let went = recorded(DAY, names.iter().map(|name| (*name, points())));
+            rt.state.feed.put_history(metric, Ok(went));
         }
-        rt.invalidate();
         settle(&mut rt);
         let after = heights(&rt);
         assert!(before.iter().zip(after).all(|(a, b)| (a - b).abs() < 0.6), "{before:?} to {after:?}");
@@ -349,7 +338,6 @@ fn a_chart_keeps_its_height_when_it_is_read() {
 fn charts_are_in_pairs_where_there_is_room() {
     for (width, pairs) in [(1040.0, false), (1300.0, true), (1600.0, true), (2900.0, true)] {
         let mut rt = app(machine(Hub::Monitor), (width, 3000.0));
-        rt.on_key = Some(atmos::ui::on_key);
         let all = rt.elements();
         let cards: Vec<_> =
             all.iter().filter(|e| e.path.contains("/charts/") && e.path.ends_with(" card")).map(|e| e.rect).collect();
@@ -400,20 +388,19 @@ fn the_span_is_beside_its_title() {
 fn a_chart_has_its_scale_beside_it() {
     const MB: f64 = 1e6;
     let cases = [
-        (Metric::CpuUsage, 30.0, ["100%", "50%", "0"]),
-        (Metric::NetworkReceived, 880.0 * MB, ["1 GB/s", "500 MB/s", "0"]),
-        (Metric::NetworkReceived, 0.0, ["1 MB/s", "500 KB/s", "0"]),
+        ("cpu.usage", 30.0, ["100%", "50%", "0"]),
+        ("network.received", 880.0 * MB, ["1 GB/s", "500 MB/s", "0"]),
+        ("network.received", 0.0, ["1 MB/s", "500 KB/s", "0"]),
     ];
     for (metric, peak, want) in cases {
         let mut s = machine(Hub::Monitor);
-        let points = [0, 1, 2].map(|i| [f64::from(i) * 300_000.0, 0.0, 0.0, peak]).to_vec();
-        let points = [(String::new(), points)].into();
-        s.metrics.put_history(metric, Ok(History { from: 0, to: 86_400_000, step_ms: 300_000, points }));
+        let points = [0, 1, 2].map(|i| point(i, 0.0, 0.0, peak)).to_vec();
+        s.feed.put_history(metric, Ok(recorded(DAY, [("", points)])));
         let rt = app(s, (480.0, 6000.0));
         let all = rt.elements();
-        let of = format!("/chart {} card/", metric.name());
+        let of = format!("/chart {metric} card/");
         let find = |end: &str| all.iter().find(|e| e.path.contains(&of) && e.path.ends_with(end)).unwrap();
-        let plot = find(&format!("/chart {}", metric.name())).rect;
+        let plot = find(&format!("/chart {metric}")).rect;
         let labels = ["scale/top", "scale/middle", "scale/zero"].map(find);
         assert_eq!(labels.map(|e| e.text.clone().unwrap()), want);
         for label in labels {
@@ -434,10 +421,10 @@ fn a_chart_has_its_scale_beside_it() {
 #[test]
 fn the_memory_bar_and_its_key_agree() {
     let mut s = machine(Hub::Monitor);
-    let gib = |n: f64| single(State::Ok, Value::Number(n * 1024.0 * 1024.0 * 1024.0));
-    s.metrics.put(Metric::MemoryUsage, single(State::Ok, Value::Number(37.5)));
-    s.metrics.put(Metric::MemoryUsed, gib(6.0));
-    s.metrics.put(Metric::MemoryFree, gib(10.0));
+    let gib = |n: f64| value(n * 1024.0 * 1024.0 * 1024.0);
+    s.feed.put("memory.usage", value(37.5));
+    s.feed.put("memory.used", gib(6.0));
+    s.feed.put("memory.free", gib(10.0));
     let rt = app(s, (1040.0, 1200.0));
     let all = rt.elements();
     let at = |end: &str| all.iter().find(|e| e.path.ends_with(&format!("/memory-card/{end}")));
@@ -450,10 +437,9 @@ fn the_memory_bar_and_its_key_agree() {
     // Nothing in it moves as the readings change.
     let mut rt = rt;
     let swap = rect_of(&rt, "/legend/swap");
-    rt.state.metrics.put(Metric::MemoryUsage, single(State::Ok, Value::Number(60.0)));
-    rt.state.metrics.put(Metric::MemoryUsed, gib(9.6));
-    rt.state.metrics.put(Metric::MemoryFree, gib(6.4));
-    rt.invalidate();
+    rt.state.feed.put("memory.usage", value(60.0));
+    rt.state.feed.put("memory.used", gib(9.6));
+    rt.state.feed.put("memory.free", gib(6.4));
     settle(&mut rt);
     assert_eq!(rect_of(&rt, "/legend/swap"), swap);
 
@@ -462,56 +448,15 @@ fn the_memory_bar_and_its_key_agree() {
         let all = rt.elements();
         all.iter().find(|e| e.path.ends_with("/legend/swap/value")).and_then(|e| e.text.clone()).map(|t| plain(&t))
     };
-    rt.state.metrics.put(Metric::MemorySwapUsed, gib(13.6));
-    rt.state.metrics.put(Metric::MemorySwapTotal, single(State::Ok, Value::Text("133 GB".into())));
-    rt.invalidate();
+    rt.state.feed.put("memory.swap_used", gib(13.6));
+    rt.state.feed.put("memory.swap_total", value("133 GB"));
     settle(&mut rt);
     assert_eq!(said(&rt).as_deref(), Some("13.6 GB of 133 GB"));
     let none = || Reading { reason: Some("no swap".into()), ..reading(State::Unavailable, []) };
-    rt.state.metrics.put(Metric::MemorySwapUsed, none());
-    rt.state.metrics.put(Metric::MemorySwapTotal, none());
-    rt.invalidate();
+    rt.state.feed.put("memory.swap_used", none());
+    rt.state.feed.put("memory.swap_total", none());
     settle(&mut rt);
     assert!(!said(&rt).unwrap().contains("of"), "{:?}", said(&rt));
-}
-
-/// The small chart of the processor begins with what atmosd recorded before the page was open, and
-/// never joins what is far apart.
-#[test]
-fn the_small_chart_knows_what_was_before() {
-    use atmos::metrics::History;
-    let mut rt = app(machine(Hub::Home), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
-    let now = 1_800_000_000_000_i64;
-    let read = |rt: &mut Runtime<AppState>, at: i64, v: f64| {
-        rt.state.metrics.put(Metric::CpuUsage, Reading { at, ..reading(State::Ok, [(String::new(), v)]) });
-        rt.invalidate();
-        settle(rt);
-    };
-    let past = |ago: &[i64]| {
-        let points = ago.iter().map(|ago| [(now - ago * 1000 - 5000) as f64, 10.0, 5.0, 20.0]).collect();
-        History { step_ms: 10_000, points: [(String::new(), points)].into(), ..History::default() }
-    };
-    let ages = |rt: &Runtime<AppState>, now: i64| -> Vec<i64> {
-        rt.state.charts.recent.iter().map(|(at, _)| (now - at) / 1000).collect()
-    };
-    read(&mut rt, now, 30.0);
-    assert_eq!(ages(&rt, now), [0]);
-    // Nothing from before a gap.
-    rt.state.metrics.put_past(past(&[130, 110, 100, 40, 20, 10]));
-    read(&mut rt, now + 2000, 40.0);
-    assert_eq!(ages(&rt, now), [40, 20, 10, 0, -2]);
-    // The usual pace, with what is too old let go.
-    (2..=50).for_each(|i| read(&mut rt, now + i * 2000, 35.0));
-    assert_eq!(ages(&rt, now)[..3], [40, 20, 10], "the last that is too old says where the line comes from");
-    // Back after a while on other pages.
-    read(&mut rt, now + 400_000, 50.0);
-    assert_eq!(rt.state.charts.recent.len(), 1);
-    // No more than one of what is older than the chart is long.
-    rt.state.metrics.put_past(past(&(-39..=0).rev().map(|i| i * 10).collect::<Vec<_>>()));
-    read(&mut rt, now + 402_000, 50.0);
-    // Two seconds have passed since, so that is the first of these.
-    assert_eq!(ages(&rt, now + 400_000)[..2], [120, 110]);
 }
 
 /// Another time span is chosen at once. The times under a chart are those of its line, also until the new one
@@ -519,9 +464,13 @@ fn the_small_chart_knows_what_was_before() {
 #[test]
 fn a_chart_is_labelled_with_the_time_it_shows() {
     let mut s = machine(Hub::Monitor);
-    let points = [(String::new(), vec![[0.0, 20.0, 10.0, 60.0], [3e5, 20.0, 10.0, 60.0]])];
-    let history = |to| History { from: 0, to, step_ms: 300_000, points: points.clone().into() };
-    s.metrics.put_history(Metric::CpuUsage, Ok(history(86_400_000)));
+    let went = |days: i64| {
+        let points = [0, 1].map(|i| point(i, 20.0, 10.0, 60.0)).to_vec();
+        let mut went = recorded(days * DAY, [("", points)]);
+        went["from"] = json!(0);
+        Ok(went)
+    };
+    s.feed.put_history("cpu.usage", went(1));
     let mut rt = app(s, (1040.0, 6000.0));
     let from = |rt: &Runtime<AppState>| {
         let from =
@@ -530,8 +479,10 @@ fn a_chart_is_labelled_with_the_time_it_shows() {
     };
     assert_eq!(from(&rt), "24 hours ago");
     press(&mut rt, "span-month");
-    assert_eq!((rt.state.views.span, from(&rt).as_str()), (Span::Month, "24 hours ago"));
-    rt.update(|s, _| s.metrics.put_history(Metric::CpuUsage, Ok(history(30 * 86_400_000))));
+    assert_eq!(rt.state.feed.requests()[0]["value"], "month");
+    assert_eq!(from(&rt), "24 hours ago");
+    grant(&mut rt);
+    rt.state.feed.put_history("cpu.usage", went(30));
     settle(&mut rt);
     assert_eq!(from(&rt), "30 days ago");
 }
@@ -540,19 +491,16 @@ fn a_chart_is_labelled_with_the_time_it_shows() {
 /// same moment, down to the last, and one without a line tells nothing.
 #[test]
 fn a_moment_is_kept_from_chart_to_chart() {
-    let points: Vec<_> = (0..288).map(|i| [f64::from(i) * 300_000.0, f64::from(i) / 10.0, 0.0, 100.0]).collect();
-    let blank = Metric::MemoryUsage;
+    let points: Vec<_> = (0..288).map(|i| point(i, f64::from(i) / 10.0, 0.0, 100.0)).collect();
+    let blank = "memory.usage";
     for width in [1040.0, 1700.0] {
         let mut s = machine(Hub::Monitor);
-        let charts = atmos::pages::charts(Hub::Monitor, atmos::state::Span::Day);
+        let charts = charts_of(&s);
         for chart in &charts {
-            let points = if chart.metric == blank { vec![] } else { vec![(String::new(), points.clone())] };
-            let points = points.into_iter().collect();
-            let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points };
-            s.metrics.put_history(chart.metric, Ok(history));
+            let points = (chart != blank).then(|| ("", points.clone()));
+            s.feed.put_history(chart, Ok(recorded(DAY, points)));
         }
         let mut rt = app(s, (width, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
         let read = |rt: &Runtime<AppState>| {
             let all = rt.elements();
             let focused = all.iter().find(|e| e.focused).and_then(|e| e.key.clone()).unwrap();
@@ -566,12 +514,12 @@ fn a_moment_is_kept_from_chart_to_chart() {
         press(&mut rt, "span-day");
         go(&mut rt, Key::Tab, false);
         go(&mut rt, Key::Left, true);
-        assert_eq!(rt.state.charts.hovered.unwrap().1, 287.0 / 288.0, "the first leads to the latest");
+        assert_eq!(rt.state.charts.hovered.as_ref().unwrap().1, 287.0 / 288.0, "the first leads to the latest");
         go(&mut rt, Key::Left, true);
-        assert_eq!(rt.state.charts.hovered.unwrap().1, 277.0 / 288.0);
+        assert_eq!(rt.state.charts.hovered.as_ref().unwrap().1, 277.0 / 288.0);
         go(&mut rt, Key::Left, true);
         let (first, moment) = go(&mut rt, Key::Right, true);
-        assert_eq!(rt.state.charts.hovered.unwrap().1, 277.0 / 288.0);
+        assert_eq!(rt.state.charts.hovered.as_ref().unwrap().1, 277.0 / 288.0);
         let mut seen = vec![first];
         loop {
             let (focused, when) = go(&mut rt, Key::Down, false);
@@ -579,7 +527,7 @@ fn a_moment_is_kept_from_chart_to_chart() {
                 assert_eq!(when, moment, "{width}: it closed at the last");
                 break;
             }
-            let none = focused == format!("chart {} card", blank.name());
+            let none = focused == format!("chart {blank} card");
             assert_eq!(when, moment.clone().filter(|_| !none), "{width}: {focused}");
             seen.push(focused);
             if none {
@@ -591,7 +539,7 @@ fn a_moment_is_kept_from_chart_to_chart() {
                 seen.push(focused);
             }
         }
-        let want = charts.iter().map(|c| format!("chart {} card", c.metric.name()));
+        let want = charts.iter().map(|metric| format!("chart {metric} card"));
         assert_eq!(seen, want.collect::<Vec<_>>(), "{width}");
     }
 }

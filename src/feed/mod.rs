@@ -14,23 +14,22 @@ mod questions;
 mod requests;
 mod searching;
 mod service;
-#[cfg(test)]
-mod tests;
 mod turning;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
-pub use crate::link::{Chosen, Done, Lost, Refusal};
+pub use crate::link::{Chosen, Done, Fetched, JOBS, Lost, News, Peer, QUESTIONS, Refusal, heard};
 pub use drawn::Drawn;
 pub use page::{Item, Page, Section, Spot};
 pub use pictures::Picture;
 pub use requests::{Finished, Work};
 pub use turning::Turn;
 
-use crate::link::{self, Link, News};
-use atmos_metrics::Hub;
-use atmos_metrics::view::{Call, Found, Frame, Plot, Sought};
+use crate::link;
+use atmos_protocol::Hub;
+use atmos_protocol::view::{Call, Found, Frame, Plot, Sought};
 use pictures::Pictures;
 use questions::Questions;
 use requests::Job;
@@ -53,7 +52,7 @@ pub struct Feed {
     sought: BTreeMap<String, Sought>,
     seeking: BTreeMap<String, String>,
     questions: Questions,
-    /// The charts of the open page, by what they are of.
+    /// The charts that were told last, by what they are of.
     charts: BTreeMap<String, Plot>,
     /// Drawing the page is what asks for them.
     pictures: RefCell<Pictures>,
@@ -78,13 +77,18 @@ pub struct Feed {
     lost: Option<Lost>,
     /// Whether somebody had atmosd start again, and it isn't back yet.
     restarting: bool,
-    link: Option<Link>,
+    peer: Option<Box<dyn Peer>>,
 }
 
 impl Feed {
     /// The open page, or None while nothing of it is known.
     pub fn page(&self) -> Option<&Page> {
         self.pages.get(&self.open)
+    }
+
+    /// All items of the open page, in their order.
+    pub fn items(&self) -> impl Iterator<Item = &Rc<Item>> {
+        self.page().into_iter().flat_map(Page::items)
     }
 
     /// What is around the pages.
@@ -98,11 +102,10 @@ impl Feed {
             had.leave();
         }
         self.open = page;
-        self.charts.clear();
         (self.sought, self.seeking) = Default::default();
         self.pictures.get_mut().turn_to(page);
-        if let Some(link) = &self.link {
-            link.show(page);
+        if let Some(peer) = &self.peer {
+            peer.show(page);
         }
     }
 
@@ -116,11 +119,17 @@ impl Feed {
         self.awaited
     }
 
+    /// Takes in what has arrived before anybody looks for it. Whoever does next is told of it.
+    pub fn catch_up(&mut self) {
+        let news = self.receive();
+        self.given |= news;
+    }
+
     /// Takes in what has arrived. True when the window is to be drawn for it.
     pub fn receive(&mut self) -> bool {
-        let news = self.link.as_ref().map(Link::take).unwrap_or_default();
+        let news = self.peer.as_ref().map(|peer| peer.take()).unwrap_or_default();
         let (mut changed, mut drawn) = (std::mem::take(&mut self.given), false);
-        self.awaited = false;
+        self.awaited &= changed;
         for item in news {
             // Pictures only add to what is drawn.
             let new = if matches!(item, News::Pictures(_)) { &mut drawn } else { &mut changed };
@@ -141,11 +150,11 @@ impl Feed {
             }
             News::Charts(all) => self.charts = all.into_iter().map(|chart| (chart.metric.clone(), chart)).collect(),
             News::Frame(frame) => {
-                self.frame = frame;
+                self.frame = *frame;
                 (self.known, self.heard) = (true, true);
                 self.forget_turned();
             }
-            News::Found(found) => self.found = found,
+            News::Found(found) => self.found = *found,
             News::Sought(sought) => return self.hear_sought(sought),
             News::Told(id, answer) => return self.told(id, &answer),
             News::LastWindow(text) => {

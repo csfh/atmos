@@ -1,7 +1,6 @@
 //! Networks, drives and other devices.
 
-use crate::{app, asked, machine, press, reading, settle, single, texts};
-use atmos::metrics::{Done, Metric, State, Value};
+use crate::{Atmosd, Done, State, app, asked, machine, press, reading, settle, texts, value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -22,7 +21,7 @@ fn connections_are_the_ones_that_matter() {
     ];
     let mut s = machine(Hub::Network);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::NetworkInterfaces, serde_json::from_value(table).unwrap());
+    s.feed.put("network.interfaces", serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 4000.0)));
     let at = |said: &str| all.iter().position(|t| t == said).unwrap_or_else(|| panic!("{said}: {all:?}"));
     assert!(at("Ethernet · enp1s0") < at("Docker network · br-18b85740fde2"));
@@ -68,22 +67,21 @@ fn a_stick_is_ejected() {
     let toast = |rt: &Runtime<AppState>| rt.elements().iter().any(|e| e.path.contains("/toast-"));
     let start = || {
         let mut rt = app(machine(Hub::Disks), (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
-        rt.state.metrics.unsent.clear();
+        rt.state.feed.requests().clear();
         press(&mut rt, EJECT);
-        assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "disks.eject", "value": {"device": "sdc"}}));
+        assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "disks.eject", "value": {"device": "sdc"}}));
         rt
     };
     let reply = |rt: &mut Runtime<AppState>, reply: Result<Done, String>| {
         let id = 1_000_000;
-        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, reply.clone().map_err(Into::into)));
+        (id..id + 3).for_each(|id| rt.state.feed.answer(id, reply.clone().map_err(Into::into)));
         rt.invalidate();
         settle(rt);
     };
     let without = |rt: &mut Runtime<AppState>| {
-        let mut drives = rt.state.metrics.get(Metric::DisksDrives).clone();
+        let mut drives = rt.state.feed.reading("disks.drives").clone();
         drives.rows.retain(|row| row["device"] != "sdc");
-        rt.state.metrics.put(Metric::DisksDrives, drives);
+        rt.state.feed.put("disks.drives", drives);
         rt.invalidate();
         settle(rt);
     };
@@ -91,8 +89,9 @@ fn a_stick_is_ejected() {
 
     let good = "You can take out Ultra now.";
     let mut rt = start();
-    reply(&mut rt, Ok(good.into()));
+    // atmosd reads the drives again before it answers.
     without(&mut rt);
+    reply(&mut rt, Ok(good.into()));
     assert!(toast(&rt) && texts(&rt).contains(&good.into()), "{:?}", texts(&rt));
     assert!(rt.find("toast-show").is_none(), "this is its page");
 
@@ -107,7 +106,7 @@ fn a_stick_is_ejected() {
 #[test]
 fn no_firmware_updates_says_nothing_about_the_devices() {
     let mut s = machine(Hub::Drivers);
-    s.metrics.put(Metric::DriversFirmware, reading(State::Ok, []));
+    s.feed.put("drivers.firmware", reading(State::Ok, []));
     let all = texts(&app(s, (1040.0, 900.0)));
     assert!(all.contains(&"No firmware updates available".into()), "{all:?}");
     let all = texts(&app(machine(Hub::Drivers), (1040.0, 900.0)));
@@ -131,15 +130,15 @@ fn the_address_stands_above_the_adapters() {
 fn the_trash_is_emptied_after_a_question() {
     for (takes, button) in [("27.4 GB", true), ("Empty", false)] {
         let mut s = machine(Hub::Disks);
-        s.metrics.put(Metric::DisksTrash, single(State::Ok, Value::Text(takes.into())));
+        s.feed.put("disks.trash", value(takes));
         let mut rt = app(s, (560.0, 1400.0));
         assert!(texts(&rt).contains(&takes.into()), "{takes}: {:?}", texts(&rt));
-        assert_eq!(rt.find("disks.empty_trash button").is_some(), button, "{takes}");
+        assert_eq!(rt.find("disks.trash button 0").is_some(), button, "{takes}");
         if button {
-            press(&mut rt, "disks.empty_trash button");
-            assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
+            press(&mut rt, "disks.trash button 0");
+            assert!(rt.state.feed.requests().is_empty(), "it asks first");
             press(&mut rt, "dialog-accept");
-            assert_eq!(asked(&mut rt)["key"], "disks.empty_trash");
+            assert_eq!(asked(&rt)["key"], "disks.empty_trash");
         }
     }
 }

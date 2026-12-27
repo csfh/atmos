@@ -29,7 +29,7 @@ mod visits;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 
 pub use appearance::{Look, WALLPAPERS};
 pub use arrival::{Arrival, Followed, Landing, Ringed};

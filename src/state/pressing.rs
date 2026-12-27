@@ -1,6 +1,6 @@
 //! What pressing a button does, and asking for a change.
 
-use atmos_metrics::view::{Button, Call, Stage, Switch, Trial};
+use atmos_protocol::view::{Button, Call, Stage, Switch, Trial};
 use rune::Tx;
 
 use super::AppState;
@@ -46,11 +46,11 @@ impl AppState {
         self.copied = Some((own.into(), None));
     }
 
-    /// Flips a switch, which may have to be asked about first.
+    /// Flips a switch. Turning it off may have to be asked about first.
     pub fn flip(&mut self, switch: &Switch) {
         let (on, turns) = self.feed.flipped(switch);
         let turns = turns.clone();
-        match switch.asks.as_ref().filter(|_| on == switch.on) {
+        match switch.asks.as_ref().filter(|_| on) {
             Some(asks) => self.ask(asks, &turns),
             None => self.run(&turns),
         }

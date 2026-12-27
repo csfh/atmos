@@ -1,10 +1,10 @@
 //! What the memory is used for.
 
-use atmos_metrics::view::{InMemory, Part};
+use atmos_protocol::view::{InMemory, Part};
 use rune::tok::space;
 use rune::{El, el, row, text};
 
-use super::{line, told};
+use super::{UNKNOWN, line, told};
 use crate::theme::type_;
 use crate::ui::kit::{LIVE, Ui, card, stepped};
 
@@ -32,7 +32,7 @@ fn entry(u: &Ui, of: &Part, used: f32) -> El {
     // As wide with every reading, so that nothing beside it moves, and a narrow card has no line more with a large one.
     let widest = if color.is_some() { "88.8 GB" } else { "888.8 GB of 888.8 GB" };
     let widest = rune::text::advance(widest, type_::VALUE).ceil();
-    let value = line(p, "value", told(&of.value), type_::VALUE, p.t.text, widest).min_w(widest);
+    let value = line(p, "value", told(u, &of.value, UNKNOWN), type_::VALUE, p.t.text, widest).min_w(widest);
     row()
         .key(&*of.kind)
         .gap(6.0)

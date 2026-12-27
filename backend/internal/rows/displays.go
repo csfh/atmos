@@ -55,7 +55,8 @@ func display(m machine.Machine, r metric.Row, light bool) view.Entry {
 		return entry
 	}
 	if light {
-		entry.Slide = brightness(m, name, title)
+		// Two of the same make are told apart in what it is called.
+		entry.Slide = brightness(m, name, cmp.Or(r.Text("called"), title))
 	}
 	set := func(action string) view.Call { return view.Run(action, view.Args{"display": name}, name) }
 	list := func(column string) []metric.Option {
@@ -72,7 +73,7 @@ func display(m machine.Machine, r metric.Row, light bool) view.Entry {
 }
 
 // brightness is the slider of a screen's brightness, which is where it is reported.
-func brightness(m machine.Machine, name, title string) *view.Slide {
+func brightness(m machine.Machine, name, called string) *view.Slide {
 	var now *float64
 	for _, r := range m.Rows("displays.light") {
 		if r.Text("name") == name {
@@ -81,7 +82,7 @@ func brightness(m machine.Machine, name, title string) *view.Slide {
 		}
 	}
 	return &view.Slide{
-		Label: "Brightness", Name: "Brightness of " + title, Value: now, None: "Not reported by this display",
+		Label: "Brightness", Name: "Brightness of " + called, Value: now, None: "Not reported by this display",
 		Scale: scale("displays.brightness"),
 		Does:  view.Run("displays.set_brightness", view.Args{"display": name}, name), Into: "brightness",
 	}

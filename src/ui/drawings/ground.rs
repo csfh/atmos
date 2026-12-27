@@ -1,6 +1,6 @@
 //! The ground on which the displays are drawn, and moved.
 
-use atmos_metrics::view::{Ground, Placed};
+use atmos_protocol::view::{Ground, Placed};
 use rune::tok::{motion, space};
 use rune::{Cursor, Drag, El, Key, KeyEvent, Mods, Phase, col, el, row, text};
 

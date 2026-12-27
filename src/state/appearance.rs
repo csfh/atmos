@@ -1,6 +1,6 @@
 //! How the window looks, to go with the desktop.
 
-use atmos_metrics::view::Call;
+use atmos_protocol::view::Call;
 
 use super::AppState;
 use crate::feed::Drawn;
@@ -47,7 +47,7 @@ impl AppState {
     }
 
     fn drawn(&self) -> impl Iterator<Item = &Drawn> {
-        self.feed.page().into_iter().flat_map(|page| page.items()).map(|item| &item.drawn)
+        self.feed.items().map(|item| &item.drawn)
     }
 
     /// Keeps the cards of the themes where they are if this change picks another one.

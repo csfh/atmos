@@ -3,9 +3,9 @@
 use serde_json::{Value as Json, json};
 
 use super::Feed;
-use super::page::thing;
+use super::page::{Spot, thing};
 use crate::link::{self, Done, Refusal};
-use atmos_metrics::view::{Call, Outcome, Place};
+use atmos_protocol::view::{Call, Outcome, Place};
 
 /// Why something wasn't even asked for. It is as true once atmosd is back.
 pub(super) const UNSENT: &str = "The Atmos service was not connected.";
@@ -15,7 +15,7 @@ pub(super) const UNSENT: &str = "The Atmos service was not connected.";
 pub enum Work {
     Busy,
     /// With what there is to say of it, which may be nothing.
-    Done(Outcome),
+    Done(Box<Outcome>),
     /// Why, and which of the things that were given is wrong, if one is.
     Failed(String, Option<String>),
 }
@@ -67,7 +67,7 @@ impl Feed {
 
     /// Whether it went off.
     pub(super) fn send(&self, body: &Json) -> bool {
-        self.link.as_ref().is_some_and(|link| link.send(body))
+        self.peer.as_ref().is_some_and(|peer| peer.send(body))
     }
 
     pub(super) fn start(&mut self, call: &Call) {
@@ -89,7 +89,7 @@ impl Feed {
     /// Where on the open page something is asked for, and what that is called.
     fn asked_at(&self, key: &str) -> (Place, String) {
         let found = self.page().and_then(|page| page.telling(key));
-        let of = found.as_ref().map_or_else(|| self.open.label().into(), |spot| spot.name());
+        let of = found.as_ref().map_or_else(|| self.open.label().into(), Spot::name);
         let mut at = found.map(|spot| spot.place()).unwrap_or_default();
         at.page = self.open.slug().into();
         (at, of)
@@ -175,5 +175,68 @@ impl Feed {
             self.answer(id, Err(unknown.into()));
         }
         !unanswered.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::link::JOBS;
+
+    /// A feed that has asked for these.
+    fn asked(calls: &[Call]) -> Feed {
+        let mut feed = Feed::default();
+        for (id, call) in (JOBS + 1..).zip(calls) {
+            feed.work.insert(call.key.clone(), Work::Busy);
+            feed.jobs.insert(id, Job { call: call.clone(), at: Place::default(), of: String::new() });
+        }
+        feed
+    }
+
+    fn call(name: &str) -> Call {
+        Call { op: "metrics.set".into(), name: name.into(), key: name.into(), ..Call::default() }
+    }
+
+    #[test]
+    fn nothing_is_asked_of_nobody() {
+        let mut feed = Feed::default();
+        feed.run(&call("audio.muted"));
+        assert_eq!(feed.work("audio.muted"), Some(&Work::Failed(UNSENT.into(), None)));
+    }
+
+    #[test]
+    fn of_several_changes_the_last_one_counts() {
+        let mut feed = asked(&[call("audio.volume"), call("audio.volume")]);
+        feed.answer(JOBS + 1, Err("No.".into()));
+        assert!(feed.is_busy("audio.volume") && feed.finished().is_empty());
+        feed.answer(JOBS + 2, Ok(Done::default()));
+        assert_eq!(feed.work("audio.volume"), Some(&Work::Done(Box::default())));
+        assert_eq!(feed.finished().len(), 1);
+
+        // Those that undo the last change have no name, and each undoes another one.
+        let undo = || Call { op: "changes.undo".into(), key: "changes.undo".into(), ..Call::default() };
+        let mut feed = asked(&[undo(), undo()]);
+        feed.answer(JOBS + 1, Ok(Done::default()));
+        feed.answer(JOBS + 2, Ok(Done::default()));
+        assert_eq!(feed.finished().len(), 2);
+    }
+
+    /// Who closes the prompt for the password knows that nothing was done.
+    #[test]
+    fn what_was_called_off_is_not_told() {
+        let mut feed = asked(&[call("security.firewall")]);
+        feed.dismissed(JOBS + 1);
+        assert_eq!(feed.finished().len(), 0);
+        assert_eq!(feed.work("security.firewall"), None);
+    }
+
+    #[test]
+    fn what_was_not_answered_may_not_have_happened() {
+        let mut feed = asked(&[call("audio.volume"), call("audio.muted")]);
+        assert!(feed.dropped());
+        for name in ["audio.volume", "audio.muted"] {
+            assert!(feed.work(name).and_then(Work::trouble).is_some_and(|why| why.contains("may not have happened")));
+        }
+        assert!(!feed.dropped(), "there is nothing left to answer");
     }
 }

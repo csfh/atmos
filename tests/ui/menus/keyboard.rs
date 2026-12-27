@@ -1,8 +1,9 @@
 //! Choosing from the keyboard.
 
 use super::choices;
-use crate::{app, asked, focused, focused_key, key, live, machine, press, settle, single};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{
+    Atmosd, Reading, an_option, app, asked, focused, focused_key, key, machine, press, settle, showing, value,
+};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -15,8 +16,8 @@ fn choices_are_entered_at_the_chosen_one() {
     let mut rt = app(machine(Hub::Appearance), (1040.0, 1600.0));
     let focus = |rt: &Runtime<AppState>| focused(rt).map(|e| e.path).unwrap_or_default();
     press(&mut rt, "accent-green");
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
-    asked(&mut rt);
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
+    asked(&rt);
     press(&mut rt, "nav-appearance");
     let mut stops = Vec::new();
     for _ in 0..80 {
@@ -26,7 +27,7 @@ fn choices_are_entered_at_the_chosen_one() {
         if at.ends_with("/theme-tokyo-night") {
             key(&mut rt, Key::Right);
             assert!(focus(&rt).ends_with("/theme-catppuccin-latte"));
-            assert!(rt.state.metrics.unsent.iter().all(|sent| sent["key"] != "appearance.theme"), "it was applied");
+            assert!(rt.state.feed.requests().iter().all(|sent| sent["key"] != "appearance.theme"), "it was applied");
             key(&mut rt, Key::Left);
         }
     }
@@ -62,28 +63,26 @@ fn a_short_menu_is_worked_from_the_keyboard() {
         key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert!(rt.state.overlay.is_none(), "{keys:?} choose nothing");
-        assert_eq!(asked(&mut rt)["value"], want, "{keys:?}");
+        assert_eq!(asked(&rt)["value"], want, "{keys:?}");
     }
 }
 
 /// The control of a setting stays the same when what the machine offers for it changes.
 #[test]
 fn a_choice_keeps_its_control() {
-    use atmos::metrics::{Kind, Offered};
     for (hub, metric) in [
-        (Hub::Sound, Metric::AudioOutput),
-        (Hub::Sound, Metric::AudioInput),
-        (Hub::System, Metric::SystemTimezone),
-        (Hub::Network, Metric::NetworkDns),
-        (Hub::Appearance, Metric::AppearanceFont),
+        (Hub::Sound, "audio.output"),
+        (Hub::Sound, "audio.input"),
+        (Hub::System, "system.timezone"),
+        (Hub::Network, "network.dns"),
+        (Hub::Appearance, "appearance.font"),
     ] {
-        assert!(metric.kind() == Kind::Choice && metric.options().is_none(), "{metric:?}");
         for count in [1, 2, 4, 5, 20] {
             let mut s = machine(hub);
-            let options = (0..count).map(|i| Offered::new(format!("o{i}"), format!("One {i}"))).collect();
-            s.metrics.put(metric, Reading { options, ..single(State::Ok, Value::Text("o0".into())) });
+            let options = (0..count).map(|i| an_option(format!("o{i}"), format!("One {i}"))).collect();
+            s.feed.put(metric, Reading { options, ..value("o0") });
             let rt = app(s, (1040.0, 2400.0));
-            let menu = rt.elements().iter().any(|e| e.key.as_deref() == Some(&format!("{}-trigger", metric.name())));
+            let menu = rt.elements().iter().any(|e| e.key.as_deref() == Some(&format!("{metric}-trigger")));
             assert!(menu, "{metric:?} with {count} options is no menu");
         }
     }
@@ -99,7 +98,6 @@ fn the_first_arrow_moves_in_a_menu() {
     let trigger = "list displays.connected eDP-1 Scale-trigger";
     let open = || {
         let mut rt = app(machine(Hub::Displays), (1040.0, 1200.0));
-        rt.on_key = Some(atmos::ui::on_key);
         press(&mut rt, trigger);
         rt
     };
@@ -116,12 +114,12 @@ fn the_first_arrow_moves_in_a_menu() {
         assert_eq!(at(&rt), format!("option-{to}"), "{arrow:?}");
         assert!(!lit(&rt).contains(&"option-1.57".into()), "{arrow:?}: two are lit");
         key(&mut rt, Key::Enter);
-        assert_eq!(asked(&mut rt)["value"]["scale"], json!(to));
+        assert_eq!(asked(&rt)["value"]["scale"], json!(to));
     }
     // Enter keeps what is chosen, and closes the menu.
     let mut rt = open();
     key(&mut rt, Key::Enter);
-    assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty());
 
     // The pointer takes the highlight along, and the arrows go on from there.
     let mut rt = open();
@@ -144,7 +142,6 @@ fn a_menu_opens_with_the_arrows() {
             [(Hub::Home, "live", "service"), (Hub::Input, "input.caps_lock-trigger", "input.caps_lock")]
         {
             let mut rt = app(machine(hub), (1040.0, 900.0));
-            rt.on_key = Some(atmos::ui::on_key);
             for _ in 0..60 {
                 if focus(&rt) == button {
                     break;
@@ -155,7 +152,7 @@ fn a_menu_opens_with_the_arrows() {
             key(&mut rt, opener.clone());
             settle(&mut rt);
             assert!(matches!(&rt.state.overlay, Some(Overlay::Menu(of)) if of == menu), "{button} with {opener:?}");
-            assert!(rt.state.metrics.unsent.is_empty(), "{button} with {opener:?} chose something");
+            assert!(rt.state.feed.requests().is_empty(), "{button} with {opener:?} chose something");
             key(&mut rt, Key::Escape);
             settle(&mut rt);
             assert_eq!(focus(&rt), button);
@@ -163,7 +160,6 @@ fn a_menu_opens_with_the_arrows() {
     }
 
     let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "live");
     for (typed, line) in
         [(Key::Text("r".into()), "service-restart"), (Key::Right, "service-restart"), (Key::Up, "service-collect")]
@@ -178,20 +174,19 @@ fn a_menu_opens_with_the_arrows() {
 /// last, and one step takes all of it back.
 #[test]
 fn choices_that_are_gone_through_are_one_change() {
-    let sent = |rt: &mut Runtime<AppState>, metric: Metric| -> Vec<String> {
-        let all = std::mem::take(&mut rt.state.metrics.unsent);
-        all.iter().filter(|a| a["key"] == metric.name()).map(|a| a["value"].as_str().unwrap().into()).collect()
+    let sent = |rt: &mut Runtime<AppState>, metric: &str| -> Vec<String> {
+        let all = std::mem::take(&mut *rt.state.feed.requests());
+        all.iter().filter(|a| a["key"] == metric).map(|a| a["value"].as_str().unwrap().into()).collect()
     };
     let rest = |rt: &mut Runtime<AppState>| (0..30).for_each(|_| _ = rt.frame(1.0 / 60.0));
     for (hub, metric, first, by) in [
-        (Hub::Appearance, Metric::AppearanceAccent, "accent-blue", ["teal", "green", "yellow", "orange"]),
-        (Hub::Input, Metric::InputAcceleration, "input.acceleration-default", ["flat", "adaptive", "default", "flat"]),
+        (Hub::Appearance, "appearance.accent", "accent-blue", ["teal", "green", "yellow", "orange"]),
+        (Hub::Input, "input.acceleration", "input.acceleration-default", ["flat", "adaptive", "default", "flat"]),
     ] {
         let start = first.rsplit('-').next().unwrap();
         let open = || {
-            let mut rt = live(machine(hub), (1040.0, 1600.0));
-            rt.state.metrics.put(metric, single(State::Ok, Value::Text(start.into())));
-            rt.invalidate();
+            let mut rt = app(machine(hub), (1040.0, 1600.0));
+            rt.state.feed.put(metric, value(start));
             settle(&mut rt);
             // What is chosen already isn't set again.
             press(&mut rt, first);
@@ -202,7 +197,7 @@ fn choices_that_are_gone_through_are_one_change() {
         let mut rt = open();
         for to in by {
             key(&mut rt, Key::Right);
-            assert_eq!(rt.state.metrics.text(metric), Some(to), "it shows at once");
+            assert_eq!(showing(&rt.state, metric), *to, "it shows at once");
             rt.frame(1.0 / 30.0);
         }
         assert_eq!(sent(&mut rt, metric), [by[0]], "the first doesn't wait");
@@ -210,7 +205,7 @@ fn choices_that_are_gone_through_are_one_change() {
         // Back at the first one, there is nothing left to set.
         let last = if by[3] == by[0] { vec![] } else { vec![by[3].to_string()] };
         assert_eq!(sent(&mut rt, metric), last);
-        assert_eq!(rt.state.metrics.text(metric), Some(by[3]));
+        assert_eq!(showing(&rt.state, metric), by[3]);
 
         // One after the other they are changes of their own.
         let mut rt = open();

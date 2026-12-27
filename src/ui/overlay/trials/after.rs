@@ -1,6 +1,6 @@
 //! Where the focus goes once a change is answered.
 
-use atmos_metrics::view::Trial;
+use atmos_protocol::view::{Pick, Trial};
 
 use super::bar_key;
 use crate::state::{AppState, page_key, row_key, safe};
@@ -20,7 +20,10 @@ fn made_with(s: &AppState, trial: &Trial) -> Option<String> {
     let spot = s.feed.page().filter(|_| made.page == s.active_hub.slug())?.at(made)?;
     let Some(row) = spot.row else { return Some(safe(&spot.item.key)) };
     let own = row_key(&spot.item.key, row);
-    Some(safe(&match row.picks.iter().find(|pick| pick.does.key == made.key) {
+    // One action can set several of them, such as the resolution of a display and its refresh rate.
+    let its = |pick: &&Pick| pick.does.key == made.key;
+    let named = row.picks.iter().filter(its).find(|pick| pick.label == made.setting);
+    Some(safe(&match named.or_else(|| row.picks.iter().find(its)) {
         Some(pick) if pick.label.is_empty() => format!("{own}-trigger"),
         Some(pick) => format!("{own} {}-trigger", pick.label),
         None => own,

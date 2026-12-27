@@ -1,6 +1,6 @@
 //! The rows of a list with their headings, and with one in place of each series.
 
-use atmos_metrics::view::Entry;
+use atmos_protocol::view::Entry;
 
 /// A row, or what stands over those that follow it.
 #[derive(Clone, Copy)]

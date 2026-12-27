@@ -1,7 +1,6 @@
 //! The volume of each program.
 
-use crate::{app, asked, machine, press, reading, rect_of, settle, spoken, texts};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, asked, machine, press, reading, rect_of, settle, spoken, texts};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::{Value as Json, json};
@@ -26,10 +25,10 @@ fn a_program_can_be_muted() {
     press(&mut rt, button);
     let call =
         |on: bool| json!({"op": "actions.run", "key": "audio.mute_program", "value": {"program": "Firefox", "on": on}});
-    assert_eq!(asked(&mut rt), call(true));
+    assert_eq!(asked(&rt), call(true));
     assert!(on(&rt, "Mute: Firefox") && texts(&rt).contains(&"80%".into()));
     press(&mut rt, button);
-    assert_eq!(asked(&mut rt), call(false));
+    assert_eq!(asked(&rt), call(false));
 }
 
 /// Each program that plays sound has a slider beside its name, which is that program's alone.
@@ -37,24 +36,27 @@ fn a_program_can_be_muted() {
 fn a_program_has_a_volume_of_its_own() {
     let playing = |rows: Json| Reading { rows: rows.as_array().unwrap().clone(), ..reading(State::Ok, []) };
     let mut s = machine(Hub::Sound);
-    s.metrics.put(Metric::AudioPrograms, playing(json!([])));
+    s.feed.put("audio.programs", playing(json!([])));
     let mut rt = app(s, (1040.0, 1200.0));
     assert!(texts(&rt).contains(&"No programs are playing sound".into()));
     let more = json!([{"name": "Firefox", "volume": 80, "muted": false, "icon": ""}, {"name": "mpv", "volume": 35, "muted": false, "icon": ""}]);
-    rt.state.metrics.put(Metric::AudioPrograms, playing(more));
-    rt.invalidate();
+    rt.state.feed.put("audio.programs", playing(more));
     settle(&mut rt);
     let left = |rt: &Runtime<AppState>, key: &str| rt.find(key).unwrap().0;
-    assert_eq!(left(&rt, "audio.volume mpv-slider"), left(&rt, "audio.volume-slider"), "in line with the machine's");
+    assert_eq!(
+        left(&rt, "audio.set_program_volume mpv-slider"),
+        left(&rt, "audio.volume-slider"),
+        "in line with the machine's"
+    );
 
-    press(&mut rt, "audio.volume mpv-slider");
-    let body = asked(&mut rt);
+    press(&mut rt, "audio.set_program_volume mpv-slider");
+    let body = asked(&rt);
     let to = body["value"]["volume"].as_f64().unwrap();
     assert_eq!(body["key"], "audio.set_program_volume");
     assert!(body["value"]["program"] == "mpv" && (45.0..=55.0).contains(&to), "{body}");
     assert!(texts(&rt).contains(&"80%".into()) && texts(&rt).contains(&format!("{to:.0}%")), "{:?}", texts(&rt));
     press(&mut rt, "list audio.programs mpv type");
-    assert!(texts(&rt).contains(&"Volume of mpv".into()), "{:?}", texts(&rt));
+    assert!(texts(&rt).contains(&"Change volume of mpv".into()), "{:?}", texts(&rt));
     press(&mut rt, "dialog-cancel");
 }
 
@@ -66,11 +68,12 @@ fn a_long_name_stays_beside_its_slider() {
     let rows = names.map(|name| json!({"name": name, "volume": 40, "muted": false, "icon": ""})).to_vec();
     for width in [1040.0, 560.0, 480.0] {
         let mut s = machine(Hub::Sound);
-        s.metrics.put(Metric::AudioPrograms, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        s.feed.put("audio.programs", Reading { rows: rows.clone(), ..reading(State::Ok, []) });
         let rt = app(s, (width, 1200.0));
         let row = |name: &str, part: &str| rect_of(&rt, &format!("/list audio.programs {name}{part}"));
         for name in names {
-            let (label, slider) = (row(name, " label"), rt.find(&format!("audio.volume {name}-slider")).unwrap());
+            let (label, slider) =
+                (row(name, " label"), rt.find(&format!("audio.set_program_volume {name}-slider")).unwrap());
             assert_eq!(row(name, "")[3], row("mpv", "")[3], "{width}: {name}");
             // It has the icon of its app in front, as in every list of apps.
             let icon = row(name, "/icon");

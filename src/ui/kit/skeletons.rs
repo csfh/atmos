@@ -1,6 +1,6 @@
 //! What stands in for something that is being read, or tells that something is being done.
 
-use atmos_metrics::view::{Item, Scale};
+use atmos_protocol::view::{Item, Scale};
 use rune::tok::{TextStyle, space};
 use rune::{El, LoopSpec, col, el, icon, row, text};
 
@@ -108,7 +108,9 @@ pub fn skeleton_items(p: Paint, key: &str, searched: bool, room: Option<Room>) -
             .h(height(i))
             .px(ROW_PAD)
             .center_y()
-            .children(room.icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)))
+            .children(
+                room.icons.then(|| skeleton(p, "icon", ICON, ICON).radius(p.corner(radius::CONTROL)).mr(ICON_GAP)),
+            )
             .child(labels)
             .child(skeleton(p, "control", 56.0, 12.0).ml(space::S3))
     };

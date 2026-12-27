@@ -1,8 +1,7 @@
 //! The programs that listen for others.
 
-use crate::{app, machine, reading, single, texts};
+use crate::{Atmosd, Reading, State, app, machine, reading, rows_of, texts, value};
 use atmos::Hub;
-use atmos::metrics::{Metric, Reading, State, Value};
 use serde_json::json;
 
 /// A port that others can reach is only a warning when no firewall is in the way, and says why.
@@ -13,14 +12,11 @@ fn an_open_port_warns_without_a_firewall() {
         let row = |id: &str, address: &str, open| json!({"id": id, "protocol": "TCP", "port": 22, "address": address, "program": id, "app": "", "service": "", "open": open});
         let rows = [row("sshd", "Everywhere", true), row("local", "This machine only", false)];
         let table = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
-        let firewall = on.map_or(reading(State::Unavailable, std::iter::empty::<(String, f64)>()), |on| {
-            single(State::Ok, Value::Flag(on))
-        });
-        s.metrics.put(Metric::SecurityFirewall, firewall);
-        let section = atmos::pages::of(Hub::Sentinel).iter().find(|s| s.title == "Open ports").unwrap();
-        let entries = section.items[0].reorders().unwrap().entries(&s);
-        entries.iter().map(|e| (e.detail.to_string(), e.value.clone(), e.alert)).collect::<Vec<_>>()
+        s.feed.put("network.listening", serde_json::from_value(table).unwrap());
+        let firewall = on.map_or(reading(State::Unavailable, std::iter::empty::<(String, f64)>()), value);
+        s.feed.put("security.firewall", firewall);
+        let entries = rows_of(&s, "list network.listening");
+        entries.iter().map(|e| (e.detail.join(" · "), e.value.clone(), e.alert)).collect::<Vec<_>>()
     };
     let row = |detail: &str, alert| (detail.to_string(), "Port 22".to_string(), alert);
     let local = row("This machine only · TCP", false);
@@ -49,7 +45,7 @@ fn open_ports_are_listed_by_reach() {
     ];
     let mut s = machine(Hub::Sentinel);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
+    s.feed.put("network.listening", serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 4000.0)));
     let from = all.iter().position(|t| t == "Open ports").unwrap();
     let said: Vec<_> = all[from + 1..from + 22].iter().map(String::as_str).collect();
@@ -85,9 +81,9 @@ fn a_port_of_a_service_names_it() {
         row(39000, "This machine only", "containerd"),
     ];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
-    let all = atmos::pages::list_of(Hub::Sentinel, "list network.listening").unwrap().entries(&s);
-    let told: Vec<_> = all.iter().map(|e| [e.title.as_str(), &*e.detail, e.value.as_str()]).collect();
+    s.feed.put("network.listening", serde_json::from_value(table).unwrap());
+    let all = rows_of(&s, "list network.listening");
+    let told: Vec<_> = all.iter().map(|e| [e.title.clone(), e.detail.join(" · "), e.value.clone()]).collect();
     let want = [
         ["sshd", "Open to the network · TCP", "Port 22"],
         ["containerd", "This machine only · TCP", "Port 39000"],
@@ -104,8 +100,8 @@ fn a_program_is_listed_once_with_all_its_ports() {
         let row = |(program, port, protocol, address): &(&str, u32, &str, &str)| json!({"id": format!("{protocol} {port} {address}"), "app": "", "service": "", "program": program, "port": port, "protocol": protocol, "address": address, "open": *address != "This machine only"});
         let mut s = machine(Hub::Sentinel);
         let rows = all.iter().map(row).collect();
-        s.metrics.put(Metric::NetworkListening, Reading { rows, ..reading(State::Ok, []) });
-        atmos::pages::list_of(Hub::Sentinel, "list network.listening").unwrap().entries(&s)
+        s.feed.put("network.listening", Reading { rows, ..reading(State::Ok, []) });
+        rows_of(&s, "list network.listening")
     };
     let (all, here) = ("Everywhere", "This machine only");
     let one = ports(&[
@@ -118,7 +114,7 @@ fn a_program_is_listed_once_with_all_its_ports() {
         ("game", 3000, "TCP", here),
         ("game", 2000, "TCP", here),
     ]);
-    let told: Vec<_> = one.iter().map(|e| [e.title.as_str(), &*e.detail, e.value.as_str()]).collect();
+    let told: Vec<_> = one.iter().map(|e| [e.title.clone(), e.detail.join(" · "), e.value.clone()]).collect();
     let expected = [
         ["A system program, usually SSH", "Open to the network · TCP", "Port 22"],
         ["A system program, usually Tailscale", "Open to the network · UDP", "Port 41641"],

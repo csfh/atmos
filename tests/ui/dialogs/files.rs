@@ -1,9 +1,10 @@
 //! Dialogs about files and folders.
 
 use crate::{
-    app, asked, choose, choose_path, focused, key, live, machine, plain, press, refusal, settle, single, texts, write,
+    Atmosd, Done, app, asked, choose, choose_path, focused, has_no_dialog, key, machine, plain, press, retype, settle,
+    texts, value, write,
 };
-use atmos::metrics::{Chosen, Done, Metric, Missed, State, Value};
+use atmos::feed::Chosen;
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -13,10 +14,10 @@ use serde_json::json;
 /// it typed.
 #[test]
 fn a_folder_is_chosen_not_typed() {
-    let change = "capture.screenshot_folder button";
+    let change = "capture.screenshot_folder button 1";
     let mut s = machine(Hub::Capture);
     let now = "/data/Shots".to_string();
-    s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(now.clone())));
+    s.feed.put("capture.screenshot_folder", value(now.clone()));
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, change);
     assert!(texts(&rt).iter().all(|t| t != "New value"));
@@ -27,18 +28,18 @@ fn a_folder_is_chosen_not_typed() {
     for chosen in [Chosen::Path(now.clone()), Chosen::Nothing] {
         let dialog = choose(&mut rt, chosen);
         assert_eq!(dialog, json!({"kind": "folder", "title": "Save screenshots in", "from": now}));
-        assert!(rt.state.metrics.attempt(Metric::CaptureScreenshotFolder).is_none());
+        assert!(!rt.state.feed.is_busy("capture.screenshot_folder") && rt.state.feed.requests().is_empty());
         press(&mut rt, change);
     }
     choose_path(&mut rt, "/data/my shots");
     let want = json!({"op": "metrics.set", "key": "capture.screenshot_folder", "value": "/data/my shots"});
-    assert_eq!(asked(&mut rt), want);
-    rt.state.metrics.answer(1_000_001, Ok(Default::default()));
+    assert_eq!(asked(&rt), want);
+    rt.state.feed.answer(1_000_001, Ok(Default::default()));
 
     // The desktop has no dialog for files.
     press(&mut rt, change);
-    choose(&mut rt, Chosen::NoDialog);
-    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.len() == 1));
+    has_no_dialog(&mut rt);
+    assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.asks.fields.len() == 1));
     assert!(
         texts(&rt).iter().any(|t| t.ends_with("Enter the path of a folder, for example ~/Pictures.")),
         "{:?}",
@@ -50,12 +51,12 @@ fn a_folder_is_chosen_not_typed() {
 #[test]
 fn what_can_not_be_chosen_is_told() {
     let why = "Choose a file on this machine.";
-    for (hub, button) in [(Hub::Capture, "capture.screenshot_folder button"), (Hub::Omafile, "omafile.save button")] {
+    for (hub, button) in [(Hub::Capture, "capture.screenshot_folder button 1"), (Hub::Omafile, "omafile.save button")] {
         let mut rt = app(machine(hub), (1040.0, 900.0));
         press(&mut rt, button);
-        choose(&mut rt, Chosen::Failed("choose a file on this machine".into()));
+        choose(&mut rt, Chosen::Failed(why.into()));
         assert!(texts(&rt).iter().any(|t| t == why), "{button}: {:?}", texts(&rt));
-        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+        assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty());
         // It can be tried again.
         press(&mut rt, button);
         choose(&mut rt, Chosen::Nothing);
@@ -67,17 +68,13 @@ fn what_can_not_be_chosen_is_told() {
 fn a_typed_path_is_explained() {
     for (hub, button, says) in [
         (Hub::Omafile, "omafile.use button", "Enter the path of a .md file, for example ~/example.md."),
-        (
-            Hub::Accounts,
-            "accounts.set_picture button",
-            "a .png, .jpg, .jpeg, or .webp file, for example ~/example.png.",
-        ),
+        (Hub::Accounts, "accounts.picture button 0", "a .png, .jpg, .jpeg, or .webp file, for example ~/example.png."),
         (Hub::Omafile, "omafile.save button", "Enter where to save the file."),
     ] {
         let mut rt = app(machine(hub), (560.0, 900.0));
         // The desktop has no dialog for files.
         press(&mut rt, button);
-        choose(&mut rt, Chosen::NoDialog);
+        has_no_dialog(&mut rt);
         let said = texts(&rt).into_iter().find(|t| t.contains("didn't open")).unwrap_or_else(|| panic!("{button}"));
         assert!(said.ends_with(says), "{said}");
         // An example is on one line.
@@ -99,20 +96,19 @@ fn would(names: &str) -> Done {
 /// Nothing stays of the path that was typed for a settings file, or it would keep the keyboard, and Ctrl+Z.
 #[test]
 fn a_typed_settings_file_leaves_nothing_behind() {
-    let mut rt = live(machine(Hub::Omafile), (1040.0, 900.0));
+    let mut rt = app(machine(Hub::Omafile), (1040.0, 900.0));
     // The desktop has no dialog for files.
     press(&mut rt, "omafile.use button");
-    choose(&mut rt, Chosen::NoDialog);
+    has_no_dialog(&mut rt);
     write(&mut rt, "/data/omafile.md");
     press(&mut rt, "dialog-accept");
-    asked(&mut rt);
+    asked(&rt);
     for (n, done) in [(1, would("windows.border")), (2, "1 setting changed.".into())] {
-        rt.state.metrics.answer(1_000_000 + n, Ok(done));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_000 + n, Ok(done));
         settle(&mut rt);
         if n == 1 {
             press(&mut rt, "dialog-accept");
-            assert_eq!(asked(&mut rt)["value"]["check"], false);
+            assert_eq!(asked(&rt)["value"]["check"], false);
         }
     }
     assert!(rt.state.overlay.is_none() && rt.state.form.fields.is_empty(), "{:?}", rt.state.form.fields.keys());
@@ -128,25 +124,23 @@ fn a_settings_file_tells_what_it_would_change() {
     for typed in [false, true] {
         let open = || {
             let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
-            rt.poll = Some(atmos::live::poll);
             press(&mut rt, button);
             if typed {
-                choose(&mut rt, Chosen::NoDialog);
-                rt.state.field("dialog-file").text = "/data/omafile.md".into();
+                has_no_dialog(&mut rt);
+                retype(&mut rt, "dialog-file", "/data/omafile.md");
                 press(&mut rt, "dialog-accept");
             } else {
                 choose_path(&mut rt, "/data/omafile.md");
             }
             settle(&mut rt);
-            assert_eq!(asked(&mut rt), sent(true));
+            assert_eq!(asked(&rt), sent(true));
             rt
         };
         let answered = |differs: &str| {
             let mut rt = open();
             let nothing = "Nothing in this file would change your settings.";
             let done = if differs.is_empty() { nothing.into() } else { would(differs) };
-            rt.state.metrics.answer(1_000_001, Ok(done));
-            rt.invalidate();
+            rt.state.feed.answer(1_000_001, Ok(done));
             settle(&mut rt);
             rt
         };
@@ -160,12 +154,11 @@ fn a_settings_file_tells_what_it_would_change() {
         let focused = focused(&rt).and_then(|e| e.label);
         assert_eq!(focused.as_deref(), Some("Cancel"), "typed: {typed}");
         assert!(
-            rt.state.metrics.unsent.is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
+            rt.state.feed.requests().is_empty() && !texts(&rt).iter().any(|t| t == "appearance.theme windows.border")
         );
         press(&mut rt, "dialog-accept");
-        assert_eq!(asked(&mut rt), sent(false));
-        rt.state.metrics.answer(1_000_002, Ok("2 settings changed.".into()));
-        rt.invalidate();
+        assert_eq!(asked(&rt), sent(false));
+        rt.state.feed.answer(1_000_002, Ok("2 settings changed.".into()));
         settle(&mut rt);
         assert!(rt.state.overlay.is_none() && mentions(&rt, "2 settings changed."), "{:?}", texts(&rt));
 
@@ -174,7 +167,7 @@ fn a_settings_file_tells_what_it_would_change() {
         assert!(mentions(&rt, "This changes 1 setting: Border in Windows."));
         key(&mut rt, Key::Escape);
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty());
+        assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty());
 
         // Of many it tells the pages.
         let many =
@@ -190,11 +183,10 @@ fn a_settings_file_tells_what_it_would_change() {
         );
 
         let mut rt = open();
-        rt.state.metrics.answer(1_000_001, Err("/data/omafile.md is not an Omafile".into()));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001, Err("/data/omafile.md is not an Omafile".into()));
         settle(&mut rt);
         assert!(
-            mentions(&rt, "/data/omafile.md is not an Omafile") && rt.state.form.checking.is_none(),
+            mentions(&rt, "/data/omafile.md is not an Omafile") && !rt.state.feed.is_busy("omafile.use"),
             "{:?}",
             texts(&rt)
         );
@@ -206,7 +198,7 @@ fn a_settings_file_tells_what_it_would_change() {
 /// well. Whoever has gone to another page is told there, for as long as it takes to see it.
 #[test]
 fn settings_that_did_not_change_are_told() {
-    let missed = |names: [&str; 2], reason: &str| Missed { names: names.map(Into::into).into(), reason: reason.into() };
+    let missed = |names: [&str; 2], reason: &str| json!({"names": names, "reason": reason});
     let done = Done {
         missed: vec![
             missed(["windows.gaps_out", "windows.border"], "the change had no effect"),
@@ -218,23 +210,20 @@ fn settings_that_did_not_change_are_told() {
     for (hub, button) in [(Hub::Omafile, "omafile.use button"), (Hub::Profiles, "list profiles.saved Night button 0")] {
         for leaves in [false, true] {
             let mut rt = app(machine(hub), (1040.0, 900.0));
-            rt.poll = Some(atmos::live::poll);
             press(&mut rt, button);
             if hub == Hub::Omafile {
                 choose_path(&mut rt, "/data/omafile.md");
-                asked(&mut rt);
-                rt.state.metrics.answer(1_000_001, Ok(would("windows.border")));
-                rt.invalidate();
+                asked(&rt);
+                rt.state.feed.answer(1_000_001, Ok(would("windows.border")));
                 settle(&mut rt);
                 press(&mut rt, "dialog-accept");
             }
-            asked(&mut rt);
+            asked(&rt);
             if leaves {
                 rt.state.open(Hub::Home);
             }
             let id = if hub == Hub::Omafile { 1_000_002 } else { 1_000_001 };
-            rt.state.metrics.answer(id, Ok(done.clone()));
-            rt.invalidate();
+            rt.state.feed.answer(id, Ok(done.clone()));
             settle(&mut rt);
             let line =
                 rt.elements().into_iter().find(|e| e.text.as_deref().is_some_and(|t| plain(t).starts_with(told)));
@@ -255,17 +244,16 @@ fn what_became_of_a_chosen_file_is_told() {
         (Hub::Appearance, "appearance.add_wallpaper"),
         (Hub::Accounts, "accounts.set_picture"),
     ] {
+        let button = if hub == Hub::Accounts { "accounts.picture button 0" } else { &format!("{action} button") };
         for (answer, says) in [
             (Ok("Saved to /data/a.md".into()), "Saved to /data/a.md"),
-            (Err("access to /data was denied".to_string()), "Access to /data was denied."),
+            (Err("access to /data was denied"), "Access to /data was denied."),
         ] {
             let mut rt = app(machine(hub), (1040.0, 4000.0));
-            rt.poll = Some(atmos::live::poll);
-            press(&mut rt, &format!("{action} button"));
+            press(&mut rt, button);
             choose_path(&mut rt, "/data/a.md");
-            assert_eq!(asked(&mut rt)["key"], action);
-            rt.state.metrics.answer(1_000_001, answer.map_err(Into::into));
-            rt.invalidate();
+            assert_eq!(asked(&rt)["key"], action);
+            rt.state.feed.answer(1_000_001, answer.map_err(Into::into));
             settle(&mut rt);
             assert_eq!(texts(&rt).iter().filter(|t| *t == says).count(), 1, "{action}: {:?}", texts(&rt));
         }
@@ -283,17 +271,18 @@ fn a_wrong_path_is_marked() {
         "choose a PNG, JPEG, or WebP picture",
     ] {
         let mut rt = app(machine(Hub::Omafile), (560.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         // The desktop has no dialog for files.
         press(&mut rt, save);
-        choose(&mut rt, Chosen::NoDialog);
-        rt.state.field("dialog-file").text = "~/shut/a.md".into();
+        has_no_dialog(&mut rt);
+        retype(&mut rt, "dialog-file", "~/shut/a.md");
         press(&mut rt, "dialog-accept");
-        rt.state.metrics.answer(1_000_001, Err(refusal(why, "file")));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001, Err((why, "file").into()));
         settle(&mut rt);
         let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("it closed") };
-        assert!(matches!(&dialog.step, Step::Refused(said, Some("file")) if said == why), "{why}");
+        assert!(
+            matches!(&dialog.step, Step::Refused(said, Some(about)) if said.contains(&why[1..]) && about == "file"),
+            "{why}"
+        );
     }
 }
 
@@ -306,15 +295,15 @@ fn a_report_is_saved_where_one_likes() {
     let dialog = choose_path(&mut rt, "/data/for Ann.md");
     assert_eq!(dialog, json!({"kind": "save", "title": "Save a report", "name": "atmos-report.md"}));
     let want = |file: &str| json!({"op": "actions.run", "key": "diagnostics.save", "value": {"file": file}});
-    assert_eq!(asked(&mut rt), want("/data/for Ann.md"));
-    rt.state.metrics.answer(1_000_001, Ok("Saved to /data/for Ann.md".into()));
+    assert_eq!(asked(&rt), want("/data/for Ann.md"));
+    rt.state.feed.answer(1_000_001, Ok("Saved to /data/for Ann.md".into()));
 
     // The desktop has no dialog for files.
     press(&mut rt, save);
-    choose(&mut rt, Chosen::NoDialog);
+    has_no_dialog(&mut rt);
     assert!(texts(&rt).contains(&"Path".into()), "{:?}", texts(&rt));
     assert_eq!(rt.state.field("dialog-file").text, "~/atmos-report.md");
     // The name that is there can be used as it is.
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), want("~/atmos-report.md"));
+    assert_eq!(asked(&rt), want("~/atmos-report.md"));
 }

@@ -1,8 +1,7 @@
 //! The programs that run.
 
-use crate::{RED, app, key, machine, press, reading, settle, texts};
+use crate::{Atmosd, RED, Reading, State, app, key, machine, press, reading, settle, texts};
 use atmos::Hub;
-use atmos::metrics::{Metric, Reading, State};
 use rune::Key;
 use serde_json::json;
 
@@ -12,7 +11,7 @@ fn a_program_is_one_row() {
     let mut s = machine(Hub::Monitor);
     let row = |pid: &str, name: &str, parts: u32| json!({"pid": pid, "name": name, "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": parts, "app": "", "icon": ""});
     let rows = vec![row("7", "browser", 13), row("8", "bar", 1)];
-    s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("system.processes", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 6000.0));
     let said = texts(&rt);
     for line in ["13 processes", "Process 8"] {
@@ -31,7 +30,7 @@ fn like_programs_say_where_they_work() {
         let mut s = machine(Hub::Sentinel);
         let row = |pid: &str, folder: &str| json!({"pid": pid, "name": "agent", "user": "me", "own": true, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "Agent", "icon": "", "folder": folder});
         let rows = vec![row("1234567", "~/Work/customers/site"), row("8", "~/Work/customers/shop"), row("9", "~")];
-        s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("system.processes", Reading { rows, ..reading(State::Ok, []) });
         app(s, (width, 1600.0))
     };
     let mut rt = shown(1040.0);
@@ -68,7 +67,7 @@ fn ending_the_desktop_says_so() {
         row("3", "Hyprland", true),
         row("4", "atmosd", true),
     ];
-    s.metrics.put(Metric::SystemProcesses, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("system.processes", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 1600.0));
     for pid in ["1", "4"] {
         assert!(rt.find(&format!("list system.processes {pid} button 0")).is_none(), "{pid}");
@@ -79,7 +78,7 @@ fn ending_the_desktop_says_so() {
         assert!(said.iter().any(|t| t == question), "{pid}: {said:?}");
         key(&mut rt, Key::Escape);
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.metrics.unsent.is_empty(), "{pid}");
+        assert!(rt.state.overlay.is_none() && rt.state.feed.requests().is_empty(), "{pid}");
     }
 }
 
@@ -99,9 +98,9 @@ fn busy_programs_have_their_icons() {
     let file = folder.join("icon.png");
     std::fs::write(&file, RED).unwrap();
     let mut s = machine(Hub::Sentinel);
-    let mut busy = s.metrics.get(Metric::SystemProcesses).clone();
+    let mut busy = s.feed.reading("system.processes").clone();
     busy.rows[0]["icon"] = json!(file.display().to_string());
-    s.metrics.put(Metric::SystemProcesses, busy);
+    s.feed.put("system.processes", busy);
     let rt = app(s, (1040.0, 1200.0));
     let all = rt.elements();
     let ends = |end: &str| -> Vec<_> {
@@ -132,8 +131,8 @@ fn programs_have_the_names_of_their_apps() {
     let row = |pid: &str, name: &str, app: &str| json!({"pid": pid, "name": name, "app": app, "user": if pid == "5" { "root" } else { "me" }, "own": pid != "5", "cpu": 1.0, "memory": 1.0, "parts": 1, "icon": ""});
     let table =
         |rows: Vec<serde_json::Value>| serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
-    s.metrics.put(
-        Metric::SystemProcesses,
+    s.feed.put(
+        "system.processes",
         table(vec![
             row("1", "chrome", "Google Chrome"),
             row("2", "ghostty", "Ghostty"),
@@ -145,7 +144,7 @@ fn programs_have_the_names_of_their_apps() {
         ]),
     );
     let port = json!({"id": "a", "protocol": "UDP", "port": 5353, "address": "Everywhere", "program": "chrome", "app": "Google Chrome", "service": "", "open": true});
-    s.metrics.put(Metric::NetworkListening, table(vec![port]));
+    s.feed.put("network.listening", table(vec![port]));
     let rt = app(s, (1040.0, 1600.0));
     let all = texts(&rt);
     assert_eq!(all.iter().filter(|t| *t == "Google Chrome").count(), 2);
@@ -161,8 +160,7 @@ fn the_number_of_a_process_is_never_cut_off() {
     let mut s = machine(Hub::Sentinel);
     let row = |pid: &str, user: &str| json!({"pid": pid, "name": "agy", "app": "Antigravity", "user": user, "own": user == "me", "cpu": 1234.5, "memory": 999.0 * 1048576.0, "parts": 1, "icon": ""});
     let rows = [row("4194303", "me"), row("4194302", "systemd-resolve")];
-    s.metrics
-        .put(Metric::SystemProcesses, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    s.feed.put("system.processes", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let rt = app(s, (560.0, 2000.0));
     for line in ["Process 4194303 · agy", "Process 4194302 · agy · systemd-resolve"] {
         // Whoever hears the row is told all of it.
@@ -180,7 +178,7 @@ fn what_a_part_of_the_desktop_is_for_always_fits() {
     let mut s = machine(Hub::Sentinel);
     let role = "Bar and notifications";
     let row = json!({"pid": "1", "name": "quickshell", "app": "", "user": "me", "own": true, "cpu": 1234.5, "memory": 999.0 * 1048576.0, "parts": 1, "icon": "", "role": role});
-    s.metrics.put(Metric::SystemProcesses, Reading { rows: vec![row], ..reading(State::Ok, []) });
+    s.feed.put("system.processes", Reading { rows: vec![row], ..reading(State::Ok, []) });
     let rt = app(s, (560.0, 3000.0));
     let line = rt.elements().into_iter().find(|e| e.path.ends_with("system.processes 1 hint")).unwrap();
     let wide = rune::text::advance(role, atmos::theme::type_::HINT);

@@ -28,7 +28,7 @@ func trial(m machine.Machine, r metric.Row) view.Trial {
 	told, id := Tell(m, r), r.Text("id")
 	out := view.Trial{
 		ID: id, Asks: "Keep the new " + strings.ToLower(told.What) + "?", Heard: told.Spoken(), Until: r.Number("until"),
-		Made: view.Place{Page: told.Page, Key: madeWith(r)}, Keep: over("changes.keep", id), Undo: over("changes.undo", id),
+		Made: view.Place{Page: told.Page, Key: madeWith(r), Setting: r.Text("what")}, Keep: over("changes.keep", id), Undo: over("changes.undo", id),
 	}
 	detail, _ := told.Went()
 	out.Change, out.Name = detail.String(), cmp.Or(out.Heard, told.What)

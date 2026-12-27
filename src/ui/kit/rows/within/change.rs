@@ -1,6 +1,6 @@
 //! From what to what something went.
 
-use atmos_metrics::view::Went;
+use atmos_protocol::view::Went;
 
 use super::parts::joined;
 use crate::theme::type_;

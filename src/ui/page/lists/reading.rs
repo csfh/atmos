@@ -1,6 +1,6 @@
 //! What stands in for the rows of a list that is still being read.
 
-use atmos_metrics::view::Listed;
+use atmos_protocol::view::Listed;
 use rune::El;
 
 use super::heads::heads_row;

@@ -2,7 +2,7 @@
 
 use std::hash::{Hash, Hasher};
 
-use atmos_metrics::view::Colors;
+use atmos_protocol::view::Colors;
 use rune::color::hex;
 
 use super::color::{Lch, lch};

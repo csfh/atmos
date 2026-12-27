@@ -1,7 +1,10 @@
 //! Apps, windows and the account.
 
-use crate::{BLUE, RED, app, asked, machine, plain, press, reading, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Picture, Reading, State, Value};
+use crate::{
+    Atmosd, BLUE, RED, Reading, State, app, asked, machine, plain, press, reading, rect_of, settle, texts, unread,
+    value,
+};
+use atmos::feed::Picture;
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -17,7 +20,7 @@ fn a_hook_says_when_it_runs() {
     ];
     let mut s = machine(Hub::Hooks);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());
+    s.feed.put("hooks.scripts", serde_json::from_value(table).unwrap());
     let all = texts(&app(s, (1040.0, 1200.0)));
     for said in [
         "Setup agent",
@@ -35,7 +38,6 @@ fn a_hook_says_when_it_runs() {
 #[test]
 fn an_agent_without_a_switch_says_what_to_do() {
     let mut rt = app(machine(Hub::Agentic), (560.0, 1200.0));
-    rt.poll = Some(atmos::live::poll);
     let all = rt.elements();
     let switches: Vec<_> = all.iter().filter(|e| e.path.ends_with(" switch")).map(|e| e.path.as_str()).collect();
     assert!(switches.iter().any(|path| path.contains("pi")), "{switches:?}");
@@ -56,7 +58,7 @@ fn an_agent_without_a_switch_says_what_to_do() {
     (0..10).for_each(|_| _ = rt.frame(1.0 / 60.0));
     let taken = rt.copy_request.take().map(|copy| copy.content().text().to_string());
     assert_eq!(taken.as_deref(), Some("atmos mcp"));
-    assert!(texts(&rt).contains(&"Copied".into()) && rt.state.metrics.unsent.is_empty());
+    assert!(texts(&rt).contains(&"Copied".into()) && rt.state.feed.requests().is_empty());
     for _ in 0..180 {
         rt.frame(1.0 / 60.0);
     }
@@ -84,34 +86,32 @@ fn the_account_shows_its_picture() {
         panic!("the picture is never ready");
     };
     let mut s = machine(Hub::Accounts);
-    s.metrics.put(Metric::AccountsPicture, single(State::Ok, Value::Text(FILE.into())));
+    s.feed.put("accounts.picture", value(FILE));
     let mut rt = app(s, (560.0, 1000.0));
-    rt.poll = Some(atmos::live::poll);
-    rt.state.metrics.put_picture(FILE, None);
+    rt.state.feed.put_picture(FILE, None);
     assert_eq!(page(&mut rt), (false, true), "there is no such file");
-    let id = |rt: &Runtime<AppState>| match rt.state.metrics.picture(FILE) {
+    let id = |rt: &Runtime<AppState>| match rt.state.feed.picture(FILE) {
         Picture::There(image) => image.id(),
         _ => panic!("there is none"),
     };
 
-    rt.state.metrics.put_picture(FILE, Some(RED));
+    rt.state.feed.put_picture(FILE, Some(RED));
     assert_eq!(page(&mut rt), (true, false));
     let (red, row) = (id(&rt), rect_of(&rt, "/accounts.picture"));
     assert_eq!(row[3], 56.0, "it makes the row higher");
-    rt.state.metrics.put_picture(FILE, Some(BLUE));
+    rt.state.feed.put_picture(FILE, Some(BLUE));
     assert_eq!(page(&mut rt), (true, false));
     assert_ne!(id(&rt), red, "it is still the old one");
 
     let webp = b"RIFF<\x00\x00\x00WEBPVP8 0\x00\x00\x00\xd0\x01\x00\x9d\x01*\x08\x00\x08\x00\x01@&%\xa0\x02t\xba\x01\xf8\x00\x03\xb0\x00\xfe\xf2\xeb\x7f\xfc\xd8\x15\xcds\xef\xf7\xff\xd2\xe0\xfd.\x0f\xd2\xe0\xff\xd2\x90\x00\x00";
-    rt.state.metrics.put_picture(FILE, Some(webp));
+    rt.state.feed.put_picture(FILE, Some(webp));
     assert_eq!(page(&mut rt), (true, false), "Choose offers those, too");
 
-    rt.state.metrics.put_picture(FILE, Some(b"RIFF, as a WebP has it"));
+    rt.state.feed.put_picture(FILE, Some(b"RIFF, as a WebP has it"));
     assert_eq!(page(&mut rt), (false, true));
 
     // Nor does the row move when there is none at all.
-    rt.state.metrics.put(Metric::AccountsPicture, reading(State::Unavailable, []));
-    rt.invalidate();
+    rt.state.feed.put("accounts.picture", reading(State::Unavailable, []));
     settle(&mut rt);
     let all = rt.elements();
     assert!(all.iter().any(|e| e.path.ends_with("/accounts.picture/control/picture/nobody")));
@@ -119,7 +119,7 @@ fn the_account_shows_its_picture() {
 }
 
 /// Apps have their icons in front, and the names of those without one are in line with the rest,
-/// also while the list is being read.
+/// also while the list is being read the next time.
 #[test]
 fn apps_have_their_icons() {
     for window in [(1040.0, 1400.0), (480.0, 1400.0)] {
@@ -141,9 +141,7 @@ fn apps_have_their_icons() {
         let services = app(machine(Hub::Services), window).elements();
         assert!(!services.iter().any(|e| e.path.contains("/list ") && e.path.ends_with("/icon")));
 
-        let mut s = machine(Hub::Applications);
-        s.metrics.put(Metric::AppsInstalled, reading(State::Pending, []));
-        let rt = app(s, window);
+        let rt = app(unread(Hub::Applications, rt.state.memory.clone()), window);
         let blank = rect_of(&rt, "/list apps.installed reading 0/labels");
         assert_eq!(blank[0], of("/list apps.installed ", "/labels")[0][0]);
     }
@@ -154,8 +152,8 @@ fn apps_have_their_icons() {
 fn intro_videos_need_animations() {
     let said = |on: Option<bool>| {
         let mut s = machine(Hub::Appearance);
-        let animations = on.map_or_else(Reading::default, |on| single(State::Ok, Value::Flag(on)));
-        s.metrics.put(Metric::WindowsAnimations, animations);
+        let animations = on.map_or_else(Reading::default, value);
+        s.feed.put("windows.animations", animations);
         let rt = app(s, (1040.0, 2000.0));
         let all = rt.elements();
         let of = |e: &&rune::ElementInfo| e.path.contains("/appearance.wallpaper_intros/");
@@ -172,7 +170,7 @@ fn intro_videos_need_animations() {
 fn a_floating_window_is_not_kept_square() {
     let said = |layout: &str| {
         let mut s = machine(Hub::Windows);
-        s.metrics.put(Metric::WindowsLayout, single(State::Ok, Value::Text(layout.into())));
+        s.feed.put("windows.layout", value(layout));
         texts(&app(s, (1040.0, 2000.0))).iter().any(|t| plain(t) == "Not used while the tiling layout is Floating.")
     };
     assert_eq!(["dwindle", "floating"].map(said), [false, true]);
@@ -182,17 +180,17 @@ fn a_floating_window_is_not_kept_square() {
 #[test]
 fn glassy_says_when_nothing_is_blurred() {
     for (hub, metric, glass, says) in [
-        (Hub::Windows, Metric::WindowsTransparency, "glassy", "Glassy doesn't blur while Blur is turned off."),
-        (Hub::Bar, Metric::BarBackground, "glassy", "Glassy doesn't blur while Blur is off on the Windows page."),
-        (Hub::Bar, Metric::DockBackground, "auto", "Glassy doesn't blur while Blur is off on the Windows page."),
+        (Hub::Windows, "windows.transparency", "glassy", "Glassy doesn't blur while Blur is turned off."),
+        (Hub::Bar, "bar.background", "glassy", "Glassy doesn't blur while Blur is off on the Windows page."),
+        (Hub::Bar, "dock.background", "auto", "Glassy doesn't blur while Blur is off on the Windows page."),
     ] {
         for (looks, blur, said) in [(glass, false, true), (glass, true, false), ("opaque", false, false)] {
             let mut s = machine(hub);
-            for other in [Metric::WindowsTransparency, Metric::BarBackground, Metric::DockBackground] {
-                s.metrics.put(other, single(State::Ok, Value::Text("opaque".into())));
+            for other in ["windows.transparency", "bar.background", "dock.background"] {
+                s.feed.put(other, value("opaque"));
             }
-            s.metrics.put(metric, single(State::Ok, Value::Text(looks.into())));
-            s.metrics.put(Metric::WindowsBlur, single(State::Ok, Value::Flag(blur)));
+            s.feed.put(metric, value(looks));
+            s.feed.put("windows.blur", value(blur));
             let there = texts(&app(s, (1040.0, 3000.0))).iter().any(|text| plain(text) == says);
             assert_eq!(there, said, "{metric:?} {looks}, blur {blur}");
         }
@@ -205,13 +203,12 @@ fn glassy_says_when_nothing_is_blurred() {
 fn a_test_banner_waits_for_do_not_disturb() {
     let mut rt = app(machine(Hub::Notifications), (1040.0, 900.0));
     for (on, asks) in [(false, 1), (true, 0)] {
-        rt.state.metrics.put(Metric::NotificationsDoNotDisturb, single(State::Ok, Value::Flag(on)));
-        rt.invalidate();
+        rt.state.feed.put("notifications.do_not_disturb", value(on));
         settle(&mut rt);
         press(&mut rt, "notifications.test button");
-        assert_eq!(rt.state.metrics.unsent.drain(..).count(), asks, "{on}");
+        assert_eq!(rt.state.feed.requests().drain(..).count(), asks, "{on}");
         assert_eq!(texts(&rt).contains(&"Turn off Do Not Disturb first.".into()), on);
     }
     press(&mut rt, "notifications.show_recent button");
-    assert_eq!(asked(&mut rt)["key"], "notifications.show_recent");
+    assert_eq!(asked(&rt)["key"], "notifications.show_recent");
 }

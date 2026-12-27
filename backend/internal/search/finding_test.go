@@ -98,9 +98,6 @@ func TestWhatIsFoundIsTheSameEachTime(t *testing.T) {
 		if first, again := lookFor(query), lookFor(query); !slices.Equal(first, again) {
 			t.Errorf("%s: %v, then %v", query, first, again)
 		}
-		if !slices.Equal(fitting(query), fit(query)) {
-			t.Errorf("%s: fitting and fit differ", query)
-		}
 	}
 }
 

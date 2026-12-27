@@ -1,7 +1,6 @@
 //! Workspaces and profiles.
 
-use crate::{app, asked, machine, plain, press, says, settle, single, texts};
-use atmos::metrics::{Done, Metric, State, Value};
+use crate::{Atmosd, Done, app, asked, machine, plain, press, says, settle, texts, value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::{Value as Json, json};
@@ -14,7 +13,7 @@ fn a_profile_says_what_it_changes() {
     let many = &["appearance.dark", "windows.border", "bar.position", "idle.lock", "idle.dim"];
     let rows = [row("Day", 52, &[]), row("Night", 52, many), row("Talk", 1, &["notifications.do_not_disturb"])];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::ProfilesSaved, serde_json::from_value(table).unwrap());
+    s.feed.put("profiles.saved", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
     let all = texts(&rt);
     for want in [
@@ -27,9 +26,9 @@ fn a_profile_says_what_it_changes() {
     // The one in use is as things are now already.
     assert_eq!(all.iter().filter(|t| *t == "Use").count(), 2);
     press(&mut rt, "list profiles.saved Night › Update");
-    assert!(rt.state.metrics.unsent.is_empty(), "it asks first");
+    assert!(rt.state.feed.requests().is_empty(), "it asks first");
     press(&mut rt, "dialog-accept");
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "profiles.update", "value": {"name": "Night"}}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "profiles.update", "value": {"name": "Night"}}));
 }
 
 /// A workspace has a layout of its own until it is given the default again, and one above ten is there only then.
@@ -37,7 +36,7 @@ fn a_profile_says_what_it_changes() {
 fn a_workspace_has_a_layout_of_its_own() {
     let mut s = machine(Hub::Windows);
     let rows = json!({"state": "ok", "rows": [{"workspace": "12", "layout": "floating"}, {"workspace": "3", "layout": "scrolling"}]});
-    s.metrics.put(Metric::WorkspacesLayouts, serde_json::from_value(rows).unwrap());
+    s.feed.put("workspaces.layouts", serde_json::from_value(rows).unwrap());
     let mut rt = app(s, (1040.0, 2400.0));
     let shown: Vec<_> = texts(&rt).iter().map(|t| plain(t)).filter(|t| t.starts_with("Workspace ")).collect();
     assert_eq!((shown.len(), shown[2].as_str(), shown[10].as_str()), (11, "Workspace 3", "Workspace 12"));
@@ -45,7 +44,7 @@ fn a_workspace_has_a_layout_of_its_own() {
     press(&mut rt, "list workspaces.layouts 3 Tiling layout-trigger");
     press(&mut rt, "option-default");
     settle(&mut rt);
-    assert_eq!(asked(&mut rt), set("default"));
+    assert_eq!(asked(&rt), set("default"));
 }
 
 /// The display of a workspace is chosen for good: one that is kept when empty stays so, what fails is
@@ -53,18 +52,17 @@ fn a_workspace_has_a_layout_of_its_own() {
 #[test]
 fn a_workspace_moves_with_all_it_has() {
     let mut s = machine(Hub::Workspaces);
-    let mut both = s.metrics.get(Metric::DisplaysConnected).clone();
+    let mut both = s.feed.reading("displays.connected").clone();
     both.rows.truncate(1);
     let mut second = both.rows[0].clone();
     (second["name"], second["title"], second["called"]) = (json!("DP-9"), json!("Desk"), json!("Desk"));
     both.rows.push(second);
-    s.metrics.put(Metric::DisplaysConnected, both);
-    let first = s.metrics.get(Metric::DisplaysConnected).rows[0]["name"].clone();
+    s.feed.put("displays.connected", both);
+    let first = s.feed.reading("displays.connected").rows[0]["name"].clone();
     let rule = json!({"workspace": "4", "display": first, "persistent": true, "removable": true});
     let rules = json!({"state": "ok", "at": 1, "rows": [rule]});
-    s.metrics.put(Metric::WorkspacesRules, serde_json::from_value(rules).unwrap());
+    s.feed.put("workspaces.rules", serde_json::from_value(rules).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let assign = |display: &Json| {
         let value = json!({"workspace": "4", "display": display, "persistent": true});
         json!({"op": "actions.run", "key": "workspaces.assign", "value": value})
@@ -79,8 +77,7 @@ fn a_workspace_moves_with_all_it_has() {
     let mut answered = 0;
     let mut reply = |rt: &mut Runtime<AppState>, how: Result<Done, String>| {
         answered += 1;
-        rt.state.metrics.answer(1_000_000 + answered, how.map_err(Into::into));
-        rt.state.tell(1.0);
+        rt.state.feed.answer(1_000_000 + answered, how.map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };
@@ -96,12 +93,10 @@ fn a_workspace_moves_with_all_it_has() {
     reply(&mut rt, Ok(Default::default()));
     assert!(!says(&rt, "Hyprland is busy."));
 
-    // The switch is flipped for the display that was chosen just now, though the row says another still.
-    assert_eq!(choose(&mut rt, "eDP-1"), assign(&first));
-    assert_eq!(choose(&mut rt, "DP-9"), assign(&json!("DP-9")));
+    // The switch is flipped for the display that it is on.
     press(&mut rt, "list workspaces.rules 4 switch");
-    let let_go = json!({"workspace": "4", "display": "DP-9", "persistent": false});
-    assert_eq!(asked(&mut rt)["value"], let_go);
+    let let_go = json!({"workspace": "4", "display": first, "persistent": false});
+    assert_eq!(asked(&rt)["value"], let_go);
 }
 
 /// Hyprland has more layouts than are on offer. Whoever set another sees which, and can still pick one of these.
@@ -109,13 +104,13 @@ fn a_workspace_moves_with_all_it_has() {
 fn a_layout_set_elsewhere_can_be_changed() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Windows);
-        s.metrics.put(Metric::WindowsLayout, single(State::Ok, Value::Text("master".into())));
+        s.feed.put("windows.layout", value("master"));
         let mut rt = app(s, (width, 2000.0));
         let other = "Set to “master” outside Atmos.";
         assert!(texts(&rt).contains(&other.into()), "{width}: {:?}", texts(&rt));
         if width > 600.0 {
             press(&mut rt, "windows.layout-dwindle");
-            assert_eq!(asked(&mut rt), json!({"op": "metrics.set", "key": "windows.layout", "value": "dwindle"}));
+            assert_eq!(asked(&rt), json!({"op": "metrics.set", "key": "windows.layout", "value": "dwindle"}));
         }
     }
 }

@@ -135,7 +135,7 @@ func sectionPlaces(page pages.Page, section pages.Section, told map[[2]string]bo
 		for _, button := range item.ButtonLabels() {
 			own = append(own, tokens(button)...)
 		}
-		key := placeKey(item)
+		key := item.Key()
 		out = append(out, place{
 			label:   tokens(label),
 			also:    alsoOf(key),
@@ -159,18 +159,10 @@ func itemName(section pages.Section, item pages.Item) (label, hint string, ok bo
 	case view.Chart:
 		return item.Label(), "chart history", true
 	case view.Drawing:
-		_, chosen, _, ok := item.Chooses()
+		_, chosen, ok := item.Chooses()
 		return chosen, "", ok
 	}
 	return "", "", false
-}
-
-// placeKey is the key that a search leads to: for what is drawn, the place of its choice, and otherwise the key of the item.
-func placeKey(item pages.Item) string {
-	if _, _, place, ok := item.Chooses(); ok {
-		return place
-	}
-	return item.Key()
 }
 
 // rowPlaces are the settings that each row of a list has, in a row of their own, which a search leads to first.

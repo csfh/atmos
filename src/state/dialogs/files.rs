@@ -1,6 +1,6 @@
 //! Choosing files and folders, with the desktop's own dialog or by typing a path.
 
-use atmos_metrics::view::{Call, File};
+use atmos_protocol::view::{Call, File};
 
 use crate::feed::Chosen;
 use crate::state::AppState;

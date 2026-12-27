@@ -1,6 +1,6 @@
 //! Files and folders that somebody chooses. atmosd has the desktop show its dialog for them.
 
-use atmos_metrics::view::File;
+use atmos_protocol::view::File;
 use serde_json::json;
 
 use super::Feed;

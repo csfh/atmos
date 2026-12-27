@@ -5,9 +5,9 @@ use serde::{Deserialize, Deserializer};
 
 use super::requests::{FILE, JOBS, KEEP_WINDOW, LAST_WINDOW, PICTURES, QUESTIONS};
 use super::{Lost, News};
-use atmos_metrics::CATALOGUE;
-use atmos_metrics::view::{Dialog, Outcome};
-use atmos_metrics::wire::Value;
+use atmos_protocol::DIALECT;
+use atmos_protocol::view::{Dialog, Outcome};
+use atmos_protocol::wire::Value;
 
 pub(super) enum Message {
     /// For the window.
@@ -24,7 +24,7 @@ pub(super) enum Message {
 #[serde(default)]
 pub struct Done {
     /// What to say of it, if anything.
-    pub outcome: Option<Outcome>,
+    pub outcome: Option<Box<Outcome>>,
 }
 
 /// What came of a dialog for a file or a folder.
@@ -94,15 +94,24 @@ impl<T: Into<String>> From<T> for Refusal {
     }
 }
 
+/// What a message has to tell, if anything.
+pub fn heard(message: &Value) -> Option<News> {
+    match understand(&message.deserialized().ok()?) {
+        Message::News(news) => Some(news),
+        Message::Fault(why) => Some(News::Lost(why)),
+        Message::Restarting | Message::Other => None,
+    }
+}
+
 pub(super) fn understand(sent: &Sent) -> Message {
     match sent.event.as_deref() {
-        Some("hello") if sent.part::<String>("catalogue").as_deref() != Ok(CATALOGUE) => {
+        Some("hello") if sent.part::<String>("dialect").as_deref() != Ok(DIALECT) => {
             Message::Fault(Lost::mismatched(sent.part("replaced") == Ok(true)))
         }
         Some("page") => told(sent, News::Page),
         Some("charts") => told(sent, News::Charts),
-        Some("frame") => told(sent, News::Frame),
-        Some("found") => told(sent, News::Found),
+        Some("frame") => told(sent, |frame| News::Frame(Box::new(frame))),
+        Some("found") => told(sent, |found| News::Found(Box::new(found))),
         Some("sought") => told(sent, News::Sought),
         Some("restarting") => Message::Restarting,
         Some(_) => Message::Other,

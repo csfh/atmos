@@ -1,6 +1,6 @@
 //! The buttons of rows, and what pressing them does.
 
-use atmos_metrics::view::{Button, Entry, Switch};
+use atmos_protocol::view::{Button, Entry, Switch};
 use rune::{El, Side, Tx};
 
 use crate::state::{AppState, Offer, Offering, safe};

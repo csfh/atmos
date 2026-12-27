@@ -1,6 +1,6 @@
 //! Where the displays stand, to be dragged.
 
-use atmos_metrics::view::Ground;
+use atmos_protocol::view::Ground;
 use rune::tok::space;
 use rune::{El, el, row, text};
 

@@ -1,9 +1,12 @@
 //! The controls of a row.
 
-use crate::{app, asked, key, live, machine, press, reading, rect_of, settle, single, spoken, texts, unread, write};
-use atmos::metrics::{Metric, Reading, State};
-use atmos::state::{Landing, Ringed};
+use crate::{
+    Atmosd, Reading, State, app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts, unread,
+    write,
+};
+use atmos::state::Ringed;
 use atmos::{AppState, Hub};
+use atmos_protocol::view::{Place, Result as Found};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
 
@@ -14,7 +17,7 @@ fn controls_of_things_with_one_title_are_told_apart() {
     let mut s = machine(Hub::Monitor);
     let rows = [process("7", "firefox"), process("8", "firefox"), process("9", "waybar")];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
+    s.feed.put("system.processes", serde_json::from_value(table).unwrap());
     let rt = app(s, (1040.0, 6000.0));
     let names: Vec<_> = spoken(&rt).iter().filter_map(|(n, _)| Some(n["name"].as_str()?.to_string())).collect();
     for name in ["End: firefox, Process 7", "End: firefox, Process 8", "Force quit: firefox, Process 8", "End: waybar"]
@@ -35,15 +38,14 @@ fn a_row_with_only_a_switch_is_one() {
     assert!(w > 400.0, "{key} is {w} wide");
     // On the name, on the empty middle, and on the switch itself.
     for at in [x + 70.0, x + w / 2.0, x + w - 30.0] {
-        let before = rt.state.metrics.unsent.len();
+        let before = rt.state.feed.requests().len();
         rt.pointer_move(at, y + h / 2.0);
         rt.pointer_down(at, y + h / 2.0);
         rt.frame(1.0 / 60.0);
         rt.pointer_up(at, y + h / 2.0);
         rt.frame(1.0 / 60.0);
-        assert!(rt.state.metrics.unsent.len() > before, "nothing at {at}");
+        assert!(rt.state.feed.requests().len() > before, "nothing at {at}");
         rt.state = machine(Hub::Applications);
-        rt.invalidate();
         settle(&mut rt);
     }
     // Its words are said once.
@@ -61,8 +63,7 @@ fn a_row_with_only_a_switch_is_one() {
 /// key, and never another than has the focus.
 #[test]
 fn the_first_control_of_a_row_is_known() {
-    use atmos::pages::{Found, Item};
-    let mut rt = live(unread(Hub::Home, AppState::default().memory), (1040.0, 700.0));
+    let mut rt = app(unread(Hub::Home, AppState::default().memory), (1040.0, 700.0));
     key(&mut rt, Key::Text("/".into()));
     settle(&mut rt);
     write(&mut rt, "inner gaps");
@@ -70,9 +71,8 @@ fn the_first_control_of_a_row_is_known() {
     rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
     settle(&mut rt);
     assert_eq!(rt.state.arrival.ringed, None);
-    let gaps = machine(Hub::Windows).metrics.get(Metric::WindowsGapsIn).clone();
-    rt.state.metrics.put(Metric::WindowsGapsIn, gaps);
-    rt.invalidate();
+    let gaps = machine(Hub::Windows).feed.reading("windows.gaps_in").clone();
+    rt.state.feed.put("windows.gaps_in", gaps);
     settle(&mut rt);
     assert_eq!(rt.state.arrival.ringed, Some(Ringed::In("windows.gaps_in".into(), 0)));
     key(&mut rt, Key::Tab);
@@ -83,33 +83,32 @@ fn the_first_control_of_a_row_is_known() {
     let (mut known, mut all) = (0, 0);
     for hub in Hub::ALL {
         let mut rt = app(machine(*hub), (1040.0, 700.0));
-        rt.on_key = Some(atmos::ui::on_key);
         let mut rows = Vec::new();
-        for item in atmos::pages::of(*hub).iter().flat_map(|section| section.items) {
-            rows.push(item.key());
-            if let Item::List(list) = item {
-                rows.extend(list.entries(&rt.state).iter().map(|entry| format!("{} {}", item.key(), entry.key)));
-            }
+        for item in rt.state.feed.page().unwrap().items() {
+            let place = Place { page: hub.slug().into(), key: item.key.clone(), ..Place::default() };
+            rows.extend(item.rows.iter().map(|entry| Place { entry: entry.key.clone(), ..place.clone() }));
+            rows.push(place);
         }
         if *hub == Hub::Appearance {
-            rows.push("theme-catppuccin-latte".into());
+            let theme = Place { key: "draw themes".into(), entry: "catppuccin-latte".into(), ..Place::default() };
+            rows.push(Place { page: hub.slug().into(), ..theme });
         }
-        for row in rows {
-            let row = row.replace('/', "∕");
-            let found = Found { hub: *hub, key: Some(row.clone()), label: "", section: "", thing: None };
+        for place in rows {
+            let found = Found { page: place.page.clone(), place, ..Found::default() };
             key(&mut rt, Key::Text("/".into()));
             key(&mut rt, Key::Text("a".into()));
-            rt.update(move |s: &mut AppState, _| s.lead(&found, ""));
-            rt.frame(1.0 / 60.0);
-            // Now it has been read.
-            rt.state.arrival.landing = Some(Landing::Start);
-            rt.invalidate();
-            rt.frame(1.0 / 60.0);
+            rt.update(move |s: &mut AppState, _| {
+                s.go(&found);
+                // What a key opens is drawn before the focus goes on to it.
+                s.arrival.ringed = Some(Ringed::In(String::new(), 1));
+            });
+            settle(&mut rt);
             let shown: Vec<_> = rt.elements().into_iter().map(|e| (e.path, e.focused, e.focusable)).collect();
             let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_string();
             let focused =
                 shown.iter().find(|(_, focused, _)| *focused).map(|(path, ..)| last(path)).unwrap_or_default();
             let there = |key: &str| shown.iter().any(|(path, ..)| last(path) == key);
+            let row = rt.state.arrival.sought.clone().unwrap_or_default();
             let told = atmos::ui::first_control(&rt.state, &row, there);
             // What can't have the focus shows no ring, whatever its key.
             let takes = |key: &String| shown.iter().any(|(path, _, focusable)| *focusable && last(path) == *key);
@@ -128,7 +127,7 @@ fn quiet_buttons_have_an_edge_in_high_contrast() {
     for (high, width) in [(false, 1040.0), (true, 1040.0), (false, 560.0), (true, 560.0)] {
         let shown = |hub| {
             let mut s = machine(hub);
-            s.metrics.put(Metric::AccessibilityHighContrast, single(State::Ok, atmos::metrics::Value::Flag(high)));
+            s.feed.put("accessibility.high_contrast", single(State::Ok, json!(high)));
             app(s, (width, 2000.0))
         };
         let mut rt = shown(Hub::Bluetooth);
@@ -165,11 +164,9 @@ fn the_update_button_says_how_much_there_is() {
         let rows: Vec<_> = names.iter().map(row).collect();
         serde_json::from_value::<Reading>(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
     };
-    assert!(atmos::pages::metrics(Hub::System).contains(&Metric::SoftwareUpdates));
     let mut rt = app(machine(Hub::System), (1040.0, 1400.0));
     for (names, says) in [(&[][..], "Up to date"), (&["one"], "1 update"), (&["one", "two"], "2 updates")] {
-        rt.state.metrics.put(Metric::SoftwareUpdates, rows(names));
-        rt.invalidate();
+        rt.state.feed.put("software.updates", rows(names));
         settle(&mut rt);
         assert!(texts(&rt).iter().any(|text| text == says), "{says}: {:?}", texts(&rt));
     }
@@ -184,14 +181,12 @@ fn the_update_button_says_how_much_there_is() {
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::System);
-    rt.state.metrics.put(Metric::SoftwareUpdates, rows(&[]));
-    rt.invalidate();
+    rt.state.feed.put("software.updates", rows(&[]));
     settle(&mut rt);
     assert!(rt.find(count).is_none(), "there is nothing to show");
 
     // What isn't known is not "Up to date".
-    rt.state.metrics.put(Metric::SoftwareUpdates, reading(State::Failed, []));
-    rt.invalidate();
+    rt.state.feed.put("software.updates", reading(State::Failed, []));
     settle(&mut rt);
     let all = texts(&rt);
     assert!(
@@ -214,8 +209,8 @@ fn a_program_that_crashes_is_silenced() {
     for (all, sent) in [(true, 1), (false, 0)] {
         for width in [560.0, 1040.0] {
             let mut s = machine(Hub::Diagnostics);
-            s.metrics.put(Metric::DiagnosticsCrashes, table());
-            s.metrics.put(Metric::TweaksCrashReports, single(State::Ok, atmos::metrics::Value::Flag(all)));
+            s.feed.put("diagnostics.crashes", table());
+            s.feed.put("tweaks.crash_reports", single(State::Ok, json!(all)));
             let mut rt = app(s, (width, 3000.0));
             for says in ["1250 crashes", "1 crash", "No crashes", "Last crash 3 h ago · ~/bin/paint", "/usr/bin/tool"]
             {
@@ -227,19 +222,19 @@ fn a_program_that_crashes_is_silenced() {
                 rt.pointer_up(x, y);
                 settle(&mut rt);
             }
-            assert_eq!(rt.state.metrics.unsent.len(), sent, "all of them: {all}");
+            assert_eq!(rt.state.feed.requests().len(), sent, "all of them: {all}");
             // One without a crash has none to look into.
             assert!(rt.find("list diagnostics.crashes noisy button 0").is_none());
             if all {
                 let value = json!({"name": "paint", "on": false});
                 assert_eq!(
-                    asked(&mut rt),
+                    asked(&rt),
                     json!({"op": "actions.run", "key": "diagnostics.notify_crashes", "value": value})
                 );
                 press(&mut rt, "list diagnostics.crashes tool button 0");
                 let value = json!({"name": "tool"});
                 assert_eq!(
-                    asked(&mut rt),
+                    asked(&rt),
                     json!({"op": "actions.run", "key": "diagnostics.diagnose_crash", "value": value})
                 );
             }

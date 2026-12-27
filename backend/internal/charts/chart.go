@@ -33,9 +33,9 @@ func Of(m machine.Machine, name string, span Span, had metric.History, failed er
 func (l line) shown(of metric.Metric, lone bool) view.Line {
 	out := view.Line{Name: l.name, Points: make([]view.Sample, len(l.points))}
 	for i, p := range l.points {
-		at := view.Sample{At: int64(p[0]), Average: p[1], Highest: p[3], Says: words.Number(of.Unit, p[1])}
+		at := view.Sample{At: int64(p[0]), Average: p[1], Highest: p[3], Says: words.Value(of, p[1], "")}
 		if lone {
-			at.Peak = words.Number(of.Unit, p[3])
+			at.Peak = words.Value(of, p[3], "")
 		}
 		out.Points[i] = at
 	}

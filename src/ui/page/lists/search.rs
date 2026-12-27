@@ -1,7 +1,7 @@
 //! The search field of a list, and what is said if it finds nothing.
 
-use atmos_metrics::Shortcut;
-use atmos_metrics::view::Listed;
+use atmos_protocol::Shortcut;
+use atmos_protocol::view::Listed;
 use rune::tok::space;
 use rune::{El, Key, KeyEvent, Tx, el, row};
 

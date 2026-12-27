@@ -1,9 +1,9 @@
 //! The search of a list.
 
 use crate::{
-    active_service, announced, app, key, live, machine, plain, press, reading, rect_of, says, settle, texts, write,
+    Atmosd, Reading, State, active_service, announced, app, key, machine, plain, press, reading, rect_of, says, settle,
+    texts, write,
 };
-use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::json;
@@ -16,7 +16,7 @@ fn a_list_shows_what_was_found() {
     let row = |i| json!({"name": format!("NAME_{i}"), "value": "over there", "mine": false, "secret": false});
     let rows: Vec<_> = (0..12).map(row).collect();
     let variables = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
+    s.feed.put("environment.variables", serde_json::from_value(variables).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
     let rects = |rt: &Runtime<AppState>| ["label", "hint"].map(|of| rect_of(rt, &format!("NAME_3 {of}")));
     // Which letters of a text have another color than most of them.
@@ -56,7 +56,7 @@ fn a_list_shows_the_passage_that_was_found() {
     let row =
         |i: i32| json!({"name": format!("pack-{i}"), "version": "1.0", "size": 9e6, "source": "extra", "about": about});
     let table = json!({"state": "ok", "at": 1, "rows": (0..12).map(row).collect::<Vec<_>>()});
-    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    s.feed.put("software.packages", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (560.0, 3000.0));
     let line = |rt: &Runtime<AppState>| {
         let hint = rt.elements().into_iter().find(|e| e.path.ends_with("software.packages pack-3 hint")).unwrap();
@@ -81,7 +81,7 @@ fn a_list_shows_the_passage_that_was_found() {
     let name = "a-package-with-a-rather-long-name-of-which-program-is-a-part-and-much-more";
     let row = |i: i32| json!({"name": format!("{name}-{i}"), "version": "1.0", "size": 9e6, "source": "extra", "about": about});
     let table = json!({"state": "ok", "at": 1, "rows": (0..12).map(row).collect::<Vec<_>>()});
-    rt.state.metrics.put(Metric::SoftwarePackages, serde_json::from_value(table).unwrap());
+    rt.state.feed.put("software.packages", serde_json::from_value(table).unwrap());
     rt.state.field("list software.packages").text = "program".into();
     rt.invalidate();
     settle(&mut rt);
@@ -139,18 +139,18 @@ fn a_list_shows_what_was_found_on_its_right() {
     };
     let show = |hub, metric, rows: Vec<serde_json::Value>| {
         let mut s = machine(hub);
-        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+        s.feed.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
         app(s, (1040.0, 1600.0))
     };
 
     let row = |i| json!({"id": format!("row-{i}"), "does": format!("Something {i}"), "keys": format!("Super + F{i}"), "also": []});
-    let mut rt = show(Hub::Keybindings, Metric::KeysShortcuts, (0..12).map(row).collect());
+    let mut rt = show(Hub::Keybindings, "keys.shortcuts", (0..12).map(row).collect());
     let caps = |rt: &Runtime<AppState>, row: &str| {
         [0, 1].map(|i| letters(rt, &format!("{row}/control/keys/shortcut-0/cap-{i}/name")))
     };
     let told = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t.contains("search for its keys"));
     assert!(told(&rt), "nobody would think of it");
-    let few = show(Hub::Keybindings, Metric::KeysShortcuts, (0..5).map(row).collect());
+    let few = show(Hub::Keybindings, "keys.shortcuts", (0..5).map(row).collect());
     assert!(!told(&few), "there is no search");
     let unmarked = caps(&rt, "row-7");
     assert_eq!(unmarked.each_ref().map(Vec::len), [5, 2]);
@@ -172,7 +172,7 @@ fn a_list_shows_what_was_found_on_its_right() {
     }
 
     let row = |i| json!({"name": format!("package-{i}"), "version": format!("1:1.2.{i}-1"), "about": "", "size": 24000, "source": "Package"});
-    let mut rt = show(Hub::Software, Metric::SoftwarePackages, (0..12).map(row).collect());
+    let mut rt = show(Hub::Software, "software.packages", (0..12).map(row).collect());
     let value = "package-7 value";
     let unmarked = letters(&rt, value);
     press(&mut rt, "list software.packages");
@@ -189,7 +189,7 @@ fn a_search_can_be_taken_back() {
     let rows: Vec<_> =
         (0..12).map(|i| json!({"name": format!("VAR_{i}"), "value": "x", "mine": false, "secret": false})).collect();
     let variables = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
+    s.feed.put("environment.variables", serde_json::from_value(variables).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
     let list = "list environment.variables";
     let typed = |rt: &Runtime<AppState>| (rt.state.typed(list).to_string(), rt.state.form.fields[list].focused);
@@ -255,9 +255,9 @@ fn ctrl_f_searches_the_list_of_the_page() {
         (fields.collect::<Vec<_>>(), rt.state.search.field.focused)
     };
     let mut s = machine(Hub::Services);
-    s.metrics.put(Metric::ServicesUser, services(20));
-    s.metrics.put(Metric::ServicesSystem, services(20));
-    let mut rt = live(s, (1040.0, 700.0));
+    s.feed.put("services.user", services(20));
+    s.feed.put("services.system", services(20));
+    let mut rt = app(s, (1040.0, 700.0));
     // It says so itself, until it is typed in.
     let told = |rt: &Runtime<AppState>| {
         let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
@@ -299,9 +299,9 @@ fn ctrl_f_searches_the_list_of_the_page() {
 
     // Where there is no room for both, the search is in sight.
     let mut s = machine(Hub::Services);
-    s.metrics.put(Metric::ServicesUser, services(20));
-    s.metrics.put(Metric::ServicesSystem, services(20));
-    let mut rt = live(s, (560.0, 300.0));
+    s.feed.put("services.user", services(20));
+    s.feed.put("services.system", services(20));
+    let mut rt = app(s, (560.0, 300.0));
     find(&mut rt);
     find(&mut rt);
     let field = rect_of(&rt, "/list services.system");
@@ -309,21 +309,18 @@ fn ctrl_f_searches_the_list_of_the_page() {
 
     // Too short to be searched.
     let mut s = machine(Hub::Services);
-    s.metrics.put(Metric::ServicesUser, services(3));
-    s.metrics.put(Metric::ServicesSystem, services(20));
+    s.feed.put("services.user", services(3));
+    s.feed.put("services.system", services(20));
     let mut rt = app(s, (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     find(&mut rt);
     assert_eq!(on_focus(&rt), (vec![system.into()], false));
 
     let mut rt = app(machine(Hub::Sound), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     find(&mut rt);
     assert_eq!(on_focus(&rt), (vec![], true));
 
     // A dialog keeps the keyboard.
     let mut rt = app(machine(Hub::Services), (1040.0, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let stop = rt.elements().into_iter().find(|e| e.text.as_deref() == Some("Stop")).expect("nothing to stop");
     let at = (stop.rect[0] + 5.0, stop.rect[1] + 5.0);
     rt.pointer_down(at.0, at.1);
@@ -340,12 +337,12 @@ fn ctrl_f_searches_the_list_of_the_page() {
 fn ctrl_f_searches_the_list_that_is_in_sight() {
     let (user, system) = ("list services.user", "list services.system");
     let mut s = machine(Hub::Services);
-    for (table, count) in [(Metric::ServicesUser, 20), (Metric::ServicesSystem, 200)] {
+    for (table, count) in [("services.user", 20), ("services.system", 200)] {
         let row = |i: usize| active_service(&format!("unit-{i:03}"));
-        s.metrics.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
-        s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
+        s.feed.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
+        s.long.shown.insert(format!("list {table}"), usize::MAX);
     }
-    let mut rt = live(s, (1040.0, 700.0));
+    let mut rt = app(s, (1040.0, 700.0));
     let hint = |rt: &Runtime<AppState>| {
         let caps = rt.elements().into_iter().filter(|e| e.path.ends_with("/keys/F")).map(|e| e.path);
         caps.map(|path| if path.contains(user) { user } else { system }).collect::<Vec<_>>()

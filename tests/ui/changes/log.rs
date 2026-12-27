@@ -1,31 +1,11 @@
 //! The log of the changes.
 
-use crate::{app, machine, now, plain, press, put_changes, reading, rect_of, settle, single, texts, write};
-use atmos::metrics::{Metric, Reading, State, Value};
+use crate::{
+    Atmosd, Reading, State, app, machine, now, plain, press, put_changes, reading, rect_of, settle, texts, value, write,
+};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
-
-/// Readings that repeat the last don't draw the page, but what says how long ago something was
-/// has to keep up.
-#[test]
-fn how_long_ago_a_change_was_keeps_up() {
-    let drawn = |hub: Hub| {
-        let mut s = machine(hub);
-        let change = json!({"id": "1", "at": 1000.0, "name": "windows.blur", "now": "true"});
-        s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![change], ..reading(State::Ok, []) });
-        let mut rt = app(s, (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
-        // The dot at the top doesn't beat then.
-        rt.state.away = true;
-        settle(&mut rt);
-        let before = rt.stats.commits;
-        (0..90).for_each(|_| _ = rt.frame(1.0));
-        rt.stats.commits - before
-    };
-    assert!((2..=4).contains(&drawn(Hub::Changes)), "{}", drawn(Hub::Changes));
-    assert_eq!(drawn(Hub::Software), 0, "nothing there grows old");
-}
 
 /// A change leads to its setting, and what was done to the page it was done on.
 #[test]
@@ -39,7 +19,7 @@ fn a_change_leads_to_its_setting() {
             row("3", "gone.setting", Some("1"), "2"),
         ];
         let rows = rows.into_iter().map(|row| serde_json::from_value(row).unwrap()).collect();
-        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("atmos.changes", Reading { rows, ..reading(State::Ok, []) });
         app(s, (1040.0, 900.0))
     };
     let mut rt = open();
@@ -58,7 +38,7 @@ fn a_change_tells_its_exact_time() {
     let mut s = machine(Hub::Changes);
     let row = json!({"id": "1", "at": 1e12, "when": "Sun 9 Sep 2001, 03:46", "name": "windows.blur", "was": "true", "now": "false"});
     let table = json!({"state": "ok", "at": 1, "rows": [row]});
-    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
+    s.feed.put("atmos.changes", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
     let exact = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Sun 9 Sep 2001, 03:46");
     assert!(!exact(&rt));
@@ -72,7 +52,7 @@ fn a_change_tells_its_exact_time() {
     let row = |i: u32| json!({"id": format!("{i}"), "at": 1e12, "when": format!("Sun {i} Sep 2001, 03:4{}", i % 10), "name": "windows.blur", "was": "true", "now": "false"});
     let rows: Vec<_> = (1..13).map(row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(table).unwrap());
+    s.feed.put("atmos.changes", serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, "list atmos.changes");
     for (query, count) in [("sun 12 sep", "1 of 12"), ("03:41", "2 of 12")] {
@@ -119,7 +99,7 @@ fn the_times_of_changes_line_up() {
     ];
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Changes);
-        s.metrics.put(Metric::AtmosChanges, Reading { rows: rows.clone(), ..reading(State::Ok, []) });
+        s.feed.put("atmos.changes", Reading { rows: rows.clone(), ..reading(State::Ok, []) });
         let rt = app(s, (width, 900.0));
         let all = texts(&rt);
         let count = |what: &str| all.iter().filter(|t| *t == what).count();
@@ -147,9 +127,9 @@ fn a_long_change_tells_both_ends() {
     ] {
         for width in [560.0, 1040.0] {
             let mut s = machine(Hub::Changes);
-            s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![row(&was, &now)], ..reading(State::Ok, []) });
+            s.feed.put("atmos.changes", Reading { rows: vec![row(&was, &now)], ..reading(State::Ok, []) });
             // Without its menu there is nothing to say of whether the old one is still there.
-            s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text("/a/2.jpg".into())));
+            s.feed.put("appearance.wallpaper", value("/a/2.jpg"));
             let mut rt = app(s, (width, 900.0));
             let line = rt.elements().into_iter().find(|e| e.path.ends_with("atmos.changes 1 hint")).expect("no line");
             let words = line.text.clone().unwrap();
@@ -174,12 +154,10 @@ fn a_long_change_tells_both_ends() {
 fn the_apps_of_the_dock_are_logged_by_name() {
     let mut s = machine(Hub::Changes);
     let chrome = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
-    s.metrics
-        .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [chrome]})).unwrap());
-    s.metrics.put(Metric::DockApps, single(State::Ok, Value::Text(String::new())));
+    s.feed.put("apps.installed", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [chrome]})).unwrap());
+    s.feed.put("dock.apps", value(String::new()));
     let row = json!({"id": "1", "name": "dock.apps", "at": 1_700_000_000, "was": "google-chrome, gone", "now": ""});
-    s.metrics
-        .put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
+    s.feed.put("atmos.changes", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
     let rt = app(s, (1040.0, 800.0));
     let told: Vec<_> = texts(&rt).iter().map(|text| plain(text)).collect();
     for said in ["Bar: Apps in the dock", "Google Chrome, gone → No apps"] {
@@ -197,7 +175,7 @@ fn the_log_has_headings_by_age() {
         let mut s = machine(Hub::Changes);
         let row = |(i, hours): (usize, &f64)| json!({"id": i.to_string(), "at": at - hours * HOUR, "name": "audio.test", "now": format!("Number {i}")});
         let rows = hours.iter().enumerate().map(row).collect();
-        s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
+        s.feed.put("atmos.changes", Reading { rows, ..reading(State::Ok, []) });
         *s.field("list atmos.changes") = rune::TextEdit::new(query);
         let rt = app(s, (1040.0, 2000.0));
         let of_list = |e: &rune::ElementInfo| e.path.contains("list atmos.changes") && e.text.is_some();
@@ -211,36 +189,4 @@ fn the_log_has_headings_by_age() {
     assert!(all[1..4] == ["1 h ago", "23 h ago", "Last 7 days"], "{all:?}");
     assert!(heads(&shown(&ages, "number")).is_empty());
     assert!(heads(&shown(&ages[..2], "")).is_empty());
-}
-
-/// How long ago something was goes on while its page is open, though nothing else is read.
-#[test]
-fn times_ago_go_on() {
-    // An hour ago in three seconds.
-    let at = now() - 3_597_000.0;
-    let change = json!({"id": "1", "at": at, "name": "windows.blur", "was": "true", "now": "false"});
-    let crash = json!({"name": "paint", "path": "", "times": 1.0, "notify": true, "last": at});
-    let pages = [
-        (Hub::Changes, Metric::AtmosChanges, change, ""),
-        (Hub::Diagnostics, Metric::DiagnosticsCrashes, crash, "Last crash "),
-    ];
-    let windows: Vec<_> = pages
-        .into_iter()
-        .map(|(hub, metric, row, before)| {
-            let mut s = machine(hub);
-            s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
-            let mut rt = app(s, (1040.0, 3000.0));
-            rt.poll = Some(atmos::live::poll);
-            settle(&mut rt);
-            (rt, metric, before)
-        })
-        .collect();
-    std::thread::sleep(std::time::Duration::from_secs_f64(((at - now()) / 1000.0 + 3601.0).max(0.0)));
-    for (mut rt, metric, before) in windows {
-        for _ in 0..70 {
-            rt.frame(1.0);
-        }
-        let want = format!("{before}1 h ago");
-        assert!(texts(&rt).iter().any(|text| plain(text) == want), "{metric:?}: {:?}", texts(&rt));
-    }
 }

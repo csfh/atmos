@@ -2,8 +2,7 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 
-use super::{app, focused, key, machine, on_trial, press, rect_of, settle};
-use atmos::state::Toast;
+use super::{app, failure, focused, key, machine, on_trial, press, rect_of, settle};
 use atmos::{AppState, Hub};
 
 const NARROW: f32 = 400.0;
@@ -83,8 +82,7 @@ fn a_bar_scrolls_it_with_the_mouse() {
 fn what_matters_now_stays_in_sight() {
     let mut s = machine(Hub::Sound);
     on_trial(&mut s);
-    let text = "it broke".to_string();
-    s.toasts.all.push(Toast { key: "audio.output".into(), hub: Hub::Sound, text, failed: true, until: None });
+    s.toasts.all.push(failure("audio.output", Hub::Sound, "it broke"));
     let mut rt = app(s, (NARROW, 700.0));
     for by in [0.0, 80.0, 1000.0] {
         across(&mut rt, by);
@@ -102,7 +100,6 @@ fn what_matters_now_stays_in_sight() {
 #[test]
 fn the_keyboard_scrolls_to_where_it_is() {
     let mut rt = app(machine(Hub::Sound), (NARROW, 700.0));
-    rt.on_key = Some(atmos::ui::on_key);
     let mut reached = 0;
     for _ in 0..40 {
         key(&mut rt, Key::Tab);

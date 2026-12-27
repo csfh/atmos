@@ -8,7 +8,7 @@ use rune::{Image, ImageCache, Waker};
 
 use super::Feed;
 use crate::link::Fetched;
-use atmos_metrics::Hub;
+use atmos_protocol::Hub;
 
 /// What there is of a picture.
 pub enum Picture {
@@ -145,9 +145,9 @@ impl Feed {
     /// Asks for the pictures that were drawn and aren't here, and says whether there are new ones to draw.
     pub fn follow_pictures(&mut self) -> bool {
         let pictures = self.pictures.get_mut();
-        if let Some(link) = &self.link
+        if let Some(peer) = &self.peer
             && let Some(files) = pictures.ask()
-            && !link.pictures(&files)
+            && !peer.pictures(&files)
         {
             pictures.unanswered();
         }

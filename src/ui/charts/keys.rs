@@ -1,6 +1,6 @@
 //! Reading a chart with the keyboard.
 
-use atmos_metrics::view::{Kind, Plot};
+use atmos_protocol::view::{Kind, Plot};
 use rune::{Key, KeyEvent};
 
 use super::marks::pointed_beside;

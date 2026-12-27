@@ -1,10 +1,17 @@
 //! The page of the keyboard shortcuts.
 
-use crate::{app, machine, plain, reading, settle, spoken, texts};
-use atmos::metrics::{Metric, Reading, State};
+use crate::{Atmosd, Reading, State, app, machine, plain, reading, rows_of, settle, spoken, texts};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
+
+/// How many of the shortcuts a search of their list leaves.
+fn matching(s: &mut AppState, query: &str) -> usize {
+    const LIST: &str = "list keys.shortcuts";
+    s.feed.seek(LIST, query);
+    s.feed.catch_up();
+    s.feed.sought(LIST).map_or(0, |sought| sought.count as usize)
+}
 
 /// Keys have the names that people know, and are found by them.
 #[test]
@@ -15,11 +22,9 @@ fn keys_have_the_names_on_them() {
     ];
     let mut s = machine(Hub::Keybindings);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
-    let items = atmos::pages::of(Hub::Keybindings).iter().flat_map(|section| section.items);
-    let found: Vec<_> = items.filter_map(|item| item.reorders()).map(|list| list.entries(&s)).collect();
-    let by = |query: &str| found.iter().flat_map(|list| list.iter()).filter(|entry| entry.matches(query)).count();
-    assert_eq!((by("volume up"), by("right alt")), (1, 1));
+    s.feed.put("keys.shortcuts", serde_json::from_value(table).unwrap());
+    // Alt and Right go forward in the window.
+    assert_eq!([matching(&mut s, "volume up"), matching(&mut s, "right alt")], [1, 2]);
     let all = texts(&app(s, (1040.0, 2000.0)));
     assert!(["Volume up", "Right Alt"].iter().all(|key| all.iter().any(|t| t == key)), "{all:?}");
 }
@@ -38,8 +43,8 @@ fn shortcuts_start_with_what_is_not_on_the_keys() {
         row("Super + Left", "Focus left"),
     ];
     let mut s = machine(Hub::Keybindings);
-    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
-    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    s.feed.put("keys.shortcuts", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = rows_of(&s, "list keys.shortcuts");
     let told: Vec<_> = list.iter().map(|e| e.keys.join("/")).collect();
     let want = [
         "Super + W",
@@ -67,7 +72,7 @@ fn shortcuts_with_the_keys_of_numbers_are_one_row() {
     rows.extend((1..=2).map(|n| row(format!("Alt + {n}"), format!("Open panel {n}"))));
     rows.extend((1..=3).map(|n| row(format!("Super + F{n}"), format!("Desk {n}"))));
     let mut s = machine(Hub::Keybindings);
-    s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
+    s.feed.put("keys.shortcuts", Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 1400.0));
     let named = |rt: &Runtime<AppState>| {
         let all = texts(rt).iter().map(|text| plain(text)).collect::<Vec<_>>();
@@ -89,7 +94,6 @@ fn shortcuts_with_the_keys_of_numbers_are_one_row() {
     assert!(spoken(&rt).iter().any(|(node, _)| node["name"] == "Super + Shift + 1–0"));
     for query in ["workspace 7", "super+7"] {
         *rt.state.field("list keys.shortcuts") = rune::TextEdit::new(query);
-        rt.invalidate();
         settle(&mut rt);
         let all = texts(&rt).iter().map(|text| plain(text)).collect::<Vec<_>>();
         assert!(all.iter().any(|text| text == "Switch to workspace 7"), "{query}: {all:?}");
@@ -113,7 +117,7 @@ fn shortcuts_have_a_heading_for_each_group() {
     rows.extend((1..=6).map(|n| row(&format!("Super + {n}"), &format!("Switch to workspace {n}"), Some("workspaces"))));
     let shown = |rows: &[serde_json::Value], query: &str| {
         let mut s = machine(Hub::Keybindings);
-        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        s.feed.put("keys.shortcuts", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
         *s.field("list keys.shortcuts") = rune::TextEdit::new(query);
         let rt = app(s, (1040.0, 1600.0));
         let of_list = |e: &rune::ElementInfo| e.path.contains("list keys.shortcuts ") && e.role == "heading";
@@ -148,10 +152,10 @@ fn keys_that_do_two_things_are_told_once() {
     ];
     let told = |rows: &[serde_json::Value]| {
         let mut s = machine(Hub::Keybindings);
-        s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
-        let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
-        assert_eq!(list.iter().filter(|e| e.matches("raise it")).count(), 2);
-        list.iter().map(|e| format!("{}: {} ({})", e.keys[0], e.title, e.detail)).collect::<Vec<_>>()
+        s.feed.put("keys.shortcuts", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+        let list = rows_of(&s, "list keys.shortcuts");
+        assert_eq!(matching(&mut s, "raise it"), 2);
+        list.iter().map(|e| format!("{}: {} ({})", e.keys[0], e.title, e.detail.join(" · "))).collect::<Vec<_>>()
     };
     let want = [
         "Alt + Tab: Next window (Also: Raise it)",
@@ -178,8 +182,8 @@ fn two_shortcuts_for_the_same_share_a_row() {
         row("Super + F4", "Close window", &[]),
     ];
     let mut s = machine(Hub::Keybindings);
-    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
-    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    s.feed.put("keys.shortcuts", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = rows_of(&s, "list keys.shortcuts");
     let told: Vec<_> = list.iter().map(|e| format!("{}: {}", e.title, e.keys.join(" or "))).collect();
     let want = [
         "Close window: Super + W or Super + Q",
@@ -188,7 +192,7 @@ fn two_shortcuts_for_the_same_share_a_row() {
         "Close window: Super + F4",
     ];
     assert_eq!(told, want);
-    assert!(list[0].matches("super q") && list[0].matches("super w"));
+    assert_eq!([matching(&mut s, "super q"), matching(&mut s, "super w")], [1, 1]);
 
     // Not where they would leave too little room for the name in a narrow window.
     let does = ["Keyboard brightness down", "Keyboard brightness up", "Theme menu"];
@@ -200,8 +204,8 @@ fn two_shortcuts_for_the_same_share_a_row() {
         row("Super + Ctrl + Shift + Space", does[2], &[]),
         row("Super + Ctrl + T", does[2], &[]),
     ];
-    s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
-    let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
+    s.feed.put("keys.shortcuts", Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
+    let list = rows_of(&s, "list keys.shortcuts");
     assert_eq!(list.iter().filter(|e| e.title == does[0]).count(), 2);
     assert_eq!(list.iter().filter(|e| e.title == does[2]).count(), 1);
     let rt = app(s, (560.0, 3000.0));
@@ -223,8 +227,7 @@ fn shared_shortcuts_say_what_else_they_do() {
         row("2", "Raise it", &["Focus on next window"]),
         row("3", "Alone", &[]),
     ];
-    s.metrics
-        .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
+    s.feed.put("keys.shortcuts", serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let rt = app(s, (1040.0, 1200.0));
     let said: Vec<_> = texts(&rt).into_iter().filter(|t| t.starts_with("Also: ")).collect();
     assert_eq!(said, ["Also: Raise it"]);

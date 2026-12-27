@@ -1,12 +1,12 @@
 //! How much room the lists of a page take, for when they are read again.
 
-use atmos_metrics::view::Entry;
+use atmos_protocol::view::Entry;
 use rune::tok::space;
 
 use super::gathered::gathered;
 use super::long::height;
 use super::search::FIND;
-use crate::feed::{Drawn, Item};
+use crate::feed::{Drawn, Item, Page};
 use crate::memory::{Room, room_key};
 use crate::state::{AppState, is_searched};
 use crate::ui::kit::{CONTROL, LOW_ROW, SWITCH, TALL_ROW, control_width, explained_height, joined, value_width};
@@ -15,7 +15,7 @@ use crate::ui::page::PAGE;
 /// The room that each list of the open page takes, the themes, the wallpapers and the displays included, and what it is remembered by.
 pub fn rooms(s: &AppState) -> impl Iterator<Item = (String, Room)> {
     let hub = s.active_hub;
-    let there = s.feed.page().into_iter().flat_map(|page| page.items()).filter_map(move |item| {
+    let there = s.feed.items().filter_map(move |item| {
         let room = match &item.drawn {
             Drawn::Themes(all) | Drawn::Wallpapers(all) | Drawn::IconSets(all) => {
                 Room { rows: all.choices.len(), ..Room::default() }
@@ -27,7 +27,7 @@ pub fn rooms(s: &AppState) -> impl Iterator<Item = (String, Room)> {
         Some((room_key(hub, &item.key), room))
     });
     // Those that atmosd has left out once it had read them.
-    let gone = s.feed.page().into_iter().flat_map(|page| page.left_out());
+    let gone = s.feed.page().into_iter().flat_map(Page::left_out);
     there.chain(gone.map(move |key| (room_key(hub, key), Room::NONE)))
 }
 
@@ -46,7 +46,8 @@ fn room(s: &AppState, item: &Item) -> Room {
     let all = gathered(s.steadied(item), true);
     let shown = shown_of(all.len(), FIRST);
     // Those that take measuring are as high as two lines, or a little higher.
-    let high = |row: &_| height(row, HAIR).unwrap_or_else(|| explained(s.scroll.width.get().unwrap_or(PAGE), row.entry));
+    let high =
+        |row: &_| height(row, HAIR).unwrap_or_else(|| explained(s.scroll.width.get().unwrap_or(PAGE), row.entry));
     let mut heights: Vec<f32> = all[..shown].iter().map(high).collect();
     let low = heights.iter().enumerate().filter(|(_, height)| **height <= LOW_ROW).fold(0, |low, (i, _)| low | 1 << i);
     if is_searched(item) {

@@ -2,7 +2,9 @@ package live
 
 import (
 	"fmt"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/csfh/atmos/backend/internal/metric"
@@ -39,4 +41,23 @@ func TestOpeningGoesOnWhileReadingsCome(t *testing.T) {
 	case <-time.After(20 * time.Second):
 		t.Fatal("both wait for each other")
 	}
+}
+
+// A page may say how long ago something was, which goes on while nothing is read.
+func TestAPageIsToldAgainAsTimePasses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var told atomic.Int32
+		f := &feed{tell: func() { told.Add(1) }, changed: make(chan struct{}, 1), read: map[string]metric.Reading{}}
+		go f.run(t.Context())
+		time.Sleep(ages - time.Second)
+		synctest.Wait()
+		if n := told.Load(); n != 0 {
+			t.Errorf("it is told %d times before that is due", n)
+		}
+		time.Sleep(2 * ages)
+		synctest.Wait()
+		if n := told.Load(); n != 2 {
+			t.Errorf("it is told %d times in a minute and a half", n)
+		}
+	})
 }

@@ -1,7 +1,7 @@
 //! What an entry is known by before its name is read.
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::Mark;
+use atmos_protocol::Hub;
+use atmos_protocol::view::Mark;
 use rune::{El, icon, row};
 
 use crate::theme::radius;

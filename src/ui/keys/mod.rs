@@ -3,7 +3,7 @@
 mod scrolling;
 mod stepping;
 
-use atmos_metrics::Shortcut;
+use atmos_protocol::Shortcut;
 use rune::{Key, KeyEvent, Mods, Tx};
 
 use super::focus::{focused, note_tab};
@@ -11,8 +11,8 @@ use super::shortcut;
 use crate::feed::Turn;
 use crate::state::AppState;
 
-pub(super) use scrolling::scroll;
 use scrolling::nudge;
+pub(super) use scrolling::scroll;
 pub(super) use stepping::{step, to_top};
 
 /// What the keys do that nothing else in the window has taken.

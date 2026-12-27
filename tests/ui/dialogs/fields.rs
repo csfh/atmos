@@ -1,8 +1,8 @@
 //! The fields of a dialog, and what is wrong with what was typed.
 
-use crate::{app, asked, focused_key, key, machine, press, rect_of, refusal, settle, spoken, texts, write};
-use atmos::metrics::Metric;
+use crate::{Atmosd, app, asked, dialog_with, focused_key, key, machine, press, rect_of, settle, spoken, texts, write};
 use atmos::{AppState, Hub};
+use atmos_protocol::view::Call;
 use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
@@ -11,7 +11,6 @@ use serde_json::{Value as Json, json};
 #[test]
 fn a_refusal_goes_once_it_is_corrected() {
     let mut rt = app(machine(Hub::Network), (1040.0, 2400.0));
-    rt.poll = Some(atmos::live::poll);
     press(&mut rt, "network.wifi_join button");
     write(&mut rt, "Hidden");
     key(&mut rt, Key::Tab);
@@ -29,9 +28,8 @@ fn a_refusal_goes_once_it_is_corrected() {
     key(&mut rt, Key::Backspace);
     settle(&mut rt);
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wrong"));
-    asked(&mut rt);
-    rt.state.metrics.answer(1_000_001, Err(refusal("the password is incorrect", "password")));
-    rt.invalidate();
+    asked(&rt);
+    rt.state.feed.answer(1_000_001, Err(("the password is incorrect", "password").into()));
     settle(&mut rt);
     let told = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect.".into());
     assert!(told(&rt));
@@ -49,17 +47,10 @@ fn a_refusal_goes_once_it_is_corrected() {
 /// bar beside the text.
 #[test]
 fn a_long_value_shows_that_there_is_more_of_it() {
-    use atmos::state::{Dialog, Field, Step, Target};
     let mut s = machine(Hub::Environment);
-    s.ask(Dialog {
-        title: "Change EDITOR".into(),
-        body: String::new(),
-        fields: vec![Field::new("value", "Value").long()],
-        button: "Change".into(),
-        danger: false,
-        target: Target::Set(Metric::SystemHostname),
-        step: Step::Asking,
-    });
+    let mut asks = dialog_with("Change EDITOR", "", &[("value", "Value")], "Change");
+    asks.fields[0].long = true;
+    s.ask(&asks, &Call::set("system.hostname", ""));
     let mut rt = app(s, (1040.0, 900.0));
     let bar = |rt: &Runtime<AppState>| {
         let end = "/dialog-value-area/scroll-bar/thumb-slot/thumb";
@@ -97,16 +88,16 @@ fn a_password_can_be_shown() {
     write(&mut rt, "corect");
     settle(&mut rt);
     let shown = |rt: &Runtime<AppState>| rt.state.form.fields["dialog-password"].is_revealed();
-    assert!(!shown(&rt) && name(&rt) == "Show password");
+    assert!(!shown(&rt) && name(&rt) == "Show: Password");
     press(&mut rt, reveal);
-    assert!(shown(&rt) && name(&rt) == "Hide password");
+    assert!(shown(&rt) && name(&rt) == "Hide: Password");
     // Whoever typed there goes on.
     write(&mut rt, "!");
     settle(&mut rt);
     assert_eq!(rt.state.typed("dialog-password"), "corect!");
     assert!(!spoken(&rt).iter().any(|(node, _)| node.to_string().contains("corect!")), "it is read out");
     press(&mut rt, reveal);
-    assert!(!shown(&rt) && name(&rt) == "Show password");
+    assert!(!shown(&rt) && name(&rt) == "Show: Password");
     // By key, and not in the next one.
     key(&mut rt, Key::Tab);
     key(&mut rt, Key::Enter);
@@ -115,7 +106,7 @@ fn a_password_can_be_shown() {
     key(&mut rt, Key::Escape);
     settle(&mut rt);
     press(&mut rt, "network.wifi_join button");
-    assert!(!shown(&rt) && name(&rt) == "Show password");
+    assert!(!shown(&rt) && name(&rt) == "Show: Password");
 }
 
 /// A field shows an example of what to type, also to a screen reader, and one that tells enough by its label none.
@@ -138,7 +129,6 @@ fn an_empty_field_shows_an_example() {
 #[test]
 fn a_refusal_stands_at_its_field() {
     let mut rt = app(machine(Hub::Environment), (1040.0, 720.0));
-    rt.poll = Some(atmos::live::poll);
     let fields = ["dialog-name", "dialog-value"];
     let red = |rt: &Runtime<AppState>| {
         let wrong =
@@ -161,8 +151,7 @@ fn a_refusal_stands_at_its_field() {
         key(&mut rt, Key::Tab);
         write(&mut rt, "x");
         key(&mut rt, Key::Enter);
-        rt.state.metrics.answer(1_000_001 + i as u32, Err(refusal(reason, about)));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001 + i as u32, Err((reason, about).into()));
         settle(&mut rt);
         assert_eq!(red(&rt), at, "{reason}");
         assert_eq!(typed_in(&rt), if at[0] { [true, false] } else { [false, true] }, "{reason}");
@@ -188,15 +177,13 @@ fn joining_says_which_field_is_wrong() {
         ("the network didn't respond. It may be too far away", None),
     ] {
         let mut rt = app(machine(Hub::Network), (1040.0, 900.0));
-        rt.poll = Some(atmos::live::poll);
         press(&mut rt, "network.wifi_join button");
         write(&mut rt, "My Home");
         key(&mut rt, Key::Tab);
         write(&mut rt, "password");
         key(&mut rt, Key::Enter);
         let field = about.map_or("", |key| key.trim_start_matches("dialog-"));
-        rt.state.metrics.answer(1_000_001, Err(refusal(reason, field)));
-        rt.invalidate();
+        rt.state.feed.answer(1_000_001, Err((reason, field).into()));
         settle(&mut rt);
         let wrong =
             |(node, _): &(Json, bool)| node["states"].as_array().is_some_and(|all| all.contains(&json!("invalid")));
@@ -215,7 +202,6 @@ fn joining_says_which_field_is_wrong() {
 #[test]
 fn a_field_is_entered_by_its_name_and_by_tab() {
     let mut rt = app(machine(Hub::Environment), (1040.0, 1600.0));
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "environment.set button");
     write(&mut rt, "EDITOR");
     let on = |rt: &Runtime<AppState>| -> Vec<String> {
@@ -247,7 +233,6 @@ fn a_field_is_entered_by_its_name_and_by_tab() {
 #[test]
 fn tab_selects_what_was_searched_for() {
     let mut rt = app(machine(Hub::Home), (1040.0, 900.0));
-    rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "search");
     write(&mut rt, "sound");
     assert_eq!(rt.state.search.field.selected(), "");
@@ -292,9 +277,8 @@ fn a_long_value_can_be_seen_whole() {
         let mut s = machine(Hub::Environment);
         let rows = [json!({"name": "LIBRARIES", "value": value, "mine": true, "secret": false})];
         let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
-        s.metrics.put(Metric::EnvironmentVariables, table);
+        s.feed.put("environment.variables", table);
         let mut rt = app(s, (1040.0, 900.0));
-        rt.on_key = Some(atmos::ui::on_key);
         press(&mut rt, "list environment.variables LIBRARIES button 0");
         rt
     };
@@ -335,5 +319,5 @@ fn a_long_value_can_be_seen_whole() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     let value = json!({"name": "LIBRARIES", "value": all});
-    assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
+    assert_eq!(asked(&rt), json!({"op": "actions.run", "key": "environment.set", "value": value}));
 }

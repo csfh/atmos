@@ -1,6 +1,6 @@
 //! What can only be read, or isn't there.
 
-use atmos_metrics::view::Item;
+use atmos_protocol::view::Item;
 use rune::El;
 
 use super::super::buttons::press;

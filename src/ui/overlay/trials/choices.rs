@@ -1,6 +1,6 @@
 //! The two answers to whether a change is to be kept.
 
-use atmos_metrics::view::Trial;
+use atmos_protocol::view::Trial;
 use rune::tok::space;
 use rune::{El, Transition, text};
 

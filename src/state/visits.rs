@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use atmos_metrics::Hub;
-use atmos_metrics::view::Place;
+use atmos_protocol::Hub;
+use atmos_protocol::view::Place;
 use rune::TextEdit;
 
 use super::{AppState, Arrival, Charts, Goal, Hand, Landing, Long, Look, Overlay, Page, Still};

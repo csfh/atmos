@@ -89,7 +89,9 @@ fn labels(u: &Ui, toast: &Toast, taken: f32, lines: usize) -> El {
         // here in one piece, and the buttons stay outside.
         .role(if toast.failed { "alert" } else { "status" })
         .label(format!("{}: {said}", toast.of))
-        .child(text(toast.of.as_str()).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden())
+        .child(
+            text(toast.of.as_str()).key("about").font(type_::STRONG).color(p.t.text).truncate().mr(taken).a11y_hidden(),
+        )
         .child(words.a11y_hidden())
 }
 
@@ -101,9 +103,7 @@ fn more(u: &Ui, toast: &Toast) -> Option<(El, &'static str)> {
     let button = match undo {
         true => quiet("toast-undo").focus_return(after(u, toast)).pressed(move |s: &mut AppState| s.undo_told(&own)),
         // It leaves the focus to what it opens.
-        false if toast.page() != u.s.active_hub => {
-            quiet("toast-show").pressed(move |s: &mut AppState| s.follow(&own))
-        }
+        false if toast.page() != u.s.active_hub => quiet("toast-show").pressed(move |s: &mut AppState| s.follow(&own)),
         false => return None,
     };
     Some((button, does))

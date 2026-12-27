@@ -74,7 +74,7 @@ fn a_search_leads_to_what_is_missing() {
 fn what_is_missing_is_found_last() {
     let mut s = machine(Hub::Home);
     let names = |s: &mut AppState, query: &str| -> Vec<String> {
-        s.search_query = query.into();
+        s.search.query = query.into();
         s.found().iter().filter(|f| f.key.is_some() && f.thing.is_none()).map(|f| f.name().to_string()).collect()
     };
     let before = names(&mut s, "time");
@@ -125,7 +125,7 @@ fn a_search_tells_what_is_missing() {
     assert!(below(&mut rt, "loud", "audio.volume").0.starts_with("Not available"));
     // A chart and a setting are both called so.
     let levels = |rt: &mut Runtime<AppState>| {
-        rt.state.search_query = "battery level".into();
+        rt.state.search.query = "battery level".into();
         rt.state.found().iter().filter(|found| found.name() == "Battery level").count()
     };
     assert_eq!(levels(&mut rt), 2);
@@ -134,11 +134,11 @@ fn a_search_tells_what_is_missing() {
     // The page with the limit was never open, but another told of the battery.
     let none = Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) };
     rt.state.metrics.put(Metric::BatteryCharge, none);
-    rt.state.search_query.clear();
+    rt.state.search.query.clear();
     rt.state.memory.missing.remove("battery.charge_limit");
     assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit").0, "No battery");
     // Without a touchpad there is no swiping on it, on whichever page that was told.
-    rt.state.search_query.clear();
+    rt.state.search.query.clear();
     rt.state.metrics.put(Metric::InputDevices, Reading::default());
     rt.state.memory.missing.insert("input.tap_to_click".into(), "no touchpad".into());
     assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
@@ -175,9 +175,9 @@ fn a_search_is_no_dead_end() {
     assert!(texts(&rt).contains(&"No results".into()));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(rt.state.search_query, "printer");
+    assert_eq!(rt.state.search.query, "printer");
     press(&mut rt, "search-again");
-    assert!(rt.state.search_query.is_empty() && rt.state.search.focused);
+    assert!(rt.state.search.query.is_empty() && rt.state.search.field.focused);
 
     rt.state.metrics.put(Metric::KeysShortcuts, serde_json::from_value(table).unwrap());
     write(&mut rt, "lanter");
@@ -222,7 +222,7 @@ fn a_search_without_results_goes_on_in_the_packages() {
         assert!(texts(&rt).contains(&"No results".into()));
         press(&mut rt, "search-packages");
         assert_eq!(rt.state.active_hub, Hub::Software);
-        assert!(!rt.state.searching() && !rt.state.search.focused);
+        assert!(!rt.state.searching() && !rt.state.search.field.focused);
         rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
         rt.invalidate();
         settle(&mut rt);

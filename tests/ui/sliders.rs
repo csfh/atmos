@@ -16,13 +16,13 @@ fn a_slider_sets_once_on_release_and_escape_puts_it_back() {
         rt.pointer_down(x, y);
         rt.pointer_move(x + 40.0, y);
         rt.frame(1.0 / 60.0);
-        assert!(rt.state.drag.as_ref().unwrap().1 > was && rt.state.metrics.unsent.is_empty());
+        assert!(rt.state.hand.drag.as_ref().unwrap().1 > was && rt.state.metrics.unsent.is_empty());
     };
     drag(&mut rt);
     key(&mut rt, Key::Escape);
     rt.pointer_up(x + 40.0, y);
     settle(&mut rt);
-    assert!(rt.state.drag.is_none() && rt.state.metrics.unsent.is_empty());
+    assert!(rt.state.hand.drag.is_none() && rt.state.metrics.unsent.is_empty());
 
     drag(&mut rt);
     rt.pointer_up(x + 40.0, y);
@@ -103,7 +103,7 @@ fn keys_move_a_slider_and_set_it_once_they_rest() {
     assert_eq!(sent(&mut rt), [min + 4.0 * step]);
     rest(&mut rt);
     assert_eq!(sent(&mut rt), [min + 8.0 * step]);
-    assert_eq!((rt.state.nudged.clone(), rt.state.metrics.number(metric)), (None, Some(min + 8.0 * step)));
+    assert_eq!((rt.state.hand.nudged.clone(), rt.state.metrics.number(metric)), (None, Some(min + 8.0 * step)));
 
     // Ten steps at once, and not past the end.
     let shift = |rt: &mut Runtime<AppState>, key: Key| {

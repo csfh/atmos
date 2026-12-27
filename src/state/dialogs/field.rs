@@ -117,7 +117,7 @@ impl AppState {
     /// asked for is under way it stays as it was sent: a change would be lost with the dialog.
     pub fn reconsider(&mut self) {
         if let Some(Overlay::Dialog(Dialog { step: Step::Sent(_), .. })) = &self.overlay {
-            for (key, sent) in self.sent.clone() {
+            for (key, sent) in self.form.sent.clone() {
                 let field = self.field(&key);
                 let focused = std::mem::replace(field, sent).focused;
                 field.focused = focused;
@@ -128,7 +128,7 @@ impl AppState {
             *step = Step::Asking;
         }
         if let Some(Overlay::Dialog(dialog)) = &self.overlay {
-            self.replaces = self.replaced(dialog);
+            self.form.replaces = self.replaced(dialog);
         }
         self.hide_named();
     }

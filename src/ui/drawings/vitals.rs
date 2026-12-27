@@ -111,7 +111,7 @@ pub(super) fn vitals(u: &Ui) -> El {
                 "Processor",
                 read(u, Metric::CpuUsage),
                 caption(u, Metric::CpuUsage, load),
-                sparkline(p, "Recent processor usage", &s.recent, HEIGHT),
+                sparkline(p, "Recent processor usage", &s.charts.recent, HEIGHT),
             ),
             stat_tile(
                 u,

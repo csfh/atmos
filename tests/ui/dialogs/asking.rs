@@ -116,10 +116,10 @@ fn a_dialog_asks_for_what_is_missing() {
     rt.state.metrics.answer(1_000_003, Err("the disk is full".into()));
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(rt.state.toasts.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["the disk is full"]);
+    assert_eq!(rt.state.toasts.all.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["the disk is full"]);
 
     // One that is there already has a row, which tells it.
-    rt.state.toasts.clear();
+    rt.state.toasts.all.clear();
     rt.state.metrics.unsent.clear();
     press(&mut rt, "profiles.save button");
     write(&mut rt, "Night");
@@ -133,7 +133,7 @@ fn a_dialog_asks_for_what_is_missing() {
     let told = rt.elements().into_iter().filter(|e| e.text.as_deref() == Some("The disk is full.")).map(|e| e.rect);
     let told: Vec<_> = told.collect();
     assert!(told.len() == 1 && told[0][1] >= row[1] && told[0][1] < row[1] + row[3], "{told:?} in {row:?}");
-    assert!(rt.state.toasts.is_empty());
+    assert!(rt.state.toasts.all.is_empty());
 }
 
 /// What takes something away asks in red, on a page as in a list, and says once what it is.
@@ -183,7 +183,7 @@ fn a_press_outside_loses_nothing() {
         let mut rt = open(hub, button);
         write(&mut rt, "x");
         assert!(!outside(&mut rt), "{button}: what was typed is lost");
-        assert_eq!(rt.state.fields.values().filter(|edit| edit.text == "x").count(), 1);
+        assert_eq!(rt.state.form.fields.values().filter(|edit| edit.text == "x").count(), 1);
         assert!(escape(&mut rt), "{button}");
     }
     // A question.

@@ -20,7 +20,7 @@ use crate::state::{AppState, Pages};
 use crate::ui::{charts, page};
 use moments::{age, beat, calmed, copied, gone, known, listening, nudged, tips_cooled};
 use samples::sample;
-use scrolling::{carry, follow, hold, land, resume, reveal, steady_page, waiting};
+use scrolling::{carry, hold, land, resume, reveal, scroll_on, steady_page, waiting};
 
 /// What arrives within these seconds after a page was opened is just there, and what a placeholder
 /// stood for always is. Fading it in would take longer than reading it did.
@@ -46,11 +46,21 @@ fn recall(s: &mut AppState) {
 
 /// Rune's poll hook. Says whether the view changed.
 pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
-    s.dropped = false;
+    let called = follow(s, clock, tx);
+    let read = take_in(s, clock, tx);
+    let went_on = go_on(s, clock, tx);
+    let told = tell(s, clock, tx);
+    called | read | went_on | told
+}
+
+/// Catches up with what happened to the window since the last frame: a page was opened, or its size is another. Says
+/// whether somebody asked for this window.
+fn follow(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
+    s.hand.dropped = false;
     // It was drawn once by now.
-    let fetched = std::mem::take(&mut s.fetching);
-    let called = s.follow_call();
-    if called || fetched {
+    let fetched = std::mem::take(&mut s.arrival.fetching);
+    let called = s.follow_call() | fetched;
+    if called {
         tx.instant();
         s.alarm.wake_after(tx, Duration::ZERO);
     }
@@ -66,20 +76,25 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     }
     s.room_before = room;
     reveal(s, tx);
-    if s.pages_shown.get() == Some(Pages::Folded) && !s.search_open {
+    if s.sidebar.shown.get() == Some(Pages::Folded) && !s.search.open {
         // The field left with the focus, and Rune only takes it from one that is there.
-        s.search.focused = false;
+        s.search.field.focused = false;
     }
-    if let Some(menu) = &s.editing {
-        let edit = if menu.field == "search" { Some(&s.search) } else { s.fields.get(&menu.field) };
+    if let Some(menu) = &s.menu.editing {
+        let edit = if menu.field == "search" { Some(&s.search.field) } else { s.form.fields.get(&menu.field) };
         // It goes with the keyboard, and with its field.
         if !edit.is_some_and(|edit| edit.focused) {
-            s.editing = None;
+            s.menu.editing = None;
         }
     }
-    if let Some((title, asks, call)) = s.wants_file.take() {
+    if let Some((title, asks, call)) = s.form.wants_file.take() {
         s.with_file(&title, asks, call, tx);
     }
+    called
+}
+
+/// Asks atmosd for what the open page needs, and takes in what it has sent. Says whether that is something new.
+fn take_in(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let near = std::mem::take(&mut s.near);
     s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());
@@ -98,7 +113,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             // The names and the icons of the sidebar alone would be seen through each other.
             tx.instant();
         }
-        let had = s.above.clone();
+        let had = s.still.above.clone();
         s.look_again();
         s.hold_rows();
         steady_page(s, had, tx);
@@ -111,7 +126,7 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             tx.motion(LEAVES);
         }
     }
-    s.scrolled_before = s.scrolled.get()[0];
+    s.scroll.before = s.scroll.at.get()[0];
     s.note_wallpaper();
     measure(s);
     if let Some(news) = s.memory.news()
@@ -119,6 +134,11 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     {
         s.memory.told();
     }
+    changed
+}
+
+/// Brings the page and the focus to where they are going. Says whether that changed anything.
+fn go_on(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let landed = land(s);
     calmed(s, clock, tx);
     let sought = s.seek();
@@ -126,57 +146,37 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
         // The focus goes on to the row with the next frame.
         s.alarm.wake_after(tx, Duration::ZERO);
     }
-    follow(s, tx);
+    scroll_on(s, tx);
     resume(s, tx);
     let carried = carry(s, clock, tx);
-    let sampled = sample(s);
-    let aged = age(s, clock, tx);
     let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
     let added = s.show_added(clock);
     if let Some(row) = &added {
         tx.scroll_into_view(row.clone());
     }
+    landed | sought | carried | settled | added.is_some()
+}
+
+/// Brings up to date what is only said for a while, or says how long ago something was. Says whether anything is
+/// another way now.
+fn tell(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let (told, next) = s.tell(clock);
     if let Some(seconds) = next {
         s.alarm.wake_after(tx, Duration::from_secs_f64(seconds.max(0.0)));
     }
-    let copied = copied(s, clock, tx);
     s.drop_spent_tip();
-    let cooled = tips_cooled(s, clock, tx);
-    let gone = gone(s, clock, tx);
-    let nudged = nudged(s, clock, tx);
-    let known = known(s, clock, tx);
-    let (read, next) = s.metrics.settle_asked();
+    let (settled, next) = s.metrics.settle_asked();
     if let Some(left) = next {
         s.alarm.wake_after(tx, left);
     }
-    let listening = listening(s, clock, tx);
-    let beaten = beat(s, clock, tx);
     // The bar that asks whether to keep a change counts down.
     let counting = !s.metrics.trials().is_empty();
     if counting {
         s.alarm.wake_after(tx, Duration::from_millis(500));
     }
-    changed
-        || called
-        || fetched
-        || carried
-        || sampled
-        || aged
-        || settled
-        || told
-        || copied
-        || cooled
-        || gone
-        || nudged
-        || known
-        || read
-        || listening
-        || beaten
-        || counting
-        || landed
-        || sought
-        || added.is_some()
+    let timed = [age, copied, tips_cooled, gone, nudged, known, listening, beat];
+    let changed = timed.into_iter().fold(sample(s), |changed, of| of(s, clock, tx) | changed);
+    changed | told | settled | counting
 }
 
 /// Remembers the room that the lists of the page take, once for each time it is opened.

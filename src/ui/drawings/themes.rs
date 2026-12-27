@@ -32,10 +32,10 @@ pub fn shades(u: &Ui) -> Option<El> {
         let all = s.metrics.table::<AppearanceThemesRow>();
         all.len() > THEMES.0 && all.iter().any(|t| t.dark) && all.iter().any(|t| !t.dark)
     };
-    let now = SHADES.iter().find(|(_, dark)| *dark == s.dark_themes).map_or("", |(label, _)| label);
+    let now = SHADES.iter().find(|(_, dark)| *dark == s.look.dark_themes).map_or("", |(label, _)| label);
     let options = SHADES.map(|(label, _)| crate::metrics::Offered::new(label, label));
     let choose = |s: &mut AppState, label: &str| {
-        s.dark_themes = SHADES.iter().find(|(own, _)| *own == label).and_then(|(_, dark)| *dark);
+        s.look.dark_themes = SHADES.iter().find(|(own, _)| *own == label).and_then(|(_, dark)| *dark);
     };
     useful.then(|| segmented(u.p, "shades", "Themes to show", &options, now, WIDTH, choose))
 }
@@ -70,20 +70,20 @@ pub(super) fn themes(u: &Ui) -> El {
     }
     // One that was removed while it was in use still colors the desktop. Another can be picked.
     let chosen = all.iter().position(|t| t.slug == now);
-    let first = s.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first));
+    let first = s.look.first_theme.as_ref().and_then(|first| all.iter().position(|t| t.slug == *first));
     let lead = first.or(chosen).unwrap_or(0);
     let first = all.remove(lead);
     let lead = first.slug.clone();
     all.insert(0, first);
     // Not where the choice is gone, as when the last light theme was removed.
-    let (kept, what) = match s.dark_themes.filter(|dark| all.iter().any(|t| t.dark == *dark)) {
+    let (kept, what) = match s.look.dark_themes.filter(|dark| all.iter().any(|t| t.dark == *dark)) {
         Some(true) => (Some(true), "dark themes"),
         Some(false) => (Some(false), "light themes"),
         None => (None, "themes"),
     };
     all.retain(|t| kept.is_none_or(|dark| t.dark == dark));
     let count = all.len();
-    let shown = if s.shown.contains_key("themes") { count } else { few.min(count) };
+    let shown = if s.long.shown.contains_key("themes") { count } else { few.min(count) };
     let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
     all.truncate(shown);
     // How a change went is told on the card that was picked, if it shows.
@@ -156,7 +156,7 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
     let remove = (theme.own && !on).then(|| ("The theme's folder is moved to the trash.".into(), removal));
     let card = choice_card(u, &key, (&theme.name, remove), on, preview, work, move |s| {
         if s.metrics.text(Metric::AppearanceTheme) != Some(&slug) {
-            s.first_theme.get_or_insert(lead.clone());
+            s.look.first_theme.get_or_insert(lead.clone());
             s.metrics.set(Metric::AppearanceTheme, Value::Text(slug.clone()));
         }
     });

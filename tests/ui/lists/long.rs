@@ -103,7 +103,7 @@ fn a_long_list_keeps_the_focus_when_it_scrolls_away() {
             .collect();
         let packages = json!({"state": "ok", "at": 1, "rows": rows});
         s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
-        s.shown.insert("list software.packages".into(), usize::MAX);
+        s.long.shown.insert("list software.packages".into(), usize::MAX);
         text_size(&mut s, size);
         let mut rt = app(s, (1040.0, 720.0));
         rt.on_key = Some(atmos::ui::on_key);
@@ -225,7 +225,7 @@ fn a_row_below_a_list_stays() {
             let (x, y) = rt.find(button).unwrap_or_else(|| panic!("no {button}"));
             rt.pointer_move(x, y);
             settle(&mut rt);
-            assert!(rt.state.over_row.is_some(), "{button} is out of sight at {y}");
+            assert!(rt.state.still.over_row.is_some(), "{button} is out of sight at {y}");
             rt.state.metrics.put(table, reading);
             for _ in 0..60 {
                 rt.frame(1.0 / 60.0);
@@ -316,7 +316,7 @@ fn show_all_leads_on_to_what_it_shows() {
                 rt.wheel(600.0, 500.0, -300.0);
                 settle(&mut rt);
             }
-            let (y, long) = (at(&rt, &fewer), rt.state.scrolled.get()[1]);
+            let (y, long) = (at(&rt, &fewer), rt.state.scroll.at.get()[1]);
             assert!((60.0..690.0).contains(&y), "{fewer} is at {y}");
             if by_key {
                 for _ in 0..200 {
@@ -340,9 +340,9 @@ fn show_all_leads_on_to_what_it_shows() {
             assert!(!rt.elements().iter().any(|e| e.key.as_deref() == Some(&fewer)), "{fewer} lingers");
             settle(&mut rt);
             settle(&mut rt);
-            assert!(rt.find(&fewer).is_none() && rt.state.scrolled.get()[1] < long, "{fewer}");
+            assert!(rt.find(&fewer).is_none() && rt.state.scroll.at.get()[1] < long, "{fewer}");
             // Unless that is above the top of the page.
-            let [scrolled, _] = rt.state.scrolled.get();
+            let [scrolled, _] = rt.state.scroll.at.get();
             let went = at(&rt, more) - y;
             assert!(went.abs() < 2.0 || scrolled == 0.0 && went < 0.0, "{more} went from {y} by {went}");
             assert_eq!(focused(&rt), more);

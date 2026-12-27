@@ -49,7 +49,7 @@ fn a_web_app_is_added_by_its_address() {
     press(&mut rt, "apps.add_web button");
     write(&mut rt, "Calendar");
     key(&mut rt, Key::Enter);
-    let focused = |rt: &Runtime<AppState>, name: &str| rt.state.fields[&format!("dialog-{name}")].focused;
+    let focused = |rt: &Runtime<AppState>, name: &str| rt.state.form.fields[&format!("dialog-{name}")].focused;
     assert!(rt.state.metrics.unsent.is_empty() && focused(&rt, "address"));
     write(&mut rt, "ftp://example.com");
     key(&mut rt, Key::Enter);
@@ -85,7 +85,7 @@ fn a_reminder_needs_only_its_time() {
         rt.invalidate();
         settle(&mut rt);
         press(&mut rt, "dialog-accept");
-        assert!(rt.state.fields["dialog-time"].focused, "{:?}", texts(&rt));
+        assert!(rt.state.form.fields["dialog-time"].focused, "{:?}", texts(&rt));
         assert!(texts(&rt).iter().any(|t| plain(t).contains(why)), "{:?}", texts(&rt));
     }
     *rt.state.field("dialog-time") = rune::TextEdit::new("2:30 pm");
@@ -123,7 +123,7 @@ fn a_new_reminder_is_marked_in_the_list() {
         rt.state.metrics.answer(1_000_000 + n, Ok(Default::default()));
         rows.insert(0, row(unit, called));
         put(&mut rt, &rows);
-        assert_eq!(rt.state.sought, Some(format!("list notifications.reminders {unit}")));
+        assert_eq!(rt.state.arrival.sought, Some(format!("list notifications.reminders {unit}")));
         assert!(announced(&rt).contains(&format!("{called} was added to the list")), "{:?}", announced(&rt));
     }
 }
@@ -145,7 +145,7 @@ fn a_terminal_app_is_added_by_its_command() {
     rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.state.fields["dialog-command"].focused, "{:?}", texts(&rt));
+    assert!(rt.state.form.fields["dialog-command"].focused, "{:?}", texts(&rt));
     assert!(texts(&rt).iter().any(|t| plain(t).to_lowercase().contains(why)), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
     asked(&mut rt);
@@ -205,17 +205,17 @@ fn what_was_added_is_shown() {
         rt.state.metrics.answer(1_000_001, Ok(Default::default()));
         rt.invalidate();
         settle(&mut rt);
-        assert!(rt.state.overlay.is_none() && rt.state.sought.is_none(), "{count}: it isn't there yet");
-        let before = rt.state.scrolled.get()[0];
+        assert!(rt.state.overlay.is_none() && rt.state.arrival.sought.is_none(), "{count}: it isn't there yet");
+        let before = rt.state.scroll.at.get()[0];
         rt.state.metrics.put(Metric::AppsInstalled, apps(&[names, vec!["Zoo".into()]].concat()));
         rt.invalidate();
         settle(&mut rt);
         settle(&mut rt);
-        assert_eq!(rt.state.sought.as_deref(), Some("list apps.installed Zoo"), "{count}");
+        assert_eq!(rt.state.arrival.sought.as_deref(), Some("list apps.installed Zoo"), "{count}");
         let [_, y, _, h] = rect_of(&rt, "/list apps.installed Zoo");
         assert!(y > 46.0 && y + h < height, "{count}: {y}");
-        assert_eq!(rt.state.scrolled.get()[0] == before, count == 8, "{count}: it scrolls only if it has to");
-        assert_eq!(rt.state.focused.as_deref(), Some("apps.add_web button"));
+        assert_eq!(rt.state.scroll.at.get()[0] == before, count == 8, "{count}: it scrolls only if it has to");
+        assert_eq!(rt.state.focus.key.as_deref(), Some("apps.add_web button"));
         assert!(announced(&rt).contains(&"Zoo was added to the list".to_string()), "{:?}", announced(&rt));
     }
 }
@@ -229,7 +229,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
         rt.invalidate();
         settle(rt);
         settle(rt);
-        rt.state.sought.clone()
+        rt.state.arrival.sought.clone()
     };
     let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<Done, String>| {
         asked(rt);
@@ -249,9 +249,9 @@ fn what_was_added_is_told_from_others_of_its_name() {
         press(&mut rt, &format!("option-{event}"));
         rt.resolve_file_dialog(Some("/data/10-lamp.sh".into())).unwrap();
         settle(&mut rt);
-        assert_eq!(rt.state.sought, None, "{event}: it isn't known yet");
+        assert_eq!(rt.state.arrival.sought, None, "{event}: it isn't known yet");
         answers(&mut rt, n, answer);
-        assert_eq!(rt.state.sought, None, "{event}");
+        assert_eq!(rt.state.arrival.sought, None, "{event}");
     }
     rows.push(hook("theme-set.d/10-lamp.sh"));
     let sought = shows(&mut rt, Metric::HooksScripts, &rows);
@@ -290,7 +290,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
         }
         press(&mut rt, "dialog-accept");
         answers(&mut rt, 1, Ok(Default::default()));
-        assert_eq!(rt.state.sought, None, "{hub:?}: only the other is there");
+        assert_eq!(rt.state.arrival.sought, None, "{hub:?}: only the other is there");
         assert_eq!(shows(&mut rt, metric, &rows).as_deref(), Some(row));
     }
 }

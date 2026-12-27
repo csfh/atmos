@@ -104,7 +104,7 @@ fn displays_are_arranged_by_dragging() {
     drag(&mut rt, [12.0, 3.0]);
     rt.pointer_up(from[0] + 12.0, from[1] + 3.0);
     settle(&mut rt);
-    assert!(rt.state.metrics.unsent.is_empty() && rt.state.held.is_none());
+    assert!(rt.state.metrics.unsent.is_empty() && rt.state.hand.held.is_none());
 
     // Once it is there and is taken back, it is shown where it was.
     let mut rt = open(&[A, B]);
@@ -221,9 +221,9 @@ fn one_display_has_nothing_to_identify() {
     assert_eq!(s.metrics.get(Metric::DisplaysConnected).rows.len(), 1);
     let has = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Identify displays");
     let found = |s: &mut AppState| {
-        s.search_query = "identify".into();
+        s.search.query = "identify".into();
         let found = s.found().iter().map(|f| f.label).collect::<Vec<_>>();
-        s.search_query.clear();
+        s.search.query.clear();
         found
     };
     assert_eq!(found(&mut s), ["Displays"]);
@@ -285,11 +285,11 @@ fn each_display_has_its_own_brightness() {
     let fill = |rt: &Runtime<AppState>, end: &str| rt.elements().iter().find(|e| e.path.ends_with(end)).unwrap().fill.a;
     let rows = ["/displays.brightness", "/displays.brightness DP-2"];
     assert_eq!(rows.map(|row| fill(&rt, row) > 0.0), [false, false]);
-    rt.state.sought = Some("displays.brightness".into());
+    rt.state.arrival.sought = Some("displays.brightness".into());
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rows.map(|row| fill(&rt, row) > 0.0), [true, false]);
-    rt.state.sought = None;
+    rt.state.arrival.sought = None;
 
     // It sets that one, and shows it at once.
     let set = |to: f64| json!({"op": "actions.run", "key": "displays.set_brightness", "value": {"display": "DP-2", "brightness": to}});

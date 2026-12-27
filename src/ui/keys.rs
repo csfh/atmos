@@ -28,7 +28,7 @@ pub(super) fn step(s: &mut AppState, by: isize, tx: &mut Tx) -> bool {
         let to = s.highlighted(&found).saturating_add_signed(by).min(found.len().saturating_sub(1));
         if let Some(found) = found.get(to) {
             tx.scroll_into_view_in("nav-scroll", found.row());
-            s.found_row = Some(found.row());
+            s.search.row = Some(found.row());
         }
         return true;
     }
@@ -62,7 +62,7 @@ pub(super) fn scroll(s: &AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// Scrolls by nearly what shows of the page, so that a row that was cut off at the one end is whole at the other,
 /// also below the headings of a list that stay there. Rune would leave a tenth, which in a low window is less.
 fn turn_page(s: &AppState, by: f32, tx: &mut Tx) {
-    let ([at, most], shows) = (s.scrolled.get(), s.page_height.get());
+    let ([at, most], shows) = (s.scroll.at.get(), s.scroll.height.get());
     let far = (shows - kit::LOW_ROW - kit::TALL_ROW).max(shows / 2.0);
     tx.scroll_to_instant(page_key(s.active_hub), 0.0, (at + by * far).clamp(0.0, most.max(0.0)));
 }
@@ -75,11 +75,11 @@ fn nudge(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.overlay.is_some() {
         return false;
     }
-    let [at, most] = s.scrolled.get();
+    let [at, most] = s.scroll.at.get();
     let under_way = |&(from, to): &(f32, f32)| from.min(to) < at && at < from.max(to);
-    let from = s.gliding.filter(under_way).map_or(at, |(_, to)| to);
+    let from = s.scroll.gliding.filter(under_way).map_or(at, |(_, to)| to);
     let to = (from + if ev.key == Key::Down { STEP } else { -STEP }).clamp(0.0, most.max(0.0));
-    s.gliding = Some((at, to));
+    s.scroll.gliding = Some((at, to));
     tx.scroll_to_with(page_key(s.active_hub), 0.0, to, Spring::new(0.18, 0.0));
     true
 }
@@ -99,8 +99,8 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match &ev.key {
         Key::Text(t) if t == "/" => s.open_search(),
         Key::Command('f') => s.search_list(None),
-        Key::Escape if s.search_open || !s.search_query.is_empty() => s.clear_search(),
-        Key::Escape if s.tip.is_some() => s.tip = None,
+        Key::Escape if s.search.open || !s.search.query.is_empty() => s.clear_search(),
+        Key::Escape if s.tips.on.is_some() => s.tips.on = None,
         Key::Command('/') => s.go(&Found::own_shortcuts()),
         Key::Command('d') => return s.star_page(tx.key_repeat()),
         Key::Command('b') => {

@@ -91,16 +91,16 @@ pub fn slider(p: Paint, w: f32, lever: Lever, label: &str, value: f64, said: &st
             match d.phase {
                 Phase::Down => {
                     let start = if on_knob(f64::from(d.x), ratio) { had } else { at(f64::from(d.x)) };
-                    s.drag = Some((lever.clone(), start));
+                    s.hand.drag = Some((lever.clone(), start));
                 }
                 Phase::Move => {
                     let start = f64::from(d.start_x);
                     let grab = if on_knob(start, ratio) { start - half - ratio * travel } else { 0.0 };
-                    s.drag = Some((lever.clone(), scale.moved(had, at(f64::from(d.x) - grab))));
+                    s.hand.drag = Some((lever.clone(), scale.moved(had, at(f64::from(d.x) - grab))));
                     tx.instant();
                 }
                 Phase::Up => {
-                    let dropped = s.drag.take().filter(|_| !d.cancelled());
+                    let dropped = s.hand.drag.take().filter(|_| !d.cancelled());
                     if let Some((_, v)) = dropped.filter(|(_, v)| *v != had) {
                         s.set_level(&lever, v);
                     }

@@ -1,6 +1,7 @@
 //! How far back the charts go.
 
 use super::AppState;
+use crate::metrics::Metric;
 
 /// How far back the charts go.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -69,12 +70,24 @@ impl Span {
     }
 }
 
+/// What somebody looks at in the charts.
+#[derive(Default)]
+pub struct Charts {
+    /// The chart under the pointer, and where along it the pointer is, from 0 to 1.
+    pub hovered: Option<(Metric, f32)>,
+    /// Whether the keyboard put it there and not the pointer, and the chart it was last used on.
+    pub by_keys: bool,
+    pub last: Option<Metric>,
+    /// Processor usage of the last two minutes, latest last, each with when it was read.
+    pub recent: Vec<(i64, f32)>,
+}
+
 impl AppState {
     /// Closes what the keyboard opened on a chart. Says whether there was anything.
     pub fn close_reading(&mut self) -> bool {
-        let open = std::mem::take(&mut self.by_keys);
+        let open = std::mem::take(&mut self.charts.by_keys);
         if open {
-            self.hovered = None;
+            self.charts.hovered = None;
         }
         open
     }

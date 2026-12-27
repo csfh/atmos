@@ -42,7 +42,8 @@ fn main() {
 
 /// The window on this page up to its first frame, and how long that took.
 fn open(hub: Hub, readings: &Map<String, Json>) -> (Runtime<AppState>, f64) {
-    let mut state = AppState { active_hub: hub, pointer_at: Some((0.0, 0.0)), ..AppState::default() };
+    let mut state = AppState { active_hub: hub, ..AppState::default() };
+    state.still.pointer_at = Some((0.0, 0.0));
     for (name, reading) in readings {
         state.metrics.put(Metric::from_name(name).unwrap(), serde_json::from_value(reading.clone()).unwrap());
     }

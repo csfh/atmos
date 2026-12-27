@@ -49,7 +49,7 @@ impl AppState {
         }
         if self.views.orders != before.orders {
             // The places that were kept are those of the order before.
-            self.steady.clear();
+            self.still.steady.clear();
         }
         self.views != before
     }
@@ -57,9 +57,9 @@ impl AppState {
     /// Folds the sidebar to icons, or opens it again, and says whether it did. In a narrow window it is always
     /// folded.
     pub fn fold_sidebar(&mut self, repeated: bool) -> bool {
-        let can = self.roomy.get();
+        let can = !self.sidebar.narrow.get();
         if can && !repeated {
-            self.tip = None;
+            self.tips.on = None;
             self.views.folded = !self.views.folded;
             self.metrics.set(Metric::AtmosCompactSidebar, Value::Flag(self.views.folded));
         }
@@ -68,8 +68,8 @@ impl AppState {
 
     /// Chooses how far back the charts go.
     pub fn look_back(&mut self, span: Span) {
-        self.hovered = None;
-        self.by_keys = false;
+        self.charts.hovered = None;
+        self.charts.by_keys = false;
         if self.views.span != span {
             self.views.span = span;
             self.metrics.set(Metric::AtmosChartSpan, Value::Text(span.name().into()));
@@ -91,7 +91,7 @@ impl AppState {
         let all: Vec<_> = orders.iter().map(|(table, order)| format!("{} {order}", table.name())).collect();
         self.metrics.set(Metric::AtmosListOrders, Value::Text(all.join(", ")));
         // The places that were kept are those of the order before.
-        self.steady.clear();
+        self.still.steady.clear();
         self.hold_rows();
     }
 }

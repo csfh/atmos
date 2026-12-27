@@ -73,7 +73,7 @@ fn the_sidebar_is_one_stop() {
         let mut go = |key: Key, alt: bool, shift: bool| {
             rt.key(KeyEvent { key, mods: Mods { alt, shift, ..Mods::default() } });
             settle(&mut rt);
-            (rt.state.active_hub, on(&rt), rt.state.behind.len())
+            (rt.state.active_hub, on(&rt), rt.state.trail.behind.len())
         };
         go(Key::Tab, false, false);
         assert_eq!(go(Key::Tab, false, false), (Hub::Sound, "nav-sound".into(), 0));

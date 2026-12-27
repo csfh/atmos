@@ -194,7 +194,7 @@ fn light_and_dark_themes_can_be_looked_at_apart() {
     assert_eq!((cards(&rt).len(), cards(&rt)[0].as_str()), (9, "theme-t07"));
     assert!(says(&rt, "Show all 25 dark themes"));
 
-    rt.state.search_query = "theme 5".into();
+    rt.state.search.query = "theme 5".into();
     let found = rt.state.found().into_iter().find(|f| f.place().as_deref() == Some("theme-t05")).unwrap();
     rt.state.go(&found);
     rt.invalidate();

@@ -40,7 +40,7 @@ fn arrows_step_a_number_that_is_typed() {
     let step = |rt: &mut Runtime<AppState>, to: Key, shift, said: &str| {
         rt.key(KeyEvent { key: to, mods: Mods { shift, ..Mods::default() } });
         settle(rt);
-        assert_eq!((rt.state.typed("dialog-value"), rt.state.fields["dialog-value"].selected()), (said, said));
+        assert_eq!((rt.state.typed("dialog-value"), rt.state.form.fields["dialog-value"].selected()), (said, said));
         assert!(rt.state.metrics.unsent.is_empty());
     };
     step(&mut rt, Key::Up, false, "6 px");

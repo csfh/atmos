@@ -28,7 +28,7 @@ fn search_finds_things_by_name() {
     key(&mut rt, Key::Enter);
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Bluetooth);
-    assert_eq!(rt.state.sought.as_deref(), Some("list bluetooth.devices 00:02"));
+    assert_eq!(rt.state.arrival.sought.as_deref(), Some("list bluetooth.devices 00:02"));
 
     // One far down a long list is there too, and that list says why it is short.
     assert_eq!(search(&mut rt, "unit-77"), [(Hub::Services, "unit-77".into())]);
@@ -68,7 +68,7 @@ fn search_finds_things_by_name() {
     assert_eq!(search(&mut rt, "harbour"), [(Hub::Network, "Harbour Office".into())]);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(rt.state.sought.as_deref(), Some("list network.vpns 0a"));
+    assert_eq!(rt.state.arrival.sought.as_deref(), Some("list network.vpns 0a"));
 
     // One letter would find too many, and a page still comes first.
     rt.state.clear_search();
@@ -124,7 +124,7 @@ fn search_finds_a_theme() {
 fn things_are_found_with_what_to_do_with_them() {
     let mut s = machine(Hub::Home);
     let mut found = |query: &str| {
-        s.search_query = query.into();
+        s.search.query = query.into();
         let all = s.found().into_iter();
         all.map(|f| f.thing.map_or(f.label.to_string(), |thing| format!("*{}", thing.name))).collect::<Vec<_>>()
     };
@@ -157,7 +157,7 @@ fn things_are_found_with_what_to_do_with_them() {
     // What plays is found by its name, after the app, and where its volume is asked for.
     let places = |query: &str| {
         let mut s = machine(Hub::Home);
-        s.search_query = query.into();
+        s.search.query = query.into();
         s.found().iter().map(|f| f.hub).collect::<Vec<_>>()
     };
     assert_eq!(places("firefox"), [Hub::Applications, Hub::Sound]);
@@ -173,7 +173,7 @@ fn things_are_found_with_what_to_do_with_them() {
 fn a_typo_finds_names_too() {
     let mut s = machine(Hub::Software);
     let found = |s: &mut AppState, query: &str| {
-        s.search_query = query.into();
+        s.search.query = query.into();
         let all = s.found().into_iter();
         all.map(|f| f.thing.map_or(f.label.to_string(), |thing| format!("*{}", thing.name))).collect::<Vec<_>>()
     };
@@ -187,7 +187,7 @@ fn a_typo_finds_names_too() {
     // Two slips are another word, and what is found needs no guess.
     assert!(found(&mut s, "fxrefax").is_empty());
     assert!(found(&mut s, "volume").iter().all(|name| !name.starts_with('*')));
-    s.search_query.clear();
+    s.search.query.clear();
 
     let names = [
         "firefox",
@@ -298,7 +298,7 @@ fn the_shortcuts_of_the_window_are_found() {
     assert!(heading[1] > 0.0 && heading[1] < 600.0, "{heading:?}");
 
     for (asked, name) in [("ctrl+z", "Undo the last change"), ("next page", "Next page")] {
-        rt.state.search_query = asked.into();
+        rt.state.search.query = asked.into();
         let found = rt.state.found().into_iter().find(|f| f.name() == name).unwrap_or_else(|| panic!("{asked}"));
         assert!(found.is_shortcut());
         rt.state.go(&found);
@@ -328,7 +328,7 @@ fn the_shortcuts_of_the_window_are_found() {
     assert!(says(&rt, "Atmos shortcuts") && says(&rt, "Undo the last change"));
 
     // The way to the rest counts both lists, as the search it leads to does.
-    rt.state.search_query = "the".into();
+    rt.state.search.query = "the".into();
     let found = rt.state.found();
     let all = found.iter().find(|f| f.is_shortcut() && f.name().starts_with("Show all")).expect("no way to the rest");
     assert_eq!(all.key.as_deref(), Some("list keys.shortcuts"));
@@ -350,7 +350,7 @@ fn keys_lead_to_what_has_them_alone() {
         let mut s = machine(Hub::Windows);
         let state = if read { State::Ok } else { State::Pending };
         s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.clone(), ..reading(state, []) });
-        s.search_query = query.into();
+        s.search.query = query.into();
         let names: Vec<_> = s.found().iter().map(|found| found.name().to_string()).collect();
         let rt = app(s, (1040.0, 900.0));
         (names, texts(&rt), rt.find("search-packages").is_some())

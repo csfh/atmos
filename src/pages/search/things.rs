@@ -98,7 +98,7 @@ pub(super) fn names(s: &AppState) -> Rc<Names> {
             (had, now) => had.is_none() && now.is_none(),
         })
     };
-    if let Some(names) = s.names.borrow().as_ref().filter(same) {
+    if let Some(names) = s.search.names.borrow().as_ref().filter(same) {
         return names.clone();
     }
     let mut all = Vec::new();
@@ -112,7 +112,7 @@ pub(super) fn names(s: &AppState) -> Rc<Names> {
     }
     let of = TOLD_BY.iter().map(|&metric| s.metrics.held(metric).cloned()).collect();
     let names = Rc::new(Names { of, all });
-    *s.names.borrow_mut() = Some(names.clone());
+    *s.search.names.borrow_mut() = Some(names.clone());
     names
 }
 

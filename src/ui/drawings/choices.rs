@@ -123,7 +123,7 @@ pub(super) fn choice_card(
         .radius(p.corner(radius::CARD))
         .fill(match on {
             // What a search led to.
-            _ if u.s.sought.as_deref() == Some(key) => p.selected,
+            _ if u.s.arrival.sought.as_deref() == Some(key) => p.selected,
             true => p.t.card,
             false => Color::TRANSPARENT,
         })

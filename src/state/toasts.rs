@@ -1,5 +1,7 @@
 //! Notifications about changes whose row is out of sight.
 
+use std::collections::BTreeMap;
+
 use super::AppState;
 use crate::hub::Hub;
 use crate::metrics::{Done, Turn, Work, made_with};
@@ -29,6 +31,23 @@ pub const STARRED: &str = "favorite";
 /// The key of the one that says why the last change couldn't be undone or made again.
 const LAST: &str = "last change";
 
+/// What is told of changes whose row is out of sight.
+#[derive(Default)]
+pub struct Toasts {
+    /// What was still under way when its page was left, by key, and that page.
+    pub left: BTreeMap<String, Hub>,
+    /// What the open page won't show once it is done, by key: its page, and what to say then.
+    pub telling: BTreeMap<String, (Hub, String)>,
+    /// How that went, the latest last.
+    pub all: Vec<Toast>,
+    /// The pointer is on the toasts, so they stay.
+    pub held: bool,
+    /// So is the keyboard, and the pointer hasn't moved since.
+    pub reached: bool,
+    /// Whether something held them when it was last looked.
+    pub waited: bool,
+}
+
 impl AppState {
     /// Whether a list of this page has a row that says how this went.
     fn has_row(&self, key: &str) -> bool {
@@ -39,8 +58,8 @@ impl AppState {
 
     /// Tells something, in place of what was told of the same before.
     fn toast(&mut self, key: String, hub: Hub, text: String, failed: bool) {
-        self.toasts.retain(|toast| toast.key != key);
-        self.toasts.push(Toast { key, hub, text, failed, until: None });
+        self.toasts.all.retain(|toast| toast.key != key);
+        self.toasts.all.push(Toast { key, hub, text, failed, until: None });
     }
 
     /// Tells what was undone or made again by a key, which may be far from the open page.
@@ -67,18 +86,18 @@ impl AppState {
     /// They wait for the pointer or the keyboard to leave them, and for whoever is in another window.
     /// Says whether anything changed, and in how many seconds to look again.
     pub fn tell(&mut self, clock: f64) -> (bool, Option<f64>) {
-        let had = self.toasts.clone();
+        let had = self.toasts.all.clone();
         let done: Vec<_> =
-            self.left.keys().filter(|key| self.metrics.work(key) != Some(&Work::Busy)).cloned().collect();
+            self.toasts.left.keys().filter(|key| self.metrics.work(key) != Some(&Work::Busy)).cloned().collect();
         for key in done {
-            if self.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
+            if self.toasts.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
                 // The row says why it failed. If it went well the row is about to go.
                 if matches!(self.metrics.work(&key), Some(Work::Failed(_) | Work::Partly(_)) | None) {
-                    self.left.remove(&key);
+                    self.toasts.left.remove(&key);
                 }
                 continue;
             }
-            let Some(hub) = self.left.remove(&key) else { continue };
+            let Some(hub) = self.toasts.left.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
                 Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
                 Some(Work::Done(said)) if !said.is_empty() => (said.clone(), false),
@@ -87,8 +106,8 @@ impl AppState {
             self.toast(key, hub, text, failed);
         }
         let over = |key: &&String| self.metrics.work(key) != Some(&Work::Busy);
-        for key in self.telling.keys().filter(over).cloned().collect::<Vec<_>>() {
-            let Some((hub, said)) = self.telling.remove(&key) else { continue };
+        for key in self.toasts.telling.keys().filter(over).cloned().collect::<Vec<_>>() {
+            let Some((hub, said)) = self.toasts.telling.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
                 // Its row says so.
                 Some(Work::Failed(_)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
@@ -104,20 +123,20 @@ impl AppState {
         for (turn, answer) in self.metrics.turned() {
             self.tell_turned(turn, answer);
         }
-        let extra = self.toasts.len().saturating_sub(TOASTS);
-        self.toasts.drain(..extra);
+        let extra = self.toasts.all.len().saturating_sub(TOASTS);
+        self.toasts.all.drain(..extra);
         let new = |toast: &&mut Toast| !toast.failed && toast.until.is_none();
-        self.toasts.iter_mut().filter(new).for_each(|toast| toast.until = Some(clock + TOAST));
-        let wait = self.toasts_held || self.toasts_reached || self.away;
-        if std::mem::replace(&mut self.toasts_waited, wait) || wait {
+        self.toasts.all.iter_mut().filter(new).for_each(|toast| toast.until = Some(clock + TOAST));
+        let wait = self.toasts.held || self.toasts.reached || self.away;
+        if std::mem::replace(&mut self.toasts.waited, wait) || wait {
             // Once that is over there is still a moment to read on.
-            self.toasts.iter_mut().for_each(|t| t.until = t.until.map(|until| until.max(clock + TOAST / 2.0)));
+            self.toasts.all.iter_mut().for_each(|t| t.until = t.until.map(|until| until.max(clock + TOAST / 2.0)));
         }
-        self.toasts.retain(|toast| toast.until.is_none_or(|until| until > clock));
-        self.toasts_held &= !self.toasts.is_empty();
-        self.toasts_reached &= !self.toasts.is_empty();
-        let next = self.toasts.iter().filter_map(|toast| toast.until).reduce(f64::min).map(|until| until - clock);
+        self.toasts.all.retain(|toast| toast.until.is_none_or(|until| until > clock));
+        self.toasts.held &= !self.toasts.all.is_empty();
+        self.toasts.reached &= !self.toasts.all.is_empty();
+        let next = self.toasts.all.iter().filter_map(|toast| toast.until).reduce(f64::min).map(|until| until - clock);
         let seen = |toasts: &[Toast]| toasts.iter().map(|t| (t.key.clone(), t.text.clone())).collect::<Vec<_>>();
-        (seen(&had) != seen(&self.toasts), next)
+        (seen(&had) != seen(&self.toasts.all), next)
     }
 }

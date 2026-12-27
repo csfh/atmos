@@ -20,11 +20,11 @@ pub(super) fn all(u: &Ui, list: El, (folded, room): (bool, f32)) -> El {
     let s = u.s;
     let own = |key: Option<&String>| key.is_some_and(|key| key.starts_with("nav-"));
     // A tooltip and a menu are laid over the window by what they are about, each time it is made.
-    if own(s.tip.as_ref()) || own(s.context.as_ref().and_then(|menu| menu.row.as_ref())) {
+    if own(s.tips.on.as_ref()) || own(s.menu.context.as_ref().and_then(|menu| menu.row.as_ref())) {
         return groups(u, list, (folded, room));
     }
     let shown = (s.active_hub, folded, room.to_bits(), pages::troubles(s), s.starred());
-    memo("nav", (u.p, shown, s.tip_left.is_some()), || groups(u, list, (folded, room)))
+    memo("nav", (u.p, shown, s.tips.left.is_some()), || groups(u, list, (folded, room)))
 }
 
 /// The pages in their groups.
@@ -85,7 +85,7 @@ pub(super) fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f3
         .on_hover(move |s: &mut AppState| s.near = vec![hub])
         .on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
             // The group presses what the arrows come to.
-            if std::mem::take(&mut s.stepping) {
+            if std::mem::take(&mut s.sidebar.stepping) {
                 s.walk(hub);
                 tx.instant();
             } else {
@@ -104,8 +104,9 @@ pub(super) fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f3
             Key::Left | Key::Right if ev.mods.alt => on_key(s, ev, tx),
             Key::Text(ref t) if t == " " => scroll(s, ev, tx),
             _ => {
-                s.stepping = matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End)
-                    && !ev.mods.shift;
+                s.sidebar.stepping =
+                    matches!(ev.key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End)
+                        && !ev.mods.shift;
                 false
             }
         })
@@ -133,7 +134,7 @@ pub(super) fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f3
     }
     let count = (troubles > 0)
         .then(|| row().key("trouble").grow(1.0).justify_end().a11y_hidden().child(trouble_count(p, troubles)));
-    let query = &u.s.search_query;
+    let query = &u.s.search.query;
     let label = found_by(p, hub.label(), query, 3).key("label").font(type_::BODY).color(p.t.text).a11y_hidden();
     // Why a page is among the results, where its name doesn't say it.
     let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;

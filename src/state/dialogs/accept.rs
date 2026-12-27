@@ -159,12 +159,14 @@ impl AppState {
                 let call = given.into_iter().fold(call.clone(), |call, (name, text)| call.with(name, text));
                 // Saving never replaces a profile by itself, and here that was said.
                 let call = match call.action {
-                    Action::ProfilesSave if self.replaces.is_some() => Call { action: Action::ProfilesUpdate, ..call },
+                    Action::ProfilesSave if self.form.replaces.is_some() => {
+                        Call { action: Action::ProfilesUpdate, ..call }
+                    }
                     _ => on_file(call),
                 };
                 if call.action == Action::NotificationsAddReminder {
                     let there = self.metrics.table::<NotificationsRemindersRow>();
-                    self.reminded = there.into_iter().map(|r| r.unit).collect();
+                    self.form.reminded = there.into_iter().map(|r| r.unit).collect();
                 }
                 self.run_on_file(&call);
                 call.key()
@@ -204,7 +206,7 @@ impl AppState {
                 metric.name().to_string()
             }
         };
-        self.sent = dialog.fields.iter().map(|field| (field.key(), self.field(&field.key()).clone())).collect();
+        self.form.sent = dialog.fields.iter().map(|field| (field.key(), self.field(&field.key()).clone())).collect();
         // A plain question is answered. What was typed may have to be typed differently.
         if !dialog.fields.is_empty() {
             dialog.step = Step::Sent(key);

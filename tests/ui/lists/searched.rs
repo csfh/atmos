@@ -192,7 +192,7 @@ fn a_search_can_be_taken_back() {
     s.metrics.put(Metric::EnvironmentVariables, serde_json::from_value(variables).unwrap());
     let mut rt = app(s, (1040.0, 1400.0));
     let list = "list environment.variables";
-    let typed = |rt: &Runtime<AppState>| (rt.state.typed(list).to_string(), rt.state.fields[list].focused);
+    let typed = |rt: &Runtime<AppState>| (rt.state.typed(list).to_string(), rt.state.form.fields[list].focused);
 
     press(&mut rt, list);
     assert!(rt.find("clear").is_none(), "there is nothing to clear");
@@ -234,7 +234,7 @@ fn a_search_can_be_taken_back() {
     write(&mut rt, "zzz");
     assert!(says(&rt, "Nothing matches “zzz”. Try another word."));
     press(&mut rt, "clear");
-    assert!(rt.state.search.focused && rt.state.search_query.is_empty() && rt.find("nav-home").is_some());
+    assert!(rt.state.search.field.focused && rt.state.search.query.is_empty() && rt.find("nav-home").is_some());
 }
 
 /// Ctrl+F searches the long list that is looked at, as in any other app, then the one after it. A page
@@ -251,8 +251,8 @@ fn ctrl_f_searches_the_list_of_the_page() {
     };
     let (user, system) = ("list services.user", "list services.system");
     let focused = |rt: &Runtime<AppState>| {
-        let fields = rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone());
-        (fields.collect::<Vec<_>>(), rt.state.search.focused)
+        let fields = rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone());
+        (fields.collect::<Vec<_>>(), rt.state.search.field.focused)
     };
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, services(20));
@@ -268,7 +268,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     assert_eq!(told(&rt), [true], "only the first");
     find(&mut rt);
     assert_eq!(focused(&rt), (vec![user.into()], false));
-    assert_eq!(rt.state.scrolled.get()[0], 0.0, "what is in sight stays where it is");
+    assert_eq!(rt.state.scroll.at.get()[0], 0.0, "what is in sight stays where it is");
     assert!(told(&rt).is_empty());
     write(&mut rt, "unit-1");
     assert_eq!(rt.state.typed(user), "unit-1");
@@ -292,7 +292,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
     key(&mut rt, Key::Home);
     settle(&mut rt);
     settle(&mut rt);
-    assert_eq!(rt.state.scrolled.get()[0], 0.0);
+    assert_eq!(rt.state.scroll.at.get()[0], 0.0);
 
     // What was typed is there to be replaced.
     find(&mut rt);
@@ -347,7 +347,7 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
     for (table, count) in [(Metric::ServicesUser, 20), (Metric::ServicesSystem, 200)] {
         let row = |i: usize| json!({"name": format!("unit-{i:03}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
         s.metrics.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
-        s.shown.insert(format!("list {}", table.name()), usize::MAX);
+        s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
     }
     let mut rt = app(s, (1040.0, 700.0));
     rt.on_key = Some(atmos::ui::on_key);
@@ -363,15 +363,15 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
         last = to;
         settle(&mut rt);
         settle(&mut rt);
-        assert_eq!(rt.state.scrolled.get()[0], to);
+        assert_eq!(rt.state.scroll.at.get()[0], to);
         assert_eq!(hint(&rt), [list], "scrolled by {to}");
-        assert_eq!(rt.state.looked_at.borrow().as_deref(), Some(list), "scrolled by {to}");
+        assert_eq!(rt.state.long.looked_at.borrow().as_deref(), Some(list), "scrolled by {to}");
     }
     rt.wheel(700.0, 400.0, -1200.0);
     settle(&mut rt);
     rt.key(KeyEvent { key: Key::Command('f'), mods: Mods { ctrl: true, cmd: true, ..Mods::default() } });
     settle(&mut rt);
-    let focused = rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.as_str());
+    let focused = rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.as_str());
     assert_eq!(focused.collect::<Vec<_>>(), [system]);
-    assert!(rt.state.scrolled.get()[0] > 600.0, "it went back to the start");
+    assert!(rt.state.scroll.at.get()[0] > 600.0, "it went back to the start");
 }

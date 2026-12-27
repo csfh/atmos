@@ -162,7 +162,7 @@ fn favorites_have_an_order() {
             assert_eq!(kept(&rt), (["input", "sound", "bar"], vec!["input", "sound"]));
             assert!(choose(&mut rt, "bar", "Add to Favorites"));
             assert_eq!(kept(&rt).1, ["input", "sound", "bar"]);
-            assert!(rt.state.toasts.is_empty(), "the stars of the list show it");
+            assert!(rt.state.toasts.all.is_empty(), "the stars of the list show it");
 
             // From the sidebar, too.
             let (x, y) = rt.find("nav-monitor").unwrap();
@@ -244,7 +244,7 @@ fn a_dragged_favorite_scrolls_the_page() {
         };
         let frames = |rt: &mut Runtime<AppState>, count: usize| (0..count).for_each(|_| _ = rt.frame(1.0 / 60.0));
         let place = |rt: &Runtime<AppState>, of: Hub| rt.state.starred().into_iter().position(|hub| hub == of).unwrap();
-        let scrolled = |rt: &Runtime<AppState>| rt.state.scrolled.get()[0];
+        let scrolled = |rt: &Runtime<AppState>| rt.state.scroll.at.get()[0];
 
         // To the end from the first that can be seen.
         let down = middle(&rt, all[3].slug()) - 150.0;
@@ -339,6 +339,6 @@ fn a_finger_scrolls_over_the_favorites() {
         settle(&mut rt);
         let at = rt.state.starred().into_iter().position(|hub| hub == all[5]);
         assert_eq!((at, rt.state.active_hub), (Some(if moves { 3 } else { 5 }), Hub::Favorites), "{on}");
-        assert!(rt.state.scrolled.get()[0] > 100.0, "{on}: {:?}", rt.state.scrolled.get());
+        assert!(rt.state.scroll.at.get()[0] > 100.0, "{on}: {:?}", rt.state.scroll.at.get());
     }
 }

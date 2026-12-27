@@ -85,7 +85,7 @@ impl Editing {
     }
 
     fn open<'a>(&self, s: &'a AppState) -> Option<&'a EditMenu> {
-        s.editing.as_ref().filter(|menu| menu.field == self.key)
+        s.menu.editing.as_ref().filter(|menu| menu.field == self.key)
     }
 
     /// The input of the field, which hears `keys`. While the menu is open the keyboard stays in it, so that
@@ -113,7 +113,7 @@ impl Editing {
         let fixed = self.fixed;
         let edit = (self.edit)(s);
         let can: Vec<Edit> = Edit::ALL.into_iter().filter(|does| does.can(edit, fixed)).collect();
-        let Some(menu) = &mut s.editing else { return false };
+        let Some(menu) = &mut s.menu.editing else { return false };
         let at = menu.on.and_then(|on| can.iter().position(|does| *does == on));
         let last = can.len().saturating_sub(1);
         let to = match (&ev.key, at) {
@@ -123,7 +123,7 @@ impl Editing {
             (Key::Down | Key::Home, _) => 0,
             (Key::Up | Key::End, _) => last,
             (Key::Escape, _) => {
-                s.editing = None;
+                s.menu.editing = None;
                 return true;
             }
             (Key::Enter, Some(_)) => {
@@ -133,7 +133,7 @@ impl Editing {
                 return true;
             }
             _ => {
-                s.editing = None;
+                s.menu.editing = None;
                 return false;
             }
         };
@@ -143,7 +143,7 @@ impl Editing {
     }
 
     fn perform(&self, s: &mut AppState, does: Edit, tx: &mut Tx) {
-        s.editing = None;
+        s.menu.editing = None;
         let edit = (self.edit)(s);
         match does {
             Edit::Copy => tx.copy(edit.selected()),
@@ -168,7 +168,7 @@ impl Editing {
                 s.leave_fields();
                 (own.edit)(s).focused = true;
             }
-            s.editing = Some(EditMenu { field: own.key.clone(), at: (at.x, at.y), on: None });
+            s.menu.editing = Some(EditMenu { field: own.key.clone(), at: (at.x, at.y), on: None });
         });
         let Some((menu, edit)) = self.open(u.s).zip(edit) else { return field };
         self.show(u, menu, edit);
@@ -184,7 +184,7 @@ impl Editing {
             let own = self.clone();
             item.on_press_tx(move |s: &mut AppState, tx: &mut Tx| own.perform(s, does, tx)).on_hover_change(
                 move |s: &mut AppState, inside, _| {
-                    if let Some(menu) = &mut s.editing {
+                    if let Some(menu) = &mut s.menu.editing {
                         menu.on = inside.then_some(does);
                     }
                 },
@@ -192,7 +192,7 @@ impl Editing {
         });
         let [cut, copy, paste, all] = items;
         // The keyboard stays in the field.
-        let (list, place) = parts(u, |s| s.editing = None, vec![cut, copy, paste, edge(u.p), all]);
+        let (list, place) = parts(u, |s| s.menu.editing = None, vec![cut, copy, paste, edge(u.p), all]);
         put(u, place.child(list));
     }
 }

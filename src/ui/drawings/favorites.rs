@@ -27,7 +27,7 @@ pub(super) fn favorites(u: &Ui) -> El {
                 return icon;
             }
             moving.handle(u, at, icon).on_press(move |s: &mut AppState| {
-                if !s.dropped {
+                if !s.hand.dropped {
                     s.lead(&Found::page(hub), &format!("open-{}", hub.slug()));
                 }
             })
@@ -63,7 +63,7 @@ pub(super) fn favorites(u: &Ui) -> El {
     if own_page && all.len() > 1 {
         links.insert(0, note_row(u.p, "moving", "Drag a page by its icon to move it."));
     }
-    let moved = u.s.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
+    let moved = u.s.hand.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
     let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));
     rows_between(u.p, links, &moving.lines).child(heard(said.unwrap_or_default()))
 }

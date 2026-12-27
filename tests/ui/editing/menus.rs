@@ -60,7 +60,7 @@ fn a_page_can_be_starred_in_the_sidebar() {
         settle(&mut rt);
         let starred = |rt: &Runtime<AppState>, hub| rt.state.is_starred(hub);
         let told = |rt: &Runtime<AppState>| {
-            let all = rt.state.toasts.iter().map(|toast| (toast.hub, toast.text.clone(), toast.until.is_some()));
+            let all = rt.state.toasts.all.iter().map(|toast| (toast.hub, toast.text.clone(), toast.until.is_some()));
             all.collect::<Vec<_>>()
         };
         for (hub, before, after) in [
@@ -74,7 +74,7 @@ fn a_page_can_be_starred_in_the_sidebar() {
             assert_eq!((rt.state.active_hub, starred(&rt, hub)), (Hub::Network, before.starts_with("Add")));
             assert_eq!(told(&rt), [(hub, after.to_string(), true)], "only the latest, and not for ever");
         }
-        rt.state.toasts.clear();
+        rt.state.toasts.all.clear();
         right_click(&mut rt, "nav-network");
         let menu = rect_of(&rt, "/edit-menu");
         let (name, keys) = (rect_of(&rt, "/offer-0/name"), rect_of(&rt, "/offer-0/shortcut"));
@@ -105,7 +105,7 @@ fn a_page_starred_by_mistake_is_put_back() {
     for (hub, words) in [(Hub::Bluetooth, "Removed from Favorites"), (Hub::Power, "Added to Favorites")] {
         right_click(&mut rt, &format!("nav-{}", hub.slug()));
         press(&mut rt, "offer-0");
-        assert_eq!(rt.state.toasts[0].text, words);
+        assert_eq!(rt.state.toasts.all[0].text, words);
         assert_ne!(all(&rt), before);
         assert!(rt.find("toast-show").is_none(), "it leads to a page that is in the sidebar");
         let favorites = |id: &str| json!({"id": id, "name": "atmos.favorites", "undo": true});
@@ -118,7 +118,7 @@ fn a_page_starred_by_mistake_is_put_back() {
         settle(&mut rt);
         let [asked] = &rt.state.metrics.unsent[..] else { panic!("{:?}", rt.state.metrics.unsent) };
         assert_eq!((&asked["op"], &asked["key"]), (&json!("changes.undo"), &json!("8")));
-        assert!(rt.state.toasts.is_empty() && rt.state.active_hub == Hub::Network);
+        assert!(rt.state.toasts.all.is_empty() && rt.state.active_hub == Hub::Network);
         put_back(&mut rt);
     }
     // Undone by a key since, it doesn't undo the one before that as well.
@@ -134,7 +134,7 @@ fn a_page_starred_by_mistake_is_put_back() {
     right_click(&mut rt, "nav-power");
     press(&mut rt, "offer-0");
     rt.state.toggle_favorite(Hub::Power);
-    assert!(rt.state.toasts.is_empty() && all(&rt) == before);
+    assert!(rt.state.toasts.all.is_empty() && all(&rt) == before);
 }
 
 /// The keys that the list of shortcuts names open the menu of whatever has the keyboard.
@@ -186,7 +186,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
             to
         };
         set(&mut rt, 10.0);
-        rt.state.scroll_to = Some("tweaks.swappiness".into());
+        rt.state.scroll.to = Some("tweaks.swappiness".into());
         rt.invalidate();
         settle(&mut rt);
 
@@ -196,14 +196,14 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         press(&mut rt, "offer-1");
         settle(&mut rt);
         assert_eq!(done(&mut rt), 60.0);
-        assert!(rt.state.context.is_none());
+        assert!(rt.state.menu.context.is_none());
 
         // There is nothing to put back then.
         right_click(&mut rt, slider);
         assert_eq!(offered(&rt), [("Type a value".into(), true), ("Reset to default (60)".into(), false)]);
         press(&mut rt, "offer-0");
         settle(&mut rt);
-        assert!(rt.state.fields["dialog-value"].focused, "it can be typed at once");
+        assert!(rt.state.form.fields["dialog-value"].focused, "it can be typed at once");
         write(&mut rt, "35");
         key(&mut rt, Key::Enter);
         assert_eq!((done(&mut rt), rt.state.overlay.is_none()), (35.0, true));
@@ -222,7 +222,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
         rt.invalidate();
         settle(&mut rt);
         right_click(&mut rt, "tweaks.swappiness");
-        assert!(rt.state.context.is_none());
+        assert!(rt.state.menu.context.is_none());
     }
 
     // One without a default has only the first.
@@ -252,7 +252,7 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
     };
     assert_eq!(menu(&mut rt, "list apps.installed firefox")[0], "Open");
     press(&mut rt, "offer-0");
-    assert!(rt.state.context.is_none());
+    assert!(rt.state.menu.context.is_none());
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.open", "value": {"id": "firefox"}}));
 
     let mut rt = app(machine(Hub::Services), (1040.0, 3000.0));
@@ -305,7 +305,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
         assert!((menu[0] + menu[2] - x - w).abs() < 1.0 && menu[1] >= y + h, "{menu:?} is not below {x} {y}");
         key(&mut rt, Key::Escape);
         settle(&mut rt);
-        assert!(rt.state.context.is_none());
+        assert!(rt.state.menu.context.is_none());
 
         // By keyboard, also from a question that is answered with no.
         let focused = |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
@@ -315,7 +315,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
         assert_eq!(offered(&rt), all);
         let at = all.iter().position(|(does, _)| does == "Add shortcut").unwrap();
         press(&mut rt, &format!("offer-{at}"));
-        assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))) && rt.state.context.is_none());
+        assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))) && rt.state.menu.context.is_none());
         press(&mut rt, "dialog-cancel");
         assert_eq!(focused(&rt).as_deref(), Some(more));
     }

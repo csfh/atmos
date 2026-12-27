@@ -18,7 +18,7 @@ pub const TIP_DELAY: f32 = 0.4;
 /// Has a tooltip say `what` on `side` of `e`, which has this key, once the pointer has rested on
 /// it for `delay` seconds.
 pub fn tipped(u: &Ui, e: El, key: &str, what: &str, (side, delay): (Side, f32)) -> El {
-    if u.s.tip.as_deref() == Some(key) {
+    if u.s.tips.on.as_deref() == Some(key) {
         tip(u, key, (what, type_::HINT), "", side);
     }
     pointed(u, e, key, delay)
@@ -26,7 +26,7 @@ pub fn tipped(u: &Ui, e: El, key: &str, what: &str, (side, delay): (Side, f32)) 
 
 /// `tipped`, for what also has a shortcut, written like "Alt + Left".
 pub fn tipped_with(u: &Ui, e: El, key: &str, what: &str, shortcut: &str, (side, delay): (Side, f32)) -> El {
-    if u.s.tip.as_deref() == Some(key) {
+    if u.s.tips.on.as_deref() == Some(key) {
         tip(u, key, (what, type_::HINT), shortcut, side);
     }
     pointed(u, e.shortcut_hint(shortcut.replace(' ', "")), key, delay)
@@ -40,7 +40,7 @@ pub fn told_whole(u: &Ui, e: El, key: &str, words: &str, font: TextStyle) -> El 
 
 /// [`told_whole`] for a text of which only `shown` is there, if that is less.
 pub fn told_beyond(u: &Ui, e: El, key: &str, (words, shown): (&str, &str), font: TextStyle) -> El {
-    if u.s.tip.as_deref() == Some(key) && (shown != words || cut_off(u, key, words, font)) {
+    if u.s.tips.on.as_deref() == Some(key) && (shown != words || cut_off(u, key, words, font)) {
         let font = if font == type_::CODE { font } else { type_::HINT };
         tip(u, key, (words, font), "", Side::Top);
     }
@@ -53,15 +53,15 @@ pub fn told_beyond(u: &Ui, e: El, key: &str, (words, shown): (&str, &str), font:
 fn pointed(u: &Ui, e: El, key: &str, delay: f32) -> El {
     let key = key.to_string();
     // Not zero: Rune doesn't tell of the pointer leaving if there was no delay when it came, and is one now.
-    let wait = Duration::from_secs_f32(if u.s.tip_left.is_some() { 0.001 } else { delay });
+    let wait = Duration::from_secs_f32(if u.s.tips.left.is_some() { 0.001 } else { delay });
     e.hover_delays(wait, Duration::ZERO).on_hover_change(move |s: &mut AppState, inside, _| {
         if inside {
-            s.tip = Some(key.clone());
-            s.tip_shown.set(false);
-        } else if s.tip.as_ref() == Some(&key) {
-            s.tip = None;
-            if s.tip_shown.take() {
-                s.tip_left = Some((key.clone(), None));
+            s.tips.on = Some(key.clone());
+            s.tips.shown.set(false);
+        } else if s.tips.on.as_ref() == Some(&key) {
+            s.tips.on = None;
+            if s.tips.shown.take() {
+                s.tips.left = Some((key.clone(), None));
             }
         }
     })
@@ -69,7 +69,7 @@ fn pointed(u: &Ui, e: El, key: &str, delay: f32) -> El {
 
 fn tip(u: &Ui, key: &str, what: (&str, TextStyle), shortcut: &str, side: Side) {
     if u.s.overlay.is_none() {
-        u.s.tip_shown.set(true);
+        u.s.tips.shown.set(true);
         show_tip(u, key, what, shortcut, side, 0.0, 6.0);
     }
 }

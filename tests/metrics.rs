@@ -624,12 +624,12 @@ fn a_search_has_atmosd_read_the_names() {
     for table in atmos::pages::THINGS {
         wait(&mut rt, table.name(), &|s| s.metrics.get(table).state != State::Pending);
     }
-    rt.state.search_query = "tokyo".into();
+    rt.state.search.query = "tokyo".into();
     assert_eq!(rt.state.found()[0].name(), "Tokyo Night");
     // The page was read all the while.
     assert_eq!(rt.state.metrics.get(Metric::MemoryUsage).state, State::Ok);
     rt.state.clear_search();
-    rt.state.search.focused = false;
+    rt.state.search.field.focused = false;
     wait(&mut rt, "end", &|s| s.metrics.get(Metric::AppsInstalled).state == State::Pending);
 }
 

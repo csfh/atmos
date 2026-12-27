@@ -30,7 +30,7 @@ fn code_in_a_failure_is_set_apart() {
     assert!(read_out.contains(told) && !read_out.contains('`'), "{read_out}");
 
     let mut rt = app(machine(Hub::Bar), (1040.0, 900.0));
-    rt.state.toasts =
+    rt.state.toasts.all =
         vec![Toast { key: "services.stop".into(), hub: Hub::Services, text: WHY.into(), failed: true, until: None }];
     rt.invalidate();
     settle(&mut rt);
@@ -201,7 +201,7 @@ fn a_button_that_is_done_keeps_no_tip() {
     press(&mut rt, "take-back");
     rt.state.metrics.answer(1_000_002, Ok(Default::default()));
     lists(&mut rt, vec![row(1, "security.firewall", "redo")]);
-    assert_eq!(rt.state.tip, None);
+    assert_eq!(rt.state.tips.on, None);
     let (x, y) = rt.find("make-again").unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt);
@@ -249,7 +249,7 @@ fn what_is_called_off_did_not_fail() {
     settle(&mut rt);
     assert_eq!(undo(&mut rt), 1);
     called_off(&mut rt, 2);
-    assert!(rt.state.toasts.is_empty(), "{:?}", rt.state.toasts);
+    assert!(rt.state.toasts.all.is_empty(), "{:?}", rt.state.toasts.all);
     assert_eq!(undo(&mut rt), 1, "it can't be tried again");
 
     // A dialog.

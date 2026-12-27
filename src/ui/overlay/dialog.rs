@@ -34,7 +34,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             .child(title.color(p.t.text).wrap_anywhere())
             .children((!dialog.body.is_empty()).then_some(says)),
     );
-    let (replaces, taken_keys) = (&s.replaces, s.taken_keys(dialog));
+    let (replaces, taken_keys) = (&s.form.replaces, s.taken_keys(dialog));
     for f in &dialog.fields {
         let key = f.key();
         let label = match f.label {
@@ -44,7 +44,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
             label => label.to_string(),
         };
         let lacks = dialog.step == Step::Missing && s.lacks(f);
-        let focused = s.fields.get(&key).is_some_and(|edit| edit.focused);
+        let focused = s.form.fields.get(&key).is_some_and(|edit| edit.focused);
         let sent = matches!(dialog.step, Step::Sent(_));
         let (own, long) = (key.clone(), f.long);
         let changed = move |s: &mut AppState, _: &mut Tx| {
@@ -83,7 +83,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
         }
         let filled = if f.long { grown(u, &key, input) } else { boxed(p, s, &key, input) };
         let filled = filled.gap(space::S1).children(f.secret.then(|| reveal(p, s, f)));
-        let filled = editing.menu(u, s.fields.get(&key), filled);
+        let filled = editing.menu(u, s.form.fields.get(&key), filled);
         // Its field is a target as large as both.
         let to = key.clone();
         let written = text(label).key("label").font(type_::LABEL).color(p.t.text_secondary).a11y_hidden();
@@ -160,7 +160,7 @@ pub fn dialog(u: &Ui, dialog: &Dialog) {
     let mut layer = u.layer.borrow_mut();
     layer.push(scrim("dialog-scrim", Color::BLACK.alpha(if p.dark { 0.5 } else { 0.3 })));
     // Rune gives the keyboard back to what had it, which is gone if that was the menu that led here.
-    let panel = match dialog.target.lever().map(|lever| lever.key()).or_else(|| s.asked_by.clone()) {
+    let panel = match dialog.target.lever().map(|lever| lever.key()).or_else(|| s.form.asked_by.clone()) {
         Some(from) => panel.focus_return(from),
         None => panel,
     };
@@ -175,7 +175,7 @@ fn tabbed(s: &mut AppState, ev: &KeyEvent, _: &mut Tx) -> bool {
     if ev.key == Key::Tab {
         s.select_fields();
         // From here on Rune shows where the focus is.
-        s.ringed = None;
+        s.arrival.ringed = None;
     }
     false
 }
@@ -184,7 +184,7 @@ fn tabbed(s: &mut AppState, ev: &KeyEvent, _: &mut Tx) -> bool {
 /// there goes on typing.
 fn reveal(p: Paint, s: &AppState, field: &Field) -> El {
     let key = field.key();
-    let shown = s.fields.get(&key).is_some_and(TextEdit::is_revealed);
+    let shown = s.form.fields.get(&key).is_some_and(TextEdit::is_revealed);
     let (does, glyph) = if shown { ("Hide", &icons::EYE_OFF) } else { ("Show", &icons::EYE) };
     let label = format!("{does} {}", mid_sentence(field.label));
     icon_button(p, &format!("{key}-reveal"), glyph, &label, 20.0)

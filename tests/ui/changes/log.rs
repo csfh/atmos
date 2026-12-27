@@ -44,10 +44,10 @@ fn a_change_leads_to_its_setting() {
     };
     let mut rt = open();
     press(&mut rt, "list atmos.changes 1 show");
-    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Idle, Some("idle.lock")));
+    assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Idle, Some("idle.lock")));
     let mut rt = open();
     press(&mut rt, "list atmos.changes 2 show");
-    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Services, None));
+    assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Services, None));
     // Of a later Atmos.
     assert!(open().find("list atmos.changes 3 show").is_none());
 }
@@ -65,7 +65,7 @@ fn a_change_tells_its_exact_time() {
     let [x, y, w, h] = rect_of(&rt, "/list atmos.changes 1 value");
     rt.pointer_move(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert!(exact(&rt), "{:?}", rt.state.tip);
+    assert!(exact(&rt), "{:?}", rt.state.tips.on);
 
     // It is found by its date and its time.
     let mut s = machine(Hub::Changes);

@@ -48,7 +48,7 @@ pub fn copyable(p: Paint, key: &str, words: &str, line: El) -> El {
                 tx.select_all_text(own.clone());
                 words.clone()
             });
-            s.context = Some(ContextMenu {
+            s.menu.context = Some(ContextMenu {
                 offers: vec![("Copy".into(), "Ctrl+C", Offer::Copy(text), true)],
                 row: None,
                 at: Some((at.x, at.y)),
@@ -91,12 +91,12 @@ pub fn level_row(u: &Ui, key: &str, lever: &Lever, label: &str, value: f64, row:
 /// that of the row `key`.
 pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offered>) -> El {
     const SAYS: &str = "More actions";
-    let open = u.s.context.as_ref().is_some_and(|menu| menu.at.is_none() && menu.row.as_deref() == Some(key));
+    let open = u.s.menu.context.as_ref().is_some_and(|menu| menu.at.is_none() && menu.row.as_deref() == Some(key));
     let (row, trigger) = (key.to_string(), own.to_string());
     let opens = move |s: &mut AppState| {
         s.note_focus(Some(&trigger));
         let from = Some(trigger.clone());
-        s.context = Some(ContextMenu { offers: offers.clone(), row: Some(row.clone()), at: None, from });
+        s.menu.context = Some(ContextMenu { offers: offers.clone(), row: Some(row.clone()), at: None, from });
     };
     let by_key = opens.clone();
     let button = icon_button(u.p, own, &icons::MORE, &format!("{SAYS}: {name}"), CONTROL)
@@ -123,11 +123,11 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: 
     if offers.is_empty() {
         return row;
     }
-    let open = u.s.context.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
+    let open = u.s.menu.context.as_ref().is_some_and(|menu| menu.row.as_deref() == Some(key));
     let own = key.to_string();
     let row = if open { row.fill(u.p.t.hover) } else { row };
     row.on_secondary_press(move |s: &mut AppState, at, tx: &mut Tx| {
-        s.context = Some(ContextMenu {
+        s.menu.context = Some(ContextMenu {
             offers: offers.clone(),
             row: Some(own.clone()),
             at: Some((at.x, at.y)),
@@ -139,7 +139,7 @@ fn about_part(u: &Ui, key: &str, offers: Vec<Offered>, to: Option<String>, row: 
 /// The menu of what was right-clicked while it is open, and where it points to. It has the keyboard, or Return
 /// would press the button below it that had it before.
 pub fn context_menu(u: &Ui) -> Option<El> {
-    let menu = u.s.context.as_ref()?;
+    let menu = u.s.menu.context.as_ref()?;
     let one = |(i, (does, shortcut, offer, can)): (usize, &Offered)| {
         let (key, offer) = (format!("offer-{i}"), offer.clone());
         // In red, as the button of the question that it asks.
@@ -151,11 +151,11 @@ pub fn context_menu(u: &Ui) -> Option<El> {
         }
         item.focusable(true).focus_highlight(if danger { u.p.danger_wash() } else { u.p.selected }).on_press_tx(
             move |s: &mut AppState, tx: &mut Tx| {
-                s.context = None;
+                s.menu.context = None;
                 match &offer {
                     Offer::Press(act) => {
                         (act.run)(s, tx);
-                        s.asked_by = Some(act.own.clone());
+                        s.form.asked_by = Some(act.own.clone());
                     }
                     Offer::Copy(text) => tx.copy(text.clone()),
                     Offer::CopyHidden(text) => copy_hidden(text, tx),
@@ -184,9 +184,9 @@ pub fn context_menu(u: &Ui) -> Option<El> {
         rune::text::advance(does, type_::LABEL) + beside + 2.0 * (space::S2 + PAD)
     });
     let width = needs.fold(WIDTH, f32::max).ceil();
-    let (list, place) = parts(u, |s| s.context = None, items);
+    let (list, place) = parts(u, |s| s.menu.context = None, items);
     let place =
-        place.modal(true, |s: &mut AppState| s.context = None).child(list.label("Actions").w(width).focus_group());
+        place.modal(true, |s: &mut AppState| s.menu.context = None).child(list.label("Actions").w(width).focus_group());
     let place = match &menu.from {
         Some(from) => place.focus_return(from.as_str()),
         None => place,

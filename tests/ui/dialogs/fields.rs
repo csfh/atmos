@@ -39,7 +39,7 @@ fn a_refusal_goes_once_it_is_corrected() {
     let (why, field) = (rect_of(&rt, "/problem"), rect_of(&rt, "/dialog-password-field"));
     assert!(why[1] > field[1] && why[1] < field[1] + field[3], "{why:?} is not at {field:?}");
     assert_eq!(typed_in(&rt).as_deref(), Some("dialog-password"));
-    assert!(!read_only(&rt) && rt.state.sent.is_empty());
+    assert!(!read_only(&rt) && rt.state.form.sent.is_empty());
     key(&mut rt, Key::Backspace);
     settle(&mut rt);
     assert!(!says(&rt), "it still says what was wrong with something else");
@@ -97,7 +97,7 @@ fn a_password_can_be_shown() {
     key(&mut rt, Key::Tab);
     write(&mut rt, "corect");
     settle(&mut rt);
-    let shown = |rt: &Runtime<AppState>| rt.state.fields["dialog-password"].is_revealed();
+    let shown = |rt: &Runtime<AppState>| rt.state.form.fields["dialog-password"].is_revealed();
     assert!(!shown(&rt) && name(&rt) == "Show password");
     press(&mut rt, reveal);
     assert!(shown(&rt) && name(&rt) == "Hide password");
@@ -147,7 +147,7 @@ fn a_refusal_stands_at_its_field() {
         let all: Vec<_> = spoken(rt).into_iter().filter(wrong).map(|(node, _)| node["name"].clone()).collect();
         ["Name", "Value"].map(|name| all.contains(&json!(name)))
     };
-    let typed_in = |rt: &Runtime<AppState>| fields.map(|key| rt.state.fields[key].focused);
+    let typed_in = |rt: &Runtime<AppState>| fields.map(|key| rt.state.form.fields[key].focused);
     let cases = [
         ("a name can only contain letters, digits, and underscores", [true, false]),
         ("LD_PRELOAD is left alone: a wrong value could keep the desktop from starting", [true, false]),
@@ -201,7 +201,7 @@ fn joining_says_which_field_is_wrong() {
             |(node, _): &(Json, bool)| node["states"].as_array().is_some_and(|all| all.contains(&json!("invalid")));
         assert_eq!(spoken(&rt).iter().filter(|node| wrong(node)).count(), usize::from(about.is_some()), "{reason}");
         // Whoever was in the password stays there if it is about neither.
-        let on = ["dialog-name", "dialog-password"].into_iter().find(|key| rt.state.fields[*key].focused);
+        let on = ["dialog-name", "dialog-password"].into_iter().find(|key| rt.state.form.fields[*key].focused);
         assert_eq!(on, about.or(password), "{reason}");
         let above = rect_of(&rt, "/problem")[1] < rect_of(&rt, "/dialog-password-field")[1];
         assert_eq!(above, about == name, "{reason}");
@@ -218,7 +218,7 @@ fn a_field_is_entered_by_its_name_and_by_tab() {
     press(&mut rt, "environment.set button");
     write(&mut rt, "EDITOR");
     let on = |rt: &Runtime<AppState>| -> Vec<String> {
-        rt.state.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone()).collect()
+        rt.state.form.fields.iter().filter(|(_, edit)| edit.focused).map(|(key, _)| key.clone()).collect()
     };
     for (field, typed) in [("dialog-value", "helix"), ("dialog-name", "S")] {
         let [x, y, w, h] = rect_of(&rt, &format!("/{field}-field/label"));
@@ -232,13 +232,13 @@ fn a_field_is_entered_by_its_name_and_by_tab() {
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-value")), ("EDITORS", "helix"));
 
     key(&mut rt, Key::Tab);
-    assert_eq!((on(&rt), rt.state.fields["dialog-value"].selected()), (vec!["dialog-value".to_string()], "helix"));
+    assert_eq!((on(&rt), rt.state.form.fields["dialog-value"].selected()), (vec!["dialog-value".to_string()], "helix"));
     write(&mut rt, "vim");
     assert_eq!(rt.state.typed("dialog-value"), "vim");
     // Only what the keyboard comes to: what it leaves is as it was typed.
     rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
     settle(&mut rt);
-    assert_eq!((on(&rt), rt.state.fields["dialog-name"].selected()), (vec!["dialog-name".to_string()], "EDITORS"));
+    assert_eq!((on(&rt), rt.state.form.fields["dialog-name"].selected()), (vec!["dialog-name".to_string()], "EDITORS"));
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-value")), ("EDITORS", "vim"));
 }
 
@@ -249,18 +249,18 @@ fn tab_selects_what_was_searched_for() {
     rt.on_key = Some(atmos::ui::on_key);
     press(&mut rt, "search");
     write(&mut rt, "sound");
-    assert_eq!(rt.state.search.selected(), "");
+    assert_eq!(rt.state.search.field.selected(), "");
     let tab = |rt: &mut Runtime<AppState>, shift| {
         rt.key(KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } });
         settle(rt);
     };
     tab(&mut rt, false);
-    assert!(!rt.state.search.focused);
+    assert!(!rt.state.search.field.focused);
     tab(&mut rt, true);
-    assert!(rt.state.search.focused);
-    assert_eq!(rt.state.search.selected(), "sound");
+    assert!(rt.state.search.field.focused);
+    assert_eq!(rt.state.search.field.selected(), "sound");
     write(&mut rt, "disks");
-    assert_eq!(rt.state.search.text, "disks");
+    assert_eq!(rt.state.search.field.text, "disks");
 }
 
 /// The field that is typed in keeps its place and size as its edge gets stronger, in a sharp window too.
@@ -302,7 +302,7 @@ fn a_long_value_can_be_seen_whole() {
 
     // What fits is typed over, as in the other fields, and its field is as high as they are.
     let mut rt = open("/usr/lib/one");
-    assert_eq!((high(&rt), rt.state.fields["dialog-value"].selected()), (28.0, "/usr/lib/one"));
+    assert_eq!((high(&rt), rt.state.form.fields["dialog-value"].selected()), (28.0, "/usr/lib/one"));
     write(&mut rt, "x");
     assert_eq!(now(&rt), "x");
 
@@ -327,7 +327,7 @@ fn a_long_value_can_be_seen_whole() {
     let all = now(&rt);
     key(&mut rt, Key::Tab);
     settle(&mut rt);
-    assert_eq!((now(&rt), rt.state.fields["dialog-value"].focused), (all.clone(), false));
+    assert_eq!((now(&rt), rt.state.form.fields["dialog-value"].focused), (all.clone(), false));
 
     rt.key(KeyEvent { key: Key::Tab, mods: shift });
     settle(&mut rt);

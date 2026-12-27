@@ -18,7 +18,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
     let hub = s.active_hub;
     // The star shows it, but the focus is elsewhere.
     let starred = match (s.told_star, s.is_starred(hub)) {
-        (false, _) => s.told_added.as_str(),
+        (false, _) => s.arrival.told.as_str(),
         (true, true) => "Added to Favorites",
         (true, false) => "Removed from Favorites",
     };
@@ -34,7 +34,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
             row()
                 .key("way")
                 .center_y()
-                .children(s.roomy.get().then(|| fold(u)))
+                .children((!s.sidebar.narrow.get()).then(|| fold(u)))
                 .child(way(u, false))
                 .child(way(u, true))
                 .child(el().key("gap").w(2.0))
@@ -57,13 +57,14 @@ pub(super) fn titlebar(u: &Ui) -> El {
 /// than start over at the top of the window. Else Tab goes past it.
 fn spent(u: &Ui, key: &str, button: El) -> El {
     // The other way around it would never have the focus.
-    button.disabled(true).focusable(u.s.focused.as_deref() == Some(key)).ringed(u.p, key)
+    button.disabled(true).focusable(u.s.focus.key.as_deref() == Some(key)).ringed(u.p, key)
 }
 
 /// The button that goes back, or `on` again. It keeps its place while there is nowhere to go.
 pub(super) fn way(u: &Ui, on: bool) -> El {
     let p = u.p;
-    let (key, word, to) = if on { ("forward", "Forward", &u.s.ahead) } else { ("back", "Back", &u.s.behind) };
+    let (key, word, to) =
+        if on { ("forward", "Forward", &u.s.trail.ahead) } else { ("back", "Back", &u.s.trail.behind) };
     let glyph = |c: Color| icon(&icons::CHEVRON, 18.0).key("icon").icon_rotation(if on { 0.0 } else { PI }).color(c);
     let button = row().key(key).size(28.0, 28.0).center().radius(p.corner(radius::CONTROL)).role("button");
     let Some(visit) = to.last() else {

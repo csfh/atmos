@@ -28,16 +28,16 @@ impl AppState {
             _ => None,
         };
         if let Some((hub, said)) = told.filter(|(hub, _)| *hub != self.active_hub) {
-            self.telling.insert(call.key(), (hub, said));
+            self.toasts.telling.insert(call.key(), (hub, said));
         }
         match call.action {
             // Its row goes, and with it the place that would say so.
-            Action::DisksEject => _ = self.left.insert(call.key(), self.active_hub),
+            Action::DisksEject => _ = self.toasts.left.insert(call.key(), self.active_hub),
             // It gets a file of the same name in the folder of its event.
             Action::HooksAdd => {
                 let (event, file) = (given("event").unwrap_or_default(), given("file").unwrap_or_default());
                 let name = file.rsplit('/').next().unwrap_or(file);
-                self.added = Some(Added {
+                self.arrival.added = Some(Added {
                     list: format!("list {}", Metric::HooksScripts.name()),
                     name: pages::hook_title(name),
                     key: Some(format!("{event}.d/{name}")),
@@ -66,7 +66,7 @@ impl AppState {
     /// key that is still held goes only one step.
     pub fn take_back(&mut self, turn: Turn, held: bool) -> bool {
         // A text has its own way back.
-        let typing = self.search.focused || self.fields.values().any(|edit| edit.focused);
+        let typing = self.search.field.focused || self.form.fields.values().any(|edit| edit.focused);
         !typing && !held && self.go_over(turn)
     }
 
@@ -97,20 +97,20 @@ impl AppState {
     /// Takes away the tip of a button of these that has nothing left to do, or it would come back with the next
     /// change by itself.
     pub fn drop_spent_tip(&mut self) {
-        let turn = match self.tip.as_deref() {
+        let turn = match self.tips.on.as_deref() {
             Some("take-back") => Turn::Undo,
             Some("make-again") => Turn::Redo,
             _ => return,
         };
         if self.next_over(turn).is_none() {
-            self.tip = None;
+            self.tips.on = None;
         }
     }
 
     /// Lets the controls say how their last changes went. Says whether any now says something else.
     pub fn know(&mut self) -> bool {
         let known = self.metrics.over().map(|(key, work)| (key.clone(), work.clone())).collect();
-        self.known_at = None;
-        std::mem::replace(&mut self.known, known) != self.known
+        self.focus.known_at = None;
+        std::mem::replace(&mut self.focus.known, known) != self.focus.known
     }
 }

@@ -43,7 +43,7 @@ fn a_folder_is_chosen_not_typed() {
 
     // The desktop refuses, as here a second one.
     press(&mut rt, change);
-    rt.state.choosing = false;
+    rt.state.form.choosing = false;
     press(&mut rt, change);
     assert!(matches!(&rt.state.overlay, Some(Overlay::Dialog(dialog)) if dialog.fields.len() == 1));
     assert!(
@@ -68,7 +68,7 @@ fn a_typed_path_is_explained() {
         let mut rt = app(machine(hub), (560.0, 900.0));
         // The desktop refuses, as here a second one.
         press(&mut rt, button);
-        rt.state.choosing = false;
+        rt.state.form.choosing = false;
         press(&mut rt, button);
         let said = texts(&rt).into_iter().find(|t| t.contains("didn't open")).unwrap_or_else(|| panic!("{button}"));
         assert!(said.ends_with(says), "{said}");
@@ -91,7 +91,7 @@ fn a_typed_settings_file_leaves_nothing_behind() {
     rt.poll = Some(atmos::live::poll);
     // The desktop refuses, as here a second one.
     press(&mut rt, "omafile.use button");
-    rt.state.choosing = false;
+    rt.state.form.choosing = false;
     press(&mut rt, "omafile.use button");
     write(&mut rt, "/data/omafile.md");
     press(&mut rt, "dialog-accept");
@@ -105,7 +105,7 @@ fn a_typed_settings_file_leaves_nothing_behind() {
             assert_eq!(asked(&mut rt)["value"]["check"], false);
         }
     }
-    assert!(rt.state.overlay.is_none() && rt.state.fields.is_empty(), "{:?}", rt.state.fields.keys());
+    assert!(rt.state.overlay.is_none() && rt.state.form.fields.is_empty(), "{:?}", rt.state.form.fields.keys());
 }
 
 /// A settings file can change dozens of settings at once, so first it is told which, and nothing is changed before
@@ -121,7 +121,7 @@ fn a_settings_file_tells_what_it_would_change() {
             rt.poll = Some(atmos::live::poll);
             press(&mut rt, choose);
             if typed {
-                rt.state.choosing = false;
+                rt.state.form.choosing = false;
                 press(&mut rt, choose);
                 rt.state.field("dialog-file").text = "/data/omafile.md".into();
                 press(&mut rt, "dialog-accept");
@@ -178,7 +178,11 @@ fn a_settings_file_tells_what_it_would_change() {
         rt.state.metrics.answer(1_000_001, Err("/data/omafile.md is not an Omafile".into()));
         rt.invalidate();
         settle(&mut rt);
-        assert!(says(&rt, "/data/omafile.md is not an Omafile") && rt.state.checking.is_none(), "{:?}", texts(&rt));
+        assert!(
+            says(&rt, "/data/omafile.md is not an Omafile") && rt.state.form.checking.is_none(),
+            "{:?}",
+            texts(&rt)
+        );
         assert_eq!(rt.state.overlay.is_some(), typed);
     }
 }
@@ -218,8 +222,8 @@ fn settings_that_did_not_change_are_told() {
                 .find(|e| e.text.as_deref().is_some_and(|t| crate::plain(t).starts_with(told)));
             let line = line.unwrap_or_else(|| panic!("{hub:?} {leaves}: {:?}", texts(&rt)));
             assert!(crate::plain(line.text.as_deref().unwrap()).contains("Firewall in Security"), "{:?}", line.text);
-            assert_eq!(rt.state.toasts.len(), usize::from(leaves));
-            assert!(rt.state.toasts.iter().all(|toast| toast.failed && toast.until.is_none()));
+            assert_eq!(rt.state.toasts.all.len(), usize::from(leaves));
+            assert!(rt.state.toasts.all.iter().all(|toast| toast.failed && toast.until.is_none()));
         }
     }
 }
@@ -265,7 +269,7 @@ fn a_wrong_path_is_marked() {
         rt.poll = Some(atmos::live::poll);
         // The desktop refuses, as here a second one.
         press(&mut rt, save);
-        rt.state.choosing = false;
+        rt.state.form.choosing = false;
         press(&mut rt, save);
         rt.state.field("dialog-file").text = "~/shut/a.md".into();
         press(&mut rt, "dialog-accept");
@@ -293,7 +297,7 @@ fn a_report_is_saved_where_one_likes() {
 
     // The desktop refuses, as here a second one.
     press(&mut rt, save);
-    rt.state.choosing = false;
+    rt.state.form.choosing = false;
     press(&mut rt, save);
     assert!(texts(&rt).contains(&"Path".into()), "{:?}", texts(&rt));
     assert_eq!(rt.state.field("dialog-file").text, "~/atmos-report.md");

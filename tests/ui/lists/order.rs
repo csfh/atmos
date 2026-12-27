@@ -143,7 +143,7 @@ fn programs_find_their_order_at_the_second_reading() {
         settle(&mut rt);
         if keys {
             rt.state.reach(Some("list system.processes two"));
-            assert!(rt.state.reached.is_some());
+            assert!(rt.state.still.reached.is_some());
         }
         let mut read = |at, busy| {
             rt.state.metrics.put(Metric::SystemProcesses, reading(at, busy));
@@ -178,7 +178,7 @@ fn a_resting_pointer_holds_no_order() {
     let [x, y, w, h] = rect_of(&rt, "two label");
     let (x, y) = (x + w / 2.0, y + h / 2.0);
     // The window has only now come under it.
-    rt.state.pointer_at = None;
+    rt.state.still.pointer_at = None;
     rt.pointer_move(x, y);
     settle(&mut rt);
     let mut at = 1;
@@ -189,7 +189,7 @@ fn a_resting_pointer_holds_no_order() {
         settle(rt);
         rect_of(rt, "one label")[1] < rect_of(rt, "two label")[1]
     };
-    assert!(rt.state.over.is_some());
+    assert!(rt.state.still.over.is_some());
     let busiest = [[1.0, 9.0], [9.0, 1.0], [1.0, 9.0], [9.0, 1.0]];
     assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [false, true, false, true]);
     // Now it aims.
@@ -198,14 +198,14 @@ fn a_resting_pointer_holds_no_order() {
     assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [true; 4]);
     // And rests.
     let before = std::time::Instant::now() - std::time::Duration::from_secs(11);
-    rt.state.stirred.set(Some(before));
+    rt.state.still.stirred.set(Some(before));
     assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [false, true, false, true]);
     rt.pointer_move(x, y);
     settle(&mut rt);
     assert_eq!(busiest.map(|busy| one_first(&mut rt, busy)), [true; 4]);
     // Another page begins anew.
     rt.state.open(Hub::Sentinel);
-    assert!(rt.state.stirred.get().is_none());
+    assert!(rt.state.still.stirred.get().is_none());
 }
 
 /// Nor do they leave the keyboard: a program that calms down would drop out of the first 20 with
@@ -264,13 +264,13 @@ fn rows_that_come_under_the_pointer_stay_there() {
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap()
     };
     let list = atmos::pages::of(Hub::Monitor).iter().find(|section| section.title == "Busiest programs");
-    s.over = list;
-    assert!(s.over.is_some());
-    s.stirred.set(Some(std::time::Instant::now()));
+    s.still.over = list;
+    assert!(s.still.over.is_some());
+    s.still.stirred.set(Some(std::time::Instant::now()));
     let mut read = |names: &[&str]| {
         s.metrics.put(Metric::SystemProcesses, reading(names));
         s.hold_rows();
-        s.steady["list system.processes"].join(" ")
+        s.still.steady["list system.processes"].join(" ")
     };
     assert_eq!(read(&[]), "");
     assert_eq!(read(&["a", "b"]), "a b");

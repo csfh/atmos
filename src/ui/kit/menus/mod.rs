@@ -54,13 +54,13 @@ pub fn picker(
         let mut find = TextEdit::new(if many { typed } else { "" });
         find.set_selection(find.text.len(), find.text.len());
         find.focused = many;
-        s.fields.insert(MENU_FIND.into(), find);
-        s.word = (!typed.is_empty() && !many).then(|| (typed.to_string(), Some(Instant::now())));
+        s.form.fields.insert(MENU_FIND.into(), find);
+        s.menu.word = (!typed.is_empty() && !many).then(|| (typed.to_string(), Some(Instant::now())));
         s.overlay = Some(Overlay::Menu(menu.clone()));
         if let Some(at) = &at {
             tx.scroll_center_in_instant(format!("{menu}-menu"), option_key(at));
         }
-        s.pointed = at;
+        s.menu.pointed = at;
     };
     if open {
         open_menu(u, &key, label, options, now, choose);
@@ -198,7 +198,7 @@ fn open_menu(
         // It opens with the highlight on what is chosen, or on what was typed. Rune would show that
         // only at the first arrow, which then wouldn't move it, so it is drawn here until something
         // else has it.
-        let start = u.s.pointed.as_deref();
+        let start = u.s.menu.pointed.as_deref();
         let names = named_values(options);
         let rows = options.iter().enumerate().map(|(i, option)| {
             let on = option.value == now;
@@ -211,18 +211,18 @@ fn open_menu(
             if start == Some(option.value.as_str()) {
                 return row.fill(p.selected);
             }
-            row.focus_highlight(p.selected).on_hover(|s: &mut AppState| s.pointed = None)
+            row.focus_highlight(p.selected).on_hover(|s: &mut AppState| s.menu.pointed = None)
         });
         // The letters that opened it. When more follow, its options are built again: then the focus,
         // which can't be sent anywhere, goes to the one that they lead to.
-        let typed = u.s.word.as_ref().map_or("", |(typed, _)| typed);
+        let typed = u.s.menu.word.as_ref().map_or("", |(typed, _)| typed);
         let held = if typed.is_empty() { "options".to_string() } else { safe(&format!("options {typed}")) };
         let list = list.key(held.clone());
         let listbox = listbox.focus_return(option_key(start.unwrap_or(now)));
         let listbox = listbox.focus_group().on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
             /// Letters that follow each other this fast are one word.
             const PAUSE: Duration = Duration::from_secs(1);
-            let typed = s.word.as_ref().filter(|(_, at)| at.is_some_and(|at| at.elapsed() < PAUSE));
+            let typed = s.menu.word.as_ref().filter(|(_, at)| at.is_some_and(|at| at.elapsed() < PAUSE));
             let typed = typed.map_or(String::new(), |(typed, _)| typed.clone());
             // In the middle of a name a space is a part of it, and chooses nothing.
             let space = matches!(&ev.key, Key::Text(key) if key == " ") && !typed.is_empty();
@@ -233,24 +233,24 @@ fn open_menu(
                     && typed.to_lowercase().ends_with(&more.to_lowercase())
                     && begins(&names, &whole, None).is_none();
                 let on = tx.focused().map(|key| key.to_string());
-                let on = |value: &str| match &s.pointed {
+                let on = |value: &str| match &s.menu.pointed {
                     Some(pointed) => pointed == value,
                     None => on.as_ref().is_some_and(|key| *key == option_key(value)),
                 };
                 let now = names.iter().position(|(_, value)| on(value));
                 match begins(&names, if again { more } else { &whole }, now) {
                     Some(to) => {
-                        s.pointed = Some(to);
-                        s.word = Some((whole, Some(Instant::now())));
+                        s.menu.pointed = Some(to);
+                        s.menu.word = Some((whole, Some(Instant::now())));
                         tx.instant();
                     }
                     // What was typed until then still counts.
-                    None if !typed.is_empty() => s.word = Some((typed, Some(Instant::now()))),
+                    None if !typed.is_empty() => s.menu.word = Some((typed, Some(Instant::now()))),
                     None => {}
                 }
                 return true;
             }
-            if let Some((_, at)) = &mut s.word {
+            if let Some((_, at)) = &mut s.menu.word {
                 *at = None;
             }
             // Enter and Space choose it, and Escape closes the menu.
@@ -260,7 +260,7 @@ fn open_menu(
                 _ => false,
             };
             if moves {
-                s.pointed = None;
+                s.menu.pointed = None;
                 tx.instant();
             }
             false

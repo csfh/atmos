@@ -29,7 +29,7 @@ fn the_log_undoes_and_redoes() {
     rt.state.metrics.answer(1_000_001, Err("Hyprland refused it".into()));
     rt.invalidate();
     settle(&mut rt);
-    assert!(says(&rt, "Hyprland refused it.") && rt.state.toasts.is_empty(), "{:?}", texts(&rt));
+    assert!(says(&rt, "Hyprland refused it.") && rt.state.toasts.all.is_empty(), "{:?}", texts(&rt));
 
     press(&mut rt, "list atmos.changes 2 button 0");
     assert_eq!(asked(&mut rt), json!({"op": "changes.undo", "key": "2"}));
@@ -38,7 +38,7 @@ fn the_log_undoes_and_redoes() {
     undone["undone"] = json!(true);
     lists(&mut rt, [undone, blur]);
     assert!(says(&rt, "2 px → 4 px · undone") && !says(&rt, "Hyprland refused it."), "{:?}", texts(&rt));
-    assert!(rt.state.toasts.is_empty(), "its row says so");
+    assert!(rt.state.toasts.all.is_empty(), "its row says so");
     press(&mut rt, "list atmos.changes 2 button 0");
     assert_eq!(asked(&mut rt), json!({"op": "changes.redo", "key": "2"}));
 }
@@ -55,7 +55,7 @@ fn what_was_undone_is_told() {
         change["at"] = json!(1.0);
         s.metrics.answer(1_000_001, Ok(done(said, change)));
         s.tell(1.0);
-        let toast = s.toasts.last().unwrap_or_else(|| panic!("nothing is said")).clone();
+        let toast = s.toasts.all.last().unwrap_or_else(|| panic!("nothing is said")).clone();
         (toast.hub, toast.text, toast.failed)
     };
     let of = |name: &str, of: &str, was: &str, now: &str| json!({"name": name, "of": of, "item": "a", "was": was, "now": now});

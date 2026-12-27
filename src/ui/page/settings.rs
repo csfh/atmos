@@ -22,7 +22,7 @@ pub(super) fn chosen_first(u: &Ui, key: &str, run: &pages::Run, (arg, all, calle
     let does = move |s: &mut AppState, value: &str| {
         let call = call.clone().with(arg, value);
         match asks {
-            Some(asks) => s.wants_file = Some((title.into(), asks, call)),
+            Some(asks) => s.form.wants_file = Some((title.into(), asks, call)),
             None => s.run(&call),
         }
     };
@@ -191,7 +191,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
         (Kind::Level, Value::Number(v)) => {
             let lever = Lever::from(metric);
             let shown = s.moved(&lever).unwrap_or(*v);
-            let held = s.drag.as_ref().is_some_and(|(of, _)| *of == lever);
+            let held = s.hand.drag.as_ref().is_some_and(|(of, _)| *of == lever);
             let said = pages::write(metric, &Value::Number(shown));
             // What was wrong with the value or its last change matters more.
             let waits = pages::waits_for(s, metric).filter(|_| remark.is_none() && !held);

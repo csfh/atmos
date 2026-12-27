@@ -271,9 +271,9 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "dock.pin", "value": {"id": "firefox"}}));
     rt.state.metrics.answer(1_000_001, Ok(Default::default()));
     rt.state.tell(1.0);
-    assert_eq!(rt.state.toasts.last().unwrap().text, "Firefox was added to the dock");
+    assert_eq!(rt.state.toasts.all.last().unwrap().text, "Firefox was added to the dock");
 
-    rt.state.toasts.clear();
+    rt.state.toasts.all.clear();
     rt.state.metrics.put(Metric::DockPinned, table(json!([{"id": "firefox"}])));
     rt.invalidate();
     settle(&mut rt);
@@ -282,9 +282,9 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     assert_eq!(asked(&mut rt)["key"], "dock.unpin");
     rt.state.metrics.answer(1_000_002, Err("it was not possible".into()));
     rt.state.tell(2.0);
-    assert!(rt.state.toasts.last().unwrap().failed);
+    assert!(rt.state.toasts.all.last().unwrap().failed);
 
-    rt.state.toasts.clear();
+    rt.state.toasts.all.clear();
     rt.state.metrics.put(Metric::DockPinned, reading(State::Unavailable, []));
     rt.invalidate();
     settle(&mut rt);

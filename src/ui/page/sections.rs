@@ -61,7 +61,7 @@ pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El>
             // One line for all of them, where the first would be.
             if matches!(item, Item::Set(m, ..) if metrics[0] == *m) {
                 // Who searched for one of them is led here.
-                let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.sought.as_deref() == Some(name));
+                let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.arrival.sought.as_deref() == Some(name));
                 let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
                 // The title says what all of a section would have been about.
                 let other = |item: &&Item| match item {
@@ -127,7 +127,7 @@ pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El>
         if item.free() {
             // The accents are a drawing that sits in a row.
             if matches!(item, Item::Draw(pages::Drawing::Accents, _)) {
-                let sought = u.s.sought.as_deref() == Some(Metric::AppearanceAccent.name());
+                let sought = u.s.arrival.sought.as_deref() == Some(Metric::AppearanceAccent.name());
                 let row = drawings::accents(u);
                 gathered.push(if sought { row.fill(u.p.selected) } else { row });
                 continue;
@@ -144,7 +144,7 @@ pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El>
                     .into_iter()
                     .map(|row| {
                         row.on_hover_change(|s: &mut AppState, inside, _| {
-                            s.over_row = inside.then_some(item);
+                            s.still.over_row = inside.then_some(item);
                             s.hold_rows();
                         })
                     })
@@ -162,10 +162,11 @@ pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El>
     }
     let body = col().key("body").w_full().gap(space::S3).children(shown.into_iter().map(makes_way));
     let body = body.on_hover_change(|s: &mut AppState, inside, _| {
-        s.over = inside.then_some(section);
+        s.still.over = inside.then_some(section);
         s.hold_rows();
     });
-    let sought = |item: &Item| matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
+    let sought =
+        |item: &Item| matches!(item, Item::List(_)) && u.s.arrival.sought.as_deref() == Some(item.key().as_str());
     let title = (section.title, section.items.iter().any(sought));
     Some(makes_way(block(u.p, &format!("section-{i}"), title, aside, body)))
 }
@@ -238,7 +239,7 @@ fn missing(u: &Ui, section: &Section) -> Vec<(String, Vec<Metric>, String)> {
 
 fn row_of(u: &Ui, item: &Item) -> Vec<El> {
     // For a list it is the title above it that is marked, not whatever happens to come first.
-    let marked = !matches!(item, Item::List(_)) && u.s.sought.as_deref() == Some(item.key().as_str());
+    let marked = !matches!(item, Item::List(_)) && u.s.arrival.sought.as_deref() == Some(item.key().as_str());
     let mut rows = match item {
         Item::Set(metric, label, hint) => vec![setting(u, *metric, label, hint)],
         Item::With(metric, label, hint, runs) => vec![reading(u, *metric, label, hint, runs)],

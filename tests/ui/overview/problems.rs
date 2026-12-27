@@ -28,7 +28,7 @@ fn a_problem_leads_to_its_page() {
     assert_eq!(rt.state.typed("list services.system"), "sys-bad");
     assert!(texts(&rt).contains(&"1 of 40".into()) && !texts(&rt).contains(&"fine-1".into()));
     let rt = open("disk sda");
-    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Disks, Some("list disks.drives sda")));
+    assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Disks, Some("list disks.drives sda")));
 
     // The rows are like those of other lists, and no reason is cut off.
     let mut s = machine(Hub::Sentinel);

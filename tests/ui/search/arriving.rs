@@ -38,13 +38,13 @@ fn going_back_leads_to_the_search_in_a_list() {
     settle(&mut rt);
     assert!(says(&rt, "11 of 300"));
     press(&mut rt, "nav-sound");
-    assert!(rt.state.fields.is_empty());
+    assert!(rt.state.form.fields.is_empty());
     press(&mut rt, "back");
     rt.state.metrics.put(Metric::SoftwarePackages, packages.clone());
     rt.invalidate();
     settle(&mut rt);
     assert!(says(&rt, "11 of 300") && says(&rt, "package-29"));
-    assert!(!rt.state.fields[list].focused, "the keyboard is not in it");
+    assert!(!rt.state.form.fields[list].focused, "the keyboard is not in it");
     // It is taken back like any other.
     press(&mut rt, "clear");
     assert!(!says(&rt, "11 of 300"));
@@ -65,7 +65,7 @@ fn a_page_stays_at_what_it_was_opened_for() {
     let opened = |s: AppState, row: &'static str| {
         let mut rt = app(s, (1040.0, 700.0));
         rt.poll = Some(atmos::live::poll);
-        rt.update(move |s, _| s.scroll_to = Some(row.into()));
+        rt.update(move |s, _| s.scroll.to = Some(row.into()));
         settle(&mut rt);
         rt
     };
@@ -84,7 +84,7 @@ fn a_page_stays_at_what_it_was_opened_for() {
         read(&mut rt, hub);
         let (at, end) = (place(&rt, row), 700.0 - 60.0);
         assert!((0.0..end).contains(&at), "{row} is at {at}");
-        let page = rt.state.scrolled.get()[0];
+        let page = rt.state.scroll.at.get()[0];
         assert!(page > 0.0, "{row} needs no scrolling");
     }
 
@@ -92,10 +92,10 @@ fn a_page_stays_at_what_it_was_opened_for() {
     let mut rt = opened(unread(Hub::Monitor, never()), "history.collecting");
     rt.wheel(700.0, 400.0, 2000.0);
     settle(&mut rt);
-    let was = rt.state.scrolled.get()[0];
+    let was = rt.state.scroll.at.get()[0];
     read(&mut rt, Hub::Monitor);
-    assert_eq!(rt.state.scrolled.get()[0], was);
-    assert_eq!(rt.state.scroll_to, None);
+    assert_eq!(rt.state.scroll.at.get()[0], was);
+    assert_eq!(rt.state.scroll.to, None);
 }
 
 /// What search opened can be changed right away with the keyboard, also when it has yet to be read.
@@ -138,12 +138,12 @@ fn what_search_opens_has_the_focus() {
                 put(&mut rt, &found.metrics());
             }
             assert_eq!(focused(&rt).as_deref(), Some(control), "{asked} at {width}, read before: {read}");
-            assert_eq!((&rt.state.landing, rt.state.search.focused), (&Some(Landing::Start), false));
+            assert_eq!((&rt.state.arrival.landing, rt.state.search.field.focused), (&Some(Landing::Start), false));
             // Its ring shows once Return is let go, as Rune doesn't show it by itself.
-            assert_eq!(rt.state.ringed, None);
+            assert_eq!(rt.state.arrival.ringed, None);
             rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
             settle(&mut rt);
-            assert_eq!(rt.state.ringed, Some(Ringed::Control(control.into())), "{asked}");
+            assert_eq!(rt.state.arrival.ringed, Some(Ringed::Control(control.into())), "{asked}");
             // It goes with Tab, and when the pointer takes over.
             if read {
                 key(&mut rt, Key::Tab);
@@ -153,7 +153,7 @@ fn what_search_opens_has_the_focus() {
                 rt.pointer_move(300.0, 300.0);
             }
             settle(&mut rt);
-            assert_eq!(rt.state.ringed, None, "{asked}");
+            assert_eq!(rt.state.arrival.ringed, None, "{asked}");
         }
     }
 
@@ -166,7 +166,7 @@ fn what_search_opens_has_the_focus() {
         write(&mut rt, "bluetooth");
         key(&mut rt, leaves);
         settle(&mut rt);
-        assert_eq!((focused(&rt).as_deref(), rt.state.search.focused), (there, false));
+        assert_eq!((focused(&rt).as_deref(), rt.state.search.field.focused), (there, false));
         key(&mut rt, Key::Tab);
         settle(&mut rt);
         assert_eq!(focused(&rt).as_deref(), Some(next));
@@ -193,13 +193,13 @@ fn what_search_opens_is_marked() {
             };
             // What this machine lacks has no row.
             let Some(before) = filled(&rt) else { continue };
-            rt.state.sought = Some(key.clone());
+            rt.state.arrival.sought = Some(key.clone());
             rt.invalidate();
             settle(&mut rt);
             if filled(&rt).is_none_or(|now| now == before) {
                 plain.push(key);
             }
-            rt.state.sought = None;
+            rt.state.arrival.sought = None;
             rt.invalidate();
             settle(&mut rt);
         }
@@ -287,7 +287,7 @@ fn a_group_that_is_cut_leads_to_all() {
             press(&mut rt, &all.row());
         }
         settle(&mut rt);
-        assert_eq!((rt.state.active_hub, rt.state.search_query.as_str()), (Hub::Services, ""));
+        assert_eq!((rt.state.active_hub, rt.state.search.query.as_str()), (Hub::Services, ""));
         assert_eq!(rt.state.typed("list services.user"), "cloud");
         assert!(texts(&rt).contains(&"13 of 13".into()), "{:?}", texts(&rt));
         // More can be typed at once.
@@ -327,7 +327,7 @@ fn what_was_looked_for_is_in_the_middle() {
         ] {
             let mut rt = app(machine(hub), size);
             rt.poll = Some(atmos::live::poll);
-            rt.state.search_query = query.into();
+            rt.state.search.query = query.into();
             let found = rt.state.found().into_iter().find(|f| f.key.as_deref() == Some(end)).unwrap();
             rt.update(|s, _| s.go(&found));
             settle(&mut rt);
@@ -335,7 +335,7 @@ fn what_was_looked_for_is_in_the_middle() {
             let [_, top, _, height] = all.iter().find(|e| e.path.ends_with("/page-scroll-windows")).unwrap().rect;
             let [_, y, _, h] = rect_of(&rt, end);
             let (middle, at) = (top + height / 2.0, y + h / 2.0);
-            let [scrolled, most] = rt.state.scrolled.get();
+            let [scrolled, most] = rt.state.scroll.at.get();
             // Below the middle where there is no more to scroll to, above it where nothing is above.
             let is_end = at > middle && scrolled > most - 1.0 || at < middle && scrolled < 1.0;
             assert!(is_end || (middle - at).abs() < 2.0, "{size:?}, {query}: at {at}, the middle is at {middle}");
@@ -345,7 +345,7 @@ fn what_was_looked_for_is_in_the_middle() {
     assert!(ends <= 3, "{ends} of 6 are at an end");
     let mut rt = app(machine(Hub::Appearance), (1040.0, 420.0));
     rt.poll = Some(atmos::live::poll);
-    rt.state.search_query = "theme".into();
+    rt.state.search.query = "theme".into();
     let found = rt.state.found().into_iter().find(|f| f.key.as_deref() == Some("themes")).unwrap();
     rt.update(|s, _| s.go(&found));
     settle(&mut rt);
@@ -362,7 +362,7 @@ fn the_last_one_is_shown_itself() {
         rows.extend((0..12).map(|i| service(format!("other-{i}.service"))));
         let mut s = machine(Hub::Home);
         s.metrics.put(Metric::ServicesUser, Reading { rows, ..reading(State::Ok, []) });
-        s.search_query = "cloud".into();
+        s.search.query = "cloud".into();
         let found = s.found();
         let names: Vec<_> = found.iter().filter(|f| f.is_service()).map(|f| f.name().to_string()).collect();
         assert_eq!(names.iter().filter(|name| name.starts_with("cloud-")).count(), own, "{names:?}");

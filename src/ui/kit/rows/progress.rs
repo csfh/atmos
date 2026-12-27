@@ -15,7 +15,7 @@ pub struct Progress<'a> {
     /// Whether the row can be changed at all.
     pub(super) changes: bool,
     pub(super) now: Option<&'a Work>,
-    /// How it went, once the focus has moved on: see [`AppState::known`].
+    /// How it went, once the focus has moved on: see [`Focus::known`](crate::state::Focus::known).
     known: Option<&'a Work>,
     /// What to do meanwhile, if that is more than wait.
     pub(super) says: Option<&'static str>,
@@ -38,7 +38,7 @@ impl<'a> Progress<'a> {
         let mut progress =
             Progress { changes: true, room: u.narrow().then(|| u.left_beside(0.0)), ..Progress::default() };
         for key in keys {
-            let (now, known) = (s.metrics.work(key.as_ref()), s.known.get(key.as_ref()));
+            let (now, known) = (s.metrics.work(key.as_ref()), s.focus.known.get(key.as_ref()));
             progress.now = progress.now.filter(|now| **now == Work::Busy).or(now).or(progress.now);
             progress.known = known.or(progress.known);
             if key.as_ref() == Action::AudioTestMicrophone.name() {

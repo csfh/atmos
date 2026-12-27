@@ -196,7 +196,7 @@ fn a_secret_variable_is_not_shown() {
     hides(&rt);
     assert!(texts(&rt).iter().any(|text| text.starts_with("This replaces the current value")));
     // What is typed for it is dots, also what was there before the name said so.
-    let secure = |rt: &Runtime<AppState>| rt.state.fields["dialog-value"].is_secure();
+    let secure = |rt: &Runtime<AppState>| rt.state.form.fields["dialog-value"].is_secure();
     assert!(secure(&rt) && rt.find("dialog-value-reveal").is_some());
     key(&mut rt, Key::Backspace);
     settle(&mut rt);

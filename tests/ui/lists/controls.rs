@@ -71,16 +71,16 @@ fn the_first_control_of_a_row_is_known() {
     key(&mut rt, Key::Enter);
     rt.key_up(KeyEvent { key: Key::Enter, mods: Mods::default() });
     settle(&mut rt);
-    assert_eq!(rt.state.ringed, None);
+    assert_eq!(rt.state.arrival.ringed, None);
     let gaps = machine(Hub::Windows).metrics.get(Metric::WindowsGapsIn).clone();
     rt.state.metrics.put(Metric::WindowsGapsIn, gaps);
     rt.invalidate();
     settle(&mut rt);
-    assert_eq!(rt.state.ringed, Some(Ringed::In("windows.gaps_in".into(), 0)));
+    assert_eq!(rt.state.arrival.ringed, Some(Ringed::In("windows.gaps_in".into(), 0)));
     key(&mut rt, Key::Tab);
     rt.key_up(KeyEvent { key: Key::Tab, mods: Mods::default() });
     settle(&mut rt);
-    assert_eq!(rt.state.ringed, None, "it goes with the focus");
+    assert_eq!(rt.state.arrival.ringed, None, "it goes with the focus");
 
     let (mut known, mut all) = (0, 0);
     for hub in Hub::ALL {
@@ -104,7 +104,7 @@ fn the_first_control_of_a_row_is_known() {
             rt.update(move |s: &mut AppState, _| s.lead(&found, ""));
             rt.frame(1.0 / 60.0);
             // Now it has been read.
-            rt.state.landing = Some(Landing::Start);
+            rt.state.arrival.landing = Some(Landing::Start);
             rt.invalidate();
             rt.frame(1.0 / 60.0);
             let shown: Vec<_> = rt.elements().into_iter().map(|e| (e.path, e.focused, e.focusable)).collect();
@@ -181,7 +181,7 @@ fn the_update_button_says_how_much_there_is() {
     assert_eq!(spoken(&rt).iter().filter(|(node, _)| node["name"] == "Show 2 updates").count(), 1);
     press(&mut rt, count);
     assert_eq!(rt.state.active_hub, Hub::Software);
-    assert_eq!(rt.state.sought.as_deref(), Some("list software.updates"));
+    assert_eq!(rt.state.arrival.sought.as_deref(), Some("list software.updates"));
     assert!(texts(&rt).contains(&"one".into()));
     rt.state.go_back(false);
     rt.invalidate();

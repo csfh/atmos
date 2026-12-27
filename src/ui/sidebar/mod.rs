@@ -35,10 +35,10 @@ pub(super) fn sidebar(u: &Ui, width: f32) -> El {
     let list = col().key("nav").w_full().px(space::S2).pt(space::S2).pb(space::S3);
     let listed = !s.searching() || folded;
     let list_at = u.cx.layout_with("nav-scroll", |[_, y, _, h]| (y, h));
-    s.pages_room.set(list_at.map(|(_, h)| h));
+    s.sidebar.height.set(list_at.map(|(_, h)| h));
     let open = u.cx.layout_with(&format!("nav-{}", s.active_hub.slug()), |[_, y, _, h]| (y, y + h));
-    s.page_row.set(list_at.zip(open).map(|((top, _), (from, to))| (from - top, to - top)));
-    s.pages_shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
+    s.sidebar.row.set(list_at.zip(open).map(|((top, _), (from, to))| (from - top, to - top)));
+    s.sidebar.shown.set(listed.then_some(if folded { Pages::Folded } else { Pages::Named }));
     let list = if listed { hubs::all(u, list, (folded, room)) } else { results::all(u, list, width, room) };
 
     let mut bar = col().key("sidebar").w(width).h_full().fill(p.sidebar);
@@ -70,7 +70,7 @@ pub(super) fn sidebar(u: &Ui, width: f32) -> El {
             .scroll_edge_fade(18.0)
             .scroll_margin(space::S6)
             .on_scroll_offset({
-                let scrolled = s.pages_scrolled.clone();
+                let scrolled = s.sidebar.scrolled.clone();
                 move |at| scrolled.set([at.offset[1], at.max[1]])
             })
             .child(list),

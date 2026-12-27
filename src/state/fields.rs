@@ -7,11 +7,11 @@ use super::AppState;
 impl AppState {
     /// The text typed so far into the field with this key.
     pub fn typed(&self, key: &str) -> &str {
-        self.fields.get(key).map_or("", |edit| edit.text.as_str())
+        self.form.fields.get(key).map_or("", |edit| edit.text.as_str())
     }
 
     pub fn field(&mut self, key: &str) -> &mut TextEdit {
-        self.fields.entry(key.to_string()).or_insert_with(|| TextEdit::new(""))
+        self.form.fields.entry(key.to_string()).or_insert_with(|| TextEdit::new(""))
     }
 
     /// Takes back what was typed into a field, to type something else.
@@ -23,7 +23,7 @@ impl AppState {
 
     /// Takes the keyboard out of all fields.
     pub fn leave_fields(&mut self) {
-        self.fields.values_mut().chain([&mut self.search]).for_each(|edit| edit.focused = false);
+        self.form.fields.values_mut().chain([&mut self.search.field]).for_each(|edit| edit.focused = false);
     }
 
     /// Puts the keyboard in a field, after what is there.
@@ -37,7 +37,7 @@ impl AppState {
     /// Selects what is in the fields that the keyboard isn't in. The one that it comes to with Tab is then
     /// typed over, as everywhere else.
     pub fn select_fields(&mut self) {
-        for edit in self.fields.values_mut().chain([&mut self.search]).filter(|edit| !edit.focused) {
+        for edit in self.form.fields.values_mut().chain([&mut self.search.field]).filter(|edit| !edit.focused) {
             edit.set_selection(0, edit.text.len());
         }
     }

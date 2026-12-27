@@ -36,9 +36,9 @@ impl AppState {
     }
 
     pub fn toggle_favorite(&mut self, hub: Hub) {
-        self.tip = None;
+        self.tips.on = None;
         // What it says may not be so any more.
-        self.toasts.retain(|toast| toast.key != STARRED);
+        self.toasts.all.retain(|toast| toast.key != STARRED);
         if self.active_hub == Hub::Favorites {
             self.listed = self.favorites();
         }
@@ -72,7 +72,7 @@ impl AppState {
         }
         let hub = all.remove(at);
         all.insert(to, hub);
-        self.moved_favorite = Some(hub);
+        self.hand.moved_favorite = Some(hub);
         // One that was taken off is only listed.
         let kept = self.starred();
         self.star(&all.iter().copied().filter(|hub| kept.contains(hub)).collect::<Vec<_>>());
@@ -103,13 +103,13 @@ impl AppState {
             return;
         }
         let text = if self.is_starred(hub) { "Added to Favorites" } else { "Removed from Favorites" };
-        self.toasts.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
+        self.toasts.all.push(Toast { key: STARRED.into(), hub, text: text.into(), failed: false, until: None });
     }
 
     /// Undoes what [`AppState::star_from_afar`] did last, which is the last change of the favorites. That may be
     /// undone already.
     pub fn unstar_from_afar(&mut self) {
-        self.toasts.retain(|toast| toast.key != STARRED);
+        self.toasts.all.retain(|toast| toast.key != STARRED);
         let favorites = Metric::AtmosFavorites.name();
         let mut changes = self.metrics.table::<AtmosChangesRow>().into_iter();
         let last = changes.find(|change| change.name == favorites);

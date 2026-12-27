@@ -107,7 +107,7 @@ fn an_opened_page_scrolls_with_the_keys() {
         rt.key_up(KeyEvent { key: k, mods: Mods { shift, ..Mods::default() } });
         settle(rt);
         assert_eq!(rt.state.active_hub, Hub::Network);
-        rt.state.scrolled.get()
+        rt.state.scroll.at.get()
     };
     let open = |hub| {
         let mut rt = app(machine(hub), (1040.0, 700.0));
@@ -136,7 +136,7 @@ fn an_opened_page_scrolls_with_the_keys() {
     write(&mut rt, "wifi ");
     key(&mut rt, Key::PageDown);
     settle(&mut rt);
-    assert_eq!((rt.state.search_query.as_str(), rt.state.scrolled.get()[0]), ("wifi ", 0.0));
+    assert_eq!((rt.state.search.query.as_str(), rt.state.scroll.at.get()[0]), ("wifi ", 0.0));
     key(&mut rt, Key::Escape);
     let page = go(&mut rt, Key::PageDown, false);
     press(&mut rt, "network.dns-trigger");
@@ -155,7 +155,7 @@ fn arrows_read_the_page() {
     let go = |rt: &mut Runtime<AppState>, to: Key| {
         key(rt, to);
         settle(rt);
-        (rt.state.active_hub, rt.state.scrolled.get()[0])
+        (rt.state.active_hub, rt.state.scroll.at.get()[0])
     };
     let at = |y: f32| (Hub::Network, y);
     assert_eq!(go(&mut rt, Key::Up), at(0.0));
@@ -168,7 +168,7 @@ fn arrows_read_the_page() {
         }
     }
     settle(&mut rt);
-    assert_eq!(rt.state.scrolled.get()[0], 240.0);
+    assert_eq!(rt.state.scroll.at.get()[0], 240.0);
     assert_eq!(go(&mut rt, Key::Up), at(180.0));
     // What was scrolled otherwise since is where it goes on from.
     assert_eq!(go(&mut rt, Key::Home), at(0.0));
@@ -186,7 +186,7 @@ fn arrows_read_the_page() {
         }
     }
     settle(&mut rt);
-    let (on, from) = (focused(&rt).unwrap(), rt.state.scrolled.get()[0]);
+    let (on, from) = (focused(&rt).unwrap(), rt.state.scroll.at.get()[0]);
     assert!(on.ends_with(" button"), "{on}");
     assert_eq!((go(&mut rt, Key::Down), focused(&rt)), (at(from + 60.0), Some(on)));
     press(&mut rt, "nav-network");
@@ -395,11 +395,11 @@ fn what_is_shown_has_the_focus() {
     fill(&mut rt);
     key(&mut rt, Key::End);
     settle(&mut rt);
-    assert!(rt.state.scrolled.get()[0] > 0.0, "End goes to the end of the page");
-    let end = rt.state.scrolled.get()[0];
+    assert!(rt.state.scroll.at.get()[0] > 0.0, "End goes to the end of the page");
+    let end = rt.state.scroll.at.get()[0];
     key(&mut rt, Key::Up);
     settle(&mut rt);
-    assert_eq!((rt.state.active_hub, rt.state.scrolled.get()[0]), (Hub::Security, end - 60.0), "Up reads on");
+    assert_eq!((rt.state.active_hub, rt.state.scroll.at.get()[0]), (Hub::Security, end - 60.0), "Up reads on");
 }
 
 /// A tooltip waits until the pointer rests. The next one doesn't, if the pointer comes from one: along
@@ -426,7 +426,7 @@ fn the_next_tooltip_comes_at_once() {
     // Across the gap between them.
     point(&mut rt, None);
     frames(&mut rt, 0.1);
-    assert_eq!(rt.state.tip, None);
+    assert_eq!(rt.state.tips.on, None);
     point(&mut rt, Some("accent-teal"));
     frames(&mut rt, 0.1);
     assert_eq!(tip(&rt).as_deref(), Some("Teal"));
@@ -438,10 +438,10 @@ fn the_next_tooltip_comes_at_once() {
         frames(&mut rt, 0.1);
         point(&mut rt, Some("accent-teal"));
         frames(&mut rt, rests);
-        assert_eq!(rt.state.tip.as_deref(), Some("accent-teal"), "{rests}");
+        assert_eq!(rt.state.tips.on.as_deref(), Some("accent-teal"), "{rests}");
         point(&mut rt, None);
         frames(&mut rt, 0.5);
-        assert_eq!((tip(&rt), &rt.state.tip), (None, &None), "after {rests}");
+        assert_eq!((tip(&rt), &rt.state.tips.on), (None, &None), "after {rests}");
     }
 
     // After a while the next one waits again.
@@ -661,7 +661,7 @@ fn no_row_is_passed_by_a_page_key() {
             settle(&mut rt);
         }
         assert_eq!(seen.len(), 22, "{height}, {focused}: only {seen:?}");
-        let [at, most] = rt.state.scrolled.get();
+        let [at, most] = rt.state.scroll.at.get();
         assert_eq!(at, most);
     }
 }

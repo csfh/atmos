@@ -22,7 +22,7 @@ impl AppState {
         if to >= all.len() || all.iter().position(|other| other == id).is_none_or(|at| at == to) {
             return;
         }
-        self.moved_app = Some((id.into(), format!("{}, {} of {}", self.app_name(id), to + 1, all.len())));
+        self.hand.moved_app = Some((id.into(), format!("{}, {} of {}", self.app_name(id), to + 1, all.len())));
         self.run(&Call::new(Action::DockMove).with("id", id).with("at", to));
     }
 

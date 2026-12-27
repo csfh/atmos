@@ -33,6 +33,12 @@ macro_rules! hubs {
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
         pub enum Hub { $($hub),* }
 
+        impl Default for Hub {
+            fn default() -> Hub {
+                Hub::Home
+            }
+        }
+
         impl Hub {
             pub const ALL: &'static [Hub] = &[$(Hub::$hub),*];
 

@@ -45,7 +45,7 @@ fn near(tops: &[f32], y: f32, window: f32) -> Range<usize> {
 pub(super) fn held(s: &AppState, list: &str, entries: &[&Entry]) -> Range<usize> {
     /// Tab must find the next row that takes the focus, too.
     const AROUND: usize = 5;
-    let key = s.focused.as_deref().unwrap_or_default();
+    let key = s.focus.key.as_deref().unwrap_or_default();
     let within = key.strip_prefix(&safe(list)).and_then(|rest| rest.strip_prefix(' '));
     let has =
         |entry: &&Entry| within?.strip_prefix(&safe(&entry.key)).filter(|rest| rest.starts_with(' ')).map(str::len);
@@ -53,7 +53,7 @@ pub(super) fn held(s: &AppState, list: &str, entries: &[&Entry]) -> Range<usize>
     let found = entries.iter().enumerate().filter_map(|(i, entry)| Some((has(entry)?, i))).min();
     let rows = match found {
         Some((_, i)) => i.saturating_sub(AROUND)..i + AROUND + 1,
-        None => s.built.get(list).cloned().unwrap_or(0..0),
+        None => s.long.built.get(list).cloned().unwrap_or(0..0),
     };
     rows.start.min(entries.len())..rows.end.min(entries.len())
 }
@@ -124,7 +124,7 @@ pub(super) fn long_list(u: &Ui, key: &str, entries: &[&Entry], beside: Beside) -
     }
     let (key, zoom) = (key.to_string(), u.zoom);
     list.on_drawn_layout_tx(move |s: &mut AppState, [_, y, _, _], tx| {
-        s.in_view.insert(key.clone(), near(&tops, y / zoom, window));
+        s.long.in_view.insert(key.clone(), near(&tops, y / zoom, window));
         // For when the focus moves. The view knows by itself.
         tx.live_only();
     })

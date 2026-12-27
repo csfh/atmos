@@ -7,6 +7,8 @@ mod settle;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
+
 use rune::TextEdit;
 
 pub use field::Field;
@@ -83,6 +85,28 @@ impl Dialog {
     }
 }
 
+/// What is typed and chosen before something is done.
+#[derive(Default)]
+pub struct Form {
+    /// The button that the open dialog belongs to, if a menu led to it.
+    pub asked_by: Option<String>,
+    /// The desktop's dialog for a file or a folder is open. There is only one at a time.
+    pub choosing: bool,
+    /// What needs a file before it is done, and what to call that, until the dialog for it opens.
+    pub wants_file: Option<(String, Asks, Call)>,
+    /// The settings file that is looked at, to say what it would change before it does.
+    pub checking: Option<Call>,
+    /// Text being typed, by field.
+    pub fields: BTreeMap<String, TextEdit>,
+    /// The fields of a dialog as they were sent, passwords too, until it has an answer.
+    pub sent: Vec<(String, TextEdit)>,
+    /// The reminders that were there when another was asked for.
+    pub reminded: Vec<String>,
+    /// What is said of the thing that the open dialog would replace. It is looked up as its name is
+    /// typed, not later, when the list has the new one.
+    pub replaces: Option<String>,
+}
+
 impl AppState {
     pub fn ask(&mut self, dialog: Dialog) {
         for (i, field) in dialog.fields.iter().enumerate() {
@@ -95,10 +119,10 @@ impl AppState {
                 edit = edit.secure();
             }
             edit.focused = i == 0;
-            self.fields.insert(field.key(), edit);
+            self.form.fields.insert(field.key(), edit);
         }
-        self.replaces = self.replaced(&dialog);
-        self.asked_by = None;
+        self.form.replaces = self.replaced(&dialog);
+        self.form.asked_by = None;
         self.overlay = Some(Overlay::Dialog(dialog));
     }
 
@@ -117,16 +141,16 @@ impl AppState {
     }
 
     pub fn dismiss(&mut self) {
-        self.sent.clear();
+        self.form.sent.clear();
         if let Some(Overlay::Dialog(dialog)) = self.overlay.take() {
             for field in &dialog.fields {
-                self.fields.remove(&field.key());
+                self.form.fields.remove(&field.key());
             }
             // Under the name of something new no row looks for how it went, so a toast tells it.
             if let (Step::Sent(key), Target::Run(call)) = (dialog.step, dialog.target)
                 && key != call.key()
             {
-                self.left.insert(key, self.active_hub);
+                self.toasts.left.insert(key, self.active_hub);
             }
         }
     }

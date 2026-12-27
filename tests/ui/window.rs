@@ -53,14 +53,14 @@ fn going_back_leads_to_where_one_was() {
         rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::default() } });
         settle(rt);
     };
-    let at = |rt: &Runtime<AppState>| rt.state.scrolled.get()[0];
+    let at = |rt: &Runtime<AppState>| rt.state.scroll.at.get()[0];
     let mut s = machine(Hub::Software);
     let rows: Vec<_> = (0..300)
         .map(|i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"}))
         .collect();
     let packages: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::SoftwarePackages, packages.clone());
-    s.shown.insert("list software.packages".into(), usize::MAX);
+    s.long.shown.insert("list software.packages".into(), usize::MAX);
     let mut rt = app(s, (1040.0, 720.0));
     rt.on_key = Some(atmos::ui::on_key);
     rt.poll = Some(atmos::live::poll);
@@ -240,9 +240,9 @@ fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
     rt.secondary_down(x + w / 2.0, y + h / 2.0);
     rt.secondary_up(x + w / 2.0, y + h / 2.0);
     settle(&mut rt);
-    assert!(rt.state.context.is_some());
+    assert!(rt.state.menu.context.is_some());
     to(&mut rt, small[0]);
-    assert!(rt.state.context.is_none());
+    assert!(rt.state.menu.context.is_none());
 }
 
 /// How charts, lists and the sidebar are shown is set in atmosd, so the next window shows them so, too.
@@ -298,20 +298,20 @@ fn the_open_page_goes_to_its_top() {
     let down = |rt: &mut Runtime<AppState>| {
         rt.wheel(700.0, 400.0, -500.0);
         settle(rt);
-        assert!(rt.state.scrolled.get()[0] > 400.0);
+        assert!(rt.state.scroll.at.get()[0] > 400.0);
     };
     down(&mut rt);
     press(&mut rt, "nav-monitor");
-    assert_eq!((rt.state.scrolled.get()[0], rt.state.active_hub), (0.0, Hub::Monitor));
+    assert_eq!((rt.state.scroll.at.get()[0], rt.state.active_hub), (0.0, Hub::Monitor));
     // By the search too, but what it finds on the page is gone to instead.
     down(&mut rt);
     press(&mut rt, "search");
     write(&mut rt, "monitor");
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!(rt.state.scrolled.get()[0], 0.0);
+    assert_eq!(rt.state.scroll.at.get()[0], 0.0);
     // It isn't one more page to go back from.
-    assert!(rt.state.behind.is_empty());
+    assert!(rt.state.trail.behind.is_empty());
 }
 
 /// The page that another start of Atmos asks for is opened as from the sidebar. What is typed in a dialog isn't
@@ -350,13 +350,13 @@ fn another_start_turns_the_window_to_its_page() {
         settle(&mut rt);
         assert_eq!(on(&rt).as_deref(), Some("audio.output-trigger"), "from {from:?}");
     }
-    rt.state.behind.truncate(1);
+    rt.state.trail.behind.truncate(1);
 
     // Over a search, too, and the way back leads to where the window was.
     key(&mut rt, Key::Text("/".into()));
     write(&mut rt, "night light");
     call(&mut rt, Some(Call::Page(Hub::Power)));
-    assert_eq!((rt.state.active_hub, rt.state.search_query.as_str()), (Hub::Power, ""));
+    assert_eq!((rt.state.active_hub, rt.state.search.query.as_str()), (Hub::Power, ""));
     rt.key(KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::default() } });
     settle(&mut rt);
     assert_eq!(rt.state.active_hub, Hub::Sound);
@@ -364,7 +364,7 @@ fn another_start_turns_the_window_to_its_page() {
     // Without a page, or on the one that is open, it stays as it is.
     for asked in [None, Some(Call::Page(Hub::Sound))] {
         call(&mut rt, asked.clone());
-        assert_eq!((rt.state.active_hub, rt.state.behind.len()), (Hub::Sound, 1), "{asked:?}");
+        assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Sound, 1), "{asked:?}");
     }
 
     // A search starts over what was typed before, with the keyboard after its words. The page stays.
@@ -373,12 +373,12 @@ fn another_start_turns_the_window_to_its_page() {
     {
         press(&mut rt, "page-menu");
         call(&mut rt, Some(Call::Search(words.into())));
-        assert!(rt.state.overlay.is_none() && rt.state.search_open, "{words}");
+        assert!(rt.state.overlay.is_none() && rt.state.search.open, "{words}");
         if !typed.is_empty() {
             write(&mut rt, typed);
             settle(&mut rt);
         }
-        assert_eq!(rt.state.search_query, format!("{words}{typed}"));
+        assert_eq!(rt.state.search.query, format!("{words}{typed}"));
         let shown = texts(&rt);
         assert!(first.is_none_or(|first| shown.iter().any(|t| t == first)), "{first:?} in {shown:?}");
         assert_eq!(rt.state.active_hub, Hub::Sound);
@@ -410,7 +410,7 @@ fn the_breadcrumb_leads_to_the_other_pages_of_its_group() {
         press(&mut rt, "page-disks");
         settle(&mut rt);
         assert!(!is_open(&rt));
-        assert_eq!((rt.state.active_hub, rt.state.behind.len()), (Hub::Disks, 1));
+        assert_eq!((rt.state.active_hub, rt.state.trail.behind.len()), (Hub::Disks, 1));
 
         // The keyboard is on the open page, and goes on from there.
         rt.state.metrics.lose(Some("the Atmos service stopped"));

@@ -104,7 +104,7 @@ fn one_choice_looks_chosen() {
 fn a_choice_stands_out_in_a_marked_row() {
     let track = |sought: Option<&str>| {
         let mut s = machine(Hub::Bar);
-        s.sought = sought.map(Into::into);
+        s.arrival.sought = sought.map(Into::into);
         let rt = app(s, (1040.0, 900.0));
         let row = rt.elements().into_iter().find(|e| e.path.ends_with("bar.position-options"));
         let track = row.unwrap().fill;

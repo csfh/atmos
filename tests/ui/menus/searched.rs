@@ -122,10 +122,10 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     let (x, y) = rt.find("option-Zone∕304").unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt);
-    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/304"));
+    assert_eq!(rt.state.menu.pointed.as_deref(), Some("Zone/304"));
     (0..3).for_each(|_| key(&mut rt, Key::PageDown));
     settle(&mut rt);
-    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/331"));
+    assert_eq!(rt.state.menu.pointed.as_deref(), Some("Zone/331"));
 
     // A search starts over at its first match, and stops at its last.
     let mut rt = open();
@@ -143,7 +143,7 @@ fn a_searched_menu_is_worked_from_the_keyboard() {
     let (x, y) = rt.find("option-Zone∕305").unwrap();
     rt.pointer_move(x, y);
     settle(&mut rt);
-    assert_eq!(rt.state.pointed.as_deref(), Some("Zone/305"));
+    assert_eq!(rt.state.menu.pointed.as_deref(), Some("Zone/305"));
     assert!(typing(&rt), "the pointer took the keyboard from the field");
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Enter);
@@ -242,7 +242,7 @@ fn a_menu_opens_where_typing_leads() {
         let mut rt = on_trigger(&few, "Charlie");
         key(&mut rt, Key::Text(typed.into()));
         assert!(rt.state.overlay.is_none(), "{typed}");
-        assert_eq!(rt.state.search_open, typed == "/");
+        assert_eq!(rt.state.search.open, typed == "/");
     }
     // A long one is searched.
     let mut rt = on_trigger(&many, "Zone 3");

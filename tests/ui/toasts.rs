@@ -36,7 +36,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
 
     let mut rt = start(false);
     answer(&mut rt, good);
-    assert!(told(&rt) && rt.state.toasts.is_empty(), "its row tells it");
+    assert!(told(&rt) && rt.state.toasts.all.is_empty(), "its row tells it");
 
     let mut rt = start(true);
     answer(&mut rt, good);
@@ -109,9 +109,9 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         let mut rt = start(true);
         answer(&mut rt, Err("no connection"));
         wait(&mut rt, 20);
-        assert_eq!(rt.state.toasts.len(), 1);
+        assert_eq!(rt.state.toasts.all.len(), 1);
         press(&mut rt, if close { "toast-close" } else { "toast-show" });
-        assert!(rt.state.toasts.is_empty());
+        assert!(rt.state.toasts.all.is_empty());
         assert_eq!(rt.state.active_hub, if close { Hub::Sound } else { Hub::Network });
         assert_eq!(texts(&rt).contains(&"No connection.".into()), !close, "its page tells it once more");
     }
@@ -120,7 +120,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
     let mut rt = start(true);
     press(&mut rt, "nav-network");
     answer(&mut rt, good);
-    assert!(told(&rt) && rt.state.toasts.is_empty());
+    assert!(told(&rt) && rt.state.toasts.all.is_empty());
 }
 
 /// A toast about something in a list leads to its row, however far down that is, and also when the button
@@ -149,11 +149,11 @@ fn a_toast_leads_to_its_row() {
         settle(&mut rt);
         press(&mut rt, "toast-show");
         assert_eq!(rt.state.active_hub, Hub::Services);
-        assert_eq!(rt.state.sought, None, "it isn't read yet");
+        assert_eq!(rt.state.arrival.sought, None, "it isn't read yet");
         rt.state.metrics.put(Metric::ServicesUser, table(now));
         rt.state.metrics.put(Metric::ServicesSystem, table("running"));
         settle(&mut rt);
-        assert_eq!(rt.state.sought.as_deref(), Some("list services.user unit097.service"));
+        assert_eq!(rt.state.arrival.sought.as_deref(), Some("list services.user unit097.service"));
         let [_, y, _, h] = rect_of(&rt, "/list services.user unit097.service");
         assert!(y > 50.0 && y + h < 770.0, "{now}: it is out of sight at {y}");
         // It says why once more, and the system's of the same name doesn't.
@@ -174,7 +174,7 @@ fn a_toast_uses_all_of_its_width() {
         let mut s = machine(Hub::Home);
         text_size(&mut s, size);
         let toast = |key: &str, hub, text: String| Toast { key: key.into(), hub, text, failed: true, until: None };
-        s.toasts = vec![
+        s.toasts.all = vec![
             toast("network.dns", Hub::Network, long_reason()),
             toast("input.touchpad_natural_scroll", Hub::Input, "Omarchy was busy with another theme".into()),
         ];
@@ -208,7 +208,7 @@ fn long_toasts_leave_room_for_each_other() {
         format!("couldn't write /home/user/{}report.txt: no space left on device", "a-long-folder/".repeat(12));
     let mut s = machine(Hub::Home);
     let toast = |key: &str, hub| Toast { key: key.into(), hub, text: reason.clone(), failed: true, until: None };
-    s.toasts = vec![
+    s.toasts.all = vec![
         toast("diagnostics.save", Hub::Diagnostics),
         toast("network.speed_test", Hub::Network),
         toast("software.add", Hub::Software),
@@ -238,7 +238,7 @@ fn toasts_stay_on_the_page_in_a_small_window() {
                 on_trial(&mut s);
             }
             let toast = |key: &str, hub| Toast { key: key.into(), hub, text: long_reason(), failed: true, until: None };
-            s.toasts = vec![
+            s.toasts.all = vec![
                 toast("diagnostics.save", Hub::Diagnostics),
                 toast("network.speed_test", Hub::Network),
                 toast("software.add", Hub::Software),
@@ -263,10 +263,10 @@ fn toasts_stay_on_the_page_in_a_small_window() {
             // A search that is open over the page is closed first.
             if rt.elements().iter().any(|e| e.path.ends_with("/search-scrim")) {
                 press_close(&mut rt);
-                assert!(searching && !rt.state.search_open && rt.state.toasts.len() == 3, "{case}");
+                assert!(searching && !rt.state.search.open && rt.state.toasts.all.len() == 3, "{case}");
             }
             press_close(&mut rt);
-            assert_eq!(rt.state.toasts.len(), 2, "{case}");
+            assert_eq!(rt.state.toasts.all.len(), 2, "{case}");
         }
     }
 }
@@ -313,7 +313,7 @@ fn a_button_that_changes_nothing_in_sight_says_that_it_did() {
     let told =
         rt.elements().into_iter().find(|e| e.text.as_deref() == Some("The service restarted.")).expect("it is silent");
     assert!(told.path.contains("list services.user usr-ok.service"), "{}", told.path);
-    assert!(rt.state.toasts.is_empty());
+    assert!(rt.state.toasts.all.is_empty());
 
     let mut rt = app(machine(Hub::Sentinel), (1040.0, 1400.0));
     rt.poll = Some(atmos::live::poll);
@@ -326,5 +326,5 @@ fn a_button_that_changes_nothing_in_sight_says_that_it_did() {
     rt.state.metrics.put(Metric::SystemProcesses, reading(State::Ok, []));
     rt.invalidate();
     settle(&mut rt);
-    assert!(!texts(&rt).contains(&said.into()) && rt.state.toasts.is_empty());
+    assert!(!texts(&rt).contains(&said.into()) && rt.state.toasts.all.is_empty());
 }

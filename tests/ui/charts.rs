@@ -128,7 +128,7 @@ fn charts_say_what_they_show() {
     assert!(find(&rt, "chart cpu.usage/dot-0").is_none());
     rt.pointer_move(x + w / 2.0, y - 100.0);
     settle(&mut rt);
-    assert!(rt.state.hovered.is_none());
+    assert!(rt.state.charts.hovered.is_none());
 
     press(&mut rt, "span-Hour");
     assert_eq!(rt.state.views.span, Span::Hour);
@@ -272,7 +272,7 @@ fn a_chart_is_read_from_the_keyboard() {
     // Shortcuts of the window still work from here.
     go(&mut rt, Key::Left);
     go(&mut rt, Key::Text("/".into()));
-    assert!(rt.state.search.focused && tip(&rt).is_none());
+    assert!(rt.state.search.field.focused && tip(&rt).is_none());
 }
 
 /// A chart without a line says why in its middle.
@@ -294,7 +294,7 @@ fn a_blank_chart_says_why() {
         // There is nothing to point at.
         rt.pointer_move(a.0, a.1);
         settle(&mut rt);
-        assert!(rt.state.hovered.is_none() && find(&rt, "chart-tip").is_none());
+        assert!(rt.state.charts.hovered.is_none() && find(&rt, "chart-tip").is_none());
     }
 }
 
@@ -493,7 +493,7 @@ fn the_small_chart_knows_what_was_before() {
         History { step_ms: 10_000, points: [(String::new(), points)].into(), ..History::default() }
     };
     let ages = |rt: &Runtime<AppState>, now: i64| -> Vec<i64> {
-        rt.state.recent.iter().map(|(at, _)| (now - at) / 1000).collect()
+        rt.state.charts.recent.iter().map(|(at, _)| (now - at) / 1000).collect()
     };
     read(&mut rt, now, 30.0);
     assert_eq!(ages(&rt, now), [0]);
@@ -506,7 +506,7 @@ fn the_small_chart_knows_what_was_before() {
     assert_eq!(ages(&rt, now)[..3], [40, 20, 10], "the last that is too old says where the line comes from");
     // Back after a while on other pages.
     read(&mut rt, now + 400_000, 50.0);
-    assert_eq!(rt.state.recent.len(), 1);
+    assert_eq!(rt.state.charts.recent.len(), 1);
     // No more than one of what is older than the chart is long.
     rt.state.metrics.put_past(past(&(-39..=0).rev().map(|i| i * 10).collect::<Vec<_>>()));
     read(&mut rt, now + 402_000, 50.0);
@@ -566,12 +566,12 @@ fn a_moment_is_kept_from_chart_to_chart() {
         press(&mut rt, "span-Day");
         go(&mut rt, Key::Tab, false);
         go(&mut rt, Key::Left, true);
-        assert_eq!(rt.state.hovered.unwrap().1, 287.0 / 288.0, "the first leads to the latest");
+        assert_eq!(rt.state.charts.hovered.unwrap().1, 287.0 / 288.0, "the first leads to the latest");
         go(&mut rt, Key::Left, true);
-        assert_eq!(rt.state.hovered.unwrap().1, 277.0 / 288.0);
+        assert_eq!(rt.state.charts.hovered.unwrap().1, 277.0 / 288.0);
         go(&mut rt, Key::Left, true);
         let (first, moment) = go(&mut rt, Key::Right, true);
-        assert_eq!(rt.state.hovered.unwrap().1, 277.0 / 288.0);
+        assert_eq!(rt.state.charts.hovered.unwrap().1, 277.0 / 288.0);
         let mut seen = vec![first];
         loop {
             let (focused, when) = go(&mut rt, Key::Down, false);

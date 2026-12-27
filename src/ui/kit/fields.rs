@@ -26,7 +26,7 @@ const LINE: f32 = 20.0;
 
 fn input(p: Paint, s: &AppState, key: &str, label: &str, font: TextStyle) -> El {
     let (blank, own) = (TextEdit::new(""), key.to_string());
-    text_input(s.fields.get(key).unwrap_or(&blank), font)
+    text_input(s.form.fields.get(key).unwrap_or(&blank), font)
         .key(safe(key))
         .label(label)
         .color(p.t.text)
@@ -35,7 +35,7 @@ fn input(p: Paint, s: &AppState, key: &str, label: &str, font: TextStyle) -> El 
 }
 
 pub fn boxed(p: Paint, s: &AppState, key: &str, field: El) -> El {
-    let focused = s.fields.get(key).is_some_and(|edit| edit.focused);
+    let focused = s.form.fields.get(key).is_some_and(|edit| edit.focused);
     field_box(p, &format!("{}-box", safe(key)), focused).child(field)
 }
 
@@ -45,7 +45,7 @@ pub fn grown(u: &Ui, key: &str, field: El) -> El {
     const LINES: usize = 6;
     const FADE: f32 = 12.0;
     let own = safe(key);
-    let focused = u.s.fields.get(key).is_some_and(|edit| edit.focused);
+    let focused = u.s.form.fields.get(key).is_some_and(|edit| edit.focused);
     let field = auto_grow(field, 1, LINES).pr(space::S2).scroll_edge_fade(FADE).scroll_margin(FADE);
     let field = with_scroll_bar(u, &format!("{own}-area"), "scroll", &own, field).grow(1.0).min_w(0.0);
     let frame = frame(u.p, &format!("{own}-box"), focused).pr(0.0);

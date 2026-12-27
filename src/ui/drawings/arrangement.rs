@@ -47,7 +47,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
     if now.len() < 2 {
         return None;
     }
-    let work = s.arranged.as_ref().filter(|a| a.from == now).map(|a| (a, s.metrics.work(&a.key)));
+    let work = s.hand.arranged.as_ref().filter(|a| a.from == now).map(|a| (a, s.metrics.work(&a.key)));
     let busy = matches!(work, Some((_, Some(Work::Busy))));
     let (shown, failed) = match work {
         Some((_, Some(Work::Failed(reason)))) => (now.clone(), Some(sentence(reason))),
@@ -63,7 +63,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
     let points = move |by: [f32; 2]| by.map(|v| (v / scale).round() as i32);
     let snap = (SNAP / scale) as i32;
 
-    let held = s.held.as_ref().filter(|(name, _)| !busy && shown.iter().any(|s| s.name == *name));
+    let held = s.hand.held.as_ref().filter(|(name, _)| !busy && shown.iter().any(|s| s.name == *name));
     // While one is held the others show how they will be, seen from the first of them.
     let landing = held.map(|(name, by)| {
         let next = arrange::moved(&shown, name, points(*by), snap);
@@ -118,11 +118,11 @@ pub fn arrangement(u: &Ui) -> Option<El> {
             one.hover(p.t.hover).cursor(hand).on_drag(move |s: &mut AppState, d: &mut rune::Drag, tx| match d.phase {
                 rune::Phase::Down => {}
                 rune::Phase::Move => {
-                    s.held = Some((own.clone(), [d.dx, d.dy]));
+                    s.hand.held = Some((own.clone(), [d.dx, d.dy]));
                     tx.instant();
                 }
                 rune::Phase::Up => {
-                    let dropped = s.held.take().filter(|_| !d.cancelled());
+                    let dropped = s.hand.held.take().filter(|_| !d.cancelled());
                     let Some((name, by)) = dropped else { return };
                     let next = arrange::moved(&all, &name, points(by), snap);
                     if next != all {

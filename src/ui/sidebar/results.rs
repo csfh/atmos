@@ -78,7 +78,7 @@ pub(super) fn all(u: &Ui, mut list: El, width: f32, room: f32) -> El {
         if !order.contains(&name) {
             order.push(name);
         }
-        into.push(pointable(item, |s| &mut s.found_row, row));
+        into.push(pointable(item, |s| &mut s.search.row, row));
     }
     let group = |name: &str, rows: Vec<El>| {
         let heading = group_label(p, name).a11y_hidden();
@@ -128,7 +128,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
         section if found.is_service() => section.to_string(),
         section => format!("{} / {section}", found.hub.label()),
     };
-    let query = &u.s.search_query;
+    let query = &u.s.search.query;
     let fits = |words: &str| rune::text::advance(words, type_::CAPTION) <= room;
     let why = pages::found_in(&found, query, fits);
     // Only one of them where there is no room for both: the page, unless the other is what was looked for. Its
@@ -171,7 +171,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
     let name_color = if missing.is_some() { p.t.text_secondary } else { p.t.text };
     let by_keys = found.is_shortcut() && !found.is_all();
     // A section is found by its name, too.
-    let query = if found.thing.is_some() || missing.is_some() { "" } else { &u.s.search_query };
+    let query = if found.thing.is_some() || missing.is_some() { "" } else { &u.s.search.query };
     let below = found_by(p, &shown, query, 5).font(type_::CAPTION).color(p.t.text_secondary);
     row()
         .key(found.row())
@@ -193,7 +193,7 @@ fn found_item(u: &Ui, found: Found, room: f32) -> El {
                 .a11y_hidden()
                 .child(told_whole(
                     u,
-                    found_by(p, found.name(), if found.is_all() { "" } else { &u.s.search_query }, 3)
+                    found_by(p, found.name(), if found.is_all() { "" } else { &u.s.search.query }, 3)
                         .font(type_::BODY)
                         .color(name_color)
                         .wrap()

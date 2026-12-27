@@ -32,7 +32,7 @@ fn search_results_are_chosen_from_the_keyboard() {
     let (all, end) = (rt.elements(), format!("/{}", row(&rt, last)));
     let [_, y, _, h] = all.iter().find(|e| e.path.ends_with(&end)).unwrap().rect;
     assert!(y >= 0.0 && y + h <= 480.0, "the highlight is out of view at {y}");
-    assert!(rt.state.search.focused);
+    assert!(rt.state.search.field.focused);
 
     // Results that scroll by under a pointer at rest don't take the highlight.
     (0..9).for_each(|_| key(&mut rt, Key::PageUp));
@@ -55,14 +55,14 @@ fn search_results_are_chosen_from_the_keyboard() {
     let chosen = rt.state.found()[2].hub;
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!((rt.state.active_hub, rt.state.searching(), rt.state.search.focused), (chosen, false, false));
+    assert_eq!((rt.state.active_hub, rt.state.searching(), rt.state.search.field.focused), (chosen, false, false));
 
     let mut rt = search("caps lock");
     let at = rt.state.found().iter().position(|f| f.key.as_deref() == Some("input.caps_lock")).unwrap();
     (0..at).for_each(|_| key(&mut rt, Key::Down));
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
+    assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
 
     // Nothing found, nothing to open.
     let mut rt = search("zzz");
@@ -105,7 +105,7 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
         let before = places(&rt);
         press(&mut rt, "search-open");
         write(&mut rt, "volume");
-        assert!(bar(&rt)[2] > 150.0 && rt.state.search.focused);
+        assert!(bar(&rt)[2] > 150.0 && rt.state.search.field.focused);
         assert_eq!(places(&rt), before, "the page moved");
         rt
     };
@@ -113,7 +113,7 @@ fn a_search_leaves_a_narrow_page_as_it_is() {
     let mut rt = open();
     key(&mut rt, Key::Escape);
     settle(&mut rt);
-    assert!(bar(&rt)[2] < 100.0 && rt.state.search_query.is_empty());
+    assert!(bar(&rt)[2] < 100.0 && rt.state.search.query.is_empty());
 
     // A press beside it only closes it.
     let mut rt = open();
@@ -145,20 +145,20 @@ fn a_space_is_no_search() {
     let was = nav(&rt);
     key(&mut rt, Key::Text("/".into()));
     settle(&mut rt);
-    assert!(rt.state.search.focused);
+    assert!(rt.state.search.field.focused);
     write(&mut rt, " ");
-    assert_eq!((rt.state.search.text.as_str(), rt.state.search_query.as_str()), ("", ""));
-    assert!(rt.state.search.focused && !has(&rt, "clear"));
+    assert_eq!((rt.state.search.field.text.as_str(), rt.state.search.query.as_str()), ("", ""));
+    assert!(rt.state.search.field.focused && !has(&rt, "clear"));
     assert_eq!(nav(&rt), was, "the sidebar moved");
     write(&mut rt, "s");
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Down);
-    let on = rt.state.found_row.clone();
+    let on = rt.state.search.row.clone();
     assert!(on.is_some());
     write(&mut rt, " ");
-    assert_eq!((rt.state.search_query.as_str(), &rt.state.found_row), ("s ", &on));
+    assert_eq!((rt.state.search.query.as_str(), &rt.state.search.row), ("s ", &on));
     write(&mut rt, "e");
-    assert_eq!(rt.state.found_row, None);
+    assert_eq!(rt.state.search.row, None);
 
     // In a list and in a menu.
     let mut rt = app(machine(Hub::System), (1040.0, 1200.0));

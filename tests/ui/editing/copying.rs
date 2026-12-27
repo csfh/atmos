@@ -68,7 +68,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     assert_eq!(can(&rt), ["Copy"]);
     press(&mut rt, "offer-0");
     assert_eq!(held(&clipboard), "two words");
-    assert!(rt.state.context.is_none());
+    assert!(rt.state.menu.context.is_none());
 
     // A word of it, by a double click.
     let (x, y) = rt.find("network.address value").unwrap();
@@ -85,7 +85,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!((held(&clipboard).as_str(), rt.state.context.is_none()), ("two", true));
+    assert_eq!((held(&clipboard).as_str(), rt.state.menu.context.is_none()), ("two", true));
 
     right_click(&mut rt, &format!("{} outcome", Metric::NetworkDns.name()));
     press(&mut rt, "offer-0");
@@ -94,7 +94,7 @@ fn a_text_can_be_copied_with_the_mouse() {
     // Escape and a press beside it close it, and change nothing.
     for by_key in [true, false] {
         right_click(&mut rt, "network.address value");
-        assert!(rt.state.context.is_some());
+        assert!(rt.state.menu.context.is_some());
         if by_key {
             key(&mut rt, Key::Escape);
         } else {
@@ -102,7 +102,7 @@ fn a_text_can_be_copied_with_the_mouse() {
             rt.pointer_up(10.0, 2390.0);
         }
         settle(&mut rt);
-        assert!(rt.state.context.is_none() && rt.state.active_hub == Hub::Network);
+        assert!(rt.state.menu.context.is_none() && rt.state.active_hub == Hub::Network);
     }
 }
 
@@ -178,7 +178,7 @@ fn the_value_of_a_row_can_be_copied_from_all_of_it() {
         let said = plain(&atmos::pages::write(metric, &value));
         let path = rt.state.metrics.text(metric).unwrap_or_default();
         assert!([said.as_str(), path].contains(&held(&clipboard).as_str()), "{key}: {}", held(&clipboard));
-        assert!(rt.state.overlay.is_none() && rt.state.context.is_none());
+        assert!(rt.state.overlay.is_none() && rt.state.menu.context.is_none());
 
         // With nothing to copy there is no menu.
         rt.state

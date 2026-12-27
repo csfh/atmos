@@ -1,5 +1,8 @@
 //! A row that is dragged to another place.
 
+use super::{Arranged, Lever, Nudged, Picked};
+use crate::hub::Hub;
+
 /// A row that is dragged to another place among others. All is in points of the page.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Carried {
@@ -41,4 +44,26 @@ impl Carried {
             0.0
         }
     }
+}
+
+/// What the pointer or the keyboard is moving, or has just moved.
+#[derive(Default)]
+pub struct Hand {
+    /// The favorite that was moved last, while the page is open.
+    pub moved_favorite: Option<Hub>,
+    /// The app of the dock that was moved last, while the page is open, and where it is now.
+    pub moved_app: Option<(String, String)>,
+    /// The row that is dragged.
+    pub carried: Option<Carried>,
+    /// It was let go in this frame, which is no press.
+    pub dropped: bool,
+    /// The slider being dragged and where it is. It is set on release.
+    pub drag: Option<(Lever, f64)>,
+    /// The display being dragged, and how far.
+    pub held: Option<(String, [f32; 2])>,
+    pub arranged: Option<Arranged>,
+    /// The slider that the keyboard moves.
+    pub nudged: Option<Nudged>,
+    /// The setting whose choices the keyboard goes through.
+    pub picked: Option<Picked>,
 }

@@ -82,7 +82,7 @@ fn slide_row(
         own => (own, format!("{own}: {name}")),
     };
     let shown = s.moved(&slide.lever).unwrap_or(value);
-    let held = s.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
+    let held = s.hand.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
     let said = slide.lever.write(shown);
     // As it was asked for, and not only once that is done.
     let mute = slide.mute.as_ref().map(|(on, flip)| match s.metrics.asked(flip).map(Call::turns_on) {
@@ -362,7 +362,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         let typed = if !entry.keys.is_empty() && pages::only_keys(typed).is_some() { "" } else { typed };
         item_row(u, &safe(&key), icon, words, typed, &progress, (control, whole))
     };
-    let row = if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
+    let row = if s.arrival.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row };
     let row = match &switch {
         Some((what, on, flip)) if whole => {
             let row = flips(row, &safe(&key), what, *on, flip);
@@ -383,7 +383,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
                     tx.scroll_into_view(of.clone());
                 }
             }));
-            let said = s.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
+            let said = s.hand.moved_app.as_ref().filter(|(id, _)| *id == entry.key).map(|(_, said)| said.clone());
             vec![moving.place(p, at, row.child(heard(said.unwrap_or_default())))]
         }
         None => vec![row],
@@ -393,7 +393,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
             // Who searched for it is led to the first.
             let key = if i == 0 { format!("{list} {}", one.label) } else { format!("{key} {} row", one.label) };
             let row = setting_row(p, &safe(&key), one.label, "", &Progress::default(), pick(one));
-            out.push(if s.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row });
+            out.push(if s.arrival.sought.as_ref() == Some(&key) { row.fill(p.selected) } else { row });
         }
     }
     if let Some(slide) = &entry.slide {
@@ -401,7 +401,7 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         let metric = slide.lever.metric.name();
         let key = if i == 0 { metric.to_string() } else { format!("{metric} {}", slide.lever.item) };
         let row = slide_row(u, &safe(&key), slide, (&name, None), (&about, None), &Progress::default());
-        out.push(if i == 0 && s.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
+        out.push(if i == 0 && s.arrival.sought.as_deref() == Some(metric) { row.fill(p.selected) } else { row });
     }
     if entry.pressable() {
         let heir = heir(s, list, &entries[..i], &entries[i + 1..]);

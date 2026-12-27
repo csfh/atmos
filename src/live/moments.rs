@@ -58,10 +58,10 @@ pub(super) fn listening(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 /// In the same moment, the control that is being left would still be read out.
 pub(super) fn known(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const MOMENT: f64 = 0.3;
-    if std::mem::take(&mut s.moving) {
-        s.known_at = Some(clock + MOMENT);
+    if std::mem::take(&mut s.focus.moving) {
+        s.focus.known_at = Some(clock + MOMENT);
     }
-    let Some(at) = s.known_at else { return false };
+    let Some(at) = s.focus.known_at else { return false };
     if clock < at {
         s.alarm.wake_after(tx, Duration::from_secs_f64(at - clock));
         return false;
@@ -105,7 +105,7 @@ pub(super) fn gone(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 pub(super) fn nudged(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     // Longer than between the repeats of a key, and than its first wait on most keyboards.
     const REST: f64 = 0.3;
-    let (nudged, picked) = (s.nudged.as_mut().map(|n| &mut n.until), s.picked.as_mut().map(|p| &mut p.until));
+    let (nudged, picked) = (s.hand.nudged.as_mut().map(|n| &mut n.until), s.hand.picked.as_mut().map(|p| &mut p.until));
     let Some(until) = nudged.or(picked) else { return false };
     let left = *until.get_or_insert(clock + REST) - clock;
     if left <= 0.0 {
@@ -125,13 +125,13 @@ pub(super) fn copied(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 /// Has tooltips wait again, a moment after the last one. Says whether they do from now on.
 pub(super) fn tips_cooled(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     const NEXT: f64 = 0.3;
-    is_over(&s.alarm, &mut s.tip_left, NEXT, clock, tx)
+    is_over(&s.alarm, &mut s.tips.left, NEXT, clock, tx)
 }
 
 /// Has Return press what search led to, a moment after that got the focus.
 pub(super) fn calmed(s: &mut AppState, clock: f64, tx: &mut Tx) {
     const TWICE: f64 = 0.5;
-    is_over(&s.alarm, &mut s.landed, TWICE, clock, tx);
+    is_over(&s.alarm, &mut s.arrival.landed, TWICE, clock, tx);
 }
 
 /// Forgets something that lasts so many `seconds` once they are over. Says whether they are.

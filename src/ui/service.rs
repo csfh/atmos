@@ -218,7 +218,7 @@ impl AppState {
 
     /// Nothing here has a place to say so.
     fn service_failed(&mut self, key: &str, text: String) {
-        self.toasts.retain(|toast| toast.key != key);
-        self.toasts.push(Toast { key: key.into(), hub: Hub::Services, text, failed: true, until: None });
+        self.toasts.all.retain(|toast| toast.key != key);
+        self.toasts.all.push(Toast { key: key.into(), hub: Hub::Services, text, failed: true, until: None });
     }
 }

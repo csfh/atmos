@@ -1,5 +1,8 @@
 //! The search in the sidebar.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use rune::TextEdit;
 
 use super::AppState;
@@ -9,14 +12,29 @@ use crate::metrics::{Action, Metric, State, Work};
 use crate::pages::{self, Found, Item, List};
 use crate::ui::kit::{no_match, safe, unused};
 
+/// What is searched for in the sidebar, and found.
+#[derive(Default)]
+pub struct Search {
+    /// The sidebar search field. `search_query` follows its text.
+    pub field: TextEdit,
+    pub query: String,
+    /// Search was opened from the icon rail, so the full sidebar stays until a hub is chosen or
+    /// Escape. Focus can't say this: pressing a hub takes it before the release lands.
+    pub open: bool,
+    /// The row of the highlighted search result. The first one is, unless this names another.
+    pub row: Option<String>,
+    /// What the search in the sidebar finds by name.
+    pub names: RefCell<Option<Rc<pages::Names>>>,
+}
+
 impl AppState {
     /// Goes to the row that a toast is about once the lists of the page are read. Says whether they are.
     pub fn seek(&mut self) -> bool {
-        let Some(key) = self.seeking.take() else { return false };
+        let Some(key) = self.arrival.seeking.take() else { return false };
         let items = || pages::of(self.active_hub).iter().flat_map(|section| section.items);
         let lists = || items().filter_map(|item| if let Item::List(list) = item { Some((item, list)) } else { None });
         if lists().any(|(_, list)| list.metrics.iter().any(|m| self.metrics.awaits(*m))) {
-            self.seeking = Some(key);
+            self.arrival.seeking = Some(key);
             return false;
         }
         // The button may be gone by now, as that to restart what has failed is. Then it is any row of the
@@ -32,14 +50,14 @@ impl AppState {
         };
         let found = find(&|own| own == key).or_else(|| find(&|own| of.is_some() && thing(own) == of));
         let Some((list, entry, title)) = found else {
-            self.landing = Some(Landing::Start);
+            self.arrival.landing = Some(Landing::Start);
             return true;
         };
         let row = format!("{list} {entry}");
         self.uncover(&list, &title);
-        self.landing = Some(Landing::At(safe(&row), Vec::new()));
-        self.scroll_to = Some(safe(&row));
-        self.sought = Some(row);
+        self.arrival.landing = Some(Landing::At(safe(&row), Vec::new()));
+        self.scroll.to = Some(safe(&row));
+        self.arrival.sought = Some(row);
         true
     }
 
@@ -48,39 +66,39 @@ impl AppState {
     pub fn show_added(&mut self, clock: f64) -> Option<String> {
         /// In seconds. Whoever does something else by then isn't to be led away from it.
         const LONG: f64 = 5.0;
-        match self.metrics.work(&self.added.as_ref()?.by) {
+        match self.metrics.work(&self.arrival.added.as_ref()?.by) {
             // One of the same name may be there already, which is why it can't be added.
             Some(Work::Busy) => return None,
-            Some(Work::Failed(_)) => self.added = None,
+            Some(Work::Failed(_)) => self.arrival.added = None,
             _ => {}
         }
-        let added = self.added.as_mut()?;
+        let added = self.arrival.added.as_mut()?;
         let late = clock > *added.until.get_or_insert(clock + LONG);
         if late || self.overlay.is_some() {
-            self.added = None;
+            self.arrival.added = None;
             return None;
         }
         let entries = pages::list_of(self.active_hub, &added.list)?.entries(self);
-        let added = self.added.as_ref()?;
+        let added = self.arrival.added.as_ref()?;
         let at = entries.iter().position(|entry| match (&added.key, &added.had) {
             (Some(key), _) => entry.key == *key,
             (None, Some(had)) => !had.contains(&entry.key),
             (None, None) => entry.title == added.name,
         })?;
         let row = format!("{} {}", added.list, entries[at].key);
-        let Added { list, name, new, had, .. } = self.added.take()?;
+        let Added { list, name, new, had, .. } = self.arrival.added.take()?;
         let name = if had.is_some() { entries[at].title.to_string() } else { name };
-        self.told_added = if new { format!("{name} was added to the list") } else { String::new() };
+        self.arrival.told = if new { format!("{name} was added to the list") } else { String::new() };
         self.told_star = false;
         // What is searched for there might hide it, and so might the button for more.
-        self.fields.remove(&list);
+        self.form.fields.remove(&list);
         if entries.len() > pages::SEARCHED {
-            self.shown.insert(list.clone(), usize::MAX);
+            self.long.shown.insert(list.clone(), usize::MAX);
         }
         // Of a very long list only the rows near the window are built, and there is no scrolling to others.
-        self.built.insert(list, at.saturating_sub(5)..at + 6);
+        self.long.built.insert(list, at.saturating_sub(5)..at + 6);
         let key = safe(&row);
-        self.sought = Some(row);
+        self.arrival.sought = Some(row);
         Some(key)
     }
 
@@ -93,24 +111,24 @@ impl AppState {
             *self.field(list) = TextEdit::new(name.trim());
         }
         if list == "themes" {
-            self.dark_themes = None;
+            self.look.dark_themes = None;
         }
         // It may be among those that only show when all do.
-        self.shown.insert(list.into(), usize::MAX);
+        self.long.shown.insert(list.into(), usize::MAX);
     }
 
     /// What the sidebar lists while somebody searches: pages, then settings, then what has a name of its own.
     /// That comes first if it is called what is asked for, and no page or setting is. So does a setting before
     /// the pages. Those of a kind are always together.
     pub fn found(&self) -> Vec<Found> {
-        let mut things = pages::things(self, &self.search_query);
-        if pages::only_keys(&self.search_query).is_some() {
+        let mut things = pages::things(self, &self.search.query);
+        if pages::only_keys(&self.search.query).is_some() {
             // Nothing else has keys, and what has a word that is called like one says nothing of them.
             return things;
         }
         let to_do = things.is_empty();
         if to_do {
-            things = pages::things_to_do(self, &self.search_query);
+            things = pages::things_to_do(self, &self.search.query);
         }
         // A guess at what was meant would be in the way of a thing that is called just that.
         let find = match () {
@@ -118,7 +136,7 @@ impl AppState {
             () if to_do => pages::finding,
             () => pages::fitting,
         };
-        let mut found = find(&self.search_query);
+        let mut found = find(&self.search.query);
         // A button that this machine has no use for isn't there to be led to, but its page is.
         let needless: Vec<_> = Action::ALL.iter().filter(|a| pages::is_needless(self, **a)).map(|a| a.name()).collect();
         if let Some(at) = found.iter().position(|f| f.key.as_deref().is_some_and(|key| needless.contains(&key))) {
@@ -139,14 +157,14 @@ impl AppState {
         if let Some(first) = found.first().map(|first| first.key.is_some()) {
             found.sort_by_key(|found| found.key.is_some() != first);
         }
-        let named = to_do && things.first().is_some_and(|thing| pages::is_named(thing, &self.search_query));
+        let named = to_do && things.first().is_some_and(|thing| pages::is_named(thing, &self.search.query));
         // "Change keyboard" is about the layout rather than about the keyboard that is connected.
-        let asked = if to_do { pages::without_asides(&self.search_query) } else { self.search_query.clone() };
+        let asked = if to_do { pages::without_asides(&self.search.query) } else { self.search.query.clone() };
         if named || !things.is_empty() && !pages::any_called(&found, &asked) {
             things.extend(found);
             return things;
         }
-        let before = |thing: &Found| pages::is_app_before(thing, &found, &self.search_query);
+        let before = |thing: &Found| pages::is_app_before(thing, &found, &self.search.query);
         if !to_do && things.iter().any(before) {
             let (mut first, last): (Vec<_>, Vec<_>) =
                 things.into_iter().partition(|thing| !thing.is_shortcut() && !thing.is_service());
@@ -155,15 +173,15 @@ impl AppState {
             first.extend(last);
             return first;
         }
-        let guess = things.is_empty() && pages::fitting(&self.search_query).is_empty();
-        found.extend(if guess { pages::things_like(self, &self.search_query) } else { things });
+        let guess = things.is_empty() && pages::fitting(&self.search.query).is_empty();
+        found.extend(if guess { pages::things_like(self, &self.search.query) } else { things });
         found
     }
 
     /// Puts settings that this machine doesn't have below those that fit as well. One that is called what is asked for
     /// stays above others that only have to do with it, or it would seem that there is nothing to know of it.
     fn put_missing_last(&self, found: &mut Vec<Found>) {
-        let asked = pages::telling(&self.search_query);
+        let asked = pages::telling(&self.search.query);
         let called = |f: &Found| asked.split_whitespace().all(|w| !pages::marks(f.name(), w, usize::MAX).is_empty());
         let is_setting = |f: &Found| f.key.is_some() && f.thing.is_none();
         let (missing, there): (Vec<_>, Vec<_>) =
@@ -183,20 +201,20 @@ impl AppState {
     /// can be told once the shortcuts were read.
     pub fn nothing_found(&self) -> (String, bool) {
         let read = matches!(self.metrics.get(Metric::KeysShortcuts).state, State::Ok | State::Stale);
-        match pages::only_keys(&self.search_query).filter(|_| read) {
+        match pages::only_keys(&self.search.query).filter(|_| read) {
             Some(keys) => (unused(&keys), true),
-            None => (no_match(&self.search_query), false),
+            None => (no_match(&self.search.query), false),
         }
     }
 
     /// Whether the sidebar lists what a search found, in place of the pages.
     pub fn searching(&self) -> bool {
-        !self.search_query.trim().is_empty()
+        !self.search.query.trim().is_empty()
     }
 
     /// Which of the results is highlighted.
     pub fn highlighted(&self, found: &[Found]) -> usize {
-        found.iter().position(|f| Some(f.row()) == self.found_row).unwrap_or(0)
+        found.iter().position(|f| Some(f.row()) == self.search.row).unwrap_or(0)
     }
 
     /// Opens what search found.
@@ -205,12 +223,12 @@ impl AppState {
             return self.go_on_in(found.hub, list);
         }
         self.open(found.hub);
-        self.sought = if found.thing.is_some() { found.place() } else { found.key.clone() };
-        self.scroll_to = found.place().as_deref().map(safe);
+        self.arrival.sought = if found.thing.is_some() { found.place() } else { found.key.clone() };
+        self.scroll.to = found.place().as_deref().map(safe);
         // What was typed there might hide it.
         let list = found.key.as_ref().and_then(|key| pages::list_of(found.hub, key));
         if let Some(other) = list.and_then(|list| list.along) {
-            self.fields.remove(other);
+            self.form.fields.remove(other);
         }
         if let Some((list, thing)) = found.key.as_ref().zip(found.thing.as_ref()) {
             self.uncover(list, &thing.name);
@@ -219,16 +237,16 @@ impl AppState {
     }
 
     pub fn open_search(&mut self) {
-        self.search.focused = true;
-        self.search_open = true;
+        self.search.field.focused = true;
+        self.search.open = true;
     }
 
     /// Opens the search with these words in it, to go on typing after them.
     pub fn look_for(&mut self, words: &str) {
-        self.search = TextEdit::new(words);
-        self.search.set_selection(words.len(), words.len());
-        self.search_query = words.into();
-        self.found_row = None;
+        self.search.field = TextEdit::new(words);
+        self.search.field.set_selection(words.len(), words.len());
+        self.search.query = words.into();
+        self.search.row = None;
         self.open_search();
     }
 
@@ -240,11 +258,11 @@ impl AppState {
 
     /// Goes on with the search of the sidebar in a list of a page.
     fn go_on_in(&mut self, hub: Hub, list: &str) {
-        let query = self.search_query.trim().to_string();
+        let query = self.search.query.trim().to_string();
         self.open(hub);
         self.clear_search();
-        self.search.focused = false;
-        self.scroll_to = Some(safe(list));
+        self.search.field.focused = false;
+        self.scroll.to = Some(safe(list));
         let edit = self.field(list);
         *edit = TextEdit::new(&query);
         edit.focused = true;
@@ -256,7 +274,7 @@ impl AppState {
         let next = match from {
             Some(from) => self.long_lists().skip_while(|key| key != from).nth(1),
             None => {
-                let seen = self.looked_at.borrow();
+                let seen = self.long.looked_at.borrow();
                 self.long_lists().find(|key| Some(key) == seen.as_ref()).or_else(|| self.long_lists().next())
             }
         };
@@ -264,7 +282,7 @@ impl AppState {
             self.field(from).focused = false;
         }
         let Some(key) = next else { return self.open_search() };
-        self.scroll_to = Some(safe(&key));
+        self.scroll.to = Some(safe(&key));
         let edit = self.field(&key);
         (edit.anchor, edit.focus, edit.focused) = (0, edit.text.len(), true);
     }
@@ -285,10 +303,10 @@ impl AppState {
     }
 
     pub fn clear_search(&mut self) {
-        self.landing = None;
-        self.search_open = false;
-        self.search.clear();
-        self.search_query.clear();
-        self.found_row = None;
+        self.arrival.landing = None;
+        self.search.open = false;
+        self.search.field.clear();
+        self.search.query.clear();
+        self.search.row = None;
     }
 }

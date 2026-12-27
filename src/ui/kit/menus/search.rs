@@ -52,15 +52,16 @@ pub(super) fn search_menu(
     let query = u.s.typed(MENU_FIND).trim().to_lowercase();
     let found: Rc<[Offered]> = crate::pages::options(options, &query).into_iter().cloned().collect();
     // The highlighted option, which is the first one after the search has changed.
-    let at =
-        |s: &AppState, found: &[Offered]| found.iter().position(|o| Some(&o.value) == s.pointed.as_ref()).unwrap_or(0);
+    let at = |s: &AppState, found: &[Offered]| {
+        found.iter().position(|o| Some(&o.value) == s.menu.pointed.as_ref()).unwrap_or(0)
+    };
     let pointed = found.get(at(u.s, &found)).map(|o| o.value.clone());
 
     let what = searches(label);
     let (by_key, by_enter, choose) = (found.clone(), found.clone(), pick.clone());
     let editing = Editing::of(MENU_FIND, |s: &mut AppState, tx: &mut Tx| {
         no_blank(s.field(MENU_FIND));
-        s.pointed = None;
+        s.menu.pointed = None;
         tx.scroll_to_y("listbox", 0.0);
     });
     let input = field(p, u.s, MENU_FIND, &what, &what);
@@ -80,7 +81,7 @@ pub(super) fn search_menu(
             tx.instant();
             let last = by_key.len().saturating_sub(1);
             if let Some(option) = by_key.get(at(s, &by_key).saturating_add_signed(by).min(last)) {
-                s.pointed = Some(option.value.clone());
+                s.menu.pointed = Some(option.value.clone());
                 tx.scroll_into_view_in("listbox", option_key(&option.value));
             }
             true
@@ -92,9 +93,9 @@ pub(super) fn search_menu(
         });
     let clear = |s: &mut AppState| {
         s.empty_field(MENU_FIND);
-        s.pointed = None;
+        s.menu.pointed = None;
     };
-    let edit = u.s.fields.get(MENU_FIND);
+    let edit = u.s.form.fields.get(MENU_FIND);
     // The keyboard is in it for as long as the menu is open, so it needs no box and no ring to say so. Its glass
     // stands above the names of the options, and its cross above their check marks.
     let bar = row().key("menu-find-box").w_full().h(FIND).px(space::S3).center_y();
@@ -145,7 +146,7 @@ pub(super) fn search_menu(
                     .focus_selected(highlighted)
                     .fill(if highlighted { p.selected } else { Color::TRANSPARENT })
                     .on_press(move |s: &mut AppState| pick(s, &value));
-                pointable(row, |s| &mut s.pointed, over)
+                pointable(row, |s| &mut s.menu.pointed, over)
             },
         ))
     };

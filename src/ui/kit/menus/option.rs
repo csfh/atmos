@@ -144,7 +144,7 @@ pub(super) fn tell_option(u: &Ui, key: &str, options: &[Offered]) {
     /// The most a tooltip takes, and how far the name is from the edge of the menu.
     const ROOM: f32 = 280.0 + 8.0;
     const INSET: f32 = 4.0 + space::S2;
-    let Some(option) = options.iter().find(|o| Some(&o.value) == u.s.pointed.as_ref()) else { return };
+    let Some(option) = options.iter().find(|o| Some(&o.value) == u.s.menu.pointed.as_ref()) else { return };
     let name = name_key(&option.value);
     if cut_off(u, &name, &option.label, type_::LABEL) {
         let left = u.cx.window_layout_with(&format!("{key}-menu"), |[x, ..]| x).unwrap_or(0.0);

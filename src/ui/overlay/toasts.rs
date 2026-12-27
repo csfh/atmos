@@ -16,7 +16,7 @@ pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
     const BARE: f32 = 43.0;
     const LINE: f32 = 16.0;
     const LINES: f32 = 3.0;
-    let toasts = &u.s.toasts;
+    let toasts = &u.s.toasts.all;
     // They stay on the page: where that is low, their texts are cut off sooner.
     let [w, h] = u.cx.layout_size("page-area").unwrap_or([f32::MAX; 2]);
     let wide = (w - hidden - 2.0 * space::S6).min(340.0);
@@ -30,7 +30,7 @@ pub fn toasts(u: &Ui, hidden: f32) -> Option<El> {
             .label("Notifications")
             .pin(None, None, Some(space::S6 + hidden), Some(space::S6))
             .gap(space::S2)
-            .on_hover_change(|s: &mut AppState, inside, _| s.toasts_held = inside)
+            .on_hover_change(|s: &mut AppState, inside, _| s.toasts.held = inside)
             .children(shown);
         let toasts = if hidden > 0.0 { toasts.sticky_left(w - hidden - space::S6 - wide) } else { toasts };
         // Not even a line each: the latest are in view.
@@ -54,7 +54,7 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
     let key_of = |toast: &Toast| format!("toast {}", safe(&toast.key));
     let toast_key = key_of(toast);
     // Closed, it leaves the focus to the next one or the page. "Show" leaves it to what it opens.
-    let all = &u.s.toasts;
+    let all = &u.s.toasts.all;
     let at = all.iter().position(|other| other.key == toast.key).unwrap_or(0);
     let next = all.get(at + 1).or_else(|| all[..at].last());
     let after = next.map_or_else(|| page_key(u.s.active_hub), key_of);
@@ -78,7 +78,7 @@ fn toast(u: &Ui, toast: &Toast, width: f32, lines: usize) -> El {
         .child(words.a11y_hidden());
     let close = icon_button(p, "toast-close", &icons::CLOSE, &format!("Close: {about}"), CLOSE)
         .focus_return(after.clone())
-        .pressed(move |s: &mut AppState| s.toasts.retain(|toast| toast.key != key));
+        .pressed(move |s: &mut AppState| s.toasts.all.retain(|toast| toast.key != key));
     let show = (!here).then(|| {
         let button = button(p, if undo { "toast-undo" } else { "toast-show" }, does, Weight::Quiet, true);
         let button = button.label(format!("{does}: {about}")).h(CLOSE);

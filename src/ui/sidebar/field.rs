@@ -13,16 +13,16 @@ use crate::ui::kit::{self, Ui};
 pub(super) fn search_field(u: &Ui) -> El {
     let (s, p) = (u.s, u.p);
     let changed = |s: &mut AppState, tx: &mut Tx| {
-        kit::no_blank(&mut s.search);
-        let had = std::mem::replace(&mut s.search_query, s.search.text.clone());
+        kit::no_blank(&mut s.search.field);
+        let had = std::mem::replace(&mut s.search.query, s.search.field.text.clone());
         // With a space after a word it finds the same.
-        if had.trim() == s.search_query.trim() {
+        if had.trim() == s.search.query.trim() {
             return;
         }
-        s.found_row = None;
+        s.search.row = None;
         tx.scroll_to_y("nav-scroll", 0.0);
     };
-    let editing = kit::Editing::new("search", |s| &mut s.search, changed);
+    let editing = kit::Editing::new("search", |s| &mut s.search.field, changed);
     let keys = |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| match ev.key {
         _ if ev.mods.cmd || ev.mods.ctrl => false,
         Key::Down => step(s, 1, tx),
@@ -37,7 +37,7 @@ pub(super) fn search_field(u: &Ui) -> El {
         }
         _ => false,
     };
-    let mut input = text_input(&s.search, type_::BODY.lh(20.0))
+    let mut input = text_input(&s.search.field, type_::BODY.lh(20.0))
         .key("search")
         .label("Search settings")
         .single_line()
@@ -46,7 +46,7 @@ pub(super) fn search_field(u: &Ui) -> El {
         .color(p.t.text)
         .placeholder("Search", p.t.text_secondary)
         .caret(p.accent, p.accent.alpha(0.3))
-        .on_edit(|s: &mut AppState| &mut s.search)
+        .on_edit(|s: &mut AppState| &mut s.search.field)
         .on_submit(|s: &mut AppState, tx| {
             let found = s.found();
             if s.searching() {
@@ -60,12 +60,12 @@ pub(super) fn search_field(u: &Ui) -> El {
                 to_top(s, chosen.key.is_none().then_some(chosen.hub), tx);
                 // This clears the search.
                 s.go(chosen);
-                s.arriving = true;
-                s.landing = Some(Landing::on(chosen));
+                s.arrival.pressed = true;
+                s.arrival.landing = Some(Landing::on(chosen));
             } else {
                 s.clear_search();
             }
-            if s.landing.is_none() {
+            if s.arrival.landing.is_none() {
                 tx.blur();
             }
             tx.instant();
@@ -78,12 +78,12 @@ pub(super) fn search_field(u: &Ui) -> El {
     let input = editing.input(s, input, keys);
     // Hands the focus to what is opened, see `landing`.
     let handover = || el().key("handover").absolute(0.0, 0.0).a11y_hidden().focus_return(LANDING);
-    let mut field = kit::find_box(p, "search-box", Some(&s.search), input, None, clear_search)
+    let mut field = kit::find_box(p, "search-box", Some(&s.search.field), input, None, clear_search)
         .children(s.searching().then(handover));
-    if !s.search.focused && s.search_query.is_empty() {
+    if !s.search.field.focused && s.search.query.is_empty() {
         field = field.child(kit::key_cap(p, "/", "").a11y_hidden());
     }
-    let field = editing.menu(u, Some(&s.search), field);
+    let field = editing.menu(u, Some(&s.search.field), field);
     row().key("search-row").h(BAR).w_full().px(space::S2).center_y().child(field)
 }
 

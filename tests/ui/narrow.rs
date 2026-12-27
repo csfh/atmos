@@ -47,7 +47,7 @@ fn the_page_still_scrolls_down() {
     let [x, ..] = rect_of(&rt, "/page");
     rt.wheel(250.0, 300.0, -200.0);
     settle(&mut rt);
-    assert!(rt.state.scrolled.get()[0] > 100.0);
+    assert!(rt.state.scroll.at.get()[0] > 100.0);
     assert_eq!(rect_of(&rt, "/page")[0], x);
 }
 
@@ -84,7 +84,7 @@ fn what_matters_now_stays_in_sight() {
     let mut s = machine(Hub::Sound);
     on_trial(&mut s);
     let text = "it broke".to_string();
-    s.toasts.push(Toast { key: "audio.output".into(), hub: Hub::Sound, text, failed: true, until: None });
+    s.toasts.all.push(Toast { key: "audio.output".into(), hub: Hub::Sound, text, failed: true, until: None });
     let mut rt = app(s, (NARROW, 700.0));
     for by in [0.0, 80.0, 1000.0] {
         across(&mut rt, by);

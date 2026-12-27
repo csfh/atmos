@@ -11,22 +11,22 @@ fn search_opens_pages_and_settings() {
     for width in [1040.0, 600.0] {
         let mut rt = app(AppState::default(), (width, 720.0));
         press(&mut rt, if width < 760.0 { "search-open" } else { "search" });
-        assert!(rt.state.search.focused, "at {width}");
+        assert!(rt.state.search.field.focused, "at {width}");
         write(&mut rt, "blueto");
         assert!(rt.find("nav-bluetooth").is_some());
         assert!(rt.find("nav-home").is_none());
         key(&mut rt, Key::Enter);
         settle(&mut rt);
         assert_eq!(rt.state.active_hub, Hub::Bluetooth);
-        assert!(rt.state.search_query.is_empty());
+        assert!(rt.state.search.query.is_empty());
     }
 
     let mut rt = app(AppState::default(), (1040.0, 720.0));
     press(&mut rt, "search");
     write(&mut rt, "caps lock");
     press(&mut rt, "found-input-input.caps_lock");
-    assert_eq!((rt.state.active_hub, rt.state.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
-    assert_eq!(rt.state.scroll_to.as_deref(), Some("input.caps_lock"));
+    assert_eq!((rt.state.active_hub, rt.state.arrival.sought.as_deref()), (Hub::Input, Some("input.caps_lock")));
+    assert_eq!(rt.state.scroll.to.as_deref(), Some("input.caps_lock"));
     assert!(rt.find("input.caps_lock").is_some());
 }
 
@@ -230,7 +230,7 @@ fn names_are_found_as_they_are_now() {
         s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     };
     let found = |s: &mut AppState, query: &str| {
-        s.search_query = query.into();
+        s.search.query = query.into();
         s.found().iter().map(|f| f.name().to_string()).collect::<Vec<_>>()
     };
     s.metrics.put(Metric::AudioPrograms, reading(State::Ok, []));

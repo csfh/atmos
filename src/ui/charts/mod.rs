@@ -62,7 +62,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         _ => (Vec::new(), String::new()),
     };
     let top = scale(metric, unit, &lines);
-    let hovered = s.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
+    let hovered = s.charts.hovered.filter(|(of, _)| *of == metric).map(|(_, x)| x);
     let latest = |name: &str| match now.values.get(name) {
         Some(Value::Number(v)) => Some(*v),
         _ => None,
@@ -105,7 +105,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let reading = history.is_none() && !s.alone();
     let mut plot = el().key(key.clone()).w_full().h(HEIGHT).radius(p.corner(3.0)).clip_rounded(p.corner(3.0));
     // What marks a time is where the pointer is, and doesn't glide after it.
-    if s.hovered.is_some() {
+    if s.charts.hovered.is_some() {
         plot = plot.instant_changes();
     }
     if reading {
@@ -131,7 +131,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         let width = u.cx.layout_with(&key, |r| r[2]).unwrap_or(W).max(1.0);
         if let Some(x) = hovered.filter(|_| s.overlay.is_none()) {
             let pointed = Pointed::at(history, &lines, x);
-            if s.by_keys {
+            if s.charts.by_keys {
                 spoken = Some(pointed.said(history, &lines, label, metric));
             }
             let cross = format!("{key} cross");
@@ -179,12 +179,12 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         }
         plot = plot
             .on_pointer_move_local(move |s: &mut AppState, at: PointerEvent, _: &mut Tx| {
-                s.hovered = Some((metric, (at.x / width).clamp(0.0, 1.0)));
-                s.by_keys = false;
+                s.charts.hovered = Some((metric, (at.x / width).clamp(0.0, 1.0)));
+                s.charts.by_keys = false;
             })
             .on_hover_change(move |s: &mut AppState, inside, _| {
-                if !inside && !s.by_keys && s.hovered.is_some_and(|(of, _)| of == metric) {
-                    s.hovered = None;
+                if !inside && !s.charts.by_keys && s.charts.hovered.is_some_and(|(of, _)| of == metric) {
+                    s.charts.hovered = None;
                 }
             });
     }
@@ -268,7 +268,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
             }
         })
         .focusable(true)
-        .focus_selected(s.charted == Some(metric))
+        .focus_selected(s.charts.last == Some(metric))
         .ringed(p, &format!("{key} card"))
         .on_key(move |s: &mut AppState, ev: &KeyEvent, _: &mut Tx| read_on(s, metric, ev))
         // Only heard, as the card is only seen.

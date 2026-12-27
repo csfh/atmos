@@ -141,27 +141,27 @@ impl AppState {
             return;
         }
         let value = Value::Text(value.into());
-        if let Some(picked) = self.picked.as_mut().filter(|picked| picked.metric == metric) {
+        if let Some(picked) = self.hand.picked.as_mut().filter(|picked| picked.metric == metric) {
             picked.until = None;
             self.metrics.ahead = Some((metric, value));
             return;
         }
         self.settle_nudge();
         self.metrics.set(metric, value);
-        self.picked = Some(Picked { metric, until: None });
+        self.hand.picked = Some(Picked { metric, until: None });
     }
 
     /// Moves a slider by a key. The first step is set at once. Those that follow it closely, as from
     /// a key that is held down, are set together when they end: each can take the machine a moment.
     pub fn nudge(&mut self, lever: &Lever, to: f64) {
-        match &mut self.nudged {
+        match &mut self.hand.nudged {
             Some(nudged) if nudged.lever == *lever => {
                 (nudged.set, nudged.to, nudged.until) = (nudged.set && nudged.to == to, to, None);
             }
             _ => {
                 self.settle_nudge();
                 self.set_level(lever, to);
-                self.nudged = Some(Nudged { lever: lever.clone(), to, set: true, until: None });
+                self.hand.nudged = Some(Nudged { lever: lever.clone(), to, set: true, until: None });
             }
         }
     }
@@ -185,21 +185,21 @@ impl AppState {
 
     /// Sets what the keys left to be set.
     pub fn settle_nudge(&mut self) {
-        if self.picked.take().is_some()
+        if self.hand.picked.take().is_some()
             && let Some((metric, value)) = self.metrics.ahead.take()
             && self.metrics.value(metric) != Some(&value)
         {
             self.metrics.set(metric, value);
         }
-        if let Some(Nudged { lever, to, set: false, .. }) = self.nudged.take() {
+        if let Some(Nudged { lever, to, set: false, .. }) = self.hand.nudged.take() {
             self.set_level(&lever, to);
         }
     }
 
     /// Where a slider is while it is moved, before that is set.
     pub fn moved(&self, lever: &Lever) -> Option<f64> {
-        let nudged = self.nudged.as_ref().map(|n| (&n.lever, n.to));
-        let dragged = self.drag.as_ref().map(|(of, to)| (of, *to));
+        let nudged = self.hand.nudged.as_ref().map(|n| (&n.lever, n.to));
+        let dragged = self.hand.drag.as_ref().map(|(of, to)| (of, *to));
         dragged.or(nudged).filter(|(of, _)| *of == lever).map(|(_, to)| to)
     }
 

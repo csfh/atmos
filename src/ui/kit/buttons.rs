@@ -82,7 +82,7 @@ impl Pressed for El {
             move |s: &mut AppState, ev: &KeyEvent, tx| {
                 let enter = ev.key == Key::Enter && ev.mods == Mods::default();
                 // Held down, it presses once.
-                if enter && !tx.key_repeat() && s.landed.is_none() {
+                if enter && !tx.key_repeat() && s.arrival.landed.is_none() {
                     by_enter(s, tx);
                 }
                 enter
@@ -97,7 +97,7 @@ impl Pressed for El {
             move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
                 let presses = ev.key == Key::Enter || matches!(&ev.key, Key::Text(typed) if typed == " ");
                 let presses = presses && ev.mods == Mods::default();
-                if presses && !tx.key_repeat() && s.landed.is_none() {
+                if presses && !tx.key_repeat() && s.arrival.landed.is_none() {
                     by_key(s, true, tx);
                 }
                 presses
@@ -164,12 +164,12 @@ pub fn rest(p: Paint, list: &str, count: usize, what: &str, rest: Rest) -> El {
             let to = next.clone();
             let label = format!("Show all {count}{what}");
             button(p, &more, &label, Weight::Quiet, true).focus_return(next).pressed_by(move |s, by_key, tx| {
-                s.shown.insert(of.clone(), usize::MAX);
+                s.long.shown.insert(of.clone(), usize::MAX);
                 // At once, or the rows would be there before their card has the room.
                 tx.instant();
                 // Nothing moves from under a pointer.
                 if by_key {
-                    s.scroll_to = Some(to.clone());
+                    s.scroll.to = Some(to.clone());
                 }
             })
         }
@@ -177,7 +177,7 @@ pub fn rest(p: Paint, list: &str, count: usize, what: &str, rest: Rest) -> El {
             let key = safe(&format!("{list} fewer"));
             let button = button(p, &key, &format!("Show fewer{what}"), Weight::Quiet, true);
             button.focus_return(more).pressed_by(move |s, _, tx| {
-                s.shown.remove(&of);
+                s.long.shown.remove(&of);
                 // At once, or what goes would fade out over what stays.
                 tx.instant();
                 // The list goes from above it.

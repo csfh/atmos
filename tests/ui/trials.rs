@@ -328,12 +328,12 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
     // And a message in the corner: to the next one, and then to the page.
     let toast = |key: &str| Toast { key: key.into(), hub: Hub::Sound, text: "No".into(), failed: true, until: None };
     let mut s = machine(Hub::Windows);
-    s.toasts = vec![toast("audio.volume"), toast("audio.mute")];
+    s.toasts.all = vec![toast("audio.volume"), toast("audio.mute")];
     let mut rt = app(s, (1040.0, 900.0));
     tab_to(&mut rt, "toast-close");
     for left in [1, 0] {
         key(&mut rt, Key::Text(" ".into()));
-        assert_eq!(rt.state.toasts.len(), left);
+        assert_eq!(rt.state.toasts.all.len(), left);
         let path = at(&rt).expect("nothing has the focus");
         assert_eq!(path.contains("/toast-"), left > 0, "{path}");
         assert!(left > 0 || on_page(&rt), "{path}");

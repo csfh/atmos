@@ -32,7 +32,7 @@ use atmos::{AppState, Hub, view};
 
 fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
     // The pointer comes from the corner to where a test first moves it.
-    state.pointer_at.get_or_insert((0.0, 0.0));
+    state.still.pointer_at.get_or_insert((0.0, 0.0));
     let mut rt = Runtime::new(state, view, size, Env::new(true, 1.0));
     settle(&mut rt);
     rt

@@ -12,18 +12,18 @@ use crate::state::visits::Added;
 impl AppState {
     /// Once it is known what a settings file would change, asks whether to do so. Says whether anything changed.
     pub fn settle_check(&mut self) -> bool {
-        let Some(call) = &self.checking else { return false };
+        let Some(call) = &self.form.checking else { return false };
         let key = call.key();
         let differs = match self.metrics.work(&key) {
             Some(Work::Busy) => return false,
             Some(Work::Done(differs)) => differs.clone(),
             // Its row or its dialog tells why.
             _ => {
-                self.checking = None;
+                self.form.checking = None;
                 return false;
             }
         };
-        let Some(call) = self.checking.take() else { return false };
+        let Some(call) = self.form.checking.take() else { return false };
         if differs.is_empty() {
             self.metrics.finish(&key, "Nothing in this file would change your settings.");
             return true;
@@ -82,15 +82,15 @@ impl AppState {
             Some(Work::Failed(reason)) => {
                 let about = dialog.fields.iter().find(|field| self.is_about(reason, field));
                 // Whoever is in a field already, as in the password that was wrong, stays there.
-                let is_in = |field: &&Field| self.fields.get(&field.key()).is_some_and(|edit| edit.focused);
+                let is_in = |field: &&Field| self.form.fields.get(&field.key()).is_some_and(|edit| edit.focused);
                 let to = about.or(dialog.fields.iter().find(is_in)).or(dialog.fields.first()).map(Field::key);
                 let step = Step::Refused(reason.clone(), about.map(|field| field.name));
                 let all: Vec<_> = dialog.fields.iter().map(Field::key).collect();
                 if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
                     dialog.step = step;
                 }
-                self.sent.clear();
-                self.scroll_to = Some("problem".into());
+                self.form.sent.clear();
+                self.scroll.to = Some("problem".into());
                 for key in all {
                     let focused = Some(&key) == to.as_ref();
                     self.field(&key).focused = focused;
@@ -101,12 +101,12 @@ impl AppState {
                 if let Some(Overlay::Dialog(dialog)) = &mut self.overlay {
                     dialog.step = Step::Asking;
                 }
-                self.sent.clear();
+                self.form.sent.clear();
             }
             Some(Work::Done(_) | Work::Partly(_)) => {
                 let added = self.adds(dialog);
                 self.dismiss();
-                self.added = added;
+                self.arrival.added = added;
             }
         }
         true
@@ -129,7 +129,7 @@ impl AppState {
             Action::NotificationsAddReminder => "message",
             _ => "name",
         };
-        let had = (call.action == Action::NotificationsAddReminder).then(|| self.reminded.clone());
+        let had = (call.action == Action::NotificationsAddReminder).then(|| self.form.reminded.clone());
         let field = dialog.fields.iter().find(|field| field.name == titled)?;
         let name = self.typed(&field.key()).trim().to_string();
         let keys = dialog.fields.iter().find(|field| field.name == "keys").map(|field| self.typed(&field.key()));
@@ -138,6 +138,6 @@ impl AppState {
             _ => pages::combination(typed),
         });
         let (list, by) = (format!("list {}", table.name()), call.key());
-        Some(Added { list, name, key, had, by, new: self.replaces.is_none(), until: None })
+        Some(Added { list, name, key, had, by, new: self.form.replaces.is_none(), until: None })
     }
 }

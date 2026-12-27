@@ -18,25 +18,25 @@ fn a_right_click_in_a_field_offers_what_the_keys_do() {
         right_click(&mut rt, "search");
         assert_eq!(offered(&rt).len(), 4);
         assert_eq!(can(&rt), ["Paste", "Select all"], "nothing is selected");
-        assert!(rt.state.search.focused, "the field keeps the keyboard");
+        assert!(rt.state.search.field.focused, "the field keeps the keyboard");
 
         press(&mut rt, "edit-all");
-        assert!(rt.state.editing.is_none() && rt.state.search.focused);
-        assert_eq!(rt.state.search.selected(), "night light");
+        assert!(rt.state.menu.editing.is_none() && rt.state.search.field.focused);
+        assert_eq!(rt.state.search.field.selected(), "night light");
         right_click(&mut rt, "search");
         assert_eq!(can(&rt), ["Cut", "Copy", "Paste"], "all is selected");
         press(&mut rt, "edit-copy");
-        assert_eq!((held(&clipboard).as_str(), rt.state.search.text.as_str()), ("night light", "night light"));
+        assert_eq!((held(&clipboard).as_str(), rt.state.search.field.text.as_str()), ("night light", "night light"));
 
         right_click(&mut rt, "search");
         press(&mut rt, "edit-cut");
-        assert_eq!((held(&clipboard).as_str(), rt.state.search.text.as_str()), ("night light", ""));
-        assert!(rt.state.search_query.is_empty(), "the search follows");
+        assert_eq!((held(&clipboard).as_str(), rt.state.search.field.text.as_str()), ("night light", ""));
+        assert!(rt.state.search.query.is_empty(), "the search follows");
 
         clipboard.set_text("wallpaper");
         right_click(&mut rt, "search");
         press(&mut rt, "edit-paste");
-        assert_eq!((rt.state.search.text.as_str(), rt.state.search_query.as_str()), ("wallpaper", "wallpaper"));
+        assert_eq!((rt.state.search.field.text.as_str(), rt.state.search.query.as_str()), ("wallpaper", "wallpaper"));
     }
 }
 
@@ -49,7 +49,7 @@ fn the_menu_of_a_field_is_worked_from_the_keyboard() {
     let open = |rt: &mut Runtime<AppState>| {
         rt.key(KeyEvent { key: Key::ContextMenu, mods: Mods::default() });
         settle(rt);
-        assert!(rt.state.editing.is_some());
+        assert!(rt.state.menu.editing.is_some());
     };
     open(&mut rt);
     let menu = rect_of(&rt, "/edit-menu");
@@ -60,23 +60,23 @@ fn the_menu_of_a_field_is_worked_from_the_keyboard() {
     }
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert!(rt.state.editing.is_none());
-    assert_eq!((rt.state.active_hub, rt.state.search.selected()), (Hub::Home, "sound"));
+    assert!(rt.state.menu.editing.is_none());
+    assert_eq!((rt.state.active_hub, rt.state.search.field.selected()), (Hub::Home, "sound"));
     open(&mut rt);
     key(&mut rt, Key::Down);
     key(&mut rt, Key::Enter);
     settle(&mut rt);
-    assert_eq!((held(&clipboard).as_str(), rt.state.search.text.as_str()), ("sound", ""));
+    assert_eq!((held(&clipboard).as_str(), rt.state.search.field.text.as_str()), ("sound", ""));
 
     // Escape closes the menu alone, and typing goes on in the field.
     write(&mut rt, "wall");
     open(&mut rt);
     key(&mut rt, Key::Escape);
     settle(&mut rt);
-    assert_eq!((rt.state.editing.is_some(), rt.state.search.text.as_str()), (false, "wall"));
+    assert_eq!((rt.state.menu.editing.is_some(), rt.state.search.field.text.as_str()), (false, "wall"));
     open(&mut rt);
     write(&mut rt, "p");
-    assert_eq!((rt.state.editing.is_some(), rt.state.search.text.as_str()), (false, "wallp"));
+    assert_eq!((rt.state.menu.editing.is_some(), rt.state.search.field.text.as_str()), (false, "wallp"));
 }
 
 /// It lies over the dialog, which stays open when the menu is closed beside it.
@@ -100,7 +100,7 @@ fn a_password_can_be_pasted_but_not_copied() {
     rt.pointer_down(10.0, 890.0);
     rt.pointer_up(10.0, 890.0);
     settle(&mut rt);
-    assert!(rt.state.editing.is_none());
+    assert!(rt.state.menu.editing.is_none());
     assert!(matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
 
     // With its field the menu is gone, and doesn't come back with the next.
@@ -108,7 +108,7 @@ fn a_password_can_be_pasted_but_not_copied() {
     rt.state.dismiss();
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.state.editing.is_none() && rt.find("edit-menu").is_none());
+    assert!(rt.state.menu.editing.is_none() && rt.find("edit-menu").is_none());
 }
 
 /// Those of a list and of a menu are fields like any other.

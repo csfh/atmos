@@ -199,7 +199,7 @@ fn a_window_from_before_an_update_can_be_reopened() {
         press(&mut rt, from);
         settle(&mut rt);
         // This program was not replaced, so there is nothing to start.
-        let told = &rt.state.toasts[0].text;
+        let told = &rt.state.toasts.all[0].text;
         assert!(told.starts_with("Atmos couldn't be reopened: the new version was not found."), "{told}");
         assert!(rt.state.overlay.is_none() && !rt.state.metrics.retrying(), "{from}");
     }

@@ -156,7 +156,7 @@ fn a_shortcut_is_added_changed_and_removed() {
     rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);
-    assert!(rt.state.fields["dialog-keys"].focused);
+    assert!(rt.state.form.fields["dialog-keys"].focused);
     let told = |text: &String| text.contains("in use already: Close window");
     assert!(texts(&rt).iter().any(told), "{:?}", texts(&rt));
 }

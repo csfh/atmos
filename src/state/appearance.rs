@@ -4,6 +4,19 @@ use super::AppState;
 use crate::metrics::{AppearanceColorsRow, Metric};
 use crate::theme::Palette;
 
+/// What is on the page of the themes and the wallpapers.
+#[derive(Default)]
+pub struct Look {
+    /// The theme whose card is first, once another was picked. The cards stay where they are
+    /// until the page is left.
+    pub first_theme: Option<String>,
+    /// Whether only the dark themes show, or only the light ones. Without it all do.
+    pub dark_themes: Option<bool>,
+    /// The wallpapers that were in use while the page is open, the latest to come first. They stay
+    /// in sight, to go back to.
+    pub used_wallpapers: Vec<String>,
+}
+
 impl AppState {
     /// How much larger than usual to draw everything, to go with the text size of the desktop.
     pub fn zoom(&self) -> f32 {

@@ -34,7 +34,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let fits = room.map_or(1.0, |(w, h)| (w / LEAST.0).min(h / LEAST.1).max(1.0));
     let zoom = s.zoom().min(fits);
     let mut p = Paint::new(s.palette(), high, cx.env().scale * zoom).rounded(s.rounding());
-    p.ringed = match (&s.ringed, &s.overlay) {
+    p.ringed = match (&s.arrival.ringed, &s.overlay) {
         // What a dialog or a menu was opened with gets the focus back from it. Meanwhile a dialog that only
         // asks has it on its first button, and fields and options show that by themselves.
         (Some(_), Some(Overlay::Menu(_))) => None,
@@ -48,9 +48,9 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     };
     // Searching needs the full sidebar. Where it is folded it opens over the page for as long as it
     // is in use: beside the page it would leave it no room, and lay it out again.
-    let searching = s.search_open || !s.search_query.is_empty();
+    let searching = s.search.open || !s.search.query.is_empty();
     let width = room.map_or(f32::MAX, |(w, _)| w / zoom);
-    s.roomy.set(width >= FOLD);
+    s.sidebar.narrow.set(width < FOLD);
     // How much of it is out of sight.
     let hidden = room.map_or(0.0, |_| (LEAST.0 - width).max(0.0));
     let folded = width < FOLD || s.views.folded;
@@ -103,7 +103,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             sidebar(&u, if folded { RAIL } else { SIDEBAR })
         })
         .child(el().key("sidebar-edge").w(p.hair).h_full().fill(p.t.separator).a11y_hidden())
-        .child(s.across.holds(content, beside, (hidden > 0.0).then_some(LEAST.0 - beside)));
+        .child(s.scroll.across.holds(content, beside, (hidden > 0.0).then_some(LEAST.0 - beside)));
     let opened = over.then(|| {
         let away = kit::scrim("search-scrim", Color::TRANSPARENT).on_press(AppState::clear_search);
         let bar = sidebar(&u, OVER.min(width.max(SIDEBAR))).absolute(0.0, 0.0).border(p.hair, p.t.separator);
@@ -113,7 +113,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let zoomed = el()
         .key("atmos-window")
         .child(window)
-        .children((hidden > 0.0).then(|| s.across.bar(p)))
+        .children((hidden > 0.0).then(|| s.scroll.across.bar(p)))
         .children(opened.into_iter().flatten())
         .children(u.layer.into_inner())
         .children(point)
@@ -122,7 +122,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // A window that changes its size is at once as it is then. Faded, the sidebar and the folded one would
     // be seen through each other.
     s.room.set(room);
-    s.page.set(room.map(|_| u.page));
+    s.scroll.width.set(room.map(|_| u.page));
     let resized = s.room_before.is_some_and(|before| Some(before) != room);
     let zoomed = if resized { zoomed.instant_changes() } else { zoomed };
     // Laid out in a window as much smaller as everything is then drawn larger, about the middle.
@@ -141,17 +141,17 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     // The pointer takes over from the keyboard, as in menus.
     let taken_over = |s: &mut AppState, at: PointerEvent, _: &mut Tx| {
         s.stir((at.window_x, at.window_y));
-        s.ringed = None;
-        s.toasts_reached = false;
-        s.reached = None;
+        s.arrival.ringed = None;
+        s.toasts.reached = false;
+        s.still.reached = None;
         s.hold_rows();
         s.close_reading();
     };
-    let root = if s.by_keys || s.toasts_reached || s.reached.is_some() || s.ringed.is_some() {
+    let root = if s.charts.by_keys || s.toasts.reached || s.still.reached.is_some() || s.arrival.ringed.is_some() {
         root.on_pointer_move_local(taken_over)
     } else {
         root.on_pointer_move_local(|s: &mut AppState, at: PointerEvent, tx: &mut Tx| {
-            let first = s.stirred.get().is_none();
+            let first = s.still.stirred.get().is_none();
             if s.stir((at.window_x, at.window_y)) && first {
                 s.hold_rows();
             }

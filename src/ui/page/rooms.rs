@@ -56,7 +56,7 @@ pub(super) fn room(s: &AppState, list: &List) -> Room {
     const HAIR: f32 = 1.0;
     // Those that take measuring are as high as two lines, or a little higher.
     let high = |entry: &&Entry| match entry.explains && !entry.heads {
-        true => explained(s.page.get().unwrap_or(super::PAGE), entry),
+        true => explained(s.scroll.width.get().unwrap_or(super::PAGE), entry),
         false => height(entry, HAIR).unwrap_or(TALL_ROW),
     };
     let mut heights: Vec<f32> = all[..shown].iter().map(high).collect();

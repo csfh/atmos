@@ -38,7 +38,7 @@ pub const WIDE: f32 = 1104.0;
 /// Keyed by hub, so each one opens at its top.
 pub fn page(u: &Ui) -> El {
     let hub = u.s.active_hub;
-    u.s.looked_at.replace(looked_at(u));
+    u.s.long.looked_at.replace(looked_at(u));
     let sections = pages::of(hub).iter().enumerate().filter_map(|(i, s)| section(u, i, s));
     let body =
         col().key(format!("hub-{}", hub.slug())).w_full().gap(space::S6).child(header(u, hub)).children(sections);
@@ -56,7 +56,8 @@ pub fn page(u: &Ui) -> El {
         // What comes and goes above doesn't move what is read. For what is pressed, see `steady_page`.
         .scroll_anchor()
         .on_scroll_offset({
-            let (scrolled, height, stirred) = (u.s.scrolled.clone(), u.s.page_height.clone(), u.s.stirred.clone());
+            let (scrolled, height, stirred) =
+                (u.s.scroll.at.clone(), u.s.scroll.height.clone(), u.s.still.stirred.clone());
             move |at| {
                 let [had, end] = scrolled.replace([at.offset[1], at.max[1]]);
                 // Another page, or one that has grown, isn't scrolled by anybody.

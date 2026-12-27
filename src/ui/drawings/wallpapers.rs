@@ -78,8 +78,8 @@ pub(super) fn wallpapers(u: &Ui) -> El {
     let count = all.len();
     let card_key = |w: &AppearanceWallpapersRow| format!("wallpaper-{}", safe(&w.file));
     let every: Vec<_> = all.iter().map(card_key).collect();
-    if !s.shown.contains_key("wallpapers") && count > WALLPAPERS {
-        let mut used: Vec<_> = s.used_wallpapers.iter().map(String::as_str).collect();
+    if !s.long.shown.contains_key("wallpapers") && count > WALLPAPERS {
+        let mut used: Vec<_> = s.look.used_wallpapers.iter().map(String::as_str).collect();
         if !used.contains(&now) {
             used.insert(0, now);
             used.truncate(WALLPAPERS);

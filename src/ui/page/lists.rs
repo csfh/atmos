@@ -98,20 +98,20 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         });
         let count = (!query.is_empty()).then(|| format!("{hits} of {}", every.len()));
         let clear = move |s: &mut AppState| s.empty_field(&clear);
-        let idle = s.typed(key).is_empty() && !s.fields.get(key).is_some_and(|edit| edit.focused);
-        let next = s.looked_at.borrow().as_deref() == Some(key);
+        let idle = s.typed(key).is_empty() && !s.form.fields.get(key).is_some_and(|edit| edit.focused);
+        let next = s.long.looked_at.borrow().as_deref() == Some(key);
         let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
-        let mut find = find_box(p, &format!("{}-box", safe(key)), s.fields.get(key), input, count, clear.clone());
+        let mut find = find_box(p, &format!("{}-box", safe(key)), s.form.fields.get(key), input, count, clear.clone());
         if next && idle {
             let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
             find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
         }
-        let find = editing.menu(u, s.fields.get(key), find);
+        let find = editing.menu(u, s.form.fields.get(key), find);
         // Who looks for keys mostly wants to know whether they are free.
         let keys = pages::combination(s.typed(key)).filter(|_| list.table() == Some(Metric::KeysShortcuts));
         let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| unused(&keys));
         // Only as it is typed: a list of processes changes all the time.
-        let typing = s.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
+        let typing = s.form.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
         let said = match hits {
             _ if !typing => String::new(),
             0 => none.clone(),
@@ -143,7 +143,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             out.push(note_row(p, "no match", &none).py(space::S2).gap(space::S3).center_y().child(again));
         }
     }
-    let shown = s.shown.get(key).copied().unwrap_or(FIRST);
+    let shown = s.long.shown.get(key).copied().unwrap_or(FIRST);
     // One or two more aren't worth a button.
     let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
     // Of all, so that nothing moves sideways while searching.
@@ -163,7 +163,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let rest = if shown < found.len() {
         Some(Rest::More(heir(s, key, &found[..shown], &found[shown..])))
     } else {
-        (s.shown.contains_key(key) && found.len() > FIRST + 2).then_some(Rest::Fewer)
+        (s.long.shown.contains_key(key) && found.len() > FIRST + 2).then_some(Rest::Fewer)
     };
     // "Show all 209 system services", from "Search system services".
     let searched = list.find.unwrap_or_default().trim_start_matches("Search ").trim_start_matches("your ");

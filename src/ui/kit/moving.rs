@@ -26,7 +26,7 @@ impl Moving {
     pub fn of(u: &Ui, keys: Vec<String>, placed: impl Fn(&mut AppState, usize, usize) + 'static) -> Moving {
         let height = |key: &String| u.cx.layout_size(key).map_or(TALL_ROW, |[_, h]| h) + u.p.hair;
         let heights: Vec<f32> = if keys.len() > 1 { keys.iter().map(height).collect() } else { Vec::new() };
-        let held = u.s.carried.as_ref().filter(|_| !heights.is_empty());
+        let held = u.s.hand.carried.as_ref().filter(|_| !heights.is_empty());
         let held = held.and_then(|held| Some((keys.iter().position(|key| *key == held.key)?, held.by())));
         let held = held.map(|(at, by)| (at, carried(&heights, at, by)));
         let lines = held.as_ref().map(|(at, (to, _))| lines(&heights, *at, *to)).unwrap_or_default();
@@ -59,17 +59,17 @@ impl Moving {
         icon.cursor(hand).on_drag(move |s: &mut AppState, d: &mut Drag, tx: &mut Tx| match d.phase {
             Phase::Down => {}
             Phase::Move => {
-                if s.carried.is_some() || d.dy.abs() > DRAG {
-                    let from = s.scrolled.get()[0];
-                    let held = s.carried.get_or_insert_with(|| Carried { scrolled: [from; 2], ..lifted.clone() });
+                if s.hand.carried.is_some() || d.dy.abs() > DRAG {
+                    let from = s.scroll.at.get()[0];
+                    let held = s.hand.carried.get_or_insert_with(|| Carried { scrolled: [from; 2], ..lifted.clone() });
                     held.dy = d.dy / zoom;
                     // The others step aside. This one is where the pointer is.
                     tx.animated();
                 }
             }
             Phase::Up => {
-                let Some(held) = s.carried.take() else { return };
-                s.dropped = true;
+                let Some(held) = s.hand.carried.take() else { return };
+                s.hand.dropped = true;
                 if !d.cancelled() {
                     placed(s, at, carried(&heights, at, held.by()).0);
                 }

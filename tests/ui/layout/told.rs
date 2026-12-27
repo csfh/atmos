@@ -234,7 +234,7 @@ fn services_of_one_name_are_told_apart() {
             })
             .collect();
         s.metrics.put(table, read);
-        s.shown.insert(format!("list {}", table.name()), usize::MAX);
+        s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
     }
     let mut rt = app(s, (1040.0, 8000.0));
     let mut names = std::collections::BTreeSet::new();

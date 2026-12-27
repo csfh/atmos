@@ -23,14 +23,14 @@ impl AppState {
     /// [`AppState::settle_check`].
     pub(super) fn run_on_file(&mut self, call: &Call) {
         if call.action == Action::OmafileUse && call.args.contains(&("check", true.into())) {
-            self.checking = Some(call.clone());
+            self.form.checking = Some(call.clone());
         }
         self.run(call);
     }
 
     /// Asks for another folder with the desktop's own dialog. Without one it is typed.
     pub fn choose_folder(&mut self, metric: Metric, label: &str, tx: &mut Tx) {
-        if std::mem::replace(&mut self.choosing, true) {
+        if std::mem::replace(&mut self.form.choosing, true) {
             return;
         }
         let now = self.metrics.text(metric).unwrap_or_default().to_string();
@@ -39,7 +39,7 @@ impl AppState {
         let options = FileDialogOptions { title: label.into(), directory: near, ..FileDialogOptions::default() };
         let label = label.to_string();
         tx.open_folder(options, move |s: &mut AppState, chosen, _: &mut Tx| {
-            s.choosing = false;
+            s.form.choosing = false;
             match chosen {
                 Ok(Some(folder)) => match folder.to_str() {
                     Some(folder) if s.metrics.text(metric) == Some(folder) => {}
@@ -55,13 +55,13 @@ impl AppState {
     /// Asks for a file with the desktop's own dialog, then runs `call` on it. Without one its path is
     /// typed.
     pub fn with_file(&mut self, title: &str, asks: Asks, call: Call, tx: &mut Tx) {
-        if std::mem::replace(&mut self.choosing, true) {
+        if std::mem::replace(&mut self.form.choosing, true) {
             return;
         }
         let mut options = FileDialogOptions { title: title.into(), ..FileDialogOptions::default() };
         let title = title.to_string();
         let answer = move |s: &mut AppState, chosen: rune::FileDialogResult, _: &mut Tx| {
-            s.choosing = false;
+            s.form.choosing = false;
             match chosen {
                 Ok(Some(path)) => match path.to_str() {
                     Some(path) => s.run_on_file(&on_file(call.clone().with("file", path))),

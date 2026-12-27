@@ -59,8 +59,7 @@ pub struct Added {
 impl Added {
     /// What `by` adds to the list of a table, under this name.
     pub fn to(table: Metric, name: String, by: &Call) -> Added {
-        let list = format!("list {}", table.name());
-        Added { list, name, key: None, had: None, by: by.key(), new: true, until: None }
+        Added { list: pages::list_key(table), name, key: None, had: None, by: by.key(), new: true, until: None }
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::HEIGHT;
 use super::lines::Line;
-use crate::metrics::{Metric, Unit};
+use crate::metrics::Unit;
 
 /// How far below the top of a plot a value is drawn.
 pub(super) fn height_of(value: f64, top: f64) -> f32 {
@@ -43,7 +43,7 @@ pub(super) fn round_up(unit: Unit, value: f64) -> f64 {
 }
 
 /// The value at the top of a chart. Shares go to 100, so that half full looks half full.
-pub(super) fn scale(metric: Metric, unit: Unit, lines: &[Line]) -> f64 {
+pub(super) fn scale(unit: Unit, lines: &[Line]) -> f64 {
     if unit == Unit::Percent {
         return 100.0;
     }
@@ -54,7 +54,6 @@ pub(super) fn scale(metric: Metric, unit: Unit, lines: &[Line]) -> f64 {
         Unit::Celsius => 60.0,
         Unit::Rpm => 1000.0,
         Unit::Watts => 20.0,
-        _ if metric == Metric::SystemLoad => 1.0,
         _ => 1.0,
     };
     round_up(unit, (peak * 1.05).max(floor))

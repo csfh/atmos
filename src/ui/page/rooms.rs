@@ -38,6 +38,11 @@ pub fn lists(hub: Hub) -> impl Iterator<Item = (String, Metric, Measure)> {
 /// How many rows of a list show before "Show more".
 pub(super) const FIRST: usize = 20;
 
+/// How many of so many rows show where `most` do at first. One or two more aren't worth a button.
+pub(super) fn shown_of(all: usize, most: usize) -> usize {
+    if all <= most.saturating_add(2) { all } else { most }
+}
+
 /// The room a list takes with nothing searched for and nothing more shown.
 pub(super) fn room(s: &AppState, list: &List) -> Room {
     let all = list.entries(s);
@@ -46,7 +51,7 @@ pub(super) fn room(s: &AppState, list: &List) -> Room {
     }
     let searched = list.find.is_some() && all.len() > pages::SEARCHED;
     let all = pages::gathered(all.iter().collect());
-    let shown = if all.len() <= FIRST + 2 { all.len() } else { FIRST };
+    let shown = shown_of(all.len(), FIRST);
     /// The line between two rows of an entry. It is thinner on some screens, which matters little.
     const HAIR: f32 = 1.0;
     // Those that take measuring are as high as two lines, or a little higher.

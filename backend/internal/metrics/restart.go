@@ -18,11 +18,11 @@ func restartNeeded(h *Host) (string, error) {
 	case err != nil:
 		return "No", err
 	case !h.Exists("/usr/lib/modules/" + kernel):
-		return "Yes, the kernel was updated", nil
+		return "Kernel updated", nil
 	case asked(h):
-		return "Yes, Omarchy asks for it", nil
+		return "Omarchy asks for it", nil
 	case strings.HasSuffix(runs(h, h.HyprlandProcess()), " (deleted)"):
-		return "Yes, Hyprland was updated", nil
+		return "Hyprland updated", nil
 	}
 	return "No", nil
 }

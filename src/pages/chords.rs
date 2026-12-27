@@ -4,6 +4,17 @@ use rune::tok::space;
 
 use crate::phrases::raised;
 use crate::theme::type_;
+
+/// The shortcuts of the window itself that are also told beside what they do.
+pub mod own {
+    pub const BACK: &str = "Alt + Left";
+    pub const FORWARD: &str = "Alt + Right";
+    pub const SIDEBAR: &str = "Ctrl + B";
+    pub const FAVORITE: &str = "Ctrl + D";
+    pub const UNDO: &str = "Ctrl + Z";
+    pub const REDO: &str = "Ctrl + Shift + Z";
+}
+
 /// The keys that a search asks for, by the names they have here.
 pub struct Chord(Vec<String>);
 

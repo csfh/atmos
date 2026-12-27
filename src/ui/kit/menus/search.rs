@@ -11,11 +11,11 @@ use crate::metrics::Offered;
 use crate::phrases::no_match;
 use crate::state::AppState;
 use crate::theme::type_;
-use crate::ui::kit::Ui;
 use crate::ui::kit::editing::Editing;
 use crate::ui::kit::fields::{field, glass, no_blank};
 use crate::ui::kit::rows::note_row;
 use crate::ui::kit::words::heard;
+use crate::ui::kit::{PAGE_ROWS, Ui};
 
 /// With more options than this a menu can be searched.
 pub(super) const SEARCHED: usize = 12;
@@ -46,8 +46,6 @@ pub(super) fn search_menu(
     list: El,
     pick: impl Fn(&mut AppState, &str) + Clone + 'static,
 ) -> El {
-    /// How many options Page Up and Page Down pass.
-    const PAGE: isize = 9;
     let p = u.p;
     let pictures = has_icons(key, options);
     let query = u.s.typed(MENU_FIND).trim().to_lowercase();
@@ -73,8 +71,8 @@ pub(super) fn search_menu(
                 _ if ev.mods.cmd || ev.mods.ctrl => return false,
                 Key::Down => 1,
                 Key::Up => -1,
-                Key::PageDown => PAGE,
-                Key::PageUp => -PAGE,
+                Key::PageDown => PAGE_ROWS,
+                Key::PageUp => -PAGE_ROWS,
                 Key::Home if !ev.mods.shift => isize::MIN,
                 Key::End if !ev.mods.shift => isize::MAX,
                 _ => return false,

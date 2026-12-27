@@ -210,8 +210,8 @@ fn a_search_can_be_taken_back() {
         let [x, _, w, _] = rect_of(&rt, of);
         x + w
     };
-    assert!((end("clear-search/label") - (end("no match") - atmos::ui::kit::ROW_PAD)).abs() < 1.0);
-    press(&mut rt, "clear-search");
+    assert!((end("list environment.variables-clear/label") - (end("no match") - atmos::ui::kit::ROW_PAD)).abs() < 1.0);
+    press(&mut rt, "list environment.variables-clear");
     assert_eq!(typed(&rt), (String::new(), true));
 
     // What is found once the field is left is no news.

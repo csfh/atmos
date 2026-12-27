@@ -1,6 +1,5 @@
 //! The services of systemd.
 
-use super::overview::CLOSES_ALL;
 use super::{described, joined};
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
 use crate::pages::{Button, Detail, Entry};
@@ -29,54 +28,6 @@ pub(super) fn doing(state: &str) -> String {
     }
 }
 
-/// Those that show the login screen.
-const LOGIN: &[&str] = &["greetd.", "sddm.", "gdm.", "lightdm.", "ly."];
-
-fn is(name: &str, all: &[&str]) -> bool {
-    all.iter().any(|begins| name.starts_with(begins))
-}
-
-/// What programs talk to each other through.
-pub(super) const NEEDED: &str =
-    "Most programs need this service, and may not work again until you restart the machine.";
-
-/// What else ends with a service, where that is more than anybody would think. It does so too when the service is
-/// started again at once.
-fn ends_with(user: bool, name: &str) -> Option<&'static str> {
-    // The desktop itself, what ends it with the login, and the login.
-    let desktop: &[&str] = match user {
-        true => &["wayland-wm@", "wayland-session-bindpid@"],
-        false => &["user@", "user-runtime-dir@"],
-    };
-    match () {
-        () if is(name, desktop) || !user && is(name, LOGIN) => Some(CLOSES_ALL),
-        () if is(name, &["dbus-broker.", "dbus."]) => Some(NEEDED),
-        // It can be told to leave them running, which hardly anybody does.
-        () if !user && is(name, &["docker."]) => {
-            Some("All running containers stop. Only those set to restart start again along with Docker.")
-        }
-        () => None,
-    }
-}
-
-/// What starting a system service does, where that is more than anybody would think. systemd has services of its
-/// own for the end of the machine, and they stand among all others.
-fn starts_with(name: &str) -> Option<&'static str> {
-    const ENDS: &[&str] =
-        &["systemd-poweroff.", "systemd-halt.", "systemd-reboot.", "systemd-kexec.", "systemd-soft-reboot."];
-    const SCREEN: &[&str] =
-        &["rescue.", "emergency.", "initrd-", "plymouth-", "omarchy-splash-", "getty@", "console-getty."];
-    match () {
-        () if is(name, ENDS) => {
-            Some("This shuts down or restarts the machine. Every program closes, and unsaved work is lost.")
-        }
-        () if is(name, SCREEN) || is(name, LOGIN) => Some(
-            "This service is meant for when the machine starts or shuts down. It may take over the screen, so save your work first.",
-        ),
-        () => None,
-    }
-}
-
 /// What can be done to a service.
 const SERVED: &[Action] = &[
     Action::ServicesStart,
@@ -88,10 +39,11 @@ const SERVED: &[Action] = &[
 ];
 
 /// What can be done about a service that failed: see what it said last, and start it again.
-pub(super) fn mends(user: bool, name: &str, title: &str) -> [Button; 2] {
+/// `starting` is what else happens then, where that is more than anybody would think.
+pub(super) fn mends(user: bool, name: &str, title: &str, starting: Option<&str>) -> [Button; 2] {
     let call = |action| Call::new(action).with("name", name).with("user", user);
     let start = Button::run("Start", call(Action::ServicesStart));
-    let start = match starts_with(name).filter(|_| !user) {
+    let start = match starting {
         Some(asked) => Button { title: Some(format!("Start the system service {title}?")), ..start.confirm(asked) },
         None => start,
     };
@@ -99,7 +51,19 @@ pub(super) fn mends(user: bool, name: &str, title: &str) -> [Button; 2] {
 }
 
 pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
-    let ServicesSystemRow { name, title, about, state, running, failed, at_start, can_enable } = r;
+    let ServicesSystemRow {
+        name,
+        title,
+        about,
+        state,
+        running,
+        failed,
+        at_start,
+        can_enable,
+        stopping,
+        starting,
+        disabling,
+    } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
     let about = telling_first(&described(name.trim_end_matches(".service"), &about));
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
@@ -119,11 +83,11 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let stop = || {
         let stop = Button::run("Stop", call(Action::ServicesStop));
         let asked = "Anything that depends on this service stops working until it is started again.";
-        Button { title: asks("Stop"), ..stop.confirm(ends_with(user, &name).unwrap_or(asked)) }
+        Button { title: asks("Stop"), ..stop.confirm(stopping.as_deref().unwrap_or(asked)) }
     };
     let restart = || {
         let restart = Button::run("Restart", call(Action::ServicesRestart));
-        match ends_with(user, &name) {
+        match stopping.as_deref() {
             Some(asked) => Button { title: asks("Restart"), ..restart.confirm(asked) },
             None => restart,
         }
@@ -134,7 +98,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     if finished {
         const FIRST: &str = "Anything this service normally does at shutdown happens now";
         let button = |label: &str, action, title: Option<String>, asked: String| {
-            let asked = ends_with(user, &name).map_or(asked, String::from);
+            let asked = stopping.clone().unwrap_or(asked);
             Button { title, ..Button::run(label, call(action)).confirm(asked) }
         };
         entry.asides.push(button("Stop", Action::ServicesStop, asks("Stop"), format!("{FIRST}.")));
@@ -142,7 +106,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         let then = format!("{FIRST}. Then it starts again.");
         entry = entry.button(button("Run again", Action::ServicesRestart, again, then));
     }
-    let [log, start] = mends(user, &name, &title);
+    let [log, start] = mends(user, &name, &title, starting.as_deref());
     if failed || looping {
         entry = entry.button(log);
     }
@@ -158,12 +122,10 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     // As for the apps, and apart from "Start", which is for now.
     let what = if user { "Starts at login" } else { "Starts at boot" };
     let flip = call(if at_start { Action::ServicesDisable } else { Action::ServicesEnable });
-    // After the next start it is too late to turn it on again here. The switch may be on before its row says so.
-    let asks = (!user && is(&name, LOGIN)).then(|| Button {
+    // The switch may be on before its row says so.
+    let asks = disabling.map(|asked| Button {
         title: Some(format!("Turn off “{what}” for {title}?")),
-        ..Button::run("Turn off", call(Action::ServicesDisable)).confirm(
-            "The next time the machine starts, you get a text login instead of the desktop. You can turn this on again until then.",
-        )
+        ..Button::run("Turn off", call(Action::ServicesDisable)).confirm(asked)
     });
     entry.switch(what, at_start, flip).asks(asks)
 }
@@ -171,8 +133,32 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
 pub fn user_services(s: &AppState) -> Vec<Entry> {
     // The two tables have the same columns.
     let same = |r: ServicesUserRow| {
-        let ServicesUserRow { name, title, about, state, running, failed, at_start, can_enable } = r;
-        ServicesSystemRow { name, title, about, state, running, failed, at_start, can_enable }
+        let ServicesUserRow {
+            name,
+            title,
+            about,
+            state,
+            running,
+            failed,
+            at_start,
+            can_enable,
+            stopping,
+            starting,
+            disabling,
+        } = r;
+        ServicesSystemRow {
+            name,
+            title,
+            about,
+            state,
+            running,
+            failed,
+            at_start,
+            can_enable,
+            stopping,
+            starting,
+            disabling,
+        }
     };
     in_order(true, s.metrics.table().into_iter().map(same).collect())
 }

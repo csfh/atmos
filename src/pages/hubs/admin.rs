@@ -152,12 +152,12 @@ page! { SERVICES
     "Your services" [
         // Most have none, and nothing else would say why.
         Item::Note("Most services without a switch start when something needs them."),
-        list(&[M::ServicesUser], lists::user_services, "No services").find("Search your services").orders(&["Status", "Service", "Starts at login"])
+        list(&[M::ServicesUser], lists::user_services, "No services").find("your services").holds("services").orders(&["Status", "Service", "Starts at login"])
             .heads("Service", Both("Status", "Starts at login")).kept().item(),
     ]
     "System services" [
         Item::Note("Changes ask for your password. Most services without a switch start when something needs them."),
-        list(&[M::ServicesSystem], lists::system_services, "No services").find("Search system services").orders(&["Status", "Service", "Starts at boot"])
+        list(&[M::ServicesSystem], lists::system_services, "No services").find("system services").orders(&["Status", "Service", "Starts at boot"])
             .heads("Service", Both("Status", "Starts at boot")).kept().item(),
     ]
 }
@@ -175,7 +175,7 @@ page! { DIAGNOSTICS
     ]
     "Crashed programs" [
         Item::Note("Crashes in the last 30 days. Diagnose asks your coding agent for the cause. The switch is for crash notifications."),
-        list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("Search programs").orders(&["Crashes", "Program", "Notify"])
+        list(&[M::DiagnosticsCrashes, M::TweaksCrashReports], lists::crashed, "No programs crashed").find("programs").orders(&["Crashes", "Program", "Notify"])
             .heads("Program", Both("Crashes", "Notify")).item(),
     ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::System), Item::Link(Hub::Tweaks)]
@@ -183,11 +183,11 @@ page! { DIAGNOSTICS
 
 page! { CHANGES
     "Recent changes" [
-        list(&[M::AtmosChanges, M::AppsInstalled], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").kept().item(),
+        list(&[M::AtmosChanges, M::AppsInstalled], lists::changes, "No changes yet").find("changes").filled("Settings you change appear here.").kept().item(),
     ]
     "Reset" [
         run(Action::AtmosReset, "Undo all changes", "Does everything in this list. Your files are copied first.", "Undo all")
             .confirm("Every setting goes back to what it was before Atmos changed it, and saved profiles are removed. History stays.").item(),
-        list(&[M::AtmosResetPlan], lists::reset_plan, "Nothing to undo").find("Search what is undone").item(),
+        list(&[M::AtmosResetPlan], lists::reset_plan, "Nothing to undo").find("what is undone").holds("changes").item(),
     ]
 }

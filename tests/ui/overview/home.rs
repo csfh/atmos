@@ -120,7 +120,7 @@ fn home_has_the_battery_if_there_is_one() {
 /// restarted.
 #[test]
 fn home_has_the_disk_if_there_is_no_battery() {
-    let row = |path: &str, free: f64| json!({"path": path, "title": "System", "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free});
+    let row = |path: &str, free: f64| json!({"path": path, "title": "System", "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free, "full": false});
     let tile = |disks: Reading, restart: Reading| {
         let mut s = machine(Hub::Home);
         s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
@@ -139,7 +139,7 @@ fn home_has_the_disk_if_there_is_no_battery() {
     let (said, place) = tile(system(), text("No"));
     assert_eq!(said, "Disk space|585 GB|Free of 1 TB");
     assert_eq!(tile(disks(vec![row("/", 585e9), row("/home", 42e9)]), text("No")).0, "Disk space|42.0 GB|Free of 1 TB");
-    assert_eq!(tile(system(), text("Yes, the kernel was updated")), ("Uptime|1 h|Restart needed".into(), place));
+    assert_eq!(tile(system(), text("Kernel updated")), ("Uptime|1 h|Restart needed".into(), place));
     assert_eq!(tile(reading(State::Failed, []), text("No")), ("Uptime|1 h|No restart needed".into(), place));
     // It doesn't say one thing first and another right after.
     for (disks, restart) in [(pending(), text("No")), (system(), pending())] {
@@ -164,7 +164,7 @@ fn the_uptime_says_whether_a_restart_is_needed() {
     };
     let (said, place) = tile(text("No"));
     assert_eq!(said, "No restart needed");
-    assert_eq!(tile(text("Yes, the kernel was updated")), ("Restart needed".into(), place));
+    assert_eq!(tile(text("Kernel updated")), ("Restart needed".into(), place));
     assert_eq!(tile(reading(State::Failed, [])), ("Since startup".into(), place));
     // While it is being read nothing is claimed, and nothing moves.
     let (said, waiting) = tile(reading(State::Pending, []));
@@ -241,8 +241,7 @@ fn the_numbers_on_home_lead_to_more() {
     };
     let due = || {
         let mut s = without_battery();
-        s.metrics
-            .put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("Yes, the kernel was updated".into())));
+        s.metrics.put(Metric::SystemRestartNeeded, single(State::Ok, Value::Text("Kernel updated".into())));
         s
     };
     let on_home = || machine(Hub::Home);

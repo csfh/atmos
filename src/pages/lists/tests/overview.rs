@@ -33,42 +33,45 @@ fn what_cannot_be_read_is_no_alarm() {
     assert!(told.iter().all(|e| e.leads.is_some()));
 }
 
-/// A part of the desktop says what it is for, and what stops with it before it is ended. Of two of one name, the
-/// numbers come first.
+/// What atmosd says of a part of the desktop is told: what it is for, and what stops with it before it is ended. Of two
+/// of one name, the numbers come first.
 #[test]
 fn parts_of_the_desktop_say_what_they_are_for() {
     let mut s = machine();
-    let program = |pid: &str, name: &str| json!({"pid": pid, "name": name, "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": ""});
+    let program = |pid: &str, name: &str, more: serde_json::Value| {
+        let mut row = json!({"pid": pid, "name": name, "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": ""});
+        row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        row
+    };
+    let games = json!({"role": "Games and old apps", "ending": "All of them close."});
     let rows = json!([
-        program("1", "pipewire"),
-        program("2", "Xwayland"),
-        program("3", "Xwayland"),
-        program("4", "Hyprland"),
-        program("5", "vim"),
-        program("6", "systemd"),
-        {"pid": "7", "name": "systemd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": ""},
-        {"pid": "8", "name": "fwupd", "cpu": 1, "memory": 1, "user": "root", "own": false, "parts": 1, "app": "", "icon": "", "about": "Firmware update daemon"},
-        {"pid": "9", "name": "python3", "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": "", "about": "runs http.server"},
-        {"pid": "10", "name": "python3", "cpu": 1, "memory": 1, "user": "me", "own": true, "parts": 1, "app": "", "icon": "", "about": "runs backup.py"}
+        program("1", "pipewire", json!({"role": "Sound and recording"})),
+        program("2", "Xwayland", games.clone()),
+        program("3", "Xwayland", games),
+        program("5", "vim", json!({})),
+        program("7", "systemd", json!({"role": "System services", "user": "root", "own": false})),
+        program("8", "fwupd", json!({"about": "Firmware update daemon", "user": "root", "own": false})),
+        program("9", "python3", json!({"about": "runs http.server"})),
+        program("10", "python3", json!({"about": "runs backup.py"})),
     ]);
     let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::SystemProcesses, rows);
     let all = processes(&s);
     let said: Vec<_> = all.iter().map(|e| &*e.detail).collect();
-    let twice = ["Process 2 · Games and old apps", "Process 3 · Games and old apps"];
-    assert_eq!(said[..3], ["Sound and recording · process 1", twice[0], twice[1]]);
-    assert_eq!(said[3..5], ["Window manager · process 4", "Process 5"]);
-    assert_eq!(said[5..7], ["Your services · process 6", "System services · process 7 · root"]);
-    assert_eq!(said[7], "Firmware update daemon · process 8 · root");
-    assert_eq!(said[8..], ["Runs http.server · process 9", "Runs backup.py · process 10"]);
-    let asks = |i: usize| {
-        let entry: &Entry = &all[i];
-        entry.buttons.iter().map(|b| b.confirm.clone().unwrap()).collect::<Vec<_>>()
-    };
-    for (i, what) in [(0, "restart audio on the Sound page"), (1, "All of them close"), (3, "The desktop closes")] {
-        assert!(asks(i).len() == 2 && asks(i).iter().all(|text| text.contains(what)), "{:?}", asks(i));
-    }
-    assert!(asks(4)[0].starts_with("Process 5 is asked to close"), "{:?}", asks(4));
+    let want = [
+        "Sound and recording · process 1",
+        "Process 2 · Games and old apps",
+        "Process 3 · Games and old apps",
+        "Process 5",
+        "System services · process 7 · root",
+        "Firmware update daemon · process 8 · root",
+        "Runs http.server · process 9",
+        "Runs backup.py · process 10",
+    ];
+    assert_eq!(said, want);
+    let asks = |i: usize| all[i].buttons.iter().map(|b| b.confirm.clone().unwrap()).collect::<Vec<_>>();
+    assert_eq!(asks(1), ["All of them close."; 2]);
+    assert!(asks(3)[0].starts_with("Process 5 is asked to close"), "{:?}", asks(3));
 }
 
 /// However many threads a program keeps busy, its load has room in a narrow window.
@@ -129,6 +132,9 @@ fn a_service_in_trouble_shows_its_log() {
             failed,
             at_start: true,
             can_enable: true,
+            stopping: None,
+            starting: None,
+            disabling: None,
         };
         service(false, r).buttons.into_iter().map(|b| b.label).collect::<Vec<_>>()
     };

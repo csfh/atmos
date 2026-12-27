@@ -54,7 +54,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         // What its own page has for it, without going there.
         let asides = match table {
             Some(table @ (M::ServicesSystem | M::ServicesUser)) => {
-                mends(table == M::ServicesUser, row, &r.title).into()
+                mends(table == M::ServicesUser, row, &r.title, r.starting.as_deref()).into()
             }
             Some(M::DisksMounted) if r.explorable == Some(true) => vec![show_usage(row)],
             _ => Vec::new(),

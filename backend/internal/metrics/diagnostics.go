@@ -20,6 +20,8 @@ func init() {
 			TextColumn("name"), TextColumn("title"), TextColumn("reason"), TextColumn("file").Optional(),
 			// The table that has it, and the key of its row there.
 			TextColumn("table").Optional(), TextColumn("row").Optional(),
+			// Of a service, what else happens as it is started.
+			TextColumn("starting").Optional(),
 			// It is only a metric that can't be read, which its title is. It is gone once nobody asks for that, and isn't
 			// counted.
 			FlagColumn("unread").Optional(),
@@ -59,9 +61,9 @@ func failedServices(h *Host) []Row {
 		all, _ := services.([]Row)
 		for _, s := range all {
 			if s["failed"] == true {
-				rows = append(rows, Row{
-					"name": table + " " + s.Text("name"), "title": s["title"], "table": table, "row": s["name"], "reason": "This service failed",
-				})
+				row := Row{"name": table + " " + s.Text("name"), "title": s["title"], "table": table, "row": s["name"], "reason": "This service failed"}
+				say(row, "starting", s.Text("starting"))
+				rows = append(rows, row)
 			}
 		}
 	}
@@ -82,7 +84,7 @@ func diskProblems(h *Host) []Row {
 		}
 		device := d.Text("device")
 		row := Row{"name": "disk " + device, "title": device, "table": "disks.drives", "row": device, "reason": wrong}
-		if d.Text("health") == "Failing" {
+		if d.Text("health") == healthFailing {
 			row["advice"] = "Copy what matters off it soon."
 			// Few know which of their files are on which drive.
 			if holds, _ := d["holds"].([]string); len(holds) > 0 {
@@ -92,8 +94,8 @@ func diskProblems(h *Host) []Row {
 		rows = append(rows, row)
 	}
 	for _, m := range disks {
-		if share := 100 * m.Number("used") / m.Number("size"); share > 95 {
-			path, used := m.Text("path"), math0(share)
+		if m.Flag("full") {
+			path, used := m.Text("path"), math0(100*m.Number("used")/m.Number("size"))
 			row := Row{
 				"name": "disk " + path, "title": m["title"], "table": "disks.mounted", "row": path,
 				"reason": fmt.Sprintf("%.0f%% full", used), "used": used, "free": m["free"],
@@ -136,9 +138,9 @@ func problems(h *Host) ([]Row, error) {
 func driveProblem(d Row) string {
 	name, health, why := cmp.Or(d.Text("model"), "This drive"), d.Text("health"), d.Text("why")
 	switch {
-	case health == "Too hot":
+	case health == healthHot:
 		return name + " is too hot"
-	case health != "Failing":
+	case health != healthFailing:
 		return ""
 	case why != "":
 		return name + " is failing: " + why
@@ -198,9 +200,9 @@ func report(h *Host) string {
 			fmt.Fprintf(&b, "- %v: %v, %v\n", c["part"], c["result"], c["about"])
 		}
 	}
-	text := b.String()
-	if account, err := passwd(h); err == nil { // in paths
-		text = strings.ReplaceAll(strings.ReplaceAll(text, h.Home(""), "~"), "/"+account[0]+"/", "/…/")
+	text := strings.ReplaceAll(b.String(), h.Home(""), "~")
+	if account, err := passwd(h); err == nil { // in other paths
+		text = strings.ReplaceAll(text, "/"+account[0]+"/", "/…/")
 	}
 	return text
 }

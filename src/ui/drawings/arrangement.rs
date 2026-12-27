@@ -94,6 +94,11 @@ fn points(by: [f32; 2], scale: f32) -> [i32; 2] {
     by.map(|v| (v / scale).round() as i32)
 }
 
+/// Where all of them are once this one is let go so far from its place.
+fn let_go(all: &[Screen], name: &str, by: [f32; 2], scale: f32) -> Vec<Screen> {
+    arrange::moved(all, name, points(by, scale), (SNAP / scale) as i32)
+}
+
 impl<'a> Ground<'a> {
     fn new(
         u: &'a Ui,
@@ -108,7 +113,7 @@ impl<'a> Ground<'a> {
         let origin = [(u.page - (left + right) * scale) / 2.0, (HEIGHT - (top + bottom) * scale) / 2.0];
         let held = u.s.hand.held.as_ref().filter(|(name, _)| !busy && shown.iter().any(|s| s.name == *name));
         let landing = held.map(|(name, by)| {
-            let next = arrange::moved(&shown, name, points(*by, scale), (SNAP / scale) as i32);
+            let next = let_go(&shown, name, *by, scale);
             let first = shown.iter().zip(&next).find(|(s, _)| s.name != *name);
             let over = first.map_or([0, 0], |(was, is)| [was.x - is.x, was.y - is.y]);
             next.into_iter().map(|n| Screen { x: n.x + over[0], y: n.y + over[1], ..n }).collect::<Vec<_>>()
@@ -198,7 +203,7 @@ impl<'a> Ground<'a> {
             Phase::Up => {
                 let dropped = s.hand.held.take().filter(|_| !d.cancelled());
                 let Some((name, by)) = dropped else { return };
-                let next = arrange::moved(&all, &name, points(by, scale), (SNAP / scale) as i32);
+                let next = let_go(&all, &name, by, scale);
                 if next != all {
                     s.arrange(from.clone(), next);
                 }

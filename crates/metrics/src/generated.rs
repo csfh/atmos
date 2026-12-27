@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "d37d6e4169fc";
+pub const CATALOGUE: &str = "e2ef75b0b50d";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -347,6 +347,8 @@ pub enum Metric {
     InputTouchpadScrollFactor,
     /// `keys.shortcuts`, a table
     KeysShortcuts,
+    /// `memory.free`, a timeseries
+    MemoryFree,
     /// `memory.swap_compression`, a choice
     MemorySwapCompression,
     /// `memory.swap_total`, a fact
@@ -757,6 +759,7 @@ impl Metric {
         Metric::InputTouchpadNaturalScroll,
         Metric::InputTouchpadScrollFactor,
         Metric::KeysShortcuts,
+        Metric::MemoryFree,
         Metric::MemorySwapCompression,
         Metric::MemorySwapTotal,
         Metric::MemorySwapUsed,
@@ -1030,6 +1033,7 @@ impl Metric {
             Metric::InputTouchpadNaturalScroll => "input.touchpad_natural_scroll",
             Metric::InputTouchpadScrollFactor => "input.touchpad_scroll_factor",
             Metric::KeysShortcuts => "keys.shortcuts",
+            Metric::MemoryFree => "memory.free",
             Metric::MemorySwapCompression => "memory.swap_compression",
             Metric::MemorySwapTotal => "memory.swap_total",
             Metric::MemorySwapUsed => "memory.swap_used",
@@ -1304,6 +1308,7 @@ impl Metric {
             Metric::InputTouchpadNaturalScroll => Kind::Toggle,
             Metric::InputTouchpadScrollFactor => Kind::Level,
             Metric::KeysShortcuts => Kind::Table,
+            Metric::MemoryFree => Kind::Timeseries,
             Metric::MemorySwapCompression => Kind::Choice,
             Metric::MemorySwapTotal => Kind::Fact,
             Metric::MemorySwapUsed => Kind::Timeseries,
@@ -1611,6 +1616,7 @@ impl Metric {
             Metric::InputScrollFactor => Some(Unit::Factor),
             Metric::InputSensitivity => Some(Unit::Factor),
             Metric::InputTouchpadScrollFactor => Some(Unit::Factor),
+            Metric::MemoryFree => Some(Unit::Bytes),
             Metric::MemorySwapUsed => Some(Unit::Bytes),
             Metric::MemoryUsage => Some(Unit::Percent),
             Metric::MemoryUsed => Some(Unit::Bytes),
@@ -1733,6 +1739,7 @@ impl Metric {
             Metric::InputTouchpadNaturalScroll => Some(Duration::from_millis(2000)),
             Metric::InputTouchpadScrollFactor => Some(Duration::from_millis(2000)),
             Metric::KeysShortcuts => Some(Duration::from_millis(5000)),
+            Metric::MemoryFree => Some(Duration::from_millis(2000)),
             Metric::MemorySwapCompression => Some(Duration::from_millis(60000)),
             Metric::MemorySwapUsed => Some(Duration::from_millis(2000)),
             Metric::MemoryUsage => Some(Duration::from_millis(2000)),
@@ -1974,6 +1981,7 @@ pub enum Action {
     DiagnosticsSave,
     DisksEject,
     DisksEmptyTrash,
+    DisksRestore,
     DisksShowUsage,
     DisksSpeedTest,
     DisplaysArrange,
@@ -2123,6 +2131,7 @@ impl Action {
         Action::DiagnosticsSave,
         Action::DisksEject,
         Action::DisksEmptyTrash,
+        Action::DisksRestore,
         Action::DisksShowUsage,
         Action::DisksSpeedTest,
         Action::DisplaysArrange,
@@ -2272,6 +2281,7 @@ impl Action {
             Action::DiagnosticsSave => "diagnostics.save",
             Action::DisksEject => "disks.eject",
             Action::DisksEmptyTrash => "disks.empty_trash",
+            Action::DisksRestore => "disks.restore",
             Action::DisksShowUsage => "disks.show_usage",
             Action::DisksSpeedTest => "disks.speed_test",
             Action::DisplaysArrange => "displays.arrange",
@@ -2404,6 +2414,7 @@ impl Action {
             Action::DiagnosticsNotifyCrashes => &[("name", "text", true), ("on", "flag", true)],
             Action::DiagnosticsSave => &[("file", "text", true)],
             Action::DisksEject => &[("device", "text", true)],
+            Action::DisksRestore => &[("file", "text", true)],
             Action::DisksShowUsage => &[("path", "text", false)],
             Action::DisplaysArrange => &[("layout", "text", true)],
             Action::DisplaysSetBrightness => &[("display", "text", true), ("brightness", "number", true)],
@@ -2441,8 +2452,8 @@ impl Action {
             Action::OmafileSave => &[("file", "text", true)],
             Action::OmafileUse => &[("file", "text", true), ("check", "flag", true)],
             Action::ProfilesRemove => &[("name", "text", true)],
-            Action::ProfilesSave => &[("name", "text", true)],
-            Action::ProfilesUpdate => &[("name", "text", true)],
+            Action::ProfilesSave => &[("name", "text", true), ("settings", "text", false)],
+            Action::ProfilesUpdate => &[("name", "text", true), ("settings", "text", false)],
             Action::ProfilesUse => &[("name", "text", true)],
             Action::ServicesDisable => &[("name", "text", true), ("user", "flag", true)],
             Action::ServicesEnable => &[("name", "text", true), ("user", "flag", true)],
@@ -2547,6 +2558,7 @@ pub struct AppsInstalledRow {
     pub source: String,
     pub icon: String,
     pub at_login: bool,
+    pub command: String,
     pub uninstalls: Option<String>,
 }
 
@@ -2757,6 +2769,7 @@ pub struct DiagnosticsProblemsRow {
     pub file: Option<String>,
     pub table: Option<String>,
     pub row: Option<String>,
+    pub starting: Option<String>,
     pub unread: Option<bool>,
     pub advice: Option<String>,
     pub used: Option<f64>,
@@ -2779,6 +2792,7 @@ pub struct DisksDrivesRow {
     pub ejects: Option<bool>,
     pub health: String,
     pub why: Option<String>,
+    pub alert: bool,
     pub holds: Vec<String>,
     pub temperature: Option<f64>,
     pub worn: Option<f64>,
@@ -2800,6 +2814,7 @@ pub struct DisksMountedRow {
     pub size: f64,
     pub used: f64,
     pub free: f64,
+    pub full: bool,
     pub explorable: Option<bool>,
     pub encrypted: Option<bool>,
     pub drive: Option<String>,
@@ -3207,6 +3222,9 @@ pub struct ServicesSystemRow {
     pub failed: bool,
     pub at_start: bool,
     pub can_enable: bool,
+    pub stopping: Option<String>,
+    pub starting: Option<String>,
+    pub disabling: Option<String>,
 }
 
 impl Row for ServicesSystemRow {
@@ -3224,6 +3242,9 @@ pub struct ServicesUserRow {
     pub failed: bool,
     pub at_start: bool,
     pub can_enable: bool,
+    pub stopping: Option<String>,
+    pub starting: Option<String>,
+    pub disabling: Option<String>,
 }
 
 impl Row for ServicesUserRow {
@@ -3283,6 +3304,8 @@ pub struct SystemProcessesRow {
     pub icon: String,
     pub folder: Option<String>,
     pub about: Option<String>,
+    pub role: Option<String>,
+    pub ending: Option<String>,
 }
 
 impl Row for SystemProcessesRow {

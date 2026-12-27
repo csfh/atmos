@@ -17,7 +17,7 @@ use rune::Waker;
 use serde_json::Value as Json;
 
 pub use messages::{Done, Fetched, Missed, Refusal};
-pub use requests::{JOBS, REFRESH};
+pub use requests::{JOBS, REFRESH, RESTART};
 
 use super::{Chart, History, Metric, Reading};
 use connection::{UNSEEN, mismatch};

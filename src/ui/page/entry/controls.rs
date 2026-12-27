@@ -96,10 +96,8 @@ impl Line<'_> {
     fn buttons(&self) -> Vec<El> {
         let own = self.entry.buttons.iter().enumerate();
         let own = own.map(|(i, b)| press(self.u, &format!("{} button {i}", self.key), &self.name, b, Weight::Quiet));
-        let show = self.entry.leads.clone().map(|(home, sought)| {
-            let own = safe(&format!("{} show", self.key));
-            let show = button(self.u.p, &own, SHOW, Weight::Quiet, true).label(format!("Show: {}", self.name));
-            show.pressed(shows(own, home, sought))
+        let show = shows(&self.key, self.entry).map(|(own, does)| {
+            button(self.u.p, &own, SHOW, Weight::Quiet, true).label(format!("{SHOW}: {}", self.name)).pressed(does)
         });
         own.chain(show).map(|button| button.description(self.about.clone())).collect()
     }

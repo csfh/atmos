@@ -235,8 +235,7 @@ fn a_right_click_puts_a_slider_back_to_its_default() {
 /// without the service.
 #[test]
 fn the_menu_of_a_row_does_what_its_buttons_do() {
-    let row =
-        json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false});
+    let row = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "command": ""});
     let mut s = machine(Hub::Applications);
     let rows = vec![serde_json::from_value(row).unwrap()];
     s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
@@ -289,7 +288,7 @@ fn a_row_with_more_to_do_has_a_button_for_its_menu() {
     let (row, more) = ("list apps.installed firefox", "list apps.installed firefox more");
     for size in [(1040.0, 900.0), (560.0, 900.0)] {
         let (mut rt, _) = window(Hub::Applications, size);
-        let app = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "removes": "package"});
+        let app = json!({"id": "firefox", "name": "Firefox", "comment": "Browse", "source": "", "icon": "", "at_login": false, "command": "", "removes": "package"});
         rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
         rt.invalidate();
         settle(&mut rt);
@@ -367,7 +366,7 @@ fn what_can_be_dragged_has_a_button_for_its_menu() {
 #[test]
 fn what_fills_a_disk_can_be_shown() {
     let disk = |path: &str, explorable: Option<bool>| {
-        let mut row = json!({"path": path, "title": path, "device": path, "kind": "btrfs", "size": 9.0, "used": 5.0, "free": 4.0});
+        let mut row = json!({"path": path, "title": path, "device": path, "kind": "btrfs", "size": 9.0, "used": 5.0, "free": 4.0, "full": false});
         if let Some(can) = explorable {
             row["explorable"] = json!(can);
         }

@@ -939,14 +939,24 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 
 ## accounts.set_picture [file:/data/me.png]
 changes: Me
+undo: accounts.set_picture [file:/home/user/.local/state/atmos/pictures/3be6218bf6376fe38cf0bb6469db26e2a4e846e685938fd4e47ef25ca3182468]
 /home/user/.face
-  -PNG
-  \ No newline at end of file
+  -GIF89a picture
   +GIF8 a picture
   \ No newline at end of file
 /home/user/.face.icon
   +GIF8 a picture
   \ No newline at end of file
+/home/user/.local/state/atmos/pictures/3be6218bf6376fe38cf0bb6469db26e2a4e846e685938fd4e47ef25ca3182468
+  +GIF89a picture
+
+## accounts.set_picture [file:]
+changes: no picture
+undo: accounts.set_picture [file:/home/user/.local/state/atmos/pictures/3be6218bf6376fe38cf0bb6469db26e2a4e846e685938fd4e47ef25ca3182468]
+/home/user/.face
+  -GIF89a picture
+/home/user/.local/state/atmos/pictures/3be6218bf6376fe38cf0bb6469db26e2a4e846e685938fd4e47ef25ca3182468
+  +GIF89a picture
 
 ## agents.connect [id:claude on:false]
 changes: Claude Code: On → Off
@@ -1254,6 +1264,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open ht
 
 ## appearance.remove_theme [slug:dune]
 changes: Dune
+undo: disks.restore [file:/home/user/.config/omarchy/themes/dune]
 $ gio trash /home/user/.config/omarchy/themes/dune
 
 ## appearance.remove_theme [slug:tokyo-night]
@@ -1272,6 +1283,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 
 ## appearance.remove_icon_set [name:Soft Blue]
 changes: Soft Blue
+undo: disks.restore [file:/home/user/.config/omarchy/icons/soft-blue]
 $ gio trash /home/user/.config/omarchy/icons/soft-blue
 
 ## appearance.remove_icon_set [name:Papercraft]
@@ -1532,7 +1544,7 @@ says: Saved to /home/user/atmos-report.md
   +- Memory: 15.3 GB
   +- BIOS: 03.06 (2026-07-13)
   +- Theme: tokyo-night
-  +- Restart needed: Yes, the kernel was updated
+  +- Restart needed: Kernel updated
   +- Graphics: AMD Radeon RX 7600 (amdgpu)
   +- Graphics: NVIDIA GeForce RTX 4060 Max-Q (nvidia 590.44.01)
   +- Mesa: 26.3.1
@@ -1750,6 +1762,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 
 ## hooks.remove [path:font-set.d/show.sample]
 changes: show (Show)
+undo: disks.restore [file:/home/user/.config/omarchy/hooks/font-set.d/show.sample]
 $ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
 
 ## hooks.add [event:post-boot file:~/.config/omarchy/hooks/theme-set]
@@ -1766,11 +1779,22 @@ about: event
 
 ## hooks.remove [path:../omarchy.json]
 refused: there is no hook "../omarchy.json"
+about: path
 
 ## hooks.open_folder []
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 
 ## hooks.set [on:true path:font-set.d/show.sample]
+changes: font-set.d/show (Show): Off → On
+undo: hooks.set [on:false path:font-set.d/show.sample]
+/home/user/.config/omarchy/hooks/font-set.d/show
+  +x
+  \ No newline at end of file
+/home/user/.config/omarchy/hooks/font-set.d/show.sample
+  -x
+  \ No newline at end of file
+
+## hooks.set [on:true path:font-set.d/show]
 changes: font-set.d/show (Show): Off → On
 undo: hooks.set [on:false path:font-set.d/show]
 /home/user/.config/omarchy/hooks/font-set.d/show
@@ -1782,7 +1806,7 @@ undo: hooks.set [on:false path:font-set.d/show]
 
 ## hooks.set [on:false path:theme-set]
 changes: theme-set (Theme set): On → Off
-undo: hooks.set [on:true path:theme-set.sample]
+undo: hooks.set [on:true path:theme-set]
 /home/user/.config/omarchy/hooks/theme-set
   -x
   \ No newline at end of file
@@ -1824,6 +1848,21 @@ $ omarchy-disk-speedtest
 
 ## disks.empty_trash []
 $ gio trash --empty
+
+## disks.restore [file:~/Documents/old notes.txt]
+changes: old notes.txt
+/home/user/Documents/old notes.txt
+  +old
+/home/user/.local/share/Trash/files/old.txt
+  -old
+/home/user/.local/share/Trash/info/old.txt.trashinfo
+  -[Trash Info]
+  -Path=/home/user/Documents/old%20notes.txt
+  -DeletionDate=2026-12-20T18:02:11
+
+## disks.restore [file:~/Documents/other.txt]
+refused: other.txt isn't in the trash
+about: file
 
 ## network.vpn [id:0a on:true]
 changes: Work: Off → On
@@ -1878,6 +1917,7 @@ $ omarchy-theme-bg-set /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog
 
 ## appearance.remove_wallpaper [file:/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg]
 changes: My Dog
+undo: disks.restore [file:/home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg]
 $ gio trash /home/user/.config/omarchy/backgrounds/tokyo-night/my_dog.jpg
 
 ## atmos.reset []
@@ -2198,6 +2238,11 @@ undo: profiles.remove [name:Evening]
 
 ## profiles.update [name:Day]
 changes: Day
+undo: profiles.update [name:Day settings:{
+  "appearance.dark": true,
+  "windows.border": 2
+}
+]
 /home/user/.config/atmos/profiles/Day.json
   +  "accessibility.cursor_size": 24,
   +  "accessibility.high_contrast": false,
@@ -2278,6 +2323,25 @@ changes: Day
   +}
   \ No newline at end of file
 
+## profiles.update [name:Day settings:{"windows.gaps_in": 3}]
+changes: Day
+undo: profiles.update [name:Day settings:{
+  "appearance.dark": true,
+  "windows.border": 2
+}
+]
+/home/user/.config/atmos/profiles/Day.json
+  -{
+  -  "appearance.dark": true,
+  -  "windows.border": 2
+  -}
+  +{"windows.gaps_in": 3}
+  \ No newline at end of file
+
+## profiles.save [name:Evening settings:gaps]
+refused: the settings can't be read: invalid character 'g' looking for beginning of value
+about: settings
+
 ## profiles.use [name:Night]
 changes: Night
 says: 1 setting changed.
@@ -2290,6 +2354,10 @@ says: 1 setting changed.
 
 ## profiles.remove [name:Night]
 changes: Night
+undo: profiles.save [name:Night settings:{
+  "windows.border": 5
+}
+]
 /home/user/.config/atmos/profiles/Night.json
   -{
   -  "windows.border": 5
@@ -2592,6 +2660,7 @@ says: Applies to programs you open from now on.
 
 ## hooks.set [on:true path:../../x]
 refused: there is no hook "../../x"
+about: path
 
 ## diagnostics.notify_crashes [name:../x on:false]
 refused: "../x" isn't the name of a program

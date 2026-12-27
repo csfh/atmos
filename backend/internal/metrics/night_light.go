@@ -141,7 +141,12 @@ func scheduleWarmth(h *Host, kelvin float64) error {
 	})
 }
 
+var clockTime = regexp.MustCompile(`^([01]?\d|2[0-3]):[0-5]\d$`)
+
 func scheduleNightLight(h *Host, start string) error {
+	if start != noSchedule && !clockTime.MatchString(start) { // what is offered can't always be told
+		return fmt.Errorf("%q isn't a time", start)
+	}
 	others, _, err := sunsetPlan(h)
 	if err != nil {
 		return err

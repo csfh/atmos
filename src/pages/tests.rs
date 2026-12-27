@@ -184,7 +184,7 @@ fn texts_are_written_alike() {
                     named(list.none, &place);
                 }
                 if let Some(find) = list.find {
-                    named(find, &place);
+                    named(&format!("Search {find}"), &place);
                 }
             }
             Item::Run(_) | Item::Link(_) | Item::Draw(..) => {}

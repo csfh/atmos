@@ -650,11 +650,12 @@ fn a_window_opens_like_the_last_one() {
     wait_for(&mut rt.state.metrics, Metric::AtmosChartSpan, |r| {
         r.values.values().any(|v| *v == Value::Text("month".into()))
     });
-    let next = window();
+    let mut next = window();
     assert_eq!(next.views, rt.state.views);
     assert!(next.views.folded && !next.memory.colors.is_empty());
     assert_eq!(next.memory.lists, rt.state.memory.lists);
     // Both can be undone. What a window has seen is nothing that anybody changed.
+    wait_for(&mut next.metrics, Metric::AtmosChanges, |r| r.rows.len() == 2);
     let mut changed: Vec<_> = next.metrics.table::<AtmosChangesRow>().into_iter().map(|row| row.name).collect();
     changed.sort();
     assert_eq!(changed, ["atmos.chart_span", "atmos.compact_sidebar"]);

@@ -57,7 +57,7 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
     let how = (Side::Bottom, TIP_DELAY);
     match of {
         Some(_) => tipped(u, button, key, says, how),
-        None => tipped_with(u, button, key, says, "Ctrl + D", how),
+        None => tipped_with(u, button, key, says, crate::pages::own::FAVORITE, how),
     }
 }
 
@@ -106,7 +106,7 @@ impl Pressed for El {
     }
 }
 
-/// `kind` says how much a button stands out.
+/// How much a button stands out.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Weight {
     Quiet,

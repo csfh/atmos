@@ -173,7 +173,7 @@ fn a_long_change_tells_both_ends() {
 #[test]
 fn the_apps_of_the_dock_are_logged_by_name() {
     let mut s = machine(Hub::Changes);
-    let app = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false});
+    let app = json!({"id": "google-chrome", "name": "Google Chrome", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics
         .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [app]})).unwrap());
     s.metrics.put(Metric::DockApps, single(State::Ok, Value::Text(String::new())));

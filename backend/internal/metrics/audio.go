@@ -238,12 +238,15 @@ func audioDevice(name, device, kind, one, set string) Choice {
 		Read: func(h *Host) (string, error) { return line(h, "pactl", "get-default-"+one) },
 		Write: func(h *Host, name string) error {
 			all, err := nodes(h)
+			if err != nil {
+				return err
+			}
 			for _, n := range all {
 				if n.Name == name {
 					return h.Run(set, strconv.Itoa(n.Index), name)
 				}
 			}
-			return err
+			return errors.New("this device is no longer there")
 		},
 	}
 }

@@ -102,8 +102,10 @@ func init() {
 	})
 	Offer(Action{
 		Name: "appearance.remove_wallpaper", Takes: []Column{TextColumn("file")},
-		Changes: named(pictureGiven),
-		Run:     func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
+		Changes: func(_ *Host, a Args) (Effect, error) {
+			return Effect{Of: pictureName(a.Text("file")), Undo: restored(a.Text("file"))}, nil
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", removeWallpaper(h, a.Text("file")) },
 	})
 	// The same ones to look at.
 	Register(Table{

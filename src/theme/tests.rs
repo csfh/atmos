@@ -150,9 +150,9 @@ fn drawn(p: &Paint) -> Vec<(String, f32, f32)> {
     }
     surfaces.push(("button".into(), p.raised));
     surfaces.push(("hovered button".into(), laid(p.t.hover, p.raised)));
-    surfaces.push(("warning row".into(), laid(p.warn_dot.alpha(0.12), p.t.card)));
+    surfaces.push(("warning row".into(), laid(p.warn_wash(), p.t.card)));
     surfaces.push(("question".into(), laid(p.accent.alpha(0.14), p.t.bg)));
-    surfaces.push(("strip".into(), laid(p.warn_dot.alpha(0.12), p.t.bg)));
+    surfaces.push(("strip".into(), laid(p.warn_wash(), p.t.bg)));
 
     let mut all = Vec::new();
     let mut on = |what: &str, color: Color, min: f32, places: &[&str]| {

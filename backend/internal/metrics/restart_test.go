@@ -19,9 +19,9 @@ func TestWhenARestartIsNeeded(t *testing.T) {
 	}{
 		"nothing new":             {"7.3.10-1-omarchy", "/usr/bin/Hyprland", 0, "No"},
 		"no Hyprland":             {"7.3.10-1-omarchy", "", 0, "No"},
-		"a new kernel":            {"7.3.11-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Yes, the kernel was updated"},
-		"a new Hyprland":          {"7.3.10-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Yes, Hyprland was updated"},
-		"asked for":               {"7.3.10-1-omarchy", "", time.Minute, "Yes, Omarchy asks for it"},
+		"a new kernel":            {"7.3.11-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Kernel updated"},
+		"a new Hyprland":          {"7.3.10-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Hyprland updated"},
+		"asked for":               {"7.3.10-1-omarchy", "", time.Minute, "Omarchy asks for it"},
 		"asked for before it was": {"7.3.10-1-omarchy", "", 2 * time.Hour, "No"},
 	} {
 		root := t.TempDir()

@@ -79,6 +79,12 @@ var (
 	}
 )
 
+// agent is the one with this name.
+func agent(name string) known {
+	at := slices.IndexFunc(agents, func(a known) bool { return a.value == name })
+	return agents[at]
+}
+
 // installed offers what is on this machine, and what is set now even if it isn't known here.
 func installed(h *Host, command string, offers []known) ([]Option, error) {
 	now, err := defaultApp(h, command, offers)

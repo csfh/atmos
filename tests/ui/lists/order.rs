@@ -380,16 +380,14 @@ fn what_is_removed_hands_on_the_focus() {
     assert_eq!(focused(&rt).as_deref(), Some("Add to Favorites: Disks"));
 }
 
-/// A hook that is switched stays in its place and keeps the keyboard, though its file has another name then.
+/// A hook that is switched stays in its place and keeps the keyboard.
 #[test]
 fn a_hook_stays_where_it_is() {
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
-    let put = |rt: &mut Runtime<AppState>, files: [&str; 2]| {
-        let row = |file: &&str| {
-            let name = file.trim_end_matches(".sample");
-            json!({"path": file, "name": name, "title": name, "event": "theme-set", "on": name == *file})
-        };
-        let rows: Vec<_> = files.iter().map(row).collect();
+    let put = |rt: &mut Runtime<AppState>, on: bool| {
+        let row =
+            |name: &str, on: bool| json!({"path": name, "name": name, "title": name, "event": "theme-set", "on": on});
+        let rows = [row("one", on), row("two", true)];
         rt.state
             .metrics
             .put(Metric::HooksScripts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
@@ -399,7 +397,7 @@ fn a_hook_stays_where_it_is() {
         let switches = all.iter().filter(|e| e.role == "switch" && e.path.contains("list hooks.scripts"));
         switches.map(|e| (e.key.clone(), e.rect, e.focused)).collect::<Vec<_>>()
     };
-    let plain = put(&mut rt, ["one.sample", "two"]);
+    let plain = put(&mut rt, false);
     assert_eq!(plain.len(), 2);
     for _ in 0..40 {
         key(&mut rt, Key::Tab);
@@ -407,11 +405,9 @@ fn a_hook_stays_where_it_is() {
             break;
         }
     }
-    let before = put(&mut rt, ["one.sample", "two"]);
+    let before = put(&mut rt, false);
     assert!(before[0].2, "the first switch has the keyboard");
-    assert_eq!(put(&mut rt, ["one", "two"]), before);
-    // Both files of one hook are two rows.
-    assert_eq!(put(&mut rt, ["one", "one.sample"]).len(), 2);
+    assert_eq!(put(&mut rt, true), before);
 }
 
 /// The order is that of the names on the page, not of what systemd calls them.

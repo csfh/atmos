@@ -150,12 +150,17 @@ func askJSON(h *Host, into any, name string, args ...string) error {
 	return nil
 }
 
-func onOff(on bool) string {
-	if on {
-		return "on"
+// say fills a column that may be left out, unless there is nothing to say.
+func say(row Row, column, text string) {
+	if text != "" {
+		row[column] = text
 	}
-	return "off"
 }
+
+// nameLimit is how many characters the name of a person or a place can have, which leaves room for any.
+const nameLimit = 100
+
+func onOff(on bool) string { return either(on, "on", "off") }
 
 // inTerminal opens an Omarchy terminal for a job that talks to the user.
 func inTerminal(h *Host, command string) error {

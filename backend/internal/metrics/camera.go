@@ -256,7 +256,8 @@ func tellCamera(h *Host, c camera) error {
 	if err := json.Unmarshal([]byte(text), &all); err != nil {
 		return nil // it is written anew with the next change
 	}
-	// What does something by itself comes before what it does, which could not be set else.
+	// What does something by itself comes before what it does, which could not be set else. What the webcam refuses isn't
+	// tried again: that would also take back what was set with another program since.
 	for _, l := range lenses {
 		if raw, ok := all[c.id][l.name]; ok && l.by == "" {
 			_ = setLens(h, c, l.name, raw)

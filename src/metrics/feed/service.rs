@@ -43,7 +43,7 @@ impl Feed {
 
     /// Has atmosd start again. One that hangs can't be asked to, and systemd does it.
     pub fn restart(&mut self) {
-        self.send(json!({"id": link::REFRESH, "op": "daemon.restart"}));
+        self.send(json!({"id": link::RESTART, "op": "daemon.restart"}));
         self.restarting = true;
     }
 

@@ -82,10 +82,9 @@ impl Feed {
         let (mut changed, mut drawn) = (std::mem::take(&mut self.given), false);
         self.awaited = false;
         for item in news {
-            match item {
-                News::Pictures(found) => drawn |= self.pictures.get_mut().take_in(found),
-                other => changed |= self.hear(other),
-            }
+            // Pictures only add to what is drawn.
+            let new = if matches!(item, News::Pictures(_)) { &mut drawn } else { &mut changed };
+            *new |= self.hear(item);
         }
         if !self.restarts_audio() {
             for (metric, reading) in std::mem::take(&mut self.held) {

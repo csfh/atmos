@@ -7,7 +7,8 @@ use crate::state::{AppState, Landing};
 use crate::theme::type_;
 use crate::ui::BAR;
 use crate::ui::focus::LANDING;
-use crate::ui::keys::{PAGE, step, to_top};
+use crate::ui::keys::{step, to_top};
+use crate::ui::kit::PAGE_ROWS;
 use crate::ui::kit::{self, Ui};
 
 pub(super) fn search_field(u: &Ui) -> El {
@@ -27,8 +28,8 @@ pub(super) fn search_field(u: &Ui) -> El {
         _ if ev.mods.cmd || ev.mods.ctrl => false,
         Key::Down => step(s, 1, tx),
         Key::Up => step(s, -1, tx),
-        Key::PageDown => step(s, PAGE, tx),
-        Key::PageUp => step(s, -PAGE, tx),
+        Key::PageDown => step(s, PAGE_ROWS, tx),
+        Key::PageUp => step(s, -PAGE_ROWS, tx),
         Key::Escape => {
             s.clear_search();
             tx.blur();

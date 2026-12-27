@@ -60,12 +60,12 @@ pub(super) fn vitals(u: &Ui) -> El {
     let battery = s.metrics.number(Metric::BatteryCharge);
     // On Home each leads to more about it. Monitor has all of that below them.
     let to = |found: Found| (s.active_hub == Hub::Home).then_some(found);
-    let chart = |metric: Metric| to(Found::on(Hub::Monitor, format!("chart {}", metric.name())));
+    let chart = |metric: Metric| to(Found::on(Hub::Monitor, pages::chart_key(metric)));
     let third =
         |to, label: &str, value, caption, visual| stat_tile(u, ("vital-third", to), label, value, caption, visual);
     // Home has room for one of the two, and that of the disk says nothing once the machine should be restarted.
-    let due = s.metrics.text(Metric::SystemRestartNeeded).is_some_and(|why| why != "No");
-    let tells_disk = s.active_hub == Hub::Home && !due;
+    let due = pages::restart_due(s);
+    let tells_disk = s.active_hub == Hub::Home && due != Some(true);
     let undecided = tells_disk && (u.reading(Metric::SystemRestartNeeded) || u.reading(Metric::DisksMounted));
     let third = if u.reading(Metric::BatteryCharge) || battery.is_none() && undecided {
         third(None, "", None, None, el().key("nothing").h(HEIGHT))
@@ -88,9 +88,9 @@ pub(super) fn vitals(u: &Ui) -> El {
             el().key("mid").h(HEIGHT).w_full().center_y().child(used),
         )
     } else {
-        let restart = match s.metrics.text(Metric::SystemRestartNeeded) {
-            Some("No") => "No restart needed",
-            Some(_) => "Restart needed",
+        let restart = match due {
+            Some(false) => "No restart needed",
+            Some(true) => "Restart needed",
             None => "Since startup",
         };
         third(

@@ -1,6 +1,7 @@
 //! What is wrong with the machine, in short.
 
 use super::{home_of, lists};
+use crate::hub::Hub;
 use crate::metrics::{DiagnosticsProblemsRow, Metric, State};
 use crate::phrases::sentence;
 use crate::state::AppState;
@@ -8,6 +9,16 @@ use crate::state::AppState;
 /// How many things need attention.
 pub fn troubles(s: &AppState) -> usize {
     known(s, false).len()
+}
+
+/// How many of them the sidebar counts beside a page.
+pub fn troubles_on(s: &AppState, hub: Hub) -> usize {
+    if hub == Hub::Sentinel { troubles(s) } else { 0 }
+}
+
+/// Whether the machine should be restarted, once that is known.
+pub fn restart_due(s: &AppState) -> Option<bool> {
+    s.metrics.text(Metric::SystemRestartNeeded).map(|why| why != "No")
 }
 
 /// The problems that somebody ignores, or that nobody does. What can't be read on the open page is told there, and is

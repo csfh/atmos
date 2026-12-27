@@ -100,6 +100,7 @@ impl Hash for Paint {
 
 /// How strong the color of danger is behind words in it.
 const DANGER_WASH: f32 = 0.10;
+const WARN_WASH: f32 = 0.12;
 
 impl Paint {
     /// With corners that go with those of the desktop's windows, which are this round.
@@ -139,6 +140,11 @@ impl Paint {
     /// The highlight in a menu of what takes something away.
     pub fn danger_wash(&self) -> Color {
         self.danger.alpha(DANGER_WASH)
+    }
+
+    /// Behind what warns.
+    pub fn warn_wash(&self) -> Color {
+        self.warn_dot.alpha(WARN_WASH)
     }
 
     /// Whether this is for high contrast, where everything has an edge that can be seen by itself.
@@ -208,7 +214,7 @@ impl Paint {
             label(accent, if accent.luminance() > 0.22 { oklch(0.18, 0.02, tones.page.2) } else { Color::WHITE });
         let warn_dot = dot(tones.by(0.80, 0.68), 0.15, 65.0);
         // The one that says that atmosd is gone.
-        let strip = laid(warn_dot.alpha(0.12), bg);
+        let strip = laid(warn_dot.alpha(WARN_WASH), bg);
         let danger = status(tones.by(0.71, 0.54), 0.16, 22.0);
         let washed = laid(danger.alpha(DANGER_WASH), menu);
         let danger_fill = tones.readable(&[(card, PART)], (0.54, 0.2, 25.0));

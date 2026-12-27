@@ -250,7 +250,7 @@ fn a_page_stays_where_it_is_pressed() {
     for (scrolled, by_key) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut s = machine(Hub::Applications);
         s.metrics.put(Metric::AppsStartup, starts(&["Mail", "Tray"]));
-        let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "", "icon": "", "at_login": false});
+        let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         s.metrics.put(Metric::AppsInstalled, table((0..60).map(row).collect()));
         let mut rt = app(s, (1040.0, 700.0));
         rt.on_key = Some(atmos::ui::on_key);

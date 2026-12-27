@@ -85,7 +85,7 @@ func setScreensaver(h *Host, text string) error {
 		return err
 	}
 	if logo, _ := h.Text(omarchyLogo); now != "" && now != logo {
-		if err := slowly(h, "gio", "trash", file); err != nil {
+		if err := throwAway(h, file); err != nil {
 			return err
 		}
 	}

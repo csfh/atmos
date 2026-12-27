@@ -20,8 +20,12 @@ func init() {
 	for name, user := range map[string]bool{"services.system": false, "services.user": true} {
 		Register(Table{
 			Name: name, On: Every(5 * time.Second), Key: "name",
-			Columns: []Column{TextColumn("name"), TextColumn("title"), TextColumn("about"), TextColumn("state"), FlagColumn("running"), FlagColumn("failed"), FlagColumn("at_start"), FlagColumn("can_enable")},
-			Read:    func(h *Host) ([]Row, error) { return services(h, user) },
+			Columns: []Column{
+				TextColumn("name"), TextColumn("title"), TextColumn("about"), TextColumn("state"), FlagColumn("running"), FlagColumn("failed"), FlagColumn("at_start"), FlagColumn("can_enable"),
+				// What else happens then, where that is more than anybody would think.
+				TextColumn("stopping").Optional(), TextColumn("starting").Optional(), TextColumn("disabling").Optional(),
+			},
+			Read: func(h *Host) ([]Row, error) { return services(h, user) },
 		})
 	}
 	for _, v := range []serviceVerb{
@@ -138,7 +142,7 @@ func unserved(verb, name string, err error) error {
 	case why == "failed" || why == "canceled":
 		why = "systemd gives no reason"
 	}
-	did := "start"
+	did := "start" // which is where a restart fails, too
 	if verb == "stop" {
 		did = "stop"
 	}
@@ -280,11 +284,15 @@ func services(h *Host, user bool) ([]Row, error) {
 	listed := map[string]bool{}
 	add := func(name, about, state string, running, failed bool) {
 		listed[name] = true
-		rows = append(rows, Row{
+		row := Row{
 			"name": name, "title": serviceTitle(name), "about": serviceAbout(name, about), "state": state, "running": running, "failed": failed,
 			"at_start":   strings.HasPrefix(starts[name], "enabled"),
 			"can_enable": slices.Contains([]string{"enabled", "disabled", "enabled-runtime"}, starts[name]),
-		})
+		}
+		say(row, "stopping", stopping(user, name))
+		say(row, "starting", starting(user, name))
+		say(row, "disabling", disabling(user, name))
+		rows = append(rows, row)
 	}
 	for _, u := range units {
 		if u.Load == "loaded" {

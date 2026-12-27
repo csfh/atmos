@@ -100,7 +100,7 @@ impl AppState {
         self.still.looks = (times + 1, at);
         let rests = self.still.stirred.get().is_some_and(|at| at.elapsed() >= RESTS);
         if (times == 1 || rests) && self.still.reached.or(self.menu_section()).is_none() {
-            self.still.steady.remove(&format!("list {}", PROGRAMS.name()));
+            self.still.steady.remove(&pages::list_key(PROGRAMS));
         }
     }
 

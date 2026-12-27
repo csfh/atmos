@@ -25,44 +25,48 @@ fn a_service_says_when_it_starts() {
     }
 }
 
-/// Nobody turns the machine off with the "Start" of a service.
+/// What else happens as a service is started, stopped or left out, atmosd says of the few where it is more than anybody
+/// would think. Then it is asked about first.
 #[test]
-fn a_service_says_what_starts_with_it() {
-    let start = |user: bool, name: &str| {
-        let row = json!({
-            "name": format!("{name}.service"), "title": name, "about": "", "state": "dead", "running": false, "failed": false,
-            "at_start": false, "can_enable": false,
+fn a_service_asks_about_what_else_happens() {
+    let asked = |running: bool, told: serde_json::Value| {
+        let mut row = json!({
+            "name": "a.service", "title": "a", "about": "", "state": "running", "running": running, "failed": false,
+            "at_start": true, "can_enable": true,
         });
-        let mut entry = service(user, serde_json::from_value(row).unwrap());
-        assert_eq!(entry.buttons.len(), 1, "{name}");
-        entry.buttons.remove(0)
+        row.as_object_mut().unwrap().extend(told.as_object().unwrap().clone());
+        let entry = service(false, serde_json::from_value(row).unwrap());
+        let of =
+            |b: &Button| (b.label.clone(), b.title.clone().unwrap_or_default(), b.confirm.clone().unwrap_or_default());
+        entry.buttons.iter().chain(&entry.asks).map(of).collect::<Vec<_>>()
     };
-    for (names, says) in [
-        (&["systemd-poweroff", "systemd-reboot", "systemd-soft-reboot", "systemd-halt"][..], "shuts down or restarts"),
-        (&["rescue", "emergency", "plymouth-poweroff", "getty@tty1", "sddm"][..], "may take over the screen"),
-    ] {
-        for name in names {
-            let button = start(false, name);
-            assert_eq!(button.title, Some(format!("Start the system service {name}?")));
-            assert!(button.confirm.is_some_and(|asked| asked.contains(says)), "{name}");
-        }
-    }
-    for (user, name) in [(false, "cups"), (false, "systemd-homed"), (false, "docker"), (true, "rescue")] {
-        assert!(start(user, name).confirm.is_none(), "{name}");
-    }
+    let said = |label: &str, title: &str, confirm: &str| (label.to_string(), title.to_string(), confirm.to_string());
+    let usual = "Anything that depends on this service stops working until it is started again.";
+    let plain = [said("Restart", "", ""), said("Stop", "Stop the system service a?", usual)];
+    assert_eq!(asked(true, json!({})), plain);
+    let ends = [
+        said("Restart", "Restart the system service a?", "All closes."),
+        said("Stop", "Stop the system service a?", "All closes."),
+    ];
+    assert_eq!(asked(true, json!({"stopping": "All closes."})), ends);
+    assert_eq!(asked(false, json!({})), [said("Start", "", "")]);
+    let starts = [said("Start", "Start the system service a?", "It turns off.")];
+    assert_eq!(asked(false, json!({"starting": "It turns off."})), starts);
+    let later = said("Turn off", "Turn off “Starts at boot” for a?", "No desktop.");
+    assert_eq!(asked(true, json!({"disabling": "No desktop."})), [&plain[..], &[later]].concat());
 }
 
 /// One that has done its work does what it has for the shutdown as it is stopped, so that is always asked about.
 #[test]
 fn a_finished_service_asks_first() {
-    let of = |name: &str| {
+    let of = |stopping: Option<&str>| {
         let row = json!({
-            "name": name, "title": name.trim_end_matches(".service"), "about": "", "state": "exited", "running": true, "failed": false,
-            "at_start": true, "can_enable": true,
+            "name": "ufw.service", "title": "ufw", "about": "", "state": "exited", "running": true, "failed": false,
+            "at_start": true, "can_enable": true, "stopping": stopping,
         });
         service(false, serde_json::from_value(row).unwrap())
     };
-    let entry = of("ufw.service");
+    let entry = of(None);
     let [again] = &entry.buttons[..] else { panic!("{} buttons", entry.buttons.len()) };
     let stop = entry.asides.first().unwrap();
     assert_eq!((again.label.as_str(), stop.label.as_str(), entry.value.as_str()), ("Run again", "Stop", "Finished"));
@@ -72,50 +76,9 @@ fn a_finished_service_asks_first() {
         assert!(button.confirm.as_ref().is_some_and(|asked| asked.contains("at shutdown happens now")));
     }
     assert!(entry.switch.is_some());
-    let entry = of("user-runtime-dir@1000.service");
+    let entry = of(Some("All closes."));
     let asked = [entry.buttons[0].confirm.as_deref(), entry.asides.first().unwrap().confirm.as_deref()];
-    assert_eq!(asked, [Some(super::super::overview::CLOSES_ALL); 2]);
-}
-
-/// Nobody loses the desktop to a press beside a name that says little.
-#[test]
-fn a_service_says_what_ends_with_it() {
-    let asked = |user: bool, name: &str| {
-        let row = json!({
-            "name": format!("{name}.service"), "title": name, "about": "", "state": "running", "running": true, "failed": false,
-            "at_start": true, "can_enable": false,
-        });
-        let entry = service(user, serde_json::from_value(row).unwrap());
-        assert_eq!(entry.buttons.iter().map(|b| b.label.as_str()).collect::<Vec<_>>(), ["Restart", "Stop"], "{name}");
-        let about = |button: &Button| match button.confirm.as_deref() {
-            None => "nothing",
-            Some(asked) if asked.starts_with("The desktop closes") => "desktop",
-            Some(asked) if asked.starts_with("Most programs") => "programs",
-            Some(asked) if asked.starts_with("All running containers") => "containers",
-            Some(_) => "service",
-        };
-        [0, 1].map(|i| about(&entry.buttons[i]))
-    };
-    for (user, name) in [
-        (true, "wayland-wm@hyprland.desktop"),
-        (true, "wayland-session-bindpid@14593"),
-        (false, "user@1000"),
-        (false, "user-runtime-dir@1000"),
-        (false, "greetd"),
-    ] {
-        assert_eq!(asked(user, name), ["desktop"; 2], "{name}");
-    }
-    assert_eq!([asked(true, "dbus-broker"), asked(false, "dbus-broker")], [["programs"; 2]; 2]);
-    assert_eq!(asked(false, "docker"), ["containers"; 2]);
-    for (user, name) in [
-        (false, "docker-registry"),
-        (true, "pipewire"),
-        (true, "wayland-wm-app-daemon"),
-        (false, "cups"),
-        (false, "lynx"),
-    ] {
-        assert_eq!(asked(user, name), ["nothing", "service"], "{name}");
-    }
+    assert_eq!(asked, [Some("All closes."); 2]);
 }
 
 /// What starts at login says what it is for, if it does, and then the command, which can be copied.

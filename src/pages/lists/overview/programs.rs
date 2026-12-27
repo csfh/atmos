@@ -1,7 +1,7 @@
 //! The programs that run, and what they are.
 
 use crate::metrics::{Action, Call, SystemProcessesRow};
-use crate::pages::lists::services::{NEEDED, telling_first};
+use crate::pages::lists::services::telling_first;
 use crate::pages::lists::{described, entries, in_memory};
 use crate::pages::{Button, Detail, Entry, Mark};
 use crate::state::AppState;
@@ -20,37 +20,6 @@ pub(super) fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str)
         _ if words(bare).all(said) => (app, ""),
         _ => (app, program),
     }
-}
-
-/// What ends with the desktop.
-pub const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
-
-/// What the parts of the desktop are for, whose names say it to few, and what happens when one is ended, where that is
-/// more than its own work. The first is short enough for the narrowest window.
-fn part_of_desktop(program: &str) -> Option<(&'static str, Option<&'static str>)> {
-    const SOUND: &str = "Sound, screen recording, and screen sharing stop. If sound doesn't come back, restart audio on the Sound page.";
-    const SHELL: &str =
-        "The bar, dock, notifications, and wallpaper close. If the bar doesn't come back, restart it on the Bar page.";
-    const X11: &str = "Many games and older apps run in it. All of them close, and unsaved work is lost.";
-    const GAME: &str = "The game that runs in it closes, and progress that isn't saved is lost.";
-    const WINDOWS: &str = "The Windows programs that it runs close, and unsaved work is lost.";
-    Some(match program {
-        "Hyprland" => ("Window manager", Some(CLOSES_ALL)),
-        "start-hyprland" => ("Starts Hyprland", Some(CLOSES_ALL)),
-        "systemd" => ("Services", Some(CLOSES_ALL)),
-        "quickshell" => ("Bar and notifications", Some(SHELL)),
-        "Xwayland" => ("Games and old apps", Some(X11)),
-        "wineserver" => ("Runs Windows apps", Some(WINDOWS)),
-        "gamescope" | "gamescope-wl" => ("Shows a game", Some(GAME)),
-        "pipewire" => ("Sound and recording", Some(SOUND)),
-        "pipewire-pulse" => ("Sound of programs", Some(SOUND)),
-        "wireplumber" => ("Sound devices", Some(SOUND)),
-        "dbus-broker" | "dbus-broker-launch" | "dbus-daemon" => ("Connects programs", Some(NEEDED)),
-        "systemd-journald" => ("System log", None),
-        "dockerd" | "containerd" => ("Containers", None),
-        "gnome-keyring-daemon" => ("Saved passwords", None),
-        _ => return None,
-    })
 }
 
 pub fn processes(s: &AppState) -> Vec<Entry> {
@@ -82,11 +51,8 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
             Some("~") => ("Home folder", " in your home folder".into()),
             Some(folder) => (folder, format!(" in {folder}")),
         };
-        let part = part_of_desktop(&r.name);
-        // There is one for the machine, and one for each who is logged in.
-        let about = match part {
-            Some(_) if r.name == "systemd" => if r.own { "Your services" } else { "System services" }.into(),
-            Some((about, _)) => about.into(),
+        let about = match r.role.as_deref() {
+            Some(role) => role.into(),
             None => telling_first(&described(&r.name, r.about.as_deref().unwrap_or_default())),
         };
         // First what tells one from another of its name, as the end is cut off where there is little room.
@@ -116,8 +82,8 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         if !r.own || r.name == "atmosd" {
             return entry;
         }
-        let (asked, stopped) = match part.and_then(|(_, ends)| ends) {
-            Some(ends) => (ends.to_string(), ends.to_string()),
+        let (asked, stopped) = match r.ending.clone() {
+            Some(ending) => (ending.clone(), ending),
             None => (format!("{asked}. Unsaved work may be lost."), format!("{stopped}. Unsaved work is lost.")),
         };
         let end = Button::run("End", Call::new(Action::SystemEndProcess).with("pid", r.pid.clone()));

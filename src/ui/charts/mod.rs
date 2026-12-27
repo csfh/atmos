@@ -12,6 +12,7 @@ use rune::{Align, Color, El, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, ro
 
 use crate::memory::Room;
 use crate::metrics::{History, Metric, Reading, State, Unit, Value};
+use crate::pages::chart_key;
 use crate::state::{AppState, Span};
 use crate::theme::{LINES, type_};
 use crate::ui::kit::{Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, told_whole};
@@ -69,13 +70,13 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
         u,
         metric,
         label,
-        key: format!("chart {}", metric.name()),
+        key: chart_key(metric),
         now,
         unit,
         history: history.and_then(Result::ok),
         reading: history.is_none() && !u.s.alone(),
         blank,
-        top: scale(metric, unit, &lines),
+        top: scale(unit, &lines),
         lines,
         which,
     };
@@ -352,7 +353,7 @@ impl Chart<'_> {
 
     /// How many names the legend will have.
     fn expected(&self) -> usize {
-        if let Some(before) = self.u.s.memory.lists.get(&legend_key(self.metric)) {
+        if let Some(before) = self.u.s.memory.lists.get(&chart_key(self.metric)) {
             return before.rows;
         }
         match (self.now.values.len(), self.metric) {
@@ -365,14 +366,9 @@ impl Chart<'_> {
     }
 }
 
-/// What the length of a chart's legend is remembered by.
-fn legend_key(metric: Metric) -> String {
-    format!("chart {}", metric.name())
-}
-
 /// The room of a chart's legend, in names, and what it is remembered by. None before the chart is read.
 pub fn legend(s: &AppState, metric: Metric) -> Option<(String, Room)> {
     let history = s.metrics.history(metric)?.ok()?;
     let lines = drawn(s, metric, history).0.len();
-    Some((legend_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0, low: 0 }))
+    Some((chart_key(metric), Room { rows: if lines > 1 { lines } else { 0 }, height: 0.0, low: 0 }))
 }

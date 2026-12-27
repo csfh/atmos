@@ -61,6 +61,16 @@ impl Drawing {
     }
 }
 
+/// The key of the list that shows this table, on every page that has it.
+pub fn list_key(table: Metric) -> String {
+    format!("list {}", table.name())
+}
+
+/// The key of the chart of this metric.
+pub fn chart_key(metric: Metric) -> String {
+    format!("chart {}", metric.name())
+}
+
 pub(super) const fn set(metric: Metric, label: &'static str, hint: &'static str) -> Item {
     Item::Set(metric, label, hint)
 }
@@ -88,10 +98,10 @@ impl Item {
         match self {
             Item::Set(metric, ..) | Item::With(metric, ..) => metric.name().into(),
             Item::Run(run) => run.call().key(),
-            Item::List(list) => format!("list {}", list.table().map_or("own", Metric::name)),
+            Item::List(list) => list.table().map_or("list own".into(), list_key),
             Item::Link(hub) => format!("open-{}", hub.slug()),
             Item::Note(text) => format!("note {}", text.chars().take(24).collect::<String>()),
-            Item::Chart(metric, _) => format!("chart {}", metric.name()),
+            Item::Chart(metric, _) => chart_key(*metric),
             Item::Draw(drawing, _) => format!("draw {drawing:?}"),
         }
     }

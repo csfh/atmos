@@ -2,7 +2,10 @@ package metrics
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +20,73 @@ func init() {
 		_, err := h.Do(Do{Name: "gio", Args: []string{"trash", "--empty"}, Within: 5 * time.Minute})
 		return "", err
 	}})
+	Offer(Action{
+		Name: "disks.restore", Takes: []Column{TextColumn("file")}, Changes: named(func(_ *Host, a Args) string { return path.Base(a.Text("file")) }),
+		Run: func(h *Host, a Args) (string, error) {
+			file, err := chosen(h, a.Text("file"))
+			if err == nil {
+				err = restore(h, file)
+			}
+			return "", About("file", err)
+		},
+	})
+}
+
+// What the trash writes of each thing in it.
+var (
+	thrownFrom = regexp.MustCompile(`(?m)^Path=(.+)$`)
+	thrownAt   = regexp.MustCompile(`(?m)^DeletionDate=(.+)$`)
+)
+
+func noted(shape *regexp.Regexp, text string) string {
+	if found := shape.FindStringSubmatch(text); found != nil {
+		return found[1]
+	}
+	return ""
+}
+
+// throwAway puts a file or a folder in the trash, from where restored brings it back.
+func throwAway(h *Host, file string) error { return slowly(h, "gio", "trash", file) }
+
+func restored(file string) *Step { return Back("disks.restore", Args{"file": file}) }
+
+// restore puts back what was thrown away from there last.
+func restore(h *Host, file string) error {
+	var from, info, last string
+	for _, dir := range trashes(h) {
+		names, _ := h.List(dir + "/info") // most drives have no trash
+		for _, name := range names {
+			text, err := h.Text(dir + "/info/" + name)
+			if err != nil {
+				return err
+			}
+			at, err := url.PathUnescape(noted(thrownFrom, text))
+			if !path.IsAbs(at) { // on another drive it is told from the top of that
+				at = path.Join(path.Dir(strings.TrimSuffix(dir, "/"+strconv.Itoa(os.Getuid()))), at)
+			}
+			// Within a second it is the file of the later one that tells.
+			when := noted(thrownAt, text)
+			if of, err := os.Stat(h.Path(dir + "/info/" + name)); err == nil {
+				when += of.ModTime().UTC().Format(" 2006-01-02T15:04:05.000000000")
+			}
+			if err == nil && at == file && when >= last {
+				from, info, last = dir+"/files/"+strings.TrimSuffix(name, ".trashinfo"), dir+"/info/"+name, when
+			}
+		}
+	}
+	switch {
+	case from == "":
+		return fmt.Errorf("%s isn't in the trash", path.Base(file))
+	case h.Exists(file):
+		return fmt.Errorf("there is another %s now", path.Base(file))
+	}
+	if err := os.MkdirAll(h.Path(path.Dir(file)), 0o755); err != nil {
+		return err
+	}
+	if err := h.Rename(from, file); err != nil {
+		return err
+	}
+	return os.Remove(h.Path(info))
 }
 
 // trashes are the folders with what the user has thrown away: the one at home, and one on each other drive that

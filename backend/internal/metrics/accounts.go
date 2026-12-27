@@ -1,10 +1,13 @@
 package metrics
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
@@ -25,8 +28,8 @@ func init() {
 			if err := oneLine(name); err != nil {
 				return err
 			}
-			if strings.ContainsAny(name, ":,=") || len(name) > 100 {
-				return errors.New("a name can have up to 100 characters, without colons, commas, or equals signs")
+			if strings.ContainsAny(name, ":,=") || utf8.RuneCountInString(name) > nameLimit {
+				return fmt.Errorf("a name can have up to %d characters, without colons, commas, or equals signs", nameLimit)
 			}
 			return nil
 		},
@@ -59,15 +62,26 @@ func init() {
 	Register(Text{
 		Name: "accounts.picture", On: Every(5 * time.Second), Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
-			if file := h.Home(".face"); h.Exists(file) {
+			if file := h.Home(accountPicture); h.Exists(file) {
 				return file, nil
 			}
 			return "", Lacks("picture")
 		},
 	})
-	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")}, Changes: named(pictureGiven), Run: func(h *Host, a Args) (string, error) {
-		return "", setPicture(h, a.Text("file"))
-	}})
+	// Without a file there is no picture any more.
+	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")},
+		Changes: func(h *Host, a Args) (Effect, error) {
+			does := Effect{Of: "no picture"}
+			if a.Text("file") != "" {
+				does.Of = pictureName(a.Text("file"))
+			}
+			if file, _, err := formerPicture(h); err == nil {
+				does.Undo = Back("accounts.set_picture", Args{"file": file})
+			}
+			return does, nil
+		},
+		Run: func(h *Host, a Args) (string, error) { return "", setPicture(h, a.Text("file")) },
+	})
 	Offer(Action{Name: "accounts.password", Run: func(h *Host, _ Args) (string, error) {
 		// With an encrypted system drive this changes both, or the drive would keep the old one. Else it is passwd.
 		return "Enter your new password in the terminal window that opens.", inTerminal(h, "omarchy-drive-password --login")
@@ -122,7 +136,7 @@ func chosenPicture(h *Host, file string) ([]byte, error) {
 		return nil, errNoPicture
 	}
 	if info.Size() > protocol.PictureLimit {
-		return nil, errors.New("choose a picture of up to 5 MB")
+		return nil, fmt.Errorf("choose a picture of up to %d MB", protocol.PictureLimit>>20)
 	}
 	data, err := os.ReadFile(h.Path(file))
 	if err == nil && !isPicture(data) {
@@ -131,12 +145,35 @@ func chosenPicture(h *Host, file string) ([]byte, error) {
 	return data, err
 }
 
-func setPicture(h *Host, file string) error {
-	data, err := chosenPicture(h, file)
-	if err != nil {
-		return About("file", err)
+const (
+	accountPicture = ".face"
+	// formerPictures has those that the account had before, by what is in them.
+	formerPictures = ".local/state/atmos/pictures/"
+)
+
+// formerPicture is the one that the account has now, and where it is kept once there is another. Without one that is "".
+func formerPicture(h *Host) (file string, data []byte, err error) {
+	if now := h.Home(accountPicture); h.Exists(now) {
+		data, err = chosenPicture(h, now)
+		file = h.Home(fmt.Sprintf("%s%x", formerPictures, sha256.Sum256(data)))
 	}
-	for _, name := range []string{".face", ".face.icon"} {
+	return file, data, err
+}
+
+func setPicture(h *Host, file string) error {
+	var data []byte
+	if file != "" {
+		var err error
+		if data, err = chosenPicture(h, file); err != nil {
+			return About("file", err)
+		}
+	}
+	if kept, former, err := formerPicture(h); err == nil && kept != "" {
+		if err := h.Edit(kept, func(string) (string, error) { return string(former), nil }); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{accountPicture, ".face.icon"} {
 		if err := h.Edit(h.Home(name), func(string) (string, error) { return string(data), nil }); err != nil {
 			return err
 		}

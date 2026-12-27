@@ -357,7 +357,7 @@ fn show_all_leads_on_to_what_it_shows() {
 /// Far down a list nothing else says what a switch is for. The headings go when the last row does.
 #[test]
 fn the_headings_of_a_list_stay_in_view() {
-    let app_row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "You", "icon": "", "at_login": i == 19});
+    let app_row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "", "source": "You", "icon": "", "at_login": i == 19, "command": ""});
     let mut s = machine(Hub::Applications);
     let rows: Vec<_> = (0..20).map(app_row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});

@@ -8,23 +8,26 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+// kernelLevels are numbers in files below /proc/sys. The kernel counts what it is asked to keep out of memory in its own
+// way.
+var kernelLevels = map[string]struct {
+	file      string
+	unit      Unit
+	low, high float64
+	step      float64
+	usual     float64 // Linux's own, and of the files that can be watched Arch's
+	also      []float64
+}{
+	"tweaks.swappiness":     {"vm/swappiness", Count, 0, 200, 5, 60, []float64{1}}, // Omarchy's
+	"tweaks.cache_pressure": {"vm/vfs_cache_pressure", Count, 10, 500, 10, 100, nil},
+	// These are 0 while the limit is a number of bytes, as Omarchy has it.
+	"tweaks.dirty_ratio":      {"vm/dirty_ratio", Percent, 1, 80, 1, 20, []float64{0}},
+	"tweaks.dirty_background": {"vm/dirty_background_ratio", Percent, 1, 50, 1, 10, []float64{0}},
+	"tweaks.file_watches":     {"fs/inotify/max_user_watches", Count, 65536, 2097152, 65536, 524288, nil},
+}
+
 func init() {
-	// The kernel counts what it is asked to keep out of memory in its own way; these are files.
-	for name, s := range map[string]struct {
-		file      string
-		unit      Unit
-		low, high float64
-		step      float64
-		usual     float64 // Linux's own, and of the files that can be watched Arch's
-		also      []float64
-	}{
-		"tweaks.swappiness":     {"vm/swappiness", Count, 0, 200, 5, 60, []float64{1}}, // Omarchy's
-		"tweaks.cache_pressure": {"vm/vfs_cache_pressure", Count, 10, 500, 10, 100, nil},
-		// These are 0 while the limit is a number of bytes, as Omarchy has it.
-		"tweaks.dirty_ratio":      {"vm/dirty_ratio", Percent, 1, 80, 1, 20, []float64{0}},
-		"tweaks.dirty_background": {"vm/dirty_background_ratio", Percent, 1, 50, 1, 10, []float64{0}},
-		"tweaks.file_watches":     {"fs/inotify/max_user_watches", Count, 65536, 2097152, 65536, 524288, nil},
-	} {
+	for name, s := range kernelLevels {
 		Register(Level{
 			Name: name, Unit: s.unit, Min: s.low, Max: s.high, Step: s.step, Also: s.also, Usual: &s.usual, On: Every(5 * time.Second), Keep: NoHistory,
 			Read: func(h *Host) (float64, error) { return firstNumber(h, "/proc/sys/"+s.file) },

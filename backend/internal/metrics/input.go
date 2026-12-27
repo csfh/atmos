@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -75,7 +76,7 @@ func init() {
 			// The other options, such as a key that switches layouts, stay.
 			var options []string
 			for option := range strings.SplitSeq(a.text(), ",") {
-				if option != "" && !isCapsLock(option) {
+				if !isCapsLock(option) {
 					options = append(options, option)
 				}
 			}
@@ -156,8 +157,7 @@ var capsLock = map[string]string{
 }
 
 func isCapsLock(option string) bool {
-	return option == capsLock["omarchy"] || option == capsLock["ctrl"] || strings.HasPrefix(option, "caps:") ||
-		option == "compose:caps"
+	return strings.HasPrefix(option, "caps:") || option == "compose:caps" || slices.Contains(slices.Collect(maps.Values(capsLock)), option)
 }
 
 // keyboardLayouts lists the ones X11 knows, and what is set now when that is a combination.

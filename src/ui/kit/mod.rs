@@ -42,6 +42,9 @@ use crate::theme::{Paint, type_};
 
 pub const ROW_PAD: f32 = 12.0;
 
+/// How many rows Page Up and Page Down pass.
+pub const PAGE_ROWS: isize = 9;
+
 /// The height of buttons, pickers and text fields, so they line up side by side.
 pub const CONTROL: f32 = 28.0;
 

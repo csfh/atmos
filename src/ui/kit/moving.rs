@@ -13,10 +13,10 @@ type Placed = Rc<dyn Fn(&mut AppState, usize, usize)>;
 /// The rows of one list, by their keys, and the one of them that is dragged.
 pub struct Moving {
     keys: Vec<String>,
-    /// Each with the line below it. None if there is only one.
+    /// Each with the line below it. Empty if there is only one.
     heights: Vec<f32>,
     held: Option<(usize, Vec<f32>)>,
-    /// Where the lines above them are meanwhile, from their own places. None unless one is dragged.
+    /// How far the lines above them are from their own places meanwhile. Empty unless one is dragged.
     pub lines: Vec<f32>,
     placed: Placed,
 }

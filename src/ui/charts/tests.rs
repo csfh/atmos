@@ -83,9 +83,9 @@ fn a_chart_shows_the_highest_lines_and_all_of_a_share() {
     let (lines, which) = highest(Metric::GpuUsage, &history, |_| true);
     assert_eq!(lines.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["c", "d", "e", "f"]);
     assert_eq!(which, "The 4 highest of 6");
-    assert_eq!(scale(Metric::CpuUsage, Unit::Percent, &lines), 100.0);
-    assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &lines), 120.0);
-    assert_eq!(scale(Metric::SensorsTemperature, Unit::Celsius, &[]), 60.0);
+    assert_eq!(scale(Unit::Percent, &lines), 100.0);
+    assert_eq!(scale(Unit::Celsius, &lines), 120.0);
+    assert_eq!(scale(Unit::Celsius, &[]), 60.0);
 }
 
 #[test]

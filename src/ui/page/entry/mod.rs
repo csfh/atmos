@@ -197,10 +197,8 @@ impl Line<'_> {
     /// As it was flipped, and not only once that is done.
     fn switch(&self) -> Option<Switch> {
         let (what, on, flip) = self.entry.switch.as_ref()?;
-        Some(match self.u.s.metrics.asked(flip).map(Call::turns_on) {
-            Some(now) if now != *on => Switch { what, on: now, flip: flip.opposite() },
-            _ => Switch { what, on: *on, flip: flip.clone() },
-        })
+        let (on, flip) = self.u.s.metrics.flipped(*on, flip);
+        Some(Switch { what, on, flip })
     }
 
     /// Has an element flip the switch.

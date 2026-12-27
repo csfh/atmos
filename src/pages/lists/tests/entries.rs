@@ -203,7 +203,7 @@ fn a_widget_says_what_it_shows() {
 #[test]
 fn a_name_is_not_said_twice() {
     let mut s = AppState::default();
-    let app = |name: &str, about: &str| json!({"id": name, "name": name, "comment": about, "source": "", "at_login": false, "icon": ""});
+    let app = |name: &str, about: &str| json!({"id": name, "name": name, "comment": about, "source": "", "at_login": false, "icon": "", "command": ""});
     let rows = [app("Firefox", "Browse the web"), app("Zed", "zed "), app("Kitty", ""), app("Zoom", "Zoom calls")];
     s.metrics
         .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());

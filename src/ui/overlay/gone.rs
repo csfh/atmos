@@ -46,7 +46,7 @@ fn alert(u: &Ui) -> Option<El> {
         .py(space::S3)
         .gap(space::S3)
         .radius(p.corner(radius::CARD))
-        .fill(p.warn_dot.alpha(0.12))
+        .fill(p.warn_wash())
         .border(p.hair, p.edge(p.warn_dot))
         .child(icon(&icons::ALERT, 16.0).key("icon").color(p.warn).mt(1.0).a11y_hidden())
         .child(labels)

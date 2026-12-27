@@ -34,11 +34,12 @@ func init() {
 	Offer(Action{
 		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)}, Table: "audio.programs",
 		Changes: func(h *Host, a Args) (Effect, error) {
-			playing, err := playedBy(h, a.Text("program"))
+			all, err := playingPrograms(h)
 			if err != nil {
 				return Effect{}, err
 			}
-			was := math.Round(playing[0].percent())
+			// All that it plays is set to the same, and goes back to what the list says of the program.
+			was := math.Round(rowOf(all, "name", a.Text("program")).Number("volume"))
 			return Effect{
 				Of: a.Text("program"), Was: fmt.Sprintf("%.0f%%", was), Now: fmt.Sprintf("%.0f%%", a.Number("volume")),
 				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100))),

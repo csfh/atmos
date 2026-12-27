@@ -44,7 +44,7 @@ page! { INPUT
             ]).item(),
         Item::Note(COMPOSE),
         Item::Note(NO_COMPOSE),
-        list(&[M::InputCompose], lists::sequences, "No sequences").find("Search sequences").item(),
+        list(&[M::InputCompose], lists::sequences, "No sequences").find("sequences").item(),
     ]
     "Related" [Item::Link(Hub::Accessibility)]
 }
@@ -58,7 +58,7 @@ page! { KEYBINDINGS
                 Field::new("command", "Command").long().example("xdg-terminal-exec -e btop"),
             ]).item(),
         Item::Note(BY_KEYS),
-        list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("Search all shortcuts").holds("desktop shortcuts").kept().item(),
+        list(&[M::KeysShortcuts], lists::shortcuts, "No shortcuts").find("all shortcuts").holds("desktop shortcuts").kept().item(),
     ]
     "Atmos shortcuts" [list(&[], lists::own_shortcuts, "").along("list keys.shortcuts").item()]
 }

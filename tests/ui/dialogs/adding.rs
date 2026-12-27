@@ -195,7 +195,7 @@ fn saving_a_profile_again_replaces_it() {
 #[test]
 fn what_was_added_is_shown() {
     let apps = |names: &[String]| {
-        let row = |name: &String| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+        let row = |name: &String| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         Reading { rows: names.iter().map(row).collect(), ..reading(State::Ok, []) }
     };
     for (count, height) in [(8, 1400.0), (30, 700.0), (80, 700.0)] {

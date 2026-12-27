@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,9 +14,9 @@ import (
 
 // link is how an agent is told about Atmos's MCP server, and where it writes that down.
 type link struct {
-	id, label, program string
-	file               string   // in the home directory
-	add, remove        []string // its own command. Without one, the file is changed.
+	known
+	file        string   // in the home directory
+	add, remove []string // its own command. Without one, the file is changed.
 }
 
 func init() {
@@ -28,44 +29,51 @@ func init() {
 		Changes: flips("agents.connect", "id", "connected", agentList), Run: connectAgent})
 }
 
-// serve is the command that agents run to reach Atmos.
+// server is what Atmos is called among the servers of an agent, and serve the command that they run to reach it.
+const server = "atmos"
+
 var serve = []string{"atmos", "mcp"}
+
+// adding are the arguments for an agent's own command that adds Atmos to its servers.
+func adding(args ...string) []string { return slices.Concat([]string{"mcp", "add"}, args, serve) }
+
+func removing(args ...string) []string { return append([]string{"mcp", "remove"}, args...) }
 
 // links are in the order of their names.
 var links = []link{
-	{"agy", "Antigravity", "agy", ".gemini/config/mcp_config.json",
-		[]string{"mcp", "add", "atmos", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
-	{"claude", "Claude Code", "claude", ".claude.json",
-		[]string{"mcp", "add", "--scope", "user", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
-	{"codex", "Codex", "codex", ".codex/config.toml",
-		[]string{"mcp", "add", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
-	{"crush", "Crush", "crush", "", nil, nil},
-	{"cursor-agent", "Cursor CLI", "cursor-agent", ".cursor/mcp.json", nil, nil},
-	{"gemini", "Gemini", "gemini", ".gemini/settings.json",
-		[]string{"mcp", "add", "--scope", "user", "atmos", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
-	{"copilot", "GitHub Copilot", "copilot", ".copilot/mcp-config.json",
-		[]string{"mcp", "add", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos"}},
-	{"grok", "Grok", "grok", ".grok/config.toml",
-		[]string{"mcp", "add", "--scope", "user", "atmos", "--", "atmos", "mcp"}, []string{"mcp", "remove", "--scope", "user", "atmos"}},
-	{"muse", "Muse Code", "muse", ".config/muse/settings.json",
-		[]string{"mcp", "add", "atmos", "--user", "--", "atmos", "mcp"}, []string{"mcp", "remove", "atmos", "--user"}},
-	{"opencode", "OpenCode", "opencode", "", nil, nil},
+	{agent("agy"), ".gemini/config/mcp_config.json",
+		adding(server), removing(server)},
+	{agent("claude"), ".claude.json",
+		adding("--scope", "user", server, "--"), removing("--scope", "user", server)},
+	{agent("codex"), ".codex/config.toml",
+		adding(server, "--"), removing(server)},
+	{agent("crush"), "", nil, nil},
+	{agent("cursor-agent"), ".cursor/mcp.json", nil, nil},
+	{known{"gemini", "Gemini", "gemini"}, ".gemini/settings.json",
+		adding("--scope", "user", server), removing("--scope", "user", server)},
+	{agent("copilot"), ".copilot/mcp-config.json",
+		adding(server, "--"), removing(server)},
+	{agent("grok"), ".grok/config.toml",
+		adding("--scope", "user", server, "--"), removing("--scope", "user", server)},
+	{agent("muse"), ".config/muse/settings.json",
+		adding(server, "--user", "--"), removing(server, "--user")},
+	{agent("opencode"), "", nil, nil},
 	// Its own command is newer than Pi itself: before it, "mcp add" is a question for the model.
-	{"pi", "Pi", "pi", ".pi/agent/mcp.json", nil, nil},
+	{agent("pi"), ".pi/agent/mcp.json", nil, nil},
 }
 
 func agentList(h *Host) ([]Row, error) {
 	var rows []Row
 	icons := newIcons(h)
 	for _, l := range links {
-		if !h.Has(l.program) {
+		if !h.Has(l.command) {
 			continue
 		}
 		connected, err := l.connected(h)
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, Row{"id": l.id, "name": l.label, "icon": icons.of("omarchy-agent-" + l.program), "connected": connected, "can_connect": l.file != ""})
+		rows = append(rows, Row{"id": l.value, "name": l.label, "icon": icons.of("omarchy-agent-" + l.command), "connected": connected, "can_connect": l.file != ""})
 	}
 	return rows, nil
 }
@@ -76,7 +84,7 @@ var moved = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOM
 // config is the path of l.file for the account that the agent is used with. Omarchy starts these
 // agents as one of several, each with a folder of its own.
 func (l link) config(h *Host) string {
-	variable := moved[l.id]
+	variable := moved[l.value]
 	if variable == "" {
 		return h.Home(l.file)
 	}
@@ -88,7 +96,7 @@ func (l link) config(h *Host) string {
 	const asks = "omarchy-agent-account-home"
 	if h.Has(asks) {
 		// It says nothing for the first account, whose files are at the usual place.
-		if folder, err := h.Command(asks, l.id); err == nil && strings.TrimSpace(folder) != "" {
+		if folder, err := h.Command(asks, l.value); err == nil && strings.TrimSpace(folder) != "" {
 			return path.Join(strings.TrimSpace(folder), path.Base(l.file))
 		}
 	}
@@ -104,7 +112,7 @@ func (l link) connected(h *Host) (bool, error) {
 		return false, err
 	}
 	if strings.HasSuffix(l.file, ".toml") {
-		return strings.Contains(text, "[mcp_servers.atmos]"), nil
+		return strings.Contains(text, "[mcp_servers."+server+"]"), nil
 	}
 	var config struct {
 		McpServers map[string]json.RawMessage `json:"mcpServers"`
@@ -112,18 +120,18 @@ func (l link) connected(h *Host) (bool, error) {
 	if err := json.Unmarshal([]byte(text), &config); err != nil {
 		return false, fmt.Errorf("~/%s: %w", l.file, err)
 	}
-	return config.McpServers["atmos"] != nil, nil
+	return config.McpServers[server] != nil, nil
 }
 
 func connectAgent(h *Host, a Args) (string, error) {
 	for _, l := range links {
-		if l.id != a.Text("id") {
+		if l.value != a.Text("id") {
 			continue
 		}
 		if l.file == "" {
 			return "", fmt.Errorf("add an MCP server in %s that runs: %s", l.label, strings.Join(serve, " "))
 		}
-		if !h.Has(l.program) {
+		if !h.Has(l.command) {
 			return "", fmt.Errorf("%s is not installed", l.label)
 		}
 		on := a.Flag("on")
@@ -135,9 +143,9 @@ func connectAgent(h *Host, a Args) (string, error) {
 			if on {
 				args = l.add
 			}
-			return "", h.Run(l.program, args...)
+			return "", h.Run(l.command, args...)
 		}
-		return "", h.Edit(h.Home(l.file), func(text string) (string, error) { return withServer(text, on) })
+		return "", h.Edit(l.config(h), func(text string) (string, error) { return withServer(text, on) })
 	}
 	return "", errors.New("Atmos doesn't know that agent")
 }
@@ -153,9 +161,9 @@ func withServer(text string, on bool) (string, error) {
 	if err := json.Unmarshal([]byte(text), &config); err != nil {
 		return "", fmt.Errorf("the file is not plain JSON, so it was left alone: %w", err)
 	}
-	var server any
+	var own any
 	if on {
-		server = map[string]any{"command": serve[0], "args": serve[1:]}
+		own = map[string]any{"command": serve[0], "args": serve[1:]}
 	}
-	return withJSON(text, server, "mcpServers", "atmos")
+	return withJSON(text, own, "mcpServers", server)
 }

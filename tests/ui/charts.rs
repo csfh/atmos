@@ -130,7 +130,7 @@ fn charts_say_what_they_show() {
     settle(&mut rt);
     assert!(rt.state.charts.hovered.is_none());
 
-    press(&mut rt, "span-Hour");
+    press(&mut rt, "span-hour");
     assert_eq!(rt.state.views.span, Span::Hour);
 }
 
@@ -220,7 +220,7 @@ fn a_chart_is_read_from_the_keyboard() {
         settle(rt);
     };
 
-    press(&mut rt, "span-Day");
+    press(&mut rt, "span-day");
     go(&mut rt, Key::Tab);
     assert_eq!(on(&rt).as_deref(), Some("chart cpu.usage card"));
     assert_eq!(tip(&rt), None, "reaching it reads nothing yet");
@@ -365,7 +365,7 @@ fn charts_are_in_pairs_where_there_is_room() {
                 assert!(x == x2 && y2 > y + h, "{width}: {two:?}");
             }
         }
-        press(&mut rt, "span-Day");
+        press(&mut rt, "span-day");
         key(&mut rt, Key::Tab);
         settle(&mut rt);
         let mut visited = std::collections::BTreeSet::new();
@@ -439,6 +439,7 @@ fn the_memory_bar_and_its_key_agree() {
     let gib = |n: f64| single(State::Ok, Value::Number(n * 1024.0 * 1024.0 * 1024.0));
     s.metrics.put(Metric::MemoryUsage, single(State::Ok, Value::Number(37.5)));
     s.metrics.put(Metric::MemoryUsed, gib(6.0));
+    s.metrics.put(Metric::MemoryFree, gib(10.0));
     let rt = app(s, (1040.0, 1200.0));
     let all = rt.elements();
     let at = |end: &str| all.iter().find(|e| e.path.ends_with(&format!("/memory-card/{end}")));
@@ -453,6 +454,7 @@ fn the_memory_bar_and_its_key_agree() {
     let swap = rect_of(&rt, "/legend/swap");
     rt.state.metrics.put(Metric::MemoryUsage, single(State::Ok, Value::Number(60.0)));
     rt.state.metrics.put(Metric::MemoryUsed, gib(9.6));
+    rt.state.metrics.put(Metric::MemoryFree, gib(6.4));
     rt.invalidate();
     settle(&mut rt);
     assert_eq!(rect_of(&rt, "/legend/swap"), swap);
@@ -529,7 +531,7 @@ fn a_chart_is_labelled_with_the_time_it_shows() {
         from.unwrap().text.unwrap()
     };
     assert_eq!(from(&rt), "24 hours ago");
-    press(&mut rt, "span-Month");
+    press(&mut rt, "span-month");
     assert_eq!((rt.state.views.span, from(&rt).as_str()), (Span::Month, "24 hours ago"));
     rt.update(|s, _| s.metrics.put_history(Metric::CpuUsage, Ok(history(30 * 86_400_000))));
     settle(&mut rt);
@@ -563,7 +565,7 @@ fn a_moment_is_kept_from_chart_to_chart() {
             settle(rt);
             read(rt)
         };
-        press(&mut rt, "span-Day");
+        press(&mut rt, "span-day");
         go(&mut rt, Key::Tab, false);
         go(&mut rt, Key::Left, true);
         assert_eq!(rt.state.charts.hovered.unwrap().1, 287.0 / 288.0, "the first leads to the latest");

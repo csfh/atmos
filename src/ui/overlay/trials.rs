@@ -36,8 +36,8 @@ fn after_trial(s: &AppState, trials: &[AtmosChangesRow], i: usize) -> String {
     let control = || match (Action::from_name(&trial.name), &trial.item) {
         (Some(action), Some(item)) => Some(match pages::controls_of(action) {
             // Its picker is called as its row.
-            Some((_, table)) => format!("list {} {item}-trigger", table.name()),
-            None => format!("list {} {item} {}-trigger", Metric::DisplaysConnected.name(), told.what),
+            Some((_, table)) => format!("{} {item}-trigger", pages::list_key(table)),
+            None => format!("{} {item} {}-trigger", pages::list_key(Metric::DisplaysConnected), told.what),
         }),
         (Some(_), None) => None,
         (None, _) if Metric::from_name(&trial.name)?.kind() == Kind::Choice => Some(format!("{}-trigger", trial.name)),

@@ -10,7 +10,7 @@ use super::beside::Beside;
 use super::entry::entry_rows;
 use super::heads::heads_row;
 use super::long_list::{heir, long_list};
-use super::rooms::{FIRST, is_moot};
+use super::rooms::{FIRST, is_moot, shown_of};
 use super::settings::list_remark;
 use crate::memory::Room;
 use crate::metrics::Metric;
@@ -73,14 +73,11 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
             &Search { query: &query, of: every.len(), hits, rows: found.len() },
         ));
     }
-    let shown = s.long.shown.get(key).copied().unwrap_or(FIRST);
-    // One or two more aren't worth a button.
-    let shown = if found.len() <= shown.saturating_add(2) { found.len() } else { shown };
+    let shown = shown_of(found.len(), s.long.shown.get(key).copied().unwrap_or(FIRST));
     // Of all, so that nothing moves sideways while searching.
     let names = list.heads.map_or([None, None], |heads| heads.beside.names());
     let beside = Beside { typed, names, ..Beside::of(p, &all) };
-    let named = |find: &'static str| find.trim_start_matches("Search ");
-    let orders = list.table().zip(find).map(|(table, find)| (table, list.orders, named(find)));
+    let orders = list.table().zip(find).map(|(table, find)| (table, list.orders, find));
     out.extend(list.heads.filter(|_| !found.is_empty()).map(|heads| heads_row(u, key, heads, Some(beside), orders)));
     if all.len() <= pages::SEARCHED || all.iter().any(|entry| entry.moves) {
         out.extend((0..found.len()).flat_map(|i| entry_rows(u, key, &found, i, beside)));
@@ -93,11 +90,9 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let rest = if shown < found.len() {
         Some(Rest::More(heir(s, key, &found[..shown], &found[shown..])))
     } else {
-        (s.long.shown.contains_key(key) && found.len() > FIRST + 2).then_some(Rest::Fewer)
+        (s.long.shown.contains_key(key) && shown_of(found.len(), FIRST) < found.len()).then_some(Rest::Fewer)
     };
-    // "Show all 209 system services", from "Search system services".
-    let searched = list.find.unwrap_or_default().trim_start_matches("Search ").trim_start_matches("your ");
-    let what = list.holds.unwrap_or(searched);
+    let what = list.holds.or(list.find).unwrap_or_default();
     out.extend(rest.map(|which| kit::rest(p, key, count, what, which).py(space::S1)));
     out
 }
@@ -134,7 +129,8 @@ struct Search<'a> {
 fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: &Search) -> Vec<El> {
     let (s, p, edit) = (u.s, u.p, u.s.form.fields.get(key));
     let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
-    let input = field(p, s, key, what, &format!("{what} ({})", search.of));
+    let what = format!("Search {what}");
+    let input = field(p, s, key, &what, &format!("{what} ({})", search.of));
     let editing = Editing::of(key, move |s: &mut AppState, tx: &mut Tx| {
         crate::ui::kit::no_blank(s.field(&typed));
         // What is found is there at once, and so is its card.
@@ -188,10 +184,11 @@ fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: &Sear
         .child(with_results)
         .child(heard(said));
     let nothing = (search.hits == 0).then(|| {
-        let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
-            clear(s);
-            tx.instant();
-        });
+        let again =
+            button(p, &format!("{}-clear", safe(key)), "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
+                clear(s);
+                tx.instant();
+            });
         // Its words end where those of all rows do.
         let again = again.mr(-p.quiet_reach());
         note_row(p, "no match", &none).py(space::S2).gap(space::S3).center_y().child(again)

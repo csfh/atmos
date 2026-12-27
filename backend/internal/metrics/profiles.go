@@ -53,16 +53,18 @@ func init() {
 		Columns: []Column{TextColumn("name"), NumberColumn("settings", Count), FlagColumn("active"), ListColumn("differs")},
 		Read:    profiles,
 	})
+	// Both save the settings as they are, unless others are given, as JSON.
+	takes := []Column{TextColumn("name"), TextColumn("settings").Optional()}
 	Offer(Action{
-		Name: "profiles.save", Takes: []Column{TextColumn("name")},
+		Name: "profiles.save", Takes: takes,
 		Changes: func(_ *Host, a Args) (Effect, error) {
-			return Effect{Of: a.Text("name"), Undo: Back("profiles.remove", a)}, nil
+			return Effect{Of: a.Text("name"), Undo: Back("profiles.remove", Args{"name": a.Text("name")})}, nil
 		},
-		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a.Text("name"), true) },
+		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a, true) },
 	})
 	Offer(Action{
-		Name: "profiles.update", Takes: []Column{TextColumn("name")}, Changes: named(given("name")),
-		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a.Text("name"), false) },
+		Name: "profiles.update", Takes: takes, Changes: profileBack("profiles.update"),
+		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a, false) },
 	})
 	Offer(Action{
 		Name: "profiles.use", Takes: []Column{TextColumn("name")},
@@ -70,19 +72,15 @@ func init() {
 			return Effect{Of: a.Text("name"), Settings: carried}, nil
 		},
 		Run: func(h *Host, a Args) (string, error) {
-			file, err := profileFile(h, a.Text("name"))
+			text, err := profile(h, a.Text("name"))
 			if err != nil {
 				return "", err
 			}
-			text, err := h.File(file)
-			if err != nil {
-				return "", About("name", fmt.Errorf("there is no profile called %s", a.Text("name")))
-			}
-			return put(h, string(text))
+			return put(h, text)
 		},
 	})
 	Offer(Action{
-		Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Changes: named(given("name")),
+		Name: "profiles.remove", Takes: []Column{TextColumn("name")}, Changes: profileBack("profiles.save"),
 		Run: func(h *Host, a Args) (string, error) {
 			file, err := profileFile(h, a.Text("name"))
 			if err != nil {
@@ -173,11 +171,39 @@ func profileFile(h *Host, name string) (string, error) {
 	return h.Home(profileFolder + "/" + name + ".json"), nil
 }
 
-// saveProfile puts the settings as they are now in a new profile, or in one that is there.
-func saveProfile(h *Host, name string, anew bool) error {
+// profile are the settings in one, as JSON.
+func profile(h *Host, name string) (string, error) {
+	file, err := profileFile(h, name)
+	if err != nil {
+		return "", err
+	}
+	text, err := h.File(file)
+	if err != nil {
+		return "", About("name", fmt.Errorf("there is no profile called %s", name))
+	}
+	return string(text), nil
+}
+
+// profileBack is what changes a profile whose settings this action brings back.
+func profileBack(action string) func(*Host, Args) (Effect, error) {
+	return func(h *Host, a Args) (Effect, error) {
+		name := a.Text("name")
+		settings, err := profile(h, name)
+		return Effect{Of: name, Undo: Back(action, Args{"name": name, "settings": settings})}, err
+	}
+}
+
+// saveProfile puts settings in a new profile, or in one that is there.
+func saveProfile(h *Host, a Args, anew bool) error {
+	name, settings := a.Text("name"), a.Text("settings")
 	file, err := profileFile(h, name)
 	if err != nil {
 		return err
+	}
+	if settings != "" {
+		if _, err := readSettings(settings); err != nil {
+			return About("settings", err)
+		}
 	}
 	return h.Edit(file, func(had string) (string, error) {
 		switch {
@@ -185,6 +211,8 @@ func saveProfile(h *Host, name string, anew bool) error {
 			return "", About("name", fmt.Errorf("a profile called %s already exists", name))
 		case !anew && had == "":
 			return "", About("name", fmt.Errorf("there is no profile called %s", name))
+		case settings != "":
+			return settings, nil
 		}
 		return gather(h)
 	})

@@ -28,7 +28,7 @@ page! { MONITOR
         M::HardwareThreads, M::BatteryCharge, M::BatteryState, M::BatteryTimeLeft,
     ])]
     "Processor threads" [Item::Draw(Drawing::Threads, &[M::CpuThreadUsage, M::CpuUsage, M::CpuFrequency])]
-    "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemorySwapUsed, M::MemorySwapTotal])]
+    "Memory" [Item::Draw(Drawing::Memory, &[M::MemoryUsed, M::MemoryUsage, M::MemoryFree, M::MemorySwapUsed, M::MemorySwapTotal])]
     "Usage history" [
         Item::Draw(Drawing::Span, &[]),
         Item::Note("Lines show the average. The lighter area reaches up to the highest value."),
@@ -47,12 +47,12 @@ page! { MONITOR
     ]
     "Busiest programs" [
         Item::Note(FULL),
-        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders(&["Processor", "Memory"])
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("programs").orders(&["Processor", "Memory"])
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
     "Temperature sensors" [
         list(&[M::SensorsTemperature, M::SensorsLimits], lists::temperatures, "No temperature sensors")
-            .find("Search sensors").orders(&["Sensor", "Temperature"])
+            .find("sensors").orders(&["Sensor", "Temperature"])
             .heads("Sensor", Amounts(["Temperature", "Limit"])).item(),
     ]
     "Fan speeds" [list(&[M::SensorsFans], lists::fans, "No fans").item()]
@@ -68,7 +68,7 @@ page! { SENTINEL
     "Needs attention" [list(&[M::DiagnosticsProblems], lists::problems, "Nothing is wrong").well().item()]
     "Busiest programs" [
         Item::Note(FULL),
-        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("Search programs").orders(&["Processor", "Memory"])
+        list(&[M::SystemProcesses], lists::processes, "Nothing is running").find("programs").orders(&["Processor", "Memory"])
             .heads("Program", Amounts(["Processor", "Memory"])).item(),
     ]
     "Open ports" [

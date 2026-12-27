@@ -32,6 +32,8 @@ fn the_command_line_does_what_the_window_does() {
         let found = atmos(&format!("list {words}"));
         assert!(has(&found, line) && !has(&found, "cpu.usage"), "{words}: {found}");
     }
+    // The window draws this one in its own way, and it is a setting like the others.
+    assert!(atmos("list wallpaper").contains("  appearance.wallpaper  "));
 
     // What was recorded of a reading. Not all is.
     let past = atmos("history cpu.usage 1");

@@ -3,7 +3,6 @@
 use rune::tok::space;
 use rune::{El, row};
 
-use crate::metrics::{Call, Metric, State};
 use crate::pages;
 use crate::state::AppState;
 use crate::ui::kit::{
@@ -23,8 +22,7 @@ pub(super) fn slide_row(
 ) -> El {
     let (s, p, metric) = (u.s, u.p, slide.lever.metric);
     let Some(value) = slide.value else {
-        let table = s.metrics.get(Metric::DisplaysLight);
-        if table.state == State::Pending && !s.alone() {
+        if u.reading(slide.lever.told_in().0) {
             return skeleton_row(u, metric, slide.label, "");
         }
         return absent_row(u, key, slide.label, slide.none);
@@ -36,11 +34,7 @@ pub(super) fn slide_row(
     let shown = s.moved(&slide.lever).unwrap_or(value);
     let held = s.hand.drag.as_ref().is_some_and(|(of, _)| *of == slide.lever);
     let said = slide.lever.write(shown);
-    // As it was asked for, and not only once that is done.
-    let mute = slide.mute.as_ref().map(|(on, flip)| match s.metrics.asked(flip).map(Call::turns_on) {
-        Some(now) if now != *on => (now, flip.opposite()),
-        _ => (*on, flip.clone()),
-    });
+    let mute = slide.mute.as_ref().map(|(on, flip)| s.metrics.flipped(*on, flip));
     let muted = mute.as_ref().is_some_and(|(on, _)| *on);
     let control = slider(p, u.slider_width(), slide.lever.clone(), &label, shown, &said, (held, muted));
     let lever = slide.lever.clone();

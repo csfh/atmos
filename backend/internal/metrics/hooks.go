@@ -2,11 +2,14 @@ package metrics
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -27,15 +30,8 @@ func init() {
 			if err != nil {
 				return Effect{}, err
 			}
-			at := strings.TrimSuffix(a.Text("path"), ".sample")
-			does := turned("hooks.set", at, hook["on"] == true, true, a)
+			does := turned("hooks.set", hook.Text("path"), hook.Flag("on"), true, a)
 			does.OfCalled = hook.Text("title")
-			if does.Undo != nil && !a.Flag("on") { // the file of one that is off has another name
-				at += ".sample"
-			}
-			if does.Undo != nil {
-				does.Undo.With["path"] = at
-			}
 			return does, nil
 		},
 	})
@@ -52,14 +48,17 @@ func init() {
 			return Effect{Of: name, OfCalled: hookTitle(name), Undo: Back("hooks.remove", Args{"path": a.Text("event") + ".d/" + name})}, nil
 		}, Run: addHook})
 	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Changes: func(h *Host, a Args) (Effect, error) {
-		hook, _ := findHook(h, a.Text("path"))
-		return Effect{Of: hook.Text("name"), OfCalled: hook.Text("title")}, nil
+		hook, err := findHook(h, a.Text("path"))
+		if err != nil {
+			return Effect{}, err
+		}
+		return Effect{Of: hook.Text("name"), OfCalled: hook.Text("title"), Undo: restored(hookFile(h, hook))}, nil
 	}, Run: func(h *Host, a Args) (string, error) {
 		file, err := hookGiven(h, a)
 		if err != nil {
 			return "", err
 		}
-		return "", slowly(h, "gio", "trash", file)
+		return "", throwAway(h, file)
 	}})
 	Offer(Action{Name: "hooks.open_folder", Run: func(h *Host, _ Args) (string, error) {
 		return "", openFolder(h, h.Home(hookFolder))
@@ -68,31 +67,43 @@ func init() {
 
 const hookFolder = ".config/omarchy/hooks"
 
-// hooks lists the scripts Omarchy runs after something happens. A .sample is off.
+// asleep is what the name of a script ends with that is off. Its path in the list is without it, so that it stays the
+// same script as it is turned on.
+const asleep = ".sample"
+
+// hooks lists the scripts Omarchy runs after something happens.
 func hooks(h *Host) ([]Row, error) {
 	names, err := h.List(h.Home(hookFolder))
 	if err != nil {
 		return nil, err
 	}
 	var rows []Row
-	add := func(at, event string) {
-		name := strings.TrimSuffix(path.Base(at), ".sample")
-		rows = append(rows, Row{"path": at, "name": name, "title": hookTitle(name), "event": event, "on": !strings.HasSuffix(at, ".sample")})
+	add := func(all []string, folder, event string) {
+		for _, file := range all {
+			name, off := strings.CutSuffix(file, asleep)
+			if off && slices.Contains(all, name) { // the example that one was made from
+				continue
+			}
+			rows = append(rows, Row{"path": folder + name, "name": name, "title": hookTitle(name), "event": cmp.Or(event, name), "on": !off})
+		}
 	}
+	var loose []string
 	for _, name := range names {
 		event, isFolder := strings.CutSuffix(name, ".d")
 		if !isFolder {
-			add(name, strings.TrimSuffix(name, ".sample"))
+			loose = append(loose, name)
 			continue
 		}
 		scripts, err := h.List(h.Home(hookFolder + "/" + name))
+		if errors.Is(err, syscall.ENOTDIR) { // it runs none of those
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
-		for _, script := range scripts {
-			add(name+"/"+script, event)
-		}
+		add(scripts, name+"/", event)
 	}
+	add(loose, "", "")
 	sortRows(rows, "event", "name")
 	return rows, nil
 }
@@ -114,21 +125,25 @@ func hookTitle(file string) string {
 
 // hookGiven is the file of the hook that an action is about.
 func hookGiven(h *Host, a Args) (string, error) {
-	_, err := findHook(h, a.Text("path"))
-	return h.Home(hookFolder + "/" + a.Text("path")), err
+	hook, err := findHook(h, a.Text("path"))
+	return hookFile(h, hook), err
 }
 
+func hookFile(h *Host, hook Row) string {
+	return h.Home(hookFolder+"/"+hook.Text("path")) + either(hook.Flag("on"), "", asleep)
+}
+
+// findHook is the row of one, by its path or by that of its file.
 func findHook(h *Host, at string) (Row, error) {
 	rows, err := hooks(h)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range rows {
-		if r["path"] == at {
-			return r, nil
-		}
+	hook := rowOf(rows, "path", strings.TrimSuffix(at, asleep))
+	if hook == nil {
+		return nil, About("path", fmt.Errorf("there is no hook %q", at))
 	}
-	return nil, fmt.Errorf("there is no hook %q", at)
+	return hook, nil
 }
 
 var (
@@ -162,8 +177,8 @@ func chosenScript(h *Host, event, file string) (string, error) {
 		return "", err
 	case len(text) > 1<<20 || bytes.ContainsRune(text, 0):
 		return "", errors.New("this file isn't a script")
-	// The name isn't looked at: a .sample would be off, and what begins with a dot would never run.
-	case strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".sample"):
+	// The name isn't looked at: an example would be off, and what begins with a dot would never run.
+	case strings.HasPrefix(name, ".") || strings.HasSuffix(name, asleep):
 		return "", fmt.Errorf("a script called %s wouldn't run, so give it another name", name)
 	default:
 		// Omarchy runs all of them so, whatever they say.
@@ -171,7 +186,7 @@ func chosenScript(h *Host, event, file string) (string, error) {
 			return "", fmt.Errorf("Omarchy runs scripts with Bash, and this one is for %s", of[1])
 		}
 		at := h.Home(hookFolder + "/" + event + ".d/" + name)
-		if h.Exists(at) || h.Exists(at+".sample") {
+		if h.Exists(at) || h.Exists(at+asleep) {
 			return "", fmt.Errorf("a script called %s already exists for this event", name)
 		}
 		return file, nil
@@ -180,14 +195,12 @@ func chosenScript(h *Host, event, file string) (string, error) {
 
 func setHook(h *Host, a Args) (string, error) {
 	hook, err := findHook(h, a.Text("path"))
-	if err != nil || hook["on"] == a.Flag("on") {
+	if err != nil || hook.Flag("on") == a.Flag("on") {
 		return "", err
 	}
-	from := h.Home(hookFolder + "/" + a.Text("path"))
-	to := from + ".sample"
-	if a.Flag("on") {
-		to = strings.TrimSuffix(from, ".sample")
-	}
+	from := hookFile(h, hook)
+	hook["on"] = a.Flag("on")
+	to := hookFile(h, hook)
 	if h.Exists(to) {
 		return "", fmt.Errorf("a script called %s already exists", path.Base(to))
 	}

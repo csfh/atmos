@@ -284,7 +284,7 @@ fn links_take_the_focus_along() {
         settle(rt);
         focused(rt)
     };
-    let links = [(Hub::Disks, "open-monitor", "span-Day"), (Hub::Accounts, "open-security", "security.firewall")];
+    let links = [(Hub::Disks, "open-monitor", "span-day"), (Hub::Accounts, "open-security", "security.firewall")];
     for (from, link, first) in links {
         for width in [1040.0, 600.0] {
             let mut rt = app(machine(from), (width, 700.0));
@@ -632,7 +632,7 @@ fn the_ring_goes_into_a_dialog_and_comes_back() {
 /// over the page. That goes for a low window, too, and with the focus on the page.
 #[test]
 fn no_row_is_passed_by_a_page_key() {
-    let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "What it is for", "source": "You", "icon": "", "at_login": false});
+    let row = |i: usize| json!({"id": format!("app{i:02}"), "name": format!("App {i:02}"), "comment": "What it is for", "source": "You", "icon": "", "at_login": false, "command": ""});
     let rows: Vec<_> = (0..22).map(row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     for (height, focused) in [(420.0, false), (700.0, false), (700.0, true)] {

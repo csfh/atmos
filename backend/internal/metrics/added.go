@@ -62,15 +62,19 @@ func (a addable) offer(add, update, remove, column string, slug func(string) str
 		return fmt.Sprintf("The %s is downloaded in a terminal window.", a.one), inTerminal(h, a.command+"-install "+address)
 	}})
 	Offer(Action{Name: update, Queue: a.many, Run: func(h *Host, _ Args) (string, error) {
-		if _, err := h.Command(a.command + "-extras"); err != nil {
+		if _, err := h.Command(a.command + "-extras"); Refused(err) { // which is how it says that there are none
 			return "", fmt.Errorf("no %s was added by its address", a.one)
+		} else if err != nil {
+			return "", err
 		}
 		return fmt.Sprintf("The %s are updated in a terminal window.", a.many), inTerminal(h, a.command+"-update")
 	}})
 	Offer(Action{
 		Name: remove, Queue: a.many, Takes: []Column{TextColumn(column)},
-		Changes: named(func(_ *Host, given Args) string { return titled(given.Text(column)) }),
-		Run:     func(h *Host, given Args) (string, error) { return "", a.remove(h, slug(given.Text(column))) },
+		Changes: func(h *Host, given Args) (Effect, error) {
+			return Effect{Of: titled(given.Text(column)), Undo: restored(h.Home(a.folder + slug(given.Text(column))))}, nil
+		},
+		Run: func(h *Host, given Args) (string, error) { return "", a.remove(h, slug(given.Text(column))) },
 	})
 }
 
@@ -96,7 +100,7 @@ func (a addable) remove(h *Host, slug string) error {
 	if now == slug {
 		return fmt.Errorf("this %s is in use", a.one)
 	}
-	return slowly(h, "gio", "trash", h.Home(a.folder+slug))
+	return throwAway(h, h.Home(a.folder+slug))
 }
 
 // What these allow means nothing to a shell, and is no option.

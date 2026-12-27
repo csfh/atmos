@@ -25,6 +25,8 @@ pub(super) const PICTURES: u32 = 4;
 pub(super) const LAST_WINDOW: u32 = 5;
 pub(super) const KEEP_WINDOW: u32 = 6;
 
+pub const RESTART: u32 = 7;
+
 /// Changes and actions are numbered from here.
 pub const JOBS: u32 = 1_000_000;
 

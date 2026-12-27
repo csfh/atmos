@@ -421,7 +421,7 @@ func round(v float64, places int) float64 {
 func decimal(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 func (m monitor) rotation() string {
-	return [...]string{"0", "90", "180", "270"}[m.Transform&3]
+	return rotations[m.Transform&3]
 }
 
 // legal are the words at the end of a maker's name that nobody says.

@@ -76,12 +76,7 @@ pub fn apps(s: &AppState) -> Vec<Entry> {
 
 /// Adds a shortcut that opens an app. Only the keys are left to choose.
 fn shortcut_to(app: &AppsInstalledRow) -> Button {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-    let file = format!("{}.desktop", app.id);
-    let file = if file.chars().all(plain) { file } else { format!("'{}'", file.replace('\'', r"'\''")) };
-    // As Omarchy's own launcher does it.
-    let command = format!("uwsm-app -- gtk-launch -- {file}");
-    let call = Call::new(Action::KeysAddShortcut).with("name", app.name.clone()).with("command", command);
+    let call = Call::new(Action::KeysAddShortcut).with("name", app.name.clone()).with("command", app.command.clone());
     let button = Button::run("Add shortcut", call).tells(&format!("Opens {} when you press the keys.", app.name));
     let button = Button { title: Some(format!("Add a shortcut for {}", app.name)), ..button };
     let button = button.field(Field::new("keys", "Keys").example("Super + Shift + R"));
@@ -184,13 +179,14 @@ pub(super) fn version(version: &str) -> &str {
 /// Where Omarchy's releases come from. The one in use has no button.
 pub fn channels(s: &AppState) -> Vec<Entry> {
     entries(s, |r: SystemChannelsRow| {
-        let (name, about) = match r.id.as_str() {
-            "stable" => ("Stable", "Tested releases, for everyday use."),
-            "rc" => ("Release candidate", "The next release, while it is being tested."),
-            "edge" => ("Edge", "The newest changes, which can break things."),
-            _ => ("Development", "Omarchy's source code, for those who work on it."),
+        let name = crate::pages::words::channel(&r.id);
+        let about = match r.id.as_str() {
+            "stable" => "Tested releases, for everyday use.",
+            "rc" => "The next release, while it is being tested.",
+            "edge" => "The newest changes, which can break things.",
+            _ => "Omarchy's source code, for those who work on it.",
         };
-        let entry = Entry::new(r.id.clone(), name).detail(about);
+        let entry = Entry::new(r.id.clone(), &*name).detail(about);
         if r.on {
             return entry.value("In use");
         }
@@ -255,20 +251,10 @@ pub fn happens(event: &str) -> String {
     }
 }
 
-/// The file of a hook as it is when it is on.
-fn bare(path: &str) -> &str {
-    path.strip_suffix(".sample").unwrap_or(path)
-}
-
 pub fn hooks(s: &AppState) -> Vec<Entry> {
-    let all = s.metrics.table::<HooksScriptsRow>();
     entries(s, |r: HooksScriptsRow| {
         let call = |action| Call::new(action).with("path", r.path.clone());
-        // It stays the same row when it is switched, though its file gets another name. Somebody may
-        // have both files.
-        let twice = all.iter().filter(|other| bare(&other.path) == bare(&r.path)).count() > 1;
-        let key = if twice { &r.path } else { bare(&r.path) };
-        let mut entry = Entry::new(key, &*r.title)
+        let mut entry = Entry::new(&*r.path, &*r.title)
             .detail(happens(&r.event))
             .switch("Runs", r.on, call(Action::HooksSet).with("on", !r.on))
             .button(Button::run("Edit", call(Action::HooksEdit)));
@@ -293,7 +279,7 @@ pub fn variables(s: &AppState) -> Vec<Entry> {
         let shown = if r.secret { HIDDEN.into() } else { r.value.clone() };
         let entry = Entry { copies: r.value.clone(), ..Entry::new(r.name.clone(), r.name.clone()).detail(shown) };
         if !r.mine {
-            // Set again in Atmos it would still be in there, to be wondered at later.
+            // Atmos could only set it a second time, with the line in that file left for somebody to wonder at.
             return match r.file {
                 Some(file) => entry.value(file).button(Button::run("Edit file", call(Action::EnvironmentEdit))),
                 None => entry,

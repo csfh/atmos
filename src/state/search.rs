@@ -38,8 +38,8 @@ impl AppState {
             return false;
         }
         // The button may be gone by now, as that to restart what has failed is. Then it is any row of the
-        // same thing. A hook that is off has another file.
-        let thing = |key: &str| key.split_once(' ').map(|(_, thing)| thing.trim_end_matches(".sample").to_string());
+        // same thing.
+        let thing = |key: &str| key.split_once(' ').map(|(_, thing)| thing.to_string());
         let of = thing(&key);
         let find = |fits: &dyn Fn(&str) -> bool| {
             lists().find_map(|(item, list)| {
@@ -252,7 +252,7 @@ impl AppState {
     /// Looks for what the sidebar has no result for among the packages. There are too many to read all of
     /// them for each search.
     pub fn search_packages(&mut self) {
-        self.go_on_in(Hub::Software, &format!("list {}", Metric::SoftwarePackages.name()));
+        self.go_on_in(Hub::Software, &pages::list_key(Metric::SoftwarePackages));
     }
 
     /// Goes on with the search of the sidebar in a list of a page.

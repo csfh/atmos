@@ -10,16 +10,13 @@ use serde_json::json;
 /// A shortcut that opens an app needs only its keys, and says at once when they are taken.
 #[test]
 fn an_app_gets_a_shortcut_from_its_menu() {
-    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    let commands = [("firefox", "Firefox", "open firefox"), ("Jo's Games", "Games", "open 'Jo'")];
+    let app = |(id, name, command): (&str, &str, &str)| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": command});
     let (mut rt, _) = window(Hub::Applications, (560.0, 900.0));
-    let rows = vec![app("firefox", "Firefox"), app("Jo's Games", "Games")];
+    let rows = commands.map(app).to_vec();
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     rt.invalidate();
     settle(&mut rt);
-    let commands = [
-        ("firefox", "Firefox", "uwsm-app -- gtk-launch -- firefox.desktop"),
-        ("Jo's Games", "Games", r"uwsm-app -- gtk-launch -- 'Jo'\''s Games.desktop'"),
-    ];
     for (n, (id, name, command)) in commands.into_iter().enumerate() {
         assert!(!rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
         right_click(&mut rt, &format!("list apps.installed {id}"));
@@ -53,7 +50,8 @@ fn an_app_gets_a_shortcut_from_its_menu() {
 #[test]
 fn an_app_can_be_uninstalled() {
     let app = |id: &str, way: Option<&str>| {
-        let mut row = json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false});
+        let mut row =
+            json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
         if let Some(way) = way {
             row["uninstalls"] = json!(way);
         }
@@ -200,10 +198,10 @@ fn a_hook_is_removed_from_its_menu() {
     let mut s = machine(Hub::Hooks);
     let row =
         |path: &str, on: bool| json!({"path": path, "name": "show", "title": "Show", "event": "font-set", "on": on});
-    let rows = vec![row("font-set.d/show.sample", false), row("theme-set", true)];
+    let rows = vec![row("font-set.d/show", false), row("theme-set", true)];
     s.metrics.put(Metric::HooksScripts, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
-    for (key, path) in [("font-set.d∕show", "font-set.d/show.sample"), ("theme-set", "theme-set")] {
+    for (key, path) in [("font-set.d∕show", "font-set.d/show"), ("theme-set", "theme-set")] {
         right_click(&mut rt, &format!("list hooks.scripts {key}"));
         let at = can(&rt).len() - 1;
         assert_eq!(can(&rt)[at], "Remove");

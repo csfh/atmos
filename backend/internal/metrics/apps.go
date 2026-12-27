@@ -15,8 +15,12 @@ import (
 func init() {
 	Register(Table{
 		Name: "apps.installed", On: EveryAnd(10*time.Second, drawnIcons, ".local/share/applications/"), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login"), TextColumn("uninstalls").Optional()},
-		Read:    installedApps, Within: previewing + previewWithin,
+		Columns: []Column{
+			TextColumn("id"), TextColumn("name"), TextColumn("comment"), TextColumn("source"), TextColumn("icon"), FlagColumn("at_login"),
+			// What a shortcut runs to open it, as Omarchy's own launcher does.
+			TextColumn("command"), TextColumn("uninstalls").Optional(),
+		},
+		Read: installedApps, Within: previewing + previewWithin,
 	})
 	Register(Table{
 		Name: "apps.startup", On: EveryAnd(5*time.Second, drawnIcons, ".config/autostart/"), Key: "id",
@@ -33,7 +37,7 @@ func init() {
 	Offer(Action{Name: "apps.set_startup", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "apps.startup", Run: setStartup,
 		Changes: func(h *Host, a Args) (Effect, error) {
 			starting, err := startupApps(h)
-			all, _ := installedApps(h)
+			all, _ := installedApps(h) // for its name
 			on := rowOf(starting, "id", a.Text("id")).Flag("on")
 			return turned("apps.set_startup", called(append(starting, all...), "id", a.Text("id")), on, err == nil, a), nil
 		}})
@@ -150,15 +154,23 @@ func installedApps(h *Host) ([]Row, error) {
 			if err != nil || e.yes("NoDisplay") || e.yes("Hidden") || e["Type"] != "Application" || e["Name"] == "" || !e.starts(h) {
 				continue
 			}
-			row := Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folder.from, "icon": icons.of(e["Icon"]), "at_login": atLogin(file)}
-			if way := e.uninstalls(h, folder.path, id); way != "" {
-				row["uninstalls"] = way
-			}
+			row := Row{"id": id, "name": e["Name"], "comment": e["Comment"], "source": folder.from, "icon": icons.of(e["Icon"]), "at_login": atLogin(file), "command": "uwsm-app -- gtk-launch -- " + shellWord(file)}
+			say(row, "uninstalls", e.uninstalls(h, folder.path, id))
 			rows = append(rows, row)
 		}
 	}
 	sortRows(rows, "name", "id")
 	return rows, nil
+}
+
+var plainWord = regexp.MustCompile(`^[\w.-]+$`)
+
+// shellWord is a text as a shell takes it for one word.
+func shellWord(text string) string {
+	if plainWord.MatchString(text) {
+		return text
+	}
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
 
 const packagedApps = "/usr/share/applications"
@@ -251,7 +263,7 @@ func uninstall(h *Host, a Args) (string, error) {
 		case appOfTerminal:
 			return "", h.Run("omarchy-tui-remove", id)
 		case appOfLauncher:
-			return "", slowly(h, "gio", "trash", h.Home(".local/share/applications/"+id+".desktop"))
+			return "", throwAway(h, h.Home(".local/share/applications/"+id+".desktop"))
 		}
 		return "", h.Run("omarchy-webapp-remove", id)
 	case appOfPackage:
@@ -339,7 +351,10 @@ func forHyprland(e entry) bool {
 	return !slices.Contains(names("NotShowIn"), "Hyprland")
 }
 
-const madeByAtmos = "X-Atmos=true"
+const (
+	entryStart  = "[Desktop Entry]\n"
+	madeByAtmos = "X-Atmos=true"
+)
 
 func setStartup(h *Host, a Args) (string, error) {
 	id, on := a.Text("id"), a.Flag("on")
@@ -349,27 +364,39 @@ func setStartup(h *Host, a Args) (string, error) {
 	file := id + ".desktop"
 	mine, system := h.Home(path.Join(ownAutostart, file)), path.Join(systemAutostart, file)
 	return "", h.Edit(mine, func(text string) (string, error) {
-		switch {
-		case on && h.Exists(system) && strings.Contains(text, madeByAtmos):
-			return "", nil // without the user's file, the system's counts again
-		case on && text != "":
-			return withoutHidden(text), nil
-		case on && h.Exists(system):
-			return "", nil
-		case on:
-			for _, folder := range appFolders(h) {
-				if app, err := h.File(path.Join(folder.path, file)); err == nil {
-					return strings.Replace(string(app), "[Desktop Entry]\n", "[Desktop Entry]\n"+madeByAtmos+"\n", 1), nil
-				}
-			}
-			return "", fmt.Errorf("there is no app called %s", id)
-		case strings.Contains(text, madeByAtmos) && !h.Exists(system):
-			return "", nil
-		case text != "":
-			return strings.Replace(withoutHidden(text), "[Desktop Entry]\n", "[Desktop Entry]\nHidden=true\n", 1), nil
+		if on {
+			return startingEntry(h, id, text, h.Exists(system))
 		}
-		return "[Desktop Entry]\n" + madeByAtmos + "\nHidden=true\n", nil
+		return idleEntry(text, h.Exists(system)), nil
 	})
+}
+
+// startingEntry is the user's own file for an app that opens at login. text is what is in it now, and system whether the
+// system has one, which counts where the user has none.
+func startingEntry(h *Host, id, text string, system bool) (string, error) {
+	switch {
+	case system && (text == "" || strings.Contains(text, madeByAtmos)):
+		return "", nil
+	case text != "":
+		return withoutHidden(text), nil
+	}
+	for _, folder := range appFolders(h) {
+		if app, err := h.File(path.Join(folder.path, id+".desktop")); err == nil {
+			return strings.Replace(string(app), entryStart, entryStart+madeByAtmos+"\n", 1), nil
+		}
+	}
+	return "", fmt.Errorf("there is no app called %s", id)
+}
+
+// idleEntry is that file for one that doesn't.
+func idleEntry(text string, system bool) string {
+	switch {
+	case !system && (text == "" || strings.Contains(text, madeByAtmos)):
+		return ""
+	case text != "":
+		return strings.Replace(withoutHidden(text), entryStart, entryStart+"Hidden=true\n", 1)
+	}
+	return entryStart + madeByAtmos + "\nHidden=true\n"
 }
 
 var hiddenLine = regexp.MustCompile(`(?m)^Hidden=.*\n?`)

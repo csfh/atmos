@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,7 +62,7 @@ type rootFile struct {
 	undo string
 }
 
-var kernelSettings = []string{"tweaks.swappiness", "tweaks.cache_pressure", "tweaks.dirty_ratio", "tweaks.dirty_background", "tweaks.file_watches"}
+var kernelSettings = slices.Sorted(maps.Keys(kernelLevels))
 
 var rootFiles = []rootFile{
 	// What the system's own files say counts again, and what they don't mention stays until a restart.

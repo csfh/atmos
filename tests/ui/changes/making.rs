@@ -369,7 +369,7 @@ fn a_failed_change_has_room_to_say_why() {
 fn turning_off_the_login_screen_asks_first() {
     let table = |on: bool| -> Reading {
         let row = json!({"name": "greetd.service", "title": "greetd", "about": "", "state": "running", "running": true,
-            "failed": false, "at_start": on, "can_enable": true});
+            "failed": false, "at_start": on, "can_enable": true, "disabling": "You get a text login."});
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
     };
     const SWITCH: &str = "list services.system greetd.service switch";

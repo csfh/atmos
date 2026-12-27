@@ -23,6 +23,10 @@ func init() {
 		used, _, err := memory(h, "MemTotal", "MemAvailable")
 		return used, err
 	})})
+	Register(Timeseries{Name: "memory.free", Unit: Bytes, Every: polled, Keep: LatestOnly(), Read: One(func(h *Host) (float64, error) {
+		used, total, err := memory(h, "MemTotal", "MemAvailable")
+		return total - used, err
+	})})
 	Register(Timeseries{Name: "memory.swap_used", Unit: Bytes, Every: polled, Keep: LatestOnly(), Read: One(func(h *Host) (float64, error) {
 		used, total, err := memory(h, "SwapTotal", "SwapFree")
 		if err == nil && total == 0 {

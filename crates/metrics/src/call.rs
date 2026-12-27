@@ -100,8 +100,7 @@ impl Call {
             | Action::DockMove => self.key(),
             // One of the same name may be the user's own.
             Action::ServicesEnable | Action::ServicesDisable => format!("services at start {:?}", self.args),
-            // Its file has another name while it is off.
-            Action::HooksSet => format!("hook {}", of.as_str()?.trim_end_matches(".sample")),
+            Action::HooksSet => format!("hook {}", of.as_str()?),
             Action::WorkspacesSetLayout => format!("layout {of}"),
             Action::WorkspacesAssign | Action::WorkspacesRelease => format!("workspace {of}"),
             // There is one menu for all of them.
@@ -130,10 +129,6 @@ impl Call {
             Action::WorkspacesRelease => {}
             _ => {
                 let on = self.turns_on();
-                // The file of a hook has another name while it is off.
-                if let (Action::HooksSet, Some((_, Json::String(path)))) = (self.action, call.args.first_mut()) {
-                    *path = if on { path.trim_end_matches(".sample").into() } else { format!("{path}.sample") };
-                }
                 if let Some((_, last)) = call.args.last_mut() {
                     *last = match self.action.sets_a_control() {
                         true => json!(if on { "off" } else { "on" }),

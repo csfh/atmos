@@ -63,15 +63,16 @@ pub(super) fn acts(u: &Ui, key: &str, entry: &Entry) -> Vec<Act> {
     let act = |(i, b): (usize, &Button)| {
         let busy = matches!(u.s.metrics.work(&b.key()), Some(Work::Busy));
         // What has no button of its own is done with that of the menu.
-        let own = if i < entry.buttons.len() { format!("{key} button {i}") } else { more_key(key) };
-        let own = safe(&own);
+        let own = if i < entry.buttons.len() { safe(&format!("{key} button {i}")) } else { more_key(key) };
         let does = pressing(own.clone(), entry.name(), b.clone());
         Act { does: b.label.clone(), danger: b.danger, can: can_press(u.s, b) && !busy, own, run: Rc::new(does) }
     };
-    let show = entry.leads.clone().map(|(home, sought)| {
-        let own = safe(&format!("{key} show"));
-        let does = shows(own.clone(), home, sought);
-        Act { does: SHOW.into(), can: true, danger: false, own, run: Rc::new(move |s, _| does(s)) }
+    let show = shows(key, entry).map(|(own, does)| Act {
+        does: SHOW.into(),
+        can: true,
+        danger: false,
+        own,
+        run: Rc::new(move |s, _| does(s)),
     });
     let mut acts: Vec<_> = buttons.map(act).collect();
     let shown = entry.buttons.iter().filter(|b| !matches!(b.does, Does::Copy(_))).count();
@@ -149,12 +150,18 @@ pub(super) fn mute_button(u: &Ui, key: &str, name: &str, on: bool, flip: Call) -
 /// The button that leads to the page of what a row is about.
 pub(super) const SHOW: &str = "Show";
 
-/// What that button does, `own` being its key: it goes there, and searches the list there for `sought`.
-pub(super) fn shows(own: String, home: pages::Found, sought: String) -> impl Fn(&mut AppState) {
-    move |s| {
-        s.lead(&home, &own);
-        if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
-            *s.field(list) = rune::TextEdit::new(&sought);
+/// The key of that button of an entry, if it has one, and what it does: it goes there, and searches the list there.
+pub(super) fn shows(key: &str, entry: &Entry) -> Option<(String, impl Fn(&mut AppState) + 'static)> {
+    let (home, sought) = entry.leads.clone()?;
+    let own = safe(&format!("{key} show"));
+    let does = {
+        let own = own.clone();
+        move |s: &mut AppState| {
+            s.lead(&home, &own);
+            if let Some(list) = home.key.as_ref().filter(|_| !sought.is_empty()) {
+                *s.field(list) = rune::TextEdit::new(&sought);
+            }
         }
-    }
+    };
+    Some((own, does))
 }

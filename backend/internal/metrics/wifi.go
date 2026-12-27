@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -196,9 +197,12 @@ func savedNetworks(h *Host) (map[string]bool, error) {
 	return saved, err
 }
 
+// wifiKey is what a password can be given as in its place.
+var wifiKey = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
 // wifiPassword says what is wrong with a password that no network can have.
 func wifiPassword(password string) error {
-	if n := utf8.RuneCountInString(password); n < 8 || n > 64 {
+	if n := utf8.RuneCountInString(password); n < 8 || n > 63 && !wifiKey.MatchString(password) {
 		return errors.New("the password must be 8 to 63 characters long")
 	}
 	if strings.TrimSpace(password) != password {

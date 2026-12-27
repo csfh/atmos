@@ -23,7 +23,7 @@ func init() {
 		Name: "disks.mounted", On: Every(10 * time.Second), Key: "path",
 		Columns: []Column{
 			TextColumn("path"), TextColumn("title"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes),
-			NumberColumn("free", Bytes), FlagColumn("explorable").Optional(), FlagColumn("encrypted").Optional(), TextColumn("drive").Optional(),
+			NumberColumn("free", Bytes), FlagColumn("full"), FlagColumn("explorable").Optional(), FlagColumn("encrypted").Optional(), TextColumn("drive").Optional(),
 		},
 		Read: mounts,
 	})
@@ -32,8 +32,8 @@ func init() {
 		Name: "disks.drives", On: Every(10 * time.Second), Key: "device",
 		Columns: []Column{
 			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), FlagColumn("ejects").Optional(),
-			// What it says of itself: "Good", "Failing", "Too hot" or "It doesn't say", and why it is failing.
-			TextColumn("health"), TextColumn("why").Optional(),
+			// What it says of itself: why it is failing, and whether that is anything to worry about.
+			TextColumn("health"), TextColumn("why").Optional(), FlagColumn("alert"),
 			// What is on it, by the titles of disks.mounted, with quotes around what somebody else has named.
 			ListColumn("holds"),
 			NumberColumn("temperature", Celsius).Optional(), NumberColumn("worn", Percent).Optional(), NumberColumn("hours", Count).Optional(),
@@ -108,7 +108,7 @@ func fileSystems(out string) map[string]Row {
 		at := strings.Join(f[5:], " ")
 		if had := by[f[0]]; had == nil || len(at) < len(had.Text("path")) {
 			title, _ := mountTitle(at)
-			by[f[0]] = Row{"path": at, "title": title, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
+			by[f[0]] = Row{"path": at, "title": title, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free, "full": used > 0.95*bytes}
 		}
 	}
 	return by
@@ -290,8 +290,9 @@ func drives(h *Host) ([]Row, error) {
 		default:
 			kind = "SSD"
 		}
-		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": "It doesn't say", "ejects": d.ejects(), "holds": heldBy(d.Name, disks)}
+		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": healthUnknown, "ejects": d.ejects(), "holds": heldBy(d.Name, disks)}
 		maps.Copy(row, health[d.Name])
+		row["alert"] = row["health"] == healthFailing || row["health"] == healthHot
 		rows = append(rows, row)
 	}
 	sortRows(rows, "device")
@@ -313,6 +314,14 @@ func heldBy(drive string, disks []Row) []string {
 	}
 	return holds
 }
+
+// What a drive says of itself.
+const (
+	healthGood    = "Good"
+	healthFailing = "Failing"
+	healthHot     = "Too hot"
+	healthUnknown = "Health unknown"
+)
 
 // nvmeHealth is what an NVMe drive warns of. Heat passes, and is no reason to replace it.
 func nvmeHealth(warnings []any) (health, because string) {
@@ -336,20 +345,18 @@ func nvmeHealth(warnings []any) (health, because string) {
 	}
 	switch {
 	case len(why) > 0:
-		return "Failing", strings.Join(why, ", ")
+		return healthFailing, strings.Join(why, ", ")
 	case hot:
-		return "Too hot", ""
+		return healthHot, ""
 	}
-	return "Good", ""
+	return healthGood, ""
 }
 
 func nvmeRow(said map[string]any) Row {
 	warnings, _ := said["SmartCriticalWarning"].([]any)
 	health, why := nvmeHealth(warnings)
 	row := Row{"health": health}
-	if why != "" {
-		row["why"] = why
-	}
+	say(row, "why", why)
 	if v, ok := said["SmartPowerOnHours"].(float64); ok && v > 0 {
 		row["hours"] = v
 	}
@@ -357,9 +364,9 @@ func nvmeRow(said map[string]any) Row {
 }
 
 func ataRow(said map[string]any) Row {
-	row := Row{"health": "Good"}
+	row := Row{"health": healthGood}
 	if said["SmartFailing"] == true {
-		row["health"] = "Failing"
+		row["health"] = healthFailing
 	}
 	if v, ok := said["SmartPowerOnSeconds"].(float64); ok && v > 0 {
 		row["hours"] = math0(v / 3600)

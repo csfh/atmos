@@ -26,7 +26,7 @@ func TestDriveProblem(t *testing.T) {
 			t.Errorf("%v: %q, %q, %q", c.warnings, health, why, says)
 		}
 	}
-	for health, want := range map[string]string{"Failing": "This drive is failing", "It doesn't say": ""} {
+	for health, want := range map[string]string{"Failing": "This drive is failing", healthUnknown: ""} {
 		if says := driveProblem(metric.Row{"model": "", "health": health}); says != want {
 			t.Errorf("%q: %q", health, says)
 		}

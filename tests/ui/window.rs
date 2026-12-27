@@ -249,7 +249,7 @@ fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
 #[test]
 fn a_window_opens_as_the_last_was_left() {
     let mut rt = app(machine(Hub::Monitor), (1040.0, 900.0));
-    press(&mut rt, "span-Month");
+    press(&mut rt, "span-month");
     rt.state.turn(Metric::ServicesUser, 2);
     rt.state.turn(Metric::SoftwarePackages, 1);
     press(&mut rt, "fold-sidebar");

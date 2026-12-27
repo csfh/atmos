@@ -15,8 +15,8 @@ func themes(h *Host) ([]Option, error) {
 	var options []Option
 	for slug := range strings.FieldsSeq(out) {
 		own := h.Home(".config/omarchy/themes/" + slug)
-		_, gone := os.Readlink(h.Path(own))
-		if gone == nil && !h.Exists(own) && !h.Exists(omarchyShare+"themes/"+slug) {
+		_, err := os.Readlink(h.Path(own))
+		if isLink := err == nil; isLink && !h.Exists(own) && !h.Exists(omarchyShare+"themes/"+slug) {
 			continue
 		}
 		options = append(options, Option{Value: slug, Label: titled(slug)})

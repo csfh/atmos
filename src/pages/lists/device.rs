@@ -138,7 +138,7 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
         if r.explorable == Some(true) && (r.path != "/" || home) {
             entry.asides.push(show_usage(&r.path));
         }
-        entry.value(format!("{} of {} free", storage(r.free), whole(&storage(r.size)))).alert(share > 0.95)
+        entry.value(format!("{} of {} free", storage(r.free), whole(&storage(r.size)))).alert(r.full)
     })
 }
 
@@ -152,10 +152,8 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
         let why = raised(r.why.as_deref().unwrap_or_default());
         let detail =
             joined(&[&why, &r.kind, &whole(&storage(r.size)), &contains, &temperature, &worn, &hours, &written]);
-        let alert = matches!(&*r.health, "Failing" | "Too hot");
-        let health = if r.health == "It doesn't say" { "Health unknown" } else { &r.health };
         let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device]).to_string()).detail(detail);
-        let entry = entry.value(health).alert(alert).mark(Mark::Device(r.kind.clone()));
+        let entry = entry.value(r.health).alert(r.alert).mark(Mark::Device(r.kind.clone()));
         if r.ejects != Some(true) {
             return entry;
         }

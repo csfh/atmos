@@ -21,6 +21,8 @@ func init() {
 			TextColumn("pid"), TextColumn("name"), TextColumn("user"), NumberColumn("cpu", Percent), NumberColumn("memory", Bytes),
 			FlagColumn("own"), NumberColumn("parts", Count), TextColumn("app"), TextColumn("icon"),
 			TextColumn("folder").Optional(), TextColumn("about").Optional(),
+			// What a part of the desktop is for, and what else happens as it is ended.
+			TextColumn("role").Optional(), TextColumn("ending").Optional(),
 		},
 		Read: new(workload).programs,
 	})

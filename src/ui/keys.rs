@@ -16,9 +16,6 @@ pub(super) fn to_top(s: &AppState, page: Option<Hub>, tx: &mut Tx) {
     }
 }
 
-/// How many rows Page Up and Page Down pass.
-pub(super) const PAGE: isize = 9;
-
 /// Moves through what the sidebar lists: the highlight through the results of a search, or else
 /// from page to page.
 pub(super) fn step(s: &mut AppState, by: isize, tx: &mut Tx) -> bool {

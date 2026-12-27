@@ -32,12 +32,11 @@ func (p *program) row() Row {
 		"pid": p.pid, "name": p.name, "cpu": p.cpu, "memory": p.memory, "parts": float64(p.parts), "user": p.user, "own": p.own,
 		"app": p.app, "icon": p.icon,
 	}
-	if p.about != "" {
-		row["about"] = p.about
-	}
-	if p.folder != "" {
-		row["folder"] = p.folder
-	}
+	say(row, "about", p.about)
+	say(row, "folder", p.folder)
+	part := partOf(p.name, p.own)
+	say(row, "role", part.role)
+	say(row, "ending", part.ending)
 	return row
 }
 

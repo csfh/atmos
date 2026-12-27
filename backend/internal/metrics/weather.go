@@ -2,11 +2,11 @@ package metrics
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -30,8 +30,8 @@ func init() {
 			if err := oneLine(place); err != nil {
 				return err
 			}
-			if strings.HasPrefix(place, "-") || len(place) > 100 {
-				return errors.New("a place can have up to 100 characters, and can't begin with a dash")
+			if strings.HasPrefix(place, "-") || utf8.RuneCountInString(place) > nameLimit {
+				return fmt.Errorf("a place can have up to %d characters, and can't begin with a dash", nameLimit)
 			}
 			return nil
 		},

@@ -13,6 +13,9 @@ use crate::metrics::wire;
 /// How long an atmosd that is about to be there has to open its socket.
 const STARTUP: Duration = Duration::from_secs(2);
 
+/// How often that is looked at meanwhile.
+const AGAIN: Duration = Duration::from_millis(5);
+
 /// How often it is looked for an atmosd that is back.
 const LOOK: Duration = Duration::from_millis(300);
 
@@ -33,6 +36,8 @@ pub(super) const UNSEEN: Duration = Duration::from_secs(10);
 
 const MISMATCH: &str =
     "the Atmos service is from a different build. Reopen Atmos. If that doesn't help, run `atmos install`";
+
+const STOPPED: &str = "the Atmos service stopped";
 
 /// Why an atmosd of another build is of no use here.
 pub(super) fn mismatch() -> String {
@@ -67,6 +72,12 @@ impl Shared {
                 patience = STARTUP;
                 continue; // hung up on purpose, or it starts again
             };
+            // One that is about to end may still take a call, and then hangs up without a word.
+            patience = patience.saturating_sub(begun.elapsed());
+            if reason == STOPPED && !patience.is_zero() && !self.lock().heard {
+                std::thread::sleep(AGAIN);
+                continue;
+            }
             patience = Duration::ZERO;
             self.post(News::Lost(reason));
             self.rest(if begun.elapsed() > RETRY { SOON } else { RETRY }, answered);
@@ -100,7 +111,7 @@ impl Shared {
             match UnixStream::connect(socket) {
                 Ok(stream) => return Ok(stream),
                 Err(_) if Instant::now() >= deadline => return Err(ABSENT.into()),
-                Err(_) => std::thread::sleep(Duration::from_millis(5)),
+                Err(_) => std::thread::sleep(AGAIN),
             }
             if self.lock().closed {
                 return Err(ABSENT.into());
@@ -153,7 +164,7 @@ impl Shared {
                 Ok(sent) => sent,
                 Err(e) => match e.kind() {
                     // Reset, if it left something unread.
-                    ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => return "the Atmos service stopped".into(),
+                    ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => return STOPPED.into(),
                     ErrorKind::WouldBlock | ErrorKind::TimedOut => return HANGS.into(),
                     ErrorKind::InvalidData => return mismatch(),
                     _ => return format!("the connection to the Atmos service was lost: {e}"),

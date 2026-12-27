@@ -4,8 +4,7 @@ use rune::tok::space;
 use rune::{Color, El, el, row, text};
 
 use super::{line, read};
-use crate::metrics::{Metric, Value};
-use crate::pages;
+use crate::metrics::Metric;
 use crate::theme::type_;
 use crate::ui::kit::{LIVE, Ui, card, stepped};
 
@@ -28,16 +27,7 @@ pub(super) fn memory(u: &Ui) -> El {
             .child(text(label).key("label").font(type_::HINT).color(p.t.text_secondary))
             .child(if key == "swap" { value.truncate().min_w(widest).max_w(widest) } else { value.min_w(widest) })
     };
-    // How much there is in all is told as text. Both of these are from the same reading.
-    let free = match (s.metrics.number(Metric::MemoryUsed), s.metrics.number(Metric::MemoryUsage)) {
-        (Some(used), Some(share)) if share > 0.0 => {
-            let free = used * (100.0 - share).max(0.0) / share;
-            Some(pages::write(Metric::MemoryUsed, &Value::Number(free)))
-        }
-        // Why there is none is the same for both.
-        (None, _) => read(u, Metric::MemoryUsed),
-        _ => read(u, Metric::MemoryUsage),
-    };
+    let free = read(u, Metric::MemoryFree);
     // No part of the bar shows how much of it that is.
     let total = s.metrics.text(Metric::MemorySwapTotal);
     let swap = match read(u, Metric::MemorySwapUsed) {

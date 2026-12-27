@@ -56,7 +56,7 @@ func removePlugin(h *Host, a Args) (string, error) {
 	if _, err := setWidget(h, Args{"id": id, "on": false}); err != nil {
 		return "", err
 	}
-	if err := slowly(h, "gio", "trash", all[at].SourceDir); err != nil {
+	if err := throwAway(h, all[at].SourceDir); err != nil {
 		return "", fmt.Errorf("it is off the bar, but still installed: %w", err)
 	}
 	return "", errors.Join(

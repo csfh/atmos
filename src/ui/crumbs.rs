@@ -54,7 +54,7 @@ fn menu(u: &Ui) {
         let on = hub == active;
         let tint = if on { p.accent_text } else { p.t.text_secondary };
         let check = icon(&icons::CHECK, 14.0).key("check").color(p.accent_text).a11y_hidden();
-        let troubles = if hub == Hub::Sentinel { pages::troubles(u.s) } else { 0 };
+        let troubles = pages::troubles_on(u.s, hub);
         let count = (troubles > 0).then(|| super::sidebar::trouble_count(p, troubles));
         let item = kit::menu_item(p, &format!("page-{}", hub.slug()), hub.label(), true);
         let item = if troubles > 0 { item.description(pages::need_attention(troubles)) } else { item };

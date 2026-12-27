@@ -137,8 +137,13 @@ func (d dropIn) read(h *Host) (string, error) {
 	}
 	found := ""
 	for _, text := range texts {
+		section := ""
 		for l := range strings.Lines(text) {
-			if key, value, ok := strings.Cut(l, "="); ok && strings.TrimSpace(key) == d.key {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "[") {
+				section = strings.Trim(l, "[]")
+			}
+			if key, value, ok := strings.Cut(l, "="); ok && section == d.section && strings.TrimSpace(key) == d.key {
 				found = strings.TrimSpace(value)
 			}
 		}

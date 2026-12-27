@@ -147,7 +147,13 @@ impl Found {
     pub fn about(&self) -> Option<&str> {
         let key = self.key.as_deref()?;
         let named = ["list ", "chart "].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key);
-        named.split(' ').next()
+        let own = named.split(' ').next()?;
+        // What is chosen in a drawing has a place with a name of its own.
+        let drawn = of(self.hub).iter().flat_map(|section| section.items).find_map(|item| match item {
+            Item::Draw(drawing, _) => drawing.chooses().filter(|(.., place)| *place == own),
+            _ => None,
+        });
+        Some(drawn.map_or(own, |(metric, ..)| metric.name()))
     }
 
     /// A page itself.

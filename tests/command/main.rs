@@ -7,7 +7,6 @@ mod ways;
 
 use atmos::Hub;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -34,9 +33,12 @@ impl Home {
         fs::create_dir_all(home.0.join("run")).unwrap();
         // Nothing here may ask for a password, or close a window of whoever runs the tests.
         for (name, script) in [("systemctl", SYSTEMCTL), ("pkexec", "#!/bin/sh\n"), ("quickshell", "#!/bin/sh\n")] {
-            let program = home.0.join("fake").join(name);
-            fs::write(&program, script).unwrap();
-            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            // Written by another process. What a test beside this one starts would hold a file open that is written
+            // here, and then it can't be run.
+            let (text, program) = (home.0.join("fake/script"), home.0.join("fake").join(name));
+            fs::write(&text, script).unwrap();
+            let made = Command::new("install").args(["-m", "755"]).args([&text, &program]).status().unwrap();
+            assert!(made.success(), "{name}");
         }
         home
     }

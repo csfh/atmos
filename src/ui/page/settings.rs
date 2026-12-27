@@ -3,7 +3,7 @@
 use rune::tok::space;
 use rune::{El, el, row};
 
-use super::buttons::{press, shows};
+use super::buttons::press;
 use super::sections::avatar;
 use crate::metrics::{Absence, Kind, Metric, Offered, Reading, State, Value, Work};
 use crate::pages::{self, Button, Count, Does, Item, Run, While};
@@ -48,7 +48,7 @@ pub(super) fn counted(u: &Ui, key: &str, (table, says): Count) -> Option<El> {
     let own = safe(&format!("{key} count"));
     let button = button(u.p, &own, &told, Weight::Quiet, true).label(format!("Show {told}"));
     // The room to press around it isn't between it and the button that it belongs to.
-    Some(button.mr(-u.p.quiet_reach()).pressed(shows(own, home, String::new())))
+    Some(button.mr(-u.p.quiet_reach()).pressed(move |s: &mut AppState| s.lead(&home, &own)))
 }
 
 // Settings
@@ -116,8 +116,8 @@ pub(super) fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'s
             .description(progress.about(hint))
     });
     let row = setting_row(p, key, label, hint, &progress, control.children(buttons));
-    let alert = metric == Metric::SystemRestartNeeded && s.metrics.text(metric).is_some_and(|text| text != "No");
-    if alert { row.fill(p.warn_dot.alpha(0.12)) } else { row }
+    let alert = metric == Metric::SystemRestartNeeded && pages::restart_due(s) == Some(true);
+    if alert { row.fill(p.warn_wash()) } else { row }
 }
 
 /// A setting whose service isn't running, with what starts that.

@@ -179,7 +179,7 @@ fn tell(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
 
 /// Remembers the room that the lists of the page take, once for each time it is opened.
 fn measure(s: &mut AppState) {
-    let read = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
+    let answered = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
         let now = s.metrics.get(metric);
         match now.state {
             State::Ok => Some((metric, pages::lacks(s, metric))),
@@ -187,17 +187,17 @@ fn measure(s: &mut AppState) {
             _ => None,
         }
     });
-    let read: Vec<_> = read.collect();
-    s.memory.remember_missing(read.into_iter());
+    let answered: Vec<_> = answered.collect();
+    s.memory.remember_missing(answered.into_iter());
     // Some lists are made of several readings.
     let whole = waiting(s, s.active_hub) == 0;
     // One that couldn't be read will take another room the next time.
-    let read = |s: &AppState, table| {
+    let is_read = |s: &AppState, table| {
         !s.metrics.is_dated(table) && matches!(s.metrics.get(table).state, State::Ok | State::Unavailable)
     };
     let new: Vec<_> = page::lists(s.active_hub)
         .filter(|_| whole)
-        .filter(|(key, table, _)| !s.page.measured.contains(key) && read(s, *table))
+        .filter(|(key, table, _)| !s.page.measured.contains(key) && is_read(s, *table))
         .map(|(key, _, room)| (key, room(s)))
         .collect();
     let legends: Vec<_> = pages::charts(s.active_hub, s.views.span)

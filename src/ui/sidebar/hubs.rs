@@ -115,7 +115,7 @@ pub(super) fn nav_item(u: &Ui, hub: Hub, active: bool, (folded, room): (bool, f3
                 .color(if active { p.accent_text } else { p.t.text_secondary })
                 .group_color(if active { p.accent_text } else { p.t.text }),
         );
-    let troubles = if hub == Hub::Sentinel { pages::troubles(u.s) } else { 0 };
+    let troubles = pages::troubles_on(u.s, hub);
     if troubles > 0 {
         item = item.description(pages::need_attention(troubles));
     }

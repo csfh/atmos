@@ -2,8 +2,10 @@ package metrics
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -37,8 +39,8 @@ func init() {
 			return err
 		}
 		// Git leaves them out, as they stand around the address.
-		if strings.ContainsAny(name, "<>") || len(name) > 100 {
-			return errors.New("a name can have up to 100 characters, without angle brackets")
+		if strings.ContainsAny(name, "<>") || utf8.RuneCountInString(name) > nameLimit {
+			return fmt.Errorf("a name can have up to %d characters, without angle brackets", nameLimit)
 		}
 		return nil
 	})

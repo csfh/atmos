@@ -43,8 +43,9 @@ fn search_finds_things_by_name() {
     assert_eq!(atmos::pages::find("sky input").len().min(1), 1);
     assert!(search(&mut rt, "sky input").is_empty() && !rt.state.found().is_empty());
     rt.state.clear_search();
-    let apps =
-        vec![json!({"id": "a", "name": "Sky Input", "comment": "", "source": "", "icon": "", "at_login": false})];
+    let apps = vec![
+        json!({"id": "a", "name": "Sky Input", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""}),
+    ];
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: apps, ..reading(State::Ok, []) });
     assert_eq!(search(&mut rt, "sky input"), [(Hub::Applications, "Sky Input".into())]);
     assert_eq!(rt.state.found().len(), 1);
@@ -57,7 +58,7 @@ fn search_finds_things_by_name() {
     // A coding agent is an app that opens, and is connected on a page of its own. A VPN has the name it was given.
     let agent = json!({"id": "agy", "name": "Antigravity", "icon": "", "connected": false, "can_connect": true});
     rt.state.metrics.put(Metric::AgentsInstalled, Reading { rows: vec![agent], ..reading(State::Ok, []) });
-    let app = json!({"id": "agy", "name": "Antigravity", "comment": "", "source": "", "icon": "", "at_login": false});
+    let app = json!({"id": "agy", "name": "Antigravity", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     rt.state.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app], ..reading(State::Ok, []) });
     let vpn = json!({"id": "0a", "name": "Harbour Office", "kind": "VPN", "on": false});
     rt.state.metrics.put(Metric::NetworkVpns, Reading { rows: vec![vpn], ..reading(State::Ok, []) });
@@ -258,7 +259,7 @@ fn services_come_last() {
     s.metrics.put(Metric::ServicesUser, Reading { rows: (0..12).map(service).collect(), ..reading(State::Ok, []) });
     let keys = vec![json!({"id": "Super + U", "keys": "Super + U", "does": "Turn the volume up", "also": []})];
     s.metrics.put(Metric::KeysShortcuts, Reading { rows: keys, ..reading(State::Ok, []) });
-    let app_row = json!({"id": "a", "name": "Loud Volume", "comment": "", "source": "", "icon": "", "at_login": false});
+    let app_row = json!({"id": "a", "name": "Loud Volume", "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app_row], ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 1200.0));
     for (query, first) in [("volume", "Volume"), ("volume monitor", "volume-monitor-0")] {
@@ -373,8 +374,7 @@ fn keys_lead_to_what_has_them_alone() {
 #[test]
 fn an_app_of_that_name_comes_before_a_guess() {
     let mut s = machine(Hub::Home);
-    let row =
-        |name: &str| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    let row = |name: &str| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     let rows = ["Game Vibes", "Docker", "Gamepad Tester"].map(row).to_vec();
     s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
     let service = json!({"name": "game-mode.service", "title": "game-mode", "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});

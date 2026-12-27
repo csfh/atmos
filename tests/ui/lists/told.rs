@@ -15,7 +15,7 @@ fn a_disk_is_told_in_whole_parts() {
     for width in [560.0, 700.0, 1040.0] {
         let mut s = machine(Hub::Disks);
         let rows = vec![
-            json!({"path": "/run/media/user/My stick", "title": "My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "encrypted": false}),
+            json!({"path": "/run/media/user/My stick", "title": "My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "full": false, "encrypted": false}),
         ];
         s.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
         let mut rt = app(s, (width, 900.0));
@@ -114,8 +114,7 @@ fn nothing_is_heard_twice() {
         }
     }
     let mut s = machine(Hub::Applications);
-    let office =
-        json!({"id": "office", "name": "Open Office", "comment": "", "source": "You", "icon": "", "at_login": false});
+    let office = json!({"id": "office", "name": "Open Office", "comment": "", "source": "You", "icon": "", "at_login": false, "command": ""});
     s.metrics
         .put(Metric::AppsInstalled, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [office]})).unwrap());
     assert!(names(&app(s, (1040.0, 3000.0))).contains(&"Open: Open Office".into()));

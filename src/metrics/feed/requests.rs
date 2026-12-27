@@ -90,6 +90,15 @@ impl Feed {
         self.asked.iter().find(|asked| asked.subject == subject && self.counts(asked)).map(|asked| &asked.call)
     }
 
+    /// Whether a switch is on that was so when it was read, and what flips it: as it was asked for, and not only once
+    /// that is done.
+    pub fn flipped(&self, on: bool, flip: &Call) -> (bool, Call) {
+        match self.asked(flip).map(Call::turns_on) {
+            Some(now) if now != on => (now, flip.opposite()),
+            _ => (on, flip.clone()),
+        }
+    }
+
     /// All that [`Feed::asked`] would answer, the last one at the end.
     pub fn all_asked(&self) -> impl Iterator<Item = &Call> {
         self.asked.iter().filter(|asked| self.counts(asked)).map(|asked| &asked.call)

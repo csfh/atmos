@@ -66,7 +66,7 @@ fn a_network_says_whether_it_is_known() {
 #[test]
 fn a_drive_says_what_it_contains() {
     let mut s = machine();
-    let drive = |device: &str, holds: &[&str]| json!({"device": device, "model": "One", "size": 2e12, "kind": "SSD", "health": "Good", "holds": holds});
+    let drive = |device: &str, holds: &[&str]| json!({"device": device, "model": "One", "size": 2e12, "kind": "SSD", "health": "Good", "alert": false, "holds": holds});
     let rows = json!([drive("sda", &["System", "Startup files"]), drive("sdb", &["“data”"]), drive("sdc", &[])]);
     s.metrics.put(Metric::DisksDrives, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let said: Vec<_> = drives(&s).into_iter().map(|e| e.detail).collect();
@@ -76,20 +76,18 @@ fn a_drive_says_what_it_contains() {
 #[test]
 fn a_failing_drive_stands_out() {
     let mut s = machine();
-    let mut drive = |health: &str, why: Option<&str>| {
-        let rows = json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health, "why": why, "holds": []}]);
+    let mut drive = |health: &str, alert: bool, why: Option<&str>| {
+        let rows = json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health, "alert": alert, "why": why, "holds": []}]);
         let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
         s.metrics.put(Metric::DisksDrives, rows);
         let e = drives(&s).remove(0);
         (e.value, e.detail.first(1).to_string(), e.alert)
     };
     let said = |value: &str, detail: &str, alert| (value.to_string(), detail.to_string(), alert);
-    assert_eq!(drive("Good", None), said("Good", "NVMe SSD", false));
-    assert_eq!(drive("It doesn't say", None), said("Health unknown", "NVMe SSD", false));
-    assert_eq!(drive("Too hot", None), said("Too hot", "NVMe SSD", true));
-    assert_eq!(drive("Failing", None), said("Failing", "NVMe SSD", true));
+    assert_eq!(drive("Good", false, None), said("Good", "NVMe SSD", false));
+    assert_eq!(drive("Failing", true, None), said("Failing", "NVMe SSD", true));
     let why = "Its spare space is used up";
-    assert_eq!(drive("Failing", Some("its spare space is used up")), said("Failing", why, true));
+    assert_eq!(drive("Failing", true, Some("its spare space is used up")), said("Failing", why, true));
 }
 
 /// Eight modules that are alike are one row. As many as fit in a desktop are not, and none that differ.

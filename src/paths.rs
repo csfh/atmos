@@ -1,7 +1,7 @@
 //! Where Atmos keeps its things. The original Atmos, written in QML, uses some of the same places;
 //! [`crate::cli::install`] and [`crate::cli::service`] keep out of its way.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const ID: &str = "atmos";
 /// What the desktop knows the window as.
@@ -77,15 +77,28 @@ pub fn service() -> Option<PathBuf> {
     Some(config()?.join("systemd/user").join(format!("{UNIT}.service")))
 }
 
-/// The atmosd that came with this program: next to it, or in `bin` of the source.
+/// The atmosd that came with this program: next to it, or in `bin` of the source that it was built in.
 pub fn atmosd() -> Option<PathBuf> {
-    let beside = std::env::current_exe().ok()?.parent()?.join("atmosd");
-    [beside, PathBuf::from("bin/atmosd")].into_iter().find(|file| file.is_file())
+    atmosd_of(&std::env::current_exe().ok()?).into_iter().find(|file| file.is_file())
+}
+
+fn atmosd_of(program: &Path) -> Vec<PathBuf> {
+    let beside = program.with_file_name("atmosd");
+    let built = program.ancestors().find(|folder| folder.ends_with("target"));
+    [beside].into_iter().chain(built.map(|target| target.with_file_name("bin").join("atmosd"))).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atmosd_is_never_looked_for_where_atmos_was_started() {
+        let of = |program: &str| atmosd_of(Path::new(program));
+        assert_eq!(of("/home/me/.local/share/atmos/bin/atmos"), [Path::new("/home/me/.local/share/atmos/bin/atmosd")]);
+        let built = ["/src/atmos/target/debug/atmosd", "/src/atmos/bin/atmosd"].map(Path::new);
+        assert_eq!(of("/src/atmos/target/debug/atmos"), built);
+    }
 
     #[test]
     fn the_home_folder_is_a_tilde() {

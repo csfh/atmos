@@ -88,9 +88,7 @@ fn line(p: Paint, key: &str, said: Option<String>, font: TextStyle, color: Color
 /// How far back the charts of a section go.
 pub fn span(u: &Ui) -> El {
     const WIDTH: f32 = 179.0;
-    let options = Span::ALL.map(|span| crate::metrics::Offered::new(span.label(), span.label()));
-    let choose = |s: &mut AppState, label: &str| {
-        s.look_back(Span::ALL.into_iter().find(|span| span.label() == label).unwrap_or_default());
-    };
-    segmented(u.p, "span", "Time range", &options, u.s.views.span.label(), WIDTH, choose)
+    let options = Span::ALL.map(|span| crate::metrics::Offered::new(span.name(), span.label()));
+    let choose = |s: &mut AppState, name: &str| s.look_back(Span::from_name(name).unwrap_or_default());
+    segmented(u.p, "span", "Time range", &options, u.s.views.span.name(), WIDTH, choose)
 }

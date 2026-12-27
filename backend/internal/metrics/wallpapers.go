@@ -153,7 +153,7 @@ func removeWallpaper(h *Host, file string) error {
 			return errors.New("the wallpaper is still in use, so it wasn't removed")
 		}
 	}
-	return slowly(h, "gio", "trash", file)
+	return throwAway(h, file)
 }
 
 // showable is whether a file holds a picture or a video, whatever it is called.

@@ -69,7 +69,7 @@ fn apps_of_the_dock_are_chosen() {
     let mut s = machine(Hub::Bar);
     let table =
         |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
-    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
+    let app = |id: &str, name: &str| json!({"id": id, "name": name, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics.put(
         Metric::AppsInstalled,
         table(json!([app("firefox", "Firefox"), app("folio", "Folio"), app("foot", "Foot")])),
@@ -98,7 +98,7 @@ fn apps_of_the_dock_are_chosen() {
     assert!(rt.find("option-firefox").is_some() && rt.find("option-folio").is_none());
     // More than a few have a search, and icons all the same.
     let many: Vec<_> = (0..30).map(|i| app(&format!("app{i}"), &format!("App {i}"))).collect();
-    let icon = json!({"id": "firefox", "name": "Firefox", "comment": "", "source": "", "icon": "/none.png", "at_login": false});
+    let icon = json!({"id": "firefox", "name": "Firefox", "comment": "", "source": "", "icon": "/none.png", "at_login": false, "command": ""});
     rt.state.metrics.put(Metric::AppsInstalled, table(json!([vec![icon], many].concat())));
     rt.invalidate();
     settle(&mut rt);
@@ -115,7 +115,7 @@ fn apps_of_the_dock_are_moved() {
     let table =
         |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let ids = ["folio", "foot", "maps", "notes"];
-    let app = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false});
+    let app = |id: &&str| json!({"id": id, "name": id, "comment": "", "source": "", "icon": "", "at_login": false, "command": ""});
     // One is not there any more, which its row says in a second line.
     let there = ids.iter().filter(|id| **id != "maps").map(app);
     s.metrics.put(Metric::AppsInstalled, table(json!(there.collect::<Vec<_>>())));
@@ -253,7 +253,7 @@ fn an_app_is_added_to_the_dock_from_its_menu() {
     let table =
         |rows: serde_json::Value| Reading { rows: serde_json::from_value(rows).unwrap(), ..reading(State::Ok, []) };
     let mut s = machine(Hub::Applications);
-    let firefox = json!({"id": "firefox", "name": "Firefox", "comment": "Browse the web", "source": "", "icon": "", "at_login": false});
+    let firefox = json!({"id": "firefox", "name": "Firefox", "comment": "Browse the web", "source": "", "icon": "", "at_login": false, "command": ""});
     s.metrics.put(Metric::AppsInstalled, table(json!([firefox])));
     s.metrics.put(Metric::DockPinned, table(json!([])));
     let mut rt = app(s, (1040.0, 900.0));

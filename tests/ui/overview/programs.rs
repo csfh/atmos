@@ -60,7 +60,8 @@ fn like_programs_say_where_they_work() {
 #[test]
 fn ending_the_desktop_says_so() {
     let mut s = machine(Hub::Sentinel);
-    let row = |pid: &str, name: &str, own: bool| json!({"pid": pid, "name": name, "user": "me", "own": own, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "", "icon": ""});
+    let question = "The desktop closes, and every program on it. Unsaved work is lost.";
+    let row = |pid: &str, name: &str, own: bool| json!({"pid": pid, "name": name, "user": "me", "own": own, "cpu": 1.0, "memory": 1.0, "parts": 1, "app": "", "icon": "", "ending": question});
     let rows = vec![
         row("1", "systemd", false),
         row("2", "systemd", true),
@@ -75,7 +76,6 @@ fn ending_the_desktop_says_so() {
     for (pid, button) in [("2", 0), ("2", 1), ("3", 0), ("3", 1)] {
         press(&mut rt, &format!("list system.processes {pid} button {button}"));
         let said = texts(&rt);
-        let question = "The desktop closes, and every program on it. Unsaved work is lost.";
         assert!(said.iter().any(|t| t == question), "{pid}: {said:?}");
         key(&mut rt, Key::Escape);
         settle(&mut rt);
@@ -166,23 +166,16 @@ fn the_number_of_a_process_is_never_cut_off() {
     }
 }
 
-/// What the parts of the desktop are for is told in the narrowest window too, by all of its words.
+/// What a part of the desktop is for is told whole in the narrowest window. None is longer than this: atmosd's tests see
+/// to that.
 #[test]
 fn what_a_part_of_the_desktop_is_for_always_fits() {
-    let parts = "Hyprland start-hyprland quickshell Xwayland wineserver gamescope pipewire pipewire-pulse wireplumber \
-                 dbus-broker systemd-journald dockerd gnome-keyring-daemon systemd";
     let mut s = machine(Hub::Sentinel);
-    let row = |name: &str| json!({"pid": name, "name": name, "app": "", "user": "me", "own": true, "cpu": 1234.5, "memory": 999.0 * 1048576.0, "parts": 1, "icon": ""});
-    let rows: Vec<_> = parts.split_whitespace().map(row).collect();
-    let table = json!({"state": "ok", "at": 1, "rows": rows});
-    s.metrics.put(Metric::SystemProcesses, serde_json::from_value(table).unwrap());
+    let role = "Bar and notifications";
+    let row = json!({"pid": "1", "name": "quickshell", "app": "", "user": "me", "own": true, "cpu": 1234.5, "memory": 999.0 * 1048576.0, "parts": 1, "icon": "", "role": role});
+    s.metrics.put(Metric::SystemProcesses, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let rt = app(s, (560.0, 3000.0));
-    for part in parts.split_whitespace() {
-        let line =
-            rt.elements().into_iter().find(|e| e.path.ends_with(&format!("system.processes {part} hint"))).unwrap();
-        let said = line.text.unwrap();
-        assert!(!said.to_lowercase().starts_with("process"), "{part} doesn't say what it is for: {said}");
-        let wide = rune::text::advance(&said, atmos::theme::type_::HINT);
-        assert!(wide <= line.rect[2], "{part}: {said} is {wide} in {}", line.rect[2]);
-    }
+    let line = rt.elements().into_iter().find(|e| e.path.ends_with("system.processes 1 hint")).unwrap();
+    let wide = rune::text::advance(role, atmos::theme::type_::HINT);
+    assert!(line.text.as_deref().is_some_and(|said| said.starts_with(role)) && wide <= line.rect[2], "{line:?}");
 }

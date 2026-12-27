@@ -35,7 +35,7 @@ page! { APPLICATIONS
             .fields(&[Field::new("name", "Name").example("Wikipedia"), Field::new("address", "Website address").example("wikipedia.org")]).item(),
         run(Action::AppsAddTerminal, "Add a terminal app", "Runs a command in a terminal window when you open it.", "Add")
             .fields(&[Field::new("name", "Name").example("System monitor"), Field::new("command", "Command").long().example("btop")]).item(),
-        list(&[M::AppsInstalled], lists::apps, "No apps").find("Search apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
+        list(&[M::AppsInstalled], lists::apps, "No apps").find("apps").orders(&["App", "Starts at login"]).heads("App", Switches("Starts at login")).kept().item(),
     ]
 }
 
@@ -43,11 +43,11 @@ page! { SOFTWARE
     "Updates" [
         run(Action::SoftwareCheckUpdates, "Check for updates", "The list is also refreshed every hour.", "Check").item(),
         run(Action::SystemUpdate, "Update now", "Updates Omarchy and every package. Opens in a terminal window.", "Update").item(),
-        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("Search updates").heads("Package", Value("Version")).kept().item(),
+        list(&[M::SoftwareUpdates], lists::updates, "Everything is up to date").well().find("updates").heads("Package", Value("Version")).kept().item(),
     ]
     "Installed packages" [
         run(Action::SoftwareAdd, "Install a package", "Choose one in Omarchy's package search. Opens in a terminal window.", "Browse").item(),
-        list(&[M::SoftwarePackages], lists::packages, "No packages").find("Search packages").orders(&["Package", "Size"]).long()
+        list(&[M::SoftwarePackages], lists::packages, "No packages").find("packages").orders(&["Package", "Size"]).long()
             .heads("Package", Amounts(["Version", "Size"])).item(),
     ]
 }
@@ -58,7 +58,7 @@ page! { HOOKS
             .each(("event", &["theme-set", "font-set", "post-boot", "post-update", "battery-low", "pre-refresh-pacman"], lists::happens))
             .file(Asks::Open(&[])).item(),
         run(Action::HooksOpenFolder, "Scripts folder", "Each event has a folder in `~/.config/omarchy/hooks`.", "Open").item(),
-        list(&[M::HooksScripts], lists::hooks, "No scripts").find("Search scripts").heads("Script", Switches("Runs")).item(),
+        list(&[M::HooksScripts], lists::hooks, "No scripts").find("scripts").heads("Script", Switches("Runs")).item(),
     ]
 }
 
@@ -66,6 +66,6 @@ page! { ENVIRONMENT
     "Environment variables" [
         run(Action::EnvironmentSet, "Add a variable", "Applies to programs you open from now on. Variables you set are listed first.", "Add")
             .fields(&[Field::new("name", "Name").example("EDITOR"), Field::new("value", "Value").long().named().example("nvim")]).item(),
-        list(&[M::EnvironmentVariables], lists::variables, "No variables").find("Search variables").kept().item(),
+        list(&[M::EnvironmentVariables], lists::variables, "No variables").find("variables").kept().item(),
     ]
 }

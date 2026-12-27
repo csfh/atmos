@@ -158,7 +158,7 @@ func (e *Engine) values(names []string) map[string]any {
 
 // set changes a setting, and returns what was changed, which can be something even if that failed.
 func (e *Engine) set(m Metric, value any) (*made, error) {
-	value, err := m.accept(value)
+	value, err := m.wanted(e.host(time.Now()), value)
 	if err != nil {
 		return nil, err
 	}

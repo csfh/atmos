@@ -91,12 +91,14 @@ type Level struct {
 	Keep  Changes
 }
 
-// Text is text that can change, such as the hostname. Check says what is wrong with a new one.
+// Text is text that can change, such as the hostname. Check says what is wrong with a new one, and Form is how the
+// machine writes it, if that can differ from what was typed.
 type Text struct {
 	Name  string
 	On    Source
 	Read  func(*Host) (string, error)
 	Check func(string) error
+	Form  func(*Host, string) string
 	Write func(*Host, string) error
 	View  View
 	Keep  Changes
@@ -185,7 +187,7 @@ func (l Level) metric() Metric {
 func (t Text) metric() Metric {
 	return Metric{
 		Name: t.Name, Kind: KindText, When: t.On, Read: single(t.Read), Write: writer(t.Write), Check: t.Check,
-		View: t.View, Keep: t.Keep.keep(),
+		Form: t.Form, View: t.View, Keep: t.Keep.keep(),
 	}
 }
 

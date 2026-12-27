@@ -18,14 +18,14 @@ func init() {
 	Register(Text{
 		Name: "capture.screenshot_folder", On: Every(polled), Keep: NoHistory,
 		Read:  func(h *Host) (string, error) { return screenshotFolder(h) },
-		Check: folder,
-		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", expand(h, dir)) },
+		Check: folder, Form: expand,
+		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", dir) },
 	})
 	Register(Text{
 		Name: "capture.recording_folder", On: Every(polled), Keep: NoHistory,
 		Read:  func(h *Host) (string, error) { return recordingFolder(h) },
-		Check: folder,
-		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", expand(h, dir)) },
+		Check: folder, Form: expand,
+		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", dir) },
 	})
 	Register(Toggle{
 		Name: "capture.recording", On: Every(polled), Keep: NoHistory,

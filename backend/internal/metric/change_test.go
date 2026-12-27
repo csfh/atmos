@@ -242,6 +242,33 @@ func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	}
 }
 
+// What is typed can be written in another way. It is still what was asked for.
+func TestATextIsSetAsTheMachineWritesIt(t *testing.T) {
+	store, err := OpenStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &box{value: "/home/me/Videos"}
+	folder := Text{
+		Name: "a.folder", On: Every(time.Hour), Keep: NoHistory,
+		Read:  func(*Host) (string, error) { return b.get().(string), nil },
+		Form:  func(_ *Host, dir string) string { return strings.Replace(dir, "~", "/home/me", 1) },
+		Write: func(_ *Host, dir string) error { return b.set(dir) },
+	}
+	e := running(t, store, folder)
+	for range 2 {
+		if err := put(e, "a.folder", "~/Clips"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.wrote != 1 {
+		t.Errorf("written %d times", b.wrote)
+	}
+	if got := told(t, e); !slices.Equal(got, []string{"a.folder: /home/me/Videos → /home/me/Clips"}) {
+		t.Errorf("changed: %q", got)
+	}
+}
+
 func TestSetRefusesWhatDoesNotFit(t *testing.T) {
 	b := &box{value: 20.0}
 	fixed := Toggle{Name: "a.fixed", On: Every(time.Hour), Read: func(*Host) (bool, error) { return true, nil }, Keep: NoHistory}

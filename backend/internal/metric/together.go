@@ -51,11 +51,12 @@ func (h *Host) step(s Step) error {
 	if !ok {
 		return fmt.Errorf("unknown metric: %s", s.Name)
 	}
-	value, err := m.accept(s.Value)
+	host := NewHost(h.root, time.Now())
+	value, err := m.wanted(host, s.Value)
 	if err != nil {
 		return err
 	}
-	return m.Write(NewHost(h.root, time.Now()), value)
+	return m.Write(host, value)
 }
 
 // Act runs an action without the engine and its journal.

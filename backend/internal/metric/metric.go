@@ -39,7 +39,8 @@ type Metric struct {
 	View    View
 	Others  bool
 	Check   func(string) error // Text
-	Columns []Column           // Table
+	Form    func(*Host, string) string
+	Columns []Column // Table
 	Key     string
 	Within  time.Duration
 	Follows string
@@ -301,6 +302,15 @@ func (m Metric) accept(v any) (any, error) {
 		}
 	}
 	return v, nil
+}
+
+// wanted is an accepted value in the form that the machine has it in.
+func (m Metric) wanted(h *Host, v any) (any, error) {
+	v, err := m.accept(v)
+	if err != nil || m.Form == nil {
+		return v, err
+	}
+	return m.Form(h, v.(string)), nil
 }
 
 // same is whether the machine took the value.

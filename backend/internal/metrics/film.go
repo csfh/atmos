@@ -58,9 +58,8 @@ func init() {
 				}
 				return nil
 			},
-			Write: func(h *Host, list string) error {
-				return setMpvOption(h, option, strings.ReplaceAll(list, " ", ""))
-			},
+			Form:  func(_ *Host, list string) string { return strings.ReplaceAll(list, " ", "") },
+			Write: func(h *Host, list string) error { return setMpvOption(h, option, list) },
 		})
 	}
 }

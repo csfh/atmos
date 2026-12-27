@@ -85,8 +85,8 @@ func init() {
 		Read: displays,
 	})
 	rotations := func(monitor) []string { return []string{"0", "90", "180", "270"} }
-	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modes, func(mode string) string {
-		size, rate, _ := strings.Cut(mode, "@")
+	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modes, func(shown string) string {
+		size, rate, _ := strings.Cut(shown, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
 	})
 	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" })
@@ -191,7 +191,7 @@ func setDisplay(name, takes, command string, now func(monitor) string, offered f
 		// The command doesn't say whether the display took it.
 		took := func(h *Host) bool { m, err := connected(h, a.Text("display")); return err == nil && now(m) == to }
 		if !h.Await(3*time.Second, took) {
-			return fmt.Errorf("the display didn't accept the %s %s", takes, words(to))
+			return fmt.Errorf("the display didn't accept the new %s", takes)
 		}
 		return nil
 	}

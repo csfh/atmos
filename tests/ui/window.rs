@@ -303,6 +303,12 @@ fn the_open_page_goes_to_its_top() {
     down(&mut rt);
     press(&mut rt, "nav-monitor");
     assert_eq!((rt.state.scroll.at.get()[0], rt.state.active_hub), (0.0, Hub::Monitor));
+    down(&mut rt);
+    for of_the_breadcrumb in ["page-menu", "page-monitor"] {
+        press(&mut rt, of_the_breadcrumb);
+        settle(&mut rt);
+    }
+    assert_eq!(rt.state.scroll.at.get()[0], 0.0);
     // By the search too, but what it finds on the page is gone to instead.
     down(&mut rt);
     press(&mut rt, "search");

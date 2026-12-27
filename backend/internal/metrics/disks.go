@@ -213,8 +213,8 @@ func (b block) mounted() []string {
 // only because the desktop opened it as it was plugged in.
 func (b block) ejects() bool {
 	at := b.mounted()
-	byHand := func(at string) bool { return !strings.HasPrefix(at, "/run/media/") }
-	return (b.Tran == "usb" || b.RM || b.Hotplug) && len(at) > 0 && !slices.ContainsFunc(at, byHand)
+	elsewhere := func(at string) bool { return !strings.HasPrefix(at, "/run/media/") }
+	return (b.Tran == "usb" || b.RM || b.Hotplug) && len(at) > 0 && !slices.ContainsFunc(at, elsewhere)
 }
 
 // release closes everything on a drive, the innermost first.

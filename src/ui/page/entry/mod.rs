@@ -99,15 +99,15 @@ pub(super) fn entry_rows(u: &Ui, list: &str, entries: &[&Entry], i: usize, besid
         at: movable.iter().position(|id| **id == entry.key).unwrap_or(0),
         movable,
     };
-    let heir = || heir(u.s, list, &entries[..i], &entries[i + 1..]);
+    let next = || heir(u.s, list, &entries[..i], &entries[i + 1..]);
     if let Some(row) = line.only_slider() {
-        return vec![row.focus_return(heir().as_str())];
+        return vec![row.focus_return(next().as_str())];
     }
     let mut rows = vec![line.row(list)];
     rows.extend(line.more_rows(list, i == 0));
     if entry.pressable() {
-        let heir = heir();
-        rows = rows.into_iter().map(|row| row.focus_return(heir.as_str())).collect();
+        let next = next();
+        rows = rows.into_iter().map(|row| row.focus_return(next.as_str())).collect();
     }
     rows
 }

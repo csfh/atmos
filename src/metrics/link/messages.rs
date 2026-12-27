@@ -70,7 +70,7 @@ pub enum Chosen {
 }
 
 /// A picture as atmosd has it.
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Fetched {
     /// Another one when its file has changed, and empty when there is nothing to show.
     #[serde(default)]
@@ -149,7 +149,10 @@ fn answered(sent: &Sent) -> Message {
         (Some(id), Some(refusal)) if id >= JOBS && refusal.code == "dismissed" => Some(News::Dismissed(id)),
         (Some(id), Some(refusal)) if id >= JOBS => Some(News::Answer(id, Err(refusal))),
         // Some answers are nothing at all.
-        (Some(id), None) if id >= JOBS => Some(News::Answer(id, Ok(sent.all().unwrap_or_default()))),
+        (Some(id), None) if id >= JOBS => {
+            let done = sent.all::<Option<Done>>().map(Option::unwrap_or_default);
+            Some(News::Answer(id, done.map_err(Refusal::from)))
+        }
         (Some(FILE), None) => Some(News::File(sent.part("path").map_or_else(Chosen::Failed, Chosen::Path))),
         (Some(FILE), Some(refusal)) => Some(News::File(match refusal.code.as_str() {
             "dismissed" => Chosen::Nothing,
@@ -158,9 +161,9 @@ fn answered(sent: &Sent) -> Message {
         })),
         // Without a history there is nothing to say of it.
         (Some(PAST), None) => sent.part("history").map(News::Past).ok(),
-        (Some(PICTURES), None) => sent.part("pictures").map(News::Pictures).ok(),
+        (Some(PICTURES), _) => Some(News::Pictures(sent.part("pictures").ok())),
         (Some(LAST_WINDOW), None) => sent.part("window").map(News::LastWindow).ok(),
-        (Some(PAST | PICTURES | LAST_WINDOW | KEEP_WINDOW), _) => None,
+        (Some(PAST | LAST_WINDOW | KEEP_WINDOW), _) => None,
         (Some(id), refused) if id >= CHARTS => Metric::ALL.get((id - CHARTS) as usize).map(|&metric| {
             let found = refused.map_or_else(|| sent.part("history"), |refusal| Err(refusal.reason));
             News::History(metric, found)

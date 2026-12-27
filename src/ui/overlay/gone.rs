@@ -24,7 +24,7 @@ fn alert(u: &Ui) -> Option<El> {
         format!("{} Until {}, values may be outdated and changes fail.", service::why_lost(reason), service::until(s));
     let words = prose(p, &about).font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().max_lines(3);
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
-    // One that hangs is there, and is restarted without this window.
+    // One that hangs is still there. It is restarted by the system, and reopening Atmos wouldn't help.
     let again = (!s.metrics.hangs())
         .then(|| button(p, "gone-reopen", service::REOPEN, Weight::Plain, true).pressed_tx(AppState::reopen));
     let labels = col()

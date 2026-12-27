@@ -37,7 +37,7 @@ pub fn start() {
     if matches!(start, Start::Shown) {
         return;
     }
-    // The window only connects.
+    // This comes before the window, which only connects.
     if let Err(why) = cli::service::wake() {
         eprintln!("atmos: {why}");
     }

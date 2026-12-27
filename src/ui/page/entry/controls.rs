@@ -179,10 +179,11 @@ impl Line<'_> {
     /// A switch that can't be used before something else was done.
     fn locked(&self) -> Option<El> {
         let (what, first) = self.entry.locked?;
-        let switch = self.holder(&safe(&format!("{} switch", self.key)), false);
-        let switch = if self.u.s.alone() { switch } else { faint(switch) };
-        let switch = switch.role("switch").checked(false).disabled(true);
-        let switch = switch.label(format!("{what}: {}", self.name)).description(first);
+        let holder = self.holder(&safe(&format!("{} switch", self.key)), false);
+        let holder = holder.role("switch").checked(false).disabled(true);
+        let holder = holder.label(format!("{what}: {}", self.name)).description(first);
+        // It is faint already while everything is.
+        let switch = if self.u.s.alone() { holder } else { faint(holder) };
         // What is disabled doesn't hear the pointer.
         let around = safe(&format!("{} locked", self.key));
         Some(tipped(self.u, row().key(around.clone()).child(switch), &around, first, (Side::Top, TIP_DELAY)))

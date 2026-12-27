@@ -1,11 +1,11 @@
 //! What is wrong with this machine.
 
 use crate::hub::Hub;
-use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric, Metric as M};
+use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric};
 use crate::pages::lists::device::show_usage;
 use crate::pages::lists::services::mends;
 use crate::pages::lists::{entries, storage};
-use crate::pages::{Button, Detail, Entry, Mark, setting};
+use crate::pages::{Button, Detail, Entry, Look, Mark, Thing, home_of, setting};
 use crate::phrases::{capital, sentence};
 use crate::state::AppState;
 
@@ -28,7 +28,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         // What can't be read on this page isn't counted, and is gone on the next.
         let unread = r.unread == Some(true);
         let (title, leads) = match table {
-            Some(table @ (M::DisksMounted | M::DisksDrives)) => {
+            Some(table @ (Metric::DisksMounted | Metric::DisksDrives)) => {
                 (format!("Disks: {}", r.title), Some((table, String::new())))
             }
             Some(table) => (r.title.clone(), Some((table, r.title.clone()))),
@@ -40,12 +40,12 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         let ignored = r.ignored == Some(true);
         let ignore = Call::new(Action::DiagnosticsIgnore).with("name", &*r.name).with("on", !ignored);
         let leads = leads.and_then(|(metric, sought)| {
-            let mut home = crate::pages::home_of(metric)?;
+            let mut home = home_of(metric)?;
             // To the very row, as others of the list may be fine.
-            home.thing = home.key.as_ref().filter(|_| !unread).map(|list| crate::pages::Thing {
+            home.thing = home.key.as_ref().filter(|_| !unread).map(|list| Thing {
                 place: format!("{list} {row}"),
                 name: sought.clone(),
-                look: crate::pages::Look::Page,
+                look: Look::Page,
             });
             Some((home, sought))
         });
@@ -53,10 +53,10 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         let reason = wrong(&r);
         // What its own page has for it, without going there.
         let asides = match table {
-            Some(table @ (M::ServicesSystem | M::ServicesUser)) => {
-                mends(table == M::ServicesUser, row, &r.title, r.starting.as_deref()).into()
+            Some(table @ (Metric::ServicesSystem | Metric::ServicesUser)) => {
+                mends(table == Metric::ServicesUser, row, &r.title, r.starting.as_deref()).into()
             }
-            Some(M::DisksMounted) if r.explorable == Some(true) => vec![show_usage(row)],
+            Some(Metric::DisksMounted) if r.explorable == Some(true) => vec![show_usage(row)],
             _ => Vec::new(),
         };
         let entry = Entry::new(r.name, title).detail(reason).alert(!unread && !ignored);

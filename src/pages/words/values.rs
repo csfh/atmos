@@ -105,7 +105,6 @@ pub fn option_label(metric: Metric, value: &str) -> String {
         (Metric::InputCapsLock, "escape") => "Escape".into(),
         (Metric::InputCapsLock, "ctrl") => "Control".into(),
         (Metric::WindowsCorners, "theme") => "Match theme".into(),
-        (Metric::BarClock | Metric::BarClockSide, _) => clock_example(value),
         (Metric::BarWeatherUnits, "metric") => "Celsius".into(),
         (Metric::BarWeatherUnits, "imperial") => "Fahrenheit".into(),
         (Metric::BarBackground, "none") => "Clear".into(),
@@ -122,27 +121,4 @@ pub fn option_label(metric: Metric, value: &str) -> String {
         (Metric::CaptureScreenshotFormat | Metric::CaptureRecordingFormat, _) => value.to_uppercase(),
         _ => titled(value),
     }
-}
-
-/// What the clock on the bar shows in a format, as atmosd says it. This is for a change in the log, whose
-/// page may not have been open. One that somebody wrote is told as it is.
-fn clock_example(format: &str) -> String {
-    let example = match format {
-        "dddd HH:mm" => "Sunday 14:30",
-        "dddd h:mm AP" => "Sunday 2:30 PM",
-        "dddd HH:mm:ss" => "Sunday 14:30:05",
-        "dddd h:mm:ss AP" => "Sunday 2:30:05 PM",
-        "HH:mm" => "14:30",
-        "h:mm AP" => "2:30 PM",
-        "ddd d MMM HH:mm" => "Sun 3 May 14:30",
-        "ddd d MMM h:mm AP" => "Sun 3 May 2:30 PM",
-        "d MMMM 'W'ww yyyy" => "3 May W18 2026",
-        "yyyy-MM-dd HH:mm" => "2026-05-03 14:30",
-        "HH\n—\nmm" => "14 — 30",
-        "h\n—\nmm\nAP" => "2 — 30 PM",
-        "dd\nMMM\n'W'ww\n''yy" => "03 May W18 '26",
-        "HH\nmm" => "14 30",
-        own => return own.split_whitespace().collect::<Vec<_>>().join(" "),
-    };
-    example.into()
 }

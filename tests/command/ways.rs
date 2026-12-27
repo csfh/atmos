@@ -145,7 +145,7 @@ fn files(root: &Path) -> BTreeMap<String, String> {
 /// undone, and as it was set once it is made again.
 fn outcomes(way: Way, which: usize, what: &Json) -> Vec<Outcome> {
     let home = Home::new(&format!("way-{which}-{way:?}"));
-    let (_running, root) = MadeUp::obliging(&home);
+    let (_running, root) = obliging(&home);
     let now = || what["set"].as_str().map(|name| value(way, &home, name));
     let before = now();
     let mut all: Vec<Outcome> = Vec::new();
@@ -168,9 +168,9 @@ fn outcomes(way: Way, which: usize, what: &Json) -> Vec<Outcome> {
 /// again. Every setting is there with a change that goes all the way. An action may have nothing to undo, or refuse.
 #[test]
 fn every_change_can_be_made_by_every_way() {
-    let changes: Vec<Json> = serde_json::from_slice(&fs::read(testdata("changes.json")).unwrap()).unwrap();
+    let changes: Vec<Json> = serde_json::from_slice(&fs::read(common::testdata("changes.json")).unwrap()).unwrap();
     let home = Home::new("ways");
-    let _running = MadeUp::start(&home);
+    let _running = made_up(&home);
     let all = socket(&home).ask(json!({"op": "metrics.list"})).unwrap();
     let named = |of: &Json| of["name"].as_str().unwrap().to_string();
     let settings = all["metrics"].as_array().unwrap().iter().filter(|metric| metric["writable"] == true).map(named);
@@ -277,7 +277,7 @@ fn printed(reading: &Json) -> Vec<String> {
 #[test]
 fn everything_can_be_read_by_every_way() {
     let home = Home::new("reads");
-    let _running = MadeUp::start(&home);
+    let _running = made_up(&home);
     let names: Vec<&str> = Metric::ALL.iter().map(|metric| metric.name()).collect();
     let mut read = socket(&home).ask(json!({"op": "metrics.get", "names": names})).unwrap();
     let agents = call(&home, "read", &json!({"names": names})).unwrap();

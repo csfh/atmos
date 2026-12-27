@@ -186,12 +186,12 @@ impl AppState {
         let (missing, there): (Vec<_>, Vec<_>) =
             found.drain(..).partition(|f| is_setting(f) && pages::missing_here(self, f).is_some());
         *found = there;
-        let pages = found.iter().take_while(|f| !is_setting(f)).count();
+        let below_pages = found.iter().take_while(|f| !is_setting(f)).count();
         // From the last, so that those of one place keep their order.
         for one in missing.into_iter().rev() {
             let fits =
                 |f: &Found| is_setting(f) && pages::missing_here(self, f).is_none() && (called(f) || !called(&one));
-            let at = found.iter().rposition(fits).map_or(pages, |at| at + 1);
+            let at = found.iter().rposition(fits).map_or(below_pages, |at| at + 1);
             found.insert(at, one);
         }
     }

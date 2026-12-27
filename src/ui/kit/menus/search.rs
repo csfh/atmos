@@ -121,9 +121,9 @@ pub(super) fn search_menu(
     // What the search says would go on a second line, out of its field. It has a glass before it, and the edges
     // of the field and the menu around it.
     const AROUND: f32 = 52.0;
-    let said = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
+    let searched = rune::text::advance(&what, type_::BODY).ceil() + AROUND;
     let beside = BESIDE_NAME + if pictures { OPTION_ICON + space::S2 } else { 0.0 };
-    let width = (longest + beside + 4.0).max(said).clamp(u.control_width(), MENU_MAX);
+    let width = (longest + beside + 4.0).max(searched).clamp(u.control_width(), MENU_MAX);
 
     let listbox = if found.is_empty() {
         listbox.child(

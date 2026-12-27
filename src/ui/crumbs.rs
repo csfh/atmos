@@ -66,10 +66,8 @@ fn menu(u: &Ui) {
             .on_hover(move |s: &mut AppState| s.near = vec![hub])
             .on_press_tx(move |s: &mut AppState, tx: &mut Tx| {
                 s.overlay = None;
-                if !on {
-                    super::keys::to_top(s, Some(hub), tx);
-                    s.open(hub);
-                }
+                super::keys::to_top(s, Some(hub), tx);
+                s.open(hub);
             })
             .child(icon(icons::hub(hub), 16.0).key("icon").color(tint).a11y_hidden())
             .child(text(hub.label()).key("name").font(type_::LABEL).color(p.t.text).grow(1.0).min_w(0.0).a11y_hidden())

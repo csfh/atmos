@@ -109,8 +109,8 @@ fn controls_stand_out_in_every_theme() {
         }
         // What is left of a meter is to be seen in high contrast, and has no edge otherwise.
         assert_eq!(p.track_edge.is_some(), high);
-        for on in [p.t.card, p.t.bg] {
-            let edge = p.track_edge.map_or(3.0, |edge| contrast(laid(edge, on), on));
+        for (edge, on) in p.track_edge.into_iter().flat_map(|edge| [(edge, p.t.card), (edge, p.t.bg)]) {
+            let edge = contrast(laid(edge, on), on);
             assert!(edge >= 3.0, "{theme} edge of a meter: {edge:.2}");
         }
     });

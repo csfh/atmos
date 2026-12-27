@@ -54,6 +54,11 @@ pub fn unused(keys: &str) -> String {
     format!("No desktop shortcut uses {keys}")
 }
 
+/// Where something is among others now that it was moved, for who only hears it.
+pub fn moved_to(name: &str, place: usize, count: usize) -> String {
+    format!("{name}, {place} of {count}")
+}
+
 /// A text in which `backticks` set commands apart, for where there is only one kind of letters. One backtick that has
 /// no other half is meant to be there.
 pub fn bare(words: &str) -> String {

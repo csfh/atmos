@@ -78,32 +78,28 @@ impl Pressed for El {
     fn pressed_tx(self, f: impl Fn(&mut AppState, &mut Tx) + 'static) -> El {
         let f = Rc::new(f);
         let by_enter = f.clone();
-        self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, tx)).on_key(
-            move |s: &mut AppState, ev: &KeyEvent, tx| {
-                let enter = ev.key == Key::Enter && ev.mods == Mods::default();
-                // Held down, it presses once.
-                if enter && !tx.key_repeat() && s.arrival.landed.is_none() {
-                    by_enter(s, tx);
-                }
-                enter
-            },
-        )
+        let pressed = self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, tx));
+        pressed_by_key(pressed, |key| *key == Key::Enter, move |s, tx| by_enter(s, tx))
     }
 
     fn pressed_by(self, f: impl Fn(&mut AppState, bool, &mut Tx) + 'static) -> El {
         let f = Rc::new(f);
         let by_key = f.clone();
-        self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, false, tx)).on_key(
-            move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-                let presses = ev.key == Key::Enter || matches!(&ev.key, Key::Text(typed) if typed == " ");
-                let presses = presses && ev.mods == Mods::default();
-                if presses && !tx.key_repeat() && s.arrival.landed.is_none() {
-                    by_key(s, true, tx);
-                }
-                presses
-            },
-        )
+        let pressed = self.on_press_tx(move |s: &mut AppState, tx: &mut Tx| f(s, false, tx));
+        let presses = |key: &Key| *key == Key::Enter || matches!(key, Key::Text(typed) if typed == " ");
+        pressed_by_key(pressed, presses, move |s, tx| by_key(s, true, tx))
     }
+}
+
+/// Held down, a key presses once.
+fn pressed_by_key(el: El, presses: fn(&Key) -> bool, f: impl Fn(&mut AppState, &mut Tx) + 'static) -> El {
+    el.on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+        let presses = presses(&ev.key) && ev.mods == Mods::default();
+        if presses && !tx.key_repeat() && s.arrival.landed.is_none() {
+            f(s, tx);
+        }
+        presses
+    })
 }
 
 /// How much a button stands out.

@@ -18,7 +18,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
     let s = u.s;
     let hub = s.active_hub;
     // The star shows it, but the focus is elsewhere.
-    let starred = match (s.page.told_star, s.is_starred(hub)) {
+    let said = match (s.page.told_star, s.is_starred(hub)) {
         (false, _) => s.arrival.told.as_str(),
         (true, true) => "Added to Favorites",
         (true, false) => "Removed from Favorites",
@@ -50,7 +50,7 @@ pub(super) fn titlebar(u: &Ui) -> El {
                 .children(changes(u))
                 .children(can_be_favorite(hub).then(|| star(u, hub, "favorite", None)))
                 .child(service::status(u))
-                .child(kit::heard(starred.into())),
+                .child(kit::heard(said.into())),
         )
 }
 

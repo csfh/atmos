@@ -9,7 +9,7 @@ fn the_command_line_does_what_the_window_does() {
     for command in [&["list"][..], &["set", "idle.lock", "900"], &["undo"], &["reset", "--yes"]] {
         assert!(home.refused(command).contains("atmos service start"), "{command:?}");
     }
-    let _running = MadeUp::start(&home);
+    let _running = made_up(&home);
     let atmos = |line: &str| home.said(line);
     let refused = |line: &str| home.said_no(line);
 
@@ -70,7 +70,7 @@ fn the_command_line_does_what_the_window_does() {
 #[test]
 fn what_could_not_be_changed_is_told() {
     let home = Home::new("missed");
-    let (_running, _) = MadeUp::obliging(&home);
+    let (_running, _) = obliging(&home);
     let looked = home.atmos(&["run", "omafile.use", "file=/data/omafile.md", "check=on"]);
     assert_eq!(looked, "This would change windows.border.\n");
     let said = home.atmos(&["run", "omafile.use", "file=/data/omafile.md", "check=off"]);
@@ -83,7 +83,7 @@ fn what_could_not_be_changed_is_told() {
 #[test]
 fn the_command_line_undoes_what_was_changed() {
     let home = Home::new("undoing");
-    let (_running, root) = MadeUp::start(&home);
+    let (_running, root) = made_up(&home);
     let atmos = |line: &str| home.said(line);
     let refused = |line: &str| home.said_no(line);
     let was = atmos("get idle.lock");
@@ -102,7 +102,7 @@ fn the_command_line_undoes_what_was_changed() {
     assert_eq!(atmos(&format!("undo {}", rows[1][0])), "idle.lock: 10 min → 15 min, undone\n");
     assert_eq!(atmos("get idle.lock"), was);
     assert!(refused(&format!("undo {}", rows[1][0])).contains("undone"));
-    assert!(refused("undo 99").contains("99") || !refused("undo 99").is_empty());
+    assert_eq!(refused("undo 99"), "atmos: there is no such change\n");
 
     // Something for a list, which is undone by the same command.
     assert_eq!(atmos("run hooks.set path=theme-set on=off"), "hooks.set Theme set: On → Off\n");
@@ -131,7 +131,7 @@ fn the_command_line_undoes_what_was_changed() {
 #[test]
 fn a_reset_asks_first() {
     let home = Home::new("reset");
-    let (_running, root) = MadeUp::start(&home);
+    let (_running, root) = made_up(&home);
     let atmos = Path::new(env!("CARGO_BIN_EXE_atmos"));
     let lock = || home.atmos(&["get", "idle.lock"]);
     let was = lock();

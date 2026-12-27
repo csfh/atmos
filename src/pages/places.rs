@@ -25,9 +25,10 @@ impl Found {
     pub fn metrics(&self) -> Vec<Metric> {
         let mut items = of(self.hub).iter().flat_map(|section| section.items);
         // A row within a list has the key of the list and its own name.
-        let within = |list: &str, key: &str| key.strip_prefix(list).is_some_and(|row| row.starts_with(' '));
-        let of = |item: &Item, key: &str| item.key() == key || !item.key().is_empty() && within(&item.key(), key);
-        let item = items.find(|item| self.key.as_ref().is_some_and(|key| of(item, key)));
+        let has = |item: &Item, key: &str| {
+            key.strip_prefix(&*item.key()).is_some_and(|row| row.is_empty() || row.starts_with(' '))
+        };
+        let item = items.find(|item| self.key.as_ref().is_some_and(|key| has(item, key)));
         item.map_or_else(|| metrics(self.hub), |item| item.metrics().to_vec())
     }
 }
@@ -108,8 +109,8 @@ pub fn searched_with(hub: Hub, key: &str) -> Option<&'static List> {
 /// Where a metric is at home: not on a page that sums up others, unless it is only there. Where it has a row
 /// of its own comes before a drawing that is made of it, such as the preview of the desktop.
 pub fn home_of(metric: Metric) -> Option<Found> {
-    let sums_up = [Hub::Home, Hub::Sentinel, Hub::Favorites, Hub::Monitor, Hub::Diagnostics];
-    let pages = Hub::ALL.iter().filter(|hub| !sums_up.contains(hub)).chain([&Hub::Monitor]);
+    let sums_up = [Hub::Monitor, Hub::Diagnostics, Hub::Sentinel, Hub::Home, Hub::Favorites];
+    let pages = Hub::ALL.iter().filter(|hub| !sums_up.contains(hub)).chain(&sums_up);
     let is_own = |item: &&Item| match item {
         Item::Draw(drawing, _) => drawing.chooses().is_some_and(|(chosen, ..)| chosen == metric),
         // It may only take its names from another.

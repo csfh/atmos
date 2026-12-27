@@ -2,14 +2,17 @@
 //! systemctl keeps the tests away from the real session.
 
 mod changes;
+#[path = "../common/mod.rs"]
+mod common;
 mod install;
 mod ways;
 
 use atmos::Hub;
 use std::fs;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+
+use common::{Running, make_up};
 
 /// Notes what it was asked and does the little that counts: `start` runs the unit's program.
 const SYSTEMCTL: &str = r#"#!/bin/sh
@@ -115,52 +118,21 @@ impl Drop for Home {
     }
 }
 
-fn package(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+/// atmosd of a made-up machine, which `atmos` in this home talks to, and the root of that machine.
+fn made_up(home: &Home) -> (Running, PathBuf) {
+    made_up_with(home, &[])
 }
 
-/// What a made-up machine is made from.
-fn testdata(name: &str) -> PathBuf {
-    package("backend/internal/metrics/testdata").join(name)
+/// One whose settings take what they are set to, where commands do nothing.
+fn obliging(home: &Home) -> (Running, PathBuf) {
+    made_up_with(home, &["--obliging"])
 }
 
-/// atmosd of a made-up machine, which `atmos` in this home talks to.
-struct MadeUp(std::process::Child);
-
-impl MadeUp {
-    fn start(home: &Home) -> (MadeUp, PathBuf) {
-        MadeUp::start_with(home, &[])
-    }
-
-    /// One whose settings take what they are set to, where commands do nothing.
-    fn obliging(home: &Home) -> (MadeUp, PathBuf) {
-        MadeUp::start_with(home, &["--obliging"])
-    }
-
-    fn start_with(home: &Home, flags: &[&str]) -> (MadeUp, PathBuf) {
-        let root = home.0.join("root");
-        fs::create_dir(&root).unwrap();
-        for part in ["before", "given"] {
-            let from = testdata(part).join(".");
-            assert!(Command::new("cp").arg("-a").arg(from).arg(&root).status().unwrap().success());
-        }
-        fs::create_dir_all(home.0.join("run/atmos")).unwrap();
-        let socket = home.0.join("run/atmos/atmosd.sock");
-        let mut atmosd = Command::new(package("bin/atmosd"));
-        atmosd.args(flags).arg("--root").arg(&root).arg("--socket").arg(&socket);
-        let running = atmosd.arg("--state").arg(home.0.join(".local/state/atmos")).arg("daemon").spawn().unwrap();
-        while UnixStream::connect(&socket).is_err() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        (MadeUp(running), root)
-    }
-}
-
-impl Drop for MadeUp {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+fn made_up_with(home: &Home, flags: &[&str]) -> (Running, PathBuf) {
+    let (root, socket) = (home.0.join("root"), home.0.join("run/atmos/atmosd.sock"));
+    make_up(&root, &["before", "given"]);
+    fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    (Running::on(&root, &socket, &home.0.join(".local/state/atmos"), flags), root)
 }
 
 #[test]

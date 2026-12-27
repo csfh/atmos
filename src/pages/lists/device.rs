@@ -55,8 +55,8 @@ pub fn memory(s: &AppState) -> Vec<Entry> {
     })
 }
 
-/// Programs that crashed, and whether one hears of it. Those that did most often come first, and of as many the
-/// latest. Their other order is that of the names.
+/// Programs that crashed, and whether one is told when that happens. Those that did so most often come first, and
+/// where that is equal the latest. They can also be sorted by name.
 pub fn crashed(s: &AppState) -> Vec<Entry> {
     let silent = s.metrics.flag(Metric::TweaksCrashReports) == Some(false);
     let mut all = s.metrics.table::<DiagnosticsCrashesRow>();

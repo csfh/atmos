@@ -51,7 +51,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let with = with.map(|other| other.entries(s)).unwrap_or_default();
     // The key of the search that looks through this list. A short one has none.
     let search = if find.is_some() { Some(key) } else { list.along.filter(|_| with.len() > pages::SEARCHED) };
-    // What was typed before a list became too short to search, or on the way here, finds and marks nothing.
+    // What is still in the field of a list that has become too short to search finds and marks nothing.
     let typed = search.map_or("", |search| s.typed(search));
     let query = typed.trim().to_lowercase();
     let every: Vec<&Entry> = all.iter().chain(&*with).collect();

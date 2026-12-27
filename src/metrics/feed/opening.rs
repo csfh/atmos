@@ -13,7 +13,7 @@ impl Feed {
     pub fn wait_for(&mut self, settings: &[Metric]) {
         let until = Instant::now() + PATIENCE;
         loop {
-            // The first look at the news is what follows this.
+            // It isn't drawn yet, so whoever looks for news next has to be told of it.
             let news = self.receive();
             self.given |= news;
             let read = settings.iter().all(|&metric| self.get(metric).state != State::Pending);

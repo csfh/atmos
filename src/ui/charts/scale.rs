@@ -32,7 +32,7 @@ pub(super) fn round_up(unit: Unit, value: f64) -> f64 {
         one *= thousand;
     }
     let ten = 10f64.powf((value / one).log10().floor());
-    // Half of it is on the scale, too.
+    // The scale also shows half of it, which below ten would be an odd number for these.
     let fine: &[f64] = if ten >= 10.0 { &[1.2, 1.6] } else { &[] };
     let mut steps = [&[1.0], fine, &[2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]].concat().into_iter().map(|n| match n * ten {
         // A thousand of one unit is written as one of the next, so it has to be that.

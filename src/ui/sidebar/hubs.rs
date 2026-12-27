@@ -13,8 +13,8 @@ use crate::ui::icons;
 use crate::ui::keys::{on_key, scroll, to_top};
 use crate::ui::kit::{self, Ringed as _, TIP_DELAY, Ui, tipped, told_whole};
 
-/// All pages. They look the same nearly every time the window is drawn, so they are only made again when something
-/// that they show or do is another. A sixth of the time that takes is saved with that.
+/// All pages. They look the same nearly every time that the window is drawn, so they are only made again when
+/// something that they show or do has changed. That saves a sixth of the time that it takes to draw it.
 pub(super) fn all(u: &Ui, list: El, (folded, room): (bool, f32)) -> El {
     let s = u.s;
     let own = |key: Option<&String>| key.is_some_and(|key| key.starts_with("nav-"));

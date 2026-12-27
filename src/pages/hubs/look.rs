@@ -78,7 +78,7 @@ page! { WINDOWS
         set(M::WindowsSingleSquare, "Keep a single window square", "A window that is alone doesn't fill the width of a wide screen."),
         set(M::WindowsAnimations, "Animations", "Animates windows, menus, and the bar. Turning this off can also turn off blur and shadows."),
         set(M::WindowsTransparency, "Window transparency", "Transparent is subtle. Glassy blurs what is behind."),
-        set(M::WindowsBlur, "Blur", "Blurs what is behind transparent windows."),
+        set(M::WindowsBlur, "Blur", "Blurs what shows through windows."),
         set(M::WindowsBlurSize, "Blur strength", "How strongly the background is blurred."),
         set(M::WindowsBlurStyle, "Blur style", "What the glass looks like."),
         set(M::WindowsShadow, "Shadows", ""),

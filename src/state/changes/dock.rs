@@ -1,6 +1,7 @@
 //! The apps in the dock.
 
 use crate::metrics::{Action, AppsInstalledRow, Call, DockPinnedRow};
+use crate::phrases::moved_to;
 use crate::state::AppState;
 
 impl AppState {
@@ -22,7 +23,7 @@ impl AppState {
         if to >= all.len() || all.iter().position(|other| other == id).is_none_or(|at| at == to) {
             return;
         }
-        self.hand.moved_app = Some((id.into(), format!("{}, {} of {}", self.app_name(id), to + 1, all.len())));
+        self.hand.moved_app = Some((id.into(), moved_to(&self.app_name(id), to + 1, all.len())));
         self.run(&Call::new(Action::DockMove).with("id", id).with("at", to));
     }
 

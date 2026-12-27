@@ -119,10 +119,9 @@ pub fn folder_within(detail: &Detail, room: f32) -> Cow<'_, str> {
     let ends = |words: &str| -> Vec<String> {
         folder.match_indices('/').skip(1).map(|(at, _)| format!("…{}", &words[at..])).collect()
     };
-    let whole = [detail.to_string()].into_iter().chain(ends(detail));
-    let alone = [folder.to_string()].into_iter().chain(ends(folder));
-    let last = ends(folder).pop();
-    whole.chain(alone).find(|words| fits(words)).or(last).map_or(folder.into(), Cow::Owned)
+    let mut all = [vec![detail.to_string()], ends(detail), vec![folder.to_string()], ends(folder)].concat();
+    let at = all.iter().position(|words| fits(words)).unwrap_or(all.len() - 1);
+    all.swap_remove(at).into()
 }
 
 /// `Old → New` in this room. Both are cut off where they are too long, as the end alone would lose what is

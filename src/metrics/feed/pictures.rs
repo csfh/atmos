@@ -98,12 +98,15 @@ impl Pictures {
     }
 
     /// Takes in an answer, and says whether that changes what is drawn already. A picture is made ready in the
-    /// background. What there was no room for in the answer is asked for again.
-    pub(super) fn take_in(&mut self, mut found: BTreeMap<String, Fetched>) -> bool {
+    /// background. What there was no room for in the answer is asked for again. Without an answer that can be read
+    /// there is nothing to show.
+    pub(super) fn take_in(&mut self, found: Option<BTreeMap<String, Fetched>>) -> bool {
         let mut gone = false;
+        let unreadable = found.is_none();
+        let mut found = found.unwrap_or_default();
         for file in std::mem::take(&mut self.asked) {
             let Some(held) = self.shown.get_mut(&file) else { continue };
-            let Some(fetched) = found.remove(&file) else {
+            let Some(fetched) = found.remove(&file).or_else(|| unreadable.then(Fetched::default)) else {
                 self.wanted.insert(file);
                 continue;
             };
@@ -164,7 +167,7 @@ impl Feed {
         pictures.asked = BTreeSet::from([file.to_string()]);
         let version = data.map(|data| format!("{data:x?}")).unwrap_or_default();
         let fetched = Fetched { version, data: data.map(Into::into) };
-        self.given |= pictures.take_in(BTreeMap::from([(file.to_string(), fetched)]));
+        self.given |= pictures.take_in(Some(BTreeMap::from([(file.to_string(), fetched)])));
     }
 }
 
@@ -174,11 +177,11 @@ mod tests {
 
     const DOT: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc8\xa0\xa0\x00\x00\x02\xa4\x01\x01\xe3L\xa7-\x00\x00\x00\x00IEND\xaeB`\x82";
 
-    fn fetched(all: &[(&str, &str, Option<&[u8]>)]) -> BTreeMap<String, Fetched> {
+    fn fetched(all: &[(&str, &str, Option<&[u8]>)]) -> Option<BTreeMap<String, Fetched>> {
         let one = |(file, version, data): &(&str, &str, Option<&[u8]>)| {
             (file.to_string(), Fetched { version: version.to_string(), data: data.map(Into::into) })
         };
-        all.iter().map(one).collect()
+        Some(all.iter().map(one).collect())
     }
 
     fn known(all: &[(&str, &str)]) -> Option<BTreeMap<String, String>> {
@@ -209,6 +212,17 @@ mod tests {
         assert_eq!(all.ask(), known(&[("/b", ""), ("/c", "")]));
         assert!(all.take_in(fetched(&[("/b", "", None), ("/c", "", None)])));
         assert!(matches!(all.of("/b"), Picture::Missing));
+        assert_eq!(all.ask(), None);
+    }
+
+    /// Asked for again it would be refused again, without an end.
+    #[test]
+    fn a_picture_that_is_refused_is_missing() {
+        let mut all = Pictures::default();
+        all.of("/a");
+        all.ask();
+        assert!(all.take_in(None));
+        assert!(matches!(all.of("/a"), Picture::Missing));
         assert_eq!(all.ask(), None);
     }
 

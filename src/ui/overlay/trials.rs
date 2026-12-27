@@ -25,8 +25,8 @@ pub fn trials(u: &Ui, now_ms: f64, hidden: f32) -> El {
     if hidden > 0.0 { room.w(LEAST.0 - RAIL - u.p.hair - hidden).sticky_left(0.0) } else { room.w_full() }
 }
 
-/// What gets the focus when a bar goes that has it: the next bar, or else what made the change, if
-/// that is on this page.
+/// What gets the focus when a bar goes that has it: the next bar, or else the one before it, or else what made the
+/// change, if that is on this page.
 fn after_trial(s: &AppState, trials: &[AtmosChangesRow], i: usize) -> String {
     if let Some(next) = trials.get(i + 1).or_else(|| trials[..i].last()) {
         return safe(&format!("trial-{}", next.id));
@@ -67,13 +67,13 @@ fn ask_to_keep(u: &Ui, trial: &AtmosChangesRow, now_ms: f64, first: bool) -> El 
     // The bar is there until atmosd says that the change is settled.
     let open = u.s.metrics.can_turn(trial);
     // Told in one piece, and without the seconds, or it would be told again with each of them.
-    let change = (!change.is_empty()).then_some(change);
-    let said = if heard.is_empty() { heard.clone() } else { format!(" {heard}.") };
-    let about = if heard.is_empty() { told.what } else { heard };
-    let mut told = format!("{what}{said} It is undone automatically unless you keep it.");
+    let mut alert = if heard.is_empty() { what.clone() } else { format!("{what} {heard}.") };
+    alert += " It is undone automatically unless you keep it.";
     if let Some(Work::Failed(reason, _)) = work {
-        told = format!("{}. {told}", bare(&sentence(reason)).trim_end_matches('.'));
+        alert = format!("{}. {alert}", bare(&sentence(reason)).trim_end_matches('.'));
     }
+    let change = (!change.is_empty()).then_some(change);
+    let about = if heard.is_empty() { told.what } else { heard };
     let failed = match work {
         Some(Work::Failed(reason, _)) => {
             // The bar takes its room from the page.
@@ -124,7 +124,7 @@ fn ask_to_keep(u: &Ui, trial: &AtmosChangesRow, now_ms: f64, first: bool) -> El 
                 .min_w(0.0)
                 .gap(2.0)
                 .role("alert")
-                .label(told)
+                .label(alert)
                 .child(line(what, "what").font(type_::STRONG).color(p.t.text))
                 .children(
                     change.map(|change| line(change, "change").font(type_::HINT).color(p.t.text).wrap().max_lines(3)),

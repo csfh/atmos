@@ -38,7 +38,7 @@ pub enum News {
     /// How a metric went lately, for who asked with [`Link::past`].
     Past(History),
     /// The pictures that were asked for with [`Link::pictures`], but for those that would have been too much.
-    Pictures(BTreeMap<String, Fetched>),
+    Pictures(Option<BTreeMap<String, Fetched>>),
     /// How the last window looked.
     LastWindow(String),
     /// What came of the dialog for a file or a folder.

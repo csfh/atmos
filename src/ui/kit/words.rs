@@ -244,7 +244,7 @@ mod tests {
         for item in hints {
             let Item::Set(_, _, hint) = item else { continue };
             let piece = |words: &str| rune::text::measure(words, &[], type_::HINT, Some(0.0)).0;
-            let widest = hint.split(' ').map(piece).fold(0.0, f32::max);
+            let widest = together(hint).split(' ').map(piece).fold(0.0, f32::max);
             assert!(widest <= NAME, "{widest}: {hint}");
         }
     }

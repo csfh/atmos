@@ -155,11 +155,11 @@ impl Ui<'_> {
 
     /// Fewer columns on a narrow page.
     pub fn columns(&self, wide: usize, narrow: usize) -> usize {
-        if self.page < NARROW { narrow } else { wide }
+        if self.narrow() { narrow } else { wide }
     }
 
     pub fn narrow(&self) -> bool {
-        self.columns(0, 1) == 1
+        self.page < NARROW
     }
 
     /// A control that is of no use without atmosd: it is faint and dead while that is gone. Why is told once,

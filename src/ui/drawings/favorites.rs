@@ -5,6 +5,7 @@ use rune::{El, row};
 
 use crate::hub::Hub;
 use crate::pages::{Found, link_key};
+use crate::phrases::moved_to;
 use crate::state::AppState;
 use crate::ui::icons;
 use crate::ui::kit::{
@@ -63,7 +64,9 @@ pub(super) fn favorites(u: &Ui) -> El {
     if own_page && all.len() > 1 {
         links.insert(0, note_row(u.p, "moving", "Drag a page by its icon to move it."));
     }
-    let moved = u.s.hand.moved_favorite.and_then(|hub| Some((hub, all.iter().position(|&of| of == hub)? + 1)));
-    let said = moved.map(|(hub, at)| format!("{}, {at} of {}", hub.label(), all.len()));
-    rows_between(u.p, links, &moving.lines).child(heard(said.unwrap_or_default()))
+    let moved = u.s.hand.moved_favorite.and_then(|hub| {
+        let at = all.iter().position(|&other| other == hub)?;
+        Some(moved_to(hub.label(), at + 1, all.len()))
+    });
+    rows_between(u.p, links, &moving.lines).child(heard(moved.unwrap_or_default()))
 }

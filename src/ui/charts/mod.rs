@@ -304,7 +304,7 @@ impl Chart<'_> {
         row().key("axis").w_full().justify_between().children(ends.map(|(key, label)| self.mark(key, label)))
     }
 
-    /// The values of the lines behind it.
+    /// The values at the lines behind the chart, from the top down.
     fn ticks(&self) -> El {
         let (unit, top) = (self.unit, self.top);
         let named = [("top", tick(unit, top)), ("middle", tick(unit, top / 2.0)), ("zero", "0".into())];

@@ -30,8 +30,8 @@ const SOON: Duration = Duration::from_millis(500);
 /// How often atmosd says it is alive.
 const PULSE: Duration = Duration::from_secs(5);
 
-/// For how long news stays uncollected until nobody can be seeing the window: it is drawn for each, but not on
-/// a workspace that isn't shown, or behind a lock screen. A window that is only behind another one is, too.
+/// How long news may stay uncollected before the window counts as unseen. It is drawn for each piece of news, also
+/// behind another window, but not on a workspace that isn't shown or behind a lock screen.
 pub(super) const UNSEEN: Duration = Duration::from_secs(10);
 
 const MISMATCH: &str =
@@ -71,7 +71,7 @@ impl Shared {
     }
 
     pub(super) fn run(&self) {
-        // One that was just started, as with this window, needs a moment. This is what is left of that.
+        // An atmosd that was just started, as before this window, needs a moment. This is what is left of it.
         let mut patience = STARTUP;
         loop {
             let waited = self.changed.wait_while(self.lock(), |i| !i.closed && i.want.is_empty());

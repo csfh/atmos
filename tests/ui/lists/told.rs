@@ -15,7 +15,7 @@ fn a_disk_is_told_in_whole_parts() {
     for width in [560.0, 700.0, 1040.0] {
         let mut s = machine(Hub::Disks);
         let rows = vec![
-            json!({"path": "/run/media/user/My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "encrypted": false}),
+            json!({"path": "/run/media/user/My stick", "title": "My stick", "device": "/dev/sda1", "kind": "exfat", "size": 9e11, "used": 1e11, "free": 8e11, "encrypted": false}),
         ];
         s.metrics.put(Metric::DisksMounted, Reading { rows, ..reading(State::Ok, []) });
         let mut rt = app(s, (width, 900.0));

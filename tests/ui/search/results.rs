@@ -111,7 +111,7 @@ fn search_results_say_what_they_are() {
 /// All keys of a shortcut can be read in the sidebar, and a single one says that it is a key.
 #[test]
 fn a_shortcut_found_shows_all_its_keys() {
-    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": []});
     let long = "Super + Ctrl + Alt + Shift + Space";
     let rows = vec![row(long, "Clipboard menu"), row("AudioRaiseVolume", "Clipboard louder")];
     for window in [(1040.0, 900.0), (560.0, 480.0)] {

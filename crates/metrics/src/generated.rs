@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "7e7d50050b69";
+pub const CATALOGUE: &str = "171c7942f09b";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -2742,7 +2742,6 @@ pub struct DiagnosticsProblemsRow {
     pub row: Option<String>,
     pub unread: Option<bool>,
     pub advice: Option<String>,
-    pub holds: Option<Vec<String>>,
     pub used: Option<f64>,
     pub free: Option<f64>,
     pub explorable: Option<bool>,
@@ -2763,6 +2762,7 @@ pub struct DisksDrivesRow {
     pub ejects: Option<bool>,
     pub health: String,
     pub why: Option<String>,
+    pub holds: Vec<String>,
     pub temperature: Option<f64>,
     pub worn: Option<f64>,
     pub hours: Option<f64>,
@@ -2777,6 +2777,7 @@ impl Row for DisksDrivesRow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct DisksMountedRow {
     pub path: String,
+    pub title: String,
     pub device: String,
     pub kind: String,
     pub size: f64,
@@ -3057,7 +3058,7 @@ pub struct KeysShortcutsRow {
     pub id: String,
     pub keys: String,
     pub does: String,
-    pub also: String,
+    pub also: Vec<String>,
     pub command: Option<String>,
     pub group: Option<String>,
 }

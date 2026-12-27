@@ -20,7 +20,7 @@ fn an_open_port_warns_without_a_firewall() {
         s.metrics.put(Metric::SecurityFirewall, firewall);
         let section = atmos::pages::of(Hub::Sentinel).iter().find(|s| s.title == "Open ports").unwrap();
         let entries = section.items[0].reorders().unwrap().entries(&s);
-        entries.iter().map(|e| (e.detail.clone(), e.value.clone(), e.alert)).collect::<Vec<_>>()
+        entries.iter().map(|e| (e.detail.to_string(), e.value.clone(), e.alert)).collect::<Vec<_>>()
     };
     let row = |detail: &str, alert| (detail.to_string(), "Port 22".to_string(), alert);
     let local = row("This machine only · TCP", false);
@@ -87,7 +87,7 @@ fn a_port_of_a_service_names_it() {
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::NetworkListening, serde_json::from_value(table).unwrap());
     let all = atmos::pages::list_of(Hub::Sentinel, "list network.listening").unwrap().entries(&s);
-    let told: Vec<_> = all.iter().map(|e| [e.title.as_str(), e.detail.as_str(), e.value.as_str()]).collect();
+    let told: Vec<_> = all.iter().map(|e| [e.title.as_str(), &*e.detail, e.value.as_str()]).collect();
     let want = [
         ["sshd", "Open to the network · TCP", "Port 22"],
         ["containerd", "This machine only · TCP", "Port 39000"],
@@ -118,7 +118,7 @@ fn a_program_is_listed_once_with_all_its_ports() {
         ("game", 3000, "TCP", here),
         ("game", 2000, "TCP", here),
     ]);
-    let told: Vec<_> = one.iter().map(|e| [e.title.as_str(), e.detail.as_str(), e.value.as_str()]).collect();
+    let told: Vec<_> = one.iter().map(|e| [e.title.as_str(), &*e.detail, e.value.as_str()]).collect();
     let expected = [
         ["A system program, usually SSH", "Open to the network · TCP", "Port 22"],
         ["A system program, usually Tailscale", "Open to the network · UDP", "Port 41641"],

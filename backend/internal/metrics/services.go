@@ -145,6 +145,19 @@ func unserved(verb, name string, err error) error {
 	return fmt.Errorf("%s did not %s: %s", serviceTitle(name), did, why)
 }
 
+// serviceAbout is what a service says about itself besides its name. For some that is all they say, and others begin
+// with it: `[limine-snapper-sync.service] automatically synchronizes`.
+func serviceAbout(name, about string) string {
+	bare := func(text string) string { return strings.TrimSuffix(text, ".service") }
+	if bare(about) == bare(name) {
+		return ""
+	}
+	if own, rest, found := strings.Cut(about, "]"); found && bare(strings.TrimPrefix(own, "[")) == bare(name) {
+		return strings.TrimLeft(rest, ":- ")
+	}
+	return about
+}
+
 // serviceTitle is the name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service` is
 // `print-applet`, `app-com.mitchellh.ghostty.service` is `com.mitchellh.ghostty`, and with the numbers that it was
 // started for, `dbus-:1.39-org.a11y.atspi.Registry@0.service` is `org.a11y.atspi.Registry`.
@@ -268,7 +281,7 @@ func services(h *Host, user bool) ([]Row, error) {
 	add := func(name, about, state string, running, failed bool) {
 		listed[name] = true
 		rows = append(rows, Row{
-			"name": name, "title": serviceTitle(name), "about": about, "state": state, "running": running, "failed": failed,
+			"name": name, "title": serviceTitle(name), "about": serviceAbout(name, about), "state": state, "running": running, "failed": failed,
 			"at_start":   strings.HasPrefix(starts[name], "enabled"),
 			"can_enable": slices.Contains([]string{"enabled", "disabled", "enabled-runtime"}, starts[name]),
 		})

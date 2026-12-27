@@ -23,8 +23,8 @@ func init() {
 			// It is only a metric that can't be read, which its title is. It is gone once nobody asks for that, and isn't
 			// counted.
 			FlagColumn("unread").Optional(),
-			// What to do about it, and of a drive where what is on it is mounted.
-			TextColumn("advice").Optional(), ListColumn("holds").Optional(),
+			// What to do about it.
+			TextColumn("advice").Optional(),
 			// How full a disk is, what is left, and whether there is a way to see what takes up the rest.
 			NumberColumn("used", Percent).Optional(), NumberColumn("free", Bytes).Optional(), FlagColumn("explorable").Optional(),
 			// Whether somebody knows of it, and it isn't counted.
@@ -68,7 +68,7 @@ func failedServices(h *Host) []Row {
 	return rows
 }
 
-// diskProblems are drives that are failing, with what is on them, and file systems that are nearly full.
+// diskProblems are drives that are failing and file systems that are nearly full.
 func diskProblems(h *Host) []Row {
 	var rows []Row
 	drives, _ := h.Value("disks.drives")
@@ -81,27 +81,22 @@ func diskProblems(h *Host) []Row {
 			continue
 		}
 		device := d.Text("device")
-		row := Row{"name": "disk " + device, "title": "Disk " + device, "table": "disks.drives", "row": device, "reason": wrong}
+		row := Row{"name": "disk " + device, "title": device, "table": "disks.drives", "row": device, "reason": wrong}
 		if d.Text("health") == "Failing" {
 			row["advice"] = "Copy what matters off it soon."
-		}
-		var holds []string
-		for _, m := range disks {
-			if m["drive"] == device {
-				holds = append(holds, m.Text("path"))
+			// Few know which of their files are on which drive.
+			if holds, _ := d["holds"].([]string); len(holds) > 0 {
+				row["advice"] = "Back up " + strings.Join(holds, ", ") + " soon."
 			}
-		}
-		if len(holds) > 0 {
-			row["holds"] = holds
 		}
 		rows = append(rows, row)
 	}
 	for _, m := range disks {
-		if used := 100 * m.Number("used") / m.Number("size"); used > 95 {
-			path := m.Text("path")
+		if share := 100 * m.Number("used") / m.Number("size"); share > 95 {
+			path, used := m.Text("path"), math0(share)
 			row := Row{
-				"name": "disk " + path, "title": "Disk " + path, "table": "disks.mounted", "row": path,
-				"reason": fmt.Sprintf("%.0f%% full", used), "used": math0(used), "free": m["free"],
+				"name": "disk " + path, "title": m["title"], "table": "disks.mounted", "row": path,
+				"reason": fmt.Sprintf("%.0f%% full", used), "used": used, "free": m["free"],
 			}
 			if m["explorable"] == true {
 				row["explorable"] = true

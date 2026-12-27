@@ -8,7 +8,7 @@ use crate::metrics::{
     Action, AgentsInstalledRow, AppsInstalledRow, AppsStartupRow, BarWidgetsRow, Call, EnvironmentVariablesRow,
     HooksScriptsRow, Metric, Offered, SoftwarePackagesRow, SoftwareUpdatesRow, State, SystemChannelsRow,
 };
-use crate::pages::{Button, Does, Entry, HIDDEN, Mark, Pick};
+use crate::pages::{Button, Detail, Does, Entry, HIDDEN, Mark, Pick};
 use crate::state::{AppState, Field};
 
 /// What starts the server that agents talk to.
@@ -128,10 +128,10 @@ pub fn widgets(s: &AppState) -> Vec<Entry> {
             Some(about) => about.into(),
             None => described(&r.name, &r.about),
         };
-        let about = match r.section == "tray" {
+        let about: Detail = match r.section == "tray" {
             true if no_tray => "Not visible while System tray is off".into(),
-            true => format!("In the system tray · {about}"),
-            false => about,
+            true => Detail::from("In the system tray").and(about),
+            false => about.into(),
         };
         let remove = Call::new(Action::BarRemovePlugin).with("id", r.id.clone());
         let asked = "Moves its plugin to the trash. Its place on the bar and its settings are forgotten.";

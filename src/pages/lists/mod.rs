@@ -23,7 +23,7 @@ pub use overview::*;
 pub use services::*;
 
 use crate::metrics::{Row, Unit, storage, whole};
-use crate::pages::Entry;
+use crate::pages::{Detail, Entry};
 use crate::phrases::raised;
 use crate::state::AppState;
 
@@ -40,9 +40,9 @@ fn head(rows: &mut [Entry], groups: &[(usize, &str, &str)]) {
     }
 }
 
-/// Joins what there is.
-pub(super) fn joined(parts: &[&str]) -> String {
-    parts.iter().filter(|part| !part.is_empty()).copied().collect::<Vec<_>>().join(" · ")
+/// All of these that say something.
+fn joined(parts: &[&str]) -> Detail {
+    parts.iter().fold(Detail::default(), |all, part| all.and(*part))
 }
 
 /// What a package, an app or a service says it is, as all of them are written here: with a capital, and without

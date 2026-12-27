@@ -322,7 +322,7 @@ fn a_value_keeps_away_from_the_buttons() {
 /// So their numbers differ, and each says what it counts.
 #[test]
 fn the_numbers_of_shortcuts_say_what_they_count() {
-    let row = |i: usize| json!({"id": format!("row-{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": ""});
+    let row = |i: usize| json!({"id": format!("row-{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": []});
     let rows: Vec<_> = (0..60).map(row).collect();
     let mut s = machine(Hub::Keybindings);
     s.metrics

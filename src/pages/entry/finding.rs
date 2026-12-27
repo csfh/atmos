@@ -26,7 +26,7 @@ pub fn tell_apart(all: &mut [Entry]) {
     }
     let same: Vec<_> = same.into_values().filter(|same| same.len() > 1).collect();
     for same in same {
-        let parts = |i: usize| all[i].detail.split(" · ");
+        let parts = |i: usize| all[i].detail.parts();
         let shared = parts(same[0]).filter(|part| same.iter().all(|&i| parts(i).any(|p| p == *part)));
         let shared: Vec<&str> = shared.collect();
         let own = |&i: &usize| parts(i).filter(|part| !shared.contains(part)).collect::<Vec<_>>().join(", ");

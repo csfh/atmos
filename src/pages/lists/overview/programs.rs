@@ -2,9 +2,8 @@
 
 use crate::metrics::{Action, Call, SystemProcessesRow};
 use crate::pages::lists::services::{NEEDED, telling_first};
-use crate::pages::lists::{described, entries, in_memory, joined};
-use crate::pages::{Button, Entry, Mark};
-use crate::phrases::capital;
+use crate::pages::lists::{described, entries, in_memory};
+use crate::pages::{Button, Detail, Entry, Mark};
 use crate::state::AppState;
 
 /// What a program is called: as the app that it is, and then also by its own name, if that says
@@ -86,22 +85,16 @@ pub fn processes(s: &AppState) -> Vec<Entry> {
         let part = part_of_desktop(&r.name);
         // There is one for the machine, and one for each who is logged in.
         let about = match part {
-            Some(_) if r.name == "systemd" => {
-                if r.own {
-                    "Your services"
-                } else {
-                    "System services"
-                }
-            }
-            Some((about, _)) => about,
-            None => &telling_first(&described(&r.name, r.about.as_deref().unwrap_or_default())),
+            Some(_) if r.name == "systemd" => if r.own { "Your services" } else { "System services" }.into(),
+            Some((about, _)) => about.into(),
+            None => telling_first(&described(&r.name, r.about.as_deref().unwrap_or_default())),
         };
         // First what tells one from another of its name, as the end is cut off where there is little room.
         let one_of_many = all
             .iter()
             .any(|other| (&other.name, &other.about, other.own) == (&r.name, &r.about, r.own) && other.pid != r.pid);
-        let (first, then) = if one_of_many { (&*which, about) } else { (about, &*which) };
-        let detail = capital(&joined(&[folder, first, then, also, user]));
+        let (first, then) = if one_of_many { (which.into(), about) } else { (about, which.into()) };
+        let detail = Detail::from(folder).and(first).and(then).and(also).and(user).capital();
         let entry = Entry::new(r.pid.clone(), name).detail(detail).weight(r.memory);
         let entry = Entry { placed: !folder.is_empty(), ..entry };
         // What the kernel has is not counted by process, which isn't the same as nothing.

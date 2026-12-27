@@ -10,8 +10,8 @@ use serde_json::json;
 #[test]
 fn keys_have_the_names_on_them() {
     let rows = [
-        json!({"id": "a", "keys": "Alt + AudioRaiseVolume", "does": "Louder", "also": ""}),
-        json!({"id": "b", "keys": "Alt_R", "does": "Dictate", "also": ""}),
+        json!({"id": "a", "keys": "Alt + AudioRaiseVolume", "does": "Louder", "also": []}),
+        json!({"id": "b", "keys": "Alt_R", "does": "Dictate", "also": []}),
     ];
     let mut s = machine(Hub::Keybindings);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
@@ -27,7 +27,7 @@ fn keys_have_the_names_on_them() {
 /// The keys that show what they do are not what anybody looks for, and come after all others.
 #[test]
 fn shortcuts_start_with_what_is_not_on_the_keys() {
-    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": []});
     let rows = [
         row("AudioRaiseVolume", "Louder"),
         row("Alt + TouchpadToggle", "Touchpad"),
@@ -57,7 +57,7 @@ fn shortcuts_start_with_what_is_not_on_the_keys() {
 /// them finds that one, by its number or its keys.
 #[test]
 fn shortcuts_with_the_keys_of_numbers_are_one_row() {
-    let row = |keys: String, does: String| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let row = |keys: String, does: String| json!({"id": keys, "keys": keys, "does": does, "also": []});
     let mut rows = vec![row("Super + W".into(), "Close window".into())];
     for n in 1..=10 {
         rows.push(row(format!("Super + {}", n % 10), format!("Switch to workspace {n}")));
@@ -101,14 +101,14 @@ fn shortcuts_with_the_keys_of_numbers_are_one_row() {
 /// about the same.
 #[test]
 fn shortcuts_have_a_heading_for_each_group() {
-    let row = |keys: &str, does: &str, group: Option<&str>| json!({"id": keys, "keys": keys, "does": does, "also": "", "group": group});
+    let row = |keys: &str, does: &str, group: Option<&str>| json!({"id": keys, "keys": keys, "does": does, "also": [], "group": group});
     let mut rows = vec![
         row("AudioMute", "Mute", Some("media")),
         row("Super + D", "Desks", None),
         row("Super + Z", "New one of Omarchy", Some("unheard of")),
         row("Super + Enter", "Terminal", Some("apps")),
         row("Super + W", "Close window", Some("windows")),
-        json!({"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": "", "command": "foot"}),
+        json!({"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": [], "command": "foot"}),
     ];
     rows.extend((1..=6).map(|n| row(&format!("Super + {n}"), &format!("Switch to workspace {n}"), Some("workspaces"))));
     let shown = |rows: &[serde_json::Value], query: &str| {
@@ -136,15 +136,15 @@ fn shortcuts_have_a_heading_for_each_group() {
 /// Keys that do two things at once are there once, under what only they do, and say the other. Either finds them.
 #[test]
 fn keys_that_do_two_things_are_told_once() {
-    let row = |id: &str, keys: &str, does: &str, also: &str| json!({"id": id, "keys": keys, "does": does, "also": also, "group": "windows"});
+    let row = |id: &str, keys: &str, does: &str, also: &[&str]| json!({"id": id, "keys": keys, "does": does, "also": also, "group": "windows"});
     let mut rows = vec![
-        row("a", "Alt + Shift + Tab", "Raise it", "Previous window"),
-        row("b", "Alt + Tab", "Next window", "Raise it"),
-        row("c", "Alt + Shift + Tab", "Previous window", "Raise it"),
-        row("d", "Alt + Tab", "Raise it", "Next window"),
-        row("e", "Alt + Space", "Dictate", "Keep menus closed"),
-        json!({"id": "f", "keys": "Alt + Space", "does": "Keep menus closed", "also": "Dictate"}),
-        row("g", "Super + D", "Dictate", ""),
+        row("a", "Alt + Shift + Tab", "Raise it", &["Previous window"]),
+        row("b", "Alt + Tab", "Next window", &["Raise it"]),
+        row("c", "Alt + Shift + Tab", "Previous window", &["Raise it"]),
+        row("d", "Alt + Tab", "Raise it", &["Next window"]),
+        row("e", "Alt + Space", "Dictate", &["Keep menus closed"]),
+        json!({"id": "f", "keys": "Alt + Space", "does": "Keep menus closed", "also": ["Dictate"]}),
+        row("g", "Super + D", "Dictate", &[]),
     ];
     let told = |rows: &[serde_json::Value]| {
         let mut s = machine(Hub::Keybindings);
@@ -169,13 +169,13 @@ fn keys_that_do_two_things_are_told_once() {
 /// by itself.
 #[test]
 fn two_shortcuts_for_the_same_share_a_row() {
-    let row = |keys: &str, does: &str, also: &str| json!({"id": keys, "keys": keys, "does": does, "also": also});
+    let row = |keys: &str, does: &str, also: &[&str]| json!({"id": keys, "keys": keys, "does": does, "also": also});
     let rows = [
-        row("Super + W", "Close window", ""),
-        row("Alt + Tab", "Next window", "Raise it"),
-        row("Super + Q", "Close window", ""),
-        row("Super + N", "Next window", ""),
-        row("Super + F4", "Close window", ""),
+        row("Super + W", "Close window", &[]),
+        row("Alt + Tab", "Next window", &["Raise it"]),
+        row("Super + Q", "Close window", &[]),
+        row("Super + N", "Next window", &[]),
+        row("Super + F4", "Close window", &[]),
     ];
     let mut s = machine(Hub::Keybindings);
     s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
@@ -193,12 +193,12 @@ fn two_shortcuts_for_the_same_share_a_row() {
     // Not where they would leave too little room for the name in a narrow window.
     let does = ["Keyboard brightness down", "Keyboard brightness up", "Theme menu"];
     let rows = [
-        row("KbdBrightnessDown", does[0], ""),
-        row("Ctrl + MonBrightnessDown", does[0], ""),
-        row("KbdBrightnessUp", does[1], ""),
-        row("Ctrl + MonBrightnessUp", does[1], ""),
-        row("Super + Ctrl + Shift + Space", does[2], ""),
-        row("Super + Ctrl + T", does[2], ""),
+        row("KbdBrightnessDown", does[0], &[]),
+        row("Ctrl + MonBrightnessDown", does[0], &[]),
+        row("KbdBrightnessUp", does[1], &[]),
+        row("Ctrl + MonBrightnessUp", does[1], &[]),
+        row("Super + Ctrl + Shift + Space", does[2], &[]),
+        row("Super + Ctrl + T", does[2], &[]),
     ];
     s.metrics.put(Metric::KeysShortcuts, Reading { rows: rows.to_vec(), ..reading(State::Ok, []) });
     let list = atmos::pages::list_of(Hub::Keybindings, "list keys.shortcuts").unwrap().entries(&s);
@@ -217,11 +217,11 @@ fn two_shortcuts_for_the_same_share_a_row() {
 #[test]
 fn shared_shortcuts_say_what_else_they_do() {
     let mut s = machine(Hub::Keybindings);
-    let row = |id: &str, does: &str, also: &str| json!({"id": id, "keys": "Alt + Tab", "does": does, "also": also});
+    let row = |id: &str, does: &str, also: &[&str]| json!({"id": id, "keys": "Alt + Tab", "does": does, "also": also});
     let rows = [
-        row("1", "Focus on next window", "Raise it"),
-        row("2", "Raise it", "Focus on next window"),
-        row("3", "Alone", ""),
+        row("1", "Focus on next window", &["Raise it"]),
+        row("2", "Raise it", &["Focus on next window"]),
+        row("3", "Alone", &[]),
     ];
     s.metrics
         .put(Metric::KeysShortcuts, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());

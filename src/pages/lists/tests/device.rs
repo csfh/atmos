@@ -8,11 +8,9 @@ use crate::state::AppState;
 use serde_json::json;
 
 #[test]
-fn versions_and_disks_are_told_plainly() {
+fn versions_are_told_plainly() {
     let said = ["1:7.3.10-4", "3.35.11-1", "r12.ab-c-2", "5"].map(version);
     assert_eq!(said, ["7.3.10", "3.35.11", "r12.ab-c", "5"]);
-    let said = ["/", "/boot", "/mnt/data", "/run/media/user/My stick/"].map(volume);
-    assert_eq!(said, ["System", "Startup files", "data", "My stick"]);
 
     let mut s = AppState::default();
     let row = |name, version, available| json!({"name": name, "version": version, "available": available});
@@ -45,7 +43,7 @@ fn a_device_nearby_says_what_it_is_once() {
     let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::BluetoothNearby, rows);
     let all = nearby(&s);
-    assert_eq!(all.iter().map(|e| e.detail.as_str()).collect::<Vec<_>>(), ["Speaker", "", ""]);
+    assert_eq!(all.iter().map(|e| &*e.detail).collect::<Vec<_>>(), ["Speaker", "", ""]);
     assert_eq!(all[1].mark, Some(Mark::Device("Phone".into())));
 }
 
@@ -58,7 +56,7 @@ fn a_network_says_whether_it_is_known() {
     let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::NetworkWifiNetworks, rows);
     let all = wifi(&s);
-    let said: Vec<_> = all.iter().map(|e| (e.detail.as_str(), e.value.as_str(), e.buttons[0].fields.len())).collect();
+    let said: Vec<_> = all.iter().map(|e| (&*e.detail, e.value.as_str(), e.buttons[0].fields.len())).collect();
     let expected =
         [("Connected · Strong · Secured", "", 0), ("Saved · Strong · Secured", "", 0), ("Strong · Secured", "", 1)];
     assert_eq!(said, expected);
@@ -68,19 +66,9 @@ fn a_network_says_whether_it_is_known() {
 #[test]
 fn a_drive_says_what_it_contains() {
     let mut s = machine();
-    let drive = |device: &str| json!({"device": device, "model": "One", "size": 2e12, "kind": "SSD", "health": "Good"});
-    let disk = |path: &str, drive: Option<&str>| json!({"path": path, "device": "/dev/x", "kind": "ext4", "size": 9, "used": 1, "free": 8, "drive": drive});
-    let disks = json!([
-        disk("/", Some("sda")),
-        disk("/boot", Some("sda")),
-        disk("/mnt/data", Some("sdb")),
-        disk("/mnt/server", None)
-    ]);
-    for (metric, rows) in
-        [(Metric::DisksDrives, json!([drive("sda"), drive("sdb"), drive("sdc")])), (Metric::DisksMounted, disks)]
-    {
-        s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
-    }
+    let drive = |device: &str, holds: &[&str]| json!({"device": device, "model": "One", "size": 2e12, "kind": "SSD", "health": "Good", "holds": holds});
+    let rows = json!([drive("sda", &["System", "Startup files"]), drive("sdb", &["“data”"]), drive("sdc", &[])]);
+    s.metrics.put(Metric::DisksDrives, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let said: Vec<_> = drives(&s).into_iter().map(|e| e.detail).collect();
     assert_eq!(said, ["SSD · 2 TB · Contains System, Startup files", "SSD · 2 TB · Contains “data”", "SSD · 2 TB"]);
 }
@@ -89,11 +77,11 @@ fn a_drive_says_what_it_contains() {
 fn a_failing_drive_stands_out() {
     let mut s = machine();
     let mut drive = |health: &str, why: Option<&str>| {
-        let rows = json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health, "why": why}]);
+        let rows = json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health, "why": why, "holds": []}]);
         let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
         s.metrics.put(Metric::DisksDrives, rows);
         let e = drives(&s).remove(0);
-        (e.value, e.detail.split(" · ").next().unwrap().to_string(), e.alert)
+        (e.value, e.detail.first(1).to_string(), e.alert)
     };
     let said = |value: &str, detail: &str, alert| (value.to_string(), detail.to_string(), alert);
     assert_eq!(drive("Good", None), said("Good", "NVMe SSD", false));

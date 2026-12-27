@@ -18,7 +18,7 @@ fn sent(rt: &mut Runtime<AppState>, id: u32, action: &str, value: &Json) {
 fn a_shortcut_is_added_changed_and_removed() {
     let mut s = machine(Hub::Keybindings);
     let rows = json!({"state": "ok", "at": 1, "rows": [
-        {"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": "", "command": "foot nvim"},
+        {"id": "Super + Y", "keys": "Super + Y", "does": "Notes", "also": [], "command": "foot nvim"},
     ]});
     s.metrics.put(Metric::KeysShortcuts, serde_json::from_value(rows).unwrap());
     let mut rt = app(s, (1040.0, 900.0));

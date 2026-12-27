@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use rune::tok::space;
 
 use super::Line;
+use crate::pages::Detail;
 use crate::theme::type_;
 use crate::ui::kit::{ICON, ICON_GAP, change_within, code_within, folder_within, parts_within, passage};
 use crate::ui::page::beside::AMOUNT;
@@ -13,12 +14,12 @@ impl Line<'_> {
     /// The words to show, and what of them is read letter by letter.
     pub(super) fn words(&self, icon: bool) -> (Cow<'_, str>, &str) {
         let (entry, typed) = (self.entry, self.beside.typed);
-        let detail = entry.detail.as_str();
-        let code = if !detail.is_empty() && entry.copies == entry.detail { detail } else { &entry.code };
+        let detail = &entry.detail;
+        let code: &str = if !detail.is_empty() && *entry.copies == **detail { detail } else { &entry.code };
         let (shown, room) = self.within(detail, code, icon);
         // What is searched for has to be seen.
         let Some(room) = room.filter(|_| !typed.trim().is_empty()) else { return (shown, code) };
-        let font = if code == detail { type_::CODE } else { type_::HINT };
+        let font = if code == &**detail { type_::CODE } else { type_::HINT };
         // What is still too long is cut off somewhere.
         let whole = |words, font| if rune::text::advance(words, font) <= room { words } else { "" };
         let seen = [whole(self.title, type_::STRONG), &entry.value, whole(&shown, font)];
@@ -27,7 +28,7 @@ impl Line<'_> {
     }
 
     /// What there is room for beside the control, and how much room that is, if it is known.
-    fn within<'d>(&self, detail: &'d str, code: &str, icon: bool) -> (Cow<'d, str>, Option<f32>) {
+    fn within<'d>(&self, detail: &'d Detail, code: &str, icon: bool) -> (Cow<'d, str>, Option<f32>) {
         let (u, entry, beside) = (self.u, self.entry, self.beside);
         // What is beside it is as wide as it says.
         let bar = entry.level.zip(u.level_width(beside.after())).filter(|_| entry.buttons.is_empty());
@@ -51,6 +52,6 @@ impl Line<'_> {
             let room = u.name_beside(marked + beside.taken_by(entry, &beside.value_of(u, entry)));
             return (code_within(detail, code, room), Some(room));
         }
-        (Cow::Borrowed(detail), None)
+        (Cow::Borrowed(&**detail), None)
     }
 }

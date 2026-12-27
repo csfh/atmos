@@ -213,16 +213,16 @@ fn a_sentence_under_a_name_is_cut_at_a_word() {
         }
         assert!(cut > 3, "{metric:?} {cut}");
     }
-    let within = |words: &str, room: f32| atmos::ui::kit::code_within(words, "", room).into_owned();
+    let within = |words: &str, room: f32| atmos::ui::kit::code_within(&words.into(), "", room).into_owned();
     let metadata = "Virtual filesystem metadata service";
     assert_eq!(within(metadata, wide(metadata) - 20.0), "Virtual filesystem metadata…");
     // Next to nothing would be left of these.
     assert_eq!(within(metadata, wide("Virtual…")), metadata);
     assert_eq!(within("Hyprland configuration", 60.0), "Hyprland configuration");
     let command = "/usr/bin/some-program --with one --and another --that never --seems to --come to an --end";
-    assert_eq!(atmos::ui::kit::code_within(command, command, 200.0), command);
+    assert_eq!(atmos::ui::kit::code_within(&command.into(), command, 200.0), command);
     let folder = "/a folder/with some spaces/in its/rather long name";
-    assert_eq!(atmos::ui::kit::code_within(folder, "", 100.0), folder);
+    assert_eq!(atmos::ui::kit::code_within(&folder.into(), "", 100.0), folder);
 }
 
 /// The path of a file is shortened by the folders that it is in, whole ones, in a value as under a name. Its
@@ -269,7 +269,7 @@ fn a_path_is_shortened_by_whole_folders() {
 fn a_long_name_is_shown_as_far_as_it_goes() {
     let font = atmos::theme::type_::HINT;
     let within = |words: &str, as_wide_as: &str| {
-        atmos::ui::kit::parts_within(words, rune::text::advance(as_wide_as, font)).into_owned()
+        atmos::ui::kit::parts_within(&words.into(), rune::text::advance(as_wide_as, font)).into_owned()
     };
     let wait = "Wait for WAYLAND_DISPLAY and other variables";
     assert_eq!(within(wait, "Wait for WAYLAND_DIS…"), "Wait for WAYLAND_DIS…");

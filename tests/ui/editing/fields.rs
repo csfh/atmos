@@ -115,7 +115,7 @@ fn a_password_can_be_pasted_but_not_copied() {
 #[test]
 fn every_field_has_the_menu() {
     let (mut rt, clipboard) = window(Hub::Keybindings, (1040.0, 2400.0));
-    let row = |i| json!({"id": format!("row-{i}"), "does": format!("Something {i}"), "keys": "Super + F", "also": ""});
+    let row = |i| json!({"id": format!("row-{i}"), "does": format!("Something {i}"), "keys": "Super + F", "also": []});
     let rows: Vec<_> = (0..40).map(row).collect();
     let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     rt.state.metrics.put(Metric::KeysShortcuts, read);

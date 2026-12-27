@@ -1,20 +1,21 @@
 //! What is wrong with the machine, in short.
 
-use super::{Entry, lists};
+use super::{home_of, lists};
 use crate::metrics::{DiagnosticsProblemsRow, Metric, State};
 use crate::phrases::sentence;
 use crate::state::AppState;
 
 /// How many things need attention.
 pub fn troubles(s: &AppState) -> usize {
-    counted(s, false)
+    known(s, false).len()
 }
 
-/// How many problems there are that somebody ignores, or that nobody does. What can't be read on the open page is told
-/// there, and is no problem any more once another page is open.
-fn counted(s: &AppState, ignored: bool) -> usize {
-    let all = s.metrics.table::<DiagnosticsProblemsRow>();
-    all.iter().filter(|r| r.unread != Some(true) && (r.ignored == Some(true)) == ignored).count()
+/// The problems that somebody ignores, or that nobody does. What can't be read on the open page is told there, and is
+/// no problem any more once another page is open.
+fn known(s: &AppState, ignored: bool) -> Vec<DiagnosticsProblemsRow> {
+    let mut all = s.metrics.table::<DiagnosticsProblemsRow>();
+    all.retain(|r| r.unread != Some(true) && (r.ignored == Some(true)) == ignored);
+    all
 }
 
 /// That so many things need attention, in words.
@@ -37,30 +38,26 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
             return (None, "Couldn't check for problems".into(), sentence(why));
         }
     }
-    let alert: Vec<_> = lists::problems(s).into_iter().filter(|e| e.alert).collect();
-    match (alert.len(), counted(s, true)) {
+    let new = known(s, false);
+    match (new.len(), known(s, true).len()) {
         (0, 0) => (Some(false), "Nothing needs attention".into(), WATCHED.into()),
         (0, n) => (Some(false), "Nothing needs attention".into(), format!("{n} ignored")),
-        (n, _) => (Some(true), need_attention(n), summed_up(&alert)),
+        (n, _) => (Some(true), need_attention(n), summed_up(&new)),
     }
 }
 
 /// What is wrong, in one line: one problem with its reason, or the names of several by the page that has them.
-fn summed_up(all: &[Entry]) -> String {
-    let of = |entry: &Entry| entry.leads.as_ref().map(|(home, _)| home.hub.label());
-    // The page says itself what kind of thing it is.
-    let bare = |entry: &Entry| {
-        let kind = format!("{}: ", of(entry).unwrap_or("Hyprland"));
-        entry.title.strip_prefix(&kind).unwrap_or(&entry.title).to_string()
-    };
+fn summed_up(all: &[DiagnosticsProblemsRow]) -> String {
     if let [one] = all {
-        return format!("{}: {}", bare(one), one.detail);
+        return format!("{}: {}", one.title, lists::wrong(one));
     }
     // Hyprland has no page. Which files and lines they are would be long.
-    let name = |entry: &Entry| of(entry).map_or("Hyprland's configuration".to_string(), |_| bare(entry));
+    let of = |r: &DiagnosticsProblemsRow| match r.table.as_deref().and_then(Metric::from_name).and_then(home_of) {
+        Some(home) => (Some(home.hub.label()), r.title.clone()),
+        None => (None, "Hyprland's configuration".to_string()),
+    };
     let mut pages: Vec<(Option<&str>, Vec<String>)> = Vec::new();
-    for entry in all {
-        let (page, name) = (of(entry), name(entry));
+    for (page, name) in all.iter().map(of) {
         match pages.iter_mut().find(|(own, _)| *own == page) {
             Some((_, names)) if !names.contains(&name) => names.push(name),
             Some(_) => {}

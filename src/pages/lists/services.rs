@@ -3,30 +3,16 @@
 use super::overview::CLOSES_ALL;
 use super::{described, joined};
 use crate::metrics::{Action, Call, ServicesSystemRow, ServicesUserRow};
-use crate::pages::{Button, Entry};
+use crate::pages::{Button, Detail, Entry};
 use crate::phrases::raised;
 use crate::state::AppState;
 
 /// `Virtual filesystem service - disk device monitor` with what tells it from others in front, as the end is left
 /// out where there is little room.
-pub(super) fn telling_first(about: &str) -> String {
+pub(super) fn telling_first(about: &str) -> Detail {
     match about.split_once(" - ") {
         Some((kind, own)) if !own.trim().is_empty() => joined(&[&raised(own.trim()), kind.trim()]),
         _ => about.into(),
-    }
-}
-
-/// What a service says about itself besides its name. For some that is all they say, and others begin with
-/// it: `[limine-snapper-sync.service] automatically synchronizes`, of which a narrow row shows no more.
-pub(super) fn service_about(name: &str, about: &str) -> String {
-    let bare = |text: &str| text.trim_end_matches(".service").to_string();
-    if bare(about) == bare(name) {
-        return String::new();
-    }
-    let rest = about.strip_prefix('[').and_then(|text| text.split_once(']'));
-    match rest.filter(|(own, _)| bare(own) == bare(name)) {
-        Some((_, rest)) => described("", rest.trim_start_matches([':', '-', ' '])),
-        None => described(&bare(name), about),
     }
 }
 
@@ -115,7 +101,7 @@ pub(super) fn mends(user: bool, name: &str, title: &str) -> [Button; 2] {
 pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
     let ServicesSystemRow { name, title, about, state, running, failed, at_start, can_enable } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
-    let about = telling_first(&service_about(&name, &about));
+    let about = telling_first(&described(name.trim_end_matches(".service"), &about));
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
     // Some are there twice, once for the machine and once for the user, and end something else.
     let which = if user { "your service" } else { "the system service" };

@@ -367,7 +367,7 @@ fn what_can_be_dragged_has_a_button_for_its_menu() {
 #[test]
 fn what_fills_a_disk_can_be_shown() {
     let disk = |path: &str, explorable: Option<bool>| {
-        let mut row = json!({"path": path, "device": path, "kind": "btrfs", "size": 9.0, "used": 5.0, "free": 4.0});
+        let mut row = json!({"path": path, "title": path, "device": path, "kind": "btrfs", "size": 9.0, "used": 5.0, "free": 4.0});
         if let Some(can) = explorable {
             row["explorable"] = json!(can);
         }

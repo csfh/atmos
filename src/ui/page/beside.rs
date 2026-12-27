@@ -100,7 +100,7 @@ impl Beside<'_> {
             return value.into();
         }
         let wide = |words: &str, font| rune::text::advance(words, font).ceil() + 1.0;
-        let under = if entry.copies == entry.detail { type_::CODE } else { type_::HINT };
+        let under = if *entry.copies == *entry.detail { type_::CODE } else { type_::HINT };
         let name = wide(&entry.title, type_::STRONG).max(wide(&entry.detail, under)).min(NAME);
         let mark = entry.mark.as_ref().map_or(0.0, |_| ICON + ICON_GAP);
         let others = mark + self.taken_by(entry, value) - kit::value_width(value, true).min(VALUE_ROOM);

@@ -7,18 +7,7 @@ use crate::state::AppState;
 use serde_json::json;
 
 #[test]
-fn a_service_says_what_it_is_and_does() {
-    for (name, about, said) in [
-        ("limine-sync.service", "[limine-sync.service] copies boot entries", "Copies boot entries"),
-        ("limine-sync.service", "[limine-sync]: copies boot entries", "Copies boot entries"),
-        ("limine-sync.service", "[other.service] copies boot entries", "[other.service] copies boot entries"),
-        ("gamemoded.service", "gamemoded", ""),
-        ("one.service", "[one.service]", ""),
-        ("cups.service", "CUPS Scheduler", "CUPS Scheduler"),
-        ("odd.service", "[odd", "[odd"),
-    ] {
-        assert_eq!(service_about(name, about), said);
-    }
+fn a_service_says_what_it_does() {
     let said = ["running", "dead", "not running", "exited", "start-pre", "stop-sigterm", "auto-restart"].map(doing);
     let want = ["Running", "Not running", "Not running", "Finished", "Starting", "Stopping", "Restarting"];
     assert_eq!(said, want);
@@ -143,7 +132,7 @@ fn startup_apps_say_what_they_are_for() {
     let mut s = AppState::default();
     s.metrics.put(Metric::AppsStartup, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let all = startup(&s);
-    let said: Vec<_> = all.iter().map(|e| (e.detail.as_str(), e.copied())).collect();
+    let said: Vec<_> = all.iter().map(|e| (&*e.detail, e.copied())).collect();
     let want = [
         ("Shows print jobs · tray --quiet", ("Copy command", "tray --quiet")),
         ("Remembers passwords", ("Copy details", "Remembers passwords")),

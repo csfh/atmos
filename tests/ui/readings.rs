@@ -504,8 +504,8 @@ fn the_color_temperature_waits_for_night_light() {
 #[test]
 fn drives_and_memory_have_the_size_on_their_label() {
     let mut s = machine(Hub::Disks);
-    let drive = json!({"device": "nvme0n1", "model": "Fast 4000GB", "size": 4_000_787_030_016u64, "kind": "NVMe SSD", "health": "good"});
-    let full = json!({"path": "/", "device": "/dev/nvme0n1p1", "kind": "ext4", "size": 4_000_000_000_000u64, "used": 0, "free": 1_500_000_000_000u64});
+    let drive = json!({"device": "nvme0n1", "model": "Fast 4000GB", "size": 4_000_787_030_016u64, "kind": "NVMe SSD", "health": "Good", "holds": []});
+    let full = json!({"path": "/", "title": "System", "device": "/dev/nvme0n1p1", "kind": "ext4", "size": 4_000_000_000_000u64, "used": 0, "free": 1_500_000_000_000u64});
     let module = json!({"slot": "A1", "size": 17_179_869_184u64, "kind": "DDR5", "speed": "", "maker": ""});
     for (metric, row) in [(Metric::DisksDrives, drive), (Metric::DisksMounted, full), (Metric::HardwareMemory, module)]
     {

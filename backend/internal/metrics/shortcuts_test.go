@@ -3,6 +3,7 @@ package metrics
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -42,12 +43,12 @@ func TestSharedShortcuts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"Next": "Raise", "Raise": "Next", "Let go": "", "Hold": "", "Resize": "", "Previous": ""}
+	want := map[string][]string{"Next": {"Raise"}, "Raise": {"Next"}, "Let go": {}, "Hold": {}, "Resize": {}, "Previous": {}}
 	if len(rows) != len(want) {
 		t.Fatalf("%d shortcuts", len(rows))
 	}
 	for _, row := range rows {
-		if row["also"] != want[row["does"].(string)] {
+		if !reflect.DeepEqual(row["also"], want[row["does"].(string)]) {
 			t.Errorf("%v also does %q", row["does"], row["also"])
 		}
 	}

@@ -120,7 +120,7 @@ fn home_has_the_battery_if_there_is_one() {
 /// restarted.
 #[test]
 fn home_has_the_disk_if_there_is_no_battery() {
-    let row = |path: &str, free: f64| json!({"path": path, "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free});
+    let row = |path: &str, free: f64| json!({"path": path, "title": "System", "device": path, "kind": "btrfs", "size": 1e12, "used": 1e12 - free, "free": free});
     let tile = |disks: Reading, restart: Reading| {
         let mut s = machine(Hub::Home);
         s.metrics.put(Metric::BatteryCharge, reading(State::Unavailable, []));
@@ -211,7 +211,7 @@ fn home_tells_what_needs_attention() {
     let all = "Disks: System, sda · Services: a · Hyprland's configuration";
     assert_eq!(told(&of(&kinds)), is("5 things need attention", all));
     assert_eq!(told(&of(&kinds[3..4])).1, "Hyprland's configuration: This service failed");
-    assert_eq!(told(&of(&["Hyprland input.lua:12"])).1, "input.lua, line 12: This service failed");
+    assert_eq!(told(&of(&["Hyprland input.lua:12"])).1, "Hyprland: input.lua, line 12: This service failed");
     let long = problem("Hyprland 1", &"invalid value for a very long option ".repeat(30));
     let rt = open(Reading { rows: vec![long], ..reading(State::Ok, []) });
     let tall = rect_of(&rt, "open-sentinel")[3];

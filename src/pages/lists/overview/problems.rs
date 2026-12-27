@@ -2,12 +2,23 @@
 
 use crate::hub::Hub;
 use crate::metrics::{Action, Call, DiagnosticsProblemsRow, Metric, Metric as M};
-use crate::pages::lists::device::{show_usage, volume, volumes};
+use crate::pages::lists::device::show_usage;
 use crate::pages::lists::services::mends;
-use crate::pages::lists::{entries, joined, storage};
-use crate::pages::{Button, Entry, Mark, setting};
+use crate::pages::lists::{entries, storage};
+use crate::pages::{Button, Detail, Entry, Mark, setting};
 use crate::phrases::{capital, sentence};
 use crate::state::AppState;
+
+/// What is wrong with a thing, and what to do about it.
+pub fn wrong(r: &DiagnosticsProblemsRow) -> Detail {
+    if r.unread == Some(true) {
+        return sentence(&format!("Couldn't be read: {}", r.reason)).into();
+    }
+    let reason = r.advice.as_ref().map_or(r.reason.clone(), |advice| format!("{}. {advice}", r.reason));
+    // Of a large disk a few percent are a lot.
+    let left = r.free.map(|free| format!("{} free", storage(free))).unwrap_or_default();
+    Detail::from(capital(&reason)).and(left)
+}
 
 /// What is wrong. What is ignored comes last, and quietly.
 pub fn problems(s: &AppState) -> Vec<Entry> {
@@ -17,9 +28,9 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
         // What can't be read on this page isn't counted, and is gone on the next.
         let unread = r.unread == Some(true);
         let (title, leads) = match table {
-            Some(M::DisksMounted) => (format!("Disks: {}", volume(row)), Some((M::DisksMounted, String::new()))),
-            Some(M::DisksDrives) => (format!("Disks: {row}"), Some((M::DisksDrives, String::new()))),
-            // One of hundreds.
+            Some(table @ (M::DisksMounted | M::DisksDrives)) => {
+                (format!("Disks: {}", r.title), Some((table, String::new())))
+            }
             Some(table) => (r.title.clone(), Some((table, r.title.clone()))),
             None if unread => {
                 (setting(&r.name).to_string(), Metric::from_name(&r.name).map(|metric| (metric, String::new())))
@@ -39,16 +50,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             Some((home, sought))
         });
         let page = leads.as_ref().map_or(Hub::Diagnostics, |(home, _)| home.hub);
-        // Few know which of their files are on which drive.
-        let advice = match (r.advice, r.holds.as_deref()) {
-            (Some(_), Some(holds)) => Some(format!("Back up {} soon.", volumes(holds.iter().map(String::as_str)))),
-            (advice, _) => advice,
-        };
-        let reason = advice.map_or(r.reason.clone(), |advice| format!("{}. {advice}", r.reason));
-        // Of a large disk a few percent are a lot.
-        let left = r.free.map(|free| format!("{} free", storage(free))).unwrap_or_default();
-        let reason = joined(&[&reason, &left]);
-        let reason = if unread { sentence(&format!("Couldn't be read: {reason}")) } else { capital(&reason) };
+        let reason = wrong(&r);
         // What its own page has for it, without going there.
         let asides = match table {
             Some(table @ (M::ServicesSystem | M::ServicesUser)) => {

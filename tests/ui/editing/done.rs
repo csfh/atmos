@@ -27,7 +27,7 @@ fn an_app_gets_a_shortcut_from_its_menu() {
         press(&mut rt, &format!("offer-{at}"));
         assert!(texts(&rt).contains(&format!("Add a shortcut for {name}")), "{:?}", texts(&rt));
         assert!(rt.state.followed_metrics().contains(&Metric::KeysShortcuts));
-        let taken = json!({"id": "Super + W", "keys": "Super + W", "does": "Close window", "also": ""});
+        let taken = json!({"id": "Super + W", "keys": "Super + W", "does": "Close window", "also": []});
         rt.state.metrics.put(Metric::KeysShortcuts, Reading { rows: vec![taken], ..reading(State::Ok, []) });
         write(&mut rt, "super w");
         assert!(texts(&rt).iter().any(|t| t.contains("is in use already")), "{:?}", texts(&rt));
@@ -108,7 +108,7 @@ fn an_app_can_be_uninstalled() {
 #[test]
 fn a_shortcut_is_added_changed_and_removed() {
     let mut s = machine(Hub::Keybindings);
-    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": ""});
+    let row = |keys: &str, does: &str| json!({"id": keys, "keys": keys, "does": does, "also": []});
     let mut own = row("Super + Y", "Notes");
     own["command"] = json!("foot nvim notes.md");
     let rows = json!({"state": "ok", "rows": [row("Super + W", "Close window"), own]});

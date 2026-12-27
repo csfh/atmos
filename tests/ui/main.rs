@@ -120,6 +120,7 @@ fn problem(name: &str, reason: &str) -> Json {
         Some(("disk", at)) => {
             row["table"] = json!(if at.starts_with('/') { "disks.mounted" } else { "disks.drives" });
             row["row"] = json!(at);
+            row["title"] = json!(if at == "/" { "System" } else { at.rsplit('/').next().unwrap() });
         }
         Some(("Hyprland", at)) => {
             row["title"] = json!(match at.split_once(':') {

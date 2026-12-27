@@ -4,34 +4,44 @@ use std::borrow::Cow;
 
 use rune::tok::TextStyle;
 
+use crate::pages::Detail;
 use crate::theme::type_;
 
 /// As many of the parts of a detail as fit in this room, from the first, which is always there. A part
 /// that is cut off says less than nothing. Of a path at the end, as much as fits is shown from its end, if that
 /// is more than the name of the file. A sentence there, or all by itself, says something without its end too.
-pub fn parts_within(detail: &str, room: f32) -> Cow<'_, str> {
+pub fn parts_within(detail: &Detail, room: f32) -> Cow<'_, str> {
+    first_within(detail, detail.count(), room)
+}
+
+/// The same for the first so many of its parts.
+fn first_within(detail: &Detail, count: usize, room: f32) -> Cow<'_, str> {
     let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
     let is_path = |words: &str| words.starts_with('/') || words.starts_with("~/");
-    let mut shown = detail;
-    while !fits(shown) {
-        let Some((before, last)) = shown.rsplit_once(" · ") else {
+    for i in (0..count).rev() {
+        let (shown, last) = (detail.first(i + 1), detail.part(i));
+        if fits(shown) {
+            return shown.into();
+        }
+        if i == 0 {
             if is_path(shown) {
                 return path_within(shown, room, type_::HINT);
             }
             return sentence_within("", shown, fits).map_or(shown.into(), Cow::Owned);
-        };
+        }
+        // With what is between them.
+        let before = &shown[..shown.len() - last.len()];
         if is_path(last) {
             let folders = last.match_indices('/').skip(1).map(|(at, _)| &last[at..]);
-            let mut ends = folders.filter(|end| end[1..].contains('/')).map(|end| format!("{before} · …{end}"));
+            let mut ends = folders.filter(|end| end[1..].contains('/')).map(|end| format!("{before}…{end}"));
             if let Some(short) = ends.find(|words| fits(words)) {
                 return short.into();
             }
-        } else if let Some(short) = sentence_within(&shown[..shown.len() - last.len()], last, fits) {
+        } else if let Some(short) = sentence_within(before, last, fits) {
             return short.into();
         }
-        shown = before;
     }
-    shown.into()
+    "".into()
 }
 
 /// More letters than this in a name are a lot of room to leave empty.
@@ -86,21 +96,25 @@ pub fn path_within(path: &str, room: f32, font: TextStyle) -> Cow<'_, str> {
 
 /// [`parts_within`] for a detail that ends with a command, whose letters are wider than the others. One that is
 /// nothing else is only shortened if it is a path: its words are none of a sentence.
-pub fn code_within<'a>(detail: &'a str, code: &str, room: f32) -> Cow<'a, str> {
-    if code == detail {
+pub fn code_within<'a>(detail: &'a Detail, code: &str, room: f32) -> Cow<'a, str> {
+    if code == &**detail {
         return path_within(detail, room, type_::CODE);
     }
-    let ends = !code.is_empty() && detail.ends_with(code);
-    let Some((before, _)) = detail.rsplit_once(" · ").filter(|_| ends) else { return parts_within(detail, room) };
+    if detail.parts().next_back() != Some(code) {
+        return parts_within(detail, room);
+    }
     let said = rune::text::advance(&detail[..detail.len() - code.len()], type_::HINT);
-    if said + rune::text::advance(code, type_::CODE) <= room { detail.into() } else { parts_within(before, room) }
+    match said + rune::text::advance(code, type_::CODE) <= room {
+        true => (&**detail).into(),
+        false => first_within(detail, detail.count() - 1, room),
+    }
 }
 
 /// A detail that begins with a folder, in this room. The beginning of the path gives way first, as most begin
 /// alike, and then the other parts, which tell those in one folder apart.
-pub fn folder_within(detail: &str, room: f32) -> Cow<'_, str> {
+pub fn folder_within(detail: &Detail, room: f32) -> Cow<'_, str> {
     let fits = |words: &str| rune::text::advance(words, type_::HINT) <= room;
-    let folder = detail.split(" · ").next().unwrap_or(detail);
+    let folder = detail.first(1);
     // From the longest to its name alone.
     let ends = |words: &str| -> Vec<String> {
         folder.match_indices('/').skip(1).map(|(at, _)| format!("…{}", &words[at..])).collect()
@@ -113,11 +127,11 @@ pub fn folder_within(detail: &str, room: f32) -> Cow<'_, str> {
 
 /// `Old → New` in this room. Both are cut off where they are too long, as the end alone would lose what is
 /// new. A part after that, such as whether it is undone, stays.
-pub fn change_within(detail: &str, room: f32) -> Cow<'_, str> {
+pub fn change_within(detail: &Detail, room: f32) -> Cow<'_, str> {
     const TO: &str = " → ";
     let wide = |words: &str| rune::text::advance(words, type_::HINT);
-    let Some((was, now)) = detail.split_once(TO).filter(|_| wide(detail) > room) else { return detail.into() };
-    let (now, rest) = now.rfind(" · ").map_or((now, ""), |at| now.split_at(at));
+    let (change, rest) = detail.split_at(detail.first(1).len());
+    let Some((was, now)) = change.split_once(TO).filter(|_| wide(detail) > room) else { return (&**detail).into() };
     let both = (room - wide(TO) - wide(rest)).max(0.0);
     // What one of them doesn't need is for the other.
     let share = |own: &str, other: &str| (both - wide(other)).max(both / 2.0).min(wide(own));

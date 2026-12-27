@@ -1,16 +1,17 @@
 //! The rows of a list, as data.
 
 mod controls;
+mod detail;
 mod finding;
 mod mark;
 
 use std::cell::OnceCell;
 
 pub use controls::{Button, Does, Pick, Slide};
+pub use detail::Detail;
 pub use finding::{gathered, sought, sought_in, tell_apart};
 pub use mark::{Mark, Strength, marked};
 
-use super::lists::joined;
 use super::places::Found;
 use super::search::nearly;
 use crate::metrics::{Action, Call};
@@ -23,7 +24,7 @@ pub struct Entry {
     pub title: String,
     /// What else its controls are called by, where others of its list have the same title.
     pub apart: String,
-    pub detail: String,
+    pub detail: Detail,
     /// The detail begins with a folder, of which the end says the most.
     pub placed: bool,
     /// The detail is a sentence, like the hint of a setting, and all of it is to be read.
@@ -108,13 +109,13 @@ impl Entry {
 
     /// Whether its value may be a password or key, which isn't shown.
     pub fn hides(&self) -> bool {
-        self.detail == HIDDEN
+        &*self.detail == HIDDEN
     }
 
     /// What is copied from the menu of its row besides its name, and what that is called there.
     pub fn copied(&self) -> (&'static str, &str) {
         // It may have something before it, such as when that crashed.
-        let path = self.detail.rsplit(" · ").next().filter(|last| last.starts_with('/') || last.starts_with("~/"));
+        let path = self.detail.parts().next_back().filter(|last| last.starts_with('/') || last.starts_with("~/"));
         match &*self.detail {
             // What its own button copies, which may not be shown.
             HIDDEN if !self.copies.is_empty() => ("Copy value for 1 minute", &self.copies),
@@ -142,27 +143,28 @@ impl Entry {
         Entry { versioned: true, ..self.value(version) }
     }
 
-    pub(super) fn detail(mut self, detail: impl Into<String>) -> Entry {
+    pub(super) fn detail(mut self, detail: impl Into<Detail>) -> Entry {
         self.detail = detail.into();
         self
     }
 
     /// What something says about itself, unless that is only its name once more.
-    pub(super) fn about(self, about: String) -> Entry {
+    pub(super) fn about(self, about: impl Into<Detail>) -> Entry {
+        let about = about.into();
         let repeats = about.trim().to_lowercase() == self.title.to_lowercase();
-        self.detail(if repeats { String::new() } else { about })
+        self.detail(if repeats { Detail::default() } else { about })
     }
 
     /// What it says and the command it runs, which is there where there is room for both.
     pub(super) fn runs(self, says: &str, command: String) -> Entry {
         let mut entry = self.about(command).command();
-        entry.detail = joined(&[says, &entry.code]);
+        entry.detail = Detail::from(says).and(&entry.code);
         entry
     }
 
     /// A detail that is nothing but a command.
     pub(super) fn command(mut self) -> Entry {
-        self.code = self.detail.clone();
+        self.code = self.detail.to_string();
         self
     }
 
@@ -213,7 +215,7 @@ impl Entry {
     }
 
     /// What it does, as the hint of a setting tells it.
-    pub(super) fn explained(self, how: impl Into<String>) -> Entry {
+    pub(super) fn explained(self, how: impl Into<Detail>) -> Entry {
         Entry { explains: true, ..self.detail(how) }
     }
 
@@ -261,7 +263,7 @@ impl Entry {
             // "Super + Q" is typed "super+q" too.
             let close = keys.replace(" + ", "+");
             let amount = self.amount.as_deref().unwrap_or_default();
-            let said = [&self.title, &self.detail, &self.value, amount, &self.exact, &keys, &close];
+            let said = [&*self.title, &*self.detail, &*self.value, amount, &*self.exact, &*keys, &*close];
             said.join(" ").to_lowercase()
         })
     }

@@ -48,7 +48,7 @@ fn a_change_offers_what_can_be_done_with_it() {
         },
         _ => panic!("{} has several buttons", e.key),
     };
-    let all: Vec<_> = changes(&listed(rows.to_vec())).iter().map(|e| (e.detail.clone(), turns(e))).collect();
+    let all: Vec<_> = changes(&listed(rows.to_vec())).iter().map(|e| (e.detail.to_string(), turns(e))).collect();
     let want = [
         ("8 px → 5 px", Some((Turn::Undo, "1"))),
         ("5 px → 8 px", None),
@@ -109,7 +109,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
         row(16, "atmos.list_orders", "", "gone.table 1", "system.processes 1, services.user 2"),
     ]);
     let all = changes(&s);
-    let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), e.detail.as_str())).collect();
+    let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), &*e.detail)).collect();
     let want = [
         ("Sound: Volume", "40% → 55%"),
         ("Idle: Lock the screen after", "10 min → 5 min"),
@@ -139,7 +139,8 @@ fn a_change_of_several_settings_is_counted() {
     night["settings"] = json!(["windows.border", "bar.size"]);
     let mut name = row(2, "accounts.git_name", "", "", "Ann");
     name["was"] = json!("");
-    let said: Vec<_> = changes(&listed(vec![night, name])).into_iter().map(|e| (e.title, e.detail)).collect();
+    let said: Vec<_> =
+        changes(&listed(vec![night, name])).into_iter().map(|e| (e.title, e.detail.to_string())).collect();
     let want = [("Profiles: Used", "Night: 2 settings"), ("Accounts: Git name", "Not set → Ann")];
     assert_eq!(said, want.map(|(title, detail)| (title.to_string(), detail.to_string())));
 }
@@ -194,7 +195,7 @@ fn a_reset_is_told_before_it_is_done() {
         {"id": "c", "file": "/home/user/.config/hypr/atmos.lua", "does": "remove"},
     ]);
     put(&mut s, Metric::AtmosResetPlan, plan);
-    let said: Vec<_> = reset_plan(&s).into_iter().map(|e| (e.title, e.detail, e.alert)).collect();
+    let said: Vec<_> = reset_plan(&s).into_iter().map(|e| (e.title, e.detail.to_string(), e.alert)).collect();
     let want = [
         ("Sound: Volume", "55% → 40% · asks for your password", false),
         ("Displays: Scale", "Dell: 2× → 1× · it isn't connected", true),

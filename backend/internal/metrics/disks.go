@@ -21,8 +21,11 @@ const udisks = Service("org.freedesktop.UDisks2")
 func init() {
 	Register(Table{
 		Name: "disks.mounted", On: Every(10 * time.Second), Key: "path",
-		Columns: []Column{TextColumn("path"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes), NumberColumn("free", Bytes), FlagColumn("explorable").Optional(), FlagColumn("encrypted").Optional(), TextColumn("drive").Optional()},
-		Read:    mounts,
+		Columns: []Column{
+			TextColumn("path"), TextColumn("title"), TextColumn("device"), TextColumn("kind"), NumberColumn("size", Bytes), NumberColumn("used", Bytes),
+			NumberColumn("free", Bytes), FlagColumn("explorable").Optional(), FlagColumn("encrypted").Optional(), TextColumn("drive").Optional(),
+		},
+		Read: mounts,
 	})
 	Register(Table{
 		// As often as what is on them, so that a stick shows up in both lists at once.
@@ -31,6 +34,8 @@ func init() {
 			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), FlagColumn("ejects").Optional(),
 			// What it says of itself: "Good", "Failing", "Too hot" or "It doesn't say", and why it is failing.
 			TextColumn("health"), TextColumn("why").Optional(),
+			// What is on it, by the titles of disks.mounted, with quotes around what somebody else has named.
+			ListColumn("holds"),
 			NumberColumn("temperature", Celsius).Optional(), NumberColumn("worn", Percent).Optional(), NumberColumn("hours", Count).Optional(),
 			NumberColumn("written", Bytes).Optional(),
 		},
@@ -102,10 +107,25 @@ func fileSystems(out string) map[string]Row {
 		}
 		at := strings.Join(f[5:], " ")
 		if had := by[f[0]]; had == nil || len(at) < len(had.Text("path")) {
-			by[f[0]] = Row{"path": at, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
+			title, _ := mountTitle(at)
+			by[f[0]] = Row{"path": at, "title": title, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
 		}
 	}
 	return by
+}
+
+// mountTitle is what is kept where a file system is mounted, or the name of its folder, which for a stick is the stick's
+// own. named is whether it is such a name.
+func mountTitle(at string) (title string, named bool) {
+	switch at {
+	case "/":
+		return "System", false
+	case "/home":
+		return "Home folders", false
+	case "/boot", "/efi", "/boot/efi":
+		return "Startup files", false
+	}
+	return path.Base(at), true
 }
 
 // mounts lists file systems once each, by the shortest path: btrfs mounts one many times.
@@ -255,6 +275,8 @@ func drives(h *Host) ([]Row, error) {
 		return nil, err
 	}
 	health := diskHealth(h)
+	mounted, _ := h.Value("disks.mounted") // without it, nothing is said of what is on them
+	disks, _ := mounted.([]Row)
 	var rows []Row
 	for _, d := range all {
 		if d.Type != "disk" || d.Size == 0 || strings.HasPrefix(d.Name, "zram") || strings.HasPrefix(d.Name, "loop") {
@@ -268,12 +290,28 @@ func drives(h *Host) ([]Row, error) {
 		default:
 			kind = "SSD"
 		}
-		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": "It doesn't say", "ejects": d.ejects()}
+		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": "It doesn't say", "ejects": d.ejects(), "holds": heldBy(d.Name, disks)}
 		maps.Copy(row, health[d.Name])
 		rows = append(rows, row)
 	}
 	sortRows(rows, "device")
 	return rows, nil
+}
+
+// heldBy is what a drive has on it, for a sentence.
+func heldBy(drive string, disks []Row) []string {
+	holds := []string{}
+	for _, m := range disks {
+		if m["drive"] != drive {
+			continue
+		}
+		title, named := mountTitle(m.Text("path"))
+		if named {
+			title = "“" + title + "”"
+		}
+		holds = append(holds, title)
+	}
+	return holds
 }
 
 // nvmeHealth is what an NVMe drive warns of. Heat passes, and is no reason to replace it.

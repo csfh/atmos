@@ -159,7 +159,7 @@ fn a_search_tells_what_is_missing() {
 #[test]
 fn a_search_is_no_dead_end() {
     let s = machine(Hub::Home);
-    let row = |i: usize| json!({"id": format!("{i}"), "keys": "Super + V", "does": if i == 30 { "Lantern picker".into() } else { format!("Thing {i}") }, "also": ""});
+    let row = |i: usize| json!({"id": format!("{i}"), "keys": "Super + V", "does": if i == 30 { "Lantern picker".into() } else { format!("Thing {i}") }, "also": []});
     let rows: Vec<_> = (0..40).map(row).collect();
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     let mut rt = app(s, (1040.0, 500.0));

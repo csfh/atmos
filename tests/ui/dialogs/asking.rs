@@ -10,7 +10,7 @@ use serde_json::{Value as Json, json};
 /// "Remove Firefox?" would be about the browser, and not about the keys that open it.
 #[test]
 fn a_question_says_what_kind_of_thing_it_is_about() {
-    let shortcut = |id: &str, keys: &str| json!({"id": id, "keys": keys, "does": "Firefox", "also": "", "own": true, "command": "firefox"});
+    let shortcut = |id: &str, keys: &str| json!({"id": id, "keys": keys, "does": "Firefox", "also": [], "own": true, "command": "firefox"});
     let mut s = machine(Hub::Keybindings);
     let had = s.metrics.get(Metric::KeysShortcuts).rows[0].clone();
     // With whatever else a row of it has.

@@ -265,7 +265,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
     assert_eq!(sought.as_deref(), Some("list hooks.scripts theme-set.d/10-lamp.sh"));
     assert!(announced(&rt).contains(&"Lamp was added to the list".to_string()), "{:?}", announced(&rt));
 
-    let shortcut = |keys: &str| json!({"id": keys, "keys": keys, "does": "Files", "also": "", "command": "nautilus"});
+    let shortcut = |keys: &str| json!({"id": keys, "keys": keys, "does": "Files", "also": [], "command": "nautilus"});
     let sequence = |keys: &str| json!({"keys": keys, "text": "Files", "own": true});
     for (hub, metric, action, typed, rows, row) in [
         (

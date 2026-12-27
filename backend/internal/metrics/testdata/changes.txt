@@ -1791,7 +1791,7 @@ undo: hooks.set [on:true path:theme-set.sample]
   \ No newline at end of file
 
 ## diagnostics.ignore [name:disk sda on:true]
-changes: disk sda (Disk sda): Off → On
+changes: disk sda (sda): Off → On
 undo: diagnostics.ignore [name:disk sda on:false]
 /home/user/.config/atmos/atmosd.json
   +{

@@ -121,17 +121,6 @@ pub fn firmware(s: &AppState) -> Vec<Entry> {
     })
 }
 
-/// What is kept in the place where a file system is mounted, or the name of its folder, which for a
-/// stick is the stick's own.
-pub(super) fn volume(path: &str) -> String {
-    match path {
-        "/" => "System".into(),
-        "/home" => "Home folders".into(),
-        "/boot" | "/efi" | "/boot/efi" => "Startup files".into(),
-        _ => path.rsplit('/').find(|part| !part.is_empty()).unwrap_or(path).into(),
-    }
-}
-
 pub(super) fn show_usage(path: &str) -> Button {
     Button::run("Show disk usage", Call::new(Action::DisksShowUsage).with("path", path))
 }
@@ -143,7 +132,7 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
         // Before what matters less, which a narrow window has no room for.
         let encrypted = r.encrypted.map_or("", |yes| if yes { "Encrypted" } else { "Not encrypted" });
         let detail = joined(&[&r.path, encrypted, &r.device, &r.kind]);
-        let mut entry = Entry::new(r.path.clone(), volume(&r.path)).detail(detail);
+        let mut entry = Entry::new(r.path.clone(), r.title).detail(detail);
         entry.level = Some(share);
         // The page has a button for the disk with the home folder, which mostly is that of the system.
         if r.explorable == Some(true) && (r.path != "/" || home) {
@@ -153,22 +142,9 @@ pub fn mounts(s: &AppState) -> Vec<Entry> {
     })
 }
 
-/// The names of disks by where each is, for a sentence.
-pub(super) fn volumes<'a>(paths: impl Iterator<Item = &'a str>) -> String {
-    let names = paths.map(|path| match volume(path) {
-        // Of a folder it is only the name that somebody gave it.
-        name if path.ends_with(&format!("/{name}")) => format!("“{name}”"),
-        name => name,
-    });
-    names.collect::<Vec<_>>().join(", ")
-}
-
 pub fn drives(s: &AppState) -> Vec<Entry> {
-    let mounted = s.metrics.table::<DisksMountedRow>();
     entries(s, |r: DisksDrivesRow| {
-        let on_it = mounted.iter().filter(|disk| disk.drive.as_ref() == Some(&r.device));
-        let names = volumes(on_it.map(|disk| &*disk.path));
-        let contains = if names.is_empty() { names } else { format!("Contains {names}") };
+        let contains = if r.holds.is_empty() { String::new() } else { format!("Contains {}", r.holds.join(", ")) };
         let temperature = r.temperature.map(|v| Unit::Celsius.format(v)).unwrap_or_default();
         let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();
         let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
@@ -178,7 +154,7 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
             joined(&[&why, &r.kind, &whole(&storage(r.size)), &contains, &temperature, &worn, &hours, &written]);
         let alert = matches!(&*r.health, "Failing" | "Too hot");
         let health = if r.health == "It doesn't say" { "Health unknown" } else { &r.health };
-        let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);
+        let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device]).to_string()).detail(detail);
         let entry = entry.value(health).alert(alert).mark(Mark::Device(r.kind.clone()));
         if r.ejects != Some(true) {
             return entry;
@@ -235,7 +211,7 @@ pub fn interfaces(s: &AppState) -> Vec<Entry> {
         let kind = if docker { "Docker network" } else { &r.kind };
         // The device of a Docker network is named after an id, which says nothing.
         let (called, device) = r.network.as_deref().map_or((&*r.name, ""), |network| (network, &r.name));
-        let title = joined(&[kind, called]);
+        let title = joined(&[kind, called]).to_string();
         let value = match (r.state.as_str(), r.kind.as_str()) {
             _ if !r.address.is_empty() => r.address,
             ("unavailable", "Ethernet") => "No cable".into(),

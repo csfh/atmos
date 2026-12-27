@@ -8,7 +8,7 @@ use crate::metrics::{
     Action, Call, DisplaysConnectedRow, Metric, Missed, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
     Work, WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
-use crate::pages::{Button, Entry, Named, Pick, Slide, setting};
+use crate::pages::{Button, Detail, Entry, Named, Pick, Slide, setting};
 use crate::state::{AppState, Lever};
 
 pub fn displays(s: &AppState) -> Vec<Entry> {
@@ -68,10 +68,9 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
         let detail = match windows as u32 {
             // It has as many lines as with windows, so that nothing below it moves as they come and go.
             0 => "No windows".into(),
-            1 => "1 window".into(),
-            n => format!("{n} windows"),
+            1 => Detail::from("1 window").and(apps),
+            n => Detail::from(format!("{n} windows")).and(apps),
         };
-        let detail = if windows > 0.0 && !apps.is_empty() { format!("{detail} · {apps}") } else { detail };
         let display = rule.map_or("", |r| r.display.as_str());
         let persistent = rule.is_some_and(|r| r.persistent);
         let entry = Entry::new(name.clone(), format!("Workspace {name}")).detail(detail);
@@ -259,7 +258,7 @@ pub fn reminders(s: &AppState) -> Vec<Entry> {
         let cancel = Call::new(Action::NotificationsCancelReminder).with("unit", r.unit.clone());
         let cancel = cancel.with("message", r.message.clone()).with("at", r.at);
         Entry::new(r.unit, r.message)
-            .detail(format!("At {} · in {}", r.clock, Unit::Seconds.format(r.left)))
+            .detail(joined(&[&format!("At {}", r.clock), &format!("in {}", Unit::Seconds.format(r.left))]))
             .button(Button::run("Cancel", cancel))
     })
 }

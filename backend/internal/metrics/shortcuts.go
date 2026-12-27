@@ -14,7 +14,7 @@ import (
 func init() {
 	Register(Table{
 		Name: "keys.shortcuts", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), TextColumn("also"), TextColumn("command").Optional(), TextColumn("group").Optional()},
+		Columns: []Column{TextColumn("id"), TextColumn("keys"), TextColumn("does"), ListColumn("also"), TextColumn("command").Optional(), TextColumn("group").Optional()},
 		Read:    shortcuts,
 	})
 }
@@ -164,7 +164,7 @@ func shortcuts(h *Host) ([]Row, error) {
 		if seen[id]++; seen[id] > 1 {
 			id += " " + strconv.Itoa(seen[id])
 		}
-		row := Row{"id": id, "keys": keys, "does": does, "also": ""}
+		row := Row{"id": id, "keys": keys, "does": does, "also": []string{}}
 		if own, err := ownShortcut(h, keys); err == nil && own["name"] == does {
 			row["command"] = own["command"]
 		} else if about := group(does); about != "" {
@@ -183,13 +183,13 @@ func shortcuts(h *Host) ([]Row, error) {
 // tellOthers says in each of these what the others do.
 func tellOthers(same []Row) {
 	for i, row := range same {
-		var others []string
+		others := []string{}
 		for j, other := range same {
 			if j != i {
 				others = append(others, other.Text("does"))
 			}
 		}
-		row["also"] = strings.Join(others, ", ")
+		row["also"] = others
 	}
 }
 

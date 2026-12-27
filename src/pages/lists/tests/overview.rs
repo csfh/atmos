@@ -14,11 +14,13 @@ fn what_cannot_be_read_is_no_alarm() {
     let why = "the counters did not advance";
     let unread = |name: &str| json!({"name": name, "title": name, "reason": why, "unread": true});
     let mut rows = ["cpu.thread.usage", "cpu.usage", "sensors.fans"].map(unread).to_vec();
-    rows.push(json!({"name": "disk sda", "title": "Disk sda", "table": "disks.drives", "row": "sda", "reason": "it is failing"}));
+    rows.push(
+        json!({"name": "disk sda", "title": "sda", "table": "disks.drives", "row": "sda", "reason": "it is failing"}),
+    );
     let mut s = AppState::default();
     s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, state: State::Ok, ..Reading::default() });
     let told = problems(&s);
-    let said: Vec<_> = told.iter().map(|e| (e.title.as_str(), e.detail.as_str(), e.alert)).collect();
+    let said: Vec<_> = told.iter().map(|e| (e.title.as_str(), &*e.detail, e.alert)).collect();
     let quiet = "Couldn't be read: the counters did not advance.";
     let want = [
         ("Disks: sda", "It is failing", true),
@@ -86,7 +88,7 @@ fn a_heavy_load_is_told_in_few_letters() {
 #[test]
 fn a_problem_is_called_what_its_page_calls_it() {
     let mut s = machine();
-    let titles = |s: &AppState| problems(s).into_iter().map(|e| (e.title, e.detail)).collect::<Vec<_>>();
+    let titles = |s: &AppState| problems(s).into_iter().map(|e| (e.title, e.detail.to_string())).collect::<Vec<_>>();
     let said = |title: &str, detail: &str| (title.to_string(), detail.to_string());
     let failed = "This service failed";
     let failing = "Old is failing. Back up “My stick” soon.";

@@ -228,7 +228,7 @@ fn a_typo_finds_names_too() {
 /// called so themselves. The arrows go through the results as they are listed.
 #[test]
 fn a_name_comes_before_a_description() {
-    let row = |id: &str, does: &str| json!({"id": id, "keys": id, "does": does, "also": ""});
+    let row = |id: &str, does: &str| json!({"id": id, "keys": id, "does": does, "also": []});
     let rows = vec![row("Super + W", "Close window"), row("Super + L", "Lock system"), row("Super + V", "Volume up")];
     let mut s = machine(Hub::Home);
     s.metrics.put(Metric::KeysShortcuts, Reading { rows, ..reading(State::Ok, []) });
@@ -256,7 +256,7 @@ fn services_come_last() {
     let mut s = machine(Hub::Home);
     let service = |i: usize| json!({"name": format!("volume-monitor-{i}.service"), "title": format!("volume-monitor-{i}"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: (0..12).map(service).collect(), ..reading(State::Ok, []) });
-    let keys = vec![json!({"id": "Super + U", "keys": "Super + U", "does": "Turn the volume up", "also": ""})];
+    let keys = vec![json!({"id": "Super + U", "keys": "Super + U", "does": "Turn the volume up", "also": []})];
     s.metrics.put(Metric::KeysShortcuts, Reading { rows: keys, ..reading(State::Ok, []) });
     let app_row = json!({"id": "a", "name": "Loud Volume", "comment": "", "source": "", "icon": "", "at_login": false});
     s.metrics.put(Metric::AppsInstalled, Reading { rows: vec![app_row], ..reading(State::Ok, []) });
@@ -289,7 +289,7 @@ fn the_shortcuts_of_the_window_are_found() {
     rt.poll = Some(atmos::live::poll);
     rt.key(KeyEvent { key: Key::Command('/'), mods: Mods { cmd: true, ctrl: true, ..Mods::default() } });
     settle(&mut rt);
-    let row = |i: usize| json!({"id": format!("k{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": ""});
+    let row = |i: usize| json!({"id": format!("k{i}"), "keys": format!("Super + F{i}"), "does": format!("Thing {i}"), "also": []});
     let table = Reading { rows: (1..12).map(row).collect(), ..reading(State::Ok, []) };
     rt.state.metrics.put(Metric::KeysShortcuts, table);
     rt.invalidate();
@@ -344,7 +344,7 @@ fn the_shortcuts_of_the_window_are_found() {
 /// the page Home. Keys that nothing has are free, for which there is no package.
 #[test]
 fn keys_lead_to_what_has_them_alone() {
-    let row = |does: &str, keys: &str| json!({"id": keys, "does": does, "keys": keys, "also": ""});
+    let row = |does: &str, keys: &str| json!({"id": keys, "does": does, "keys": keys, "also": []});
     let rows = vec![row("Layout", "Super + L"), row("Keep Alt + Space", "Super + K")];
     let found = |query: &str, read: bool| {
         let mut s = machine(Hub::Windows);

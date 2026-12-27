@@ -53,7 +53,7 @@ pub struct Told {
 impl Told {
     /// What was changed: `Scale · Dell U2720Q`.
     pub fn name(&self) -> String {
-        joined(&[&self.what, &self.of])
+        joined(&[&self.what, &self.of]).to_string()
     }
 
     /// From what to what it went, if that can be said.
@@ -126,7 +126,8 @@ pub fn told(s: &AppState, change: Change) -> Told {
         Some(Action::DisplaysArrange) if told.was == told.now => {
             (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
         }
-        // The menus have the size and the rate each by itself.
+        // The menus have the size and the rate each by itself. Which it is shows only here: atmosd makes one change of
+        // several that follow each other at once.
         Some(Action::DisplaysSetMode) => {
             let [was, now] = [change.was, change.now].map(|mode| mode?.split_once('@'));
             if let (Some((was, before)), Some((now, after))) = (was, now)

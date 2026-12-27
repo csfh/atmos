@@ -178,7 +178,7 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
     let mut begins: Vec<(usize, usize)> = Vec::new();
     let mut rows: Vec<Entry> = Vec::new();
     // Which row has one shortcut for this, and may get another.
-    let mut single: HashMap<(String, String), usize> = HashMap::new();
+    let mut single: HashMap<(String, Vec<String>), usize> = HashMap::new();
     for r in all {
         // A key such as the right Alt is held itself as it is let go.
         let itself = key_name(last_key(&r.keys)).trim_start_matches("Left ").trim_start_matches("Right ");
@@ -206,7 +206,7 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
         }
         begin(rows.len());
         single.insert(what, rows.len());
-        let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also) };
+        let also = if r.also.is_empty() { String::new() } else { format!("Also: {}", r.also.join(", ")) };
         rows.push(Entry::new(r.id, r.does).detail(also).keys(keys));
     }
     gather(&mut rows);
@@ -219,7 +219,7 @@ pub fn shortcuts(s: &AppState) -> Vec<Entry> {
 /// added here, or else the one that tells the most: what other keys do, too, is told apart by the others.
 fn tell_once(all: &mut Vec<KeysShortcutsRow>) {
     let together = |r: &KeysShortcutsRow| {
-        let mut does: Vec<_> = r.also.split(", ").chain(r.does.split(", ")).map(str::to_string).collect();
+        let mut does: Vec<_> = r.also.iter().chain([&r.does]).cloned().collect();
         does.sort();
         (r.keys.clone(), does)
     };
@@ -242,7 +242,7 @@ fn gather(rows: &mut [Entry]) {
     const FEW: usize = 3;
     let mut all: Vec<((String, String), Vec<usize>)> = Vec::new();
     for (i, row) in rows.iter().enumerate() {
-        let ([keys], "") = (&row.keys[..], row.detail.as_str()) else { continue };
+        let ([keys], "") = (&row.keys[..], &*row.detail) else { continue };
         let Some((what, number)) = row.title.rsplit_once(' ') else { continue };
         let Some((held, key)) = keys.rsplit_once(" + ") else { continue };
         let of = (what.to_string(), held.to_string());

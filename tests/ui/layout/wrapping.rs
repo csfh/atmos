@@ -169,7 +169,7 @@ fn values_stay_in_their_rows() {
         }
     }
 
-    let disk = json!({"path": "/", "device": "/dev/mapper/root", "kind": "btrfs", "used": 442.7e9, "free": 556.4e9, "size": 999.1e9});
+    let disk = json!({"path": "/", "title": "System", "device": "/dev/mapper/root", "kind": "btrfs", "used": 442.7e9, "free": 556.4e9, "size": 999.1e9});
     for (width, bar) in [(480.0, 48.0), (560.0, 48.0), (1040.0, 120.0)] {
         let mut s = machine(Hub::Disks);
         let mut now = serde_json::to_value(&s.metrics.get(Metric::DisksMounted).rows).unwrap();

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::{entries, head};
 use crate::metrics::{Action, Call, InputComposeRow, InputDevicesRow, KeysShortcutsRow};
-use crate::pages::{Button, Entry, Mark, Series, beside, own};
+use crate::pages::{Button, Entry, Mark, SHORTCUTS, Series, beside};
 use crate::state::{AppState, Field};
 
 pub fn devices(s: &AppState) -> Vec<Entry> {
@@ -70,25 +70,15 @@ pub fn sequences(s: &AppState) -> Vec<Entry> {
 
 pub fn own_shortcuts(_: &AppState) -> Vec<Entry> {
     let entry = |does: &str, keys: &str| Entry::new(keys, does).keys(keys);
-    vec![
-        entry("Search settings", "/"),
-        entry("Search the list on the page", "Ctrl + F"),
-        entry("Next page", "Ctrl + J"),
-        entry("Previous page", "Ctrl + K"),
-        entry("Back", own::BACK),
-        entry("Forward", own::FORWARD),
-        entry("Collapse or expand the sidebar", own::SIDEBAR),
-        entry("Add or remove a favorite page", own::FAVORITE),
+    // These depend on what has the focus.
+    let there = [
         entry("Move a favorite page or a dock app", "Alt + Up").keys("Alt + Down"),
-        entry("Show keyboard shortcuts", "Ctrl + /"),
-        entry("Keep a change that needs confirming", "Ctrl + Enter"),
-        entry("Undo the last change", own::UNDO),
-        entry("Redo the last change", own::REDO),
         entry("Move ten steps on a slider or chart", "Shift + Left").keys("Shift + Right"),
         entry("Type a value on a slider", "Enter"),
         entry("Open the right-click menu", "Shift + F10").keys("Menu"),
         entry("Close, or clear the search", "Esc"),
-    ]
+    ];
+    SHORTCUTS.iter().map(|(_, keys, does)| entry(does, keys)).chain(there).collect()
 }
 
 /// What is drawn on a key that is there for one thing alone, for a name of Linux's.

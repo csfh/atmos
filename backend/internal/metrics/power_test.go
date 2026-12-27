@@ -29,7 +29,7 @@ func TestTheSpaceThatHibernationTakes(t *testing.T) {
 	says("134 GB")
 	// Memory that is packed takes nothing of the drive.
 	write("proc/swaps", swaps)
-	says("None")
+	says("")
 	write("swap/swapfile", "")
 	says("Not in use")
 }

@@ -1,7 +1,5 @@
 //! Choosing files and folders, with the desktop's own dialog or by typing a path.
 
-use std::path::Path;
-
 use rune::{FileDialogOptions, TextEdit, Tx};
 
 use super::field::Field;
@@ -33,10 +31,8 @@ impl AppState {
         if std::mem::replace(&mut self.form.choosing, true) {
             return;
         }
-        let now = self.metrics.text(metric).unwrap_or_default().to_string();
-        // One that is gone, or not made yet, is looked for from where it would be.
-        let near = Path::new(&now).ancestors().find(|dir| dir.is_dir()).map(Path::to_path_buf);
-        let options = FileDialogOptions { title: label.into(), directory: near, ..FileDialogOptions::default() };
+        let now = self.metrics.text(metric).map(Into::into);
+        let options = FileDialogOptions { title: label.into(), directory: now, ..FileDialogOptions::default() };
         let label = label.to_string();
         tx.open_folder(options, move |s: &mut AppState, chosen, _: &mut Tx| {
             s.form.choosing = false;

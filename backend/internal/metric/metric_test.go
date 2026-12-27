@@ -27,7 +27,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 	good := Timeseries{Name: "a.b", Unit: Count, Every: time.Second, Read: one(1), Keep: LatestOnly()}
 	table := Table{Name: "a.b", Columns: []Column{TextColumn("id"), FlagColumn("on"), ListColumn("in"), OptionsColumn("options")}, Key: "id", On: often, Read: rows}
 	for _, d := range []Definition{
-		good, table, Fact{"a.b", name}, Toggle{Name: "a.b", On: Service("x.y"), Read: yes, Keep: NoHistory},
+		good, table, Fact{Name: "a.b", Read: name}, Toggle{Name: "a.b", On: Service("x.y"), Read: yes, Keep: NoHistory},
 		Choice{Name: "a.b", Options: []string{"a", "b"}, On: often, Read: name, Keep: NoHistory},
 		Choice{Name: "a.b", Find: func(*Host) ([]Option, error) { return nil, nil }, On: often, Read: name, Keep: NoHistory},
 		Level{Name: "a.b", Unit: Percent, Max: 1, On: often, Read: func(*Host) (float64, error) { return 0, nil }, Keep: NoHistory},
@@ -534,6 +534,16 @@ func TestAColumnHoldsWhatItSays(t *testing.T) {
 	} {
 		if err := m.verifyRows([]Row{c.row}); (err == nil) != c.fits {
 			t.Errorf("%v: %v", c.row, err)
+		}
+	}
+}
+
+// What a client goes by where there is nothing is what is read then.
+func TestATextSaysWhereThereIsNone(t *testing.T) {
+	for reads, want := range map[string]string{"": "Empty", "3 GB": "3 GB"} {
+		m := New(Fact{Name: "a.bin", Read: func(*Host) (string, error) { return reads, nil }, Without: "Empty"})
+		if s, err := m.Read.start()(NewHost(t.TempDir(), time.Now())); err != nil || s.values[""] != want || m.Without != "Empty" {
+			t.Errorf("%q: %v %v", reads, s.values, err)
 		}
 	}
 }

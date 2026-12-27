@@ -36,7 +36,7 @@ func init() {
 		Keep:    500,
 	})
 	Register(Fact{Name: "power.hibernation", Read: hibernation})
-	Register(Fact{Name: "power.hibernation_space", Read: hibernationSpace})
+	Register(Fact{Name: "power.hibernation_space", Read: hibernationSpace, Without: "None"})
 	Register(Fact{Name: "power.firmware_settings", Read: firmwareSettings})
 	Register(Timeseries{
 		Name: "battery.charge", Unit: Percent, Every: 30 * time.Second,
@@ -139,7 +139,7 @@ func hibernation(h *Host) (string, error) {
 // hibernationFile is where Omarchy has the machine write its memory, and as large as that.
 const hibernationFile = "/swap/swapfile"
 
-// hibernationSpace is how much of the drive hibernation takes, whether or not the machine ever does.
+// hibernationSpace is how much of the drive hibernation takes, if any, whether or not the machine ever does.
 func hibernationSpace(h *Host) (string, error) {
 	swaps, err := h.Text("/proc/swaps")
 	if err != nil {
@@ -158,7 +158,7 @@ func hibernationSpace(h *Host) (string, error) {
 	if h.Exists(hibernationFile) {
 		return "Not in use", nil
 	}
-	return "None", nil
+	return "", nil
 }
 
 func firmwareSettings(h *Host) (string, error) {

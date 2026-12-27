@@ -129,6 +129,12 @@ func (f *file) aboutMetrics(all []metric.Metric) {
 		}
 		return fmt.Sprintf("&[%s]", quoted(m.Options))
 	})
+	f.some(all, "What a text says where there is none of it, or where it is off.", "without", "&'static str", func(m metric.Metric) string {
+		if m.Without == "" {
+			return ""
+		}
+		return strconv.Quote(m.Without)
+	})
 	f.some(all, "How far back its history goes.", "recorded", "Duration", func(m metric.Metric) string {
 		if m.Kind != metric.KindTimeseries || m.Keep.Span() == 0 {
 			return ""

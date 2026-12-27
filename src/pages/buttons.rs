@@ -10,28 +10,29 @@ use crate::state::{Asks, Field};
 pub enum While {
     Always,
     Is(bool),
-    Says(&'static str),
-    /// Anything but this.
-    Not(&'static str),
+    /// There is none of it, or it is off: see [`Metric::without`].
+    Without,
+    /// There is some.
+    With,
 }
 
 impl While {
     /// Without a value there is no telling, so what might help is there. What the machine doesn't
     /// have can't be changed.
-    pub(super) fn holds(self, now: &Reading) -> bool {
+    pub(super) fn holds(self, metric: Metric, now: &Reading) -> bool {
         match (self, now.values.get("")) {
             (While::Always, _) => true,
             (_, None) => matches!(now.state, State::Failed | State::Denied),
             (While::Is(on), Some(value)) => *value == Value::Flag(on),
-            (While::Says(what), Some(value)) => *value == Value::Text(what.into()),
-            (While::Not(what), Some(value)) => *value != Value::Text(what.into()),
+            (While::Without, Some(value)) => metric.is_without(value),
+            (While::With, Some(value)) => !metric.is_without(value),
         }
     }
 }
 
-/// The buttons of an [`Item::With`] that are there with this reading.
-pub fn offered(runs: &'static [(While, Run)], now: &Reading) -> impl Iterator<Item = &'static Run> {
-    runs.iter().filter(move |(when, _)| when.holds(now)).map(|(_, run)| run)
+/// The buttons of an [`Item::With`] that are there with this reading of its metric.
+pub fn offered(metric: Metric, runs: &'static [(While, Run)], now: &Reading) -> impl Iterator<Item = &'static Run> {
+    runs.iter().filter(move |(when, _)| when.holds(metric, now)).map(|(_, run)| run)
 }
 
 /// A button for an action.

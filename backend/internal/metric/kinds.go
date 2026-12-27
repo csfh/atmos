@@ -1,6 +1,7 @@
 package metric
 
 import (
+	"cmp"
 	"maps"
 	"time"
 )
@@ -105,6 +106,9 @@ type Text struct {
 	Form  func(*Host, string) string
 	Write func(*Host, string) error
 	Keep  Changes
+	// Without is what it says where there is none of it, or where it is off, for which Read returns "". A client goes
+	// by this, and needn't know the word.
+	Without string
 }
 
 // Trial marks a change that could leave the screen, the keyboard or the mouse unusable. It is taken back
@@ -114,8 +118,9 @@ type Trial bool
 // Fact is text that doesn't change while the machine runs, such as its model. It is read once
 // each time somebody starts watching, and has no history.
 type Fact struct {
-	Name string
-	Read func(*Host) (string, error)
+	Name    string
+	Read    func(*Host) (string, error)
+	Without string // as of Text
 }
 
 // Table is a list of items with typed columns, such as Bluetooth devices. Only the current rows
@@ -201,7 +206,7 @@ func (l Level) metric() Metric {
 
 func (t Text) metric() Metric {
 	return Metric{
-		Name: t.Name, Kind: KindText, When: t.On, Read: single(t.Read), Write: writer(t.Write), Check: t.Check,
+		Name: t.Name, Kind: KindText, When: t.On, Read: worded(t.Read, t.Without), Without: t.Without, Write: writer(t.Write), Check: t.Check,
 		Form: t.Form, Keep: t.Keep.keep(),
 	}
 }
@@ -213,7 +218,20 @@ func writer[T any](write func(*Host, T) error) func(*Host, any) error {
 	return func(h *Host, v any) error { return write(h, v.(T)) }
 }
 
-func (f Fact) metric() Metric { return Metric{Name: f.Name, Kind: KindFact, Read: single(f.Read)} }
+func (f Fact) metric() Metric {
+	return Metric{Name: f.Name, Kind: KindFact, Read: worded(f.Read, f.Without), Without: f.Without}
+}
+
+// worded reads a text, and says so where there is none.
+func worded(read func(*Host) (string, error), without string) Reader {
+	if without == "" {
+		return single(read)
+	}
+	return single(func(h *Host) (string, error) {
+		text, err := read(h)
+		return cmp.Or(text, without), err
+	})
+}
 
 func (t Table) metric() Metric {
 	return Metric{

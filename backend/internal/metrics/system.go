@@ -35,7 +35,7 @@ func init() {
 	Register(Fact{Name: "system.channel", Read: channel})
 	Register(Text{
 		Name: "system.restart_needed", On: Every(time.Minute), Keep: NoHistory,
-		Read: restartNeeded,
+		Read: restartNeeded, Without: "No",
 	})
 	Offer(Action{Name: "system.boot_colors", Run: func(h *Host, _ Args) (string, error) {
 		return "The boot and login screens now use the colors of your theme.", slowly(h, "omarchy-theme-set-splash")

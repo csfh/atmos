@@ -14,7 +14,7 @@ import (
 )
 
 func init() {
-	Register(Fact{Name: "disks.trash", Read: trash})
+	Register(Fact{Name: "disks.trash", Read: trash, Without: "Empty"})
 	Offer(Action{Name: "disks.empty_trash", Run: func(h *Host, _ Args) (string, error) {
 		// The service behind it deletes one by one, and there may be many.
 		_, err := h.Do(Do{Name: "gio", Args: []string{"trash", "--empty"}, Within: 5 * time.Minute})
@@ -103,7 +103,7 @@ func trashes(h *Host) []trashFolder {
 	return all
 }
 
-// trash is how much room what was thrown away still takes.
+// trash is how much room what was thrown away still takes, if there is any.
 func trash(h *Host) (string, error) {
 	args := []string{"-sB1", "--"}
 	var signs []string
@@ -114,7 +114,7 @@ func trash(h *Host) (string, error) {
 		}
 	}
 	if len(signs) == 0 {
-		return "Empty", nil
+		return "", nil
 	}
 	// There may be a hundred thousand files in it, and only as a whole do they come and go.
 	out, err := h.CommandWhile(h.SignOf(signs...), "du", args...)

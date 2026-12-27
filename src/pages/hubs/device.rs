@@ -156,7 +156,7 @@ page! { DISKS
         run(Action::DisksShowUsage, "Disk usage", "Shows which files and folders take up the most space. Opens in disktree.", "Open").item(),
         list(&[M::DisksMounted], lists::mounts, "No mounted disks").item(),
         with(M::DisksTrash, "Trash", "Takes up space until you empty it.", &[
-            (While::Not("Empty"), run(Action::DisksEmptyTrash, "Empty the trash", "", "Empty")
+            (While::With, run(Action::DisksEmptyTrash, "Empty the trash", "", "Empty")
                 .confirm("Everything in it is deleted for good, also on other drives. This can't be undone.")),
         ]),
         set(M::DisksLogSize, "System log limit", "The oldest messages are deleted beyond this. Asks for your password."),
@@ -231,7 +231,7 @@ page! { POWER
     ]
     "Hibernation" [
         with(M::PowerHibernationSpace, "Reserved disk space", "Hibernating saves your memory here while the machine is off.", &[
-            (While::Not("None"), run(Action::PowerRemoveHibernation, "Remove hibernation", "", "Remove")
+            (While::With, run(Action::PowerRemoveHibernation, "Remove hibernation", "", "Remove")
                 .confirm("Frees the reserved disk space. The machine can't hibernate until you set it up again. Opens in a terminal window.")),
         ]),
     ]
@@ -252,7 +252,7 @@ page! { IDLE
         run(Action::IdleShowScreensaver, "Start the screensaver now", "Fills every display, also while Screensaver is off.", "Start").item(),
         with(M::IdleScreensaverText, "Screensaver text", "Opens in your editor.", &[
             (While::Always, run(Action::IdleEditScreensaver, "Edit the screensaver text", "", "Edit")),
-            (While::Says("Custom"), run(Action::IdleRestoreScreensaver, "Restore the Omarchy logo", "", "Restore")
+            (While::With, run(Action::IdleRestoreScreensaver, "Restore the Omarchy logo", "", "Restore")
                 .confirm("Your text goes to the trash.")),
         ]),
         run(Action::IdleDrawScreensaver, "Make the text from a picture", "Takes a PNG or SVG. A custom text goes to the trash.", "Choose")

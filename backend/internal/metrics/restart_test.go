@@ -17,12 +17,12 @@ func TestWhenARestartIsNeeded(t *testing.T) {
 		asked            time.Duration // how long ago, or 0 for never
 		want             string
 	}{
-		"nothing new":             {"7.3.10-1-omarchy", "/usr/bin/Hyprland", 0, "No"},
-		"no Hyprland":             {"7.3.10-1-omarchy", "", 0, "No"},
+		"nothing new":             {"7.3.10-1-omarchy", "/usr/bin/Hyprland", 0, ""},
+		"no Hyprland":             {"7.3.10-1-omarchy", "", 0, ""},
 		"a new kernel":            {"7.3.11-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Kernel updated"},
 		"a new Hyprland":          {"7.3.10-1-omarchy", "/usr/bin/Hyprland (deleted)", 0, "Hyprland updated"},
 		"asked for":               {"7.3.10-1-omarchy", "", time.Minute, "Omarchy asks for it"},
-		"asked for before it was": {"7.3.10-1-omarchy", "", 2 * time.Hour, "No"},
+		"asked for before it was": {"7.3.10-1-omarchy", "", 2 * time.Hour, ""},
 	} {
 		root := t.TempDir()
 		put := func(path, text string) string {

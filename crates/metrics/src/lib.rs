@@ -36,4 +36,9 @@ impl Metric {
     pub fn from_name(name: &str) -> Option<Metric> {
         Metric::ALL.iter().copied().find(|m| m.name() == name)
     }
+
+    /// Whether this value of it says that there is none, or that it is off.
+    pub fn is_without(self, value: &Value) -> bool {
+        self.without().is_some_and(|none| *value == Value::Text(none.into()))
+    }
 }

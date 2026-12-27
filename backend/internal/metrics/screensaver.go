@@ -17,7 +17,7 @@ const (
 )
 
 func init() {
-	Register(Text{Name: "idle.screensaver_text", On: Files(5*time.Second, screensaverFile), Keep: NoHistory, Read: func(h *Host) (string, error) {
+	Register(Text{Name: "idle.screensaver_text", On: Files(5*time.Second, screensaverFile), Keep: NoHistory, Without: "Omarchy logo", Read: func(h *Host) (string, error) {
 		now, err := h.Text(h.Home(screensaverFile))
 		if err != nil {
 			return "", err
@@ -26,7 +26,7 @@ func init() {
 		if logo, err := h.Text(omarchyLogo); err != nil || now != "" && now != logo {
 			return "Custom", err
 		}
-		return "Omarchy logo", nil
+		return "", nil
 	}})
 	Offer(Action{Name: "idle.show_screensaver", Run: func(h *Host, _ Args) (string, error) {
 		return "", h.Launch("omarchy-launch-screensaver", "force")

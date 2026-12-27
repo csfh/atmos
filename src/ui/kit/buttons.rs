@@ -57,7 +57,7 @@ pub fn star(u: &Ui, hub: Hub, key: &str, of: Option<&str>) -> El {
     let how = (Side::Bottom, TIP_DELAY);
     match of {
         Some(_) => tipped(u, button, key, says, how),
-        None => tipped_with(u, button, key, says, crate::pages::own::FAVORITE, how),
+        None => tipped_with(u, button, key, says, crate::pages::Shortcut::Favorite.keys(), how),
     }
 }
 

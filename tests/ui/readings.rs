@@ -91,7 +91,7 @@ fn only_what_makes_sense_is_offered() {
     let (add, remove) = ("security.set_up_fingerprint button", "security.remove_fingerprint button");
     for (reading, can_add, can_remove) in [
         (now("ok", json!("Not set up")), true, false),
-        (now("ok", json!("Set up")), false, true),
+        (now("ok", json!("Ready")), false, true),
         (now("unavailable", Json::Null), false, false),
         // There is no telling, so either may be what helps.
         (now("failed", Json::Null), true, true),

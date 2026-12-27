@@ -167,7 +167,7 @@ func init() {
 		Write: func(h *Host, on bool) error { return asking(h, "timedatectl", "set-ntp", strconv.FormatBool(on)) },
 	})
 	Register(Text{
-		Name: "system.clock", On: Every(5 * time.Second), Keep: NoHistory,
+		Name: "system.clock", On: Every(5 * time.Second), Keep: NoHistory, Without: "Not synchronized",
 		Read: func(h *Host) (string, error) {
 			if on, err := shown(h, "NTP", "timedatectl", "show"); err != nil {
 				return "", err
@@ -175,13 +175,7 @@ func init() {
 				return "Set manually", nil
 			}
 			right, err := shown(h, "NTPSynchronized", "timedatectl", "show")
-			if err != nil {
-				return "", err
-			}
-			if right != "yes" {
-				return "Not synchronized", nil
-			}
-			return "Synchronized", nil
+			return either(right == "yes", "Synchronized", ""), err
 		},
 	})
 	// It asks for the time as it starts, where it would else wait for longer after each time that it got no answer.

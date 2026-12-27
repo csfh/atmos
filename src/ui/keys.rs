@@ -6,7 +6,7 @@ use super::focus::{focused, note_tab};
 use super::kit::{self};
 use crate::hub::Hub;
 use crate::metrics::Turn;
-use crate::pages::Found;
+use crate::pages::{Found, Shortcut};
 use crate::state::{AppState, page_key};
 
 /// Goes back to the top of a page that is chosen while it is open.
@@ -93,33 +93,47 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let plain = ev.mods == Mods::default();
-    let answers = ev.key == Key::Enter && (ev.mods.ctrl || ev.mods.cmd);
-    // These do their work once, however long the key is held. A text goes on with its own way back.
-    if tx.key_repeat() && (answers || matches!(ev.key, Key::Command('b' | 'd' | 'z'))) {
-        return !s.typing();
+    if let Some(shortcut) = Shortcut::of(ev) {
+        return run(s, shortcut, tx);
     }
     match &ev.key {
-        Key::Text(t) if t == "/" => s.open_search(),
-        Key::Command('f') => s.search_list(None),
         Key::Escape if s.search.open || !s.search.query.is_empty() => s.clear_search(),
         Key::Escape if s.tips.on.is_some() => s.tips.on = None,
-        Key::Command('/') => s.go(&Found::own_shortcuts()),
-        Key::Command('d') => return s.star_page(),
-        Key::Command('b') => {
-            tx.instant();
-            return s.fold_sidebar();
-        }
-        Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
-        Key::Command('j') => return step(s, 1, tx),
-        Key::Command('k') => return step(s, -1, tx),
-        // There is little time to get to the bar that asks, which is last on the page.
-        Key::Enter if answers => return s.answer_trial(true),
-        Key::Command('z') if ev.mods.shift => return s.take_back(Turn::Redo),
-        Key::Command('z') => return s.answer_trial(false) || s.take_back(Turn::Undo),
         Key::Down if in_list && plain => return step(s, 1, tx),
         Key::Up if in_list && plain => return step(s, -1, tx),
         Key::Down | Key::Up if plain => return nudge(s, ev, tx),
         _ => return false,
+    }
+    // Whoever works from the keyboard doesn't wait for anything to move.
+    tx.instant();
+    true
+}
+
+/// Does what a shortcut is for, and says whether there was anything to do.
+fn run(s: &mut AppState, shortcut: Shortcut, tx: &mut Tx) -> bool {
+    // These do their work once, however long the key is held. A text goes on with its own way back.
+    let once =
+        matches!(shortcut, Shortcut::Sidebar | Shortcut::Favorite | Shortcut::Keep | Shortcut::Undo | Shortcut::Redo);
+    if once && tx.key_repeat() {
+        return !s.typing();
+    }
+    match shortcut {
+        Shortcut::Search => s.open_search(),
+        Shortcut::SearchList => s.search_list(None),
+        Shortcut::Shortcuts => s.go(&Found::own_shortcuts()),
+        Shortcut::Back => s.go_back(false),
+        Shortcut::Forward => s.go_back(true),
+        Shortcut::NextPage => return step(s, 1, tx),
+        Shortcut::PreviousPage => return step(s, -1, tx),
+        Shortcut::Favorite => return s.star_page(),
+        Shortcut::Sidebar => {
+            tx.instant();
+            return s.fold_sidebar();
+        }
+        // There is little time to get to the bar that asks, which is last on the page.
+        Shortcut::Keep => return s.answer_trial(true),
+        Shortcut::Undo => return s.answer_trial(false) || s.take_back(Turn::Undo),
+        Shortcut::Redo => return s.take_back(Turn::Redo),
     }
     // Whoever works from the keyboard doesn't wait for anything to move.
     tx.instant();

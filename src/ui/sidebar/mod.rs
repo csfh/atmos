@@ -26,7 +26,7 @@ pub(super) fn fold(u: &Ui) -> El {
             s.fold_sidebar();
             s.note_focus(Some(KEY));
         });
-    tipped_with(u, button, KEY, word, crate::pages::own::SIDEBAR, (Side::Bottom, TIP_DELAY))
+    tipped_with(u, button, KEY, word, crate::pages::Shortcut::Sidebar.keys(), (Side::Bottom, TIP_DELAY))
 }
 
 pub(super) fn sidebar(u: &Ui, width: f32) -> El {

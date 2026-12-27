@@ -24,12 +24,12 @@ func TestTheTrashSaysHowMuchRoomItTakes(t *testing.T) {
 	if err := os.RemoveAll(at); err != nil {
 		t.Fatal(err)
 	}
-	says("Empty")
+	says("")
 	// What was deleted last leaves its folders behind.
 	if err := os.MkdirAll(filepath.Join(at, "files"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	says("Empty")
+	says("")
 }
 
 // Of two things that were thrown away from the same place the last one comes back, and nothing is overwritten by it.

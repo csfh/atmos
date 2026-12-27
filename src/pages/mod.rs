@@ -14,6 +14,7 @@ mod places;
 mod rules;
 mod search;
 mod section;
+mod shortcuts;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,7 @@ mod words;
 
 pub use attention::*;
 pub use buttons::{Arg, Count, Each, Run, While, offered};
-pub use chords::{CAP, CAP_PAD, beside, combination, keys_of, only_keys, own, sequence};
+pub use chords::{CAP, CAP_PAD, beside, combination, keys_of, only_keys, sequence};
 pub use entry::*;
 pub use lists::{Change, Told, controls_of, file_would_change, told, told_of_missed, trouble};
 pub use places::*;
@@ -31,6 +32,7 @@ pub use search::{
     nearly, options, resembles, telling, things, things_like, things_to_do, told_by, without_asides,
 };
 pub use section::{Drawing, Item, Section, chart_key, link_key, list_key};
+pub use shortcuts::{SHORTCUTS, Shortcut};
 pub use tables::{Columns, Heads, List, Made, SEARCHED};
 pub use words::*;
 

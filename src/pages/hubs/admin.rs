@@ -4,7 +4,6 @@ use super::CLOSES;
 use crate::hub::Hub;
 use crate::metrics::{Action, Metric as M};
 use crate::pages::Columns::{Both, Value};
-use crate::pages::attention::NO_RESTART;
 use crate::pages::buttons::run;
 use crate::pages::section::{set, with};
 use crate::pages::tables::list;
@@ -22,7 +21,7 @@ page! { SYSTEM
         set(M::SystemTimezone, "Time zone", "Asks for your password."),
         set(M::SystemNetworkTime, "Set the time automatically", "Asks for your password."),
         with(M::SystemClock, "Clock", "Compared with internet time.", &[
-            (While::Says("Not synchronized"), run(Action::SystemSynchronizeClock, "Synchronize the clock", "", "Synchronize")),
+            (While::Without, run(Action::SystemSynchronizeClock, "Synchronize the clock", "", "Synchronize")),
         ]),
         set(M::SystemLanguage, "Language", "Used by newly opened apps, but not by Atmos."),
         set(
@@ -37,7 +36,7 @@ page! { SYSTEM
         set(M::SystemAutomaticUpdates, "Update automatically", "Updates at night, or later if the machine was off, and creates a snapshot first. Asks for your password only once."),
         set(M::SystemUpdateReminder, "Notify me about updates", "Checks for updates once a day."),
         with(M::SystemRestartNeeded, "Restart needed", "", &[
-            (While::Not(NO_RESTART), run(Action::PowerRestart, "Restart now", "", "Restart")
+            (While::With, run(Action::PowerRestart, "Restart now", "", "Restart")
                 .confirm(CLOSES)),
         ]),
     ]
@@ -114,13 +113,13 @@ page! { SECURITY
     ]
     "Sign-in methods" [
         with(M::SecurityFingerprint, "Fingerprint", "Approves system changes and unlocks the screen instead of your password.", &[
-            (While::Says("Not set up"), run(Action::SecuritySetUpFingerprint, "Set up a fingerprint", "", "Set up")),
-            (While::Says("Set up"), run(Action::SecurityRemoveFingerprint, "Remove the fingerprint", "", "Remove")
+            (While::Without, run(Action::SecuritySetUpFingerprint, "Set up a fingerprint", "", "Set up")),
+            (While::With, run(Action::SecurityRemoveFingerprint, "Remove the fingerprint", "", "Remove")
                 .confirm("You will need your password again.")),
         ]),
         with(M::SecurityKey, "Security key", "Approves system changes instead of your password, but doesn't unlock the screen.", &[
-            (While::Says("Not set up"), run(Action::SecuritySetUpKey, "Set up a security key", "", "Set up")),
-            (While::Says("Set up"), run(Action::SecurityRemoveKey, "Remove the security key", "", "Remove")
+            (While::Without, run(Action::SecuritySetUpKey, "Set up a security key", "", "Set up")),
+            (While::With, run(Action::SecurityRemoveKey, "Remove the security key", "", "Remove")
                 .confirm("You will need your password again.")),
         ]),
     ]
@@ -141,9 +140,9 @@ page! { SECURITY
         set(M::SecurityFirmwareLevel, "Firmware protection", "How well the firmware protects this machine, as fwupd rates it."),
         set(M::SecurityDriveEncryption, "System drive encryption", "Protects your files if the drive is stolen."),
         with(M::SecurityPasswordlessStart, "Start without a password", "Unlocks the system drive by itself. The screen isn't locked after sleep either.", &[
-            (While::Says("Off"), run(Action::SecurityAllowPasswordlessStart, "Allow starting without a password", "", "Allow")
+            (While::Without, run(Action::SecurityAllowPasswordlessStart, "Allow starting without a password", "", "Allow")
                 .confirm("Anyone who has this machine can then start it and read your files. You choose for how long in a terminal window.")),
-            (While::Not("Off"), run(Action::SecurityStopPasswordlessStart, "Ask for a password at startup", "", "Turn off")),
+            (While::With, run(Action::SecurityStopPasswordlessStart, "Ask for a password at startup", "", "Turn off")),
         ]),
     ]
     "Related" [Item::Link(Hub::Sentinel), Item::Link(Hub::Network), Item::Link(Hub::Accounts)]

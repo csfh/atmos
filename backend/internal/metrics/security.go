@@ -58,7 +58,7 @@ func init() {
 		}})
 	}
 	Register(Text{
-		Name: "security.fingerprint", On: Every(time.Minute), Keep: NoHistory,
+		Name: "security.fingerprint", On: Every(time.Minute), Keep: NoHistory, Without: "Not set up",
 		Read: func(h *Host) (string, error) {
 			if _, err := h.Command("omarchy-hw-fingerprint"); err != nil {
 				return "", Lacks("fingerprint reader")
@@ -67,7 +67,7 @@ func init() {
 		},
 	})
 	Register(Text{
-		Name: "security.key", On: Every(time.Minute), Keep: NoHistory,
+		Name: "security.key", On: Every(time.Minute), Keep: NoHistory, Without: "Not set up",
 		Read: func(h *Host) (string, error) { return pamState(h, "pam_u2f") },
 	})
 }
@@ -75,8 +75,5 @@ func init() {
 // pamState is whether a way to prove who you are is set up for sudo.
 func pamState(h *Host, module string) (string, error) {
 	text, err := h.Text("/etc/pam.d/sudo")
-	if strings.Contains(text, module) {
-		return "Set up", err
-	}
-	return "Not set up", err
+	return either(strings.Contains(text, module), "Ready", ""), err
 }

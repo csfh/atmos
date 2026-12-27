@@ -8,7 +8,7 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
-// restartNeeded says why the machine should be restarted, or "No". It is for the reasons that Omarchy asks to
+// restartNeeded says why the machine should be restarted, if it should. It is for the reasons that Omarchy asks to
 // after an update.
 func restartNeeded(h *Host) (string, error) {
 	// An update replaces the modules of the running kernel, and then hardware that is
@@ -16,7 +16,7 @@ func restartNeeded(h *Host) (string, error) {
 	kernel, err := trimmed(h, "/proc/sys/kernel/osrelease")
 	switch {
 	case err != nil:
-		return "No", err
+		return "", err
 	case !h.Exists("/usr/lib/modules/" + kernel):
 		return "Kernel updated", nil
 	case asked(h):
@@ -24,7 +24,7 @@ func restartNeeded(h *Host) (string, error) {
 	case strings.HasSuffix(runs(h, h.HyprlandProcess()), " (deleted)"):
 		return "Hyprland updated", nil
 	}
-	return "No", nil
+	return "", nil
 }
 
 // asked is whether something of Omarchy has asked for a restart since the last one. Only its own menu takes

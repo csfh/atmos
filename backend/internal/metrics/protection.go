@@ -40,7 +40,7 @@ func init() {
 		return onOrOff(encrypted), nil
 	}})
 	Register(Text{
-		Name: "security.passwordless_start", On: Every(10 * time.Second), Keep: NoHistory,
+		Name: "security.passwordless_start", On: Every(10 * time.Second), Keep: NoHistory, Without: "Off",
 		Read: func(h *Host) (string, error) {
 			all, err := blocks(h)
 			if err != nil {
@@ -61,9 +61,10 @@ const (
 	unlocksImage = "/etc/mkinitcpio.conf.d/99-omarchy-passwordless-login.conf"
 )
 
+// passwordlessStart is when that happens next, or "" where it is off.
 func passwordlessStart(h *Host) (string, error) {
 	if !h.Exists(unlocksState) || !h.Exists(unlocksImage) {
-		return "Off", nil
+		return "", nil
 	}
 	text, err := h.Text(unlocksState)
 	if err != nil {
@@ -80,7 +81,7 @@ func passwordlessStart(h *Host) (string, error) {
 	left, err := strconv.ParseUint(said["REMAINING"], 10, 32)
 	switch {
 	case said["MODE"] != "count" || err != nil:
-		return "Off", nil // as Omarchy takes it
+		return "", nil // off, as Omarchy takes it
 	case left <= 1:
 		return "Next start", nil
 	}

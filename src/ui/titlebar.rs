@@ -9,7 +9,7 @@ use super::kit::{self, Pressed, TIP_DELAY, Ui, star, tipped_with};
 use super::sidebar::fold;
 use super::{BAR, crumbs, icons, service};
 use crate::metrics::Turn;
-use crate::pages::own;
+use crate::pages::Shortcut;
 use crate::state::{AppState, can_be_favorite};
 use crate::theme::radius;
 use crate::ui::kit::Ringed as _;
@@ -83,7 +83,7 @@ pub(super) fn way(u: &Ui, on: bool) -> El {
             s.note_focus(Some(key));
         })
         .child(glyph(p.t.text_secondary).group_color(p.t.text));
-    let shortcut = if on { own::FORWARD } else { own::BACK };
+    let shortcut = if on { Shortcut::Forward } else { Shortcut::Back }.keys();
     tipped_with(u, button, key, &said, shortcut, (Side::Bottom, TIP_DELAY))
 }
 
@@ -96,8 +96,8 @@ pub(super) fn changes(u: &Ui) -> Option<El> {
     }
     let button = |turn: Turn, what: Option<String>| {
         let (key, glyph, word, shortcut) = match turn {
-            Turn::Redo => ("make-again", &icons::REDO, "Redo", own::REDO),
-            _ => ("take-back", &icons::UNDO, "Undo", own::UNDO),
+            Turn::Redo => ("make-again", &icons::REDO, "Redo", Shortcut::Redo.keys()),
+            _ => ("take-back", &icons::UNDO, "Undo", Shortcut::Undo.keys()),
         };
         // It would only fail.
         let Some(what) = what.filter(|_| !u.s.alone()) else {

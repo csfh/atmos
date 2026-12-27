@@ -12,17 +12,13 @@ use serde_json::json;
 #[test]
 fn a_folder_is_chosen_not_typed() {
     let change = "capture.screenshot_folder button";
-    let folder = std::env::temp_dir().join(format!("atmos-folder-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
     let mut s = machine(Hub::Capture);
-    // It isn't there yet, but the one it would be in is.
-    let now = folder.join("Shots").display().to_string();
+    let now = "/data/Shots".to_string();
     s.metrics.put(Metric::CaptureScreenshotFolder, single(State::Ok, Value::Text(now.clone())));
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, change);
     let (kind, options) = rt.file_dialog().expect("it asks for a folder");
-    assert_eq!((kind, options.directory.as_ref()), (rune::FileDialogKind::Folder, Some(&folder)));
-    std::fs::remove_dir(&folder).unwrap();
+    assert_eq!((kind, options.directory.as_ref()), (rune::FileDialogKind::Folder, Some(&now.clone().into())));
     assert!(texts(&rt).iter().all(|t| t != "New value"));
 
     // Another press does nothing while it is open.

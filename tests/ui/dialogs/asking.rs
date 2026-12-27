@@ -141,8 +141,7 @@ fn a_dialog_asks_for_what_is_missing() {
 fn a_confirmation_names_what_it_takes_away() {
     let asks = |hub, open: &str| {
         let mut s = machine(hub);
-        let set_up: Reading =
-            serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "Set up"}})).unwrap();
+        let set_up: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "values": {"": "Ready"}})).unwrap();
         s.metrics.put(Metric::SecurityFingerprint, set_up);
         let mut rt = app(s, (1040.0, 1400.0));
         press(&mut rt, open);

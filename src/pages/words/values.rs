@@ -60,8 +60,6 @@ pub fn write(metric: Metric, value: &Value) -> String {
         (Metric::InputSensitivity, Value::Number(v)) => {
             format!("{:.2}", (v * 100.0).round() / 100.0 + 0.0)
         }
-        // "Set up" is what the button beside "Not set up" says.
-        (Metric::SecurityFingerprint | Metric::SecurityKey, Value::Text(text)) if text == "Set up" => "Ready".into(),
         (Metric::AccountsPicture, Value::Text(path)) => crate::paths::short(path),
         (_, Value::Text(path)) if is_folder(metric) => crate::paths::short(path),
         (Metric::SystemChannel, Value::Text(name)) => channel(name).0,

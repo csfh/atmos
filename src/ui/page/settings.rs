@@ -91,7 +91,7 @@ pub(super) fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
 pub(super) fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'static [(While, Run)]) -> El {
     let (s, p, key) = (u.s, u.p, metric.name());
     let now = s.metrics.get(metric);
-    let mut offered = pages::offered(runs, now).peekable();
+    let mut offered = pages::offered(metric, runs, now).peekable();
     if u.reading(metric) || offered.peek().is_none() && s.metrics.value(metric).is_none() {
         return setting(u, metric, label, hint);
     }

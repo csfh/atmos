@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "194a8868513e";
+pub const CATALOGUE: &str = "ce2eb2733859";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -1901,6 +1901,21 @@ impl Metric {
             Metric::WindowsCorners => Some(&["theme", "sharp", "rounded"]),
             Metric::WindowsLayout => Some(&["dwindle", "scrolling", "floating"]),
             Metric::WindowsTransparency => Some(&["opaque", "transparent", "glassy"]),
+            _ => None,
+        }
+    }
+
+    /// What a text says where there is none of it, or where it is off.
+    pub fn without(self) -> Option<&'static str> {
+        match self {
+            Metric::DisksTrash => Some("Empty"),
+            Metric::IdleScreensaverText => Some("Omarchy logo"),
+            Metric::PowerHibernationSpace => Some("None"),
+            Metric::SecurityFingerprint => Some("Not set up"),
+            Metric::SecurityKey => Some("Not set up"),
+            Metric::SecurityPasswordlessStart => Some("Off"),
+            Metric::SystemClock => Some("Not synchronized"),
+            Metric::SystemRestartNeeded => Some("No"),
             _ => None,
         }
     }

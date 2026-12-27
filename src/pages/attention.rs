@@ -16,12 +16,10 @@ pub fn troubles_on(s: &AppState, hub: Hub) -> usize {
     if hub == Hub::Sentinel { troubles(s) } else { 0 }
 }
 
-/// What `system.restart_needed` says instead of a reason.
-pub(super) const NO_RESTART: &str = "No";
-
 /// Whether the machine should be restarted, once that is known.
 pub fn restart_due(s: &AppState) -> Option<bool> {
-    s.metrics.text(Metric::SystemRestartNeeded).map(|why| why != NO_RESTART)
+    let metric = Metric::SystemRestartNeeded;
+    s.metrics.value(metric).map(|why| !metric.is_without(why))
 }
 
 /// The problems that somebody ignores, or that nobody does. What can't be read on the open page is told there, and is

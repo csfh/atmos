@@ -153,10 +153,11 @@ fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: &Sear
     let clear = move |s: &mut AppState| s.empty_field(&clear);
     let focused = edit.is_some_and(|edit| edit.focused);
     let next = s.long.looked_at.borrow().as_deref() == Some(key);
-    let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
+    let keys = pages::Shortcut::SearchList.keys();
+    let input = if next { input.shortcut_hint(keys.replace(' ', "")) } else { input };
     let mut find = find_box(p, &format!("{}-box", safe(key)), edit, input, count, clear.clone());
     if next && !focused && s.typed(key).is_empty() {
-        let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
+        let caps = keys.split(" + ").map(|key| key_cap(p, key, "").key(key));
         find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
     }
     let find = editing.menu(u, edit, find);

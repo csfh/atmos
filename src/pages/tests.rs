@@ -57,6 +57,16 @@ fn a_button_stands_above_its_list() {
     }
 }
 
+/// A button that is there while there is some of a thing needs atmosd to tell when there is none.
+#[test]
+fn a_button_goes_by_what_atmosd_tells() {
+    for item in Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items) {
+        let Item::With(metric, _, _, runs) = item else { continue };
+        let asks = runs.iter().any(|(when, _)| matches!(when, While::With | While::Without));
+        assert!(!asks || metric.without().is_some(), "{}", metric.name());
+    }
+}
+
 /// What atmosd offers but no page has would be work for nobody.
 #[test]
 fn everything_atmosd_offers_is_on_a_page() {

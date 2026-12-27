@@ -45,9 +45,9 @@ func TestPasswordlessStart(t *testing.T) {
 		state, want string
 		image       bool
 	}{
-		{"", "Off", false}, {"", "Off", true}, {"MODE=always\nREMAINING=0\n", "Off", false},
+		{"", "", false}, {"", "", true}, {"MODE=always\nREMAINING=0\n", "", false},
 		{"MODE=always\nREMAINING=0\n", "Always", true}, {"MODE=count\nREMAINING=1\n", "Next start", true},
-		{"MODE=count\nREMAINING=3\nKEY_SLOT=1\n", "Next 3 starts", true}, {"MODE=count\nREMAINING=\n", "Off", true},
+		{"MODE=count\nREMAINING=3\nKEY_SLOT=1\n", "Next 3 starts", true}, {"MODE=count\nREMAINING=\n", "", true},
 	} {
 		root := t.TempDir()
 		for file, text := range map[string]string{unlocksState: c.state, unlocksImage: "#"} {

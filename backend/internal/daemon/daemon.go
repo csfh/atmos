@@ -127,7 +127,7 @@ func (d *Daemon) Run(ctx context.Context, socket string) (err error) {
 	defer stop(nil)
 	context.AfterFunc(ctx, func() { ln.Close() })
 	d.sessions, d.stop = map[*session]struct{}{}, stop
-	d.windows.open, d.windows.calls = map[string]*session{}, map[string]chan struct{}{}
+	d.windows.open, d.windows.calls = map[string]*session{}, map[string]call{}
 	running.Go(func() { d.engine.Run(ctx) })
 	running.Go(func() { d.keepHistory(ctx) })
 	if d.Root == "" {

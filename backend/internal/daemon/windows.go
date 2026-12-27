@@ -23,35 +23,36 @@ type windows struct {
 	mu   sync.Mutex
 	open map[string]*session
 	// calls are those that a window hasn't come for yet.
-	calls map[string]chan struct{}
+	calls map[string]call
 	last  int
 }
 
-// call has the open window come with what it is wanted for, and says whether it did. If not, or if nothing is wanted,
-// s takes its place.
-func (w *windows) call(s *session, of string, wanted any) bool {
-	id, came := w.want(s, of, wanted)
-	if came == nil {
-		return false
-	}
-	select {
-	case <-came:
-	case <-time.After(patience):
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	// It can have come just as the time was over.
-	_, missed := w.calls[id]
-	if missed {
-		delete(w.calls, id)
-		w.open[of] = s
-	}
-	return !missed
+type call struct {
+	to *session
+	// came gets whether the window came, once that is known. It has room for it, so nobody waits to say so.
+	came chan bool
 }
 
-// want tells the open window what it is wanted for. The channel is closed once it has come. Without one there is nothing
-// to wait for, and s is the open window.
-func (w *windows) want(s *session, of string, wanted any) (string, chan struct{}) {
+// call has the open window come with what it is wanted for, and says whether it did. If there is none that does, or if
+// nothing is wanted, s is the open window. Another may have opened while one was waited for, and is asked next.
+func (w *windows) call(s *session, of string, wanted any) bool {
+	for {
+		id, came := w.want(s, of, wanted)
+		if came == nil {
+			return false
+		}
+		late := time.AfterFunc(patience, func() { w.giveUp(id, of) })
+		shown := <-came
+		late.Stop()
+		if shown {
+			return true
+		}
+	}
+}
+
+// want tells the open window what it is wanted for. The channel gets whether it came. Without one there is nothing to
+// wait for, and s is the open window.
+func (w *windows) want(s *session, of string, wanted any) (string, chan bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	there := w.open[of]
@@ -60,31 +61,53 @@ func (w *windows) want(s *session, of string, wanted any) (string, chan struct{}
 		return "", nil
 	}
 	w.last++
-	id, came := strconv.Itoa(w.last), make(chan struct{})
-	w.calls[id] = came
+	id, came := strconv.Itoa(w.last), make(chan bool, 1)
+	w.calls[id] = call{there, came}
 	there.send(protocol.Event{Event: "called", Result: map[string]any{"call": id, "wanted": wanted}})
 	return id, came
+}
+
+// giveUp ends the wait for a window that hangs, which is no longer the open one. It can have come just now.
+func (w *windows) giveUp(id, of string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if call, ok := w.calls[id]; ok {
+		if w.open[of] == call.to {
+			delete(w.open, of)
+		}
+		w.end(id, false)
+	}
 }
 
 // came notes that a window is there for a call.
 func (w *windows) came(id string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	came, ok := w.calls[id]
-	if !ok {
+	if _, ok := w.calls[id]; !ok {
 		return errors.New("nobody waits for that any more")
 	}
-	delete(w.calls, id)
-	close(came)
+	w.end(id, true)
 	return nil
 }
 
+// end tells whoever waits for a call how it went. The caller holds mu.
+func (w *windows) end(id string, came bool) {
+	w.calls[id].came <- came
+	delete(w.calls, id)
+}
+
+// forget notes that a window is gone, which nobody needs to wait for then.
 func (w *windows) forget(s *session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for of, open := range w.open {
 		if open == s {
 			delete(w.open, of)
+		}
+	}
+	for id, call := range w.calls {
+		if call.to == s {
+			w.end(id, false)
 		}
 	}
 }

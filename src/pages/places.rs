@@ -142,6 +142,14 @@ pub fn is_row(hub: Hub, key: &str) -> bool {
 }
 
 impl Found {
+    /// The name of the metric or the action that it is about. The key of a list or a chart says first that it is one,
+    /// and that of a row within a list says last which.
+    pub fn about(&self) -> Option<&str> {
+        let key = self.key.as_deref()?;
+        let named = ["list ", "chart "].iter().find_map(|kind| key.strip_prefix(kind)).unwrap_or(key);
+        named.split(' ').next()
+    }
+
     /// A page itself.
     pub fn page(hub: Hub) -> Found {
         Found { hub, key: None, label: hub.label(), section: "", thing: None }

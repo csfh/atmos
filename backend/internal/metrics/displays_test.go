@@ -139,10 +139,12 @@ func TestARateAloneIsToldAsOne(t *testing.T) {
 	}
 }
 
-func TestDisplaysThatStandAsBeforeMovedAlong(t *testing.T) {
+func TestDisplaysThatStandAsBeforeHaveOtherPositions(t *testing.T) {
 	const left, above = "Dell left of LG", "Dell above LG"
-	for words, want := range map[metric.Words]string{{Was: left, Now: left}: left + ", moved along", {Was: above, Now: left}: left, {}: ""} {
-		if got := movedAlong("", "", words); got.Now != want || got.Was != words.Was {
+	for words, what := range map[metric.Words]string{{Was: left, Now: left}: "Positions", {Was: above, Now: left}: "", {}: ""} {
+		want := words
+		want.What = what
+		if got := onlyPlaces("", "", words); got != want {
 			t.Errorf("%+v: %+v", words, got)
 		}
 	}

@@ -99,6 +99,10 @@ fn a_new_arrangement_is_told_in_words() {
         assert!(all.iter().any(|t| t == "Keep the new arrangement?"), "{all:?}");
         let change = all.iter().find(|t| t.contains(" → ")).expect("it says what changes");
         assert!(change.contains(" left of ") && !change.contains("1440x0"), "{change}");
+        // Who hears it is told the same, and no arrow.
+        let heard = change.replace(" → ", " to ");
+        let bar = rt.elements().into_iter().find(|e| e.role == "alert").and_then(|e| e.label).expect("no question");
+        assert!(bar.contains(&heard) && !bar.contains('→'), "{bar}");
     }
 }
 

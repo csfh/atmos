@@ -58,16 +58,29 @@ impl Told {
 
     /// From what to what it went, if that can be said.
     pub fn change(&self) -> Option<String> {
+        self.went(" → ")
+    }
+
+    fn went(&self, to: &str) -> Option<String> {
         let show = |value: &str| if value.is_empty() { "Not set".into() } else { value.to_string() };
         match (&self.was, &self.now) {
-            (Some(was), Some(now)) => Some(format!("{} → {}", show(was), show(now))),
+            (Some(was), Some(now)) => Some(format!("{}{to}{}", show(was), show(now))),
             (_, now) => now.as_deref().map(show),
         }
     }
 
     /// The same, and of what.
     pub fn detail(&self) -> String {
-        match self.change() {
+        self.with_of(self.change())
+    }
+
+    /// [`Told::detail`] for who hears it, and no arrow.
+    pub fn spoken(&self) -> String {
+        self.with_of(self.went(" to "))
+    }
+
+    fn with_of(&self, change: Option<String>) -> String {
+        match change {
             Some(change) if !self.of.is_empty() => format!("{}: {change}", self.of),
             change => change.unwrap_or_else(|| self.of.clone()),
         }
@@ -120,6 +133,10 @@ pub fn told(s: &AppState, change: Change) -> Told {
     };
     if let Some((_, what)) = of_atmos(change.name) {
         told.what = what.into();
+    }
+    // Where both are called the same, one says it.
+    if told.was == told.now {
+        told.was = None;
     }
     if let Some(settings) = change.settings {
         let count = settings.len();

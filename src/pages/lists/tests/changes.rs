@@ -160,6 +160,25 @@ fn all_that_atmosd_remembers_has_a_name() {
     assert!(remembered > 40, "{remembered}");
 }
 
+/// A new arrangement is told in words, while the same displays are there. If they stand as before, both ends are called
+/// the same, which is said once.
+#[test]
+fn an_arrangement_is_told_in_words() {
+    let left = "Dell left of Built-in display";
+    let arranged = |id: usize, was: &str| {
+        called(row(id, "displays.arrange", "", "DP-1=0x0 eDP-1=2000x0", "DP-1=0x9 eDP-1=2000x0"), was, left)
+    };
+    let mut moved = arranged(2, left);
+    moved["what"] = json!("Positions");
+    let all = changes(&listed(vec![arranged(1, "Built-in display above Dell"), moved]));
+    let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), &*e.detail)).collect();
+    let want = [
+        ("Displays: Arrangement", "Built-in display above Dell → Dell left of Built-in display"),
+        ("Displays: Positions", left),
+    ];
+    assert_eq!(said, want);
+}
+
 /// What an undone change leaves behind is told by what it is now.
 #[test]
 fn what_was_turned_is_told() {

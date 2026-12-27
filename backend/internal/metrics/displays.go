@@ -164,7 +164,7 @@ func init() {
 	})
 	// One could end up where the pointer can't follow, so this goes back by itself as well.
 	Offer(Action{
-		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Table: "displays.connected", Between: movedAlong,
+		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Table: "displays.connected", Between: onlyPlaces,
 		Run: func(h *Host, a Args) (string, error) {
 			return "", place(h, a.Text("layout"))
 		},
@@ -188,10 +188,10 @@ func onlyRate(was, now string, words Words) Words {
 	return Words{What: "Refresh rate", Was: from + " Hz", Now: to + " Hz"}
 }
 
-// movedAlong is what to say of a layout in which the displays stand as before, and only their places are others.
-func movedAlong(_, _ string, words Words) Words {
+// onlyPlaces is what to say of a layout in which the displays stand as before, and only their places are others.
+func onlyPlaces(_, _ string, words Words) Words {
 	if words.Now != "" && words.Was == words.Now {
-		words.Now += ", moved along"
+		words.What = "Positions"
 	}
 	return words
 }

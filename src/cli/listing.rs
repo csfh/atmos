@@ -16,10 +16,11 @@ pub(super) fn list(asked: &str) -> Result<(), String> {
     if all.iter().flatten().any(|one| name(one).starts_with(asked)) {
         all.iter_mut().for_each(|all| all.retain(|one| name(one).starts_with(asked)));
     } else {
-        let found: Vec<_> = finding(asked).into_iter().filter_map(|found| found.key).collect();
-        // A list or a chart has the name of what it shows after that word.
-        let named = |name: &str| found.iter().any(|key| key.split(' ').next_back() == Some(name));
-        all.iter_mut().for_each(|all| all.retain(|one| named(name(one))));
+        let found = finding(asked);
+        let is_found = |name: &str| found.iter().any(|found| found.about() == Some(name));
+        // What is in a table is changed by actions.
+        let of_found = |one: &Json| one["table"].as_str().is_some_and(is_found);
+        all.iter_mut().for_each(|all| all.retain(|one| is_found(name(one)) || of_found(one)));
     }
     let [metrics, actions] = all;
     if metrics.is_empty() && actions.is_empty() {

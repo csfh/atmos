@@ -24,9 +24,13 @@ fn the_command_line_does_what_the_window_does() {
     assert!(has(&all, "audio.output see `atmos list audio.output`") && !atmos("list audio.output").contains("see `"));
     assert!(refused("list nothing.like").contains("nothing.like"));
     // By what it is called, as in the window.
-    for (words, line) in [("timer", "notifications.add_reminder"), ("night light", "displays.night_light on or off")] {
+    for (words, line) in [
+        ("timer", "notifications.add_reminder time=TEXT [message=TEXT]"),
+        ("night light", "displays.night_light on or off"),
+        ("refresh rate", "displays.set_mode display=TEXT mode=TEXT"),
+    ] {
         let found = atmos(&format!("list {words}"));
-        assert!(found.contains(line.split(' ').next().unwrap()) && !found.contains("cpu.usage"), "{words}: {found}");
+        assert!(has(&found, line) && !has(&found, "cpu.usage"), "{words}: {found}");
     }
 
     // What was recorded of a reading. Not all is.

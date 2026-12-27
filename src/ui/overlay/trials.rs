@@ -52,21 +52,24 @@ fn ask_to_keep(u: &Ui, trial: &AtmosChangesRow, now_ms: f64, first: bool) -> El 
     let left = ((trial.until.unwrap_or_default() - now_ms) / 1000.0).ceil().clamp(0.0, 60.0);
     // Which of several displays it is, and how it was.
     let told = pages::told(u.s, trial.into());
-    let change = told.detail();
     let own = Action::from_name(&trial.name).is_some_and(Action::sets_a_control);
-    let (what, change) = match Metric::from_name(&trial.name) {
-        Some(Metric::InputLeftHanded) => ("Keep the mouse buttons like this?".into(), change),
-        Some(Metric::FilmDirectScanout) => ("Keep the new way to fill the screen?".into(), change),
-        _ if own => ("Keep the new display setting?".into(), format!("{} · {change}", told.what)),
-        _ => (format!("Keep the new {}?", told.what.to_lowercase()), change),
+    let what = match Metric::from_name(&trial.name) {
+        Some(Metric::InputLeftHanded) => "Keep the mouse buttons like this?".into(),
+        Some(Metric::FilmDirectScanout) => "Keep the new way to fill the screen?".into(),
+        _ if own => "Keep the new display setting?".into(),
+        _ => format!("Keep the new {}?", told.what.to_lowercase()),
     };
+    let [change, heard] = [told.detail(), told.spoken()].map(|change| match own {
+        true => format!("{} · {change}", told.what),
+        false => change,
+    });
     let work = u.s.metrics.turning(&trial.id);
     // The bar is there until atmosd says that the change is settled.
     let open = u.s.metrics.can_turn(trial);
     // Told in one piece, and without the seconds, or it would be told again with each of them.
     let change = (!change.is_empty()).then_some(change);
-    let said = change.as_ref().map_or(String::new(), |change| format!(" {}.", change.replace(" → ", " to ")));
-    let about = change.as_ref().unwrap_or(&told.what).replace(" → ", " to ");
+    let said = if heard.is_empty() { heard.clone() } else { format!(" {heard}.") };
+    let about = if heard.is_empty() { told.what } else { heard };
     let mut told = format!("{what}{said} It is undone automatically unless you keep it.");
     if let Some(Work::Failed(reason, _)) = work {
         told = format!("{}. {told}", bare(&sentence(reason)).trim_end_matches('.'));

@@ -43,7 +43,6 @@
 == list apps.installed
 - Docker
   title: Docker
-  is: docks
   mark: app 
   switch: Starts at login false -> apps.set_startup id=Docker on=true [apps.set_startup Docker] / apps.set_startup id=Docker on=false [apps.set_startup Docker]
   button: Open -> apps.open id=Docker [apps.open Docker]
@@ -52,12 +51,12 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | 
     field: command | Command |  long
+  aside: Add to the dock -> dock.pin id=Docker [dock.pin Docker]
   aside: Uninstall -> apps.uninstall id=Docker [apps.uninstall Docker] danger
     asks: Uninstall Docker? | This removes the app's launcher. The program it opens stays installed.
 - firefox
   title: Firefox
   detail: Browse the web
-  is: docks
   mark: app /usr/share/icons/hicolor/64x64/apps/atmos-test-browser.png
   switch: Starts at login false -> apps.set_startup id=firefox on=true [apps.set_startup firefox] / apps.set_startup id=firefox on=false [apps.set_startup firefox]
   button: Open -> apps.open id=firefox [apps.open firefox]
@@ -66,11 +65,11 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | 
     field: command | Command |  long
+  aside: Add to the dock -> dock.pin id=firefox [dock.pin firefox]
   aside: Uninstall -> apps.uninstall id=firefox [apps.uninstall firefox] danger
     asks: Uninstall Firefox? | Opens a terminal window that asks for your password. It shows what else is removed before you confirm.
 - Mail
   title: Mail
-  is: docks
   mark: app 
   switch: Starts at login false -> apps.set_startup id=Mail on=true [apps.set_startup Mail] / apps.set_startup id=Mail on=false [apps.set_startup Mail]
   button: Open -> apps.open id=Mail [apps.open Mail]
@@ -79,11 +78,11 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | 
     field: command | Command |  long
+  aside: Add to the dock -> dock.pin id=Mail [dock.pin Mail]
   aside: Uninstall -> apps.uninstall id=Mail [apps.uninstall Mail] danger
     asks: Uninstall Mail? | This removes the web app from this machine. Your account and data on the website stay.
 - notes
   title: Notes
-  is: docks
   mark: app 
   switch: Starts at login true -> apps.set_startup id=notes on=false [apps.set_startup notes] / apps.set_startup id=notes on=true [apps.set_startup notes]
   button: Open -> apps.open id=notes [apps.open notes]
@@ -92,11 +91,11 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | 
     field: command | Command |  long
+  aside: Add to the dock -> dock.pin id=notes [dock.pin notes]
   aside: Remove launcher -> apps.uninstall id=notes [apps.uninstall notes] danger
     asks: Remove the launcher of Notes? | Moves the launcher to the trash, so that the app is no longer listed. Nothing else is removed.
 - org.x.Paint
   title: Paint
-  is: docks
   mark: app 
   switch: Starts at login false -> apps.set_startup id=org.x.Paint on=true [apps.set_startup org.x.Paint] / apps.set_startup id=org.x.Paint on=false [apps.set_startup org.x.Paint]
   button: Open -> apps.open id=org.x.Paint [apps.open org.x.Paint]
@@ -105,6 +104,7 @@
     field: keys | Keys | Super + Shift + R
     field: name | Name | 
     field: command | Command |  long
+  aside: Remove from the dock -> dock.unpin id=org.x.Paint [dock.unpin org.x.Paint]
   aside: Uninstall -> apps.uninstall id=org.x.Paint [apps.uninstall org.x.Paint] danger
     asks: Uninstall Paint? | Opens a terminal window that shows what is removed before you confirm. The app's own data stays in your home folder.
 == list apps.startup

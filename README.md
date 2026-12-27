@@ -80,11 +80,12 @@ read and written, and how long it is kept. The Rust side of that list is generat
 | `src/metrics` | the readings the window has, and its connection to `atmosd` |
 | `src/cli` | the commands of `atmos` |
 | `tests/ui` | tests that drive the window, by topic |
+| `tests/command` | tests that run the `atmos` command, and make every change and read everything by socket, MCP and command |
 | `backend/internal/metrics` | every metric and action, in a file per subject |
 | `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
 
-To add a setting, register it in `backend/internal/metrics`, run `just build`, and put it on a page in
-`src/pages/hubs`.
+To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, run
+`just build`, and put it on a page in `src/pages/hubs`.
 
 ## Build
 

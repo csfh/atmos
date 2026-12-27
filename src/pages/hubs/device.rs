@@ -44,7 +44,7 @@ page! { SOUND
 
 page! { FILM
     "Color and motion" [
-        Item::Note("A new color, depth, refresh rate, or profile is undone after 15 seconds unless you keep it, in case the screen goes dark."),
+        Item::Note("A new color, depth, refresh rate, or profile is undone by itself unless you keep it, in case the screen goes dark."),
         list(&[M::FilmDisplays], lists::film_displays, "No display was found").item(),
     ]
     "Full-screen videos and games" [

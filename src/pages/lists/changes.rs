@@ -121,23 +121,9 @@ pub fn told(s: &AppState, change: Change) -> Told {
     if let Some((_, what)) = of_atmos(change.name) {
         told.what = what.into();
     }
-    match Action::from_name(change.name) {
-        // They stand as before, and only the places are others.
-        Some(Action::DisplaysArrange) if told.was == told.now => {
-            (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
-        }
-        // The menus have the size and the rate each by itself. Which it is shows only here: atmosd makes one change of
-        // several that follow each other at once.
-        Some(Action::DisplaysSetMode) => {
-            let [was, now] = [change.was, change.now].map(|mode| mode?.split_once('@'));
-            if let (Some((was, before)), Some((now, after))) = (was, now)
-                && was == now
-            {
-                (told.what, told.was, told.now) =
-                    ("Refresh rate".into(), Some(format!("{before} Hz")), Some(format!("{after} Hz")));
-            }
-        }
-        _ => {}
+    // The displays stand as before, and only their places are others.
+    if Action::from_name(change.name) == Some(Action::DisplaysArrange) && told.was == told.now {
+        (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
     }
     if let Some(settings) = change.settings {
         let count = settings.len();

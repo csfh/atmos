@@ -90,9 +90,9 @@ func init() {
 	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modeNames, func(name string) string {
 		size, rate, _ := strings.Cut(name, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
-	})
-	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" })
-	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, func(monitor) []string { return rotations }, turnName)
+	}, onlyRate)
+	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" }, nil)
+	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, func(monitor) []string { return rotations }, turnName, nil)
 	Offer(Action{Name: "displays.identify", Run: identify})
 }
 
@@ -178,9 +178,19 @@ func init() {
 	})
 }
 
+// onlyRate is what to say of a change of the mode that left the size as it was.
+func onlyRate(was, now string) (what, before, after string) {
+	size, from, _ := strings.Cut(was, "@")
+	other, to, _ := strings.Cut(now, "@")
+	if size != other {
+		return "", "", ""
+	}
+	return "Refresh rate", from + " Hz", to + " Hz"
+}
+
 // setDisplay offers the action that sets one thing of a display with one of Omarchy's commands. A bad mode or scale can
 // leave nothing to click on, so what these do goes back by itself.
-func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string) {
+func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string, between func(was, now string) (string, string, string)) {
 	change := func(h *Host, a Args, to string) error {
 		if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil {
 			return err
@@ -193,7 +203,7 @@ func setDisplay(name, takes, command string, now func(monitor) string, offered f
 		return nil
 	}
 	Offer(Action{
-		Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected",
+		Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected", Between: between,
 		Run: func(h *Host, a Args) (string, error) {
 			m, err := connected(h, a.Text("display"))
 			if err != nil {

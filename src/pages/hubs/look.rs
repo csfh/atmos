@@ -49,7 +49,7 @@ page! { DISPLAYS
         Item::Draw(Drawing::Arrangement, &[]),
         list(&[M::DisplaysConnected, M::DisplaysLight], lists::displays, "No display was found").item(),
         run(Action::DisplaysIdentify, "Identify displays", "Shows each display's name on it.", "Identify").item(),
-        Item::Note("Changes are undone after 15 seconds unless you keep them, in case the screen goes dark."),
+        Item::Note("Changes are undone by themselves unless you keep them, in case the screen goes dark."),
     ]
     "Brightness and night light" [
         set(M::DisplaysBrightness, "Brightness", ""),

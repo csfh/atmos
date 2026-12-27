@@ -31,7 +31,8 @@ Atmos, preferences for Omarchy
 
 Everything on the pages can be read and changed here, too:
 
-  atmos list [PREFIX]      what there is to read, set and run, such as all of sound with audio
+  atmos list [WORDS...]    what there is to read, set and run: all of it, what begins with audio,
+                           or what the search of the window finds for night light
   atmos get [NAME...]      print live readings, all of them if none is named
   atmos history NAME [HOURS]
                            how a reading went, over the last 24 hours if none are given
@@ -88,8 +89,7 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["reset", "--yes"] => reset::run(true),
         ["mcp"] => mcp(),
         ["service", ref words @ ..] if let Some(command) = service::command(words) => command(),
-        ["list"] => listing::list(""),
-        ["list", prefix] => listing::list(prefix),
+        ["list", ref words @ ..] => listing::list(&words.join(" ")),
         ["get", ref names @ ..] => get(names),
         ["history", name] => history::show(name, None),
         ["history", name, hours] => history::show(name, Some(hours)),

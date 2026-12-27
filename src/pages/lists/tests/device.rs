@@ -110,10 +110,10 @@ fn many_equal_memory_modules_are_one_row() {
     assert!(said(&[]).is_empty());
 }
 
-/// The menus have the size and the rate of a display each by itself, and so has the list of changes.
+/// The menus have the size and the rate of a display each by itself.
 #[test]
 fn a_size_is_chosen_apart_from_its_rate() {
-    let mut s = machine();
+    let s = machine();
     let picks = displays(&s).remove(0).picks;
     let labels = |i: usize| picks[i].options.iter().map(|option| &*option.label).collect::<Vec<_>>();
     assert_eq!([0, 1, 2, 3].map(|i| picks[i].label), ["Resolution", "Refresh rate", "Scale", "Rotation"]);
@@ -122,12 +122,6 @@ fn a_size_is_chosen_apart_from_its_rate() {
     assert!(picks.iter().all(|pick| pick.options.iter().any(|option| option.value == pick.now)));
     let call = (picks[0].choose)("1920x1080@60").request()["value"].clone();
     assert_eq!(call, json!({"display": "eDP-1", "mode": "1920x1080@60"}));
-
-    let row = |id: &str, was: &str, now: &str| json!({"id": id, "name": "displays.set_mode", "of": "Dell", "was": was, "now": now, "at": 1e12});
-    let rows = json!([row("2", "1920x1080@144", "1920x1080@60"), row("1", "3840x2160@60", "1920x1080@60"),]);
-    s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
-    let titles: Vec<_> = changes(&s).into_iter().map(|e| e.title).collect();
-    assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
 }
 
 /// A driver that has a version of its own tells it. Those of the kernel have none.

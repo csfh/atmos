@@ -3,23 +3,33 @@
 use serde_json::{Value as Json, json};
 
 use super::Atmosd;
+use crate::pages::finding;
 
-pub(super) fn list(prefix: &str) -> Result<(), String> {
+/// What begins with `asked`, or else what the search in the window finds for it.
+pub(super) fn list(asked: &str) -> Result<(), String> {
     let mut atmosd = Atmosd::running()?;
     let mut all = atmosd.ask(json!({"op": "metrics.list"}))?;
-    let mut those = |of: &str| -> Vec<Json> {
-        let Json::Array(all) = all[of].take() else { return Vec::new() };
-        all.into_iter().filter(|one| one["name"].as_str().is_some_and(|name| name.starts_with(prefix))).collect()
-    };
-    let (metrics, actions) = (those("metrics"), those("actions"));
+    let mut all = ["metrics", "actions"].map(|of| match all[of].take() {
+        Json::Array(all) => all,
+        _ => Vec::new(),
+    });
+    if all.iter().flatten().any(|one| name(one).starts_with(asked)) {
+        all.iter_mut().for_each(|all| all.retain(|one| name(one).starts_with(asked)));
+    } else {
+        let found: Vec<_> = finding(asked).into_iter().filter_map(|found| found.key).collect();
+        // A list or a chart has the name of what it shows after that word.
+        let named = |name: &str| found.iter().any(|key| key.split(' ').next_back() == Some(name));
+        all.iter_mut().for_each(|all| all.retain(|one| named(name(one))));
+    }
+    let [metrics, actions] = all;
     if metrics.is_empty() && actions.is_empty() {
-        return Err(format!("nothing begins with {prefix}"));
+        return Err(format!("nothing begins with {asked}, and a search finds nothing either"));
     }
     let (settings, readings): (Vec<_>, Vec<_>) = metrics.into_iter().partition(|metric| metric["writable"] == true);
     let mut lines = Vec::new();
     for setting in &settings {
         // What a menu offers on this machine is only known by looking, which takes a moment.
-        let found = setting["kind"] == "choice" && setting["options"].is_null() && !prefix.is_empty();
+        let found = setting["kind"] == "choice" && setting["options"].is_null() && !asked.is_empty();
         let offered = if found { atmosd.offered(name(setting))? } else { Vec::new() };
         lines.push(format!("  {:<34} {}", name(setting), holds(setting, &offered)));
     }

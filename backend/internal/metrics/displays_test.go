@@ -129,6 +129,15 @@ func TestSizesAndRatesAreChosenApart(t *testing.T) {
 	}
 }
 
+func TestARateAloneIsToldAsOne(t *testing.T) {
+	if what, was, now := onlyRate("3840x2160@59.94", "3840x2160@120"); what != "Refresh rate" || was != "59.94 Hz" || now != "120 Hz" {
+		t.Errorf("%s: %s to %s", what, was, now)
+	}
+	if what, _, _ := onlyRate("3840x2160@60", "1920x1080@120"); what != "" {
+		t.Errorf("a new size is told as %s", what)
+	}
+}
+
 func TestAnArrangementIsToldInWords(t *testing.T) {
 	all := []monitor{
 		{Name: "DP-1", Make: "Dell", Width: 2000, Height: 1000, Scale: 1},

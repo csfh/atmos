@@ -83,6 +83,8 @@ fn of_called(mut row: Json, of: &str, what: Option<&str>) -> Json {
 
 #[test]
 fn changes_are_told_in_the_words_of_the_pages() {
+    let rate = called(row(9, "displays.set_mode", "Dell", "3840x2160@60", "3840x2160@30"), "60 Hz", "30 Hz");
+    let rate = of_called(rate, "Dell", Some("Refresh rate"));
     let s = listed(vec![
         row(1, "audio.volume", "", "40", "55"),
         row(2, "idle.lock", "", "600", "300"),
@@ -99,7 +101,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
             "3840 × 2160 at 60 Hz",
             "1920 × 1080 at 60 Hz",
         ),
-        row(9, "displays.set_mode", "Dell", "3840x2160@60", "3840x2160@30"),
+        rate,
         called(row(10, "displays.set_rotation", "Dell", "0", "90"), "None", "90°"),
         of_called(row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"), "a", None),
         row(12, "gone.setting", "", "1", "2"),

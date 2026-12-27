@@ -23,8 +23,8 @@ const (
 	ignored        = "diagnostics.ignored"
 
 	usualSpan = "day"
-	// windowFile is where an older window kept them, and nobody else could tell.
-	windowFile = ".config/atmos/window.json"
+	// formerWindowFile is where an older window kept them, and nobody else could tell.
+	formerWindowFile = ".config/atmos/window.json"
 )
 
 var (
@@ -79,7 +79,7 @@ func init() {
 // TakeOver makes settings of what an older window kept in a file of its own, and removes that. One that can't be
 // read stays.
 func TakeOver(h *Host) error {
-	file := h.Home(windowFile)
+	file := h.Home(formerWindowFile)
 	text, err := h.Text(file)
 	if err != nil || text == "" {
 		return err

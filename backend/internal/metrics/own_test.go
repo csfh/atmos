@@ -11,7 +11,7 @@ func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 	h := NewHost(t.TempDir(), time.Now())
 	write := func(text string) {
 		t.Helper()
-		if err := h.Edit(h.Home(windowFile), func(string) (string, error) { return text, nil }); err != nil {
+		if err := h.Edit(h.Home(formerWindowFile), func(string) (string, error) { return text, nil }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -23,7 +23,7 @@ func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 		if got, err := h.Fresh().Text(h.Home(ownSettings)); err != nil || got != want {
 			t.Errorf("%v: %s", err, got)
 		}
-		if h.Fresh().Exists(h.Home(windowFile)) {
+		if h.Fresh().Exists(h.Home(formerWindowFile)) {
 			t.Error("the old file is still there")
 		}
 	}
@@ -44,7 +44,7 @@ func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 	takeOver(want) // it is there only once
 	// Whoever knows better can still get at it.
 	write(`not JSON`)
-	if err := TakeOver(h.Fresh()); err == nil || !h.Fresh().Exists(h.Home(windowFile)) {
+	if err := TakeOver(h.Fresh()); err == nil || !h.Fresh().Exists(h.Home(formerWindowFile)) {
 		t.Errorf("%v, and the file is gone", err)
 	}
 }

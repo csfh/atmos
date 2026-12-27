@@ -369,8 +369,13 @@ func (h *Host) Journal() ([]Row, error) {
 // row says what was changed.
 func (c *made) row() Row {
 	row := Row{"at": float64(c.At), "name": c.Name}
+	what, was, now := c.What, c.WasCalled, c.NowCalled
+	if between := actions[c.Name].Between; between != nil && c.Was != nil && c.Now != nil {
+		w, from, to := between(*c.Was, *c.Now)
+		what, was, now = cmp.Or(w, what), cmp.Or(from, was), cmp.Or(to, now)
+	}
 	for column, text := range map[string]string{
-		"of": c.Of, "of_called": c.OfCalled, "what": c.What, "item": c.Item, "was_called": c.WasCalled, "now_called": c.NowCalled,
+		"of": c.Of, "of_called": c.OfCalled, "what": what, "item": c.Item, "was_called": was, "now_called": now,
 	} {
 		if text != "" {
 			row[column] = text

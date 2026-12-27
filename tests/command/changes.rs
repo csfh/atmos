@@ -23,6 +23,11 @@ fn the_command_line_does_what_the_window_does() {
     // A menu of this machine is read only when it is asked about.
     assert!(has(&all, "audio.output see `atmos list audio.output`") && !atmos("list audio.output").contains("see `"));
     assert!(refused("list nothing.like").contains("nothing.like"));
+    // By what it is called, as in the window.
+    for (words, line) in [("timer", "notifications.add_reminder"), ("night light", "displays.night_light on or off")] {
+        let found = atmos(&format!("list {words}"));
+        assert!(found.contains(line.split(' ').next().unwrap()) && !found.contains("cpu.usage"), "{words}: {found}");
+    }
 
     // What was recorded of a reading. Not all is.
     let past = atmos("history cpu.usage 1");

@@ -88,10 +88,11 @@ impl Feed {
         self.table::<AtmosChangesRow>().into_iter().find(|change| change.next.as_deref() == Some(word))
     }
 
-    /// The changes that are undone unless somebody keeps them, the one with the least time left first.
+    /// The changes that are undone unless somebody keeps them, the one with the least time left first, and of two with
+    /// as much the older, as atmosd has it.
     pub fn trials(&self) -> Vec<AtmosChangesRow> {
-        let mut all = self.table::<AtmosChangesRow>();
-        all.retain(|change| change.until.is_some());
+        let latest_first = self.table::<AtmosChangesRow>().into_iter();
+        let mut all: Vec<_> = latest_first.rev().filter(|change| change.until.is_some()).collect();
         all.sort_by(|a, b| a.until.partial_cmp(&b.until).unwrap_or(std::cmp::Ordering::Equal));
         all
     }

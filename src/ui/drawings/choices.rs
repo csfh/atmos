@@ -85,6 +85,25 @@ fn asks_to_remove(own: String, name: String, after: String, call: Call) -> impl 
     }
 }
 
+/// Why a choice didn't take. It is over the picture, so that no card grows.
+fn failure(u: &Ui, key: &str, reason: &str) -> El {
+    let p = u.p;
+    let words = prose(p, reason).font(type_::HINT).color(p.danger).wrap_anywhere().max_lines(4);
+    let words = told_whole(u, words, &format!("{key} outcome"), &bare(reason), type_::HINT);
+    col()
+        .key("failed")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .px(space::S2)
+        .justify_center()
+        .radius(p.corner(radius::CONTROL))
+        .fill(p.t.card)
+        .border(p.hair, p.t.card_border)
+        .transition(Transition::opacity())
+        .child(words.live_region(rune::LiveRegion::Polite))
+}
+
 /// Something to choose by its looks. `work` is how it is going, and what to call that meanwhile.
 /// What was added can be removed: `removes` says what happens then, and does it. A right click offers the same.
 pub(super) fn choice_card(
@@ -118,33 +137,17 @@ pub(super) fn choice_card(
         // No card is higher for having one, and the cross stays near the corner.
         tipped(u, button.my(-5.0).mr(-2.0).pressed(ask), &own, "Remove", (Side::Top, TIP_DELAY))
     });
-    // Over the picture, so that no card grows.
     let failed = match work {
-        Some(Work::Failed(reason, _)) => Some(
-            col()
-                .key("failed")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .px(space::S2)
-                .justify_center()
-                .radius(p.corner(radius::CONTROL))
-                .fill(p.t.card)
-                .border(p.hair, p.t.card_border)
-                .transition(Transition::opacity())
-                .child(
-                    told_whole(
-                        u,
-                        prose(p, &sentence(reason)).font(type_::HINT).color(p.danger).wrap_anywhere().max_lines(4),
-                        &format!("{key} outcome"),
-                        &bare(&sentence(reason)),
-                        type_::HINT,
-                    )
-                    .live_region(rune::LiveRegion::Polite),
-                ),
-        ),
+        Some(Work::Failed(reason, _)) => Some(failure(u, key, &sentence(reason))),
         _ => None,
     };
+    let called = text(name)
+        .font(type_::LABEL)
+        .color(if on { p.t.text } else { p.t.text_secondary })
+        .group_color(p.t.text)
+        .grow(1.0)
+        .truncate()
+        .a11y_hidden();
     // Omarchy takes a moment, for a theme more than one.
     let busy = (work == Some(&Work::Busy)).then(|| kit::working(p, going, type_::CAPTION));
     let card = col()
@@ -184,19 +187,7 @@ pub(super) fn choice_card(
                 .pb(2.0)
                 .gap(space::S2)
                 .center_y()
-                .child(told_whole(
-                    u,
-                    text(name)
-                        .font(type_::LABEL)
-                        .color(if on { p.t.text } else { p.t.text_secondary })
-                        .group_color(p.t.text)
-                        .grow(1.0)
-                        .truncate()
-                        .a11y_hidden(),
-                    &format!("{key} name"),
-                    name,
-                    type_::LABEL,
-                ))
+                .child(told_whole(u, called, &format!("{key} name"), name, type_::LABEL))
                 .children(busy)
                 .children(extra),
         );

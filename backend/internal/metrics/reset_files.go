@@ -18,7 +18,7 @@ var (
 		oldEnvironment,
 	}
 	wholeFiles = []string{
-		".config/hypr/atmos_layout.lua", ownSettings, ".config/atmos/settings.json", windowFile, ".config/atmos/channel",
+		".config/hypr/atmos_layout.lua", ownSettings, ".config/atmos/settings.json", formerWindowFile, ".config/atmos/channel",
 		pipewireFile, desktopFile, omarchyState + "atmos-favorites.json", omarchyState + "atmos-presentation.json",
 		lensFile, // how each webcam was set, for when it is plugged in again
 	}

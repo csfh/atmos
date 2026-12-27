@@ -138,7 +138,7 @@ fn a_trial_pushes_the_page_without_covering_anything() {
 /// The bar asks about what was changed, with the names and the values that its menu has.
 #[test]
 fn a_trial_speaks_as_the_menu_does() {
-    let (long, slow) = (["1920x1080@60", "1920 × 1080 at 60 Hz"], ["1920x1080@50", "1920 × 1080 at 50 Hz"]);
+    let (long, slow) = (["1920x1080@60", "60 Hz"], ["1920x1080@50", "50 Hz"]);
     for (action, was, is, asks, told) in [
         ("rotation", ["0", "None"], ["90", "90°"], "Keep the new rotation?", "Dell: None → 90°"),
         ("rotation", ["90", "90°"], ["0", "None"], "Keep the new rotation?", "Dell: 90° → None"),
@@ -151,7 +151,8 @@ fn a_trial_speaks_as_the_menu_does() {
             &mut s,
             [json!({
                 "id": "1", "name": name, "of": "Dell", "item": "DP-2", "was": was[0], "now": is[0],
-                "was_called": was[1], "now_called": is[1], "until": now() + 9_500.0,
+                "what": (action == "mode").then_some("Refresh rate"), "was_called": was[1], "now_called": is[1],
+                "until": now() + 9_500.0,
             })],
         );
         let all = texts(&app(s, (1040.0, 720.0)));
@@ -268,7 +269,9 @@ fn the_keyboard_goes_on_when_a_bar_goes() {
             if name.starts_with("displays.") {
                 row["of"] = json!("Built-in display");
                 row["item"] = json!("eDP-1");
-                (row["was"], row["now"]) = (json!("2256x1504@60"), json!("2256x1504@48"));
+            }
+            if *name == "displays.set_mode" {
+                row["what"] = json!("Refresh rate");
             }
             row
         };

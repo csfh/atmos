@@ -281,6 +281,33 @@ func TestChangesThatFollowAtOnceAreOne(t *testing.T) {
 	}
 }
 
+// What changed can depend on both ends, which are those of all that followed each other at once.
+func TestAChangeIsToldByBothItsEnds(t *testing.T) {
+	all := &lamps{is: map[string]string{"Hall": "red dim"}}
+	all.offer(t, false)
+	b := actions["b.set"]
+	b.Between = func(was, now string) (what, wasCalled, nowCalled string) {
+		color, from, _ := strings.Cut(was, " ")
+		if other, to, _ := strings.Cut(now, " "); other == color {
+			return "Brightness", from, to
+		}
+		return "", "", ""
+	}
+	actions["b.set"] = b
+	e := running(t, nil)
+	paint := func(to, what, was, now string) {
+		t.Helper()
+		done, err := e.Do("b.set", map[string]any{"lamp": "Hall", "to": to})
+		if row := done.Change; err != nil || row.Text("what") != what || row.Text("was_called") != was || row.Text("now_called") != now {
+			t.Errorf("%s: %v, %v", to, row, err)
+		}
+	}
+	paint("blue dim", "", "", "")
+	paint("red bright", "Brightness", "dim", "bright")
+	apart(e)
+	paint("blue bright", "", "", "")
+}
+
 // A profile is one change, whatever is in it. A theme brings a wallpaper that nobody asked for.
 func TestManySettingsAreUndoneTogether(t *testing.T) {
 	theme, wall, other := &box{value: 5.0}, &box{value: 50.0}, &box{value: 5.0}

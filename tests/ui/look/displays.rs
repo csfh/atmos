@@ -230,7 +230,7 @@ fn one_display_has_nothing_to_identify() {
     let mut second = s.metrics.get(Metric::DisplaysConnected).clone();
     let rt = app(s, (1040.0, 1400.0));
     assert!(!has(&rt));
-    let (card, note) = (rect_of(&rt, "/card eDP-1"), rect_of(&rt, "note Changes are undone after"));
+    let (card, note) = (rect_of(&rt, "/card eDP-1"), rect_of(&rt, "note Changes are undone by th"));
     assert!(note[1] >= card[1] + card[3], "{note:?} is in {card:?}");
 
     // Until it is read, it is as it was the last time.

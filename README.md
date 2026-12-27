@@ -23,6 +23,7 @@ atmos                  # open the window
 atmos sound            # on a page; an open window goes there
 atmos search wifi      # with what the search finds
 atmos list audio       # what there is to read, set and run, here of sound
+atmos list night light # the same, by what it is called
 atmos get cpu.usage    # print a reading
 atmos history cpu.usage   # how it went over the last day
 atmos set idle.lock 600

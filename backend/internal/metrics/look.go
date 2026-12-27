@@ -31,7 +31,7 @@ var (
 func init() {
 	Register(Choice{
 		Name: "appearance.theme", On: themeFiles, Keep: NoHistory,
-		Find:  themes,
+		Find: themes, Called: titled,
 		Read:  func(h *Host) (string, error) { return stateLine(h, "current/theme.name") },
 		Write: func(h *Host, theme string) error { return slowly(h, "omarchy-theme-set", theme) },
 	})
@@ -75,7 +75,7 @@ func init() {
 	})
 	Register(Choice{
 		Name: "appearance.wallpaper", On: Every(polled), Keep: NoHistory,
-		Find:  wallpapers,
+		Find: wallpapers, Called: pictureName,
 		Read:  wallpaper,
 		Write: func(h *Host, file string) error { return slowly(h, "omarchy-theme-bg-set", file) },
 	})

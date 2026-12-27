@@ -72,11 +72,11 @@ func setHere(h *Host, variable string) (string, bool) {
 func setEnvironment(h *Host, name, value string) error {
 	switch {
 	case !variableName.MatchString(name):
-		return errors.New("a name can only contain letters, digits, and underscores")
+		return About("name", errors.New("a name can only contain letters, digits, and underscores"))
 	case slices.Contains(untouchable, name):
-		return fmt.Errorf("%s can't be changed here, because a wrong value could keep the desktop from starting", name)
+		return About("name", fmt.Errorf("%s can't be changed here, because a wrong value could keep the desktop from starting", name))
 	case strings.ContainsAny(value, "\n\r\x00"):
-		return errOneLine
+		return About("value", errOneLine)
 	}
 	return configure(h, "env."+name, "hl.env("+luaText(name)+", "+luaText(value)+")", func(*Host) bool { return true })
 }

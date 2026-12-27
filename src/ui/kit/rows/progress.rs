@@ -57,7 +57,7 @@ impl<'a> Progress<'a> {
     /// else the hint. Both stand beside the control, where the focus doesn't come.
     pub fn about(&self, hint: &str) -> String {
         match self.known {
-            Some(Work::Failed(reason)) => bare(&sentence(reason)),
+            Some(Work::Failed(reason, _)) => bare(&sentence(reason)),
             Some(Work::Partly(said)) => bare(said),
             Some(Work::Done(said)) if !said.is_empty() => bare(said),
             _ => bare(hint),
@@ -69,7 +69,7 @@ impl<'a> Progress<'a> {
     pub(super) fn below(&self) -> Option<f32> {
         // Two lines beside a slider.
         const BESIDE: f32 = 270.0;
-        let Some(Work::Failed(reason) | Work::Partly(reason)) = self.now else { return None };
+        let Some(Work::Failed(reason, _) | Work::Partly(reason)) = self.now else { return None };
         self.room.filter(|_| rune::text::advance(&bare(&sentence(reason)), type_::HINT) > BESIDE)
     }
 
@@ -77,7 +77,7 @@ impl<'a> Progress<'a> {
     pub(super) fn line(&self, p: Paint, key: &str) -> Option<El> {
         let (said, color) = match self.now? {
             Work::Busy => (self.says?.to_string(), p.accent_text),
-            Work::Failed(reason) => (sentence(reason), p.danger),
+            Work::Failed(reason, _) => (sentence(reason), p.danger),
             Work::Partly(said) => (said.clone(), p.warn),
             Work::Done(said) if !said.is_empty() => (said.clone(), p.ok),
             _ => return None,

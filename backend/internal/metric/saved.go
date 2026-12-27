@@ -1,6 +1,7 @@
 package metric
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -121,6 +122,7 @@ func (s *Store) reads(c *made, was sql.NullString, now, back string) bool {
 	if was.Valid {
 		c.Was, c.Now = &was.String, &now
 		m := s.metrics[c.Name]
+		c.WasCalled, c.NowCalled = cmp.Or(c.WasCalled, m.called(was.String, nil)), cmp.Or(c.NowCalled, m.called(now, nil))
 		if v, err := m.logged(was.String); err == nil {
 			c.Undo = []Step{{Name: c.Name, Value: v}}
 		}

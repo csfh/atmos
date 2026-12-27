@@ -172,9 +172,9 @@ func (e *Engine) set(m Metric, value any) (*made, error) {
 			// A window may still offer it.
 			e.publish(m, before)
 			if had {
-				return nil, fmt.Errorf("%s is no longer available", called)
+				return nil, About("value", fmt.Errorf("%s is no longer available", called))
 			}
-			return nil, fmt.Errorf("%s is not one of the choices", called)
+			return nil, About("value", fmt.Errorf("%s is not one of the choices", called))
 		}
 	}
 	was := before.values[""]

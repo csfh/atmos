@@ -439,7 +439,12 @@ func TestARefusedChangeSaysWhy(t *testing.T) {
 	d := &Daemon{Metrics: []metric.Metric{setting(&on, fmt.Errorf("not you: %w", os.ErrPermission))}}
 	socket, _, _ := start(t, d, 0)
 	got := dial(t, socket).reply(t, `{"op":"metrics.set","key":"a.switch","value":true}`)
-	if e, _ := got["error"].(map[string]any); e["code"] != "denied" || e["message"] != "not you: permission denied" {
+	if e, _ := got["error"].(map[string]any); e["code"] != "denied" || e["message"] != "not you: permission denied" || e["about"] != nil {
+		t.Errorf("got %v", got)
+	}
+	// What was given is wrong here, and not the machine.
+	got = dial(t, socket).reply(t, `{"op":"metrics.set","key":"a.switch","value":"loud"}`)
+	if e, _ := got["error"].(map[string]any); e["about"] != "value" {
 		t.Errorf("got %v", got)
 	}
 }

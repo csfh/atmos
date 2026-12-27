@@ -83,16 +83,9 @@ func isVideo(start []byte) bool {
 
 // addWallpaper copies a picture or a video to the user's own for this theme, and shows it.
 func addWallpaper(h *Host, file string) error {
-	file, err := chosen(h, file)
+	file, err := chosenWallpaper(h, file)
 	if err != nil {
-		return err
-	}
-	info, err := os.Stat(h.Path(file))
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() || !slices.Contains(pictures, strings.ToLower(path.Ext(file))) || !showable(h.Path(file)) {
-		return errors.New("choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video")
+		return About("file", err)
 	}
 	own, err := ownWallpapers(h)
 	if err != nil {
@@ -105,6 +98,22 @@ func addWallpaper(h *Host, file string) error {
 		}
 	}
 	return slowly(h, "omarchy-theme-bg-set", file)
+}
+
+// chosenWallpaper is the path of a file that can be one.
+func chosenWallpaper(h *Host, file string) (string, error) {
+	file, err := chosen(h, file)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(h.Path(file))
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || !slices.Contains(pictures, strings.ToLower(path.Ext(file))) || !showable(h.Path(file)) {
+		return "", errors.New("choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video")
+	}
+	return file, nil
 }
 
 // switching is how long Omarchy may take to show another wallpaper. It lets what moves end first.

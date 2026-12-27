@@ -68,11 +68,11 @@ fn ask_to_keep(u: &Ui, trial: AtmosChangesRow, now_ms: f64, first: bool) -> El {
     let said = change.as_ref().map_or(String::new(), |change| format!(" {}.", change.replace(" → ", " to ")));
     let about = change.as_ref().unwrap_or(&told.what).replace(" → ", " to ");
     let mut told = format!("{what}{said} It is undone automatically unless you keep it.");
-    if let Some(Work::Failed(reason)) = work {
+    if let Some(Work::Failed(reason, _)) = work {
         told = format!("{}. {told}", bare(&sentence(reason)).trim_end_matches('.'));
     }
     let failed = match work {
-        Some(Work::Failed(reason)) => {
+        Some(Work::Failed(reason, _)) => {
             // The bar takes its room from the page.
             let (key, reason) = (format!("trial {} failed", trial.id), sentence(reason));
             let words = prose(p, &reason).font(type_::HINT).color(p.danger).wrap().max_lines(2);

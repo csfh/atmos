@@ -59,7 +59,7 @@ pub(super) fn returning(card: El, keys: &[String], i: usize) -> El {
 /// How removing something goes, or else how choosing it does, and what to call that meanwhile.
 pub(super) fn removing<'a>(u: &Ui<'a>, removal: &Call, chosen: Option<&'a Work>) -> (Option<&'a Work>, &'static str) {
     match u.s.metrics.work(&removal.key()) {
-        Some(going @ (Work::Busy | Work::Failed(_))) => (Some(going), "Removing…"),
+        Some(going @ (Work::Busy | Work::Failed(..))) => (Some(going), "Removing…"),
         _ => (chosen, "Applying…"),
     }
 }
@@ -120,7 +120,7 @@ pub(super) fn choice_card(
     });
     // Over the picture, so that no card grows.
     let failed = match work {
-        Some(Work::Failed(reason)) => Some(
+        Some(Work::Failed(reason, _)) => Some(
             col()
                 .key("failed")
                 .absolute(0.0, 0.0)

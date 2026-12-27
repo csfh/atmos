@@ -1,6 +1,5 @@
 //! What was changed, in the words of the pages. atmosd says what can be undone or made again.
 
-use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::apps::hook_title;
@@ -11,7 +10,7 @@ use super::{entries, head, joined};
 use crate::arrange;
 use crate::hub::Hub;
 use crate::metrics::{
-    Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Kind, Metric, Turn, Unit, Value,
+    Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Metric, Turn, Unit, Value,
 };
 use crate::pages::{Button, Entry, Found, Mark, deed, home_of, logged, write};
 use crate::phrases::raised;
@@ -248,7 +247,6 @@ fn past(at: f64) -> (&'static str, &'static str) {
 /// What a value is called where it is chosen.
 pub(super) fn named(s: &AppState, metric: Metric, value: &Value) -> String {
     match value {
-        Value::Text(text) if metric.kind() == Kind::Choice => option_name(s, metric, text),
         Value::Text(ids) if metric == Metric::DockApps => {
             let apps = s.metrics.table::<AppsInstalledRow>();
             let name = |id: &str| apps.iter().find(|app| app.id == id).map_or(id.to_string(), |app| app.name.clone());
@@ -259,32 +257,5 @@ pub(super) fn named(s: &AppState, metric: Metric, value: &Value) -> String {
             if pages.is_empty() { "None".into() } else { pages.join(", ") }
         }
         _ => write(metric, value),
-    }
-}
-
-/// What an option is called. What a menu offers is known only while its page is open.
-fn option_name(s: &AppState, metric: Metric, value: &str) -> String {
-    if let Some(option) = s.metrics.get(metric).options.iter().find(|option| option.value == value) {
-        return option.label.clone();
-    }
-    let words = |slug: &str| {
-        let words = slug.split(['-', '_', ' ']).filter(|word| !word.is_empty());
-        words.map(raised).collect::<Vec<_>>().join(" ")
-    };
-    match metric {
-        Metric::AppearanceWallpaper => {
-            let stem = Path::new(value).file_stem().map_or(value.into(), |stem| stem.to_string_lossy());
-            // Themes number theirs, for the order.
-            let name = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['-', '_']);
-            words(if name.is_empty() { &stem } else { name })
-        }
-        // The city, as in the menu.
-        Metric::SystemTimezone => value.rsplit('/').next().unwrap_or(value).replace('_', " "),
-        Metric::AppearanceTheme
-        | Metric::DefaultsBrowser
-        | Metric::DefaultsTerminal
-        | Metric::DefaultsEditor
-        | Metric::DefaultsAgent => words(value),
-        _ => write(metric, &Value::Text(value.into())),
     }
 }

@@ -1,7 +1,7 @@
 //! What is added, changed and removed from a menu.
 
 use super::{can, right_click, window};
-use crate::{app, asked, key, machine, plain, press, reading, settle, texts, write};
+use crate::{app, asked, key, machine, plain, press, reading, refusal, settle, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -152,7 +152,7 @@ fn a_shortcut_is_added_changed_and_removed() {
     press(&mut rt, "dialog-accept");
     let value = json!({"keys": "super w", "name": "Files", "command": "nautilus"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "keys.add_shortcut", "value": value}));
-    rt.state.metrics.answer(1_000_003, Err("the keys Super + W are in use already: Close window".into()));
+    rt.state.metrics.answer(1_000_003, Err(refusal("the keys Super + W are in use already: Close window", "keys")));
     rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);

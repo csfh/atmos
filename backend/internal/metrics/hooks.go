@@ -116,9 +116,18 @@ var (
 func addHook(h *Host, a Args) (string, error) {
 	event := a.Text("event")
 	if !hookEvent.MatchString(event) {
-		return "", fmt.Errorf("there is no event %q", event)
+		return "", About("event", fmt.Errorf("there is no event %q", event))
 	}
-	file, err := chosen(h, a.Text("file"))
+	file, err := chosenScript(h, event, a.Text("file"))
+	if err != nil {
+		return "", About("file", err)
+	}
+	return "", h.Run("omarchy-hook-install", event, file)
+}
+
+// chosenScript is the path of a file that can be a script for this event.
+func chosenScript(h *Host, event, file string) (string, error) {
+	file, err := chosen(h, file)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +149,7 @@ func addHook(h *Host, a Args) (string, error) {
 		if h.Exists(at) || h.Exists(at+".sample") {
 			return "", fmt.Errorf("a script called %s already exists for this event", name)
 		}
-		return "", h.Run("omarchy-hook-install", event, file)
+		return file, nil
 	}
 }
 

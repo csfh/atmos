@@ -54,7 +54,7 @@ func init() {
 // composeKeys are keys that somebody typed, as they are in the list.
 func composeKeys(typed string) (string, error) {
 	syms, err := composeSyms(typed)
-	return composeShown(syms), err
+	return composeShown(syms), About("keys", err)
 }
 
 // ownSequence has the keys of one that the user added, as they are in the list, and what they type.
@@ -271,10 +271,10 @@ func compose(h *Host, was, keys, text string) error {
 	if keys != "" || was == "" {
 		syms, err := composeSyms(keys)
 		if err != nil {
-			return err
+			return About("keys", err)
 		}
 		text = strings.TrimSpace(text)
-		if err := cmp.Or(checkComposed(text), composeFree(all, syms, old)); err != nil {
+		if err := cmp.Or(About("text", checkComposed(text)), About("keys", composeFree(all, syms, old))); err != nil {
 			return err
 		}
 		line = "<Multi_key> <" + strings.Join(syms, "> <") + `> : "` + composeQuoted.Replace(text) + `"`

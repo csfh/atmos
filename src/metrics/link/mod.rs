@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use rune::Waker;
 use serde_json::Value as Json;
 
-pub use messages::{Done, Fetched};
+pub use messages::{Done, Fetched, Refusal};
 pub use requests::{JOBS, REFRESH};
 
 use super::{Chart, History, Metric, Reading};
@@ -42,7 +42,7 @@ pub enum News {
     /// How the last window looked.
     LastWindow(String),
     /// How a change or an action went: what atmosd says about it, or why it failed.
-    Answer(u32, Result<Done, String>),
+    Answer(u32, Result<Done, Refusal>),
     /// Whoever asked for a change closed the prompt for the password.
     Dismissed(u32),
     Connected,

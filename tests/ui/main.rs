@@ -27,7 +27,7 @@ mod window;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value as Json, json};
 
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Metric, Reading, Refusal, State, Value};
 use atmos::{AppState, Hub, view};
 
 fn app(mut state: AppState, size: (f32, f32)) -> Runtime<AppState> {
@@ -119,6 +119,11 @@ fn asked(rt: &mut Runtime<AppState>) -> Json {
     assert!(rt.state.metrics.unsent.is_empty(), "more was asked for");
     last.as_object_mut().unwrap().remove("id");
     last
+}
+
+/// What atmosd says that it didn't do, and which of the things that it was given is wrong, or "" for none.
+fn refusal(why: &str, about: &str) -> Refusal {
+    serde_json::from_value(json!({"message": why, "about": Some(about).filter(|about| !about.is_empty())})).unwrap()
 }
 
 /// A text without what only decides how it is drawn.

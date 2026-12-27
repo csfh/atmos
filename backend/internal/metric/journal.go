@@ -68,18 +68,27 @@ type made struct {
 // made is the change of a setting. was is nil when that couldn't be read.
 func (m Metric) made(was, now any, options []Option) *made {
 	text := func(v any) *string { s := fmt.Sprint(v); return &s }
-	called := func(v any) string {
-		i := slices.IndexFunc(options, func(o Option) bool { return o.Value == v && o.Label != o.Value })
-		if i < 0 {
-			return ""
-		}
-		return options[i].Label
-	}
-	c := &made{Name: m.Name, Now: text(now), NowCalled: called(now), Redo: []Step{{Name: m.Name, Value: now}}}
+	c := &made{Name: m.Name, Now: text(now), NowCalled: m.called(now, options), Redo: []Step{{Name: m.Name, Value: now}}}
 	if was != nil {
-		c.Was, c.WasCalled, c.Undo, c.Trial = text(was), called(was), []Step{{Name: m.Name, Value: was}}, bool(m.Trial)
+		c.Was, c.WasCalled, c.Undo, c.Trial = text(was), m.called(was, options), []Step{{Name: m.Name, Value: was}}, bool(m.Trial)
 	}
 	return c
+}
+
+// called is what a value is called where it is chosen, or "" where it goes by itself. What isn't offered any more may
+// still have a name.
+func (m Metric) called(v any, options []Option) string {
+	value := fmt.Sprint(v)
+	label := value
+	if i := slices.IndexFunc(options, func(o Option) bool { return o.Value == v }); i >= 0 {
+		label = options[i].Label
+	} else if m.Called != nil {
+		label = m.Called(value)
+	}
+	if label == value {
+		return ""
+	}
+	return label
 }
 
 // made is the change that an action made, or nil if that was none.

@@ -25,11 +25,11 @@ func addsApp(_ *Host, a Args) (Effect, error) {
 func addWebApp(h *Host, a Args) (string, error) {
 	name := a.Text("name")
 	if err := unusedAppName(h, name); err != nil {
-		return "", err
+		return "", About("name", err)
 	}
 	address, err := webAddress(a.Text("address"))
 	if err != nil {
-		return "", err
+		return "", About("address", err)
 	}
 	// Without an icon it looks for that of the website, and gives up if it gets none.
 	err = slowly(h, "omarchy-webapp-install", name, address, "")

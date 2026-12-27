@@ -51,23 +51,25 @@ impl AppState {
         }
     }
 
-    /// Keeps the change on trial that ends first, or undoes it. False if there is none that can be seen. A key
-    /// that is still held doesn't answer the next one as well.
-    pub fn answer_trial(&mut self, keep: bool, held: bool) -> bool {
+    /// Keeps the change on trial that ends first, or undoes it. False if there is none that can be seen.
+    pub fn answer_trial(&mut self, keep: bool) -> bool {
         let trials = self.metrics.trials();
         let Some(first) = trials.first().filter(|_| self.overlay.is_none()) else { return false };
-        if !held && self.metrics.can_turn(first) {
+        if self.metrics.can_turn(first) {
             self.metrics.turn(if keep { Turn::Keep } else { Turn::Undo }, first);
         }
         true
     }
 
-    /// Undoes the last change, and what was before it the next time, or makes it again. False if there is nothing. A
-    /// key that is still held goes only one step.
-    pub fn take_back(&mut self, turn: Turn, held: bool) -> bool {
+    /// Undoes the last change, and what was before it the next time, or makes it again. False if there is nothing.
+    pub fn take_back(&mut self, turn: Turn) -> bool {
         // A text has its own way back.
-        let typing = self.search.field.focused || self.form.fields.values().any(|edit| edit.focused);
-        !typing && !held && self.go_over(turn)
+        !self.typing() && self.go_over(turn)
+    }
+
+    /// Whether the keyboard is in a text.
+    pub fn typing(&self) -> bool {
+        self.search.field.focused || self.form.fields.values().any(|edit| edit.focused)
     }
 
     /// What [`AppState::go_over`] would undo, or make again. None while something is on trial, which has a way

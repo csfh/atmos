@@ -76,7 +76,7 @@ fn a_stick_is_ejected() {
     };
     let answer = |rt: &mut Runtime<AppState>, answer: Result<Done, String>| {
         let id = 1_000_000;
-        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, answer.clone()));
+        (id..id + 3).for_each(|id| rt.state.metrics.answer(id, answer.clone().map_err(Into::into)));
         rt.invalidate();
         settle(rt);
     };

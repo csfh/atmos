@@ -82,7 +82,7 @@ func twelveHours(h *Host) bool {
 func addReminder(h *Host, a Args) (string, error) {
 	minutes, err := untilReminder(h, a.Text("time"))
 	if err != nil {
-		return "", err
+		return "", About("time", err)
 	}
 	run := []string{strconv.Itoa(minutes)}
 	if message := a.Text("message"); message != "" {

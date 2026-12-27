@@ -48,11 +48,13 @@ type Toggle struct {
 // always the same, and a reading outside them is a failure. Give Find when they depend on the
 // machine, such as the installed themes. Others is that it may have been set elsewhere to what isn't
 // among the Options, which is then reported, but can't be chosen. One that Find leaves out can only come back.
+// Called names such a one.
 type Choice struct {
 	Name    string
 	Options []string
 	Others  bool
 	Find    func(*Host) ([]Option, error)
+	Called  func(string) string
 	On      Source
 	Read    func(*Host) (string, error)
 	Write   func(*Host, string) error
@@ -169,8 +171,8 @@ func (t Toggle) metric() Metric {
 
 func (c Choice) metric() Metric {
 	return Metric{
-		Name: c.Name, Kind: KindChoice, Options: c.Options, Others: c.Others, Find: c.Find, When: c.On, Read: choosing(c),
-		Write: writer(c.Write), Trial: c.Trial, View: c.View, Keep: c.Keep.keep(),
+		Name: c.Name, Kind: KindChoice, Options: c.Options, Others: c.Others, Find: c.Find, Called: c.Called, When: c.On,
+		Read: choosing(c), Write: writer(c.Write), Trial: c.Trial, View: c.View, Keep: c.Keep.keep(),
 	}
 }
 

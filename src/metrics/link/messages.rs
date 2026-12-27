@@ -16,7 +16,7 @@ pub(super) enum Message {
     Past(History),
     Pictures(BTreeMap<String, Fetched>),
     LastWindow(String),
-    Answer(u32, Result<Done, String>),
+    Answer(u32, Result<Done, Refusal>),
     Dismissed(u32),
     /// atmosd is about to become a newer build.
     Restarting,
@@ -79,11 +79,21 @@ impl Sent {
     }
 }
 
-#[derive(Deserialize)]
-struct Refusal {
-    #[serde(default)]
+/// Why atmosd didn't do something.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Refusal {
     code: String,
-    message: String,
+    #[serde(rename = "message")]
+    pub reason: String,
+    /// Which of the things that it was given is wrong, if one is: the name of an argument, or "value".
+    pub about: Option<String>,
+}
+
+impl<T: Into<String>> From<T> for Refusal {
+    fn from(reason: T) -> Refusal {
+        Refusal { reason: reason.into(), ..Refusal::default() }
+    }
 }
 
 pub(super) fn understand(sent: Sent) -> Message {
@@ -105,11 +115,10 @@ pub(super) fn understand(sent: Sent) -> Message {
             {
                 return Message::Dismissed(id);
             }
-            let refused = (sent.ok == Some(false)).then(|| {
-                sent.error.as_ref().map_or_else(|| "the Atmos service refused".to_string(), |e| e.message.clone())
-            });
+            let refused = (sent.ok == Some(false))
+                .then(|| sent.error.clone().unwrap_or_else(|| "the Atmos service refused".into()));
             match (sent.id, refused) {
-                (Some(id), Some(reason)) if id >= JOBS => Message::Answer(id, Err(reason)),
+                (Some(id), Some(refusal)) if id >= JOBS => Message::Answer(id, Err(refusal)),
                 // Some answers are nothing at all.
                 (Some(id), None) if id >= JOBS => Message::Answer(id, Ok(sent.all().unwrap_or_default())),
                 // Without a history there is nothing to say of it.
@@ -121,9 +130,12 @@ pub(super) fn understand(sent: Sent) -> Message {
                     let Some(&metric) = Metric::ALL.get((id - CHARTS) as usize) else {
                         return Message::Other;
                     };
-                    Message::History(metric, refused.map_or_else(|| sent.part("history"), Err))
+                    Message::History(
+                        metric,
+                        refused.map_or_else(|| sent.part("history"), |refusal| Err(refusal.reason)),
+                    )
                 }
-                (_, Some(reason)) => Message::Fault(reason),
+                (_, Some(refusal)) => Message::Fault(refusal.reason),
                 _ => Message::Other,
             }
         }

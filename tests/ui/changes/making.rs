@@ -441,7 +441,7 @@ fn a_switch_of_a_row_moves_at_once() {
             asked(rt)
         };
         let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
-            rt.state.metrics.answer(id, answer);
+            rt.state.metrics.answer(id, answer.map_err(Into::into));
             rt.invalidate();
             settle(rt);
         };
@@ -514,7 +514,7 @@ fn a_picker_of_a_row_shows_its_choice_at_once() {
             (was, name, asked(rt))
         };
         let answer = |rt: &mut Runtime<AppState>, id: u32, answer: Result<Done, String>| {
-            rt.state.metrics.answer(id, answer);
+            rt.state.metrics.answer(id, answer.map_err(Into::into));
             rt.invalidate();
             settle(rt);
         };

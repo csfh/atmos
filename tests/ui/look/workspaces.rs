@@ -79,7 +79,7 @@ fn a_workspace_moves_with_all_it_has() {
     let mut answered = 0;
     let mut answer = |rt: &mut Runtime<AppState>, how: Result<Done, String>| {
         answered += 1;
-        rt.state.metrics.answer(1_000_000 + answered, how);
+        rt.state.metrics.answer(1_000_000 + answered, how.map_err(Into::into));
         rt.state.tell(1.0);
         rt.invalidate();
         settle(rt);

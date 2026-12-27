@@ -10,6 +10,9 @@ const PictureLimit = 5 << 20
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// About is which of the things that were given is wrong, by its name, or "value" for that of a setting. It is left
+	// out where none of them is.
+	About string `json:"about,omitempty"`
 }
 
 type Answer struct {

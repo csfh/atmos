@@ -225,6 +225,21 @@ func TestTheJournalKeepsWhatWasChosenByName(t *testing.T) {
 	}
 }
 
+// What is in use without being offered has a name in the journal, too.
+func TestWhatIsNotOfferedHasAName(t *testing.T) {
+	at := "gone"
+	e := running(t, history(t, t.TempDir()), Choice{
+		Name: "a.theme", On: Every(time.Hour), Keep: NoHistory, Called: strings.ToUpper,
+		Find:  func(*Host) ([]Option, error) { return []Option{{Value: "new", Label: "New one"}}, nil },
+		Read:  func(*Host) (string, error) { return at, nil },
+		Write: func(_ *Host, to string) error { at = to; return nil },
+	})
+	done, err := e.Set("a.theme", "new")
+	if err != nil || done.Change["was_called"] != "GONE" || done.Change["now_called"] != "New one" {
+		t.Errorf("%v %v", done, err)
+	}
+}
+
 // A lamp with three steps takes the nearest. That is a change, and it isn't what was asked for.
 func TestSetTellsAnotherValueFromNone(t *testing.T) {
 	store, err := OpenStore(t.TempDir(), nil)

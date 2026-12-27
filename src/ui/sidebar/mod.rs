@@ -23,7 +23,7 @@ pub(super) fn fold(u: &Ui) -> El {
         kit::icon_button(u.p, KEY, &icons::SIDEBAR, word, 28.0).expanded(!folded).pressed_tx(|s: &mut AppState, tx| {
             // The names and the icons alone would be seen through each other.
             tx.instant();
-            s.fold_sidebar(false);
+            s.fold_sidebar();
             s.note_focus(Some(KEY));
         });
     tipped_with(u, button, KEY, word, "Ctrl + B", (Side::Bottom, TIP_DELAY))

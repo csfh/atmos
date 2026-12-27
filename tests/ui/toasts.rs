@@ -26,7 +26,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         rt
     };
     let answer = |rt: &mut Runtime<AppState>, answer: Result<&str, &str>| {
-        rt.state.metrics.answer(SPEED, answer.map(Into::into).map_err(String::from));
+        rt.state.metrics.answer(SPEED, answer.map(Into::into).map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };

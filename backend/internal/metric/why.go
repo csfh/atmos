@@ -13,6 +13,30 @@ import (
 // unfinished is the name of a file that is still being written, about which nobody has asked.
 var unfinished = regexp.MustCompile(`/\.[^/]*\.atmos-[^/]*$`)
 
+// about is an error with what it is about.
+type about struct {
+	what string
+	error
+}
+
+func (a about) Unwrap() error { return a.error }
+
+// About marks an error as being about one of the things that an action was given, or about "value", which is what a
+// setting was to be. Whoever asked for them can then show it there. No error stays none.
+func About(what string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return about{what, err}
+}
+
+// Subject is what an error is about, or "" where nothing that was given is wrong.
+func Subject(err error) string {
+	var of about
+	errors.As(err, &of)
+	return of.what
+}
+
 // Why is an error as people are told it. What the system says of a file, such as "stat /home/me/a.jpg:
 // no such file or directory", becomes "~/a.jpg doesn't exist". The rest of the error stays.
 func Why(err error) string {

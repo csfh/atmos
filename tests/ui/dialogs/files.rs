@@ -1,6 +1,6 @@
 //! Dialogs about files and folders.
 
-use crate::{app, asked, key, machine, press, settle, single, texts, write};
+use crate::{app, asked, key, machine, press, refusal, settle, single, texts, write};
 use atmos::metrics::{Metric, State, Value};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
@@ -247,7 +247,7 @@ fn what_became_of_a_chosen_file_is_told() {
             rt.resolve_file_dialog(Some("/data/a.md".into())).unwrap();
             settle(&mut rt);
             assert_eq!(asked(&mut rt)["key"], action);
-            rt.state.metrics.answer(1_000_001, answer);
+            rt.state.metrics.answer(1_000_001, answer.map_err(Into::into));
             rt.invalidate();
             settle(&mut rt);
             assert_eq!(texts(&rt).iter().filter(|t| *t == says).count(), 1, "{action}: {:?}", texts(&rt));
@@ -273,7 +273,7 @@ fn a_wrong_path_is_marked() {
         press(&mut rt, save);
         rt.state.field("dialog-file").text = "~/shut/a.md".into();
         press(&mut rt, "dialog-accept");
-        rt.state.metrics.answer(1_000_001, Err(why.into()));
+        rt.state.metrics.answer(1_000_001, Err(refusal(why, "file")));
         rt.invalidate();
         settle(&mut rt);
         let Some(Overlay::Dialog(dialog)) = &rt.state.overlay else { panic!("it closed") };

@@ -45,27 +45,6 @@ impl AppState {
         true
     }
 
-    /// Whether a refusal is about what was typed in this field: "a name is ...", "the password is
-    /// incorrect", or that name itself, also as in "no network called ... is in range" and "access to
-    /// ~/a was denied" for a file there.
-    fn is_about(&self, reason: &str, field: &Field) -> bool {
-        let called = if field.label.is_empty() { "name" } else { field.label }.to_lowercase();
-        let typed = self.typed(&field.key()).trim();
-        let said = format!("{reason} ");
-        // A path, and the folders that it is in.
-        let path = Path::new(if typed.contains('/') { typed } else { "" });
-        let mut within = path.ancestors().filter(|part| part.components().count() > 1);
-        let begins = |with: &str| reason.strip_prefix(with).is_some_and(|rest| rest.starts_with(' '));
-        begins(&format!("a {called}"))
-            || begins(&format!("the {called}"))
-            || (field.name == "file" && begins("choose"))
-            || (!field.secret
-                && !typed.is_empty()
-                && (begins(typed)
-                    || said.contains(&format!(" called {typed} "))
-                    || within.any(|part| said.contains(&format!(" {} ", part.display())))))
-    }
-
     /// Closes the open dialog once what it asked for is done, or has it say why it isn't. Says
     /// whether anything changed.
     pub fn settle_dialog(&mut self) -> bool {
@@ -73,8 +52,8 @@ impl AppState {
         let Step::Sent(key) = &dialog.step else { return false };
         match self.metrics.work(key) {
             Some(Work::Busy) => return false,
-            Some(Work::Failed(reason)) => {
-                let about = dialog.fields.iter().find(|field| self.is_about(reason, field));
+            Some(Work::Failed(reason, about)) => {
+                let about = dialog.fields.iter().find(|field| about.as_deref() == Some(field.name));
                 // Whoever is in a field already, as in the password that was wrong, stays there.
                 let is_in = |field: &&Field| self.form.fields.get(&field.key()).is_some_and(|edit| edit.focused);
                 let to = about.or(dialog.fields.iter().find(is_in)).or(dialog.fields.first()).map(Field::key);

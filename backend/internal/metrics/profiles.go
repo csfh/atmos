@@ -77,7 +77,7 @@ func init() {
 			}
 			text, err := h.File(file)
 			if err != nil {
-				return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
+				return "", About("name", fmt.Errorf("there is no profile called %s", a.Text("name")))
 			}
 			return put(h, string(text))
 		},
@@ -98,7 +98,7 @@ func init() {
 	Offer(Action{Name: "omafile.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {
-			return "", err
+			return "", About("file", err)
 		}
 		settings, err := gather(h)
 		if err != nil {
@@ -114,7 +114,7 @@ func init() {
 			}
 			return "# My Omarchy\n\nOpen this file on the Omafile page of Atmos to use these settings.\n\n" + omafileStart + settings + omafileEnd + "\n", nil
 		})
-		return "Saved to " + file, err
+		return "Saved to " + file, About("file", err)
 	}})
 	Offer(Action{
 		Name: "omafile.use", Takes: []Column{TextColumn("file"), FlagColumn("check")},
@@ -127,7 +127,7 @@ func init() {
 		Run: func(h *Host, a Args) (string, error) {
 			settings, err := omafile(h, a.Text("file"))
 			if err != nil {
-				return "", err
+				return "", About("file", err)
 			}
 			if a.Flag("check") {
 				wanted, err := readSettings(settings)
@@ -161,7 +161,7 @@ func omafile(h *Host, typed string) (string, error) {
 
 func profileFile(h *Host, name string) (string, error) {
 	if !profileName.MatchString(name) {
-		return "", errors.New("a name can have up to 40 letters, digits, spaces, and dashes")
+		return "", About("name", errors.New("a name can have up to 40 letters, digits, spaces, and dashes"))
 	}
 	return h.Home(profileFolder + "/" + name + ".json"), nil
 }
@@ -175,9 +175,9 @@ func saveProfile(h *Host, name string, anew bool) error {
 	return h.Edit(file, func(had string) (string, error) {
 		switch {
 		case anew && had != "":
-			return "", fmt.Errorf("a profile called %s already exists", name)
+			return "", About("name", fmt.Errorf("a profile called %s already exists", name))
 		case !anew && had == "":
-			return "", fmt.Errorf("there is no profile called %s", name)
+			return "", About("name", fmt.Errorf("there is no profile called %s", name))
 		}
 		return gather(h)
 	})

@@ -51,12 +51,12 @@ func (a addable) offer(add, update, remove, column string, slug func(string) str
 	Offer(Action{Name: add, Queue: a.many, Takes: []Column{TextColumn("address")}, Run: func(h *Host, given Args) (string, error) {
 		address, name, err := a.at(given.Text("address"))
 		if err != nil {
-			return "", err
+			return "", About("address", err)
 		}
 		// Omarchy would delete it first, and it may be one that the user works on.
 		for _, dir := range []string{h.Home(a.folder), omarchyShare + a.shipped} {
 			if _, err := os.Lstat(h.Path(path.Join(dir, name))); err == nil {
-				return "", fmt.Errorf("the %s %s is installed already", a.one, titled(name))
+				return "", About("address", fmt.Errorf("the %s %s is installed already", a.one, titled(name)))
 			}
 		}
 		return fmt.Sprintf("The %s is downloaded in a terminal window.", a.one), inTerminal(h, a.command+"-install "+address)

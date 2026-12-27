@@ -70,7 +70,7 @@ impl AppState {
         match self.metrics.work(&self.arrival.added.as_ref()?.by) {
             // One of the same name may be there already, which is why it can't be added.
             Some(Work::Busy) => return None,
-            Some(Work::Failed(_)) => self.arrival.added = None,
+            Some(Work::Failed(..)) => self.arrival.added = None,
             _ => {}
         }
         let added = self.arrival.added.as_mut()?;

@@ -88,6 +88,12 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		out.WriteString("## " + name + " " + strings.TrimPrefix(strings.ReplaceAll(show.Replace(fmt.Sprint(to)), "\n", " "), "map") + "\n")
 		if err != nil {
 			out.WriteString("refused: " + show.Replace(err.Error()) + "\n")
+			if about := metric.Subject(err); about != "" {
+				out.WriteString("about: " + about + "\n")
+				if _, given := c.With[about]; !given && (c.Run != "" || about != "value") {
+					t.Errorf("%s wasn't given a %s", name, about)
+				}
+			}
 		}
 		if c.Run != "" && err == nil {
 			does, says, refused := effect(metric.NewHost(was, h.Now), name, c.With)

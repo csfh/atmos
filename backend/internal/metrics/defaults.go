@@ -25,8 +25,9 @@ func init() {
 	} {
 		Register(Choice{
 			Name: name, On: defaultFiles, Keep: NoHistory,
-			Find: func(h *Host) ([]Option, error) { return installed(h, d.command, d.offers) },
-			Read: func(h *Host) (string, error) { return defaultApp(h, d.command, d.offers) },
+			Find:   func(h *Host) ([]Option, error) { return installed(h, d.command, d.offers) },
+			Called: func(app string) string { return appLabel(app, d.offers) },
+			Read:   func(h *Host) (string, error) { return defaultApp(h, d.command, d.offers) },
 			Write: func(h *Host, app string) error {
 				if d.command == "omarchy-default-agent" { // without --select it opens too
 					args := []string{"--select", app}
@@ -92,9 +93,17 @@ func installed(h *Host, command string, offers []known) ([]Option, error) {
 		}
 	}
 	if now != "" && !slices.ContainsFunc(options, func(o Option) bool { return o.Value == now }) {
-		options = append(options, opt(now, titled(strings.TrimSuffix(now, ".desktop"))))
+		options = append(options, opt(now, appLabel(now, offers)))
 	}
 	return options, nil
+}
+
+// appLabel is what a default app is called, also one that isn't known here.
+func appLabel(app string, offers []known) string {
+	if i := slices.IndexFunc(offers, func(k known) bool { return k.value == app }); i >= 0 {
+		return offers[i].label
+	}
+	return titled(strings.TrimSuffix(app, ".desktop"))
 }
 
 func defaultApp(h *Host, command string, offers []known) (string, error) {

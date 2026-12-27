@@ -82,7 +82,7 @@ pub(super) fn list_remark(s: &AppState, now: &Reading) -> Option<String> {
     let mut items = pages::of(s.active_hub).iter().flat_map(|section| section.items);
     let told = items.any(|item| {
         let Item::Run(run) = item else { return false };
-        matches!(s.metrics.work(run.button().key().as_ref()), Some(Work::Failed(why)) if why == reason)
+        matches!(s.metrics.work(run.button().key().as_ref()), Some(Work::Failed(why, _)) if why == reason)
     });
     Some(if told { format!("{what}.") } else { sentence(&format!("{what}: {reason}")) })
 }

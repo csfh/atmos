@@ -7,7 +7,7 @@ use serde_json::{Value as Json, json};
 
 use super::Feed;
 use super::turning::Turn;
-use crate::metrics::link::{self, Done};
+use crate::metrics::link::{self, Done, Refusal};
 use crate::metrics::{Action, Metric};
 use crate::pages;
 use atmos_metrics::Call;
@@ -28,7 +28,8 @@ pub enum Work {
     Done(String),
     /// Some of it was done, and some wasn't: what atmosd says of both.
     Partly(String),
-    Failed(String),
+    /// Why, and which of the things that were given is wrong, if one is.
+    Failed(String, Option<String>),
 }
 
 /// A request whose answer is still to come.
@@ -132,7 +133,7 @@ impl Feed {
             self.jobs.insert(id, job);
         } else {
             // The banner over the page tells why.
-            self.work.insert(job.key, Work::Failed(UNSENT.into()));
+            self.work.insert(job.key, Work::Failed(UNSENT.into(), None));
         }
     }
 
@@ -158,7 +159,7 @@ impl Feed {
 
     /// Says that something couldn't even be asked for.
     pub fn fail(&mut self, key: &str, reason: String) {
-        self.work.insert(key.to_string(), Work::Failed(reason));
+        self.work.insert(key.to_string(), Work::Failed(reason, None));
     }
 
     /// Says how something is that needed no change.
@@ -181,12 +182,12 @@ impl Feed {
     }
 
     /// Takes the answer to a request.
-    pub fn answer(&mut self, id: u32, answer: Result<Done, String>) {
+    pub fn answer(&mut self, id: u32, answer: Result<Done, Refusal>) {
         let Some(job) = self.jobs.remove(&id) else {
             return;
         };
         if let Some(turn) = job.turns {
-            self.turned.push((turn, answer.clone()));
+            self.turned.push((turn, answer.clone().map_err(|refusal| refusal.reason)));
         }
         let answer = answer.map(|done| done.said);
         // A later change of the same thing is what counts.
@@ -217,7 +218,7 @@ impl Feed {
                         Some(told) => Work::Partly(told),
                         None => Work::Done(said),
                     },
-                    Err(reason) => Work::Failed(reason),
+                    Err(refusal) => Work::Failed(refusal.reason, refusal.about),
                 },
             );
         }

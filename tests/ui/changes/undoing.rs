@@ -184,7 +184,7 @@ fn a_control_goes_back_with_its_change() {
 fn everything_can_be_undone() {
     let mut s = machine(Hub::Changes);
     let plan = json!({"state": "ok", "at": 1, "rows": [
-        {"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox"},
+        {"id": "appearance.theme", "name": "appearance.theme", "was": "nord", "now": "gruvbox", "was_called": "Nord", "now_called": "Gruvbox"},
         {"id": "keys.add_shortcut 1", "name": "keys.add_shortcut", "of": "Paint", "password": true},
         {"id": "/home/user/.config/hypr/atmos.lua", "file": "/home/user/.config/hypr/atmos.lua", "does": "remove"},
         {"id": "x", "name": "displays.set_scale", "of": "Dell", "item": "DP-2", "was": "1×", "now": "2×", "why_not": "it isn't connected"},
@@ -206,6 +206,33 @@ fn everything_can_be_undone() {
     assert!(rt.state.metrics.unsent.is_empty(), "it doesn't ask");
     press(&mut rt, "dialog-accept");
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "atmos.reset", "value": {}}));
+}
+
+/// A key that stays down does its work once: undoing goes one step back, and the sidebar doesn't flicker.
+#[test]
+fn a_held_key_works_once() {
+    let held = |key: Key, set_up: fn(&mut AppState)| {
+        let mut s = machine(Hub::Power);
+        set_up(&mut s);
+        let mut rt = app(s, (1040.0, 900.0));
+        rt.on_key = Some(atmos::ui::on_key);
+        let ev = KeyEvent { key, mods: Mods { ctrl: true, cmd: true, ..Mods::default() } };
+        rt.key(ev.clone());
+        settle(&mut rt);
+        let first = asked(&mut rt);
+        for _ in 0..3 {
+            rt.repeat_key(ev.clone());
+            settle(&mut rt);
+        }
+        assert!(rt.state.metrics.unsent.is_empty(), "{:?} again: {:?}", ev.key, rt.state.metrics.unsent);
+        first["op"].clone()
+    };
+    let changed = |s: &mut AppState| put_changes(s, [firewall("undo")]);
+    assert_eq!(held(Key::Command('z'), changed), "changes.undo");
+    assert_eq!(held(Key::Command('z'), on_trial), "changes.undo");
+    assert_eq!(held(Key::Enter, on_trial), "changes.keep");
+    assert_eq!(held(Key::Command('b'), |_| ()), "metrics.set");
+    assert_eq!(held(Key::Command('d'), |_| ()), "metrics.set");
 }
 
 /// The changes that sliders make as they are moved are asked for one after the other, and are one for atmosd.

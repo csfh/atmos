@@ -16,7 +16,7 @@ func init() {
 	texts := []Column{TextColumn("keys"), TextColumn("name"), TextColumn("command")}
 	Offer(Action{Name: "keys.add_shortcut", Queue: "shortcuts", Takes: texts,
 		Changes: func(_ *Host, a Args) (Effect, error) {
-			keys, _, err := chord(a.Text("keys"))
+			keys, _, err := chordOf(a)
 			return Effect{Of: a.Text("name"), Undo: Back("keys.remove_shortcut", Args{"keys": keys})}, err
 		},
 		Run: func(h *Host, a Args) (string, error) { return "", setShortcut(h, "", a) }})
@@ -26,7 +26,7 @@ func init() {
 			if err != nil {
 				return Effect{}, err
 			}
-			keys, _, err := chord(a.Text("keys"))
+			keys, _, err := chordOf(a)
 			return Effect{Of: a.Text("name"), Undo: Back("keys.change_shortcut", had.With("was", keys))}, err
 		},
 		Run: func(h *Host, a Args) (string, error) { return "", setShortcut(h, a.Text("was"), a) }})
@@ -43,14 +43,9 @@ var errNotOwn = errors.New("this shortcut wasn't added in Atmos")
 // setShortcut has Hyprland run a command for keys that do nothing yet, in place of those that did it before.
 func setShortcut(h *Host, was string, a Args) error {
 	name, command := strings.TrimSpace(a.Text("name")), strings.TrimSpace(a.Text("command"))
-	shown, bound, err := chord(a.Text("keys"))
-	switch {
-	case err != nil:
+	shown, bound, err := chordOf(a)
+	if err := cmp.Or(err, About("name", oneLine(name)), About("command", oneLine(command))); err != nil {
 		return err
-	case name == "" || command == "":
-		return errors.New("a shortcut needs a name and a command")
-	case strings.ContainsAny(name+command, "\n\r\x00"):
-		return errOneLine
 	}
 	if was != "" {
 		if _, err := ownShortcut(h, was); err != nil {
@@ -82,7 +77,7 @@ func free(h *Host, keys string) error {
 	}
 	// Those of a mode such as resizing have its name in theirs, and are no hindrance.
 	if at := slices.IndexFunc(rows, func(r Row) bool { return r["id"] == keys }); at >= 0 {
-		return fmt.Errorf("the keys %s are in use already: %s", keys, rows[at]["does"])
+		return About("keys", fmt.Errorf("the keys %s are in use already: %s", keys, rows[at]["does"]))
 	}
 	return nil
 }
@@ -119,6 +114,12 @@ var (
 		"return": "Enter", "escape": "Esc", "del": "Delete", "ins": "Insert",
 	}
 )
+
+// chordOf has the keys that an action was given.
+func chordOf(a Args) (shown, bound string, err error) {
+	shown, bound, err = chord(a.Text("keys"))
+	return shown, bound, About("keys", err)
+}
 
 // chord reads keys as somebody types them, such as "super shift r". It returns them as they are in the list of
 // shortcuts, and as Hyprland takes them.

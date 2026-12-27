@@ -96,24 +96,29 @@ pub fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
     let plain = ev.mods == Mods::default();
+    let answers = ev.key == Key::Enter && (ev.mods.ctrl || ev.mods.cmd);
+    // These do their work once, however long the key is held. A text goes on with its own way back.
+    if tx.key_repeat() && (answers || matches!(ev.key, Key::Command('b' | 'd' | 'z'))) {
+        return !s.typing();
+    }
     match &ev.key {
         Key::Text(t) if t == "/" => s.open_search(),
         Key::Command('f') => s.search_list(None),
         Key::Escape if s.search.open || !s.search.query.is_empty() => s.clear_search(),
         Key::Escape if s.tips.on.is_some() => s.tips.on = None,
         Key::Command('/') => s.go(&Found::own_shortcuts()),
-        Key::Command('d') => return s.star_page(tx.key_repeat()),
+        Key::Command('d') => return s.star_page(),
         Key::Command('b') => {
             tx.instant();
-            return s.fold_sidebar(tx.key_repeat());
+            return s.fold_sidebar();
         }
         Key::Left | Key::Right if ev.mods.alt => s.go_back(ev.key == Key::Right),
         Key::Command('j') => return step(s, 1, tx),
         Key::Command('k') => return step(s, -1, tx),
         // There is little time to get to the bar that asks, which is last on the page.
-        Key::Enter if ev.mods.ctrl || ev.mods.cmd => return s.answer_trial(true, tx.key_repeat()),
-        Key::Command('z') if ev.mods.shift => return s.take_back(Turn::Redo, tx.key_repeat()),
-        Key::Command('z') => return s.answer_trial(false, tx.key_repeat()) || s.take_back(Turn::Undo, tx.key_repeat()),
+        Key::Enter if answers => return s.answer_trial(true),
+        Key::Command('z') if ev.mods.shift => return s.take_back(Turn::Redo),
+        Key::Command('z') => return s.answer_trial(false) || s.take_back(Turn::Undo),
         Key::Down if in_list && plain => return step(s, 1, tx),
         Key::Up if in_list && plain => return step(s, -1, tx),
         Key::Down | Key::Up if plain => return nudge(s, ev, tx),

@@ -35,3 +35,19 @@ func TestLocalModelIsOfferedWhereItIsSet(t *testing.T) {
 		}
 	}
 }
+
+// What was chosen and is gone goes by the name that it had, as far as that can be known.
+func TestWhatIsGoneHasAName(t *testing.T) {
+	for _, m := range metric.All() {
+		for value, want := range map[string]map[string]string{
+			"appearance.theme":     {"tokyo-night": "Tokyo Night"},
+			"appearance.wallpaper": {"/a/1-the-sea.png": "The Sea", "/b/42.jpg": "42"},
+			"defaults.browser":     {"brave-origin": "Brave Origin", "chrome": "Chrome", "my-own.desktop": "My Own"},
+			"defaults.editor":      {"nvim": "Neovim"},
+		}[m.Name] {
+			if got := m.Called(value); got != want {
+				t.Errorf("%s calls %s %q", m.Name, value, got)
+			}
+		}
+	}
+}

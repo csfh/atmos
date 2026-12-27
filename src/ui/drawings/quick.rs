@@ -40,7 +40,7 @@ pub(super) fn quick(u: &Ui) -> El {
     let tiles = glyphs.map(|(metric, glyph, label)| {
         let key = format!("quick {}", metric.name());
         let failed = match s.metrics.work(metric.name()) {
-            Some(crate::metrics::Work::Failed(reason)) => Some(sentence(reason)),
+            Some(crate::metrics::Work::Failed(reason, _)) => Some(sentence(reason)),
             _ => None,
         };
         if u.reading(metric) {

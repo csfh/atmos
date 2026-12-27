@@ -29,6 +29,7 @@ type Metric struct {
 	Keep    Keep
 	Options []string // Choice
 	Find    func(*Host) ([]Option, error)
+	Called  func(string) string
 	Min     float64 // Level
 	Max     float64
 	Step    float64
@@ -307,8 +308,11 @@ func (m Metric) accept(v any) (any, error) {
 // wanted is an accepted value in the form that the machine has it in.
 func (m Metric) wanted(h *Host, v any) (any, error) {
 	v, err := m.accept(v)
-	if err != nil || m.Form == nil {
-		return v, err
+	if err != nil {
+		return nil, About("value", err)
+	}
+	if m.Form == nil {
+		return v, nil
 	}
 	return m.Form(h, v.(string)), nil
 }

@@ -133,19 +133,18 @@ fn the_times_of_changes_line_up() {
 /// What it was and what it is now are both told, however long they are. The whole is in the tooltip.
 #[test]
 fn a_long_change_tells_both_ends() {
-    let long =
-        |name: &str| format!("/home/user/{name}-wallpaper-with-a-very-long-name-from-a-camera-20260412-183412.jpg");
-    let row = |was: &str, now: &str| json!({"id": "1", "at": 1000.0, "when": "1 Jan 1970, 00:00", "name": "appearance.wallpaper", "was": was, "now": now});
+    let long = |name: &str| format!("{name} Wallpaper With A Very Long Name From A Camera 20260412 183412");
+    let row = |was: &str, now: &str| json!({"id": "1", "at": 1000.0, "when": "1 Jan 1970, 00:00", "name": "appearance.wallpaper", "was": "/a/1.jpg", "now": "/a/2.jpg", "was_called": was, "now_called": now});
     for (was, now, starts) in [
-        (long("first"), long("second"), ("First Wall", "Second Wa")),
-        ("/a/first.jpg".into(), long("second"), ("First →", "Second Wallpaper")),
-        (long("first"), "/a/second.jpg".into(), ("First Wallpaper", "Second")),
+        (long("First"), long("Second"), ("First Wall", "Second Wa")),
+        ("First".into(), long("Second"), ("First →", "Second Wallpaper")),
+        (long("First"), "Second".into(), ("First Wallpaper", "Second")),
     ] {
         for width in [560.0, 1040.0] {
             let mut s = machine(Hub::Changes);
             s.metrics.put(Metric::AtmosChanges, Reading { rows: vec![row(&was, &now)], ..reading(State::Ok, []) });
             // Without its menu there is nothing to say of whether the old one is still there.
-            s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text(now.clone())));
+            s.metrics.put(Metric::AppearanceWallpaper, single(State::Ok, Value::Text("/a/2.jpg".into())));
             let mut rt = app(s, (width, 900.0));
             let line = rt.elements().into_iter().find(|e| e.path.ends_with("atmos.changes 1 hint")).expect("no line");
             let words = line.text.clone().unwrap();

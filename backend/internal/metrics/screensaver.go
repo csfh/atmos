@@ -55,11 +55,11 @@ func init() {
 // that fails.
 func drawScreensaver(h *Host, file string) error {
 	file, err := chosen(h, file)
-	if err != nil {
-		return err
+	if err == nil && !slices.Contains([]string{".png", ".svg"}, strings.ToLower(path.Ext(file))) {
+		err = errors.New("choose a PNG or SVG picture")
 	}
-	if !slices.Contains([]string{".png", ".svg"}, strings.ToLower(path.Ext(file))) {
-		return errors.New("choose a PNG or SVG picture")
+	if err != nil {
+		return About("file", err)
 	}
 	draft := h.Home(".cache/atmos/screensaver.txt")
 	if err := os.MkdirAll(h.Path(path.Dir(draft)), 0o755); err != nil {

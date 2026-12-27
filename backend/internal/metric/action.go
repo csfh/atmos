@@ -122,10 +122,10 @@ func (a Action) accept(given Args) (Args, error) {
 			if c.MayBeMissing {
 				continue
 			}
-			return nil, fmt.Errorf("%s needs %s", a.Name, c.Name)
+			return nil, About(c.Name, fmt.Errorf("%s needs %s", a.Name, c.Name))
 		}
 		if err := c.holds.verify(v); err != nil {
-			return nil, fmt.Errorf("%s is %w", c.Name, err)
+			return nil, About(c.Name, fmt.Errorf("%s is %w", c.Name, err))
 		}
 		out[c.Name] = v
 	}

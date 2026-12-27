@@ -61,7 +61,7 @@ func init() {
 			}
 			if password != "" { // else it is saved, or open
 				if err := wifiPassword(password); err != nil {
-					return "", err
+					return "", About("password", err)
 				}
 				d.Args, d.Input = append(d.Args, "--password-stdin"), password+"\n"
 			}
@@ -215,13 +215,13 @@ func notJoined(err error, name string, typed bool) error {
 	has := func(parts ...string) bool { return says(err, parts...) }
 	switch {
 	case has("secrets") && typed:
-		return errors.New("the password is incorrect")
+		return About("password", errors.New("the password is incorrect"))
 	case has("secrets"):
 		return errors.New("the saved password is incorrect. Forget this network, then connect to it again")
 	case has("requires credentials"):
-		return errors.New("a password is required for this network")
+		return About("password", errors.New("a password is required for this network"))
 	case has("could not be found"):
-		return fmt.Errorf("no network called %s is in range", name)
+		return About("name", fmt.Errorf("no network called %s is in range", name))
 	case has("timed out", "timeout expired", "did not answer", "took too long"):
 		return errors.New("the network didn't respond. It may be too far away")
 	}

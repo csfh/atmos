@@ -229,7 +229,7 @@ fn a_change_without_atmosd_fails() {
     feed.watch(BOTH);
     assert_eq!(why_lost(&mut feed), ABSENT);
     feed.set(Metric::AudioMuted, Value::Flag(true));
-    let failed = Work::Failed("the Atmos service was not connected".into());
+    let failed = Work::Failed("the Atmos service was not connected".into(), None);
     assert_eq!(feed.work(Metric::AudioMuted.name()), Some(&failed));
 }
 
@@ -379,7 +379,7 @@ fn an_atmosd_that_hangs_stays_lost() {
         std::thread::sleep(Duration::from_millis(5));
     }
     feed.set(Metric::HistoryCollecting, Value::Flag(false));
-    assert!(matches!(feed.work(Metric::HistoryCollecting.name()), Some(Work::Failed(_))));
+    assert!(matches!(feed.work(Metric::HistoryCollecting.name()), Some(Work::Failed(..))));
     // It goes on.
     std::thread::spawn(move || {
         let mut clients = Vec::new();
@@ -569,7 +569,7 @@ fn what_was_called_off_is_no_failure() {
         feed.work(key).cloned()
     };
     assert_eq!(went(1_000_001, "dismissed"), None);
-    assert_eq!(went(1_000_002, "denied"), Some(Work::Failed("the reason".into())));
+    assert_eq!(went(1_000_002, "denied"), Some(Work::Failed("the reason".into(), None)));
 }
 
 /// The window asks for what a search goes through once its field has the focus, and lets go of it after.
@@ -637,7 +637,7 @@ fn a_window_opens_like_the_last_one() {
     let mut rt = Runtime::new(first, atmos::view, (1040.0, 700.0), Env::new(true, 1.0));
     rt.poll = Some(atmos::live::poll);
     rt.frame(0.016);
-    assert!(rt.state.fold_sidebar(false));
+    assert!(rt.state.fold_sidebar());
     rt.state.look_back(atmos::state::Span::Month);
     let deadline = Instant::now() + Duration::from_secs(12);
     while rt.state.memory.lists.is_empty() || rt.state.memory.news().is_some() {

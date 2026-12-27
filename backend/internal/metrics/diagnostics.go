@@ -34,7 +34,7 @@ func init() {
 	Offer(Action{Name: "diagnostics.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {
-			return "", err
+			return "", About("file", err)
 		}
 		err = h.Edit(file, func(had string) (string, error) {
 			if had != "" && !strings.HasPrefix(had, reportStart) {
@@ -42,10 +42,7 @@ func init() {
 			}
 			return report(h), nil
 		})
-		if err != nil {
-			return "", err
-		}
-		return "Saved to " + file, nil
+		return "Saved to " + file, About("file", err)
 	}})
 }
 

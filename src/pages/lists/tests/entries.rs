@@ -5,7 +5,7 @@ use super::super::super::{Item, of};
 use super::super::*;
 use super::machine;
 use crate::hub::Hub;
-use crate::metrics::{Metric, Reading, State, Value};
+use crate::metrics::{Metric, Reading, State};
 use crate::pages::{Button, Entry};
 use crate::state::AppState;
 use serde_json::json;
@@ -214,17 +214,6 @@ fn a_name_is_not_said_twice() {
     let vars = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
     s.metrics.put(Metric::EnvironmentVariables, vars);
     assert_eq!(variables(&s)[0].detail, "editor");
-}
-
-/// The log names a time zone as its menu does, also before the page of that menu was open.
-#[test]
-fn a_time_zone_goes_by_its_city() {
-    let s = AppState::default();
-    for (zone, city) in
-        [("America/New_York", "New York"), ("America/Kentucky/Louisville", "Louisville"), ("UTC", "UTC")]
-    {
-        assert_eq!(super::super::changes::named(&s, Metric::SystemTimezone, &Value::Text(zone.into())), city);
-    }
 }
 
 /// Every symbol that Omarchy types has a name, where Omarchy is installed.

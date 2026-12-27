@@ -81,10 +81,10 @@ impl AppState {
         }
     }
 
-    /// Ctrl+D, as in browsers. Held down, it does this once. Not for a page that can't be a favorite.
-    pub fn star_page(&mut self, repeated: bool) -> bool {
+    /// Ctrl+D, as in browsers. False for a page that can't be a favorite.
+    pub fn star_page(&mut self) -> bool {
         let can = can_be_favorite(self.active_hub);
-        if can && !repeated && !self.alone() {
+        if can && !self.alone() {
             self.told_star = true;
             self.toggle_favorite(self.active_hub);
         }
@@ -95,7 +95,7 @@ impl AppState {
     /// page nothing would.
     pub fn star_from_afar(&mut self, hub: Hub) {
         if hub == self.active_hub {
-            self.star_page(false);
+            self.star_page();
             return;
         }
         self.toggle_favorite(hub);

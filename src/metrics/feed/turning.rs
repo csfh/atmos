@@ -45,7 +45,7 @@ impl Turn {
 impl Feed {
     /// Whether nothing was asked for yet that ends the trial of this change, or that failed.
     pub fn can_turn(&self, change: &AtmosChangesRow) -> bool {
-        self.turning(&change.id).is_none_or(|work| matches!(work, Work::Failed(_)))
+        self.turning(&change.id).is_none_or(|work| matches!(work, Work::Failed(..)))
     }
 
     /// How undoing this change, making it again or keeping it is going.

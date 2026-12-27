@@ -110,27 +110,33 @@ func accountOf(h *Host, id string) ([]string, error) {
 
 var errNoPicture = errors.New("choose a PNG, JPEG, or WebP picture")
 
-func setPicture(h *Host, file string) error {
+// chosenPicture is what is in a file, if that is a picture that every program can show.
+func chosenPicture(h *Host, file string) ([]byte, error) {
 	file, err := chosen(h, file)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	info, err := os.Stat(h.Path(file))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return errNoPicture
+		return nil, errNoPicture
 	}
 	if info.Size() > protocol.PictureLimit {
-		return errors.New("choose a picture of up to 5 MB")
+		return nil, errors.New("choose a picture of up to 5 MB")
 	}
 	data, err := os.ReadFile(h.Path(file))
-	if err != nil {
-		return err
+	if err == nil && !isPicture(data) {
+		err = errNoPicture
 	}
-	if !isPicture(data) {
-		return errNoPicture
+	return data, err
+}
+
+func setPicture(h *Host, file string) error {
+	data, err := chosenPicture(h, file)
+	if err != nil {
+		return About("file", err)
 	}
 	for _, name := range []string{".face", ".face.icon"} {
 		if err := h.Edit(h.Home(name), func(string) (string, error) { return string(data), nil }); err != nil {

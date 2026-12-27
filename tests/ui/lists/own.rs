@@ -1,6 +1,6 @@
 //! The lists of what somebody added: shortcuts, Compose sequences, variables and web apps.
 
-use crate::{app, asked, key, machine, plain, press, settle, single, texts, write};
+use crate::{app, asked, key, machine, plain, press, refusal, settle, single, texts, write};
 use atmos::metrics::{Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
@@ -151,7 +151,7 @@ fn a_web_app_is_added() {
     key(&mut rt, Key::Enter);
     let added = asked(&mut rt);
     assert_eq!((&added["key"], &added["value"]["name"]), (&json!("apps.add_web"), &json!("Mail")));
-    rt.state.metrics.answer(1_000_001, Err("there is already an app called Mail".into()));
+    rt.state.metrics.answer(1_000_001, Err(refusal("there is already an app called Mail", "name")));
     rt.invalidate();
     settle(&mut rt);
     assert!(texts(&rt).iter().any(|t| t == "There is already an app called Mail."), "{:?}", texts(&rt));

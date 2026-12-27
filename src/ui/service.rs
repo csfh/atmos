@@ -104,7 +104,7 @@ fn menu(u: &Ui) {
 
     let on = s.metrics.flag(Metric::HistoryCollecting);
     let failed = match s.metrics.work(Metric::HistoryCollecting.name()) {
-        Some(Work::Failed(reason)) => Some(sentence(reason)),
+        Some(Work::Failed(reason, _)) => Some(sentence(reason)),
         _ => None,
     };
     let hint = kit::prose(p, failed.as_deref().unwrap_or("Also while Atmos is closed."))

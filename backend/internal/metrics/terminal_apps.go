@@ -18,11 +18,11 @@ func init() {
 func addTerminalApp(h *Host, a Args) (string, error) {
 	name := a.Text("name")
 	if err := unusedAppName(h, name); err != nil {
-		return "", err
+		return "", About("name", err)
 	}
 	command, program, err := terminalCommand(h, a.Text("command"))
 	if err != nil {
-		return "", err
+		return "", About("command", err)
 	}
 	// Omarchy takes any name for an icon. One that nothing has would leave the launcher without a picture.
 	icon := path.Base(program)

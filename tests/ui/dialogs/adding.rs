@@ -1,6 +1,6 @@
 //! Dialogs that add something to a list.
 
-use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, settle, texts, write};
+use crate::{announced, app, asked, key, machine, plain, press, reading, rect_of, refusal, settle, texts, write};
 use atmos::metrics::{Done, Metric, Reading, State};
 use atmos::state::{Overlay, Step};
 use atmos::{AppState, Hub};
@@ -62,7 +62,7 @@ fn a_web_app_is_added_by_its_address() {
         ("the name can't contain /", "name"),
     ];
     for (n, (why, about)) in (1..).zip(answers) {
-        rt.state.metrics.answer(1_000_000 + n, Err(why.into()));
+        rt.state.metrics.answer(1_000_000 + n, Err(refusal(why, about)));
         rt.state.tell(1.0);
         rt.invalidate();
         settle(&mut rt);
@@ -88,7 +88,7 @@ fn a_reminder_needs_only_its_time() {
         press(&mut rt, "dialog-accept");
         let sent = json!({"op": "actions.run", "key": "notifications.add_reminder", "value": {"time": typed}});
         assert_eq!(asked(&mut rt), sent);
-        rt.state.metrics.answer(job, Err(why.into()));
+        rt.state.metrics.answer(job, Err(refusal(why, "time")));
         rt.invalidate();
         settle(&mut rt);
         assert!(rt.state.form.fields["dialog-time"].focused, "{:?}", texts(&rt));
@@ -148,7 +148,7 @@ fn a_terminal_app_is_added_by_its_command() {
     let value = json!({"name": "Containers", "command": "lazydoker"});
     assert_eq!(asked(&mut rt), json!({"op": "actions.run", "key": "apps.add_terminal", "value": value}));
     let why = "the command starts with lazydoker, which isn't an installed program";
-    rt.state.metrics.answer(1_000_001, Err(why.into()));
+    rt.state.metrics.answer(1_000_001, Err(refusal(why, "command")));
     rt.state.tell(1.0);
     rt.invalidate();
     settle(&mut rt);
@@ -240,7 +240,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
     };
     let answers = |rt: &mut Runtime<AppState>, n: u32, answer: Result<Done, String>| {
         asked(rt);
-        rt.state.metrics.answer(1_000_000 + n, answer);
+        rt.state.metrics.answer(1_000_000 + n, answer.map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };

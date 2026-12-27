@@ -244,6 +244,7 @@ $ hyprctl hyprsunset temperature 3500
 
 ## atmos.list_orders x; y
 refused: orders are lists with a number, such as software.packages 1, with a comma between two
+about: value
 
 ## idle.dim 120
 /home/user/.config/atmos/atmosd.json
@@ -772,6 +773,7 @@ $ omarchy-hyprland-toggle single-window-aspect-ratio on
 
 ## film.audio_languages da; rm
 refused: enter language codes with commas between them, such as en, da
+about: value
 
 ## film.subtitle_languages pt-BR
 /home/user/.config/mpv/mpv.conf
@@ -1231,6 +1233,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 
 ## appearance.add_theme [address:x; reboot]
 refused: the address has to look like github.com/name/theme
+about: address
 
 ## appearance.update_themes []
 says: The themes are updated in a terminal window.
@@ -1401,6 +1404,7 @@ $ omarchy-restart-xcompose
 
 ## input.add_compose [keys:m s text:ms]
 refused: the keys m s already type 😄
+about: keys
 
 ## keys.add_shortcut [command:xdg-terminal-exec -e "btop" keys:super shift r name:System monitor]
 changes: System monitor
@@ -1413,6 +1417,7 @@ undo: keys.remove_shortcut [keys:Super + Shift + R]
 
 ## keys.add_shortcut [command:foot keys:super enter name:Terminal]
 refused: the keys Super + Enter are in use already: Terminal
+about: keys
 
 ## keys.remove_shortcut [keys:Super + Enter]
 refused: this shortcut wasn't added in Atmos
@@ -1724,6 +1729,7 @@ $ omarchy-hook-install post-boot /home/user/.config/omarchy/hooks/theme-set
 
 ## hooks.add [event:../x file:~/.bashrc]
 refused: there is no event "../x"
+about: event
 
 ## hooks.remove [path:../omarchy.json]
 refused: there is no hook "../omarchy.json"
@@ -1814,6 +1820,7 @@ $ omarchy-network-wifi connect --hidden --password-stdin -- Attic
 
 ## network.wifi_join [name:Neighbour password:short]
 refused: the password must be 8 to 63 characters long
+about: password
 
 ## network.wifi_leave []
 $ omarchy-network-wifi disconnect
@@ -2404,24 +2411,31 @@ $ omarchy-shell -q omarchy.dock refresh
 
 ## accounts.full_name a:b
 refused: a name can have up to 100 characters, without colons, commas, or equals signs
+about: value
 
 ## accounts.git_name A <b>
 refused: a name can have up to 100 characters, without angle brackets
+about: value
 
 ## accounts.git_email nobody
 refused: this isn't an email address
+about: value
 
 ## accounts.git_email a b@c
 refused: this isn't an email address
+about: value
 
 ## system.hostname two words
 refused: a name can have up to 63 letters, digits, and dashes
+about: value
 
 ## windows.gaps_in 400
 refused: the value must be from 0 to 40
+about: value
 
 ## power.profile warp
 refused: "warp" is not one of the options
+about: value
 
 ## workspaces.set_layout [layout:floating workspace:../x]
 refused: only a workspace with a number can have a layout of its own
@@ -2431,12 +2445,15 @@ refused: there is no layout called master
 
 ## notifications.add_reminder [time:soon]
 refused: the time has to look like 30 min, 1 h 20 min, or 14:30
+about: time
 
 ## notifications.add_reminder [time:0]
 refused: the time has to be at least 1 min
+about: time
 
 ## notifications.add_reminder [time:24:30]
 refused: the time has to look like 30 min, 1 h 20 min, or 14:30
+about: time
 
 ## notifications.cancel_reminder [unit:atmosd]
 refused: that is not a reminder
@@ -2446,18 +2463,23 @@ refused: that reminder is no longer there
 
 ## notifications.add_reminder [message:Check the oven time:@1000]
 refused: the time of that reminder is over
+about: time
 
 ## notifications.add_reminder [time:@soon]
 refused: the time isn't one
+about: time
 
 ## idle.draw_screensaver [file:/etc/passwd]
 refused: choose a PNG or SVG picture
+about: file
 
 ## accounts.set_picture [file:/etc/passwd]
 refused: choose a PNG, JPEG, or WebP picture
+about: file
 
 ## appearance.add_wallpaper [file:/etc/passwd]
 refused: choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video
+about: file
 
 ## appearance.remove_wallpaper [file:/data/me.png]
 refused: only a wallpaper that you have added can be removed
@@ -2467,6 +2489,7 @@ refused: only a wallpaper that you have added can be removed
 
 ## appearance.add_wallpaper [file:/data/text.png]
 refused: choose a PNG, JPEG, WebP, or GIF picture, or an MP4 or WebM video
+about: file
 
 ## dock.pin [id:../x]
 refused: "../x" is not the name of an app
@@ -2479,18 +2502,23 @@ refused: firefox is not in the dock any more
 
 ## apps.add_terminal [command:omarchy-dock name:Mail]
 refused: there is already an app called Mail
+about: name
 
 ## apps.add_terminal [command:omarchy-dock; reboot name:New]
 refused: the command can't use ; outside of quotes, as in sh -c '…'
+about: command
 
 ## apps.add_web [address:example.com name:Mail]
 refused: there is already an app called Mail
+about: name
 
 ## apps.add_web [address:example.com name:a/b]
 refused: the name can't contain /
+about: name
 
 ## apps.add_web [address:file:///etc/passwd name:New]
 refused: the website address has to start with https:// or http://
+about: address
 
 ## apps.open [id:../x]
 refused: "../x" is not the name of an app
@@ -2520,10 +2548,12 @@ refused: the display DP-9 is not connected
 
 ## environment.set [name:LD_PRELOAD value:x]
 refused: LD_PRELOAD can't be changed here, because a wrong value could keep the desktop from starting
+about: name
 says: Applies to programs you open from now on.
 
 ## environment.set [name:A B value:x]
 refused: a name can only contain letters, digits, and underscores
+about: name
 says: Applies to programs you open from now on.
 
 ## hooks.set [on:true path:../../x]
@@ -2540,28 +2570,36 @@ refused: no crash of noisy is recorded any more
 
 ## diagnostics.save [file:/etc/passwd]
 refused: a file with that name already exists
+about: file
+says: Saved to /etc/passwd
 
 ## diagnostics.save [file:report.md]
 refused: enter a full path that starts with / or ~/
+about: file
 
 ## diagnostics.edit [file:/home/user/.config/hypr/hyprland.lua]
 refused: nothing is wrong with hyprland.lua any more
 
 ## omafile.save [file:/etc/passwd]
 refused: a file with that name already exists
+about: file
 says: Saved to /etc/passwd
 
 ## omafile.use [check:true file:/etc/passwd]
 refused: /etc/passwd is not an Omafile
+about: file
 
 ## profiles.save [name:../x]
 refused: a name can have up to 40 letters, digits, spaces, and dashes
+about: name
 
 ## profiles.save [name:Day]
 refused: a profile called Day already exists
+about: name
 
 ## profiles.update [name:Evening]
 refused: there is no profile called Evening
+about: name
 
 ## services.stop [name:--now user:true]
 refused: "--now" is not the name of a service

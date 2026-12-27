@@ -131,7 +131,7 @@ fn apps_of_the_dock_are_moved() {
         all
     };
     let done = |rt: &mut Runtime<AppState>, n: u32, how: Result<Done, String>| {
-        rt.state.metrics.answer(1_000_000 + n, how);
+        rt.state.metrics.answer(1_000_000 + n, how.map_err(Into::into));
         rt.invalidate();
         settle(rt);
     };

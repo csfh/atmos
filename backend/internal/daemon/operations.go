@@ -127,7 +127,9 @@ func (s *session) refuse(req protocol.Request, err error) {
 	if errors.As(err, &bad) {
 		code = "bad_request"
 	}
-	s.send(protocol.Err(req.ID, code, metric.Why(err)))
+	answer := protocol.Err(req.ID, code, metric.Why(err))
+	answer.Error.About = metric.Subject(err)
+	s.send(answer)
 }
 
 func (s *session) answer(req protocol.Request, result any, err error) {

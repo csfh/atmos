@@ -345,7 +345,7 @@ fn the_pages_are_never_out_of_date() {
         ("high contrast", |s| single(s, Metric::AccessibilityHighContrast, Value::Flag(true))),
         ("square corners", |s| single(s, Metric::WindowsRounding, Value::Number(0.0))),
         ("larger text", |s| text_size(s, 14.0)),
-        ("folded", |s| _ = s.fold_sidebar(false)),
+        ("folded", |s| _ = s.fold_sidebar()),
     ];
     let looks = |rt: &rune::Runtime<AppState>| {
         let all = rt.elements().into_iter().filter(|e| e.path.contains("/nav-scroll") && !e.exiting);

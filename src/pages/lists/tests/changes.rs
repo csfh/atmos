@@ -57,7 +57,7 @@ fn a_change_offers_what_can_be_done_with_it() {
     assert_eq!(all, want.map(|(detail, turn)| (detail.to_string(), turn.map(|(turn, id)| (turn, id.to_string())))));
 }
 
-/// Something that was chosen and is gone by now is told by the name it had.
+/// What was chosen goes by the name that atmosd has for it, whether it is still there or not.
 #[test]
 fn what_is_gone_keeps_its_name() {
     let mut one = row(1, "audio.output", "", "usb-1", "pci-2");
@@ -71,27 +71,23 @@ fn changes_are_told_in_the_words_of_the_pages() {
     let s = listed(vec![
         row(1, "audio.volume", "", "40", "55"),
         row(2, "idle.lock", "", "600", "300"),
-        row(3, "defaults.browser", "", "chromium", "brave-origin"),
-        row(4, "appearance.wallpaper", "", "/a/1-the-sea.png", "/b/42.jpg"),
-        row(5, "services.stop", "dbus-broker.service (system)", "", ""),
-        row(6, "services.enable", "app-print\\x2dapplet@autostart.service (user)", "", ""),
-        row(7, "agents.connect", "Grok", "On", "Off"),
-        row(8, "hooks.set", "font-set.d/20-show.sh", "Off", "On"),
-        row(9, "camera.set", "Integrated Camera, zoom", "100%", "150%"),
-        row(10, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "1920 × 1080 at 60 Hz"),
-        row(11, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "3840 × 2160 at 30 Hz"),
-        row(12, "displays.set_rotation", "Dell", "0°", "90°"),
-        row(13, "diagnostics.ignore", "services.user a.service", "Off", "On"),
-        row(14, "gone.setting", "", "1", "2"),
-        row(15, "atmos.favorites", "", "sound", "sound bar"),
+        row(3, "services.stop", "dbus-broker.service (system)", "", ""),
+        row(4, "services.enable", "app-print\\x2dapplet@autostart.service (user)", "", ""),
+        row(5, "agents.connect", "Grok", "On", "Off"),
+        row(6, "hooks.set", "font-set.d/20-show.sh", "Off", "On"),
+        row(7, "camera.set", "Integrated Camera, zoom", "100%", "150%"),
+        row(8, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "1920 × 1080 at 60 Hz"),
+        row(9, "displays.set_mode", "Dell", "3840 × 2160 at 60 Hz", "3840 × 2160 at 30 Hz"),
+        row(10, "displays.set_rotation", "Dell", "0°", "90°"),
+        row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"),
+        row(12, "gone.setting", "", "1", "2"),
+        row(13, "atmos.favorites", "", "sound", "sound bar"),
     ]);
     let all = changes(&s);
     let said: Vec<_> = all.iter().map(|e| (e.title.as_str(), e.detail.as_str())).collect();
     let want = [
         ("Sound: Volume", "40% → 55%"),
         ("Idle: Lock the screen after", "10 min → 5 min"),
-        ("Defaults: Browser", "Chromium → Brave Origin"),
-        ("Appearance: Wallpaper", "The Sea → 42"),
         ("Services: Stopped", "dbus-broker · system service"),
         ("Services: Starts automatically", "print-applet · your service"),
         ("Agentic: Connected", "Grok: On → Off"),
@@ -106,7 +102,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
     ];
     assert_eq!(said, want);
     let page = |i: usize| all[i].mark.clone().unwrap();
-    assert_eq!((page(0), page(4)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Services)));
+    assert_eq!((page(0), page(2)), (Mark::Page(Hub::Sound), Mark::Page(Hub::Services)));
 }
 
 /// What a profile changed is one change of so many settings. What had no value before says so.

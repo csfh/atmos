@@ -1,6 +1,6 @@
 //! Dialogs that ask before something is done.
 
-use crate::{app, asked, key, machine, plain, press, reading, rect_of, settle, single, texts, write};
+use crate::{app, asked, key, machine, plain, press, reading, rect_of, refusal, settle, single, texts, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
@@ -91,7 +91,7 @@ fn a_dialog_asks_for_what_is_missing() {
 
     // What atmosd refuses can be put right.
     let reason = "a name can have up to 40 letters, digits, spaces, and dashes";
-    rt.state.metrics.answer(1_000_001, Err(reason.into()));
+    rt.state.metrics.answer(1_000_001, Err(refusal(reason, "name")));
     rt.invalidate();
     settle(&mut rt);
     let shown = "A name can have up to 40 letters, digits, spaces, and dashes.";

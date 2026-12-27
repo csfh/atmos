@@ -1,6 +1,6 @@
 //! The fields of a dialog, and what is wrong with what was typed.
 
-use crate::{app, asked, key, machine, press, rect_of, settle, spoken, texts, write};
+use crate::{app, asked, key, machine, press, rect_of, refusal, settle, spoken, texts, write};
 use atmos::metrics::Metric;
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -30,7 +30,7 @@ fn a_refusal_goes_once_it_is_corrected() {
     settle(&mut rt);
     assert_eq!((rt.state.typed("dialog-name"), rt.state.typed("dialog-password")), ("Hidden", "wrong"));
     asked(&mut rt);
-    rt.state.metrics.fail("network.wifi_join Hidden", "the password is incorrect".into());
+    rt.state.metrics.answer(1_000_001, Err(refusal("the password is incorrect", "password")));
     rt.invalidate();
     settle(&mut rt);
     let says = |rt: &Runtime<AppState>| texts(rt).contains(&"The password is incorrect.".into());
@@ -148,19 +148,21 @@ fn a_refusal_stands_at_its_field() {
         ["Name", "Value"].map(|name| all.contains(&json!(name)))
     };
     let typed_in = |rt: &Runtime<AppState>| fields.map(|key| rt.state.form.fields[key].focused);
+    // It is about what atmosd says, whatever the words are.
     let cases = [
-        ("a name can only contain letters, digits, and underscores", [true, false]),
-        ("LD_PRELOAD is left alone: a wrong value could keep the desktop from starting", [true, false]),
-        ("the disk is full", [false, false]),
-        ("a namesake runs already", [false, false]),
+        ("a name can only contain letters, digits, and underscores", "name", [true, false]),
+        ("LD_PRELOAD can't be changed here", "name", [true, false]),
+        ("enter a single line of text", "value", [false, true]),
+        ("the disk is full", "", [false, false]),
+        ("a name is not all", "", [false, false]),
     ];
-    for (i, (reason, at)) in cases.into_iter().enumerate() {
+    for (i, (reason, about, at)) in cases.into_iter().enumerate() {
         press(&mut rt, "environment.set button");
         write(&mut rt, "LD_PRELOAD");
         key(&mut rt, Key::Tab);
         write(&mut rt, "x");
         key(&mut rt, Key::Enter);
-        rt.state.metrics.answer(1_000_001 + i as u32, Err(reason.into()));
+        rt.state.metrics.answer(1_000_001 + i as u32, Err(refusal(reason, about)));
         rt.invalidate();
         settle(&mut rt);
         assert_eq!(red(&rt), at, "{reason}");
@@ -184,7 +186,6 @@ fn joining_says_which_field_is_wrong() {
         ("the password must be 8 to 63 characters long", password),
         ("the password is incorrect", password),
         ("a password is required for this network", password),
-        ("no network called My Homes is in range", None),
         ("the network didn't respond. It may be too far away", None),
     ] {
         let mut rt = app(machine(Hub::Network), (1040.0, 900.0));
@@ -194,7 +195,8 @@ fn joining_says_which_field_is_wrong() {
         key(&mut rt, Key::Tab);
         write(&mut rt, "password");
         key(&mut rt, Key::Enter);
-        rt.state.metrics.answer(1_000_001, Err(reason.into()));
+        let field = about.map_or("", |key| key.trim_start_matches("dialog-"));
+        rt.state.metrics.answer(1_000_001, Err(refusal(reason, field)));
         rt.invalidate();
         settle(&mut rt);
         let wrong =

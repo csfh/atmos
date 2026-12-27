@@ -53,7 +53,7 @@ pub fn arrangement(u: &Ui) -> Option<El> {
     }
     let work = s.hand.arranged.as_ref().filter(|a| a.from == now).map(|a| (a, s.metrics.work(&a.key)));
     let (shown, failed) = match work {
-        Some((_, Some(Work::Failed(reason)))) => (now.clone(), Some(sentence(reason))),
+        Some((_, Some(Work::Failed(reason, _)))) => (now.clone(), Some(sentence(reason))),
         Some((moved, _)) => (moved.to.clone(), None),
         None => (now.clone(), None),
     };

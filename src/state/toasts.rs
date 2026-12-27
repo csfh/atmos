@@ -92,14 +92,14 @@ impl AppState {
         for key in done {
             if self.toasts.left.get(&key) == Some(&self.active_hub) && self.has_row(&key) {
                 // The row says why it failed. If it went well the row is about to go.
-                if matches!(self.metrics.work(&key), Some(Work::Failed(_) | Work::Partly(_)) | None) {
+                if matches!(self.metrics.work(&key), Some(Work::Failed(..) | Work::Partly(_)) | None) {
                     self.toasts.left.remove(&key);
                 }
                 continue;
             }
             let Some(hub) = self.toasts.left.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
-                Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
+                Some(Work::Failed(reason, _) | Work::Partly(reason)) => (reason.clone(), true),
                 Some(Work::Done(said)) if !said.is_empty() => (said.clone(), false),
                 _ => continue,
             };
@@ -110,10 +110,10 @@ impl AppState {
             let Some((hub, said)) = self.toasts.telling.remove(&key) else { continue };
             let (text, failed) = match self.metrics.work(&key) {
                 // Its row says so.
-                Some(Work::Failed(_)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
+                Some(Work::Failed(..)) if pages::place_of(self.active_hub, &key).is_some() || self.has_row(&key) => {
                     continue;
                 }
-                Some(Work::Failed(reason) | Work::Partly(reason)) => (reason.clone(), true),
+                Some(Work::Failed(reason, _) | Work::Partly(reason)) => (reason.clone(), true),
                 // It was called off.
                 None => continue,
                 _ => (said, false),

@@ -54,16 +54,15 @@ impl AppState {
         self.views != before
     }
 
-    /// Folds the sidebar to icons, or opens it again, but not once more while the key is held. Says whether it can: in a
-    /// narrow window it is always folded.
-    pub fn fold_sidebar(&mut self, repeated: bool) -> bool {
-        let can = !self.sidebar.narrow.get();
-        if can && !repeated {
-            self.tips.on = None;
-            self.views.folded = !self.views.folded;
-            self.metrics.set(Metric::AtmosCompactSidebar, Value::Flag(self.views.folded));
+    /// Folds the sidebar to icons, or opens it again. False in a narrow window, where it is always folded.
+    pub fn fold_sidebar(&mut self) -> bool {
+        if self.sidebar.narrow.get() {
+            return false;
         }
-        can
+        self.tips.on = None;
+        self.views.folded = !self.views.folded;
+        self.metrics.set(Metric::AtmosCompactSidebar, Value::Flag(self.views.folded));
+        true
     }
 
     /// Chooses how far back the charts go.

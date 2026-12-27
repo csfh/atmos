@@ -85,7 +85,7 @@ pub(super) fn themes(u: &Ui) -> El {
         returning(theme_card(u, theme, &now, &lead, work), &keys, i)
     });
     let mut out = col().key("themes-block").w_full().gap(space::S3);
-    if !told && let Some(Work::Failed(reason)) = s.metrics.work(Metric::AppearanceTheme.name()) {
+    if !told && let Some(Work::Failed(reason, _)) = s.metrics.work(Metric::AppearanceTheme.name()) {
         out = out.child(prose(p, &sentence(reason)).key("outcome").font(type_::HINT).color(p.danger).wrap_anywhere());
     }
     if chosen.is_none() {

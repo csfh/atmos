@@ -58,7 +58,7 @@ func init() {
 			if err != nil {
 				return "", err
 			}
-			to := map[bool]string{true: "1", false: "0"}[a.Flag("on")]
+			to := either(a.Flag("on"), "1", "0")
 			for _, s := range playing {
 				if err := h.Run("pactl", "set-sink-input-mute", strconv.Itoa(s.Index), to); err != nil {
 					return "", err

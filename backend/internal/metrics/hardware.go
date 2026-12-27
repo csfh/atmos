@@ -39,12 +39,9 @@ func init() {
 		return fmt.Sprintf("%d cores, %d threads", len(cores), threads), err
 	}})
 	Register(Fact{Name: "hardware.mainboard", Read: func(h *Host) (string, error) {
-		name, err := dmi(h, "board_name")
+		name, err := fromMaker(h, "board_vendor", "board_name")
 		if err != nil {
 			return "", err
-		}
-		if vendor, err := dmi(h, "board_vendor"); err == nil && !strings.HasPrefix(name, vendor) {
-			name = vendor + " " + name
 		}
 		if version, err := dmi(h, "board_version"); err == nil {
 			name += " (" + version + ")"
@@ -232,16 +229,18 @@ func firmware(h *Host) ([]Row, error) {
 	return rows, nil
 }
 
-func hardwareModel(h *Host) (string, error) {
-	product, err := dmi(h, "product_name")
+func hardwareModel(h *Host) (string, error) { return fromMaker(h, "sys_vendor", "product_name") }
+
+// fromMaker is what something is called, with who made it. Some makers have their name in it already.
+func fromMaker(h *Host, vendor, product string) (string, error) {
+	name, err := dmi(h, product)
 	if err != nil {
 		return "", err
 	}
-	// Some makers repeat their name in the product.
-	if vendor, err := dmi(h, "sys_vendor"); err == nil && !strings.HasPrefix(product, vendor) {
-		return vendor + " " + product, nil
+	if vendor, err := dmi(h, vendor); err == nil && !strings.HasPrefix(name, vendor) {
+		return vendor + " " + name, nil
 	}
-	return product, nil
+	return name, nil
 }
 
 func hardwareBIOS(h *Host) (string, error) {

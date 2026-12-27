@@ -100,7 +100,7 @@ func zones(h *Host) ([]Option, error) {
 	known := zonesKnown(h)
 	also := map[string][]string{}
 	var all []string
-	for _, zone := range strings.Fields(out) {
+	for zone := range strings.FieldsSeq(out) {
 		today := known.today(zone)
 		also[today] = append(also[today], spaced(zone))
 		// "Factory" is what a clock has that nobody has set.

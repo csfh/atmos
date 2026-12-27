@@ -162,7 +162,7 @@ impl Feed {
         pictures.shown.entry(file.into()).or_default().current = true;
         pictures.wanted.remove(file);
         pictures.asked = BTreeSet::from([file.to_string()]);
-        let version = data.map(|data| format!("{:x?}", data)).unwrap_or_default();
+        let version = data.map(|data| format!("{data:x?}")).unwrap_or_default();
         let fetched = Fetched { version, data: data.map(Into::into) };
         self.given |= pictures.take_in(BTreeMap::from([(file.to_string(), fetched)]));
     }

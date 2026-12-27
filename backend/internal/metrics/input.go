@@ -310,7 +310,7 @@ func wholeDevice(name string, there map[string]bool) (whole string, itself bool)
 // deviceName writes `razer-razer-basilisk` and `drop-inc.-ctrl` as people do.
 func deviceName(name string) string {
 	var words []string
-	for _, word := range strings.Split(name, "-") {
+	for word := range strings.SplitSeq(name, "-") {
 		plain := strings.Trim(word, ".,")
 		again := len(words) > 0 && words[len(words)-1] == word
 		if plain == "" || again || len(words) > 0 && slices.Contains([]string{"inc", "corp", "co", "ltd", "llc", "gmbh"}, plain) {

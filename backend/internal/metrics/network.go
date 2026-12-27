@@ -47,7 +47,7 @@ func init() {
 				if !strings.HasPrefix(l, " ") {
 					_, list, _ = strings.Cut(l, ":")
 				}
-				for _, server := range strings.Fields(list) {
+				for server := range strings.FieldsSeq(list) {
 					server, _, _ = strings.Cut(server, "#")
 					if net.ParseIP(server) != nil && !slices.Contains(servers, server) {
 						servers = append(servers, server)
@@ -79,11 +79,11 @@ func init() {
 	})
 	Register(Timeseries{
 		Name: "network.received", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(0)),
-		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+		Keep: day(),
 	})
 	Register(Timeseries{
 		Name: "network.sent", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(8)),
-		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+		Keep: day(),
 	})
 	Offer(Action{Name: "network.speed_test", Run: speedTest})
 }

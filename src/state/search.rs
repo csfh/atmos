@@ -87,7 +87,7 @@ impl AppState {
         })?;
         let row = format!("{} {}", added.list, entries[at].key);
         let Added { list, name, new, had, .. } = self.arrival.added.take()?;
-        let name = if had.is_some() { entries[at].title.to_string() } else { name };
+        let name = if had.is_some() { entries[at].title.clone() } else { name };
         self.arrival.told = if new { format!("{name} was added to the list") } else { String::new() };
         self.told_star = false;
         // What is searched for there might hide it, and so might the button for more.

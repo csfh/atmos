@@ -32,7 +32,7 @@ func init() {
 				return "", fmt.Errorf("%q isn't the name of a program", name)
 			}
 			// Omarchy counts those that it keeps silent about.
-			silent := map[bool]string{true: "off", false: "on"}[a.Flag("on")]
+			silent := either(a.Flag("on"), "off", "on")
 			_, err := h.Do(Do{Name: "omarchy-crash-mute", Args: []string{"--", name, silent}})
 			return "", err
 		},

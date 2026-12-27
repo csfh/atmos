@@ -41,7 +41,7 @@ func init() {
 			return state == "active", err
 		},
 		Write: func(h *Host, on bool) error {
-			return asking(h, "systemctl", map[bool]string{true: "enable", false: "disable"}[on], "--now", "fstrim.timer")
+			return asking(h, "systemctl", either(on, "enable", "disable"), "--now", "fstrim.timer")
 		},
 	})
 	Register(Toggle{

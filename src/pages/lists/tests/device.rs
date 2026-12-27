@@ -81,7 +81,7 @@ fn a_drive_says_what_it_contains() {
     {
         s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     }
-    let said: Vec<_> = drives(&s).into_iter().map(|e| e.detail.to_string()).collect();
+    let said: Vec<_> = drives(&s).into_iter().map(|e| e.detail).collect();
     assert_eq!(said, ["SSD · 2 TB · Contains System, Startup files", "SSD · 2 TB · Contains “data”", "SSD · 2 TB"]);
 }
 

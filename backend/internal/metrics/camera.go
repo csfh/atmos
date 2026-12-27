@@ -113,7 +113,7 @@ func lensesOf(out string) map[string]found {
 		l = strings.TrimRight(l, "\n")
 		if m := lensLine.FindStringSubmatch(l); m != nil {
 			f := found{kind: m[2], values: map[string]string{}}
-			for _, word := range strings.Fields(m[3]) {
+			for word := range strings.FieldsSeq(m[3]) {
 				if key, value, ok := strings.Cut(word, "="); ok {
 					f.values[key] = strings.TrimSuffix(value, ",")
 				}

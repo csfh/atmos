@@ -11,6 +11,14 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
+// either is the word for on, or the one for off.
+func either(on bool, yes, no string) string {
+	if on {
+		return yes
+	}
+	return no
+}
+
 // trimmed is what is in a file, without the space around it.
 func trimmed(h *Host, path string) (string, error) {
 	text, err := h.File(path)

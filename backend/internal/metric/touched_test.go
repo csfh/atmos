@@ -83,8 +83,7 @@ func TestFilesAreReadAsTheyChange(t *testing.T) {
 		Read: One(func(*Host) (float64, error) { return float64(reads.Add(1)), nil }),
 	}}, "", nil)
 	e.trust = 100 * time.Millisecond
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
+	ctx := t.Context()
 	go e.Run(ctx)
 	cancel, err := e.Watch([]string{"a.b"}, func(Reading) {})
 	do(err)

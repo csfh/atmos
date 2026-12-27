@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_setting_says_what_it_can_be() {
         let of =
-            |setting, offered: &[&str]| holds(&setting, &offered.iter().map(|o| o.to_string()).collect::<Vec<_>>());
+            |setting, offered: &[&str]| holds(&setting, &offered.iter().map(ToString::to_string).collect::<Vec<_>>());
         assert_eq!(of(json!({"name": "a", "kind": "toggle"}), &[]), "on or off");
         assert_eq!(
             of(json!({"name": "a", "kind": "level", "min": 0.0, "max": 3600.0, "unit": "s"}), &[]),

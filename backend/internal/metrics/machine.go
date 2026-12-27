@@ -37,7 +37,7 @@ func init() {
 			if !on {
 				keep = "printf '# Written by Atmos.\\nw " + boostFile + " - - - - 0\\n' > " + boostRule
 			}
-			return h.Admin("sh", "-c", "echo "+map[bool]string{true: "1", false: "0"}[on]+" > "+boostFile+" && "+keep)
+			return h.Admin("sh", "-c", "echo "+either(on, "1", "0")+" > "+boostFile+" && "+keep)
 		},
 	})
 	Register(Choice{
@@ -53,7 +53,7 @@ func init() {
 		Find: func(h *Host) ([]Option, error) {
 			out, err := h.Command("omarchy-kernel", "list")
 			var all []Option
-			for _, name := range strings.Fields(out) {
+			for name := range strings.FieldsSeq(out) {
 				all = append(all, Option{Value: name, Label: kernelName(name)})
 			}
 			return all, err
@@ -147,7 +147,7 @@ func init() {
 		Find: func(h *Host) ([]Option, error) {
 			text, err := h.Text("/sys/block/zram0/comp_algorithm")
 			var all []Option
-			for _, name := range strings.Fields(strings.Trim(text, "\n")) {
+			for name := range strings.FieldsSeq(strings.Trim(text, "\n")) {
 				name = strings.Trim(name, "[]")
 				if about := compressions[name]; about != "" { // the others are slower and no smaller
 					all = append(all, Option{Value: name, Label: about})

@@ -82,7 +82,7 @@ pub(super) fn themes(u: &Ui) -> El {
     let keys: Vec<_> = all.iter().map(|t| pages::theme_place(&t.slug)).collect();
     let cards = all.into_iter().enumerate().map(|(i, theme)| {
         let work = choosing(u, Metric::AppearanceTheme, &theme.slug);
-        returning(theme_card(u, theme, &now, &lead, work), &keys, i)
+        returning(theme_card(u, &theme, &now, &lead, work), &keys, i)
     });
     let mut out = col().key("themes-block").w_full().gap(space::S3);
     if !told && let Some(Work::Failed(reason, _)) = s.metrics.work(Metric::AppearanceTheme.name()) {
@@ -103,9 +103,9 @@ pub(super) fn themes(u: &Ui) -> El {
 }
 
 /// `lead` is the theme that comes first, and `work` how picking this one is going.
-fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: Option<&Work>) -> El {
+fn theme_card(u: &Ui, theme: &AppearanceThemesRow, now: &str, lead: &str, work: Option<&Work>) -> El {
     let p = u.p;
-    let q = Paint::new(Palette::of(&theme), false, 1.0 / p.hair).round_as(p);
+    let q = Paint::new(Palette::of(theme), false, 1.0 / p.hair).round_as(p);
     let line = |key: &'static str, w: f32, c: Color| el().key(key).size(w, 4.0).radius(2.0).fill(c);
     let side = col()
         .key("side")

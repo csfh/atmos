@@ -36,7 +36,7 @@ fn socket(home: &Home) -> Atmosd {
 }
 
 /// What a tool of the MCP server answers, or why it doesn't.
-fn call(home: &Home, tool: &str, given: Json) -> Result<Json, String> {
+fn call(home: &Home, tool: &str, given: &Json) -> Result<Json, String> {
     let mut mcp = home.command(Path::new(env!("CARGO_BIN_EXE_atmos")), &["mcp"]);
     let mut mcp = mcp.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let ask = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": given}});
@@ -93,7 +93,7 @@ impl Asked {
     fn by(&self, way: Way, home: &Home) -> (Option<String>, Option<Json>) {
         let result = match way {
             Way::Socket => socket(home).ask(self.socket.clone()),
-            Way::Agent => call(home, self.tool.0, self.tool.1.clone()),
+            Way::Agent => call(home, self.tool.0, &self.tool.1),
             Way::Commands => {
                 let args: Vec<&str> = self.command.iter().map(String::as_str).collect();
                 let out = home.run(Path::new(env!("CARGO_BIN_EXE_atmos")), &args);
@@ -114,7 +114,7 @@ fn value(way: Way, home: &Home, name: &str) -> String {
     let names = json!({"names": [name]});
     let read = match way {
         Way::Socket => socket(home).ask(json!({"op": "metrics.get", "names": [name]})).unwrap(),
-        Way::Agent => call(home, "read", names).unwrap(),
+        Way::Agent => call(home, "read", &names).unwrap(),
         Way::Commands => return home.atmos(&["get", name]),
     };
     let reading = &read["readings"][0];
@@ -280,7 +280,7 @@ fn everything_can_be_read_by_every_way() {
     let _running = MadeUp::start(&home);
     let names: Vec<&str> = Metric::ALL.iter().map(|metric| metric.name()).collect();
     let mut read = socket(&home).ask(json!({"op": "metrics.get", "names": names})).unwrap();
-    let agents = call(&home, "read", json!({"names": names})).unwrap();
+    let agents = call(&home, "read", &json!({"names": names})).unwrap();
     for (window, agent) in read["readings"].as_array().unwrap().iter().zip(agents["readings"].as_array().unwrap()) {
         assert_eq!(timeless(window.clone()), timeless(agent.clone()));
     }

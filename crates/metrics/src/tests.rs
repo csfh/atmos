@@ -52,9 +52,9 @@ fn drives_and_memory_have_the_size_on_their_label() {
     assert_eq!(storage(1_000_204_886_016.0), "1.0 TB");
     assert_eq!(storage(512_110_190_592.0), "512 GB");
     assert_eq!(Unit::Bytes.format(16.0 * 1024f64.powi(3)), "16.0 GB");
-    assert_eq!(whole(storage(4_000_787_030_016.0)), "4 TB");
-    assert_eq!(whole(storage(2_143_281_152.0)), "2.1 GB");
-    assert_eq!(whole(storage(500_107_862_016.0)), "500 GB");
+    assert_eq!(whole(&storage(4_000_787_030_016.0)), "4 TB");
+    assert_eq!(whole(&storage(2_143_281_152.0)), "2.1 GB");
+    assert_eq!(whole(&storage(500_107_862_016.0)), "500 GB");
 }
 
 #[test]

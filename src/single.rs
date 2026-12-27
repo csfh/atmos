@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn flags_are_for_another_window() {
-        let args = |all: &[&str]| all.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        let args = |all: &[&str]| all.iter().map(ToString::to_string).collect::<Vec<_>>();
         assert!(matches!(start(&args(&["sound", NEW])), Start::Beside));
         for all in [&[NEW, "sound"], &["sound", NEW]] {
             assert_eq!(call(&args(all)), Some(Call::Page(Hub::Sound)));

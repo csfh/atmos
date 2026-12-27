@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -243,9 +244,7 @@ func drives(h *Host) ([]Row, error) {
 			kind = "SSD"
 		}
 		row := Row{"device": d.Name, "model": strings.TrimSpace(d.Model), "size": d.Size, "kind": kind, "health": "It doesn't say", "ejects": d.ejects()}
-		for column, v := range health[d.Name] {
-			row[column] = v
-		}
+		maps.Copy(row, health[d.Name])
 		rows = append(rows, row)
 	}
 	sortRows(rows, "device")

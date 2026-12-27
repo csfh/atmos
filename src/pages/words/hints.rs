@@ -7,12 +7,12 @@ use crate::phrases::raised;
 
 /// What the row of a setting says below its name.
 pub fn hint(metric: Metric) -> &'static str {
-    let items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
+    let mut items = Hub::ALL.iter().flat_map(|&hub| of(hub)).flat_map(|section| section.items);
     let hint = |item: &'static Item| match item {
         Item::Set(of, _, hint) if *of == metric => Some(*hint),
         _ => None,
     };
-    items.filter_map(hint).next().unwrap_or_default()
+    items.find_map(hint).unwrap_or_default()
 }
 
 /// Whether its text may be left empty, which its hint then says the meaning of.

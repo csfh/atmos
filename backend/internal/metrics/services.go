@@ -34,30 +34,36 @@ func init() {
 			queue = "services.at_start"
 		}
 		Offer(Action{Name: "services." + verb, Queue: queue, Takes: []Column{TextColumn("name"), FlagColumn("user")}, Changes: changes, Run: func(h *Host, a Args) (string, error) {
-			if !unitName.MatchString(a.Text("name")) {
-				return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
+			name, err := unitGiven(a)
+			if err != nil {
+				return "", err
 			}
 			if a.Flag("user") {
-				if a.Text("name") == "atmosd.service" && (verb == "stop" || verb == "restart") {
+				if name == "atmosd.service" && (verb == "stop" || verb == "restart") {
 					return "", errors.New("Atmos needs this service to make changes. Use `atmos service " + verb + "` in a terminal")
 				}
-				return did, unserved(verb, a.Text("name"), h.Run("systemctl", "--user", verb, a.Text("name")))
+				return did, unserved(verb, name, h.Run("systemctl", "--user", verb, name))
 			}
-			return did, unserved(verb, a.Text("name"), asking(h, "systemctl", verb, a.Text("name")))
+			return did, unserved(verb, name, asking(h, "systemctl", verb, name))
 		}})
 	}
 	// What a service said last is mostly why it failed.
 	Offer(Action{Name: "services.log", Takes: []Column{TextColumn("name"), FlagColumn("user")}, Run: func(h *Host, a Args) (string, error) {
-		if !unitName.MatchString(a.Text("name")) {
-			return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
-		}
-		whose := "--system"
-		if a.Flag("user") {
-			whose = "--user"
+		name, err := unitGiven(a)
+		if err != nil {
+			return "", err
 		}
 		// The shell would take the \x2d of a name apart. It can't have a quote.
-		return "", inTerminal(h, "journalctl "+whose+" --pager-end --unit '"+a.Text("name")+"'")
+		return "", inTerminal(h, "journalctl "+either(a.Flag("user"), "--user", "--system")+" --pager-end --unit '"+name+"'")
 	}})
+}
+
+// unitGiven is the service that an action is about.
+func unitGiven(a Args) (string, error) {
+	if name := a.Text("name"); unitName.MatchString(name) {
+		return name, nil
+	}
+	return "", fmt.Errorf("%q is not the name of a service", a.Text("name"))
 }
 
 // serves is what a verb of systemctl changes: whether a service runs, or whether it starts with the machine.
@@ -71,10 +77,7 @@ func serves(verb string) func(*Host, Args) (Effect, error) {
 			return Effect{}, nil // it is so already
 		}
 		// One of the same name may run for the machine and for the user. No name has a space or a bracket.
-		whose := " (system)"
-		if a.Flag("user") {
-			whose = " (user)"
-		}
+		whose := either(a.Flag("user"), " (user)", " (system)")
 		return Effect{Of: a.Text("name") + whose, Undo: Back("services."+back, a)}, nil
 	}
 }

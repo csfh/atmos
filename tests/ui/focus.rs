@@ -458,9 +458,8 @@ fn the_next_tooltip_comes_at_once() {
 /// from there, and passes it by from then on.
 #[test]
 fn a_button_that_is_spent_keeps_the_focus() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
-    };
+    let focused =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
     // All that Tab comes to until it is back at the first.
     let round = |rt: &mut Runtime<AppState>| {
         let mut all: Vec<String> = Vec::new();

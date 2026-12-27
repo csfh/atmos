@@ -61,7 +61,7 @@ pub(super) fn spell(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx, names: &[(Stri
     let whole = format!("{typed}{more}");
     // The same one again leads on to the next option.
     let again = !space && typed.to_lowercase().ends_with(&more.to_lowercase()) && begins(names, &whole, None).is_none();
-    let on = tx.focused().map(|key| key.to_string());
+    let on = tx.focused().map(ToString::to_string);
     let on = |value: &str| match &s.menu.pointed {
         Some(pointed) => pointed == value,
         None => on.as_ref().is_some_and(|key| *key == option_key(value)),

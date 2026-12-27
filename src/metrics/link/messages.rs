@@ -1,23 +1,16 @@
 //! What atmosd says over the connection.
 
-use std::collections::BTreeMap;
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
-use super::mismatch;
 use super::requests::{CHARTS, JOBS, KEEP_WINDOW, LAST_WINDOW, PAST, PICTURES};
+use super::{News, mismatch};
 use crate::metrics::wire::Value;
-use crate::metrics::{AtmosChangesRow, CATALOGUE, History, Metric, Reading};
+use crate::metrics::{AtmosChangesRow, CATALOGUE, Metric};
 
 pub(super) enum Message {
-    Reading(Metric, Reading),
-    History(Metric, Result<History, String>),
-    Past(History),
-    Pictures(BTreeMap<String, Fetched>),
-    LastWindow(String),
-    Answer(u32, Result<Done, Refusal>),
-    Dismissed(u32),
+    /// For the window.
+    News(News),
     /// atmosd is about to become a newer build.
     Restarting,
     Other,
@@ -96,49 +89,43 @@ impl<T: Into<String>> From<T> for Refusal {
     }
 }
 
-pub(super) fn understand(sent: Sent) -> Message {
+pub(super) fn understand(sent: &Sent) -> Message {
     match sent.event.as_deref() {
         Some("hello") if sent.part::<String>("catalogue").as_deref() != Ok(CATALOGUE) => Message::Fault(mismatch()),
         Some("metric") => {
             let metric = sent.part::<String>("name").ok().and_then(|name| Metric::from_name(&name));
             match (metric, sent.all()) {
-                (Some(metric), Ok(reading)) => Message::Reading(metric, reading),
+                (Some(metric), Ok(reading)) => Message::News(News::Reading(metric, reading)),
                 (None, _) => Message::Other,
                 (_, Err(e)) => Message::Fault(format!("the Atmos service sent an unreadable reading: {e}")),
             }
         }
         Some("restarting") => Message::Restarting,
-        None => {
-            if let (Some(id), Some(Refusal { code, .. })) = (sent.id, &sent.error)
-                && id >= JOBS
-                && code == "dismissed"
-            {
-                return Message::Dismissed(id);
-            }
-            let refused = (sent.ok == Some(false))
-                .then(|| sent.error.clone().unwrap_or_else(|| "the Atmos service refused".into()));
-            match (sent.id, refused) {
-                (Some(id), Some(refusal)) if id >= JOBS => Message::Answer(id, Err(refusal)),
-                // Some answers are nothing at all.
-                (Some(id), None) if id >= JOBS => Message::Answer(id, Ok(sent.all().unwrap_or_default())),
-                // Without a history there is nothing to say of it.
-                (Some(PAST), None) => sent.part("history").map_or(Message::Other, Message::Past),
-                (Some(PICTURES), None) => sent.part("pictures").map_or(Message::Other, Message::Pictures),
-                (Some(LAST_WINDOW), None) => sent.part("window").map_or(Message::Other, Message::LastWindow),
-                (Some(PAST | PICTURES | LAST_WINDOW | KEEP_WINDOW), _) => Message::Other,
-                (Some(id), refused) if id >= CHARTS => {
-                    let Some(&metric) = Metric::ALL.get((id - CHARTS) as usize) else {
-                        return Message::Other;
-                    };
-                    Message::History(
-                        metric,
-                        refused.map_or_else(|| sent.part("history"), |refusal| Err(refusal.reason)),
-                    )
-                }
-                (_, Some(refusal)) => Message::Fault(refusal.reason),
-                _ => Message::Other,
-            }
-        }
-        _ => Message::Other,
+        Some(_) => Message::Other,
+        None => answered(sent),
     }
+}
+
+/// What an answer is about is known by the id that was asked with.
+fn answered(sent: &Sent) -> Message {
+    let refused =
+        (sent.ok == Some(false)).then(|| sent.error.clone().unwrap_or_else(|| "the Atmos service refused".into()));
+    let news = match (sent.id, refused) {
+        (Some(id), Some(refusal)) if id >= JOBS && refusal.code == "dismissed" => Some(News::Dismissed(id)),
+        (Some(id), Some(refusal)) if id >= JOBS => Some(News::Answer(id, Err(refusal))),
+        // Some answers are nothing at all.
+        (Some(id), None) if id >= JOBS => Some(News::Answer(id, Ok(sent.all().unwrap_or_default()))),
+        // Without a history there is nothing to say of it.
+        (Some(PAST), None) => sent.part("history").map(News::Past).ok(),
+        (Some(PICTURES), None) => sent.part("pictures").map(News::Pictures).ok(),
+        (Some(LAST_WINDOW), None) => sent.part("window").map(News::LastWindow).ok(),
+        (Some(PAST | PICTURES | LAST_WINDOW | KEEP_WINDOW), _) => None,
+        (Some(id), refused) if id >= CHARTS => Metric::ALL.get((id - CHARTS) as usize).map(|&metric| {
+            let found = refused.map_or_else(|| sent.part("history"), |refusal| Err(refusal.reason));
+            News::History(metric, found)
+        }),
+        (_, Some(refusal)) => return Message::Fault(refusal.reason),
+        _ => None,
+    };
+    news.map_or(Message::Other, Message::News)
 }

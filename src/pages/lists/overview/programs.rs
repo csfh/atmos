@@ -24,7 +24,7 @@ pub(super) fn known_as<'a>(app: &'a str, program: &'a str) -> (&'a str, &'a str)
 }
 
 /// What ends with the desktop.
-pub(crate) const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
+pub const CLOSES_ALL: &str = "The desktop closes, and every program on it. Unsaved work is lost.";
 
 /// What the parts of the desktop are for, whose names say it to few, and what happens when one is ended, where that is
 /// more than its own work. The first is short enough for the narrowest window.

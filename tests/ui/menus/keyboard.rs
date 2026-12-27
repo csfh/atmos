@@ -141,9 +141,8 @@ fn the_first_arrow_moves_in_a_menu() {
 /// The arrows open a menu from its button, as Enter and Space do, and in it letters lead to a line.
 #[test]
 fn a_menu_opens_with_the_arrows() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
-    };
+    let focused =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
     for opener in [Key::Up, Key::Down, Key::Enter, Key::Text(" ".into())] {
         for (hub, button, menu) in
             [(Hub::Home, "live", "service"), (Hub::Input, "input.caps_lock-trigger", "input.caps_lock")]

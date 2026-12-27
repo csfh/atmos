@@ -44,7 +44,7 @@ func readyTailscale(h *Host) (string, error) {
 // none, and there may be no other program that would ask.
 func switchVPN(h *Host, a Args) (string, error) {
 	id, on := a.Text("id"), a.Flag("on")
-	verb := map[bool]string{true: "up", false: "down"}[on]
+	verb := either(on, "up", "down")
 	if id == "tailscale" {
 		if on {
 			if said, err := readyTailscale(h); said != "" || err != nil {

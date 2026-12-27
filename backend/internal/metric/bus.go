@@ -226,8 +226,7 @@ func (b *bus) call(s Service, path, method string, into any, args ...any) error 
 	defer cancel()
 	// Looking at a page must not start a service the machine keeps stopped.
 	err = conn.Object(string(s), dbus.ObjectPath(path)).CallWithContext(ctx, method, dbus.FlagNoAutoStart, args...).Store(into)
-	var problem dbus.Error
-	if errors.As(err, &problem) {
+	if problem, ok := errors.AsType[dbus.Error](err); ok {
 		switch strings.TrimPrefix(problem.Name, "org.freedesktop.DBus.Error.") {
 		case "ServiceUnknown", "NameHasNoOwner":
 			return s.gone()

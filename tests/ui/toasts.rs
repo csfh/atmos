@@ -69,7 +69,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         answer(&mut rt, good);
         (0..80).for_each(|_| {
             if !on_it(&rt) {
-                tab(&mut rt)
+                tab(&mut rt);
             }
         });
         assert!(on_it(&rt), "the keyboard doesn't get to it");
@@ -80,7 +80,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
         } else {
             (0..2).for_each(|_| {
                 if on_it(&rt) {
-                    tab(&mut rt)
+                    tab(&mut rt);
                 }
             });
             assert!(!on_it(&rt));

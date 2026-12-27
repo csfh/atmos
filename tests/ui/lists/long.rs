@@ -273,9 +273,8 @@ fn wallpapers(s: &mut AppState) {
 /// at the top of the window.
 #[test]
 fn show_all_leads_on_to_what_it_shows() {
-    let focused = |rt: &Runtime<AppState>| {
-        rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
-    };
+    let focused =
+        |rt: &Runtime<AppState>| rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap_or_default();
     type Fill = fn(&mut AppState);
     let cases: [(Hub, &str, Fill); 3] = [
         (Hub::Software, "list software.packages more", packages),
@@ -333,9 +332,9 @@ fn show_all_leads_on_to_what_it_shows() {
             (0..120).for_each(|_| _ = rt.frame(1.0 / 60.0));
             let y = at(&rt, &fewer);
             if by_key {
-                key(&mut rt, Key::Enter)
+                key(&mut rt, Key::Enter);
             } else {
-                press(&mut rt, &fewer)
+                press(&mut rt, &fewer);
             }
             rt.frame(1.0 / 60.0);
             // They are gone at once, rather than fade out over what stays.

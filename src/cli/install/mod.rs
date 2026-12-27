@@ -60,7 +60,7 @@ pub fn install(name: &str) -> Result<(), String> {
             let _ = fs::remove_file(new);
         }
         // It doesn't stay installed without its service, as it does where there was no original.
-        return Err(aside.back(reason.trim_start_matches(NO_SERVICE).to_string()));
+        return Err(aside.back(reason.trim_start_matches(NO_SERVICE)));
     }
     say!("It has taken the place of the original Atmos. The settings you changed there stay.");
     aside.remove().map_err(|e| format!("Atmos is installed, but some of the original is left: {e}"))
@@ -107,16 +107,10 @@ pub fn update() -> Result<(), String> {
     let command = places.entries().into_iter().find(|path| path.parent() == Some(&places.commands));
     let name = command.as_deref().and_then(Path::file_name).and_then(|name| name.to_str());
     let name = name.ok_or("Atmos is not installed, so there is nothing to update. Run `atmos install` first")?;
-    let script = Command::new("sh")
-        .args(["-c", include_str!("../../../install.sh")])
-        .env("ATMOS_HAVE", env!("CARGO_PKG_VERSION"))
-        .env("ATMOS_NAME", name)
-        .status();
-    match script {
-        Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err("nothing was updated".into()),
-        Err(e) => Err(format!("sh: {e}")),
-    }
+    let mut script = Command::new("sh");
+    script.args(["-c", include_str!("../../../install.sh")]);
+    script.env("ATMOS_HAVE", env!("CARGO_PKG_VERSION")).env("ATMOS_NAME", name);
+    service::shown(&mut script, "nothing was updated")
 }
 
 pub fn uninstall() -> Result<(), String> {

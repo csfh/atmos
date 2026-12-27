@@ -19,7 +19,7 @@ pub fn trials(u: &Ui, now_ms: f64, hidden: f32) -> El {
     // The keys answer the one that ends first.
     let after: Vec<_> = (0..trials.len()).map(|i| after_trial(u.s, &trials, i)).collect();
     let bars = trials.into_iter().zip(after).enumerate();
-    let bars = bars.map(|(i, (trial, after))| ask_to_keep(u, trial, now_ms, i == 0).focus_return(after));
+    let bars = bars.map(|(i, (trial, after))| ask_to_keep(u, &trial, now_ms, i == 0).focus_return(after));
     let room = col().key("trials-room").clip_rounded(0.0).children(bars);
     // Nobody may miss what is undone unless they answer.
     if hidden > 0.0 { room.w(LEAST.0 - RAIL - u.p.hair - hidden).sticky_left(0.0) } else { room.w_full() }
@@ -47,11 +47,11 @@ fn after_trial(s: &AppState, trials: &[AtmosChangesRow], i: usize) -> String {
     of.map_or_else(|| page_key(s.active_hub), |key| safe(&key))
 }
 
-fn ask_to_keep(u: &Ui, trial: AtmosChangesRow, now_ms: f64, first: bool) -> El {
+fn ask_to_keep(u: &Ui, trial: &AtmosChangesRow, now_ms: f64, first: bool) -> El {
     let p = u.p;
     let left = ((trial.until.unwrap_or_default() - now_ms) / 1000.0).ceil().clamp(0.0, 60.0);
     // Which of several displays it is, and how it was.
-    let told = pages::told(u.s, (&trial).into());
+    let told = pages::told(u.s, trial.into());
     let change = told.detail();
     let own = Action::from_name(&trial.name).is_some_and(Action::sets_a_control);
     let (what, change) = match Metric::from_name(&trial.name) {
@@ -62,7 +62,7 @@ fn ask_to_keep(u: &Ui, trial: AtmosChangesRow, now_ms: f64, first: bool) -> El {
     };
     let work = u.s.metrics.turning(&trial.id);
     // The bar is there until atmosd says that the change is settled.
-    let open = u.s.metrics.can_turn(&trial);
+    let open = u.s.metrics.can_turn(trial);
     // Told in one piece, and without the seconds, or it would be told again with each of them.
     let change = (!change.is_empty()).then_some(change);
     let said = change.as_ref().map_or(String::new(), |change| format!(" {}.", change.replace(" → ", " to ")));

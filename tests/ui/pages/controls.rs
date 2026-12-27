@@ -7,7 +7,7 @@ use crate::{app, asked, key, machine, press, reading, settle, texts, write};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 
-fn control(device: &str, name: &str, more: Json) -> Json {
+fn control(device: &str, name: &str, more: &Json) -> Json {
     let mut row = json!({"id": format!("{device} {name}"), "device": device, "title": format!("Cam {device}"), "control": name, "label": name, "trial": false});
     row.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     row
@@ -22,13 +22,17 @@ fn sent(id: &str, to: &str) -> Json {
 fn a_device_is_set_by_its_controls() {
     let mut s = machine(Hub::Camera);
     let rows = vec![
-        control("a", "Zoom", json!({"kind": "level", "value": "100", "low": 100, "high": 500, "step": 1, "unit": "%"})),
-        control("a", "Light", json!({"kind": "switch", "value": "on"})),
-        control("a", "Mains", json!({"kind": "choice", "value": "1", "options": "1\t50 Hz\n2\t60 Hz"})),
+        control(
+            "a",
+            "Zoom",
+            &json!({"kind": "level", "value": "100", "low": 100, "high": 500, "step": 1, "unit": "%"}),
+        ),
+        control("a", "Light", &json!({"kind": "switch", "value": "on"})),
+        control("a", "Mains", &json!({"kind": "choice", "value": "1", "options": "1\t50 Hz\n2\t60 Hz"})),
         control(
             "a",
             "Focus",
-            json!({"kind": "level", "value": "7", "low": 0, "high": 9, "step": 1, "locked": "Turn off automatic focus first"}),
+            &json!({"kind": "level", "value": "7", "low": 0, "high": 9, "step": 1, "locked": "Turn off automatic focus first"}),
         ),
     ];
     s.metrics.put(Metric::CameraControls, Reading { rows, ..reading(State::Ok, []) });
@@ -73,8 +77,8 @@ fn a_device_is_set_by_its_controls() {
 fn each_of_several_devices_has_a_heading() {
     for several in [false, true] {
         let mut s = machine(Hub::Camera);
-        let light = |device: &str| control(device, "Light", json!({"kind": "switch", "value": "on"}));
-        let zoom = |device: &str| control(device, "Dark", json!({"kind": "switch", "value": "off"}));
+        let light = |device: &str| control(device, "Light", &json!({"kind": "switch", "value": "on"}));
+        let zoom = |device: &str| control(device, "Dark", &json!({"kind": "switch", "value": "off"}));
         let mut rows = vec![light("a"), zoom("a")];
         rows.extend(several.then(|| [light("b"), zoom("b")]).into_iter().flatten());
         s.metrics.put(Metric::CameraControls, Reading { rows, ..reading(State::Ok, []) });

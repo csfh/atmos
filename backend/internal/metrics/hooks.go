@@ -37,10 +37,11 @@ func init() {
 		},
 	})
 	Offer(Action{Name: "hooks.edit", Takes: []Column{TextColumn("path")}, Run: func(h *Host, a Args) (string, error) {
-		if _, err := findHook(h, a.Text("path")); err != nil {
+		file, err := hookGiven(h, a)
+		if err != nil {
 			return "", err
 		}
-		return "", h.Launch("omarchy-launch-editor", h.Home(hookFolder+"/"+a.Text("path")))
+		return "", h.Launch("omarchy-launch-editor", file)
 	}})
 	Offer(Action{Name: "hooks.add", Takes: []Column{TextColumn("event"), TextColumn("file")},
 		Changes: func(_ *Host, a Args) (Effect, error) {
@@ -52,10 +53,11 @@ func init() {
 		name, _ := hook["name"].(string)
 		return name
 	}), Run: func(h *Host, a Args) (string, error) {
-		if _, err := findHook(h, a.Text("path")); err != nil {
+		file, err := hookGiven(h, a)
+		if err != nil {
 			return "", err
 		}
-		return "", slowly(h, "gio", "trash", h.Home(hookFolder+"/"+a.Text("path")))
+		return "", slowly(h, "gio", "trash", file)
 	}})
 	Offer(Action{Name: "hooks.open_folder", Run: func(h *Host, _ Args) (string, error) {
 		return "", openFolder(h, h.Home(hookFolder))
@@ -91,6 +93,12 @@ func hooks(h *Host) ([]Row, error) {
 	}
 	sortRows(rows, "event", "name")
 	return rows, nil
+}
+
+// hookGiven is the file of the hook that an action is about.
+func hookGiven(h *Host, a Args) (string, error) {
+	_, err := findHook(h, a.Text("path"))
+	return h.Home(hookFolder + "/" + a.Text("path")), err
 }
 
 func findHook(h *Host, at string) (Row, error) {

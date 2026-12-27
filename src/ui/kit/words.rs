@@ -102,15 +102,18 @@ fn more_together(rest: &str, mut end: String) -> String {
     rest[..from].to_string() + &end
 }
 
+/// The parts of a text in which `backticks` set something apart: every second one is that. One without its other half
+/// is only a backtick.
+fn set_apart(words: &str) -> Option<Vec<&str>> {
+    let parts: Vec<&str> = words.split('`').collect();
+    (parts.len() >= 3 && !parts.len().is_multiple_of(2)).then_some(parts)
+}
+
 /// A text in which `backticks` set a command or a path apart. Both stay on one line if they fit there,
 /// so this is not for what can be selected: there are other spaces in it, and joints that nobody sees.
 pub fn prose(p: Paint, words: &str) -> El {
     let words = &*together(words);
-    let parts: Vec<&str> = words.split('`').collect();
-    // One without its other half is a backtick.
-    if parts.len() < 3 || parts.len().is_multiple_of(2) {
-        return text(words);
-    }
+    let Some(parts) = set_apart(words) else { return text(words) };
     // The fill of code goes a little past its letters. This is as wide, and no line ends at it.
     const ROOM: char = '\u{202f}';
     // Where a path could part.
@@ -135,10 +138,7 @@ pub fn prose(p: Paint, words: &str) -> El {
 /// [`prose`] for what can be selected, such as why something failed. Only the letters set a command
 /// apart, and what is copied has no other characters in it.
 pub fn prose_to_copy(words: &str) -> El {
-    let parts: Vec<&str> = words.split('`').collect();
-    if parts.len() < 3 || parts.len().is_multiple_of(2) {
-        return text(words);
-    }
+    let Some(parts) = set_apart(words) else { return text(words) };
     let (mut from, mut spans) = (0, Vec::new());
     for (i, part) in parts.iter().enumerate() {
         if !i.is_multiple_of(2) {

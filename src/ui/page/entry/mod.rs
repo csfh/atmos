@@ -222,7 +222,7 @@ impl Line<'_> {
     fn moving(&self, list: &str) -> Option<Moving> {
         self.entry.moves.then(|| {
             let keys = self.movable.iter().map(|id| safe(&format!("{list} {id}"))).collect();
-            let all: Vec<String> = self.movable.iter().map(|id| id.to_string()).collect();
+            let all: Vec<String> = self.movable.iter().copied().cloned().collect();
             Moving::of(self.u, keys, move |s: &mut AppState, at, to| s.move_app(&all[at], to))
         })
     }

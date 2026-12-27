@@ -171,9 +171,9 @@ fn a_control_goes_back_with_its_change() {
         assert!(s.metrics.asked(&call).is_some());
         let change = s.metrics.next(Turn::Undo).unwrap();
         if by_id {
-            s.metrics.turn(Turn::Undo, &change)
+            s.metrics.turn(Turn::Undo, &change);
         } else {
-            s.metrics.turn_last(Turn::Undo)
+            s.metrics.turn_last(Turn::Undo);
         }
         assert!(s.metrics.asked(&call).is_none());
     }

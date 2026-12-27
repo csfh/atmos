@@ -30,7 +30,7 @@ pub fn run(args: &[&str]) -> Option<Result<(), String>> {
             .and_then(|bin| install(&bin)),
         ["uninstall"] => uninstall().map(|done| {
             if !done {
-                say!("The service is not installed.")
+                say!("The service is not installed.");
             }
         }),
         ["start"] => start(),
@@ -146,11 +146,16 @@ fn status() -> Result<(), String> {
 }
 
 fn logs() -> Result<(), String> {
-    let shown = Command::new("journalctl").args(["--user", "--unit", UNIT, "--lines", "100", "--no-pager"]).status();
-    match shown {
+    let mut journal = Command::new("journalctl");
+    shown(journal.args(["--user", "--unit", UNIT, "--lines", "100", "--no-pager"]), "journalctl failed")
+}
+
+/// Runs a program that prints what it has to say itself. `failed` is what to add if it fails.
+pub fn shown(program: &mut Command, failed: &str) -> Result<(), String> {
+    match program.status() {
         Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err("journalctl failed".into()),
-        Err(e) => Err(format!("journalctl: {e}")),
+        Ok(_) => Err(failed.into()),
+        Err(e) => Err(format!("{}: {e}", program.get_program().display())),
     }
 }
 

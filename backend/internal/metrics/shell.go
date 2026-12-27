@@ -119,7 +119,7 @@ func init() {
 		Name: "idle.stay_awake", On: switchFiles, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) { return h.Exists(h.Home(omarchyState + "indicators/stay-awake")), nil },
 		Write: func(h *Host, on bool) error {
-			return h.Run("omarchy-toggle-idle", map[bool]string{true: "stay-awake", false: "allow-idle"}[on])
+			return h.Run("omarchy-toggle-idle", either(on, "stay-awake", "allow-idle"))
 		},
 	})
 	Register(Toggle{

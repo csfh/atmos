@@ -137,7 +137,7 @@ fn another_theme_is_there_at_once() {
     let colors = |rt: &Runtime<AppState>| {
         // The dot at the top beats all the time.
         let all = rt.elements().into_iter().filter(|e| e.opacity > 0.0 && !e.path.contains("/live/dot/"));
-        all.map(|e| (e.path, e.fill.hex(), e.text_color.map(|c| c.hex()))).collect::<Vec<_>>()
+        all.map(|e| (e.path, e.fill.hex(), e.text_color.map(rune::Color::hex))).collect::<Vec<_>>()
     };
     for hub in [Hub::Home, Hub::Windows, Hub::Monitor, Hub::Appearance] {
         let mut rt = app(machine(hub), (1040.0, 900.0));

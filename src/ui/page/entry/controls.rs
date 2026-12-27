@@ -53,7 +53,7 @@ impl Line<'_> {
     }
 
     /// Says what stands over the values of a list, for whoever hears a row and not what is over it.
-    fn told(&self, words: El, column: Option<&str>, value: &str) -> El {
+    fn told(words: El, column: Option<&str>, value: &str) -> El {
         // "1 crash" and "2 crashes" say what they are, below "Crashes".
         let counts = |column: &str| {
             let last = value.rsplit(' ').next().unwrap_or_default();
@@ -74,7 +74,7 @@ impl Line<'_> {
         let color = if entry.alert { u.p.danger } else { u.p.t.text_secondary };
         let words = (&*entry.value, &*shown, &*entry.exact);
         let value = value_within(u, &safe(&self.key), words, !entry.versioned, beside.typed).color(color);
-        let value = self.told(value, beside.names[0], &entry.value);
+        let value = Self::told(value, beside.names[0], &entry.value);
         let room = VALUE_ROOM - if entry.amount.is_some() { AMOUNT + space::S2 } else { 0.0 };
         let after = match entry.exact.is_empty() && !beside.both {
             false => beside.room_after(entry),
@@ -88,7 +88,7 @@ impl Line<'_> {
     fn amount(&self) -> Option<El> {
         let amount = self.entry.amount.as_ref()?;
         let words = marked(self.u.p, amount, self.beside.typed, 1).key("words").font(type_::VALUE);
-        let words = self.told(words.color(self.u.p.t.text_secondary), self.beside.names[1], amount);
+        let words = Self::told(words.color(self.u.p.t.text_secondary), self.beside.names[1], amount);
         let place = row().key("amount-box").w(AMOUNT).justify_end().children((!amount.is_empty()).then_some(words));
         Some(place.mr(self.beside.room_after(self.entry)))
     }
@@ -145,7 +145,7 @@ impl Line<'_> {
         if let Some(asked) = pick.options.first().and_then(|any| self.u.s.metrics.asked(&choice(any)))
             && let Some(option) = pick.options.iter().find(|option| choice(option) == *asked)
         {
-            chosen.now = option.value.clone();
+            chosen.now.clone_from(&option.value);
         }
         let now = chosen.now.clone();
         let run = move |s: &mut AppState, value: &str| {

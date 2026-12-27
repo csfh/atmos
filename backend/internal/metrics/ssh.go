@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"time"
@@ -14,7 +15,7 @@ func init() {
 		Name: "security.ssh_server", On: Every(5 * time.Second), Keep: NoHistory,
 		Read: sshServer,
 		Write: func(h *Host, on bool) error {
-			return asking(h, "systemctl", map[bool]string{true: "enable", false: "disable"}[on], "--now", "sshd.service")
+			return asking(h, "systemctl", either(on, "enable", "disable"), "--now", "sshd.service")
 		},
 	})
 	Register(Text{Name: "security.ssh_command", On: Every(5 * time.Second), Keep: NoHistory, Read: sshCommand})
@@ -33,9 +34,7 @@ func sshSignIn(h *Host) (string, error) {
 	if err := said.read(h, "/etc/ssh/sshd_config", false, 0); err != nil {
 		return "", err
 	}
-	for rule, value := range said {
-		told[rule] = value
-	}
+	maps.Copy(told, said)
 	// PAM asks for the password in questions of its own.
 	password := told["passwordauthentication"] != "no" || told["kbdinteractiveauthentication"] != "no" && told["usepam"] == "yes"
 	key := told["pubkeyauthentication"] != "no"
@@ -103,7 +102,7 @@ func (r sshRules) read(h *Host, file string, some bool, deep int) error {
 		case "match":
 			some = !strings.EqualFold(value, "all")
 		case "include":
-			for _, pattern := range strings.Fields(value) {
+			for pattern := range strings.FieldsSeq(value) {
 				if err := r.include(h, pattern, some, deep+1); err != nil {
 					return err
 				}

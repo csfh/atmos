@@ -13,6 +13,19 @@ members = ["crates/metrics"]
 [workspace.lints.clippy]
 too_many_lines = "warn"
 cognitive_complexity = "warn"
+# Leftovers: what is copied, taken or shown for nothing, and the long way to say something.
+assigning_clones = "warn"
+filter_map_next = "warn"
+implicit_clone = "warn"
+inconsistent_struct_constructor = "warn"
+match_wildcard_for_single_variants = "warn"
+needless_pass_by_ref_mut = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_pub_crate = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+unused_self = "warn"
 
 [lints]
 workspace = true

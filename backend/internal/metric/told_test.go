@@ -1,7 +1,6 @@
 package metric
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -32,8 +31,7 @@ func TestWhatAProgramTellsOfIsReadWhenItSaysSo(t *testing.T) {
 		Read: One(func(*Host) (float64, error) { return float64(reads.Add(1)), nil }),
 	}}, "", nil)
 	e.trust = 200 * time.Millisecond
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
+	ctx := t.Context()
 	go e.Run(ctx)
 	cancel, err := e.Watch([]string{"a.b"}, func(Reading) {})
 	if err != nil {

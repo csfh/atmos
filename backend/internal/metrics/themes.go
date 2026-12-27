@@ -13,7 +13,7 @@ import (
 func themes(h *Host) ([]Option, error) {
 	out, err := h.Command("omarchy-theme-list", "--folders")
 	var options []Option
-	for _, slug := range strings.Fields(out) {
+	for slug := range strings.FieldsSeq(out) {
 		own := h.Home(".config/omarchy/themes/" + slug)
 		_, gone := os.Readlink(h.Path(own))
 		if gone == nil && !h.Exists(own) && !h.Exists(omarchyShare+"themes/"+slug) {

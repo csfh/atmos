@@ -46,7 +46,7 @@ func init() {
 			Name: name, On: soundChanges, Keep: NoHistory,
 			Read: func(h *Host) (bool, error) { _, muted, err := volume(h, device); return muted, err },
 			Write: func(h *Host, on bool) error {
-				return h.Run("wpctl", "set-mute", device, map[bool]string{true: "1", false: "0"}[on])
+				return h.Run("wpctl", "set-mute", device, either(on, "1", "0"))
 			},
 		})
 	}

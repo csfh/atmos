@@ -257,7 +257,7 @@ fn the_menu_of_a_row_does_what_its_buttons_do() {
 
     let mut rt = app(machine(Hub::Services), (1040.0, 3000.0));
     let stop = rt.elements().into_iter().find(|e| e.label.as_deref().is_some_and(|label| label.starts_with("Stop: ")));
-    let key = stop.unwrap().key.unwrap().to_string();
+    let key = stop.unwrap().key.unwrap().clone();
     let row = key.rsplit_once(" button ").unwrap().0;
     let title = |rt: &Runtime<AppState>| match &rt.state.overlay {
         Some(Overlay::Dialog(dialog)) => dialog.title.clone(),

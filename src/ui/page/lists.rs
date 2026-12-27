@@ -65,7 +65,13 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         found = pages::gathered(found);
     }
     if let Some(what) = find {
-        out.extend(search_rows(u, key, list, what, Search { query: &query, of: every.len(), hits, rows: found.len() }));
+        out.extend(search_rows(
+            u,
+            key,
+            list,
+            what,
+            &Search { query: &query, of: every.len(), hits, rows: found.len() },
+        ));
     }
     let shown = s.long.shown.get(key).copied().unwrap_or(FIRST);
     // One or two more aren't worth a button.
@@ -125,7 +131,7 @@ struct Search<'a> {
 }
 
 /// The search field of a list, and what is said if it finds nothing.
-fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: Search) -> Vec<El> {
+fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: &Search) -> Vec<El> {
     let (s, p, edit) = (u.s, u.p, u.s.form.fields.get(key));
     let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
     let input = field(p, s, key, what, &format!("{what} ({})", search.of));

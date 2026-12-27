@@ -104,7 +104,7 @@ var keysyms = map[string]string{
 // composeSyms reads keys as somebody types them, such as "space n" or "omw". It returns X's names of them.
 func composeSyms(typed string) ([]string, error) {
 	var syms []string
-	for _, part := range strings.Fields(typed) {
+	for part := range strings.FieldsSeq(typed) {
 		if i := slices.IndexFunc(namedKeys, func(name string) bool { return strings.EqualFold(name, part) }); i >= 0 {
 			syms = append(syms, keysyms[namedKeys[i]])
 			continue

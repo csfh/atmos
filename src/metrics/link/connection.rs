@@ -147,40 +147,31 @@ impl Shared {
                 inner.rest();
                 if inner.rests { None } else { inner.want.iter().filter_map(|m| m.every()).min() }
             };
-            let quiet = match heard {
-                true => beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3)),
-                false => PULSE,
-            };
+            let quiet = if heard { beat.map_or(PULSE * 3, |beat| (beat * 3).clamp(PULSE, PULSE * 3)) } else { PULSE };
             let _ = stream.get_ref().set_read_timeout(Some(quiet));
             let sent = match wire::read(&mut stream) {
                 Ok(sent) => sent,
                 Err(e) => match e.kind() {
                     // Reset, if it left something unread.
                     ErrorKind::UnexpectedEof | ErrorKind::ConnectionReset => return "the Atmos service stopped".into(),
-                    ErrorKind::WouldBlock | ErrorKind::TimedOut => {
-                        return HANGS.into();
-                    }
+                    ErrorKind::WouldBlock | ErrorKind::TimedOut => return HANGS.into(),
                     ErrorKind::InvalidData => return mismatch(),
                     _ => return format!("the connection to the Atmos service was lost: {e}"),
                 },
             };
-            let message = understand(sent);
+            let message = understand(&sent);
             if !heard && !matches!(message, Message::Fault(_)) {
                 heard = true;
                 self.lock().heard = true;
                 self.post(News::Connected);
             }
             match message {
-                Message::Reading(metric, reading) => self.post(News::Reading(metric, reading)),
-                Message::History(metric, found) => self.post(News::History(metric, found)),
-                Message::Past(history) => self.post(News::Past(history)),
-                Message::Pictures(found) => self.post(News::Pictures(found)),
-                Message::LastWindow(text) => {
-                    self.lock().recalled = true;
-                    self.post(News::LastWindow(text));
+                Message::News(news) => {
+                    if matches!(news, News::LastWindow(_)) {
+                        self.lock().recalled = true;
+                    }
+                    self.post(news);
                 }
-                Message::Answer(id, answer) => self.post(News::Answer(id, answer)),
-                Message::Dismissed(id) => self.post(News::Dismissed(id)),
                 Message::Restarting => drop(self.lock().stream.take()),
                 Message::Other => {}
                 Message::Fault(reason) => return reason,

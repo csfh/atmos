@@ -75,7 +75,7 @@ fn missing_settings_are_told_once() {
     let mut s = machine(Hub::Tweaks);
     let gone = || Reading { reason: Some("a-tool is not installed".into()), ..reading(State::Unavailable, []) };
     let memory = &atmos::pages::of(Hub::Tweaks)[0];
-    memory.items.iter().flat_map(|item| item.metrics()).for_each(|metric| s.metrics.put(*metric, gone()));
+    memory.items.iter().flat_map(atmos::pages::Item::metrics).for_each(|metric| s.metrics.put(*metric, gone()));
     assert!(texts(&app(s, (1040.0, 900.0))).contains(&"Not available: a-tool is not installed.".into()));
 }
 

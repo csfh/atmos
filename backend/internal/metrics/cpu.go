@@ -18,14 +18,14 @@ func init() {
 		Unit:  Percent,
 		Every: time.Second,
 		Read:  Share(cpuThreads),
-		Keep:  Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+		Keep:  day(),
 	})
 	Register(Timeseries{
 		Name:  "cpu.usage",
 		Unit:  Percent,
 		Every: time.Second,
 		Read:  Share(cpuTotal),
-		Keep:  Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
+		Keep:  day(),
 	})
 }
 

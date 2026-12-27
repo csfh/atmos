@@ -324,8 +324,7 @@ func TestASocketLeftByACrashIsReplaced(t *testing.T) {
 	if err := os.WriteFile(socket, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
+	ctx := t.Context()
 	go func() { _ = (&Daemon{}).Run(ctx, socket) }()
 	for range 500 {
 		if conn, err := net.Dial("unix", socket); err == nil {

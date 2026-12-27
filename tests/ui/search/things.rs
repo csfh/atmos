@@ -271,7 +271,7 @@ fn services_come_last() {
         let tops: Vec<_> = found.iter().map(|f| rect_of(&rt, &format!("/{}", f.row()))[1]).collect();
         assert!(tops.is_sorted(), "{query}: {tops:?}");
         if query == "volume" {
-            let names: Vec<_> = found.iter().filter(|f| f.thing.is_some()).map(|f| f.name()).collect();
+            let names: Vec<_> = found.iter().filter(|f| f.thing.is_some()).map(atmos::pages::Found::name).collect();
             assert_eq!(names[..3], ["Loud Volume", "Turn the volume up", "volume-monitor-0"]);
         }
         rt.state.clear_search();

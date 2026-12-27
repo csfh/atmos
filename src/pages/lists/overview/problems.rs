@@ -69,7 +69,7 @@ pub fn problems(s: &AppState) -> Vec<Entry> {
             _ => Vec::new(),
         };
         let entry = Entry::new(r.name, title).detail(reason).alert(lasts && !ignored);
-        let entry = Entry { leads, asides, ..entry.mark(Mark::Page(page)) };
+        let entry = Entry { asides, leads, ..entry.mark(Mark::Page(page)) };
         if !lasts {
             return entry;
         }
@@ -97,7 +97,7 @@ fn configured(place: &str) -> String {
 pub const CONFIGURATION: &str = "Hyprland's configuration";
 
 /// What the pages call the metric or action with this name, or the name in words.
-pub(crate) fn setting(name: &str) -> String {
+pub fn setting(name: &str) -> String {
     let shown = || Metric::from_name(name).and_then(crate::pages::shown_as);
     label(name).or_else(shown).unwrap_or_else(|| crate::pages::titled(&name.replace(['.', '_'], " ")))
 }

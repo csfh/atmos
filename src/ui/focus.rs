@@ -64,7 +64,7 @@ pub(super) fn note_tab(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Shows the tooltip of what the keys have just moved the focus to. That is known once they are
 /// released. Held down, they pass by a lot that nobody needs to be told about.
-pub(super) fn note_arrival(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+pub(super) fn note_arrival(s: &mut AppState, ev: &KeyEvent, tx: &Tx) -> bool {
     if ev.key == Key::Tab {
         leave_start(s, tx.focused() == Some(LANDING));
     }

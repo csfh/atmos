@@ -389,7 +389,7 @@ fn search_knows_what_people_call_things() {
 
 #[test]
 fn systemd_is_not_a_system_drive() {
-    assert_eq!(find("systemd").iter().map(|found| found.name()).collect::<Vec<_>>(), ["Services"]);
+    assert_eq!(find("systemd").iter().map(crate::pages::Found::name).collect::<Vec<_>>(), ["Services"]);
     assert!(find("system drive").iter().any(|found| found.label == "System drive encryption"));
 }
 

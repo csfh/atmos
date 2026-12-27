@@ -7,7 +7,7 @@ use rune::{Key, Runtime};
 use serde_json::{Value as Json, json};
 
 /// Asks for what an action needs, sends that, and answers.
-fn sent(rt: &mut Runtime<AppState>, id: u32, action: &str, value: Json) {
+fn sent(rt: &mut Runtime<AppState>, id: u32, action: &str, value: &Json) {
     assert_eq!(asked(rt), json!({"op": "actions.run", "key": action, "value": value}));
     rt.state.metrics.answer(1_000_000 + id, Ok(Default::default()));
     rt.invalidate();
@@ -26,13 +26,13 @@ fn a_shortcut_is_added_changed_and_removed() {
 
     press(&mut rt, "list keys.shortcuts Super + Y › Remove");
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 1, "keys.remove_shortcut", json!({"keys": "Super + Y"}));
+    sent(&mut rt, 1, "keys.remove_shortcut", &json!({"keys": "Super + Y"}));
 
     press(&mut rt, "list keys.shortcuts Super + Y button 0");
     write(&mut rt, "shift+win+n");
     key(&mut rt, Key::Enter);
     let changed = json!({"was": "Super + Y", "keys": "shift+win+n", "name": "Notes", "command": "foot nvim"});
-    sent(&mut rt, 2, "keys.change_shortcut", changed);
+    sent(&mut rt, 2, "keys.change_shortcut", &changed);
 
     press(&mut rt, "keys.add_shortcut button");
     for text in ["super f7", "Files", "nautilus"] {
@@ -40,7 +40,7 @@ fn a_shortcut_is_added_changed_and_removed() {
         key(&mut rt, Key::Tab);
     }
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 3, "keys.add_shortcut", json!({"keys": "super f7", "name": "Files", "command": "nautilus"}));
+    sent(&mut rt, 3, "keys.add_shortcut", &json!({"keys": "super f7", "name": "Files", "command": "nautilus"}));
 }
 
 /// Only one's own sequences of the Compose key have buttons.
@@ -72,11 +72,11 @@ fn a_compose_sequence_is_added_changed_and_removed() {
     key(&mut rt, Key::Tab);
     write(&mut rt, "Anna");
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 1, "input.change_compose", json!({"was": "Space n", "keys": "Space n", "text": "Anna"}));
+    sent(&mut rt, 1, "input.change_compose", &json!({"was": "Space n", "keys": "Space n", "text": "Anna"}));
 
     press(&mut rt, "list input.compose Space n › Remove");
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 2, "input.remove_compose", json!({"keys": "Space n"}));
+    sent(&mut rt, 2, "input.remove_compose", &json!({"keys": "Space n"}));
 
     press(&mut rt, "input.add_compose button");
     // Whether they are free is told as they are typed, and not of the first key, which begins many.
@@ -97,7 +97,7 @@ fn a_compose_sequence_is_added_changed_and_removed() {
     key(&mut rt, Key::Tab);
     write(&mut rt, "On my way");
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 3, "input.add_compose", json!({"keys": "omw", "text": "On my way"}));
+    sent(&mut rt, 3, "input.add_compose", &json!({"keys": "omw", "text": "On my way"}));
 }
 
 #[test]
@@ -124,19 +124,19 @@ fn a_variable_is_added_changed_and_removed() {
     // Hyprland goes on giving it to programs, and what is said mustn't promise more.
     assert!(texts(&rt).iter().any(|t| plain(t).contains("until you log in again")), "{:?}", texts(&rt));
     press(&mut rt, "dialog-accept");
-    sent(&mut rt, 1, "environment.remove", json!({"name": "EDITOR"}));
+    sent(&mut rt, 1, "environment.remove", &json!({"name": "EDITOR"}));
 
     press(&mut rt, "list environment.variables EDITOR button 0");
     write(&mut rt, "nano");
     key(&mut rt, Key::Enter);
-    sent(&mut rt, 2, "environment.set", json!({"name": "EDITOR", "value": "nano"}));
+    sent(&mut rt, 2, "environment.set", &json!({"name": "EDITOR", "value": "nano"}));
 
     press(&mut rt, "environment.set button");
     write(&mut rt, "FOO");
     key(&mut rt, Key::Tab);
     write(&mut rt, "most");
     key(&mut rt, Key::Enter);
-    sent(&mut rt, 3, "environment.set", json!({"name": "FOO", "value": "most"}));
+    sent(&mut rt, 3, "environment.set", &json!({"name": "FOO", "value": "most"}));
 }
 
 /// One that atmosd refuses leaves the dialog with what was typed.

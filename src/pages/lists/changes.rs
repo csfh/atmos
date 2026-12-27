@@ -154,7 +154,7 @@ pub fn told(s: &AppState, change: Change) -> Told {
         Some(Action::DiagnosticsIgnore) => told.of = troubled(&told.of),
         Some(Action::HooksSet) => told.of = hook_title(told.of.rsplit('/').next().unwrap_or_default()),
         Some(Action::ServicesStart | Action::ServicesStop | Action::ServicesEnable | Action::ServicesDisable) => {
-            told.of = served(&told.of)
+            told.of = served(&told.of);
         }
         Some(action) if controls_of(action).is_some() => {
             if let Some((device, control)) = told.of.clone().rsplit_once(", ") {

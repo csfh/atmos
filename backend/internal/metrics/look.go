@@ -89,7 +89,7 @@ func init() {
 			return !h.Exists(h.Home(omarchyState + "toggles/background-intros-off")), nil
 		},
 		Write: func(h *Host, on bool) error {
-			return h.Run(introSwitch, map[bool]string{true: "enable", false: "disable"}[on])
+			return h.Run(introSwitch, either(on, "enable", "disable"))
 		},
 	})
 	Offer(Action{

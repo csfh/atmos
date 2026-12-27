@@ -215,7 +215,7 @@ impl<'a> Line<'a> {
     fn toggle(self, on: bool) -> El {
         let metric = self.metric;
         switch_row(self.u, metric.name(), self.label, self.moot(), &self.progress, on, move |s: &mut AppState| {
-            s.metrics.set(metric, Value::Flag(!on))
+            s.metrics.set(metric, Value::Flag(!on));
         })
     }
 

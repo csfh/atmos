@@ -57,7 +57,7 @@ pub fn storage(value: f64) -> String {
 
 /// The size of something that keeps it, such as a drive: `4 TB`, as on its label, and not `4.0 TB`. A decimal
 /// that says nothing is only there to keep the width of a reading.
-pub fn whole(size: String) -> String {
+pub fn whole(size: &str) -> String {
     size.replacen(".0 ", " ", 1)
 }
 

@@ -304,7 +304,7 @@ fn the_sidebar_stays_as_it_is_from_page_to_page() {
     let mut rt = app(machine(Hub::Home), (1040.0, 2000.0));
     let names = |rt: &Runtime<AppState>| -> Vec<_> {
         let all = rt.elements().into_iter().filter(|e| e.path.contains("/nav-") && e.path.ends_with("/label"));
-        all.map(|e| (e.path.to_string(), e.rect)).collect()
+        all.map(|e| (e.path.clone(), e.rect)).collect()
     };
     let before = names(&rt);
     assert_eq!(before.len(), Hub::ALL.len());

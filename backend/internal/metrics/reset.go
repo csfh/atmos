@@ -256,11 +256,12 @@ func (r reset) clearRoot(h *Host, missed *missed) bool {
 
 // undoAll is one command, so that one password is enough. All of it is tried, whatever fails.
 func undoAll(files []rootFile) string {
-	script := "failed=0; "
+	var script strings.Builder
+	script.WriteString("failed=0; ")
 	for _, f := range files {
-		script += "{ " + f.undo + "; } || failed=1; "
+		script.WriteString("{ " + f.undo + "; } || failed=1; ")
 	}
-	return script + "exit $failed"
+	return script.String() + "exit $failed"
 }
 
 // backUp copies the files that are about to change to a new folder, laid out as in the home directory.

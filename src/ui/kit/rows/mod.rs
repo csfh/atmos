@@ -11,7 +11,7 @@ mod within;
 use rune::tok::space;
 use rune::{Curve, El, Transition, col, el, row, text};
 
-pub(crate) use copying::copy_hidden;
+pub use copying::copy_hidden;
 pub use copying::{COPY_EDGE, copied_row, copy_button};
 pub use notes::{NOTE_PAD, good_row, note_row};
 pub use progress::Progress;
@@ -190,7 +190,7 @@ fn led_row(
     let (mut outcome, mut under) = (progress.line(p, key), None);
     let below = progress.below();
     if below.is_some() {
-        under = outcome.take().map(|line| line.w_full());
+        under = outcome.take().map(El::w_full);
     }
     // Nothing below the row may move when the outcome comes. It lies over the hint, which keeps
     // its place. Without a hint, the row is just high enough for both lines.

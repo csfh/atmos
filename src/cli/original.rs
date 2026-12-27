@@ -61,14 +61,14 @@ impl Aside {
         }
         let removed = aside.units.iter().try_for_each(|(file, _)| at(file, fs::remove_file(file)));
         if let Err(reason) = removed.and_then(|()| at(folder, fs::rename(folder, &aside.moved))) {
-            return Err(aside.back(reason));
+            return Err(aside.back(&reason));
         }
         let _ = systemctl(&["daemon-reload"]);
         Ok(aside)
     }
 
     /// Puts it back after this one could not be installed, and says so with the reason.
-    pub fn back(self, reason: String) -> String {
+    pub fn back(self, reason: &str) -> String {
         let put_back = || -> Result<(), String> {
             if self.moved.exists() {
                 if self.folder.exists() {

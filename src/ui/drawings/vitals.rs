@@ -84,7 +84,7 @@ pub(super) fn vitals(u: &Ui) -> El {
             to(Found::page(Hub::Disks)),
             "Disk space",
             Some(storage(disk.free)),
-            Some(format!("Free of {}", whole(storage(disk.size)))),
+            Some(format!("Free of {}", whole(&storage(disk.size)))),
             el().key("mid").h(HEIGHT).w_full().center_y().child(used),
         )
     } else {

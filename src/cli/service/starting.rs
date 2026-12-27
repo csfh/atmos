@@ -2,7 +2,7 @@
 
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -30,14 +30,14 @@ pub fn wake() -> Result<(), String> {
     }
     let atmosd = paths::atmosd().and_then(|file| file.canonicalize().ok());
     let atmosd = atmosd.ok_or("atmosd is missing. Reinstall Atmos, or run `just build` in its source")?;
-    start(&[Way::Service, Way::Unit, Way::Direct], &atmosd, &socket, paths::state())
+    start(&[Way::Service, Way::Unit, Way::Direct], &atmosd, &socket, paths::state().as_deref())
 }
 
 /// Starts it in the first of these ways that works.
-fn start(ways: &[Way], atmosd: &Path, socket: &Path, state: Option<PathBuf>) -> Result<(), String> {
+fn start(ways: &[Way], atmosd: &Path, socket: &Path, state: Option<&Path>) -> Result<(), String> {
     let mut failed = String::new();
     for way in ways {
-        match way.run(atmosd, socket, state.as_deref()).and_then(|child| wait(child, socket)) {
+        match way.run(atmosd, socket, state).and_then(|child| wait(child, socket)) {
             Ok(()) => return Ok(()),
             Err(why) => failed = why,
         }

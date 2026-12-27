@@ -67,9 +67,10 @@ func turned(action, of string, now, known bool, a Args) Effect {
 	if known && now == on {
 		return Effect{}
 	}
-	words := map[bool]string{true: "On", false: "Off"}
-	return Effect{Of: of, Was: words[!on], Now: words[on], Undo: Back(action, a.With("on", !on))}
+	return Effect{Of: of, Was: onOrOff(!on), Now: onOrOff(on), Undo: Back(action, a.With("on", !on))}
 }
+
+func onOrOff(on bool) string { return either(on, "On", "Off") }
 
 // flips is turned for one that has a row, by the column that names it and the one that says whether it is on.
 func flips(action, key, column string, rows func(*Host) ([]Row, error)) func(*Host, Args) (Effect, error) {

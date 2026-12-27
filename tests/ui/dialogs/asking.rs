@@ -292,6 +292,6 @@ fn a_confirmation_is_announced_as_an_alert() {
         assert_eq!((panel["role"].as_str(), panel["name"].as_str()), (Some(role), Some(&*asks.title)), "{panel}");
         assert_eq!(panel["description"].as_str().unwrap_or_default(), asks.body);
         let focused = rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).unwrap();
-        assert_eq!(focused.to_string(), first);
+        assert_eq!(focused.clone(), first);
     }
 }

@@ -26,7 +26,7 @@ const KEPT: Duration = Duration::from_secs(60);
 
 /// Copies what may be a password or key. The history of the clipboard leaves it out, and unless something else was
 /// copied by then it is taken off the clipboard.
-pub(crate) fn copy_hidden(value: &str, tx: &mut Tx) {
+pub fn copy_hidden(value: &str, tx: &mut Tx) {
     tx.copy_secret(value, KEPT);
 }
 
@@ -53,9 +53,9 @@ pub fn copy_button(u: &Ui, key: &str, [before, after]: [&str; 2], hint: &str, (v
             let (own, value) = (own.clone(), value.to_string());
             move |s: &mut AppState, tx: &mut Tx| {
                 if hides {
-                    copy_hidden(&value, tx)
+                    copy_hidden(&value, tx);
                 } else {
-                    tx.copy(value.clone())
+                    tx.copy(value.clone());
                 }
                 s.copied = Some((own.clone(), None));
             }

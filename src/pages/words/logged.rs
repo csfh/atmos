@@ -7,7 +7,7 @@ use crate::pages::places::home_of;
 use crate::pages::{Item, Section, of};
 
 /// A value as atmosd's log writes it, or None when it isn't one of this metric.
-pub(crate) fn logged(metric: Metric, text: &str) -> Option<Value> {
+pub fn logged(metric: Metric, text: &str) -> Option<Value> {
     match metric.kind() {
         Kind::Toggle => text.parse().ok().map(Value::Flag),
         Kind::Level | Kind::Timeseries => text.parse().ok().map(Value::Number),
@@ -17,7 +17,7 @@ pub(crate) fn logged(metric: Metric, text: &str) -> Option<Value> {
 }
 
 /// The page of an action that atmosd remembers, and what was done there.
-pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
+pub fn deed(action: Action) -> Option<(Hub, &'static str)> {
     use Action as A;
     if let Some((hub, _)) = controls_of(action) {
         return Some((hub, "Device setting"));
@@ -84,7 +84,7 @@ pub(crate) fn deed(action: Action) -> Option<(Hub, &'static str)> {
 
 /// What the pages call a setting or an action, by its name, after the page it is on: a width alone
 /// could be anything's.
-pub(crate) fn label(name: &str) -> Option<String> {
+pub fn label(name: &str) -> Option<String> {
     if let Some((hub, what)) = Action::from_name(name).and_then(deed) {
         return Some(format!("{}: {what}", hub.label()));
     }

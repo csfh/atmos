@@ -88,7 +88,9 @@ func init() {
 		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind")},
 		Read:    inputDevices,
 	})
+}
 
+func init() {
 	Register(Toggle{
 		Name: "accessibility.reduce_motion", On: settingsFile, Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {
@@ -262,24 +264,10 @@ func wholeDevices(parts map[string][]string, touchpads []string) []Row {
 	}
 	kinds := map[string]string{}
 	for _, kind := range []string{"Keyboard", "Mouse", "Tablet", "Touchscreen"} {
-		for _, name := range parts[kind] {
-			// `mx-master-3` has a number of its own.
-			if rest := numbered.ReplaceAllString(name, ""); there[rest] {
-				name = rest
-			}
-			itself := true
-			for _, part := range []string{"-keyboard", "-mouse"} {
-				if rest, ok := strings.CutSuffix(name, part); ok && there[rest] {
-					name, itself = rest, false
-				}
-			}
-			// Webcams and microphones have media keys, too.
-			media := strings.HasSuffix(name, "-consumer-control") || strings.HasSuffix(name, "-system-control")
-			if name == "" || media || slices.ContainsFunc(noDevice, func(no string) bool { return strings.Contains(name, no) }) {
-				continue
-			}
+		for _, part := range parts[kind] {
+			name, itself := wholeDevice(part, there)
 			// What has the plain name says best what it is. A mouse does so after its keys.
-			if itself || kinds[name] == "" {
+			if name != "" && (itself || kinds[name] == "") {
 				kinds[name] = kind
 			}
 		}
@@ -296,6 +284,27 @@ func wholeDevices(parts map[string][]string, touchpads []string) []Row {
 	}
 	sortRows(rows, "kind", "name", "id")
 	return rows
+}
+
+// wholeDevice is what something is a part of, and whether that is what it is itself. There is none for what nobody
+// would call a device.
+func wholeDevice(name string, there map[string]bool) (whole string, itself bool) {
+	// `mx-master-3` has a number of its own.
+	if rest := numbered.ReplaceAllString(name, ""); there[rest] {
+		name = rest
+	}
+	itself = true
+	for _, part := range []string{"-keyboard", "-mouse"} {
+		if rest, ok := strings.CutSuffix(name, part); ok && there[rest] {
+			name, itself = rest, false
+		}
+	}
+	// Webcams and microphones have media keys, too.
+	media := strings.HasSuffix(name, "-consumer-control") || strings.HasSuffix(name, "-system-control")
+	if media || slices.ContainsFunc(noDevice, func(no string) bool { return strings.Contains(name, no) }) {
+		return "", false
+	}
+	return name, itself
 }
 
 // deviceName writes `razer-razer-basilisk` and `drop-inc.-ctrl` as people do.

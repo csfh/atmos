@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -56,14 +57,9 @@ func setShortcut(h *Host, was string, a Args) error {
 			return err
 		}
 	}
-	rows, err := shortcuts(h)
-	if err != nil {
-		return err
-	}
-	for _, r := range rows {
-		// Those of a mode such as resizing have its name in theirs, and are no hindrance.
-		if r["id"] == shown && shown != was {
-			return fmt.Errorf("the keys %s are in use already: %s", shown, r["does"])
+	if shown != was {
+		if err := free(h, shown); err != nil {
+			return err
 		}
 	}
 	code := fmt.Sprintf("hl.bind(%s, hl.dsp.exec_cmd(%s), { description = %s })", luaText(bound), luaText(command), luaText(name))
@@ -76,6 +72,19 @@ func setShortcut(h *Host, was string, a Args) error {
 	}
 	// Last, so that there is always one that works.
 	return removeShortcut(h, was)
+}
+
+// free says what keys do already, if they do something.
+func free(h *Host, keys string) error {
+	rows, err := shortcuts(h)
+	if err != nil {
+		return err
+	}
+	// Those of a mode such as resizing have its name in theirs, and are no hindrance.
+	if at := slices.IndexFunc(rows, func(r Row) bool { return r["id"] == keys }); at >= 0 {
+		return fmt.Errorf("the keys %s are in use already: %s", keys, rows[at]["does"])
+	}
+	return nil
 }
 
 func removeShortcut(h *Host, keys string) error {
@@ -117,10 +126,7 @@ func chord(typed string) (shown, bound string, err error) {
 	held := map[string]bool{}
 	var last, sent string
 	for _, part := range strings.FieldsFunc(typed, func(r rune) bool { return r == '+' || r == ' ' }) {
-		name := part
-		if other := otherNames[strings.ToLower(part)]; other != "" {
-			name = other
-		}
+		name := cmp.Or(otherNames[strings.ToLower(part)], part)
 		if at := slices.IndexFunc(heldKeys, func(key string) bool { return strings.EqualFold(key, name) }); at >= 0 {
 			held[heldKeys[at]] = true
 			continue
@@ -132,15 +138,17 @@ func chord(typed string) (shown, bound string, err error) {
 			return "", "", fmt.Errorf("the keys can't include %q, which isn't a key that Atmos knows", part)
 		}
 	}
-	function := len(last) > 1 && last[0] == 'F'
-	switch {
-	case last == "":
+	if last == "" {
 		return "", "", errors.New("the keys need one besides Super, Ctrl, Alt, and Shift")
-	case !held["Super"] && !(held["Ctrl"] && held["Alt"]):
-		// Apps have the others for themselves, such as Ctrl + C.
-		return "", "", errors.New("the keys must include Super, or both Ctrl and Alt")
-	case !held["Super"] && function:
-		return "", "", errors.New("the keys Ctrl + Alt with a function key switch to a text console")
+	}
+	if !held["Super"] {
+		if !held["Ctrl"] || !held["Alt"] {
+			// Apps have the others for themselves, such as Ctrl + C.
+			return "", "", errors.New("the keys must include Super, or both Ctrl and Alt")
+		}
+		if len(last) > 1 && last[0] == 'F' {
+			return "", "", errors.New("the keys Ctrl + Alt with a function key switch to a text console")
+		}
 	}
 	var names, codes []string
 	for _, key := range heldKeys {
@@ -151,22 +159,20 @@ func chord(typed string) (shown, bound string, err error) {
 	return strings.Join(append(names, last), " + "), strings.Join(append(codes, sent), " + "), nil
 }
 
+// itsOwnName matches the keys that are called the same everywhere: letters, and the function keys.
+var itsOwnName = regexp.MustCompile(`^([A-Za-z]|[Ff]([1-9]|1[0-2]))$`)
+
 // pressed is the name of a key in the list of shortcuts, and Hyprland's.
 func pressed(name string) (shown, sent string) {
 	upper := strings.ToUpper(name)
-	if len(name) == 1 && upper[0] >= 'A' && upper[0] <= 'Z' {
+	if itsOwnName.MatchString(name) {
 		return upper, upper
 	}
-	if len(name) == 1 && name[0] >= '0' && name[0] <= '9' {
-		// By their place, as Omarchy does: with Shift they send something else.
-		for code := 10; code <= 19; code++ {
-			if keycode(code) == name {
-				return name, "code:" + strconv.Itoa(code)
-			}
+	// Digits by their place, as Omarchy does: with Shift they send something else.
+	for code := 10; code <= 19; code++ {
+		if keycode(code) == name {
+			return name, "code:" + strconv.Itoa(code)
 		}
-	}
-	if n, err := strconv.Atoi(strings.TrimPrefix(upper, "F")); err == nil && upper == "F"+strconv.Itoa(n) && n >= 1 && n <= 12 {
-		return upper, upper
 	}
 	for _, key := range []string{"Home", "End", "Insert"} {
 		if strings.EqualFold(key, name) {

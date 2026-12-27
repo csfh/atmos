@@ -155,15 +155,9 @@ func wifiNetworks(h *Host) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
-	saved, err := h.Command("nmcli", "-t", "-f", "TYPE,NAME", "connection", "show")
+	known, err := savedNetworks(h)
 	if err != nil {
 		return nil, err
-	}
-	known := map[string]bool{}
-	for l := range strings.Lines(saved) {
-		if f := terse(l); len(f) == 2 && f[0] == "802-11-wireless" {
-			known[f[1]] = true
-		}
 	}
 	byName := map[string]Row{}
 	for l := range strings.Lines(out) {
@@ -192,6 +186,18 @@ func wifiNetworks(h *Host) ([]Row, error) {
 		return int(rank(b) - rank(a))
 	})
 	return rows, nil
+}
+
+// savedNetworks are those that this machine connects to by itself, by name.
+func savedNetworks(h *Host) (map[string]bool, error) {
+	out, err := h.Command("nmcli", "-t", "-f", "TYPE,NAME", "connection", "show")
+	saved := map[string]bool{}
+	for l := range strings.Lines(out) {
+		if f := terse(l); len(f) == 2 && f[0] == "802-11-wireless" {
+			saved[f[1]] = true
+		}
+	}
+	return saved, err
 }
 
 // wifiPassword says what is wrong with a password that no network can have.

@@ -70,6 +70,9 @@ func init() {
 			Write: func(h *Host, value string) error { return h.Run(dock, name, value) },
 		})
 	}
+}
+
+func init() {
 	Register(Toggle{
 		Name: "notifications.do_not_disturb", Keep: NoHistory,
 		// The shell writes it down for its next start. What it says itself is right without that, too.
@@ -106,7 +109,9 @@ func init() {
 		}
 		return "", summoned(said, "clipboard")
 	}})
+}
 
+func init() {
 	for name, key := range map[string]string{"idle.screensaver": "screensaver", "idle.lock": "lock"} {
 		Register(Level{ // 0 is never
 			Name: name, Unit: Seconds, Max: 3600, Step: 30, On: configFile, Keep: NoHistory,
@@ -137,6 +142,9 @@ func init() {
 		Write: flipped("omarchy-toggle-suspend", "toggles/suspend-off"),
 	})
 
+}
+
+func init() {
 	Register(Toggle{
 		Name: "displays.night_light", On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (bool, error) {

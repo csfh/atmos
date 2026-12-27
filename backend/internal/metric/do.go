@@ -2,6 +2,7 @@ package metric
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -195,12 +196,6 @@ func (h *Host) run(d Do) (string, error) {
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem
 	err := cmd.Run()
-	// Who is asked for the password wants to know of what they allowed.
-	name := d.Name
-	if name == "pkexec" && len(d.Args) > 0 {
-		name = filepath.Base(d.Args[0])
-	}
-	var exit *exec.ExitError
 	switch {
 	case err == nil, errors.Is(err, exec.ErrWaitDelay):
 		// What it started may keep the output open after it has ended well.
@@ -209,34 +204,41 @@ func (h *Host) run(d Do) (string, error) {
 		return "", Absent(d.Name + " is not installed")
 	case until.Err() != nil:
 		return "", until.Err()
-	case ctx.Err() != nil:
-		return "", fmt.Errorf("%s did not answer", name)
-	case d.Name == "pkexec" && errors.As(err, &exit) && exit.ExitCode() == 126:
-		return "", ErrDismissed
-	case d.Name == "pkexec" && errors.As(err, &exit) && exit.ExitCode() == 127:
-		return "", ErrNotAllowed
 	}
-	errors.As(err, &exit)
-	for _, all := range []string{problem.String(), out.String()} {
-		if text := complaint(name, all); text != "" {
-			return "", refused(exit, errors.New(text))
+	// Who is asked for the password wants to know of what they allowed.
+	name := d.Name
+	if name == "pkexec" && len(d.Args) > 0 {
+		name = filepath.Base(d.Args[0])
+	}
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("%s did not answer", name)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return "", fmt.Errorf("%s: %w", name, err)
+	}
+	if d.Name == "pkexec" {
+		switch exit.ExitCode() {
+		case 126:
+			return "", ErrDismissed
+		case 127:
+			return "", ErrNotAllowed
 		}
 	}
-	if exit != nil {
-		return "", refused(exit, fmt.Errorf("%s failed without giving a reason (%s)", name, exit))
-	}
-	return "", fmt.Errorf("%s: %w", name, err)
+	return "", refused(exit, name, problem.String(), out.String())
 }
 
 // refusal is the error of a program that ran to its end, which for some is how they say no.
 type refusal struct{ error }
 
-func refused(exit *exec.ExitError, err error) error {
+// refused is why a program failed: the last of what it printed, where problems belong or else anywhere.
+func refused(exit *exec.ExitError, name, problem, out string) error {
+	reason := cmp.Or(complaint(name, problem), complaint(name, out), fmt.Sprintf("%s failed without giving a reason (%s)", name, exit))
 	// One that was stopped from outside has no exit code.
-	if exit != nil && exit.ExitCode() > 0 {
-		return refusal{err}
+	if exit.ExitCode() > 0 {
+		return refusal{errors.New(reason)}
 	}
-	return err
+	return errors.New(reason)
 }
 
 var (

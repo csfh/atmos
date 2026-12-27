@@ -61,12 +61,8 @@ func driveSpeed(out string) (string, error) {
 	return fmt.Sprintf("Reads %.0f MB/s, writes %.0f MB/s", read, write), nil
 }
 
-// mounts lists file systems once each, by the shortest path: btrfs mounts one many times.
-func mounts(h *Host) ([]Row, error) {
-	out, err := h.Command("df", "-B1", "--output=source,fstype,size,used,avail,target", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay")
-	if out == "" && err != nil { // it also complains about places it may not look
-		return nil, err
-	}
+// fileSystems are those that df prints, by their device.
+func fileSystems(out string) map[string]Row {
 	by := map[string]Row{}
 	for l := range strings.Lines(out) {
 		f := strings.Fields(l)
@@ -84,10 +80,19 @@ func mounts(h *Host) ([]Row, error) {
 			by[f[0]] = Row{"path": at, "device": f[0], "kind": f[1], "size": bytes, "used": used, "free": free}
 		}
 	}
+	return by
+}
+
+// mounts lists file systems once each, by the shortest path: btrfs mounts one many times.
+func mounts(h *Host) ([]Row, error) {
+	out, err := h.Command("df", "-B1", "--output=source,fstype,size,used,avail,target", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs", "-x", "overlay")
+	if out == "" && err != nil { // it also complains about places it may not look
+		return nil, err
+	}
 	var rows []Row
 	has := h.Has(diskMap)
 	drives, _ := blocks(h) // without it, or for one that isn't on a drive of this machine, nothing is said of either
-	for _, row := range by {
+	for _, row := range fileSystems(out) {
 		for _, drive := range drives {
 			if found, encrypted := holding([]block{drive}, row["path"].(string)); found {
 				row["encrypted"], row["drive"] = encrypted, drive.Name
@@ -276,6 +281,35 @@ func nvmeHealth(warnings []any) string {
 	return "Good"
 }
 
+func nvmeRow(said map[string]any) Row {
+	warnings, _ := said["SmartCriticalWarning"].([]any)
+	row := Row{"health": nvmeHealth(warnings)}
+	if v, ok := said["SmartPowerOnHours"].(float64); ok && v > 0 {
+		row["hours"] = v
+	}
+	return withTemperature(row, said)
+}
+
+func ataRow(said map[string]any) Row {
+	row := Row{"health": "Good"}
+	if said["SmartFailing"] == true {
+		row["health"] = "Failing"
+	}
+	if v, ok := said["SmartPowerOnSeconds"].(float64); ok && v > 0 {
+		row["hours"] = math0(v / 3600)
+	}
+	return withTemperature(row, said)
+}
+
+// withTemperature adds how warm a drive is. UDisks says it in Kelvin, and 0 where it doesn't know.
+func withTemperature(row Row, said map[string]any) Row {
+	if v, ok := said["SmartTemperature"].(float64); ok && v > 0 {
+		row["temperature"] = round(v-273.15, 1)
+	}
+	return row
+}
+
+// diskHealth is what the drives say of themselves, by their name in /dev.
 func diskHealth(h *Host) map[string]Row {
 	objects, err := h.ObjectsAt(udisks, "/org/freedesktop/UDisks2")
 	if err != nil {
@@ -290,31 +324,14 @@ func diskHealth(h *Host) map[string]Row {
 		drive, _ := block["Drive"].(string)
 		about := objects[drive]
 		row := Row{}
-		number := func(v any) (float64, bool) { f, ok := v.(float64); return f, ok }
 		if nvme := about["org.freedesktop.UDisks2.NVMe.Controller"]; nvme != nil {
-			warnings, _ := nvme["SmartCriticalWarning"].([]any)
-			row["health"] = nvmeHealth(warnings)
-			if v, ok := number(nvme["SmartTemperature"]); ok && v > 0 {
-				row["temperature"] = round(v-273.15, 1)
-			}
-			if v, ok := number(nvme["SmartPowerOnHours"]); ok && v > 0 {
-				row["hours"] = v
-			}
+			row = nvmeRow(nvme)
 			if v, ok := lifetimeWritten(h, drive); ok {
 				row["written"] = v
 			}
 		}
 		if ata := about["org.freedesktop.UDisks2.Drive.Ata"]; ata != nil && ata["SmartSupported"] == true {
-			row["health"] = "Good"
-			if ata["SmartFailing"] == true {
-				row["health"] = "Failing"
-			}
-			if v, ok := number(ata["SmartTemperature"]); ok && v > 0 {
-				row["temperature"] = round(v-273.15, 1)
-			}
-			if v, ok := number(ata["SmartPowerOnSeconds"]); ok && v > 0 {
-				row["hours"] = math0(v / 3600)
-			}
+			row = ataRow(ata)
 		}
 		out[path.Base(at)] = row
 	}

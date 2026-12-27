@@ -22,10 +22,34 @@ var (
 	fromFile = regexp.MustCompile(` from file '(/[^']+)'`)
 )
 
+// problem is one mistake: where it is, for people to read, in which file if Hyprland says so, and what it is.
+type problem struct{ name, file, reason string }
+
+// problemOf is what a line tells. Hyprland cuts off the start of a long path, which is found again among these files.
+func problemOf(h *Host, line string, files []string) problem {
+	place := luaPlace.FindStringSubmatch(line)
+	if place == nil {
+		place = confPlace.FindStringSubmatch(line)
+	}
+	if place == nil {
+		return problem{reason: line}
+	}
+	p := problem{file: place[1], reason: strings.TrimSuffix(place[3], ":")}
+	if rest, cut := strings.CutPrefix(p.file, "..."); cut {
+		if at := slices.IndexFunc(files, func(file string) bool { return strings.HasSuffix(file, rest) }); at >= 0 {
+			p.file = files[at]
+		}
+	}
+	p.name = strings.TrimPrefix(p.file, h.Home(hyprFolder)+"/")
+	if place[2] != "" {
+		p.name += ":" + place[2]
+	}
+	return p
+}
+
 // configProblems are the mistakes in Hyprland's configuration. It tells them line by line, and one may take
 // many: those are one row, and so is all that is wrong in one place. The file is told where it is the user's own.
 func configProblems(h *Host, lines []string) []Row {
-	type problem struct{ name, file, reason string }
 	var found []problem
 	loose := 0
 	files := ownConfig(h)
@@ -46,23 +70,8 @@ func configProblems(h *Host, lines []string) []Row {
 		if line == "" || loading(i) || aside.MatchString(line) {
 			continue
 		}
-		p := problem{reason: line}
-		place := luaPlace.FindStringSubmatch(line)
-		if place == nil {
-			place = confPlace.FindStringSubmatch(line)
-		}
-		if place != nil {
-			p.file, p.reason = place[1], strings.TrimSuffix(place[3], ":")
-			if rest, cut := strings.CutPrefix(p.file, "..."); cut {
-				if at := slices.IndexFunc(files, func(file string) bool { return strings.HasSuffix(file, rest) }); at >= 0 {
-					p.file = files[at]
-				}
-			}
-			p.name = strings.TrimPrefix(p.file, h.Home(hyprFolder)+"/")
-			if place[2] != "" {
-				p.name += ":" + place[2]
-			}
-		} else {
+		p := problemOf(h, line, files)
+		if p.file == "" {
 			loose++
 			p.name = fmt.Sprint(loose)
 		}

@@ -160,43 +160,11 @@ func (all controls) offer() {
 			return rows, err
 		},
 	})
-	find := func(h *Host, a Args) (control, error) {
-		found, err := all.read(h)
-		if i := slices.IndexFunc(found, func(c control) bool { return c.id() == a.Text("id") }); i >= 0 {
-			return found[i], nil
-		}
-		if err != nil {
-			return control{}, err
-		}
-		return control{}, fmt.Errorf("there is no %q. It may have been unplugged", a.Text("id"))
-	}
 	Offer(Action{
 		Name: all.action, Takes: []Column{TextColumn("id"), TextColumn("to")}, Table: all.table, Queue: all.table,
-		Run: func(h *Host, a Args) (string, error) {
-			c, err := find(h, a)
-			if err != nil {
-				return "", err
-			}
-			to, err := c.accept(a.Text("to"))
-			// What it says is too old where it can't be read back.
-			if err != nil || c.is(to) && !c.silent {
-				return "", err
-			}
-			if err := c.write(h, to); err != nil || c.silent || h.Pretending() {
-				return "", err
-			}
-			// What sets it doesn't say whether the device took it.
-			for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(150 * time.Millisecond) {
-				if now, err := find(h.Fresh(), a); err == nil && now.is(to) {
-					return "", nil
-				}
-				if time.Now().After(deadline) {
-					return "", fmt.Errorf("the device didn't accept %s", c.shown(to))
-				}
-			}
-		},
+		Run: func(h *Host, a Args) (string, error) { return "", all.set(h, a.Text("id"), a.Text("to")) },
 		Changes: func(h *Host, a Args) (Effect, error) {
-			c, err := find(h, a)
+			c, err := all.find(h, a.Text("id"))
 			if err != nil {
 				return Effect{}, err
 			}
@@ -207,6 +175,41 @@ func (all controls) offer() {
 			}, err
 		},
 	})
+}
+
+func (all controls) find(h *Host, id string) (control, error) {
+	found, err := all.read(h)
+	if i := slices.IndexFunc(found, func(c control) bool { return c.id() == id }); i >= 0 {
+		return found[i], nil
+	}
+	if err != nil {
+		return control{}, err
+	}
+	return control{}, fmt.Errorf("there is no %q. It may have been unplugged", id)
+}
+
+func (all controls) set(h *Host, id, value string) error {
+	c, err := all.find(h, id)
+	if err != nil {
+		return err
+	}
+	to, err := c.accept(value)
+	// What it says is too old where it can't be read back.
+	if err != nil || c.is(to) && !c.silent {
+		return err
+	}
+	if err := c.write(h, to); err != nil || c.silent || h.Pretending() {
+		return err
+	}
+	// What sets it doesn't say whether the device took it.
+	for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(150 * time.Millisecond) {
+		if now, err := all.find(h.Fresh(), id); err == nil && now.is(to) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the device didn't accept %s", c.shown(to))
+		}
+	}
 }
 
 // lowered is a label inside of a sentence. A name such as Wi-Fi or DNS stays as it is.

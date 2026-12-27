@@ -2,8 +2,10 @@ package metrics
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -59,12 +61,7 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 	if err != nil {
 		return "", err
 	}
-	at := -1
-	for i, name := range names { // of two with the same name the last one counts
-		if name == keys[0] {
-			at = i
-		}
-	}
+	at := lastIndex(names, keys[0]) // of two with the same name the last one counts
 	if at >= 0 && len(keys) > 1 && text[all[at].value] == '{' {
 		return withMember(text, all[at].value, depth+1, value, keys[1:])
 	}
@@ -77,18 +74,17 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 	for i := len(keys) - 1; i > 0; i-- {
 		value = map[string]any{keys[i]: value}
 	}
-	// What is on one line stays there. Of an empty object only the rest of the text can tell.
-	lines := strings.Contains(text[start:end], "\n")
-	if len(all) == 0 {
-		lines = strings.Contains(strings.TrimSpace(text), "\n")
+	object := text[start:end]
+	if len(all) == 0 { // only the rest of the text can tell how it is written
+		object = strings.TrimSpace(text)
 	}
-	unit := indentOf(text)
-	outer := strings.Repeat(unit, depth)
-	inner := outer + unit
-	if !lines {
-		unit = ""
+	outer, inner, unit := "", "", ""
+	if strings.Contains(object, "\n") { // what is on one line stays there
+		unit = indentOf(text)
+		outer = "\n" + strings.Repeat(unit, depth)
+		inner = outer + unit
 	}
-	code, err := jsonCode(value, inner, unit)
+	code, err := jsonCode(value, strings.TrimPrefix(inner, "\n"), unit)
 	if err != nil {
 		return "", err
 	}
@@ -96,21 +92,21 @@ func withMember(text string, start, depth int, value any, keys []string) (string
 		return text[:all[at].value] + code + text[all[at].end:], nil
 	}
 	name, err := jsonCode(keys[0], "", "")
-	if err != nil {
-		return "", err
-	}
 	code = name + ": " + code
-	switch {
-	case len(all) == 0 && lines:
-		return text[:start] + "{\n" + inner + code + "\n" + outer + "}" + text[end:], nil
-	case len(all) == 0:
-		return text[:start] + "{" + code + "}" + text[end:], nil
+	if len(all) == 0 {
+		return text[:start] + "{" + inner + code + outer + "}" + text[end:], err
 	}
-	last, between := all[len(all)-1], ", "
-	if lines {
-		between = ",\n" + inner
+	last := all[len(all)-1].end
+	return text[:last] + "," + cmp.Or(inner, " ") + code + text[last:], err
+}
+
+func lastIndex(names []string, name string) int {
+	for i, other := range slices.Backward(names) {
+		if other == name {
+			return i
+		}
 	}
-	return text[:last.end] + between + code + text[last.end:], nil
+	return -1
 }
 
 // withoutMember takes one out of the object that goes from start to end, with the comma that it needed.

@@ -185,19 +185,24 @@ mod tests {
         Some(all.iter().map(|(file, version)| (file.to_string(), version.to_string())).collect())
     }
 
+    /// Answers with a picture for /a, and waits until that can be drawn.
+    fn with_a(all: &mut Pictures) {
+        assert!(!all.take_in(fetched(&[("/a", "1", Some(DOT))])), "it isn't ready yet");
+        while !all.arrived() {
+            std::thread::yield_now();
+        }
+        assert!(matches!(all.of("/a"), Picture::There(_)) && !all.arrived());
+    }
+
     #[test]
-    fn a_picture_is_fetched_once_and_again_when_it_may_have_changed() {
+    fn a_picture_is_fetched_once() {
         let mut all = Pictures::default();
         assert!(matches!(all.of("/a"), Picture::Coming) && matches!(all.of("/b"), Picture::Coming));
         assert_eq!(all.ask(), known(&[("/a", ""), ("/b", "")]));
         assert!(matches!(all.of("/c"), Picture::Coming));
         assert_eq!(all.ask(), None, "one question at a time");
         // There was no room for the second one.
-        assert!(!all.take_in(fetched(&[("/a", "1", Some(DOT))])), "it isn't ready yet");
-        while !all.arrived() {
-            std::thread::yield_now();
-        }
-        assert!(matches!(all.of("/a"), Picture::There(_)) && !all.arrived());
+        with_a(&mut all);
         assert_eq!(all.ask(), known(&[("/b", ""), ("/c", "")]));
         // Without an answer they are asked for once more.
         all.unanswered();
@@ -205,7 +210,14 @@ mod tests {
         assert!(all.take_in(fetched(&[("/b", "", None), ("/c", "", None)])));
         assert!(matches!(all.of("/b"), Picture::Missing));
         assert_eq!(all.ask(), None);
+    }
 
+    #[test]
+    fn a_picture_that_may_have_changed_is_asked_for_again() {
+        let mut all = Pictures::default();
+        all.of("/a");
+        all.ask();
+        with_a(&mut all);
         all.outdate();
         assert_eq!(all.ask(), None, "nothing of it is drawn");
         assert!(matches!(all.of("/a"), Picture::There(_)));

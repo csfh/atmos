@@ -2,6 +2,7 @@
 //! generated from the Go definitions, so a name can't be misspelt here.
 
 mod call;
+#[allow(clippy::too_many_lines, reason = "they have a line for each metric or action")]
 mod generated;
 mod history;
 mod reading;

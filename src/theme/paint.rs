@@ -8,7 +8,7 @@ use rune::color::hex;
 use rune::tok::{Theme, space};
 use rune::{Color, oklch};
 
-use super::color::{PART, TEXT, contrast, label, laid, lch, outline, readable};
+use super::color::{Lch, PART, TEXT, contrast, label, laid, lch, outline, readable};
 use super::palette::Palette;
 use super::radius;
 
@@ -186,152 +186,71 @@ impl Paint {
     }
 
     fn make(palette: Palette, high: bool, scale: f32) -> Self {
-        let Palette { background: (l, c, h), foreground: (fg_l, fg_c, fg_h), accent: accent_tone } = palette;
-        let dark = palette.dark();
-        // Room for the sidebar below black, and for the page above white.
-        let l = if dark { l.max(0.03) } else { l };
-        let ink = oklch(fg_l, fg_c, fg_h);
-        let boost = if high { 2.2 } else { 1.0 };
-        let wash = |a: f32| ink.alpha((a * boost).min(1.0));
+        let tones = Tones::of(palette, high);
+        let Tones { dark, ink, accent: (accent_l, accent_c, accent_h), .. } = tones;
+        let Tones { bg, sidebar, card, raised, control_track, selected, worst, .. } = tones;
 
-        let bg = oklch(l, c, h);
-        let (sidebar, card, raised) = if dark {
-            (oklch(l - 0.022, c, h), oklch(l + 0.028, c, h), oklch(l + 0.125, c, h))
-        } else {
-            let card = oklch((l + 0.045).min(0.995), c * 0.35, h);
-            (oklch(l - 0.020, c, h), card, card)
-        };
-        // Not stronger in high contrast: what is chosen would sink into it.
-        let control_track = ink.alpha(if dark { 0.075 } else { 0.08 });
-        // On a nearly black page that step is too small to see on a track.
-        let raised = if dark { readable(&[(laid(control_track, card), 1.2)], (l + 0.125, c, h), dark) } else { raised };
-        // The hardest surface to read on: the lightest in dark mode, the darkest in light mode.
-        let worst = if dark { card } else { sidebar };
-        let (primary, secondary, tertiary) = if high { (13.0, 9.0, 7.0) } else { (10.0, 6.0, 4.6) };
-        let start = if dark { l + 0.3 } else { l - 0.2 };
-
-        let text_secondary = readable(&[(worst, secondary)], (start, fg_c * 0.5, fg_h), dark);
-        // A menu has fields and hints, which would sink into it if it were as high as a button.
-        let menu = if dark {
-            let read = |menu: Color| contrast(text_secondary, laid(control_track, menu)) >= TEXT;
-            let lower = |i: i16| oklch(l + 0.125 - f32::from(i) * 0.005, c, h);
-            if read(raised) { raised } else { (0..20).map(lower).find(|&menu| read(menu)).unwrap_or(card) }
-        } else {
-            card
-        };
-        // A little stronger in high contrast. As strong as other washes it would drown what is on it.
-        let selected = ink.alpha(if dark { 0.10 } else { 0.09 } + if high { 0.04 } else { 0.0 });
-        let chosen = laid(selected, card);
-
-        let accent = readable(&[(card, 3.0), (bg, PART), (laid(control_track, card), PART)], accent_tone, dark);
+        let t = tones.theme();
+        let menu = tones.menu(t.text_secondary);
+        let accent = tones.readable(&[(card, 3.0), (bg, PART), (laid(control_track, card), PART)], tones.accent);
         // The bar that asks whether to keep a change.
         let question = laid(accent.alpha(0.14), bg);
-        let (accent_l, accent_c, accent_h) = accent_tone;
         // On the pages and in a row that search led to, and as an icon in what floats.
         let open = laid(selected, sidebar);
-        let told = [(worst, 4.6), (chosen, TEXT), (open, TEXT), (menu, PART), (question, TEXT)];
-        let status = |dark_l: f32, light_l: f32, c: f32, h: f32| {
-            readable(&told, (if dark { dark_l } else { light_l }, c, h), dark)
-        };
-        let dot = |dark_l: f32, light_l: f32, c: f32, h: f32| {
-            readable(&[(bg, PART), (laid(wash(0.09), bg), PART)], (if dark { dark_l } else { light_l }, c, h), dark)
-        };
+        let told = [(worst, 4.6), (laid(selected, card), TEXT), (open, TEXT), (menu, PART), (question, TEXT)];
+        let status = |l: f32, c: f32, h: f32| tones.readable(&told, (l, c, h));
+        let dot = |l: f32, c: f32, h: f32| tones.readable(&[(bg, PART), (laid(t.press, bg), PART)], (l, c, h));
+        let on_card = |tone| tones.readable(&[(card, PART), (laid(control_track, card), PART)], tone);
+        // What lies on another surface has to stand out from what is around that as well.
+        let outlined = |least: f32| outline(ink, &[sidebar, bg, card, raised], least);
 
-        let knob = oklch(0.985, 0.0, 0.0);
-        let on_accent = label(accent, if accent.luminance() > 0.22 { oklch(0.18, 0.02, h) } else { Color::WHITE });
-
-        let warn = status(0.80, 0.56, 0.12, 75.0);
-        let warn_dot = dot(0.80, 0.68, 0.15, 65.0);
+        let on_accent =
+            label(accent, if accent.luminance() > 0.22 { oklch(0.18, 0.02, tones.page.2) } else { Color::WHITE });
+        let warn_dot = dot(tones.by(0.80, 0.68), 0.15, 65.0);
         // The one that says that atmosd is gone.
         let strip = laid(warn_dot.alpha(0.12), bg);
-        let danger = status(0.71, 0.54, 0.16, 22.0);
-        let danger_menu = readable(
-            &[(menu, TEXT), (laid(danger.alpha(DANGER_WASH), menu), TEXT)],
-            (if dark { 0.71 } else { 0.54 }, 0.16, 22.0),
-            dark,
-        );
-        let danger_fill = readable(&[(card, PART)], (0.54, 0.2, 25.0), dark);
+        let danger = status(tones.by(0.71, 0.54), 0.16, 22.0);
+        let washed = laid(danger.alpha(DANGER_WASH), menu);
+        let danger_fill = tones.readable(&[(card, PART)], (0.54, 0.2, 25.0));
 
         Self {
             ringed: None,
-            t: Theme {
-                bg,
-                card,
-                // In high contrast every control and card has an edge that can be seen by itself.
-                card_border: if high {
-                    outline(ink, &[sidebar, bg, card, raised], 3.0)
-                } else {
-                    ink.alpha(if dark { 0.075 } else { 0.11 })
-                },
-                text: readable(&[(worst, primary)], (fg_l, fg_c * 0.5, fg_h), dark),
-                text_secondary,
-                separator: wash(if dark { 0.065 } else { 0.09 }),
-                control_track,
-                control_off: outline(ink, &[card], if high { 3.2 } else { PART }),
-                indicator: raised,
-                knob,
-                hover: wash(0.05),
-                press: wash(0.09),
-                shadow: Color::BLACK.alpha(if dark { 0.22 } else { 0.07 }),
-                shadow_soft: Color::BLACK.alpha(if dark { 0.12 } else { 0.04 }),
-                edge: Color::BLACK.alpha(if dark { 0.25 } else { 0.12 }),
-                knob_shadow: Color::BLACK.alpha(0.25),
-            },
+            t,
             sidebar,
             raised,
             menu,
-            lines: SERIES[usize::from(!dark)].map(|line| {
-                let tone = hex(line).map_or(accent_tone, lch);
-                readable(&[(card, PART), (laid(control_track, card), PART)], tone, dark)
-            }),
-            levels: [(0.75, 0.62, 0.15, 75.0), (0.62, 0.54, 0.2, 25.0)].map(|(dark_l, light_l, c, h)| {
-                let tone = (if dark { dark_l } else { light_l }, c, h);
-                readable(&[(card, PART), (laid(control_track, card), PART)], tone, dark)
-            }),
-            groove: if high { outline(ink, &[card], 3.2) } else { ink.alpha(if dark { 0.17 } else { 0.22 }) },
+            lines: SERIES[usize::from(!dark)].map(|line| on_card(hex(line).map_or(tones.accent, lch))),
+            levels: [on_card((tones.by(0.75, 0.62), 0.15, 75.0)), on_card((tones.by(0.62, 0.54), 0.2, 25.0))],
+            groove: if high { outline(ink, &[card], 3.2) } else { ink.alpha(tones.by(0.17, 0.22)) },
             scroll_bar: if high { [0.6, 0.85] } else { [0.3, 0.5] }.map(|strong| ink.alpha(strong)),
-            text_raised: readable(
-                &[(worst, secondary), (laid(wash(0.05), raised), TEXT)],
-                (start, fg_c * 0.5, fg_h),
-                dark,
-            ),
-            text_tertiary: readable(&[(worst, tertiary)], (start, fg_c * 0.4, fg_h), dark),
+            text_raised: tones.quiet(&[(worst, tones.contrasts()[1]), (laid(t.hover, raised), TEXT)], 0.5),
+            text_tertiary: tones.quiet(&[(worst, tones.contrasts()[2])], 0.4),
             selected,
             accent,
-            accent_text: readable(
-                &[(worst, 4.6), (laid(selected, menu), TEXT), (laid(selected, sidebar), TEXT)],
-                accent_tone,
-                dark,
-            ),
+            accent_text: tones.readable(&[(worst, 4.6), (laid(selected, menu), TEXT), (open, TEXT)], tones.accent),
             on_accent,
-            icon_on_accent: if contrast(knob, accent) >= PART { knob } else { on_accent },
+            icon_on_accent: if contrast(t.knob, accent) >= PART { t.knob } else { on_accent },
             // White, unless it would get lost on a pale accent.
-            knob_on: if contrast(knob, accent) < if high { 3.0 } else { 2.0 } { on_accent } else { knob },
-            ring: readable(
+            knob_on: if contrast(t.knob, accent) < if high { 3.0 } else { 2.0 } { on_accent } else { t.knob },
+            ring: tones.readable(
                 &[(worst, if high { 4.5 } else { 3.0 }), (menu, PART), (question, PART), (strip, PART)],
-                ((l + accent_l) / 2.0, accent_c, accent_h),
-                dark,
+                ((tones.page.0 + accent_l) / 2.0, accent_c, accent_h),
             ),
-            ok: status(0.78, 0.52, 0.13, 148.0),
-            ok_dot: dot(0.78, 0.66, 0.18, 148.0),
+            ok: status(tones.by(0.78, 0.52), 0.13, 148.0),
+            ok_dot: dot(tones.by(0.78, 0.66), 0.18, 148.0),
             warn_dot,
-            warn,
+            warn: status(tones.by(0.80, 0.56), 0.12, 75.0),
             danger,
-            danger_menu,
+            danger_menu: tones.readable(&[(menu, TEXT), (washed, TEXT)], (tones.by(0.71, 0.54), 0.16, 22.0)),
             danger_fill,
             on_danger: label(danger_fill, Color::WHITE),
             // Gray on a light card it would look switched off.
             field: if dark { control_track } else { card },
-            field_edge: if high {
-                // It lies on the field, and has to stand out from what is around that as well.
-                outline(ink, &[sidebar, bg, card, raised], 3.8)
-            } else {
-                ink.alpha(if dark { 0.14 } else { 0.22 })
-            },
+            field_edge: if high { outlined(3.8) } else { ink.alpha(tones.by(0.14, 0.22)) },
             halo: if high { 1.0 } else { 0.4 },
             blank: ink.alpha(0.13),
-            lift: Color::BLACK.alpha(if dark { 0.36 } else { 0.13 }),
-            track_edge: high.then(|| outline(ink, &[sidebar, bg, card, raised], 3.0)),
+            lift: Color::BLACK.alpha(tones.by(0.36, 0.13)),
+            track_edge: high.then(|| outlined(3.0)),
             hair: if high { 1.0 } else { 1.0 / scale.max(1.0) },
             dark,
             round: 1.0,
@@ -368,6 +287,124 @@ impl Paint {
             r if r >= 0.9 => self.levels[1],
             r if r >= 0.75 => self.levels[0],
             _ => self.accent,
+        }
+    }
+}
+
+/// What all other colors of a theme are found from.
+struct Tones {
+    dark: bool,
+    high: bool,
+    page: Lch,
+    text: Lch,
+    accent: Lch,
+    /// The color of text, of which a little is laid over what stands out a little.
+    ink: Color,
+    bg: Color,
+    sidebar: Color,
+    card: Color,
+    raised: Color,
+    control_track: Color,
+    selected: Color,
+    /// The hardest surface to read on: the lightest in dark mode, the darkest in light mode.
+    worst: Color,
+}
+
+impl Tones {
+    fn of(palette: Palette, high: bool) -> Tones {
+        let Palette { background: (l, c, h), foreground, accent } = palette;
+        let dark = palette.dark();
+        // Room for the sidebar below black, and for the page above white.
+        let l = if dark { l.max(0.03) } else { l };
+        let ink = oklch(foreground.0, foreground.1, foreground.2);
+        // Not stronger in high contrast: what is chosen would sink into it.
+        let control_track = ink.alpha(if dark { 0.075 } else { 0.08 });
+        let (sidebar, card, raised) = if dark {
+            let card = oklch(l + 0.028, c, h);
+            // On a nearly black page a fixed step is too small to see on a track.
+            let raised = readable(&[(laid(control_track, card), 1.2)], (l + 0.125, c, h), dark);
+            (oklch(l - 0.022, c, h), card, raised)
+        } else {
+            let card = oklch((l + 0.045).min(0.995), c * 0.35, h);
+            (oklch(l - 0.020, c, h), card, card)
+        };
+        Tones {
+            dark,
+            high,
+            page: (l, c, h),
+            text: foreground,
+            accent,
+            ink,
+            bg: oklch(l, c, h),
+            sidebar,
+            card,
+            raised,
+            control_track,
+            // A little stronger in high contrast. As strong as other washes it would drown what is on it.
+            selected: ink.alpha(if dark { 0.10 } else { 0.09 } + if high { 0.04 } else { 0.0 }),
+            worst: if dark { card } else { sidebar },
+        }
+    }
+
+    /// The one for a dark or for a light theme.
+    fn by(&self, dark: f32, light: f32) -> f32 {
+        if self.dark { dark } else { light }
+    }
+
+    /// How much the text, the quiet one and the quietest contrast.
+    fn contrasts(&self) -> [f32; 3] {
+        if self.high { [13.0, 9.0, 7.0] } else { [10.0, 6.0, 4.6] }
+    }
+
+    fn readable(&self, on: &[(Color, f32)], tone: Lch) -> Color {
+        readable(on, tone, self.dark)
+    }
+
+    /// Text that is quieter than the usual, with this much of its color.
+    fn quiet(&self, on: &[(Color, f32)], color: f32) -> Color {
+        self.readable(on, (self.by(self.page.0 + 0.3, self.page.0 - 0.2), self.text.1 * color, self.text.2))
+    }
+
+    /// A menu has fields and hints, which would sink into it if it were as high as a button.
+    fn menu(&self, hint: Color) -> Color {
+        if !self.dark {
+            return self.card;
+        }
+        let (l, c, h) = self.page;
+        let read = |menu: Color| contrast(hint, laid(self.control_track, menu)) >= TEXT;
+        let lower = |i: i16| oklch(l + 0.125 - f32::from(i) * 0.005, c, h);
+        if read(self.raised) { self.raised } else { (0..20).map(lower).find(|&menu| read(menu)).unwrap_or(self.card) }
+    }
+
+    /// What Rune itself draws with.
+    fn theme(&self) -> Theme {
+        let Tones { high, ink, bg, sidebar, card, raised, control_track, worst, .. } = *self;
+        let [primary, secondary, _] = self.contrasts();
+        let boost = if high { 2.2 } else { 1.0 };
+        let wash = |a: f32| ink.alpha((a * boost).min(1.0));
+        let black = |dark: f32, light: f32| Color::BLACK.alpha(self.by(dark, light));
+        Theme {
+            bg,
+            card,
+            // In high contrast every control and card has an edge that can be seen by itself.
+            card_border: if high {
+                outline(ink, &[sidebar, bg, card, raised], 3.0)
+            } else {
+                ink.alpha(self.by(0.075, 0.11))
+            },
+            text: self.readable(&[(worst, primary)], (self.text.0, self.text.1 * 0.5, self.text.2)),
+            text_secondary: self.quiet(&[(worst, secondary)], 0.5),
+            separator: wash(self.by(0.065, 0.09)),
+            control_track,
+            control_off: outline(ink, &[card], if high { 3.2 } else { PART }),
+            indicator: raised,
+            knob: oklch(0.985, 0.0, 0.0),
+            hover: wash(0.05),
+            press: wash(0.09),
+            shadow: black(0.22, 0.07),
+            shadow_soft: black(0.12, 0.04),
+            edge: black(0.25, 0.12),
+            knob_shadow: Color::BLACK.alpha(0.25),
         }
     }
 }

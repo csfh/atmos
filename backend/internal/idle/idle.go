@@ -63,15 +63,7 @@ func Watch(ctx context.Context, socket string, after time.Duration, changed func
 			}
 		case object == asked:
 			// Everything there is has been told.
-			if found["wl_seat"] == 0 || found[notifier] == 0 {
-				return errors.New("the compositor doesn't tell when it is idle")
-			}
-			err := errors.Join(
-				c.send(registry, 0, found["wl_seat"], "wl_seat", uint32(1), seat),
-				c.send(registry, 0, found[notifier], notifier, uint32(1), notifiers),
-				c.send(notifiers, 1, uint32(notification), uint32(after.Milliseconds()), seat),
-			)
-			if err != nil {
+			if err := c.ask(found, after); err != nil {
 				return err
 			}
 		case object == notification:
@@ -81,6 +73,18 @@ func Watch(ctx context.Context, socket string, after time.Duration, changed func
 }
 
 type client struct{ conn net.Conn }
+
+// ask has the compositor tell when there was no input for so long. What it has is found by kind.
+func (c client) ask(found map[string]uint32, after time.Duration) error {
+	if found["wl_seat"] == 0 || found[notifier] == 0 {
+		return errors.New("the compositor doesn't tell when it is idle")
+	}
+	return errors.Join(
+		c.send(registry, 0, found["wl_seat"], "wl_seat", uint32(1), seat),
+		c.send(registry, 0, found[notifier], notifier, uint32(1), notifiers),
+		c.send(notifiers, 1, uint32(notification), uint32(after.Milliseconds()), seat),
+	)
+}
 
 // send writes a request: who it is to, its size and number, and what goes with it.
 func (c client) send(object uint32, request uint16, with ...any) error {

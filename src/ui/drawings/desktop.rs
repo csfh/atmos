@@ -9,104 +9,20 @@ use crate::metrics::{AppsInstalledRow, BarWidgetsRow, Metric, State};
 use crate::theme::radius;
 use crate::ui::kit::{Ui, app_icon, placeholder};
 
-/// The desktop these settings describe, at about 40% scale: bar, gaps, borders, corners, tiling
-/// and blur. Hyprland puts the inner gap on both sides of a window, so neighbours sit two apart.
+/// How large it is, of the real one.
+const SCALE: f32 = 0.4;
+const HIGH: f32 = 248.0;
+
+/// The desktop these settings describe: bar, gaps, borders, corners, tiling and blur.
 pub(super) fn desktop(u: &Ui) -> El {
-    const SCALE: f32 = 0.4;
-    const HIGH: f32 = 248.0;
     let (s, p) = (u.s, u.p);
     // Until these are known it would show another desktop, and then change it.
     let shape = [Metric::WindowsLayout, Metric::WindowsGapsIn, Metric::WindowsGapsOut, Metric::BarPosition];
     if shape.iter().any(|metric| u.reading(*metric)) {
         return placeholder(p, el().key("screen").w_full().h(HIGH).radius(p.corner(radius::CARD)));
     }
-    let number = |metric: Metric| s.moved(&metric.into()).or(s.metrics.number(metric)).unwrap_or(0.0);
-    let px = |metric| number(metric).max(0.0) as f32 * SCALE;
-    let between = px(Metric::WindowsGapsIn) * 2.0;
-    let border = number(Metric::WindowsBorder) as f32;
-    let round = s.rounding() * SCALE;
-    let blur = s.metrics.flag(Metric::WindowsBlur) == Some(true);
-    // Hardly any looks the same as none in so small a drawing, so there is a bit more of it here.
-    let solid = match s.metrics.text(Metric::WindowsTransparency) {
-        Some("opaque") => 1.0,
-        Some("glassy") => 0.7,
-        _ => 0.9,
-    };
-
-    let window = |key: &'static str, focused: bool| {
-        let line = |key: &'static str, w: f32, strong: bool| {
-            el().key(key).h(4.0).w_frac(w).radius(2.0).fill(if strong { p.t.text_secondary } else { p.t.control_off })
-        };
-        let mut w = col()
-            .key(key)
-            .grow(1.0)
-            .min_h(0.0)
-            .w_full()
-            .padding(space::S3)
-            .gap(7.0)
-            .radius(round)
-            .clip_rounded(round)
-            // Over any wallpaper what is in it has to stand out.
-            .fill(p.t.bg.alpha(solid))
-            .child(line("l1", 0.35, focused))
-            .child(line("l2", 0.6, false))
-            .child(line("l3", 0.5, false));
-        if blur {
-            w = w.backdrop_blur(px(Metric::WindowsBlurSize) * 1.5);
-        }
-        if border > 0.0 {
-            // Below about 1 pt the border stops reading as one, so the preview rounds up.
-            w = w.border((border * SCALE).max(1.0), if focused { p.accent } else { p.text_tertiary.alpha(0.6) });
-        }
-        w
-    };
-
-    let stack = |key: &'static str, share: f32| col().key(key).grow(share).min_w(0.0).h_full().gap(between);
-    let tiles = row().key("tiles").grow(1.0).min_h(0.0).min_w(0.0).padding(px(Metric::WindowsGapsOut)).gap(between);
-    let tiles = match s.metrics.text(Metric::WindowsLayout) {
-        Some("scrolling") => tiles
-            .child(stack("left", 1.0).child(window("w1", true)))
-            .child(stack("middle", 1.0).child(window("w2", false)))
-            .child(stack("right", 0.35).child(window("w3", false))),
-        Some("floating") => tiles
-            .padding(26.0)
-            .gap(18.0)
-            .child(stack("left", 1.0).pb(40.0).child(window("w1", true)))
-            .child(stack("right", 0.8).pt(34.0).child(window("w2", false))),
-        _ => {
-            let split = row()
-                .key("split")
-                .grow(1.0)
-                .min_h(0.0)
-                .w_full()
-                .gap(between)
-                .child(stack("split-a", 1.0).child(window("w3", false)))
-                .child(stack("split-b", 1.0).child(window("w4", false)));
-            tiles
-                .child(stack("left", 1.0).child(window("w1", true)))
-                .child(stack("right", 1.0).child(window("w2", false)).child(split))
-        }
-    };
-
     let position = s.metrics.text(Metric::BarPosition).unwrap_or("top");
     let upright = matches!(position, "left" | "right");
-    let bar = if upright {
-        col().w(px(Metric::BarWidth)).h_full().py(space::S2).items_center()
-    } else {
-        row().w_full().h(px(Metric::BarHeight)).px(space::S2).center_y()
-    };
-    let looks = s.metrics.text(Metric::BarBackground);
-    let clear = s.metrics.flag(Metric::WindowsBlur) == Some(false);
-    let bar = bar.key("bar").gap(space::S1).children(on_bar(u, upright, looks == Some("none")));
-    let bar = match looks {
-        Some("none") => bar,
-        // Omarchy lays 35% of its color over what is behind it, blurred and dimmed to 75%. In one layer that is this.
-        Some("glassy") => {
-            bar.fill(p.sidebar.mix(Color::BLACK, 0.32).alpha(0.51)).backdrop_blur(if clear { 0.0 } else { 4.0 })
-        }
-        _ => bar.fill(p.sidebar),
-    };
-
     let hue = |h: f32, l: f32| oklch(if p.dark { l } else { l + 0.38 }, 0.06, h);
     let screen = if upright { row() } else { col() };
     let screen = screen
@@ -132,15 +48,114 @@ pub(super) fn desktop(u: &Ui) -> El {
         layer.pixels_fit(image.pixels(), rune::SurfaceFit::Fill).transition(Transition::opacity())
     });
     let screen = screen.children(wallpaper);
-    let bar = (s.metrics.flag(Metric::BarVisible) != Some(false)).then_some(bar);
-    let thick = px(if upright { Metric::BarWidth } else { Metric::BarHeight });
+    let bar = (s.metrics.flag(Metric::BarVisible) != Some(false)).then(|| bar(u, upright));
+    let thick = px(u, if upright { Metric::BarWidth } else { Metric::BarHeight });
     let dock = dock(u, SCALE, (position, if bar.is_some() { thick } else { 0.0 }));
     let screen = if matches!(position, "bottom" | "right") {
-        screen.child(tiles).children(bar)
+        screen.child(tiles(u)).children(bar)
     } else {
-        screen.children(bar).child(tiles)
+        screen.children(bar).child(tiles(u))
     };
     screen.children(dock)
+}
+
+/// What a setting is, also while its slider is moved.
+fn number(u: &Ui, metric: Metric) -> f64 {
+    u.s.moved(&metric.into()).or(u.s.metrics.number(metric)).unwrap_or(0.0)
+}
+
+fn px(u: &Ui, metric: Metric) -> f32 {
+    number(u, metric).max(0.0) as f32 * SCALE
+}
+
+fn bar(u: &Ui, upright: bool) -> El {
+    let (s, p) = (u.s, u.p);
+    let bar = if upright {
+        col().w(px(u, Metric::BarWidth)).h_full().py(space::S2).items_center()
+    } else {
+        row().w_full().h(px(u, Metric::BarHeight)).px(space::S2).center_y()
+    };
+    let looks = s.metrics.text(Metric::BarBackground);
+    let clear = s.metrics.flag(Metric::WindowsBlur) == Some(false);
+    let bar = bar.key("bar").gap(space::S1).children(on_bar(u, upright, looks == Some("none")));
+    match looks {
+        Some("none") => bar,
+        // Omarchy lays 35% of its color over what is behind it, blurred and dimmed to 75%. In one layer that is this.
+        Some("glassy") => {
+            bar.fill(p.sidebar.mix(Color::BLACK, 0.32).alpha(0.51)).backdrop_blur(if clear { 0.0 } else { 4.0 })
+        }
+        _ => bar.fill(p.sidebar),
+    }
+}
+
+/// The windows as they are laid out. Hyprland puts the inner gap on both sides of a window, so neighbours sit two
+/// apart.
+fn tiles(u: &Ui) -> El {
+    let between = px(u, Metric::WindowsGapsIn) * 2.0;
+    let window = |key: &'static str, focused: bool| window(u, key, focused);
+    let stack = |key: &'static str, share: f32| col().key(key).grow(share).min_w(0.0).h_full().gap(between);
+    let tiles = row().key("tiles").grow(1.0).min_h(0.0).min_w(0.0).padding(px(u, Metric::WindowsGapsOut)).gap(between);
+    match u.s.metrics.text(Metric::WindowsLayout) {
+        Some("scrolling") => tiles
+            .child(stack("left", 1.0).child(window("w1", true)))
+            .child(stack("middle", 1.0).child(window("w2", false)))
+            .child(stack("right", 0.35).child(window("w3", false))),
+        Some("floating") => tiles
+            .padding(26.0)
+            .gap(18.0)
+            .child(stack("left", 1.0).pb(40.0).child(window("w1", true)))
+            .child(stack("right", 0.8).pt(34.0).child(window("w2", false))),
+        _ => {
+            let split = row()
+                .key("split")
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .gap(between)
+                .child(stack("split-a", 1.0).child(window("w3", false)))
+                .child(stack("split-b", 1.0).child(window("w4", false)));
+            tiles
+                .child(stack("left", 1.0).child(window("w1", true)))
+                .child(stack("right", 1.0).child(window("w2", false)).child(split))
+        }
+    }
+}
+
+fn window(u: &Ui, key: &'static str, focused: bool) -> El {
+    let (s, p) = (u.s, u.p);
+    let border = number(u, Metric::WindowsBorder) as f32;
+    let round = s.rounding() * SCALE;
+    // Hardly any looks the same as none in so small a drawing, so there is a bit more of it here.
+    let solid = match s.metrics.text(Metric::WindowsTransparency) {
+        Some("opaque") => 1.0,
+        Some("glassy") => 0.7,
+        _ => 0.9,
+    };
+    let line = |key: &'static str, w: f32, strong: bool| {
+        el().key(key).h(4.0).w_frac(w).radius(2.0).fill(if strong { p.t.text_secondary } else { p.t.control_off })
+    };
+    let mut w = col()
+        .key(key)
+        .grow(1.0)
+        .min_h(0.0)
+        .w_full()
+        .padding(space::S3)
+        .gap(7.0)
+        .radius(round)
+        .clip_rounded(round)
+        // Over any wallpaper what is in it has to stand out.
+        .fill(p.t.bg.alpha(solid))
+        .child(line("l1", 0.35, focused))
+        .child(line("l2", 0.6, false))
+        .child(line("l3", 0.5, false));
+    if s.metrics.flag(Metric::WindowsBlur) == Some(true) {
+        w = w.backdrop_blur(px(u, Metric::WindowsBlurSize) * 1.5);
+    }
+    if border > 0.0 {
+        // Below about 1 pt the border stops reading as one, so the preview rounds up.
+        w = w.border((border * SCALE).max(1.0), if focused { p.accent } else { p.text_tertiary.alpha(0.6) });
+    }
+    w
 }
 
 /// What is on the bar of that drawing. The page that has the widgets shows each of them in its place, without

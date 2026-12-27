@@ -147,6 +147,18 @@ func lockFiles(h *Host) []string {
 	return all
 }
 
+// blankAtEnd is how many lines without anything on them are the last ones.
+func blankAtEnd(lines []string) int {
+	many := 0
+	for _, line := range slices.Backward(lines) {
+		if strings.TrimSpace(line) != "" {
+			break
+		}
+		many++
+	}
+	return many
+}
+
 // unmarked is a text without what is marked as Atmos's, and the names of that. A block without an end is an error:
 // where the user's own lines begin again can't be known.
 func unmarked(path, text string) (rest string, names []string, err error) {
@@ -163,9 +175,7 @@ func unmarked(path, text string) (rest string, names []string, err error) {
 			}
 		case edge == "begin":
 			names, open = append(names, name), name
-			for len(kept) > 0 && strings.TrimSpace(kept[len(kept)-1]) == "" {
-				kept = kept[:len(kept)-1]
-			}
+			kept = kept[:len(kept)-blankAtEnd(kept)]
 		case edge == "line":
 			names = append(names, name)
 		case after && blank:

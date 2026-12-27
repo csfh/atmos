@@ -9,6 +9,14 @@ license = "MIT"
 [workspace]
 members = ["crates/metrics"]
 
+# Checked by `just test`, along with what clippy looks at anyway.
+[workspace.lints.clippy]
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+
+[lints]
+workspace = true
+
 [lib]
 doctest = false
 

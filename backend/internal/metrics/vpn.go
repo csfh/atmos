@@ -19,28 +19,39 @@ func init() {
 	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "network.vpns", Changes: flips("network.vpn", "id", "on", vpns), Run: switchVPN})
 }
 
+const goesOn = "Continue in the terminal window that opens."
+
+// readyTailscale starts the service of Tailscale if it has to be. It says what comes first where it can't connect yet.
+func readyTailscale(h *Host) (string, error) {
+	state, err := tailscaleState(h)
+	if err != nil && tailscaleStopped(h) {
+		if err := asking(h, "systemctl", "start", tailscaled); err != nil {
+			return "", err
+		}
+		state, _ = tailscaleState(h.Fresh())
+	}
+	switch state {
+	case "NeedsLogin":
+		// It would wait for somebody to open the address that it prints.
+		return goesOn, inTerminal(h, "sudo tailscale up")
+	case "NeedsMachineAuth":
+		return "", errors.New("this machine has to be approved first, in the admin console of Tailscale")
+	}
+	return "", nil
+}
+
 // switchVPN connects a VPN, or ends that. What has to be typed for it is asked in a terminal window: atmosd has
 // none, and there may be no other program that would ask.
 func switchVPN(h *Host, a Args) (string, error) {
-	const goesOn = "Continue in the terminal window that opens."
 	id, on := a.Text("id"), a.Flag("on")
 	verb := map[bool]string{true: "up", false: "down"}[on]
 	if id == "tailscale" {
-		state, err := tailscaleState(h)
-		if on && err != nil && tailscaleStopped(h) {
-			if err := asking(h, "systemctl", "start", tailscaled); err != nil {
-				return "", err
+		if on {
+			if said, err := readyTailscale(h); said != "" || err != nil {
+				return said, err
 			}
-			state, _ = tailscaleState(h.Fresh())
 		}
-		switch {
-		case on && state == "NeedsLogin":
-			// It would wait for somebody to open the address that it prints.
-			return goesOn, inTerminal(h, "sudo tailscale up")
-		case on && state == "NeedsMachineAuth":
-			return "", errors.New("this machine has to be approved first, in the admin console of Tailscale")
-		}
-		_, err = h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
+		_, err := h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
 		if err != nil && says(err, "access denied", "operator=", "sudo tailscale") {
 			// Only the administrator may, unless Omarchy set it up.
 			err = h.Admin("tailscale", verb)

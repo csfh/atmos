@@ -177,26 +177,31 @@ func setWidget(h *Host, a Args) (string, error) {
 	stands := slices.ContainsFunc(there, func(w placed) bool {
 		return w.ID == all[known].clonedFrom || slices.ContainsFunc(all, func(p plugin) bool { return p.ID == w.ID && p.clonedFrom == id })
 	})
-	var was placed
-	var kept bool
-	if !stands {
-		err = editGone(h, func(gone map[string]placed) { was, kept = gone[id] })
-	}
-	if err != nil {
-		return "", err
-	}
-	if !kept {
+	if stands {
 		return "", h.Run("omarchy-plugin-enable", id)
 	}
+	return "", putBack(h, id)
+}
+
+// putBack turns a widget on, as it was before it was turned off.
+func putBack(h *Host, id string) error {
+	var was placed
+	var kept bool
+	if err := editGone(h, func(gone map[string]placed) { was, kept = gone[id] }); err != nil {
+		return err
+	}
+	if !kept {
+		return h.Run("omarchy-plugin-enable", id)
+	}
 	if err := h.Run("omarchy-plugin-enable", id, "--section", was.Section, "--index", strconv.Itoa(was.Index)); err != nil {
-		return "", err
+		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(was.Settings)) {
 		if err := h.Run("omarchy-bar", "set", id, key, string(was.Settings[key]), "--json"); err != nil {
-			return "", fmt.Errorf("it is on the bar, but without its settings: %w", err)
+			return fmt.Errorf("it is on the bar, but without its settings: %w", err)
 		}
 	}
-	return "", editGone(h, func(gone map[string]placed) { delete(gone, id) })
+	return editGone(h, func(gone map[string]placed) { delete(gone, id) })
 }
 
 // editGone changes what is kept of the widgets that were turned off.

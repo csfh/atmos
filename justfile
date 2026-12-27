@@ -51,12 +51,29 @@ test: backend _checks
 [parallel]
 _checks: _go _rust
 
-_go:
-    cd backend && go vet ./... && go test -race ./...
+_go: _lint_go
+    cd backend && go test -race ./...
 
-_rust:
-    cargo clippy --workspace --all-targets -- -D warnings
+_rust: _lint_rust
     cargo test --workspace
+
+# That nothing is unused, that no function is longer than 100 lines in Rust, or has more than 15 ways through it in Go,
+# and what else the tools for both find.
+# Check how both sides are written. `just test` does that first.
+[parallel]
+lint: _lint_go _lint_rust
+
+_lint_go:
+    cd backend && test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./...
+    cd backend && go tool -modfile=tools.mod staticcheck ./...
+    cd backend && go tool -modfile=tools.mod unparam ./...
+    @# It prints what nothing uses, and ends well all the same.
+    cd backend && test -z "$(go tool -modfile=tools.mod deadcode -test ./... | tee /dev/stderr)"
+    cd backend && go tool -modfile=tools.mod gocyclo -over 15 -ignore _test .
+
+_lint_rust:
+    cargo fmt -p atmos --check
+    cargo clippy --workspace --all-targets -- -D warnings
 
 # How long each page takes to draw. `just bench sound` measures only that one.
 bench *page:

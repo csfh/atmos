@@ -83,61 +83,17 @@ func init() {
 		},
 		Read: displays,
 	})
-	// A bad mode or scale can leave nothing to click on, so these go back by themselves.
-	arrange := func(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string) {
-		find := func(h *Host, a Args) (monitor, error) {
-			all, err := monitors(h)
-			if err != nil {
-				return monitor{}, err
-			}
-			i := slices.IndexFunc(all, func(m monitor) bool { return m.Name == a.Text("display") })
-			if i < 0 {
-				return monitor{}, notConnected(a.Text("display"))
-			}
-			return all[i], nil
-		}
-		change := func(h *Host, a Args, to string) error {
-			if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil || h.Pretending() {
-				return err
-			}
-			// The command doesn't say whether the display took it.
-			for range 30 {
-				if m, err := find(h.Fresh(), a); err == nil && now(m) == to {
-					return nil
-				}
-				time.Sleep(100 * time.Millisecond)
-			}
-			return fmt.Errorf("the display didn't accept %s", words(to))
-		}
-		Offer(Action{
-			Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected",
-			Run: func(h *Host, a Args) (string, error) {
-				m, err := find(h, a)
-				if err != nil {
-					return "", err
-				}
-				if !h.Restoring() && !slices.Contains(offered(m), a.Text(takes)) {
-					return "", fmt.Errorf("this display doesn't offer %s", words(a.Text(takes)))
-				}
-				return "", change(h, a, a.Text(takes))
-			},
-			Changes: func(h *Host, a Args) (Effect, error) {
-				m, err := find(h, a)
-				return Effect{
-					Of: displayName(h, a.Text("display")), Was: words(now(m)), Now: words(a.Text(takes)),
-					Undo: Back(name, a.With(takes, now(m))), Trial: true,
-				}, err
-			},
-		})
-	}
 	rotations := func(monitor) []string { return []string{"0", "90", "180", "270"} }
-	arrange("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", monitor.mode, monitor.modes, func(mode string) string {
+	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", monitor.mode, monitor.modes, func(mode string) string {
 		size, rate, _ := strings.Cut(mode, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
 	})
-	arrange("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scales, func(scale string) string { return scale + "×" })
-	arrange("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string { return turn + "°" })
+	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scales, func(scale string) string { return scale + "×" })
+	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string { return turn + "°" })
 	Offer(Action{Name: "displays.identify", Run: identify})
+}
+
+func init() {
 	// One display alone has displays.brightness, and asking a screen over its cable takes a moment.
 	Register(Table{
 		Name: "displays.light", On: Every(15 * time.Second), Key: "name",
@@ -172,12 +128,8 @@ func init() {
 			if to < 1 || to > 100 {
 				return "", errors.New("brightness must be from 1% to 100%")
 			}
-			all, err := monitors(h)
-			if err != nil {
+			if _, err := connected(h, name); err != nil {
 				return "", err
-			}
-			if !slices.ContainsFunc(all, func(m monitor) bool { return m.Name == name }) {
-				return "", notConnected(name)
 			}
 			// The command does nothing, and doesn't say so, while another one of it runs.
 			for range 3 {
@@ -210,6 +162,44 @@ func init() {
 			was := strings.Join(spots(now), " ")
 			return Effect{
 				Was: byName(was), Now: byName(a.Text("layout")), Undo: Back("displays.arrange", Args{"layout": was}), Trial: true,
+			}, err
+		},
+	})
+}
+
+// setDisplay offers the action that sets one thing of a display with one of Omarchy's commands. A bad mode or scale can
+// leave nothing to click on, so what these do goes back by itself.
+func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string) {
+	change := func(h *Host, a Args, to string) error {
+		if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil || h.Pretending() {
+			return err
+		}
+		// The command doesn't say whether the display took it.
+		for range 30 {
+			if m, err := connected(h.Fresh(), a.Text("display")); err == nil && now(m) == to {
+				return nil
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return fmt.Errorf("the display didn't accept %s", words(to))
+	}
+	Offer(Action{
+		Name: name, Takes: []Column{TextColumn("display"), TextColumn(takes)}, Table: "displays.connected",
+		Run: func(h *Host, a Args) (string, error) {
+			m, err := connected(h, a.Text("display"))
+			if err != nil {
+				return "", err
+			}
+			if !h.Restoring() && !slices.Contains(offered(m), a.Text(takes)) {
+				return "", fmt.Errorf("this display doesn't offer %s", words(a.Text(takes)))
+			}
+			return "", change(h, a, a.Text(takes))
+		},
+		Changes: func(h *Host, a Args) (Effect, error) {
+			m, err := connected(h, a.Text("display"))
+			return Effect{
+				Of: displayName(h, a.Text("display")), Was: words(now(m)), Now: words(a.Text(takes)),
+				Undo: Back(name, a.With(takes, now(m))), Trial: true,
 			}, err
 		},
 	})
@@ -259,9 +249,17 @@ func spots(all []screen) []string {
 	return out
 }
 
-// notConnected is why nothing can be done with a display, by the name of its output.
-func notConnected(display string) error {
-	return fmt.Errorf("the display %s is not connected", display)
+// connected is a display, by the name of its output.
+func connected(h *Host, display string) (monitor, error) {
+	all, err := monitors(h)
+	if err != nil {
+		return monitor{}, err
+	}
+	i := slices.IndexFunc(all, func(m monitor) bool { return m.Name == display })
+	if i < 0 {
+		return monitor{}, fmt.Errorf("the display %s is not connected", display)
+	}
+	return all[i], nil
 }
 
 // place puts every display where `to` says, as in `eDP-1=0x0 DP-1=1440x0`.
@@ -271,33 +269,19 @@ func place(h *Host, to string) error {
 		return err
 	}
 	parts := strings.Fields(to)
-	switch {
-	case h.Restoring(): // one may have been unplugged since
+	if h.Restoring() { // one may have been unplugged since
 		parts = slices.DeleteFunc(parts, func(part string) bool {
 			name, _, _ := strings.Cut(part, "=")
 			return !slices.ContainsFunc(now, func(s screen) bool { return s.name == name })
 		})
-	case len(now) < 2:
+	} else if len(now) < 2 {
 		return errors.New("there is only one display")
-	case len(parts) != len(now):
-		return errors.New("the connected displays have changed")
+	} else if len(parts) != len(now) {
+		return errMoved
 	}
-	next := make([]screen, 0, len(now))
-	for _, part := range parts {
-		name, spot, _ := strings.Cut(part, "=")
-		i := slices.IndexFunc(now, func(s screen) bool { return s.name == name })
-		if i < 0 || slices.ContainsFunc(next, func(s screen) bool { return s.name == name }) {
-			return errors.New("the connected displays have changed")
-		}
-		x, y, _ := strings.Cut(spot, "x")
-		s := now[i]
-		var err1, err2 error
-		s.x, err1 = strconv.Atoi(x)
-		s.y, err2 = strconv.Atoi(y)
-		if err := errors.Join(err1, err2); err != nil || max(s.x, -s.x, s.y, -s.y) > 100_000 {
-			return fmt.Errorf("%q is no place", part)
-		}
-		next = append(next, s)
+	next, err := standing(now, parts)
+	if err != nil {
+		return err
 	}
 	if err := fits(next); err != nil && !h.Restoring() {
 		return err
@@ -314,6 +298,31 @@ func place(h *Host, to string) error {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return errors.New("the displays did not move")
+}
+
+var errMoved = errors.New("the connected displays have changed")
+
+// standing is where the displays are once each is at the spot that these say.
+func standing(now []screen, spots []string) ([]screen, error) {
+	next := make([]screen, 0, len(now))
+	for _, spot := range spots {
+		name, at, _ := strings.Cut(spot, "=")
+		named := func(s screen) bool { return s.name == name }
+		i := slices.IndexFunc(now, named)
+		if i < 0 || slices.ContainsFunc(next, named) {
+			return nil, errMoved
+		}
+		x, y, _ := strings.Cut(at, "x")
+		s := now[i]
+		var err1, err2 error
+		s.x, err1 = strconv.Atoi(x)
+		s.y, err2 = strconv.Atoi(y)
+		if err := errors.Join(err1, err2); err != nil || max(s.x, -s.x, s.y, -s.y) > 100_000 {
+			return nil, fmt.Errorf("%q is no place", spot)
+		}
+		next = append(next, s)
+	}
+	return next, nil
 }
 
 // fits says why displays can't be like this. The pointer goes from one to the next where they touch.

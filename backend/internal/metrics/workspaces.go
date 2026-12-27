@@ -172,16 +172,8 @@ func assignWorkspace(h *Host, a Args) (string, error) {
 	if !plainWorkspace.MatchString(workspace) {
 		return "", fmt.Errorf("a workspace is a number, or name: and its name, not %q", workspace)
 	}
-	displays, err := monitors(h)
-	if err != nil {
+	if _, err := connected(h, display); err != nil {
 		return "", err
-	}
-	known := false
-	for _, m := range displays {
-		known = known || m.Name == display
-	}
-	if !known {
-		return "", notConnected(display)
 	}
 	code := fmt.Sprintf("hl.workspace_rule({ workspace = %s, monitor = %s, persistent = %v })",
 		luaText(workspace), luaText(display), a.Flag("persistent"))

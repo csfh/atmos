@@ -27,20 +27,26 @@ func webcams(h *Host) []string {
 	})
 }
 
-// usesWebcam names the programs that have a webcam open.
-func usesWebcam(h *Host) (string, error) {
-	devices := webcams(h)
-	if len(devices) == 0 {
-		return "", Absent("no webcam")
-	}
-	// A driver counts how often its devices are open. Mostly that is never, and no program has to be looked at.
-	open, counted := false, true
+// timesOpen says whether one of these is open, and whether all of them would say so. A driver counts how often its
+// devices are. Mostly that is never, and no program has to be looked at.
+func timesOpen(h *Host, devices []string) (open, counted bool) {
+	counted = true
 	for _, name := range devices {
 		times, _ := h.Text(videoDevices + name + "/device/driver/module/refcnt")
 		times = strings.TrimSpace(times)
 		counted = counted && times != ""
 		open = open || times != "0" && times != ""
 	}
+	return open, counted
+}
+
+// usesWebcam names the programs that have a webcam open.
+func usesWebcam(h *Host) (string, error) {
+	devices := webcams(h)
+	if len(devices) == 0 {
+		return "", Absent("no webcam")
+	}
+	open, counted := timesOpen(h, devices)
 	if counted && !open {
 		return "None", nil
 	}

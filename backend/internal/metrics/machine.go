@@ -45,6 +45,9 @@ func init() {
 		Find: always(automatic, "Automatic", "100", "Bright", "20", "Dim", "0", "Off"),
 		Read: powerLight, Write: setPowerLight,
 	})
+}
+
+func init() {
 	Register(Choice{
 		Name: "startup.kernel", On: Every(time.Minute), Keep: NoHistory,
 		Find: func(h *Host) ([]Option, error) {
@@ -114,6 +117,9 @@ func init() {
 			return h.Admin("snapper", "-c", "root", "set-config", "NUMBER_LIMIT="+n, "NUMBER_LIMIT_IMPORTANT="+n)
 		},
 	})
+}
+
+func init() {
 	Register(Choice{
 		Name: "disks.log_size", On: Every(time.Minute), Keep: NoHistory, Others: true,
 		Find: func(h *Host) ([]Option, error) {
@@ -165,6 +171,9 @@ func init() {
 		},
 		Write: swapFormat.write,
 	})
+}
+
+func init() {
 	Register(Choice{
 		Name: "capture.share_rate", On: Files(polled, shareFile), Keep: NoHistory, Others: true,
 		Find: func(h *Host) ([]Option, error) {
@@ -197,6 +206,9 @@ func init() {
 		},
 	})
 
+}
+
+func init() {
 	Register(Fact{Name: "hardware.npu", Read: func(h *Host) (string, error) {
 		const folder = "/sys/class/accel/accel0/device/"
 		name, _ := trimmed(h, folder+"vbnv")

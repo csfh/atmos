@@ -236,6 +236,39 @@ fn a_row_below_a_list_stays() {
     }
 }
 
+fn packages(s: &mut AppState) {
+    let row = |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
+    let rows: Vec<_> = (0..90).map(row).collect();
+    let packages = json!({"state": "ok", "at": 1, "rows": rows});
+    s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
+}
+
+fn themes(s: &mut AppState) {
+    let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
+    let more = (0..20).map(|i| {
+        let mut theme = themes.rows[0].clone();
+        theme["slug"] = json!(format!("theme-{i}"));
+        theme["name"] = json!(format!("Theme {i}"));
+        theme
+    });
+    let more: Vec<_> = more.collect();
+    themes.rows.extend(more);
+    s.metrics.put(Metric::AppearanceThemes, themes);
+}
+
+fn wallpapers(s: &mut AppState) {
+    let mut all = s.metrics.get(Metric::AppearanceWallpapers).clone();
+    let more = (0..20).map(|i| {
+        let mut one = all.rows[0].clone();
+        one["file"] = json!(format!("/walls/{i}.png"));
+        one["name"] = json!(format!("Wall {i}"));
+        one
+    });
+    let more: Vec<_> = more.collect();
+    all.rows.extend(more);
+    s.metrics.put(Metric::AppearanceWallpapers, all);
+}
+
 /// "Show all" goes once it is pressed. The keyboard goes on with the first of what it brings, rather than
 /// at the top of the window.
 #[test]
@@ -243,42 +276,11 @@ fn show_all_leads_on_to_what_it_shows() {
     let focused = |rt: &Runtime<AppState>| {
         rt.elements().into_iter().find(|e| e.focused).and_then(|e| e.key).map(|key| key.to_string()).unwrap_or_default()
     };
-    let packages = |s: &mut AppState| {
-        let row =
-            |i| json!({"name": format!("package-{i}"), "version": "1", "about": "x", "size": 1, "source": "Arch"});
-        let rows: Vec<_> = (0..90).map(row).collect();
-        let packages = json!({"state": "ok", "at": 1, "rows": rows});
-        s.metrics.put(Metric::SoftwarePackages, serde_json::from_value(packages).unwrap());
-    };
-    let themes = |s: &mut AppState| {
-        let mut themes = s.metrics.get(Metric::AppearanceThemes).clone();
-        let more = (0..20).map(|i| {
-            let mut theme = themes.rows[0].clone();
-            theme["slug"] = json!(format!("theme-{i}"));
-            theme["name"] = json!(format!("Theme {i}"));
-            theme
-        });
-        let more: Vec<_> = more.collect();
-        themes.rows.extend(more);
-        s.metrics.put(Metric::AppearanceThemes, themes);
-    };
-    let wallpapers = |s: &mut AppState| {
-        let mut all = s.metrics.get(Metric::AppearanceWallpapers).clone();
-        let more = (0..20).map(|i| {
-            let mut one = all.rows[0].clone();
-            one["file"] = json!(format!("/walls/{i}.png"));
-            one["name"] = json!(format!("Wall {i}"));
-            one
-        });
-        let more: Vec<_> = more.collect();
-        all.rows.extend(more);
-        s.metrics.put(Metric::AppearanceWallpapers, all);
-    };
-    type Fill<'a> = &'a dyn Fn(&mut AppState);
+    type Fill = fn(&mut AppState);
     let cases: [(Hub, &str, Fill); 3] = [
-        (Hub::Software, "list software.packages more", &packages),
-        (Hub::Appearance, "themes more", &themes),
-        (Hub::Appearance, "wallpapers more", &wallpapers),
+        (Hub::Software, "list software.packages more", packages),
+        (Hub::Appearance, "themes more", themes),
+        (Hub::Appearance, "wallpapers more", wallpapers),
     ];
     for (hub, more, fill) in cases {
         for by in [Key::Enter, Key::Text(" ".into())] {

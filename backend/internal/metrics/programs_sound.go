@@ -28,43 +28,8 @@ func init() {
 	Register(Table{
 		Name: "audio.programs", On: programSound, Key: "name",
 		Columns: []Column{TextColumn("name"), NumberColumn("volume", Percent), FlagColumn("muted"), TextColumn("icon")},
-		Read: func(h *Host) ([]Row, error) {
-			playing, err := soundStreams(h)
-			if err != nil {
-				return nil, err
-			}
-			rows := []Row{}
-			if len(playing) == 0 {
-				return rows, nil
-			}
-			icons := map[string]string{}
-			// One is as loud as the loudest that it plays, of what can be heard if there is any.
-			heard, silent := map[string]float64{}, map[string]float64{}
-			looks, drawn := programLooks(h), newIcons(h)
-			for _, s := range playing {
-				name := s.program()
-				of := heard
-				if s.Mute {
-					of = silent
-				}
-				of[name] = max(of[name], s.percent())
-				if icons[name] == "" {
-					says := s.Properties["application.icon_name"]
-					app := looks(s.Properties["application.process.binary"], says, name)
-					icons[name] = cmp.Or(app.icon, drawn.of(cmp.Or(says, launcherIcon(h, s.Properties["application.process.id"]))))
-				}
-			}
-			for name, icon := range icons {
-				volume, on := heard[name]
-				if !on {
-					volume = silent[name]
-				}
-				rows = append(rows, Row{"name": name, "volume": volume, "muted": !on, "icon": icon})
-			}
-			sortRows(rows, "name")
-			return rows, nil
-		},
-		Within: previewing + previewWithin,
+		Read:    playingPrograms,
+		Within:  previewing + previewWithin,
 	})
 	Offer(Action{
 		Name: "audio.set_program_volume", Takes: []Column{TextColumn("program"), NumberColumn("volume", Percent)}, Table: "audio.programs",
@@ -79,29 +44,7 @@ func init() {
 				Undo: Back("audio.set_program_volume", a.With("volume", min(was, 100))),
 			}, nil
 		},
-		Run: func(h *Host, a Args) (string, error) {
-			to := math.Round(a.Number("volume"))
-			if to < 0 || to > 100 {
-				return "", errors.New("volume must be from 0% to 100%")
-			}
-			playing, err := playedBy(h, a.Text("program"))
-			if err != nil {
-				return "", err
-			}
-			for _, s := range playing {
-				id := strconv.Itoa(s.Index)
-				if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
-					return "", err
-				}
-				// Whoever turns it up wants to hear it.
-				if s.Mute && to > 0 {
-					if err := h.Run("pactl", "set-sink-input-mute", id, "0"); err != nil {
-						return "", err
-					}
-				}
-			}
-			return "", nil
-		},
+		Run: setProgramVolume,
 	})
 	Offer(Action{
 		Name: "audio.mute_program", Takes: []Column{TextColumn("program"), FlagColumn("on")}, Table: "audio.programs",
@@ -124,6 +67,68 @@ func init() {
 			return "", nil
 		},
 	})
+}
+
+// playingPrograms are those that play something now.
+func playingPrograms(h *Host) ([]Row, error) {
+	playing, err := soundStreams(h)
+	if err != nil {
+		return nil, err
+	}
+	rows := []Row{}
+	if len(playing) == 0 {
+		return rows, nil
+	}
+	icons := map[string]string{}
+	// One is as loud as the loudest that it plays, of what can be heard if there is any.
+	heard, silent := map[string]float64{}, map[string]float64{}
+	looks, drawn := programLooks(h), newIcons(h)
+	for _, s := range playing {
+		name := s.program()
+		of := heard
+		if s.Mute {
+			of = silent
+		}
+		of[name] = max(of[name], s.percent())
+		if icons[name] == "" {
+			says := s.Properties["application.icon_name"]
+			app := looks(s.Properties["application.process.binary"], says, name)
+			icons[name] = cmp.Or(app.icon, drawn.of(cmp.Or(says, launcherIcon(h, s.Properties["application.process.id"]))))
+		}
+	}
+	for name, icon := range icons {
+		volume, on := heard[name]
+		if !on {
+			volume = silent[name]
+		}
+		rows = append(rows, Row{"name": name, "volume": volume, "muted": !on, "icon": icon})
+	}
+	sortRows(rows, "name")
+	return rows, nil
+}
+
+func setProgramVolume(h *Host, a Args) (string, error) {
+	to := math.Round(a.Number("volume"))
+	if to < 0 || to > 100 {
+		return "", errors.New("volume must be from 0% to 100%")
+	}
+	playing, err := playedBy(h, a.Text("program"))
+	if err != nil {
+		return "", err
+	}
+	for _, s := range playing {
+		id := strconv.Itoa(s.Index)
+		if err := h.Run("pactl", "set-sink-input-volume", id, fmt.Sprintf("%.0f%%", to)); err != nil {
+			return "", err
+		}
+		// Whoever turns it up wants to hear it.
+		if s.Mute && to > 0 {
+			if err := h.Run("pactl", "set-sink-input-mute", id, "0"); err != nil {
+				return "", err
+			}
+		}
+	}
+	return "", nil
 }
 
 // playedBy is all that a program plays, which is something.

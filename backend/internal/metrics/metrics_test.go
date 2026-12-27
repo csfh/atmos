@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -619,17 +620,13 @@ func TestPrograms(t *testing.T) {
 
 // The first look at a real machine is two, as one says nothing about how busy it is.
 func TestProgramsOfThisMachine(t *testing.T) {
-	stop := make(chan struct{})
+	var stop atomic.Bool
+	defer stop.Store(true)
 	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-			}
+		for !stop.Load() {
+			math.Sqrt(2)
 		}
 	}()
-	defer close(stop)
 	rows, err := new(workload).programs(metric.NewHost("", time.Now()))
 	if err != nil {
 		t.Fatal(err)

@@ -146,6 +146,19 @@ func displayControls(h *Host) ([]control, error) {
 	return out, nil
 }
 
+// options are what a display offers of a knob, and what is chosen now.
+func (k knob) options(values []string, now string) []Option {
+	var all []Option
+	for _, value := range values {
+		if name := k.names[value]; name != "" {
+			all = append(all, Option{Value: value, Label: name})
+		} else if k.name == "input" { // one that the standard doesn't name is there all the same
+			all = append(all, Option{Value: value, Label: k.other + " " + value})
+		}
+	}
+	return withOption(all, now, k.other+" "+now)
+}
+
 func knobsOf(h *Host, m monitor) []control {
 	bus, folder := busOf(h, m.Name)
 	if bus == "" {
@@ -180,23 +193,13 @@ func knobsOf(h *Host, m monitor) []control {
 		}
 		c := control{device: m.Name, title: title, name: k.name, label: k.label, about: k.about, trial: k.trial, silent: k.silent}
 		if k.names == nil {
-			if v.most <= 0 {
-				continue
-			}
 			c.now, c.high, c.step = strconv.Itoa(v.now), float64(v.most), 1
 		} else {
 			c.now = fmt.Sprintf("%02x", v.now&0xff)
-			for _, value := range has[k.code] {
-				if name := k.names[value]; name != "" {
-					c.options = append(c.options, Option{Value: value, Label: name})
-				} else if k.name == "input" { // one that the standard doesn't name is there all the same
-					c.options = append(c.options, Option{Value: value, Label: k.other + " " + value})
-				}
-			}
-			c.options = withOption(c.options, c.now, k.other+" "+c.now)
-			if len(c.options) < 2 {
-				continue
-			}
+			c.options = k.options(has[k.code], c.now)
+		}
+		if c.high <= 0 && len(c.options) < 2 {
+			continue // there is nothing to set
 		}
 		c.write = func(h *Host, to string) error {
 			if k.names != nil {

@@ -49,13 +49,8 @@ func init() {
 	}})
 }
 
-// problems is what is wrong now: readings that fail, services that crashed, disks that are
-// failing or full, and settings Hyprland complains about.
-func problems(h *Host) ([]Row, error) {
-	rows, err := h.Unread()
-	if err != nil {
-		return nil, err
-	}
+func failedServices(h *Host) []Row {
+	var rows []Row
 	for _, table := range []string{"services.system", "services.user"} {
 		services, _ := h.Value(table)
 		all, _ := services.([]Row)
@@ -65,6 +60,12 @@ func problems(h *Host) ([]Row, error) {
 			}
 		}
 	}
+	return rows
+}
+
+// diskProblems are drives that are failing, with what is on them, and file systems that are nearly full.
+func diskProblems(h *Host) []Row {
+	var rows []Row
 	drives, _ := h.Value("disks.drives")
 	all, _ := drives.([]Row)
 	mounted, _ := h.Value("disks.mounted")
@@ -95,6 +96,17 @@ func problems(h *Host) ([]Row, error) {
 			rows = append(rows, row)
 		}
 	}
+	return rows
+}
+
+// problems is what is wrong now: readings that fail, services that crashed, disks that are
+// failing or full, and settings Hyprland complains about.
+func problems(h *Host) ([]Row, error) {
+	rows, err := h.Unread()
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.Concat(rows, failedServices(h), diskProblems(h))
 	var complaints []string
 	if h.Hyprland("configerrors", &complaints) == nil {
 		rows = append(rows, configProblems(h, complaints)...)

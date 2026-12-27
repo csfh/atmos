@@ -114,6 +114,9 @@ func init() {
 			return "", h.Edit(file, func(string) (string, error) { return "", nil })
 		},
 	})
+}
+
+func init() {
 	Offer(Action{Name: "omafile.save", Takes: []Column{TextColumn("file")}, Run: func(h *Host, a Args) (string, error) {
 		file, err := chosen(h, a.Text("file"))
 		if err != nil {

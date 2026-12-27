@@ -163,6 +163,10 @@ fn search_knows_what_people_ask_for() {
         let found: Vec<_> = find(query).into_iter().map(|f| (f.hub, f.label)).collect();
         assert!(found.contains(&(hub, label)), "{query}: {found:?}");
     }
+}
+
+#[test]
+fn search_puts_what_people_ask_for_first() {
     for (query, hub, label) in [
         ("ai", Hub::Agentic, "Agentic"),
         ("virtual desktops", Hub::Workspaces, "Workspaces"),

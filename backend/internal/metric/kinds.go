@@ -212,9 +212,9 @@ func (l Level) metric() Metric {
 }
 
 func (t Text) metric() Metric {
-	read := worded(t.Read, t.Without)
-	if t.Folder && t.Read != nil {
-		read = located(t.Read)
+	read := single(worded(t.Read, t.Without))
+	if t.Folder {
+		read = located(worded(t.Read, t.Without))
 	}
 	return Metric{
 		Name: t.Name, Kind: KindText, When: t.On, Read: read, Without: t.Without, Folder: t.Folder, Write: writer(t.Write), Check: t.Check,
@@ -231,6 +231,9 @@ func writer[T any](write func(*Host, T) error) func(*Host, any) error {
 
 // located reads where a folder is.
 func located(read func(*Host) (string, error)) Reader {
+	if read == nil {
+		return Reader{}
+	}
 	return Reader{start: func() sampler {
 		return func(h *Host) (sample, error) {
 			folder, err := read(h)
@@ -252,18 +255,18 @@ func (h *Host) whereabouts(folder string) Values {
 }
 
 func (f Fact) metric() Metric {
-	return Metric{Name: f.Name, Kind: KindFact, Read: worded(f.Read, f.Without), Without: f.Without}
+	return Metric{Name: f.Name, Kind: KindFact, Read: single(worded(f.Read, f.Without)), Without: f.Without}
 }
 
 // worded reads a text, and says so where there is none.
-func worded(read func(*Host) (string, error), without string) Reader {
-	if without == "" {
-		return single(read)
+func worded(read func(*Host) (string, error), without string) func(*Host) (string, error) {
+	if read == nil || without == "" {
+		return read
 	}
-	return single(func(h *Host) (string, error) {
+	return func(h *Host) (string, error) {
 		text, err := read(h)
 		return cmp.Or(text, without), err
-	})
+	}
 }
 
 func (t Table) metric() Metric {

@@ -42,27 +42,32 @@ impl Shortcut {
         SHORTCUTS.iter().find(|(shortcut, ..)| *shortcut == self).map_or("", |(_, keys, _)| keys)
     }
 
-    /// The one that has these keys.
+    /// The one that these keys are for. Of two that fit it is the one that takes more of them: Redo, and not Undo.
     pub fn of(pressed: &KeyEvent) -> Option<Shortcut> {
-        let keys = written(pressed)?;
-        SHORTCUTS.iter().find(|(_, of, _)| *of == keys).map(|(shortcut, ..)| *shortcut)
+        let fitting = SHORTCUTS.iter().filter(|(_, keys, _)| fits(keys, pressed));
+        fitting.max_by_key(|(_, keys, _)| parts(keys).count()).map(|(shortcut, ..)| *shortcut)
     }
 }
 
-/// Keys that were pressed, as the list has them.
-fn written(pressed: &KeyEvent) -> Option<String> {
-    let mods = pressed.mods;
-    Some(match &pressed.key {
-        Key::Text(sign) => sign.clone(),
-        // A sign may take Shift to be typed at all, as "/" does on many keyboards.
-        Key::Command(letter) if mods.shift && letter.is_alphabetic() => {
-            format!("Ctrl + Shift + {}", letter.to_uppercase())
-        }
-        Key::Command(sign) => format!("Ctrl + {}", sign.to_uppercase()),
-        Key::Enter if mods.ctrl || mods.cmd => "Ctrl + Enter".into(),
-        Key::Left if mods.alt => "Alt + Left".into(),
-        Key::Right if mods.alt => "Alt + Right".into(),
-        _ => return None,
+fn parts(keys: &str) -> impl Iterator<Item = &str> {
+    keys.split(" + ")
+}
+
+/// Whether all of these keys are down. More may be: "/" takes Shift on many keyboards.
+fn fits(keys: &str, pressed: &KeyEvent) -> bool {
+    let (key, mods) = (&pressed.key, pressed.mods);
+    parts(keys).all(|part| match part {
+        "Ctrl" => mods.ctrl || mods.cmd || matches!(key, Key::Command(_)),
+        "Shift" => mods.shift,
+        "Alt" => mods.alt,
+        "Enter" => *key == Key::Enter,
+        "Left" => *key == Key::Left,
+        "Right" => *key == Key::Right,
+        sign => match key {
+            Key::Text(typed) => typed == sign,
+            Key::Command(typed) => typed.to_uppercase().eq(sign.chars()),
+            _ => false,
+        },
     })
 }
 
@@ -75,25 +80,34 @@ mod tests {
     #[test]
     fn a_shortcut_is_what_is_told_of_it() {
         let held = |ctrl, shift, alt| Mods { ctrl, cmd: ctrl, shift, alt, ..Mods::default() };
-        for (key, mods, want) in [
-            (Key::Text("/".into()), held(false, false, false), Some(Search)),
-            // "/" is on the 7 of a Danish keyboard.
-            (Key::Text("/".into()), held(false, true, false), Some(Search)),
-            (Key::Command('/'), held(true, true, false), Some(Shortcuts)),
-            (Key::Command('z'), held(true, false, false), Some(Undo)),
-            (Key::Command('z'), held(true, true, false), Some(Redo)),
-            (Key::Command('q'), held(true, false, false), None),
-            (Key::Left, held(false, false, true), Some(Back)),
-            (Key::Left, held(false, false, false), None),
-            (Key::Enter, held(true, false, false), Some(Keep)),
-            (Key::Enter, held(false, false, false), None),
-        ] {
-            assert_eq!(Shortcut::of(&KeyEvent { key: key.clone(), mods }), want, "{key:?}");
+        let all = [
+            (Key::Text("/".into()), held(false, false, false), Search),
+            (Key::Command('f'), held(true, false, false), SearchList),
+            (Key::Command('j'), held(true, false, false), NextPage),
+            (Key::Command('k'), held(true, false, false), PreviousPage),
+            (Key::Left, held(false, false, true), Back),
+            (Key::Right, held(false, false, true), Forward),
+            (Key::Command('b'), held(true, false, false), Sidebar),
+            (Key::Command('d'), held(true, false, false), Favorite),
+            (Key::Command('/'), held(true, false, false), Shortcuts),
+            (Key::Enter, held(true, false, false), Keep),
+            (Key::Command('z'), held(true, false, false), Undo),
+            (Key::Command('z'), held(true, true, false), Redo),
+        ];
+        assert_eq!(all.each_ref().map(|(.., shortcut)| *shortcut), SHORTCUTS.map(|(shortcut, ..)| shortcut));
+        for (key, mods, want) in all {
+            assert_eq!(Shortcut::of(&KeyEvent { key: key.clone(), mods }), Some(want), "{key:?}");
+            // With Shift as well, as on a Danish keyboard, where "/" is on the 7.
+            let with_shift = KeyEvent { key, mods: Mods { shift: true, ..mods } };
+            assert_eq!(Shortcut::of(&with_shift), Some(if want == Undo { Redo } else { want }), "{with_shift:?}");
         }
-        // Each is there once, and so are its keys.
-        for (n, (shortcut, keys, _)) in SHORTCUTS.iter().enumerate() {
-            assert_eq!(shortcut.keys(), *keys);
-            assert!(SHORTCUTS[..n].iter().all(|(_, other, _)| other != keys), "{keys}");
+        for (key, mods) in [
+            (Key::Text("f".into()), held(false, false, false)),
+            (Key::Command('q'), held(true, false, false)),
+            (Key::Enter, held(false, true, false)),
+            (Key::Left, held(true, false, false)),
+        ] {
+            assert_eq!(Shortcut::of(&KeyEvent { key: key.clone(), mods }), None, "{key:?}");
         }
     }
 }

@@ -99,6 +99,7 @@ func (f *file) aboutMetrics(all []metric.Metric) {
 	f.each(all, "kind", "Kind", func(m metric.Metric) string { return "Kind::" + camel(string(m.Kind)) })
 	f.which(all, "Whether Atmos can change it.", "writable", func(m metric.Metric) bool { return m.Write != nil })
 	f.which(all, "Whether a change to it is taken back unless somebody keeps it.", "on_trial", func(m metric.Metric) bool { return bool(m.Trial) })
+	f.which(all, "Whether its text says where a folder is.", "is_folder", func(m metric.Metric) bool { return m.Folder })
 	f.some(all, "What its numbers are measured in.", "unit", "Unit", func(m metric.Metric) string {
 		if m.Unit == (metric.Unit{}) {
 			return ""

@@ -165,7 +165,7 @@ impl AppState {
 
     /// Asks for another text.
     pub fn ask_text(&mut self, metric: Metric, label: &str) {
-        let (title, body) = match pages::is_folder(metric) {
+        let (title, body) = match metric.is_folder() {
             // Its label is a sentence already: "Save screenshots in".
             true => (label.into(), instead_of_picker("the path of a folder, for example `~/Pictures`")),
             false => (format!("{CHANGE}{}", mid_sentence(label)), pages::hint(metric).into()),

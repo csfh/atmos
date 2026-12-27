@@ -31,8 +31,9 @@ impl AppState {
         if std::mem::replace(&mut self.form.choosing, true) {
             return;
         }
-        let now = self.metrics.text(metric).map(Into::into);
-        let options = FileDialogOptions { title: label.into(), directory: now, ..FileDialogOptions::default() };
+        // Some dialogs show an error for a folder that isn't there, and not one near it.
+        let from = self.metrics.get(metric).nearest().or_else(|| self.metrics.text(metric)).map(Into::into);
+        let options = FileDialogOptions { title: label.into(), directory: from, ..FileDialogOptions::default() };
         let label = label.to_string();
         tx.open_folder(options, move |s: &mut AppState, chosen, _: &mut Tx| {
             s.form.choosing = false;

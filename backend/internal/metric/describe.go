@@ -29,6 +29,12 @@ func (m Metric) describe() map[string]any {
 	if m.Trial {
 		out["trial"] = true
 	}
+	if m.Without != "" {
+		out["without"] = m.Without
+	}
+	if m.Folder {
+		out["folder"] = true
+	}
 	if m.Columns != nil {
 		out["columns"], out["key"] = describe(m.Columns), m.Key
 	}

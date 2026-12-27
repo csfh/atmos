@@ -7,6 +7,20 @@ use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
 
+/// The dialog starts from a folder that is there, which atmosd tells: some show an error for one that isn't.
+#[test]
+fn another_folder_is_looked_for_near_one_that_is_gone() {
+    let mut s = machine(Hub::Capture);
+    let mut now = single(State::Ok, Value::Text("/data/film/Shots".into()));
+    now.values.insert("nearest".into(), Value::Text("/data".into()));
+    s.metrics.put(Metric::CaptureScreenshotFolder, now);
+    let mut rt = app(s, (1040.0, 900.0));
+    assert!(texts(&rt).contains(&"/data/film/Shots".into()));
+    press(&mut rt, "capture.screenshot_folder button");
+    let (_, options) = rt.file_dialog().expect("it asks for a folder");
+    assert_eq!(options.directory, Some("/data".into()));
+}
+
 /// A folder is chosen in the desktop's own dialog, which starts where it is now. Only without one is
 /// it typed.
 #[test]

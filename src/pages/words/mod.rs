@@ -6,7 +6,7 @@ mod values;
 
 use crate::phrases::raised;
 
-pub use hints::{absent, hint, is_folder, may_be_empty, opens};
+pub use hints::{absent, hint, may_be_empty, opens};
 pub use logged::{Named, deed, logged, setting};
 pub use values::{channel, is_a_list, is_of_use_elsewhere, option_label, write, write_with_time};
 

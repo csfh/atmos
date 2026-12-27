@@ -1,6 +1,5 @@
 //! Values as the pages write them.
 
-use super::hints::is_folder;
 use super::titled;
 use crate::metrics::{Metric, Unit, Value};
 use crate::state::AppState;
@@ -61,7 +60,7 @@ pub fn write(metric: Metric, value: &Value) -> String {
             format!("{:.2}", (v * 100.0).round() / 100.0 + 0.0)
         }
         (Metric::AccountsPicture, Value::Text(path)) => crate::paths::short(path),
-        (_, Value::Text(path)) if is_folder(metric) => crate::paths::short(path),
+        (_, Value::Text(path)) if metric.is_folder() => crate::paths::short(path),
         (Metric::SystemChannel, Value::Text(name)) => channel(name).0,
         (_, Value::Text(text)) if metric.options().is_some() => option_label(metric, text),
         _ => metric.format(value),

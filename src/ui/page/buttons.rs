@@ -88,7 +88,7 @@ fn pressing(own: String, about: String, b: Button) -> impl Fn(&mut AppState, &mu
             return s.with_file(&about, asks, call.clone(), tx);
         }
         if let Does::Edit(metric) = b.does {
-            return match pages::is_folder(metric) {
+            return match metric.is_folder() {
                 true => s.choose_folder(metric, &about, tx),
                 false => s.ask_text(metric, &about),
             };

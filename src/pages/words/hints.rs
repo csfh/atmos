@@ -20,12 +20,7 @@ pub fn may_be_empty(metric: Metric) -> bool {
     matches!(metric, Metric::BarWeatherLocation | Metric::FilmAudioLanguages | Metric::FilmSubtitleLanguages)
 }
 
-/// Whether its text is where a folder is, which nobody should have to type.
-pub fn is_folder(metric: Metric) -> bool {
-    matches!(metric, Metric::CaptureScreenshotFolder | Metric::CaptureRecordingFolder)
-}
-
-/// The button that opens such a folder, and what that is called.
+/// The button that opens the folder that a setting names, and what that is called.
 pub fn opens(metric: Metric) -> Option<(Button, &'static str)> {
     let (recordings, about) = match metric {
         Metric::CaptureScreenshotFolder => (false, "Screenshots folder"),

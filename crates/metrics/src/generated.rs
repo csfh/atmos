@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "5f1db1c5be30";
+pub const CATALOGUE: &str = "1bf59fd33761";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -1579,6 +1579,15 @@ impl Metric {
             Metric::FilmDirectScanout
                 | Metric::InputLayout
                 | Metric::InputLeftHanded
+        )
+    }
+
+    /// Whether its text says where a folder is.
+    pub fn is_folder(self) -> bool {
+        matches!(
+            self,
+            Metric::CaptureRecordingFolder
+                | Metric::CaptureScreenshotFolder
         )
     }
 

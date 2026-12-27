@@ -137,9 +137,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     if u.reading(metric) {
         return match below {
             true => list_row(u, metric, label, None),
-            false if pages::is_folder(metric) => {
-                folder_row(u, key, label, None, &Progress::default(), el().key("none"))
-            }
+            false if metric.is_folder() => folder_row(u, key, label, None, &Progress::default(), el().key("none")),
             false => skeleton_row(u, metric, label, hint),
         };
     }

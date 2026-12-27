@@ -3,6 +3,7 @@ package metric
 import (
 	"cmp"
 	"maps"
+	"path"
 	"time"
 )
 
@@ -109,7 +110,13 @@ type Text struct {
 	// Without is what it says where there is none of it, or where it is off, for which Read returns "". A client goes
 	// by this, and needn't know the word.
 	Without string
+	// Folder is that it says where a folder is. While there is none, it has a second value: see Nearest.
+	Folder bool
 }
+
+// Nearest is the key of the nearest folder that is there, of a Text that names one that isn't. A dialog to choose
+// another starts from it.
+const Nearest = "nearest"
 
 // Trial marks a change that could leave the screen, the keyboard or the mouse unusable. It is taken back
 // after TrialTime unless somebody says to keep it.
@@ -205,8 +212,12 @@ func (l Level) metric() Metric {
 }
 
 func (t Text) metric() Metric {
+	read := worded(t.Read, t.Without)
+	if t.Folder && t.Read != nil {
+		read = located(t.Read)
+	}
 	return Metric{
-		Name: t.Name, Kind: KindText, When: t.On, Read: worded(t.Read, t.Without), Without: t.Without, Write: writer(t.Write), Check: t.Check,
+		Name: t.Name, Kind: KindText, When: t.On, Read: read, Without: t.Without, Folder: t.Folder, Write: writer(t.Write), Check: t.Check,
 		Form: t.Form, Keep: t.Keep.keep(),
 	}
 }
@@ -216,6 +227,28 @@ func writer[T any](write func(*Host, T) error) func(*Host, any) error {
 		return nil
 	}
 	return func(h *Host, v any) error { return write(h, v.(T)) }
+}
+
+// located reads where a folder is.
+func located(read func(*Host) (string, error)) Reader {
+	return Reader{start: func() sampler {
+		return func(h *Host) (sample, error) {
+			folder, err := read(h)
+			return sample{values: h.whereabouts(folder)}, err
+		}
+	}}
+}
+
+// whereabouts is a folder, with the nearest one while it isn't there.
+func (h *Host) whereabouts(folder string) Values {
+	near := folder
+	for path.IsAbs(near) && near != "/" && !h.IsFolder(near) {
+		near = path.Dir(near)
+	}
+	if near == folder {
+		return Values{"": folder}
+	}
+	return Values{"": folder, Nearest: near}
 }
 
 func (f Fact) metric() Metric {

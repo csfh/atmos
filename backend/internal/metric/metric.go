@@ -42,6 +42,7 @@ type Metric struct {
 	Check   func(string) error // Text
 	Form    func(*Host, string) string
 	Without string   // Text and Fact
+	Folder  bool     // Text
 	Columns []Column // Table
 	Key     string
 	Within  time.Duration
@@ -384,7 +385,7 @@ func Fingerprint(all []Metric) string {
 	h := sha256.New()
 	fmt.Fprintln(h, "wire 4")
 	for _, m := range all {
-		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil, m.Trial, m.Keep.Span(), m.Without)
+		fmt.Fprintln(h, m.Name, m.Kind, m.Unit, m.Beat(), m.Options, m.Min, m.Max, m.Step, m.Columns, m.Write != nil, m.Trial, m.Keep.Span(), m.Without, m.Folder)
 		if m.Usual != nil {
 			fmt.Fprintln(h, *m.Usual)
 		}

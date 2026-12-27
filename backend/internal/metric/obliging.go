@@ -25,7 +25,12 @@ func Obliging(all []Metric) []Metric {
 			read := m.Read.start()
 			return func(h *Host) (sample, error) {
 				s, err := read(h)
-				if value, ok := written.Load(m.Name); ok && err == nil {
+				value, ok := written.Load(m.Name)
+				switch {
+				case !ok || err != nil:
+				case m.Folder:
+					s.values = h.whereabouts(value.(string))
+				default:
 					s.values = Values{"": value}
 				}
 				return s, err

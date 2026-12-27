@@ -43,6 +43,12 @@ func (h *Host) Exists(path string) bool {
 	return err == nil
 }
 
+// IsFolder is whether there is a folder at an absolute path.
+func (h *Host) IsFolder(path string) bool {
+	is, err := os.Stat(h.Path(path))
+	return err == nil && is.IsDir()
+}
+
 // Text is a file's contents, or "" when there is no such file.
 func (h *Host) Text(path string) (string, error) {
 	b, err := h.File(path)

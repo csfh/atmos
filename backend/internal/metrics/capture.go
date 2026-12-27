@@ -19,13 +19,15 @@ func init() {
 		Name: "capture.screenshot_folder", On: Every(polled), Keep: NoHistory,
 		Read:  screenshotFolder,
 		Check: folder, Form: expand,
-		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", dir) },
+		Write:  func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENSHOT_DIR", dir) },
+		Folder: true,
 	})
 	Register(Text{
 		Name: "capture.recording_folder", On: Every(polled), Keep: NoHistory,
 		Read:  recordingFolder,
 		Check: folder, Form: expand,
-		Write: func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", dir) },
+		Write:  func(h *Host, dir string) error { return setEnvironment(h, "OMARCHY_SCREENRECORD_DIR", dir) },
+		Folder: true,
 	})
 	Register(Toggle{
 		Name: "capture.recording", On: Every(polled), Keep: NoHistory,
@@ -126,7 +128,7 @@ func hasWebcam(h *Host) bool { return len(webcams(h)) > 0 }
 
 // openFolder shows a folder in the user's file manager. Those of captures are made with the first one.
 func openFolder(h *Host, dir string) error {
-	if info, err := os.Stat(h.Path(dir)); err != nil || !info.IsDir() {
+	if !h.IsFolder(dir) {
 		return errors.New("this folder doesn't exist yet")
 	}
 	return h.Launch("xdg-open", dir)

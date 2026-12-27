@@ -68,7 +68,7 @@ pub fn told_here(s: &AppState, metric: Metric) -> Option<&'static str> {
         // There is nothing to change with a single card. Until that is known, it is as the last time.
         let had = || {
             let page = crate::ui::page::room_key(Hub::Graphics, "list graphics.controls");
-            s.prefs.lists.contains_key(&page) && !s.prefs.missing.contains_key(metric.name())
+            s.memory.lists.contains_key(&page) && !s.memory.missing.contains_key(metric.name())
         };
         let several = match s.metrics.get(metric).state {
             State::Pending => had(),
@@ -78,7 +78,7 @@ pub fn told_here(s: &AppState, metric: Metric) -> Option<&'static str> {
     }
     let battery = || match s.metrics.get(Metric::BatteryCharge).state {
         // As it was the last time.
-        State::Pending => !s.prefs.missing.contains_key(Metric::BatteryCharge.name()),
+        State::Pending => !s.memory.missing.contains_key(Metric::BatteryCharge.name()),
         state => state != State::Unavailable,
     };
     // Omarchy changes to the other one as the machine is plugged in or unplugged.

@@ -27,7 +27,7 @@ pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
     let none = || {
         // Until the devices are read, it is as it was the last time.
         if s.metrics.get(M::InputDevices).state == State::Pending {
-            return s.prefs.missing.get(metric.name()).is_some_and(|why| why == NO_TOUCHPAD);
+            return s.memory.missing.get(metric.name()).is_some_and(|why| why == NO_TOUCHPAD);
         }
         // An old list will do, or all would move when atmosd goes.
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
@@ -45,9 +45,9 @@ pub fn missing_here(s: &AppState, found: &Found) -> Option<String> {
     // Of a touchpad one page has told it for all of them.
     let untouched = || {
         let devices = s.metrics.get(Metric::InputDevices).state;
-        devices == State::Pending && s.prefs.missing.values().any(|why| why == NO_TOUCHPAD)
+        devices == State::Pending && s.memory.missing.values().any(|why| why == NO_TOUCHPAD)
     };
-    let missing = |metric: Metric| s.prefs.missing.get(metric.name()).cloned();
+    let missing = |metric: Metric| s.memory.missing.get(metric.name()).cloned();
     // Without a battery there is no charging it. Other pages tell of the battery before the one with the limit is open.
     let uncharged = || {
         let battery = s.metrics.get(Metric::BatteryCharge);
@@ -81,7 +81,7 @@ pub fn is_apart(s: &AppState, metric: Metric) -> bool {
 /// Whether there were several displays the last time, for the room that their page keeps for them.
 pub fn had_several_displays(s: &AppState) -> bool {
     let key = crate::ui::page::room_key(Hub::Displays, "list displays.connected");
-    s.prefs.lists.get(&key).is_some_and(|room| room.rows > 1)
+    s.memory.lists.get(&key).is_some_and(|room| room.rows > 1)
 }
 
 /// Whether a button has no use on this machine, so that it is left out: one display alone needs no telling apart.
@@ -112,7 +112,7 @@ fn few_shortcuts(s: &AppState) -> bool {
     if now.state == State::Pending {
         // As many as there were the last time. The search has a row, too.
         let key = crate::ui::page::room_key(Hub::Keybindings, "list keys.shortcuts");
-        return s.prefs.lists.get(&key).is_some_and(|room| room.rows <= SEARCHED + 1);
+        return s.memory.lists.get(&key).is_some_and(|room| room.rows <= SEARCHED + 1);
     }
     // Two for the same are one row, so that only among a few they have to be counted.
     now.rows.len() <= SEARCHED || now.rows.len() <= 2 * SEARCHED && crate::pages::lists::shortcuts(s).len() <= SEARCHED
@@ -140,7 +140,7 @@ pub fn is_idle(s: &AppState, note: &str) -> bool {
         State::Pending => {
             // As many as there were the last time, below the row that adds one.
             let key = crate::ui::page::room_key(Hub::Bar, "list dock.pinned");
-            s.prefs.lists.get(&key).is_some_and(|room| room.rows < 3)
+            s.memory.lists.get(&key).is_some_and(|room| room.rows < 3)
         }
         _ => s.docked().len() < 2,
     }

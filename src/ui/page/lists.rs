@@ -13,9 +13,9 @@ use super::long_list::{heir, long_list};
 use super::rooms::{FIRST, is_moot, room_key};
 use super::settings::list_remark;
 use crate::live::with_results;
+use crate::memory::Room;
 use crate::metrics::Metric;
 use crate::pages::{self, Columns, Entry, List};
-use crate::prefs::Room;
 use crate::state::AppState;
 use crate::theme::radius;
 use crate::ui::BAR;
@@ -35,7 +35,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let all = if reads { Default::default() } else { s.steadied(key, list.entries(s)) };
     let now = list.table().map(|table| s.metrics.get(table));
     if reads {
-        let room = s.prefs.lists.get(&room_key(s.active_hub, key)).copied();
+        let room = s.memory.lists.get(&room_key(s.active_hub, key)).copied();
         if room == Some(Room::NONE) || is_moot(s, list) {
             return out;
         }

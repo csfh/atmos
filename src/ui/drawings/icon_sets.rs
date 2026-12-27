@@ -32,7 +32,7 @@ pub(super) fn icon_sets(u: &Ui) -> El {
             let card = col().key(format!("icon-set-{i}")).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
             card.border(p.hair, p.t.card_border).child(placeholder(p, ground())).child(name)
         };
-        let count = s.prefs.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
+        let count = s.memory.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
         return block(grid("icon-sets", columns, (0..count).map(blank)));
     }
     let now = s.metrics.text(METRIC).unwrap_or_default();

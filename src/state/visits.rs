@@ -203,7 +203,7 @@ impl AppState {
             // What was read before is there as the page opens. With the next poll, it would first be drawn
             // with placeholders.
             self.metrics.watch(&self.followed_metrics());
-            self.metrics.open_charts(&pages::charts(hub, self.span));
+            self.metrics.open_charts(&pages::charts(hub, self.views.span));
         }
         self.sought = None;
         self.scroll_to = None;
@@ -233,17 +233,6 @@ impl AppState {
             self.landing = Some(Landing::At("sought".into(), Vec::new()));
             self.seeking = Some(toast.key.clone());
         }
-    }
-
-    /// Folds the sidebar to icons, or opens it again, and says whether it did. In a narrow window it is always
-    /// folded.
-    pub fn fold_sidebar(&mut self, repeated: bool) -> bool {
-        let can = self.roomy.get();
-        if can && !repeated {
-            self.tip = None;
-            self.prefs.fold();
-        }
-        can
     }
 
     /// Remembers the wallpaper in use while its page is open.

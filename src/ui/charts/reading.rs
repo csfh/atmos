@@ -50,7 +50,7 @@ pub(super) fn read_on(s: &mut AppState, metric: Metric, ev: &KeyEvent) -> bool {
 
 /// The chart that Up or Down leads to, and where it has the moment that is read. None if it has no line there.
 fn read_along(s: &AppState, metric: Metric, down: bool) -> Option<(Metric, f32)> {
-    let charts = pages::charts(s.active_hub, s.span);
+    let charts = pages::charts(s.active_hub, s.views.span);
     let there = charts.iter().map(|c| c.metric).filter(|m| s.metrics.get(*m).state != State::Unavailable);
     let there: Vec<_> = there.collect();
     let at = there.iter().position(|m| *m == metric)?;

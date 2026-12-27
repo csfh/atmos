@@ -49,6 +49,8 @@ type Daemon struct {
 	// Duties is what it does by itself. None under a test root.
 	Duties []metric.Duty
 	Root   string
+	// State is a directory for what only the window needs, or "" to keep nothing.
+	State string
 	// Store is the history, or nil for none. Run closes it.
 	Store *metric.Store
 	// Program is the running executable. When another takes its place, Run ends with
@@ -394,6 +396,19 @@ func (s *session) handle(ctx context.Context, req protocol.Request) {
 			return
 		}
 		go func() { s.send(protocol.OK(req.ID, map[string]any{"pictures": pictures(d.Root, known)})) }()
+	case "window.last":
+		s.send(protocol.OK(req.ID, map[string]any{"window": d.lastWindow()}))
+	case "window.keep":
+		text, ok := req.Value.(string)
+		if !ok {
+			bad("bad_request", "window.keep takes a text")
+			return
+		}
+		if err := d.keepWindow(text); err != nil {
+			bad("unavailable", metric.Why(err))
+			return
+		}
+		s.send(protocol.OK(req.ID, nil))
 	case "metrics.set":
 		s.inTurn(req, func(<-chan struct{}) (metric.Done, error) { return d.engine.Set(req.Key, req.Value) })
 	case "actions.run":

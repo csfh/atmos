@@ -91,7 +91,7 @@ fn a_page_opened_by_a_press_or_a_key_is_there_at_once() {
 /// The page that the pointer comes to is read before it is pressed.
 #[test]
 fn a_page_is_read_ahead() {
-    let mut rt = app(unread(Hub::Home, AppState::default().prefs), (1040.0, 900.0));
+    let mut rt = app(unread(Hub::Home, AppState::default().memory), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let follows = |rt: &Runtime<AppState>| rt.state.metrics.followed(Metric::WindowsGapsIn);

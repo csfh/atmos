@@ -1,7 +1,7 @@
 //! The service behind the pages: its menu, and what is told when it is gone.
 
 use rune::{Key, Runtime};
-use serde_json::json;
+use serde_json::{Value as Json, json};
 
 use super::{
     SMALL, app, asked, key, long_reason, machine, placeholders, press, reading, rect_of, settle, single, text_size,
@@ -366,7 +366,9 @@ fn without_atmosd_nothing_offers_a_change() {
             );
             let mut rt = app(gone(hub), size);
             press(&mut rt, &key);
-            assert!(rt.state.metrics.unsent.is_empty(), "{hub:?}: {key} asks for something");
+            // How the window itself shows things is up to it, and atmosd is only told.
+            let own = |body: &Json| atmos::pages::OWN.iter().any(|metric| body["key"] == metric.name());
+            assert!(rt.state.metrics.unsent.iter().all(own), "{hub:?}: {key} asks for something");
             assert!(
                 !matches!(rt.state.overlay, Some(atmos::state::Overlay::Dialog(..))),
                 "{hub:?}: {key} opens a dialog"

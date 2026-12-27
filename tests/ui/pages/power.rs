@@ -79,9 +79,9 @@ fn a_laptop_remembers_two_power_profiles() {
         let mut s = machine(Hub::Power);
         let known = single(state, Value::Number(80.0));
         s.metrics.put(Metric::BatteryCharge, known);
-        s.prefs.missing.clear();
+        s.memory.missing.clear();
         if missing {
-            s.prefs.missing.insert(Metric::BatteryCharge.name().into(), "no battery".into());
+            s.memory.missing.insert(Metric::BatteryCharge.name().into(), "no battery".into());
         }
         let texts = texts(&app(s, (1040.0, 2000.0)));
         let says = |words: &str| texts.iter().any(|t| plain(t) == words);

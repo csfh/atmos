@@ -21,6 +21,10 @@ pub(super) const PAST: u32 = 3;
 /// Asks for what [`Link::pictures`] does.
 pub(super) const PICTURES: u32 = 4;
 
+/// How the last window looked, and how this one does.
+pub(super) const LAST_WINDOW: u32 = 5;
+pub(super) const KEEP_WINDOW: u32 = 6;
+
 /// Changes and actions are numbered from here.
 pub const JOBS: u32 = 1_000_000;
 
@@ -44,6 +48,14 @@ pub(super) fn ask_history(stream: &UnixStream, id: u32, chart: &Chart) -> std::i
 
 pub(super) fn ask_pictures(stream: &UnixStream, files: &BTreeMap<String, String>) -> std::io::Result<()> {
     send(stream, &json!({"id": PICTURES, "op": "pictures.get", "value": files}))
+}
+
+pub(super) fn ask_last_window(stream: &UnixStream) -> std::io::Result<()> {
+    send(stream, &json!({"id": LAST_WINDOW, "op": "window.last"}))
+}
+
+pub(super) fn keep_window(stream: &UnixStream, text: &str) -> std::io::Result<()> {
+    send(stream, &json!({"id": KEEP_WINDOW, "op": "window.keep", "value": text}))
 }
 
 pub(super) fn send(stream: &UnixStream, body: &Json) -> std::io::Result<()> {

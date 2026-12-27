@@ -478,9 +478,7 @@ fn a_list_is_sorted_by_its_switches() {
     for heading in ["Your services sorted by Starts at login", "Sort your services by Status"] {
         assert!(said.iter().any(|name| name == heading), "{heading}: {said:?}");
     }
-    // The next window has it so, too.
-    let next = AppState::remembering(rt.state.prefs.clone());
-    assert_eq!(next.order_of(Metric::ServicesUser), 2);
+    assert_eq!(rt.state.order_of(Metric::ServicesUser), 2);
     // Its name stands over the switches, as without a button around it.
     let [x, _, w, _] = rect_of(&rt, "order-Starts at login/Starts at login");
     let [sx, _, sw, _] = rect_of(&rt, "/list services.user prog07.service switch");

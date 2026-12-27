@@ -11,14 +11,11 @@ pub fn can_be_favorite(hub: Hub) -> bool {
 }
 
 impl AppState {
-    /// The favorite pages, in their order. Until atmosd has said which they are, they are those of the last time.
+    /// The favorite pages, in their order.
     pub fn starred(&self) -> Vec<Hub> {
-        let slugs: Vec<&str> = match self.metrics.text(Metric::AtmosFavorites) {
-            Some(slugs) => slugs.split(' ').collect(),
-            None => self.prefs.favorites.iter().map(String::as_str).collect(),
-        };
+        let slugs = self.metrics.text(Metric::AtmosFavorites).unwrap_or_default();
         // A later Atmos may have others.
-        slugs.into_iter().filter_map(Hub::from_slug).filter(|&hub| can_be_favorite(hub)).collect()
+        slugs.split(' ').filter_map(Hub::from_slug).filter(|&hub| can_be_favorite(hub)).collect()
     }
 
     pub fn is_starred(&self, hub: Hub) -> bool {

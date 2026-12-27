@@ -175,9 +175,9 @@ fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
     let (s, hub, how) = (u.s, u.s.active_hub, list.filled?);
     let key = safe(&format!("{} nothing", item.key()));
     if list.metrics.iter().any(|metric| u.reading(*metric)) {
-        let had = s.prefs.lists.get(&room_key(hub, &item.key()))?;
+        let had = s.memory.lists.get(&room_key(hub, &item.key()))?;
         // Where it couldn't be read, a line says why.
-        let missing = list.table().is_some_and(|table| s.prefs.missing.contains_key(table.name()));
+        let missing = list.table().is_some_and(|table| s.memory.missing.contains_key(table.name()));
         return (had.rows == 0 && !missing).then(|| maybe_nothing(u.p, &key));
     }
     let known = list.table().and_then(|table| remark(s.metrics.get(table))).is_none();
@@ -186,7 +186,7 @@ fn unfilled(u: &Ui, item: &Item, list: &List) -> Option<El> {
 
 /// A list with a card for each entry, as each has the same settings as the others.
 fn cards(u: &Ui, item: &Item, list: &List) -> Vec<El> {
-    let had = u.s.prefs.lists.get(&room_key(u.s.active_hub, &item.key())).copied();
+    let had = u.s.memory.lists.get(&room_key(u.s.active_hub, &item.key())).copied();
     if list.metrics.iter().any(|metric| u.reading(*metric)) && had.is_none_or(|room| room.rows > 0) {
         return skeleton_cards(u, &item.key(), had);
     }

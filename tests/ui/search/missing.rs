@@ -102,8 +102,8 @@ fn a_search_tells_what_is_missing() {
     // Their pages weren't open yet.
     s.metrics.put(Metric::BatteryChargeLimit, Reading::default());
     s.metrics.put(Metric::AudioVolume, Reading::default());
-    s.prefs.missing.insert("battery.charge_limit".into(), "no battery".into());
-    s.prefs.missing.insert("audio.volume".into(), "pactl is not installed".into());
+    s.memory.missing.insert("battery.charge_limit".into(), "no battery".into());
+    s.memory.missing.insert("audio.volume".into(), "pactl is not installed".into());
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     let below = |rt: &mut Runtime<AppState>, query: &str, key: &str| {
@@ -135,18 +135,18 @@ fn a_search_tells_what_is_missing() {
     let none = Reading { reason: Some("no battery".into()), ..reading(State::Unavailable, []) };
     rt.state.metrics.put(Metric::BatteryCharge, none);
     rt.state.search_query.clear();
-    rt.state.prefs.missing.remove("battery.charge_limit");
+    rt.state.memory.missing.remove("battery.charge_limit");
     assert_eq!(below(&mut rt, "limit charging", "battery.charge_limit").0, "No battery");
     // Without a touchpad there is no swiping on it, on whichever page that was told.
     rt.state.search_query.clear();
     rt.state.metrics.put(Metric::InputDevices, Reading::default());
-    rt.state.prefs.missing.insert("input.tap_to_click".into(), "no touchpad".into());
+    rt.state.memory.missing.insert("input.tap_to_click".into(), "no touchpad".into());
     assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
     // The search reads the devices, and not that setting.
     let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});
     rt.state.metrics.put(Metric::InputDevices, serde_json::from_value(mouse).unwrap());
     rt.state.metrics.put(Metric::WorkspacesSwipe, Reading::default());
-    rt.state.prefs.missing.clear();
+    rt.state.memory.missing.clear();
     assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
     // It is there after all.
     rt.state.metrics.put(Metric::BatteryChargeLimit, single(State::Ok, Value::Flag(true)));

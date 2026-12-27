@@ -224,6 +224,27 @@ $ hyprctl hyprsunset temperature 3500
   +  "atmos.favorites": "sound bar"
   +}
 
+## atmos.compact_sidebar true
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "atmos.compact_sidebar": true
+  +}
+
+## atmos.chart_span month
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "atmos.chart_span": "month"
+  +}
+
+## atmos.list_orders software.packages 1
+/home/user/.config/atmos/atmosd.json
+  +{
+  +  "atmos.list_orders": "software.packages 1"
+  +}
+
+## atmos.list_orders x; y
+refused: orders are lists with a number, such as software.packages 1, with a comma between two
+
 ## idle.dim 120
 /home/user/.config/atmos/atmosd.json
   +{

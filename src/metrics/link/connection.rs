@@ -6,7 +6,7 @@ use std::sync::{MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::messages::{Message, understand};
-use super::requests::{ask_chart, watch};
+use super::requests::{ask_chart, ask_last_window, watch};
 use super::starting::{Way, start};
 use super::{HANGS, Inner, News, Shared, UPDATED};
 use crate::metrics::wire;
@@ -47,6 +47,7 @@ impl Shared {
 
     fn post(&self, news: News) {
         self.lock().push(news);
+        self.changed.notify_all();
         (self.waker)();
     }
 
@@ -157,6 +158,9 @@ impl Shared {
             if !inner.wanted() {
                 return Ok(());
             }
+            if !inner.recalled {
+                let _ = ask_last_window(&stream);
+            }
             let _ = watch(&stream, &inner.want);
             for chart in &inner.charts {
                 let _ = ask_chart(&stream, chart);
@@ -211,6 +215,10 @@ impl Shared {
                 Message::History(metric, found) => self.post(News::History(metric, found)),
                 Message::Past(history) => self.post(News::Past(history)),
                 Message::Pictures(found) => self.post(News::Pictures(found)),
+                Message::LastWindow(text) => {
+                    self.lock().recalled = true;
+                    self.post(News::LastWindow(text));
+                }
                 Message::Answer(id, answer) => self.post(News::Answer(id, answer)),
                 Message::Dismissed(id) => self.post(News::Dismissed(id)),
                 Message::Restarting => drop(self.lock().stream.take()),

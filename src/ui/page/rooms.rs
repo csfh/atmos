@@ -5,9 +5,9 @@ use rune::tok::space;
 use super::lists::FIND;
 use super::long_list::height;
 use crate::hub::Hub;
+use crate::memory::Room;
 use crate::metrics::Metric;
 use crate::pages::{self, Drawing, Entry, Item, List};
-use crate::prefs::Room;
 use crate::state::AppState;
 use crate::ui::kit::{CONTROL, LOW_ROW, SWITCH, TALL_ROW, control_width, explained_height, value_width};
 

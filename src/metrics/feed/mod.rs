@@ -1,6 +1,7 @@
 //! The window's side of the metrics: what was read, and the changes under way.
 
 mod charts;
+mod opening;
 mod pictures;
 mod readings;
 mod requests;
@@ -49,6 +50,8 @@ pub struct Feed {
     past: Option<History>,
     /// Drawing the page is what asks for them.
     pictures: RefCell<Pictures>,
+    /// What [`Feed::last_window`] tells once.
+    last_window: Option<String>,
     /// When to ask for the charts again, on Rune's clock.
     charts_due: f64,
     jobs: BTreeMap<u32, Job>,
@@ -102,6 +105,7 @@ impl Feed {
                     self.past = Some(history);
                     changed = true;
                 }
+                News::LastWindow(text) => self.last_window = Some(text),
                 News::Pictures(found) => drawn |= self.pictures.get_mut().take_in(found),
                 News::Answer(id, answer) => {
                     self.answer(id, answer);

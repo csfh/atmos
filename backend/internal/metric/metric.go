@@ -36,6 +36,7 @@ type Metric struct {
 	// Write changes it, given a value that accept has passed. nil when it can only be read.
 	Write   func(*Host, any) error
 	Trial   Trial
+	View    View
 	Others  bool
 	Check   func(string) error // Text
 	Columns []Column           // Table

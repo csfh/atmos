@@ -77,7 +77,7 @@ fn nothing_moves_when_a_change_has_gone_through() {
 fn a_page_at_rest_draws_nothing() {
     for &hub in Hub::ALL {
         let mut s = machine(hub);
-        for chart in atmos::pages::charts(hub, s.span) {
+        for chart in atmos::pages::charts(hub, s.views.span) {
             let step_ms = 300_000;
             let history = History { from: 0, to: 86_400_000, step_ms, points: Default::default() };
             s.metrics.put_history(chart.metric, Ok(history));
@@ -108,7 +108,7 @@ fn another_width_of_a_value_is_drawn_once() {
     for hub in [Hub::Disks, Hub::Network, Hub::Power, Hub::System] {
         let mut s = machine(hub);
         s.away = true;
-        for chart in atmos::pages::charts(hub, s.span) {
+        for chart in atmos::pages::charts(hub, s.views.span) {
             let history = History { from: 0, to: 86_400_000, step_ms: 300_000, points: Default::default() };
             s.metrics.put_history(chart.metric, Ok(history));
         }
@@ -202,8 +202,8 @@ fn nothing_moves_as_the_readings_come() {
             rt.invalidate();
             settle(&mut rt);
             let read = places(&rt, hub);
-            let known = places(&app(unread(hub, rt.state.prefs.clone()), (width, 12000.0)), hub);
-            let first = places(&app(unread(hub, AppState::default().prefs), (width, 12000.0)), hub);
+            let known = places(&app(unread(hub, rt.state.memory.clone()), (width, 12000.0)), hub);
+            let first = places(&app(unread(hub, AppState::default().memory), (width, 12000.0)), hub);
             for (path, (top, height)) in &read {
                 if let Some((at, high)) = known.get(path)
                     && (at - top).abs().max((high - height).abs()) > 1.0
@@ -228,9 +228,9 @@ fn nothing_moves_as_the_readings_come() {
 fn the_shared_brightness_does_not_flicker() {
     for (rows, shown) in [(2, false), (1, true)] {
         let mut s = AppState { active_hub: Hub::Displays, ..AppState::default() };
-        s.prefs
+        s.memory
             .lists
-            .insert("displays list displays.connected".into(), atmos::prefs::Room { rows, height: 200.0, low: 0 });
+            .insert("displays list displays.connected".into(), atmos::memory::Room { rows, height: 200.0, low: 0 });
         let rt = app(s, (1040.0, 1400.0));
         let light = |rt: &Runtime<AppState>| texts(rt).iter().any(|t| t == "Brightness");
         assert_eq!(light(&rt), shown, "{rows}");
@@ -297,7 +297,7 @@ fn an_empty_page_keeps_its_place() {
         assert!(texts(&rt).iter().any(|t| t == "No changes yet"), "{:?}", texts(&rt));
         let card = |rt: &Runtime<AppState>| rect_of(rt, " nothing");
         let known = card(&rt);
-        let mut rt = app(unread(Hub::Changes, rt.state.prefs.clone()), (width, 900.0));
+        let mut rt = app(unread(Hub::Changes, rt.state.memory.clone()), (width, 900.0));
         rt.invalidate();
         settle(&mut rt);
         assert!(placeholders(&rt) >= 3 && !texts(&rt).iter().any(|t| t == "No changes yet"));

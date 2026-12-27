@@ -99,8 +99,11 @@ func runDaemon(root, socket, state string) error {
 		return err
 	}
 	defer lock.Close()
+	if err := metrics.TakeOver(metric.NewHost(root, time.Now())); err != nil {
+		fmt.Fprintln(os.Stderr, "atmosd: what an older window kept:", err)
+	}
 	d := &daemon.Daemon{
-		Metrics: metric.All(), Duties: metric.Duties(), Root: root, Program: program,
+		Metrics: metric.All(), Duties: metric.Duties(), Root: root, State: state, Program: program,
 	}
 	if state != "" {
 		// Live readings don't need the history, so they go on without it.

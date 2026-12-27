@@ -7,39 +7,43 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
-// What somebody chose in an older window counts until they choose something else, also if that is nothing.
-func TestWhatTheWindowKeptIsTakenOver(t *testing.T) {
+func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 	h := NewHost(t.TempDir(), time.Now())
-	write := func(path, text string) {
+	write := func(text string) {
 		t.Helper()
-		if err := h.Edit(h.Home(path), func(string) (string, error) { return text, nil }); err != nil {
+		if err := h.Edit(h.Home(windowFile), func(string) (string, error) { return text, nil }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	pages := func() string {
-		text, err := kept(h.Fresh(), favorites, "favorites", " ")
-		if err != nil {
+	takeOver := func(want string) {
+		t.Helper()
+		if err := TakeOver(h.Fresh()); err != nil {
 			t.Fatal(err)
 		}
-		return text
+		if got, err := h.Fresh().Text(h.Home(ownSettings)); err != nil || got != want {
+			t.Errorf("%v: %s", err, got)
+		}
+		if h.Fresh().Exists(h.Home(windowFile)) {
+			t.Error("the old file is still there")
+		}
 	}
-	if got := pages(); got != "" {
-		t.Errorf("without a file they are %q", got)
-	}
-	write(windowFile, `{"favorites": ["sound", "bar"], "ignored": ["disk /: full", "Hyprland: no such option"], "folded": true}`)
-	if got := pages(); got != "sound bar" {
-		t.Errorf("they are %q", got)
-	}
-	if got, err := ignoredProblems(h.Fresh()); err != nil || len(got) != 2 || got[1] != "Hyprland: no such option" {
-		t.Errorf("ignored are %q, %v", got, err)
-	}
-	none := ""
-	if err := setOwn(h, favorites, &none, nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := pages(); got != "" {
-		t.Errorf("once there are none they are %q", got)
-	}
+	takeOver("")
+	write(`{"favorites": [], "colors": [["accent", "#fff"]], "folded": false, "span": "Day", "turned": []}`)
+	takeOver("")
+	write(`{"favorites": ["sound", "bar"], "ignored": ["disk /: full", "Hyprland: no such option"], "folded": true,
+		"span": "Month", "turned": ["software.packages", "services.user 2"]}`)
+	want := `{
+  "atmos.chart_span": "month",
+  "atmos.compact_sidebar": true,
+  "atmos.favorites": "sound bar",
+  "atmos.list_orders": "software.packages 1, services.user 2",
+  "diagnostics.ignored": "disk /: full\nHyprland: no such option"
+}
+`
+	takeOver(want)
+	takeOver(want) // it is there only once
+	write(`not JSON`)
+	takeOver(want)
 }
 
 // A disk that is nearly full is another problem than one that is full, and complaints are the same whatever their

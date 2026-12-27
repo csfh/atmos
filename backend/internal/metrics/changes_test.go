@@ -36,7 +36,7 @@ var changes = []change{
 	{"capture.recording_folder", "~/Clips"}, {"capture.recording_format", "webm"}, {"capture.recording_sound", "both"}, {"capture.recording_sound", "desktop"}, {"capture.recording_webcam", "small"}, {"capture.recording_webcam", "none"}, {"capture.screenshot_format", "jpg"}, {"capture.screenshot_folder", "/data/shots"},
 	{"defaults.agent", "pi"}, {"defaults.agent", "local"}, {"defaults.browser", "chromium"}, {"defaults.editor", "nvim"}, {"defaults.terminal", "foot"},
 	{"displays.brightness", 40.0}, {"displays.night_light", false}, {"displays.night_light_temperature", 3500.0},
-	{"atmos.favorites", "sound bar"},
+	{"atmos.favorites", "sound bar"}, {"atmos.compact_sidebar", true}, {"atmos.chart_span", "month"}, {"atmos.list_orders", "software.packages 1"}, {"atmos.list_orders", "x; y"},
 	{"idle.dim", 120.0}, {"idle.lock", 900.0}, {"idle.screensaver", 0.0}, {"idle.screensaver_enabled", true}, {"idle.stay_awake", false}, {"idle.suspend", 1800.0}, {"idle.suspend_in_menu", false},
 	{"input.acceleration", "flat"}, {"input.caps_lock", "ctrl"}, {"input.disable_while_typing", false}, {"input.layout", "dk"}, {"input.left_handed", true},
 	{"input.natural_scroll", true}, {"input.numlock", false}, {"input.repeat_delay", 300.0}, {"input.repeat_rate", 50.0}, {"input.scroll_factor", 1.5},

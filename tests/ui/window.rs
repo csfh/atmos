@@ -1,7 +1,7 @@
 //! The window itself: the sidebar, the bar at the top, favorites, and the way back.
 
-use super::{app, asked, key, machine, press, put_changes, reading, rect_of, settle, texts, write};
-use atmos::metrics::{Metric, Reading, State};
+use super::{app, asked, key, machine, press, put_changes, reading, rect_of, settle, single, texts, write};
+use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::state::{Call, Span};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, PointerButton, Runtime};
@@ -245,21 +245,48 @@ fn what_is_used_stays_in_view_when_the_window_gets_smaller() {
     assert!(rt.state.context.is_none());
 }
 
-/// The next window shows charts and lists the way they were left in the last one.
+/// How charts, lists and the sidebar are shown is set in atmosd, so the next window shows them so, too.
 #[test]
 fn a_window_opens_as_the_last_was_left() {
     let mut rt = app(machine(Hub::Monitor), (1040.0, 900.0));
     press(&mut rt, "span-Month");
-    let next = AppState::remembering(rt.state.prefs.clone());
-    assert_eq!((next.span, next.turned.len()), (Span::Month, 0));
+    rt.state.turn(Metric::ServicesUser, 2);
     rt.state.turn(Metric::SoftwarePackages, 1);
-    let next = AppState::remembering(rt.state.prefs.clone());
-    assert_eq!((next.span, next.turned.as_slice()), (Span::Month, &[(Metric::SoftwarePackages, 1)][..]));
+    press(&mut rt, "fold-sidebar");
+    let sent: Vec<_> =
+        rt.state.metrics.unsent.iter().map(|body| (body["key"].clone(), body["value"].clone())).collect();
+    let want = [
+        ("atmos.chart_span", json!("month")),
+        ("atmos.list_orders", json!("services.user 2")),
+        ("atmos.list_orders", json!("services.user 2, software.packages 1")),
+        ("atmos.compact_sidebar", json!(true)),
+    ];
+    assert_eq!(sent, want.map(|(name, value)| (json!(name), value)));
+
+    let mut next = app(machine(Hub::Monitor), (1040.0, 900.0));
+    next.poll = Some(atmos::live::poll);
+    settle(&mut next);
+    assert_eq!(next.state.views, Default::default());
+    let set = |rt: &mut Runtime<AppState>, metric, value| {
+        rt.state.metrics.put(metric, single(State::Ok, value));
+        settle(rt);
+    };
+    set(&mut next, Metric::AtmosChartSpan, Value::Text("month".into()));
+    // What a later Atmos has besides is left out.
+    let orders = "services.user 2, gone.list 1, software.packages 1, system.processes x";
+    set(&mut next, Metric::AtmosListOrders, Value::Text(orders.into()));
+    set(&mut next, Metric::AtmosCompactSidebar, Value::Flag(true));
+    assert_eq!(next.state.views, rt.state.views);
+    // Its own choice counts until something else is set elsewhere.
+    next.state.look_back(Span::Hour);
+    set(&mut next, Metric::AtmosCompactSidebar, Value::Flag(false));
+    assert_eq!((next.state.views.span, next.state.views.folded), (Span::Hour, false));
 
     // A list too short to have the control is in its usual order.
     let mut s = machine(Hub::Software);
     let usual = texts(&app(machine(Hub::Software), (1040.0, 900.0)));
-    s.turned = next.turned;
+    s.views = rt.state.views.clone();
+    s.views.folded = false;
     assert_eq!(texts(&app(s, (1040.0, 900.0))), usual);
 }
 

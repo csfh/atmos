@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
 use super::mismatch;
-use super::requests::{CHARTS, JOBS, PAST, PICTURES};
+use super::requests::{CHARTS, JOBS, KEEP_WINDOW, LAST_WINDOW, PAST, PICTURES};
 use crate::metrics::wire::Value;
 use crate::metrics::{AtmosChangesRow, CATALOGUE, History, Metric, Reading};
 
@@ -15,6 +15,7 @@ pub(super) enum Message {
     History(Metric, Result<History, String>),
     Past(History),
     Pictures(BTreeMap<String, Fetched>),
+    LastWindow(String),
     Answer(u32, Result<Done, String>),
     Dismissed(u32),
     /// atmosd is about to become a newer build.
@@ -114,7 +115,8 @@ pub(super) fn understand(sent: Sent) -> Message {
                 // Without a history there is nothing to say of it.
                 (Some(PAST), None) => sent.part("history").map_or(Message::Other, Message::Past),
                 (Some(PICTURES), None) => sent.part("pictures").map_or(Message::Other, Message::Pictures),
-                (Some(PAST | PICTURES), Some(_)) => Message::Other,
+                (Some(LAST_WINDOW), None) => sent.part("window").map_or(Message::Other, Message::LastWindow),
+                (Some(PAST | PICTURES | LAST_WINDOW | KEEP_WINDOW), _) => Message::Other,
                 (Some(id), refused) if id >= CHARTS => {
                     let Some(&metric) = Metric::ALL.get((id - CHARTS) as usize) else {
                         return Message::Other;

@@ -172,7 +172,7 @@ fn everything_grows_with_the_text_size() {
     // Before atmosd has said anything, it is as large as last time.
     let mut s = AppState::default();
     assert_eq!(s.zoom(), 1.0);
-    s.prefs.text_size = Some(18.0);
+    s.memory.text_size = Some(18.0);
     assert_eq!(s.zoom(), 1.5);
 }
 
@@ -259,7 +259,7 @@ fn the_width_of_the_page_is_known() {
         for width in [480.0, 759.0, 760.0, 900.0, 1200.0, 1300.0, 1600.0] {
             for folded in [false, true] {
                 let mut s = machine(hub);
-                s.prefs.folded = folded;
+                s.views.folded = folded;
                 let rt = app(s, (width, 720.0));
                 let said = atmos::ui::page_width(hub, width, folded, 1.0);
                 let is = rect_of(&rt, "/page-gutter/page")[2];
@@ -290,7 +290,7 @@ fn the_sidebar_can_be_folded() {
     assert_eq!((wide(&rt), button(&rt).as_deref()), (212.0, Some("Collapse the sidebar")));
     press(&mut rt, "fold-sidebar");
     settle(&mut rt);
-    assert!(!named(&rt) && rt.state.prefs.folded);
+    assert!(!named(&rt) && rt.state.views.folded);
     assert_eq!((wide(&rt), button(&rt).as_deref()), (56.0, Some("Expand the sidebar")));
     // The page stays where it is when a search opens over it.
     let page = rect_of(&rt, "/page-gutter/page");
@@ -312,5 +312,5 @@ fn the_sidebar_can_be_folded() {
     settle(&mut rt);
     assert_eq!((wide(&rt), button(&rt)), (56.0, None));
     fold(&mut rt);
-    assert!(!rt.state.prefs.folded, "it is open again in a wide window");
+    assert!(!rt.state.views.folded, "it is open again in a wide window");
 }

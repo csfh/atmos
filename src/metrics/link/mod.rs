@@ -10,8 +10,8 @@ mod tests;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use rune::Waker;
 use rustix::net::sockopt::socket_peercred;
@@ -24,7 +24,7 @@ pub use starting::show_log;
 
 use super::{Chart, History, Metric, Place, Reading};
 use connection::{UNSEEN, mismatch};
-use requests::{PAST, ask_chart, ask_history, ask_pictures, send, watch};
+use requests::{PAST, ask_chart, ask_history, ask_pictures, keep_window, send, watch};
 
 /// Why there is no atmosd when there is one that hangs.
 pub const HANGS: &str = "the Atmos service stopped answering";
@@ -39,6 +39,8 @@ pub enum News {
     Past(History),
     /// The pictures that were asked for with [`Link::pictures`], but for those that would have been too much.
     Pictures(BTreeMap<String, Fetched>),
+    /// How the last window looked.
+    LastWindow(String),
     /// How a change or an action went: what atmosd says about it, or why it failed.
     Answer(u32, Result<Done, String>),
     /// Whoever asked for a change closed the prompt for the password.
@@ -67,6 +69,8 @@ struct Inner {
     charts: Vec<Chart>,
     /// The open connection. Taking it out before closing marks the end as intended.
     stream: Option<UnixStream>,
+    /// Whether atmosd has said how the last window looked, which it does once.
+    recalled: bool,
     /// Whether atmosd said anything on it. The system connects also to one that hangs.
     heard: bool,
     news: Vec<News>,
@@ -133,6 +137,18 @@ impl Link {
     pub fn pictures(&self, files: &BTreeMap<String, String>) -> bool {
         let inner = self.0.lock();
         inner.heard && inner.stream.as_ref().is_some_and(|stream| ask_pictures(stream, files).is_ok())
+    }
+
+    /// Has atmosd keep how this window looks, unless it hasn't said yet how the last one did.
+    pub fn keep_window(&self, text: &str) -> bool {
+        let inner = self.0.lock();
+        inner.recalled && inner.stream.as_ref().is_some_and(|stream| keep_window(stream, text).is_ok())
+    }
+
+    /// Waits until there is something to [`Link::take`], and says whether there is.
+    pub fn wait(&self, patience: Duration) -> bool {
+        let waited = self.0.changed.wait_timeout_while(self.0.lock(), patience, |inner| inner.news.is_empty());
+        !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
     }
 
     /// Sends a request with an id from [`JOBS`] on. The answer is `News::Answer`. False when there

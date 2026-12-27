@@ -73,7 +73,7 @@ fn a_page_stays_at_what_it_was_opened_for() {
         rt.update(move |s, _| s.metrics = machine(hub).metrics);
         settle(rt);
     };
-    let never = || AppState::default().prefs;
+    let never = || AppState::default().memory;
     for (hub, row) in [
         (Hub::Monitor, "history.collecting"),
         (Hub::Workspaces, "workspaces.back_and_forth"),

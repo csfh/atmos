@@ -13,6 +13,7 @@ use rune::{Spring, Tx};
 pub use samples::{RECENT, STEP};
 pub use scrolling::with_results;
 
+use crate::memory::Memory;
 use crate::metrics::{AppearanceColorsRow, Metric, State};
 use crate::pages;
 use crate::state::{AppState, Pages};
@@ -27,6 +28,21 @@ const AT_ONCE: f64 = 0.2;
 
 /// What the page made room for leaves faster than it came.
 const LEAVES: Spring = Spring::new(0.2, 0.0);
+
+/// Has the window open like the last one, so that nothing moves right after.
+pub fn begin(s: &mut AppState) {
+    s.metrics.watch(&s.followed_metrics());
+    s.metrics.wait_for(&pages::OWN);
+    recall(s);
+    s.follow_views();
+}
+
+/// Takes in how the last window looked, once atmosd has said so.
+fn recall(s: &mut AppState) {
+    if let Some(last) = s.metrics.last_window() {
+        s.recall(Memory::read(&last));
+    }
+}
 
 /// Rune's poll hook. Says whether the view changed.
 pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
@@ -67,9 +83,10 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     let near = std::mem::take(&mut s.near);
     s.near = near.into_iter().filter(|&hub| hub != s.active_hub && waiting(s, hub) > 0).collect();
     s.metrics.watch(&s.followed_metrics());
-    s.metrics.follow_charts(&pages::charts(s.active_hub, s.span), clock);
+    s.metrics.follow_charts(&pages::charts(s.active_hub, s.views.span), clock);
     let asked = s.metrics.trials().len();
     let changed = s.metrics.receive();
+    recall(s);
     if changed {
         let colors = Some(s.palette());
         if std::mem::replace(&mut s.painted, colors).is_some_and(|before| Some(before) != colors) {
@@ -77,6 +94,10 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
             tx.settle();
         }
         remember(s);
+        if s.follow_views() {
+            // The names and the icons of the sidebar alone would be seen through each other.
+            tx.instant();
+        }
         let had = s.above.clone();
         s.look_again();
         s.hold_rows();
@@ -93,6 +114,11 @@ pub fn poll(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     s.scrolled_before = s.scrolled.get()[0];
     s.note_wallpaper();
     measure(s);
+    if let Some(news) = s.memory.news()
+        && s.metrics.keep_window(&news)
+    {
+        s.memory.told();
+    }
     let landed = land(s);
     calmed(s, clock, tx);
     let sought = s.seek();
@@ -164,7 +190,7 @@ fn measure(s: &mut AppState) {
         }
     });
     let read: Vec<_> = read.collect();
-    s.prefs.remember_missing(read.into_iter());
+    s.memory.remember_missing(read.into_iter());
     // Some lists are made of several readings.
     let whole = waiting(s, s.active_hub) == 0;
     // One that couldn't be read will take another room the next time.
@@ -176,35 +202,31 @@ fn measure(s: &mut AppState) {
         .filter(|(key, table, _)| !s.measured.contains(key) && read(s, *table))
         .map(|(key, _, room)| (key, room(s)))
         .collect();
-    let legends: Vec<_> = pages::charts(s.active_hub, s.span)
+    let legends: Vec<_> = pages::charts(s.active_hub, s.views.span)
         .iter()
         .filter_map(|chart| charts::legend(s, chart.metric))
-        .filter(|(key, room)| s.prefs.lists.get(key) != Some(room))
+        .filter(|(key, room)| s.memory.lists.get(key) != Some(room))
         .collect();
     if !legends.is_empty() {
-        s.prefs.remember_lists(legends);
+        s.memory.remember_lists(legends);
     }
     if !new.is_empty() {
         s.measured.extend(new.iter().map(|(key, _)| key.clone()));
-        s.prefs.remember_lists(new);
+        s.memory.remember_lists(new);
     }
 }
 
 /// Keeps what the next start needs: the size of the text, the corners, and the theme.
 fn remember(s: &mut AppState) {
     if let Some(size) = s.metrics.number(Metric::AppearanceTextSize) {
-        s.prefs.remember_text_size(size);
+        s.memory.remember_text_size(size);
     }
     if let Some(px) = s.metrics.number(Metric::WindowsRounding) {
-        s.prefs.remember_rounding(px);
-    }
-    if let Some(favorites) = s.metrics.text(Metric::AtmosFavorites) {
-        let favorites = favorites.split_whitespace().map(Into::into).collect();
-        s.prefs.remember_favorites(favorites);
+        s.memory.remember_rounding(px);
     }
     let colors = s.metrics.table::<AppearanceColorsRow>();
     if !colors.is_empty() {
         let used = |name: &str| matches!(name, "background" | "foreground" | "accent");
-        s.prefs.remember_colors(colors.into_iter().filter(|c| used(&c.name)).map(|c| (c.name, c.value)).collect());
+        s.memory.remember_colors(colors.into_iter().filter(|c| used(&c.name)).map(|c| (c.name, c.value)).collect());
     }
 }

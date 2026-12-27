@@ -131,7 +131,7 @@ fn charts_say_what_they_show() {
     assert!(rt.state.hovered.is_none());
 
     press(&mut rt, "span-Hour");
-    assert_eq!(rt.state.span, Span::Hour);
+    assert_eq!(rt.state.views.span, Span::Hour);
 }
 
 /// While one chart is pointed at, the others mark what they had at the same time, right as the pointer
@@ -530,7 +530,7 @@ fn a_chart_is_labelled_with_the_time_it_shows() {
     };
     assert_eq!(from(&rt), "24 hours ago");
     press(&mut rt, "span-Month");
-    assert_eq!((rt.state.span, from(&rt).as_str()), (Span::Month, "24 hours ago"));
+    assert_eq!((rt.state.views.span, from(&rt).as_str()), (Span::Month, "24 hours ago"));
     rt.update(|s, _| s.metrics.put_history(Metric::CpuUsage, Ok(history(30 * 86_400_000))));
     settle(&mut rt);
     assert_eq!(from(&rt), "30 days ago");

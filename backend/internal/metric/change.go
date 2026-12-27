@@ -47,6 +47,9 @@ func (e *Engine) Set(name string, value any) (Done, error) {
 	}
 	defer e.busy.lock(name)()
 	did, err := e.set(m, value)
+	if m.View {
+		return Done{}, err
+	}
 	return Done{Change: e.note(did)}, err
 }
 

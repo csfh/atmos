@@ -11,6 +11,7 @@ mod lists;
 mod search;
 mod span;
 mod toasts;
+mod views;
 mod visits;
 
 use std::cell::{Cell, RefCell};
@@ -28,12 +29,13 @@ pub use favorites::can_be_favorite;
 pub use levels::*;
 pub use span::*;
 pub use toasts::*;
+pub use views::Views;
 pub use visits::*;
 
 use crate::hub::Hub;
+use crate::memory::Memory;
 use crate::metrics::{Feed, Metric, Offered, Work};
 use crate::pages::{self, Item, Section};
-use crate::prefs::Prefs;
 use crate::theme::Palette;
 use crate::ui::across::Across;
 
@@ -66,7 +68,11 @@ pub struct AppState {
     pub near: Vec<Hub>,
     /// Everything atmosd reports, and what it was asked to change.
     pub metrics: Feed,
-    pub prefs: Prefs,
+    /// How the window looked last, for the next one.
+    pub memory: Memory,
+    pub views: Views,
+    /// As atmosd had them last. What is another way there now was set elsewhere.
+    pub views_read: Views,
     /// The sidebar search field. `search_query` follows its text.
     pub search: TextEdit,
     pub search_query: String,
@@ -260,9 +266,6 @@ pub struct AppState {
     pub picked: Option<Picked>,
     /// How many rows of a long list are shown, by list.
     pub shown: BTreeMap<String, usize>,
-    /// The lists that aren't in their usual order, by table, and which of theirs they are in.
-    pub turned: Vec<(Metric, usize)>,
-    pub span: Span,
     /// What the pointer rests on that a tooltip can say more about, by its key.
     pub tip: Option<String>,
     /// Whether there is one. Of a text it shows only if that is cut off.
@@ -303,7 +306,9 @@ impl Default for AppState {
             alarm: Default::default(),
             near: Vec::new(),
             metrics: Feed::default(),
-            prefs: Prefs::unsaved(),
+            memory: Memory::default(),
+            views: Views::default(),
+            views_read: Views::default(),
             search: TextEdit::new(""),
             search_query: String::new(),
             editing: None,
@@ -400,8 +405,6 @@ impl Default for AppState {
             nudged: None,
             picked: None,
             shown: BTreeMap::new(),
-            turned: Vec::new(),
-            span: Span::default(),
             tip: None,
             tip_shown: Cell::default(),
             tip_left: None,
@@ -422,13 +425,18 @@ impl AppState {
         self.metrics.lost().is_some() && self.gone.is_some_and(|(_, told)| told)
     }
 
-    /// The state of a window that opens as the last one was left.
-    pub fn remembering(prefs: Prefs) -> AppState {
-        let (span, turned) = prefs.views();
-        let mut s = AppState { prefs, span, turned, ..AppState::default() };
-        let missing = s.prefs.missing.iter();
-        s.metrics.expect(missing.filter_map(|(name, why)| Some((Metric::from_name(name)?, why.clone()))));
+    /// The state of a window that opens like the last one.
+    pub fn remembering(memory: Memory) -> AppState {
+        let mut s = AppState::default();
+        s.recall(memory);
         s
+    }
+
+    /// Takes in how the last window looked.
+    pub fn recall(&mut self, memory: Memory) {
+        self.memory.recall(memory);
+        let missing = self.memory.missing.iter();
+        self.metrics.expect(missing.filter_map(|(name, why)| Some((Metric::from_name(name)?, why.clone()))));
     }
 
     /// Remembers where the focus is, or where it is just leaving.

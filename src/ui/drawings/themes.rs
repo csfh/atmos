@@ -27,7 +27,7 @@ pub fn shades(u: &Ui) -> Option<El> {
     let s = u.s;
     let useful = if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
         // As the last time, so that the heading keeps its height.
-        s.prefs.lists.get(Metric::AppearanceThemes.name()).is_none_or(|room| room.rows > THEMES.0)
+        s.memory.lists.get(Metric::AppearanceThemes.name()).is_none_or(|room| room.rows > THEMES.0)
     } else {
         let all = s.metrics.table::<AppearanceThemesRow>();
         all.len() > THEMES.0 && all.iter().any(|t| t.dark) && all.iter().any(|t| !t.dark)
@@ -58,7 +58,7 @@ pub(super) fn themes(u: &Ui) -> El {
                 .child(skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0))
         };
         // As many as the last time. Omarchy comes with more than show at first.
-        let count = s.prefs.lists.get(Metric::AppearanceThemes.name()).map_or(few + 1, |room| room.rows);
+        let count = s.memory.lists.get(Metric::AppearanceThemes.name()).map_or(few + 1, |room| room.rows);
         let blanks = grid("themes", u.columns(3, 2), (0..few.min(count.max(1))).map(blank));
         let more = || row().key("more").w_full().justify_center().child(skeleton(p, "reading", 120.0, CONTROL));
         return col().key("themes-block").w_full().gap(space::S3).child(blanks).children((count > few).then(more));

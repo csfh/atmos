@@ -206,7 +206,7 @@ fn each_display_has_a_card() {
     assert!(right[1] + right[3] < identify[1]);
 
     let mut s = machine(Hub::Displays);
-    s.prefs = rt.state.prefs.clone();
+    s.memory = rt.state.memory.clone();
     s.metrics.put(Metric::DisplaysConnected, reading(State::Pending, []));
     let reading = app(s, (1040.0, 1400.0));
     let while_read = rect_of(&reading, "/displays.identify button");
@@ -235,7 +235,7 @@ fn one_display_has_nothing_to_identify() {
 
     // Until it is read, it is as it was the last time.
     let mut s = machine(Hub::Displays);
-    s.prefs = rt.state.prefs.clone();
+    s.memory = rt.state.memory.clone();
     s.metrics.put(Metric::DisplaysConnected, reading(State::Pending, []));
     assert!(!has(&app(s, (1040.0, 1400.0))));
 

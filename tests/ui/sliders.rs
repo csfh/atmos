@@ -138,7 +138,7 @@ fn keys_move_a_slider_and_set_it_once_they_rest() {
 fn levels_come_to_rest_soon() {
     let mut s = machine(Hub::Monitor);
     // Charts that are being read pulse.
-    for chart in atmos::pages::charts(Hub::Monitor, s.span) {
+    for chart in atmos::pages::charts(Hub::Monitor, s.views.span) {
         s.metrics.put_history(chart.metric, Err("none".into()));
     }
     let mut rt = app(s, (1040.0, 720.0));

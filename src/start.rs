@@ -3,7 +3,6 @@
 use rune::{App, AppSpec};
 
 use crate::alarm::Alarm;
-use crate::prefs::Prefs;
 use crate::single::{self, Start};
 use crate::state::{AppState, Call};
 use crate::{APP_ID, cli, live, theme, ui};
@@ -11,7 +10,7 @@ use crate::{APP_ID, cli, live, theme, ui};
 /// The state of a window that is about to open.
 fn init() -> AppState {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut state = AppState::remembering(Prefs::load());
+    let mut state = AppState::default();
     match single::call(&args) {
         Some(Call::Page(hub)) => state.active_hub = hub,
         Some(Call::Search(words)) => state.look_for(&words),
@@ -38,6 +37,7 @@ pub fn start() {
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
             s.metrics.connect(waker);
+            live::begin(s);
         }),
         poll: Some(live::poll),
         on_key: Some(ui::on_key),

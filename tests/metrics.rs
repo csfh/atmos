@@ -633,6 +633,56 @@ fn a_search_has_atmosd_read_the_names() {
     wait(&mut rt, "end", &|s| s.metrics.get(Metric::AppsInstalled).state == State::Pending);
 }
 
+/// What a window has seen, and how it was set to show that, is there for the next one before that is drawn. All of
+/// it comes from atmosd. Without one, a window opens all the same.
+#[test]
+fn a_window_opens_like_the_last_one() {
+    let dir = Dir::new("last");
+    let root = dir.0.join("root");
+    let fixtures = package("backend/internal/metrics/testdata/before");
+    assert!(Command::new("cp").arg("-r").arg(fixtures).arg(&root).status().unwrap().success());
+    let mut command = Command::new(atmosd());
+    command.arg("--root").arg(&root).arg("--socket").arg(dir.socket()).arg("--state").arg(dir.0.join("state"));
+    let running = Running(command.arg("daemon").spawn().unwrap());
+    while UnixStream::connect(dir.socket()).is_err() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let window = || {
+        let mut s = AppState { active_hub: Hub::Sound, ..AppState::default() };
+        s.metrics = feed(&dir, None).0;
+        atmos::live::begin(&mut s);
+        s
+    };
+    let first = window();
+    assert_eq!((&first.views, &first.memory), (&Default::default(), &Default::default()));
+    let mut rt = Runtime::new(first, atmos::view, (1040.0, 700.0), Env::new(true, 1.0));
+    rt.poll = Some(atmos::live::poll);
+    rt.frame(0.016);
+    assert!(rt.state.fold_sidebar(false));
+    rt.state.look_back(atmos::state::Span::Month);
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while rt.state.memory.lists.is_empty() || rt.state.memory.news().is_some() {
+        assert!(Instant::now() < deadline, "{:?}", rt.state.memory);
+        rt.frame(0.016);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // A change is answered once the setting has been read back.
+    wait_for(&mut rt.state.metrics, Metric::AtmosChartSpan, |r| {
+        r.values.values().any(|v| *v == Value::Text("month".into()))
+    });
+    let next = window();
+    assert_eq!(next.views, rt.state.views);
+    assert!(next.views.folded && !next.memory.colors.is_empty());
+    assert_eq!(next.memory.lists, rt.state.memory.lists);
+    assert!(next.metrics.table::<atmos::metrics::AtmosChangesRow>().is_empty(), "it is no change to undo");
+
+    drop(running);
+    std::fs::remove_file(dir.socket()).unwrap();
+    let from = Instant::now();
+    assert_eq!(window().views, Default::default());
+    assert!(from.elapsed() < Duration::from_secs(1), "it waited {:?}", from.elapsed());
+}
+
 /// An atmosd that comes back by itself, as after an update, is found at once, not with the next try. That
 /// also holds right after the window was opened.
 #[test]

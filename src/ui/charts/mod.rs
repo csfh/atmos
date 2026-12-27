@@ -10,8 +10,8 @@ mod tests;
 use rune::tok::space;
 use rune::{Align, El, KeyEvent, PointerEvent, Side, Tx, Vec2, col, el, row, text};
 
+use crate::memory::Room;
 use crate::metrics::{Metric, State, Unit, Value};
-use crate::prefs::Room;
 use crate::state::{AppState, Span};
 use crate::theme::{LINES, type_};
 use crate::ui::kit::{Ringed, Ui, card, floating, grid, heard, placeholder, pops, skeleton_line, told_whole};
@@ -56,7 +56,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let key = format!("chart {}", metric.name());
     let history = s.metrics.history(metric);
     // What the line covers. Just after another time span was chosen, that is still the one before.
-    let span = history.and_then(Result::ok).and_then(|h| Span::of(h.to - h.from)).unwrap_or(s.span);
+    let span = history.and_then(Result::ok).and_then(|h| Span::of(h.to - h.from)).unwrap_or(s.views.span);
     let (lines, which) = match history {
         Some(Ok(history)) => drawn(s, metric, history),
         _ => (Vec::new(), String::new()),
@@ -215,7 +215,7 @@ pub fn chart(u: &Ui, metric: Metric, label: &'static str) -> Option<El> {
     let legend = || col().key("legend").w_full().gap(space::S1);
     if reading {
         // The names of its lines will take this many rows.
-        let before = s.prefs.lists.get(&legend_key(metric)).map(|room| room.rows);
+        let before = s.memory.lists.get(&legend_key(metric)).map(|room| room.rows);
         let names = match (now.values.len(), metric) {
             _ if before.is_some() => before.unwrap_or(0),
             // What most machines have.

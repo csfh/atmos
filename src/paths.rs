@@ -65,11 +65,6 @@ pub fn config() -> Option<PathBuf> {
     home("XDG_CONFIG_HOME", ".config")
 }
 
-/// What the window remembers about itself.
-pub fn window() -> Option<PathBuf> {
-    Some(config()?.join(ID).join("window.json"))
-}
-
 /// The unit file of the login service.
 pub fn service() -> Option<PathBuf> {
     Some(config()?.join("systemd/user").join(format!("{UNIT}.service")))

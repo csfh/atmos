@@ -92,5 +92,5 @@ pub fn span(u: &Ui) -> El {
     let choose = |s: &mut AppState, label: &str| {
         s.look_back(Span::ALL.into_iter().find(|span| span.label() == label).unwrap_or_default());
     };
-    segmented(u.p, "span", "Time range", &options, u.s.span.label(), WIDTH, choose)
+    segmented(u.p, "span", "Time range", &options, u.s.views.span.label(), WIDTH, choose)
 }

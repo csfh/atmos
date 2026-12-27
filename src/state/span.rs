@@ -27,6 +27,19 @@ impl Span {
         }
     }
 
+    /// As the setting has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Span::Hour => "hour",
+            Span::Day => "day",
+            Span::Month => "month",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Span> {
+        Span::ALL.into_iter().find(|span| span.name() == name)
+    }
+
     /// Where a chart starts.
     pub fn ago(self) -> &'static str {
         match self {
@@ -64,13 +77,5 @@ impl AppState {
             self.hovered = None;
         }
         open
-    }
-
-    /// Chooses how far back the charts go.
-    pub fn look_back(&mut self, span: Span) {
-        self.span = span;
-        self.hovered = None;
-        self.by_keys = false;
-        self.prefs.remember_views(self.span, &self.turned);
     }
 }

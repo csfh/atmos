@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -11,29 +12,53 @@ import (
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
-// What somebody chose about Atmos itself: the pages they like best, and the problems they know of.
+// What somebody chose about Atmos itself: the pages they like best, the problems they know of, and how the window
+// shows things.
 
 const (
-	favorites = "atmos.favorites"
-	ignored   = "diagnostics.ignored"
-	// windowFile is what the window remembers. An older one kept these there, and nobody else could tell.
+	favorites      = "atmos.favorites"
+	compactSidebar = "atmos.compact_sidebar"
+	chartSpan      = "atmos.chart_span"
+	listOrders     = "atmos.list_orders"
+	ignored        = "diagnostics.ignored"
+
+	usualSpan = "day"
+	// windowFile is where an older window kept them, and nobody else could tell.
 	windowFile = ".config/atmos/window.json"
 )
 
-// pageNames are as in `atmos sound`, with a space between two.
-var pageNames = regexp.MustCompile(`^([a-z-]+( [a-z-]+)*)?$`)
+var (
+	// pageNames are as in `atmos sound`, with a space between two.
+	pageNames = regexp.MustCompile(`^([a-z-]+( [a-z-]+)*)?$`)
+	// orders are lists by the name of their table, each with which of its orders it is in, counted from 0.
+	orders = regexp.MustCompile(`^([a-z0-9_.]+ \d+(, [a-z0-9_.]+ \d+)*)?$`)
+)
 
 func init() {
-	Register(Text{
-		Name: favorites, On: Every(polled), Keep: NoHistory,
-		Read: func(h *Host) (string, error) { return kept(h, favorites, "favorites", " ") },
-		Check: func(pages string) error {
-			if !pageNames.MatchString(pages) {
-				return errors.New("favorites are names of pages, such as sound, with a space between two")
-			}
-			return nil
-		},
-		Write: func(h *Host, pages string) error { return setOwn(h, favorites, &pages, nil) },
+	ownText := func(name string, shape *regexp.Regexp, what string, view View) {
+		Register(Text{
+			Name: name, On: Every(polled), Keep: NoHistory, View: view,
+			Read: func(h *Host) (string, error) { return own(h, name, "") },
+			Check: func(text string) error {
+				if !shape.MatchString(text) {
+					return errors.New(what)
+				}
+				return nil
+			},
+			Write: func(h *Host, text string) error { return setOwn(h, name, text, "") },
+		})
+	}
+	ownText(favorites, pageNames, "favorites are names of pages, such as sound, with a space between two", false)
+	ownText(listOrders, orders, "orders are lists with a number, such as software.packages 1, with a comma between two", true)
+	Register(Toggle{
+		Name: compactSidebar, On: Every(polled), Keep: NoHistory, View: true,
+		Read:  func(h *Host) (bool, error) { return own(h, compactSidebar, false) },
+		Write: func(h *Host, on bool) error { return setOwn(h, compactSidebar, on, false) },
+	})
+	Register(Choice{
+		Name: chartSpan, Options: []string{"hour", usualSpan, "month"}, On: Every(polled), Keep: NoHistory, View: true,
+		Read:  func(h *Host) (string, error) { return own(h, chartSpan, usualSpan) },
+		Write: func(h *Host, span string) error { return setOwn(h, chartSpan, span, usualSpan) },
 	})
 	Offer(Action{
 		Name: "diagnostics.ignore", Takes: []Column{TextColumn("name"), FlagColumn("on")}, Table: "diagnostics.problems",
@@ -41,20 +66,35 @@ func init() {
 	})
 }
 
-// kept is a text that is there once somebody has set it, also if to nothing. Until then it is what the window had.
-func kept(h *Host, name, before, between string) (string, error) {
-	if text, err := own[*string](h, name, nil); err != nil || text != nil {
-		if text == nil {
-			return "", err
+// TakeOver makes settings of what an older window kept in a file of its own, and removes that.
+func TakeOver(h *Host) error {
+	file := h.Home(windowFile)
+	text, err := h.Text(file)
+	if err != nil || text == "" {
+		return err
+	}
+	had := struct {
+		Favorites, Ignored, Turned []string
+		Folded                     bool
+		Span                       string
+	}{Span: usualSpan}
+	if err := json.Unmarshal([]byte(text), &had); err == nil {
+		for i, list := range had.Turned {
+			if !strings.Contains(list, " ") { // once there were only two orders
+				had.Turned[i] = list + " 1"
+			}
 		}
-		return *text, nil
+		if err := errors.Join(
+			setOwn(h, favorites, strings.Join(had.Favorites, " "), ""),
+			setOwn(h, ignored, strings.Join(had.Ignored, "\n"), ""),
+			setOwn(h, listOrders, strings.Join(had.Turned, ", "), ""),
+			setOwn(h, compactSidebar, had.Folded, false),
+			setOwn(h, chartSpan, strings.ToLower(cmp.Or(had.Span, usualSpan)), usualSpan),
+		); err != nil {
+			return err
+		}
 	}
-	var had map[string]json.RawMessage
-	var all []string
-	if text, err := h.Text(h.Home(windowFile)); err == nil && json.Unmarshal([]byte(text), &had) == nil {
-		_ = json.Unmarshal(had[before], &all)
-	}
-	return strings.Join(all, between), nil
+	return h.Edit(file, func(string) (string, error) { return "", nil })
 }
 
 func ignoreProblem(h *Host, a Args) (string, error) {
@@ -76,12 +116,11 @@ func ignoreProblem(h *Host, a Args) (string, error) {
 	if a.Flag("on") {
 		known = append(known, key)
 	}
-	text := strings.Join(known, "\n")
-	return "", setOwn(h, ignored, &text, nil)
+	return "", setOwn(h, ignored, strings.Join(known, "\n"), "")
 }
 
 func ignoredProblems(h *Host) ([]string, error) {
-	text, err := kept(h, ignored, "ignored", "\n")
+	text, err := own(h, ignored, "")
 	return slices.DeleteFunc(strings.Split(text, "\n"), func(line string) bool { return line == "" }), err
 }
 

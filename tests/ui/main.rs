@@ -200,8 +200,8 @@ fn frames(rt: &mut Runtime<AppState>) -> usize {
 }
 
 /// The window as `machine` leaves it for the next start, with nothing read yet.
-fn unread(hub: Hub, prefs: atmos::prefs::Prefs) -> AppState {
-    let mut s = AppState { active_hub: hub, ..AppState::remembering(prefs) };
+fn unread(hub: Hub, memory: atmos::memory::Memory) -> AppState {
+    let mut s = AppState { active_hub: hub, ..AppState::remembering(memory) };
     text_size(&mut s, 12.0);
     s
 }

@@ -46,16 +46,19 @@ pub fn of(hub: Hub) -> &'static [Section] {
     hubs::of(hub)
 }
 
-/// What the window itself needs on every page: its colors, how large it is, its corners, how it moves, the
-/// changes that can be undone or are on trial, the favorites, and what needs attention.
-const ALWAYS: [Metric; 9] = [
+/// What is set of Atmos itself, and shows on every page.
+pub const OWN: [Metric; 4] =
+    [Metric::AtmosFavorites, Metric::AtmosCompactSidebar, Metric::AtmosChartSpan, Metric::AtmosListOrders];
+
+/// What the window itself needs on every page, too: its colors, how large it is, its corners, how it moves, the
+/// changes that can be undone or are on trial, and what needs attention.
+const ALWAYS: [Metric; 8] = [
     Metric::AppearanceColors,
     Metric::AppearanceTextSize,
     Metric::WindowsRounding,
     Metric::AccessibilityReduceMotion,
     Metric::AccessibilityHighContrast,
     Metric::AtmosChanges,
-    Metric::AtmosFavorites,
     Metric::DiagnosticsProblems,
     // The menu of the service has its switch.
     Metric::HistoryCollecting,
@@ -67,7 +70,7 @@ pub fn metrics(hub: Hub) -> Vec<Metric> {
     let shown = items().flat_map(|item| item.metrics().iter().copied());
     let counted = items().flat_map(Item::runs).filter_map(|run| run.count.map(|(table, _)| table));
     let told = items().flat_map(|item| item.metrics().iter().flat_map(|metric| told_with(*metric)).copied());
-    let mut all: Vec<_> = ALWAYS.into_iter().chain(shown).chain(counted).chain(told).collect();
+    let mut all: Vec<_> = OWN.into_iter().chain(ALWAYS).chain(shown).chain(counted).chain(told).collect();
     all.sort_unstable();
     all.dedup();
     all

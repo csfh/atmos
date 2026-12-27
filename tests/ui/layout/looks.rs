@@ -236,7 +236,7 @@ fn corners_follow_those_of_windows() {
     // Before atmosd has said anything they are as the last time.
     let mut s = AppState::default();
     assert_eq!(s.rounding(), 7.0);
-    s.prefs.rounding = Some(0.0);
+    s.memory.rounding = Some(0.0);
     assert_eq!(s.rounding(), 0.0);
 }
 

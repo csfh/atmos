@@ -9,13 +9,13 @@ impl AppState {
     pub fn zoom(&self) -> f32 {
         /// What Omarchy uses unless told otherwise.
         const USUAL: f64 = 12.0;
-        let size = self.metrics.number(Metric::AppearanceTextSize).or(self.prefs.text_size).unwrap_or(USUAL);
+        let size = self.metrics.number(Metric::AppearanceTextSize).or(self.memory.text_size).unwrap_or(USUAL);
         (size.clamp(9.0, 20.0) / USUAL) as f32
     }
 
     /// How round the desktop's windows are, or were the last time.
     pub fn rounding(&self) -> f32 {
-        let now = self.metrics.number(Metric::WindowsRounding).or(self.prefs.rounding);
+        let now = self.metrics.number(Metric::WindowsRounding).or(self.memory.rounding);
         now.map_or(crate::theme::radius::WINDOWS, |px| px as f32)
     }
 
@@ -23,7 +23,7 @@ impl AppState {
     pub fn palette(&self) -> Palette {
         let rows = self.metrics.table::<AppearanceColorsRow>();
         if rows.is_empty() {
-            return Palette::from(self.prefs.colors.iter().map(|(name, value)| (name.as_str(), value.as_str())));
+            return Palette::from(self.memory.colors.iter().map(|(name, value)| (name.as_str(), value.as_str())));
         }
         Palette::from(rows.iter().map(|row| (row.name.as_str(), row.value.as_str())))
     }

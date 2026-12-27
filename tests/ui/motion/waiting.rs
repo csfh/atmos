@@ -14,10 +14,10 @@ fn what_is_missing_is_known_the_next_time() {
     let none = Reading { state: State::Unavailable, reason: Some("no battery".into()), ..Reading::default() };
     rt.update(|s, _| s.metrics.put(Metric::BatteryCharge, none));
     settle(&mut rt);
-    let prefs = rt.state.prefs.clone();
-    assert_eq!(prefs.missing.get("battery.charge").map(String::as_str), Some("no battery"));
+    let memory = rt.state.memory.clone();
+    assert_eq!(memory.missing.get("battery.charge").map(String::as_str), Some("no battery"));
 
-    let next = AppState::remembering(prefs);
+    let next = AppState::remembering(memory);
     let mut rt = app(AppState { active_hub: Hub::Power, ..next }, (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
@@ -28,14 +28,14 @@ fn what_is_missing_is_known_the_next_time() {
         s.metrics.put(Metric::BatteryCharge, crate::single(State::Ok, atmos::metrics::Value::Number(50.0)))
     });
     settle(&mut rt);
-    assert!(!rt.state.prefs.missing.contains_key("battery.charge"));
+    assert!(!rt.state.memory.missing.contains_key("battery.charge"));
 }
 
 /// The preview of the desktop isn't drawn before it is known how windows are laid out.
 #[test]
 fn the_preview_waits_for_what_it_shows() {
     for hub in [Hub::Windows, Hub::Bar] {
-        let before = app(unread(hub, AppState::default().prefs), (1040.0, 900.0));
+        let before = app(unread(hub, AppState::default().memory), (1040.0, 900.0));
         assert!(!before.elements().iter().any(|e| e.path.ends_with("/tiles")), "{hub:?}");
         let after = app(machine(hub), (1040.0, 900.0));
         assert!(after.elements().iter().any(|e| e.path.ends_with("/tiles")), "{hub:?}");
@@ -52,7 +52,7 @@ fn a_missing_touchpad_is_known_the_next_time() {
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
     let was = rect_of(&rt, "/section-1");
-    let next = AppState { active_hub: Hub::Input, ..AppState::remembering(rt.state.prefs.clone()) };
+    let next = AppState { active_hub: Hub::Input, ..AppState::remembering(rt.state.memory.clone()) };
     let mut rt = app(next, (1040.0, 1400.0));
     rt.poll = Some(atmos::live::poll);
     settle(&mut rt);
@@ -94,7 +94,7 @@ fn lists_being_read_stay_in_their_cards() {
 fn placeholders_do_not_flash() {
     for &hub in Hub::ALL {
         let mut s = AppState { active_hub: hub, ..AppState::default() };
-        s.prefs.lists.insert("displays list displays.connected".into(), Default::default());
+        s.memory.lists.insert("displays list displays.connected".into(), Default::default());
         let rt = app(s, (1040.0, 3000.0));
         let all = rt.elements();
         for blank in all.iter().filter(|e| e.label.as_deref() == Some("Reading") && e.text.is_some()) {
@@ -131,7 +131,7 @@ fn cards_of_displays_keep_their_shape() {
         rt.elements().iter().filter(|e| own(&e.path)).map(|e| e.rect).collect()
     };
     let after = cards(&read, "card ");
-    let rt = app(unread(Hub::Displays, read.state.prefs.clone()), (1040.0, 1800.0));
+    let rt = app(unread(Hub::Displays, read.state.memory.clone()), (1040.0, 1800.0));
     let before = cards(&rt, "unread-");
     assert!(!after.is_empty() && before.len() == after.len(), "{before:?} {after:?}");
     let end = |all: &[[f32; 4]]| all.last().map(|[_, y, _, h]| y + h).unwrap();
@@ -146,7 +146,7 @@ fn placeholders_have_the_lines_of_their_rows() {
     for low in [0b10, 0b01] {
         let mut s = AppState { active_hub: Hub::Services, ..AppState::default() };
         let key = atmos::ui::page::lists(Hub::Services).next().unwrap().0;
-        s.prefs.lists.insert(key, atmos::prefs::Room { rows: 2, height: 100.0, low });
+        s.memory.lists.insert(key, atmos::memory::Room { rows: 2, height: 100.0, low });
         let all = app(s, (1040.0, 1400.0)).elements();
         for i in 0..2 {
             let row = all.iter().find(|e| e.path.ends_with(&format!(" reading {i}"))).unwrap();

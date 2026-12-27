@@ -53,7 +53,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     s.roomy.set(width >= FOLD);
     // How much of it is out of sight.
     let hidden = room.map_or(0.0, |_| (LEAST.0 - width).max(0.0));
-    let folded = width < FOLD || s.prefs.folded;
+    let folded = width < FOLD || s.views.folded;
     let over = folded && searching;
     let u = Ui {
         s,

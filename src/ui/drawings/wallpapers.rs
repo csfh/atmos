@@ -64,7 +64,7 @@ pub(super) fn wallpapers(u: &Ui) -> El {
             let card = col().key(format!("wallpaper-{i}")).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
             card.border(p.hair, p.t.card_border).child(placeholder(p, screen())).child(name)
         };
-        let count = s.prefs.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
+        let count = s.memory.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
         let blanks = grid("wallpapers", columns, (0..WALLPAPERS.min(count)).map(blank));
         let rest = (count > WALLPAPERS).then(|| more(skeleton(p, "reading", 120.0, CONTROL)));
         return block(blanks, rest);

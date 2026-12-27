@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::Row;
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "e9181c98ff70";
+pub const CATALOGUE: &str = "994e48da3a49";
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Metric {
@@ -63,8 +63,14 @@ pub enum Metric {
     AppsStartup,
     /// `atmos.changes`, a table
     AtmosChanges,
+    /// `atmos.chart_span`, a choice
+    AtmosChartSpan,
+    /// `atmos.compact_sidebar`, a toggle
+    AtmosCompactSidebar,
     /// `atmos.favorites`, a text
     AtmosFavorites,
+    /// `atmos.list_orders`, a text
+    AtmosListOrders,
     /// `atmos.reset_plan`, a table
     AtmosResetPlan,
     /// `audio.buffer`, a choice
@@ -604,7 +610,10 @@ impl Metric {
         Metric::AppsInstalled,
         Metric::AppsStartup,
         Metric::AtmosChanges,
+        Metric::AtmosChartSpan,
+        Metric::AtmosCompactSidebar,
         Metric::AtmosFavorites,
+        Metric::AtmosListOrders,
         Metric::AtmosResetPlan,
         Metric::AudioBuffer,
         Metric::AudioCards,
@@ -873,7 +882,10 @@ impl Metric {
             Metric::AppsInstalled => "apps.installed",
             Metric::AppsStartup => "apps.startup",
             Metric::AtmosChanges => "atmos.changes",
+            Metric::AtmosChartSpan => "atmos.chart_span",
+            Metric::AtmosCompactSidebar => "atmos.compact_sidebar",
             Metric::AtmosFavorites => "atmos.favorites",
+            Metric::AtmosListOrders => "atmos.list_orders",
             Metric::AtmosResetPlan => "atmos.reset_plan",
             Metric::AudioBuffer => "audio.buffer",
             Metric::AudioCards => "audio.cards",
@@ -1143,7 +1155,10 @@ impl Metric {
             Metric::AppsInstalled => Kind::Table,
             Metric::AppsStartup => Kind::Table,
             Metric::AtmosChanges => Kind::Table,
+            Metric::AtmosChartSpan => Kind::Choice,
+            Metric::AtmosCompactSidebar => Kind::Toggle,
             Metric::AtmosFavorites => Kind::Text,
+            Metric::AtmosListOrders => Kind::Text,
             Metric::AtmosResetPlan => Kind::Table,
             Metric::AudioBuffer => Kind::Choice,
             Metric::AudioCards => Kind::Table,
@@ -1404,7 +1419,10 @@ impl Metric {
                 | Metric::AppearanceTheme
                 | Metric::AppearanceWallpaper
                 | Metric::AppearanceWallpaperIntros
+                | Metric::AtmosChartSpan
+                | Metric::AtmosCompactSidebar
                 | Metric::AtmosFavorites
+                | Metric::AtmosListOrders
                 | Metric::AudioBuffer
                 | Metric::AudioHeadsetMicrophone
                 | Metric::AudioInput
@@ -1621,7 +1639,10 @@ impl Metric {
             Metric::AppearanceWallpapers => Some(Duration::from_millis(2000)),
             Metric::AppsInstalled => Some(Duration::from_millis(10000)),
             Metric::AppsStartup => Some(Duration::from_millis(5000)),
+            Metric::AtmosChartSpan => Some(Duration::from_millis(2000)),
+            Metric::AtmosCompactSidebar => Some(Duration::from_millis(2000)),
             Metric::AtmosFavorites => Some(Duration::from_millis(2000)),
+            Metric::AtmosListOrders => Some(Duration::from_millis(2000)),
             Metric::AtmosResetPlan => Some(Duration::from_millis(10000)),
             Metric::AudioBuffer => Some(Duration::from_millis(5000)),
             Metric::AudioCards => Some(Duration::from_millis(5000)),
@@ -1829,6 +1850,7 @@ impl Metric {
     pub fn options(self) -> Option<&'static [&'static str]> {
         match self {
             Metric::AppearanceAccent => Some(&["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"]),
+            Metric::AtmosChartSpan => Some(&["hour", "day", "month"]),
             Metric::BarBackground => Some(&["none", "glassy", "opaque"]),
             Metric::BarPosition => Some(&["top", "bottom", "left", "right"]),
             Metric::BarWeatherUnits => Some(&["automatic", "metric", "imperial"]),

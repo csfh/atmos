@@ -17,7 +17,7 @@ pub(super) use hubs::trouble_count;
 /// The button that folds the sidebar to icons, and opens it again.
 pub(super) fn fold(u: &Ui) -> El {
     const KEY: &str = "fold-sidebar";
-    let folded = u.s.prefs.folded;
+    let folded = u.s.views.folded;
     let word = if folded { "Expand the sidebar" } else { "Collapse the sidebar" };
     let button =
         kit::icon_button(u.p, KEY, &icons::SIDEBAR, word, 28.0).expanded(!folded).pressed_tx(|s: &mut AppState, tx| {

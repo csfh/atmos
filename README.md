@@ -24,6 +24,7 @@ atmos sound            # on a page; an open window goes there
 atmos search wifi      # with what the search finds
 atmos list audio       # what there is to read, set and run, here of sound
 atmos get cpu.usage    # print a reading
+atmos history cpu.usage   # how it went over the last day
 atmos set idle.lock 600
 atmos log              # what was changed, in the window, here or by an agent
 atmos undo             # take back the last change
@@ -56,8 +57,8 @@ service in Go that runs as your user. It does all the reading and changing, and 
 `~/.cache/atmos/previews` and can be deleted at any time.
 
 The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
-uses nothing else: it opens no other files and starts no programs, and a test keeps it that way. All it knows comes
-over the socket, pictures included. The commands and the MCP server use the same one, so they can read and change
+uses nothing else to read or change anything, pictures included, and a test keeps it that way: the few things that
+`atmos` does itself, such as starting `atmosd` if it doesn't run, are listed there one by one. The commands and the MCP server use the same one, so they can read and change
 whatever the window can.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back

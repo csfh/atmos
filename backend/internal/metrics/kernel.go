@@ -68,7 +68,7 @@ func init() {
 		Read: func(h *Host) (string, error) {
 			text, err := h.Text("/sys/block/zram0/comp_algorithm")
 			if err != nil || text == "" {
-				return "", Absent("no compressed swap")
+				return "", Lacks("compressed swap")
 			}
 			now, err := swapFormat.read(h)
 			if now, _, _ = strings.Cut(now, "("); err != nil || strings.TrimSpace(now) != "" {

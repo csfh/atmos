@@ -47,7 +47,7 @@ mimalloc = { version = "3.7", default-features = false }
 rune = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false, features = ["accessibility", "native-file-dialog"] }
 # Only its scroll bar.
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7ead7d63fcf6f9dd9669385a8b90e2ae80015d7b", default-features = false }
-rustix = { version = "1", features = ["net", "process"] }
+
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

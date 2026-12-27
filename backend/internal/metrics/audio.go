@@ -21,7 +21,7 @@ const (
 
 // The settings of each are told together by these: a reason of its own would make a row for each. The window
 // looks for them.
-var noSound = map[string]error{speaker: Absent("no speakers or headphones"), microphone: Absent("no microphone")}
+var noSound = map[string]error{speaker: Lacks("speakers or headphones"), microphone: Lacks("microphone")}
 
 // soundChanges is when to read what is said about sound. PipeWire has no D-Bus service, but its commands
 // tell of changes, such as those that the keys for the volume make. They also tell of each program that

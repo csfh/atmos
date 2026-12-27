@@ -85,7 +85,7 @@ func usbControls(h *Host) ([]control, error) {
 		switches("saving", "Power saving", "It sleeps while it isn't used. Turn this off if it is slow to respond, or drops out.", "power/control", "auto", "on")
 	}
 	if len(out) == 0 {
-		return nil, Absent("no USB devices with settings")
+		return nil, Lacks("USB devices with settings")
 	}
 	return out, nil
 }
@@ -147,7 +147,7 @@ func boltControls(h *Host) ([]control, error) {
 		})
 	}
 	if len(out) == 0 {
-		return nil, Absent("no Thunderbolt device")
+		return nil, Lacks("Thunderbolt device")
 	}
 	return out, nil
 }

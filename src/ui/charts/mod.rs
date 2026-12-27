@@ -162,7 +162,8 @@ impl Chart<'_> {
 
     /// What it is measured by, where it has no end of its own as a share has.
     fn fully(&self) -> Option<String> {
-        self.u.s.metrics.threads().filter(|_| self.metric == Metric::SystemLoad).map(|n| format!("Fully busy at {n}"))
+        let threads = || self.u.s.metrics.number(Metric::CpuThreads);
+        (self.metric == Metric::SystemLoad).then(threads).flatten().map(|n| format!("Fully busy at {n}"))
     }
 
     /// Its name, and the value for now.

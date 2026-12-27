@@ -63,7 +63,7 @@ func cardControls(h *Host) ([]control, error) {
 		out = append(out, c.controls(h)...)
 	}
 	if len(out) == 0 {
-		return nil, Absent("no graphics card with settings")
+		return nil, Lacks("graphics card with settings")
 	}
 	return out, nil
 }
@@ -83,7 +83,7 @@ func builtIn(h *Host) (card, error) {
 			}
 		}
 	}
-	return card{}, Absent("no built-in AMD graphics")
+	return card{}, Lacks("built-in AMD graphics")
 }
 
 const (

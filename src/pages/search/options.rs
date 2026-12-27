@@ -19,7 +19,7 @@ pub fn options<'a>(all: &'a [Offered], query: &str) -> Vec<&'a Offered> {
         // As good as the word that fits worst.
         each.collect::<Option<Vec<_>>>()?.into_iter().max()
     };
-    let names: Vec<_> = all.iter().map(|o| (unaccented(&o.label), unaccented(&o.also))).collect();
+    let names: Vec<_> = all.iter().map(|o| (unaccented(&o.label), unaccented(&o.also.join(", ")))).collect();
     let mut found: Vec<_> = all
         .iter()
         .zip(&names)
@@ -68,10 +68,10 @@ pub fn known_as<'a>(option: &'a Offered, query: &str) -> Option<&'a str> {
     if asked.is_empty() {
         return None;
     }
-    let names = || option.also.split(", ").filter(|name| !name.is_empty());
     let fits = |name: &str| asked.iter().map(|asked| fitness(&unaccented(name), asked)).collect::<Option<Vec<_>>>();
     let whole = asked.join(" ");
     let own = asked.iter().all(|asked| label.contains(asked));
+    let names = || option.also.iter().map(String::as_str);
     let best = names()
         .filter_map(|name| Some(((fits(name)?.into_iter().max()?, unaccented(name) != whole), name)))
         .filter(|((fit, _), _)| !own || *fit < INSIDE)

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "171c7942f09b";
+pub const CATALOGUE: &str = "fd6193cbaef9";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -31,7 +31,7 @@ pub enum Metric {
     AccountsGitEmail,
     /// `accounts.git_name`, a text
     AccountsGitName,
-    /// `accounts.groups`, a text
+    /// `accounts.groups`, a table
     AccountsGroups,
     /// `accounts.picture`, a text
     AccountsPicture,
@@ -175,6 +175,8 @@ pub enum Metric {
     CpuFrequency,
     /// `cpu.thread.usage`, a timeseries
     CpuThreadUsage,
+    /// `cpu.threads`, a timeseries
+    CpuThreads,
     /// `cpu.usage`, a timeseries
     CpuUsage,
     /// `defaults.agent`, a choice
@@ -669,6 +671,7 @@ impl Metric {
         Metric::CaptureWebcamUse,
         Metric::CpuFrequency,
         Metric::CpuThreadUsage,
+        Metric::CpuThreads,
         Metric::CpuUsage,
         Metric::DefaultsAgent,
         Metric::DefaultsBrowser,
@@ -941,6 +944,7 @@ impl Metric {
             Metric::CaptureWebcamUse => "capture.webcam_use",
             Metric::CpuFrequency => "cpu.frequency",
             Metric::CpuThreadUsage => "cpu.thread.usage",
+            Metric::CpuThreads => "cpu.threads",
             Metric::CpuUsage => "cpu.usage",
             Metric::DefaultsAgent => "defaults.agent",
             Metric::DefaultsBrowser => "defaults.browser",
@@ -1142,7 +1146,7 @@ impl Metric {
             Metric::AccountsFullName => Kind::Text,
             Metric::AccountsGitEmail => Kind::Text,
             Metric::AccountsGitName => Kind::Text,
-            Metric::AccountsGroups => Kind::Text,
+            Metric::AccountsGroups => Kind::Table,
             Metric::AccountsPicture => Kind::Text,
             Metric::AccountsUser => Kind::Fact,
             Metric::AgentsInstalled => Kind::Table,
@@ -1214,6 +1218,7 @@ impl Metric {
             Metric::CaptureWebcamUse => Kind::Text,
             Metric::CpuFrequency => Kind::Timeseries,
             Metric::CpuThreadUsage => Kind::Timeseries,
+            Metric::CpuThreads => Kind::Timeseries,
             Metric::CpuUsage => Kind::Timeseries,
             Metric::DefaultsAgent => Kind::Choice,
             Metric::DefaultsBrowser => Kind::Choice,
@@ -1587,6 +1592,7 @@ impl Metric {
             Metric::CaptureRecordingTime => Some(Unit::Seconds),
             Metric::CpuFrequency => Some(Unit::Hertz),
             Metric::CpuThreadUsage => Some(Unit::Percent),
+            Metric::CpuThreads => Some(Unit::Count),
             Metric::CpuUsage => Some(Unit::Percent),
             Metric::DiskRead => Some(Unit::BytesPerSecond),
             Metric::DiskWritten => Some(Unit::BytesPerSecond),
@@ -1672,6 +1678,7 @@ impl Metric {
             Metric::CaptureWebcamUse => Some(Duration::from_millis(2000)),
             Metric::CpuFrequency => Some(Duration::from_millis(2000)),
             Metric::CpuThreadUsage => Some(Duration::from_millis(1000)),
+            Metric::CpuThreads => Some(Duration::from_millis(3600000)),
             Metric::CpuUsage => Some(Duration::from_millis(1000)),
             Metric::DiagnosticsCrashes => Some(Duration::from_millis(15000)),
             Metric::DiagnosticsHardware => Some(Duration::from_millis(60000)),
@@ -2453,6 +2460,16 @@ impl Action {
             _ => &[],
         }
     }
+}
+
+/// A row of `accounts.groups`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+pub struct AccountsGroupsRow {
+    pub name: String,
+}
+
+impl Row for AccountsGroupsRow {
+    const METRIC: Metric = Metric::AccountsGroups;
 }
 
 /// A row of `agents.installed`.

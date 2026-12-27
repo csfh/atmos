@@ -55,7 +55,7 @@ func init() {
 				}
 			}
 			if err == nil && len(servers) == 0 {
-				err = Absent("no DNS server")
+				err = Lacks("DNS server")
 			}
 			return strings.Join(servers, ", "), err
 		},

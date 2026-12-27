@@ -2,6 +2,7 @@
 
 mod asking;
 mod changes;
+mod history;
 mod install;
 mod listing;
 mod original;
@@ -32,6 +33,8 @@ Everything on the pages can be read and changed here, too:
 
   atmos list [PREFIX]      what there is to read, set and run, such as all of sound with audio
   atmos get [NAME...]      print live readings, all of them if none is named
+  atmos history NAME [HOURS]
+                           how a reading went, over the last 24 hours if none are given
   atmos set NAME VALUE     change a setting, such as idle.lock 600
   atmos run NAME [ARGUMENT=VALUE...]
                            do something, such as services.restart name=sshd.service
@@ -88,6 +91,8 @@ pub fn run(args: &[String]) -> Option<i32> {
         ["list"] => listing::list(""),
         ["list", prefix] => listing::list(prefix),
         ["get", ref names @ ..] => get(names),
+        ["history", name] => history::show(name, None),
+        ["history", name, hours] => history::show(name, Some(hours)),
         ["set", name, value] => changes::set(name, value),
         ["run", name, ref given @ ..] => changes::run(name, given),
         ["log"] => changes::list(),

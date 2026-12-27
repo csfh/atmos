@@ -45,11 +45,15 @@ func init() {
 		}
 		return account[0], nil
 	}})
-	Register(Text{
-		Name: "accounts.groups", On: Every(time.Minute), Keep: NoHistory,
-		Read: func(h *Host) (string, error) {
-			groups, err := groups(h)
-			return strings.Join(groups, ", "), err
+	Register(Table{
+		Name: "accounts.groups", On: Every(time.Minute), Key: "name", Columns: []Column{TextColumn("name")},
+		Read: func(h *Host) ([]Row, error) {
+			all, err := groups(h)
+			rows := make([]Row, len(all))
+			for i, name := range all {
+				rows[i] = Row{"name": name}
+			}
+			return rows, err
 		},
 	})
 	Register(Text{
@@ -58,7 +62,7 @@ func init() {
 			if file := h.Home(".face"); h.Exists(file) {
 				return file, nil
 			}
-			return "", Absent("no picture")
+			return "", Lacks("picture")
 		},
 	})
 	Offer(Action{Name: "accounts.set_picture", Takes: []Column{TextColumn("file")}, Changes: named(pictureGiven), Run: func(h *Host, a Args) (string, error) {

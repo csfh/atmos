@@ -134,7 +134,7 @@ func wifiStatus(h *Host) (wifiState, error) {
 		}
 	}
 	if !available {
-		return wifi, Absent("no Wi-Fi adapter")
+		return wifi, Lacks("Wi-Fi adapter")
 	}
 	return wifi, nil
 }

@@ -1,7 +1,7 @@
 //! What this machine doesn't have, and what is left out for it.
 
 use crate::hub::Hub;
-use crate::metrics::{Action, DisksMountedRow, DisplaysConnectedRow, InputDevicesRow, Metric, State};
+use crate::metrics::{Absence, Action, DisksMountedRow, DisplaysConnectedRow, InputDevicesRow, Metric, State};
 use crate::pages::hubs::{BY_KEYS, COMPOSE, KEEP_OPEN, KEEP_OPEN_ON, MOVE_APPS, NO_COMPOSE};
 use crate::pages::{Found, SEARCHED, absent};
 use crate::state::AppState;
@@ -18,22 +18,26 @@ pub(super) fn for_touchpads(metric: Metric) -> bool {
     )
 }
 
-const NO_TOUCHPAD: &str = "no touchpad";
+const TOUCHPAD: &str = "touchpad";
+
+fn no_touchpad(why: &Absence) -> bool {
+    why.lacks.as_deref() == Some(TOUCHPAD)
+}
 
 /// What this machine doesn't have, for a setting that is there all the same. It says so only once
 /// that is known.
-pub fn lacks(s: &AppState, metric: Metric) -> Option<&'static str> {
+pub fn lacks(s: &AppState, metric: Metric) -> Option<Absence> {
     use Metric as M;
     let none = || {
         // Until the devices are read, it is as it was the last time.
         if s.metrics.get(M::InputDevices).state == State::Pending {
-            return s.memory.missing.get(metric.name()).is_some_and(|why| why == NO_TOUCHPAD);
+            return s.memory.missing.get(metric.name()).is_some_and(no_touchpad);
         }
         // An old list will do, or all would move when atmosd goes.
         matches!(s.metrics.get(M::InputDevices).state, State::Ok | State::Stale)
             && !s.metrics.table::<InputDevicesRow>().iter().any(|device| device.kind == "Touchpad")
     };
-    (for_touchpads(metric) && none()).then_some(NO_TOUCHPAD)
+    (for_touchpads(metric) && none()).then(|| Absence::of(TOUCHPAD))
 }
 
 /// Why this machine doesn't have what a search found, as far as that is known: of pages that aren't open it is
@@ -45,26 +49,26 @@ pub fn missing_here(s: &AppState, found: &Found) -> Option<String> {
     // Of a touchpad one page has told it for all of them.
     let untouched = || {
         let devices = s.metrics.get(Metric::InputDevices).state;
-        devices == State::Pending && s.memory.missing.values().any(|why| why == NO_TOUCHPAD)
+        devices == State::Pending && s.memory.missing.values().any(no_touchpad)
     };
     let missing = |metric: Metric| s.memory.missing.get(metric.name()).cloned();
     // Without a battery there is no charging it. Other pages tell of the battery before the one with the limit is open.
     let uncharged = || {
         let battery = s.metrics.get(Metric::BatteryCharge);
         match battery.state {
-            State::Unavailable => battery.reason.clone(),
+            State::Unavailable => battery.absence(),
             State::Pending => missing(Metric::BatteryCharge),
             _ => None,
         }
     };
     let why = match now.state {
-        _ if lacks(s, metric).is_some() || for_touchpads(metric) && untouched() => Some(NO_TOUCHPAD.into()),
+        _ if lacks(s, metric).is_some() || for_touchpads(metric) && untouched() => Some(Absence::of(TOUCHPAD)),
         State::Pending if metric == Metric::BatteryChargeLimit => missing(metric).or_else(uncharged),
         State::Pending => missing(metric),
-        State::Unavailable => now.reason.clone(),
+        State::Unavailable => now.absence(),
         _ => None,
     };
-    why.map(|why| absent(&why))
+    why.map(|why| absent(&why.reason))
 }
 
 /// Whether a setting is in a list instead, for each of several that have it.
@@ -141,11 +145,6 @@ pub fn is_idle(s: &AppState, note: &str) -> bool {
         }
         _ => s.docked().len() < 2,
     }
-}
-
-/// Whether a setting isn't there because this machine has nothing that it is for.
-pub(super) fn has_no(s: &AppState, metric: Metric, what: &str) -> bool {
-    s.metrics.get(metric).reason.as_deref().and_then(|why| why.strip_prefix("no ")) == Some(what)
 }
 
 /// Whether a table can have no rows now, whatever there is. The button above it, which looks for them, says

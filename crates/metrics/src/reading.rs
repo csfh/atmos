@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use super::call::Step;
 use super::value::Value;
 
 /// How much a reading can be trusted. atmosd never sends a value it did not read.
@@ -29,6 +30,10 @@ pub struct Reading {
     pub state: State,
     /// Why the state isn't `Ok`.
     pub reason: Option<String>,
+    /// The thing that isn't there, such as "battery", where that is all there is to it.
+    pub lacks: Option<String>,
+    /// What would help, if anything does.
+    pub mend: Option<Step>,
     /// When it was read, in Unix milliseconds. 0 when it never was.
     #[serde(default)]
     pub at: i64,
@@ -43,6 +48,27 @@ pub struct Reading {
     pub options: Vec<Offered>,
 }
 
+/// Why a machine doesn't have something, as its [`Reading`] says it.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct Absence {
+    pub reason: String,
+    pub lacks: Option<String>,
+    pub mend: Option<Step>,
+}
+
+impl Absence {
+    pub fn of(thing: &str) -> Absence {
+        Absence { reason: format!("no {thing}"), lacks: Some(thing.into()), mend: None }
+    }
+}
+
+impl From<Absence> for Reading {
+    fn from(why: Absence) -> Reading {
+        let Absence { reason, lacks, mend } = why;
+        Reading { state: State::Unavailable, reason: Some(reason), lacks, mend, ..Reading::default() }
+    }
+}
+
 /// One option of a choice, and what to call it.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct Offered {
@@ -51,9 +77,9 @@ pub struct Offered {
     /// The file of its icon, if it has one.
     #[serde(default)]
     pub icon: String,
-    /// Other names of it, which a search finds it by, with ", " between them.
+    /// Other names of it, which a search finds it by.
     #[serde(default)]
-    pub also: String,
+    pub also: Vec<String>,
     /// What tells more of it, below its label.
     #[serde(default)]
     pub about: String,
@@ -65,13 +91,19 @@ impl Offered {
             value: value.into(),
             label: label.into(),
             icon: String::new(),
-            also: String::new(),
+            also: Vec::new(),
             about: String::new(),
         }
     }
 }
 
 impl Reading {
+    /// Why it isn't there, if atmosd says that it isn't.
+    pub fn absence(&self) -> Option<Absence> {
+        let reason = self.reason.clone().filter(|_| self.state == State::Unavailable)?;
+        Some(Absence { reason, lacks: self.lacks.clone(), mend: self.mend.clone() })
+    }
+
     /// The value of a metric that has only one.
     pub fn value(&self) -> Option<&Value> {
         self.values.get("")
@@ -123,9 +155,9 @@ impl Reading {
 
     /// Whether it says the same, whenever each was read.
     pub fn same(&self, other: &Reading) -> bool {
-        let Reading { state, reason, at: _, values, rows, options } = self;
-        (state, reason, values, rows, options)
-            == (&other.state, &other.reason, &other.values, &other.rows, &other.options)
+        let Reading { state, reason, lacks, mend, at: _, values, rows, options } = self;
+        (state, reason, lacks, mend) == (&other.state, &other.reason, &other.lacks, &other.mend)
+            && (values, rows, options) == (&other.values, &other.rows, &other.options)
     }
 
     /// Whether it was right when atmosd was last heard of.

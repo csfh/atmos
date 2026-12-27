@@ -35,6 +35,9 @@ type Reading struct {
 	Name   string `json:"name"`
 	State  State  `json:"state"`
 	Reason string `json:"reason,omitempty"`
+	// Lacks is the thing that isn't there, for one that is unavailable, and Mend the action that would help.
+	Lacks string `json:"lacks,omitempty"`
+	Mend  *Step  `json:"mend,omitempty"`
 	// At is when it was read, in Unix milliseconds.
 	At     int64  `json:"at,omitempty"`
 	Values Values `json:"values,omitzero"`
@@ -481,7 +484,7 @@ func (e *Engine) finish(s *slot, at time.Time, o outcome, idle bool) {
 		return
 	}
 	s.last = after(s.last, at, o)
-	var missing absent
+	var missing *absent
 	gone := errors.As(o.err, &missing)
 	if o.err == nil || gone {
 		s.failed = 0
@@ -509,7 +512,10 @@ func after(last Reading, at time.Time, o outcome) Reading {
 		return Reading{Name: last.Name, State: OK, At: at.UnixMilli(), Values: maps.Clone(o.values), Rows: o.rows, Options: o.options}
 	}
 	next := last
-	next.State, next.Reason = stateOf(o.err), Why(o.err)
+	next.State, next.Reason, next.Lacks, next.Mend = stateOf(o.err), Why(o.err), "", nil
+	if missing := (*absent)(nil); errors.As(o.err, &missing) {
+		next.Lacks, next.Mend = missing.lacks, missing.mend
+	}
 	if last.At != 0 {
 		next.State = Stale
 	}

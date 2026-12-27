@@ -42,7 +42,7 @@ func cards(h *Host) ([]card, error) {
 		out = append(out, card{dir: dir, name: cardName(h, dir, name)})
 	}
 	if len(out) == 0 {
-		return nil, Absent("no graphics card")
+		return nil, Lacks("graphics card")
 	}
 	return out, nil
 }

@@ -9,7 +9,7 @@ pub use actions::{action_waits_for, instead, starts};
 use crate::hub::Hub;
 use crate::metrics::{Metric, State};
 use crate::state::AppState;
-use absent::{for_touchpads, has_no};
+use absent::for_touchpads;
 
 /// What to do first, for a setting that has no effect as others are now.
 pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
@@ -50,6 +50,8 @@ pub fn waits_for(s: &AppState, metric: Metric) -> Option<&'static str> {
 pub fn told_with(metric: Metric) -> &'static [Metric] {
     match metric {
         Metric::CaptureRecording => &[Metric::CaptureRecordingTime],
+        // How many threads there are says what a full load is.
+        Metric::SystemLoad => &[Metric::CpuThreads],
         Metric::AppearanceWallpaperIntros => &[Metric::WindowsAnimations],
         Metric::AppsInstalled => &[Metric::DockPinned],
         // The same in one word, for the diagnostic report.
@@ -162,7 +164,7 @@ fn unheard(s: &AppState) -> Option<&'static str> {
     if !matches!(s.metrics.text(Metric::CaptureRecordingSound), Some("microphone" | "both")) {
         return None;
     }
-    if has_no(s, Metric::AudioMicrophoneMuted, "microphone") {
+    if s.metrics.get(Metric::AudioMicrophoneMuted).lacks.as_deref() == Some("microphone") {
         return Some("No microphone is connected.");
     }
     if s.metrics.flag(Metric::AudioMicrophoneMuted) == Some(true) {
@@ -198,15 +200,5 @@ pub fn rests(s: &AppState, metric: Metric) -> Option<&'static str> {
         Metric::AudioMicrophoneVolume if on(Metric::AudioMicrophoneMuted) => Some("Muted."),
         // These the page tells.
         _ => moot(s, metric).map(|_| ""),
-    }
-}
-
-/// Why this machine can't suspend or hibernate, by what atmosd says of the one or the other.
-fn sleepless(s: &AppState, metric: Metric) -> &'static str {
-    match s.metrics.get(metric).reason.as_deref() {
-        Some("hibernation is not set up") => "Set up hibernation first.",
-        Some("the kernel doesn't allow hibernation") => "The kernel doesn't allow this.",
-        Some("this machine can't sleep") => "This machine can't sleep.",
-        _ => "Omarchy has turned sleep off on this machine.",
     }
 }

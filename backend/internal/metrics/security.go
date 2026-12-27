@@ -61,7 +61,7 @@ func init() {
 		Name: "security.fingerprint", On: Every(time.Minute), Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
 			if _, err := h.Command("omarchy-hw-fingerprint"); err != nil {
-				return "", Absent("no fingerprint reader")
+				return "", Lacks("fingerprint reader")
 			}
 			return pamState(h, "pam_fprintd")
 		},

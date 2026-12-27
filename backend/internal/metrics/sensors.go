@@ -82,7 +82,7 @@ func sensorLimits(h *Host) (map[string]float64, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, Absent("no temperature sensor says how hot it may get")
+		return nil, Lacks("temperature sensor says how hot it may get")
 	}
 	return out, nil
 }

@@ -176,7 +176,7 @@ func filmControls(h *Host) ([]control, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, Absent("no display")
+		return nil, Lacks("display")
 	}
 	return out, nil
 }

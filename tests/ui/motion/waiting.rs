@@ -15,7 +15,7 @@ fn what_is_missing_is_known_the_next_time() {
     rt.update(|s, _| s.metrics.put(Metric::BatteryCharge, none));
     settle(&mut rt);
     let memory = rt.state.memory.clone();
-    assert_eq!(memory.missing.get("battery.charge").map(String::as_str), Some("no battery"));
+    assert_eq!(memory.missing.get("battery.charge").map(|why| why.reason.as_str()), Some("no battery"));
 
     let next = remembering(memory);
     let mut rt = app(AppState { active_hub: Hub::Power, ..next }, (1040.0, 900.0));

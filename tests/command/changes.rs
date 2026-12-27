@@ -24,6 +24,12 @@ fn the_command_line_does_what_the_window_does() {
     assert!(has(&all, "audio.output see `atmos list audio.output`") && !atmos("list audio.output").contains("see `"));
     assert!(refused("list nothing.like").contains("nothing.like"));
 
+    // What was recorded of a reading. Not all is.
+    let past = atmos("history cpu.usage 1");
+    assert!(past == "Nothing was recorded in that time.\n" || past.starts_with("cpu.usage\t"), "{past}");
+    assert!(refused("history cpu.usage soon").contains("a number"));
+    assert!(refused("history no.such").contains("no.such") && refused("history accounts.user").contains("no history"));
+
     // Settings, and what they can't be.
     assert_eq!(atmos("log"), "Nothing was changed yet.\n");
     let was = atmos("get idle.lock");

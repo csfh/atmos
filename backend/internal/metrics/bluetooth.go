@@ -183,7 +183,7 @@ func bluetoothPowered(h *Host) (bool, error) {
 		}
 	}
 	if !found {
-		return false, Absent("no Bluetooth adapter")
+		return false, Lacks("Bluetooth adapter")
 	}
 	return on, nil
 }

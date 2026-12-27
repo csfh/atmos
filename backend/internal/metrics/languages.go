@@ -65,16 +65,16 @@ func formats(h *Host) ([]Option, error) {
 		if len(f) < 2 {
 			continue
 		}
-		option := opt(f[0], f[1])
+		option, own := opt(f[0], f[1]), ""
 		if name := known[f[0]].EnglishName; name != "" {
-			option.Label, option.Also = name, f[1]
+			option.Label, own = name, f[1]
 		}
 		if len(f) > 2 {
 			option.About = f[2]
 		}
 		// A region is called by its locale, such as "en-US".
 		country := countryOf(cmp.Or(known[f[0]].Locale, strings.ReplaceAll(f[0], "-", "_")))
-		option.Also = foundBy(option.Also, places[country], countryAlso[country])
+		option.Also = foundBy(own, places[country], countryAlso[country])
 		options = append(options, option)
 	}
 	return options, err

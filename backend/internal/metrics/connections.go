@@ -143,7 +143,7 @@ func linkSpeed(h *Host) (string, error) {
 		}
 		return text, nil
 	}
-	return "", Absent("no network cable")
+	return "", Lacks("network cable")
 }
 
 func wired(v float64) string {

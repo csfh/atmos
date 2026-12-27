@@ -14,10 +14,10 @@ pub mod wire;
 
 use serde::de::DeserializeOwned;
 
-pub use call::Call;
+pub use call::{Call, Step};
 pub use generated::*;
 pub use history::{Chart, History};
-pub use reading::{Offered, Reading, State};
+pub use reading::{Absence, Offered, Reading, State};
 pub use unit::{since, size, span, storage, whole};
 pub use value::Value;
 

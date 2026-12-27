@@ -201,7 +201,7 @@ func (h *Host) Collect(on bool) error {
 func (h *Host) fixture(s Service) (Objects, error) {
 	data, err := os.ReadFile(filepath.Join("/", h.root, "dbus", string(s)+".json"))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, Absent(s.called() + " is not running")
+		return nil, s.stopped()
 	}
 	if err != nil {
 		return nil, err
@@ -212,11 +212,20 @@ func (h *Host) fixture(s Service) (Objects, error) {
 
 // Absent is the error for something this machine doesn't have. It is reported as unavailable,
 // not as a failure.
-func Absent(what string) error { return absent(what) }
+func Absent(why string) error { return &absent{why: why} }
 
-type absent string
+// Lacks is Absent for a thing by its name, such as "battery", for who has to know what it is that isn't there.
+func Lacks(thing string) error { return &absent{why: "no " + thing, lacks: thing} }
 
-func (a absent) Error() string { return string(a) }
+// Mendable is Absent for a thing that isn't ready, with what makes it so.
+func Mendable(thing, why string, by *Step) error { return &absent{why, thing, by} }
+
+type absent struct {
+	why, lacks string
+	mend       *Step
+}
+
+func (a *absent) Error() string { return a.why }
 
 // Fresh is the same machine a moment later: what was asked before is asked again.
 func (h *Host) Fresh() *Host {

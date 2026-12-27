@@ -141,7 +141,7 @@ func displayControls(h *Host) ([]control, error) {
 	asked.Wait()
 	out := slices.Concat(found...)
 	if len(out) == 0 {
-		return nil, Absent("no display that takes settings from the machine")
+		return nil, Lacks("display that takes settings from the machine")
 	}
 	return out, nil
 }

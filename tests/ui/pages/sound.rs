@@ -1,7 +1,7 @@
 //! Sound and recordings.
 
 use crate::{app, asked, machine, plain, press, rect_of, settle, single, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Absence, Metric, State, Value};
 use atmos::{AppState, Hub};
 use rune::Runtime;
 use serde_json::json;
@@ -52,13 +52,12 @@ fn a_muted_microphone_is_told_before_recording() {
 fn missing_sound_devices_are_told_once() {
     let without = |hub: Hub, width: f32| {
         let mut s = machine(hub);
-        let none = |why: &str| Reading { state: State::Unavailable, reason: Some(why.into()), ..Reading::default() };
         let of_microphone = [Metric::AudioInput, Metric::AudioMicrophoneVolume, Metric::AudioMicrophoneMuted];
         for metric in of_microphone.into_iter().chain([Metric::AudioMicrophoneUse]) {
-            s.metrics.put(metric, none("no microphone"));
+            s.metrics.put(metric, Absence::of("microphone").into());
         }
         for metric in [Metric::AudioOutput, Metric::AudioVolume, Metric::AudioMuted] {
-            s.metrics.put(metric, none("no speakers or headphones"));
+            s.metrics.put(metric, Absence::of("speakers or headphones").into());
         }
         s.metrics.put(Metric::CaptureRecordingSound, single(State::Ok, Value::Text("both".into())));
         app(s, (width, 1400.0))

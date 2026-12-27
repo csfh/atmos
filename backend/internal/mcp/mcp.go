@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 )
 
 const newest = "2025-06-18"
@@ -155,6 +156,21 @@ func changes(args given, ask Ask) (any, error) {
 		most = int(v)
 	}
 	return map[string]any{"changes": rows[:min(most, len(rows))]}, nil
+}
+
+// history is how a reading went, up to now.
+func history(args given, ask Ask) (any, error) {
+	number := func(name string, usual float64) float64 {
+		if v, ok := args[name].(float64); ok && v > 0 {
+			return v
+		}
+		return usual
+	}
+	now := time.Now()
+	since := now.Add(-time.Duration(number("hours", 24) * float64(time.Hour)))
+	return ask("metrics.history", map[string]any{
+		"names": []any{args.text("name")}, "since": since.UnixMilli(), "until": now.UnixMilli(), "points": max(1, int(number("points", 24))),
+	})
 }
 
 // asks is a tool that is one request to atmosd, with what the tool is given under the names that atmosd has for that.

@@ -6,7 +6,7 @@ use serde_json::{Value as Json, json};
 use super::{
     app, asked, machine, plain, press, problem, reading, rect_of, settle, single, spoken, texts, unread, write,
 };
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Absence, Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
 /// Before anything was read no page may show a value.
@@ -324,20 +324,21 @@ fn what_is_not_there_is_said_plainly() {
         (Hub::Network, Metric::NetworkWifi, "network.wifi_scan button", "Wi-Fi", "NetworkManager"),
     ];
     for (hub, radio, scan, name, service) in cases {
-        let shown = |reason: &str| {
+        let shown = |reading: Reading| {
             let mut s = machine(hub);
-            s.metrics.put(radio, gone(reason));
+            s.metrics.put(radio, reading);
             let rt = app(s, (1040.0, 2000.0));
             let ready = rt.elements().into_iter().find(|e| e.path.ends_with(scan)).unwrap().focusable;
             let needs = |what: &str| texts(&rt).iter().any(|t| plain(t) == format!("Needs {what}."));
             (ready, needs(&format!("a {name} adapter")) || needs(&format!("{service} to be running")))
         };
-        assert_eq!(shown(&format!("no {name} adapter")), (false, true), "{hub:?}");
-        assert_eq!(shown(&format!("{service} is not running")), (false, true), "{hub:?}");
+        assert_eq!(shown(Absence::of(&format!("{name} adapter")).into()), (false, true), "{hub:?}");
+        let stopped = Absence { reason: format!("{service} is not running"), lacks: Some(service.into()), mend: None };
+        assert_eq!(shown(stopped.into()), (false, true), "{hub:?}");
         // That says nothing of the radio.
-        assert_eq!(shown("the Atmos service is not running"), (true, false), "{hub:?}");
+        assert_eq!(shown(gone("the Atmos service is not running")), (true, false), "{hub:?}");
         // It could be there.
-        assert_eq!(shown("a-tool is not installed"), (true, false), "{hub:?}");
+        assert_eq!(shown(gone("a-tool is not installed")), (true, false), "{hub:?}");
     }
 }
 
@@ -371,19 +372,20 @@ fn a_service_that_does_not_run_can_be_started_where_it_is_missed() {
     ];
     for (hub, metrics, key, service, unit) in cases {
         for width in [480.0, 1040.0] {
-            let shown = |reason: String| {
+            let shown = |why: &str, mend: Json| {
+                let gone = json!({"state": "unavailable", "reason": format!("{service} is {why}"), "lacks": service, "mend": mend});
+                let gone: Reading = serde_json::from_value(gone).unwrap();
                 let mut s = machine(hub);
                 for metric in metrics {
-                    let gone = Reading { reason: Some(reason.clone()), ..reading(State::Unavailable, []) };
-                    s.metrics.put(*metric, gone);
+                    s.metrics.put(*metric, gone.clone());
                 }
                 app(s, (width, 1600.0))
             };
             let button = format!("{key} start");
             let has = |rt: &Runtime<AppState>| rt.elements().iter().filter(|e| e.path.ends_with(&button)).count();
-            assert_eq!(has(&shown(format!("{service} is not installed"))), 0, "{unit}");
+            assert_eq!(has(&shown("not installed", Json::Null)), 0, "{unit}");
 
-            let mut rt = shown(format!("{service} is not running"));
+            let mut rt = shown("not running", json!({"name": "services.start", "with": {"name": unit, "user": false}}));
             assert_eq!(has(&rt), 1, "{unit}");
             press(&mut rt, &button);
             let call = asked(&mut rt).to_string();

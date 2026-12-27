@@ -374,7 +374,7 @@ func Code(err error) string {
 }
 
 func stateOf(err error) State {
-	var missing absent
+	var missing *absent
 	switch {
 	case errors.Is(err, fs.ErrNotExist), errors.As(err, &missing):
 		return Unavailable

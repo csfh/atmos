@@ -23,7 +23,7 @@ func init() {
 		Read: func(h *Host) (string, error) {
 			all := cameras(h)
 			if len(all) == 0 {
-				return "", Absent("no webcam")
+				return "", Lacks("webcam")
 			}
 			names := make([]string, len(all))
 			for i, c := range all {
@@ -133,7 +133,7 @@ func lensesOf(out string) map[string]found {
 func cameraControls(h *Host) ([]control, error) {
 	all := cameras(h)
 	if len(all) == 0 {
-		return nil, Absent("no webcam")
+		return nil, Lacks("webcam")
 	}
 	if !h.Has("v4l2-ctl") {
 		return nil, Absent("v4l2-ctl, from the package v4l-utils, is not installed")

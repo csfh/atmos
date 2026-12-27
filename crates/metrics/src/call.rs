@@ -1,5 +1,8 @@
 //! An action with its arguments.
 
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use super::Action;
@@ -9,6 +12,23 @@ impl Action {
     /// id of the control, and what to set it to.
     pub fn sets_a_control(self) -> bool {
         matches!(self.takes(), [("id", ..), ("to", ..)])
+    }
+}
+
+/// An action that atmosd proposes, with its arguments.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Step {
+    pub name: String,
+    #[serde(default)]
+    pub with: BTreeMap<String, Json>,
+}
+
+impl Step {
+    /// How it is asked for. A later atmosd may know actions that this program doesn't.
+    pub fn call(&self) -> Option<Call> {
+        let action = Action::from_name(&self.name)?;
+        let given = |(name, ..): &(&'static str, _, _)| Some((*name, self.with.get(*name)?.clone()));
+        Some(Call { action, args: action.takes().iter().filter_map(given).collect() })
     }
 }
 

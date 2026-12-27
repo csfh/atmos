@@ -26,14 +26,14 @@ func init() {
 	Register(Timeseries{Name: "memory.swap_used", Unit: Bytes, Every: polled, Keep: LatestOnly(), Read: One(func(h *Host) (float64, error) {
 		used, total, err := memory(h, "SwapTotal", "SwapFree")
 		if err == nil && total == 0 {
-			err = Absent("no swap")
+			err = Lacks("swap")
 		}
 		return used, err
 	})})
 	Register(Fact{Name: "memory.swap_total", Read: func(h *Host) (string, error) {
 		_, total, err := memory(h, "SwapTotal", "SwapFree")
 		if err == nil && total == 0 {
-			err = Absent("no swap")
+			err = Lacks("swap")
 		}
 		return size(total), err
 	}})

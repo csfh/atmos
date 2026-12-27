@@ -2,6 +2,8 @@ package metric
 
 import (
 	"bufio"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"reflect"
@@ -202,5 +204,29 @@ func TestAServiceIsToldByWhatItIsFor(t *testing.T) {
 	}
 	if err := ask("org.freedesktop.UPower"); err == nil || err.Error() != "the battery service did not answer" {
 		t.Errorf("one that hangs: %v", err)
+	}
+}
+
+// What isn't there has a name for programs, and what would help, besides the reason that people read.
+func TestAReadingSaysWhatWouldMendIt(t *testing.T) {
+	start := Back("services.start", Args{"name": "bluetooth.service", "user": false})
+	for _, c := range []struct {
+		err   error
+		lacks string
+		mend  *Step
+	}{
+		{Lacks("battery"), "battery", nil},
+		{Absent("this machine can't sleep"), "", nil},
+		{fmt.Errorf("the radio: %w", Service("org.bluez").stopped()), "the Bluetooth service", start},
+		{Service("org.example.Unknown").stopped(), "", nil},
+		{errors.New("it broke"), "", nil},
+	} {
+		got := after(Reading{Name: "a.b", Lacks: "what was missing before", Mend: start}, time.Now(), outcome{err: c.err})
+		if got.Lacks != c.lacks || !reflect.DeepEqual(got.Mend, c.mend) || got.Reason != c.err.Error() {
+			t.Errorf("%v: lacks %q, mend %v, %q", c.err, got.Lacks, got.Mend, got.Reason)
+		}
+	}
+	if ok := after(Reading{Lacks: "battery", Mend: start}, time.Now(), outcome{}); ok.Lacks != "" || ok.Mend != nil {
+		t.Errorf("what is there lacks %q", ok.Lacks)
 	}
 }

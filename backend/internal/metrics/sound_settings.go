@@ -160,7 +160,7 @@ func soundCards(h *Host) ([]control, error) {
 	}
 	slices.SortStableFunc(out, func(a, b control) int { return cmp.Compare(a.title, b.title) })
 	if len(out) == 0 {
-		return nil, Absent("no sound card")
+		return nil, Lacks("sound card")
 	}
 	return out, nil
 }

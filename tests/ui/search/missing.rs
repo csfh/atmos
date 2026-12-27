@@ -1,7 +1,7 @@
 //! Searching for what is not there.
 
 use crate::{announced, app, key, machine, press, reading, rect_of, settle, single, spoken, texts, write};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Absence, Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, Runtime};
 use serde_json::json;
@@ -102,8 +102,10 @@ fn a_search_tells_what_is_missing() {
     // Their pages weren't open yet.
     s.metrics.put(Metric::BatteryChargeLimit, Reading::default());
     s.metrics.put(Metric::AudioVolume, Reading::default());
-    s.memory.missing.insert("battery.charge_limit".into(), "no battery".into());
-    s.memory.missing.insert("audio.volume".into(), "pactl is not installed".into());
+    s.memory.missing.insert("battery.charge_limit".into(), Absence::of("battery"));
+    s.memory
+        .missing
+        .insert("audio.volume".into(), Absence { reason: "pactl is not installed".into(), ..Absence::default() });
     let mut rt = app(s, (1040.0, 900.0));
     rt.on_key = Some(atmos::ui::on_key);
     let below = |rt: &mut Runtime<AppState>, query: &str, key: &str| {
@@ -140,7 +142,7 @@ fn a_search_tells_what_is_missing() {
     // Without a touchpad there is no swiping on it, on whichever page that was told.
     rt.state.search.query.clear();
     rt.state.metrics.put(Metric::InputDevices, Reading::default());
-    rt.state.memory.missing.insert("input.tap_to_click".into(), "no touchpad".into());
+    rt.state.memory.missing.insert("input.tap_to_click".into(), Absence::of("touchpad"));
     assert_eq!(below(&mut rt, "swipe", "workspaces.swipe").0, "No touchpad");
     // The search reads the devices, and not that setting.
     let mouse = json!({"state": "ok", "at": 1, "rows": [{"id": "a", "name": "A", "kind": "Mouse"}]});

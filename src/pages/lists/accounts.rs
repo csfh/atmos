@@ -1,18 +1,17 @@
 //! What the account of the user may do.
 
-use crate::metrics::Metric;
+use crate::metrics::{AccountsGroupsRow, Metric};
 use crate::pages::Entry;
 use crate::state::AppState;
 
 /// The groups of the account, each with what it allows, as their names alone say little.
 pub fn groups(s: &AppState) -> Vec<Entry> {
     let own = s.metrics.text(Metric::AccountsUser);
-    let all = s.metrics.text(Metric::AccountsGroups).unwrap_or_default();
     let entry = |name: &str| {
         let about = if own == Some(name) { "Your own group, for the files you create." } else { allows(name) };
         Entry::new(name, name).detail(about)
     };
-    all.split(", ").filter(|name| !name.is_empty()).map(entry).collect()
+    s.metrics.table::<AccountsGroupsRow>().iter().map(|group| entry(&group.name)).collect()
 }
 
 /// What Arch Linux and its packages let the members of a group do.

@@ -44,7 +44,7 @@ func init() {
 		Name: "capture.recording_webcam", Options: []string{"none", "small", "medium", "large"}, On: Every(polled), Keep: NoHistory,
 		Read: func(h *Host) (string, error) {
 			if !hasWebcam(h) {
-				return "", Absent("no webcam")
+				return "", Lacks("webcam")
 			}
 			return recordingWebcam(h)
 		},

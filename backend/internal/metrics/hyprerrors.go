@@ -22,8 +22,8 @@ var (
 	fromFile = regexp.MustCompile(` from file '(/[^']+)'`)
 )
 
-// problem is one mistake: where it is, for people to read, in which file if Hyprland says so, and what it is.
-type problem struct{ name, file, reason string }
+// problem is one mistake: where it is, for people to read, in which file and line if Hyprland says so, and what it is.
+type problem struct{ name, file, line, reason string }
 
 // problemOf is what a line tells. Hyprland cuts off the start of a long path, which is found again among these files.
 func problemOf(h *Host, line string, files []string) problem {
@@ -34,29 +34,28 @@ func problemOf(h *Host, line string, files []string) problem {
 	if place == nil {
 		return problem{reason: line}
 	}
-	p := problem{file: place[1], reason: strings.TrimSuffix(place[3], ":")}
+	p := problem{file: place[1], line: place[2], reason: strings.TrimSuffix(place[3], ":")}
 	if rest, cut := strings.CutPrefix(p.file, "..."); cut {
 		if at := slices.IndexFunc(files, func(file string) bool { return strings.HasSuffix(file, rest) }); at >= 0 {
 			p.file = files[at]
 		}
 	}
 	p.name = strings.TrimPrefix(p.file, h.Home(hyprFolder)+"/")
-	if place[2] != "" {
-		p.name += ":" + place[2]
+	if p.line != "" {
+		p.name += ":" + p.line
 	}
 	return p
 }
 
 // title is where it is, for people. Those that name no file are numbered.
 func (p problem) title() string {
-	file, line, placed := cutLast(p.name, ":")
 	switch {
 	case p.file == "" && p.name == "1":
 		return "Hyprland's configuration"
 	case p.file == "":
 		return "Hyprland's configuration (" + p.name + ")"
-	case placed:
-		return "Hyprland: " + file + ", line " + line
+	case p.line != "":
+		return "Hyprland: " + strings.TrimSuffix(p.name, ":"+p.line) + ", line " + p.line
 	}
 	return "Hyprland: " + p.name
 }

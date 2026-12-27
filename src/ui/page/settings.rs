@@ -5,7 +5,7 @@ use rune::{El, el, row};
 
 use super::buttons::{press, shows};
 use super::sections::avatar;
-use crate::metrics::{Kind, Metric, Offered, Reading, State, Value, Work};
+use crate::metrics::{Absence, Kind, Metric, Offered, Reading, State, Value, Work};
 use crate::pages::{self, Button, Count, Does, Item, Run, While};
 use crate::phrases::{raised, sentence};
 use crate::state::{AppState, Lever, safe};
@@ -121,10 +121,10 @@ pub(super) fn reading(u: &Ui, metric: Metric, label: &str, hint: &str, runs: &'s
 }
 
 /// A setting whose service isn't running, with what starts that.
-pub(super) fn stopped_row(u: &Ui, key: &str, label: &str, reason: &str) -> Option<El> {
-    let button = pages::starts(reason)?;
+pub(super) fn stopped_row(u: &Ui, key: &str, label: &str, why: &Absence) -> Option<El> {
+    let button = pages::starts(why.mend.as_ref())?;
     let progress = Progress::of(u, [button.key()]);
-    let hint = format!("{} Asks for your password.", sentence(&raised(reason)));
+    let hint = format!("{} Asks for your password.", sentence(&raised(&why.reason)));
     let control = press(u, &format!("{key} start"), label, &button, Weight::Plain).description(progress.about(&hint));
     Some(setting_row(u.p, key, label, &hint, &progress, control))
 }
@@ -145,7 +145,7 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     }
     // Several that lack the same have one line instead. This one keeps what it is for, and its height.
     if let Some(why) = pages::lacks(s, metric) {
-        return value_row(u, key, label, hint, &pages::absent(why), false);
+        return value_row(u, key, label, hint, &pages::absent(&why.reason), false);
     }
     let remark = remark(s.metrics.get(metric));
     let Some(value) = s.metrics.value(metric) else { return without_value(u, metric, label, hint, remark) };
@@ -173,8 +173,7 @@ fn without_value(u: &Ui, metric: Metric, label: &str, hint: &str, remark: Option
             (None, _) => {}
         }
     }
-    let stopped = now.reason.as_ref().filter(|_| now.state == State::Unavailable);
-    if let Some(row) = stopped.and_then(|reason| stopped_row(u, key, label, reason)) {
+    if let Some(row) = now.absence().and_then(|why| stopped_row(u, key, label, &why)) {
         return row;
     }
     let remark = remark.unwrap_or_else(|| "The Atmos service sent no value".into());

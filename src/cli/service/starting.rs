@@ -1,4 +1,4 @@
-//! Starting atmosd for a window that is about to open. The window itself only connects.
+//! Starting atmosd for a window that is about to open. `atmos` does so beside the window, which only connects.
 
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;

@@ -1,7 +1,7 @@
 //! Power, hibernation and restarts.
 
 use crate::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts};
-use atmos::metrics::{Metric, Reading, State, Value};
+use atmos::metrics::{Absence, Metric, Reading, State, Value};
 use atmos::state::Overlay;
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -81,7 +81,7 @@ fn a_laptop_remembers_two_power_profiles() {
         s.metrics.put(Metric::BatteryCharge, known);
         s.memory.missing.clear();
         if missing {
-            s.memory.missing.insert(Metric::BatteryCharge.name().into(), "no battery".into());
+            s.memory.missing.insert(Metric::BatteryCharge.name().into(), Absence::of("battery"));
         }
         let texts = texts(&app(s, (1040.0, 2000.0)));
         let says = |words: &str| texts.iter().any(|t| plain(t) == words);
@@ -109,7 +109,7 @@ fn a_machine_that_cannot_hibernate_says_why() {
     assert!(rt.state.metrics.unsent.is_empty() && matches!(rt.state.overlay, Some(Overlay::Dialog(_))));
 
     for (reason, says) in [
-        ("the kernel doesn't allow hibernation", "The kernel doesn't allow this."),
+        ("the kernel doesn't allow hibernation", "The kernel doesn't allow hibernation."),
         ("this machine can't sleep", "This machine can't sleep."),
         ("Omarchy has turned sleep off on this machine", "Omarchy has turned sleep off on this machine."),
     ] {
@@ -144,8 +144,11 @@ fn a_machine_that_cannot_hibernate_says_why() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Power);
         let high = rect_of(&app(machine(Hub::Power), (width, 1200.0)), "/power.shut_down")[1];
-        let reason = Some("hibernation is not set up".into());
-        s.metrics.put(Metric::PowerHibernation, Reading { reason, ..reading(State::Unavailable, []) });
+        let none = json!({
+            "state": "unavailable", "reason": "hibernation is not set up", "lacks": "hibernation",
+            "mend": {"name": "power.set_up_hibernation"},
+        });
+        s.metrics.put(Metric::PowerHibernation, serde_json::from_value(none).unwrap());
         let mut rt = app(s, (width, 1200.0));
         assert!(texts(&rt).contains(&"Set up".into()));
         assert_eq!(rect_of(&rt, "/power.shut_down")[1], high, "what is below it moved at {width}");

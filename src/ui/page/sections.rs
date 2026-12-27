@@ -7,7 +7,7 @@ use super::buttons::press;
 use super::links::{link_row, wellness_row};
 use super::lists::entries;
 use super::settings::{chosen_first, counted, reading, remark, setting, stopped_row};
-use crate::metrics::{Metric, Picture, State};
+use crate::metrics::{Absence, Metric, Picture};
 use crate::pages::{self, Drawing, Item, List, Section};
 use crate::phrases::{mid_sentence, sentence};
 use crate::state::{AppState, safe};
@@ -50,7 +50,7 @@ pub(super) fn section(u: &Ui, i: usize, section: &'static Section) -> Option<El>
 }
 
 /// Settings that this machine doesn't have: their names, which they are, and why.
-type Missing = (String, Vec<Metric>, String);
+type Missing = (String, Vec<Metric>, Absence);
 
 /// What a section shows, as far as it is built.
 struct Body<'a> {
@@ -198,7 +198,7 @@ fn is_left_out(u: &Ui, item: &Item) -> bool {
 }
 
 /// The line that says what of a section this machine doesn't have.
-fn missing_row(u: &Ui, section: &Section, (labels, metrics, reason): &Missing) -> El {
+fn missing_row(u: &Ui, section: &Section, (labels, metrics, why): &Missing) -> El {
     // Who searched for one of them is led here.
     let sought = metrics.iter().map(|m| m.name()).find(|name| u.s.arrival.sought.as_deref() == Some(name));
     let key = sought.map_or(format!("missing {}", metrics[0].name()), String::from);
@@ -210,9 +210,9 @@ fn missing_row(u: &Ui, section: &Section, (labels, metrics, reason): &Missing) -
         _ => true,
     };
     let all = metrics.len() == section.items.iter().filter(other).count();
-    let line = stopped_row(u, &key, labels, reason).unwrap_or_else(|| {
-        let told = match pages::absent(reason) {
-            _ if !all => format!("{labels}: {reason}."),
+    let line = stopped_row(u, &key, labels, why).unwrap_or_else(|| {
+        let told = match pages::absent(&why.reason) {
+            _ if !all => format!("{labels}: {}.", why.reason),
             failed if failed.contains(": ") => sentence(&failed),
             // As lists say that they are empty.
             none => none,
@@ -270,18 +270,13 @@ fn missing(u: &Ui, section: &Section) -> Vec<Missing> {
         let Item::Set(metric, label, _) = item else {
             continue;
         };
-        let now = u.s.metrics.get(*metric);
-        let reason = match (pages::lacks(u.s, *metric), now.state, &now.reason) {
-            (Some(lacks), ..) => lacks,
-            (None, State::Unavailable, Some(reason)) => reason,
-            _ => continue,
-        };
-        match all.iter_mut().find(|(.., had)| had == reason) {
+        let Some(why) = pages::lacks(u.s, *metric).or_else(|| u.s.metrics.get(*metric).absence()) else { continue };
+        match all.iter_mut().find(|(.., had)| *had == why) {
             Some((labels, metrics, _)) => {
                 *labels += &format!(", {}", mid_sentence(label));
                 metrics.push(*metric);
             }
-            None => all.push((label.to_string(), vec![*metric], reason.to_string())),
+            None => all.push((label.to_string(), vec![*metric], why)),
         }
     }
     all.retain(|(_, metrics, _)| metrics.len() > 1);
@@ -296,18 +291,19 @@ fn row_of(u: &Ui, item: &Item) -> Vec<El> {
         Item::With(metric, label, hint, runs) => vec![reading(u, *metric, label, hint, runs)],
         Item::Run(run) => {
             let (button, hint) = pages::instead(u.s, run.action)
-                .unwrap_or_else(|| (run.button(), pages::action_waits_for(u.s, run.action).unwrap_or(run.hint)));
+                .map(|(button, hint)| (button, hint.into()))
+                .unwrap_or_else(|| (run.button(), pages::action_waits_for(u.s, run.action).unwrap_or(run.hint.into())));
             let progress = Progress::of(u, [button.key()]);
             let control = match run.each {
                 Some(each) => chosen_first(u, &item.key(), run, each),
                 None => press(u, &format!("{} button", item.key()), run.label, &button, Weight::Plain),
             };
-            let control = control.description(progress.about(hint));
+            let control = control.description(progress.about(&hint));
             let control = match run.count.and_then(|count| counted(u, &item.key(), count)) {
                 Some(count) => row().key("control").gap(space::S3).center_y().child(count).child(control),
                 None => control,
             };
-            vec![setting_row(u.p, &safe(&item.key()), run.label, hint, &progress, control)]
+            vec![setting_row(u.p, &safe(&item.key()), run.label, &hint, &progress, control)]
         }
         Item::List(list) => entries(u, &item.key(), list),
         Item::Link(hub) => vec![link_row(u, *hub)],

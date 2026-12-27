@@ -239,8 +239,8 @@ func screens(all []monitor) []screen {
 	return out
 }
 
-// arranged is a layout in words: "Dell left of Built-in display". One of displays that aren't there now is as it was
-// written.
+// arranged is a layout in words: "Dell left of Built-in display". If any of its displays isn't there now, nobody
+// knows how large that was, and all of the layout is as it was written.
 func arranged(all []monitor, layout string) string {
 	placed, err := standing(screens(all), strings.Fields(layout))
 	if err != nil {

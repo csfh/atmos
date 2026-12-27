@@ -25,8 +25,16 @@ var tools = []tool{
 	},
 	{
 		name: "read", reads: true, call: asks("metrics.get", map[string]string{"names": "names"}),
-		about: "Read settings, readings and tables by name.",
+		about: "Read settings, readings and tables by name. One that is unavailable has the reason, and in mend the action that would help, if there is one.",
 		needs: []string{"names"}, takes: map[string]any{"names": map[string]any{"type": "array", "items": word}},
+	},
+	{
+		name: "history", reads: true, call: history,
+		about: "How a reading went over the last hours, or which values a setting had, for those that are recorded. Each of the points is when that begins, the average, the lowest and the highest. All times are Unix milliseconds.",
+		needs: []string{"name"},
+		takes: map[string]any{
+			"name": word, "hours": about("number", "How far back, 24 if left out."), "points": about("integer", "In how many steps, 24 if left out."),
+		},
 	},
 	{
 		name: "set", call: asks("metrics.set", map[string]string{"key": "name", "value": "value"}),

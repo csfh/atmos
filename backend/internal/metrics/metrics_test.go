@@ -30,6 +30,8 @@ func machine(t *testing.T, rounds ...string) string {
 
 type expectation struct {
 	Reason  string          `json:"reason,omitempty"`
+	Lacks   string          `json:"lacks,omitempty"`
+	Mend    *metric.Step    `json:"mend,omitempty"`
 	Values  metric.Values   `json:"values,omitempty"`
 	Rows    []metric.Row    `json:"rows,omitempty"`
 	Options []metric.Option `json:"options,omitempty"`
@@ -55,7 +57,7 @@ func TestEveryMetricReadsItsFixture(t *testing.T) {
 			t.Errorf("%s: %v", m.Name, err)
 		}
 		// Through JSON, so that both sides have the same types.
-		text, _ := json.Marshal(expectation{r.Reason, r.Values, r.Rows, r.Options})
+		text, _ := json.Marshal(expectation{r.Reason, r.Lacks, r.Mend, r.Values, r.Rows, r.Options})
 		var e expectation
 		_ = json.Unmarshal(text, &e)
 		got[m.Name] = e

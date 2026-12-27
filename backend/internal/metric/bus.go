@@ -264,7 +264,7 @@ func (s Service) called() string {
 	return string(s)
 }
 
-// gone is why nobody answers for a service. The window offers to start one that isn't running.
+// gone is why nobody answers for a service.
 func (s Service) gone() error {
 	known, ok := services[s]
 	there := func(folder string) bool {
@@ -272,9 +272,18 @@ func (s Service) gone() error {
 		return err == nil
 	}
 	if ok && !slices.ContainsFunc(unitFolders, there) {
-		return Absent(known.called + " is not installed")
+		return Mendable(known.called, known.called+" is not installed", nil)
 	}
-	return Absent(s.called() + " is not running")
+	return s.stopped()
+}
+
+// stopped is that a service isn't running, and what starts it, if its unit is known.
+func (s Service) stopped() error {
+	why := s.called() + " is not running"
+	if known, ok := services[s]; ok {
+		return Mendable(known.called, why, Back("services.start", Args{"name": known.unit, "user": false}))
+	}
+	return Absent(why)
 }
 
 func (s Service) silent() error { return errors.New(s.called() + " did not answer") }

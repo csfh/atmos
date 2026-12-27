@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::hub::Hub;
-use crate::metrics::Metric;
+use crate::metrics::{Absence, Metric};
 
 /// The room a list takes: its rows, and how high they are together, without the lines between them.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -41,7 +41,7 @@ pub struct Memory {
     /// The room each list took when its page was last open, so it is kept while the list is read.
     pub lists: BTreeMap<String, Room>,
     /// What this machine didn't have, by metric, and why.
-    pub missing: BTreeMap<String, String>,
+    pub missing: BTreeMap<String, Absence>,
     /// Whether atmosd doesn't know of the last of it.
     #[serde(skip)]
     changed: bool,
@@ -95,7 +95,7 @@ impl Memory {
     }
 
     /// Remembers which of these the machine doesn't have.
-    pub fn remember_missing(&mut self, read: impl Iterator<Item = (Metric, Option<String>)>) {
+    pub fn remember_missing(&mut self, read: impl Iterator<Item = (Metric, Option<Absence>)>) {
         for (metric, missing) in read {
             let had = match &missing {
                 Some(why) => self.missing.insert(metric.name().into(), why.clone()),
@@ -124,12 +124,12 @@ mod tests {
         last.remember_text_size(14.0);
         last.remember_colors(vec![("accent".into(), "#ffffff".into())]);
         last.remember_lists([("a".into(), room(2)), ("b".into(), room(3))]);
-        last.remember_missing([(Metric::BatteryCharge, Some("no battery".into()))].into_iter());
+        last.remember_missing([(Metric::BatteryCharge, Some(Absence::of("battery")))].into_iter());
         let kept = last.news().unwrap();
         last.told();
         last.remember_text_size(14.0);
         last.remember_missing(
-            [(Metric::BatteryCharge, Some("no battery".into())), (Metric::CpuUsage, None)].into_iter(),
+            [(Metric::BatteryCharge, Some(Absence::of("battery"))), (Metric::CpuUsage, None)].into_iter(),
         );
         assert_eq!(last.news(), None, "nothing is new");
         assert_eq!(Memory::read(&kept), last);

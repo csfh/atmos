@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"cmp"
-	"slices"
 	"strings"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
@@ -108,7 +107,15 @@ func countryOf(locale string) string {
 	return country
 }
 
-// foundBy puts together the other names that a search finds an option by.
-func foundBy(names ...string) string {
-	return strings.Join(slices.DeleteFunc(names, func(name string) bool { return name == "" }), ", ")
+// foundBy puts together the other names that a search finds an option by. The tables here have several in one text.
+func foundBy(names ...string) []string {
+	var all []string
+	for _, some := range names {
+		for name := range strings.SplitSeq(some, ", ") {
+			if name != "" {
+				all = append(all, name)
+			}
+		}
+	}
+	return all
 }

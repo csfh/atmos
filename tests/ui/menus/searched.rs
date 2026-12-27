@@ -374,7 +374,10 @@ fn a_menu_tells_by_which_name_an_option_was_found() {
     let mut s = machine(Hub::System);
     let mut zones = s.metrics.get(Metric::SystemTimezone).clone();
     let mut all: Vec<_> = (0..40).map(|i| Offered::new(format!("Zone/{i}"), format!("Zone {i}"))).collect();
-    let zone = |name: &str, also: &str| Offered { also: also.into(), ..Offered::new(name, name) };
+    let zone = |name: &str, also: &str| Offered {
+        also: also.split(", ").map(Into::into).collect(),
+        ..Offered::new(name, name)
+    };
     all.push(zone("Kolkata, India", "Asia/Kolkata, Mumbai, Delhi"));
     all.push(zone("A zone with a name as long as the menu that it is in, so that nothing else fits", "Mumbai"));
     zones.options = all;

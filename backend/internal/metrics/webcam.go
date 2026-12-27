@@ -44,7 +44,7 @@ func timesOpen(h *Host, devices []string) (open, counted bool) {
 func usesWebcam(h *Host) (string, error) {
 	devices := webcams(h)
 	if len(devices) == 0 {
-		return "", Absent("no webcam")
+		return "", Lacks("webcam")
 	}
 	open, counted := timesOpen(h, devices)
 	if counted && !open {

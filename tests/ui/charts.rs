@@ -69,7 +69,7 @@ fn load_is_measured_by_the_threads() {
         assert_eq!(remark(&rt, "chart cpu.usage"), None);
         // Nothing moves for a machine that doesn't say how many it has.
         let place = rect_of(&rt, "/chart system.load");
-        rt.state.metrics.put(Metric::HardwareThreads, Reading::default());
+        rt.state.metrics.put(Metric::CpuThreads, Reading::default());
         rt.invalidate();
         settle(&mut rt);
         assert_eq!((remark(&rt, "chart system.load"), rect_of(&rt, "/chart system.load")), (None, place));

@@ -182,8 +182,8 @@ fn measure(s: &mut AppState) {
     let read = pages::metrics(s.active_hub).into_iter().filter_map(|metric| {
         let now = s.metrics.get(metric);
         match now.state {
-            State::Ok => Some((metric, pages::lacks(s, metric).map(Into::into))),
-            State::Unavailable => Some((metric, now.reason.clone())),
+            State::Ok => Some((metric, pages::lacks(s, metric))),
+            State::Unavailable => Some((metric, now.absence())),
             _ => None,
         }
     });

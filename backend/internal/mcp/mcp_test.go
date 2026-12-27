@@ -129,3 +129,27 @@ nonsense
 		}
 	}
 }
+
+// A history ends now, and is a day long in 24 steps unless somebody asks for another.
+func TestHistoryIsOfTheLastHours(t *testing.T) {
+	for _, c := range []struct {
+		args  given
+		hours int64
+		steps int
+	}{
+		{given{"name": "cpu.usage"}, 24, 24},
+		{given{"name": "cpu.usage", "hours": 1.0, "points": 12.0}, 1, 12},
+		{given{"name": "cpu.usage", "hours": -1.0, "points": 0.0}, 24, 24},
+	} {
+		var op string
+		var fields map[string]any
+		_, err := history(c.args, func(asked string, with map[string]any) (any, error) {
+			op, fields = asked, with
+			return nil, nil
+		})
+		span := fields["until"].(int64) - fields["since"].(int64)
+		if err != nil || op != "metrics.history" || span != c.hours*3_600_000 || fields["points"] != c.steps {
+			t.Errorf("%v asks %s %v, %v", c.args, op, fields, err)
+		}
+	}
+}

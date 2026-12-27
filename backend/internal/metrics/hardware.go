@@ -19,25 +19,17 @@ func init() {
 	Register(Fact{Name: "hardware.bios", Read: hardwareBIOS})
 	Register(Fact{Name: "hardware.processor", Read: processor})
 	Register(Fact{Name: "hardware.threads", Read: func(h *Host) (string, error) {
-		out, err := h.File("/proc/cpuinfo")
-		cores := map[string]bool{}
-		threads, socket := 0, ""
-		for l := range strings.Lines(string(out)) {
-			name, value, _ := strings.Cut(l, ":")
-			switch strings.TrimSpace(name) {
-			case "processor":
-				threads++
-			case "physical id":
-				socket = value
-			case "core id":
-				cores[socket+value] = true
-			}
-		}
-		if len(cores) == 0 {
+		cores, threads, err := processorParts(h)
+		if cores == 0 {
 			return fmt.Sprintf("%d threads", threads), err
 		}
-		return fmt.Sprintf("%d cores, %d threads", len(cores), threads), err
+		return fmt.Sprintf("%d cores, %d threads", cores, threads), err
 	}})
+	// What system.load is measured by.
+	Register(Timeseries{Name: "cpu.threads", Unit: Count, Every: time.Hour, Keep: LatestOnly(), Read: One(func(h *Host) (float64, error) {
+		_, threads, err := processorParts(h)
+		return float64(threads), err
+	})})
 	Register(Fact{Name: "hardware.mainboard", Read: func(h *Host) (string, error) {
 		name, err := fromMaker(h, "board_vendor", "board_name")
 		if err != nil {
@@ -59,7 +51,7 @@ func init() {
 		Read: func(h *Host) ([]Row, error) {
 			rows := graphics(h)
 			if len(rows) == 0 {
-				return nil, Absent("no graphics card")
+				return nil, Lacks("graphics card")
 			}
 			return rows, nil
 		},
@@ -78,6 +70,24 @@ func init() {
 	Offer(Action{Name: "drivers.update_firmware", Run: func(h *Host, _ Args) (string, error) {
 		return "Continue in the terminal window that opens.", inTerminal(h, "omarchy-update-firmware")
 	}})
+}
+
+// processorParts is how many cores all processors have together, or 0 where they don't say, and how many threads.
+func processorParts(h *Host) (cores, threads int, err error) {
+	out, err := h.File("/proc/cpuinfo")
+	all, socket := map[string]bool{}, ""
+	for l := range strings.Lines(string(out)) {
+		name, value, _ := strings.Cut(l, ":")
+		switch strings.TrimSpace(name) {
+		case "processor":
+			threads++
+		case "physical id":
+			socket = value
+		case "core id":
+			all[socket+value] = true
+		}
+	}
+	return len(all), threads, err
 }
 
 func processor(h *Host) (string, error) {

@@ -98,17 +98,18 @@ func hooks(h *Host) ([]Row, error) {
 }
 
 // hookOrder is the number at the start of a script's name, which is only for their order.
-var hookOrder = regexp.MustCompile(`^\d*-(.)`)
+var hookOrder = regexp.MustCompile(`^\d+-(.)`)
 
 // hookTitle is what to call a script, by the name of its file.
 func hookTitle(file string) string {
-	name := strings.TrimSuffix(strings.TrimSuffix(file, ".sh"), ".hook")
-	name = strings.NewReplacer("-", " ", "_", " ").Replace(hookOrder.ReplaceAllString(name, "$1"))
-	first, size := utf8.DecodeRuneInString(name)
-	if size == 0 {
-		return ""
+	name := hookOrder.ReplaceAllString(strings.TrimSuffix(strings.TrimSuffix(file, ".sh"), ".hook"), "$1")
+	words := strings.FieldsFunc(name, func(r rune) bool { return r == '-' || r == '_' || unicode.IsSpace(r) })
+	if len(words) == 0 {
+		return file
 	}
-	return string(unicode.ToUpper(first)) + name[size:]
+	first, size := utf8.DecodeRuneInString(words[0])
+	words[0] = string(unicode.ToUpper(first)) + words[0][size:]
+	return strings.Join(words, " ")
 }
 
 // hookGiven is the file of the hook that an action is about.

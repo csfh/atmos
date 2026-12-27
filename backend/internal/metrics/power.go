@@ -131,7 +131,7 @@ func hibernation(h *Host) (string, error) {
 		return "", Absent("the kernel doesn't allow hibernation")
 	}
 	if _, err := h.Command("omarchy-hibernation-available"); err != nil {
-		return "", Absent("hibernation is not set up")
+		return "", Mendable("hibernation", "hibernation is not set up", Back("power.set_up_hibernation", nil))
 	}
 	return available, nil
 }
@@ -163,7 +163,7 @@ func hibernationSpace(h *Host) (string, error) {
 
 func firmwareSettings(h *Host) (string, error) {
 	if !h.Exists("/sys/firmware/efi") {
-		return "", Absent("no UEFI firmware")
+		return "", Lacks("UEFI firmware")
 	}
 	return available, nil
 }
@@ -178,7 +178,7 @@ func batteryNumber(h *Host, field string) (float64, error) {
 	case err != nil:
 		return 0, err
 	case !there:
-		return 0, Absent("no battery")
+		return 0, Lacks("battery")
 	}
 	return Property[float64](h, upower, battery, device+field)
 }
@@ -193,7 +193,7 @@ func powerLamp(h *Host) (string, error) {
 			return name, nil
 		}
 	}
-	return "", Absent("no power light that Linux can set")
+	return "", Lacks("power light that Linux can set")
 }
 
 const lampTrigger = "chromeos-auto"

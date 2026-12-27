@@ -49,7 +49,7 @@ fn a_menu_lists_the_likeliest_first() {
 
     // Other names find it too, below what is called so.
     let zones = [("Kolkata, India", "Asia/Calcutta"), ("Calcutta, Ohio", ""), ("New York", "US/Eastern")]
-        .map(|(name, also)| Offered { also: also.into(), ..Offered::new(name, name) });
+        .map(|(name, also)| Offered { also: also.split(", ").map(Into::into).collect(), ..Offered::new(name, name) });
     for (query, want) in [
         ("calcutta", vec!["Calcutta, Ohio", "Kolkata, India"]),
         ("india asia", vec!["Kolkata, India"]),
@@ -62,7 +62,10 @@ fn a_menu_lists_the_likeliest_first() {
 
 #[test]
 fn a_menu_tells_which_other_name_was_found() {
-    let zone = |label: &str, also: &str| Offered { also: also.into(), ..Offered::new(label, label) };
+    let zone = |label: &str, also: &str| Offered {
+        also: also.split(", ").map(Into::into).collect(),
+        ..Offered::new(label, label)
+    };
     let west = zone("Los Angeles, United States", "America/Los Angeles, San Francisco, San Diego, USA, America");
     let danish = zone("Danish", "dk, Dansk, Denmark");
     for (option, query, want) in [

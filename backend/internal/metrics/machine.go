@@ -56,7 +56,7 @@ func init() {
 				return 0, Absent("only the administrator can read the settings of the boot menu")
 			}
 			if err != nil {
-				return 0, Absent("no Limine boot menu")
+				return 0, Lacks("Limine boot menu")
 			}
 			if m := menuTime.FindStringSubmatch(string(text)); m != nil {
 				if m[1] == "no" { // it waits until somebody chooses
@@ -76,7 +76,7 @@ func init() {
 		Read: func(h *Host) (float64, error) {
 			text, err := h.File(snapperOf)
 			if err != nil {
-				return 0, Absent("no snapshots of the system")
+				return 0, Lacks("snapshots of the system")
 			}
 			if m := snapshotLimit.FindStringSubmatch(string(text)); m != nil {
 				return strconv.ParseFloat(m[1], 64)
@@ -95,7 +95,7 @@ func init() {
 		const folder = "/sys/class/accel/accel0/device/"
 		name, _ := trimmed(h, folder+"vbnv")
 		if name == "" {
-			return "", Absent("no neural processor")
+			return "", Lacks("neural processor")
 		}
 		if version, _ := trimmed(h, folder+"fw_version"); version != "" {
 			name += ", firmware " + version
@@ -109,7 +109,7 @@ func init() {
 				return strings.TrimSpace(version), nil
 			}
 		}
-		return "", Absent("no embedded controller that Linux can ask")
+		return "", Lacks("embedded controller that Linux can ask")
 	}})
 	Register(Fact{Name: "security.firmware_level", Read: func(h *Host) (string, error) {
 		out, err := h.Command("busctl", "get-property", "org.freedesktop.fwupd", "/", "org.freedesktop.fwupd", "HostSecurityId")

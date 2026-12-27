@@ -10,7 +10,7 @@ use super::requests::Work;
 #[cfg(test)]
 use crate::metrics::link;
 use crate::metrics::{Action, Metric, Row};
-use atmos_metrics::{Reading, State, Value};
+use atmos_metrics::{Absence, Reading, State, Value};
 
 impl Feed {
     /// Lets a reading arrive as if atmosd had sent it.
@@ -63,12 +63,6 @@ impl Feed {
         }
     }
 
-    /// How many threads the processor has: 32 of "16 cores, 32 threads".
-    pub fn threads(&self) -> Option<u32> {
-        let all = self.text(Metric::HardwareThreads)?;
-        all.rsplit(", ").next()?.split(' ').next()?.parse().ok().filter(|n| *n > 0)
-    }
-
     pub fn text(&self, metric: Metric) -> Option<&str> {
         match self.value(metric) {
             Some(Value::Text(text)) => Some(text),
@@ -78,10 +72,9 @@ impl Feed {
 
     /// Tells why this machine didn't have some of the metrics the last time. It is taken to be so still, until
     /// they are read: their pages would make room for them, only to close it again.
-    pub fn expect(&mut self, missing: impl IntoIterator<Item = (Metric, String)>) {
-        for (metric, reason) in missing {
-            let reading = Reading { state: State::Unavailable, reason: Some(reason), ..Reading::default() };
-            self.kept.insert(metric, reading.into());
+    pub fn expect(&mut self, missing: impl IntoIterator<Item = (Metric, Absence)>) {
+        for (metric, why) in missing {
+            self.kept.insert(metric, Reading::from(why).into());
         }
     }
 
@@ -156,6 +149,8 @@ impl Feed {
         static PENDING: Reading = Reading {
             state: State::Pending,
             reason: None,
+            lacks: None,
+            mend: None,
             at: 0,
             values: BTreeMap::new(),
             rows: Vec::new(),

@@ -50,8 +50,8 @@ pub(super) fn vitals(u: &Ui) -> El {
     };
     // What it runs on, or at least by how much it is measured.
     let runs_on = shown(u, Metric::HardwareThreads);
-    let threads = runs_on.rsplit(", ").next().unwrap_or_default();
-    let load = fitting(format!("{load} · {runs_on}"), fitting(format!("{load} · {threads}"), load));
+    let threads = s.metrics.number(Metric::CpuThreads).map(|n| format!("{load} · {n} threads"));
+    let load = fitting(format!("{load} · {runs_on}"), threads.map_or(load.clone(), |threads| fitting(threads, load)));
     let share = s.metrics.number(Metric::MemoryUsage).unwrap_or(0.0) / 100.0;
     // Its share is right above it.
     let total = format!("of {}", shown(u, Metric::MemoryTotal));

@@ -199,7 +199,9 @@ fn every_group_is_told() {
     for width in [1040.0, 560.0] {
         let mut s = machine(Hub::Accounts);
         s.metrics.put(Metric::AccountsUser, single(State::Ok, Value::Text("someone".into())));
-        s.metrics.put(Metric::AccountsGroups, single(State::Ok, Value::Text("someone, wheel, docker, club".into())));
+        let groups = ["someone", "wheel", "docker", "club"].map(|name| json!({"name": name}));
+        let groups = json!({"state": "ok", "at": 1, "rows": groups});
+        s.metrics.put(Metric::AccountsGroups, serde_json::from_value(groups).unwrap());
         let all = texts(&app(s, (width, 1200.0)));
         let from = all.iter().position(|t| t == "Your groups").unwrap();
         let want = [

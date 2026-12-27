@@ -274,17 +274,7 @@ impl<'a> Line<'a> {
     /// What is typed or chosen in a dialog.
     fn typed(self, value: &Value) -> El {
         let (u, metric, label, hint, key) = (self.u, self.metric, self.label, self.hint, self.metric.name());
-        let change = Button {
-            label: "Change".into(),
-            does: Does::Edit(metric),
-            confirm: None,
-            tells: String::new(),
-            of: "",
-            title: None,
-            fields: Vec::new(),
-            asks: None,
-            danger: false,
-        };
+        let change = Button::does("Change", Does::Edit(metric));
         let said = pages::write(metric, value);
         let control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
         let button = |progress: &Progress| {

@@ -1,17 +1,15 @@
 //! The installed themes, each in its own colors.
 
 use rune::tok::space;
-use rune::{Color, El, col, el, icon, row, text};
+use rune::{Color, El, col, el, row, text};
 
-use super::choices::{choice_card, removing, returning};
+use super::choices::{beside_cards, blank_card, choice_card, choosing, no_picture, removing, returning};
 use crate::metrics::{Action, AppearanceThemesRow, Call, Metric, Value, Work};
 use crate::pages;
 use crate::state::AppState;
 use crate::theme::{Paint, Palette, radius, type_};
 use crate::ui::icons;
-use crate::ui::kit::{
-    self, CONTROL, Rest, Ui, grid, note_row, placeholder, prose, rows, segmented, sentence, skeleton, skeleton_line,
-};
+use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, segmented, sentence, skeleton};
 use crate::ui::page::remark;
 
 // Look
@@ -47,16 +45,8 @@ pub(super) fn themes(u: &Ui) -> El {
     let mut all = s.metrics.table::<AppearanceThemesRow>();
     let now = s.metrics.text(Metric::AppearanceTheme).unwrap_or_default().to_string();
     if u.reading(Metric::AppearanceThemes) || u.reading(Metric::AppearanceTheme) {
-        let blank = |i: usize| {
-            col()
-                .key(format!("theme-{i}"))
-                .padding(6.0)
-                .gap(space::S2)
-                .radius(p.corner(radius::CARD))
-                .border(p.hair, p.t.card_border)
-                .child(placeholder(p, el().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL))))
-                .child(skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0))
-        };
+        let picture = || el().key("preview").w_full().h(72.0).radius(p.corner(radius::CONTROL));
+        let blank = |i: usize| blank_card(p, format!("theme-{i}"), picture());
         // As many as the last time. Omarchy comes with more than show at first.
         let count = s.memory.lists.get(Metric::AppearanceThemes.name()).map_or(few + 1, |room| room.rows);
         let blanks = grid("themes", u.columns(3, 2), (0..few.min(count.max(1))).map(blank));
@@ -87,11 +77,10 @@ pub(super) fn themes(u: &Ui) -> El {
     let next = all.get(shown).map(|theme| format!("theme-{}", theme.slug));
     all.truncate(shown);
     // How a change went is told on the card that was picked, if it shows.
-    let attempt = s.metrics.attempt(Metric::AppearanceTheme);
-    let told = attempt.is_some_and(|(tried, _)| all.iter().any(|t| *tried == Value::Text(t.slug.clone())));
+    let told = all.iter().any(|t| choosing(u, Metric::AppearanceTheme, &t.slug).is_some());
     let keys: Vec<_> = all.iter().map(|t| pages::theme_place(&t.slug)).collect();
     let cards = all.into_iter().enumerate().map(|(i, theme)| {
-        let work = attempt.filter(|(tried, _)| **tried == Value::Text(theme.slug.clone())).map(|(_, work)| work);
+        let work = choosing(u, Metric::AppearanceTheme, &theme.slug);
         returning(theme_card(u, theme, &now, &lead, work), &keys, i)
     });
     let mut out = col().key("themes-block").w_full().gap(space::S3);
@@ -100,8 +89,7 @@ pub(super) fn themes(u: &Ui) -> El {
     }
     if chosen.is_none() {
         let said = format!("The current theme, {now}, is no longer installed.");
-        let hint = text(said).key("gone-theme").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
-        out = out.child(row().key("gone").w_full().px(space::S1).child(hint.shrink().min_w(0.0)));
+        out = out.child(beside_cards(p, "gone", text(said).key("gone-theme")));
     }
     // Arrow keys press the radios they come to. Applying a theme on the way to another is too
     // much, so these are cells, which wait for Space.
@@ -145,8 +133,7 @@ fn theme_card(u: &Ui, theme: AppearanceThemesRow, now: &str, lead: &str, work: O
         preview.fill(q.t.bg).clip_rounded(p.corner(radius::CONTROL)).child(side).child(main)
     } else {
         // It doesn't say which colors it has, so none are made up.
-        let nothing = icon(&icons::APPEARANCE, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden();
-        preview.fill(p.t.control_track).center().child(nothing)
+        preview.fill(p.t.control_track).center().child(no_picture(p, &icons::APPEARANCE))
     };
     let (slug, lead) = (theme.slug.clone(), lead.to_string());
     let (key, on) = (pages::theme_place(&theme.slug), theme.slug == now);

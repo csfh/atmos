@@ -112,18 +112,22 @@ impl Feed {
         (self.asked.len() != had, next)
     }
 
-    pub(super) fn start(&mut self, job: Job, mut body: Json) {
-        self.last_job += 1;
-        let id = link::JOBS + self.last_job;
-        body["id"] = json!(id);
-        let sent = match &self.link {
+    /// Whether it went off. A feed without a link, which only tests have, keeps it.
+    pub(super) fn send(&mut self, body: Json) -> bool {
+        match &self.link {
             Some(link) => link.send(&body),
             None => {
                 self.unsent.push(body);
                 true
             }
-        };
-        if sent {
+        }
+    }
+
+    pub(super) fn start(&mut self, job: Job, mut body: Json) {
+        self.last_job += 1;
+        let id = link::JOBS + self.last_job;
+        body["id"] = json!(id);
+        if self.send(body) {
             self.work.insert(job.key.clone(), Work::Busy);
             self.jobs.insert(id, job);
         } else {

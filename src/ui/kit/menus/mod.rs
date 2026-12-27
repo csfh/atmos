@@ -126,15 +126,26 @@ pub fn trigger_fill(p: Paint, fill: Option<Color>, open: bool) -> Color {
 }
 
 /// Whether a key opens the menu of the button that it is pressed on. Space does too, as it presses it.
-pub fn opens_menu(ev: &KeyEvent) -> bool {
+fn opens_menu(ev: &KeyEvent) -> bool {
     matches!(ev.key, Key::Enter | Key::Up | Key::Down) && ev.mods == Mods::default()
+}
+
+/// Has the arrows and Return open the menu of a button too, and not once more while they are held.
+pub fn opened_by_keys(button: El, opens: impl Fn(&mut AppState) + 'static) -> El {
+    button.on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+        let does = opens_menu(ev);
+        if does && !tx.key_repeat() {
+            opens(s);
+        }
+        does
+    })
 }
 
 /// A button without a border whose menu, called `menu`, does things or leads to pages.
 pub fn menu_trigger(u: &Ui, key: &'static str, menu: &'static str) -> El {
     let (p, open) = (u.p, u.s.shows_menu(menu));
     let opens = move |s: &mut AppState| s.overlay = Some(Overlay::Menu(menu.into()));
-    row()
+    let button = row()
         .key(key)
         .role("button")
         .expanded(open)
@@ -144,14 +155,8 @@ pub fn menu_trigger(u: &Ui, key: &'static str, menu: &'static str) -> El {
         .fill(trigger_fill(p, None, open))
         .hover(p.t.hover)
         .press(p.t.press)
-        .on_press(opens)
-        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            let by_key = opens_menu(ev);
-            if by_key && !tx.key_repeat() {
-                opens(s);
-            }
-            by_key
-        })
+        .on_press(opens);
+    opened_by_keys(button, opens)
 }
 
 /// Opens a menu below the button `trigger`, from its left or its right edge. It is closed by all that closes others.

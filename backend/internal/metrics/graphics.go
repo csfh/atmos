@@ -8,13 +8,9 @@ import (
 )
 
 func init() {
-	Register(Timeseries{Name: "gpu.usage", Unit: Percent, Every: polled, Keep: day(), Read: Each(func(h *Host) (map[string]float64, error) {
-		return eachCard(h, "gpu_busy_percent")
-	})})
-	Register(Timeseries{Name: "gpu.memory_used", Unit: Bytes, Every: polled, Keep: LatestOnly(), Read: Each(func(h *Host) (map[string]float64, error) {
-		return eachCard(h, "mem_info_vram_used")
-	})})
-	Register(Timeseries{Name: "gpu.power", Unit: Watts, Every: polled, Keep: day(), Read: Each(gpuPower)})
+	Register(Timeseries{Name: "gpu.usage", Unit: Percent, Every: polled, Keep: day(), Read: Each(eachCard(cardNumber("gpu_busy_percent")))})
+	Register(Timeseries{Name: "gpu.memory_used", Unit: Bytes, Every: polled, Keep: LatestOnly(), Read: Each(eachCard(cardNumber("mem_info_vram_used")))})
+	Register(Timeseries{Name: "gpu.power", Unit: Watts, Every: polled, Keep: day(), Read: Each(eachCard(cardPower))})
 }
 
 // address is where the card is plugged in, such as 0000:64:00.0.
@@ -64,42 +60,42 @@ func cardName(h *Host, dir, fallback string) string {
 	return fallback
 }
 
-func eachCard(h *Host, file string) (map[string]float64, error) {
-	all, err := cards(h)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]float64{}
-	for _, c := range all {
-		if v, err := firstNumber(h, c.dir+"/"+file); err == nil {
-			out[c.name] = v
+// eachCard reads something of every card that tells it.
+func eachCard(read func(*Host, card) (float64, bool)) func(*Host) (map[string]float64, error) {
+	return func(h *Host) (map[string]float64, error) {
+		all, err := cards(h)
+		if err != nil {
+			return nil, err
 		}
+		out := map[string]float64{}
+		for _, c := range all {
+			if v, ok := read(h, c); ok {
+				out[c.name] = v
+			}
+		}
+		if len(out) == 0 {
+			return nil, Absent("not reported by the graphics driver")
+		}
+		return out, nil
 	}
-	if len(out) == 0 {
-		return nil, Absent("not reported by the graphics driver")
-	}
-	return out, nil
 }
 
-func gpuPower(h *Host) (map[string]float64, error) {
-	all, err := cards(h)
-	if err != nil {
-		return nil, err
+// cardNumber is a number that the driver of a card has in a file.
+func cardNumber(file string) func(*Host, card) (float64, bool) {
+	return func(h *Host, c card) (float64, bool) {
+		v, err := firstNumber(h, c.dir+"/"+file)
+		return v, err == nil
 	}
-	out := map[string]float64{}
-	for _, c := range all {
-		monitors, _ := h.List(c.dir + "/hwmon")
-		for _, m := range monitors {
-			for _, file := range []string{"power1_average", "power1_input"} {
-				if v, err := firstNumber(h, c.dir+"/hwmon/"+m+"/"+file); err == nil {
-					out[c.name] = v / 1e6
-					break
-				}
+}
+
+func cardPower(h *Host, c card) (float64, bool) {
+	monitors, _ := h.List(c.dir + "/hwmon")
+	for _, m := range monitors {
+		for _, file := range []string{"power1_average", "power1_input"} {
+			if v, err := firstNumber(h, c.dir+"/hwmon/"+m+"/"+file); err == nil {
+				return v / 1e6, true
 			}
 		}
 	}
-	if len(out) == 0 {
-		return nil, Absent("not reported by the graphics driver")
-	}
-	return out, nil
+	return 0, false
 }

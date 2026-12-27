@@ -1,16 +1,14 @@
 //! The wallpapers of the theme, in small.
 
 use rune::tok::space;
-use rune::{El, col, el, icon, row, text};
+use rune::{El, col, el, row, text};
 
-use super::choices::{choice_card, removing, returning};
-use crate::metrics::{Action, AppearanceWallpapersRow, Call, Metric, Picture, Value};
+use super::choices::{beside_cards, blank_card, choice_card, chooses, choosing, no_picture, removing, returning};
+use crate::metrics::{Action, AppearanceWallpapersRow, Call, Metric, Picture};
 use crate::pages::WALLPAPERS;
-use crate::theme::{radius, type_};
+use crate::theme::radius;
 use crate::ui::icons;
-use crate::ui::kit::{
-    self, CONTROL, Rest, Ui, grid, note_row, placeholder, prose, rows, safe, sentence, skeleton, skeleton_line,
-};
+use crate::ui::kit::{self, CONTROL, Rest, Ui, grid, note_row, prose, rows, safe, sentence, skeleton};
 use crate::ui::page::remark;
 
 /// Puts first what was in use and would be cut off behind the others. What is in sight stays where
@@ -46,24 +44,14 @@ pub(super) fn wallpapers(u: &Ui) -> El {
     let missing = (!u.reading(METRIC) && s.metrics.value(METRIC).is_none())
         .then(|| remark(s.metrics.get(METRIC)))
         .flatten()
-        .map(|why| {
-            let why = text(sentence(&why)).key("why").font(type_::HINT).color(p.t.text_secondary).wrap_anywhere();
-            row().key("missing").w_full().px(space::S1).child(why.shrink().min_w(0.0))
-        });
+        .map(|why| beside_cards(p, "missing", text(sentence(&why)).key("why")));
     let block = move |cards: El, rest: Option<El>| {
-        let hint =
-            prose(p, "Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.")
-                .key("hint");
-        let hint = hint.font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().shrink().min_w(0.0);
-        let hint = row().key("where").w_full().px(space::S1).child(hint);
+        let about = "Includes wallpapers from the theme and your own, which are in `~/.config/omarchy/backgrounds`.";
+        let hint = beside_cards(p, "where", prose(p, about).key("hint"));
         col().key("wallpapers-block").w_full().gap(space::S3).children(missing).child(cards).children(rest).child(hint)
     };
     if u.reading(TABLE) || u.reading(METRIC) {
-        let blank = |i: usize| {
-            let name = skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0);
-            let card = col().key(format!("wallpaper-{i}")).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
-            card.border(p.hair, p.t.card_border).child(placeholder(p, screen())).child(name)
-        };
+        let blank = |i: usize| blank_card(p, format!("wallpaper-{i}"), screen());
         let count = s.memory.lists.get(TABLE.name()).map_or(3, |room| room.rows).max(1);
         let blanks = grid("wallpapers", columns, (0..WALLPAPERS.min(count)).map(blank));
         let rest = (count > WALLPAPERS).then(|| more(skeleton(p, "reading", 120.0, CONTROL)));
@@ -86,7 +74,6 @@ pub(super) fn wallpapers(u: &Ui) -> El {
         }
         in_sight(&mut all, &used);
     }
-    let attempt = s.metrics.attempt(METRIC);
     let keys: Vec<_> = all.iter().map(card_key).collect();
     let next = every.into_iter().find(|key| !keys.contains(key));
     let cards = all.into_iter().enumerate().map(|(i, w)| {
@@ -95,23 +82,15 @@ pub(super) fn wallpapers(u: &Ui) -> El {
                 screen().pixels_fit(image.pixels(), rune::SurfaceFit::Fill).border(p.hair, p.t.card_border)
             }
             Picture::Coming => screen().fill(p.t.control_track),
-            Picture::Missing => screen()
-                .fill(p.t.control_track)
-                .center()
-                .child(icon(&icons::APPEARANCE, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden()),
+            Picture::Missing => screen().fill(p.t.control_track).center().child(no_picture(p, &icons::APPEARANCE)),
         };
-        let work = attempt.filter(|(tried, _)| **tried == Value::Text(w.file.clone())).map(|(_, work)| work);
         let (key, on) = (&keys[i], w.file == now);
         let removal = Call::new(Action::AppearanceRemoveWallpaper).with("file", w.file.as_str());
-        let work = removing(u, &removal, work);
+        let work = removing(u, &removal, choosing(u, METRIC, &w.file));
         let next = if on { ", and another wallpaper is shown" } else { "" };
         let after = format!("The file is moved to the trash{next}.");
         let remove = w.own.then_some((after, removal));
-        let card = choice_card(u, key, (&w.name, remove), on, preview, work, move |s| {
-            if s.metrics.text(METRIC) != Some(&w.file) {
-                s.metrics.set(METRIC, Value::Text(w.file.clone()));
-            }
-        });
+        let card = choice_card(u, key, (&w.name, remove), on, preview, work, chooses(METRIC, w.file.clone()));
         returning(u.needs_service(key, card), &keys, i)
     });
     let cards = grid("wallpapers", columns, cards).role("grid").label("Wallpaper").focus_group();

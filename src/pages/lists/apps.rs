@@ -18,17 +18,7 @@ pub fn agents(s: &AppState) -> Vec<Entry> {
     entries(s, |r: AgentsInstalledRow| {
         let entry = Entry::new(r.id.clone(), r.name).mark(Mark::App(r.icon));
         if !r.can_connect {
-            let copy = Button {
-                label: "Copy command".into(),
-                does: Does::Copy(MCP),
-                confirm: None,
-                tells: String::new(),
-                of: "",
-                title: None,
-                fields: Vec::new(),
-                asks: None,
-                danger: false,
-            };
+            let copy = Button::does("Copy command", Does::Copy(MCP));
             let entry = entry.detail(format!("Add {MCP} to its MCP servers yourself."));
             return Entry { code: MCP.into(), ..entry }.button(copy);
         }

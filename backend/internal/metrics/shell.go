@@ -103,11 +103,7 @@ func init() {
 	}})
 	// Only the shell can clear it, which has all of it in memory and writes that over what is in its file.
 	Offer(Action{Name: "capture.show_clipboard", Run: func(h *Host, _ Args) (string, error) {
-		said, err := h.Do(Do{Name: "omarchy-shell", Args: []string{"shell", "summon", "omarchy.clipboard"}})
-		if err != nil {
-			return "", err
-		}
-		return "", summoned(said, "clipboard")
+		return "", summon(h, "omarchy.clipboard", "clipboard")
 	}})
 }
 
@@ -260,6 +256,15 @@ func setShell(h *Host, section, key string, value any) error {
 		return err
 	}
 	return h.Run("omarchy-shell", "shell", "reloadConfig")
+}
+
+// summon has the shell open one of its plugins.
+func summon(h *Host, plugin, called string) error {
+	said, err := h.Do(Do{Name: "omarchy-shell", Args: []string{"shell", "summon", plugin}})
+	if err != nil {
+		return err
+	}
+	return summoned(said, called)
 }
 
 // summoned is what the shell says after it was asked to open one of its plugins, which is no failure to it.

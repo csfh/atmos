@@ -75,11 +75,7 @@ func init() {
 	}})
 	// Omarchy shows the code of the one in use, for a phone to join it, and its password only when asked.
 	Offer(Action{Name: "network.wifi_share", Run: func(h *Host, _ Args) (string, error) {
-		said, err := h.Do(Do{Name: "omarchy-shell", Args: []string{"shell", "summon", "omarchy.wifiqr"}})
-		if err != nil {
-			return "", err
-		}
-		return "", summoned(said, "Wi-Fi QR")
+		return "", summon(h, "omarchy.wifiqr", "Wi-Fi QR")
 	}})
 	Offer(Action{Name: "network.wifi_forget", Takes: []Column{TextColumn("name")}, Changes: named(given("name")), Run: func(h *Host, a Args) (string, error) {
 		return "", h.Run("omarchy-network-wifi", "forget", "--ssid", a.Text("name"))

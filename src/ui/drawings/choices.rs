@@ -2,14 +2,51 @@
 
 use std::rc::Rc;
 
+use rune::text::Icon;
 use rune::tok::space;
-use rune::{Color, El, Side, Transition, col, row, text};
+use rune::{Color, El, Side, Transition, col, icon, row, text};
 
-use crate::metrics::{Action, Call, Work};
+use crate::metrics::{Action, Call, Metric, Value, Work};
 use crate::state::{AppState, Dialog, Step, Target};
-use crate::theme::{radius, type_};
+use crate::theme::{Paint, radius, type_};
 use crate::ui::icons;
-use crate::ui::kit::{self, Pressed, Ringed, TIP_DELAY, Ui, bare, icon_button, prose, sentence, tipped, told_whole};
+use crate::ui::kit::{
+    self, Pressed, Ringed, TIP_DELAY, Ui, bare, icon_button, placeholder, prose, sentence, skeleton_line, tipped,
+    told_whole,
+};
+
+/// A card while it isn't known yet what there is to choose. `picture` is as large as those to come.
+pub(super) fn blank_card(p: Paint, key: String, picture: El) -> El {
+    let name = skeleton_line(p, "name", type_::LABEL, 64.0).ml(space::S1).mb(2.0);
+    let card = col().key(key).padding(6.0).gap(space::S2).radius(p.corner(radius::CARD));
+    card.border(p.hair, p.t.card_border).child(placeholder(p, picture)).child(name)
+}
+
+/// What stands on a card that has no picture.
+pub(super) fn no_picture(p: Paint, glyph: &'static Icon) -> El {
+    icon(glyph, 20.0).key("nothing").color(p.t.text_secondary).a11y_hidden()
+}
+
+/// What is said over or under the cards, in line with their names.
+pub(super) fn beside_cards(p: Paint, key: &str, words: El) -> El {
+    let words = words.font(type_::HINT).color(p.t.text_secondary).wrap_anywhere().shrink().min_w(0.0);
+    row().key(key).w_full().px(space::S1).child(words)
+}
+
+/// How choosing `value` for a setting goes, if that is what was tried last.
+pub(super) fn choosing<'a>(u: &Ui<'a>, metric: Metric, value: &str) -> Option<&'a Work> {
+    let (tried, work) = u.s.metrics.attempt(metric)?;
+    matches!(tried, Value::Text(tried) if tried == value).then_some(work)
+}
+
+/// Chooses `value`, unless it is in use.
+pub(super) fn chooses(metric: Metric, value: String) -> impl Fn(&mut AppState) {
+    move |s| {
+        if s.metrics.text(metric) != Some(&value) {
+            s.metrics.set(metric, Value::Text(value.clone()));
+        }
+    }
+}
 
 /// Whoever removes the card at `i` goes on from the one beside it.
 pub(super) fn returning(card: El, keys: &[String], i: usize) -> El {

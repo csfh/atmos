@@ -1,7 +1,7 @@
 //! The menu of what was right-clicked.
 
 use rune::tok::space;
-use rune::{Align, El, KeyEvent, Side, Tx, Vec2, el};
+use rune::{Align, El, Side, Tx, Vec2, el};
 
 use super::offers::{Offer, Offered};
 use super::{PAD, POINT, WIDTH, edge, item, parts, put};
@@ -9,7 +9,7 @@ use crate::hub::Hub;
 use crate::state::{AppState, Lever, can_be_favorite};
 use crate::theme::{Paint, type_};
 use crate::ui::icons;
-use crate::ui::kit::menus::{opens_menu, trigger_fill};
+use crate::ui::kit::menus::{opened_by_keys, trigger_fill};
 use crate::ui::kit::rows::copy_hidden;
 use crate::ui::kit::surfaces::pops;
 use crate::ui::kit::tips::{TIP_DELAY, tipped};
@@ -102,15 +102,8 @@ pub fn more_button(u: &Ui, key: &str, own: &str, name: &str, offers: Vec<Offered
     let button = icon_button(u.p, own, &icons::MORE, &format!("{SAYS}: {name}"), CONTROL)
         .expanded(open)
         .fill(trigger_fill(u.p, None, open))
-        .on_press(opens)
-        .on_key(move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            let does = opens_menu(ev);
-            if does && !tx.key_repeat() {
-                by_key(s);
-            }
-            does
-        });
-    tipped(u, button, own, SAYS, (Side::Top, TIP_DELAY))
+        .on_press(opens);
+    tipped(u, opened_by_keys(button, by_key), own, SAYS, (Side::Top, TIP_DELAY))
 }
 
 /// Has a row open a menu. While that is open the row is lit, to show which one it is about.

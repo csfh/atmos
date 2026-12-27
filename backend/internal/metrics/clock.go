@@ -86,18 +86,7 @@ func weekStart(h *Host) (string, error) {
 	return strings.ToLower(time.Weekday(((day % 7) + 7) % 7).String()), nil
 }
 
-// clockOnBar is the first clock on the bar, in the order that Omarchy looks for it.
-func clockOnBar(h *Host) (placed, error) {
-	there, err := onBar(h)
-	if err != nil {
-		return placed{}, err
-	}
-	i := slices.IndexFunc(there, func(w placed) bool { return w.ID == barClock })
-	if i < 0 {
-		return placed{}, Absent("the bar has no clock")
-	}
-	return there[i], nil
-}
+func clockOnBar(h *Host) (placed, error) { return firstOnBar(h, barClock, "the bar has no clock") }
 
 // clockFormat reads how the clock on the bar tells the time.
 func clockFormat(h *Host, key string) (string, error) {

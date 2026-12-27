@@ -28,12 +28,8 @@ impl Feed {
     /// Has atmosd read again what is shown, for somebody who comes back to the window. It leaves
     /// out what it read a moment ago and what takes a lot.
     pub fn refresh(&mut self) {
-        let body = json!({"id": link::REFRESH, "op": "metrics.refresh"});
-        match &self.link {
-            // Without a connection everything is read once there is one.
-            Some(link) => _ = link.send(&body),
-            None => self.unsent.push(body),
-        }
+        // Without a connection everything is read once there is one.
+        self.send(json!({"id": link::REFRESH, "op": "metrics.refresh"}));
     }
 
     /// Why there is no atmosd, once that is known.
@@ -48,11 +44,7 @@ impl Feed {
 
     /// Has atmosd start again. One that hangs can't be asked to, and systemd does it.
     pub fn restart(&mut self) {
-        let body = json!({"id": link::REFRESH, "op": "daemon.restart"});
-        match &self.link {
-            Some(link) => _ = link.send(&body),
-            None => self.unsent.push(body),
-        }
+        self.send(json!({"id": link::REFRESH, "op": "daemon.restart"}));
         self.restarting = true;
     }
 

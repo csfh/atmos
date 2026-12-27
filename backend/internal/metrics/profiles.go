@@ -59,33 +59,11 @@ func init() {
 		Changes: func(_ *Host, a Args) (Effect, error) {
 			return Effect{Of: a.Text("name"), Undo: Back("profiles.remove", a)}, nil
 		},
-		Run: func(h *Host, a Args) (string, error) {
-			file, err := profileFile(h, a.Text("name"))
-			if err != nil {
-				return "", err
-			}
-			return "", h.Edit(file, func(had string) (string, error) {
-				if had != "" {
-					return "", fmt.Errorf("a profile called %s already exists", a.Text("name"))
-				}
-				return gather(h)
-			})
-		},
+		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a.Text("name"), true) },
 	})
 	Offer(Action{
 		Name: "profiles.update", Takes: []Column{TextColumn("name")}, Changes: named(given("name")),
-		Run: func(h *Host, a Args) (string, error) {
-			file, err := profileFile(h, a.Text("name"))
-			if err != nil {
-				return "", err
-			}
-			return "", h.Edit(file, func(had string) (string, error) {
-				if had == "" {
-					return "", fmt.Errorf("there is no profile called %s", a.Text("name"))
-				}
-				return gather(h)
-			})
-		},
+		Run: func(h *Host, a Args) (string, error) { return "", saveProfile(h, a.Text("name"), false) },
 	})
 	Offer(Action{
 		Name: "profiles.use", Takes: []Column{TextColumn("name")},
@@ -186,6 +164,23 @@ func profileFile(h *Host, name string) (string, error) {
 		return "", errors.New("a name can have up to 40 letters, digits, spaces, and dashes")
 	}
 	return h.Home(profileFolder + "/" + name + ".json"), nil
+}
+
+// saveProfile puts the settings as they are now in a new profile, or in one that is there.
+func saveProfile(h *Host, name string, anew bool) error {
+	file, err := profileFile(h, name)
+	if err != nil {
+		return err
+	}
+	return h.Edit(file, func(had string) (string, error) {
+		switch {
+		case anew && had != "":
+			return "", fmt.Errorf("a profile called %s already exists", name)
+		case !anew && had == "":
+			return "", fmt.Errorf("there is no profile called %s", name)
+		}
+		return gather(h)
+	})
 }
 
 // gather is how the settings are now, as JSON. What can't be read isn't in it.

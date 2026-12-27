@@ -69,15 +69,7 @@ func init() {
 var weatherUnits = []string{"automatic", "metric", "imperial"}
 
 func weatherOnBar(h *Host) (placed, error) {
-	there, err := onBar(h)
-	if err != nil {
-		return placed{}, err
-	}
-	i := slices.IndexFunc(there, func(w placed) bool { return w.ID == barWeather })
-	if i < 0 {
-		return placed{}, Absent("the weather isn't on the bar")
-	}
-	return there[i], nil
+	return firstOnBar(h, barWeather, "the weather isn't on the bar")
 }
 
 // weatherLocation is the place that somebody chose, or "".

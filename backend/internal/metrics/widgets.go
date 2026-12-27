@@ -101,6 +101,19 @@ func barPlugins(h *Host) ([]plugin, error) {
 	return all, nil
 }
 
+// firstOnBar is the first widget with an id, in that order. missing says that there is none.
+func firstOnBar(h *Host, id, missing string) (placed, error) {
+	there, err := onBar(h)
+	if err != nil {
+		return placed{}, err
+	}
+	i := slices.IndexFunc(there, func(w placed) bool { return w.ID == id })
+	if i < 0 {
+		return placed{}, Absent(missing)
+	}
+	return there[i], nil
+}
+
 func widgets(h *Host) ([]Row, error) {
 	all, err := barPlugins(h)
 	if err != nil {

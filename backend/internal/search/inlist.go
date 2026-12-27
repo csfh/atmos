@@ -30,7 +30,7 @@ func InList(page view.Page, list, query string) view.Sought {
 	}
 	out.Count, out.Of, out.Says = len(found), len(all), counted(len(found))
 	if len(found) == 0 {
-		out.Says = "Nothing matches “" + strings.TrimSpace(query) + "”"
+		out.Says = noMatch(query)
 		// Who looks for keys mostly wants to know whether they are free.
 		if keys, ok := entering.Combination(query); ok && list == "list keys.shortcuts" {
 			out.Says = unused(keys)

@@ -24,6 +24,7 @@ func Docked(m machine.Machine) []view.Entry {
 	}
 	add := view.Entry{Key: "add", Title: "Add an app", Mark: view.OnPage("applications"), Picks: []view.Pick{{
 		Label: "App", Now: "Choose an app", Options: options, Does: view.Run("dock.pin", nil), Into: "id",
+		Plain: "app",
 		Other: perValue(options, func(id string) view.Call { return view.Run("dock.pin", view.Args{"id": id}, id) }),
 	}}}
 	all := []view.Entry{add}
@@ -35,7 +36,8 @@ func Docked(m machine.Machine) []view.Entry {
 
 // dockedApp is an app of the dock, which can be moved among the others and taken out of the dock.
 func dockedApp(id string, apps []metric.Row) view.Entry {
-	entry := view.Entry{Key: id, Title: id, Moves: true, Tells: []string{view.Run("dock.move", nil, id).Key}}
+	moves := view.Run("dock.move", view.Args{"id": id}, id)
+	entry := view.Entry{Key: id, Title: id, Moves: &moves, Tells: []string{moves.Key}}
 	installed := false
 	for _, app := range apps {
 		if app.Text("id") == id {

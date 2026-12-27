@@ -41,8 +41,9 @@ type Entry struct {
 	Buttons []Button `json:"buttons,omitempty"`
 	// Asides are what only the menu of its row offers.
 	Asides []Button `json:"asides,omitempty"`
-	// Moves is one that can be moved among those of its list that can be, too.
-	Moves bool `json:"moves,omitempty"`
+	// Moves has it go to another place among those of its list that can be moved, too, with that place from 0 on as the
+	// argument "at".
+	Moves *Call `json:"moves,omitempty"`
 	// Copies is what is of use elsewhere, and has a button that copies it.
 	Copies string `json:"copies,omitempty"`
 	// Leads is where to look at it or do something about it.

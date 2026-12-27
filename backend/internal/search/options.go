@@ -3,12 +3,14 @@ package search
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/view"
 	"github.com/csfh/atmos/backend/internal/words"
 )
 
@@ -25,6 +27,19 @@ func Menu(m machine.Machine, name string) []metric.Option {
 		}
 	}
 	return options
+}
+
+// InMenu is what a search of a menu finds.
+func InMenu(all []metric.Option, query string) view.Options {
+	found := Options(all, query)
+	out := view.Options{Options: found, Says: strconv.Itoa(len(found)) + " options"}
+	switch len(found) {
+	case 0:
+		out.Options, out.Says = []metric.Option{}, noMatch(query)
+	case 1:
+		out.Says = "1 option"
+	}
+	return out
 }
 
 // Options are the options of a menu that have every word of a query, or else have them but for a typo. Whole words come

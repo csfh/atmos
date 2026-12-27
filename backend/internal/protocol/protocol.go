@@ -11,6 +11,8 @@ const PictureLimit = 5 << 20
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Says is that message as a sentence of its own, for who shows it where it happened.
+	Says string `json:"says,omitempty"`
 	// About is which of the things that were given is wrong, by its name, or "value" for that of a setting. It is left
 	// out where none of them is.
 	About string `json:"about,omitempty"`

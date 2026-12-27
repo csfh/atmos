@@ -15,4 +15,15 @@ type Pick struct {
 	Other map[string]Call `json:"other,omitempty"`
 	// File is what to choose after that.
 	File *File `json:"file,omitempty"`
+	// Plain is what to draw for an option that has no icon, where the others have: "app" or "agent".
+	Plain string `json:"plain,omitempty"`
+	// Fixed is one with the same options on every machine. What it offers doesn't come and go.
+	Fixed bool `json:"fixed,omitempty"`
+}
+
+// Options are those of a menu that a search finds.
+type Options struct {
+	Options []metric.Option `json:"options"`
+	// Says is how many there are, for who can't see it.
+	Says string `json:"says"`
 }

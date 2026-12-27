@@ -45,7 +45,7 @@ func write(out *strings.Builder, e view.Entry) {
 	say("keys", strings.Join(e.Keys, " | "))
 	say("copies", e.Copies)
 	say("is", flags(map[string]bool{
-		"1placed": e.Placed, "2explains": e.Explains, "3version": e.Version, "4alert": e.Alert, "6moves": e.Moves,
+		"1placed": e.Placed, "2explains": e.Explains, "3version": e.Version, "4alert": e.Alert, "6moves": e.Moves != nil,
 		"7hidden": e.Hidden, "8later": e.Later,
 	}))
 	if e.Mark != nil {

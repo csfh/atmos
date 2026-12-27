@@ -99,9 +99,8 @@ func (s *session) searchOptions(ctx context.Context, req protocol.Request) {
 		s.refuse(req, metric.Misasked(err))
 		return
 	}
-	found := func(all []metric.Option) any { return map[string]any{"options": search.Options(all, ask.query)} }
 	if options, ok := search.MenuOn(s.open.shown(), req.Key, ask.entry, ask.pick); ok {
-		s.send(protocol.OK(req.ID, found(options)))
+		s.send(protocol.OK(req.ID, search.InMenu(options, ask.query)))
 		return
 	}
 	if _, setting := metric.Named(req.Key); !setting {
@@ -115,6 +114,6 @@ func (s *session) searchOptions(ctx context.Context, req protocol.Request) {
 		if err != nil {
 			return nil, err
 		}
-		return found(search.Menu(now, req.Key)), nil
+		return search.InMenu(search.Menu(now, req.Key), ask.query), nil
 	})
 }

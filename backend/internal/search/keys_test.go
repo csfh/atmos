@@ -144,3 +144,13 @@ func TestAFreeCombinationIsSaidToBeFreeOnlyOnceShortcutsWereRead(t *testing.T) {
 		t.Errorf("words: %q, %v", none, free)
 	}
 }
+
+func TestNothingFoundLeadsToThePackages(t *testing.T) {
+	found := Find(machineWithShortcuts(false), " zzz ")
+	if found.Instead == nil || found.Instead.Place.Find != "zzz" {
+		t.Fatalf("it leads to %v", found.Instead)
+	}
+	if of, ok := item(found.Instead.Place.Page, found.Instead.Place.Key); !ok || !of.Searchable() {
+		t.Errorf("there is nothing to search at %v", found.Instead.Place)
+	}
+}

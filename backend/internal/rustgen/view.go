@@ -20,6 +20,7 @@ var sent = []reflect.Type{
 	reflect.TypeFor[view.Frame](),
 	reflect.TypeFor[view.Outcome](),
 	reflect.TypeFor[view.Found](),
+	reflect.TypeFor[view.Options](),
 	reflect.TypeFor[view.Sought](),
 	reflect.TypeFor[view.Plot](),
 	reflect.TypeFor[entering.Result](),

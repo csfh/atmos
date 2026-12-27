@@ -130,3 +130,10 @@ func TestTheSearchOfAListFollowsWhatIsTyped(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatFailedIsSaidAsASentence(t *testing.T) {
+	refused := madeUp(t).reply(t, `{"id":3,"op":"search.options","key":"nope"}`)["error"].(map[string]any)
+	if refused["message"] != "there is no menu nope" || refused["says"] != "There is no menu nope." {
+		t.Errorf("it says %v", refused)
+	}
+}

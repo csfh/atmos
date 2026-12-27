@@ -10,6 +10,9 @@ type Item struct {
 	Hint string `json:"hint,omitempty"`
 	// Reading is one that nothing is known of yet.
 	Reading bool `json:"reading,omitempty"`
+	// Soon is the control that a setting will have once it is read: "switch", "pick", "slide", or "time" for a slider
+	// that says up to hours. It is empty for one that only shows something.
+	Soon string `json:"soon,omitempty"`
 	// Absent is one that can't be shown. Its value or its hint says why.
 	Absent bool `json:"absent,omitempty"`
 	// Value is what is read, in words. What a control sets says it itself.

@@ -2,6 +2,7 @@ package pages
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/metric"
@@ -26,7 +27,7 @@ func (i Item) showSetting(m machine.Machine, out *view.Item) {
 	value := now.Values[""]
 	switch {
 	case now.State == metric.Pending:
-		out.Reading = true
+		out.Reading, out.Soon = true, soon(of)
 		return
 	// Several that lack the same have one line instead. This one keeps what it is for.
 	case lacksTouchpad(m, of.Name):
@@ -102,5 +103,37 @@ func pickOf(of metric.Metric, now metric.Reading) *view.Pick {
 	for _, option := range of.Options {
 		options = append(options, metric.Option{Value: option, Label: words.Option(of.Name, option)})
 	}
-	return &view.Pick{Now: value, Options: options, Does: view.Set(of.Name, nil), Into: "value"}
+	return &view.Pick{
+		Now: value, Options: options, Does: view.Set(of.Name, nil), Into: "value", Plain: plain(of.Name, options),
+		Fixed: len(of.Options) > 0,
+	}
+}
+
+// plain is what stands for an option without an icon. Those of apps always have one, as what runs in a terminal often has
+// none, and the menus of one card should look the same.
+func plain(setting string, options []metric.Option) string {
+	switch icon := func(o metric.Option) bool { return o.Icon != "" }; {
+	case setting == "defaults.agent":
+		return "agent"
+	case strings.HasPrefix(setting, "defaults.") || slices.ContainsFunc(options, icon):
+		return "app"
+	}
+	return ""
+}
+
+// soon is the control that a setting will have.
+func soon(of metric.Metric) string {
+	switch {
+	case of.Write == nil:
+		return ""
+	case of.Kind == metric.KindToggle:
+		return "switch"
+	case of.Kind == metric.KindChoice:
+		return "pick"
+	case of.Kind == metric.KindLevel && of.Unit == metric.Seconds && of.Max > 60:
+		return "time"
+	case of.Kind == metric.KindLevel:
+		return "slide"
+	}
+	return ""
 }

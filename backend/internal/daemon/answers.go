@@ -3,10 +3,12 @@ package daemon
 import (
 	"github.com/csfh/atmos/backend/internal/metric"
 	"github.com/csfh/atmos/backend/internal/protocol"
+	"github.com/csfh/atmos/backend/internal/words"
 )
 
 func (s *session) refuse(req protocol.Request, err error) {
 	answer := protocol.Err(req.ID, metric.Code(err), metric.Why(err))
+	answer.Error.Says = words.Sentence(answer.Error.Message)
 	answer.Error.About = metric.Subject(err)
 	s.send(answer)
 }

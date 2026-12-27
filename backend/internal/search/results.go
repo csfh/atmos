@@ -39,6 +39,9 @@ func Find(m machine.Machine, query string) view.Found {
 	case len(out.Results) == 0:
 		out.None, out.Free = nothingFound(m, query)
 		out.Says = out.None
+		if !out.Free {
+			out.Instead = inPackages(query)
+		}
 		// What there is on this machine is mostly there in a moment.
 		out.Reading = slices.ContainsFunc(Metrics, func(name string) bool { return m.State(name) == metric.Pending })
 	case settings == most:

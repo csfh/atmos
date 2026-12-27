@@ -15,6 +15,8 @@ type Found struct {
 	Results []Result `json:"results"`
 	// None is only set when there are no results.
 	None string `json:"none,omitempty"`
+	// Instead is where else to look, where nothing is found.
+	Instead *Result `json:"instead,omitempty"`
 	// Free is whether the keys asked for are free: nothing has them, and the shortcuts were read to tell.
 	Free bool `json:"free,omitempty"`
 }

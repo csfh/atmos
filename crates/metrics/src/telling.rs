@@ -23,6 +23,13 @@ fn keys<'a>(calls: impl Iterator<Item = &'a Call>) -> impl Iterator<Item = &'a s
 }
 
 impl Entry {
+    /// What it is called where its row isn't seen.
+    pub fn name(&self) -> String {
+        // Devices and programs may tell no name. The buttons must still say what they are for.
+        let title = if self.title.trim().is_empty() { "No name" } else { &self.title };
+        if self.apart.is_empty() { title.into() } else { format!("{title}, {}", self.apart) }
+    }
+
     /// The keys of all that a row says how it went.
     pub fn keys(&self) -> Vec<&str> {
         let calls = self.switch.iter().flat_map(switched);

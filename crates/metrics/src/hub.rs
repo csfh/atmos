@@ -148,6 +148,12 @@ impl Hub {
         ]),
     ];
 
+    /// The one with this name.
+    pub fn from_slug(slug: &str) -> Option<Hub> {
+        let lower = slug.trim().to_ascii_lowercase();
+        Hub::ALL.iter().copied().find(|page| page.slug() == lower)
+    }
+
     /// What it is called on the command line and by atmosd.
     pub fn slug(self) -> &'static str {
         match self {

@@ -137,7 +137,7 @@ pub struct Entry {
     pub buttons: Vec<Button>,
     #[serde(deserialize_with = "or_none")]
     pub asides: Vec<Button>,
-    pub moves: bool,
+    pub moves: Option<Call>,
     pub copies: String,
     pub leads: Option<Place>,
     pub heading: Option<Box<Entry>>,
@@ -197,6 +197,7 @@ pub struct Found {
     #[serde(deserialize_with = "or_none")]
     pub results: Vec<Result>,
     pub none: String,
+    pub instead: Option<Result>,
     pub free: bool,
 }
 
@@ -263,6 +264,7 @@ pub struct Item {
     pub label: String,
     pub hint: String,
     pub reading: bool,
+    pub soon: String,
     pub absent: bool,
     pub value: String,
     pub whole: bool,
@@ -392,6 +394,14 @@ pub struct Offered {
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
+pub struct Options {
+    #[serde(deserialize_with = "or_none")]
+    pub options: Vec<Offered>,
+    pub says: String,
+}
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Outcome {
     pub says: String,
     pub short: bool,
@@ -432,6 +442,8 @@ pub struct Pick {
     #[serde(deserialize_with = "or_none")]
     pub other: BTreeMap<String, Call>,
     pub file: Option<File>,
+    pub plain: String,
+    pub fixed: bool,
 }
 
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]

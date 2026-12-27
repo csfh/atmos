@@ -43,6 +43,12 @@ func hubsSource() string {
 		f.put("        ]),")
 	}
 	f.put("    ];")
+	f.put("")
+	f.put("    /// The one with this name.")
+	f.put("    pub fn from_slug(slug: &str) -> Option<Hub> {")
+	f.put("        let lower = slug.trim().to_ascii_lowercase();")
+	f.put("        Hub::ALL.iter().copied().find(|page| page.slug() == lower)")
+	f.put("    }")
 	f.ofHub(all, "What it is called on the command line and by atmosd.", "slug", func(page view.Listing) string { return page.Slug })
 	f.ofHub(all, "", "label", func(page view.Listing) string { return page.Label })
 	f.ofHub(all, "What it is for.", "about", func(page view.Listing) string { return page.About })

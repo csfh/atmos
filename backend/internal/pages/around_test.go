@@ -55,8 +55,8 @@ func TestNothingAroundThePagesIsOnlyForDrawingTheWindow(t *testing.T) {
 		if of.NumField() != len(known) {
 			t.Errorf("%s has %d parts, of which %d are known", of, of.NumField(), len(known))
 		}
-		for i := range of.NumField() {
-			name, _, _ := strings.Cut(of.Field(i).Tag.Get("json"), ",")
+		for field := range of.Fields() {
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 			if known[name] == "" {
 				t.Errorf("%s has %q: if only the window needs that, it is to read it by itself", of, name)
 			}

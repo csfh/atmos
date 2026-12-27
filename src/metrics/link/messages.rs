@@ -41,8 +41,9 @@ pub struct Missed {
 
 impl Missed {
     /// What each is called. A name that no setting has may be anything that somebody has written in a file.
-    pub fn called(&self, called: impl Fn(Metric) -> String) -> Vec<String> {
-        self.names.iter().map(|name| Metric::from_name(name).map_or_else(|| format!("{name:?}"), &called)).collect()
+    pub fn called<T: From<String>>(&self, called: impl Fn(Metric) -> T) -> Vec<T> {
+        let other = |name: &String| T::from(format!("{name:?}"));
+        self.names.iter().map(|name| Metric::from_name(name).map_or_else(|| other(name), &called)).collect()
     }
 
     /// The sentence that tells of them, with these names for them.

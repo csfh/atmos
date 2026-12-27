@@ -121,7 +121,7 @@ pub(super) fn asked(done: &Done) {
         say!("{}", done.said);
     }
     for missed in &done.missed {
-        say!("{}", missed.told(&missed.called(|metric| metric.name().into()).join(", ")));
+        say!("{}", missed.told(&missed.called(|metric| metric.name().to_string()).join(", ")));
     }
     if !done.would.is_empty() {
         say!("This would change {}.", done.would.join(", "));

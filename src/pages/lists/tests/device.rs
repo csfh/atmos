@@ -88,21 +88,20 @@ fn a_drive_says_what_it_contains() {
 #[test]
 fn a_failing_drive_stands_out() {
     let mut s = machine();
-    let mut drive = |health: &str| {
-        let rows =
-            json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health}]);
+    let mut drive = |health: &str, why: Option<&str>| {
+        let rows = json!([{"device": "nvme0n1", "model": "Fast One", "size": 2000, "kind": "NVMe SSD", "health": health, "why": why}]);
         let rows = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
         s.metrics.put(Metric::DisksDrives, rows);
         let e = drives(&s).remove(0);
         (e.value, e.detail.split(" · ").next().unwrap().to_string(), e.alert)
     };
     let said = |value: &str, detail: &str, alert| (value.to_string(), detail.to_string(), alert);
-    assert_eq!(drive("Good"), said("Good", "NVMe SSD", false));
-    assert_eq!(drive("It doesn't say"), said("Health unknown", "NVMe SSD", false));
-    assert_eq!(drive("Too hot"), said("Too hot", "NVMe SSD", true));
-    assert_eq!(drive("Failing"), said("Failing", "NVMe SSD", true));
+    assert_eq!(drive("Good", None), said("Good", "NVMe SSD", false));
+    assert_eq!(drive("It doesn't say", None), said("Health unknown", "NVMe SSD", false));
+    assert_eq!(drive("Too hot", None), said("Too hot", "NVMe SSD", true));
+    assert_eq!(drive("Failing", None), said("Failing", "NVMe SSD", true));
     let why = "Its spare space is used up";
-    assert_eq!(drive("Failing: its spare space is used up"), said("Failing", why, true));
+    assert_eq!(drive("Failing", Some("its spare space is used up")), said("Failing", why, true));
 }
 
 /// Eight modules that are alike are one row. As many as fit in a desktop are not, and none that differ.
@@ -123,62 +122,24 @@ fn many_equal_memory_modules_are_one_row() {
     assert!(said(&[]).is_empty());
 }
 
-/// A television has dozens of rates for a few sizes. Each size is there once, with the rate nearest to the one
-/// now, and the rates are those of the size now.
+/// The menus have the size and the rate of a display each by itself, and so has the list of changes.
 #[test]
 fn a_size_is_chosen_apart_from_its_rate() {
-    let mut s = AppState::default();
-    let modes = "3840x2160@60 3840x2160@59.94 3840x2160@30 1920x1080@144 1920x1080@60 1920x1080@30 800x600@75";
-    let picks = |s: &mut AppState, mode: &str| {
-        let row = json!({
-            "name": "DP-1", "title": "Dell", "called": "Dell", "on": true, "mode": mode, "modes": modes, "scale": 1, "scales": "1",
-            "rotation": "0", "focused": true, "x": 0, "y": 0, "width": 1, "height": 1,
-        });
-        let table = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
-        s.metrics.put(Metric::DisplaysConnected, table);
-        let picks = displays(s).remove(0).picks;
-        assert_eq!([picks[0].label, picks[1].label], ["Resolution", "Refresh rate"]);
-        assert!(picks[..2].iter().all(|pick| pick.options.iter().any(|option| option.value == pick.now)));
-        let call = (picks[0].choose)("800x600@75").request()["value"].clone();
-        assert_eq!(call, json!({"display": "DP-1", "mode": "800x600@75"}));
-        [0, 1].map(|i| picks[i].options.iter().map(|o| format!("{}={}", o.label, o.value)).collect::<Vec<_>>())
-    };
-    let [sizes, rates] = picks(&mut s, "3840x2160@59.94");
-    assert_eq!(sizes, ["3840 × 2160=3840x2160@59.94", "1920 × 1080=1920x1080@60", "800 × 600=800x600@75"]);
-    assert_eq!(rates, ["60 Hz=3840x2160@60", "59.94 Hz=3840x2160@59.94", "30 Hz=3840x2160@30"]);
-    let [sizes, rates] = picks(&mut s, "1920x1080@144");
-    assert_eq!(sizes, ["3840 × 2160=3840x2160@60", "1920 × 1080=1920x1080@144", "800 × 600=800x600@75"]);
-    assert_eq!(rates.len(), 3);
+    let mut s = machine();
+    let picks = displays(&s).remove(0).picks;
+    let labels = |i: usize| picks[i].options.iter().map(|option| &*option.label).collect::<Vec<_>>();
+    assert_eq!([0, 1, 2, 3].map(|i| picks[i].label), ["Resolution", "Refresh rate", "Scale", "Rotation"]);
+    assert_eq!((labels(0), labels(1)), (vec!["2256 × 1504", "1920 × 1080"], vec!["60 Hz", "48 Hz"]));
+    assert_eq!(labels(3), ["None", "90°", "180°", "270°"]);
+    assert!(picks.iter().all(|pick| pick.options.iter().any(|option| option.value == pick.now)));
+    let call = (picks[0].choose)("1920x1080@60").request()["value"].clone();
+    assert_eq!(call, json!({"display": "eDP-1", "mode": "1920x1080@60"}));
 
     let row = |id: &str, was: &str, now: &str| json!({"id": id, "name": "displays.set_mode", "of": "Dell", "was": was, "now": now, "at": 1e12});
     let rows = json!([row("2", "1920x1080@144", "1920x1080@60"), row("1", "3840x2160@60", "1920x1080@60"),]);
     s.metrics.put(Metric::AtmosChanges, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap());
     let titles: Vec<_> = changes(&s).into_iter().map(|e| e.title).collect();
     assert_eq!(titles, ["Displays: Refresh rate", "Displays: Resolution"]);
-}
-
-/// A scale by itself says little. How much fits on the display at it is told as if that had fewer pixels.
-#[test]
-fn a_scale_tells_how_much_fits() {
-    let row = json!({
-        "name": "DP-1", "title": "Dell", "called": "Dell", "on": true, "mode": "6016x3384@59.99", "modes": "6016x3384@59.99", "scale": 2,
-        "scales": "1=6016x3384 1.33=4512x2538 1.37 2=3008x1692", "rotation": "0", "focused": true, "x": 0, "y": 0,
-        "width": 1, "height": 1,
-    });
-    let mut s = AppState::default();
-    let table = json!({"state": "ok", "at": 1, "rows": [row]});
-    s.metrics.put(Metric::DisplaysConnected, serde_json::from_value(table).unwrap());
-    let all = displays(&s);
-    let pick = all[0].picks.iter().find(|pick| pick.label == "Scale").unwrap();
-    let options: Vec<_> = pick.options.iter().map(|option| (&*option.value, &*option.label)).collect();
-    // One that was set by hand leaves parts of a point.
-    let told = [
-        ("1", "1× (6016 × 3384)"),
-        ("1.33", "1.33× (like 4512 × 2538)"),
-        ("1.37", "1.37×"),
-        ("2", "2× (like 3008 × 1692)"),
-    ];
-    assert_eq!(options, told);
 }
 
 /// A driver that has a version of its own tells it. Those of the kernel have none.

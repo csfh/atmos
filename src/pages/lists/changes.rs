@@ -1,19 +1,11 @@
 //! What was changed, in the words of the pages. atmosd says what can be undone or made again.
 
-use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::apps::hook_title;
-use super::controls::controls_of;
-use super::look::{halves, rate_name};
-use super::overview::{setting, troubled};
-use super::services::service_title;
 use super::{entries, head, joined};
 use crate::hub::Hub;
-use crate::metrics::{
-    Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, DisplaysConnectedRow, Metric, Turn, Unit, Value,
-};
-use crate::pages::{Button, Entry, Found, Item, Mark, deed, home_of, logged, of, write};
+use crate::metrics::{Action, AppsInstalledRow, AtmosChangesRow, AtmosResetPlanRow, Metric, Turn, Unit, Value};
+use crate::pages::{Button, Entry, Found, Item, Mark, deed, home_of, logged, of, setting, write};
 use crate::phrases::raised;
 use crate::state::AppState;
 
@@ -22,18 +14,21 @@ use crate::state::AppState;
 pub struct Change<'a> {
     name: &'a str,
     of: Option<&'a str>,
+    /// What of it changed, where the name doesn't say.
+    what: Option<&'a str>,
     was: Option<&'a str>,
     now: Option<&'a str>,
     was_called: Option<&'a str>,
     now_called: Option<&'a str>,
-    settings: Option<&'a str>,
+    settings: Option<&'a [String]>,
 }
 
 impl<'a> From<&'a AtmosChangesRow> for Change<'a> {
     fn from(r: &'a AtmosChangesRow) -> Change<'a> {
         Change {
             name: &r.name,
-            of: r.of.as_deref(),
+            of: r.of_called.as_deref().or(r.of.as_deref()),
+            what: r.what.as_deref(),
             was: r.was.as_deref(),
             now: r.now.as_deref(),
             was_called: r.was_called.as_deref(),
@@ -116,10 +111,9 @@ pub fn told(s: &AppState, change: Change) -> Told {
         Some((metric, value)) => named(s, metric, &value),
         None => value.into(),
     };
-    let title = setting(change.name);
     let mut told = Told {
         hub: home(change.name).map_or(Hub::Changes, |home| home.hub),
-        what: title.split_once(": ").map_or(title.as_str(), |(_, what)| what).into(),
+        what: change.what.map_or_else(|| setting(change.name).name, Into::into),
         of: change.of.unwrap_or_default().into(),
         was: change.was_called.map(Into::into).or_else(|| change.was.map(show)),
         now: change.now_called.map(Into::into).or_else(|| change.now.map(show)),
@@ -128,49 +122,27 @@ pub fn told(s: &AppState, change: Change) -> Told {
         told.what = what.into();
     }
     match Action::from_name(change.name) {
-        Some(Action::DisplaysArrange) => {
-            let all = s.metrics.table::<DisplaysConnectedRow>();
-            let layout = |spots: Option<&str>| spots.and_then(|spots| arrangement(spots, &all));
-            (told.was, told.now) = (layout(change.was).or(told.was), layout(change.now).or(told.now));
-            if told.was == told.now {
-                (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
-            }
+        // They stand as before, and only the places are others.
+        Some(Action::DisplaysArrange) if told.was == told.now => {
+            (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
         }
         // The menus have the size and the rate each by itself.
         Some(Action::DisplaysSetMode) => {
-            if let (Some((was, before)), Some((now, after))) = (change.was.map(halves), change.now.map(halves))
+            let [was, now] = [change.was, change.now].map(|mode| mode?.split_once('@'));
+            if let (Some((was, before)), Some((now, after))) = (was, now)
                 && was == now
             {
                 (told.what, told.was, told.now) =
-                    ("Refresh rate".into(), Some(rate_name(before)), Some(rate_name(after)));
-            }
-        }
-        Some(Action::DiagnosticsIgnore) => told.of = troubled(&told.of),
-        Some(Action::HooksSet) => told.of = hook_title(told.of.rsplit('/').next().unwrap_or_default()),
-        Some(Action::ServicesStart | Action::ServicesStop | Action::ServicesEnable | Action::ServicesDisable) => {
-            told.of = served(&told.of);
-        }
-        Some(action) if controls_of(action).is_some() => {
-            if let Some((device, control)) = told.of.clone().rsplit_once(", ") {
-                (told.what, told.of) = (raised(control), device.into());
+                    ("Refresh rate".into(), Some(format!("{before} Hz")), Some(format!("{after} Hz")));
             }
         }
         _ => {}
     }
     if let Some(settings) = change.settings {
-        let count = settings.split(' ').count();
+        let count = settings.len();
         told.now = Some(format!("{count} setting{}", if count == 1 { "" } else { "s" }));
     }
     told
-}
-
-/// A service as `sshd.service (system)`: one of the same name can be the user's own.
-fn served(text: &str) -> String {
-    match text.rsplit_once(" (") {
-        Some((name, "user)")) => joined(&[&service_title(name), "your service"]),
-        Some((name, _)) => joined(&[&service_title(name), "system service"]),
-        None => service_title(text),
-    }
 }
 
 /// The changes that were made, the latest first.
@@ -216,7 +188,8 @@ pub fn reset_plan(s: &AppState) -> Vec<Entry> {
         // It goes from what is now to what was.
         let back = Change {
             name: r.name.as_deref().unwrap_or_default(),
-            of: r.of.as_deref(),
+            of: r.of_called.as_deref().or(r.of.as_deref()),
+            what: r.what.as_deref(),
             was: r.now.as_deref(),
             now: r.was.as_deref(),
             was_called: r.now_called.as_deref(),
@@ -279,30 +252,4 @@ fn sorted(order: &str) -> Option<String> {
         let by = lists.find(|list| list.table() == Some(table))?.orders.get(order)?;
         Some(format!("{} by {}", hub.label(), by.to_lowercase()))
     })
-}
-
-/// An arrangement in words: `Dell left of Built-in display`.
-fn arrangement(layout: &str, all: &[DisplaysConnectedRow]) -> Option<String> {
-    let spots = spots(layout)?;
-    let name = |name: &str| all.iter().find(|d| d.name == name).map_or_else(|| name.into(), |d| d.called.clone());
-    let row = |name: &str| all.iter().find(|d| d.name == name);
-    // Along one side, if none reaches past where the next begins.
-    let along = |axis: usize, word: &str| {
-        let mut order: Vec<_> = spots.iter().map(|(name, at)| (at[axis], *name)).collect();
-        order.sort_unstable();
-        let long = |of: &str| row(of).map_or(1, |d| [d.width, d.height][axis] as i32);
-        let clear = order.windows(2).all(|two| two[0].0 + long(two[0].1) <= two[1].0);
-        clear.then(|| order.iter().map(|(_, of)| name(of)).collect::<Vec<_>>().join(word))
-    };
-    let listed = || spots.keys().map(|of| name(of)).collect::<Vec<_>>().join(", ");
-    Some(along(0, " left of ").or_else(|| along(1, " above ")).unwrap_or_else(listed))
-}
-
-/// The places in `eDP-1=0x0 DP-1=1440x0`, by the names of the displays.
-fn spots(layout: &str) -> Option<BTreeMap<&str, [i32; 2]>> {
-    let spot = |part: &str| -> Option<[i32; 2]> {
-        let (x, y) = part.split_once('x')?;
-        Some([x.parse().ok()?, y.parse().ok()?])
-    };
-    layout.split(' ').map(|part| part.split_once('=').and_then(|(name, at)| Some((name, spot(at)?)))).collect()
 }

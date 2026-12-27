@@ -3,7 +3,9 @@
 use rune::Runtime;
 use serde_json::{Value as Json, json};
 
-use super::{app, asked, machine, plain, press, reading, rect_of, settle, single, spoken, texts, unread, write};
+use super::{
+    app, asked, machine, plain, press, problem, reading, rect_of, settle, single, spoken, texts, unread, write,
+};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 
@@ -440,7 +442,7 @@ fn a_missing_setting_leaves_out_its_hint() {
 #[test]
 fn what_cannot_be_read_can_be_shown() {
     let mut s = machine(Hub::Sentinel);
-    let rows = vec![json!({"name": "cpu.usage", "reason": "the counters did not advance"})];
+    let rows = vec![problem("cpu.usage", "the counters did not advance")];
     s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));
     press(&mut rt, "list diagnostics.problems cpu.usage show");

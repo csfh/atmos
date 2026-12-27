@@ -200,7 +200,7 @@ fn a_short_name_leaves_room_for_its_value() {
     let hint = rune::text::advance("Fine", atmos::theme::type_::HINT);
     assert!(rect_of(&rt, "usr-ok.service hint")[2] >= hint);
 
-    let long = json!({"name": "a-service-with-a-rather-long-name.service", "about": "", "state": "running",
+    let long = json!({"name": "a-service-with-a-rather-long-name.service", "title": "a-service-with-a-rather-long-name", "about": "", "state": "running",
         "running": true, "failed": false, "at_start": true, "can_enable": true});
     let mut s = machine(Hub::Services);
     let rows = json!({"state": "ok", "at": 1, "rows": [long]});

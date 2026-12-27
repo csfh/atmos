@@ -24,7 +24,7 @@ func Source() string {
 	f.put("")
 	f.put("use serde::Deserialize;")
 	f.put("")
-	f.put("use super::Row;")
+	f.put("use super::{Offered, Row};")
 	f.put("")
 	f.put("/// Which definitions this was generated from. atmosd says its own when a window connects.")
 	f.put("pub const CATALOGUE: &str = %q;", metric.Fingerprint(all))
@@ -244,7 +244,9 @@ func (f *file) row(m metric.Metric) {
 	f.put("#[derive(Clone, PartialEq, Debug, Deserialize)]")
 	f.put("pub struct %sRow {", camel(m.Name))
 	for _, c := range m.Columns {
-		kind := map[string]string{"number": "f64", "flag": "bool", "text": "String"}[c.Holds()]
+		kind := map[string]string{
+			"number": "f64", "flag": "bool", "text": "String", "list": "Vec<String>", "options": "Vec<Offered>",
+		}[c.Holds()]
 		if c.MayBeMissing {
 			kind = "Option<" + kind + ">"
 		}

@@ -128,7 +128,10 @@ func (c *made) each() []*made {
 		if !c.states() {
 			return nil
 		}
-		return []*made{{At: c.At, Name: c.Name, Of: c.Of, Was: c.Was, Now: c.Now, WasCalled: c.WasCalled, NowCalled: c.NowCalled, Undo: c.Undo, Redo: c.Redo}}
+		return []*made{{
+			At: c.At, Name: c.Name, Of: c.Of, OfCalled: c.OfCalled, What: c.What, Was: c.Was, Now: c.Now,
+			WasCalled: c.WasCalled, NowCalled: c.NowCalled, Undo: c.Undo, Redo: c.Redo,
+		}}
 	}
 	var all []*made
 	for _, undo := range c.Undo {

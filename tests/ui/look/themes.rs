@@ -217,7 +217,7 @@ fn icon_sets_are_chosen_by_their_looks() {
     let picture = std::env::temp_dir().join(format!("atmos-icon-{}.png", std::process::id()));
     std::fs::write(&picture, PNG).unwrap();
     let picture = picture.to_str().unwrap();
-    let row = json!({"name": "Arcade", "examples": format!("{picture}\n{picture}"), "own": false});
+    let row = json!({"name": "Arcade", "examples": [picture, picture], "own": false});
     let row = serde_json::from_value(row).unwrap();
     s.metrics.put(Metric::AppearanceIconSets, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let now = s.metrics.text(Metric::AppearanceIcons).unwrap().to_string();
@@ -243,7 +243,7 @@ fn icon_sets_are_chosen_by_their_looks() {
 fn an_added_icon_set_can_be_removed() {
     let sets = |own: [bool; 2]| {
         let rows = [("Arcade", own[0]), ("Papercraft", own[1])];
-        let rows = rows.map(|(name, own)| json!({"name": name, "examples": "", "own": own}));
+        let rows = rows.map(|(name, own)| json!({"name": name, "examples": [], "own": own}));
         Reading { rows: rows.to_vec(), ..reading(State::Ok, []) }
     };
     let mut s = machine(Hub::Appearance);

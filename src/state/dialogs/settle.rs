@@ -20,7 +20,7 @@ impl AppState {
             // Its row or its dialog tells why there is nothing to ask.
             _ => {
                 self.form.checking = None;
-                return true;
+                return false;
             }
         };
         let Some(call) = self.form.checking.take() else { return false };

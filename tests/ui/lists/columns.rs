@@ -125,7 +125,7 @@ fn buttons_stand_before_the_place_of_a_switch() {
 #[test]
 fn the_states_of_services_stand_below_each_other() {
     let row = |name: &str, running: bool, can_enable: bool| {
-        json!({"name": format!("{name}.service"), "about": "What it does", "state": if running { "running" } else { "dead" },
+        json!({"name": format!("{name}.service"), "title": name, "about": "What it does", "state": if running { "running" } else { "dead" },
             "running": running, "failed": false, "at_start": true, "can_enable": can_enable})
     };
     let rows =

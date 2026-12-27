@@ -47,6 +47,20 @@ func problemOf(h *Host, line string, files []string) problem {
 	return p
 }
 
+// title is where it is, for people. Those that name no file are numbered.
+func (p problem) title() string {
+	file, line, placed := cutLast(p.name, ":")
+	switch {
+	case p.file == "" && p.name == "1":
+		return "Hyprland's configuration"
+	case p.file == "":
+		return "Hyprland's configuration (" + p.name + ")"
+	case placed:
+		return "Hyprland: " + file + ", line " + line
+	}
+	return "Hyprland: " + p.name
+}
+
 // configProblems are the mistakes in Hyprland's configuration. It tells them line by line, and one may take
 // many: those are one row, and so is all that is wrong in one place. The file is told where it is the user's own.
 func configProblems(h *Host, lines []string) []Row {
@@ -84,7 +98,7 @@ func configProblems(h *Host, lines []string) []Row {
 	}
 	var rows []Row
 	for _, p := range found {
-		row := Row{"name": "Hyprland " + p.name, "reason": p.reason}
+		row := Row{"name": "Hyprland " + p.name, "title": p.title(), "reason": p.reason}
 		if strings.HasPrefix(p.file, h.Home("")+"/") {
 			row["file"] = p.file
 		}

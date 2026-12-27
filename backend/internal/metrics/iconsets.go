@@ -18,7 +18,7 @@ const iconSetsFolder = ".config/omarchy/icons/"
 func init() {
 	Register(Table{
 		Name: "appearance.icon_sets", On: Files(5*time.Second, currentTheme+"colors.toml", iconSetsFolder), Key: "name",
-		Columns: []Column{TextColumn("name"), TextColumn("examples"), FlagColumn("own")},
+		Columns: []Column{TextColumn("name"), ListColumn("examples"), FlagColumn("own")},
 		Read:    iconSets, Within: previewing + previewWithin,
 	})
 }
@@ -32,7 +32,7 @@ var examples = [][]string{
 	{"steam", "docker", "signal-desktop", "kdenlive", "omacalc"},
 }
 
-// iconSets lists the sets of app icons, each with small pictures of a few, one a line, in the colors of the theme.
+// iconSets lists the sets of app icons, each with small pictures of a few, in the colors of the theme.
 func iconSets(h *Host) ([]Row, error) {
 	sets, err := optionLines(h, "omarchy-icons-list")
 	if err != nil {
@@ -57,11 +57,11 @@ func iconSets(h *Host) ([]Row, error) {
 	var rows []Row
 	for _, set := range sets {
 		drawn := drawnBySet(h, set.Value, apps, colors)
-		var pictures []string
+		pictures := []string{}
 		for _, app := range apps {
 			pictures = append(pictures, cmp.Or(drawn[app], brought.of(app)))
 		}
-		rows = append(rows, Row{"name": set.Value, "examples": strings.Join(pictures, "\n"), "own": addedIcons.has(h, setFolder(set.Value))})
+		rows = append(rows, Row{"name": set.Value, "examples": pictures, "own": addedIcons.has(h, setFolder(set.Value))})
 	}
 	return rows, nil
 }

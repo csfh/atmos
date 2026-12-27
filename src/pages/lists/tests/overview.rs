@@ -12,8 +12,9 @@ use serde_json::json;
 #[test]
 fn what_cannot_be_read_is_no_alarm() {
     let why = "the counters did not advance";
-    let all = [("cpu.thread.usage", why), ("cpu.usage", why), ("sensors.fans", why), ("disk sda", "it is failing")];
-    let rows = all.iter().map(|(name, reason)| json!({"name": name, "reason": reason})).collect();
+    let unread = |name: &str| json!({"name": name, "title": name, "reason": why, "unread": true});
+    let mut rows = ["cpu.thread.usage", "cpu.usage", "sensors.fans"].map(unread).to_vec();
+    rows.push(json!({"name": "disk sda", "title": "Disk sda", "table": "disks.drives", "row": "sda", "reason": "it is failing"}));
     let mut s = AppState::default();
     s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, state: State::Ok, ..Reading::default() });
     let told = problems(&s);
@@ -93,33 +94,24 @@ fn a_problem_is_called_what_its_page_calls_it() {
     assert_eq!(titles(&s)[..2], disks);
     assert_eq!(titles(&s)[2..], [said("sys-bad", failed), said("usr-bad", failed)]);
     let rows = json!([
-        {"name": "Hyprland 1", "reason": "line 3"},
-        {"name": "Hyprland 2", "reason": "line 4"},
-        {"name": "Hyprland input.lua:12", "reason": "unknown config key 'a'", "file": "/home/user/.config/hypr/input.lua"},
-        {"name": "Hyprland /usr/share/a.lua:3", "reason": "unknown config key 'a'"},
-        {"name": "Hyprland hyprland.conf", "reason": "Unclosed category at EOF"},
-        {"name": "disks.drives", "reason": "no answer"},
-        {"name": "idle.lock", "reason": "no answer"},
+        {"name": "Hyprland 1", "title": "Hyprland's configuration", "reason": "line 3"},
+        {"name": "Hyprland input.lua:12", "title": "Hyprland: input.lua, line 12", "reason": "unknown config key 'a'",
+            "file": "/home/user/.config/hypr/input.lua"},
+        {"name": "disks.drives", "title": "disks.drives", "unread": true, "reason": "no answer"},
+        {"name": "idle.lock", "title": "idle.lock", "unread": true, "reason": "no answer"},
     ]);
     let rows: Reading = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": rows})).unwrap();
     s.metrics.put(Metric::DiagnosticsProblems, rows);
     let titles: Vec<_> = titles(&s).into_iter().map(|(title, _)| title).collect();
-    let want = [
-        "Hyprland's configuration",
-        "Hyprland's configuration (2)",
-        "Hyprland: input.lua, line 12",
-        "Hyprland: /usr/share/a.lua, line 3",
-        "Hyprland: hyprland.conf",
-        "Disks: Drives",
-        "Idle: Lock the screen after",
-    ];
+    let want =
+        ["Hyprland's configuration", "Hyprland: input.lua, line 12", "Disks: Drives", "Idle: Lock the screen after"];
     assert_eq!(titles, want);
     // What is the user's own can be opened from there.
     let buttons = |e: &Entry| e.buttons.iter().map(|b| b.label.clone()).collect::<Vec<_>>();
     let all = problems(&s);
     assert_eq!(
-        (buttons(&all[2]), buttons(&all[3])),
-        (vec!["Ignore".into(), "Edit".into()], vec!["Ignore".to_string()])
+        (buttons(&all[0]), buttons(&all[1])),
+        (vec!["Ignore".to_string()], vec!["Ignore".into(), "Edit".into()])
     );
 }
 
@@ -128,6 +120,7 @@ fn a_service_in_trouble_shows_its_log() {
     let buttons = |state: &str, running, failed| {
         let r = ServicesSystemRow {
             name: "a.service".into(),
+            title: "a".into(),
             about: String::new(),
             state: state.into(),
             running,

@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -16,11 +17,16 @@ func init() {
 		// looked again at once.
 		Name: "diagnostics.problems", On: Every(15 * time.Second), Key: "name",
 		Columns: []Column{
-			TextColumn("name"), TextColumn("reason"), TextColumn("file").Optional(),
-			// What is on a drive is where that is mounted, each on a line.
-			TextColumn("holds").Optional(),
-			// Of a full disk, what is left, and whether there is a way to see what takes up the rest.
-			NumberColumn("free", Bytes).Optional(), FlagColumn("explorable").Optional(),
+			TextColumn("name"), TextColumn("title"), TextColumn("reason"), TextColumn("file").Optional(),
+			// The table that has it, and the key of its row there.
+			TextColumn("table").Optional(), TextColumn("row").Optional(),
+			// It is only a metric that can't be read, which its title is. It is gone once nobody asks for that, and isn't
+			// counted.
+			FlagColumn("unread").Optional(),
+			// What to do about it, and of a drive where what is on it is mounted.
+			TextColumn("advice").Optional(), ListColumn("holds").Optional(),
+			// How full a disk is, what is left, and whether there is a way to see what takes up the rest.
+			NumberColumn("used", Percent).Optional(), NumberColumn("free", Bytes).Optional(), FlagColumn("explorable").Optional(),
 			// Whether somebody knows of it, and it isn't counted.
 			FlagColumn("ignored").Optional(),
 		},
@@ -53,7 +59,9 @@ func failedServices(h *Host) []Row {
 		all, _ := services.([]Row)
 		for _, s := range all {
 			if s["failed"] == true {
-				rows = append(rows, Row{"name": table + " " + s.Text("name"), "reason": "This service failed"})
+				rows = append(rows, Row{
+					"name": table + " " + s.Text("name"), "title": s["title"], "table": table, "row": s["name"], "reason": "This service failed",
+				})
 			}
 		}
 	}
@@ -72,21 +80,29 @@ func diskProblems(h *Host) []Row {
 		if wrong == "" {
 			continue
 		}
-		row := Row{"name": "disk " + d.Text("device"), "reason": wrong}
+		device := d.Text("device")
+		row := Row{"name": "disk " + device, "title": "Disk " + device, "table": "disks.drives", "row": device, "reason": wrong}
+		if d.Text("health") == "Failing" {
+			row["advice"] = "Copy what matters off it soon."
+		}
 		var holds []string
 		for _, m := range disks {
-			if m["drive"] == d["device"] {
+			if m["drive"] == device {
 				holds = append(holds, m.Text("path"))
 			}
 		}
 		if len(holds) > 0 {
-			row["holds"] = strings.Join(holds, "\n")
+			row["holds"] = holds
 		}
 		rows = append(rows, row)
 	}
 	for _, m := range disks {
 		if used := 100 * m.Number("used") / m.Number("size"); used > 95 {
-			row := Row{"name": "disk " + m.Text("path"), "reason": fmt.Sprintf("%.0f %% full", used), "free": m["free"]}
+			path := m.Text("path")
+			row := Row{
+				"name": "disk " + path, "title": "Disk " + path, "table": "disks.mounted", "row": path,
+				"reason": fmt.Sprintf("%.0f%% full", used), "used": math0(used), "free": m["free"],
+			}
 			if m["explorable"] == true {
 				row["explorable"] = true
 			}
@@ -103,6 +119,9 @@ func problems(h *Host) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, row := range rows {
+		row["title"], row["unread"] = row["name"], true
+	}
 	rows = slices.Concat(rows, failedServices(h), diskProblems(h))
 	var complaints []string
 	if h.Hyprland("configerrors", &complaints) == nil {
@@ -118,21 +137,18 @@ func problems(h *Host) ([]Row, error) {
 	return rows, err
 }
 
-// driveProblem says which drive is failing, since few know what theirs is called, and what to do.
+// driveProblem says which drive is failing, since few know what theirs is called.
 func driveProblem(d Row) string {
-	name, health := d.Text("model"), d.Text("health")
-	if name == "" {
-		name = "This drive"
-	}
-	switch what, why, _ := strings.Cut(health, ": "); {
-	case what == "Too hot":
+	name, health, why := cmp.Or(d.Text("model"), "This drive"), d.Text("health"), d.Text("why")
+	switch {
+	case health == "Too hot":
 		return name + " is too hot"
-	case what != "Failing":
+	case health != "Failing":
 		return ""
 	case why != "":
-		return name + " is failing: " + why + ". Copy what matters off it soon."
+		return name + " is failing: " + why
 	}
-	return name + " is failing. Copy what matters off it soon."
+	return name + " is failing"
 }
 
 // reportStart tells a report from other files, which are not written over.

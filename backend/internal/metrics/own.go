@@ -62,7 +62,14 @@ func init() {
 	})
 	Offer(Action{
 		Name: "diagnostics.ignore", Takes: []Column{TextColumn("name"), FlagColumn("on")}, Table: "diagnostics.problems",
-		Run: ignoreProblem, Changes: flips("diagnostics.ignore", "name", "ignored", problems),
+		Run: ignoreProblem,
+		Changes: func(h *Host, a Args) (Effect, error) {
+			all, _ := problems(h) // the action itself says what is wrong
+			row := rowOf(all, "name", a.Text("name"))
+			does := turned("diagnostics.ignore", a.Text("name"), row["ignored"] == true, row != nil, a)
+			does.OfCalled = row.Text("title")
+			return does, nil
+		},
 	})
 	Offer(Action{Name: "atmos.show_log", Run: func(h *Host, _ Args) (string, error) {
 		return "", inTerminal(h, "journalctl --user --pager-end --unit atmosd")
@@ -139,8 +146,8 @@ func problemKey(problem Row) string {
 			name = "Hyprland"
 		}
 	}
-	if used, ok := strings.CutSuffix(reason, " % full"); ok {
-		if percent, _ := strconv.ParseFloat(used, 64); percent >= 99 {
+	if used, ok := problem["used"].(float64); ok {
+		if used >= 99 {
 			return name + ": full to the brim"
 		}
 		return name + ": full"

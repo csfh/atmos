@@ -28,7 +28,9 @@ func init() {
 		// As often as what is on them, so that a stick shows up in both lists at once.
 		Name: "disks.drives", On: Every(10 * time.Second), Key: "device",
 		Columns: []Column{
-			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), TextColumn("health"), FlagColumn("ejects").Optional(),
+			TextColumn("device"), TextColumn("model"), NumberColumn("size", Bytes), TextColumn("kind"), FlagColumn("ejects").Optional(),
+			// What it says of itself: "Good", "Failing", "Too hot" or "It doesn't say", and why it is failing.
+			TextColumn("health"), TextColumn("why").Optional(),
 			NumberColumn("temperature", Celsius).Optional(), NumberColumn("worn", Percent).Optional(), NumberColumn("hours", Count).Optional(),
 			NumberColumn("written", Bytes).Optional(),
 		},
@@ -275,7 +277,7 @@ func drives(h *Host) ([]Row, error) {
 }
 
 // nvmeHealth is what an NVMe drive warns of. Heat passes, and is no reason to replace it.
-func nvmeHealth(warnings []any) string {
+func nvmeHealth(warnings []any) (health, because string) {
 	var why []string
 	hot := false
 	for _, w := range warnings {
@@ -296,16 +298,20 @@ func nvmeHealth(warnings []any) string {
 	}
 	switch {
 	case len(why) > 0:
-		return "Failing: " + strings.Join(why, ", ")
+		return "Failing", strings.Join(why, ", ")
 	case hot:
-		return "Too hot"
+		return "Too hot", ""
 	}
-	return "Good"
+	return "Good", ""
 }
 
 func nvmeRow(said map[string]any) Row {
 	warnings, _ := said["SmartCriticalWarning"].([]any)
-	row := Row{"health": nvmeHealth(warnings)}
+	health, why := nvmeHealth(warnings)
+	row := Row{"health": health}
+	if why != "" {
+		row["why"] = why
+	}
 	if v, ok := said["SmartPowerOnHours"].(float64); ok && v > 0 {
 		row["hours"] = v
 	}

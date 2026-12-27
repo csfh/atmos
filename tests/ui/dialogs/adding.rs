@@ -245,7 +245,7 @@ fn what_was_added_is_told_from_others_of_its_name() {
         settle(rt);
     };
 
-    let hook = |path: &str| json!({"path": path, "name": "10-lamp.sh", "event": path.split('.').next(), "on": true});
+    let hook = |path: &str| json!({"path": path, "name": "10-lamp.sh", "title": "Lamp", "event": path.split('.').next(), "on": true});
     let mut rows = vec![hook("font-set.d/10-lamp.sh")];
     let mut rt = app(machine(Hub::Hooks), (1040.0, 900.0));
     rt.poll = Some(atmos::live::poll);

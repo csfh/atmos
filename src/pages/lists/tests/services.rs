@@ -7,19 +7,7 @@ use crate::state::AppState;
 use serde_json::json;
 
 #[test]
-fn services_have_the_names_people_use() {
-    for (name, title) in [
-        ("sshd.service", "sshd"),
-        ("app-print\\x2dapplet@autostart.service", "print-applet"),
-        ("app-com.mitchellh.ghostty.service", "com.mitchellh.ghostty"),
-        ("app-store.service", "app-store"),
-        ("wayland-wm@hyprland.desktop.service", "wayland-wm@hyprland.desktop"),
-        ("odd\\xzz.service", "odd\\xzz"),
-        ("odd\\x2", "odd\\x2"),
-        ("odd\\xé", "odd\\xé"),
-    ] {
-        assert_eq!(service_title(name), title);
-    }
+fn a_service_says_what_it_is_and_does() {
     for (name, about, said) in [
         ("limine-sync.service", "[limine-sync.service] copies boot entries", "Copies boot entries"),
         ("limine-sync.service", "[limine-sync]: copies boot entries", "Copies boot entries"),
@@ -40,7 +28,7 @@ fn services_have_the_names_people_use() {
 /// which is the button beside it.
 #[test]
 fn a_service_says_when_it_starts() {
-    let row = r#"{"name": "a.service", "about": "", "state": "running", "running": true, "failed": false,
+    let row = r#"{"name": "a.service", "title": "a", "about": "", "state": "running", "running": true, "failed": false,
         "at_start": true, "can_enable": true}"#;
     for (user, says) in [(true, "Starts at login"), (false, "Starts at boot")] {
         let entry = super::super::services::service(user, serde_json::from_str(row).unwrap());
@@ -53,7 +41,7 @@ fn a_service_says_when_it_starts() {
 fn a_service_says_what_starts_with_it() {
     let start = |user: bool, name: &str| {
         let row = json!({
-            "name": format!("{name}.service"), "about": "", "state": "dead", "running": false, "failed": false,
+            "name": format!("{name}.service"), "title": name, "about": "", "state": "dead", "running": false, "failed": false,
             "at_start": false, "can_enable": false,
         });
         let mut entry = service(user, serde_json::from_value(row).unwrap());
@@ -80,7 +68,7 @@ fn a_service_says_what_starts_with_it() {
 fn a_finished_service_asks_first() {
     let of = |name: &str| {
         let row = json!({
-            "name": name, "about": "", "state": "exited", "running": true, "failed": false,
+            "name": name, "title": name.trim_end_matches(".service"), "about": "", "state": "exited", "running": true, "failed": false,
             "at_start": true, "can_enable": true,
         });
         service(false, serde_json::from_value(row).unwrap())
@@ -105,7 +93,7 @@ fn a_finished_service_asks_first() {
 fn a_service_says_what_ends_with_it() {
     let asked = |user: bool, name: &str| {
         let row = json!({
-            "name": format!("{name}.service"), "about": "", "state": "running", "running": true, "failed": false,
+            "name": format!("{name}.service"), "title": name, "about": "", "state": "running", "running": true, "failed": false,
             "at_start": true, "can_enable": false,
         });
         let entry = service(user, serde_json::from_value(row).unwrap());

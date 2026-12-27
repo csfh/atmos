@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,7 @@ func init() {
 	for name, user := range map[string]bool{"services.system": false, "services.user": true} {
 		Register(Table{
 			Name: name, On: Every(5 * time.Second), Key: "name",
-			Columns: []Column{TextColumn("name"), TextColumn("about"), TextColumn("state"), FlagColumn("running"), FlagColumn("failed"), FlagColumn("at_start"), FlagColumn("can_enable")},
+			Columns: []Column{TextColumn("name"), TextColumn("title"), TextColumn("about"), TextColumn("state"), FlagColumn("running"), FlagColumn("failed"), FlagColumn("at_start"), FlagColumn("can_enable")},
 			Read:    func(h *Host) ([]Row, error) { return services(h, user) },
 		})
 	}
@@ -95,7 +96,11 @@ func (v serviceVerb) changes(h *Host, a Args) (Effect, error) {
 	}
 	// One of the same name may run for the machine and for the user. No name has a space or a bracket.
 	whose := either(a.Flag("user"), " (user)", " (system)")
-	return Effect{Of: a.Text("name") + whose, Undo: Back("services."+v.back, a)}, nil
+	return Effect{
+		Of:       a.Text("name") + whose,
+		OfCalled: serviceTitle(a.Text("name")) + either(a.Flag("user"), " (your service)", " (system service)"),
+		Undo:     Back("services."+v.back, a),
+	}, nil
 }
 
 var unitName = regexp.MustCompile(`^[\w@][\w@:.\\-]*\.service$`)
@@ -137,7 +142,37 @@ func unserved(verb, name string, err error) error {
 	if verb == "stop" {
 		did = "stop"
 	}
-	return fmt.Errorf("%s did not %s: %s", strings.TrimSuffix(name, ".service"), did, why)
+	return fmt.Errorf("%s did not %s: %s", serviceTitle(name), did, why)
+}
+
+// serviceTitle is the name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service` is
+// `print-applet`, `app-com.mitchellh.ghostty.service` is `com.mitchellh.ghostty`, and with the numbers that it was
+// started for, `dbus-:1.39-org.a11y.atspi.Registry@0.service` is `org.a11y.atspi.Registry`.
+func serviceTitle(name string) string {
+	name = strings.TrimSuffix(name, ".service")
+	if on := onBus.FindStringSubmatch(name); on != nil {
+		return on[1]
+	}
+	if app, starts := strings.CutSuffix(name, "@autostart"); starts {
+		name = strings.TrimPrefix(app, "app-")
+	} else if app, ok := strings.CutPrefix(name, "app-"); ok && strings.Contains(app, ".") {
+		// An app's own name for itself has dots, and what else begins so may just be called that.
+		name = app
+	}
+	return unescaped(name)
+}
+
+var (
+	onBus   = regexp.MustCompile(`^dbus-:[^-]*-(.+)@[^@]*$`)
+	escaped = regexp.MustCompile(`\\x[2-7][0-9a-f]`)
+)
+
+// unescaped is the name of a unit with the characters that systemd writes in another way.
+func unescaped(name string) string {
+	return escaped.ReplaceAllStringFunc(name, func(code string) string {
+		n, _ := strconv.ParseUint(code[2:], 16, 8)
+		return string(rune(n))
+	})
 }
 
 type unitFile struct {
@@ -233,7 +268,7 @@ func services(h *Host, user bool) ([]Row, error) {
 	add := func(name, about, state string, running, failed bool) {
 		listed[name] = true
 		rows = append(rows, Row{
-			"name": name, "about": about, "state": state, "running": running, "failed": failed,
+			"name": name, "title": serviceTitle(name), "about": about, "state": state, "running": running, "failed": failed,
 			"at_start":   strings.HasPrefix(starts[name], "enabled"),
 			"can_enable": slices.Contains([]string{"enabled", "disabled", "enabled-runtime"}, starts[name]),
 		})

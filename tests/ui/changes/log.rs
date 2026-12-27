@@ -88,11 +88,12 @@ fn a_change_tells_its_exact_time() {
 fn a_new_arrangement_is_told_in_words() {
     for width in [560.0, 1040.0] {
         let mut s = machine(Hub::Displays);
-        let (was, is) = ("DP-2=1440x0 eDP-1=0x0", "DP-2=0x0 eDP-1=9000x0");
-        put_changes(
-            &mut s,
-            [json!({"id": "1", "name": "displays.arrange", "was": was, "now": is, "until": now() + 9_000.0})],
-        );
+        let mut change = json!({"id": "1", "name": "displays.arrange", "until": now() + 9_000.0});
+        (change["was"], change["was_called"]) =
+            (json!("DP-2=1440x0 eDP-1=0x0"), json!("Built-in display left of Dell"));
+        (change["now"], change["now_called"]) =
+            (json!("DP-2=0x0 eDP-1=9000x0"), json!("Dell left of Built-in display"));
+        put_changes(&mut s, [change]);
         let rt = app(s, (width, 1200.0));
         let all = texts(&rt);
         assert!(all.iter().any(|t| t == "Keep the new arrangement?"), "{all:?}");

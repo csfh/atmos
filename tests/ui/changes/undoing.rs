@@ -75,7 +75,7 @@ fn a_change_can_be_undone_with_the_mouse() {
     put_changes(
         &mut s,
         [
-            json!({"id": "1", "name": "hooks.set", "of": "theme-set", "item": "theme-set", "was": "On", "now": "Off", "undo": true, "next": "undo"}),
+            json!({"id": "1", "name": "hooks.set", "of": "theme-set", "of_called": "Theme set", "item": "theme-set", "was": "On", "now": "Off", "undo": true, "next": "undo"}),
         ],
     );
     let rt = app(s, (1040.0, 900.0));

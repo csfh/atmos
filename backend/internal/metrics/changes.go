@@ -13,11 +13,13 @@ func init() {
 			TextColumn("id"), NumberColumn("at", Moment), TextColumn("when").Optional(),
 			// The setting or the action, which of several things that changed, and that thing as the action takes it.
 			TextColumn("name"), TextColumn("of").Optional(), TextColumn("item").Optional(),
+			// What people call that thing, if that is something else, and what of it changed.
+			TextColumn("of_called").Optional(), TextColumn("what").Optional(),
 			TextColumn("was").Optional(), TextColumn("now").Optional(),
 			// What they were called where they were chosen, if that is something else.
 			TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
-			// Those that an action changed, with spaces between them.
-			TextColumn("settings").Optional(),
+			// Those that an action changed.
+			ListColumn("settings").Optional(),
 			// Whether it was undone, and what can be done with it. "undo" or "redo" is next for the one that is
 			// undone or made again when nobody says which.
 			FlagColumn("undone").Optional(), FlagColumn("undo").Optional(), FlagColumn("redo").Optional(), TextColumn("next").Optional(),

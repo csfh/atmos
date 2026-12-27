@@ -99,7 +99,7 @@ fn a_long_variable_is_copied_whole() {
 fn a_tooltip_is_as_wide_as_its_lines() {
     let about = "Reads the sensors of this machine for other programs";
     let mut s = machine(Hub::Services);
-    let row = json!({"name": "reader.service", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let row = json!({"name": "reader.service", "title": "reader", "about": about, "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: vec![row], ..reading(State::Ok, []) });
     let mut rt = app(s, (560.0, 900.0));
     let line = rt.elements().into_iter().find(|e| e.path.ends_with("reader.service hint")).unwrap().rect;

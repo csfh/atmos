@@ -68,7 +68,12 @@ fn what_was_undone_is_told() {
         ),
         (Turn::Undo, of("network.vpn", "Work", "Off", "On"), Hub::Network, "Work: Back to Off"),
         (Turn::Redo, of("network.vpn", "Work", "Off", "On"), Hub::Network, "Work: Changed to On again"),
-        (Turn::Undo, of("hooks.set", "font-set.d/show", "Off", "On"), Hub::Hooks, "Show: Back to Off"),
+        (
+            Turn::Undo,
+            json!({"name": "hooks.set", "of": "font-set.d/show", "of_called": "Show", "item": "a", "was": "Off", "now": "On"}),
+            Hub::Hooks,
+            "Show: Back to Off",
+        ),
         (
             Turn::Undo,
             json!({"name": "keys.add_shortcut", "of": "Notes", "item": "a"}),
@@ -89,7 +94,7 @@ fn what_was_undone_is_told() {
     }
     // What of a profile couldn't be put back is told.
     let profile =
-        json!({"name": "profiles.use", "of": "Night", "item": "Night", "settings": "windows.border bar.size"});
+        json!({"name": "profiles.use", "of": "Night", "item": "Night", "settings": ["windows.border", "bar.size"]});
     let missed = Missed { names: vec!["windows.border".into()], reason: "the change had no effect".into() };
     let partly = |change| Done { missed: vec![missed.clone()], ..done("1 setting changed.", change) };
     let (_, text, failed) = told(Turn::Undo, &partly, profile);

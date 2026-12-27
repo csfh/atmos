@@ -173,13 +173,11 @@ pub fn drives(s: &AppState) -> Vec<Entry> {
         let worn = r.worn.map(|v| format!("{} worn", Unit::Percent.format(v))).unwrap_or_default();
         let hours = r.hours.map(|v| format!("{} of use", span(v * 3600.0))).unwrap_or_default();
         let written = r.written.map(|v| format!("{} written", whole(&storage(v)))).unwrap_or_default();
-        // An NVMe drive also says why.
-        let (health, why) = r.health.split_once(": ").unwrap_or((&r.health, ""));
-        let why = raised(why);
+        let why = raised(r.why.as_deref().unwrap_or_default());
         let detail =
             joined(&[&why, &r.kind, &whole(&storage(r.size)), &contains, &temperature, &worn, &hours, &written]);
-        let alert = matches!(health, "Failing" | "Too hot");
-        let health = if health == "It doesn't say" { "Health unknown" } else { health };
+        let alert = matches!(&*r.health, "Failing" | "Too hot");
+        let health = if r.health == "It doesn't say" { "Health unknown" } else { &r.health };
         let entry = Entry::new(r.device.clone(), joined(&[&r.model, &r.device])).detail(detail);
         let entry = entry.value(health).alert(alert).mark(Mark::Device(r.kind.clone()));
         if r.ejects != Some(true) {

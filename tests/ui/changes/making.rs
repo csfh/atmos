@@ -63,7 +63,7 @@ fn a_switch_asks_and_tells_how_it_went() {
 fn a_service_says_why_it_failed() {
     let table = |state: &str| -> Reading {
         let (running, failed) = (state == "running", state == "failed");
-        let row = json!({"name": "a.service", "about": "", "state": state, "running": running,
+        let row = json!({"name": "a.service", "title": "a", "about": "", "state": state, "running": running,
             "failed": failed, "at_start": true, "can_enable": true});
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
     };
@@ -368,7 +368,7 @@ fn a_failed_change_has_room_to_say_why() {
 #[test]
 fn turning_off_the_login_screen_asks_first() {
     let table = |on: bool| -> Reading {
-        let row = json!({"name": "greetd.service", "about": "", "state": "running", "running": true,
+        let row = json!({"name": "greetd.service", "title": "greetd", "about": "", "state": "running", "running": true,
             "failed": false, "at_start": on, "can_enable": true});
         serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap()
     };

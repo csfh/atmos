@@ -258,7 +258,7 @@ fn only_what_was_looked_for_is_marked() {
 /// search goes on there, with the mouse and with the keyboard.
 #[test]
 fn a_group_that_is_cut_leads_to_all() {
-    let service = |name: String, about: &str| json!({"name": name, "about": about, "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let service = |name: String, about: &str| json!({"name": name, "title": name.trim_end_matches(".service"), "about": about, "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     let mut rows: Vec<_> = (10..22).map(|i| service(format!("cloud-{i}.service"), "")).collect();
     // The list also looks at what is told of them.
     rows.push(service("other.service".into(), "Keeps the cloud tidy"));
@@ -356,7 +356,7 @@ fn what_was_looked_for_is_in_the_middle() {
 /// "Show all 5" below four of them would stand where the fifth has room.
 #[test]
 fn the_last_one_is_shown_itself() {
-    let service = |name: String| json!({"name": name, "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let service = |name: String| json!({"name": name, "title": name.trim_end_matches(".service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     for (count, own, all) in [(4, 4, None), (5, 5, None), (6, 4, Some("Show all 6"))] {
         let mut rows: Vec<_> = (0..count).map(|i| service(format!("cloud-{i}.service"))).collect();
         rows.extend((0..12).map(|i| service(format!("other-{i}.service"))));

@@ -198,7 +198,8 @@ fn a_hook_is_added_by_its_event() {
 #[test]
 fn a_hook_is_removed_from_its_menu() {
     let mut s = machine(Hub::Hooks);
-    let row = |path: &str, on: bool| json!({"path": path, "name": "show", "event": "font-set", "on": on});
+    let row =
+        |path: &str, on: bool| json!({"path": path, "name": "show", "title": "Show", "event": "font-set", "on": on});
     let rows = vec![row("font-set.d/show.sample", false), row("theme-set", true)];
     s.metrics.put(Metric::HooksScripts, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));

@@ -1,6 +1,6 @@
 //! What needs attention.
 
-use crate::{app, asked, machine, press, reading, rect_of, settle, texts};
+use crate::{app, asked, machine, press, problem, reading, rect_of, settle, texts};
 use atmos::metrics::{Metric, Reading, State};
 use atmos::{AppState, Hub};
 use rune::Runtime;
@@ -11,7 +11,7 @@ use serde_json::json;
 fn a_problem_leads_to_its_page() {
     let open = |key: &str| {
         let s = machine(Hub::Sentinel);
-        let service = |i: usize| json!({"name": if i == 30 { "sys-bad.service".into() } else { format!("fine-{i}.service") }, "about": "", "state": "running", "running": true, "failed": i == 30, "at_start": true, "can_enable": true});
+        let service = |i: usize| json!({"name": if i == 30 { "sys-bad.service".into() } else { format!("fine-{i}.service") }, "title": if i == 30 { "sys-bad".into() } else { format!("fine-{i}") }, "about": "", "state": "running", "running": true, "failed": i == 30, "at_start": true, "can_enable": true});
         let rows: Vec<_> = (0..40).map(service).collect();
         let mut rt = app(s, (1040.0, 900.0));
         rt.poll = Some(atmos::live::poll);
@@ -32,7 +32,7 @@ fn a_problem_leads_to_its_page() {
 
     // The rows are like those of other lists, and no reason is cut off.
     let mut s = machine(Hub::Sentinel);
-    let rows = vec![json!({"name": "Hyprland 1", "reason": "a long line ".repeat(40).trim()})];
+    let rows = vec![problem("Hyprland 1", "a long line ".repeat(40).trim())];
     s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
     let rt = app(s, (700.0, 900.0));
     let (name, why) = (rect_of(&rt, "Hyprland 1/labels/title"), rect_of(&rt, "/reason"));
@@ -45,10 +45,9 @@ fn a_problem_leads_to_its_page() {
 #[test]
 fn a_known_problem_can_be_ignored() {
     let put = |s: &mut AppState, ignored: bool| {
-        let rows = vec![
-            json!({"name": "disk /data", "reason": "96 % full", "ignored": ignored}),
-            json!({"name": "services.user backup.service", "reason": "This service failed"}),
-        ];
+        let mut full = problem("disk /data", "96% full");
+        full["ignored"] = json!(ignored);
+        let rows = vec![full, problem("services.user backup.service", "This service failed")];
         s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
     };
     let count = |rt: &Runtime<AppState>| atmos::pages::troubles(&rt.state);

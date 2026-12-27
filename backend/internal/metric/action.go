@@ -27,8 +27,11 @@ type Action struct {
 
 // Effect is what an action changes.
 type Effect struct {
-	// Of is which of several things it is, as people call it.
+	// Of is which of several things it is. No other has the same.
 	Of string
+	// OfCalled is what people call that, and What is what of it changes, where the action alone doesn't say. Both are
+	// left out where Of and the action tell it all.
+	OfCalled, What string
 	// Was and Now are how that was and is to be, for one that goes from one state to another. Those of the same
 	// thing are then one change when they follow each other at once, as when a slider is dragged.
 	Was, Now string
@@ -91,6 +94,9 @@ func (a Action) check() error {
 		names[i] = c.Name
 		if !validColumn.MatchString(c.Name) {
 			return fmt.Errorf("an argument is lower-case words, not %q", c.Name)
+		}
+		if c.holds > text {
+			return fmt.Errorf("%s is not a number, a flag or text", c.Name)
 		}
 	}
 	switch {

@@ -113,6 +113,29 @@ fn single(state: State, value: Value) -> Reading {
     Reading { values: [(String::new(), value)].into(), ..reading(state, []) }
 }
 
+/// A problem as atmosd lists it.
+fn problem(name: &str, reason: &str) -> Json {
+    let mut row = json!({"name": name, "title": name, "reason": reason});
+    match name.split_once(' ') {
+        Some(("disk", at)) => {
+            row["table"] = json!(if at.starts_with('/') { "disks.mounted" } else { "disks.drives" });
+            row["row"] = json!(at);
+        }
+        Some(("Hyprland", at)) => {
+            row["title"] = json!(match at.split_once(':') {
+                Some((file, line)) => format!("Hyprland: {file}, line {line}"),
+                None => "Hyprland's configuration".into(),
+            });
+        }
+        Some((table, service)) => {
+            row["title"] = json!(service.trim_end_matches(".service"));
+            (row["table"], row["row"]) = (json!(table), json!(service));
+        }
+        None => row["unread"] = json!(true),
+    }
+    row
+}
+
 /// What the last press asked atmosd for, without the request's number.
 fn asked(rt: &mut Runtime<AppState>) -> Json {
     let mut last = rt.state.metrics.unsent.pop().expect("nothing was asked for");

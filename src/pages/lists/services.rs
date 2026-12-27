@@ -7,33 +7,6 @@ use crate::pages::{Button, Entry};
 use crate::phrases::raised;
 use crate::state::AppState;
 
-/// The name of a service without what systemd adds to it: `app-print\x2dapplet@autostart.service`
-/// is `print-applet`, `app-com.mitchellh.ghostty.service` is `com.mitchellh.ghostty`, and `dbus-:1.39-org.a11y.atspi.Registry@0.service`, with the numbers that it was
-/// started for, is `org.a11y.atspi.Registry`.
-pub(super) fn service_title(name: &str) -> String {
-    let name = name.trim_end_matches(".service");
-    let called = |bus: &str| Some(bus.split_once('-')?.1.rsplit_once('@')?.0.to_string());
-    if let Some(name) = name.strip_prefix("dbus-:").and_then(called) {
-        return name;
-    }
-    let name = match (name.strip_suffix("@autostart"), name.strip_prefix("app-")) {
-        (Some(app), _) => app.strip_prefix("app-").unwrap_or(app),
-        // An app's own name for itself has dots, and what else begins so may just be called that.
-        (None, Some(app)) if app.contains('.') => app,
-        _ => name,
-    };
-    let mut parts = name.split("\\x");
-    let mut title = parts.next().unwrap_or_default().to_string();
-    for part in parts {
-        let code = part.get(..2).and_then(|hex| u8::from_str_radix(hex, 16).ok()).filter(u8::is_ascii_graphic);
-        match code {
-            Some(code) => title.extend([char::from(code)].into_iter().chain(part[2..].chars())),
-            None => title.extend(["\\x", part]),
-        }
-    }
-    title
-}
-
 /// `Virtual filesystem service - disk device monitor` with what tells it from others in front, as the end is left
 /// out where there is little room.
 pub(super) fn telling_first(about: &str) -> String {
@@ -129,22 +102,19 @@ const SERVED: &[Action] = &[
 ];
 
 /// What can be done about a service that failed: see what it said last, and start it again.
-pub(super) fn mends(user: bool, name: &str) -> [Button; 2] {
+pub(super) fn mends(user: bool, name: &str, title: &str) -> [Button; 2] {
     let call = |action| Call::new(action).with("name", name).with("user", user);
     let start = Button::run("Start", call(Action::ServicesStart));
     let start = match starts_with(name).filter(|_| !user) {
-        Some(asked) => {
-            Button { title: Some(format!("Start the system service {}?", service_title(name))), ..start.confirm(asked) }
-        }
+        Some(asked) => Button { title: Some(format!("Start the system service {title}?")), ..start.confirm(asked) },
         None => start,
     };
     [Button::run("Log", call(Action::ServicesLog)), start]
 }
 
 pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
-    let ServicesSystemRow { name, about, state, running, failed, at_start, can_enable } = r;
+    let ServicesSystemRow { name, title, about, state, running, failed, at_start, can_enable } = r;
     let call = |action| Call::new(action).with("name", name.clone()).with("user", user);
-    let title = service_title(&name);
     let about = telling_first(&service_about(&name, &about));
     let mut entry = Entry::new(name.clone(), title.clone()).detail(about).value(doing(&state)).alert(failed);
     // Some are there twice, once for the machine and once for the user, and end something else.
@@ -186,7 +156,7 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
         let then = format!("{FIRST}. Then it starts again.");
         entry = entry.button(button("Run again", Action::ServicesRestart, again, then));
     }
-    let [log, start] = mends(user, &name);
+    let [log, start] = mends(user, &name, &title);
     if failed || looping {
         entry = entry.button(log);
     }
@@ -215,8 +185,8 @@ pub(super) fn service(user: bool, r: ServicesSystemRow) -> Entry {
 pub fn user_services(s: &AppState) -> Vec<Entry> {
     // The two tables have the same columns.
     let same = |r: ServicesUserRow| {
-        let ServicesUserRow { name, about, state, running, failed, at_start, can_enable } = r;
-        ServicesSystemRow { name, about, state, running, failed, at_start, can_enable }
+        let ServicesUserRow { name, title, about, state, running, failed, at_start, can_enable } = r;
+        ServicesSystemRow { name, title, about, state, running, failed, at_start, can_enable }
     };
     in_order(true, s.metrics.table().into_iter().map(same).collect())
 }
@@ -228,7 +198,7 @@ pub fn system_services(s: &AppState) -> Vec<Entry> {
 /// What failed comes first, and then what runs, each by the name that is shown. Their other order is that of
 /// the names alone.
 fn in_order(user: bool, mut all: Vec<ServicesSystemRow>) -> Vec<Entry> {
-    all.sort_by_cached_key(|r| service_title(&r.name).to_lowercase());
+    all.sort_by_cached_key(|r| r.title.to_lowercase());
     let mut all: Vec<_> = all.into_iter().enumerate().collect();
     all.sort_by_key(|(_, r)| (!r.failed, !r.running));
     all.into_iter().map(|(place, r)| Entry { weight: -(place as f64), ..service(user, r) }).collect()

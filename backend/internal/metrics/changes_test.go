@@ -54,6 +54,9 @@ func effect(h *metric.Host, name string, given args) (does metric.Effect, says b
 
 func toldOf(does metric.Effect) string {
 	said := does.Of
+	if does.OfCalled != "" {
+		said += " (" + strings.TrimSpace(does.What+" "+does.OfCalled) + ")"
+	}
 	if does.Was != "" || does.Now != "" {
 		said += ": " + does.Was + " → " + does.Now
 	}
@@ -348,7 +351,7 @@ func TestSettingsArePutBack(t *testing.T) {
 		t.Fatalf("only looking: %v, %v", done, err)
 	}
 	done, err := e.Do("omafile.use", args{"file": "/data/other.md", "check": false})
-	if err != nil || done.Said != "3 settings changed." || done.Change["settings"] != "bar.height idle.dim idle.lock" {
+	if err != nil || done.Said != "3 settings changed." || fmt.Sprint(done.Change["settings"]) != "[bar.height idle.dim idle.lock]" {
 		t.Fatalf("%v, %v", done, err)
 	}
 	// What somebody changes since stays.

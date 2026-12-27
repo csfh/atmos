@@ -52,16 +52,19 @@ func TestWhatAnOlderWindowKeptIsTakenOver(t *testing.T) {
 // A disk that is nearly full is another problem than one that is full, and complaints are the same whatever their
 // number is.
 func TestAProblemIsKnownByWhatIsWrong(t *testing.T) {
-	for _, c := range []struct{ name, reason, key string }{
-		{"disk /", "96 % full", "disk /: full"},
-		{"disk /", "98 % full", "disk /: full"},
-		{"disk /", "99 % full", "disk /: full to the brim"},
-		{"Hyprland 2", "no such option", "Hyprland: no such option"},
-		{"Hyprland input.lua:2", "no such option", "Hyprland input.lua:2: no such option"},
-		{"services.user a.service", "This service failed", "services.user a.service: This service failed"},
+	for _, c := range []struct {
+		problem Row
+		key     string
+	}{
+		{Row{"name": "disk /", "reason": "96% full", "used": 96.0}, "disk /: full"},
+		{Row{"name": "disk /", "reason": "98% full", "used": 98.0}, "disk /: full"},
+		{Row{"name": "disk /", "reason": "99% full", "used": 99.0}, "disk /: full to the brim"},
+		{Row{"name": "Hyprland 2", "reason": "no such option"}, "Hyprland: no such option"},
+		{Row{"name": "Hyprland input.lua:2", "reason": "no such option"}, "Hyprland input.lua:2: no such option"},
+		{Row{"name": "services.user a.service", "reason": "This service failed"}, "services.user a.service: This service failed"},
 	} {
-		if got := problemKey(Row{"name": c.name, "reason": c.reason}); got != c.key {
-			t.Errorf("%s, %s is known by %q", c.name, c.reason, got)
+		if got := problemKey(c.problem); got != c.key {
+			t.Errorf("%v is known by %q", c.problem, got)
 		}
 	}
 }

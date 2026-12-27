@@ -94,3 +94,21 @@ func TestWithoutThePasswordItIsNotAllowed(t *testing.T) {
 		t.Error("it was allowed")
 	}
 }
+
+func TestServicesHaveTheNamesPeopleUse(t *testing.T) {
+	for name, want := range map[string]string{
+		"sshd.service":                                 "sshd",
+		`app-print\x2dapplet@autostart.service`:        "print-applet",
+		"app-com.mitchellh.ghostty.service":            "com.mitchellh.ghostty",
+		"app-store.service":                            "app-store",
+		"dbus-:1.39-org.a11y.atspi.Registry@0.service": "org.a11y.atspi.Registry",
+		"wayland-wm@hyprland.desktop.service":          "wayland-wm@hyprland.desktop",
+		`odd\xzz.service`:                              `odd\xzz`,
+		`odd\x2`:                                       `odd\x2`,
+		`odd\xé`:                                       `odd\xé`,
+	} {
+		if got := serviceTitle(name); got != want {
+			t.Errorf("%s: %q, not %q", name, got, want)
+		}
+	}
+}

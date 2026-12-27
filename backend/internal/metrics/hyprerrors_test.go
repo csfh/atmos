@@ -71,9 +71,26 @@ func TestMistakesInTheConfigurationAreToldByPlace(t *testing.T) {
 	} {
 		// Hyprland may take the space before a line away.
 		for _, lines := range []string{c.lines, strings.ReplaceAll(c.lines, "\t", "")} {
-			if got := configProblems(h, strings.Split(lines, "\n")); !reflect.DeepEqual(got, c.want) {
+			got := configProblems(h, strings.Split(lines, "\n"))
+			for _, row := range got {
+				delete(row, "title")
+			}
+			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("%s:\n got %v\nwant %v", what, got, c.want)
 			}
+		}
+	}
+}
+
+func TestMistakesAreCalledByTheirPlace(t *testing.T) {
+	for p, want := range map[problem]string{
+		{name: "input.lua:12", file: "/a/input.lua"}: "Hyprland: input.lua, line 12",
+		{name: "looks.conf", file: "/a/looks.conf"}:  "Hyprland: looks.conf",
+		{name: "1"}: "Hyprland's configuration",
+		{name: "2"}: "Hyprland's configuration (2)",
+	} {
+		if got := p.title(); got != want {
+			t.Errorf("%v: %q, not %q", p, got, want)
 		}
 	}
 }

@@ -40,3 +40,13 @@ func TestOnlyScriptsThatRunAreAdded(t *testing.T) {
 		}
 	}
 }
+
+func TestHooksAreCalledByTheirFiles(t *testing.T) {
+	for file, want := range map[string]string{
+		"show": "Show", "20-show.sh": "Show", "10-turn_the-lamp.hook": "Turn the lamp", "2fa": "2fa", "7": "7", "10-": "10 ", "éclair": "Éclair", "": "",
+	} {
+		if got := hookTitle(file); got != want {
+			t.Errorf("%q: %q, not %q", file, got, want)
+		}
+	}
+}

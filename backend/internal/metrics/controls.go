@@ -117,11 +117,7 @@ func (c control) row() Row {
 	}
 	switch c.kind() {
 	case "choice":
-		lines := make([]string, len(c.options))
-		for i, o := range c.options {
-			lines[i] = o.Value + "\t" + o.Label
-		}
-		row["options"] = strings.Join(lines, "\n")
+		row["options"] = c.options
 	case "level":
 		row["low"], row["high"], row["step"] = c.low, c.high, c.step
 	}
@@ -143,8 +139,7 @@ func (all controls) offer() {
 			TextColumn("about").Optional(),
 			// "switch", "choice", or "level".
 			TextColumn("kind"), TextColumn("value"),
-			// Of a choice, one on each line: its value, a tab, and what it is called.
-			TextColumn("options").Optional(),
+			OptionsColumn("options").Optional(),
 			NumberColumn("low", Factor).Optional(), NumberColumn("high", Factor).Optional(), NumberColumn("step", Factor).Optional(),
 			TextColumn("unit").Optional(),
 			// Why it can't be changed for now.
@@ -170,7 +165,7 @@ func (all controls) offer() {
 			}
 			to, err := c.accept(a.Text("to"))
 			return Effect{
-				Of: c.title + ", " + lowered(c.label), Was: c.shown(c.now), Now: c.shown(to),
+				Of: c.title + ", " + lowered(c.label), OfCalled: c.title, What: c.label, Was: c.shown(c.now), Now: c.shown(to),
 				Undo: Back(all.action, a.With("to", c.now)), Trial: c.trial,
 			}, err
 		},

@@ -50,7 +50,7 @@ var profileName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$`)
 func init() {
 	Register(Table{
 		Name: "profiles.saved", On: Every(5 * time.Second), Key: "name",
-		Columns: []Column{TextColumn("name"), NumberColumn("settings", Count), FlagColumn("active"), TextColumn("differs")},
+		Columns: []Column{TextColumn("name"), NumberColumn("settings", Count), FlagColumn("active"), ListColumn("differs")},
 		Read:    profiles,
 	})
 	Offer(Action{
@@ -218,7 +218,7 @@ func readSettings(text string) (map[string]any, error) {
 // differing is which of these settings are another way now, in the order in which they are changed. What was
 // read for it is kept in now.
 func differing(h *Host, wanted, now map[string]any) []string {
-	var differs []string
+	differs := []string{}
 	for _, key := range carried {
 		want, has := wanted[key]
 		if !has {
@@ -296,7 +296,7 @@ func profiles(h *Host) ([]Row, error) {
 		for key := range settings {
 			active = active && slices.Contains(carried, key)
 		}
-		rows = append(rows, Row{"name": name, "settings": float64(len(settings)), "active": active, "differs": strings.Join(differs, " ")})
+		rows = append(rows, Row{"name": name, "settings": float64(len(settings)), "active": active, "differs": differs})
 	}
 	sortRows(rows, "name")
 	return rows, nil

@@ -46,6 +46,9 @@ type made struct {
 	Name string `json:"name"`
 	Of   string `json:"of,omitempty"`
 	Item string `json:"item,omitempty"`
+	// OfCalled and What are those of the Effect.
+	OfCalled string `json:"of_called,omitempty"`
+	What     string `json:"what,omitempty"`
 	// Was and Now are missing where that can't be said. A setting has its value here, and what that is called
 	// where it was chosen, if that is something else: a headset that is unplugged can't be asked any more.
 	Was       *string `json:"was,omitempty"`
@@ -97,7 +100,10 @@ func (does Effect) made(a Action, args Args) *made {
 	if nothing || does.Was == does.Now && does.Was != "" {
 		return nil
 	}
-	c := &made{Name: a.Name, Of: does.Of, Redo: []Step{{Name: a.Name, With: args}}, Trial: does.Trial, secret: does.Secret}
+	c := &made{
+		Name: a.Name, Of: does.Of, OfCalled: does.OfCalled, What: does.What,
+		Redo: []Step{{Name: a.Name, With: args}}, Trial: does.Trial, secret: does.Secret,
+	}
 	if does.Of != "" && len(a.Takes) > 0 {
 		if item := args.Text(a.Takes[0].Name); !does.Secret || item == does.Of {
 			c.Item = item
@@ -363,7 +369,9 @@ func (h *Host) Journal() ([]Row, error) {
 // row says what was changed.
 func (c *made) row() Row {
 	row := Row{"at": float64(c.At), "name": c.Name}
-	for column, text := range map[string]string{"of": c.Of, "item": c.Item, "was_called": c.WasCalled, "now_called": c.NowCalled} {
+	for column, text := range map[string]string{
+		"of": c.Of, "of_called": c.OfCalled, "what": c.What, "item": c.Item, "was_called": c.WasCalled, "now_called": c.NowCalled,
+	} {
 		if text != "" {
 			row[column] = text
 		}
@@ -391,10 +399,11 @@ func (j *journal) told(c *made) Row {
 func (j *journal) row(c *made, next string) Row {
 	row := c.row()
 	row["id"] = strconv.FormatInt(c.id, 10)
-	for column, text := range map[string]string{"settings": strings.Join(c.Settings, " "), "next": next} {
-		if text != "" {
-			row[column] = text
-		}
+	if c.Settings != nil {
+		row["settings"] = c.Settings
+	}
+	if next != "" {
+		row["next"] = next
 	}
 	for column, on := range map[string]bool{"undone": c.Undone, "undo": j.can(c, false) == nil, "redo": j.can(c, true) == nil} {
 		if on {

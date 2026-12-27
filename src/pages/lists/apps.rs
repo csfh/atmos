@@ -262,17 +262,6 @@ fn bare(path: &str) -> &str {
     path.strip_suffix(".sample").unwrap_or(path)
 }
 
-/// What to call a hook, by the name of its file.
-pub fn hook_title(file: &str) -> String {
-    let name = [".hook", ".sh"].iter().find_map(|end| file.strip_suffix(end)).unwrap_or(file);
-    // A number at the start is only for their order.
-    let name = match name.split_once('-') {
-        Some((order, rest)) if !rest.is_empty() && order.bytes().all(|b| b.is_ascii_digit()) => rest,
-        _ => name,
-    };
-    crate::pages::titled(name)
-}
-
 pub fn hooks(s: &AppState) -> Vec<Entry> {
     let all = s.metrics.table::<HooksScriptsRow>();
     entries(s, |r: HooksScriptsRow| {
@@ -281,7 +270,7 @@ pub fn hooks(s: &AppState) -> Vec<Entry> {
         // have both files.
         let twice = all.iter().filter(|other| bare(&other.path) == bare(&r.path)).count() > 1;
         let key = if twice { &r.path } else { bare(&r.path) };
-        let mut entry = Entry::new(key, hook_title(&r.name))
+        let mut entry = Entry::new(key, &*r.title)
             .detail(happens(&r.event))
             .switch("Runs", r.on, call(Action::HooksSet).with("on", !r.on))
             .button(Button::run("Edit", call(Action::HooksEdit)));

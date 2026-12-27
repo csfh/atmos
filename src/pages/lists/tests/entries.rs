@@ -18,7 +18,7 @@ fn what_is_chosen_by_its_looks_has_a_name_too() {
         (Metric::AppearanceWallpaper, "Appearance: Wallpaper"),
         (Metric::AppearanceAccent, "Appearance: Accent color"),
     ] {
-        assert_eq!(setting(metric.name()), name);
+        assert_eq!(crate::pages::setting(metric.name()).to_string(), name);
     }
 }
 
@@ -253,7 +253,7 @@ fn descriptions_are_written_alike() {
         s.metrics.put(metric, serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap());
     };
     let about = "reads the sensors of a machine.";
-    let service = json!({"name": "x.service", "about": about, "state": "active", "running": true, "failed": false,
+    let service = json!({"name": "x.service", "title": "x", "about": about, "state": "active", "running": true, "failed": false,
         "at_start": true, "can_enable": true});
     put(Metric::ServicesUser, service.clone());
     put(Metric::ServicesSystem, service);

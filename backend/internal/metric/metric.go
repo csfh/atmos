@@ -343,6 +343,8 @@ const (
 	number holds = iota
 	flag
 	text
+	list
+	options
 )
 
 func (h holds) verify(v any) error {
@@ -359,11 +361,20 @@ func (h holds) verify(v any) error {
 		if h == text {
 			return nil
 		}
+	// One without anything in it is empty and not nil, which a client would get as nothing.
+	case []string:
+		if h == list && v != nil {
+			return nil
+		}
+	case []Option:
+		if h == options && v != nil {
+			return nil
+		}
 	}
-	return errors.New("not " + [...]string{"a finite number", "true or false", "text"}[h])
+	return errors.New("not " + [...]string{"a finite number", "true or false", "text", "a list", "a list of options"}[h])
 }
 
-func (h holds) String() string { return [...]string{"number", "flag", "text"}[h] }
+func (h holds) String() string { return [...]string{"number", "flag", "text", "list", "options"}[h] }
 
 // Fingerprint identifies what the window was generated from, so it can tell when the atmosd it
 // reached was built from other definitions.

@@ -13,7 +13,7 @@ use serde_json::json;
 #[test]
 fn the_menu_of_an_entry_has_the_keyboard() {
     let (mut rt, clipboard) = window(Hub::Services, (1040.0, 1400.0));
-    let row = json!({"name": "web", "about": "Serves pages", "state": "active", "running": true, "failed": false,
+    let row = json!({"name": "web", "title": "web", "about": "Serves pages", "state": "active", "running": true, "failed": false,
         "at_start": false, "can_enable": false});
     let read = serde_json::from_value(json!({"state": "ok", "at": 1, "rows": [row]})).unwrap();
     rt.state.metrics.put(Metric::ServicesUser, read);

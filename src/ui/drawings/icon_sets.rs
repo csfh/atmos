@@ -41,10 +41,10 @@ pub(super) fn icon_sets(u: &Ui) -> El {
     let keys: Vec<_> = sets.iter().map(|set| format!("icon-set-{}", safe(&set.value))).collect();
     let cards = sets.iter().enumerate().map(|(i, set)| {
         let look = looks.iter().find(|look| look.name == set.value);
-        let examples = look.map_or("", |look| &look.examples);
+        let examples = look.map_or(&[][..], |look| &look.examples);
         let place = |i: usize| el().key(format!("example-{i}")).size(kit::ICON, kit::ICON).a11y_hidden();
         let icons: Vec<_> =
-            examples.lines().enumerate().filter_map(|(i, file)| kit::app_icon(s, file, place(i))).collect();
+            examples.iter().enumerate().filter_map(|(i, file)| kit::app_icon(s, file, place(i))).collect();
         // They come a moment later, or can't be drawn.
         let plain = (icons.is_empty() && !u.reading(TABLE)).then(|| no_picture(p, &icons::APPLICATIONS));
         let (key, on) = (&keys[i], set.value == now);

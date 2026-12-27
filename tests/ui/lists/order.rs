@@ -387,7 +387,7 @@ fn a_hook_stays_where_it_is() {
     let put = |rt: &mut Runtime<AppState>, files: [&str; 2]| {
         let row = |file: &&str| {
             let name = file.trim_end_matches(".sample");
-            json!({"path": file, "name": name, "event": "theme-set", "on": name == *file})
+            json!({"path": file, "name": name, "title": name, "event": "theme-set", "on": name == *file})
         };
         let rows: Vec<_> = files.iter().map(row).collect();
         rt.state
@@ -417,15 +417,15 @@ fn a_hook_stays_where_it_is() {
 /// The order is that of the names on the page, not of what systemd calls them.
 #[test]
 fn services_are_in_the_order_of_their_names() {
-    let row = |(name, running, failed): (&str, bool, bool)| json!({"name": name, "about": "", "state": "running", "running": running, "failed": failed, "at_start": false, "can_enable": false});
+    let row = |(name, title, running, failed): (&str, &str, bool, bool)| json!({"name": name, "title": title, "about": "", "state": "running", "running": running, "failed": failed, "at_start": false, "can_enable": false});
     let all = [
-        ("app-print\\x2dapplet@autostart.service", true, false),
-        ("at-spi-dbus-bus.service", true, false),
-        ("dbus-:1.39-org.a11y.atspi.Registry@0.service", true, false),
-        ("dbus-broker.service", true, false),
-        ("NetworkManager.service", true, false),
-        ("alsa.service", false, false),
-        ("zram.service", false, true),
+        ("app-print\\x2dapplet@autostart.service", "print-applet", true, false),
+        ("at-spi-dbus-bus.service", "at-spi-dbus-bus", true, false),
+        ("dbus-:1.39-org.a11y.atspi.Registry@0.service", "org.a11y.atspi.Registry", true, false),
+        ("dbus-broker.service", "dbus-broker", true, false),
+        ("NetworkManager.service", "NetworkManager", true, false),
+        ("alsa.service", "alsa", false, false),
+        ("zram.service", "zram", false, true),
     ];
     let mut s = machine(Hub::Services);
     for (metric, list) in
@@ -446,7 +446,7 @@ fn services_are_in_the_order_of_their_names() {
         assert_eq!(names, want);
     }
     // By their names alone, once there are enough of them to be sorted.
-    let more = ["b", "c", "d", "e"].map(|name| (name, name != "c", false));
+    let more = ["b", "c", "d", "e"].map(|name| (name, name, name != "c", false));
     s.metrics.put(
         Metric::ServicesUser,
         Reading { rows: all.into_iter().chain(more).map(row).collect(), ..reading(State::Ok, []) },
@@ -462,7 +462,7 @@ fn services_are_in_the_order_of_their_names() {
 /// has no switch comes last.
 #[test]
 fn a_list_is_sorted_by_its_switches() {
-    let row = |i: usize| json!({"name": format!("prog{i:02}.service"), "about": "", "state": "running", "running": i != 3, "failed": false, "at_start": i % 4 == 3, "can_enable": i % 2 == 1});
+    let row = |i: usize| json!({"name": format!("prog{i:02}.service"), "title": format!("prog{i:02}"), "about": "", "state": "running", "running": i != 3, "failed": false, "at_start": i % 4 == 3, "can_enable": i % 2 == 1});
     let rows = (0..12).map(row).collect();
     let mut s = machine(Hub::Services);
     s.metrics.put(Metric::ServicesUser, Reading { rows, ..reading(State::Ok, []) });

@@ -203,7 +203,7 @@ fn a_button_is_found_in_the_row_it_is_in() {
     assert_eq!(place(Hub::Profiles, "profiles.save"), in_row("Save the current settings", "profiles.save"));
     assert_eq!(place(Hub::Sound, "audio.volume"), in_row("Volume", "audio.volume"));
     assert_eq!(place(Hub::Sound, "capture.stop"), None);
-    assert_eq!(label("security.remove_key").as_deref(), Some("Security: Remove the security key"));
+    assert_eq!(setting("security.remove_key").to_string(), "Security: Remove the security key");
 }
 
 #[test]

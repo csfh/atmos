@@ -305,7 +305,7 @@ func TestManySettingsAreUndoneTogether(t *testing.T) {
 	})
 	defer delete(actions, "b.use")
 	done, err := e.Do("b.use", nil)
-	if err != nil || done.Change["settings"] != "a.theme a.wall" || len(told(t, e)) != 1 {
+	if err != nil || fmt.Sprint(done.Change["settings"]) != "[a.theme a.wall]" || len(told(t, e)) != 1 {
 		t.Fatalf("%v %v %q", done, err, told(t, e))
 	}
 	if _, err := e.Undo(""); err != nil || theme.get() != 5.0 || wall.get() != 50.0 {
@@ -319,7 +319,7 @@ func TestManySettingsAreUndoneTogether(t *testing.T) {
 	if done, err := e.Undo(""); err != nil || !slices.Equal(done.Missed[0].Names, []string{"a.wall"}) || theme.get() != 5.0 {
 		t.Error(done, theme.get(), err)
 	}
-	if done, err := e.Do("b.use", nil); err != nil || done.Change["settings"] != "a.theme" {
+	if done, err := e.Do("b.use", nil); err != nil || fmt.Sprint(done.Change["settings"]) != "[a.theme]" {
 		t.Error(done, err)
 	}
 }

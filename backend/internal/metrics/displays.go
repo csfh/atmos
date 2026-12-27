@@ -77,25 +77,22 @@ func init() {
 	Register(Table{
 		Name: "displays.connected", On: Every(polled), Key: "name",
 		Columns: []Column{
-			TextColumn("name"), TextColumn("title"), TextColumn("called"), FlagColumn("on"), TextColumn("mode"), TextColumn("modes"),
-			NumberColumn("scale", Factor), TextColumn("scales"), TextColumn("rotation"), FlagColumn("focused"),
+			TextColumn("name"), TextColumn("title"), TextColumn("called"), FlagColumn("on"), FlagColumn("focused"),
+			// Its size and rate now, and all that it offers. For a menu there is each size once, and each rate for the
+			// size that it has.
+			TextColumn("mode"), ListColumn("modes"), OptionsColumn("resolutions"), OptionsColumn("rates"),
+			NumberColumn("scale", Factor), OptionsColumn("scales"), TextColumn("rotation"), OptionsColumn("rotations"),
 			// Its place and size among the others. One that is off or shows the same as another has no size.
 			NumberColumn("x", Points), NumberColumn("y", Points), NumberColumn("width", Points), NumberColumn("height", Points),
 		},
 		Read: displays,
 	})
-	rotations := func(monitor) []string { return []string{"0", "90", "180", "270"} }
-	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modes, func(shown string) string {
-		size, rate, _ := strings.Cut(shown, "@")
+	setDisplay("displays.set_mode", "mode", "omarchy-hyprland-monitor-resolution", func(m monitor) string { return m.mode().String() }, monitor.modeNames, func(name string) string {
+		size, rate, _ := strings.Cut(name, "@")
 		return strings.Replace(size, "x", " × ", 1) + " at " + rate + " Hz"
 	})
 	setDisplay("displays.set_scale", "scale", "omarchy-hyprland-monitor-scaling", monitor.scale, monitor.scaleNames, func(scale string) string { return scale + "×" })
-	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, rotations, func(turn string) string {
-		if turn == "0" {
-			return "None"
-		}
-		return turn + "°"
-	})
+	setDisplay("displays.set_rotation", "rotation", "omarchy-hyprland-monitor-rotate", monitor.rotation, func(monitor) []string { return rotations }, turnName)
 	Offer(Action{Name: "displays.identify", Run: identify})
 }
 
@@ -172,10 +169,10 @@ func init() {
 			return "", place(h, a.Text("layout"))
 		},
 		Changes: func(h *Host, a Args) (Effect, error) {
-			now, err := layout(h)
-			was := strings.Join(spots(now), " ")
+			all, err := monitors(h)
+			was := strings.Join(spots(screens(all)), " ")
 			return Effect{
-				Was: byName(was), Now: byName(a.Text("layout")), Undo: Back("displays.arrange", Args{"layout": was}), Trial: true,
+				Was: byName(was), Now: byName(a.Text("layout")), Called: func(to string) string { return arranged(all, to) }, Undo: Back("displays.arrange", Args{"layout": was}), Trial: true,
 			}, err
 		},
 	})
@@ -229,16 +226,52 @@ type screen struct {
 // layout is every display that has a place of its own.
 func layout(h *Host) ([]screen, error) {
 	all, err := monitors(h)
-	if err != nil {
-		return nil, err
-	}
+	return screens(all), err
+}
+
+func screens(all []monitor) []screen {
 	var out []screen
 	for _, m := range all {
 		if w, high := m.size(); w > 0 {
 			out = append(out, screen{m.Name, int(m.X), int(m.Y), w, high})
 		}
 	}
-	return out, nil
+	return out
+}
+
+// arranged is a layout in words: "Dell left of Built-in display". One of displays that aren't there now is as it was
+// written.
+func arranged(all []monitor, layout string) string {
+	placed, err := standing(screens(all), strings.Fields(layout))
+	if err != nil {
+		return layout
+	}
+	// Along one side, if none reaches past where the next begins.
+	along := func(word string, side func(screen) (at, long int)) string {
+		slices.SortFunc(placed, func(a, b screen) int {
+			one, _ := side(a)
+			other, _ := side(b)
+			return cmp.Or(cmp.Compare(one, other), cmp.Compare(a.name, b.name))
+		})
+		names := make([]string, len(placed))
+		for i, s := range placed {
+			names[i] = s.name
+			if j := slices.IndexFunc(all, func(m monitor) bool { return m.Name == s.name }); j >= 0 {
+				names[i] = all[j].called(all)
+			}
+			if at, long := side(s); i+1 < len(placed) {
+				if next, _ := side(placed[i+1]); at+long > next {
+					return ""
+				}
+			}
+		}
+		return strings.Join(names, word)
+	}
+	return cmp.Or(
+		along(" left of ", func(s screen) (int, int) { return s.x, s.w }),
+		along(" above ", func(s screen) (int, int) { return s.y, s.h }),
+		along(", ", func(screen) (int, int) { return 0, 0 }),
+	)
 }
 
 // size is how much room it takes among the others.
@@ -417,6 +450,9 @@ func displayName(h *Host, name string) string {
 // mode is a size in pixels and a rate in hertz.
 type mode struct{ width, height, rate float64 }
 
+// size is how large it is, for people.
+func (m mode) size() string { return fmt.Sprintf("%.0f × %.0f", m.width, m.height) }
+
 func (m mode) String() string {
 	return fmt.Sprintf("%.0fx%.0f@%s", m.width, m.height, decimal(m.rate))
 }
@@ -425,7 +461,7 @@ func (m mode) String() string {
 func (m monitor) mode() mode { return mode{m.Width, m.Height, round(m.RefreshRate, 2)} }
 
 // modes lists what the screen offers once each, the largest first.
-func (m monitor) modes() []string {
+func (m monitor) modes() []mode {
 	all := []mode{m.mode()}
 	for _, text := range m.AvailableModes { // such as 2256x1504@59.99Hz
 		var one mode
@@ -437,9 +473,45 @@ func (m monitor) modes() []string {
 	slices.SortFunc(all, func(a, b mode) int {
 		return cmp.Or(cmp.Compare(b.width*b.height, a.width*a.height), cmp.Compare(b.width, a.width), cmp.Compare(b.rate, a.rate))
 	})
-	var out []string
-	for _, one := range slices.Compact(all) {
-		out = append(out, one.String())
+	return slices.Compact(all)
+}
+
+// modeNames are the modes by the names that they are chosen by.
+func (m monitor) modeNames() []string {
+	names := []string{}
+	for _, one := range m.modes() {
+		names = append(names, one.String())
+	}
+	return names
+}
+
+// resolutions has each size that the screen offers once, as a television has a dozen rates for the same. Another one
+// than now comes with the rate that is nearest to that now.
+func (m monitor) resolutions() []Option {
+	far := func(one mode) float64 { return abs(one.rate - m.mode().rate) }
+	var nearest []mode
+	for _, one := range m.modes() {
+		i := slices.IndexFunc(nearest, func(had mode) bool { return had.size() == one.size() })
+		if i < 0 {
+			nearest = append(nearest, one)
+		} else if far(one) < far(nearest[i]) {
+			nearest[i] = one
+		}
+	}
+	out := make([]Option, len(nearest))
+	for i, one := range nearest {
+		out[i] = Option{Value: one.String(), Label: one.size()}
+	}
+	return out
+}
+
+// rates are those that the screen has for the size it shows now.
+func (m monitor) rates() []Option {
+	out := []Option{}
+	for _, one := range m.modes() {
+		if one.size() == m.mode().size() {
+			out = append(out, Option{Value: one.String(), Label: decimal(one.rate) + " Hz"})
+		}
 	}
 	return out
 }
@@ -480,20 +552,33 @@ func (m monitor) scaleNames() []string {
 	return names
 }
 
-// fitting has for each scale how much then fits on the display, in whole points as it stands: "1.25=1536x864". One
-// that was set elsewhere may leave a part of a point, and is by itself.
-func (m monitor) fitting() []string {
+// scaling has each scale with how much then fits on the display, in whole points as it stands: "1.25× (like 1536 ×
+// 864)". One that was set elsewhere may leave a part of a point, and is by itself.
+func (m monitor) scaling() []Option {
 	w, h := int(m.Width)*scaleSteps, int(m.Height)*scaleSteps
 	if m.Transform%2 == 1 {
 		w, h = h, w
 	}
-	var all []string
+	all := []Option{}
 	for _, k := range m.scales() {
-		name := scaleOf(k)
+		one := Option{Value: scaleOf(k), Label: scaleOf(k) + "×"}
 		if k > 0 && w%k == 0 && h%k == 0 {
-			name = fmt.Sprintf("%s=%dx%d", name, w/k, h/k)
+			one.Label += fmt.Sprintf(" (%s%d × %d)", either(k == scaleSteps, "", "like "), w/k, h/k)
 		}
-		all = append(all, name)
+		all = append(all, one)
+	}
+	return all
+}
+
+// rotations are by how many degrees a display can be turned.
+var rotations = []string{"0", "90", "180", "270"}
+
+func turnName(degrees string) string { return either(degrees == "0", "None", degrees+"°") }
+
+func turns() []Option {
+	all := make([]Option, len(rotations))
+	for i, degrees := range rotations {
+		all[i] = Option{Value: degrees, Label: turnName(degrees)}
 	}
 	return all
 }
@@ -514,8 +599,9 @@ func displays(h *Host) ([]Row, error) {
 	for _, m := range all {
 		w, high := m.size()
 		rows = append(rows, Row{
-			"name": m.Name, "title": m.title(), "called": m.called(all), "on": !m.Disabled, "mode": m.mode().String(), "modes": strings.Join(m.modes(), " "),
-			"scale": round(m.Scale, 2), "scales": strings.Join(m.fitting(), " "), "rotation": m.rotation(), "focused": m.Focused,
+			"name": m.Name, "title": m.title(), "called": m.called(all), "on": !m.Disabled, "focused": m.Focused,
+			"mode": m.mode().String(), "modes": m.modeNames(), "resolutions": m.resolutions(), "rates": m.rates(),
+			"scale": round(m.Scale, 2), "scales": m.scaling(), "rotation": m.rotation(), "rotations": turns(),
 			"x": m.X, "y": m.Y, "width": float64(w), "height": float64(high),
 		})
 	}

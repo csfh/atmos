@@ -11,7 +11,7 @@ use serde_json::json;
 #[test]
 fn search_finds_things_by_name() {
     let mut s = machine(Hub::Home);
-    let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "title": format!("unit-{i:02}"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: (0..80).map(row).collect(), ..reading(State::Ok, []) });
     let device = |name: &str, i: usize| json!({"address": format!("00:0{i}"), "name": name, "kind": "headset", "connected": false, "battery": null});
     let rows = vec![device("Blue Sky", 1), device("Ann’s WH-1000XM4", 2)];
@@ -254,7 +254,7 @@ fn a_name_comes_before_a_description() {
 #[test]
 fn services_come_last() {
     let mut s = machine(Hub::Home);
-    let service = |i: usize| json!({"name": format!("volume-monitor-{i}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let service = |i: usize| json!({"name": format!("volume-monitor-{i}.service"), "title": format!("volume-monitor-{i}"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: (0..12).map(service).collect(), ..reading(State::Ok, []) });
     let keys = vec![json!({"id": "Super + U", "keys": "Super + U", "does": "Turn the volume up", "also": ""})];
     s.metrics.put(Metric::KeysShortcuts, Reading { rows: keys, ..reading(State::Ok, []) });
@@ -377,7 +377,7 @@ fn an_app_of_that_name_comes_before_a_guess() {
         |name: &str| json!({"id": name, "name": name, "comment": "", "source": "", "icon": "", "at_login": false});
     let rows = ["Game Vibes", "Docker", "Gamepad Tester"].map(row).to_vec();
     s.metrics.put(Metric::AppsInstalled, Reading { rows, ..reading(State::Ok, []) });
-    let service = json!({"name": "game-mode.service", "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let service = json!({"name": "game-mode.service", "title": "game-mode", "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     s.metrics.put(Metric::ServicesUser, Reading { rows: vec![service], ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 1600.0));
     for (query, first, last) in [

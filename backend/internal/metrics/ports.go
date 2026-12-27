@@ -37,7 +37,7 @@ func serviceOf(group string) string {
 	}
 	// Of several started from one, such as sshd@4.
 	name, _, _ = strings.Cut(name, "@")
-	return strings.ReplaceAll(name, `\x2d`, "-")
+	return unescaped(name)
 }
 
 // waiting is every socket that waits for others, as the kernel lists them, or "" if it doesn't. That is quickly

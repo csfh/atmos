@@ -183,11 +183,11 @@ page! { DIAGNOSTICS
 
 page! { CHANGES
     "Recent changes" [
-        list(&[M::AtmosChanges, M::DisplaysConnected, M::AppsInstalled], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").kept().item(),
+        list(&[M::AtmosChanges, M::AppsInstalled], lists::changes, "No changes yet").find("Search changes").filled("Settings you change appear here.").kept().item(),
     ]
     "Reset" [
         run(Action::AtmosReset, "Undo all changes", "Does everything in this list. Your files are copied first.", "Undo all")
             .confirm("Every setting goes back to what it was before Atmos changed it, and saved profiles are removed. History stays.").item(),
-        list(&[M::AtmosResetPlan, M::DisplaysConnected], lists::reset_plan, "Nothing to undo").find("Search what is undone").item(),
+        list(&[M::AtmosResetPlan], lists::reset_plan, "Nothing to undo").find("Search what is undone").item(),
     ]
 }

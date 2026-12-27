@@ -167,7 +167,7 @@ fn a_space_is_no_search() {
     write(&mut rt, " ");
     assert!(rt.state.typed("menu-find").is_empty() && !has(&rt, "clear"));
     let mut s = machine(Hub::Services);
-    let row = |i: usize| json!({"name": format!("unit{i:02}.service"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
+    let row = |i: usize| json!({"name": format!("unit{i:02}.service"), "title": format!("unit{i:02}"), "about": "", "state": "running", "running": true, "failed": false, "at_start": true, "can_enable": true});
     let table = json!({"state": "ok", "at": 1, "rows": (0..40).map(row).collect::<Vec<_>>()});
     s.metrics.put(Metric::ServicesUser, serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 1200.0));

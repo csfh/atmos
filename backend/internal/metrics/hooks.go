@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -15,7 +17,7 @@ import (
 func init() {
 	Register(Table{
 		Name: "hooks.scripts", On: Every(5 * time.Second), Key: "path",
-		Columns: []Column{TextColumn("path"), TextColumn("name"), TextColumn("event"), FlagColumn("on")},
+		Columns: []Column{TextColumn("path"), TextColumn("name"), TextColumn("title"), TextColumn("event"), FlagColumn("on")},
 		Read:    hooks,
 	})
 	Offer(Action{
@@ -27,6 +29,7 @@ func init() {
 			}
 			at := strings.TrimSuffix(a.Text("path"), ".sample")
 			does := turned("hooks.set", at, hook["on"] == true, true, a)
+			does.OfCalled = hook.Text("title")
 			if does.Undo != nil && !a.Flag("on") { // the file of one that is off has another name
 				at += ".sample"
 			}
@@ -46,12 +49,12 @@ func init() {
 	Offer(Action{Name: "hooks.add", Takes: []Column{TextColumn("event"), TextColumn("file")},
 		Changes: func(_ *Host, a Args) (Effect, error) {
 			name := path.Base(a.Text("file"))
-			return Effect{Of: name, Undo: Back("hooks.remove", Args{"path": a.Text("event") + ".d/" + name})}, nil
+			return Effect{Of: name, OfCalled: hookTitle(name), Undo: Back("hooks.remove", Args{"path": a.Text("event") + ".d/" + name})}, nil
 		}, Run: addHook})
-	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Changes: named(func(h *Host, a Args) string {
+	Offer(Action{Name: "hooks.remove", Takes: []Column{TextColumn("path")}, Changes: func(h *Host, a Args) (Effect, error) {
 		hook, _ := findHook(h, a.Text("path"))
-		return hook.Text("name")
-	}), Run: func(h *Host, a Args) (string, error) {
+		return Effect{Of: hook.Text("name"), OfCalled: hook.Text("title")}, nil
+	}, Run: func(h *Host, a Args) (string, error) {
 		file, err := hookGiven(h, a)
 		if err != nil {
 			return "", err
@@ -74,7 +77,7 @@ func hooks(h *Host) ([]Row, error) {
 	var rows []Row
 	add := func(at, event string) {
 		name := strings.TrimSuffix(path.Base(at), ".sample")
-		rows = append(rows, Row{"path": at, "name": name, "event": event, "on": !strings.HasSuffix(at, ".sample")})
+		rows = append(rows, Row{"path": at, "name": name, "title": hookTitle(name), "event": event, "on": !strings.HasSuffix(at, ".sample")})
 	}
 	for _, name := range names {
 		event, isFolder := strings.CutSuffix(name, ".d")
@@ -92,6 +95,20 @@ func hooks(h *Host) ([]Row, error) {
 	}
 	sortRows(rows, "event", "name")
 	return rows, nil
+}
+
+// hookOrder is the number at the start of a script's name, which is only for their order.
+var hookOrder = regexp.MustCompile(`^\d*-(.)`)
+
+// hookTitle is what to call a script, by the name of its file.
+func hookTitle(file string) string {
+	name := strings.TrimSuffix(strings.TrimSuffix(file, ".sh"), ".hook")
+	name = strings.NewReplacer("-", " ", "_", " ").Replace(hookOrder.ReplaceAllString(name, "$1"))
+	first, size := utf8.DecodeRuneInString(name)
+	if size == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(first)) + name[size:]
 }
 
 // hookGiven is the file of the hook that an action is about.

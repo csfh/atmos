@@ -28,7 +28,11 @@ fn a_device_is_set_by_its_controls() {
             &json!({"kind": "level", "value": "100", "low": 100, "high": 500, "step": 1, "unit": "%"}),
         ),
         control("a", "Light", &json!({"kind": "switch", "value": "on"})),
-        control("a", "Mains", &json!({"kind": "choice", "value": "1", "options": "1\t50 Hz\n2\t60 Hz"})),
+        control(
+            "a",
+            "Mains",
+            &json!({"kind": "choice", "value": "1", "options": [{"value": "1", "label": "50 Hz"}, {"value": "2", "label": "60 Hz"}]}),
+        ),
         control(
             "a",
             "Focus",
@@ -93,8 +97,8 @@ fn each_of_several_devices_has_a_heading() {
 fn a_change_to_a_device_is_undone_by_atmosd() {
     let mut s = machine(Hub::Changes);
     let rows = vec![
-        json!({"id": "8", "at": 2000, "name": "camera.set", "of": "Logitech BRIO, zoom", "was": "100%", "now": "150%", "undo": true}),
-        json!({"id": "7", "at": 1000, "name": "camera.set", "of": "Logitech BRIO, pan", "was": "0°", "now": "3°"}),
+        json!({"id": "8", "at": 2000, "name": "camera.set", "of": "Logitech BRIO, zoom", "of_called": "Logitech BRIO", "what": "Zoom", "was": "100%", "now": "150%", "undo": true}),
+        json!({"id": "7", "at": 1000, "name": "camera.set", "of": "Logitech BRIO, pan", "of_called": "Logitech BRIO", "what": "Pan", "was": "0°", "now": "3°"}),
     ];
     s.metrics.put(Metric::AtmosChanges, Reading { rows, ..reading(State::Ok, []) });
     let mut rt = app(s, (1040.0, 900.0));

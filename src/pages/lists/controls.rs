@@ -24,7 +24,7 @@ struct Control {
     kind: String,
     value: String,
     #[serde(default)]
-    options: String,
+    options: Vec<Offered>,
     #[serde(default)]
     low: f64,
     #[serde(default)]
@@ -76,17 +76,12 @@ fn controls(s: &AppState, table: Metric) -> Vec<Entry> {
 }
 
 impl Control {
-    fn options(&self) -> Vec<Offered> {
-        let option = |line: &str| line.split_once('\t').map(|(value, label)| Offered::new(value, label));
-        self.options.lines().filter_map(option).collect()
-    }
-
     /// Its value in words.
     fn shown(&self) -> String {
         match &*self.kind {
             "choice" => {
-                let now = self.options().into_iter().find(|o| o.value == self.value);
-                now.map_or_else(|| self.value.clone(), |o| o.label)
+                let now = self.options.iter().find(|o| o.value == self.value);
+                now.map_or(&self.value, |o| &o.label).clone()
             }
             "level" => format!("{}{}", self.value, self.unit),
             _ => raised(&self.value),
@@ -104,7 +99,7 @@ impl Control {
             "choice" => entry.pick(Pick {
                 label: "",
                 now: self.value.clone(),
-                options: self.options(),
+                options: self.options.clone(),
                 choose: Rc::new(move |value| call.clone().with("to", value)),
             }),
             "level" => {

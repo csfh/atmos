@@ -2,13 +2,13 @@
 
 use std::rc::Rc;
 
-use super::overview::setting;
 use super::{entries, joined};
+use crate::hub::Hub;
 use crate::metrics::{
     Action, Call, DisplaysConnectedRow, Metric, Missed, NotificationsRemindersRow, Offered, ProfilesSavedRow, Unit,
     Work, WorkspacesLayoutsRow, WorkspacesOpenRow, WorkspacesRulesRow,
 };
-use crate::pages::{Button, Entry, Pick, Slide};
+use crate::pages::{Button, Entry, Named, Pick, Slide, setting};
 use crate::state::{AppState, Lever};
 
 pub fn displays(s: &AppState) -> Vec<Entry> {
@@ -39,73 +39,16 @@ pub fn displays(s: &AppState) -> Vec<Entry> {
         let set_mode =
             |display: &str, mode: &str| Call::new(Action::DisplaysSetMode).with("display", display).with("mode", mode);
         entry
-            .pick(pick("Resolution", r.mode.clone(), sizes(&r.mode, &r.modes), set_mode))
-            .pick(pick("Refresh rate", r.mode.clone(), rates(&r.mode, &r.modes), set_mode))
-            .pick(pick("Scale", format!("{}", r.scale), scales(&r.scales), |display, scale| {
+            .pick(pick("Resolution", r.mode.clone(), r.resolutions, set_mode))
+            .pick(pick("Refresh rate", r.mode, r.rates, set_mode))
+            .pick(pick("Scale", format!("{}", r.scale), r.scales, |display, scale| {
                 Call::new(Action::DisplaysSetScale).with("display", display).with("scale", scale)
             }))
-            .pick(pick(
-                "Rotation",
-                r.rotation,
-                ["0", "90", "180", "270"].map(|turn| Offered::new(turn, turn_name(turn))).into(),
-                |display, rotation| {
-                    Call::new(Action::DisplaysSetRotation).with("display", display).with("rotation", rotation)
-                },
-            ))
+            .pick(pick("Rotation", r.rotation, r.rotations, |display, rotation| {
+                Call::new(Action::DisplaysSetRotation).with("display", display).with("rotation", rotation)
+            }))
     };
     all.into_iter().map(entry).collect()
-}
-
-/// The size and the rate of `6016x3384@60`.
-pub(super) fn halves(mode: &str) -> (&str, &str) {
-    mode.split_once('@').unwrap_or((mode, ""))
-}
-
-fn size_name(size: &str) -> String {
-    size.replace('x', " × ")
-}
-
-pub(super) fn rate_name(rate: &str) -> String {
-    format!("{rate} Hz")
-}
-
-/// What a rotation is called, by its degrees.
-fn turn_name(degrees: &str) -> String {
-    if degrees == "0" { "None".into() } else { format!("{degrees}°") }
-}
-
-/// Each size that a display offers, once, as a television has a dozen rates for the same. Another one comes
-/// with the rate that is nearest to the one now.
-fn sizes(now: &str, modes: &str) -> Vec<Offered> {
-    let rate = |mode: &str| halves(mode).1.parse::<f64>().unwrap_or(0.0);
-    let far = |mode: &str| (rate(mode) - rate(now)).abs();
-    let mut nearest: Vec<&str> = Vec::new();
-    for mode in modes.split(' ') {
-        match nearest.iter_mut().find(|had| halves(had).0 == halves(mode).0) {
-            None => nearest.push(mode),
-            Some(had) if far(mode) < far(had) => *had = mode,
-            Some(_) => {}
-        }
-    }
-    nearest.into_iter().map(|mode| Offered::new(mode, size_name(halves(mode).0))).collect()
-}
-
-/// The rates that a display has for the size it shows now.
-fn rates(now: &str, modes: &str) -> Vec<Offered> {
-    let same = modes.split(' ').filter(|mode| halves(mode).0 == halves(now).0);
-    same.map(|mode| Offered::new(mode, rate_name(halves(mode).1))).collect()
-}
-
-/// The scales of a display, each with how much fits on it: as much as on one with so many pixels at 1×.
-fn scales(all: &str) -> Vec<Offered> {
-    let offered = |one: &str| match one.split_once('=') {
-        Some((scale, size)) => {
-            let like = if scale == "1" { "" } else { "like " };
-            Offered::new(scale, format!("{scale}× ({like}{})", size_name(size)))
-        }
-        None => Offered::new(one, format!("{one}×")),
-    };
-    all.split(' ').map(offered).collect()
 }
 
 /// The ten workspaces the keys reach, and any other that has a rule.
@@ -186,14 +129,12 @@ pub fn workspaces(s: &AppState) -> Vec<Entry> {
 }
 
 /// What a profile would change: one setting by its name, and more by the pages that they are on.
-fn would_change(settings: &[String]) -> String {
-    if let [one] = settings {
-        return match one.split_once(": ") {
-            Some((page, name)) => format!("Changes {name} in {page}"),
-            None => format!("Changes {one}"),
-        };
+fn would_change(settings: &[Named]) -> String {
+    if let [Named { page, name }] = settings {
+        let on = page.map_or(String::new(), |page| format!(" in {}", page.label()));
+        return format!("Changes {name}{on}");
     }
-    let mut pages: Vec<_> = settings.iter().map(|name| name.split(": ").next().unwrap_or(name)).collect();
+    let mut pages: Vec<_> = settings.iter().map(|one| one.page.map_or(&*one.name, |page| page.label())).collect();
     pages.dedup();
     format!("Changes {} settings in {}", settings.len(), crate::pages::few(&pages))
 }
@@ -228,23 +169,26 @@ pub fn trouble(work: &Work) -> Option<String> {
 const FEW: usize = 6;
 
 /// A few settings by their names, or how many there are on which pages.
-fn which(all: &[String]) -> String {
-    let mut pages: Vec<(&str, Vec<&str>)> = Vec::new();
-    for (page, name) in all.iter().map(|name| name.split_once(": ").unwrap_or(("", name))) {
-        match pages.iter_mut().find(|(of, _)| *of == page) {
+fn which(all: &[Named]) -> String {
+    let mut pages: Vec<(Option<Hub>, Vec<&str>)> = Vec::new();
+    for Named { page, name } in all {
+        match pages.iter_mut().find(|(of, _)| of == page) {
             Some((_, names)) => names.push(name),
-            None => pages.push((page, vec![name])),
+            None => pages.push((*page, vec![name])),
         }
     }
     if all.len() > FEW {
-        let pages: Vec<_> = pages.iter().map(|(page, _)| *page).filter(|page| !page.is_empty()).collect();
+        let pages: Vec<_> = pages.iter().filter_map(|(page, _)| page.map(Hub::label)).collect();
         let on = if pages.is_empty() { String::new() } else { format!(" in {}", in_words(&pages)) };
         return format!("{} settings{on}", all.len());
     }
     // "Height" alone could be that of anything.
     let each: Vec<_> = pages
         .iter()
-        .map(|(page, names)| if page.is_empty() { in_words(names) } else { format!("{} in {page}", in_words(names)) })
+        .map(|(page, names)| match page {
+            Some(page) => format!("{} in {}", in_words(names), page.label()),
+            None => in_words(names),
+        })
         .collect();
     in_words(&each.iter().map(String::as_str).collect::<Vec<_>>())
 }
@@ -262,7 +206,7 @@ fn in_words(names: &[&str]) -> String {
 pub fn profiles(s: &AppState) -> Vec<Entry> {
     entries(s, |r: ProfilesSavedRow| {
         let call = |action| Call::new(action).with("name", r.name.clone());
-        let differs: Vec<_> = r.differs.split_whitespace().map(setting).collect();
+        let differs: Vec<_> = r.differs.iter().map(|name| setting(name)).collect();
         let entry = Entry::new(r.name.clone(), r.name.clone()).detail(match r.settings {
             _ if !differs.is_empty() => would_change(&differs),
             1.0 => "1 setting".to_string(),

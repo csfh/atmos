@@ -72,16 +72,28 @@ fn called(mut row: Json, was: &str, now: &str) -> Json {
     row
 }
 
+/// With what atmosd calls the thing, and what of it changed.
+fn of_called(mut row: Json, of: &str, what: Option<&str>) -> Json {
+    row["of_called"] = json!(of);
+    if let Some(what) = what {
+        row["what"] = json!(what);
+    }
+    row
+}
+
 #[test]
 fn changes_are_told_in_the_words_of_the_pages() {
     let s = listed(vec![
         row(1, "audio.volume", "", "40", "55"),
         row(2, "idle.lock", "", "600", "300"),
-        row(3, "services.stop", "dbus-broker.service (system)", "", ""),
-        row(4, "services.enable", "app-print\\x2dapplet@autostart.service (user)", "", ""),
+        of_called(
+            row(3, "services.stop", "dbus-broker.service (system)", "", ""),
+            "dbus-broker (system service)",
+            None,
+        ),
         row(5, "agents.connect", "Grok", "On", "Off"),
-        row(6, "hooks.set", "font-set.d/20-show.sh", "Off", "On"),
-        row(7, "camera.set", "Integrated Camera, zoom", "100%", "150%"),
+        of_called(row(6, "hooks.set", "font-set.d/20-show.sh", "Off", "On"), "Show", None),
+        of_called(row(7, "camera.set", "Integrated Camera, zoom", "100%", "150%"), "Integrated Camera", Some("Zoom")),
         called(
             row(8, "displays.set_mode", "Dell", "3840x2160@60", "1920x1080@60"),
             "3840 × 2160 at 60 Hz",
@@ -89,7 +101,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
         ),
         row(9, "displays.set_mode", "Dell", "3840x2160@60", "3840x2160@30"),
         called(row(10, "displays.set_rotation", "Dell", "0", "90"), "None", "90°"),
-        row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"),
+        of_called(row(11, "diagnostics.ignore", "services.user a.service", "Off", "On"), "a", None),
         row(12, "gone.setting", "", "1", "2"),
         row(13, "atmos.favorites", "", "sound", "sound bar"),
         row(14, "atmos.compact_sidebar", "", "false", "true"),
@@ -101,8 +113,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
     let want = [
         ("Sound: Volume", "40% → 55%"),
         ("Idle: Lock the screen after", "10 min → 5 min"),
-        ("Services: Stopped", "dbus-broker · system service"),
-        ("Services: Starts automatically", "print-applet · your service"),
+        ("Services: Stopped", "dbus-broker (system service)"),
         ("Agentic: Connected", "Grok: On → Off"),
         ("Hooks: Script enabled", "Show: Off → On"),
         ("Camera: Zoom", "Integrated Camera: 100% → 150%"),
@@ -125,7 +136,7 @@ fn changes_are_told_in_the_words_of_the_pages() {
 #[test]
 fn a_change_of_several_settings_is_counted() {
     let mut night = row(1, "profiles.use", "Night", "", "");
-    night["settings"] = json!("windows.border bar.size");
+    night["settings"] = json!(["windows.border", "bar.size"]);
     let mut name = row(2, "accounts.git_name", "", "", "Ann");
     name["was"] = json!("");
     let said: Vec<_> = changes(&listed(vec![night, name])).into_iter().map(|e| (e.title, e.detail)).collect();
@@ -149,26 +160,14 @@ fn all_that_atmosd_remembers_has_a_name() {
 /// A new arrangement is told in words, while the same displays are there.
 #[test]
 fn an_arrangement_is_told_in_words() {
-    let display = |name: &str, title: &str, x: i32, width: i32| {
-        json!({
-            "name": name, "title": title, "called": title, "on": true, "focused": false, "x": x, "y": 0, "width": width,
-            "height": 1000, "mode": "", "modes": "", "scale": 1, "scales": "1", "rotation": "0",
-        })
+    let left = "Dell left of Built-in display";
+    let arranged = |id: usize, was: &str| {
+        called(row(id, "displays.arrange", "", "DP-1=0x0 eDP-1=2000x0", "DP-1=0x9 eDP-1=2000x0"), was, left)
     };
-    let arranged = |id: usize, was: &str, now: &str| row(id, "displays.arrange", "", was, now);
-    let mut s = listed(vec![
-        arranged(1, "DP-1=0x0 eDP-1=0x-1000", "DP-1=0x0 eDP-1=2000x0"),
-        arranged(2, "DP-1=0x0 eDP-1=0x-1000", "DP-1=0x0 eDP-1=9x-1000"),
-        arranged(3, "DP-1=1000x0 eDP-1=0x0", "DP-1=0x0 eDP-1=0x-1000"),
-    ]);
-    let both = [display("DP-1", "Dell", 0, 2000), display("eDP-1", "Built-in display", 2000, 1000)];
-    put(&mut s, Metric::DisplaysConnected, both.to_vec());
+    let s = listed(vec![arranged(1, "Built-in display above Dell"), arranged(2, left)]);
     let said: Vec<_> = changes(&s).into_iter().map(|e| e.detail).collect();
-    let want = [
-        "Built-in display above Dell → Dell left of Built-in display",
-        "Built-in display above Dell, moved along",
-        "Built-in display left of Dell → Built-in display above Dell",
-    ];
+    let want =
+        ["Built-in display above Dell → Dell left of Built-in display", "Dell left of Built-in display, moved along"];
     assert_eq!(said, want);
 }
 

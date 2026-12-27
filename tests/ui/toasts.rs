@@ -129,7 +129,7 @@ fn what_was_left_under_way_is_told_in_a_toast() {
 fn a_toast_leads_to_its_row() {
     let row = |i: usize, state: &str| {
         let (running, failed) = (state == "running", state == "failed");
-        json!({"name": format!("unit{i:03}.service"), "about": "", "state": state, "running": running,
+        json!({"name": format!("unit{i:03}.service"), "title": format!("unit{i:03}"), "about": "", "state": state, "running": running,
             "failed": failed, "at_start": true, "can_enable": true})
     };
     let table = |state: &str| -> Reading {

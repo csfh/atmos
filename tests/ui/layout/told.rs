@@ -227,8 +227,8 @@ fn services_of_one_name_are_told_apart() {
         read.rows = (0..count)
             .map(|i| {
                 let mut row = row.clone();
-                row["name"] =
-                    json!(if i == 0 { "dbus-broker.service".into() } else { format!("{}-{i}.service", table.name()) });
+                let title = if i == 0 { "dbus-broker".into() } else { format!("{}-{i}", table.name()) };
+                (row["name"], row["title"]) = (json!(format!("{title}.service")), json!(title));
                 (row["running"], row["failed"], row["state"]) = (json!(true), json!(false), json!("running"));
                 row
             })

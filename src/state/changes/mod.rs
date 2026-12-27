@@ -38,8 +38,7 @@ impl AppState {
                 let (event, file) = (given("event").unwrap_or_default(), given("file").unwrap_or_default());
                 let name = file.rsplit('/').next().unwrap_or(file);
                 let key = Some(format!("{event}.d/{name}"));
-                self.arrival.added =
-                    Some(Added { key, ..Added::to(Metric::HooksScripts, pages::hook_title(name), call) });
+                self.arrival.added = Some(Added { key, ..Added::to(Metric::HooksScripts, name.into(), call) });
             }
             _ => {}
         }

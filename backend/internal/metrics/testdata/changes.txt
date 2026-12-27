@@ -999,7 +999,7 @@ undo: agents.connect [id:muse on:true]
 $ muse mcp remove atmos --user
 
 ## camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:150]
-changes: Integrated Camera, zoom: 100% → 150%
+changes: Integrated Camera, zoom (Zoom Integrated Camera): 100% → 150%
 undo: camera.set [id:0c45_Integrated_Camera_01 zoom_absolute to:100]
 $ v4l2-ctl -d /dev/video0 --set-ctrl zoom_absolute=150
 /home/user/.local/state/atmos/cameras.json
@@ -1010,7 +1010,7 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl zoom_absolute=150
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 pan_absolute to:-2.2]
-changes: Integrated Camera, pan: 3° → -2°
+changes: Integrated Camera, pan (Pan Integrated Camera): 3° → -2°
 undo: camera.set [id:0c45_Integrated_Camera_01 pan_absolute to:3]
 $ v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-7200
 /home/user/.local/state/atmos/cameras.json
@@ -1021,7 +1021,7 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-7200
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 auto_exposure to:off]
-changes: Integrated Camera, automatic exposure: On → Off
+changes: Integrated Camera, automatic exposure (Automatic exposure Integrated Camera): On → Off
 undo: camera.set [id:0c45_Integrated_Camera_01 auto_exposure to:on]
 $ v4l2-ctl -d /dev/video0 --set-ctrl auto_exposure=1
 /home/user/.local/state/atmos/cameras.json
@@ -1032,7 +1032,7 @@ $ v4l2-ctl -d /dev/video0 --set-ctrl auto_exposure=1
   +}
 
 ## camera.set [id:0c45_Integrated_Camera_01 power_line_frequency to:1]
-changes: Integrated Camera, flicker from lamps: 60 Hz → 50 Hz
+changes: Integrated Camera, flicker from lamps (Flicker from lamps Integrated Camera): 60 Hz → 50 Hz
 undo: camera.set [id:0c45_Integrated_Camera_01 power_line_frequency to:2]
 $ v4l2-ctl -d /dev/video0 --set-ctrl power_line_frequency=1
 /home/user/.local/state/atmos/cameras.json
@@ -1052,7 +1052,7 @@ refused: it goes from 100% to 500%
 refused: there is no "gone zoom_absolute". It may have been unplugged
 
 ## graphics.set [id:0000:01:00.0 speed to:high]
-changes: AMD Radeon RX 7600, speed: Automatic → Always fast
+changes: AMD Radeon RX 7600, speed (Speed AMD Radeon RX 7600): Automatic → Always fast
 undo: graphics.set [id:0000:01:00.0 speed to:auto]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/power_dpm_force_performance_level high
   < # Written by Atmos. `atmos reset` removes it.
@@ -1060,7 +1060,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/power_dpm_force_performance_level}="high"
 
 ## graphics.set [id:0000:01:00.0 workload to:1]
-changes: AMD Radeon RX 7600, tuned for: Default → Games
+changes: AMD Radeon RX 7600, tuned for (Tuned for AMD Radeon RX 7600): Default → Games
 undo: graphics.set [id:0000:01:00.0 workload to:0]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/pp_power_profile_mode 1
   < # Written by Atmos. `atmos reset` removes it.
@@ -1068,7 +1068,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{device/pp_power_profile_mode}="1"
 
 ## graphics.set [id:0000:01:00.0 power_limit to:120]
-changes: AMD Radeon RX 7600, power limit: 165 W → 120 W
+changes: AMD Radeon RX 7600, power limit (Power limit AMD Radeon RX 7600): 165 W → 120 W
 undo: graphics.set [id:0000:01:00.0 power_limit to:165]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/power1_cap 120000000
   < # Written by Atmos. `atmos reset` removes it.
@@ -1076,7 +1076,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
   < SUBSYSTEM=="hwmon", KERNEL=="hwmon[0-9]*", ATTRS{vendor}=="0x1002", ATTRS{device}=="0x7480", ATTR{power1_cap}="120000000"
 
 ## graphics.set [id:0000:01:00.0 automatic_fan to:off]
-changes: AMD Radeon RX 7600, automatic fan: On → Off
+changes: AMD Radeon RX 7600, automatic fan (Automatic fan AMD Radeon RX 7600): On → Off
 undo: graphics.set [id:0000:01:00.0 automatic_fan to:on]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/class/drm/card1/device/hwmon/hwmon3/pwm1_enable 1 /sys/class/drm/card1/device/hwmon/hwmon3/pwm1 77
   < # Written by Atmos. `atmos reset` removes it.
@@ -1087,7 +1087,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
 refused: Turn off the automatic fan first
 
 ## graphics.set [id:0000:01:00.0 reserved_memory to:2]
-changes: AMD Radeon RX 7600, reserved memory: 512 MB (minimum) → 64 GB (high)
+changes: AMD Radeon RX 7600, reserved memory (Reserved memory AMD Radeon RX 7600): 512 MB (minimum) → 64 GB (high)
 undo: graphics.set [id:0000:01:00.0 reserved_memory to:0]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; printf %s "$2" > "$1" sh /sys/class/drm/card1/device/uma/carveout 2
 
@@ -1095,7 +1095,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; printf %s "$2" > "$1" sh /sys/class/drm/c
 refused: "fast" is not one of the choices: auto, low, high
 
 ## film.set_display [id:eDP-1 color to:hdr]
-changes: Built-in display, color: As in your display settings → HDR (on trial)
+changes: Built-in display, color (Color Built-in display): As in your display settings → HDR (on trial)
 undo: film.set_display [id:eDP-1 color to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", cm = "hdr" }) -- atmos:monitor.eDP-1.cm
@@ -1104,11 +1104,11 @@ undo: film.set_display [id:eDP-1 color to:default]
   +require("hypr.atmos")
 
 ## film.set_display [id:eDP-1 color to:default]
-changes: Built-in display, color: As in your display settings → As in your display settings (on trial)
+changes: Built-in display, color (Color Built-in display): As in your display settings → As in your display settings (on trial)
 undo: film.set_display [id:eDP-1 color to:default]
 
 ## film.set_display [id:eDP-1 depth to:10]
-changes: Built-in display, color depth: As in your display settings → 10 bits (on trial)
+changes: Built-in display, color depth (Color depth Built-in display): As in your display settings → 10 bits (on trial)
 undo: film.set_display [id:eDP-1 depth to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", bitdepth = 10 }) -- atmos:monitor.eDP-1.bitdepth
@@ -1117,7 +1117,7 @@ undo: film.set_display [id:eDP-1 depth to:default]
   +require("hypr.atmos")
 
 ## film.set_display [id:eDP-1 variable_rate to:2]
-changes: Built-in display, variable refresh rate: As in your display settings → In full screen (on trial)
+changes: Built-in display, variable refresh rate (Variable refresh rate Built-in display): As in your display settings → In full screen (on trial)
 undo: film.set_display [id:eDP-1 variable_rate to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", vrr = 2 }) -- atmos:monitor.eDP-1.vrr
@@ -1129,7 +1129,7 @@ undo: film.set_display [id:eDP-1 variable_rate to:default]
 refused: Choose HDR as the color first
 
 ## film.set_display [id:eDP-1 profile to:/home/user/.local/share/icc/Desk.icc]
-changes: Built-in display, color profile: None from Atmos → Desk (on trial)
+changes: Built-in display, color profile (Color profile Built-in display): None from Atmos → Desk (on trial)
 undo: film.set_display [id:eDP-1 profile to:default]
 /home/user/.config/hypr/atmos.lua
   +hl.monitor({ output = "eDP-1", icc = "/home/user/.local/share/icc/Desk.icc" }) -- atmos:monitor.eDP-1.icc
@@ -1138,27 +1138,27 @@ undo: film.set_display [id:eDP-1 profile to:default]
   +require("hypr.atmos")
 
 ## displays.set_control [id:eDP-1 contrast to:60]
-changes: Built-in display, contrast: 80 → 60
+changes: Built-in display, contrast (Contrast Built-in display): 80 → 60
 undo: displays.set_control [id:eDP-1 contrast to:80]
 $ ddcutil --bus 4 --noverify setvcp 12 60
 
 ## displays.set_control [id:eDP-1 preset to:08]
-changes: Built-in display, color preset: 6500 K → 9300 K
+changes: Built-in display, color preset (Color preset Built-in display): 6500 K → 9300 K
 undo: displays.set_control [id:eDP-1 preset to:05]
 $ ddcutil --bus 4 --noverify setvcp 14 0x08
 
 ## displays.set_control [id:eDP-1 speaker_volume to:10]
-changes: Built-in display, speaker volume: 50 → 10
+changes: Built-in display, speaker volume (Speaker volume Built-in display): 50 → 10
 undo: displays.set_control [id:eDP-1 speaker_volume to:50]
 $ ddcutil --bus 4 --noverify setvcp 62 10
 
 ## displays.set_control [id:eDP-1 input to:11]
-changes: Built-in display, input: DisplayPort 1 → HDMI 1 (on trial)
+changes: Built-in display, input (Input Built-in display): DisplayPort 1 → HDMI 1 (on trial)
 undo: displays.set_control [id:eDP-1 input to:0f]
 $ ddcutil --bus 4 --noverify setvcp 60 0x11
 
 ## hardware.set_usb [id:1532:00c3 wake to:off]
-changes: Razer DeathAdder V3 Pro, wakes the machine: On → Off
+changes: Razer DeathAdder V3 Pro, wakes the machine (Wakes the machine Razer DeathAdder V3 Pro): On → Off
 undo: hardware.set_usb [id:1532:00c3 wake to:on]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/wakeup disabled /sys/bus/usb/devices/1-1.2/power/wakeup disabled
   < # Written by Atmos. `atmos reset` removes it.
@@ -1166,7 +1166,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/wakeup}="disabled"
 
 ## hardware.set_usb [id:1532:00c3 saving to:on]
-changes: Razer DeathAdder V3 Pro, power saving: Off → On
+changes: Razer DeathAdder V3 Pro, power saving (Power saving Razer DeathAdder V3 Pro): Off → On
 undo: hardware.set_usb [id:1532:00c3 saving to:off]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/1-1.1/power/control auto /sys/bus/usb/devices/1-1.2/power/control auto
   < # Written by Atmos. `atmos reset` removes it.
@@ -1174,7 +1174,7 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
   < ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1532", ATTR{idProduct}=="00c3", ATTR{power/control}="auto"
 
 ## hardware.set_usb [id:0c45:6713 saving to:off]
-changes: Sonix Technology Integrated Camera, power saving: On → Off
+changes: Sonix Technology Integrated Camera, power saving (Power saving Sonix Technology Integrated Camera): On → Off
 undo: hardware.set_usb [id:0c45:6713 saving to:on]
 $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do printf %s "$2" > "$1" || exit 1; shift 2; done; cat > "$rules" && chmod 644 "$rules" && { udevadm control --reload || :; } sh /etc/udev/rules.d/99-atmos.rules /sys/bus/usb/devices/2-1/power/control on
   < # Written by Atmos. `atmos reset` removes it.
@@ -1185,46 +1185,46 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin; rules=$1; shift; while [ $# -gt 1 ]; do p
 refused: it takes on or off
 
 ## hardware.set_thunderbolt [id:52e58780-00e1 connects to:manual]
-changes: Maker Ltd. DOCK, connects: While memory is protected → Only when you allow it each time
+changes: Maker Ltd. DOCK, connects (Connects Maker Ltd. DOCK): While memory is protected → Only when you allow it each time
 undo: hardware.set_thunderbolt [id:52e58780-00e1 connects to:iommu]
 $ boltctl config device.policy 52e58780-00e1 manual
 
 ## hardware.set_thunderbolt [id:52e58780-00e1 connects to:none]
-changes: Maker Ltd. DOCK, connects: While memory is protected → Not allowed
+changes: Maker Ltd. DOCK, connects (Connects Maker Ltd. DOCK): While memory is protected → Not allowed
 undo: hardware.set_thunderbolt [id:52e58780-00e1 connects to:iommu]
 $ boltctl forget 52e58780-00e1
 
 ## hardware.set_thunderbolt [id:99e58780-00e1 connects to:auto]
-changes: New Drive, connects: Not allowed → Whenever it is plugged in
+changes: New Drive, connects (Connects New Drive): Not allowed → Whenever it is plugged in
 undo: hardware.set_thunderbolt [id:99e58780-00e1 connects to:none]
 $ boltctl enroll --policy=auto 99e58780-00e1
 
 ## network.set_control [id:aa-1 metered to:yes]
-changes: Desk: wired, metered: Automatic → Yes
+changes: Desk: wired, metered (Metered Desk: wired): Automatic → Yes
 undo: network.set_control [id:aa-1 metered to:unknown]
 $ nmcli connection modify uuid aa-1 connection.metered yes
 $ nmcli device reapply eth0
 
 ## network.set_control [id:aa-1 wake to:magic]
-changes: Desk: wired, wake over the network: Automatic → On
+changes: Desk: wired, wake over the network (Wake over the network Desk: wired): Automatic → On
 undo: network.set_control [id:aa-1 wake to:default]
 $ nmcli connection modify uuid aa-1 802-3-ethernet.wake-on-lan magic
 $ nmcli device reapply eth0
 
 ## network.set_control [id:aa-1 private_address to:2]
-changes: Desk: wired, private IPv6 address: Automatic → On
+changes: Desk: wired, private IPv6 address (Private IPv6 address Desk: wired): Automatic → On
 undo: network.set_control [id:aa-1 private_address to:-1]
 $ nmcli connection modify uuid aa-1 ipv6.ip6-privacy 2
 $ nmcli device reapply eth0
 
 ## network.set_control [id:bb-2 band to:a]
-changes: Cafe, Wi-Fi band: Automatic → 5 GHz
+changes: Cafe, Wi-Fi band (Wi-Fi band Cafe): Automatic → 5 GHz
 undo: network.set_control [id:bb-2 band to:any]
 $ nmcli connection modify uuid bb-2 802-11-wireless.band a
 $ nmcli device reapply wlan0
 
 ## audio.set_card [id:alsa_card.usb-1 profile to:pro-audio]
-changes: Seiren, used for: Analog Stereo Output → Pro Audio
+changes: Seiren, used for (Used for Seiren): Analog Stereo Output → Pro Audio
 undo: audio.set_card [id:alsa_card.usb-1 profile to:output:analog]
 $ pactl set-card-profile alsa_card.usb-1 pro-audio
 
@@ -1540,8 +1540,8 @@ says: Saved to /home/user/atmos-report.md
   +
   +## Problems
   +
-  +- disk /run/media/…/My stick: 99 % full
-  +- disk sda: Old is failing. Copy what matters off it soon.
+  +- disk /run/media/…/My stick: 99% full
+  +- disk sda: Old is failing
   +- services.system sys-bad.service: This service failed
   +- services.user usr-bad.service: This service failed
   +
@@ -1749,11 +1749,11 @@ $ omarchy-shell -q omarchy.indicators refresh
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-editor /home/user/.config/omarchy/hooks/theme-set
 
 ## hooks.remove [path:font-set.d/show.sample]
-changes: show
+changes: show (Show)
 $ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
 
 ## hooks.add [event:post-boot file:~/.config/omarchy/hooks/theme-set]
-changes: theme-set
+changes: theme-set (Theme set)
 undo: hooks.remove [path:post-boot.d/theme-set]
 $ omarchy-hook-install post-boot /home/user/.config/omarchy/hooks/theme-set
 /home/user/.config/omarchy/hooks/post-boot.d/theme-set
@@ -1771,7 +1771,7 @@ refused: there is no hook "../omarchy.json"
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- xdg-open /home/user/.config/omarchy/hooks
 
 ## hooks.set [on:true path:font-set.d/show.sample]
-changes: font-set.d/show: Off → On
+changes: font-set.d/show (Show): Off → On
 undo: hooks.set [on:false path:font-set.d/show]
 /home/user/.config/omarchy/hooks/font-set.d/show
   +x
@@ -1781,7 +1781,7 @@ undo: hooks.set [on:false path:font-set.d/show]
   \ No newline at end of file
 
 ## hooks.set [on:false path:theme-set]
-changes: theme-set: On → Off
+changes: theme-set (Theme set): On → Off
 undo: hooks.set [on:true path:theme-set.sample]
 /home/user/.config/omarchy/hooks/theme-set
   -x
@@ -1791,11 +1791,11 @@ undo: hooks.set [on:true path:theme-set.sample]
   \ No newline at end of file
 
 ## diagnostics.ignore [name:disk sda on:true]
-changes: disk sda: Off → On
+changes: disk sda (Disk sda): Off → On
 undo: diagnostics.ignore [name:disk sda on:false]
 /home/user/.config/atmos/atmosd.json
   +{
-  +  "diagnostics.ignored": "disk sda: Old is failing. Copy what matters off it soon."
+  +  "diagnostics.ignored": "disk sda: Old is failing"
   +}
 
 ## diagnostics.ignore [name:disk gone on:true]
@@ -2331,12 +2331,12 @@ says: Continue in the terminal window that opens.
 $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-sshd
 
 ## services.disable [name:sys-ok.service user:false]
-changes: sys-ok.service (system)
+changes: sys-ok.service (system) (sys-ok (system service))
 undo: services.enable [name:sys-ok.service user:false]
 $ systemctl disable sys-ok.service
 
 ## services.enable [name:usr-off.service user:true]
-changes: usr-off.service (user)
+changes: usr-off.service (user) (usr-off (your service))
 undo: services.disable [name:usr-off.service user:true]
 $ systemctl --user enable usr-off.service
 
@@ -2345,7 +2345,7 @@ says: The service restarted.
 $ systemctl restart sys-ok.service
 
 ## services.start [name:sys-off.service user:false]
-changes: sys-off.service (system)
+changes: sys-off.service (system) (sys-off (system service))
 undo: services.stop [name:sys-off.service user:false]
 $ systemctl start sys-off.service
 
@@ -2359,7 +2359,7 @@ $ systemd-run --user --quiet --collect --property=ExitType=cgroup -- omarchy-lau
 refused: "a'; reboot; '.service" is not the name of a service
 
 ## services.stop [name:usr-ok.service user:true]
-changes: usr-ok.service (user)
+changes: usr-ok.service (user) (usr-ok (your service))
 undo: services.start [name:usr-ok.service user:true]
 $ systemctl --user stop usr-ok.service
 

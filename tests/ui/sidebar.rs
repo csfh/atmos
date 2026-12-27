@@ -1,6 +1,6 @@
 //! The sidebar.
 
-use super::{app, key, machine, press, reading, rect_of, settle, spoken, text_size, write};
+use super::{app, key, machine, press, problem, reading, rect_of, settle, spoken, text_size, write};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -256,7 +256,7 @@ fn the_open_page_stays_in_view_when_the_window_gets_lower() {
 fn the_sidebar_counts_what_needs_attention() {
     let open = |names: &[&str], width: f32| {
         let mut s = machine(Hub::Sound);
-        let rows = names.iter().map(|name| json!({"name": name, "reason": "it broke"})).collect();
+        let rows = names.iter().map(|name| problem(name, "it broke")).collect();
         s.metrics.put(Metric::DiagnosticsProblems, Reading { rows, ..reading(State::Ok, []) });
         app(s, (width, 900.0))
     };

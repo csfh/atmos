@@ -246,7 +246,7 @@ fn ctrl_f_searches_the_list_of_the_page() {
         settle(rt);
     };
     let services = |count: usize| {
-        let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        let row = |i: usize| json!({"name": format!("unit-{i:02}.service"), "title": format!("unit-{i:02}"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
         Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) }
     };
     let (user, system) = ("list services.user", "list services.system");
@@ -345,7 +345,7 @@ fn ctrl_f_searches_the_list_that_is_in_sight() {
     let (user, system) = ("list services.user", "list services.system");
     let mut s = machine(Hub::Services);
     for (table, count) in [(Metric::ServicesUser, 20), (Metric::ServicesSystem, 200)] {
-        let row = |i: usize| json!({"name": format!("unit-{i:03}.service"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
+        let row = |i: usize| json!({"name": format!("unit-{i:03}.service"), "title": format!("unit-{i:03}"), "about": "", "state": "active", "running": true, "failed": false, "at_start": true, "can_enable": true});
         s.metrics.put(table, Reading { rows: (0..count).map(row).collect(), ..reading(State::Ok, []) });
         s.long.shown.insert(format!("list {}", table.name()), usize::MAX);
     }

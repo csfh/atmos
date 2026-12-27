@@ -25,7 +25,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 	rows := func(*Host) ([]Row, error) { return nil, nil }
 	often := Every(time.Second)
 	good := Timeseries{Name: "a.b", Unit: Count, Every: time.Second, Read: one(1), Keep: LatestOnly()}
-	table := Table{Name: "a.b", Columns: []Column{TextColumn("id"), FlagColumn("on")}, Key: "id", On: often, Read: rows}
+	table := Table{Name: "a.b", Columns: []Column{TextColumn("id"), FlagColumn("on"), ListColumn("in"), OptionsColumn("options")}, Key: "id", On: often, Read: rows}
 	for _, d := range []Definition{
 		good, table, Fact{"a.b", name}, Toggle{Name: "a.b", On: Service("x.y"), Read: yes, Keep: NoHistory},
 		Choice{Name: "a.b", Options: []string{"a", "b"}, On: often, Read: name, Keep: NoHistory},
@@ -70,6 +70,7 @@ func TestCheckRefusesBadDefinitions(t *testing.T) {
 		{"Key must", columns("nope", TextColumn("id"))},
 		{"Key must", columns("id", TextColumn("id").Optional())},
 		{"Key must", columns("on", FlagColumn("on"))},
+		{"Key must", columns("in", ListColumn("in"))},
 		{"a column is", columns("id", TextColumn("id"), TextColumn("Bad Name"))},
 	} {
 		if err := validate(c.d.metric()); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -509,6 +510,30 @@ func TestWhatIsReadRarelyIsTriedAgainSoon(t *testing.T) {
 	for _, beat := range []time.Duration{time.Second, 15 * time.Second} {
 		if _, soon := again(beat, 1); soon {
 			t.Errorf("what is read every %v has its clock", beat)
+		}
+	}
+}
+
+// A window gets lists as they are, so one that isn't there would be another thing than an empty one.
+func TestAColumnHoldsWhatItSays(t *testing.T) {
+	m := Table{
+		Name: "a.b", Columns: []Column{TextColumn("id"), ListColumn("in").Optional(), OptionsColumn("options").Optional()}, Key: "id",
+	}.metric()
+	for _, c := range []struct {
+		row  Row
+		fits bool
+	}{
+		{Row{"id": "a"}, true},
+		{Row{"id": "a", "in": []string{}, "options": []Option{}}, true},
+		{Row{"id": "a", "in": []string{"b c"}, "options": []Option{{Value: "b", Label: "B"}}}, true},
+		{Row{"id": "a", "in": []string(nil)}, false},
+		{Row{"id": "a", "options": []Option(nil)}, false},
+		{Row{"id": "a", "in": "b c"}, false},
+		{Row{"id": "a", "options": []string{"b"}}, false},
+		{Row{"id": []string{"a"}}, false},
+	} {
+		if err := m.verifyRows([]Row{c.row}); (err == nil) != c.fits {
+			t.Errorf("%v: %v", c.row, err)
 		}
 	}
 }

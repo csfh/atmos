@@ -146,6 +146,7 @@ fn go_on(s: &mut AppState, clock: f64, tx: &mut Tx) -> bool {
     scroll_on(s, tx);
     resume(s, tx);
     let carried = carry(s, clock, tx);
+    // Each is settled, also when one before it was.
     let settled = s.settle_check() | s.settle_dialog() | s.settle_arrangement() | s.metrics.follow_pictures();
     let added = s.show_added(clock);
     if let Some(row) = &added {

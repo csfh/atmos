@@ -10,9 +10,9 @@ use serde_json::{Value as Json, json};
 #[test]
 fn a_profile_says_what_it_changes() {
     let mut s = machine(Hub::Profiles);
-    let row = |name: &str, settings: u32, differs: &str| json!({"name": name, "settings": settings, "active": differs.is_empty(), "differs": differs});
-    let many = "appearance.dark windows.border bar.position idle.lock idle.dim";
-    let rows = [row("Day", 52, ""), row("Night", 52, many), row("Talk", 1, "notifications.do_not_disturb")];
+    let row = |name: &str, settings: u32, differs: &[&str]| json!({"name": name, "settings": settings, "active": differs.is_empty(), "differs": differs});
+    let many = &["appearance.dark", "windows.border", "bar.position", "idle.lock", "idle.dim"];
+    let rows = [row("Day", 52, &[]), row("Night", 52, many), row("Talk", 1, &["notifications.do_not_disturb"])];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::ProfilesSaved, serde_json::from_value(table).unwrap());
     let mut rt = app(s, (1040.0, 900.0));

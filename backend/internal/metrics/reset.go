@@ -20,8 +20,8 @@ func init() {
 		Columns: []Column{
 			TextColumn("id"),
 			// A setting or an action, as in the list of changes: it goes from what is now to what was.
-			TextColumn("name").Optional(), TextColumn("of").Optional(), TextColumn("was").Optional(), TextColumn("now").Optional(),
-			TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
+			TextColumn("name").Optional(), TextColumn("of").Optional(), TextColumn("of_called").Optional(), TextColumn("what").Optional(),
+			TextColumn("was").Optional(), TextColumn("now").Optional(), TextColumn("was_called").Optional(), TextColumn("now_called").Optional(),
 			// Or a file, and what happens to it.
 			TextColumn("file").Optional(), TextColumn("does").Optional(),
 			// Whether it takes the password, and why it can't be done.
@@ -148,7 +148,7 @@ func (r reset) rows() []Row {
 	for _, left := range r.left {
 		name, of := thing(left)
 		row := Row{"id": strings.TrimSpace(name + " " + of)}
-		for _, column := range []string{"name", "of", "was", "now", "was_called", "now_called"} {
+		for _, column := range []string{"name", "of", "of_called", "what", "was", "now", "was_called", "now_called"} {
 			if v, ok := left.Row[column]; ok {
 				row[column] = v
 			}

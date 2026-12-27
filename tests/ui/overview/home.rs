@@ -1,6 +1,6 @@
 //! Home.
 
-use crate::{app, asked, key, machine, press, reading, rect_of, settle, single, spoken, texts};
+use crate::{app, asked, key, machine, press, problem, reading, rect_of, settle, single, spoken, texts};
 use atmos::metrics::{Metric, Reading, State, Value};
 use atmos::{AppState, Hub};
 use rune::{Key, KeyEvent, Mods, Runtime};
@@ -180,7 +180,7 @@ fn home_tells_what_needs_attention() {
         app(s, (1040.0, 900.0))
     };
     let of = |all: &[&str]| {
-        let rows = all.iter().map(|name| json!({"name": name, "reason": "This service failed"})).collect();
+        let rows = all.iter().map(|name| problem(name, "This service failed")).collect();
         open(Reading { rows, ..reading(State::Ok, []) })
     };
     let told = |rt: &Runtime<AppState>| {
@@ -212,7 +212,7 @@ fn home_tells_what_needs_attention() {
     assert_eq!(told(&of(&kinds)), is("5 things need attention", all));
     assert_eq!(told(&of(&kinds[3..4])).1, "Hyprland's configuration: This service failed");
     assert_eq!(told(&of(&["Hyprland input.lua:12"])).1, "input.lua, line 12: This service failed");
-    let long = json!({"name": "Hyprland 1", "reason": "invalid value for a very long option ".repeat(30)});
+    let long = problem("Hyprland 1", &"invalid value for a very long option ".repeat(30));
     let rt = open(Reading { rows: vec![long], ..reading(State::Ok, []) });
     let tall = rect_of(&rt, "open-sentinel")[3];
     assert!(tall > 56.0 && tall < 100.0, "it is {tall} high");

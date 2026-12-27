@@ -37,7 +37,7 @@ var tools = []tool{
 	{
 		name: "run", destroys: true, call: asks("actions.run", map[string]string{"key": "action", "value": "with"}),
 		about: "Run an action, such as pairing a device or changing a control of a display. " +
-			"One that takes id and to has them from its table: the id of a row, and a value as text: a number from low to high, on or off, or one of the options, which are lines of a value, a tab, and its name. A row that is locked says what has to be changed first. " + onTrial,
+			"One that takes id and to has them from its table: the id of a row, and a value as text: a number from low to high, on or off, or the value of one of its options. A row that is locked says what has to be changed first. " + onTrial,
 		needs: []string{"action"},
 		takes: map[string]any{"action": word, "with": about("object", "What the action takes, by name.")},
 	},

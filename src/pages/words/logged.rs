@@ -82,31 +82,57 @@ pub fn deed(action: Action) -> Option<(Hub, &'static str)> {
     })
 }
 
-/// What the pages call a setting or an action, by its name, after the page it is on: a width alone
-/// could be anything's.
-pub fn label(name: &str) -> Option<String> {
+/// What the pages call something, and the page that has it: a width alone could be anything's.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Named {
+    /// None when the name says as much, or no page has it.
+    pub page: Option<Hub>,
+    pub name: String,
+}
+
+impl From<String> for Named {
+    fn from(name: String) -> Named {
+        Named { page: None, name }
+    }
+}
+
+impl std::fmt::Display for Named {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self.page {
+            Some(page) => write!(f, "{}: {}", page.label(), self.name),
+            None => f.write_str(&self.name),
+        }
+    }
+}
+
+/// What the pages call the setting, the reading or the action with this name, or else that in words.
+pub fn setting(name: &str) -> Named {
+    let shown = || Metric::from_name(name).and_then(shown_as);
+    changed(name).or_else(shown).unwrap_or_else(|| super::titled(&name.replace(['.', '_'], " ")).into())
+}
+
+/// What the pages call a setting or an action.
+fn changed(name: &str) -> Option<Named> {
+    let called = |hub: Hub, name: &str| Some(Named { page: Some(hub), name: name.into() });
     if let Some((hub, what)) = Action::from_name(name).and_then(deed) {
-        return Some(format!("{}: {what}", hub.label()));
+        return called(hub, what);
     }
     let all = Hub::ALL.iter().filter(|&&hub| hub != Hub::Home).flat_map(|&hub| of(hub).iter().map(move |s| (hub, s)));
     all.flat_map(|(hub, s)| s.items.iter().map(move |item| (hub, item))).find_map(|(hub, item)| match item {
-        Item::Set(metric, label, _) | Item::With(metric, label, ..) if metric.name() == name => {
-            Some(format!("{}: {label}", hub.label()))
-        }
+        Item::Set(metric, label, _) | Item::With(metric, label, ..) if metric.name() == name => called(hub, label),
         Item::Draw(drawing, _) => {
             let (_, label, _) = drawing.chooses().filter(|(metric, ..)| metric.name() == name)?;
-            Some(format!("{}: {label}", hub.label()))
+            called(hub, label)
         }
         _ => {
             let runs = item.runs();
-            let run = runs.iter().find(|run| run.action.name() == name)?;
-            Some(format!("{}: {}", hub.label(), run.label))
+            called(hub, runs.iter().find(|run| run.action.name() == name)?.label)
         }
     })
 }
 
 /// What the pages call something they only show: its chart, or else the section it is in.
-pub fn shown_as(metric: Metric) -> Option<String> {
+fn shown_as(metric: Metric) -> Option<Named> {
     let charted = |section: &Section| {
         section.items.iter().find_map(|item| match item {
             Item::Chart(of, label) if *of == metric => Some(*label),
@@ -116,5 +142,5 @@ pub fn shown_as(metric: Metric) -> Option<String> {
     let chart = of(Hub::Monitor).iter().find_map(charted).map(|label| (Hub::Monitor, label));
     let (hub, name) = chart.or_else(|| home_of(metric).map(|home| (home.hub, home.section)))?;
     // A section may be called like its page.
-    Some(if name == hub.label() { name.into() } else { format!("{}: {name}", hub.label()) })
+    Some(Named { page: Some(hub).filter(|hub| hub.label() != name), name: name.into() })
 }

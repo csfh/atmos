@@ -9,8 +9,12 @@ use serde_json::json;
 /// A script of Omarchy is told by when it runs, in words.
 #[test]
 fn a_hook_says_when_it_runs() {
-    let hook = |name: &str, event: &str| json!({"path": format!("{event}.d/{name}"), "name": name, "event": event, "on": true});
-    let rows = [hook("setup-agent.hook", "post-update"), hook("10-sync.sh", "theme-set"), hook("show", "my-app-start")];
+    let hook = |name: &str, title: &str, event: &str| json!({"path": format!("{event}.d/{name}"), "name": name, "title": title, "event": event, "on": true});
+    let rows = [
+        hook("setup-agent.hook", "Setup agent", "post-update"),
+        hook("10-sync.sh", "Sync", "theme-set"),
+        hook("show", "Show", "my-app-start"),
+    ];
     let mut s = machine(Hub::Hooks);
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());

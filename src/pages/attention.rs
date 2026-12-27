@@ -1,15 +1,20 @@
 //! What is wrong with the machine, in short.
 
 use super::{Entry, lists};
-use crate::metrics::{Metric, State};
+use crate::metrics::{DiagnosticsProblemsRow, Metric, State};
 use crate::phrases::sentence;
 use crate::state::AppState;
 
-/// How many things need attention. What can't be read on the open page is told there, and is no
-/// problem any more once another page is open: it has the name of a metric, which is one word.
+/// How many things need attention.
 pub fn troubles(s: &AppState) -> usize {
-    let all = s.metrics.table::<crate::metrics::DiagnosticsProblemsRow>();
-    all.iter().filter(|r| r.name.contains(' ') && r.ignored != Some(true)).count()
+    counted(s, false)
+}
+
+/// How many problems there are that somebody ignores, or that nobody does. What can't be read on the open page is told
+/// there, and is no problem any more once another page is open.
+fn counted(s: &AppState, ignored: bool) -> usize {
+    let all = s.metrics.table::<DiagnosticsProblemsRow>();
+    all.iter().filter(|r| r.unread != Some(true) && (r.ignored == Some(true)) == ignored).count()
 }
 
 /// That so many things need attention, in words.
@@ -32,9 +37,8 @@ pub fn wellness(s: &AppState) -> (Option<bool>, String, String) {
             return (None, "Couldn't check for problems".into(), sentence(why));
         }
     }
-    let (alert, quiet): (Vec<_>, Vec<_>) =
-        lists::problems(s).into_iter().filter(|e| e.key.contains(' ')).partition(|e| e.alert);
-    match (alert.len(), quiet.len()) {
+    let alert: Vec<_> = lists::problems(s).into_iter().filter(|e| e.alert).collect();
+    match (alert.len(), counted(s, true)) {
         (0, 0) => (Some(false), "Nothing needs attention".into(), WATCHED.into()),
         (0, n) => (Some(false), "Nothing needs attention".into(), format!("{n} ignored")),
         (n, _) => (Some(true), need_attention(n), summed_up(&alert)),
@@ -53,7 +57,7 @@ fn summed_up(all: &[Entry]) -> String {
         return format!("{}: {}", bare(one), one.detail);
     }
     // Hyprland has no page. Which files and lines they are would be long.
-    let name = |entry: &Entry| of(entry).map_or(lists::CONFIGURATION.to_string(), |_| bare(entry));
+    let name = |entry: &Entry| of(entry).map_or("Hyprland's configuration".to_string(), |_| bare(entry));
     let mut pages: Vec<(Option<&str>, Vec<String>)> = Vec::new();
     for entry in all {
         let (page, name) = (of(entry), name(entry));

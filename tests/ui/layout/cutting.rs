@@ -172,7 +172,7 @@ fn a_sentence_at_the_end_of_a_line_is_cut_at_a_word() {
 #[test]
 fn a_sentence_under_a_name_is_cut_at_a_word() {
     let about = "Takes the colors of a wallpaper and makes a theme of them for every program that is there to be seen";
-    let service = json!({"name": "a", "about": about, "state": "active", "running": true, "failed": false,
+    let service = json!({"name": "a", "title": "a", "about": about, "state": "active", "running": true, "failed": false,
         "at_start": true, "can_enable": true});
     let cases = [
         (
@@ -288,7 +288,7 @@ fn a_long_name_is_shown_as_far_as_it_goes() {
     );
     // On a narrow page two events that begin alike are told apart.
     let mut s = machine(Hub::Hooks);
-    let hook = |event: &str| json!({"path": format!("{event}.d/a"), "name": event, "event": event, "on": true});
+    let hook = |event: &str| json!({"path": format!("{event}.d/a"), "name": event, "title": event, "event": event, "on": true});
     let rows = [hook("waki-webapp-install"), hook("waki-webapp-remove")];
     let table = json!({"state": "ok", "at": 1, "rows": rows});
     s.metrics.put(Metric::HooksScripts, serde_json::from_value(table).unwrap());

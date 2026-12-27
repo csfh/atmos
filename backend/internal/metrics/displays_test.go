@@ -51,7 +51,7 @@ func TestArrange(t *testing.T) {
 	if err := os.WriteFile(file, text, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := ": DP-1=1440x0 eDP-1=0x0 → DP-1=0x-960 eDP-1=1080x0 (on trial)"
+	want := ": DP-1=1440x0 eDP-1=0x0 → DP-1=0x-960 eDP-1=1080x0, called Built-in display left of DP-1 → DP-1 left of Built-in display (on trial)"
 	does, _, err := effect(metric.NewHost(root, time.Now()), "displays.arrange", args{"layout": "eDP-1=1080x0 DP-1=0x-960"})
 	if toldOf(does) != want || err != nil {
 		t.Errorf("it says that it changes %q, not %q, %v", toldOf(does), want, err)
@@ -85,6 +85,15 @@ func TestArrange(t *testing.T) {
 	}
 }
 
+// labelled are options as `value: label`.
+func labelled(all []metric.Option) []string {
+	out := make([]string, len(all))
+	for i, o := range all {
+		out[i] = o.Value + ": " + o.Label
+	}
+	return out
+}
+
 // A scale tells how much fits on the display as it stands. One that was set by hand may leave a part of a point.
 func TestScalesTellHowMuchFits(t *testing.T) {
 	for _, c := range []struct {
@@ -92,15 +101,49 @@ func TestScalesTellHowMuchFits(t *testing.T) {
 		want []string
 	}{
 		{monitor{Width: 3840, Height: 2160, Scale: 2}, []string{
-			"1=3840x2160", "1.25=3072x1728", "1.5=2560x1440", "1.6=2400x1350", "2=1920x1080", "2.5=1536x864", "3=1280x720", "4=960x540",
+			"1: 1× (3840 × 2160)", "1.25: 1.25× (like 3072 × 1728)", "1.5: 1.5× (like 2560 × 1440)", "1.6: 1.6× (like 2400 × 1350)",
+			"2: 2× (like 1920 × 1080)", "2.5: 2.5× (like 1536 × 864)", "3: 3× (like 1280 × 720)", "4: 4× (like 960 × 540)",
 		}},
 		{monitor{Width: 1920, Height: 1080, Scale: 1.5, Transform: 1}, []string{
-			"1=1080x1920", "1.25=864x1536", "1.5=720x1280", "1.6=675x1200", "2=540x960", "2.5=432x768", "3=360x640",
+			"1: 1× (1080 × 1920)", "1.25: 1.25× (like 864 × 1536)", "1.5: 1.5× (like 720 × 1280)", "1.6: 1.6× (like 675 × 1200)",
+			"2: 2× (like 540 × 960)", "2.5: 2.5× (like 432 × 768)", "3: 3× (like 360 × 640)",
 		}},
-		{monitor{Width: 1000, Height: 700, Scale: 1.1}, []string{"1=1000x700", "1.1", "1.25=800x560"}},
+		{monitor{Width: 1000, Height: 700, Scale: 1.1}, []string{"1: 1× (1000 × 700)", "1.1: 1.1×", "1.25: 1.25× (like 800 × 560)"}},
 	} {
-		if got := c.m.fitting(); !slices.Equal(got, c.want) {
+		if got := labelled(c.m.scaling()); !slices.Equal(got, c.want) {
 			t.Errorf("%v: %q", c.m, got)
+		}
+	}
+}
+
+// A television has the same size at many rates. Each size is there once, at the rate that is nearest to that now.
+func TestSizesAndRatesAreChosenApart(t *testing.T) {
+	m := monitor{Width: 3840, Height: 2160, RefreshRate: 59.94, AvailableModes: []string{
+		"3840x2160@120.00Hz", "3840x2160@59.94Hz", "1920x1080@120.00Hz", "1920x1080@60.00Hz", "1920x1080@24.00Hz", "odd",
+	}}
+	if got, want := labelled(m.resolutions()), []string{"3840x2160@59.94: 3840 × 2160", "1920x1080@60: 1920 × 1080"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+	if got, want := labelled(m.rates()), []string{"3840x2160@120: 120 Hz", "3840x2160@59.94: 59.94 Hz"}; !slices.Equal(got, want) {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestAnArrangementIsToldInWords(t *testing.T) {
+	all := []monitor{
+		{Name: "DP-1", Make: "Dell", Width: 2000, Height: 1000, Scale: 1},
+		{Name: "HDMI-A-1", Make: "LG", Width: 1000, Height: 1000, Scale: 1, X: 2000},
+	}
+	for layout, want := range map[string]string{
+		"DP-1=0x0 HDMI-A-1=2000x0":  "Dell left of LG",
+		"HDMI-A-1=0x0 DP-1=1000x0":  "LG left of Dell",
+		"DP-1=0x0 HDMI-A-1=9x-1000": "LG above Dell",
+		"DP-1=0x0 HDMI-A-1=100x100": "Dell, LG", // which can't be, but is told all the same
+		"DP-1=0x0 gone=2000x0":      "DP-1=0x0 gone=2000x0",
+		"":                          "",
+	} {
+		if got := arranged(all, layout); got != want {
+			t.Errorf("%s: %q, not %q", layout, got, want)
 		}
 	}
 }

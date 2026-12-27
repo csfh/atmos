@@ -4,10 +4,10 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use super::Row;
+use super::{Offered, Row};
 
 /// Which definitions this was generated from. atmosd says its own when a window connects.
-pub const CATALOGUE: &str = "8051051361d8";
+pub const CATALOGUE: &str = "7e7d50050b69";
 
 /// What the name of a variable has in it whose value atmosd never tells.
 pub const SECRET_WITHIN: &[&str] = &["token", "secret", "passw", "passphrase", "apikey", "api_key", "accesskey", "access_key", "credential", "private"];
@@ -2484,7 +2484,7 @@ impl Row for AppearanceColorsRow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct AppearanceIconSetsRow {
     pub name: String,
-    pub examples: String,
+    pub examples: Vec<String>,
     pub own: bool,
 }
 
@@ -2561,11 +2561,13 @@ pub struct AtmosChangesRow {
     pub name: String,
     pub of: Option<String>,
     pub item: Option<String>,
+    pub of_called: Option<String>,
+    pub what: Option<String>,
     pub was: Option<String>,
     pub now: Option<String>,
     pub was_called: Option<String>,
     pub now_called: Option<String>,
-    pub settings: Option<String>,
+    pub settings: Option<Vec<String>>,
     pub undone: Option<bool>,
     pub undo: Option<bool>,
     pub redo: Option<bool>,
@@ -2583,6 +2585,8 @@ pub struct AtmosResetPlanRow {
     pub id: String,
     pub name: Option<String>,
     pub of: Option<String>,
+    pub of_called: Option<String>,
+    pub what: Option<String>,
     pub was: Option<String>,
     pub now: Option<String>,
     pub was_called: Option<String>,
@@ -2608,7 +2612,7 @@ pub struct AudioCardsRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2688,7 +2692,7 @@ pub struct CameraControlsRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2731,9 +2735,15 @@ impl Row for DiagnosticsHardwareRow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct DiagnosticsProblemsRow {
     pub name: String,
+    pub title: String,
     pub reason: String,
     pub file: Option<String>,
-    pub holds: Option<String>,
+    pub table: Option<String>,
+    pub row: Option<String>,
+    pub unread: Option<bool>,
+    pub advice: Option<String>,
+    pub holds: Option<Vec<String>>,
+    pub used: Option<f64>,
     pub free: Option<f64>,
     pub explorable: Option<bool>,
     pub ignored: Option<bool>,
@@ -2750,8 +2760,9 @@ pub struct DisksDrivesRow {
     pub model: String,
     pub size: f64,
     pub kind: String,
-    pub health: String,
     pub ejects: Option<bool>,
+    pub health: String,
+    pub why: Option<String>,
     pub temperature: Option<f64>,
     pub worn: Option<f64>,
     pub hours: Option<f64>,
@@ -2787,12 +2798,15 @@ pub struct DisplaysConnectedRow {
     pub title: String,
     pub called: String,
     pub on: bool,
-    pub mode: String,
-    pub modes: String,
-    pub scale: f64,
-    pub scales: String,
-    pub rotation: String,
     pub focused: bool,
+    pub mode: String,
+    pub modes: Vec<String>,
+    pub resolutions: Vec<Offered>,
+    pub rates: Vec<Offered>,
+    pub scale: f64,
+    pub scales: Vec<Offered>,
+    pub rotation: String,
+    pub rotations: Vec<Offered>,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -2814,7 +2828,7 @@ pub struct DisplaysControlsRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2886,7 +2900,7 @@ pub struct FilmDisplaysRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2910,7 +2924,7 @@ pub struct GraphicsControlsRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2962,7 +2976,7 @@ pub struct HardwareThunderboltRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -2986,7 +3000,7 @@ pub struct HardwareUsbRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -3004,6 +3018,7 @@ impl Row for HardwareUsbRow {
 pub struct HooksScriptsRow {
     pub path: String,
     pub name: String,
+    pub title: String,
     pub event: String,
     pub on: bool,
 }
@@ -3062,7 +3077,7 @@ pub struct NetworkControlsRow {
     pub about: Option<String>,
     pub kind: String,
     pub value: String,
-    pub options: Option<String>,
+    pub options: Option<Vec<Offered>>,
     pub low: Option<f64>,
     pub high: Option<f64>,
     pub step: Option<f64>,
@@ -3156,7 +3171,7 @@ pub struct ProfilesSavedRow {
     pub name: String,
     pub settings: f64,
     pub active: bool,
-    pub differs: String,
+    pub differs: Vec<String>,
 }
 
 impl Row for ProfilesSavedRow {
@@ -3167,6 +3182,7 @@ impl Row for ProfilesSavedRow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct ServicesSystemRow {
     pub name: String,
+    pub title: String,
     pub about: String,
     pub state: String,
     pub running: bool,
@@ -3183,6 +3199,7 @@ impl Row for ServicesSystemRow {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 pub struct ServicesUserRow {
     pub name: String,
+    pub title: String,
     pub about: String,
     pub state: String,
     pub running: bool,

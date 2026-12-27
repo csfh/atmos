@@ -249,12 +249,6 @@ func audioDevice(name, device, kind, one, set string) Choice {
 	}
 }
 
-// line is what a command prints, without the space around it.
-func line(h *Host, name string, args ...string) (string, error) {
-	out, err := h.Command(name, args...)
-	return strings.TrimSpace(out), err
-}
-
 // lineOf is line for a program that only says what is in a file of the user's.
 func lineOf(h *Host, file, name string, args ...string) (string, error) {
 	out, err := h.CommandOf(h.Home(file), name, args...)

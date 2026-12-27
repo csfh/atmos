@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
@@ -141,4 +142,50 @@ func zone(h *Host) (string, error) {
 		return "", err
 	}
 	return zonesKnown(h).today(set), nil
+}
+
+func init() {
+	Register(Choice{
+		Name: "system.timezone", On: Every(5 * time.Second), Keep: NoHistory,
+		Find: zones,
+		Read: zone,
+		Write: func(h *Host, zone string) error {
+			if err := asking(h, "timedatectl", "set-timezone", zone); err != nil {
+				return err
+			}
+			// Or the clock on the bar goes on in the old one for up to a minute. There may be no bar.
+			_ = h.Run("omarchy-shell", "-q", "omarchy.clock", "refresh")
+			return nil
+		},
+	})
+	Register(Toggle{
+		Name: "system.network_time", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (bool, error) {
+			v, err := shown(h, "NTP", "timedatectl", "show")
+			return v == "yes", err
+		},
+		Write: func(h *Host, on bool) error { return asking(h, "timedatectl", "set-ntp", strconv.FormatBool(on)) },
+	})
+	Register(Text{
+		Name: "system.clock", On: Every(5 * time.Second), Keep: NoHistory,
+		Read: func(h *Host) (string, error) {
+			if on, err := shown(h, "NTP", "timedatectl", "show"); err != nil {
+				return "", err
+			} else if on != "yes" {
+				return "Set manually", nil
+			}
+			right, err := shown(h, "NTPSynchronized", "timedatectl", "show")
+			if err != nil {
+				return "", err
+			}
+			if right != "yes" {
+				return "Not synchronized", nil
+			}
+			return "Synchronized", nil
+		},
+	})
+	// It asks for the time as it starts, where it would else wait for longer after each time that it got no answer.
+	Offer(Action{Name: "system.synchronize_clock", Run: func(h *Host, _ Args) (string, error) {
+		return "", asking(h, "systemctl", "restart", "systemd-timesyncd.service")
+	}})
 }

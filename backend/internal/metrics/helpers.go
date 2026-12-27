@@ -1,0 +1,143 @@
+package metrics
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	. "github.com/csfh/atmos/backend/internal/metric"
+)
+
+func trimmed(h *Host, path string) (string, error) {
+	text, err := h.File(path)
+	return strings.TrimSpace(string(text)), err
+}
+
+func firstNumber(h *Host, path string) (float64, error) {
+	text, err := trimmed(h, path)
+	if err != nil {
+		return 0, err
+	}
+	first, _, _ := strings.Cut(text, " ")
+	v, err := strconv.ParseFloat(first, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s holds %q", path, text)
+	}
+	return v, nil
+}
+
+// asking runs a command that has the desktop ask for the password by itself.
+func asking(h *Host, name string, args ...string) error {
+	_, err := h.Do(Do{Name: name, Args: args, Within: 3 * time.Minute})
+	return allowed(err)
+}
+
+// allowed puts what systemd's commands say without the password in the words of all others. They say
+// the same when the prompt was closed and when the password was wrong.
+func allowed(err error) error {
+	if err != nil {
+		said := strings.TrimSuffix(err.Error(), ".")
+		if strings.HasSuffix(said, "Access denied") || strings.HasSuffix(said, "nteractive authentication required") {
+			return NotAllowed
+		}
+	}
+	return err
+}
+
+// shown is one property of a command that prints name=value lines.
+func shown(h *Host, property, name string, args ...string) (string, error) {
+	out, err := h.Command(name, args...)
+	if err != nil {
+		return "", err
+	}
+	for l := range strings.Lines(out) {
+		if k, v, _ := strings.Cut(strings.TrimSpace(l), "="); k == property {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("%s doesn't report %s", name, property)
+}
+
+func unitProperty(h *Host, unit, property string) (string, error) {
+	return shown(h, property, "systemctl", "show", unit, "-p", "LoadState,ActiveState,UnitFileState")
+}
+
+func opt(value, label string) Option { return Option{Value: value, Label: label} }
+
+// slowly is Run for what repaints the whole desktop.
+func slowly(h *Host, name string, args ...string) error {
+	_, err := h.Do(Do{Name: name, Args: args, Within: time.Minute})
+	return err
+}
+
+// stateLine is a file in Omarchy's state that holds one word or line.
+func stateLine(h *Host, rel string) (string, error) {
+	text, err := h.File(h.Home(omarchyState + rel))
+	return strings.TrimSpace(string(text)), err
+}
+
+// setting reads a GNOME setting, which GTK apps follow.
+func setting(h *Host, schema, key string) (string, error) {
+	v, err := lineOf(h, ".config/dconf/user", "gsettings", "get", schema, key)
+	return strings.Trim(v, "'"), err
+}
+
+func optionLines(h *Host, name string, args ...string) ([]Option, error) {
+	out, err := h.Command(name, args...)
+	var options []Option
+	for l := range strings.Lines(out) {
+		if l = strings.TrimSpace(l); l != "" {
+			options = append(options, Option{Value: l, Label: l})
+		}
+	}
+	return options, err
+}
+
+// titled turns tokyo-night into Tokyo Night, as Omarchy's menus do.
+func titled(slug string) string {
+	words := strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' || r == ' ' })
+	for i, w := range words {
+		words[i] = strings.ToUpper(w[:1]) + w[1:]
+	}
+	return strings.Join(words, " ")
+}
+
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return s, "", false
+}
+
+// says is whether any of these parts is in an error, in small letters.
+func says(err error, parts ...string) bool {
+	said := strings.ToLower(err.Error())
+	return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(said, part) })
+}
+
+// line is what a command prints, without the space around it.
+func line(h *Host, name string, args ...string) (string, error) {
+	out, err := h.Command(name, args...)
+	return strings.TrimSpace(out), err
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// inTerminal opens an Omarchy terminal for a job that talks to the user.
+func inTerminal(h *Host, command string) error {
+	return h.Launch("omarchy-launch-floating-terminal-with-presentation", command)
+}
+
+func oneLine(s string) error {
+	if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\n\r\x00") {
+		return errOneLine
+	}
+	return nil
+}

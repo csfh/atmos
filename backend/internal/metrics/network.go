@@ -1,9 +1,7 @@
 package metrics
 
 import (
-	"errors"
 	"fmt"
-	"maps"
 	"net"
 	"path"
 	"regexp"
@@ -11,83 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	. "github.com/csfh/atmos/backend/internal/metric"
 )
 
 func init() {
-	Register(Toggle{
-		Name: "network.wifi", On: networkManager, Keep: NoHistory,
-		Read: func(h *Host) (bool, error) {
-			wifi, err := wifiStatus(h)
-			return wifi.on, err
-		},
-		Write: func(h *Host, on bool) error { return h.Run("omarchy-network-wifi", onOff(on)) },
-	})
-	Register(Text{
-		Name: "network.wifi_name", On: networkManager, Keep: NoHistory,
-		Read: func(h *Host) (string, error) {
-			wifi, err := wifiStatus(h)
-			if err == nil && !wifi.connected {
-				err = Absent("not connected")
-			}
-			return wifi.name, err
-		},
-	})
-	Register(Table{
-		Name: "network.wifi_networks", On: Every(5 * time.Second), Key: "name",
-		Columns: []Column{
-			TextColumn("name"), NumberColumn("signal", Percent), FlagColumn("secure"), FlagColumn("connected"), FlagColumn("saved"),
-		},
-		Read: wifiNetworks,
-	})
-	Offer(Action{Name: "network.wifi_scan", Run: func(h *Host, _ Args) (string, error) {
-		_, err := h.Do(Do{Name: "omarchy-network-wifi", Args: []string{"scan", "--json"}, Within: 30 * time.Second})
-		if err != nil {
-			return "", err
-		}
-		networks, err := wifiNetworks(h.Fresh())
-		return inReach(len(networks)), err
-	}})
-	Offer(Action{
-		Name:  "network.wifi_join",
-		Takes: []Column{TextColumn("name"), TextColumn("password").Optional()},
-		// The password isn't for the disk.
-		Changes: func(_ *Host, a Args) (Effect, error) { return Effect{Of: a.Text("name"), Secret: true}, nil },
-		Run: func(h *Host, a Args) (string, error) {
-			name, password := a.Text("name"), a.Text("password")
-			d := Do{Name: "omarchy-network-wifi", Args: []string{"connect"}, Within: time.Minute}
-			// One that hides its name is only found when it is asked for by name.
-			if seen, err := wifiNetworks(h.Fresh()); err == nil && !slices.ContainsFunc(seen, func(r Row) bool { return r["name"] == name }) {
-				d.Args = append(d.Args, "--hidden")
-			}
-			if password != "" { // else it is saved, or open
-				if err := wifiPassword(password); err != nil {
-					return "", err
-				}
-				d.Args, d.Input = append(d.Args, "--password-stdin"), password+"\n"
-			}
-			d.Args = append(d.Args, "--", name)
-			_, err := h.Do(d)
-			return "", notJoined(err, name, password != "")
-		},
-	})
-	Offer(Action{Name: "network.wifi_leave", Run: func(h *Host, _ Args) (string, error) {
-		return "", h.Run("omarchy-network-wifi", "disconnect")
-	}})
-	// Omarchy shows the code of the one in use, for a phone to join it, and its password only when asked.
-	Offer(Action{Name: "network.wifi_share", Run: func(h *Host, _ Args) (string, error) {
-		said, err := h.Do(Do{Name: "omarchy-shell", Args: []string{"shell", "summon", "omarchy.wifiqr"}})
-		if err != nil {
-			return "", err
-		}
-		return "", summoned(said, "Wi-Fi QR")
-	}})
-	Offer(Action{Name: "network.wifi_forget", Takes: []Column{TextColumn("name")}, Changes: named(given("name")), Run: func(h *Host, a Args) (string, error) {
-		return "", h.Run("omarchy-network-wifi", "forget", "--ssid", a.Text("name"))
-	}})
-
 	Register(Table{
 		Name: "network.interfaces", On: networkManager, Key: "name",
 		Columns: []Column{TextColumn("name"), TextColumn("kind"), TextColumn("state"), TextColumn("connection"), TextColumn("address"), TextColumn("hardware"), TextColumn("network").Optional()},
@@ -151,13 +77,6 @@ func init() {
 			return err
 		},
 	})
-	// Tailscale tells nobody when it is switched.
-	Register(Table{
-		Name: "network.vpns", On: Every(5 * time.Second), Key: "id",
-		Columns: []Column{TextColumn("id"), TextColumn("name"), TextColumn("kind"), FlagColumn("on"), TextColumn("needs").Optional()},
-		Read:    vpns,
-	})
-	Offer(Action{Name: "network.vpn", Takes: []Column{TextColumn("id"), FlagColumn("on")}, Table: "network.vpns", Changes: flips("network.vpn", "id", "on", vpns), Run: switchVPN})
 	Register(Timeseries{
 		Name: "network.received", Unit: BytesPerSecond, Every: polled, Read: Rate(traffic(0)),
 		Keep: Record(10*time.Second, 24*time.Hour).ThenAverage(5*time.Minute, 30*24*time.Hour),
@@ -174,146 +93,6 @@ const networkManager = Service("org.freedesktop.NetworkManager")
 // routes is when to look for the way out to the internet: whenever the kernel tells of a change to
 // anything that it goes by.
 var routes = Told(polled, func(line string) bool { return line != "" }, "ip", "-o", "monitor", "link", "address", "route", "rule")
-
-// wifiState is whether Wi-Fi is on, and the name of the network that it is connected to.
-type wifiState struct {
-	on, connected bool
-	name          string
-}
-
-func inReach(networks int) string {
-	switch networks {
-	case 0:
-		return "No networks are in range."
-	case 1:
-		return "One network is in range."
-	}
-	return fmt.Sprintf("%d networks are in range.", networks)
-}
-
-// wifiStatus asks NetworkManager itself, which also tells when it changes. The programs that do so for
-// people start several others each time.
-func wifiStatus(h *Host) (wifiState, error) {
-	const (
-		ofWifi    = 2.0   // of DeviceType
-		activated = 100.0 // of State
-	)
-	objects, err := h.ObjectsAt(networkManager, "/org/freedesktop")
-	if err != nil {
-		return wifiState{}, err
-	}
-	name := func(interfaces map[string]map[string]any, of, property string) any {
-		return interfaces[string(networkManager)+of][property]
-	}
-	on, _ := name(objects["/org/freedesktop/NetworkManager"], "", "WirelessEnabled").(bool)
-	wifi, available := wifiState{on: on}, false
-	for _, path := range slices.Sorted(maps.Keys(objects)) {
-		device := objects[path]
-		if name(device, ".Device", "DeviceType") != ofWifi {
-			continue
-		}
-		available = true
-		if name(device, ".Device", "State") != activated || wifi.connected {
-			continue
-		}
-		wifi.connected = true
-		point, _ := name(device, ".Device.Wireless", "ActiveAccessPoint").(string)
-		// Any bytes can be a name. Nearly all are text.
-		switch ssid := name(objects[point], ".AccessPoint", "Ssid").(type) {
-		case []byte:
-			wifi.name = strings.ToValidUTF8(string(ssid), "\uFFFD")
-		case string: // out of a fixture
-			wifi.name = ssid
-		}
-	}
-	if !available {
-		return wifi, Absent("no Wi-Fi adapter")
-	}
-	return wifi, nil
-}
-
-// wifiNetworks lists networks by name: the one in use, then by strength. Several access points of
-// one network are one row.
-func wifiNetworks(h *Host) ([]Row, error) {
-	if wifi, err := wifiStatus(h); err != nil {
-		return nil, err
-	} else if !wifi.on {
-		return nil, Absent("Wi-Fi is off")
-	}
-	out, err := h.Command("nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "no")
-	if err != nil {
-		return nil, err
-	}
-	saved, err := h.Command("nmcli", "-t", "-f", "TYPE,NAME", "connection", "show")
-	if err != nil {
-		return nil, err
-	}
-	known := map[string]bool{}
-	for l := range strings.Lines(saved) {
-		if f := terse(l); len(f) == 2 && f[0] == "802-11-wireless" {
-			known[f[1]] = true
-		}
-	}
-	byName := map[string]Row{}
-	for l := range strings.Lines(out) {
-		f := terse(l)
-		if len(f) != 4 || f[3] == "" {
-			continue
-		}
-		signal, _ := strconv.ParseFloat(f[1], 64)
-		row := Row{"name": f[3], "signal": signal, "secure": f[2] != "", "connected": f[0] == "*", "saved": known[f[3]]}
-		if had := byName[f[3]]; had == nil || row["connected"] == true || had["connected"] != true && signal > had["signal"].(float64) {
-			byName[f[3]] = row
-		}
-	}
-	var rows []Row
-	for _, row := range byName {
-		rows = append(rows, row)
-	}
-	sortRows(rows, "name")
-	slices.SortStableFunc(rows, func(a, b Row) int {
-		rank := func(r Row) float64 {
-			if r["connected"] == true {
-				return 1000
-			}
-			return r["signal"].(float64)
-		}
-		return int(rank(b) - rank(a))
-	})
-	return rows, nil
-}
-
-// wifiPassword says what is wrong with a password that no network can have.
-func wifiPassword(password string) error {
-	if n := utf8.RuneCountInString(password); n < 8 || n > 64 {
-		return errors.New("the password must be 8 to 63 characters long")
-	}
-	if strings.TrimSpace(password) != password {
-		return errors.New("the password can't begin or end with a space")
-	}
-	return nil
-}
-
-// notJoined says plainly why a network was not joined, which NetworkManager tells in its own words.
-func notJoined(err error, name string, typed bool) error {
-	if err == nil {
-		return nil
-	}
-	has := func(parts ...string) bool { return says(err, parts...) }
-	switch {
-	case has("secrets") && typed:
-		return errors.New("the password is incorrect")
-	case has("secrets"):
-		return errors.New("the saved password is incorrect. Forget this network, then connect to it again")
-	case has("requires credentials"):
-		return errors.New("a password is required for this network")
-	case has("could not be found"):
-		return fmt.Errorf("no network called %s is in range", name)
-	case has("timed out", "timeout expired", "did not answer", "took too long"):
-		return errors.New("the network didn't respond. It may be too far away")
-	}
-	return err
-}
 
 // terse splits a line of `nmcli -t`, which writes a colon inside a field as \:.
 func terse(line string) []string {
@@ -465,110 +244,6 @@ func connection(h *Host, device string) string {
 		return fmt.Sprintf("Ethernet · %d Mbit/s", speed)
 	}
 	return fmt.Sprintf("Ethernet · %s Gbit/s", strconv.FormatFloat(float64(speed)/1000, 'f', -1, 64))
-}
-
-// switchVPN connects a VPN, or ends that. What has to be typed for it is asked in a terminal window: atmosd has
-// none, and there may be no other program that would ask.
-func switchVPN(h *Host, a Args) (string, error) {
-	const goesOn = "Continue in the terminal window that opens."
-	id, on := a.Text("id"), a.Flag("on")
-	verb := map[bool]string{true: "up", false: "down"}[on]
-	if id == "tailscale" {
-		state, err := tailscaleState(h)
-		if on && err != nil && tailscaleStopped(h) {
-			if err := asking(h, "systemctl", "start", tailscaled); err != nil {
-				return "", err
-			}
-			state, _ = tailscaleState(h.Fresh())
-		}
-		switch {
-		case on && state == "NeedsLogin":
-			// It would wait for somebody to open the address that it prints.
-			return goesOn, inTerminal(h, "sudo tailscale up")
-		case on && state == "NeedsMachineAuth":
-			return "", errors.New("this machine has to be approved first, in the admin console of Tailscale")
-		}
-		_, err = h.Do(Do{Name: "tailscale", Args: []string{verb}, Within: 30 * time.Second})
-		if err != nil && says(err, "access denied", "operator=", "sudo tailscale") {
-			// Only the administrator may, unless Omarchy set it up.
-			err = h.Admin("tailscale", verb)
-		}
-		return "", err
-	}
-	_, err := h.Do(Do{Name: "nmcli", Args: []string{"connection", verb, "uuid", id}, Within: time.Minute})
-	// It becomes part of a command line.
-	if on && err != nil && says(err, "secrets") && uuid.MatchString(id) {
-		return goesOn, inTerminal(h, "nmcli --ask connection up uuid "+id)
-	}
-	return "", notSwitched(err, on)
-}
-
-var uuid = regexp.MustCompile(`^[0-9a-fA-F]+(-[0-9a-fA-F]+)*$`)
-
-// notSwitched words what NetworkManager says of a VPN for people.
-func notSwitched(err error, on bool) error {
-	switch {
-	case err == nil, !on && says(err, "not an active connection", "no active connection"):
-		return nil
-	case says(err, "was not installed", "failed to find vpn plugin"):
-		return errors.New("the NetworkManager plugin for this kind of VPN is not installed")
-	case says(err, "base network connection", "base connection", "base device"):
-		return errors.New("a VPN needs a network connection. Connect to a network first")
-	case on && says(err, "timed out", "timeout expired", "did not answer", "did not start in time"):
-		return errors.New("the VPN server didn't respond")
-	case says(err, "invalid configuration"):
-		return errors.New("the settings of this VPN are not valid")
-	case says(err, "stopped unexpectedly", "failed to start"):
-		return errors.New("the VPN program stopped. Its settings may be wrong")
-	}
-	return err
-}
-
-// says is whether any of these parts is in an error, in small letters.
-func says(err error, parts ...string) bool {
-	said := strings.ToLower(err.Error())
-	return slices.ContainsFunc(parts, func(part string) bool { return strings.Contains(said, part) })
-}
-
-func tailscaleState(h *Host) (string, error) {
-	var tailscale struct{ BackendState string }
-	err := askJSON(h, &tailscale, "tailscale", "status", "--json", "--peers=false")
-	return tailscale.BackendState, err
-}
-
-const tailscaled = "tailscaled.service"
-
-// tailscaleStopped is whether it says nothing because its service isn't running.
-func tailscaleStopped(h *Host) bool {
-	state, err := unitProperty(h, tailscaled, "ActiveState")
-	return err == nil && state != "active"
-}
-
-func vpns(h *Host) ([]Row, error) {
-	out, err := h.Command("nmcli", "-t", "-f", "UUID,NAME,TYPE,ACTIVE", "connection", "show")
-	if err != nil {
-		return nil, err
-	}
-	var rows []Row
-	for l := range strings.Lines(out) {
-		if f := terse(l); len(f) == 4 && (f[2] == "vpn" || f[2] == "wireguard") {
-			kind := map[string]string{"vpn": "VPN", "wireguard": "WireGuard"}[f[2]]
-			rows = append(rows, Row{"id": f[0], "name": f[1], "kind": kind, "on": f[3] == "yes"})
-		}
-	}
-	if state, err := tailscaleState(h); err == nil || h.Has("tailscale") {
-		row := Row{"id": "tailscale", "name": "Tailscale", "kind": "Tailscale", "on": state == "Running"}
-		needs := map[string]string{"NeedsLogin": "Not signed in", "NeedsMachineAuth": "Not approved yet"}[state]
-		if err != nil && tailscaleStopped(h) {
-			needs = "Not running"
-		}
-		if needs != "" {
-			row["needs"] = needs
-		}
-		rows = append(rows, row)
-	}
-	sortRows(rows, "name", "id")
-	return rows, nil
 }
 
 // traffic reads a column of /proc/net/dev for real network adapters. What goes through a VPN or a

@@ -105,13 +105,6 @@ func bluetoothDid(h *Host, verb, address string) error {
 	return nil
 }
 
-func onOff(on bool) string {
-	if on {
-		return "on"
-	}
-	return "off"
-}
-
 // heard is what a scan says that found this many devices.
 func heard(devices int) string {
 	switch devices {

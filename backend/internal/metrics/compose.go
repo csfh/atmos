@@ -258,7 +258,7 @@ func compose(h *Host, was, keys, text string) error {
 	if err != nil {
 		return err
 	}
-	var old, syms []string
+	var old []string
 	if was != "" {
 		if old, err = composeSyms(was); err != nil {
 			return err
@@ -267,58 +267,19 @@ func compose(h *Host, was, keys, text string) error {
 			return notOwnSequence(old)
 		}
 	}
+	line := ""
 	if keys != "" || was == "" {
-		if syms, err = composeSyms(keys); err != nil {
+		syms, err := composeSyms(keys)
+		if err != nil {
 			return err
 		}
-		switch text = strings.TrimSpace(text); {
-		case text == "":
-			return errors.New("the text can't be empty")
-		case strings.ContainsAny(text, "\n\r\x00"):
-			return errors.New("the text can only be one line")
-		case len(text) > 255:
-			return errors.New("the text is too long")
+		text = strings.TrimSpace(text)
+		if err := cmp.Or(checkComposed(text), composeFree(all, syms, old)); err != nil {
+			return err
 		}
-		for _, c := range all {
-			switch {
-			case slices.Equal(c.syms, old) || !c.overlaps(syms):
-			case len(c.syms) == len(syms):
-				return fmt.Errorf("the keys %s already type %s", composeShown(syms), c.text)
-			default:
-				return fmt.Errorf("the keys overlap with %s, which type %s", composeShown(c.syms), c.text)
-			}
-		}
+		line = "<Multi_key> <" + strings.Join(syms, "> <") + `> : "` + composeQuoted.Replace(text) + `"`
 	}
-	var line strings.Builder
-	if syms != nil {
-		line.WriteString("<Multi_key>")
-		for _, sym := range syms {
-			line.WriteString(" <" + sym + ">")
-		}
-		line.WriteString(` : "` + composeQuoted.Replace(text) + `"`)
-	}
-	err = h.Edit(file, func(had string) (string, error) {
-		if had == "" {
-			had = composeStart
-		}
-		if old == nil {
-			if !strings.HasSuffix(had, "\n") {
-				had += "\n"
-			}
-			return had + line.String() + "\n", nil
-		}
-		var out strings.Builder
-		for l := range strings.Lines(had) {
-			if c, ok := readCompose(l); ok && slices.Equal(c.syms, old) {
-				if syms == nil {
-					continue
-				}
-				l = line.String() + l[len(composeLine.FindString(l)):]
-			}
-			out.WriteString(l)
-		}
-		return out.String(), nil
-	})
+	err = h.Edit(file, func(had string) (string, error) { return withCompose(had, old, line), nil })
 	if err != nil {
 		return err
 	}
@@ -326,4 +287,56 @@ func compose(h *Host, was, keys, text string) error {
 		return fmt.Errorf("saved, but it works only after you sign in again: %w", err)
 	}
 	return nil
+}
+
+// checkComposed is what is wrong with a text to type.
+func checkComposed(text string) error {
+	switch {
+	case text == "":
+		return errors.New("the text can't be empty")
+	case strings.ContainsAny(text, "\n\r\x00"):
+		return errors.New("the text can only be one line")
+	case len(text) > 255:
+		return errors.New("the text is too long")
+	}
+	return nil
+}
+
+// composeFree is what else these keys, or the first of them, already type, but for the old ones.
+func composeFree(all []composition, syms, old []string) error {
+	for _, c := range all {
+		switch {
+		case slices.Equal(c.syms, old) || !c.overlaps(syms):
+		case len(c.syms) == len(syms):
+			return fmt.Errorf("the keys %s already type %s", composeShown(syms), c.text)
+		default:
+			return fmt.Errorf("the keys overlap with %s, which type %s", composeShown(c.syms), c.text)
+		}
+	}
+	return nil
+}
+
+// withCompose is the file with a line in place of that of the old keys, or at its end without those. An empty line
+// only takes the old one out.
+func withCompose(had string, old []string, line string) string {
+	if had == "" {
+		had = composeStart
+	}
+	if old == nil {
+		if !strings.HasSuffix(had, "\n") {
+			had += "\n"
+		}
+		return had + line + "\n"
+	}
+	var out strings.Builder
+	for l := range strings.Lines(had) {
+		if c, ok := readCompose(l); ok && slices.Equal(c.syms, old) {
+			if line == "" {
+				continue
+			}
+			l = line + l[len(composeLine.FindString(l)):] // with what was said behind it
+		}
+		out.WriteString(l)
+	}
+	return out.String()
 }

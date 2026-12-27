@@ -157,16 +157,4 @@ func batteryNumber(h *Host, field string) (float64, error) {
 	return Property[float64](h, upower, battery, device+field)
 }
 
-// inTerminal opens an Omarchy terminal for a job that talks to the user.
-func inTerminal(h *Host, command string) error {
-	return h.Launch("omarchy-launch-floating-terminal-with-presentation", command)
-}
-
 var errOneLine = errors.New("enter a single line of text")
-
-func oneLine(s string) error {
-	if strings.TrimSpace(s) == "" || strings.ContainsAny(s, "\n\r\x00") {
-		return errOneLine
-	}
-	return nil
-}

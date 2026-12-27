@@ -14,164 +14,198 @@ import (
 const Path = "../crates/metrics/src/generated.rs"
 
 func Source(all []metric.Metric, actions []metric.Action) string {
-	var b strings.Builder
-	p := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	p("// Generated from backend/internal/metrics by `just build`. Do not edit.")
-	p("")
-	p("use std::time::Duration;")
-	p("")
-	p("use serde::Deserialize;")
-	p("")
-	p("use super::Row;")
-	p("")
-	p("/// Which definitions this was generated from. atmosd says its own when a window connects.")
-	p("pub const CATALOGUE: &str = %q;", metric.Fingerprint(all))
-	p("")
-	p("#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]")
-	p("pub enum Metric {")
+	var f file
+	f.put("// Generated from backend/internal/metrics by `just build`. Do not edit.")
+	f.put("")
+	f.put("use std::time::Duration;")
+	f.put("")
+	f.put("use serde::Deserialize;")
+	f.put("")
+	f.put("use super::Row;")
+	f.put("")
+	f.put("/// Which definitions this was generated from. atmosd says its own when a window connects.")
+	f.put("pub const CATALOGUE: &str = %q;", metric.Fingerprint(all))
+	f.metrics(all)
+	f.kinds()
+	f.units()
+	f.aboutMetrics(all)
+	f.actions(actions)
+	f.aboutActions(actions)
 	for _, m := range all {
-		p("    /// `%s`, a %s", m.Name, m.Kind)
-		p("    %s,", camel(m.Name))
+		if m.Kind == metric.KindTable {
+			f.row(m)
+		}
 	}
-	p("}")
-	p("")
-	p("#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]")
-	p("pub enum Kind {")
+	return f.String()
+}
+
+// file is the Rust that is written so far.
+type file struct{ strings.Builder }
+
+func (f *file) put(format string, args ...any) { fmt.Fprintf(f, format+"\n", args...) }
+
+func (f *file) metrics(all []metric.Metric) {
+	f.put("")
+	f.put("#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]")
+	f.put("pub enum Metric {")
+	for _, m := range all {
+		f.put("    /// `%s`, a %s", m.Name, m.Kind)
+		f.put("    %s,", camel(m.Name))
+	}
+	f.put("}")
+}
+
+func (f *file) kinds() {
+	f.put("")
+	f.put("#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]")
+	f.put("pub enum Kind {")
 	for _, k := range []metric.Kind{
 		metric.KindTimeseries, metric.KindToggle, metric.KindChoice, metric.KindLevel, metric.KindText, metric.KindFact, metric.KindTable,
 	} {
-		p("    %s,", camel(string(k)))
+		f.put("    %s,", camel(string(k)))
 	}
-	p("}")
-	p("")
-	p("#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]")
-	p("pub enum Unit {")
+	f.put("}")
+}
+
+func (f *file) units() {
+	f.put("")
+	f.put("#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]")
+	f.put("pub enum Unit {")
 	for _, u := range metric.Units() {
-		p("    %s,", camel(u.String()))
+		f.put("    %s,", camel(u.String()))
 	}
-	p("}")
-	p("")
-	p("impl Metric {")
-	p("    pub const ALL: &'static [Metric] = &[")
+	f.put("}")
+}
+
+// aboutMetrics writes what is known of each before anything was read.
+func (f *file) aboutMetrics(all []metric.Metric) {
+	f.put("")
+	f.put("impl Metric {")
+	f.put("    pub const ALL: &'static [Metric] = &[")
 	for _, m := range all {
-		p("        Metric::%s,", camel(m.Name))
+		f.put("        Metric::%s,", camel(m.Name))
 	}
-	p("    ];")
-	p("")
-	p("    pub fn name(self) -> &'static str {")
-	p("        match self {")
-	for _, m := range all {
-		p("            Metric::%s => %q,", camel(m.Name), m.Name)
-	}
-	p("        }")
-	p("    }")
-	p("")
-	p("    pub fn kind(self) -> Kind {")
-	p("        match self {")
-	for _, m := range all {
-		p("            Metric::%s => Kind::%s,", camel(m.Name), camel(string(m.Kind)))
-	}
-	p("        }")
-	p("    }")
-	p("")
-	// which writes a function that says which metrics are of a sort.
-	which := func(comment, name string, is func(metric.Metric) bool) {
-		p("    /// %s", comment)
-		p("    pub fn %s(self) -> bool {", name)
-		p("        matches!(")
-		p("            self,")
-		or := "Metric::"
-		for _, m := range all {
-			if is(m) {
-				p("            %s%s", or, camel(m.Name))
-				or = "    | Metric::"
-			}
-		}
-		p("        )")
-		p("    }")
-	}
-	which("Whether Atmos can change it.", "writable", func(m metric.Metric) bool { return m.Write != nil })
-	p("")
-	which("Whether a change to it is taken back unless somebody keeps it.", "on_trial", func(m metric.Metric) bool { return bool(m.Trial) })
-	// some writes a function that only some metrics have an answer to.
-	some := func(comment, name, result string, answer func(metric.Metric) string) {
-		p("")
-		p("    /// %s", comment)
-		p("    pub fn %s(self) -> Option<%s> {", name, result)
-		p("        match self {")
-		none := false
-		for _, m := range all {
-			if a := answer(m); a != "" {
-				p("            Metric::%s => Some(%s),", camel(m.Name), a)
-			} else {
-				none = true
-			}
-		}
-		if none {
-			p("            _ => None,")
-		}
-		p("        }")
-		p("    }")
-	}
-	some("What its numbers are measured in.", "unit", "Unit", func(m metric.Metric) string {
+	f.put("    ];")
+	f.each(all, "name", "&'static str", func(m metric.Metric) string { return strconv.Quote(m.Name) })
+	f.each(all, "kind", "Kind", func(m metric.Metric) string { return "Kind::" + camel(string(m.Kind)) })
+	f.which(all, "Whether Atmos can change it.", "writable", func(m metric.Metric) bool { return m.Write != nil })
+	f.which(all, "Whether a change to it is taken back unless somebody keeps it.", "on_trial", func(m metric.Metric) bool { return bool(m.Trial) })
+	f.some(all, "What its numbers are measured in.", "unit", "Unit", func(m metric.Metric) string {
 		if m.Unit == (metric.Unit{}) {
 			return ""
 		}
 		return "Unit::" + camel(m.Unit.String())
 	})
-	some("How often atmosd reads it while a window watches, unless something else says when.", "every", "Duration", func(m metric.Metric) string {
+	f.some(all, "How often atmosd reads it while a window watches, unless something else says when.", "every", "Duration", func(m metric.Metric) string {
 		if m.Clock() == 0 {
 			return ""
 		}
 		return fmt.Sprintf("Duration::from_millis(%d)", m.Clock().Milliseconds())
 	})
-	some("The lowest and highest value of a level, and how finely it is set.", "range", "(f64, f64, f64)", func(m metric.Metric) string {
+	f.some(all, "The lowest and highest value of a level, and how finely it is set.", "range", "(f64, f64, f64)", func(m metric.Metric) string {
 		if m.Kind != metric.KindLevel {
 			return ""
 		}
 		return fmt.Sprintf("(%s, %s, %s)", float(m.Min), float(m.Max), float(m.Step))
 	})
-	some("What a choice offers when that is always the same. Others come with the reading.", "options", "&'static [&'static str]", func(m metric.Metric) string {
+	f.some(all, "What a choice offers when that is always the same. Others come with the reading.", "options", "&'static [&'static str]", func(m metric.Metric) string {
 		if m.Options == nil {
 			return ""
 		}
 		return fmt.Sprintf("&[%s]", quoted(m.Options))
 	})
-	some("How far back its history goes.", "recorded", "Duration", func(m metric.Metric) string {
+	f.some(all, "How far back its history goes.", "recorded", "Duration", func(m metric.Metric) string {
 		if m.Kind != metric.KindTimeseries || m.Keep.Span() == 0 {
 			return ""
 		}
 		return fmt.Sprintf("Duration::from_secs(%.0f)", m.Keep.Span().Seconds())
 	})
-	p("}")
-	p("")
-	p("/// Something to do that has no value of its own.")
-	p("#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]")
-	p("pub enum Action {")
-	for _, a := range actions {
-		p("    %s,", camel(a.Name))
+	f.put("}")
+}
+
+// each writes a function that every metric has an answer to.
+func (f *file) each(all []metric.Metric, name, result string, answer func(metric.Metric) string) {
+	f.put("")
+	f.put("    pub fn %s(self) -> %s {", name, result)
+	f.put("        match self {")
+	for _, m := range all {
+		f.put("            Metric::%s => %s,", camel(m.Name), answer(m))
 	}
-	p("}")
-	p("")
-	p("impl Action {")
-	p("    pub const ALL: &'static [Action] = &[")
-	for _, a := range actions {
-		p("        Action::%s,", camel(a.Name))
+	f.put("        }")
+	f.put("    }")
+}
+
+// some writes a function that only some metrics have an answer to.
+func (f *file) some(all []metric.Metric, comment, name, result string, answer func(metric.Metric) string) {
+	f.put("")
+	f.put("    /// %s", comment)
+	f.put("    pub fn %s(self) -> Option<%s> {", name, result)
+	f.put("        match self {")
+	none := false
+	for _, m := range all {
+		if a := answer(m); a != "" {
+			f.put("            Metric::%s => Some(%s),", camel(m.Name), a)
+		} else {
+			none = true
+		}
 	}
-	p("    ];")
-	p("")
-	p("    pub fn name(self) -> &'static str {")
-	p("        match self {")
-	for _, a := range actions {
-		p("            Action::%s => %q,", camel(a.Name), a.Name)
+	if none {
+		f.put("            _ => None,")
 	}
-	p("        }")
-	p("    }")
-	p("")
-	p("    /// What it needs to know: each name, whether it is a \"number\", a \"flag\" or \"text\", and")
-	p("    /// whether it must be given.")
-	p("    pub fn takes(self) -> &'static [(&'static str, &'static str, bool)] {")
-	p("        match self {")
+	f.put("        }")
+	f.put("    }")
+}
+
+// which writes a function that says which metrics are of a sort.
+func (f *file) which(all []metric.Metric, comment, name string, is func(metric.Metric) bool) {
+	f.put("")
+	f.put("    /// %s", comment)
+	f.put("    pub fn %s(self) -> bool {", name)
+	f.put("        matches!(")
+	f.put("            self,")
+	or := "Metric::"
+	for _, m := range all {
+		if is(m) {
+			f.put("            %s%s", or, camel(m.Name))
+			or = "    | Metric::"
+		}
+	}
+	f.put("        )")
+	f.put("    }")
+}
+
+func (f *file) actions(actions []metric.Action) {
+	f.put("")
+	f.put("/// Something to do that has no value of its own.")
+	f.put("#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]")
+	f.put("pub enum Action {")
+	for _, a := range actions {
+		f.put("    %s,", camel(a.Name))
+	}
+	f.put("}")
+}
+
+func (f *file) aboutActions(actions []metric.Action) {
+	f.put("")
+	f.put("impl Action {")
+	f.put("    pub const ALL: &'static [Action] = &[")
+	for _, a := range actions {
+		f.put("        Action::%s,", camel(a.Name))
+	}
+	f.put("    ];")
+	f.put("")
+	f.put("    pub fn name(self) -> &'static str {")
+	f.put("        match self {")
+	for _, a := range actions {
+		f.put("            Action::%s => %q,", camel(a.Name), a.Name)
+	}
+	f.put("        }")
+	f.put("    }")
+	f.put("")
+	f.put("    /// What it needs to know: each name, whether it is a \"number\", a \"flag\" or \"text\", and")
+	f.put("    /// whether it must be given.")
+	f.put("    pub fn takes(self) -> &'static [(&'static str, &'static str, bool)] {")
+	f.put("        match self {")
 	for _, a := range actions {
 		if len(a.Takes) == 0 {
 			continue
@@ -180,34 +214,32 @@ func Source(all []metric.Metric, actions []metric.Action) string {
 		for _, c := range a.Takes {
 			takes = append(takes, fmt.Sprintf("(%q, %q, %t)", c.Name, c.Holds(), !c.MayBeMissing))
 		}
-		p("            Action::%s => &[%s],", camel(a.Name), strings.Join(takes, ", "))
+		f.put("            Action::%s => &[%s],", camel(a.Name), strings.Join(takes, ", "))
 	}
-	p("            _ => &[],")
-	p("        }")
-	p("    }")
-	p("}")
-	for _, m := range all {
-		if m.Kind != metric.KindTable {
-			continue
+	f.put("            _ => &[],")
+	f.put("        }")
+	f.put("    }")
+	f.put("}")
+}
+
+// row writes what a table has in each row.
+func (f *file) row(m metric.Metric) {
+	f.put("")
+	f.put("/// A row of `%s`.", m.Name)
+	f.put("#[derive(Clone, PartialEq, Debug, Deserialize)]")
+	f.put("pub struct %sRow {", camel(m.Name))
+	for _, c := range m.Columns {
+		kind := map[string]string{"number": "f64", "flag": "bool", "text": "String"}[c.Holds()]
+		if c.MayBeMissing {
+			kind = "Option<" + kind + ">"
 		}
-		p("")
-		p("/// A row of `%s`.", m.Name)
-		p("#[derive(Clone, PartialEq, Debug, Deserialize)]")
-		p("pub struct %sRow {", camel(m.Name))
-		for _, c := range m.Columns {
-			kind := map[string]string{"number": "f64", "flag": "bool", "text": "String"}[c.Holds()]
-			if c.MayBeMissing {
-				kind = "Option<" + kind + ">"
-			}
-			p("    pub %s: %s,", c.Name, kind)
-		}
-		p("}")
-		p("")
-		p("impl Row for %sRow {", camel(m.Name))
-		p("    const METRIC: Metric = Metric::%s;", camel(m.Name))
-		p("}")
+		f.put("    pub %s: %s,", c.Name, kind)
 	}
-	return b.String()
+	f.put("}")
+	f.put("")
+	f.put("impl Row for %sRow {", camel(m.Name))
+	f.put("    const METRIC: Metric = Metric::%s;", camel(m.Name))
+	f.put("}")
 }
 
 // camel turns cpu.thread.usage into CpuThreadUsage.

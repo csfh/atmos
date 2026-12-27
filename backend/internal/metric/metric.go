@@ -92,46 +92,69 @@ func (m Metric) check() error {
 		return errors.New("no callback")
 	}
 	if m.Kind != KindFact {
-		if m.When == nil {
-			return errors.New("nothing says when to read it")
-		}
-		if b, ok := m.When.(beat); ok && b <= 0 {
-			return errors.New("no interval")
-		}
-		if t, ok := m.When.(*teller); ok && (t.every <= 0 || len(t.files) == 0 && (t.about == nil || t.name == "")) {
-			return errors.New("it needs an interval, and a program or files that tell of it")
-		}
-		if s, ok := m.When.(Service); ok && s == "" {
-			return errors.New("no service")
-		}
-		if err := m.Keep.check(m.Beat()); err != nil {
+		if err := m.checkWhen(); err != nil {
 			return err
-		}
-		if m.Beat() > 0 && m.Keep.changes > 0 {
-			return errors.New("keeping changes would read it all day: use NoHistory, or a Service that says when it changes")
 		}
 	}
 	switch m.Kind {
 	case KindTimeseries, KindLevel:
-		switch {
-		case m.Unit == Unit{}:
-			return errors.New("no unit")
-		case m.Read.way == share && m.Unit != Percent:
-			return fmt.Errorf("Share gives percent, not %v", m.Unit)
-		case m.Read.way == rate && !m.Unit.rate:
-			return fmt.Errorf("Rate gives a per-second unit, not %v", m.Unit)
-		case m.Kind == KindLevel && !(m.Max > m.Min):
-			return errors.New("Max must be above Min")
-		}
+		return m.checkUnit()
 	case KindChoice:
-		if m.Find != nil && m.Options == nil {
-			return nil
-		}
-		if m.Find != nil || len(m.Options) < 2 || slices.Contains(m.Options, "") || repeats(m.Options) {
-			return errors.New("needs at least two different options, or a way to find them")
-		}
+		return m.checkOptions()
 	case KindTable:
 		return m.checkColumns()
+	}
+	return nil
+}
+
+// checkWhen is about when it is read, and how long that is kept.
+func (m Metric) checkWhen() error {
+	if m.When == nil {
+		return errors.New("nothing says when to read it")
+	}
+	switch when := m.When.(type) {
+	case beat:
+		if when <= 0 {
+			return errors.New("no interval")
+		}
+	case *teller:
+		if when.every <= 0 || len(when.files) == 0 && (when.about == nil || when.name == "") {
+			return errors.New("it needs an interval, and a program or files that tell of it")
+		}
+	case Service:
+		if when == "" {
+			return errors.New("no service")
+		}
+	}
+	if err := m.Keep.check(m.Beat()); err != nil {
+		return err
+	}
+	if m.Beat() > 0 && m.Keep.changes > 0 {
+		return errors.New("keeping changes would read it all day: use NoHistory, or a Service that says when it changes")
+	}
+	return nil
+}
+
+func (m Metric) checkUnit() error {
+	switch {
+	case m.Unit == Unit{}:
+		return errors.New("no unit")
+	case m.Read.way == share && m.Unit != Percent:
+		return fmt.Errorf("Share gives percent, not %v", m.Unit)
+	case m.Read.way == rate && !m.Unit.rate:
+		return fmt.Errorf("Rate gives a per-second unit, not %v", m.Unit)
+	case m.Kind == KindLevel && !(m.Max > m.Min):
+		return errors.New("Max must be above Min")
+	}
+	return nil
+}
+
+func (m Metric) checkOptions() error {
+	if m.Find != nil && m.Options == nil {
+		return nil
+	}
+	if m.Find != nil || len(m.Options) < 2 || slices.Contains(m.Options, "") || repeats(m.Options) {
+		return errors.New("needs at least two different options, or a way to find them")
 	}
 	return nil
 }

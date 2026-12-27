@@ -6,7 +6,7 @@ use std::io::Write;
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atmos::cli::Atmosd;
 use serde_json::{Value as Json, json};
@@ -183,7 +183,8 @@ fn every_change_can_be_made_by_every_way() {
         loop {
             let which = next.fetch_add(1, Ordering::Relaxed);
             let Some(what) = changes.get(which) else { return };
-            let window = outcomes(Way::Socket, which, what);
+            let [window, agent, commands] =
+                within_a_minute(|| [Way::Socket, Way::Agent, Way::Commands].map(|way| outcomes(way, which, what)));
             let all_the_way = window.iter().filter(|one| one.refused.is_none()).count() == 3;
             if let Some(setting) = what["set"].as_str().filter(|_| all_the_way) {
                 turned.lock().unwrap().insert(setting.to_string());
@@ -192,8 +193,7 @@ fn every_change_can_be_made_by_every_way() {
             if let Some(why) = window[0].refused.as_ref().filter(|why| why.contains("a different value")) {
                 wrong.lock().unwrap().push(format!("{what}: {why}"));
             }
-            for way in [Way::Agent, Way::Commands] {
-                let other = outcomes(way, which, what);
+            for (way, other) in [(Way::Agent, agent), (Way::Commands, commands)] {
                 assert_eq!(other.len(), window.len(), "{what} by {way:?}");
                 for (window, other) in window.iter().zip(&other) {
                     if let Some(difference) = difference(window, other) {
@@ -207,6 +207,18 @@ fn every_change_can_be_made_by_every_way() {
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
     assert_eq!(turned.into_inner().unwrap(), settings, "some are never set, undone and set again");
+}
+
+/// What `all` comes to with the clock on one minute from beginning to end. A reminder for half past two is set as the
+/// minutes until then, which are fewer a minute later.
+fn within_a_minute<T>(all: impl Fn() -> T) -> T {
+    let minute = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() / 60;
+    loop {
+        let (began, came) = (minute(), all());
+        if minute() == began {
+            return came;
+        }
+    }
 }
 
 /// Where something else came of a change than by the socket.

@@ -5,8 +5,7 @@ use std::time::{Duration, Instant};
 use super::Feed;
 use crate::metrics::{Metric, State};
 
-/// How long a window may wait for it before it opens. Mostly that takes a few milliseconds, or fifty where atmosd
-/// has to be started.
+/// How long a window may wait for it before it opens. Mostly that takes a few milliseconds.
 const PATIENCE: Duration = Duration::from_millis(400);
 
 impl Feed {

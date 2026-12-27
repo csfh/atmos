@@ -1,4 +1,4 @@
-//! Starting atmosd for a window that is about to open. `atmos` does so beside the window, which only connects.
+//! Starting atmosd for a window that is about to open. `atmos` does so before there is one, which only connects.
 
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::{WATCHDOG, installed};
 use crate::paths::{self, UNIT};
 
-/// How long a started atmosd has to open its socket.
+/// How long a started atmosd has to open its socket, in all ways together. There is no window before.
 const STARTUP: Duration = Duration::from_secs(2);
 
 /// How atmosd can be started, best first. Under systemd it lives outside the control group of the window, which is
@@ -35,19 +35,22 @@ pub fn wake() -> Result<(), String> {
 
 /// Starts it in the first of these ways that works.
 fn start(ways: &[Way], atmosd: &Path, socket: &Path, state: Option<&Path>) -> Result<(), String> {
+    let deadline = Instant::now() + STARTUP;
     let mut failed = String::new();
     for way in ways {
-        match way.run(atmosd, socket, state).and_then(|child| wait(child, socket)) {
+        match way.run(atmosd, socket, state).and_then(|child| wait(child, socket, deadline)) {
             Ok(()) => return Ok(()),
             Err(why) => failed = why,
+        }
+        if Instant::now() > deadline {
+            break;
         }
     }
     Err(format!("atmosd did not start: {failed}"))
 }
 
 /// Waits until an atmosd answers. That may be another than this child, which then ends well.
-fn wait(mut child: Child, socket: &Path) -> Result<(), String> {
-    let deadline = Instant::now() + STARTUP;
+fn wait(mut child: Child, socket: &Path, deadline: Instant) -> Result<(), String> {
     while UnixStream::connect(socket).is_err() {
         if child.try_wait().is_ok_and(|ended| ended.is_some_and(|status| !status.success())) {
             return Err("it stopped at once".into());

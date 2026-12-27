@@ -59,7 +59,8 @@ fn swatch(u: &Ui, pick: &Pick, of: &Offered, color: &str, on: bool) -> El {
         .ringed_at(INSET, p, &key)
         .size(DOT, DOT)
         .radius(DOT / 2.0)
-        .fill(hex(color).unwrap_or(p.accent))
+        // One that atmosd names no color of shows none, rather than one of this window.
+        .fill(hex(color).unwrap_or(p.t.control_track))
         .hover(p.t.hover)
         .a11y_hidden();
     let (pick, value) = (pick.clone(), of.value.clone());

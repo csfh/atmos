@@ -18,6 +18,7 @@ mod narrow;
 mod overview;
 mod pages;
 mod readings;
+mod rule;
 mod search;
 mod seeing;
 mod service;

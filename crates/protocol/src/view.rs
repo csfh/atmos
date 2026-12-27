@@ -561,6 +561,7 @@ pub struct Screen {
     pub label: String,
     #[serde(deserialize_with = "or_none")]
     pub settings: BTreeMap<String, Json>,
+    pub colors: Option<Colors>,
     pub wallpaper: String,
     pub bar: Option<[Vec<Sign>; 3]>,
     #[serde(deserialize_with = "or_none")]

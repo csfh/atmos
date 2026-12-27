@@ -7,6 +7,7 @@ import (
 
 	"github.com/csfh/atmos/backend/internal/machine"
 	"github.com/csfh/atmos/backend/internal/metric"
+	"github.com/csfh/atmos/backend/internal/view"
 )
 
 // Screen is a desktop in small, as the settings say.
@@ -15,6 +16,8 @@ type Screen struct {
 	Label   string `json:"label"`
 	// Settings are what it looks like, by name. One whose slider is moved is drawn as that says meanwhile.
 	Settings map[string]any `json:"settings"`
+	// Colors are those of the theme in use, which all of it is in. It is nil where they aren't known.
+	Colors *view.Colors `json:"colors,omitempty"`
 	// Wallpaper is the file of the picture on it in small, if there is one.
 	Wallpaper string `json:"wallpaper,omitempty"`
 	// Bar are the marks of what is on the bar, in its three parts. Without them it only shows the workspaces.
@@ -55,9 +58,9 @@ func Desktop(m machine.Machine) any {
 }
 
 func screen(m machine.Machine, label string) Screen {
-	out := Screen{Label: label, Settings: map[string]any{}, Wallpaper: wallpaper(m)}
+	out := Screen{Label: label, Settings: map[string]any{}, Colors: themed(m), Wallpaper: wallpaper(m)}
 	// Until these are known it would show another desktop, and then change it.
-	out.Reading = pending(m, "windows.layout", "windows.gaps_in", "windows.gaps_out", "bar.position")
+	out.Reading = pending(m, "appearance.theme", "appearance.themes", "windows.layout", "windows.gaps_in", "windows.gaps_out", "bar.position")
 	out.look(m, drawn...)
 	return out
 }

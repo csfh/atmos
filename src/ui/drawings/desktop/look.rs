@@ -4,14 +4,22 @@ use atmos_protocol::view::Screen;
 use serde_json::Value as Json;
 
 use super::SCALE;
+use crate::theme::{Paint, Palette};
 use crate::ui::kit::Ui;
 
 pub(super) struct Look<'a> {
     pub(super) u: &'a Ui<'a>,
     pub(super) of: &'a Screen,
+    /// In the colors of the desktop as atmosd says them, whatever this window is in.
+    pub(super) p: Paint,
 }
 
 impl<'a> Look<'a> {
+    pub(super) fn of(u: &'a Ui<'a>, of: &'a Screen) -> Look<'a> {
+        let palette = of.colors.as_ref().map(Palette::of).unwrap_or_default();
+        Look { u, of, p: Paint::new(palette, false, 1.0 / u.p.hair) }
+    }
+
     /// A setting as it is, or as it is to be.
     fn setting(&self, name: &str) -> Option<&'a Json> {
         self.u.s.feed.setting(name).or_else(|| self.of.settings.get(name))

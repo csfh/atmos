@@ -21,7 +21,7 @@ const (
 
 // desktopMetrics are what the drawing of the desktop shows.
 var desktopMetrics = []string{
-	"appearance.wallpaper", "appearance.wallpapers",
+	"appearance.theme", "appearance.themes", "appearance.wallpaper", "appearance.wallpapers",
 	"windows.gaps_in", "windows.gaps_out", "windows.border", "windows.corners", "windows.rounding",
 	"windows.transparency", "windows.layout", "windows.blur", "windows.blur_size",
 	"bar.position", "bar.height", "bar.width", "bar.background", "bar.visible",

@@ -54,13 +54,10 @@ fn only_what_is_for_tests_is_left_out() {
     assert_eq!(program(text), "mod x {\nfn f() {}\n}\nfn h() {}");
 }
 
-/// What reaches something other than this program: other programs, files, connections, and what the commands do.
-const ELSEWHERE: [&str; 30] = [
-    "process::",
-    "Command::",
-    ".spawn()",
-    "current_exe",
-    "\"/proc",
+/// The ways that lead out of this program, by where they lead. A file, a program or a variable can tell of the system or
+/// change it, and so can what is at the other end of a socket.
+const FILES: &[&str] = &[
+    "std::fs",
     "fs::",
     "File::",
     "OpenOptions",
@@ -74,44 +71,59 @@ const ELSEWHERE: [&str; 30] = [
     ".canonicalize()",
     ".read_dir()",
     ".read_link()",
-    "UnixStream",
-    "UnixListener",
-    "UnixDatagram",
-    "TcpStream",
-    "TcpListener",
-    "UdpSocket",
-    "ToSocketAddrs",
-    "libc::",
-    "zbus",
-    "tx.open_",
-    "tx.save_",
-    "cli::",
 ];
+const PROGRAMS: &[&str] = &["std::process", "process::", "Command::", ".spawn()", "current_exe", "\"/proc", "libc::"];
+const SOCKETS: &[&str] =
+    &["UnixStream", "UnixListener", "UnixDatagram", "TcpStream", "TcpListener", "UdpSocket", "ToSocketAddrs", "zbus"];
+const VARIABLES: &[&str] = &["env::var", "var(\"", "home(\""];
+/// Dialogs for files are atmosd's to open, as what is chosen is for a setting.
+const DIALOGS: &[&str] = &["tx.open_", "tx.save_"];
+const COMMANDS: &[&str] = &["cli::"];
 
-/// Where the window reads by itself what it needs only to be a good window, and what may lead out there: how the desktop
-/// looks, and the room that lists took in the last window. Rune sees to the rest of it, such as fonts and the clipboard.
-const DIRECTLY: [(&str, &[&str]); 2] = [
-    ("desktop/", &["fs::", "UnixStream", "Command::", "process::", ".spawn()"]),
-    ("memory/file.rs", &["fs::", "OpenOptions", "process::id"]),
+/// Which of them each part may take. What isn't here takes none, and has what it knows of the system from atmosd.
+const OUT: [(&str, &[&[&str]]); 13] = [
+    // The window: the socket of atmosd, and what it reads by itself as only it needs that. This is how the desktop
+    // looks, and the room that lists took in the last window. Rune sees to the rest, such as fonts and the clipboard.
+    ("link/", &[SOCKETS]),
+    ("desktop/", &[FILES, PROGRAMS, SOCKETS, VARIABLES]),
+    ("memory/file.rs", &[FILES]),
+    ("paths.rs", &[VARIABLES]),
+    // The commands: the socket of atmosd, and what installs, starts, updates and shows the log of Atmos itself.
+    ("cli/asking.rs", &[SOCKETS]),
+    ("cli/folders.rs", &[FILES, PROGRAMS, VARIABLES]),
+    ("cli/install/", &[FILES, PROGRAMS, VARIABLES]),
+    ("cli/mcp.rs", &[PROGRAMS]),
+    ("cli/original.rs", &[FILES, PROGRAMS]),
+    ("cli/programs.rs", &[PROGRAMS]),
+    ("cli/service/", &[FILES, PROGRAMS, SOCKETS]),
+    ("cli/window/", &[FILES, PROGRAMS, SOCKETS, VARIABLES]),
+    ("main.rs", &[PROGRAMS]),
 ];
 
 /// What Atmos shows or sets of the system goes through atmosd, so what the window can do agents and the command line can
-/// do as well. The commands start atmosd before it opens, and talk to it themselves.
+/// do as well.
 #[test]
-fn the_window_only_talks_to_atmosd() {
-    let mut connects = false;
-    for (name, program) in programs().iter().filter(|(name, _)| !name.starts_with("cli/") && name != "main.rs") {
-        for line in program.lines().filter(|line| ELSEWHERE.iter().any(|way| line.contains(way))) {
-            let own = DIRECTLY.iter().find(|(place, _)| name.starts_with(place));
-            if own.is_some_and(|(_, ways)| ways.iter().any(|way| line.contains(way))) {
-                continue;
+fn nothing_goes_around_atmosd() {
+    let mut taken = Vec::new();
+    for (name, program) in programs() {
+        let own = OUT.iter().find(|(place, _)| name.starts_with(place));
+        for line in program.lines() {
+            // Which process this is tells nothing of the system.
+            let line = line.replace("std::process::id()", "");
+            for ways in [FILES, PROGRAMS, SOCKETS, VARIABLES, DIALOGS, COMMANDS] {
+                let commands = ways == COMMANDS && (name.starts_with("cli/") || name == "main.rs");
+                if commands || !ways.iter().any(|way| line.contains(way)) {
+                    continue;
+                }
+                let may = own.is_some_and(|(_, may)| may.contains(&ways));
+                assert!(may, "{name} goes around atmosd: {line}");
+                taken.extend(own.map(|(place, _)| *place));
             }
-            let socket = name.starts_with("link/") && line.contains("UnixStream");
-            assert!(socket, "{name} goes around atmosd: {line}");
-            connects = true;
         }
     }
-    assert!(connects, "nothing was found of its connection, so this looks for the wrong thing");
+    for (place, _) in OUT {
+        assert!(taken.contains(&place), "{place} goes nowhere, so it needs no leave to");
+    }
 }
 
 /// What the window reads of the desktop by itself is only for drawing the window: no setting is shown from it, and
@@ -121,9 +133,16 @@ fn what_is_read_directly_is_only_for_drawing_the_window() {
     const CHANGES: [&str; 8] =
         ["\"set\"", "keyword", "/eval", "dispatch", "fs::write", "fs::rename", "fs::remove", "OpenOptions"];
     const DRAWS: [&str; 5] = ["desktop/", "state/mod.rs", "live/", "ui/window/", "window.rs"];
+    // The field of the state, by itself or with one of its own after it, and not the ending of a launcher.
+    let field = |program: &str| {
+        program
+            .split(".desktop")
+            .skip(1)
+            .any(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '"'))
+    };
     let mut drawn = false;
     for (name, program) in programs() {
-        let uses = [".desktop.", ".desktop;", "crate::desktop"].iter().any(|way| program.contains(way));
+        let uses = field(&program) || program.contains("crate::desktop");
         assert!(!uses || DRAWS.iter().any(|place| name.starts_with(place)), "{name} shows what atmosd is to say");
         drawn |= uses && name.starts_with("ui/window/");
         for change in CHANGES.iter().filter(|_| name.starts_with("desktop/")) {
@@ -144,13 +163,19 @@ const OWN: [(&str, &str); 6] = [
     ("quickshell", "cli/original.rs"),
 ];
 
+/// Where a program is started by its path, which is one of Atmos.
+const BY_PATH: [&str; 4] = ["cli/mcp.rs", "cli/install/installing.rs", "cli/service/starting.rs", "cli/window/anew.rs"];
+
 /// The commands set nothing of the system by themselves either. Any other program is for atmosd to start.
 #[test]
 fn only_what_atmos_itself_needs_is_started() {
     let mut started = Vec::new();
     for (name, program) in programs() {
-        // One that isn't named is a program of Atmos, by its path.
-        for named in program.split("Command::new(\"").skip(1).filter_map(|rest| rest.split('"').next()) {
+        for rest in program.split("Command::new(").skip(1) {
+            let Some(named) = rest.strip_prefix('"').and_then(|rest| rest.split('"').next()) else {
+                assert!(BY_PATH.contains(&&*name), "{name} starts a program without saying which");
+                continue;
+            };
             let own = OWN.iter().find(|(own, place)| *own == named && name.starts_with(place));
             started.push(own.unwrap_or_else(|| panic!("{name} goes around atmosd: it starts {named}")).0);
         }

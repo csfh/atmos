@@ -28,8 +28,8 @@ pub(super) fn desktop(u: &Ui, of: &Screen) -> El {
     if u.awaits(of.reading) {
         return placeholder(p, el().key("screen").w_full().h(HIGH).radius(p.corner(radius::CARD)));
     }
-    let look = Look { u, of };
-    let hue = |h: f32, l: f32| oklch(if p.dark { l } else { l + 0.38 }, 0.06, h);
+    let look = Look::of(u, of);
+    let hue = |h: f32, l: f32| oklch(if look.p.dark { l } else { l + 0.38 }, 0.06, h);
     let screen = if look.is_upright() { row() } else { col() };
     let screen = screen
         .key("screen")

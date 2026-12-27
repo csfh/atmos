@@ -28,7 +28,7 @@ pub(super) fn dock(look: &Look) -> Option<El> {
 
 /// The apps in it, as large as Omarchy has them.
 fn shelf(look: &Look, upright: bool) -> El {
-    let p = look.u.p;
+    let p = look.p;
     let (icon, around) = (36.0 * SCALE, 6.0 * SCALE);
     let place = |i: usize| el().key(format!("app-{i}")).size(icon, icon);
     let app = |(i, file): (usize, &String)| {

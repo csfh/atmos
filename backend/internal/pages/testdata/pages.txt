@@ -197,7 +197,7 @@
 == bar
 # Preview
 - drawing draw desktop
-  drawing: desktop {"label":"Preview of the bar, the dock, and the windows","settings":{"bar.background":"glassy","bar.height":30,"bar.position":"bottom","bar.visible":true,"bar.width":34,"dock.background":"auto","dock.position":"bottom","dock.visibility":"first-app","windows.blur":true,"windows.blur_size":4,"windows.border":2,"windows.gaps_in":5,"windows.gaps_out":10,"windows.layout":"scrolling","windows.rounding":6,"windows.transparency":"transparent"},"bar":[[],[{"of":"omarchy.clock","kind":"words"}],[]],"dock":["","",""]}
+  drawing: desktop {"label":"Preview of the bar, the dock, and the windows","settings":{"bar.background":"glassy","bar.height":30,"bar.position":"bottom","bar.visible":true,"bar.width":34,"dock.background":"auto","dock.position":"bottom","dock.visibility":"first-app","windows.blur":true,"windows.blur_size":4,"windows.border":2,"windows.gaps_in":5,"windows.gaps_out":10,"windows.layout":"scrolling","windows.rounding":6,"windows.transparency":"transparent"},"colors":{"dark":true},"bar":[[],[{"of":"omarchy.clock","kind":"words"}],[]],"dock":["","",""]}
 # Position and size
 - setting bar.visible
   label: Show the bar
@@ -1834,7 +1834,7 @@ mm [bar.clock_side]
 == windows
 # Preview
 - drawing draw windows
-  drawing: windows {"label":"Preview of the bar, window spacing, borders, and tiling","settings":{"bar.background":"glassy","bar.height":30,"bar.position":"bottom","bar.visible":true,"bar.width":34,"windows.blur":true,"windows.blur_size":4,"windows.border":2,"windows.gaps_in":5,"windows.gaps_out":10,"windows.layout":"scrolling","windows.rounding":6,"windows.transparency":"transparent"}}
+  drawing: windows {"label":"Preview of the bar, window spacing, borders, and tiling","settings":{"bar.background":"glassy","bar.height":30,"bar.position":"bottom","bar.visible":true,"bar.width":34,"windows.blur":true,"windows.blur_size":4,"windows.border":2,"windows.gaps_in":5,"windows.gaps_out":10,"windows.layout":"scrolling","windows.rounding":6,"windows.transparency":"transparent"},"colors":{"dark":true}}
 # Gaps, borders, and corners
 - setting windows.no_gaps
   label: Remove gaps and borders

@@ -3,4 +3,4 @@
 package protocol
 
 // Dialect is what this side speaks. A window with another one was built from other sources.
-const Dialect = "94321127d2a6"
+const Dialect = "41550e318e88"

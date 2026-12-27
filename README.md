@@ -65,7 +65,7 @@ only to be a good window, it must read directly.** The same thing can be both, a
 
 | | Through `atmosd` | Directly |
 | --- | --- | --- |
-| Theme | the one that is set, and those to choose from | the colors that the window is drawn in |
+| Theme | the one that is set, those to choose from, and the colors of the preview of the desktop | the colors that the window is drawn in |
 | Text size | the slider: what it shows, and what it sets | how large the window draws everything |
 | Corners of windows | the level, and the preview of the desktop | how round the window's own corners are |
 | Reduce motion, high contrast | the switches | whether the window moves things, and how strong its edges are |
@@ -78,7 +78,8 @@ only to be a good window, it must read directly.** The same thing can be both, a
 What is read directly is never shown as the value of a setting, and nothing of the system is set that way. The window
 reads how the desktop looks in `src/desktop`, and what the last window left in `src/memory`.
 [Rune](https://github.com/anomalyco/rune), which draws the window, sees to the rest. The commands open files and start
-programs too, but only to install, start and update Atmos itself. `tests/sources.rs` checks all of this.
+programs too, but only to install, start and update Atmos itself. `tests/sources.rs`,
+`tests/ui/rule.rs`, `daemon/offered_test.go` and `pages/around_test.go` check all of this.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
 by itself unless somebody keeps it. It keeps your favorites, and has the open window come to the front instead of a

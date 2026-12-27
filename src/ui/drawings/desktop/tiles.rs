@@ -40,7 +40,7 @@ pub(super) fn tiles(look: &Look) -> El {
 }
 
 fn window(look: &Look, key: &'static str, focused: bool) -> El {
-    let p = look.u.p;
+    let p = look.p;
     let (border, round) = (look.length("windows.border"), look.length("windows.rounding"));
     // Hardly any looks the same as none in so small a drawing, so there is a bit more of it here.
     let solid = match look.text("windows.transparency") {

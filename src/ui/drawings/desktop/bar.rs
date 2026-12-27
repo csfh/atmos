@@ -8,7 +8,7 @@ use super::look::Look;
 
 /// None where it is hidden.
 pub(super) fn bar(look: &Look) -> Option<El> {
-    let (p, thick) = (look.u.p, look.bar()?);
+    let (p, thick) = (look.p, look.bar()?);
     let bar = if look.is_upright() {
         col().w(thick).h_full().py(space::S2).items_center()
     } else {
@@ -55,13 +55,13 @@ fn marks(look: &Look, sign: &Sign, clear: bool) -> Vec<El> {
 fn workspaces(look: &Look, clear: bool) -> Vec<El> {
     let one = |i: usize| {
         let dot = mark(look, &format!("ws-{i}"), [if i == 0 { 12.0 } else { 5.0 }, 5.0], clear);
-        if i == 0 { dot.fill(look.u.p.accent) } else { dot }
+        if i == 0 { dot.fill(look.p.accent) } else { dot }
     };
     (0..4).map(one).collect()
 }
 
 fn mark(look: &Look, key: &str, [long, short]: [f32; 2], clear: bool) -> El {
-    let p = look.u.p;
+    let p = look.p;
     let (w, h) = if look.is_upright() { (short, long) } else { (long, short) };
     let mark = el().key(key).size(w, h).radius(short / 2.0).fill(p.t.text_secondary);
     // Omarchy looks for a color that can be read on the wallpaper. This can be seen on any.

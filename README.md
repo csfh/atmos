@@ -57,9 +57,13 @@ service in Go that runs as your user. It does all the reading and changing, and 
 `~/.local/state/atmos`, which the Monitor page can pause. Small previews of your wallpapers and app icons are in
 `~/.cache/atmos/previews` and can be deleted at any time.
 
-The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The window
-reaches nothing else, neither files nor programs, pictures and file dialogs included. The commands and the MCP server
-use the same socket, so they can read and change whatever the window can.
+The two talk CBOR over a local socket, `$XDG_RUNTIME_DIR/atmos/atmosd.sock`, that only your user can open. The code
+of the window reaches nothing else, neither files nor programs, pictures and file dialogs included. The commands and
+the MCP server use the same socket, so they can read and change whatever the window can.
+
+[Rune](https://github.com/anomalyco/rune), which draws the window, needs more than that for itself: the display, the
+graphics driver, the fonts (it asks `fc-list` and `fc-match` for them), the keyboard, and the service that screen readers
+use. It also looks up whether the desktop reduces motion. That is not used: the window goes by what `atmosd` says.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
 by itself unless somebody keeps it. It keeps your favorites and how the window last looked, and has the open window

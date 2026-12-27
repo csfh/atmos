@@ -22,11 +22,12 @@ enum Way {
     Commands,
 }
 
-/// What came of a change, of undoing it, or of making it again: why it was refused, what atmosd says of it, and how
-/// the machine is afterwards, which has a list of the programs that were run.
+/// What came of a change, of undoing it, or of making it again: why it was refused, what atmosd says of it, what the
+/// setting is afterwards, if it was one, and how the machine is, which has a list of the programs that were run.
 struct Outcome {
     refused: Option<String>,
     said: Option<Json>,
+    value: Option<String>,
     machine: BTreeMap<String, String>,
 }
 
@@ -108,6 +109,18 @@ impl Asked {
     }
 }
 
+/// What a setting is now, by the way that it was changed.
+fn value(way: Way, home: &Home, name: &str) -> String {
+    let names = json!({"names": [name]});
+    let read = match way {
+        Way::Socket => socket(home).ask(json!({"op": "metrics.get", "names": [name]})).unwrap(),
+        Way::Agent => call(home, "read", names).unwrap(),
+        Way::Commands => return home.atmos(&["get", name]),
+    };
+    let reading = &read["readings"][0];
+    format!("{} {}", reading["state"], timeless(reading["values"].clone()))
+}
+
 /// Every file of a made-up machine with what is in it.
 fn files(root: &Path) -> BTreeMap<String, String> {
     let mut all = Vec::new();
@@ -128,24 +141,31 @@ fn files(root: &Path) -> BTreeMap<String, String> {
     all.into_iter().map(|(path, text)| (short(&path), text.replace(here, ""))).collect()
 }
 
-/// Makes a change on a machine of its own, undoes it, and makes it again.
+/// Makes a change on a machine of its own, undoes it, and makes it again. A setting must be as before once it is
+/// undone, and as it was set once it is made again.
 fn outcomes(way: Way, which: usize, what: &Json) -> Vec<Outcome> {
     let home = Home::new(&format!("way-{which}-{way:?}"));
-    let (_running, root) = MadeUp::start(&home);
-    let mut all = Vec::new();
+    let (_running, root) = MadeUp::obliging(&home);
+    let now = || what["set"].as_str().map(|name| value(way, &home, name));
+    let before = now();
+    let mut all: Vec<Outcome> = Vec::new();
     for asked in [Asked::change(what), Asked::turn("undo"), Asked::turn("redo")] {
         let (refused, said) = asked.by(way, &home);
         let stop = refused.is_some();
-        all.push(Outcome { refused, said, machine: files(&root) });
+        all.push(Outcome { refused, said, value: now(), machine: files(&root) });
         if stop {
             break;
         }
+    }
+    if let [set, undone, again] = &all[..] {
+        assert_eq!((&undone.value, &again.value), (&before, &set.value), "{what} by {way:?}");
+        assert!(set.value.is_none() || set.value != before, "{what} by {way:?} changes nothing");
     }
     all
 }
 
 /// Whatever can be changed can be by each way, and the same comes of it: of the change, of undoing it, and of making it
-/// again. The made-up machine only goes along with some. That each setting can be put back is tested in the backend.
+/// again. Every setting is there with a change that goes all the way. An action may have nothing to undo, or refuse.
 #[test]
 fn every_change_can_be_made_by_every_way() {
     let changes: Vec<Json> = serde_json::from_slice(&fs::read(testdata("changes.json")).unwrap()).unwrap();
@@ -154,16 +174,22 @@ fn every_change_can_be_made_by_every_way() {
     let all = socket(&home).ask(json!({"op": "metrics.list"})).unwrap();
     let named = |of: &Json| of["name"].as_str().unwrap().to_string();
     let settings = all["metrics"].as_array().unwrap().iter().filter(|metric| metric["writable"] == true).map(named);
-    let there: BTreeSet<String> = settings.chain(all["actions"].as_array().unwrap().iter().map(named)).collect();
+    let settings: BTreeSet<String> = settings.collect();
+    let actions = all["actions"].as_array().unwrap().iter().map(named);
+    let there: BTreeSet<String> = settings.iter().cloned().chain(actions).collect();
     let tried = changes.iter().map(|one| one["set"].as_str().or(one["run"].as_str()).unwrap().to_string());
     assert_eq!(tried.collect::<BTreeSet<_>>(), there);
 
-    let (next, wrong) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
+    let (next, wrong, turned) = (AtomicUsize::new(0), Mutex::new(Vec::new()), Mutex::new(BTreeSet::new()));
     let work = || {
         loop {
             let which = next.fetch_add(1, Ordering::Relaxed);
             let Some(what) = changes.get(which) else { return };
             let window = outcomes(Way::Socket, which, what);
+            let all_the_way = window.iter().filter(|one| one.refused.is_none()).count() == 3;
+            if let Some(setting) = what["set"].as_str().filter(|_| all_the_way) {
+                turned.lock().unwrap().insert(setting.to_string());
+            }
             // The made-up machine takes a value as it is or not at all, so another one is a mistake of atmosd.
             if let Some(why) = window[0].refused.as_ref().filter(|why| why.contains("a different value")) {
                 wrong.lock().unwrap().push(format!("{what}: {why}"));
@@ -179,10 +205,10 @@ fn every_change_can_be_made_by_every_way() {
             }
         }
     };
-    // Most of the time goes by waiting for a made-up machine that doesn't do what it is told.
-    std::thread::scope(|threads| (0..128).for_each(|_| _ = threads.spawn(work)));
+    std::thread::scope(|threads| (0..16).for_each(|_| _ = threads.spawn(work)));
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
+    assert_eq!(turned.into_inner().unwrap(), settings, "some are never set, undone and set again");
 }
 
 /// Where something else came of a change than by the socket.

@@ -217,13 +217,16 @@ func cardLinks(h *Host) map[string]string {
 	return out
 }
 
+// errOneCard is that there is nothing to choose.
+var errOneCard = Absent("only one graphics card")
+
 func desktopCards(h *Host) ([]Option, error) {
 	all, err := cards(h)
 	if err != nil {
 		return nil, err
 	}
 	if len(all) < 2 {
-		return nil, Absent("only one graphics card")
+		return nil, errOneCard
 	}
 	out := options(automatic, "Automatic")
 	if now, err := desktopCard(h); err == nil && now != automatic && !h.Exists(h.Home(desktopFile)) {
@@ -242,7 +245,7 @@ func desktopCard(h *Host) (string, error) {
 		return "", err
 	}
 	if len(all) < 2 {
-		return "", Absent("only one graphics card")
+		return "", errOneCard
 	}
 	var list string
 	folder := h.Home(filepath.Dir(desktopFile))
@@ -279,6 +282,9 @@ func setDesktopCard(h *Host, to string) error {
 	all, err := cards(h)
 	if err != nil {
 		return err
+	}
+	if len(all) < 2 {
+		return errOneCard
 	}
 	first := slices.IndexFunc(all, func(c card) bool { return c.address(h) == to })
 	if first < 0 {

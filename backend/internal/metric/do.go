@@ -63,7 +63,7 @@ func (h *Host) Admin(name string, args ...string) error {
 // Do runs a command and returns what it printed. Unlike Command it runs every time.
 //
 // Under a test root nothing runs: the line is added to the file did, and what is in
-// effects/<line> is copied over the root.
+// effects/<line> is copied over the root. An empty file there takes the one of the root away.
 func (h *Host) Do(d Do) (string, error) {
 	if h.root != "" {
 		if !d.Admin { // what programs are given can be a picture
@@ -157,7 +157,7 @@ func (h *Host) pretend(line, input string) (string, error) {
 			return "", err
 		}
 	}
-	effects := filepath.Join(root, "effects", strings.ReplaceAll(line, "/", "_"))
+	effects := filepath.Join(root, "effects", strings.ReplaceAll(strings.TrimSpace(line), "/", "_"))
 	err = filepath.WalkDir(effects, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -167,6 +167,9 @@ func (h *Host) pretend(line, input string) (string, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(effects, path)
+		if len(data) == 0 {
+			return os.Remove(filepath.Join(root, rel))
+		}
 		return Replace(filepath.Join(root, rel), data, 0o644)
 	})
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENAMETOOLONG) { // one that long has no effects there

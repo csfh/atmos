@@ -26,7 +26,7 @@ fn alert(u: &Ui) -> Option<El> {
     let words = told_whole(u, words, "gone about", &bare(&about), type_::HINT);
     // One that hangs is there, and is restarted without this window.
     let again = (!s.metrics.hangs())
-        .then(|| button(p, "gone-reopen", service::REOPEN, Weight::Plain, true).pressed(AppState::reopen));
+        .then(|| button(p, "gone-reopen", service::REOPEN, Weight::Plain, true).pressed_tx(AppState::reopen));
     let labels = col()
         .key("labels")
         .grow(1.0)

@@ -99,8 +99,8 @@ pub struct AppState {
     pub toasts: Toasts,
     /// What another start of Atmos asked this window for.
     pub called: Option<Call>,
-    /// Opens Atmos anew on a page, in place of this window. It returns only if that fails, with why. A test has none.
-    pub reopens: Option<fn(Hub) -> String>,
+    /// The page that Atmos is started anew on, once this window has closed.
+    pub anew: Option<Hub>,
     /// Another window is in use.
     pub away: bool,
     pub still: Still,

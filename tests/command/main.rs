@@ -127,6 +127,15 @@ struct MadeUp(std::process::Child);
 
 impl MadeUp {
     fn start(home: &Home) -> (MadeUp, PathBuf) {
+        MadeUp::start_with(home, &[])
+    }
+
+    /// One whose settings take what they are set to, where commands do nothing.
+    fn obliging(home: &Home) -> (MadeUp, PathBuf) {
+        MadeUp::start_with(home, &["--obliging"])
+    }
+
+    fn start_with(home: &Home, flags: &[&str]) -> (MadeUp, PathBuf) {
         let root = home.0.join("root");
         fs::create_dir(&root).unwrap();
         for part in ["before", "given"] {
@@ -136,7 +145,7 @@ impl MadeUp {
         fs::create_dir_all(home.0.join("run/atmos")).unwrap();
         let socket = home.0.join("run/atmos/atmosd.sock");
         let mut atmosd = Command::new(package("bin/atmosd"));
-        atmosd.arg("--root").arg(&root).arg("--socket").arg(&socket);
+        atmosd.args(flags).arg("--root").arg(&root).arg("--socket").arg(&socket);
         let running = atmosd.arg("--state").arg(home.0.join(".local/state/atmos")).arg("daemon").spawn().unwrap();
         while UnixStream::connect(&socket).is_err() {
             std::thread::sleep(std::time::Duration::from_millis(5));

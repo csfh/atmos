@@ -1,0 +1,18 @@
+[
+  {
+    "index": 1,
+    "name": "speakers.monitor",
+    "monitor_source": "speakers",
+    "description": "Monitor of the speakers"
+  },
+  {
+    "index": 3,
+    "name": "mic",
+    "description": "Built-in microphone"
+  },
+  {
+    "index": 4,
+    "name": "usb-mic",
+    "description": "USB microphone"
+  }
+]

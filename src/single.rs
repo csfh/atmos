@@ -2,9 +2,7 @@
 //! gets that one, on the page that was asked for.
 
 use std::os::unix::fs::MetadataExt;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use serde_json::{Value as Json, json};
@@ -115,23 +113,6 @@ impl Call {
             None => Hub::from_slug(line).map(Call::Page),
         }
     }
-}
-
-/// Starts Atmos anew in place of this one, on a page: the program that was put in its place, if there is one. It
-/// returns only if that fails, and says why.
-pub fn reopen(hub: Hub) -> String {
-    let program = match paths::replaced().map_or_else(std::env::current_exe, Ok) {
-        Ok(program) => program,
-        Err(e) => return e.to_string(),
-    };
-    let mut command = Command::new(program);
-    command.arg(hub.slug());
-    // One of two on purpose stays that.
-    if std::env::args().any(|arg| arg == NEW) {
-        command.arg(NEW);
-    }
-    // It was for the first start.
-    command.env_remove("XDG_ACTIVATION_TOKEN").exec().to_string()
 }
 
 /// What the open window hears atmosd with when it is asked for.

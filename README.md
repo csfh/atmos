@@ -85,8 +85,8 @@ read and written, and how long it is kept. The Rust side of that list is generat
 | `backend/internal/metric` | the engine behind them: reading, history, changes and trials |
 
 In the window each part builds only on those below it: `metrics`, then `pages` and `state`, then `ui`. Only
-`src/metrics` talks to `atmosd`, and the window uses no files or programs itself, but to start anew after an update.
-`tests/sources.rs` keeps both so.
+`src/metrics` talks to `atmosd`, and the window uses no files or programs itself. To start anew after an update it closes, and the
+`atmos` that opened it does so. `tests/sources.rs` keeps both so.
 
 To add a setting, register it in `backend/internal/metrics`, add a change of it to `testdata/changes.json` there, run
 `just build`, and put it on a page in `src/pages/hubs`.

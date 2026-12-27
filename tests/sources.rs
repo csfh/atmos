@@ -37,17 +37,20 @@ fn the_window_only_talks_to_atmosd() {
     /// What reaches something else: programs, files, and other connections.
     const ELSEWHERE: [&str; 8] =
         ["Command::", ".spawn()", "fs::", "File::", "OpenOptions", "UnixListener", "UnixDatagram", "TcpStream"];
-    /// Becoming the program that an update has put in place of this one, and which of the two it is.
-    const ITSELF: [&str; 3] =
-        ["use std::os::unix::fs::MetadataExt;", "std::fs::metadata(\"/proc/self/exe\")", "Command::new(program)"];
+    /// What `atmos` does before its window opens and after it has closed: it finds out whether the one that is open
+    /// is of the same version, and starts anew after an update.
+    const ITSELF: [(&str, &str); 3] = [
+        ("single.rs", "use std::os::unix::fs::MetadataExt;"),
+        ("single.rs", "std::fs::metadata(\"/proc/self/exe\")"),
+        ("start.rs", "Command::new(program)"),
+    ];
     for (name, program) in programs() {
         // The commands that install atmosd, start it, and talk to it themselves.
         if name.starts_with("cli/") {
             continue;
         }
         for line in program.lines() {
-            let known =
-                name == "single.rs" && (ITSELF.iter().any(|own| line.contains(own)) || line.starts_with("use "));
+            let known = ITSELF.iter().any(|(file, own)| name == *file && line.contains(own));
             assert!(known || !ELSEWHERE.iter().any(|way| line.contains(way)), "{name} goes around atmosd: {line}");
             let connects = line.contains("UnixStream") && !name.starts_with("metrics/link/");
             assert!(!connects, "{name} has a connection of its own: {line}");

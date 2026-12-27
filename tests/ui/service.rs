@@ -159,7 +159,7 @@ fn a_service_that_hangs_is_waited_for() {
     assert!(rt.state.metrics.unsent.is_empty(), "it can't be asked");
 }
 
-/// A window that was open during an install can only be reopened, which it does by itself.
+/// A window that was open during an install can only be reopened: it closes, and says on which page to start anew.
 #[test]
 fn a_window_from_before_an_update_can_be_reopened() {
     for from in ["service-reopen", "gone-reopen"] {
@@ -175,12 +175,10 @@ fn a_window_from_before_an_update_can_be_reopened() {
             let about = "Atmos was updated while it was open. Until you reopen it, changes fail.";
             assert!(says(&rt, about), "{:?}", texts(&rt));
         }
+        assert!(rt.state.anew.is_none() && rt.shell_request.is_none(), "{from}");
         press(&mut rt, from);
-        settle(&mut rt);
-        // A test must not become another program.
-        let told = &rt.state.toasts.all[0].text;
-        assert!(told.starts_with("Atmos couldn't be reopened: there is nothing to open."), "{told}");
-        assert!(rt.state.overlay.is_none(), "{from}");
+        assert_eq!(rt.state.anew, Some(Hub::Sound), "{from}");
+        assert!(rt.shell_request.is_some(), "{from} leaves the window open");
     }
 }
 

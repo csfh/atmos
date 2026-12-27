@@ -26,23 +26,37 @@ import (
 
 func main() {
 	root := flag.String("root", "", "fixture root directory")
+	obliging := flag.Bool("obliging", false, "under a root, have every setting take what it is set to")
 	socket := flag.String("socket", "", "where daemon listens (default $XDG_RUNTIME_DIR/atmos/atmosd.sock)")
 	state := flag.String("state", "", "where daemon keeps its history (default: no history)")
 	flag.Parse()
 	if flag.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|mend|version>")
+		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR [--obliging]] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|mend|version>")
 		os.Exit(2)
 	}
-	if err := run(*root, *socket, *state, flag.Args()); err != nil {
+	if err := run(machine{*root, *obliging}, *socket, *state, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(root, socket, state string, args []string) error {
+// machine is the real one, or a made-up one below a root.
+type machine struct {
+	root     string
+	obliging bool
+}
+
+func (m machine) metrics() []metric.Metric {
+	if m.root != "" && m.obliging {
+		return metric.Obliging(metric.All())
+	}
+	return metric.All()
+}
+
+func run(on machine, socket, state string, args []string) error {
 	switch args[0] {
 	case "daemon":
-		if err := runDaemon(root, socket, state); !errors.Is(err, daemon.ErrRunning) {
+		if err := runDaemon(on, socket, state); !errors.Is(err, daemon.ErrRunning) {
 			return err
 		}
 		return nil
@@ -54,7 +68,7 @@ func run(root, socket, state string, args []string) error {
 		ask := func(op string, fields map[string]any) (any, error) { return askDaemon(socket, op, fields) }
 		return mcp.Serve(os.Stdin, os.Stdout, protocol.Version, ask)
 	case "mend": // run by `atmos install`
-		said, err := metrics.Mend(metric.NewHost(root, time.Now()))
+		said, err := metrics.Mend(metric.NewHost(on.root, time.Now()))
 		if err == nil && said != "" {
 			fmt.Println(said)
 		}
@@ -77,7 +91,7 @@ func socketAt(given string) (string, error) {
 
 // runDaemon serves metrics until it is told to stop. Told to restart, or when a new build takes its place on disk, it
 // becomes what is there, so nobody else has to start it.
-func runDaemon(root, socket, state string) error {
+func runDaemon(on machine, socket, state string) error {
 	socket, err := socketAt(socket)
 	if err != nil {
 		return err
@@ -91,11 +105,11 @@ func runDaemon(root, socket, state string) error {
 		return err
 	}
 	defer lock.Close()
-	if err := metrics.TakeOver(metric.NewHost(root, time.Now())); err != nil {
+	if err := metrics.TakeOver(metric.NewHost(on.root, time.Now())); err != nil {
 		fmt.Fprintln(os.Stderr, "atmosd: what an older window kept:", err)
 	}
 	d := &daemon.Daemon{
-		Metrics: metric.All(), Duties: metric.Duties(), Root: root, State: state, Program: program,
+		Metrics: on.metrics(), Duties: metric.Duties(), Root: on.root, State: state, Program: program,
 	}
 	if state != "" {
 		// Live readings don't need the history, so they go on without it.

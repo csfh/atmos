@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Name=Kalender für uns
+Comment=Kalender für uns
+Exec=omarchy-launch-webapp "https://example.com/calendar"
+Terminal=false
+Type=Application
+Icon=kalender
+StartupNotify=true

@@ -1,11 +1,18 @@
 //! Starting Atmos.
 
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+use std::sync::OnceLock;
+
 use rune::{App, AppSpec};
 
 use crate::alarm::Alarm;
 use crate::single::{self, Start};
 use crate::state::{AppState, Call};
-use crate::{APP_ID, cli, live, theme, ui};
+use crate::{APP_ID, Hub, cli, live, paths, theme, ui};
+
+/// The page to start anew on. The window says so as it closes, and [`start`] does it.
+static ANEW: OnceLock<Hub> = OnceLock::new();
 
 /// The state of a window that is about to open.
 fn init() -> AppState {
@@ -42,13 +49,17 @@ pub fn start() {
         families: theme::FAMILIES,
         setup: Some(|s: &mut AppState, waker| {
             s.alarm = Alarm::new(waker.clone());
-            s.reopens = Some(single::reopen);
             s.metrics.connect(waker);
             live::begin(s);
         }),
         poll: Some(live::poll),
         on_key: Some(ui::on_key),
         ..AppSpec::new("Atmos", (1040.0, 720.0), init, ui::view)
+    })
+    .on_close(|s, _| {
+        if let Some(page) = s.anew {
+            let _ = ANEW.set(page);
+        }
     });
     if let Start::First(listener) = start {
         let window = app.handle();
@@ -66,4 +77,24 @@ pub fn start() {
         eprintln!("atmos: {}", cli::unopened(&error));
         std::process::exit(1);
     }
+    if let Some(page) = ANEW.get() {
+        eprintln!("atmos: can't start anew: {}", anew(*page));
+        std::process::exit(1);
+    }
+}
+
+/// Becomes the program that was put in the place of this one, or this one again, and opens its window on a page. It
+/// returns only if that fails, with why.
+fn anew(page: Hub) -> std::io::Error {
+    let own = std::env::current_exe().ok().filter(|program| program.is_file());
+    // One that was removed can still be started by what runs.
+    let program = paths::replaced().or(own).unwrap_or_else(|| "/proc/self/exe".into());
+    let mut command = Command::new(program);
+    command.arg(page.slug());
+    // One of two on purpose stays that.
+    if std::env::args().any(|arg| arg == single::NEW) {
+        command.arg(single::NEW);
+    }
+    // It was for the first start.
+    command.env_remove("XDG_ACTIVATION_TOKEN").exec()
 }

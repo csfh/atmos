@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,7 +128,11 @@ func TestEveryChangeDoesWhatItShould(t *testing.T) {
 		for l := range strings.Lines(string(diff)) {
 			switch {
 			case strings.HasPrefix(l, "diff "):
-				out.WriteString(strings.TrimPrefix(strings.Fields(l)[len(strings.Fields(l))-1], root) + "\n")
+				name := strings.TrimSpace(l[strings.LastIndex(l, root)+len(root):])
+				if whole, err := strconv.Unquote(`"` + name); err == nil { // one with a space or an umlaut
+					name = whole
+				}
+				out.WriteString(name + "\n")
 			case strings.HasPrefix(l, "--- "), strings.HasPrefix(l, "+++ "), strings.HasPrefix(l, "@@"):
 			default:
 				out.WriteString("  " + l)

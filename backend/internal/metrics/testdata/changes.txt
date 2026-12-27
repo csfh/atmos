@@ -60,6 +60,9 @@ $ omarchy-theme-bg-intro disable
 ## audio.input mic
 $ omarchy-audio-input-set-default 3 mic
 
+## audio.input usb-mic
+$ omarchy-audio-input-set-default 4 usb-mic
+
 ## audio.output speakers
 $ omarchy-audio-output-set-default 1 speakers
 
@@ -208,6 +211,9 @@ $ omarchy-default-editor nvim
 
 ## defaults.terminal foot
 $ omarchy-default-terminal foot
+
+## defaults.terminal ghostty
+$ omarchy-default-terminal ghostty
 
 ## displays.brightness 40
 $ omarchy-brightness-display --no-osd 40%
@@ -785,14 +791,16 @@ $ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ ?ttm\.pages_limit=[0-9]+/
 ## graphics.memory_limit 11
 $ admin sh -c PATH=/usr/bin:/usr/sbin && sed -i -E 's/ttm\.pages_limit=[0-9]+/ttm.pages_limit=2883584/g' /etc/default/limine && omarchy-boot-rebuild
 
-## graphics.desktop_card 0000:01:00.0
+## graphics.desktop_card 0000:02:00.0
 $ admin sh -c cat > /etc/udev/rules.d/99-atmos.rules && chmod 644 /etc/udev/rules.d/99-atmos.rules && udevadm control --reload && udevadm trigger --settle --subsystem-match=drm
   < # Written by Atmos. `atmos reset` removes it.
   < # atmos:graphics.name0 without Atmos: none
+  < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:02:00.0", SYMLINK+="dri/atmos-0000-02-00-0"
+  < # atmos:graphics.name1 without Atmos: none
   < SUBSYSTEM=="drm", KERNEL=="card[0-9]*", KERNELS=="0000:01:00.0", SYMLINK+="dri/atmos-0000-01-00-0"
 /home/user/.config/uwsm/env.d/90-atmos-graphics.conf
   +# Written by Atmos: the card that draws the desktop comes first.
-  +export AQ_DRM_DEVICES=/dev/dri/atmos-0000-01-00-0
+  +export AQ_DRM_DEVICES=/dev/dri/atmos-0000-02-00-0:/dev/dri/atmos-0000-01-00-0
 
 ## audio.sample_rates 44100 48000
 $ pw-metadata -n settings 0 clock.allowed-rates [ 44100 48000 ]
@@ -1271,11 +1279,31 @@ refused: only icon sets that you have added can be removed
 changes: Dock
 undo: apps.uninstall [id:Dock]
 $ omarchy-tui-install Dock omarchy-dock --all tile omarchy-terminal
+/home/user/.local/share/applications/Dock.desktop
+  +[Desktop Entry]
+  +Version=1.0
+  +Name=Dock
+  +Comment=Dock
+  +Exec=xdg-terminal-exec --app-id=TUI.tile -e omarchy-dock --all
+  +Terminal=false
+  +Type=Application
+  +Icon=omarchy-terminal
+  +StartupNotify=true
 
 ## apps.add_web [address:example.com/calendar name:Kalender für uns]
 changes: Kalender für uns
 undo: apps.uninstall [id:Kalender für uns]
 $ omarchy-webapp-install Kalender für uns https://example.com/calendar
+/home/user/.local/share/applications/Kalender für uns.desktop
+  +[Desktop Entry]
+  +Version=1.0
+  +Name=Kalender für uns
+  +Comment=Kalender für uns
+  +Exec=omarchy-launch-webapp "https://example.com/calendar"
+  +Terminal=false
+  +Type=Application
+  +Icon=kalender
+  +StartupNotify=true
 
 ## apps.uninstall [id:firefox]
 says: Confirm in the terminal window that opens.
@@ -1726,6 +1754,9 @@ $ gio trash /home/user/.config/omarchy/hooks/font-set.d/show.sample
 changes: theme-set
 undo: hooks.remove [path:post-boot.d/theme-set]
 $ omarchy-hook-install post-boot /home/user/.config/omarchy/hooks/theme-set
+/home/user/.config/omarchy/hooks/post-boot.d/theme-set
+  +x
+  \ No newline at end of file
 
 ## hooks.add [event:../x file:~/.bashrc]
 refused: there is no event "../x"

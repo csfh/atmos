@@ -1,12 +1,12 @@
 //! How the service behind the pages is doing, at the top of the window, and what can be done with it.
 
 use rune::tok::space;
-use rune::{Align, El, Transition, col, el, icon, text};
+use rune::{Align, El, Transition, Tx, col, el, icon, text};
 
 use crate::hub::Hub;
 use crate::metrics::{ABSENT, Action, Call, HANGS, Metric, Work};
 use crate::phrases::sentence;
-use crate::state::{AppState, Toast};
+use crate::state::AppState;
 use crate::theme::type_;
 use crate::ui::icons;
 use crate::ui::kit::{self, Pressed as _, Ui};
@@ -138,7 +138,7 @@ fn menu(u: &Ui) {
     let words = |words: &'static str| text(words).key("name").font(type_::LABEL).color(p.t.text).a11y_hidden();
     let can = lost.is_none() && !s.metrics.restarting();
     let again = if lost.is_some() && !s.metrics.hangs() {
-        kit::menu_item(p, "service-reopen", REOPEN, true).child(words(REOPEN)).pressed(AppState::reopen)
+        kit::menu_item(p, "service-reopen", REOPEN, true).child(words(REOPEN)).pressed_tx(AppState::reopen)
     } else {
         // Nothing is cut short.
         let can = can && s.metrics.busy().next().is_none();
@@ -170,14 +170,11 @@ impl AppState {
         self.metrics.restart();
     }
 
-    /// Opens Atmos anew in place of this window and on its page: the version that was installed since, and with a
+    /// Closes this window, and has Atmos started anew on its page: the version that was installed since, and with a
     /// service, which is started along with it.
-    pub fn reopen(&mut self) {
-        self.overlay = None;
-        let why = self.reopens.map_or_else(|| "there is nothing to open".into(), |reopens| reopens(self.active_hub));
-        let text = format!("Atmos couldn't be reopened: {why}. Close this window and open it again.");
-        self.toasts.all.retain(|toast| toast.key != "reopen");
-        self.toasts.all.push(Toast { key: "reopen".into(), hub: Hub::Services, text, failed: true, until: None });
+    pub fn reopen(&mut self, tx: &mut Tx) {
+        self.anew = Some(self.active_hub);
+        tx.close_window();
     }
 
     /// Opens what the service said lately in a terminal.

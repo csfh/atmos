@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Name=Dock
+Comment=Dock
+Exec=xdg-terminal-exec --app-id=TUI.tile -e omarchy-dock --all
+Terminal=false
+Type=Application
+Icon=omarchy-terminal
+StartupNotify=true

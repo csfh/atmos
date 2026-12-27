@@ -29,33 +29,22 @@ const RESULTS: usize = 6;
 
 pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let (s, p) = (u.s, u.p);
-    let mut out = Vec::new();
     // With only some of what it is made of it would say one thing first, and another right after.
     let reads = list.metrics.iter().any(|metric| u.reading(*metric));
     let all = if reads { Default::default() } else { s.steadied(key, list.entries(s)) };
-    let now = list.table().map(|table| s.metrics.get(table));
-    if reads {
-        let room = s.memory.lists.get(&room_key(s.active_hub, key)).copied();
-        if room == Some(Room::NONE) || is_moot(s, list) {
-            return out;
-        }
-        out.extend(skeleton_items(p, key, list.table().is_some_and(pages::marked), list.find.is_some(), room));
-        if let Some(heads) = list.heads.filter(|_| room.is_none_or(|room| room.rows > 0)) {
-            // Below the search, which is there if there is one row too many.
-            let rows = room.map_or(out.len(), |room| room.rows);
-            let above = usize::from(list.find.is_some() && rows > pages::SEARCHED + 1);
-            // Where its numbers will be depends on the buttons after them.
-            let beside = (!matches!(heads.beside, Columns::Amounts(_))).then(Beside::default);
-            out.insert(above, heads_row(u, key, heads, beside, None));
-        }
-    } else if all.is_empty() && is_moot(s, list) {
+    if all.is_empty() && is_moot(s, list) {
         // Also where atmosd says why.
-        return out;
-    } else if let Some(remark) = now.and_then(|now| list_remark(s, now)) {
-        out.push(note_row(p, &safe(key), &remark));
-    } else if all.is_empty() {
-        let row = if list.well { good_row } else { note_row };
-        out.push(row(p, &safe(key), list.none));
+        return Vec::new();
+    }
+    let mut out = if reads { still_read(u, key, list) } else { Vec::new() };
+    if !reads {
+        let now = list.table().map(|table| s.metrics.get(table));
+        if let Some(remark) = now.and_then(|now| list_remark(s, now)) {
+            out.push(note_row(p, &safe(key), &remark));
+        } else if all.is_empty() {
+            let row = if list.well { good_row } else { note_row };
+            out.push(row(p, &safe(key), list.none));
+        }
     }
     let find = list.find.filter(|_| all.len() > pages::SEARCHED);
     let with = pages::searched_with(s.active_hub, key).filter(|_| !reads);
@@ -76,72 +65,7 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
         found = pages::gathered(found);
     }
     if let Some(what) = find {
-        let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
-        let input = field(p, s, key, what, &format!("{what} ({})", every.len()));
-        let editing = Editing::of(key, move |s: &mut AppState, tx: &mut Tx| {
-            crate::ui::kit::no_blank(s.field(&typed));
-            // What is found is there at once, and so is its card.
-            tx.instant();
-        });
-        let input = editing.input(s, input, move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
-            // Takes back the search, and with nothing left to take back leaves the field.
-            match ev.key {
-                Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
-                Key::Escape => {
-                    s.empty_field(&leave);
-                    tx.instant();
-                }
-                Key::Command('f') => s.search_list(Some(&leave)),
-                _ => return false,
-            }
-            true
-        });
-        let count = (!query.is_empty()).then(|| format!("{hits} of {}", every.len()));
-        let clear = move |s: &mut AppState| s.empty_field(&clear);
-        let idle = s.typed(key).is_empty() && !s.form.fields.get(key).is_some_and(|edit| edit.focused);
-        let next = s.long.looked_at.borrow().as_deref() == Some(key);
-        let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
-        let mut find = find_box(p, &format!("{}-box", safe(key)), s.form.fields.get(key), input, count, clear.clone());
-        if next && idle {
-            let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
-            find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
-        }
-        let find = editing.menu(u, s.form.fields.get(key), find);
-        // Who looks for keys mostly wants to know whether they are free.
-        let keys = pages::combination(s.typed(key)).filter(|_| list.table() == Some(Metric::KeysShortcuts));
-        let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| unused(&keys));
-        // Only as it is typed: a list of processes changes all the time.
-        let typing = s.form.fields.get(key).is_some_and(|edit| edit.focused) && !query.is_empty();
-        let said = match hits {
-            _ if !typing => String::new(),
-            0 => none.clone(),
-            1 => "1 result".into(),
-            n => format!("{n} results"),
-        };
-        // Nothing to see, only to scroll to. It is never longer than the list.
-        let results = found.len().min(RESULTS) as f32 * LOW_ROW;
-        let heads = list.heads.map_or(0.0, |_| LOW_ROW);
-        let with_results =
-            el().key(with_results(&safe(key))).absolute(0.0, 0.0).size(1.0, FIND + heads + results).a11y_hidden();
-        let find = row()
-            .key(find_key(key))
-            .w_full()
-            .px(ROW_PAD)
-            .py(space::S2)
-            .gap(space::S2)
-            .radius(p.corner(radius::CONTROL))
-            .child(find.shrink().min_w(0.0))
-            .child(with_results);
-        out.push(find.child(heard(said)));
-        if hits == 0 {
-            let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
-                clear(s);
-                tx.instant();
-            });
-            // Its words end where those of all rows do.
-            let again = again.mr(-p.quiet_reach());
-            out.push(note_row(p, "no match", &none).py(space::S2).gap(space::S3).center_y().child(again));
-        }
+        out.extend(search_rows(u, key, list, what, Search { query: &query, of: every.len(), hits, rows: found.len() }));
     }
     let shown = s.long.shown.get(key).copied().unwrap_or(FIRST);
     // One or two more aren't worth a button.
@@ -170,6 +94,103 @@ pub(super) fn entries(u: &Ui, key: &str, list: &List) -> Vec<El> {
     let what = list.holds.unwrap_or(searched);
     out.extend(rest.map(|which| kit::rest(p, key, count, what, which).py(space::S1)));
     out
+}
+
+/// What stands in for the rows of a list that is still being read: as many as it had the last time.
+fn still_read(u: &Ui, key: &str, list: &List) -> Vec<El> {
+    let room = u.s.memory.lists.get(&room_key(u.s.active_hub, key)).copied();
+    if room == Some(Room::NONE) {
+        return Vec::new();
+    }
+    let mut out = skeleton_items(u.p, key, list.table().is_some_and(pages::marked), list.find.is_some(), room);
+    if let Some(heads) = list.heads.filter(|_| room.is_none_or(|room| room.rows > 0)) {
+        // Below the search, which is there if there is one row too many.
+        let rows = room.map_or(out.len(), |room| room.rows);
+        let above = usize::from(list.find.is_some() && rows > pages::SEARCHED + 1);
+        // Where its numbers will be depends on the buttons after them.
+        let beside = (!matches!(heads.beside, Columns::Amounts(_))).then(Beside::default);
+        out.insert(above, heads_row(u, key, heads, beside, None));
+    }
+    out
+}
+
+/// How a search through a list goes.
+struct Search<'a> {
+    query: &'a str,
+    /// How many it looks through, and how many it has found.
+    of: usize,
+    hits: usize,
+    /// How many of those are rows of this list.
+    rows: usize,
+}
+
+/// The search field of a list, and what is said if it finds nothing.
+fn search_rows(u: &Ui, key: &str, list: &List, what: &'static str, search: Search) -> Vec<El> {
+    let (s, p, edit) = (u.s, u.p, u.s.form.fields.get(key));
+    let (leave, clear, typed) = (key.to_string(), key.to_string(), key.to_string());
+    let input = field(p, s, key, what, &format!("{what} ({})", search.of));
+    let editing = Editing::of(key, move |s: &mut AppState, tx: &mut Tx| {
+        crate::ui::kit::no_blank(s.field(&typed));
+        // What is found is there at once, and so is its card.
+        tx.instant();
+    });
+    let input = editing.input(s, input, move |s: &mut AppState, ev: &KeyEvent, tx: &mut Tx| {
+        // Takes back the search, and with nothing left to take back leaves the field.
+        match ev.key {
+            Key::Escape if s.typed(&leave).is_empty() => tx.blur(),
+            Key::Escape => {
+                s.empty_field(&leave);
+                tx.instant();
+            }
+            Key::Command('f') => s.search_list(Some(&leave)),
+            _ => return false,
+        }
+        true
+    });
+    let count = (!search.query.is_empty()).then(|| format!("{} of {}", search.hits, search.of));
+    let clear = move |s: &mut AppState| s.empty_field(&clear);
+    let focused = edit.is_some_and(|edit| edit.focused);
+    let next = s.long.looked_at.borrow().as_deref() == Some(key);
+    let input = if next { input.shortcut_hint("Ctrl+F") } else { input };
+    let mut find = find_box(p, &format!("{}-box", safe(key)), edit, input, count, clear.clone());
+    if next && !focused && s.typed(key).is_empty() {
+        let caps = ["Ctrl", "F"].map(|key| key_cap(p, key, "").key(key));
+        find = find.child(row().key("keys").gap(space::S1).children(caps).a11y_hidden());
+    }
+    let find = editing.menu(u, edit, find);
+    // Who looks for keys mostly wants to know whether they are free.
+    let keys = pages::combination(s.typed(key)).filter(|_| list.table() == Some(Metric::KeysShortcuts));
+    let none = keys.map_or_else(|| no_match(s.typed(key)), |keys| unused(&keys));
+    let said = match search.hits {
+        // Only as it is typed: a list of processes changes all the time.
+        _ if !focused || search.query.is_empty() => String::new(),
+        0 => none.clone(),
+        1 => "1 result".into(),
+        n => format!("{n} results"),
+    };
+    // Nothing to see, only to scroll to. It is never longer than the list.
+    let results = search.rows.min(RESULTS) as f32 * LOW_ROW + list.heads.map_or(0.0, |_| LOW_ROW);
+    let with_results = el().key(with_results(&safe(key))).absolute(0.0, 0.0).size(1.0, FIND + results).a11y_hidden();
+    let find = row()
+        .key(find_key(key))
+        .w_full()
+        .px(ROW_PAD)
+        .py(space::S2)
+        .gap(space::S2)
+        .radius(p.corner(radius::CONTROL))
+        .child(find.shrink().min_w(0.0))
+        .child(with_results)
+        .child(heard(said));
+    let nothing = (search.hits == 0).then(|| {
+        let again = button(p, "clear-search", "Clear search", Weight::Quiet, true).pressed_tx(move |s, tx| {
+            clear(s);
+            tx.instant();
+        });
+        // Its words end where those of all rows do.
+        let again = again.mr(-p.quiet_reach());
+        note_row(p, "no match", &none).py(space::S2).gap(space::S3).center_y().child(again)
+    });
+    [find].into_iter().chain(nothing).collect()
 }
 
 /// How high the heading of a group of rows is, with more room above it than below.

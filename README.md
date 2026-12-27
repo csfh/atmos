@@ -69,7 +69,7 @@ read and written, and how long it is kept. The Rust side of that list is generat
 |---|---|
 | `src/pages` | what each page holds: settings, lists, names and search |
 | `src/ui` | how it is drawn. `src/ui/kit` has a file per kind of control |
-| `src/state` | what the window remembers, and what pressing something does |
+| `src/state` | what the window has open and is doing, in a part per subject, and what pressing something does |
 | `crates/metrics` | what `atmosd` reports, as data. Mostly generated from `backend/internal/metrics` |
 | `src/metrics` | the readings the window has, and its connection to `atmosd` |
 | `src/cli` | the commands of `atmos` |

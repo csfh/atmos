@@ -130,7 +130,7 @@ pub(super) fn stopped_row(u: &Ui, key: &str, label: &str, reason: &str) -> Optio
 
 /// A setting with the control for its kind, or its value when it can't be changed.
 pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
-    let (s, p, key) = (u.s, u.p, metric.name());
+    let (s, key) = (u.s, metric.name());
     let below = pages::is_a_list(metric);
     let hint = pages::told_here(s, metric).unwrap_or(hint);
     if u.reading(metric) {
@@ -146,128 +146,160 @@ pub fn setting(u: &Ui, metric: Metric, label: &str, hint: &str) -> El {
     if let Some(why) = pages::lacks(s, metric) {
         return value_row(u, key, label, hint, &pages::absent(why), false);
     }
-    let now = s.metrics.get(metric);
+    let remark = remark(s.metrics.get(metric));
+    let Some(value) = s.metrics.value(metric) else { return without_value(u, metric, label, hint, remark) };
     let progress = Progress::of(u, [key]);
-    let remark = remark(now);
-    let Some(value) = s.metrics.value(metric).cloned() else {
-        // It has a temperature only while it is on, and is as high without one, so that nothing moves.
-        if metric == Metric::DisplaysNightLightTemperature && now.state == State::Unavailable {
-            match (pages::waits_for(s, metric), s.metrics.flag(Metric::DisplaysNightLight)) {
-                (Some(first), _) => return value_row(u, key, label, first, "Off", false),
-                // It was just switched on.
-                (None, Some(true)) => return skeleton_row(u, metric, label, hint),
-                (None, _) => {}
-            }
-        }
-        let stopped = now.reason.as_ref().filter(|_| now.state == State::Unavailable);
-        if let Some(row) = stopped.and_then(|reason| stopped_row(u, key, label, reason)) {
-            return row;
-        }
-        let remark = remark.unwrap_or_else(|| "The Atmos service sent no value".into());
-        // What it would do is of no use then, and would take the room of why it can't.
-        return absent_row(u, key, label, &remark);
-    };
     // An old value is shown, and said to be old.
-    let hint = remark.as_deref().unwrap_or(hint);
-    if !metric.writable() {
-        let said = pages::write(metric, &value);
-        if below && !said.is_empty() && remark.is_none() {
-            return list_row(u, metric, label, Some(&said));
+    let line = Line { u, metric, label, hint: remark.as_deref().unwrap_or(hint), sure: remark.is_none(), progress };
+    match (metric.kind(), value) {
+        _ if !metric.writable() => line.reading(value, below),
+        (Kind::Toggle, Value::Flag(on)) => line.toggle(*on),
+        (Kind::Level, Value::Number(v)) => line.level(*v),
+        (Kind::Choice, Value::Text(now)) => line.choice(now),
+        (_, value) => line.typed(value),
+    }
+}
+
+/// A setting that has no value for now.
+fn without_value(u: &Ui, metric: Metric, label: &str, hint: &str, remark: Option<String>) -> El {
+    let (s, key, now) = (u.s, metric.name(), u.s.metrics.get(metric));
+    // It has a temperature only while it is on, and is as high without one, so that nothing moves.
+    if metric == Metric::DisplaysNightLightTemperature && now.state == State::Unavailable {
+        match (pages::waits_for(s, metric), s.metrics.flag(Metric::DisplaysNightLight)) {
+            (Some(first), _) => return value_row(u, key, label, first, "Off", false),
+            // It was just switched on.
+            (None, Some(true)) => return skeleton_row(u, metric, label, hint),
+            (None, _) => {}
+        }
+    }
+    let stopped = now.reason.as_ref().filter(|_| now.state == State::Unavailable);
+    if let Some(row) = stopped.and_then(|reason| stopped_row(u, key, label, reason)) {
+        return row;
+    }
+    let remark = remark.unwrap_or_else(|| "The Atmos service sent no value".into());
+    // What it would do is of no use then, and would take the room of why it can't.
+    absent_row(u, key, label, &remark)
+}
+
+/// The row of a setting that has a value.
+struct Line<'a> {
+    u: &'a Ui<'a>,
+    metric: Metric,
+    label: &'a str,
+    hint: &'a str,
+    /// Nothing is wrong with the value or its last change. That matters more than what else there is to say.
+    sure: bool,
+    progress: Progress<'a>,
+}
+
+impl<'a> Line<'a> {
+    /// Why it does nothing for now, or else what it is for.
+    fn moot(&self) -> &'a str {
+        pages::moot(self.u.s, self.metric).filter(|_| self.sure).unwrap_or(self.hint)
+    }
+
+    /// What can't be changed.
+    fn reading(self, value: &Value, below: bool) -> El {
+        let (u, metric, key) = (self.u, self.metric, self.metric.name());
+        let said = pages::write(metric, value);
+        if below && !said.is_empty() && self.sure {
+            return list_row(u, metric, self.label, Some(&said));
         }
         if pages::is_of_use_elsewhere(metric) && !said.is_empty() {
-            return copied_row(u, key, label, hint, &said);
+            return copied_row(u, key, self.label, self.hint, &said);
         }
-        let hint = pages::moot(s, metric).filter(|_| remark.is_none()).unwrap_or(hint);
-        return value_row(u, key, label, hint, &said, true);
+        value_row(u, key, self.label, self.moot(), &said, true)
     }
-    match (metric.kind(), &value) {
-        (Kind::Toggle, Value::Flag(on)) => {
-            let on = *on;
-            let hint = pages::moot(s, metric).filter(|_| remark.is_none()).unwrap_or(hint);
-            switch_row(u, key, label, hint, &progress, on, move |s: &mut AppState| {
-                s.metrics.set(metric, Value::Flag(!on))
-            })
+
+    fn toggle(self, on: bool) -> El {
+        let metric = self.metric;
+        switch_row(self.u, metric.name(), self.label, self.moot(), &self.progress, on, move |s: &mut AppState| {
+            s.metrics.set(metric, Value::Flag(!on))
+        })
+    }
+
+    fn level(self, value: f64) -> El {
+        let (u, s, p, metric, label) = (self.u, self.u.s, self.u.p, self.metric, self.label);
+        let key = metric.name();
+        let lever = Lever::from(metric);
+        let shown = s.moved(&lever).unwrap_or(value);
+        let held = s.hand.drag.as_ref().is_some_and(|(of, _)| *of == lever);
+        let said = pages::write(metric, &Value::Number(shown));
+        let waits = pages::waits_for(s, metric).filter(|_| self.sure && !held);
+        let hint = waits.unwrap_or(if held { self.hint } else { self.moot() });
+        let rests = pages::rests(s, metric);
+        let width = u.slider_width();
+        let control = if waits.is_some() {
+            still_slider(p, width, &lever, label, shown, &said)
+        } else {
+            slider(p, width, lever.clone(), label, shown, &said, (held, rests.is_some()))
+        };
+        // It says itself what its value is, and has a key for typing it.
+        let (about, own) = (label.to_string(), lever.clone());
+        let value = if waits.is_some() {
+            value_text(u, key, (&said, ""), true, "")
+        } else {
+            typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about))
+        };
+        let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
+        // The color says it to those who see it.
+        let spoken = [hint, rests.unwrap_or_default()].join(" ");
+        let control = control.description(self.progress.about(spoken.trim()));
+        let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
+        let control = if waits.is_some() { faint(control) } else { u.needs_service(key, control) };
+        let progress = self.progress.beside(u, width + space::S3 + said_width(metric));
+        let row = setting_row(p, key, label, hint, &progress, control);
+        if waits.is_some() { row } else { level_row(u, key, &own, label, shown, row) }
+    }
+
+    fn choice(self, now: &str) -> El {
+        let (u, p, metric, key) = (self.u, self.u.p, self.metric, self.metric.name());
+        let options = u.s.options(metric);
+        // Set elsewhere, such as to another layout that Hyprland has.
+        let other = metric.options().is_some() && self.sure && !options.iter().any(|o| o.value == *now);
+        let other = other.then(|| format!("Set to “{now}” outside Atmos."));
+        let hint = other.as_deref().unwrap_or(self.moot());
+        let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
+        let control = if side_by_side(u, metric, &options) {
+            // As on the card, or the chosen one would sink into it where the row is marked.
+            segmented(p, key, self.label, &options, now, u.control_width(), choose)
+                .fill(laid(p.t.control_track, p.t.card))
+        } else {
+            picker(u, key, self.label, &options, now, choose)
+        };
+        let control = u.needs_service(key, control.description(self.progress.about(hint)));
+        setting_row(p, key, self.label, hint, &self.progress.beside(u, u.control_width()), control)
+    }
+
+    /// What is typed or chosen in a dialog.
+    fn typed(self, value: &Value) -> El {
+        let (u, metric, label, hint, key) = (self.u, self.metric, self.label, self.hint, self.metric.name());
+        let change = Button {
+            label: "Change".into(),
+            does: Does::Edit(metric),
+            confirm: None,
+            tells: String::new(),
+            of: "",
+            title: None,
+            fields: Vec::new(),
+            asks: None,
+            danger: false,
+        };
+        let said = pages::write(metric, value);
+        let control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
+        let button = |progress: &Progress| {
+            press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint))
+        };
+        // Why it may be out of date takes the place of the path.
+        if let Some((open, about)) = pages::opens(metric).filter(|_| self.sure) {
+            let progress = Progress::of(u, [key, open.key().as_ref()]);
+            let open = press(u, &format!("{key} open"), about, &open, Weight::Plain);
+            let control = control.child(open.description(progress.about(hint))).child(button(&progress));
+            let row = folder_row(u, key, label, Some(&said), &progress, control);
+            return copied_value(u, key, "Copy path", u.s.metrics.text(metric).unwrap_or(&said), row);
         }
-        (Kind::Level, Value::Number(v)) => {
-            let lever = Lever::from(metric);
-            let shown = s.moved(&lever).unwrap_or(*v);
-            let held = s.hand.drag.as_ref().is_some_and(|(of, _)| *of == lever);
-            let said = pages::write(metric, &Value::Number(shown));
-            // What was wrong with the value or its last change matters more.
-            let waits = pages::waits_for(s, metric).filter(|_| remark.is_none() && !held);
-            let moot = pages::moot(s, metric).filter(|_| remark.is_none() && !held);
-            let hint = waits.or(moot).unwrap_or(hint);
-            let rests = pages::rests(s, metric);
-            let width = u.slider_width();
-            let control = if waits.is_some() {
-                still_slider(p, width, &lever, label, shown, &said)
-            } else {
-                slider(p, width, lever.clone(), label, shown, &said, (held, rests.is_some()))
-            };
-            // It says itself what its value is, and has a key for typing it.
-            let (about, own) = (label.to_string(), lever.clone());
-            let value = if waits.is_some() {
-                value_text(u, key, (&said, ""), true, "")
-            } else {
-                typed_value(u, key, &said).pressed(move |s: &mut AppState| s.ask_value(&lever, &about))
-            };
-            let value = value_box(value.a11y_hidden()).w(said_width(metric)).min_w(said_width(metric));
-            // The color says it to those who see it.
-            let spoken = [hint, rests.unwrap_or_default()].join(" ");
-            let control = control.description(progress.about(spoken.trim()));
-            let control = row().key("control").gap(space::S3).center_y().child(control).child(value);
-            let control = if waits.is_some() { faint(control) } else { u.needs_service(key, control) };
-            let progress = progress.beside(u, width + space::S3 + said_width(metric));
-            let row = setting_row(p, key, label, hint, &progress, control);
-            if waits.is_some() { row } else { level_row(u, key, &own, label, shown, row) }
-        }
-        (Kind::Choice, Value::Text(now)) => {
-            let options = s.options(metric);
-            // Set elsewhere, such as to another layout that Hyprland has.
-            let other = metric.options().is_some() && remark.is_none() && !options.iter().any(|o| o.value == *now);
-            let other = other.then(|| format!("Set to “{now}” outside Atmos."));
-            let moot = pages::moot(s, metric).filter(|_| remark.is_none());
-            let hint = other.as_deref().or(moot).unwrap_or(hint);
-            let choose = move |s: &mut AppState, value: &str| s.pick(metric, value);
-            let control = if side_by_side(u, metric, &options) {
-                // As on the card, or the chosen one would sink into it where the row is marked.
-                segmented(p, key, label, &options, now, u.control_width(), choose)
-                    .fill(laid(p.t.control_track, p.t.card))
-            } else {
-                picker(u, key, label, &options, now, choose)
-            };
-            let control = u.needs_service(key, control.description(progress.about(hint)));
-            let progress = progress.beside(u, u.control_width());
-            setting_row(p, key, label, hint, &progress, control)
-        }
-        (_, value) => {
-            let change = Button {
-                label: "Change".into(),
-                does: Does::Edit(metric),
-                confirm: None,
-                tells: String::new(),
-                of: "",
-                title: None,
-                fields: Vec::new(),
-                asks: None,
-                danger: false,
-            };
-            let said = pages::write(metric, value);
-            let control = row().key("control").gap(space::S3).center_y().min_w(0.0).shrink().instant_changes();
-            let button = |progress: &Progress| {
-                press(u, &format!("{key} button"), label, &change, Weight::Plain).description(progress.about(hint))
-            };
-            // Why it may be out of date takes the place of the path.
-            if let Some((open, about)) = pages::opens(metric).filter(|_| remark.is_none()) {
-                let progress = Progress::of(u, [key, open.key().as_ref()]);
-                let open = press(u, &format!("{key} open"), about, &open, Weight::Plain);
-                let control = control.child(open.description(progress.about(hint))).child(button(&progress));
-                let row = folder_row(u, key, label, Some(&said), &progress, control);
-                return copied_value(u, key, "Copy path", s.metrics.text(metric).unwrap_or(&said), row);
-            }
-            let value = value_box(value_text(u, key, (&said, ""), true, "")).max_w(260.0);
-            let control = control.child(value).child(button(&progress));
-            copied_value(u, key, "Copy value", &said, words_row(p, key, label, hint, &progress, control))
-        }
+        let value = value_box(value_text(u, key, (&said, ""), true, "")).max_w(260.0);
+        let control = control.child(value).child(button(&self.progress));
+        copied_value(u, key, "Copy value", &said, words_row(u.p, key, label, hint, &self.progress, control))
     }
 }

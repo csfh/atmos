@@ -243,11 +243,26 @@ fn a_release_is_installed_and_updated() {
     publish("0.0.1");
     let said = update();
     assert!(String::from_utf8_lossy(&said.stdout).contains("newer than the latest release, 0.0.1"), "{said:?}");
-    let archive = publish("99.0.0");
+    publish("99.0.0");
     let said = update();
     assert!(String::from_utf8_lossy(&said.stdout).contains("Downloading Atmos 99.0.0"), "{said:?}");
     assert_eq!(home.installed(), expected("prefs"));
 
+    // A candidate comes before the release that it is for.
+    for (has, latest, says) in [
+        ("99.0.0-rc.1", "99.0.0", "Downloading Atmos 99.0.0\n"),
+        ("99.1.0-rc.2", "99.1.0-rc.10", "Downloading Atmos 99.1.0-rc.10\n"),
+        ("99.2.0", "99.2.0-rc.1", "Atmos 99.2.0 is newer than the latest release, 99.2.0-rc.1."),
+    ] {
+        if latest != "99.0.0" {
+            publish(latest);
+        }
+        let (has, script) = (format!("ATMOS_HAVE={has}"), package.join("install.sh"));
+        let said = home.run(Path::new("env"), &[&releases, &has, "ATMOS_NAME=prefs", "sh", script.to_str().unwrap()]);
+        assert!(said.status.success() && String::from_utf8_lossy(&said.stdout).contains(says), "{said:?}");
+    }
+
+    let archive = publish("99.3.0");
     fs::write(archive, "something else").unwrap();
     let said = update();
     assert!(!said.status.success() && String::from_utf8_lossy(&said.stderr).contains("is damaged"), "{said:?}");

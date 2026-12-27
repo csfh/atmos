@@ -11,7 +11,8 @@ You need Docker, and `gh` signed in to GitHub.
 
 1. Raise the version in `Cargo.toml`, build once so that `Cargo.lock` follows, then commit and push.
 2. Run `just release`. It runs all tests, builds for x86_64 and ARM, and publishes `v<version>` with the checksums.
-   From any branch but `main` it is a **pre-release**, which nobody is offered.
+   From any branch but `main` it is a **pre-release**, which nobody is offered. Give a candidate a number of its own,
+   such as `0.5.0-rc.1`: whoever has it is then updated to `0.5.0`.
 3. Try it:
 
    ```sh
@@ -72,12 +73,12 @@ Do these in order.
    Don't tag it. People get it from the branch, so it needs no release. A tag would make GitHub publish one, from
    the workflow that is still on that branch, and that could take the place of 0.5.0 as the latest.
 
-2. **Publish 0.5.0 as a pre-release** with `just release` on `rune`.
+2. **Publish 0.5.0-rc.1 as a pre-release** with `just release` on `rune`.
 
 3. **Try the switch on a real desktop** with 0.4.1 installed, in a terminal:
 
    ```sh
-   export ATMOS_RELEASES=https://api.github.com/repos/csfh/atmos/releases/tags/v0.5.0
+   export ATMOS_RELEASES=https://api.github.com/repos/csfh/atmos/releases/tags/v0.5.0-rc.1
    ~/.local/share/atmos/bin/ratmos task update-atmos check
    ~/.local/share/atmos/bin/ratmos task update-atmos apply
    ```
@@ -86,7 +87,8 @@ Do these in order.
    at whether the old window closes, the new one opens, the settings are as they were, and no `ratmos` service is
    left in `systemctl --user list-units --all 'ratmos*'`.
 
-4. **Mark 0.5.0 as the latest release.** This is the switch: from now on everybody on 0.4.1 is offered it.
+4. **Release 0.5.0 and mark it as the latest.** Raise the version to `0.5.0`, commit, push and run `just release`. Then
+   comes the switch: from now on everybody on 0.4.1 is offered it.
 
    ```sh
    gh release edit v0.5.0 --prerelease=false --latest

@@ -34,8 +34,8 @@ main() {
         echo "Atmos $version is the newest."
         return
     fi
-    # Whoever tries a pre-release is not taken back.
-    if [ "$(printf '%s\n' "$version" "${ATMOS_HAVE:-0}" | sort -V | tail -n 1)" != "$version" ]; then
+    # Whoever tries a pre-release is not taken back. 1.2.3-rc.1 comes before 1.2.3, which sort knows of a ~ but not of a -.
+    if [ "$(printf '%s\n' "$version" "${ATMOS_HAVE:-0}" | tr - '~' | sort -V | tail -n 1)" != "$(echo "$version" | tr - '~')" ]; then
         echo "Atmos $ATMOS_HAVE is newer than the latest release, $version."
         return
     fi

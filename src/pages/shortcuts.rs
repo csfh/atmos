@@ -42,10 +42,12 @@ impl Shortcut {
         SHORTCUTS.iter().find(|(shortcut, ..)| *shortcut == self).map_or("", |(_, keys, _)| keys)
     }
 
-    /// The one that these keys are for. Of two that fit it is the one that takes more of them: Redo, and not Undo.
+    /// The one that these keys are for. With Ctrl, Shift and Z both Undo and Redo fit, and it is the one that takes
+    /// the most of them.
     pub fn of(pressed: &KeyEvent) -> Option<Shortcut> {
         let fitting = SHORTCUTS.iter().filter(|(_, keys, _)| fits(keys, pressed));
-        fitting.max_by_key(|(_, keys, _)| parts(keys).count()).map(|(shortcut, ..)| *shortcut)
+        let taken = |(_, keys, _): &&(Shortcut, &str, &str)| parts(keys).count();
+        fitting.max_by_key(taken).map(|(shortcut, ..)| *shortcut)
     }
 }
 
@@ -64,8 +66,9 @@ fn fits(keys: &str, pressed: &KeyEvent) -> bool {
         "Left" => *key == Key::Left,
         "Right" => *key == Key::Right,
         sign => match key {
-            Key::Text(typed) => typed == sign,
-            Key::Command(typed) => typed.to_uppercase().eq(sign.chars()),
+            // With Ctrl it is a command. Without, it is all that is pressed.
+            Key::Text(typed) => typed == keys,
+            Key::Command(typed) => sign != keys && typed.to_uppercase().eq(sign.chars()),
             _ => false,
         },
     })
@@ -97,12 +100,21 @@ mod tests {
         assert_eq!(all.each_ref().map(|(.., shortcut)| *shortcut), SHORTCUTS.map(|(shortcut, ..)| shortcut));
         for (key, mods, want) in all {
             assert_eq!(Shortcut::of(&KeyEvent { key: key.clone(), mods }), Some(want), "{key:?}");
-            // With Shift as well, as on a Danish keyboard, where "/" is on the 7.
-            let with_shift = KeyEvent { key, mods: Mods { shift: true, ..mods } };
-            assert_eq!(Shortcut::of(&with_shift), Some(if want == Undo { Redo } else { want }), "{with_shift:?}");
+            // With Shift as well, as on a Danish keyboard, where "/" is on the 7, and with all else.
+            for more in [Mods { shift: true, ..mods }, held(true, true, true)] {
+                let pressed = KeyEvent { key: key.clone(), mods: more };
+                assert_eq!(Shortcut::of(&pressed), Some(if want == Undo { Redo } else { want }), "{pressed:?}");
+                // Two that fit the same keys have to be meant to, or one takes them from the other.
+                let fitting = SHORTCUTS.iter().filter(|(_, keys, _)| fits(keys, &pressed));
+                let fitting: Vec<_> = fitting.map(|(shortcut, ..)| *shortcut).collect();
+                assert!(fitting == [want] || fitting == [Undo, Redo], "{pressed:?}: {fitting:?}");
+            }
         }
+        let typed = KeyEvent { key: Key::Text("/".into()), mods: held(true, false, false) };
+        assert_eq!(Shortcut::of(&typed), Some(Search));
         for (key, mods) in [
             (Key::Text("f".into()), held(false, false, false)),
+            (Key::Text("F".into()), held(true, true, false)),
             (Key::Command('q'), held(true, false, false)),
             (Key::Enter, held(false, true, false)),
             (Key::Left, held(true, false, false)),

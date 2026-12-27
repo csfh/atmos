@@ -121,10 +121,6 @@ pub fn told(s: &AppState, change: Change) -> Told {
     if let Some((_, what)) = of_atmos(change.name) {
         told.what = what.into();
     }
-    // The displays stand as before, and only their places are others.
-    if Action::from_name(change.name) == Some(Action::DisplaysArrange) && told.was == told.now {
-        (told.was, told.now) = (None, told.now.map(|now| format!("{now}, moved along")));
-    }
     if let Some(settings) = change.settings {
         let count = settings.len();
         told.now = Some(format!("{count} setting{}", if count == 1 { "" } else { "s" }));

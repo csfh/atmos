@@ -130,11 +130,21 @@ func TestSizesAndRatesAreChosenApart(t *testing.T) {
 }
 
 func TestARateAloneIsToldAsOne(t *testing.T) {
-	if what, was, now := onlyRate("3840x2160@59.94", "3840x2160@120"); what != "Refresh rate" || was != "59.94 Hz" || now != "120 Hz" {
-		t.Errorf("%s: %s to %s", what, was, now)
+	size := metric.Words{Was: "a size", Now: "another"}
+	if got := onlyRate("3840x2160@59.94", "3840x2160@120", size); got != (metric.Words{What: "Refresh rate", Was: "59.94 Hz", Now: "120 Hz"}) {
+		t.Errorf("%+v", got)
 	}
-	if what, _, _ := onlyRate("3840x2160@60", "1920x1080@120"); what != "" {
-		t.Errorf("a new size is told as %s", what)
+	if got := onlyRate("3840x2160@60", "1920x1080@120", size); got != size {
+		t.Errorf("a new size is told as %+v", got)
+	}
+}
+
+func TestDisplaysThatStandAsBeforeMovedAlong(t *testing.T) {
+	const left, above = "Dell left of LG", "Dell above LG"
+	for words, want := range map[metric.Words]string{{Was: left, Now: left}: left + ", moved along", {Was: above, Now: left}: left, {}: ""} {
+		if got := movedAlong("", "", words); got.Now != want || got.Was != words.Was {
+			t.Errorf("%+v: %+v", words, got)
+		}
 	}
 }
 

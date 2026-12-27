@@ -286,12 +286,12 @@ func TestAChangeIsToldByBothItsEnds(t *testing.T) {
 	all := &lamps{is: map[string]string{"Hall": "red dim"}}
 	all.offer(t, false)
 	b := actions["b.set"]
-	b.Between = func(was, now string) (what, wasCalled, nowCalled string) {
+	b.Between = func(was, now string, words Words) Words {
 		color, from, _ := strings.Cut(was, " ")
 		if other, to, _ := strings.Cut(now, " "); other == color {
-			return "Brightness", from, to
+			return Words{"Brightness", from, to}
 		}
-		return "", "", ""
+		return words
 	}
 	actions["b.set"] = b
 	e := running(t, nil)

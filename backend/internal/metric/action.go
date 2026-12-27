@@ -18,16 +18,20 @@ type Action struct {
 	// Changes is for an action that changes something to stay. It looks before Run, and an error of its keeps
 	// that from happening. Without one, nothing is remembered and there is nothing to undo.
 	Changes func(*Host, Args) (Effect, error)
-	// Between is for changes that both ends together say more of than Effect.Called does of each: what of the thing
-	// changed, and what the two are called. "" leaves it as the Effect has it. Those that follow each other at once
-	// become one change, so its ends are only known as it is told.
-	Between func(was, now string) (what, wasCalled, nowCalled string)
+	// Between is for changes that both ends together say more of than Effect.Called does of each. It gets the words
+	// that the Effect had, and returns those to tell it in. Changes that follow each other at once become one, so its
+	// ends are only known as it is told.
+	Between func(was, now string, words Words) Words
 	// Table is the one that has a row for each of the things that it changes, if there is one.
 	Table string
 	// Queue is the same for actions that wait for each other, as what turns something on and what turns it off
 	// must. Without one an action waits only for itself.
 	Queue string
 }
+
+// Words are what people read of a change: what of the thing changed, and what it went from and to. Each is "" where the
+// action or the value says it already.
+type Words struct{ What, Was, Now string }
 
 // Effect is what an action changes.
 type Effect struct {

@@ -164,7 +164,7 @@ func init() {
 	})
 	// One could end up where the pointer can't follow, so this goes back by itself as well.
 	Offer(Action{
-		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Table: "displays.connected",
+		Name: "displays.arrange", Takes: []Column{TextColumn("layout")}, Table: "displays.connected", Between: movedAlong,
 		Run: func(h *Host, a Args) (string, error) {
 			return "", place(h, a.Text("layout"))
 		},
@@ -179,18 +179,26 @@ func init() {
 }
 
 // onlyRate is what to say of a change of the mode that left the size as it was.
-func onlyRate(was, now string) (what, before, after string) {
+func onlyRate(was, now string, words Words) Words {
 	size, from, _ := strings.Cut(was, "@")
 	other, to, _ := strings.Cut(now, "@")
 	if size != other {
-		return "", "", ""
+		return words
 	}
-	return "Refresh rate", from + " Hz", to + " Hz"
+	return Words{What: "Refresh rate", Was: from + " Hz", Now: to + " Hz"}
+}
+
+// movedAlong is what to say of a layout in which the displays stand as before, and only their places are others.
+func movedAlong(_, _ string, words Words) Words {
+	if words.Now != "" && words.Was == words.Now {
+		words.Now += ", moved along"
+	}
+	return words
 }
 
 // setDisplay offers the action that sets one thing of a display with one of Omarchy's commands. A bad mode or scale can
 // leave nothing to click on, so what these do goes back by itself.
-func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string, between func(was, now string) (string, string, string)) {
+func setDisplay(name, takes, command string, now func(monitor) string, offered func(monitor) []string, words func(string) string, between func(was, now string, words Words) Words) {
 	change := func(h *Host, a Args, to string) error {
 		if err := h.Run(command, "--monitor", a.Text("display"), to); err != nil {
 			return err

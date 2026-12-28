@@ -74,16 +74,6 @@ fn put_in(name: &str, places: &Places, window: &Path, atmosd: &Path) -> Result<(
         say!("{} is not on your PATH, so the shell won't find `{name}` yet.", places.commands.display());
     }
 
-    // What an older Atmos wrote. Without it everything else works all the same.
-    let mended = Command::new(&installed_atmosd).arg("mend").output();
-    let said = |words: &[u8]| String::from_utf8_lossy(words).trim().to_string();
-    match mended {
-        Ok(out) if !out.status.success() => say!("Your settings file couldn't be updated: {}", said(&out.stderr)),
-        Ok(out) if !out.stdout.is_empty() => say!("{}", said(&out.stdout)),
-        Ok(_) => {}
-        Err(e) => say!("Your settings file couldn't be updated: {e}"),
-    }
-
     service::install(&installed_atmosd).map_err(|e| format!("{NO_SERVICE}{e}"))
 }
 

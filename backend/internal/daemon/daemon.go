@@ -23,8 +23,6 @@ type Daemon struct {
 	// Duties is what it does by itself. None under a test root.
 	Duties []metric.Duty
 	Root   string
-	// State is a directory for what only the window needs, or "" to keep nothing.
-	State string
 	// Store is the history, or nil for none. Run closes it.
 	Store *metric.Store
 	// Program is the running executable. When another takes its place, Run ends with

@@ -79,7 +79,7 @@ What is read directly is never shown as the value of a setting, and nothing of t
 reads how the desktop looks in `src/desktop`, and what the last window left in `src/memory`.
 [Rune](https://github.com/anomalyco/rune), which draws the window, sees to the rest. The commands open files and start
 programs too, but only to install, start and update Atmos itself. `tests/sources.rs`,
-`tests/ui/rule.rs`, `daemon/offered_test.go` and `pages/around_test.go` check all of this.
+`tests/ui/rule.rs`, `daemon/offered_test.go`, `pages/around_test.go` and `cmd/atmosd/around_test.go` check all of this.
 
 `atmosd` also remembers every change and how to undo it, so they all share one history, and takes a risky change back
 by itself unless somebody keeps it. It keeps your favorites, and has the open window come to the front instead of a

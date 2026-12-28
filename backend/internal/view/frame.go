@@ -39,7 +39,7 @@ type Trial struct {
 	Undo Call  `json:"undo"`
 }
 
-// Kept is how a window was left, which the next one shows again.
+// Kept is what somebody set about how Atmos shows its pages, for every window alike.
 type Kept struct {
 	// Compact is a sidebar with only icons.
 	Compact *bool `json:"compact,omitempty"`

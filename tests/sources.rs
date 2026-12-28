@@ -183,6 +183,19 @@ fn only_what_atmos_itself_needs_is_started() {
     assert!(OWN.iter().all(|(own, _)| started.contains(own)), "one of these is no longer started: {started:?}");
 }
 
+/// Of the program of atmosd too: what is there to be read or set is for the one that runs, over its socket.
+#[test]
+fn atmosd_is_only_started_to_serve() {
+    let programs = programs().into_iter().filter(|(name, _)| BY_PATH.contains(&&**name));
+    let mut told: Vec<String> = Vec::new();
+    for (_, program) in programs {
+        let words = program.split(".arg(\"").skip(1).filter_map(|rest| rest.split('"').next());
+        told.extend(words.filter(|word| !word.starts_with('-')).map(String::from));
+    }
+    told.sort();
+    assert_eq!(told, ["daemon", "mcp", "version"], "something is done by an atmosd that isn't the running one");
+}
+
 /// What there is to set, and all there is to say of it, comes from atmosd. The window only knows how some of it is
 /// drawn, and the settings that are about itself.
 #[test]

@@ -7,11 +7,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/csfh/atmos/backend/internal/daemon"
 	"github.com/csfh/atmos/backend/internal/metric"
-	"github.com/csfh/atmos/backend/internal/metrics"
 )
 
 // runDaemon serves metrics until it is told to stop. Told to restart, or when a new build takes its place on disk, it
@@ -30,11 +28,9 @@ func runDaemon(on machine, socket, state string) error {
 		return err
 	}
 	defer lock.Close()
-	if err := metrics.TakeOver(metric.NewHost(on.root, time.Now())); err != nil {
-		fmt.Fprintln(os.Stderr, "atmosd: what an older window kept:", err)
-	}
+	followOlder(on)
 	d := &daemon.Daemon{
-		Metrics: on.metrics(), Duties: metric.Duties(), Root: on.root, State: state, Program: program,
+		Metrics: on.metrics(), Duties: metric.Duties(), Root: on.root, Program: program,
 	}
 	if state != "" {
 		// Live readings don't need the history, so they go on without it.

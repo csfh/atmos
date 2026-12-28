@@ -79,7 +79,7 @@ fn the_window_looks_like_its_desktop_whatever_atmosd_says() {
         let own = rt.elements().into_iter().filter(|e| e.path.contains("/nav-") || e.path.contains("/titlebar"));
         own.map(|e| format!("{} {:?} {:?} {:?} {}", e.path, e.rect, e.fill, e.text_color, e.radius)).collect::<Vec<_>>()
     };
-    for hub in [Hub::Appearance, Hub::Accessibility, Hub::Windows, Hub::Sound] {
+    for &hub in Hub::ALL {
         let mut s = machine(hub);
         s.feed.put("appearance.text_size", value(20.0));
         s.feed.put("appearance.theme", value("catppuccin-latte"));

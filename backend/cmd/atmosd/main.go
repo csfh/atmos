@@ -6,12 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/csfh/atmos/backend/internal/daemon"
 	"github.com/csfh/atmos/backend/internal/mcp"
-	"github.com/csfh/atmos/backend/internal/metric"
-	"github.com/csfh/atmos/backend/internal/metrics"
 	"github.com/csfh/atmos/backend/internal/protocol"
 )
 
@@ -22,7 +19,7 @@ func main() {
 	state := flag.String("state", "", "where daemon keeps its history (default: no history)")
 	flag.Parse()
 	if flag.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR [--obliging]] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|mend|version>")
+		fmt.Fprintln(os.Stderr, "usage: atmosd [--root DIR [--obliging]] [--socket PATH] [--state DIR] <daemon|ask OP [JSON]|talk|mcp|version>")
 		os.Exit(2)
 	}
 	if err := run(machine{*root, *obliging}, *socket, *state, flag.Args()); err != nil {
@@ -45,12 +42,6 @@ func run(on machine, socket, state string, args []string) error {
 	case "mcp":
 		ask := func(op string, fields map[string]any) (any, error) { return askDaemon(socket, op, fields) }
 		return mcp.Serve(os.Stdin, os.Stdout, protocol.Version, ask)
-	case "mend": // run by `atmos install`
-		said, err := metrics.Mend(metric.NewHost(on.root, time.Now()))
-		if err == nil && said != "" {
-			fmt.Println(said)
-		}
-		return err
 	case "version":
 		fmt.Println(protocol.Version)
 		return nil

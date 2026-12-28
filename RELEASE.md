@@ -73,12 +73,12 @@ Do these in order.
    Don't tag it. People get it from the branch, so it needs no release. A tag would make GitHub publish one, from
    the workflow that is still on that branch, and that could take the place of 0.5.0 as the latest.
 
-2. **Publish 0.5.0-rc.1 as a pre-release** with `just release` on `rune`.
+2. **Publish 0.5.0-rc.2 as a pre-release** with `just release` on `rune`.
 
 3. **Try the switch on a real desktop** with 0.4.1 installed, in a terminal:
 
    ```sh
-   export ATMOS_RELEASES=https://api.github.com/repos/csfh/atmos/releases/tags/v0.5.0-rc.1
+   export ATMOS_RELEASES=https://api.github.com/repos/csfh/atmos/releases/tags/v0.5.0-rc.2
    ~/.local/share/atmos/bin/ratmos task update-atmos check
    ~/.local/share/atmos/bin/ratmos task update-atmos apply
    ```
